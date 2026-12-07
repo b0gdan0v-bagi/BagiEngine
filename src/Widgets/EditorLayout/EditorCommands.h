@@ -71,10 +71,11 @@ namespace BECore {
         /// Flips what a press in the viewport is for, Play (the game gets it) or Edit (the editor does). ViewportToolbarModel owns the action.
         inline constexpr auto kViewportInputMode = "viewport.inputMode"_intern;
         /// The gizmo tool, the World / Local space of the gizmo and the snap switches (ViewportToolbarModel owns them), and the camera frame of the viewport (ViewportWidget). No default chord:
-        /// a bare letter is refused as a hotkey, the keys W / E / R / X / F are read by the viewport itself while it has the keys
+        /// a bare letter is refused as a hotkey, the keys W / E / R / C / X / F are read by the viewport itself while it has the keys
         inline constexpr auto kViewportToolTranslate = "viewport.tool.translate"_intern;
         inline constexpr auto kViewportToolRotate = "viewport.tool.rotate"_intern;
         inline constexpr auto kViewportToolScale = "viewport.tool.scale"_intern;
+        inline constexpr auto kViewportToolCollider = "viewport.tool.collider"_intern;
         inline constexpr auto kViewportGizmoSpace = "viewport.gizmoSpace"_intern;
         inline constexpr auto kViewportSnap = "viewport.snap"_intern;
         inline constexpr auto kViewportFrameSelected = "viewport.frameSelected"_intern;
@@ -160,6 +161,11 @@ namespace BECore {
         inline constexpr auto kViewHistory = "view.history"_intern;
         /// The button of a row of the History panel: HistoryPanelModel takes the undo target to the position the argument names, only while its panel is open
         inline constexpr auto kHistoryJump = "history.jump"_intern;
+        /// Show and hide the Physics panel (the `command` of its asset); hidden at start, no default chord
+        inline constexpr auto kViewPhysics = "view.physics"_intern;
+        /// The buttons of the Physics panel: PhysicsPanelModel pauses and resumes the physics, and asks for one step of it, only while its panel is open
+        inline constexpr auto kPhysicsPause = "physics.pause"_intern;
+        inline constexpr auto kPhysicsStep = "physics.step"_intern;
         /// Show and hide the Field Help panel (the `command` of its asset); hidden at start, no default chord
         inline constexpr auto kViewFieldHelp = "view.fieldHelp"_intern;
         /// The Field Help panel's rows and buttons. FieldHelpPanelModel owns them and runs them only while its panel is open; select takes the name of a

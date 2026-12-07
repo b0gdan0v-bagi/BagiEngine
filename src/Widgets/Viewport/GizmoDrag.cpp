@@ -85,6 +85,8 @@ namespace BECore::Gizmo {
             case Tool::Scale:
                 ApplyScale(point, snap, keepAspect);
                 break;
+            case Tool::Collider:
+                break;
         }
         return {_result.data(), _result.size()};
     }

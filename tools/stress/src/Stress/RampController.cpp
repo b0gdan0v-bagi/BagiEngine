@@ -7,7 +7,7 @@ namespace BECore::Stress {
     namespace {
 
         /// Room for the ramp line with large numbers in every key, so that writing it does not grow the string
-        constexpr size_t kLineReserve = 768;
+        constexpr size_t kLineReserve = 1024;
 
         /// The count after @p count on the way up: x kRampGrowth, at least +1, never above kMaxCount
         uint32_t Grown(uint32_t count) {
@@ -51,10 +51,10 @@ namespace BECore::Stress {
         Array<double, kMeasureFrames> sorted = _window;
         eastl::sort(sorted.begin(), sorted.end());
         _stepCount = _count;
-        _stepStages = _stepSum.Mean();
+        _stepMeans = _stepSum.Mean();
         OnStepEnd(NearestRank(sorted, kRampPercentile) <= _budgetMs);
         if (_stepCount == _lo) {
-            _loStages = _stepStages;
+            _loMeans = _stepMeans;
         }
         return {_count, _phase == Phase::Done};
     }
@@ -122,7 +122,7 @@ namespace BECore::Stress {
         _result.verified = verified;
         if (count != 0) {
             // A published count is either that of the last full step or `_lo`
-            _result.stages = count == _stepCount ? _stepStages : _loStages;
+            static_cast<SampleMeans&>(_result) = count == _stepCount ? _stepMeans : _loMeans;
         }
     }
 
@@ -132,9 +132,11 @@ namespace BECore::Stress {
         line.AddBool("aborted", result.aborted);
         line.AddBool("allocTracking", context.allocTracking);
         line.AddInteger("atlases", context.atlases);
+        line.AddNumber("awakeBodies", result.physics.awakeBodies);
         line.AddNumber("budgetMs", context.budgetMs);
         line.AddBool("capped", result.capped);
         line.AddInteger("churn", context.load.churn);
+        line.AddNumber("contacts", result.physics.contacts);
         line.AddNumber("drawMs", result.stages.drawMs);
         line.AddInteger("frames", result.frames);
         line.AddNumber("gpuMs", result.stages.gpuMs);
@@ -145,10 +147,13 @@ namespace BECore::Stress {
         line.AddBool("mix", context.load.mix);
         line.AddText("mode", "ramp");
         line.AddInteger("objectsAt60fps", result.objectsAt60fps);
+        line.AddText("physicsMode", ToFlagValue(context.load.physicsMode));
+        line.AddInteger("physicsThreads", context.physicsThreads);
         line.AddNumber("presentMs", result.stages.presentMs);
         line.AddText("scene", ToFlagValue(context.scene));
         line.AddInteger("settleFrames", kSettleFrames);
         line.AddInteger("spriteSize", context.load.spriteSize);
+        line.AddNumber("stepMs", result.physics.stepMs);
         line.AddInteger("steps", result.steps);
         line.AddNumber("submitMs", result.stages.submitMs);
         line.AddNumber("updateMs", result.stages.updateMs);

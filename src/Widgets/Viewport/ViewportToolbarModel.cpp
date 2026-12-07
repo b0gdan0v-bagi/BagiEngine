@@ -6,6 +6,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <Generated/ViewportToolbarModel.gen.hpp>
+#include <Physics/PhysicsDebugDraw.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <cmath>
 
@@ -30,6 +31,17 @@ namespace BECore {
         constexpr const char* kUnnamedCanvas = "(unnamed)";
         // A device at least this wide (logical points, portrait) is shown with the tablet icon
         constexpr uint32_t kTabletMinWidth = 600;
+
+        // A physics checkbox of the view and the option of the debug draw it shows
+        struct PhysicsSwitch {
+            bool ViewportToolbarView::* shown;
+            bool PhysicsDebugDrawOptions::* option;
+        };
+        constexpr PhysicsSwitch kPhysicsSwitches[] = {
+            {&ViewportToolbarView::physics, &PhysicsDebugDrawOptions::enabled},      {&ViewportToolbarView::physicsShapes, &PhysicsDebugDrawOptions::shapes},
+            {&ViewportToolbarView::physicsBounds, &PhysicsDebugDrawOptions::bounds}, {&ViewportToolbarView::physicsContacts, &PhysicsDebugDrawOptions::contacts},
+            {&ViewportToolbarView::physicsJoints, &PhysicsDebugDrawOptions::joints},
+        };
 
         // The rows of the size combo: the aspects, a separator, the devices, a separator, Custom...
         constexpr int32_t kAspectRows = static_cast<int32_t>(std::size(kAspectLabels));
@@ -173,6 +185,8 @@ namespace BECore {
             _gizmo.tool = Gizmo::Tool::Rotate;
         } else if (id == EditorCommandIds::kViewportToolScale.View()) {
             _gizmo.tool = Gizmo::Tool::Scale;
+        } else if (id == EditorCommandIds::kViewportToolCollider.View()) {
+            _gizmo.tool = Gizmo::Tool::Collider;
         } else if (id == EditorCommandIds::kViewportGizmoSpace.View()) {
             _gizmo.space = _gizmo.space == Gizmo::Space::World ? Gizmo::Space::Local : Gizmo::Space::World;
         } else if (id == EditorCommandIds::kViewportSnap.View()) {
@@ -313,6 +327,14 @@ namespace BECore {
         _overlays.anchors = _view.overlayAnchors;
         _overlays.designRect = _view.overlayDesignRect;
         _overlays.findings = _view.overlayFindings;
+        static_assert(std::size(kPhysicsSwitches) == kPhysicsSwitchCount);
+        PhysicsDebugDrawOptions& physics = PhysicsDebugDraw::GetInstance().GetOptions();
+        for (size_t i = 0; i < kPhysicsSwitchCount; ++i) {
+            const bool shown = _view.*kPhysicsSwitches[i].shown;
+            if (shown != _writtenPhysics[i]) {
+                physics.*kPhysicsSwitches[i].option = shown;
+            }
+        }
         if (_view.inputMode != _writtenInputMode) {
             _inputMode = _view.inputMode;
         }
@@ -406,6 +428,11 @@ namespace BECore {
         _view.overlayAnchors = _overlays.anchors;
         _view.overlayDesignRect = _overlays.designRect;
         _view.overlayFindings = _overlays.findings;
+        const PhysicsDebugDrawOptions& physics = PhysicsDebugDraw::GetInstance().GetOptions();
+        for (size_t i = 0; i < kPhysicsSwitchCount; ++i) {
+            _writtenPhysics[i] = physics.*kPhysicsSwitches[i].option;
+            _view.*kPhysicsSwitches[i].shown = _writtenPhysics[i];
+        }
         _view.inputModeForced = CoreManager::GetPlaySession().IsEditing();
         _writtenInputMode = EffectiveInputMode(_inputMode, _view.inputModeForced);
         _view.inputMode = _writtenInputMode;

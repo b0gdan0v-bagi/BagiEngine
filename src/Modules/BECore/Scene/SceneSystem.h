@@ -2,6 +2,8 @@
 
 namespace BECore {
 
+    class IRenderer;
+
     /**
      * @brief The base of the state a module keeps per scene, such as a world its components register in
      *
@@ -16,6 +18,13 @@ namespace BECore {
 
         SceneSystem(const SceneSystem&) = delete;
         SceneSystem& operator=(const SceneSystem&) = delete;
+
+        /**
+         * @brief What the system shows over its scene: Scene::Draw() calls it after the draw list, with draws in scene units
+         *
+         * It only reads state: it must not change the tree or make a system.
+         */
+        virtual void DrawOverlay(IRenderer& /*renderer*/) {}
     };
 
     /// The address names the type T among the systems of a scene. Not const: a linker may fold equal constants into one

@@ -4,12 +4,13 @@
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <Physics/Internal/PhysicsPose.h>
 #include <box2d/math_functions.h>
 #include <cstdint>
 
 /**
  * @file PhysicsRules.h
- * @brief What of the content a physics world takes: the ranges of the fields and which body owns which node
+ * @brief What of the content a physics world takes: the ranges of the fields, which body owns which node and which bodies a joint names
  *
  * No number from a file or a client reaches Box2D unchecked, since a refused input there is an assertion. A run logs what is found here and
  * `content_validate` lists it.
@@ -19,10 +20,10 @@ namespace BECore {
 
     class ColliderComponent;
     class IComponent;
+    class JointComponent;
     class PhysicsWorld2DComponent;
     class RigidBodyComponent;
     class SceneNode;
-    struct PhysicsBodyInputs;
     struct RigidBodySettings;
 
     namespace PhysicsLimits {
@@ -40,6 +41,7 @@ namespace BECore {
         inline constexpr float kMaxGravity = 1.0e5f;  // of each axis, in m/s^2
         inline constexpr float kMaxGravityScale = 1.0e4f;
         inline constexpr float kMaxSpeed = 1.0e5f;         // of each axis, in m/s
+        inline constexpr float kDefaultHitSpeed = 100.0f;  // in scene units per second
         inline constexpr float kMaxAngularSpeed = 1.0e5f;  // in rad/s
         inline constexpr float kMaxDamping = 1.0e5f;
         /// A density is 0 or at least this: the inverse of a mass near nothing is not a number
@@ -47,6 +49,11 @@ namespace BECore {
         inline constexpr float kMaxDensity = 1.0e6f;
         inline constexpr float kMaxFriction = 1.0e4f;
         inline constexpr float kMaxRestitution = 1.0e2f;
+        inline constexpr float kMaxSpringHertz = 1.0e5f;
+        inline constexpr float kMaxJointEffort = 1.0e10f;  // a force in N or a torque in N m
+        /// Box2D holds a hinge within 0.99 of half a turn
+        inline constexpr float kMaxLimitDegrees = 178.0f;
+        inline constexpr float kMaxTargetDegrees = 180.0f;
     }  // namespace PhysicsLimits
 
     /// The settings of a world as Box2D takes them
@@ -54,6 +61,7 @@ namespace BECore {
         b2Vec2 gravity{0.0f, 0.0f};
         float unitsPerMeter = PhysicsLimits::kDefaultUnitsPerMeter;
         int32_t subSteps = PhysicsLimits::kMinSubSteps;
+        float hitSpeedThreshold = 0.0f;  // in metres per second
     };
 
     /// The numbers of a body as Box2D takes them, lengths in metres
@@ -75,7 +83,21 @@ namespace BECore {
     /// Why a RigidBodyComponent has no body in the world
     CORE_ENUM(PhysicsBodyRefusal, uint8_t, None, NoTransform, UnevenScaleAbove, MovingBodyAbove, OutOfReach)
 
+    /// Why a joint component has no joint in the world; A and B are the side of the field that says why
+    CORE_ENUM(PhysicsJointRefusal, uint8_t, None, NoNodeA, NoNodeB, NoBodyA, NoBodyB, SameBody, BadAnchorA, BadAnchorB, BadAxis)
+
+    /// The bodies the paths of a joint name
+    struct PhysicsJointTargets {
+        RigidBodyComponent* bodyA = nullptr;
+        RigidBodyComponent* bodyB = nullptr;
+        PhysicsJointRefusal refusalA = PhysicsJointRefusal::None;  // why bodyA is not to be joined
+        PhysicsJointRefusal refusalB = PhysicsJointRefusal::None;
+    };
+
     // Each check gives the value the world takes and adds to @p problems an error of the field where that is not the value that was written
+
+    /// @p value between @p least and @p most, @p fallback for one that is not a number
+    [[nodiscard]] float CheckPhysicsValue(float value, float least, float most, float fallback, StringView field, ComponentProblems& problems);
 
     [[nodiscard]] PhysicsWorldValues CheckWorldValues(const PhysicsWorld2DComponent& component, ComponentProblems& problems);
     [[nodiscard]] PhysicsBodyValues CheckBodyValues(const RigidBodySettings& settings, float unitsPerMeter, ComponentProblems& problems);
@@ -86,6 +108,8 @@ namespace BECore {
     [[nodiscard]] float CheckAngularDamping(float damping, ComponentProblems& problems);
     [[nodiscard]] float CheckGravityScale(float scale, ComponentProblems& problems);
     [[nodiscard]] PhysicsMaterial CheckMaterial(const ColliderComponent& component, ComponentProblems& problems);
+    /// True for an offset that is a place
+    [[nodiscard]] bool IsUsableOffset(const Vec3& offset);
     /// False, with the error, for an offset that is not a place
     [[nodiscard]] bool CheckOffset(const Vec3& offset, ComponentProblems& problems);
 
@@ -104,8 +128,30 @@ namespace BECore {
     /// Where a body of @p inputs stands, in metres; empty when that is farther than Box2D takes, or is not a number
     [[nodiscard]] Optional<b2Transform> ToBodyPose(const PhysicsBodyInputs& inputs, float unitsPerMeter);
 
+    /// Where a world would stand a body
+    struct PhysicsBodyPlace {
+        PhysicsFrame above;  // ComposeAbove() of its node
+        b2Transform pose;    // in metres
+    };
+
+    /**
+     * @brief Where a world would stand a body of @p node, @p dynamic or not, read from the components alone; empty where it would make none
+     * (SyncPhysicsBodies). Neither the body component nor its being enabled is asked for
+     */
+    [[nodiscard]] Optional<PhysicsBodyPlace> PlaceBodyWithoutWorld(const SceneNode& node, bool dynamic, float unitsPerMeter);
+
     /// For a person, why @p node has no body; @p refusal is not None
     [[nodiscard]] String DescribeBodyRefusal(PhysicsBodyRefusal refusal, const SceneNode& node);
+
+    /**
+     * @brief What the paths of @p joint name below @p root, the root of its scene
+     *
+     * @p segmentBuffer is scratch: a caller that keeps it allocates nothing once it holds the longest name.
+     */
+    [[nodiscard]] PhysicsJointTargets FindPhysicsJointTargets(SceneNode& root, const JointComponent& joint, String& segmentBuffer);
+
+    /// The error that says why @p joint has no joint; @p refusal is not None
+    void ReportPhysicsJointRefusal(PhysicsJointRefusal refusal, const JointComponent& joint, ComponentProblems& problems);
 
     /// The path of @p node, for a message
     [[nodiscard]] String PhysicsNodePath(const SceneNode& node);

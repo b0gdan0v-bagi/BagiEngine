@@ -7,12 +7,13 @@ namespace BECore::Stress {
     namespace {
 
 #ifdef STRESS_WITH_RMLUI
-        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "rmlui"};
+        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "physics", "rmlui"};
 #else
-        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube"};
+        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "physics"};
 #endif
         constexpr StringView kLanguageNames[] = {"en", "ru"};
         constexpr StringView kMeasureNames[] = {"work", "cpu"};
+        constexpr StringView kPhysicsModeNames[] = {"settled", "shaken"};
 
         bool EqualsIgnoreCase(StringView a, StringView b) {
             if (a.size() != b.size()) {
@@ -125,6 +126,8 @@ namespace BECore::Stress {
             ReadNumber(commandLine, StressFlags::kWorld, 1, kMaxWorld, settings.load.world),
             ReadNumber(commandLine, StressFlags::kChurn, 1, kMaxCount, settings.load.churn),
             CheckBareFlag(commandLine, StressFlags::kMix),
+            ReadChoice(commandLine, StressFlags::kPhysicsMode, kPhysicsModeNames, settings.load.physicsMode),
+            ReadNumber(commandLine, StressFlags::kPhysicsThreads, 1, kMaxPhysicsThreads, settings.load.physicsThreads),
         };
         for (const auto& error : errors) {
             if (error) {
@@ -150,6 +153,10 @@ namespace BECore::Stress {
 
     StringView ToFlagValue(StressLanguage language) {
         return kLanguageNames[static_cast<size_t>(language)];
+    }
+
+    StringView ToFlagValue(StressPhysicsMode mode) {
+        return kPhysicsModeNames[static_cast<size_t>(mode)];
     }
 
     Optional<StressScene> ParseScene(StringView text) {

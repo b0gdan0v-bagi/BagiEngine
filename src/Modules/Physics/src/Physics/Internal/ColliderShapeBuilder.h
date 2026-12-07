@@ -5,6 +5,7 @@
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <Physics/Components/CapsuleColliderComponent.h>
 #include <Physics/Internal/PhysicsPose.h>
 #include <box2d/collision.h>
@@ -33,6 +34,16 @@ namespace BECore {
         bool onDynamicBody = false;
 
         [[nodiscard]] bool operator==(const ColliderPlacement& other) const;
+
+        /// The point @p fromCentre of the geometry, in the body, in metres
+        [[nodiscard]] b2Vec2 Map(b2Vec2 fromCentre) const;
+        /// The point of the geometry that Map() puts at @p inBody; only where not IsFlat()
+        [[nodiscard]] b2Vec2 Unmap(b2Vec2 inBody) const;
+        /// The x and the y axis of the collider's node as the body sees them, scale included, in scene units
+        [[nodiscard]] b2Vec2 MapAxisX() const;
+        [[nodiscard]] b2Vec2 MapAxisY() const;
+        /// True where a scale of zero leaves nothing to make
+        [[nodiscard]] bool IsFlat() const;
     };
 
     /**
@@ -65,7 +76,9 @@ namespace BECore {
      */
     class ColliderShapeBuilder {
     public:
-        ColliderShapeBuilder(const ColliderPlacement& placement, ComponentProblems& problems) : _placement(placement), _problems(problems) {}
+        ColliderShapeBuilder(const ColliderPlacement& placement, ComponentProblems& problems) : _placement(placement), _problems(&problems) {}
+        /// For a caller that tells nobody of a refusal and may ask every frame: no message is made, so nothing is allocated for one
+        explicit ColliderShapeBuilder(const ColliderPlacement& placement) : _placement(placement) {}
 
         /// The size of the box of the collider's node, zero without a RectComponent
         [[nodiscard]] Vec2 GetBoxSize() const {
@@ -75,8 +88,6 @@ namespace BECore {
             return _placement.hasBox;
         }
 
-        /// No shape, because of @p field
-        void Refuse(StringView field, StringView message);
         /// No shape: @p field asks for a size of the box of the node, which has none
         void RefuseUnfitted(StringView field);
 
@@ -95,26 +106,27 @@ namespace BECore {
         /// The line through @p points, measured from the centre; Chain2DColliderComponent says which side of it is solid
         void AddChain(Span<const Vec2> points, bool loop);
 
+        /// For a caller that builds every frame: lends the chain of the geometry the storage of @p storage, and a second call takes it back
+        void SwapChainStorage(Vector<b2Vec2>& storage) {
+            _geometry.chain.swap(storage);
+            _geometry.chain.clear();
+        }
+
         [[nodiscard]] const ColliderGeometry& GetGeometry() const {
             return _geometry;
         }
 
     private:
-        /// The point @p fromCentre of the geometry, in the body, in metres
-        [[nodiscard]] b2Vec2 Map(b2Vec2 fromCentre) const;
-        /// The x and the y axis of the collider's node as the body sees them, scale included, in scene units
-        [[nodiscard]] b2Vec2 MapAxisX() const;
-        [[nodiscard]] b2Vec2 MapAxisY() const;
-        /// True where a scale of zero leaves nothing to make
-        [[nodiscard]] bool IsFlat() const;
         /// True where the scales show the geometry as in a mirror
         [[nodiscard]] bool IsMirrored() const;
         /// The convex hull of @p points, in the body in metres, as the polygon of the shape; the number of its corners, 0 when there is none
         int32_t AddHull(Span<const b2Vec2> points, StringView field);
-        void RefuseChain(StringView field, StringView message);
+        /// No shape, because of @p field; @p message is asked for only where somebody is told
+        void Refuse(StringView field, FunctionRef<String()> message);
+        void RefuseChain(StringView field, FunctionRef<String()> message);
 
         const ColliderPlacement& _placement;
-        ComponentProblems& _problems;
+        ComponentProblems* _problems = nullptr;  // null where nobody is told
         ColliderGeometry _geometry;
     };
 

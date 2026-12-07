@@ -13,6 +13,6 @@ namespace BECore {
     void SyncPhysicsColliders(PhysicsWorld2DState& state);
 
     /// Destroys the shape of @p record, when it has one; false when it had none
-    bool DestroyPhysicsShape(PhysicsColliderRecord& record);
+    bool DestroyPhysicsShape(PhysicsWorld2DState& state, PhysicsColliderRecord& record);
 
 }  // namespace BECore

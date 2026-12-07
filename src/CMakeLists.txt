@@ -40,6 +40,7 @@ target_link_libraries(RuntimeModule PUBLIC
     BECoreModule
     EventsModule
     TaskSystemModule
+    PhysicsModule     # the debug draw's control method and the viewport's switches for it
     GamesModule
     SDLModule
     RoomClientModule  # the WebSocket transport of the control link (Application/ControlLink.h)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Math/Vec3.h>
+#include <BECore/Memory/Pooled.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Utils/EnumUtils.h>
@@ -40,6 +41,8 @@ namespace BECore {
     class RigidBodyComponent : public IComponent {
         BE_CLASS(RigidBodyComponent, ICON = weight, CATEGORY = physics)
     public:
+        BE_POOLED_SINGLE_THREAD(RigidBodyComponent)
+
         RigidBodyComponent() = default;
         ~RigidBodyComponent() override = default;
 
@@ -76,6 +79,8 @@ namespace BECore {
         [[nodiscard]] bool IsSleepAllowed() const {
             return _sleepAllowed;
         }
+        /// Writes the field and the body; switching it off wakes a sleeping one
+        void SetSleepAllowed(bool allowed);
 
         /// The velocity of the body now; the field while there is no body or it is switched off, and a body switched on starts with it
         [[nodiscard]] Vec3 GetLinearVelocity() const;

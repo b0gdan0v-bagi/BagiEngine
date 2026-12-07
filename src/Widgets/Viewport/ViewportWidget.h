@@ -16,6 +16,7 @@
 #include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/RemoteEditor/RemoteViewportView.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
+#include <Widgets/Viewport/ViewportColliderGizmos.h>
 #include <Widgets/Viewport/ViewportGizmos.h>
 #include <Widgets/Viewport/ViewportInput.h>
 #include <Widgets/Viewport/ViewportToolbarState.h>
@@ -50,7 +51,8 @@ namespace BECore {
     // whether a press goes to the game (Play) or to the editor as ViewportEditClickEvent (Edit); Alt flips it for one click.
     // Selected nodes (SceneSelectionChangedEvent) are outlined over the image, the primary in the accent colour. In Edit the
     // image has an editor camera (ViewportCamera), a drag on empty ground draws a rubber band, and the gizmo
-    // (ViewportGizmos) moves, turns and scales the selected nodes; its keys are read here and handed to the toolbar's model, which runs its commands.
+    // (ViewportGizmos) moves, turns and scales the selected nodes; its keys are read here and handed to the toolbar's model, which runs its commands. Under the Collider
+    // tool the handles of the primary node's colliders take its place (ViewportColliderGizmos).
     // The selected canvas element (UIElementSelectedEvent) gets eight handles and an anchor widget (ViewportUIGizmos): a drag writes its style.rect and tells UIRectDragEvent.
     // While the scenes are edited (PlaySession) the input mode is Edit whatever the toolbar's choice; a mark says that a Play's changes are discarded at its Stop,
     // and before a Stop replaces the nodes (ScenesWillRestoreEvent) the drags end and every node, canvas and element kept of the scene is let go.
@@ -82,7 +84,7 @@ namespace BECore {
         /// The "Viewport" window: toolbar, image, overlays and input
         void DrawViewportWindow();
 
-        /// Ends whatever of the pointer and the keys is going on over the local scene: a gizmo or UI drag is cancelled, held presses are forgotten
+        /// Ends whatever of the pointer and the keys is going on over the local scene: a gizmo, collider or UI drag is cancelled, held presses are forgotten
         void DropLocalInput();
 
         /// Ends the drags and lets go of the selection and the canvases of the overlays, while the nodes are alive
@@ -172,9 +174,10 @@ namespace BECore {
         ViewportCamera _camera;  // the editor camera; the image is drawn with it while the input mode is Edit
         ViewportCameraInput _cameraInput;
         ViewportGizmos _gizmos;
-        ViewportUIShapes _uiShapes;    // the selected element in the shapes of the devices the toolbar checked
-        ViewportUIGizmos _uiGizmos;    // handles and anchor petals of the selected canvas element; before _gizmos in a frame, which it disables while it drags or is pointed at
-        bool _frameRequested = false;  // viewport.frameSelected, answered in the next Update (it needs the panel size)
+        ViewportColliderGizmos _colliderGizmos;  // the handles of the Collider tool
+        ViewportUIShapes _uiShapes;              // the selected element in the shapes of the devices the toolbar checked
+        ViewportUIGizmos _uiGizmos;              // handles and anchor petals of the selected canvas element; before the other two gizmos in a frame, which it disables while it drags or is pointed at
+        bool _frameRequested = false;            // viewport.frameSelected, answered in the next Update (it needs the panel size)
         ViewportBoxSelect _boxSelect;
         ViewportPointer _pointer;  // the held presses and where each goes
         RemoteViewportView _remoteView;
