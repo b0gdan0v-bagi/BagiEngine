@@ -4,6 +4,7 @@
 #include <BECore/Scene/SceneSystem.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/PassKey.h>
+#include <Physics/PhysicsContacts.h>
 #include <cstdint>
 
 namespace BECore {
@@ -28,6 +29,12 @@ namespace BECore {
 
         /// True while there is a Box2D world
         [[nodiscard]] bool IsBuilt() const;
+
+        /// The contacts of one kind that the last step saw, valid until the next step or until the world is dropped, which empties them
+        [[nodiscard]] Span<const PhysicsContact> GetContacts(PhysicsContactKind kind) const;
+
+        /// How many steps were simulated; it never goes back, and tells a reader whether the contacts are new (a paused world keeps them)
+        [[nodiscard]] uint64_t GetStepCount() const;
 
         /// The threads each world built from now on asks for in place of the setting `physicsThreads`; 0 gives the setting back
         void SetThreadCount(uint32_t threads);

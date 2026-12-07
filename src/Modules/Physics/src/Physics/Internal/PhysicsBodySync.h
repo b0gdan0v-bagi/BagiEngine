@@ -1,11 +1,15 @@
 #pragma once
 
 #include <BECore/Types/Types.h>
+#include <box2d/id.h>
 
 namespace BECore {
 
     struct PhysicsBodyRecord;
     struct PhysicsWorld2DState;
+
+    /// Destroys @p body, when it is there, with its shapes
+    void DestroyPhysicsBody(PhysicsWorld2DState& state, b2BodyId body);
 
     /// Makes, removes, teleports and drives the Box2D bodies of a built world so that they are what their nodes say, ahead of a step of @p deltaTime
     void SyncPhysicsBodies(PhysicsWorld2DState& state, float deltaTime);

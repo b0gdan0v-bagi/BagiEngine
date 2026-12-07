@@ -19,7 +19,7 @@ namespace BECore {
      *
      * One per scene: while an earlier one is there, a second does nothing. The Box2D world is made by the first step and goes when this component
      * leaves the scene. A disabled one pauses the world. A write of `unitsPerMeter` or `subSteps` makes the next step build the world anew from the
-     * components; gravity changes the world as it is.
+     * components; gravity and `hitSpeedThreshold` change the world as it is.
      */
     class PhysicsWorld2DComponent : public IComponent {
         BE_CLASS(PhysicsWorld2DComponent, ICON = globe, CATEGORY = physics)
@@ -67,6 +67,15 @@ namespace BECore {
             Apply();
         }
 
+        /// In scene units per second: two shapes that close faster than this when they meet are a contact of the kind Hit
+        [[nodiscard]] float GetHitSpeedThreshold() const {
+            return _hitSpeedThreshold;
+        }
+        void SetHitSpeedThreshold(float speed) {
+            _hitSpeedThreshold = speed;
+            Apply();
+        }
+
     private:
         void OnSimulation(const SceneEvents::SceneSimulationEvent& event);
         void Apply();
@@ -74,6 +83,7 @@ namespace BECore {
         BE_REFLECT_FIELD PhysicsVec3 _gravity{0.0f, 9.81f, 0.0f};
         BE_REFLECT_FIELD float _unitsPerMeter = 100.0f;
         BE_REFLECT_FIELD int32_t _subSteps = 4;
+        BE_REFLECT_FIELD float _hitSpeedThreshold = 100.0f;
         PhysicsWorld2D* _world = nullptr;  // where this component is registered
     };
 
