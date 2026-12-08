@@ -264,3 +264,53 @@ def test_the_pc_name_follows_the_loops_rule(rig, monkeypatch, capsys):
 
 def test_an_unknown_only_is_an_error(rig, capsys):
     assert rig.run(capsys, "status", "--only", "nope")[0] == 1
+
+
+def test_a_detached_engine_is_adopted_where_it_stands_and_refused_by_collect_and_deliver(rig, capsys):
+    git(rig.engine, "switch", "-q", "-c", PC)
+    git(rig.game, "switch", "-q", "-c", PC)
+    sub = rig.game / "engine"
+    head = git(sub, "rev-parse", "HEAD")
+    git(sub, "switch", "-q", "--detach", "HEAD")
+    for command in ("collect", "deliver"):
+        code, rows = rig.rows(capsys, command)
+        assert code == 2 and "detached" in rows[GAME]["problem"]
+    _, rows = rig.rows(capsys, "adopt")
+    assert rows[GAME]["kit"]["state"] == "made"
+    assert git(sub, "symbolic-ref", "--short", "HEAD") == PC and git(sub, "rev-parse", "HEAD") == head
+
+
+def test_a_game_whose_engine_is_not_checked_out_is_refused(rig, capsys):
+    bare = rig.ws / "BagiEngine-Bare"
+    git(rig.ws, "clone", "-q", str(rig.game_origin), str(bare))  # no --recurse-submodules
+    git(rig.engine, "config", "--local", "--add", pc_sync.CONFIG_GAME, bare.name)
+    code, rows = rig.rows(capsys, "adopt")
+    assert code == 2 and "not checked out" in rows[bare.name]["problem"]
+    assert rows["engine"]["state"] == "made" and rows[GAME]["kit"]["state"] == "made"
+
+
+def test_a_pc_branch_another_clone_pushed_is_refused(rig, capsys):
+    git(rig.engine_seed, "pull", "-q", "origin", "main")
+    git(rig.engine_seed, "switch", "-q", "-c", PC)
+    commit(rig.engine_seed, "from-another-clone")
+    git(rig.engine_seed, "push", "-q", "origin", PC)
+    rig.rows(capsys, "fetch", "--only", "engine")
+    code, rows = rig.rows(capsys, "adopt", "--only", "engine")
+    assert code == 2 and "on the remote already" in rows["engine"]["problem"]
+    git(rig.engine, "switch", "-q", "-c", PC, "main")
+    code, rows = rig.rows(capsys, "status", "--only", "engine")
+    assert code == 2 and "another clone pushed it" in rows["engine"]["problem"]
+
+
+def test_fetch_without_a_remote_is_a_refusal_of_that_repository(rig, capsys):
+    rig.adopt(capsys)
+    git(rig.game, "remote", "remove", "origin")
+    code, rows = rig.rows(capsys, "fetch")
+    assert code == 2 and rows[GAME]["problem"] == "no remote origin" and rows["engine"]["fetched"]
+
+
+def test_changes_leave_out_the_engine_pointer_and_nothing_else(rig):
+    commit(rig.game / "engine", "moved")
+    (rig.game / "loose.txt").write_text("x", encoding="utf-8")
+    assert [line[3:] for line in pc_sync.changes(rig.game)] == ["loose.txt"]
+    assert [line[3:] for line in pc_sync.changes(rig.engine)] == []

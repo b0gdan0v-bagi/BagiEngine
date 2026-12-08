@@ -376,7 +376,7 @@ def prepare_add(root: Path, draft: Fragment, bump: str, date: str, content_versi
     before the merge, while the draft describes the branch.
 
     `version` is the number the store's counter handed out. The bump is not compared with it: this tree may lack the numbers
-    given to other `games/*` branches in between."""
+    given to other PC branches in between."""
     if draft.version is not None or draft.date:
         raise ChangelogError("the draft must not carry `Version` or `Date` lines: `add` decides them")
     if bump == AUTO:
