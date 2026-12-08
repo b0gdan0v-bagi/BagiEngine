@@ -46,19 +46,13 @@ namespace BECore {
         return _changes.empty();
     }
 
-    void StagedChanges::ApplyTo(pugi::xml_node /*root*/) {
+    void StagedChanges::ApplyTo() {
         for (auto& [key, entry] : _changes) {
             if (!entry.attr.empty()) {
                 entry.attr.set_value(entry.value.c_str());
             } else if (!entry.textNode.empty()) {
                 entry.textNode.set_value(entry.value.c_str());
             }
-        }
-    }
-
-    void StagedChanges::ForEach(FunctionRef<void(const String&, const String&)> fn) const {
-        for (const auto& [key, entry] : _changes) {
-            fn(key, entry.value);
         }
     }
 

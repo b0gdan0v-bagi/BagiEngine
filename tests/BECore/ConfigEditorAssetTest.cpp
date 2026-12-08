@@ -162,17 +162,38 @@ namespace BECore::Tests {
             ClickAt(ImVec2(record.minX + record.maxY - record.minY, record.CenterY()));
         }
 
-        /// Clicks into the input, types @p text after what it holds and confirms with Enter
-        void EditInput(const ImGuiItemRecord* input, const char* text) {
+        /// Clicks into the input and types @p text at the end of what it holds; the field stays active
+        void TypeInto(const ImGuiItemRecord* input, const char* text) {
             ASSERT_NE(input, nullptr);
             ClickAt(ImVec2(input->CenterX(), input->CenterY()));
+            PressKey(ImGuiKey_End);
+            ImGui::GetIO().AddInputCharactersUTF8(text);
+            Settle();
+        }
+
+        void PressKey(ImGuiKey key) {
             ImGuiIO& io = ImGui::GetIO();
-            io.AddInputCharactersUTF8(text);
-            Settle();
-            io.AddKeyEvent(ImGuiKey_Enter, true);
+            io.AddKeyEvent(key, true);
             Frame();
-            io.AddKeyEvent(ImGuiKey_Enter, false);
+            io.AddKeyEvent(key, false);
             Settle();
+        }
+
+        /// `TypeInto`, confirmed with Enter
+        void EditInput(const ImGuiItemRecord* input, const char* text) {
+            ASSERT_NO_FATAL_FAILURE(TypeInto(input, text));
+            PressKey(ImGuiKey_Enter);
+        }
+
+        /// A click outside every window, which takes the focus from the active field
+        void ClickOutside() {
+            ClickAt(ImVec2(kDisplaySize.x - 1.0f, kDisplaySize.y - 1.0f));
+        }
+
+        /// The staged text of @p key, empty when nothing is staged for it
+        static String Staged(StringView key) {
+            const String* value = Model().GetStagedChanges().Get(key);
+            return value != nullptr ? *value : String();
         }
 
         /// The row of `editor_state` the Config Editor reports for @p config, or null with no such row
@@ -427,6 +448,44 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("Save"));
 
         EXPECT_TRUE(Contains(ReadFile(_dir / "AlphaConfig.xml"), "\"oney\""));
+    }
+
+    TEST_F(ConfigEditorAssetTest, AValueLongerThanAnyFixedBufferIsStagedWhole) {
+        const String added(1000, 'a');
+        ASSERT_NO_FATAL_FAILURE(Click("AlphaConfig##"));
+
+        ASSERT_NO_FATAL_FAILURE(EditInput(Find("##value"), added.c_str()));
+        EXPECT_EQ(Staged("AlphaConfig@value"), "one" + added);
+
+        // The field now starts from the long value
+        Pause();
+        ASSERT_NO_FATAL_FAILURE(EditInput(Find("##value"), "z"));
+        EXPECT_EQ(Staged("AlphaConfig@value"), "one" + added + "z");
+    }
+
+    TEST_F(ConfigEditorAssetTest, TextLeftWithoutEnterIsStagedNowhereAndLeavesTheField) {
+        WriteFile(_dir / "AlphaConfig.xml", "<AlphaConfig first=\"a\" second=\"b\"/>\n");
+        _manager.ReloadConfig(kAlpha);
+        ASSERT_NO_FATAL_FAILURE(Click("AlphaConfig##"));
+
+        ASSERT_NO_FATAL_FAILURE(TypeInto(FindNth("##value", 1), "typed"));
+        ASSERT_NO_FATAL_FAILURE(ClickOutside());
+        EXPECT_FALSE(IsDirty("AlphaConfig"));
+        // What is typed now goes after what the field shows
+        Pause();
+        ASSERT_NO_FATAL_FAILURE(EditInput(FindNth("##value", 1), "x"));
+        EXPECT_EQ(Staged("AlphaConfig@second"), "bx");
+
+        // From one field straight into the other, drawn above and then below it: each shows its own value
+        Pause();
+        ASSERT_NO_FATAL_FAILURE(TypeInto(FindNth("##value", 1), "typed"));
+        ASSERT_NO_FATAL_FAILURE(EditInput(FindNth("##value", 0), "y"));
+        Pause();
+        ASSERT_NO_FATAL_FAILURE(TypeInto(FindNth("##value", 0), "typed"));
+        ASSERT_NO_FATAL_FAILURE(EditInput(FindNth("##value", 1), "z"));
+        EXPECT_EQ(Staged("AlphaConfig@first"), "ay");
+        EXPECT_EQ(Staged("AlphaConfig@second"), "bxz");
+        EXPECT_EQ(Model().GetHistory().GetStepCount(), 3u);
     }
 
     TEST_F(ConfigEditorAssetTest, AClickInTheWindowTakesTheUndoTargetAndTheCommandTakesTheEditBack) {
