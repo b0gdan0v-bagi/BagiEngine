@@ -47,6 +47,30 @@ class TargetsFileTestCase(unittest.TestCase):
             self.assertIn(word, str(caught.exception))
 
 
+class SmokeTest(TargetsFileTestCase):
+    def test_without_the_key_the_smoke_has_no_patterns_and_clicks(self):
+        self.write(site_document())
+        self.assertEqual(deploy_targets.load(self.project)["engine-demo"].smoke, deploy_targets.Smoke((), (), True))
+
+    def test_the_options_of_the_smoke_are_read(self):
+        self.write(site_document(smoke={"expect": ["Run mode: Editor"], "allow": ["Blocking .* dangerous"], "click": False}))
+        self.assertEqual(deploy_targets.load(self.project)["engine-demo"].smoke,
+                         deploy_targets.Smoke(("Run mode: Editor",), ("Blocking .* dangerous",), False))
+
+    def test_a_wrong_smoke_is_refused(self):
+        for smoke, word in (("x", "must be an object"), ({"clicks": False}, "unknown key 'clicks'"), ({"click": "no"}, "true or false"),
+                            ({"expect": "x"}, "must be a list"), ({"expect": [""]}, "1 to"), ({"allow": ["--remote-debugging"]}, "start with '-'"),
+                            ({"allow": ["a\nb"]}, "one line"), ({"expect": ["("]}, "not a regular expression"),
+                            ({"expect": ["x" * (deploy_targets.SMOKE_PATTERN_MAX + 1)]}, "1 to")):
+            with self.subTest(smoke=smoke):
+                self.assertRefused(site_document(smoke=smoke), word)
+
+    def test_the_engine_demo_page_is_judged_without_a_click(self):
+        smoke = deploy_targets.load(ENGINE_DIR)["engine-demo"].smoke
+        self.assertFalse(smoke.click)
+        self.assertIn("Run mode: Editor", smoke.expect)
+
+
 class LoadTest(TargetsFileTestCase):
     def test_a_valid_file_gives_the_target_with_the_defaults(self):
         self.write(document())

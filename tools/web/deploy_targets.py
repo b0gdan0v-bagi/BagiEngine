@@ -9,9 +9,11 @@ host name of the site that takes the build) and `page` (the name of the page it 
 the other. A Railway service may also name where it lives: `project` (the Railway project id) and `environment` (a name), both or neither.
 Required in both: `game` (the CMake target), `preset` (a web preset). Optional: `base` (the branch the checkout is cut from,
 default main), `area` (the todo area `alltests.py --area` gets, default engine), and for a page of a site `access` (`open`, the default,
-`approved` or `owner`: who the site serves the page to; the upload sends it and the site refuses a page whose rule differs, `DEPLOY.md`). Unknown keys are refused so that a typo cannot pass. Every
-value ends up as one argument of a command or a part of a URL, never in a shell, and none can start with `-`, so the patterns below are
-strict on purpose. Standard library only.
+`approved` or `owner`: who the site serves the page to; the upload sends it and the site refuses a page whose rule differs, `DEPLOY.md`),
+and `smoke`, how `web_target.py --smoke` judges the page in the browser: `{"expect": [regex, ...], "allow": [regex, ...], "click": false}`
+(console messages that must appear, error-level ones that are allowed, and whether check 3 clicks; `tests/web_smoke.py`), every key
+optional. Unknown keys are refused so that a typo cannot pass. Every value ends up as one argument of a command or a part of a URL,
+never in a shell, and none can start with `-`, so the patterns below are strict on purpose. Standard library only.
 """
 
 import json
@@ -44,7 +46,9 @@ SERVICE_KEYS = ("service", "address")
 SITE_KEYS = ("site", "page")
 # Optional keys of a Railway service that only make sense together
 PLACE_KEYS = ("project", "environment")
-OPTIONAL_KEYS = ("base", "area", "access")
+OPTIONAL_KEYS = ("base", "area", "access", "smoke")
+SMOKE_KEYS = ("expect", "allow", "click")
+SMOKE_PATTERN_MAX = 200
 ACCESS_OPEN = "open"
 ACCESS_APPROVED = "approved"
 # A preview page that only the owner can open: a publish to it skips the test gate (web_target.py)
@@ -63,6 +67,13 @@ class TargetsError(Exception):
     """The targets file is missing or wrong; the message names the file and the key."""
 
 
+class Smoke(NamedTuple):
+    """The options of the browser smoke of a target's page (`--expect-console`, `--allow-console`, `--no-click-check`)."""
+    expect: tuple[str, ...] = ()
+    allow: tuple[str, ...] = ()
+    click: bool = True
+
+
 class Target(NamedTuple):
     name: str
     game: str
@@ -76,6 +87,7 @@ class Target(NamedTuple):
     access: str = ACCESS_OPEN
     project: str | None = None
     environment: str | None = None
+    smoke: Smoke = Smoke()
 
     @property
     def kind(self) -> str:
@@ -132,6 +144,31 @@ def _kind_keys(path: Path, where: str, entry: dict) -> tuple[str, ...]:
                        f"or {' and '.join(map(repr, SITE_KEYS))} (a page of a site)")
 
 
+def _parse_patterns(path: Path, where: str, key: str, value: object) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        raise TargetsError(f"{path}: {where}: 'smoke' {key!r} must be a list of regular expressions")
+    for pattern in value:
+        if not isinstance(pattern, str) or not pattern or len(pattern) > SMOKE_PATTERN_MAX or pattern.startswith("-") or "\n" in pattern:
+            raise TargetsError(f"{path}: {where}: 'smoke' {key!r}: {pattern!r} must be one line of 1 to {SMOKE_PATTERN_MAX} characters "
+                               "that does not start with '-'")
+        try:
+            re.compile(pattern)
+        except re.error as error:
+            raise TargetsError(f"{path}: {where}: 'smoke' {key!r}: {pattern!r} is not a regular expression: {error}") from error
+    return tuple(value)
+
+
+def _parse_smoke(path: Path, where: str, value: object) -> Smoke:
+    if not isinstance(value, dict):
+        raise TargetsError(f"{path}: {where}: 'smoke' must be an object")
+    _check_unknown_keys(path, f"{where}, 'smoke'", value, SMOKE_KEYS)
+    click = value.get("click", True)
+    if not isinstance(click, bool):
+        raise TargetsError(f"{path}: {where}: 'smoke' 'click' must be true or false, not {click!r}")
+    return Smoke(_parse_patterns(path, where, "expect", value.get("expect", [])), _parse_patterns(path, where, "allow", value.get("allow", [])),
+                 click)
+
+
 def _parse_target(path: Path, name: str, entry: object) -> Target:
     where = f"target {name!r}"
     if not isinstance(entry, dict):
@@ -151,6 +188,9 @@ def _parse_target(path: Path, name: str, entry: object) -> Target:
         raise TargetsError(f"{path}: {where}: {' and '.join(map(repr, PLACE_KEYS))} come together, only {place[0]!r} is given")
     values = {}
     for key, value in entry.items():
+        if key == "smoke":
+            values[key] = _parse_smoke(path, where, value)
+            continue
         pattern = PATTERNS[key]
         if not isinstance(value, str) or not pattern.fullmatch(value):
             raise TargetsError(f"{path}: {where}: {key!r} must match {pattern.pattern}, not {value!r}")

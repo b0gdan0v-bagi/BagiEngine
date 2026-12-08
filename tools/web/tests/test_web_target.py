@@ -242,6 +242,51 @@ class SdkTest(WebTargetTestCase):
         self.assertIn("not installed", out)
 
 
+class SmokeTest(WebTargetTestCase):
+    def setUp(self):
+        super().setUp()
+        targets = json.loads((self.main / "web" / "targets.json").read_text(encoding="utf-8"))
+        targets["targets"][TARGET]["smoke"] = {"expect": ["Run mode: Editor"], "allow": ["Blocking"], "click": False}
+        write(self.main / "web" / "targets.json", json.dumps(targets))
+        executable = Path("Scripts") / "python.exe" if os.name == "nt" else Path("bin") / "python"
+        self.python = self.main / web_target.SMOKE_VENV / executable
+        self.script = str(self.main / "engine" / web_target.SMOKE_SCRIPT)
+
+    def test_the_smoke_runs_on_the_package_with_the_options_of_the_target_before_the_tar(self):
+        write(self.python)
+        code, out, err, runner = self.run_target(self.main, "--smoke")
+        self.assertEqual(code, 0, err)
+        smoke = runner.commands[-1]
+        self.assertEqual(smoke, [str(self.python), self.script, "--dist", str(web_target.outputs(self.main, TARGET).dist),
+                                 "--expect-console", "Run mode: Editor", "--allow-console", "Blocking", "--no-click-check"])
+        self.assertTrue(self.tar_path(self.main).is_file())
+        self.assertLess(out.index("web_smoke.py"), out.index("tar: "))
+
+    def test_a_failed_smoke_leaves_no_tar(self):
+        write(self.python)
+        write(self.tar_path(self.main), "an earlier build")
+        code, _, err, _ = self.run_target(self.main, "--smoke", runner=FakeRunner(fail=self.script))
+        self.assertEqual(code, 1)
+        self.assertIn("web_smoke.py", err)
+        self.assertFalse(self.tar_path(self.main).exists())
+
+    def test_without_the_venv_nothing_is_built(self):
+        code, _, err, runner = self.run_target(self.main, "--smoke")
+        self.assertEqual(code, 1)
+        self.assertIn("Playwright venv", err)
+        self.assertEqual(runner.calls, [])
+
+    def test_a_build_without_smoke_runs_none(self):
+        write(self.python)
+        _, _, _, runner = self.run_target(self.main)
+        self.assertNotIn(self.script, [word for command in runner.commands for word in command])
+
+    def test_smoke_does_not_go_with_a_publish(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:
+            web_target.run(["--target", TARGET, "--root", str(self.main), "--smoke", "--publish-file", "x.tar"], environ={})
+        self.assertEqual(caught.exception.code, 2)
+
+
 class DryRunTest(WebTargetTestCase):
     def test_a_dry_run_prints_the_plan_and_runs_and_writes_nothing(self):
         write(self.main / "engine" / ".venv" / "bin" / "python")

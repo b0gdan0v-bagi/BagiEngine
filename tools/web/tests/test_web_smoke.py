@@ -95,6 +95,11 @@ class ArgumentsTest(unittest.TestCase):
             self.parse(*argv)
         self.assertEqual(caught.exception.code, 2)
 
+    def test_the_click_check_is_on_unless_left_out_and_then_takes_no_click_point(self):
+        self.assertTrue(self.parse("--dist", "dist").click_check)
+        self.assertFalse(self.parse("--dist", "dist", "--no-click-check").click_check)
+        self.fails("--dist", "dist", "--no-click-check", "--click", "1,2")
+
     def test_defaults(self):
         options = self.parse("--dist", "dist")
         self.assertEqual(options.dist, Path("dist"))
@@ -992,6 +997,16 @@ class SavesRunTest(unittest.TestCase):
         self.assertEqual(code, 0, out.getvalue())
         self.assertIn("ok: (8)", out.getvalue())
         self.assertEqual(len(browser.pages), 3)
+
+    def test_without_the_click_check_a_canvas_that_moves_by_itself_passes_and_nothing_is_clicked(self):
+        page = FakePage(FakeCanvas([STRIPES, OTHER_STRIPES, STRIPES]))
+        fake = FakePlaywright(page)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = web_smoke.run_smoke(options(click_check=False), SimpleNamespace(sync_playwright=fake.sync_playwright))
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn("skip: (3) the click: --no-click-check", out.getvalue())
+        self.assertEqual((page.clicks, page.moves, page.taps), ([], [], []))
 
     def test_run_smoke_skips_check_8_for_the_selftest_page(self):
         fake = FakePlaywright(FakePage(FakeCanvas([STRIPES], after_click=[OTHER_STRIPES])))
