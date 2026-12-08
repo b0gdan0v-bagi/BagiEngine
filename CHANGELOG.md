@@ -53,6 +53,14 @@ Entry: `physics-2d`. Bump: patch.
 
 - `PhysicsWorld2D::Step` returns whether a step was simulated. Adapt: nothing; only `PhysicsWorld2DComponent` calls it.
 
+## 0.42.1 - 2026-12-07 - Artgen CI: the generate job fails when ComfyUI is not running, so the GPU machine has to keep it up all the time
+
+Entry: `artgen-ci-start-comfyui`. Bump: patch.
+
+### Changed
+
+- `tools/artgen/ci_generate.py` starts a local installed ComfyUI when it is down and stops what it started at the end (success, failure or Ctrl+C); a ComfyUI started by hand is used and left running, and a leftover of a killed job (found by its pid file) is used and stopped. `--keep-comfyui` leaves a started ComfyUI running. ComfyUI not installed, a remote URL or a missing model ends the step with exit 1 and the reason. The CI runner's cancel or timeout kills the step's process tree on Windows, ComfyUI included (`tools/artgen/ci/CLAUDE.md`).
+
 ## 0.42.0 - 2026-12-07 - A control run nobody sees quits after 30 minutes with no client
 
 Entry: `control-orphan-exit`. Bump: minor.
@@ -85,6 +93,17 @@ Entry: `engine-game-gaps`. Bump: minor. Content version: 8.
 
 - Step 7 to 8 (`s0007_node_override_patches`): removes `ref` from a `node` in the `children` of a `node` in scenes and node files, and reports each.
 
+## 0.40.2 - 2026-12-07 - Artgen: a batch of art cannot be ordered from the CI page and picked later: generation needs the Windows PC or the editor at hand
+
+Entry: `engine-artgen-ci`. Bump: patch.
+
+### Added
+
+- `tools/artgen/ci_generate.py`: the generation step of a CI pipeline. It reads the subject from the env `ARTGEN_SUBJECT`, takes `--count` and `--preset`, refuses a paid provider, checks that ComfyUI answers first, writes the variants into `artgen/out/ci` and prints `[k/n] <file>` progress lines.
+- `artgen.py pipeline --game-root R [--title T] [--check FILE]` prints the `artgen` block for a game's `pipelines.toml` (a picture folder with picks) and checks an existing file against the game's ComfyUI presets.
+- `artgen.py accept --ci-run N --exe <editor build> [--name a,b,c] [--replace] [--dry-run]` downloads the picks of a CI run with `bagi-ci picks` and accepts each through the headless editor's own Accept (a sprite into TextureLibrary, a sound as a clip). Names are derived from the files unless `--name` gives them; a name already taken is refused without `--replace`.
+- The `/artgen` skill has the scenario "take the picks of CI run N"; `tools/artgen/ci/CLAUDE.md` describes the pipeline.
+
 ## 0.40.1 - 2026-12-07 - The SDL GPU backend in a window: 2D, textures, ImGui and the editor
 
 Entry: `render-3d`. Merge: 2. Bump: patch.
@@ -97,6 +116,18 @@ Entry: `render-3d`. Merge: 2. Bump: patch.
 ### Changed
 
 - The perf, stress and control tools know the backend `sdl-gpu-api`; on it `gpuMs` has no value, since the SDL GPU API has no timestamp queries. Adapt: nothing.
+
+## 0.40.0 - 2026-12-07 - Arena runner: runs live in ~/.bagi-ci/arena, and a run has a small result pack to take to another machine
+
+Entry: `arena-home-and-result-pack`. Bump: minor.
+
+### Added
+
+- `arena.py pack <run>` writes the run's result pack into `<run>/pack/` and prints that folder: the report, `run.json`, the journal and the log gzipped, the task file and the seeds the run took in the format of a `seedRanges` file; no copy of the program, the adapter or `files/`. It can be taken of a run that still plays, and the same run state gives the same bytes. Nothing reads its ranges back.
+
+### Breaking
+
+- The default home of the arena's runs is `~/.bagi-ci/arena` (beside the CI daemon), no longer `~/.claude/arena`; `BAGI_ARENA_HOME` still overrides. Adapt: with no run live and before the first `start` with this runner, move the old runs: `mkdir -p ~/.bagi-ci && mv ~/.claude/arena ~/.bagi-ci/arena` (PowerShell: `mkdir -Force $HOME\.bagi-ci; Move-Item $HOME\.claude\arena $HOME\.bagi-ci\arena`); a checkout with an older engine keeps the old home, so start no runs from it after the move.
 
 ## 0.39.0 - 2026-12-07 - 2D physics in a scene: a world, rigid bodies and colliders as components
 

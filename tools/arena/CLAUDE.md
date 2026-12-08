@@ -14,6 +14,7 @@ python3 <engine>/tools/arena/arena.py [--root DIR] schema [--check]  # writes th
 python3 <engine>/tools/arena/arena.py [--root DIR] start <task>      # and pause, resume, stop, threads ("The worker")
 python3 <engine>/tools/arena/arena.py [--root DIR] list [--json]     # tasks and runs
 python3 <engine>/tools/arena/arena.py [--root DIR] report <run>      # the whole report
+python3 <engine>/tools/arena/arena.py [--root DIR] pack <run>        # the result pack ("Runs")
 ```
 
 Exit code: 0 done, 2 refused (wrong arguments, an invalid task, a refused command; nothing was changed), 1 an error, also `schema --check` of a stale file. Files are UTF-8, and so is what is printed of them, whatever the console's code page.
@@ -45,7 +46,7 @@ The first fenced `json` block under `## Arena` of `<root>/.claude/rules/arena-pr
  "runTool": ["{python}", "{engine}/tools/arena/arena.py", "--root", "{root}"]}
 ```
 
-The runs' home (`<home>`) is `~/.claude/arena`, or `BAGI_ARENA_HOME`.
+The runs' home (`<home>`) is `~/.bagi-ci/arena`, or `BAGI_ARENA_HOME`. A person moves the runs left in `~/.claude/arena`: `mkdir -p ~/.bagi-ci && mv ~/.claude/arena ~/.bagi-ci/arena` (PowerShell: `mkdir -Force $HOME\.bagi-ci; Move-Item $HOME\.claude\arena $HOME\.bagi-ci\arena`). Only with no run live (stop it first; macOS would move it from under its worker), with `~/.bagi-ci/arena` not there yet (else the folder lands inside it) and before the first `start` with this runner (the new home has no list of played seeds). A moved run resumes: it holds no absolute path.
 
 ## Contract 1
 
@@ -58,6 +59,7 @@ The agent calls one command, the checkout's **run tool** (`runTool`): from the r
 | `list --json` | one JSON object in UTF-8, at most 65536 bytes with its line end, and nothing else |
 | `start <task>` | the run's id alone; the run is detached, and queued while another plays |
 | `pause <run>`, `resume <run>`, `stop <run>`, `threads <run> <n>` | `ok` ("The worker") |
+| `pack <run>` | the folder of the run's result pack alone ("Runs") |
 
 The exit codes are those above; the reason of a 1 or a 2 is on standard error.
 
@@ -79,9 +81,9 @@ A **task** (they are listed by name): `name`, what `start` takes; `title` and `d
 | `tables` | `[{"title", "columns", "rows"}]`; a cell is a string or a number |
 | `log` | the last lines of the run's log |
 
-**Size.** Every value is cut first (limits: the head of `arena_list.py`): a table that lost rows says so in its title, a long report ends with a note, only the latest finished runs are listed. An answer still too big loses, the oldest first: report, tables and log of finished runs; the descriptions of tasks; finished runs; then the same of live ones; at last tasks.
+**Size.** To fit, values are cut and then whole parts and entries dropped (limits and order: `arena_list.py`).
 
-**`list` reads files only:** it writes nothing, starts no program, verifies no copy and reads only the end of a log. A task file or a run that cannot be read is shown with its `problem` or `error`, an adapter that cannot be loaded is the problem of every task, and only a broken rules block fails the list.
+**`list` reads files only:** it writes nothing and starts no program. A task file or a run that cannot be read is shown with its `problem` or `error`, an adapter that cannot be loaded is the problem of every task, and only a broken rules block fails the list.
 
 ## The adapter
 
@@ -123,7 +125,7 @@ A kind's schema is one object: the common fields, `task_fields()` and the kind's
 
 **After the schema**, what it cannot say: range names are unique, a range has at least 2 seeds, its seeds lie below both `seedLimit` and `scaleShift`, a judged range overlaps no other range of the task, the verdict's names fit, then the kind's `check`. A task **cannot start** for any of these, for what the register holds against it, or when the adapter's program is not built.
 
-**The schema file** is draft-07, `anyOf` over the kinds' schemas. The same schemas give the same bytes; `schema --check` ignores converted line ends.
+**The schema file** is draft-07, `anyOf` over the kinds' schemas. The same schemas give the same bytes.
 
 ## Seeds
 
@@ -148,6 +150,9 @@ A run is a folder `<home>/<game>/<task>-<yyyymmdd-hhmmss>[-n]`, executed by **on
 | `adapter/` | the `.py` files of the adapter's folder, without `tests/` and `__pycache__` |
 | `tool/` | the runner's own copy (`tool/arena/`, `tool/alltests/alltests_host.py`) |
 | `register/`, `journal.jsonl`, `log.txt`, `report.md` | the game's `seedRanges` file, the portions played, what happened, the report |
+| `pack/` | the result pack, written anew by each `pack <run>` |
+
+**The result pack** is small enough to take to another machine: report, journal, log, task and the seeds the run took, in the format of a `seedRanges` file (`arena_pack.py`). It can be taken of a run that still plays. Nothing reads its ranges back: the game's file in git stays the only seed list the PCs share.
 
 **After it is made a run reads nothing of the checkout**: no branch switch, rebuild or edit reaches it, and seeds the game adds to its list afterwards do not hold against it. A copy that changed or went fails the run, so a program writes nothing into its own files. Only the local list of seeds is shared, beside the runs.
 
@@ -175,7 +180,7 @@ The `context` has `task`, `portion_cells` (fixed with the run), `scale`, `range(
 
 **Runners of other checkouts and versions share the home: a field may be added, never renamed.**
 
-States: `queued`, `running`, `paused` (the live ones), `stopped`, `done`, `failed`. A live one whose `alive.lock` is free reads as `stopped`, "the process is gone" (after a reboot all of them; a person resumes); a launched run no worker has taken yet counts as alive for some minutes; a later worker leaves it. `read_status` writes nothing. Every queued run has its own waiting worker; the smallest `ticket` among the live queued runs told to run takes `pc.lock`.
+States: `queued`, `running`, `paused` (the live ones), `stopped`, `done`, `failed`. A live one whose `alive.lock` is free reads as `stopped`, "the process is gone" (after a reboot all of them; a person resumes); a launched run no worker has taken yet counts as alive for some minutes; a later worker leaves it. Every queued run has its own waiting worker; the smallest `ticket` among the live queued runs told to run takes `pc.lock`.
 
 | Command | Effect | Refused (and any unknown run) |
 |---------|--------|-------------------------------|
@@ -189,12 +194,7 @@ What a command finds already done is no error. `speed` is participant x seed pai
 
 ## What a run does to the machine
 
-In `arena_host.py` what differs between systems takes the system and its calls as arguments, so every branch has a test on any of them. Portions have a low priority, a worker once it has taken its run (a low one could keep a busy PC from getting it there), a stop ends a portion with all it started, the PC is kept awake only while a run plays (a failure costs a line of the log), and the load shown is the whole PC's.
-
-- A worker gets no stream of its starter (a caller that reads the output of `start` would wait for the run), no terminal and, on Windows, leaves the starter's job when the job lets go. It reopens its stderr to append to the log: the handle it is passed would write over it on Windows.
-- The file of a lock holds no data: a lock of Windows is mandatory.
-- A worker ended from outside does not take its portion with it; the portion ends by itself.
-- On macOS a worker leaves the background band that the todo service's agent passes on before it takes a lock, as the last resort replaces the process (`tools/alltests/CLAUDE.md`, "What a run does to the machine").
+Portions have a low priority, as has a worker once it has taken its run; a stop ends a portion with all it started; the PC is kept awake only while a run plays; the load shown is the whole PC's. On macOS a worker leaves the background band first (`tools/alltests/CLAUDE.md`, "What a run does to the machine"). A worker ended from outside does not take its portion with it; the portion ends by itself.
 
 ## Pooling
 
