@@ -8,6 +8,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/PassKey.h>
 #include <CoreWebGl/WebGlDevice.h>
+#include <CoreWebGl/WebGlImGuiRenderer.h>
 #include <CoreWebGl/WebGlObjects.h>
 #include <CoreWebGl/WebGlRenderTarget.h>
 #include <cstdint>
@@ -23,6 +24,8 @@ namespace BECore {
      * at a time: a page has one canvas and so one context. Main thread only.
      *
      * The passes of GetGpuDevice() and the 2D draws, which GpuPainter2D records through that device, are GL calls made as they come.
+     *
+     * In a window it serves RenderEvents::ImGui*Event, with ImGui drawn into the back buffer.
      */
     class WebGlRendererBackend : public IRenderer {
         BE_CLASS(WebGlRendererBackend)
@@ -135,6 +138,11 @@ namespace BECore {
         [[nodiscard]] bool FollowWindow();
         // Draws the back buffer into the canvas
         void DrawToCanvas();
+        // The RenderEvents::ImGui*Event (WebGlRendererBackendImGui.cpp)
+        void OnImGuiInit();
+        void OnImGuiNewFrame();
+        void OnImGuiRender();
+        void ShutdownImGui();
         [[nodiscard]] CaptureResult ReadCapture() const;
         void AnswerCapture(CaptureResult result);
 
@@ -159,6 +167,7 @@ namespace BECore {
         IntrusivePtr<WebGlRenderTarget> _boundTarget;
         IntrusivePtr<WebGlDevice> _gpuDevice;
         GpuPainter2D _painter;
+        WebGlImGuiRenderer _imgui;
         // The output the 2D draws are in, until something else draws: GL has no pass object to keep open
         Optional<WebGlColorTarget> _drawTarget;
         // No batch has been recorded into _drawTarget, so the painter and the device know nothing of it

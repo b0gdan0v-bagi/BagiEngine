@@ -11,10 +11,20 @@ An `IRenderer` named by `renderer="WebGlRendererBackend"`. Its contract is the o
 - **Row 0 is the top** of every other framebuffer, as in an uploaded texture, because the shaders are built with Y turned over. So scissor, viewport, `readPixels` and sampling need no flip, and the front face is `GL_CW`.
 - **Swap interval 1** keeps Emscripten's loop on `requestAnimationFrame`; 0 (`--uncapped`) moves it to a timer.
 - The back buffer follows the window at `BeginFrame()`. Nothing sleeps for a hidden window: the thread is the page's.
+- **A lost context** (the browser takes it from a page, as under memory pressure) is not recovered from: no object is made again, so the page draws nothing until it is loaded anew. Only a capture says so.
 
 ## 2D draws
 
 As on SDL GPU (`../SdlGpu/CLAUDE.md`, "2D draws"): `SubmitBatch()` records the batch with `GpuPainter2D` through the backend's own device. GL has no pass object, so the 2D pass is only the backend remembering the output the draws are in. Whatever else draws (a pass of the device, the target calls, `Present()`) forgets it, and the next 2D draw sets the output up afresh: new code that draws outside the device calls `EndDrawPass()` first.
+
+## ImGui
+
+In a window the backend serves `RenderEvents::ImGui*Event`, with `ImGui_ImplSDL3` for the platform side and a renderer of its own (`WebGlImGuiRenderer`) for the draw data, since the vendored ImGui has no OpenGL backend and nothing is added to it. It draws into the back buffer with the program of `ImGui.slang`, which makes the vertex colours linear as on SDL GPU.
+
+- **Textures:** ImGui asks for them as it goes (`ImGuiBackendFlags_RendererHasTextures`); they are `RGBA8`, whose texels are taken as they are. What `ImGui::Image` shows is the GL name of an engine texture or target.
+- GL ES 3.0 adds no vertex offset at a draw: that of a command goes into the attribute pointers, as in the device. A command with texture 0 draws nothing.
+- A page has no windows outside its canvas, so ImGui is given no platform windows.
+- `Destroy()` stops the renderer first, when nothing else has.
 
 ## `WebGlDevice`
 

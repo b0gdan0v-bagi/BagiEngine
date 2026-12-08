@@ -114,6 +114,10 @@ void main() {
 
         Subscribe<RenderEvents::RenderPresentEvent, &WebGlRendererBackend::Present>(this);
         Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &WebGlRendererBackend::Destroy>(this);
+        Subscribe<RenderEvents::ImGuiInitEvent, &WebGlRendererBackend::OnImGuiInit>(this);
+        Subscribe<RenderEvents::ImGuiShutdownEvent, &WebGlRendererBackend::ShutdownImGui>(this);
+        Subscribe<RenderEvents::ImGuiNewFrameEvent, &WebGlRendererBackend::OnImGuiNewFrame>(this);
+        Subscribe<RenderEvents::ImGuiRenderEvent, &WebGlRendererBackend::OnImGuiRender>(this);
 
         LOG_INFO("WebGlRendererBackend: Initialized, {} x {}", _width, _height);
         return true;
@@ -230,6 +234,8 @@ void main() {
     void WebGlRendererBackend::Destroy() {
         // The open batch is not submitted; dropping it releases its texture while the context is there
         DiscardBatch();
+        // Before the context, when nothing else has: its textures and program are of it
+        ShutdownImGui();
         // Before the device and the context, which its pipelines and its texture are of
         _painter.Reset();
         EndDrawPass();
