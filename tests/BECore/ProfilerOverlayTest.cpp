@@ -13,7 +13,7 @@
 #include <Common/ProfilerTestSupport.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/TestText.h>
-#include <CoreSDL/SDLEvents.h>
+#include <Events/SDLEvents.h>
 #include <Widgets/ProfilerOverlayWidget.h>
 #include <chrono>
 #include <cmath>

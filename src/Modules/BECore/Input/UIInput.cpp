@@ -2,8 +2,8 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Time/FrameDemand.h>
-#include <CoreSDL/SDLEvents.h>
 #include <EASTL/algorithm.h>
+#include <Events/SDLEvents.h>
 #include <chrono>
 
 namespace BECore {

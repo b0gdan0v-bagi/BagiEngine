@@ -9,7 +9,7 @@
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Renderer/ITexture.h>
 #include <CoreSDL/ImageFile.h>
-#include <CoreSDL/SDLEvents.h>
+#include <Events/SDLEvents.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreVulkan/VulkanFramePolicy.h>
 #include <CoreVulkan/VulkanRenderTarget.h>

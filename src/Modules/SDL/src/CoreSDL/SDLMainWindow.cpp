@@ -4,12 +4,12 @@
 #include <BECore/MainWindow/WindowTitle.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Utils/ScopeGuard.h>
-#include <CoreSDL/SDLEvents.h>
 #include <CoreSDL/SDLUtils.h>
 #include <CoreSDL/SDLWebCanvas.h>
 #include <CoreSDL/SDLWebTextInput.h>
 #include <CoreSDL/SDLWindowConfig.h>
 #include <Events/ApplicationEvents.h>
+#include <Events/SDLEvents.h>
 #include <Generated/SDLWindowConfig.gen.hpp>
 #include <cmath>
 

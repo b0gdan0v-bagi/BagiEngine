@@ -53,10 +53,12 @@ be_link_content_roots(BagiEngineTestSupport ENGINE "${_ENGINE_CONTENT_ROOT}")
 get_filename_component(TESTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}" DIRECTORY)
 target_include_directories(BagiEngineTestSupport PUBLIC ${TESTS_DIR} ${CMAKE_BINARY_DIR})
 
+# SDLModule: headers of this folder reach its headers, and check_headers.py compiles them with the flags of this library
 target_link_libraries(BagiEngineTestSupport PUBLIC
     BECoreModule
     EventsModule
     TaskSystemModule
     GamesModule
+    SDLModule
     GTest::gtest
 )

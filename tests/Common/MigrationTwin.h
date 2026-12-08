@@ -29,8 +29,8 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/TestFiles.h>
 #include <Common/UIInputEvents.h>
-#include <CoreSDL/SDLEvents.h>
 #include <Events/InputEvents.h>
+#include <Events/SDLEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <algorithm>
 #include <cstddef>

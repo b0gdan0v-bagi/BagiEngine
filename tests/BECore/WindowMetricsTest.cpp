@@ -3,9 +3,9 @@
 #include <BECore/MainWindow/IMainWindow.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Require.h>
-#include <CoreSDL/SDLEvents.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreSDL/SDLUtils.h>
+#include <Events/SDLEvents.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {

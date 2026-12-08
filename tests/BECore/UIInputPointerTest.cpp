@@ -1,6 +1,6 @@
 #include <BECore/Input/UIInput.h>
 #include <Common/Printers.h>
-#include <CoreSDL/SDLEvents.h>
+#include <Events/SDLEvents.h>
 #include <gtest/gtest.h>
 #include <limits>
 

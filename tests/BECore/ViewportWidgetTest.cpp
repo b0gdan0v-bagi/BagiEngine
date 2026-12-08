@@ -6,7 +6,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
-#include <CoreSDL/SDLEvents.h>
+#include <Events/SDLEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/Viewport/ViewportWidget.h>
 #include <gtest/gtest.h>

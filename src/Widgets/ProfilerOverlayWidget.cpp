@@ -16,8 +16,8 @@
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/Text/TextLayout.h>
 #include <BECore/Text/TextRenderer.h>
-#include <CoreSDL/SDLEvents.h>
 #include <CoreSDL/SDLWebDownload.h>
+#include <Events/SDLEvents.h>
 #include <Generated/ProfilerOverlayWidget.gen.hpp>
 #include <cmath>
 

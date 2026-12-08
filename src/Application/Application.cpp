@@ -33,9 +33,9 @@
 #include <BECore/UI/UIBoxTextureCache.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <BECore/Widgets/WidgetManager.h>
-#include <CoreSDL/SDLEvents.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
+#include <Events/SDLEvents.h>
 #include <Games/GameManager.h>
 #include <Games/ReplayControl.h>
 #include <Physics/PhysicsDebugControl.h>

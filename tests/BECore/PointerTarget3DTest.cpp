@@ -21,7 +21,7 @@
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/UIInputEvents.h>
-#include <CoreSDL/SDLEvents.h>
+#include <Events/SDLEvents.h>
 #include <Generated/PointerTarget3DTest.gen.hpp>
 #include <gtest/gtest.h>
 
