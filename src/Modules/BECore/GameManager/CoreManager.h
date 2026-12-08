@@ -11,6 +11,7 @@
 
 namespace BECore {
 
+    class ActionsLibrary;
     class Application;
     class AssertHandlerManager;
     class AudioManager;
@@ -242,6 +243,11 @@ namespace BECore {
             return *GetInstance()._uiInput;
         }
 
+        /// The action names of the components (`Input/ActionsLibrary.h`). Main thread only
+        static ActionsLibrary& GetActionsLibrary() {
+            return *GetInstance()._actionsLibrary;
+        }
+
         /// Where the tools find the tutorial a game runs: it attaches its `TutorialRunner` here (`Tutorial/CLAUDE.md`). Main thread only
         static TutorialHub& GetTutorials() {
             return *GetInstance()._tutorials;
@@ -370,6 +376,7 @@ namespace BECore {
         UniquePtr<UIStrings> _uiStrings;
         UniquePtr<UIThemes> _uiThemes;
         UniquePtr<TutorialHub> _tutorials;
+        UniquePtr<ActionsLibrary> _actionsLibrary;  // before _sceneManager: the components of the scenes add to it
         IntrusivePtr<SceneManager> _sceneManager;
         UniquePtr<DrawWriteLedger> _drawWriteLedger;  // after _sceneManager: the elements it holds go as those of the scenes do
         UniquePtr<TextureLibrary> _textureLibrary;

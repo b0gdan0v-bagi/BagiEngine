@@ -1,5 +1,6 @@
 #include "ComponentInspectors.h"
 
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ActionsLibrary.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Scene/Components/ChangeToRandomColorDebugComponent.h>
@@ -238,7 +239,7 @@ namespace BECore {
         // Action combo; noneLabel is shown when current is empty ("(none)" / "(any)"), a draft adds a text field for it and
         // a button to register a new action
         bool ActionCombo(const char* label, StringView field, PoolString& current, const char* noneLabel, NewActionDraft* draft) {
-            const auto& entries = ActionsLibrary::GetInstance().GetAll();
+            const auto& entries = CoreManager::GetActionsLibrary().GetAll();
             bool changed = false;
 
             int currentIndex = -1;
@@ -274,7 +275,7 @@ namespace BECore {
                 ImGui::SameLine();
                 if (IconTextButton(ICON_LC_PLUS, "Add", "Add the name to the actions library")) {
                     if (draft->front() != '\0') {
-                        ActionsLibrary::GetInstance().Add(PoolString::Intern(StringView(draft->data())));
+                        CoreManager::GetActionsLibrary().Add(PoolString::Intern(StringView(draft->data())));
                         draft->front() = '\0';
                     }
                 }

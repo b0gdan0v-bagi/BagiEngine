@@ -3,13 +3,19 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/PoolString/PoolStringMap.h>
 #include <BECore/Types/Types.h>
-#include <BECore/Utils/Singleton.h>
 #include <EASTL/unordered_set.h>
 
 namespace BECore {
 
-    class ActionsLibrary : public Singleton<ActionsLibrary> {
+    /// The action names that components declare, which the editor offers to pick from. The program's one list is `CoreManager::GetActionsLibrary()`
+    class ActionsLibrary {
     public:
+        ActionsLibrary() = default;
+        ActionsLibrary(const ActionsLibrary&) = delete;
+        ActionsLibrary& operator=(const ActionsLibrary&) = delete;
+
+        [[deprecated("use CoreManager::GetActionsLibrary()")]] static ActionsLibrary& GetInstance();
+
         const Vector<PoolString>& GetAll() const {
             return _entries;
         }
