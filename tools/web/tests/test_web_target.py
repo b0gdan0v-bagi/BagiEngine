@@ -646,3 +646,7 @@ class PublishDryRunTest(PublishTestCase):
                     self.assertIn(word, done.out)
                 self.assertEqual((done.railway.calls, self.uploads, alltests.runs), ([], [], []))
         self.assertEqual(files_under(self.temp), before)
+
+
+if __name__ == "__main__":
+    unittest.main()

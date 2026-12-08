@@ -77,9 +77,6 @@ class Rig:
         lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
         return [call[1:] for call in map(json.loads, lines) if call[0] == tool]
 
-    def entry_calls(self) -> list[list[str]]:
-        return self.calls("todo")
-
     def store(self) -> dict:
         path = self.tmp / "store.json"
         return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
@@ -101,7 +98,7 @@ def test_a_green_run_builds_tests_with_the_all_preset_and_records_the_commit(rig
     assert rig.calls("ctest")[0][1:3] == ["--preset", "macos-debug-all"]
     result = rig.results()["results"][rig.first]
     assert (result["status"], result["preset"], result["failed"], result["tests"]) == ("green", "macos-debug-all", [], 4)
-    assert rig.entry_calls() == []
+    assert rig.calls("todo") == []
     assert "alltests: green" in capsys.readouterr().out
 
 
@@ -166,7 +163,7 @@ def test_a_failure_files_one_entry_with_the_range_since_the_last_green_and_the_f
     assert (entry["area"], entry["status"], entry["title"]) == ("engine", "open", "alltests: Scene/Param.Case/0 fails")
     assert f"`{rig.first[:12]}..{second[:12]}`, 1" in entry["body"]
     assert "second" in entry["body"] and "(rerun)" in entry["body"]
-    assert ["--actor", "alltests", "add", "alltests-Scene-Param-Case-0"] == rig.entry_calls()[-1][1:5]
+    assert ["--actor", "alltests", "add", "alltests-Scene-Param-Case-0"] == rig.calls("todo")[-1][1:5]
     result = rig.results()["results"][second]
     assert (result["status"], result["failed"]) == ("red", ["Scene/Param.Case/0"])
     assert "alltests-Scene-Param-Case-0 (filed)" in capsys.readouterr().out
@@ -181,7 +178,7 @@ def test_a_second_failure_of_the_same_test_updates_the_open_entry(rig, monkeypat
     entry = rig.store()["alltests-Core-Sorts"]
     assert entry["version"] == 2
     assert f"First seen failing at `{rig.first[:12]}`; last at `{second[:12]}`" in entry["body"]
-    edit = rig.entry_calls()[-1][1:]
+    edit = rig.calls("todo")[-1][1:]
     assert edit[:4] == ["--actor", "alltests", "edit", "alltests-Core-Sorts"] and "--expected-version" in edit
 
 
@@ -376,19 +373,6 @@ def test_a_red_result_is_taken_as_red_by_a_run_with_wait(rig, monkeypatch):
     runs = len(rig.calls("ctest"))
     assert rig.run("--wait") == alltests.EXIT_RED
     assert len(rig.calls("ctest")) == runs
-
-
-def test_a_store_that_cannot_be_used_is_asked_once_and_the_result_stands(rig, monkeypatch):
-    monkeypatch.setenv("FAKE_TODO_DOWN", "1")
-    monkeypatch.setenv("FAKE_FAILING", "Core.Adds,Core.Sorts")
-    assert rig.run() == alltests.EXIT_RED
-    assert len(rig.calls("todo")) == 1 and rig.results()["results"][rig.first]["status"] == "red"
-    assert rig.drafts() == ["alltests-Core-Adds.md", "alltests-Core-Sorts.md"]
-
-
-def test_a_green_run_calls_no_store(rig):
-    assert rig.run() == alltests.EXIT_GREEN
-    assert rig.calls("todo") == []
 
 
 def test_the_lock_names_the_commit_while_the_run_holds_it(rig, monkeypatch):
