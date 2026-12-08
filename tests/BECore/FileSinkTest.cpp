@@ -184,7 +184,7 @@ namespace BECore::Tests {
 
     TEST_F(FileSinkFileTest, WholeMessageOfTheRingCellKeepsItsLine) {
         const String file = _folder.PathOf("sink.log");
-        const String message(LogEntry::MaxMessageSize - 1, 'm');
+        const String message(LogEntry::kMaxMessageSize - 1, 'm');
         {
             const auto manager = MakeManager(file, false);
             manager->GetSink<FileSink>()->Write(LogLevel::Warning, message);

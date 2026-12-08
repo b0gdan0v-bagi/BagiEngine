@@ -105,7 +105,7 @@ namespace BECore {
         /// Formats outside the ring's claim: a Formatter of a user type may be slow or log itself, and must never hold up the single consumer
         template <typename... Args>
         static void LogFormatted(LogLevel level, LogSite site, FormatString<Args...> fmt, Args&&... args) {
-            constexpr size_t kCapacity = LogEntry::MaxMessageSize - 1;
+            constexpr size_t kCapacity = LogEntry::kMaxMessageSize - 1;
             char buffer[kCapacity];
             const FormatResult result = FormatToN(buffer, kCapacity, fmt, std::forward<Args>(args)...);
             LogEvent::Emit(level, StringView{buffer, std::min(result.size, kCapacity)}, site);

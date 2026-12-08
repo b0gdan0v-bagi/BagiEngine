@@ -69,7 +69,7 @@ namespace BECore::Tests {
 
         const LogRecorder::Entry* entry = recorder.Find(LogLevel::Error, {"LogSiteTest long"});
         ASSERT_NE(entry, nullptr);
-        EXPECT_EQ(entry->message.size(), LogEntry::MaxMessageSize - 1);
+        EXPECT_EQ(entry->message.size(), LogEntry::kMaxMessageSize - 1);
         EXPECT_EQ(entry->site.line, kLine);
         ASSERT_NE(entry->site.file, nullptr);
     }

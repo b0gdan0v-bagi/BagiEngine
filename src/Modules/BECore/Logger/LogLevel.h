@@ -32,6 +32,6 @@ namespace BECore {
         }
     }
 
-    constexpr const char* LogColorReset = "\033[0m";
+    constexpr const char* kLogColorReset = "\033[0m";
 
 }  // namespace BECore

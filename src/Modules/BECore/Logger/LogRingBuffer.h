@@ -13,12 +13,12 @@
 namespace BECore {
 
     struct LogEntry {
-        static constexpr size_t MaxMessageSize = 512;
+        static constexpr size_t kMaxMessageSize = 512;
 
         LogLevel level = LogLevel::Debug;
         uint16_t messageLength = 0;
         LogSite site;
-        char message[MaxMessageSize] = {};
+        char message[kMaxMessageSize] = {};
     };
 
     /**
@@ -33,7 +33,7 @@ namespace BECore {
     template <size_t Capacity = 4096>
     class LogRingBuffer {
         static_assert((Capacity & (Capacity - 1)) == 0, "Capacity must be a power of 2");
-        static constexpr size_t Mask = Capacity - 1;
+        static constexpr size_t kMask = Capacity - 1;
 
         struct Cell {
             std::atomic<size_t> sequence{0};
@@ -50,7 +50,7 @@ namespace BECore {
         /**
          * @brief Push a log entry into the buffer (lock-free, thread-safe).
          *
-         * A message longer than LogEntry::MaxMessageSize-1 characters is truncated.
+         * A message longer than LogEntry::kMaxMessageSize-1 characters is truncated.
          *
          * @return true on success, false if the buffer is full (entry dropped).
          */
@@ -58,7 +58,7 @@ namespace BECore {
             size_t pos = _writeHead.load(std::memory_order_relaxed);
 
             for (;;) {
-                Cell& cell = _buffer[pos & Mask];
+                Cell& cell = _buffer[pos & kMask];
                 size_t seq = cell.sequence.load(std::memory_order_acquire);
                 auto diff = static_cast<std::ptrdiff_t>(seq) - static_cast<std::ptrdiff_t>(pos);
 
@@ -68,7 +68,7 @@ namespace BECore {
                         LogEntry& entry = cell.entry;
                         entry.level = level;
                         entry.site = site;
-                        const size_t len = std::min(message.size(), LogEntry::MaxMessageSize - 1);
+                        const size_t len = std::min(message.size(), LogEntry::kMaxMessageSize - 1);
                         entry.messageLength = static_cast<uint16_t>(len);
                         std::memcpy(entry.message, message.data(), len);
                         entry.message[len] = '\0';
@@ -101,7 +101,7 @@ namespace BECore {
             size_t count = 0;
 
             for (;;) {
-                Cell& cell = _buffer[_readHead & Mask];
+                Cell& cell = _buffer[_readHead & kMask];
                 size_t seq = cell.sequence.load(std::memory_order_acquire);
                 auto diff = static_cast<std::ptrdiff_t>(seq) - static_cast<std::ptrdiff_t>(_readHead + 1);
 
