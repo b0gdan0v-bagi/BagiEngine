@@ -1,5 +1,7 @@
 #include "UIRectInspector.h"
 
+#include <BECore/Memory/ArenaAllocator.h>
+#include <BECore/Memory/ScratchArena.h>
 #include <BECore/UI/UIAnchorPresets.h>
 #include <BECore/UI/UIElementDrag.h>
 #include <BECore/UI/UILayout.h>
@@ -21,6 +23,8 @@ namespace BECore {
         constexpr float kFlexDragSpeed = 0.05f;
         constexpr float kUnitSwitchSpacing = 2.0f;  // between a number and its px / % button
         constexpr size_t kRegionBufferSize = 128;
+        constexpr char kNotPublished[] = " (not published)";
+        constexpr size_t kButtonLabelSize = 64;  // "Anchor: " with the longest preset name and the button's id
 
         /// Drag fields in the mono font with their name after them in the UI font (ImGui draws the label of a drag field with
         /// the font of the field, so @p id is hidden: it starts with `##`). One to four floats; the width is the next item width.
@@ -107,17 +111,23 @@ namespace BECore {
 
         bool InspectRegion(const UICanvasComponent& canvas, const UIElement& element, UIRectSpec& spec) {
             bool changed = false;
-            const auto choices = UIRectEdit::RegionChoices(canvas.GetRegions(), spec.region);
             ImGui::SetNextItemWidth(kPairWidth);
             if (ImGui::BeginCombo("Region##region", spec.region.Empty() ? "(none)" : spec.region.CStr())) {
                 if (ImGui::Selectable("(none)", spec.region.Empty())) {
                     spec.region = PoolString{};
                     changed = true;
                 }
+                const ScratchScope scratch;
+                ArenaVector<PoolString> choices{ArenaAllocator(scratch.GetArena())};
+                UIRectEdit::RegionChoices(canvas.GetRegions(), spec.region, choices);
                 for (const PoolString& name : choices) {
-                    const bool published = canvas.GetRegions().Find(name) != nullptr;
-                    const String label = Format("{}{}", name.CStr(), published ? "" : " (not published)");
-                    if (ImGui::Selectable(label.c_str(), name == spec.region)) {
+                    const char* label = name.CStr();
+                    char unpublished[kRegionBufferSize + sizeof(kNotPublished)];
+                    if (canvas.GetRegions().Find(name) == nullptr) {
+                        snprintf(unpublished, sizeof(unpublished), "%s%s", label, kNotPublished);
+                        label = unpublished;
+                    }
+                    if (ImGui::Selectable(label, name == spec.region)) {
                         spec.region = name;
                         changed = true;
                     }
@@ -238,8 +248,9 @@ namespace BECore {
 
         const UIAnchorPreset* current = UIAnchorPresets::Match(spec);
         ImGui::BeginDisabled(!hasBox);
-        const String presetLabel = Format("Anchor: {}##preset_button", current ? UIAnchorPresets::Name(*current) : "Custom");
-        if (ImGui::Button(presetLabel.c_str())) {
+        char presetLabel[kButtonLabelSize];
+        snprintf(presetLabel, sizeof(presetLabel), "Anchor: %s##preset_button", current ? UIAnchorPresets::Name(*current) : "Custom");
+        if (ImGui::Button(presetLabel)) {
             ImGui::OpenPopup("##anchor_presets");
         }
         if (ImGui::BeginPopup("##anchor_presets")) {

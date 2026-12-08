@@ -15,7 +15,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr size_t kComponentLabelSize = 96;
         constexpr const char* kNodePayload = "BE_SCENE_NODE";
         constexpr float kDropLineThickness = 2.0f;
         constexpr float kDropBoxRounding = 3.0f;
@@ -80,8 +79,8 @@ namespace BECore {
             }
             const auto& factory = AbstractFactory<IComponent>::GetInstance();
             for (const auto& meta : factory.GetRegisteredTypes()) {
-                char label[kComponentLabelSize];
-                snprintf(label, sizeof(label), "%s %s", IconOfClass(meta), meta.typeName.data());
+                char label[HierarchyModel::kComponentLabelSize];
+                HierarchyModel::FormatComponentLabel(meta, label);
                 if (ImGui::MenuItem(label)) {
                     if (IntrusivePtr<IComponent> component = factory.Create(meta)) {
                         state.pending = {HierarchyModel::OperationKind::AddComponent, &node, nullptr, 0, {}, eastl::move(component)};
@@ -193,7 +192,7 @@ namespace BECore {
             }
             // A filter opens the path to its matches; an ancestor that is not a match and a hidden node (its own flag or an ancestor's) are dimmed
             const bool hidden = ancestorHidden || source.IsHidden(row);
-            const bool dimmed = hidden || (filterOn && !HierarchyModel::NodeMatchesFilter(source, row, state.searchBuffer, state.componentType));
+            const bool dimmed = hidden || (filterOn && !state.filterMatches.IsMatch(row));
             // What the state asks of a node (reveal, scroll, rename) is asked of editable rows only: its pointers are null otherwise
             const bool revealed = node != nullptr && (state.revealNode == node || eastl::find(state.openNodes.begin(), state.openNodes.end(), node) != state.openNodes.end());
             if (revealed || source.IsOnRevealPath(row) || (filterOn && childCount > 0)) {
@@ -240,7 +239,7 @@ namespace BECore {
                 // No copy of the child list: every change of the tree waits in state.pending until the walk is over
                 for (size_t i = 0; i < source.GetChildCount(row); ++i) {
                     const HierarchyRow child = source.GetChild(row, i);
-                    if (!filterOn || HierarchyModel::SubtreeMatchesFilter(source, child, state.searchBuffer, state.componentType)) {
+                    if (!filterOn || state.filterMatches.IsShown(child)) {
                         DrawRow(source, state, child, filterOn, hidden);
                     }
                 }
@@ -249,7 +248,7 @@ namespace BECore {
         }
 
         void DrawTypeCombo(const IHierarchySource& source, HierarchyState& state) {
-            char preview[kComponentLabelSize];
+            char preview[HierarchyModel::kComponentLabelSize];
             snprintf(preview, sizeof(preview), "%s %s", ICON_LC_FILTER, state.componentType.empty() ? "Any component" : state.componentType.c_str());
             ImGui::SetNextItemWidth(-1.0f);
             if (!ImGui::BeginCombo("##component_type", preview)) {
@@ -349,7 +348,7 @@ namespace BECore {
             }
             const HierarchyRow root = source.GetRoot();
             const bool filterOn = FilterIsOn(state);
-            if (filterOn && !HierarchyModel::SubtreeMatchesFilter(source, root, state.searchBuffer, state.componentType)) {
+            if (filterOn && !state.filterMatches.Collect(source, root, state.searchBuffer, state.componentType)) {
                 EmptyState(ICON_LC_SEARCH, "No node matches the filter");
             } else {
                 DrawRow(source, state, root, filterOn, false);

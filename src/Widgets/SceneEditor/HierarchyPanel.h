@@ -26,8 +26,9 @@ namespace BECore {
         String componentType;           ///< empty = any
         Vector<String> componentTypes;  ///< what the type combo offers, made again each time it opens
         bool typeComboOpen = false;
-        bool focusSearch = false;       ///< Ctrl+F: the search box takes the keyboard focus
-        SceneNode* dragNode = nullptr;  ///< the node being dragged, once found alive in the tree (the payload holds only a pointer)
+        HierarchyModel::FilterMatches filterMatches;  ///< made again by each draw with a filter on
+        bool focusSearch = false;                     ///< Ctrl+F: the search box takes the keyboard focus
+        SceneNode* dragNode = nullptr;                ///< the node being dragged, once found alive in the tree (the payload holds only a pointer)
 
         // Answers to the widget
         SceneNode* clickedNode = nullptr;    ///< a row was clicked: the widget applies the click to its SceneSelection (@c clickModifiers) and clears this
@@ -44,6 +45,9 @@ namespace BECore {
     };
 
     namespace HierarchyPanel {
+
+        /// The width of the column the Scene Editor draws the panel in, local and remote, in the font size
+        inline constexpr float kColumnWidthInEm = 21.4f;
 
         /**
          * @brief Draws the "Hierarchy" section of any source into the current ImGui window: the search, the component filter and the tree. Needs a frame in progress

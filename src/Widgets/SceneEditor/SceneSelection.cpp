@@ -60,10 +60,12 @@ namespace BECore {
     }
 
     bool SceneSelection::Prune(Scene& scene) {
-        const size_t before = _nodes.size();
-        SceneNode& root = scene.GetRootNode();
-        _nodes.erase(eastl::remove_if(_nodes.begin(), _nodes.end(), [&root](const SceneNode* node) { return HierarchyModel::FindNode(root, node) == nullptr; }), _nodes.end());
-        return _nodes.size() != before;
+        HierarchyModel::ResolveLive(scene.GetRootNode(), Nodes(), _live);
+        if (_live.size() == _nodes.size()) {
+            return false;
+        }
+        _nodes.assign(_live.begin(), _live.end());
+        return true;
     }
 
     bool ApplyClick(SceneSelection& selection, SceneNode* node, uint32_t modifiers) {

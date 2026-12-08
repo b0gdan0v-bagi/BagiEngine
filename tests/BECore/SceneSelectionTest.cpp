@@ -1,6 +1,7 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/SceneTestSupport.h>
@@ -219,6 +220,27 @@ namespace BECore::Tests {
         EXPECT_TRUE(_selection.Prune(*_scene));
 
         ExpectSelection({"A"});
+    }
+
+    TEST_F(SceneSelectionTest, PruneKeepsTheOrderOfPickingSoThePrimaryStaysLast) {
+        _selection.Add(Node("C"));
+        _selection.Add(Node("B1"));
+        _selection.Add(Node("A"));
+        ASSERT_TRUE(HierarchyModel::ApplyOperation(*_scene, {HierarchyModel::OperationKind::Delete, Node("B"), nullptr, 0}).changed);
+
+        EXPECT_TRUE(_selection.Prune(*_scene));
+
+        ExpectSelection({"C", "A"});
+        EXPECT_EQ(_selection.Primary(), Node("A"));
+    }
+
+    TEST_F(SceneSelectionTest, APruneOfASelectionThatStandsAllocatesNothing) {
+        for (const char* name : {"A", "B", "B1", "C"}) {
+            _selection.Add(Node(name));
+        }
+        ASSERT_FALSE(_selection.Prune(*_scene));  // sizes the lists and the scratch arena
+
+        ExpectNoAllocations([&] { EXPECT_FALSE(_selection.Prune(*_scene)); });
     }
 
     TEST_F(SceneSelectionTest, ClearKeepsTheStorageSoASteadyFrameDoesNotAllocate) {
