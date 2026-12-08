@@ -39,6 +39,7 @@ import build_and_deploy  # noqa: E402
 import deploy_targets  # noqa: E402
 import publish_gate  # noqa: E402
 import setup_emsdk  # noqa: E402
+import setup_web_venv  # noqa: E402
 import site_upload  # noqa: E402
 
 # Inside build/, which every project ignores and the gate of a publish leaves out of the tree's state
@@ -53,9 +54,8 @@ RAILWAY_CHECK_TIMEOUT_SECONDS = 60
 # A part of the hour BagiTodo gives a Publish, of which the test run of the gate may take most
 RAILWAY_UP_TIMEOUT_SECONDS = 900
 SDK_PYTHONS = "python/*/bin/python3"
-# The Playwright venv of tools/web/tests/CLAUDE.md, "The browser smoke": a job's worktree is cleaned, so the main checkout's is taken
-SMOKE_VENV = Path("build") / "web-venv"
 SMOKE_SCRIPT = Path("tools") / "web" / "tests" / "web_smoke.py"
+SETUP_WEB_VENV_SCRIPT = Path("CI") / "scripts" / "setup_web_venv.py"
 SDK_PYTHON_VARIABLE = "EMSDK_PYTHON"
 EXIT_OK = 0
 EXIT_FAIL = 1
@@ -127,14 +127,18 @@ def build_commands(root: Path, engine: Path, target: deploy_targets.Target, comm
     return [configure, ["cmake", "--build", "--preset", target.preset, "--target", target.game], package]
 
 
-def smoke_python(main: Path) -> Path:
-    """The Python of the Playwright venv in the main checkout (in a game the engine's folder may hold it)."""
-    executable = Path("Scripts") / "python.exe" if os.name == "nt" else Path("bin") / "python"
-    candidates = [main / SMOKE_VENV / executable, main / "engine" / SMOKE_VENV / executable]
-    for candidate in candidates:
-        if candidate.is_file():
-            return candidate
-    raise WebTargetError(f"--smoke needs the Playwright venv {candidates[0].parent.parent} (tools/web/tests/CLAUDE.md, \"The browser smoke\")")
+class SmokeVenv(NamedTuple):
+    python: Path
+    # The script that installs the venv first (None: it is installed)
+    setup: Path | None
+
+
+def smoke_venv(engine: Path, folder: Path) -> SmokeVenv:
+    """The machine's Playwright venv in `folder` (CI/scripts/setup_web_venv.py), the one of the version this engine pins; when it is
+    not installed, `engine`'s setup_web_venv.py installs it there first. A job's worktree is cleaned, so no venv of a checkout would
+    survive it."""
+    installed = setup_web_venv.is_installed(folder, setup_web_venv.PLAYWRIGHT_VERSION)
+    return SmokeVenv(setup_web_venv.venv_python(folder), None if installed else engine / SETUP_WEB_VENV_SCRIPT)
 
 
 def smoke_command(python: Path, engine: Path, target: deploy_targets.Target, dist: Path) -> list[str]:
@@ -185,8 +189,10 @@ def build(root: Path, engine: Path, target: deploy_targets.Target, runner: Calla
     main = site_upload.main_checkout(root).resolve()
     sdk = choose_sdk(engine, setup_emsdk.sdk_dir())
     print(sdk.note, flush=True)
-    # Before the build: a machine without the venv learns it at once, not after minutes of compiling
-    check = smoke_command(smoke_python(main), engine, target, out.dist) if smoke else None
+    venv = smoke_venv(engine, setup_web_venv.venv_dir()) if smoke else None
+    check = smoke_command(venv.python, engine, target, out.dist) if venv else None
+    # Before the build: a venv that cannot be installed stops the run at once, not after minutes of compiling
+    venv_setup = [sys.executable, str(venv.setup)] if venv and venv.setup else None
     if main != root:
         if dry_run:
             print(f"dry run: the venvs of {main} would be linked into {root} where it has none", flush=True)
@@ -194,13 +200,16 @@ def build(root: Path, engine: Path, target: deploy_targets.Target, runner: Calla
             alltests.link_venvs(main, root)
     setup = [sys.executable, str(sdk.setup)] if sdk.setup else None
     if dry_run:
-        if setup:
-            print(f"+ ({root}) {build_and_deploy.format_command(setup)}", flush=True)
+        for command in (venv_setup, setup):
+            if command:
+                print(f"+ ({root}) {build_and_deploy.format_command(command)}", flush=True)
         sdk_environment(sdk, environ)
         for command in [*build_commands(root, engine, target, not changed), *([check] if check else [])]:
             print(f"+ ({root}) {build_and_deploy.format_command(command)}", flush=True)
         print(f"dry run: the files of {out.dist} would be written as {out.tar}", flush=True)
         return
+    if venv_setup:
+        run_step(venv_setup, root, environ, runner)
     if setup:
         run_step(setup, root, environ, runner)
     # After the setup: the SDK has its Python only once it is installed
