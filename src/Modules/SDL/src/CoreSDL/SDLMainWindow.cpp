@@ -80,7 +80,7 @@ namespace BECore {
         // A headless window loses SDL_WINDOW_VULKAN: the dummy driver has no Vulkan surface, the software renderer draws instead
         flags = SDLUtils::ApplyStartOptions(flags, {.headless = _headless, .hidden = IsHidden(), .backend = _backend});
 #ifdef __EMSCRIPTEN__
-        // The browser renderer is SDL's GLES2 one, which recreates a window that lacks SDL_WINDOW_OPENGL. The recreation unregisters
+        // Both browser renderers draw with GL. SDL's GLES2 one recreates a window that lacks SDL_WINDOW_OPENGL, and the recreation unregisters
         // every page handler of resize, fullscreenchange and orientationchange (Emscripten removes them by type, not by owner),
         // InstallWebCanvasResize's too, and the canvas would stop following the page in fullscreen and on rotation
         flags = (flags & ~SDL_WINDOW_VULKAN) | SDL_WINDOW_OPENGL;

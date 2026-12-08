@@ -343,6 +343,7 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(BackendNameOf("SDLRendererBackend", GeometryDetail::Full), "sdl-gpu");
         EXPECT_EQ(BackendNameOf("VulkanRendererBackend", GeometryDetail::Full), "vulkan");
         EXPECT_EQ(BackendNameOf("SdlGpuRendererBackend", GeometryDetail::Full), "sdl-gpu-api");
+        EXPECT_EQ(BackendNameOf("WebGlRendererBackend", GeometryDetail::Full), "webgl2");
         EXPECT_EQ(BackendNameOf("OtherRenderer", GeometryDetail::Full), "OtherRenderer");
     }
 

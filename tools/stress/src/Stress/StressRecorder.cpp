@@ -18,6 +18,9 @@ namespace BECore::Stress {
         constexpr StringView kSdlRendererType = "SDLRendererBackend";
         constexpr StringView kVulkanRendererType = "VulkanRendererBackend";
         constexpr StringView kSdlGpuApiRendererType = "SdlGpuRendererBackend";
+        constexpr StringView kWebGlRendererType = "WebGlRendererBackend";
+        // No --backend spells it: a browser's page takes the renderer of its config
+        constexpr StringView kWebGlBackendName = "webgl2";
 
         /// The sorted values of one field of the samples
         template <typename Field>
@@ -243,6 +246,9 @@ namespace BECore::Stress {
         }
         if (rendererType == kSdlGpuApiRendererType) {
             return RenderBackendSpelling::kSdlGpuApi;
+        }
+        if (rendererType == kWebGlRendererType) {
+            return kWebGlBackendName;
         }
         return rendererType;
     }

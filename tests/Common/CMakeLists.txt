@@ -41,8 +41,13 @@ target_compile_definitions(BagiEngineTestSupport PRIVATE
     REFLECTION_GENERATED=1
 )
 
-# The engine's config/ and assets/ are pinned by EngineEnvironment: the working directory is inside whichever repository builds the tests
-be_link_content_roots(BagiEngineTestSupport ENGINE "${BAGI_ENGINE_DIR}")
+# The engine's config/ and assets/ are pinned by EngineEnvironment: the working directory is inside whichever repository builds the tests.
+# In a browser they are where the page preloads them (tests/WebGl/)
+set(_ENGINE_CONTENT_ROOT "${BAGI_ENGINE_DIR}")
+if(ENGINE_TARGET_WEB)
+    set(_ENGINE_CONTENT_ROOT "${BE_WEB_ENGINE_ROOT}")
+endif()
+be_link_content_roots(BagiEngineTestSupport ENGINE "${_ENGINE_CONTENT_ROOT}")
 
 # The directory above Common/ is public so tests can include <Common/EngineEnvironment.h>.
 get_filename_component(TESTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}" DIRECTORY)

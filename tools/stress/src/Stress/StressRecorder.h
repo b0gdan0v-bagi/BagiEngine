@@ -118,14 +118,15 @@ namespace BECore::Stress {
 
     /// What a run measured on, for the line of either mode
     struct RunTarget {
-        StringView backend;   // as `--backend` spells it (BackendNameOf)
+        StringView backend;   // BackendNameOf
         StringView platform;  // SDL_GetPlatform()
         bool shadow = false;  // the run drew a shadow map (the scenes `cubes` and `crowd` unless `--stress-no-shadow`)
     };
 
     /**
-     * @brief The `--backend` spelling of a renderer: @p rendererType is the type name of its class and @p detail tells the two forms of
-     *        SDLRendererBackend apart (Reduced is the software one). A renderer the app does not know keeps @p rendererType.
+     * @brief The `--backend` spelling of a renderer (`webgl2` for the browser's, which no `--backend` names): @p rendererType is the
+     *        type name of its class and @p detail tells the two forms of SDLRendererBackend apart (Reduced is the software one). A
+     *        renderer the app does not know keeps @p rendererType.
      */
     StringView BackendNameOf(StringView rendererType, GeometryDetail detail);
 

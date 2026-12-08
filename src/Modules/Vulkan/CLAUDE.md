@@ -84,7 +84,7 @@ The control API's `screenshot` shows the window's frame ("Capture"). `python3 to
 ## Build
 
 - **Loader:** Windows links `vulkan-1.lib` from `VULKAN_SDK` when set and present, else from `external/Vulkan-Loader/Windows/Lib`. macOS requires `external/Vulkan-Loader/macOS/lib/libvulkan.1.dylib` and fails configure without it. Linux uses the system loader. `*.dll` files are git-ignored; populate them as described in `external/Vulkan-Loader/README.md`. `VULKAN_SDK` is a per-machine cache value, override it in `CMakeUserPresets.json`.
-- **Shaders:** `shaders/<name>.<stage>.glsl` → `glslc` → `.spv` → `cmake/SpvToHeader.cmake` → `<name>_<stage>_spv.h` (a `constexpr uint32_t` array in the build directory). A new shader is a `compile_shader` line in `CMakeLists.txt` (`compile_slang_shader` for an entry point of a `.slang` file of `BECore/Renderer/Render3D/Shaders/`, by `slangc`) plus its header in the `VulkanShaders` target's `DEPENDS`. Both compilers come from `VULKAN_SDK`, else `PATH`; do not pre-set `_GLSLC` / `_SLANGC` to `""` (the search is then skipped).
+- **Shaders:** `shaders/<name>.<stage>.glsl` → `glslc` → `.spv` → `cmake/SpvToHeader.cmake` → `<name>_<stage>_spv.h` (a `constexpr uint32_t` array in the build directory). A new shader is a `compile_shader` line in `CMakeLists.txt` (`compile_slang_shader` for an entry point of a `.slang` file of `BECore/Renderer/Render3D/Shaders/`, by `slangc`) plus its header in the `VulkanShaders` target's `DEPENDS`. Both compilers come from `VULKAN_SDK`, else `PATH` (`slangc` is looked up by `cmake/BagiShaders.cmake`); do not pre-set `_GLSLC` to `""` (the search is then skipped).
 - The target needs `IMGUI_VULKAN_AVAILABLE=1` consistent with `BECoreModule` because it reuses its PCH.
 
 ## Rules
