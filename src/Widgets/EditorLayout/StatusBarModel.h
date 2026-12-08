@@ -16,13 +16,8 @@ namespace BECore {
     /// How a frame time compares with the budget; the colours (success, warning, error) are the widget's business
     CORE_ENUM(FrameLevel, uint8_t, Within, Over, WayOver)
 
-    /// How many allocations the last frame made
-    CORE_ENUM(AllocLevel, uint8_t, Zero, Some)
-
     /// Within when @p frameMs <= @p budgetMs, Over up to twice the budget (inclusive), WayOver above. Zero, negative and NaN are Within.
     [[nodiscard]] FrameLevel ClassifyFrame(double frameMs, double budgetMs);
-
-    [[nodiscard]] AllocLevel ClassifyAllocs(uint64_t count);
 
     /**
      * @brief The frame time and FPS of the status bar: the mean of the last kMeterWindow frames, rounded.

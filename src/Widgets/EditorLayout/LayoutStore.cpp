@@ -49,7 +49,7 @@ namespace BECore {
     }
 
     bool LooksLikeLayoutText(StringView text) {
-        constexpr StringView kDockingSection = "[Docking][";
+        constexpr StringView kDockingSection = "[Docking][Data]";
         return text.find(kDockingSection) != StringView::npos;
     }
 

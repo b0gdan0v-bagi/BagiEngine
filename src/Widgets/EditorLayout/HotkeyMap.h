@@ -19,8 +19,8 @@ namespace BECore {
         AssignRefusal refusal = AssignRefusal::None;  // NotAllowed: the reason
     };
 
-    /// A chord that no command may be given: Ctrl+Shift+E and Ctrl+Shift+P (read from the raw event, before ImGui), ImGui's text editing chords
-    /// (Ctrl+A, C, V, X, Y, Z), Ctrl+Shift+Z (the fixed redo) and Ctrl+Tab (window switching)
+    /// A chord that no command may be given: the default chord of a fixed command (EditorCommand::rebindable false), ImGui's text editing
+    /// chords (Ctrl+A, C, V, X, Y, Z) and Ctrl+Tab (window switching)
     [[nodiscard]] bool IsReservedChord(const KeyChord& chord);
 
     /// A chord a browser acts on itself and no page can catch: Ctrl+W, T, N and Q, with or without Shift. Refused in the browser host
@@ -30,8 +30,8 @@ namespace BECore {
      * @brief The chord of every command of the editor: the defaults of the command table plus the user's changes.
      *
      * Pure data, no ImGui context. A chord belongs to one command at most (a command may have none). A refused
-     * assignment changes nothing. A fixed command (mode.toggle, edit.undo) shows its chord in the map, so Find sees it and
-     * nobody can take it, but it cannot be changed.
+     * assignment changes nothing. A fixed command (EditorCommand::rebindable false: mode.toggle, view.profiler,
+     * edit.undo, edit.redo, ...) shows its chord in the map, so Find sees it and nobody can take it, but it cannot be changed.
      */
     class HotkeyMap {
     public:

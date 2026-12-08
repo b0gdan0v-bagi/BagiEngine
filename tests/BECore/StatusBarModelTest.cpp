@@ -29,12 +29,6 @@ namespace BECore::Tests {
         EXPECT_EQ(ClassifyFrame(std::numeric_limits<double>::quiet_NaN(), kFrameBudgetMs), FrameLevel::Within);
     }
 
-    TEST(StatusBarModelTest, ClassifyAllocs) {
-        EXPECT_EQ(ClassifyAllocs(0), AllocLevel::Zero);
-        EXPECT_EQ(ClassifyAllocs(1), AllocLevel::Some);
-        EXPECT_EQ(ClassifyAllocs(100000), AllocLevel::Some);
-    }
-
     TEST(StatusBarModelTest, MeterIsZeroBeforeAFrame) {
         const FrameMeter meter;
         EXPECT_EQ(meter.GetFps(), 0u);

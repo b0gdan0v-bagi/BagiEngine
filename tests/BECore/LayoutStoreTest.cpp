@@ -57,6 +57,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(LooksLikeLayoutText(""));
         EXPECT_FALSE(LooksLikeLayoutText("garbage"));
         EXPECT_FALSE(LooksLikeLayoutText("[Window][Viewport]\nPos=1,2\n"));
+        EXPECT_FALSE(LooksLikeLayoutText("[Window][Viewport]\nPos=1,2\n\n[Docking][Other]\nDockSpace ID=0x1\n"));
     }
 
     TEST_F(LayoutStoreTest, SaveAndLoadRoundTrip) {
