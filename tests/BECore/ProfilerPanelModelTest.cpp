@@ -1,5 +1,6 @@
 #include <BECore/Memory/FrameArena.h>
 #include <BECore/Profiler/Alloc/AllocTracker.h>
+#include <BECore/Profiler/Backends/ChromeTraceBackend.h>
 #include <BECore/Profiler/Profiler.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <Common/AllocCheck.h>
@@ -97,6 +98,23 @@ namespace BECore::Tests {
                 }
             }
             return std::nullopt;
+        }
+
+        /// What the application chose before Record. Never destroyed: a pool thread may sit in a zone that began on it
+        class ApplicationBackend final : public IProfilerBackend {
+        public:
+            uint64_t BeginZone(const ProfileSite&) override {
+                return 0;
+            }
+            void EndZone(uint64_t, const ProfileSite&, const ZoneAllocs&) override {}
+            void FrameMark() override {}
+            void Counter(const char*, double) override {}
+            void SetThreadName(const char*) override {}
+        };
+
+        IProfilerBackend* GetApplicationBackend() {
+            static ApplicationBackend* const backend = new ApplicationBackend();
+            return backend;
         }
 
         template <typename TEntry>
@@ -533,6 +551,52 @@ namespace BECore::Tests {
                 Frame();
             }
         });
+    }
+
+    TEST_F(ProfilerPanelModelTest, StopGivesBackTheBackendThatRecordReplacedAlsoNone) {
+        if constexpr (BE_PROFILER == 0) {
+            GTEST_SKIP() << "Record needs the profiler";
+        }
+        const ProfilerStateGuard guard;
+        for (IProfilerBackend* const before : {GetApplicationBackend(), static_cast<IProfilerBackend*>(nullptr)}) {
+            Profiler::SetBackend(before);
+            Run(EditorCommandIds::kProfilerTrace, "record");
+            ASSERT_EQ(Profiler::GetPrimaryBackend(), &Profiler::GetChromeTrace());
+            EXPECT_TRUE(View().recording);
+            EXPECT_TRUE(View().canStop);
+
+            Run(EditorCommandIds::kProfilerTrace, "stop");
+            EXPECT_EQ(Profiler::GetPrimaryBackend(), before);
+            EXPECT_FALSE(View().recording);
+            EXPECT_FALSE(View().canStop);
+        }
+    }
+
+    TEST_F(ProfilerPanelModelTest, ADestroyedModelGivesBackTheBackendThatRecordReplaced) {
+        if constexpr (BE_PROFILER == 0) {
+            GTEST_SKIP() << "Record needs the profiler";
+        }
+        const ProfilerStateGuard guard;
+        Profiler::SetBackend(GetApplicationBackend());
+        Run(EditorCommandIds::kProfilerTrace, "record");
+        _model.Reset();
+        EXPECT_EQ(Profiler::GetPrimaryBackend(), GetApplicationBackend());
+    }
+
+    TEST_F(ProfilerPanelModelTest, ARecordingStartedOutsideThePanelOutlivesStopAndTheModel) {
+        if constexpr (BE_PROFILER == 0) {
+            GTEST_SKIP() << "the recorder is the panel's only in a build with the profiler";
+        }
+        const ProfilerStateGuard guard;
+        Profiler::SetBackend(&Profiler::GetChromeTrace());
+        Frame();
+        EXPECT_TRUE(View().recording);
+        EXPECT_FALSE(View().canStop);
+
+        Run(EditorCommandIds::kProfilerTrace, "stop");
+        EXPECT_EQ(Profiler::GetPrimaryBackend(), &Profiler::GetChromeTrace());
+        _model.Reset();
+        EXPECT_EQ(Profiler::GetPrimaryBackend(), &Profiler::GetChromeTrace());
     }
 
 }  // namespace BECore::Tests

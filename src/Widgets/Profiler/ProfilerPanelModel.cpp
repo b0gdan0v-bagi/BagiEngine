@@ -18,6 +18,7 @@ namespace BECore {
 
         constexpr StringView kRecord = "record";
         constexpr StringView kRestart = "restart";
+        constexpr StringView kStop = "stop";
         constexpr StringView kWrite = "write";
         constexpr StringView kWriteFrames = "writeFrames";
 
@@ -89,6 +90,7 @@ namespace BECore {
         if (_ringRequested) {
             Profiler::SetRingEnabled(false);
         }
+        StopRecording();  // nor may the process go on recording with no panel left to write the trace
     }
 
     void ProfilerPanelModel::Initialize() {
@@ -247,8 +249,13 @@ namespace BECore {
             _spikeTextCount = spikeCount;
             _view.spikeText = Format("{} frozen", spikeCount);
         }
+        RefreshRecording();
+    }
+
+    void ProfilerPanelModel::RefreshRecording() {
         if constexpr (BE_PROFILER != 0) {
             _view.recording = Profiler::GetPrimaryBackend() == &Profiler::GetChromeTrace();
+            _view.canStop = _view.recording && _replacedBackend.has_value();
         }
     }
 
@@ -333,15 +340,32 @@ namespace BECore {
             const bool recording = Profiler::GetPrimaryBackend() == &recorder;
             if (argument == kRecord && !recording) {
                 recorder.MarkTraceStart();
-                Profiler::SetBackend(&recorder);
+                IProfilerBackend* const replaced = Profiler::GetPrimaryBackend();
+                if (Profiler::SetBackend(&recorder)) {
+                    _replacedBackend = replaced;
+                }
+            } else if (argument == kStop) {
+                StopRecording();
             } else if (argument == kRestart && recording) {
                 recorder.MarkTraceStart();
             } else if (argument == kWrite && recording) {
                 const auto written = recorder.WriteFile(_view.tracePath);
                 _view.traceMessage = written ? Format("Written {} (dropped events: {})", _view.tracePath, recorder.GetDroppedCount()) : written.error();
             }
-            _view.recording = Profiler::GetPrimaryBackend() == &recorder;
+            RefreshRecording();
         }
+    }
+
+    void ProfilerPanelModel::StopRecording() {
+        if (!_replacedBackend) {
+            return;
+        }
+        // A backend that someone installed over the recorder since stays
+        if (Profiler::GetPrimaryBackend() == &Profiler::GetChromeTrace() && !Profiler::SetBackend(*_replacedBackend)) {
+            LOG_WARNING("Profiler: the backend that Record replaced did not start again, the Chrome trace stays");
+            return;
+        }
+        _replacedBackend.reset();
     }
 
     void ProfilerPanelModel::WriteFrozen() {

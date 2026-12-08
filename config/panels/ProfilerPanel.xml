@@ -85,6 +85,7 @@
         <element type="PanelText" id="traceNote" text="Zones are recorded with ENGINE_PROFILER=ON (a *-profile-editor preset)" visible="!profiler.zonesRecorded"/>
         <element type="PanelButton" id="traceRecord" text="Record" command="profiler.trace" argument="record" width="6" visible="profiler.zonesRecorded and !profiler.recording"/>
         <element type="PanelButton" id="traceRestart" text="Restart" command="profiler.trace" argument="restart" width="6" visible="profiler.recording"/>
+        <element type="PanelButton" id="traceStop" text="Stop" command="profiler.trace" argument="stop" width="6" visible="profiler.canStop"/>
         <element type="PanelRow" id="traceFile" visible="profiler.zonesRecorded">
           <elements>
             <element type="PanelInput" id="tracePath" bind="profiler.tracePath" width="14"/>
