@@ -8,34 +8,33 @@ Loaded when `web_smoke.py` or a test of `tools/web` is worked on; the tools them
 
 ## The browser smoke
 
-Playwright is not a dependency of the repository and the tests never install it. Keep it in a venv inside the git-ignored `build/` (the browser cases of `test_web_smoke.py` skip without it):
+Playwright is not a dependency of the repository and the tests never install it. It lives in one venv per machine that `CI/scripts/setup_web_venv.py` makes outside every checkout, with the pinned Playwright version and the Chromium build that version names, so `git clean`, a cleaned CI worktree and another PC all find the same one (`web_target.py --smoke` runs the script when it is missing; the browser cases of `test_web_smoke.py` skip without it):
 
 ```bash
-python -m venv build/web-venv
-build/web-venv/Scripts/python -m pip install playwright            # bin/python on macOS and Linux
-build/web-venv/Scripts/python -m playwright install chromium       # about 170 MB, a cache outside the repository
-build/web-venv/Scripts/python -m pip install brotli                # optional: package.py then writes .br copies
-build/web-venv/Scripts/python tools/web/tests/web_smoke.py --selftest                 # the script itself, on its generated page
+python CI/scripts/setup_web_venv.py                                # once per machine; about 170 MB of browser, a cache outside the repository
+PY=$(python CI/scripts/setup_web_venv.py --python)                 # its interpreter
+$PY -m playwright install webkit                                   # optional: the other browser of web_game.py
+$PY tools/web/tests/web_smoke.py --selftest                 # the script itself, on its generated page
 python tools/web/package.py build/web-release/bin dist
-build/web-venv/Scripts/python tools/web/tests/web_smoke.py --dist dist                # --click 320,240 aims the click, --viewport 800x600 sizes the window, --no-saves-check leaves out (8)
-build/web-venv/Scripts/python tools/web/tests/web_smoke.py --dist dist --touch --device-scale-factor 2
+$PY tools/web/tests/web_smoke.py --dist dist                # --click 320,240 aims the click, --viewport 800x600 sizes the window, --no-saves-check leaves out (8)
+$PY tools/web/tests/web_smoke.py --dist dist --touch --device-scale-factor 2
 # a scene the game takes from the address, which moves by itself (3 left out); BagiStress's 3D ones prove the WebGL renderer's:
-build/web-venv/Scripts/python tools/web/tests/web_smoke.py --dist dist --query stress-scene=cube --no-click-check
-build/web-venv/Scripts/python tools/web/tests/web_smoke.py --dist dist --expect-console "Initialized with \d+ worker threads"
+$PY tools/web/tests/web_smoke.py --dist dist --query stress-scene=cube --no-click-check
+$PY tools/web/tests/web_smoke.py --dist dist --expect-console "Initialized with \d+ worker threads"
 python tools/web/package.py build/web-release-single-thread/bin dist-single --single-thread
-build/web-venv/Scripts/python tools/web/tests/web_smoke.py --dist dist-single --expect-console "single-thread mode"
+$PY tools/web/tests/web_smoke.py --dist dist-single --expect-console "single-thread mode"
 # a Debug build prints one error-level line (TaskSystem/CLAUDE.md, "Browser"):
-build/web-venv/Scripts/python tools/web/tests/web_smoke.py --dist <debug dist> --allow-console "Blocking on the main thread is very dangerous"
+$PY tools/web/tests/web_smoke.py --dist <debug dist> --allow-console "Blocking on the main thread is very dangerous"
 # the stats page (9): the profiler overlay and its trace download of a web-release-stats build
 python CI/scripts/setup_emsdk.py                                                     # once per machine
 cmake --preset web-release-stats && cmake --build --preset web-release-stats --target <Game>   # the engine has no web executable of its own: a game's page
 python tools/web/package.py build/web-release-stats/bin dist-stats [--game <Game>]
-build/web-venv/Scripts/python tools/web/tests/web_smoke.py --dist dist-stats --stats --expect-console "Profiler: stats build"
-build/web-venv/Scripts/python tools/web/tests/web_smoke.py --selftest --stats                      # the script itself; add --selftest-fault stats-no-overlay | stats-no-download | stats-bad-trace
+$PY tools/web/tests/web_smoke.py --dist dist-stats --stats --expect-console "Profiler: stats build"
+$PY tools/web/tests/web_smoke.py --selftest --stats                      # the script itself; add --selftest-fault stats-no-overlay | stats-no-download | stats-bad-trace
 # a page that draws on demand (10): its ApplicationConfig.xml says <framePacing mode="OnDemand"/>; --click has to change the picture (3)
-build/web-venv/Scripts/python tools/web/tests/web_smoke.py --dist dist --on-demand
-build/web-venv/Scripts/python tools/web/tests/web_smoke.py --selftest --on-demand                  # add --selftest-fault ondemand-busy | ondemand-deaf-resize | ondemand-deaf-visibility | ondemand-stalls
-build/web-venv/Scripts/python -m unittest discover tools/web/tests -p test_web_smoke.py   # also runs the RealBrowserTest cases
+$PY tools/web/tests/web_smoke.py --dist dist --on-demand
+$PY tools/web/tests/web_smoke.py --selftest --on-demand                  # add --selftest-fault ondemand-busy | ondemand-deaf-resize | ondemand-deaf-visibility | ondemand-stalls
+$PY -m unittest discover tools/web/tests -p test_web_smoke.py   # also runs the RealBrowserTest cases
 ```
 
 - If `playwright install chromium` cannot download, use an installed browser: `--browser-channel msedge` (or `chrome`) or `--executable-path FILE`; they exit 77 only when it is absent.
