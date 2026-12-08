@@ -1,8 +1,13 @@
 #pragma once
 
+#include <BECore/Math/Color.h>
+#include <BECore/Math/Rect.h>
 #include <BECore/Math/Vec2.h>
 #include <BECore/Particles/ParticleEffect.h>
-#include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/GeometryVertex.h>
+#include <BECore/Types/Types.h>
+#include <cstdint>
+#include <limits>
 
 namespace BECore {
 
@@ -77,7 +82,8 @@ namespace BECore {
             return _particles.size();
         }
 
-        /// Particles that did not fit in the pool since the last `Clear`
+        /// Particles that did not fit in the pool since the last `Clear`. An upper bound: what a full pool refuses is counted in one
+        /// step, which may include particles that would have been dead on arrival
         [[nodiscard]] uint64_t GetDroppedCount() const {
             return _dropped;
         }

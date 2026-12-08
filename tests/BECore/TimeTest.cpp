@@ -108,6 +108,17 @@ namespace BECore::Tests {
         EXPECT_EQ(time.GetFrameCount(), 1u);
     }
 
+    TEST(TimeTest, NanFrameCountsAsZeroAndDoesNotPoisonTheTotal) {
+        Time time;
+
+        time.Advance(std::numeric_limits<double>::quiet_NaN());
+
+        EXPECT_EQ(time.GetDeltaTime(), 0.0f);
+        EXPECT_EQ(time.GetTotalTime(), 0.0);
+        EXPECT_EQ(time.GetFixedStepCount(), 0u);
+        EXPECT_EQ(time.GetFrameCount(), 1u);
+    }
+
     TEST(TimeTest, ASkippedWaitIsNoFrameAndNoGameTimeWithoutSomebodyAwaitingIt) {
         using namespace std::chrono_literals;
         const Time::Clock::time_point start = Time::Clock::time_point{} + 1h;

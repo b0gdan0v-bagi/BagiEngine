@@ -53,7 +53,7 @@ namespace BECore {
         void TickAt(Clock::time_point now);
 
         /**
-         * @brief Advance by @p seconds of frame time (negative values count as zero, long ones are clamped).
+         * @brief Advance by @p seconds of frame time (negative values and NaN count as zero, long ones are clamped).
          *
          * Tests call it directly with a fake clock; a stepped frame of a paused game (GamePause) uses it too. It also
          * moves the wall-clock mark of Tick() to now when the clock has started, so a Tick() after the step measures

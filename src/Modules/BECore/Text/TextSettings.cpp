@@ -1,12 +1,12 @@
 #include "TextSettings.h"
 
+#include <BECore/Text/FontAtlas.h>
 #include <BECore/Text/Utf8.h>
 
 namespace BECore {
 
     namespace {
 
-        constexpr uint32_t kMinPageSize = 64;
         constexpr uint32_t kMaxPageSize = 8192;
 
         constexpr int kMinWeight = 100;
@@ -116,7 +116,7 @@ namespace BECore {
             settings.defaultFamily = PoolString::Intern(*family);
         }
         if (auto pageSize = node.ParseAttribute<uint32_t>("pageSize")) {
-            settings.pageSize = std::clamp(*pageSize, kMinPageSize, kMaxPageSize);
+            settings.pageSize = std::clamp(*pageSize, FontAtlas::kMinPageSize, kMaxPageSize);
         }
         if (XmlNode families = node.GetChild("families")) {
             for (XmlNode child : families.Children()) {

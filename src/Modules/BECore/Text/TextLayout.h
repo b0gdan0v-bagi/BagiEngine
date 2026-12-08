@@ -12,7 +12,7 @@ namespace BECore {
 
     /// What happens to text that does not fit the box.
     /// Clip: nothing is cut here; TextLayoutResult::overflowed tells the drawer to clip. Ellipsis: the text is cut and ends with
-    /// "…". AutoFit: the font shrinks, down to minFontSize, until it fits (and gets an ellipsis if even that is too big).
+    /// "…". AutoFit: the font shrinks, down to minFontSize (never below 1 px), until it fits (and gets an ellipsis if even that is too big).
     CORE_ENUM(TextOverflow, uint8_t, Clip, Ellipsis, AutoFit)
 
     struct TextLayoutOptions {

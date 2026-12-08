@@ -8,7 +8,7 @@
 
 ## The algorithm is the contract
 
-Draw `n` is `Mix(seed + n * 0x9E3779B97F4A7C15)` with Vigna's SplitMix64 finalizer, in `uint64_t` wrap-around arithmetic, so `Rng(seed)` followed by `Next64()` calls is the published SplitMix64 stream of that seed. The seed is used as it is: streams of two seeds overlap only when they differ by a multiple of the odd step constant, which no small integer seed does.
+Draw `n` is `SplitMix64Finalize(seed + n * kSplitMix64Step)` (`Random/SplitMix64.h`, Vigna's finalizer and step, which `ParticleRandom` hashes with too), in `uint64_t` wrap-around arithmetic, so `Rng(seed)` followed by `Next64()` calls is the published SplitMix64 stream of that seed. The seed is used as it is: streams of two seeds overlap only when they differ by a multiple of the odd step constant, which no small integer seed does.
 
 A saved replay relies on the exact result of each function below, so a change of any of them (the finalizer, the number of draws, the order of a shuffle, the rounding) breaks every replay in the wild: it needs a **new generator type**, never an edit of `Rng`.
 

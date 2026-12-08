@@ -408,6 +408,18 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(result.fontSize, std::floor(result.fontSize));
     }
 
+    TEST_F(TextLayoutTest, AutoFitNeverShrinksBelowOnePixel) {
+        options.fontSize = 40.0f;
+        options.maxWidth = 0.5f;  // nothing fits, not even at 1 px
+        options.wrap = false;
+        options.overflow = TextOverflow::AutoFit;
+
+        for (const float minFontSize : {0.0f, -5.0f}) {
+            options.minFontSize = minFontSize;
+            EXPECT_FLOAT_EQ(Layout("Hello, world").fontSize, 1.0f) << minFontSize;
+        }
+    }
+
     TEST_F(TextLayoutTest, AutoFitLeavesATextThatFitsAtItsSize) {
         options.fontSize = 24.0f;
         options.maxWidth = 800.0f;

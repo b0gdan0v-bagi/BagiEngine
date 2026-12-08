@@ -12,6 +12,7 @@ namespace BECore {
         constexpr int kTabWidthInSpaces = 4;
         constexpr char32_t kEllipsis = 0x2026;
         constexpr int kDotsInAnEllipsis = 3;
+        constexpr float kMinAutoFitSize = 1.0f;  // pixels: `minFontSize` is data and may be zero or negative
 
         struct Item {
             char32_t codePoint = 0;
@@ -301,7 +302,7 @@ namespace BECore {
                 const ScratchScope probe;  // each probe of the search gives its lines back
                 return Fits(LayoutLines(font, utf8, size, options, false), lineHeight, options);
             };
-            const float smallest = std::min(options.minFontSize, options.fontSize);
+            const float smallest = std::min(std::max(kMinAutoFitSize, options.minFontSize), options.fontSize);
             if (!fitsAt(options.fontSize)) {
                 // The largest whole size in [smallest, fontSize) that fits; the sizes are whole so that the atlas stays small
                 int low = static_cast<int>(std::ceil(smallest));
