@@ -1,6 +1,6 @@
 # tools/alltests
 
-The **full test run**: every test of a repository, the `extended` ones the everyday `ctest --preset <p>` leaves out included (`.claude/rules/build-project.md` says which preset runs what), on one commit of the local base branch. It runs only on demand: the owner's skill `alltests` and before a deploy (the gate below); `/sync` runs none. A failure files a todo entry and never turns a WP red; nothing schedules it. Standard library only, Python 3.10+.
+The **full test run**: every test of a repository, the `extended` ones the everyday `ctest --preset <p>` leaves out included (`.claude/rules/build-project.md` says which preset runs what), on one commit of the local base branch. It runs only on demand: the owner's skill `alltests` and before a deploy (the gate below); of `/sync` only the owner's release `/sync merge-games` runs it, once. A failure files a todo entry and never turns a WP red; nothing schedules it. Standard library only, Python 3.10+.
 
 ```bash
 python3 tools/alltests/alltests.py                                # the tip of the local main of this repository
