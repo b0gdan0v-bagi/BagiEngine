@@ -48,7 +48,7 @@ needs = ["preview", "apk"]
 branches = ["main"]
 gate = { ask = "Open the web demo, install the APK and check both. Approve: they go to the site as soon as the tests are green.", files = ["apk.apk"] }
 
-# The variables have the names BagiTodo's page Builds gives to the same scripts
+# The variables have the names the publish commands read (tools/alltests/publish_gate.py)
 [pipelines.demo.jobs.publish-web]
 title = "To the page demo"
 needs = ["try", "tests"]

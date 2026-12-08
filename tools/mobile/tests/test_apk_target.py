@@ -225,27 +225,6 @@ def test_publish_file_takes_the_apk_from_the_environment(tmp_path: Path, monkeyp
         apk_target.main(["--target", "BagiDemo", "--publish-file"])
 
 
-def test_the_engines_target_table_names_a_publish_command_for_the_apk() -> None:
-    """The row as BagiTodo reads it (`layout.build_target_table` of the command line the loader keeps in its cache)."""
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "todo"))
-    import bagitodo_cli
-
-    cache = bagitodo_cli.cache_root()
-    version = bagitodo_cli.current(cache)
-    if version is None:
-        pytest.skip("no BagiTodo command line in the cache: run python3 tools/todo/todo.py ping once")
-    sys.path.insert(0, str(cache / version))
-    from todo_worker import layout
-
-    rows = {row["name"]: row for row in layout.build_target_table(Path(__file__).resolve().parents[3])}
-    if "publish" not in rows.get("engine-demo-apk", {}):
-        pytest.skip("the cached BagiTodo command line predates the Publish column")
-    assert "engine-demo-apk-publish" not in rows
-    publish = rows["engine-demo-apk"]["publish"]
-    assert publish[:2] == ["python3", "tools/mobile/apk_target.py"] and "--publish-file" in publish
-    assert publish[publish.index("--publish") + 1] == "demo-android"
-
-
 class Spawned:
     def __init__(self):
         self.calls = []

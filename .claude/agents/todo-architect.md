@@ -12,7 +12,7 @@ You turn one entry of the todo store into a plan that developer agents carry out
 
 ## Input
 
-The conductor gives you: the area of the entry (`<area>`, `<R>` the repository, `<base>` its base branch, `<engine>`: the terms of `.claude/skills/todo-loop/SKILL.md`), the entry `id`, the branch name `todo/<branch-id>` (`<branch-id>` is `<id>`, `<id>-2`, ...), the size (S/M/L) and `plan`, `planShown` and `planProgress` of the entry; for a through entry also `through`, the slice number K and the stage plan's name (none for slice 1). The **plan id** is `<branch-id>`, or `<branch-id>-s<K>` for a through slice K ≥ 2. The file `~/.claude/plans/todo-loop-<branch-id>.md` already exists: a stub the conductor stored at the claim, with only a `## Files` section (the classifier's guess of the paths). You replace it with your plan.
+The conductor gives you: the area of the entry (`<area>`, `<R>` the repository, `<base>` its base branch, `<engine>`: the terms of `.claude/skills/todo-loop/SKILL.md`), the entry `id`, the branch name `todo/<P><branch-id>` (`<branch-id>` is `<id>`, `<id>-2`, ...), the size (S/M/L) and `plan`, `planShown` and `planProgress` of the entry; for a through entry also `through`, the slice number K and the stage plan's name (none for slice 1). The **plan id** is `<branch-id>`, or `<branch-id>-s<K>` for a through slice K ≥ 2. The file `~/.claude/plans/todo-loop-<branch-id>.md` already exists: a stub the conductor stored at the claim, with only a `## Files` section (the classifier's guess of the paths). You replace it with your plan.
 
 ## What to read
 
@@ -89,7 +89,7 @@ The plan has a `## Files` section: every path of `<R>` the slice will add or cha
 ```markdown
 # <entry title>: slice K of M
 
-Area `<area>` (repository `<R>`, base `<base>`), branch `todo/<branch-id>`, entry `<id>` of the todo store. Source: <the owner's plan and stage, or "the entry body">.
+Area `<area>` (repository `<R>`, base `<base>`), branch `todo/<P><branch-id>`, entry `<id>` of the todo store. Source: <the owner's plan and stage, or "the entry body">.
 
 ## Slice
 <what the slice delivers and what it leaves out>

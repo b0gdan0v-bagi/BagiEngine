@@ -158,33 +158,25 @@ python3 engine/tools/web/build_and_deploy.py --game Bagi<Name> --preset web-edit
 
 The editor can change everything, so deploy it to a Railway service of its own (the name is the game's choice, never the release page's) and **set its access before the first deploy**: Basic auth, or sign-in with `SIGNIN_ALLOW` (`engine/tools/web/ACCESS.md`). The script and the server refuse it otherwise (`engine/tools/web/DEPLOY.md`, "The editor page"). Nothing changed in the page is kept: a reload brings back the content it came with.
 
-### An APK from BagiTodo Builds (optional)
+### An APK from the CI (optional)
 
-Ask the owner first (a key is the owner's). Make the game's own key once (`keytool -genkeypair -keystore <name>.jks -alias <game> ...`, outside git; keep a copy: a lost key means no update reaches the phones), put `BAGI_APK_KEYSTORE`, `BAGI_APK_KEY_ALIAS`, `BAGI_APK_STORE_PASSWORD` (and for a publish `ENGINE_SITE_UPLOAD_TOKEN`) into the game's git-ignored `.env`, and add the row to `## Build targets` of the game's rules file (its `Publish` cell is what BagiTodo's Publish button runs on a build the owner has tried on a phone):
-
-| Target | Repository | Command | Artifact | Publish |
-|--------|------------|---------|----------|---------|
-| `<name>-apk` | `.` | `python3 engine/tools/mobile/apk_target.py --target Bagi<Name> --area <area>` | `build/android-release/apk/Bagi<Name>.apk` | `python3 engine/tools/mobile/apk_target.py --target Bagi<Name> --publish <name>-android --publish-file --area <area>` |
+Ask the owner first (a key is the owner's). Make the game's own key once (`keytool -genkeypair -keystore <name>.jks -alias <game> ...`, outside git; keep a copy: a lost key means no update reaches the phones), put `BAGI_APK_KEYSTORE`, `BAGI_APK_KEY_ALIAS`, `BAGI_APK_STORE_PASSWORD` (and for a publish `ENGINE_SITE_UPLOAD_TOKEN`) into the game's git-ignored `.env`, and add the jobs to the game's `pipelines.toml` as the engine's pipeline `demo` has them (`engine/pipelines.toml`, `engine/tools/CLAUDE.md`, "pipelines.toml"): a build `python3 engine/tools/mobile/apk_target.py --target Bagi<Name> --area <area> --no-tests` whose artifact is `build/android-release/apk/Bagi<Name>.apk`, and a publish `python3 engine/tools/mobile/apk_target.py --target Bagi<Name> --publish <name>-android --publish-file --area <area>` after the owner's gate and the tests job, with `TODO_PUBLISH_FILE`, `TODO_BUILD_BRANCH` and `TODO_BUILD_SHA` in its `env`.
 
 The page `<name>-android` must exist on the site first (a commit in BagiEngineSite). Details: `engine/tools/mobile/CLAUDE.md`, "Build targets".
 
 Before an APK is released: its third-party notices lie in it as `assets/THIRD_PARTY_NOTICES.txt`, and no screen of the engine shows them. The NDK's licence texts named in `engine/THIRD_PARTY_NOTICES.md`, "Android builds", are not in that file, so they go with the release by another way.
 
-### A web page from BagiTodo Builds (optional)
+### A web page from the CI (optional)
 
-Builds builds the page of a commit in a worktree of its own and keeps the package on the Mac; Publish sends that same file later. Nothing is added in BagiTodo: the game gets a target in `web/targets.json` (a site page or a Railway service, with `"area": "<area>"` for the test run: `engine/tools/web/DEPLOY.md`, "Targets") and one row of `## Build targets` in its rules file, **named as the target** (Publish refuses another name):
+The CI builds the page of a commit in a worktree of its own and hands the package on as an artifact; the publish job sends that same file later. The game gets a target in `web/targets.json` (a site page or a Railway service, with `"area": "<area>"` for the test run: `engine/tools/web/DEPLOY.md`, "Targets") and two jobs in its `pipelines.toml`, as the engine's `demo` has them: `python3 engine/tools/web/web_target.py --target <name>-web --no-tests` with the artifact `build/web-target/<name>-web.tar`, and `python3 engine/tools/web/web_target.py --target <name>-web --publish-file` with the `env` above (`TODO_BUILD_TARGET`, when set, must name the same target).
 
-| Target | Repository | Command | Artifact | Publish |
-|--------|------------|---------|----------|---------|
-| `<name>-web` | `.` | `python3.14 engine/tools/web/web_target.py --target <name>-web` | `keep:build/web-target/<name>-web.tar` | `python3.14 engine/tools/web/web_target.py --target <name>-web --publish-file` |
-
-Before the first Publish (the owner's steps):
+Before the first publish (the owner's steps):
 
 - `build/` is in the game's `.gitignore`.
 - The destination exists: the page on the site (a commit in BagiEngineSite), or the Railway service with its domain.
 - The secrets are in the `.env` of the main checkout: `ENGINE_SITE_UPLOAD_TOKEN` for a site page. A Railway service needs `railway login` on the Mac or `RAILWAY_TOKEN`, and a project: the target's `project` / `environment`, the token's own, or a `railway link` of the publish worktree (`engine/tools/web/DEPLOY.md`, "Publish of a kept build").
 - The Emscripten SDK is installed once per machine (`python3 engine/CI/scripts/setup_emsdk.py`); a build whose engine pins a version that is not installed installs it first (about 2 GB).
-- The commit to build has its engine commit pushed: the worktree of Builds fetches the submodule.
+- The commit to build has its engine commit pushed: the CI's worktree fetches the submodule.
 
 `build_and_deploy.py --target <name> --deploy` stays for a deploy by hand.
 
