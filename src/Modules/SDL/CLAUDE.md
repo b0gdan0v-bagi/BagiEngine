@@ -114,7 +114,7 @@ The browser build (`ENGINE_TARGET_WEB`, presets `web-release` / `web-debug` and 
 
 ## ImGui + SDL3
 
-The backends are driven by events, not called from widgets: `ImGuiWidget` emits `ImGuiInitEvent`, `ImGuiNewFrameEvent` (before its `ImGui::NewFrame()`), `ImGuiRenderEvent` (after its `ImGui::Render()`) and `ImGuiShutdownEvent` of `RenderEvents`, and the renderer backend calls its ImGui backends in their handlers. `VulkanRendererBackend` subscribes to the same four: widget code stays backend-agnostic.
+The backends are driven by events, not called from widgets: `ImGuiWidget` emits `ImGuiInitEvent`, `ImGuiNewFrameEvent` (before its `ImGui::NewFrame()`), `ImGuiRenderEvent` (after its `ImGui::Render()`) and `ImGuiShutdownEvent` of `RenderEvents`, and each renderer backend calls its ImGui backends in their handlers, so widget code stays backend-agnostic. The renderer that starts the SDL3 platform backend shuts it down too, after its own; the widget does it, with a warning, for one that does not.
 
 ## Error Handling
 

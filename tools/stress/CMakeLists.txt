@@ -31,7 +31,7 @@ if(ENGINE_BUILD_TESTS)
     )
     # the control smoke of the app: its own script (a fresh game per scene, the check of the game's log)
     be_add_game_control_tests(BagiStress SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/stress_smoke.py)
-    # the editor attached to the app over two processes (src/Widgets/RemoteEditor); it takes the smoke lock because it moves the app's imgui.ini aside
+    # the editor attached to the app over two processes (src/Widgets/RemoteEditor); it takes the smoke lock for the control port
     if(Python3_FOUND)
         add_test(NAME BagiStressAttachSmoke
             COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/tests/attach_smoke.py --exe $<TARGET_FILE:BagiStress>)

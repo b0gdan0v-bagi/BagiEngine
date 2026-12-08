@@ -14,6 +14,9 @@
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Generated/ImGuiWidget.gen.hpp>
+#if BE_WITH_EDITOR
+#include <Widgets/EditorLayout/EditorSettings.h>
+#endif
 #include <Widgets/ImGuiLayoutText.h>
 #include <Widgets/ImGuiTheme.h>
 #include <backends/imgui_impl_sdl3.h>
@@ -26,6 +29,8 @@ namespace BECore {
 
         /// A dock layout of a few dozen windows is some KB; a larger file is not ours and is left to ImGui
         constexpr size_t kMaxIniBytes = size_t{1} << 20;
+
+        constexpr StringView kIniFileName = "imgui.ini";
 
         /// Settings are keyed by the hash of a window's name, and the Config Editor became `Config Editor###ConfigEditor` when it turned into a panel asset: an
         /// ini of the old build would float it (and keep it floating, ImGui writes the new section back). So the ini is renamed in memory before ImGui reads it.
@@ -56,6 +61,15 @@ namespace BECore {
         return std::max(static_cast<float>(clockDelta), kMinImGuiFrameSeconds);
     }
 
+    Path ImGuiIniPath() {
+#if BE_WITH_EDITOR
+        const Path directory = EditorUserDirectory();
+        return directory.Empty() ? Path{} : directory / kIniFileName;
+#else
+        return CoreManager::GetFileSystem().GetRootPath() / "config" / kIniFileName;
+#endif
+    }
+
     ImGuiWidget::~ImGuiWidget() {
         Destroy();
     }
@@ -79,11 +93,14 @@ namespace BECore {
         ImGui::CreateContext();
         ImGuiIO& io = ImGui::GetIO();
         // The ini is the dock layout the person left, which a run behind a window nobody sees neither restores nor replaces
-        if (CoreManager::GetMainWindow()->IsUnattended()) {
+        _iniFilePath = CoreManager::GetMainWindow()->IsUnattended() ? Path{} : ImGuiIniPath();
+        if (_iniFilePath.Empty()) {
             io.IniFilename = nullptr;
         } else {
-            // Store imgui.ini in config/ (project root), so it survives clean builds.
-            _iniFilePath = CoreManager::GetFileSystem().GetRootPath() / "config" / "imgui.ini";
+            // ImGui makes no folder for its file, and the one BAGI_EDITOR_DIR names may not be there yet
+            if (const auto made = CreateDirectories(_iniFilePath.Parent().View()); !made) {
+                LOG_WARNING("ImGui: the window layout is not kept: {}", made.error());
+            }
             io.IniFilename = _iniFilePath.CStr();
             MigrateLegacyIniWindowNames(_iniFilePath);
         }
@@ -161,7 +178,11 @@ namespace BECore {
         }
         RenderEvents::ImGuiShutdownEvent::Emit();
 
-        ImGui_ImplSDL3_Shutdown();
+        // The renderer shuts down the platform backend it started; DestroyContext asserts on one left running
+        if (ImGui::GetIO().BackendPlatformUserData) {
+            LOG_WARNING("ImGui: the renderer left the SDL3 platform backend running");
+            ImGui_ImplSDL3_Shutdown();
+        }
         SetActiveImGuiFonts({});
         ImGui::DestroyContext();
         _fonts = {};

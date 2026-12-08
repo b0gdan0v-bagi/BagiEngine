@@ -26,6 +26,10 @@ namespace BECore {
      */
     [[nodiscard]] float ImGuiFrameSeconds(bool manualClock, double clockDelta, float backendDelta);
 
+    /// Where ImGui keeps the window layout of a person: `imgui.ini` in EditorUserDirectory() (empty when that is), and in `config/` under the root in a build
+    /// without the editor
+    [[nodiscard]] Path ImGuiIniPath();
+
     class ImGuiWidget : public IWidget {
         BE_CLASS(ImGuiWidget)
     public:

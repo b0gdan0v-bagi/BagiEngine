@@ -79,7 +79,7 @@ The `RenderEvents::ImGui*Event` are served in a window alone, with the upstream 
 
 - **Colour:** ImGui means sRGB values and every target here encodes on write, so it is drawn with a pipeline of the engine (`shaders/ImGui.slang`, the upstream shaders with the vertex colour made linear): one for the back buffer, one for the swapchain format of the windows outside the main one.
 - **Those windows** are drawn by a handler of the backend that replaces the upstream `Renderer_RenderWindow`, which knows only the upstream pipeline. It submits before the frame does, so a render target shown there is the one of the last frame, as on Vulkan.
-- `Destroy()` stops ImGui's renderer first, when nothing else has.
+- `Destroy()` stops ImGui's backends first, when nothing else has.
 
 ## Video and drivers
 
