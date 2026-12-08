@@ -496,7 +496,7 @@ namespace BECore::Tests {
     /// file and under the override of a reference
     TEST_F(ContentMigrationEnabledTest, EveryMigratedSceneComponentRunsAsBefore) {
         const Path folder = FixtureFolder("component_enabled");
-        const XmlConfig config = XmlConfig::Create();
+        XmlConfig config = XmlConfig::Create();
         ASSERT_TRUE(config.LoadFromString(ReadFile(folder / "scene_config.after.xml")));
         const NodeFileLoader loader = [&folder](StringView, pugi::xml_document& out, String&) { return static_cast<bool>(out.load_string(ReadFile(folder / "node_file.after.xml").c_str())); };
         SceneLoadFindings findings;
@@ -517,7 +517,7 @@ namespace BECore::Tests {
     /// an override gives replaces the file's field whole, a list too
     TEST_F(ContentMigrationOverridesTest, AnOverrideFromBeforeThePatchElementsStillReplacesItsFieldWhole) {
         const Path folder = FixtureFolder("node_override_patches");
-        const XmlConfig config = XmlConfig::Create();
+        XmlConfig config = XmlConfig::Create();
         ASSERT_TRUE(config.LoadFromString(ReadFile(folder / "scene_config.after.xml")));
         const NodeFileLoader loader = [&folder](StringView, pugi::xml_document& out, String&) { return static_cast<bool>(out.load_string(ReadFile(folder / "node_file.after.xml").c_str())); };
         SceneLoadFindings findings;
@@ -572,7 +572,7 @@ namespace BECore::Tests {
 
         Scene* LoadMigratedScene(const char* name, const char* fixtures = "transform_3d") {
             const Path folder = FixtureFolder(fixtures);
-            const XmlConfig config = XmlConfig::Create();
+            XmlConfig config = XmlConfig::Create();
             EXPECT_TRUE(config.LoadFromString(SceneManagerXml(ReadFile(folder / Format("{}.after.xml", name)))));
             const NodeFileLoader loader = [&folder](StringView ref, pugi::xml_document& out, String&) {
                 return static_cast<bool>(out.load_string(ReadFile(folder / Format("{}.after.xml", PathStem(ref))).c_str()));

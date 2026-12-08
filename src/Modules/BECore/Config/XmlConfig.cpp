@@ -11,10 +11,15 @@ namespace BECore {
         return XmlConfig(std::move(doc));
     }
 
+    bool XmlConfig::LoadFromVirtualPath(StringView virtualPath) {
+        return LoadDocumentFromVirtualPath(virtualPath);
+    }
+
     bool XmlConfig::LoadFromVirtualPath(StringView virtualPath) const {
-        if (!_doc) {
-            return false;
-        }
+        return LoadDocumentFromVirtualPath(virtualPath);
+    }
+
+    bool XmlConfig::LoadDocumentFromVirtualPath(StringView virtualPath) const {
         const Path resolvedPath = CoreManager::GetFileSystem().ResolvePath(virtualPath);
         if (resolvedPath.Empty()) {
             return false;
@@ -22,44 +27,35 @@ namespace BECore {
         return _doc->LoadFromFile(resolvedPath);
     }
 
-    bool XmlConfig::LoadFromFile(const Path& filepath) const {
-        if (!_doc) {
-            return false;
-        }
+    bool XmlConfig::LoadFromFile(const Path& filepath) {
         return _doc->LoadFromFile(filepath);
     }
 
+    bool XmlConfig::LoadFromFile(const Path& filepath) const {
+        return _doc->LoadFromFile(filepath);
+    }
+
+    bool XmlConfig::LoadFromString(StringView xmlContent) {
+        return _doc->LoadFromString(xmlContent);
+    }
+
     bool XmlConfig::LoadFromString(StringView xmlContent) const {
-        if (!_doc) {
-            return false;
-        }
         return _doc->LoadFromString(xmlContent);
     }
 
     bool XmlConfig::SaveToFile(const Path& filepath) const {
-        if (!_doc) {
-            return false;
-        }
         return _doc->SaveToFile(filepath);
     }
 
     XmlNode XmlConfig::GetRoot() const {
-        if (!_doc) {
-            return {};
-        }
         return _doc->GetRoot();
     }
 
-    void XmlConfig::Clear() const {
-        if (_doc) {
-            _doc->Clear();
-        }
+    void XmlConfig::Clear() {
+        _doc->Clear();
     }
 
     bool XmlConfig::IsLoaded() const {
-        if (!_doc) {
-            return false;
-        }
         return _doc->IsLoaded();
     }
 

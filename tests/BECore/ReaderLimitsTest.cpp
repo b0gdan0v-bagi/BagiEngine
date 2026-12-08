@@ -94,10 +94,10 @@ namespace BECore::Tests {
         EXPECT_FALSE(loaded);
         EXPECT_TRUE(HasErrorContaining(reader, "larger than the limit"));
 
-        // A missing file keeps its message
+        // A missing file is not reported as one that does not parse
         XmlDeserializer missing;
         EXPECT_FALSE(missing.LoadFromFile(TestTempPath("BagiReaderLimitsTest_NoSuchXml")));
-        EXPECT_TRUE(HasErrorContaining(missing, "Failed to parse XML file"));
+        EXPECT_TRUE(HasErrorContaining(missing, "XML file not found"));
     }
 
     TEST(ReaderLimitsTest, XmlRefusedLoadLeavesNothingReadable) {

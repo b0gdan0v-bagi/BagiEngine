@@ -9,13 +9,20 @@ namespace BECore {
 
     XmlDeserializer::XmlDeserializer() {}
 
-    void XmlDeserializer::ResetDocument() {
-        // The nodes of the stacks belong to the document: they go before it does, so a refused load leaves nothing that points into it
+    void XmlDeserializer::ResetReading() {
         _nodeStack.clear();
         _arrayStack.clear();
         DropScopes();
         ClearPathSegments();
         DropLines();
+        _errors.clear();
+        ForgetRefusedName();
+        ClearWarnings();
+    }
+
+    void XmlDeserializer::ResetDocument() {
+        // The nodes of the stacks belong to the document: they go before it does, so a refused load leaves nothing that points into it
+        ResetReading();
         _document.reset();
     }
 
@@ -42,7 +49,7 @@ namespace BECore {
         const Optional<FileInfo> info = GetFileInfo(path);
         if (!info || info->kind != FileKind::File) {
             // A folder, a pipe or a device is no document, and has no size to check
-            AddError("", info ? "XML path is not a regular file" : "Failed to parse XML file", 0);
+            AddError("", info ? "XML path is not a regular file" : "XML file not found", 0);
             return false;
         }
         if (info->size > ReaderLimits::kMaxXmlDocumentBytes) {
@@ -69,7 +76,7 @@ namespace BECore {
     bool XmlDeserializer::LoadFromVirtualPath(StringView virtualPath) {
         auto realPath = CoreManager::GetFileSystem().ResolvePath(virtualPath);
         if (realPath.Empty()) {
-            DropLines();
+            ResetDocument();
             AddError("", "Failed to resolve virtual path", 0);
             return false;
         }
@@ -97,11 +104,8 @@ namespace BECore {
     }
 
     bool XmlDeserializer::LoadFromXmlNode(const XmlNode& node, const XmlLineIndex* lines) {
-        _nodeStack.clear();
-        _arrayStack.clear();
-        DropScopes();
-        ClearPathSegments();
-        DropLines();
+        // The document stays: the node may be one of its own
+        ResetReading();
 
         pugi::xml_node pugiNode = node.GetPugiNode();
         if (!pugiNode) {

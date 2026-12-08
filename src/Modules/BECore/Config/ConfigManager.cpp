@@ -129,18 +129,20 @@ namespace BECore {
         }
 
         Vector<Pair<Path, PoolString>> filesToLoad;
+        HashMap<PoolString, size_t> indexOfStem;
         Vector<PoolString> conflicted;
         for (const auto& layer : layers) {
             Vector<Pair<Path, PoolString>> layerFiles;
             ScanDirectory(layer, layerFiles, conflicted);
 
             for (auto& layerFile : layerFiles) {
-                auto existing = eastl::find_if(filesToLoad.begin(), filesToLoad.end(), [&](const auto& loaded) { return loaded.second == layerFile.second; });
-                if (existing != filesToLoad.end()) {
-                    LOG_INFO("[ConfigManager] Config '{}' from {} overrides {}", layerFile.second.ToStringView(), layerFile.first.View(), existing->first.View());
-                    *existing = eastl::move(layerFile);
-                } else {
+                const auto [stem, isNew] = indexOfStem.try_emplace(layerFile.second, filesToLoad.size());
+                if (isNew) {
                     filesToLoad.push_back(eastl::move(layerFile));
+                } else {
+                    auto& existing = filesToLoad[stem->second];
+                    LOG_INFO("[ConfigManager] Config '{}' from {} overrides {}", layerFile.second.ToStringView(), layerFile.first.View(), existing.first.View());
+                    existing = eastl::move(layerFile);
                 }
             }
         }
