@@ -86,14 +86,6 @@ def recorded_result(root: Path, commit: str, suite: str = "") -> dict | None:
         return None
 
 
-def report_recorded(root: Path, commit: str, record: dict) -> str:
-    """Tell the store the recorded result of `commit`, so BagiTodo's page Builds shows it beside a build of a commit tested before (a
-    run reports its own); the line for the log. A store that does not take it costs the badge only."""
-    state = alltests.TESTS_GREEN if record.get("status") == alltests_results.GREEN else alltests.TESTS_RED
-    why = alltests.report_tests(owner_checkout(root), [sys.executable, str(alltests.TODO_SCRIPT)], commit, state, alltests.tests_detail(record)).why
-    return f"alltests: tests {state} of {commit[:12]} reported to the store" if not why else f"alltests: the result of {commit[:12]} was not reported to the store: {why}"
-
-
 def alltests_command(root: Path, commit: str, area: str, suite: str = "") -> list[str]:
     """The test run of `commit` (the full one, or that of `suite`), with --wait: a run that holds the work folder (the build's in
     the background, a hand run) is waited for and its result taken. The repository is the main checkout, whose `.env` the run's
@@ -127,7 +119,7 @@ def start_background_tests(root: Path, area: str, environ: Mapping[str, str] = o
         return f"alltests: not started for {branch}, which is never published"
     record = with_suite(recorded, suite)(root, head)
     if record is not None:
-        return f"alltests: commit {head[:12]} has a result already\n{report_recorded(root, head, record)}"
+        return f"alltests: commit {head[:12]} has a result already"
     work = alltests_results.default_work_dir(root)
     if with_suite(running, suite)(work) == head:
         return f"alltests: the run of commit {head[:12]} is going already"
@@ -192,11 +184,7 @@ def require_publishable(root: Path, area: str, environ: Mapping[str, str] = os.e
     """The gate of a publish of a ready file: `root` is at the commit the file was built at (`TODO_BUILD_SHA`, when set) and that
     commit may be published, after the test run (the full one, or of `suite`) of a commit that has no result. A refusal is a
     PublishError `not published: ...`."""
-    head = require_build_commit(root, environ)
-    record = with_suite(recorded, suite)(root, head)
-    if record is not None:
-        # A missing result is reported by the run the gate starts or waits for
-        print(report_recorded(root, head, record), flush=True)
+    require_build_commit(root, environ)
     refused = check_publish(root, environ, gate, tests=lambda commit: with_suite(tests, suite)(root, commit, area), recorded=recorded,
                             suite=suite)
     if refused:

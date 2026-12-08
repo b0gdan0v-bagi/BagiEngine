@@ -67,8 +67,6 @@ MANY_FAILURES = "<many>"
 SPECIAL_IDS = {BUILD_FAILURE: "build", MANY_FAILURES: "many-failures"}
 # More failing tests than this are one broken thing more often than many: one entry lists them instead of one entry each
 DEFAULT_MAX_ENTRIES = 10
-# The states of a commit's tests the store shows beside its builds (BagiTodo's page Builds, `todo.py tests report`)
-TESTS_RUNNING, TESTS_GREEN, TESTS_RED = "running", "green", "red"
 LOCK_FILE = "alltests.lock"
 # How often a run started with --wait looks whether the run ahead of it has ended
 WAIT_POLL_S = 5.0
@@ -443,60 +441,15 @@ def file_entry(context: Context, test: str, title: str, body: str) -> str:
     return done
 
 
-def tests_detail(record: dict, suite: str = "") -> str:
-    """The one line the store shows with a commit's result: the count of a green run, the names a red one failed on. A commit has
-    one state for every suite, so the line names the suite of a suite's record; `suite` names the one a full record answers for."""
-    if record.get("status") == results.GREEN:
-        detail = f"{record.get('tests', 0)} tests"
-    else:
-        detail = "failed: " + ", ".join(record.get("failed") or ["?"])
-    if record.get("suite"):
-        return f"{record['suite']} suite: {detail}"
-    return f"{suite} suite: full run, {detail}" if suite else detail
-
-
-class Reported(NamedTuple):
-    why: str = ""  # "" when the store took the report
-    refused: bool = False  # the CLI ran and said no (exit 2: an older CLI without `tests`, a store not deployed yet): it can still file
-
-
-def report_tests(repo: Path, todo_command: list[str], commit: str, state: str, detail: str = "") -> Reported:
-    """Tell the store the state of the tests of `commit`. Never raises: the page that shows it is a view, so a missing store, token or
-    an older CLI without `tests` costs the badge only."""
-    detail = " ".join(detail.split())  # one line: an error can carry the tail of a log
-    args = ["--actor", ACTOR, "tests", "report", commit, "--state", state, *(["--detail", detail] if detail else [])]
-    try:
-        done = subprocess.run([*todo_command, *args], cwd=repo, capture_output=True, text=True, check=False, timeout=STORE_TIMEOUT_S)
-    except subprocess.TimeoutExpired:
-        return Reported(f"the todo CLI gave no answer within {STORE_TIMEOUT_S} s")
-    except (OSError, ValueError) as error:
-        return Reported(f"the todo CLI cannot be run: {error}")
-    if done.returncode == 0:
-        return Reported()
-    return Reported(last_line(done), done.returncode == STORE_REFUSED_EXIT)
-
-
-def report_state(context: Context, state: str, detail: str = "") -> Reported:
-    """report_tests for the run's commit, with its line in the log."""
-    if context.dry_run:
-        print(f"would run: todo --actor {ACTOR} tests report {context.commit[:12]} --state {state}", flush=True)
-        return Reported()
-    reported = report_tests(context.repo, list(context.tools.todo), context.commit, state, detail)
-    if reported.why:
-        print(f"alltests: the tests state '{state}' was not reported to the store: {reported.why}", flush=True)
-    return reported
-
-
 def write_draft(folder: Path, entry: str, title: str, body: str) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{entry}.md").write_text(f"# {title}\n\n{body}", encoding="utf-8")
 
 
-def file_entries(context: Context, data: dict, outcome: Outcome, max_entries: int, unavailable: str = "") -> list[str]:
+def file_entries(context: Context, data: dict, outcome: Outcome, max_entries: int) -> list[str]:
     """Files the failures of the run and marks them failing in the run's ledger of `data`; returns one line per entry.
 
-    The store never ends the run: an entry it does not take becomes a draft, and once it cannot be used (`unavailable`: the report of
-    the run's start already found so) it is not asked again."""
+    The store never ends the run: an entry it does not take becomes a draft, and once it cannot be used it is not asked again."""
     failing = results.ledger(data, context.suite)["failing"]
     failed = outcome.failed
     if len(failed) > max_entries:
@@ -505,7 +458,7 @@ def file_entries(context: Context, data: dict, outcome: Outcome, max_entries: in
     range_text = commit_range(context.repo, green, context.commit)
     shutil.rmtree(context.drafts, ignore_errors=True)
     done, drafted = [], []
-    refusal = ""
+    unavailable, refusal = "", ""
     for test in failed:
         since = failing.get(test, {}).get("since", context.commit)
         text = outcome.texts.get(test, "\n".join(outcome.failed) if test == MANY_FAILURES else "")
@@ -685,27 +638,10 @@ def run_checked(args: argparse.Namespace, restart: list[str] | None = None) -> i
         recorded = results.answering(data, commit, suite)
         if args.wait and recorded:
             print(f"alltests: {recorded.get('status')} {commit[:12]} was recorded at {recorded.get('finished', '?')}: no second run", flush=True)
-            green = recorded.get("status") == results.GREEN
-            report_state(context, TESTS_GREEN if green else TESTS_RED, tests_detail(recorded, suite))
-            return EXIT_GREEN if green else EXIT_RED
-        # A store that cannot be used, or does not take the reports, is not asked again for them (each call may wait STORE_TIMEOUT_S);
-        # one that only refused the report still files the entries
-        started = report_state(context, TESTS_RUNNING, f"{suite} suite" if suite else "")
-        unavailable = "" if started.refused else started.why
-        try:
-            update_worktree(repo, work / "worktree", commit)
-            outcome = build_and_test(tools, work / "worktree", args.preset, logs, suite, args.show_output)
-        except (RunError, GitError, OSError) as error:
-            # Else the page would show the commit's tests running for ever; nothing is recorded, so a red here names the error,
-            # except over a green full run, which a suite that could not run does not take back
-            if not started.why:
-                full = results.answering(data, commit)
-                if suite and full and full.get("status") == results.GREEN:
-                    report_state(context, TESTS_GREEN, tests_detail(full, suite))
-                else:
-                    report_state(context, TESTS_RED, f"{suite + ' suite: ' if suite else ''}alltests error: {error}")
-            raise
-        entries = file_entries(context, data, outcome, args.max_entries, unavailable) if outcome.status == results.RED else []
+            return EXIT_GREEN if recorded.get("status") == results.GREEN else EXIT_RED
+        update_worktree(repo, work / "worktree", commit)
+        outcome = build_and_test(tools, work / "worktree", args.preset, logs, suite, args.show_output)
+        entries = file_entries(context, data, outcome, args.max_entries) if outcome.status == results.RED else []
         ledger = results.ledger(data, suite)
         forget_passing(ledger, outcome, args.max_entries)
         # A green full run proves every suite green
@@ -721,9 +657,6 @@ def run_checked(args: argparse.Namespace, restart: list[str] | None = None) -> i
             print(f"dry run: {results_file} is not written", flush=True)
         else:
             results.save(results_file, data)
-        if not started.why:
-            answer = results.answering(data, commit, suite)
-            report_state(context, answer["status"], tests_detail(answer, suite))
     report(outcome, commit, entries, results_file, logs)
     return EXIT_GREEN if outcome.status == results.GREEN else EXIT_RED
 

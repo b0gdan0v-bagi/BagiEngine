@@ -35,7 +35,7 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setenv("FAKE_STORE", str(tmp_path / "store.json"))
     monkeypatch.setenv("FAKE_TESTS", TESTS)
     monkeypatch.setenv("FAKE_SMOKE", "BagiStressControlSmoke")
-    for name in ("FAKE_FAILING", "FAKE_FLAKY", "FAKE_FAIL_STEP", "FAKE_SKIPPED", "FAKE_TODO_DOWN", "FAKE_TODO_REFUSED", "FAKE_TODO_NO_TESTS"):
+    for name in ("FAKE_FAILING", "FAKE_FLAKY", "FAKE_FAIL_STEP", "FAKE_SKIPPED", "FAKE_TODO_DOWN", "FAKE_TODO_REFUSED"):
         monkeypatch.delenv(name, raising=False)
     # A run in this process must change neither the priority of pytest nor the sleep of the machine
     monkeypatch.setattr(alltests.host, "leave_background_band", lambda restart=None: None)
@@ -78,17 +78,7 @@ class Rig:
         return [call[1:] for call in map(json.loads, lines) if call[0] == tool]
 
     def entry_calls(self) -> list[list[str]]:
-        """The todo calls about entries, without the reports of the tests state."""
-        return [call for call in self.calls("todo") if call[3:4] != ["tests"]]
-
-    def reports(self) -> list[list[str]]:
-        """`tests report` calls: [sha, state, detail or None]."""
-        found = []
-        for call in self.calls("todo"):
-            if call[3:5] == ["tests", "report"]:
-                args = call[5:]
-                found.append([args[0], args[args.index("--state") + 1], args[args.index("--detail") + 1] if "--detail" in args else None])
-        return found
+        return self.calls("todo")
 
     def store(self) -> dict:
         path = self.tmp / "store.json"
@@ -112,7 +102,6 @@ def test_a_green_run_builds_tests_with_the_all_preset_and_records_the_commit(rig
     result = rig.results()["results"][rig.first]
     assert (result["status"], result["preset"], result["failed"], result["tests"]) == ("green", "macos-debug-all", [], 4)
     assert rig.entry_calls() == []
-    assert rig.reports() == [[rig.first, "running", None], [rig.first, "green", "4 tests"]]
     assert "alltests: green" in capsys.readouterr().out
 
 
@@ -369,7 +358,6 @@ def test_a_run_with_wait_waits_for_the_live_lock_then_takes_the_result_it_record
     assert rig.calls("cmake") == [] and rig.calls("ctest") == []
     out = capsys.readouterr().out
     assert f"waiting for the run of {rig.first[:12]}" in out and "no second run" in out
-    assert rig.reports() == [[rig.first, "green", "0 tests"]]
     assert not lock.exists() and alltests.running_commit(rig.work) is None
 
 
@@ -388,42 +376,19 @@ def test_a_red_result_is_taken_as_red_by_a_run_with_wait(rig, monkeypatch):
     runs = len(rig.calls("ctest"))
     assert rig.run("--wait") == alltests.EXIT_RED
     assert len(rig.calls("ctest")) == runs
-    assert rig.reports()[-1] == [rig.first, "red", "failed: Core.Adds"]
-
-
-def test_a_red_run_reports_running_then_red_with_the_names(rig, monkeypatch):
-    monkeypatch.setenv("FAKE_FAILING", "Core.Adds,Core.Sorts")
-    assert rig.run() == alltests.EXIT_RED
-    assert rig.reports() == [[rig.first, "running", None], [rig.first, "red", "failed: Core.Adds, Core.Sorts"]]
-    assert ["--actor", "alltests", "tests", "report", rig.first] == rig.calls("todo")[0][1:6]
-
-
-def test_a_cli_without_tests_report_still_files_the_entries(rig, monkeypatch, capsys):
-    monkeypatch.setenv("FAKE_TODO_NO_TESTS", "1")
-    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
-    assert rig.run() == alltests.EXIT_RED
-    assert list(rig.store()) == ["alltests-Core-Sorts"]
-    assert len(rig.reports()) == 1 and "'running' was not reported to the store: todo.py: error" in capsys.readouterr().out
 
 
 def test_a_store_that_cannot_be_used_is_asked_once_and_the_result_stands(rig, monkeypatch):
     monkeypatch.setenv("FAKE_TODO_DOWN", "1")
+    monkeypatch.setenv("FAKE_FAILING", "Core.Adds,Core.Sorts")
+    assert rig.run() == alltests.EXIT_RED
+    assert len(rig.calls("todo")) == 1 and rig.results()["results"][rig.first]["status"] == "red"
+    assert rig.drafts() == ["alltests-Core-Adds.md", "alltests-Core-Sorts.md"]
+
+
+def test_a_green_run_calls_no_store(rig):
     assert rig.run() == alltests.EXIT_GREEN
-    assert len(rig.calls("todo")) == 1 and rig.results()["results"][rig.first]["status"] == "green"
-
-
-def test_a_run_that_fails_after_running_was_reported_reports_red(rig, monkeypatch):
-    def broken(*args):
-        raise alltests.RunError("ctest failed with exit code 8 and no failed test:\nline one\nline two")
-
-    monkeypatch.setattr(alltests, "build_and_test", broken)
-    assert rig.run() == alltests.EXIT_ERROR
-    assert rig.reports() == [[rig.first, "running", None], [rig.first, "red", "alltests error: ctest failed with exit code 8 and no failed test: line one line two"]]
-
-
-def test_a_dry_run_reports_nothing(rig):
-    rig.run("--dry-run")
-    assert rig.reports() == []
+    assert rig.calls("todo") == []
 
 
 def test_the_lock_names_the_commit_while_the_run_holds_it(rig, monkeypatch):
@@ -458,7 +423,6 @@ def test_a_suite_runs_its_test_preset_and_is_recorded_apart_from_the_full_run(ri
     assert data["results"] == {} and data["failing"] == {}
     record = data["suites"]["apk"]["results"][rig.first]
     assert (record["status"], record["suite"], record["preset"]) == ("green", "apk", "macos-debug-apk")
-    assert rig.reports() == [[rig.first, "running", "apk suite"], [rig.first, "green", "apk suite: 4 tests"]]
     assert "preset macos-debug-apk, work folder" in capsys.readouterr().out
     gate = functools.partial(alltests_results.check, rig.repo, rig.work / alltests_results.RESULTS_FILE_NAME, changes=lambda *_: [])
     assert gate(suite="apk").green and not gate().green
@@ -475,7 +439,7 @@ def test_a_full_run_writes_the_results_file_and_the_lock_without_a_word_of_suite
     assert "suites" not in data and "suite" not in data["results"][rig.first]
 
 
-def test_a_red_suite_leaves_the_green_full_record_the_gate_and_the_badge_green(rig, monkeypatch):
+def test_a_red_suite_leaves_the_green_full_record_and_the_gate_green(rig, monkeypatch):
     rig.run()
     full = rig.results()["results"]
     monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
@@ -484,7 +448,6 @@ def test_a_red_suite_leaves_the_green_full_record_the_gate_and_the_badge_green(r
     assert data["results"] == full and data["failing"] == {}
     assert data["suites"]["apk"]["results"][rig.first]["status"] == "red"
     assert alltests_results.check(rig.repo, rig.work / alltests_results.RESULTS_FILE_NAME, changes=lambda *_: []).green
-    assert rig.reports()[-1] == [rig.first, "green", "apk suite: full run, 4 tests"]
 
 
 def test_a_suite_keeps_its_own_failing_tests_and_a_green_full_run_empties_them(rig, monkeypatch):
@@ -496,7 +459,6 @@ def test_a_suite_keeps_its_own_failing_tests_and_a_green_full_run_empties_them(r
     data = rig.results()
     assert list(data["failing"]) == ["Core.Adds"]
     assert data["suites"]["apk"]["failing"] == {"Core.Sorts": {"since": second, "entry": "alltests-Core-Sorts"}}
-    assert rig.reports()[-1] == [second, "red", "apk suite: failed: Core.Sorts"]
     body = rig.store()["alltests-Core-Sorts"]["body"]
     assert "in the `apk` suite run (`macos-debug-apk`)" in body and "ctest --preset macos-debug-apk -R" in body
     commit(rig.repo, "third")
@@ -540,7 +502,6 @@ def test_a_suite_run_with_wait_takes_a_green_full_record(rig):
     runs = len(rig.calls("ctest"))
     assert rig.run("--suite", "apk", "--wait") == alltests.EXIT_GREEN
     assert len(rig.calls("ctest")) == runs and "suites" not in rig.results()
-    assert rig.reports()[-1] == [rig.first, "green", "apk suite: full run, 4 tests"]
 
 
 def test_a_suite_run_with_wait_does_not_take_a_red_full_record_but_takes_its_own_red_one(rig, monkeypatch):
@@ -552,7 +513,6 @@ def test_a_suite_run_with_wait_does_not_take_a_red_full_record_but_takes_its_own
     assert rig.calls("ctest")[-1][1:3] == ["--preset", "macos-debug-apk"]
     assert rig.run("--suite", "apk", "--wait") == alltests.EXIT_RED
     assert len(rig.calls("ctest")) == runs
-    assert rig.reports()[-1] == [rig.first, "red", "apk suite: failed: Core.Sorts"]
 
 
 def test_a_full_run_with_wait_ignores_the_record_of_a_suite(rig):
@@ -562,20 +522,16 @@ def test_a_full_run_with_wait_ignores_the_record_of_a_suite(rig):
     assert rig.first in rig.results()["results"]
 
 
-@pytest.mark.parametrize("full, state, detail", [
-    (False, "red", "apk suite: alltests error: boom"),
-    (True, "green", "apk suite: full run, 4 tests"),
-])
-def test_a_suite_run_that_cannot_run_reports_red_unless_the_full_run_is_green(rig, monkeypatch, full, state, detail):
-    if full:
-        rig.run()
+def test_a_suite_run_that_cannot_run_records_nothing(rig, monkeypatch):
+    rig.run()
+    full = rig.results()
 
     def broken(*args):
         raise alltests.RunError("boom")
 
     monkeypatch.setattr(alltests, "build_and_test", broken)
     assert rig.run("--suite", "apk") == alltests.EXIT_ERROR
-    assert rig.reports()[-1] == [rig.first, state, detail]
+    assert rig.results() == full
 
 
 @pytest.mark.parametrize("waited, suite, answers", [

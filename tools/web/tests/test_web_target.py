@@ -378,9 +378,6 @@ class PublishTestCase(WebTargetTestCase):
         self.head = commit_all(self.main, "publish targets")
         git(self.worktree, "checkout", "-q", "--detach", self.head)
         self.environment(SITE=SITE_TOKEN)
-        report = unittest.mock.patch.object(web_target.publish_gate, "report_recorded", return_value="reported")
-        report.start()
-        self.addCleanup(report.stop)
         self.uploads: list[dict] = []
 
     def environment(self, SITE: str | None = None, RAILWAY: str | None = None):

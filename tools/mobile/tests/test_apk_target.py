@@ -191,23 +191,6 @@ def test_publish_file_refuses_when_the_started_run_is_red(repo: Path, tmp_path: 
     assert len(gate.runs) == 1
 
 
-def test_publish_file_reports_a_recorded_result_once_and_leaves_a_missing_one_to_its_run(repo: Path, tmp_path: Path, monkeypatch,
-                                                                                      reports) -> None:
-    head = git(repo, "rev-parse", "HEAD")
-    publish_ready(repo, tmp_path, Gate(head, "green"), {}, monkeypatch)
-    assert reports == [(repo.resolve(), head, "green", "0 tests")]
-    reports.clear()
-    (tmp_path / "second").mkdir()
-    publish_ready(repo, tmp_path / "second", Gate(head, None), {}, monkeypatch)
-    assert reports == []
-
-
-def test_a_store_that_refuses_the_report_publishes_all_the_same(repo: Path, tmp_path: Path, monkeypatch, capsys) -> None:
-    monkeypatch.setattr(apk_target.alltests, "report_tests", lambda *args: apk_target.alltests.Reported("HTTP 404", True))
-    line, _ = publish_ready(repo, tmp_path, Gate(git(repo, "rev-parse", "HEAD"), "green"), {}, monkeypatch)
-    assert line.startswith("published: ") and "was not reported to the store: HTTP 404" in capsys.readouterr().out
-
-
 def test_publish_file_never_runs_an_old_red_result_again(repo: Path, tmp_path: Path, monkeypatch) -> None:
     gate = Gate(git(repo, "rev-parse", "HEAD"), "red")
     with pytest.raises(apk_target.TargetError, match="not published: alltests is red"):
@@ -273,19 +256,6 @@ class Spawned:
         return self
 
 
-@pytest.fixture(autouse=True)
-def reports(monkeypatch) -> list[tuple]:
-    """The tests-state reports apk_target sends, instead of the real todo CLI (which would reach the owner's store)."""
-    sent = []
-
-    def report(repo, todo_command, commit, state, detail=""):
-        sent.append((repo, commit, state, detail))
-        return apk_target.alltests.Reported()
-
-    monkeypatch.setattr(apk_target.alltests, "report_tests", report)
-    return sent
-
-
 @pytest.fixture
 def alltests_home(tmp_path, monkeypatch) -> Path:
     home = tmp_path / "alltests-home"
@@ -306,16 +276,15 @@ def test_a_build_starts_the_full_test_run_in_the_background_and_does_not_wait(re
     assert "in the background (pid 4242" in line and (alltests_home / "game" / apk_target.BACKGROUND_LOG).is_file()
 
 
-def test_a_build_with_a_result_or_a_run_going_starts_no_run(repo: Path, alltests_home, reports) -> None:
+def test_a_build_with_a_result_or_a_run_going_starts_no_run(repo: Path, alltests_home) -> None:
     spawn = Spawned()
     head = git(repo, "rev-parse", "HEAD")
     line = apk_target.start_background_tests(repo, "engine", environ={}, recorded=lambda root, commit: {"status": "green", "tests": 7},
                                              running=lambda work: None, spawn=spawn)
-    assert "has a result already" in line and "reported to the store" in line
-    assert reports == [(repo.resolve(), head, "green", "7 tests")]
+    assert "has a result already" in line and spawn.calls == []
     line = apk_target.start_background_tests(repo, "engine", environ={}, recorded=lambda root, commit: None,
                                              running=lambda work: head, spawn=spawn)
-    assert "is going already" in line and spawn.calls == [] and len(reports) == 1
+    assert "is going already" in line and spawn.calls == []
 
 
 def test_a_build_of_a_branch_under_review_starts_no_run(repo: Path, alltests_home) -> None:
@@ -399,11 +368,10 @@ def no_run(*args, **kwargs):
     raise AssertionError("no test run is expected")
 
 
-def test_publish_file_takes_a_green_suite_beside_a_red_full_run(repo: Path, tmp_path: Path, darwin, alltests_home, reports) -> None:
+def test_publish_file_takes_a_green_suite_beside_a_red_full_run(repo: Path, tmp_path: Path, darwin, alltests_home) -> None:
     head = declare_apk_suite(repo)
     write_results(repo, head, full="red", suite="green")
     assert publish_over_results(repo, tmp_path, no_run).startswith("published: ")
-    assert reports == [(repo.resolve(), head, "green", "apk suite: 19 tests")]
 
 
 def test_publish_file_refuses_a_red_suite_without_a_run(repo: Path, tmp_path: Path, darwin, alltests_home) -> None:
