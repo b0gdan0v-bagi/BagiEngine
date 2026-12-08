@@ -153,7 +153,8 @@ def test_engine_status_reads_the_games_engine_and_a_moved_pointer_is_not_a_chang
     assert rows[GAME]["pointer_moved"] and not rows[GAME]["in_kit"] and not rows[GAME]["in_main"]
     assert rows["engine"]["to_take"] == 0 and rows["engine"]["changelog_driver"] is False
     code, rows = rig.rows(capsys, "status", repo=rig.game)
-    assert code == 0 and not rows[GAME]["dirty"] and rows[GAME]["kit"]["pointer_moved"]
+    assert code == 2 and not rows[GAME]["dirty"] and rows[GAME]["kit"]["pointer_moved"]
+    assert "commit the pointer" in rows[GAME]["problem"]
     git(rig.engine, "switch", "-q", "main")
     code, rows = rig.rows(capsys, "status")
     assert code == 2 and "not on tester/box" in rows["engine"]["problem"]
@@ -193,50 +194,79 @@ def test_the_engine_moves_no_game(rig, capsys):
     for command in ("status", "collect", "advance"):
         rig.rows(capsys, command)
     assert git(rig.game / "engine", "rev-parse", "HEAD") == pointer
-    assert rig.run(capsys, "take")[0] == 1
+    assert rig.run(capsys, "take")[0] == 1 and rig.run(capsys, "follow")[0] == 1
 
 
-def test_take_fast_forwards_the_games_engine_to_the_engines_main(rig, capsys):
+def push_engine_main(rig, capsys) -> str:
+    """The owner's push of the engine's main, then the game's fetch: what makes an engine commit fit for a game's main."""
+    git(rig.engine, "push", "-q", "origin", "main")
+    rig.rows(capsys, "fetch", repo=rig.game)
+    return git(rig.engine, "rev-parse", "main")
+
+
+def test_take_fast_forwards_the_games_engine_to_the_engines_origin_main(rig, capsys):
     rig.adopt(capsys)
-    commit(rig.engine, "untested")  # on the engine's PC branch only: not taken
+    commit(rig.engine, "not-pushed")
+    rig.rows(capsys, "advance")  # on the engine's local main only: not taken
+    rig.rows(capsys, "fetch", repo=rig.game)
     code, rows = rig.rows(capsys, "take", repo=rig.game)
     assert code == 0 and rows[GAME]["moved"] is False
-    rig.rows(capsys, "advance")
-    head = git(rig.engine, "rev-parse", "main")
+    head = push_engine_main(rig, capsys)
+    _, rows = rig.rows(capsys, "status", repo=rig.game)
+    assert rows[GAME]["kit"]["behind_origin"] == 1
     code, rows = rig.rows(capsys, "take", repo=rig.game)
     assert code == 0 and rows[GAME]["moved"] and rows[GAME]["kit"]["pointer_moved"]
     assert git(rig.game / "engine", "rev-parse", "HEAD") == head
     assert git(rig.game / "engine", "symbolic-ref", "--short", "HEAD") == PC
+    code, rows = rig.rows(capsys, "advance", repo=rig.game)
+    assert code == 2 and "commit the pointer" in rows[GAME]["problem"]
+    git(rig.game, "commit", "-q", "-am", "Update engine")
+    code, rows = rig.rows(capsys, "advance", repo=rig.game)
+    assert code == 0 and rows[GAME]["moved"]
 
 
-def test_take_refuses_an_engine_with_work_the_engines_main_lacks(rig, capsys):
+def test_take_refuses_an_engine_with_work_the_engines_origin_lacks(rig, capsys):
     rig.adopt(capsys)
     commit(rig.game / "engine", "not-collected")
+    git(rig.game, "commit", "-q", "-am", "pointer to local engine work")
+    rig.rows(capsys, "fetch", repo=rig.game)
     code, rows = rig.rows(capsys, "take", repo=rig.game)
-    assert code == 2 and "run /sync from the engine" in rows[GAME]["problem"]
+    assert code == 2 and "the engine's /sync" in rows[GAME]["problem"]
     rig.rows(capsys, "collect")
     rig.rows(capsys, "advance")
+    push_engine_main(rig, capsys)
     code, rows = rig.rows(capsys, "take", repo=rig.game)
-    assert code == 0 and rows[GAME]["moved"] is False and rows[GAME]["kit"]["in_main"]
+    assert code == 0 and rows[GAME]["moved"] is False and rows[GAME]["kit"]["on_origin"]
 
 
-def test_a_game_finds_the_engine_by_its_submodule_url_or_by_engine(rig, capsys):
+def test_a_games_main_takes_only_a_pointer_on_the_engines_origin(rig, capsys):
     rig.adopt(capsys)
-    _, rows = rig.rows(capsys, "status", repo=rig.game)
-    assert rows[GAME]["engine_checkout"] == str(rig.engine.resolve())
+    commit(rig.game / "engine", "local-engine-work")
+    git(rig.game, "commit", "-q", "-am", "pointer to local engine work")
+    rig.rows(capsys, "fetch", repo=rig.game)
+    code, rows = rig.rows(capsys, "advance", repo=rig.game)
+    assert code == 2 and "push the engine's main" in rows[GAME]["problem"] and rows[GAME]["pointer_on_origin"] is False
+    rig.rows(capsys, "collect")
+    rig.rows(capsys, "advance")
+    push_engine_main(rig, capsys)
+    code, rows = rig.rows(capsys, "advance", repo=rig.game)
+    assert code == 0 and rows[GAME]["moved"]
+
+
+def test_a_game_needs_no_engine_checkout_beside_it(rig, capsys):
+    rig.adopt(capsys)
+    commit(rig.engine, "engine-work")
+    rig.rows(capsys, "advance")
+    head = push_engine_main(rig, capsys)
     elsewhere = rig.tmp / "elsewhere"
     elsewhere.mkdir()
-    moved = elsewhere / "BagiEngine"
-    rig.engine.rename(moved)
+    rig.engine.rename(elsewhere / "BagiEngine")
     code, rows = rig.rows(capsys, "take", repo=rig.game)
-    assert code == 2 and "--engine" in rows[GAME]["problem"]
-    code, rows = rig.rows(capsys, "take", "--engine", str(moved), repo=rig.game)
-    assert code == 0 and rows[GAME]["engine_checkout"] == str(moved.resolve())
-    assert rig.run(capsys, "status", "--engine", str(rig.game), repo=rig.game)[0] == 1
+    assert code == 0 and git(rig.game / "engine", "rev-parse", "HEAD") == head
 
 
-def test_a_game_knows_whether_the_engines_main_holds_origins_pointer(rig, capsys):
-    rig.adopt(capsys)
+def other_pc_moves_the_games_pointer(rig) -> str:
+    """Another PC takes a newer engine into the game and pushes both mains."""
     git(rig.game_seed, "pull", "-q", "origin", "main")
     other = rig.tmp / "other-engine"
     git(rig.tmp, "clone", "-q", str(rig.engine_origin), str(other))
@@ -246,9 +276,45 @@ def test_a_game_knows_whether_the_engines_main_holds_origins_pointer(rig, capsys
     git(rig.game_seed / "engine", "checkout", "-q", newer)
     git(rig.game_seed, "commit", "-q", "-am", "pointer of the other PC")
     git(rig.game_seed, "push", "-q", "origin", "main")
+    return newer
+
+
+def test_follow_puts_the_engine_on_the_pointer_a_merge_of_origin_brought(rig, capsys):
+    rig.adopt(capsys)
+    newer = other_pc_moves_the_games_pointer(rig)
     code, rows = rig.rows(capsys, "fetch", repo=rig.game)
-    assert code == 0 and rows[GAME]["to_take"] == 1 and rows[GAME]["origin_pointer"] == newer
-    assert rows[GAME]["origin_pointer_in_main"] is False
+    assert code == 0 and rows[GAME]["to_take"] == 1
+    git(rig.game, "merge", "-q", "--no-edit", "origin/main")
+    code, rows = rig.rows(capsys, "status", repo=rig.game)
+    assert code == 2 and rows[GAME]["kit"]["pointer_moved"]
+    code, rows = rig.rows(capsys, "follow", repo=rig.game)
+    assert code == 0 and rows[GAME]["moved"] and git(rig.game / "engine", "rev-parse", "HEAD") == newer
+    code, rows = rig.rows(capsys, "advance", repo=rig.game)
+    assert code == 0 and rows[GAME]["moved"]
+
+
+def conflict_on_the_pointer(game: Path, base: str, ours: str, theirs: str) -> None:
+    """An index whose only conflict is the gitlink `engine`, as a merge leaves it."""
+    git(game, "update-index", "--force-remove", "engine")
+    entries = "".join(f"160000 {sha} {stage}\tengine\n" for stage, sha in ((1, base), (2, ours), (3, theirs)))
+    subprocess.run(["git", "-C", str(game), "update-index", "--index-info"], input=entries, text=True, check=True)
+
+
+def test_follow_takes_the_newer_side_of_a_pointer_conflict_and_refuses_two_apart(rig, capsys):
+    rig.adopt(capsys)
+    base = git(rig.game, "rev-parse", "HEAD:engine")
+    newer = other_pc_moves_the_games_pointer(rig)
+    rig.rows(capsys, "fetch", repo=rig.game)
+    conflict_on_the_pointer(rig.game, base, base, newer)
+    code, rows = rig.rows(capsys, "follow", repo=rig.game)
+    assert code == 0 and rows[GAME]["conflict"] and git(rig.game / "engine", "rev-parse", "HEAD") == newer
+    assert git(rig.game, "ls-files", "-u", "--", "engine") == "" and git(rig.game, "rev-parse", ":engine") == newer
+    git(rig.game, "reset", "-q", "--hard")
+    git(rig.game / "engine", "reset", "-q", "--hard", base)
+    apart = commit(rig.game / "engine", "this-pc-engine")
+    conflict_on_the_pointer(rig.game, base, apart, newer)
+    code, rows = rig.rows(capsys, "follow", repo=rig.game)
+    assert code == 2 and "apart" in rows[GAME]["problem"]
 
 
 def test_collect_needs_the_engine_on_its_pc_branch_and_clean(rig, capsys):
@@ -328,8 +394,9 @@ def test_a_detached_engine_is_refused_by_collect_and_take_and_adopted_where_it_s
     git(sub, "switch", "-q", "--detach", "HEAD")
     code, rows = rig.rows(capsys, "collect")
     assert code == 2 and "detached" in rows[GAME]["problem"]
-    code, rows = rig.rows(capsys, "take", repo=rig.game)
-    assert code == 2 and "detached" in rows[GAME]["problem"]
+    for command in ("take", "follow"):
+        code, rows = rig.rows(capsys, command, repo=rig.game)
+        assert code == 2 and "detached" in rows[GAME]["problem"]
     _, rows = rig.rows(capsys, "adopt", repo=rig.game)
     assert rows[GAME]["kit"]["state"] == "made"
     assert git(sub, "symbolic-ref", "--short", "HEAD") == PC and git(sub, "rev-parse", "HEAD") == head
@@ -373,13 +440,3 @@ def test_changes_leave_out_the_engine_pointer_and_nothing_else(rig):
     (rig.game / "loose.txt").write_text("x", encoding="utf-8")
     assert [line[3:] for line in pc_sync.changes(rig.game)] == ["loose.txt"]
     assert [line[3:] for line in pc_sync.changes(rig.engine)] == []
-
-
-@pytest.mark.parametrize("url, expected", [
-    ("https://user@github.com/A/Engine.git", "github.com/A/Engine"),
-    ("https://GitHub.com/A/Engine/", "github.com/A/Engine"),
-    ("git@github.com:A/Engine.git", "github.com/A/Engine"),
-    ("ssh://git@github.com/A/Engine.git", "github.com/A/Engine"),
-])
-def test_remote_urls_compare_by_what_they_name(url, expected, tmp_path):
-    assert pc_sync.normal_url(url, tmp_path) == expected

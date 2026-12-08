@@ -15,7 +15,7 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | `shots` | before / after pictures of scenes, PNG diff |
 | `docs` | the check of the guide for people (`docs/guide/`, ctest `BagiGuideCheck`) and the tool that takes its pictures |
 | `sync` | `pc_sync.py`, the git side of the skill `sync` (per-PC branches) |
-| `alltests` | the full test run on demand (skill `alltests`, the deploy gate, `sync`); a failure files `alltests-<test>` |
+| `alltests` | the full test run on demand (skill `alltests`, the deploy gate); a failure files `alltests-<test>` |
 | `changelog` | engine version and changelog fragments |
 | `migrate` | rewrites a game's content files to the engine's format |
 | `schema` | XSDs from reflection |
