@@ -18,15 +18,9 @@ Do not guess any of these. Ask, write the answers down and repeat them back befo
 
 **The email:** never take it from `git config --global`, from the environment, or from another repository's config or history without asking. Ask: "Which email and name should the commits of `<repo>` and of its `engine/` submodule use?" Use exactly the answer.
 
-## 1. The engine branch
+## 1. The branches: one per PC
 
-Each game follows a permanent branch of the engine, `games/<area>` (Chess: `games/chess`), not `main`. It is the base branch of engine work done from the game: `todo-loop` cuts its `todo/<id>` branches from it and `todo-merge` merges them back. Engine work from a game lands there, and `main` is the tested branch every game ends up with. The owner runs the skill `/sync-engine` (`.claude/skills/sync-engine/SKILL.md`) in the engine's own repository when they choose: it merges the `games/*` branches into `main`, tests `main` and merges it back into every `games/*`, locally, never pushes and prints the `git push` lines. The game then takes its branch into `engine/` as a pointer commit of its own.
-
-```bash
-git -C <engine checkout> switch -c games/<area> main
-```
-
-The owner pushes it (the agent never pushes). Until the branch is on the remote, `git submodule add -b games/<area>` of a fresh clone cannot find it.
+A game takes no branch of the engine of its own. The engine and every game have `main`, where the owner's PCs meet and the only branch deploys and pipelines take, and one branch per PC, `<user>/<pc>` (`bogdanov/macpro`), named by the machine's `git config --global bagi.user` and `bagi.pc` (the owner's decision 2026-12-08, umbrella `engine-pc-branches`). On a PC, the game, its `engine/` and the engine's own checkout all stand on that branch: the loop cuts `todo/<user>/<pc>/<id>` from it in the game and in `engine/`, and `todo-merge` merges them back into it. The owner's skill `/sync` (`.claude/skills/sync/SKILL.md`), run in the engine's checkout, brings the engine work of each game's `engine/` into the engine, merges the other PCs' `main`, tests, moves `main`, gives the engine back to every game and commits each game's pointer after the game's own tests; it never pushes. `/sync adopt` puts a PC on its branches; a new game on a PC that is already on them cuts the PC branch in `engine/` (step 2) and in the game after its first commits (step 7).
 
 ## 2. The repository and the identity of the commits
 
@@ -36,8 +30,9 @@ git init -b main
 git config user.email "<the email the owner gave>"
 git config user.name  "<the name the owner gave>"
 
-git submodule add -b games/<area> https://github.com/b0gdan0v-bagi/BagiEngine.git engine
+git submodule add https://github.com/b0gdan0v-bagi/BagiEngine.git engine
 git submodule update --init --recursive
+git -C engine switch -c <user>/<pc>     # the PC branch, at the commit the pointer records
 
 git -C engine config user.email "<the same email>"
 git -C engine config user.name  "<the same name>"
@@ -86,7 +81,7 @@ The skills and agents are **one copy, in the engine**. The game links them; it d
 
 ```bash
 mkdir -p .claude/skills .claude/agents .claude/rules
-for s in build clang-format strip-pch-includes todo-loop todo-merge todo-add todo-db; do
+for s in build clang-format strip-pch-includes todo-loop todo-merge todo-add todo-db sync; do
     ln -s ../../engine/.claude/skills/$s .claude/skills/$s
 done
 for a in todo-architect todo-classifier todo-developer todo-reviewer; do
@@ -102,10 +97,8 @@ The rules are the game's own files, with the same headings as the engine's, beca
 |------|----------|-----------------|
 | `.claude/settings.json` | [.claude/settings.json](.claude/settings.json) of the engine | `cp engine/.claude/settings.json .claude/settings.json`: the SessionStart hook that gives a hand session the machine's pool of build jobs. Copied, not linked, so the game may add settings of its own; the hook's logic is a script of the engine and comes with `Update engine` |
 | `.claude/rules/build-project.md` | [.claude/rules/build-project.md](.claude/rules/build-project.md) of the engine (Chess has a filled one) | Product `Bagi<Name>`, Tests `<Name>Tests`, source paths `src tests`, the extra configure trigger "the pointer of `engine` moved", `--root .` everywhere, format scope `src/`, `config/`, `tests/` |
-| `.claude/rules/todo-project.md` | Chess's | two areas: game (`<area>`, `<R>` = `.`, base `main`) and engine (`engine`, `<R>` = `engine`, base `games/<area>`); the zones nobody edits (the vendored code of `engine/`); the classifier's `needs engine change` |
-| `.claude/rules/engine-and-todo.md` | Chess's | the names of the game and of the branch `games/<area>` |
-
-The skill texts give `games/chess` as an example of the engine's base branch. For another game the base is the one in its `todo-project.md`.
+| `.claude/rules/todo-project.md` | Chess's | two areas: game (`<area>`, `<R>` = `.`, base `main`) and engine (`engine`, `<R>` = `engine`, base `main`), both bases the PC branch on a named PC (the engine's file, "The base on a PC"); the zones nobody edits (the vendored code of `engine/`); the classifier's `needs engine change` |
+| `.claude/rules/engine-and-todo.md` | Chess's | the name of the game |
 
 `.claude/settings.local.json` (permissions) is per machine and git-ignored. A useful start: allow `cmake`, `ctest`, `git switch/add/commit` and deny `git push`.
 
@@ -182,12 +175,12 @@ Before the first publish (the owner's steps):
 
 ## 7. Commits, and what the agent does not do
 
-- Commit in steps, like Chess: the submodule (`Add the engine as the submodule engine/`), the infrastructure (`.claude/`, `CI/`, rules, ignore files), then the game.
+- Commit in steps, like Chess: the submodule (`Add the engine as the submodule engine/`), the infrastructure (`.claude/`, `CI/`, rules, ignore files), then the game. Then `git switch -c <user>/<pc>`: the game's own PC branch, from `main` (section 1).
 - Before you say the work is done, check `git log --format='%an <%ae>'` in the game **and** in `engine/` (for any engine commit made during the setup). Every line must show the identity the owner gave.
-- The agent never pushes and never creates remote repositories. It does not move `main` or `games/*` of the engine (syncing them is the owner's `/sync-engine`, run in the engine's own repository) and does not run `todo.py area set` without the owner.
-- Later the pointer of `engine/` moves only as a commit of its own: by `todo-merge` after an engine branch is merged, or by the owner (`git submodule update --remote engine`).
+- The agent never pushes and never creates remote repositories. It does not move `main` of the engine or of the game (that is the owner's `/sync`) and does not run `todo.py area set` without the owner.
+- Later the pointer of `engine/` moves only as a commit of its own: by `todo-merge` after an engine branch is merged, or by `/sync` (`Update engine: sync <sha>`).
 - Before `Update engine`, with `engine/` on the new commit, `python3 engine/tools/changelog/changelog.py breaking --since pointer --repo engine` lists what the move breaks for the game, each with its `Adapt:` line and migration step (`engine/tools/changelog/CLAUDE.md`).
 
 ## What stays in the engine
 
-Nothing in the engine names a game: no code, CMake or config, and there is no `games/` folder ([CLAUDE.md](CLAUDE.md), "Engine and games"). The only engine change is the branch `games/<area>`. When the game needs something from the engine, that is an entry of the area `engine`, worked from the game's checkout in a `todo/<id>` branch cut from `games/<area>`.
+Nothing in the engine names a game: no code, CMake or config, and there is no `games/` folder ([CLAUDE.md](CLAUDE.md), "Engine and games"). A game adds no branch to the engine. When the game needs something from the engine, that is an entry of the area `engine`, worked from the game's checkout in a branch `todo/<user>/<pc>/<id>` of `engine/`, cut from the PC branch.

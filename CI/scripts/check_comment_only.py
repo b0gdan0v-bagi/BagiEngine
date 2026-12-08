@@ -2,7 +2,7 @@
 """Proves that a change only touched comments: each changed C-family file is the same, token by token, without its comments.
 
     python3 CI/scripts/check_comment_only.py --base <rev> --root <R> [paths...]
-    python3 engine/CI/scripts/check_comment_only.py --base games/mahjong --root engine       (from a game checkout)
+    python3 engine/CI/scripts/check_comment_only.py --base bogdanov/macpro --root engine       (from a game checkout)
 
 Compared: every file of `.h .hpp .inl .cpp .mm .c` that differs between the merge-base of `<rev>` and `HEAD` (so a base branch that moved
 on after the work branch was cut does not count; read with `git show`, git runs in `--root`) and the working tree, committed or not,

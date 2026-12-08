@@ -22,4 +22,4 @@ Terms: `<engine>` is `.` in the engine and `engine` in a game. `<p>` is the pres
 ## Rules
 
 - No fix, no commit, no `fetch`, `pull` or `push`; the store is written only by the script (`--actor alltests`), never by hand (a draft is filed through `/todo-add` on the owner's word), and a green run closes no entry.
-- Not run by `todo-loop`, `todo-merge` or any other skill, and never offered by them: the deploy scripts name it when their gate refuses, and `sync-engine` runs the script itself on `main`.
+- Not run by `todo-loop`, `todo-merge` or any other skill, and never offered by them: the deploy scripts name it when their gate refuses, and `sync` runs the script itself on the PC branch.

@@ -77,7 +77,7 @@ Engine: `ctest --preset <p>` runs the gtest executables `BagiEngineTests`, `Stre
 | Preset | Runs |
 |--------|------|
 | `<p>` | everything but `extended`: the everyday run of a developer and the loop |
-| `<p>-all` | every test but `native-watch`: the full run (alltests, before a deploy, `sync-engine`) |
+| `<p>-all` | every test but `native-watch`: the full run (alltests, before a deploy, `sync`) |
 | `<p>-fast` | the default set without `smoke` and `scenario` (no game is started) |
 | `<p>-smoke` | `smoke` only, `extended` ones included |
 | `<p>-scenarios` | `scenario` only |

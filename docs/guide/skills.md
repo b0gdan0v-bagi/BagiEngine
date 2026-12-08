@@ -58,7 +58,7 @@ A game keeps no copy of the skills. It links the engine's by symlink, as [NEW_GA
 
 ## The owner's alone
 
-`sync-engine` and `deploy-editor` are the owner's: an agent never runs either on its own, and this guide does not describe them.
+`sync` and `deploy-editor` are the owner's: an agent never runs either on its own, and this guide does not describe them.
 
 ## Reading a skill before you run it
 
