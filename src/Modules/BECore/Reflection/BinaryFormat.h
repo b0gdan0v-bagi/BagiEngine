@@ -129,30 +129,31 @@ namespace BECore::BinaryFormat {
 
     template <typename T>
     constexpr uint8_t TagFor() {
-        if constexpr (std::is_same_v<T, bool>)
+        if constexpr (std::is_same_v<T, bool>) {
             return Tag::Bool;
-        else if constexpr (std::is_same_v<T, int8_t>)
+        } else if constexpr (std::is_same_v<T, int8_t>) {
             return Tag::Int8;
-        else if constexpr (std::is_same_v<T, uint8_t>)
+        } else if constexpr (std::is_same_v<T, uint8_t>) {
             return Tag::UInt8;
-        else if constexpr (std::is_same_v<T, int16_t>)
+        } else if constexpr (std::is_same_v<T, int16_t>) {
             return Tag::Int16;
-        else if constexpr (std::is_same_v<T, uint16_t>)
+        } else if constexpr (std::is_same_v<T, uint16_t>) {
             return Tag::UInt16;
-        else if constexpr (std::is_same_v<T, int32_t>)
+        } else if constexpr (std::is_same_v<T, int32_t>) {
             return Tag::Int32;
-        else if constexpr (std::is_same_v<T, uint32_t>)
+        } else if constexpr (std::is_same_v<T, uint32_t>) {
             return Tag::UInt32;
-        else if constexpr (std::is_same_v<T, int64_t>)
+        } else if constexpr (std::is_same_v<T, int64_t>) {
             return Tag::Int64;
-        else if constexpr (std::is_same_v<T, uint64_t>)
+        } else if constexpr (std::is_same_v<T, uint64_t>) {
             return Tag::UInt64;
-        else if constexpr (std::is_same_v<T, float>)
+        } else if constexpr (std::is_same_v<T, float>) {
             return Tag::Float;
-        else if constexpr (std::is_same_v<T, double>)
+        } else if constexpr (std::is_same_v<T, double>) {
             return Tag::Double;
-        else
+        } else {
             static_assert(sizeof(T) != sizeof(T), "No binary tag for this type");
+        }
     }
 
     template <typename T>

@@ -111,8 +111,9 @@ namespace BECore {
         template <typename T>
         IntrusivePtr<T> GetComponent() const {
             auto base = GetComponent(T::GetStaticTypeName());
-            if (!base)
+            if (!base) {
                 return {};
+            }
             return IntrusivePtr<T>(static_cast<T*>(base.Get()));
         }
 

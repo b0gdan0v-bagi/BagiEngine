@@ -138,8 +138,9 @@ namespace BECore {
         Optional<T> ParseAttribute(StringView name) const {
             auto attrOpt = GetAttribute(name);
 
-            if (!attrOpt)
+            if (!attrOpt) {
                 return std::nullopt;
+            }
 
             StringView s = *attrOpt;
 
@@ -152,13 +153,16 @@ namespace BECore {
             } else if constexpr (std::is_floating_point_v<T>) {
                 T result;
                 auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), result);
-                if (ec == std::errc{})
+                if (ec == std::errc{}) {
                     return result;
+                }
             } else if constexpr (std::is_same_v<T, bool>) {
-                if (s == "true" || s == "1")
+                if (s == "true" || s == "1") {
                     return true;
-                if (s == "false" || s == "0")
+                }
+                if (s == "false" || s == "0") {
                     return false;
+                }
             } else if constexpr (std::is_same_v<T, StringView>) {
                 return s;
             } else if constexpr (std::is_enum_v<T>) {

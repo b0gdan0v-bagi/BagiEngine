@@ -173,8 +173,9 @@ namespace BECore {
                                 s.WriteAttribute("type", item->GetTypeMeta().typeName);
                             }
                         }
-                        if constexpr (::BECore::Detail::HasSerialize<Pointee, ISerializer>)
+                        if constexpr (::BECore::Detail::HasSerialize<Pointee, ISerializer>) {
                             item->Serialize(s);
+                        }
                     }
                 } else if constexpr (::BECore::Detail::HasSerialize<T, ISerializer>) {
                     item.Serialize(s);
@@ -235,24 +236,29 @@ namespace BECore {
                                 return;
                             }
                             item = AbstractFactory<Pointee>::GetInstance().Create(typeStr);
-                            if (!item && HasFactory<Pointee>)
+                            if (!item && HasFactory<Pointee>) {
                                 d.ReportError("type", eastl::string_view(Format("Unknown factory type: '{}'", typeStr).c_str()));
+                            }
                         }
                         if (!item) {
-                            if constexpr (!std::is_abstract_v<Pointee>)
+                            if constexpr (!std::is_abstract_v<Pointee>) {
                                 item = New<Pointee>();
+                            }
                         }
                     }
                     if (item) {
-                        if constexpr (::BECore::Detail::HasDeserialize<Pointee, IDeserializer>)
+                        if constexpr (::BECore::Detail::HasDeserialize<Pointee, IDeserializer>) {
                             item->Deserialize(d);
-                        if constexpr (::BECore::Detail::HasInitialize<Pointee>)
+                        }
+                        if constexpr (::BECore::Detail::HasInitialize<Pointee>) {
                             item->Initialize();
+                        }
                         if constexpr (::BECore::Detail::HasInitializeFrom<Pointee>) {
                             if (!item->Initialize(d)) {
                                 eastl::string_view typeName = "element";
-                                if constexpr (HasFactory<Pointee>)
+                                if constexpr (HasFactory<Pointee>) {
                                     typeName = item->GetTypeMeta().typeName;
+                                }
                                 d.ReportError("type", eastl::string_view(Format("{} failed to initialize", typeName).c_str()));
                                 item = {};
                             }
@@ -455,8 +461,9 @@ namespace BECore {
                         }
                     }
                     using Elem = typename Arr::value_type;
-                    for (size_t i = loadCount; i < arr.size(); ++i)
+                    for (size_t i = loadCount; i < arr.size(); ++i) {
                         DefaultMaker<Elem>::MakeDefault(arr[i]);
+                    }
                     // Elements past the array's size are skipped on purpose: their keys are not reported as unknown keys
                     for (size_t i = loadCount; i < count; ++i) {
                         if (d.BeginArrayElement()) {
@@ -636,8 +643,9 @@ namespace BECore {
 
             static void Save(ISerializer& s, const Ptr& ptr, eastl::string_view key) {
                 if (ptr && s.BeginObject(key)) {
-                    if constexpr (::BECore::Detail::HasSerialize<T, ISerializer>)
+                    if constexpr (::BECore::Detail::HasSerialize<T, ISerializer>) {
                         ptr->Serialize(s);
+                    }
                     s.EndObject();
                 }
             }
@@ -645,14 +653,17 @@ namespace BECore {
             static bool Load(IDeserializer& d, Ptr& ptr, eastl::string_view key) {
                 if (d.BeginObject(key)) {
                     if (!ptr) {
-                        if constexpr (!std::is_abstract_v<T>)
+                        if constexpr (!std::is_abstract_v<T>) {
                             ptr = New<T>();
+                        }
                     }
                     if (ptr) {
-                        if constexpr (::BECore::Detail::HasDeserialize<T, IDeserializer>)
+                        if constexpr (::BECore::Detail::HasDeserialize<T, IDeserializer>) {
                             ptr->Deserialize(d);
-                        if constexpr (::BECore::Detail::HasInitialize<T>)
+                        }
+                        if constexpr (::BECore::Detail::HasInitialize<T>) {
                             ptr->Initialize();
+                        }
                         // No Initialize(IDeserializer&) hook here: only the factory vector can drop a failed element (LoadElement).
                     }
                     d.EndObject();
@@ -675,8 +686,9 @@ namespace BECore {
             static void Save(ISerializer& s, const Ptr& ptr, eastl::string_view key) {
                 if (ptr && s.BeginObject(key)) {
                     s.WriteAttribute("type", ptr->GetTypeMeta().typeName);
-                    if constexpr (::BECore::Detail::HasSerialize<T, ISerializer>)
+                    if constexpr (::BECore::Detail::HasSerialize<T, ISerializer>) {
                         ptr->Serialize(s);
+                    }
                     s.EndObject();
                 }
             }
@@ -691,19 +703,23 @@ namespace BECore {
                                 return true;
                             }
                             ptr = AbstractFactory<T>::GetInstance().Create(StringView(typeStr));
-                            if (!ptr)
+                            if (!ptr) {
                                 d.ReportError(key, eastl::string_view(Format("Unknown factory type: '{}'", typeStr).c_str()));
+                            }
                         }
                         if (!ptr) {
-                            if constexpr (!std::is_abstract_v<T>)
+                            if constexpr (!std::is_abstract_v<T>) {
                                 ptr = New<T>();
+                            }
                         }
                     }
                     if (ptr) {
-                        if constexpr (::BECore::Detail::HasDeserialize<T, IDeserializer>)
+                        if constexpr (::BECore::Detail::HasDeserialize<T, IDeserializer>) {
                             ptr->Deserialize(d);
-                        if constexpr (::BECore::Detail::HasInitialize<T>)
+                        }
+                        if constexpr (::BECore::Detail::HasInitialize<T>) {
                             ptr->Initialize();
+                        }
                         // No Initialize(IDeserializer&) hook here: only the factory vector can drop a failed element (LoadElement).
                     }
                     d.EndObject();
@@ -836,8 +852,9 @@ namespace BECore {
             static constexpr bool kWalkable = true;
 
             static void Save(ISerializer& s, const std::optional<T>& opt, eastl::string_view key) {
-                if (opt.has_value())
+                if (opt.has_value()) {
                     DataAccessor<T>::Save(s, *opt, key);
+                }
             }
 
             static bool Load(IDeserializer& d, std::optional<T>& opt, eastl::string_view key) {

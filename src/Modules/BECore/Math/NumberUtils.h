@@ -2,6 +2,7 @@
 
 #include <BECore/Types/Types.h>
 #include <cstddef>
+#include <cstdint>
 
 namespace BECore {
 
@@ -11,30 +12,43 @@ namespace BECore {
         unsigned int n = (v < 0) ? static_cast<unsigned int>(-static_cast<long long>(v)) : static_cast<unsigned int>(v);
 
         // A cascade of comparisons: faster than a loop or log10
-        if (n < 10)
+        if (n < 10) {
             return count + 1;
-        if (n < 100)
+        }
+        if (n < 100) {
             return count + 2;
-        if (n < 1000)
+        }
+        if (n < 1000) {
             return count + 3;
-        if (n < 10000)
+        }
+        if (n < 10000) {
             return count + 4;
-        if (n < 100000)
+        }
+        if (n < 100000) {
             return count + 5;
-        if (n < 1000000)
+        }
+        if (n < 1000000) {
             return count + 6;
-        if (n < 10000000)
+        }
+        if (n < 10000000) {
             return count + 7;
-        if (n < 100000000)
+        }
+        if (n < 100000000) {
             return count + 8;
-        if (n < 1000000000)
+        }
+        if (n < 1000000000) {
             return count + 9;
+        }
         return count + 10;
     }
 
     template <typename T, typename Seed>
     void HashCombine(Seed& seed, const T& v) {
-        seed ^= static_cast<Seed>(eastl::hash<T>{}(v)) + static_cast<Seed>(0x9e3779b9) + (seed << 6) + (seed >> 2);
+        // The mix of boost::hash_combine. 2^32 / phi whatever the width of Seed: another width would move every combined hash
+        constexpr uint32_t kGoldenRatio = 0x9e3779b9;
+        constexpr int kLeftShift = 6;
+        constexpr int kRightShift = 2;
+        seed ^= static_cast<Seed>(eastl::hash<T>{}(v)) + static_cast<Seed>(kGoldenRatio) + (seed << kLeftShift) + (seed >> kRightShift);
     }
 
 }  // namespace BECore
