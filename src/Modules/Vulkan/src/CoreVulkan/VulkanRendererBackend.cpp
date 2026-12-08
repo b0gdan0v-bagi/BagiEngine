@@ -8,6 +8,7 @@
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Utils/ScopeGuard.h>
 #include <CoreSDL/ImageFile.h>
 #include <Events/SDLEvents.h>
 #include <CoreSDL/SDLMainWindow.h>
@@ -73,6 +74,14 @@ namespace BECore {
             return false;
         }
 
+        // A start that fails past this point has Vulkan objects, and no clean-up event will reach a backend that did not start
+        bool initialized = false;
+        const ScopeGuard guard([&]() {
+            if (!initialized) {
+                Destroy();
+            }
+        });
+
         // The instance comes first for the surface, and the surface for the queue pick of the device
         if (!_device.InitializeInstance(nativeWindow)) {
             return false;
@@ -115,6 +124,7 @@ namespace BECore {
         Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &VulkanRendererBackend::Destroy>(this);
 
         LOG_INFO("VulkanRendererBackend: Initialized successfully");
+        initialized = true;
         return true;
     }
 
