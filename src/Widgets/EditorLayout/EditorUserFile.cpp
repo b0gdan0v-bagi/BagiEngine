@@ -60,7 +60,10 @@ namespace BECore {
         // Moved aside once: the next write replaces a file the editor wrote itself
         if (unreadable) {
             const Path backup(Format("{}{}", path.View(), kBadFileSuffix));
-            if (GetFileInfo(path) && RenameFile(path, backup)) {
+            if (GetFileInfo(path)) {
+                if (const std::expected<void, String> moved = RenameFile(path, backup); !moved) {
+                    return std::unexpected(Format("The unreadable '{}' is not replaced: {}", path.View(), moved.error()));
+                }
                 LOG_WARNING("Editor settings: the unreadable '{}' was kept as '{}'", path.View(), backup.View());
             }
             unreadable = false;

@@ -212,6 +212,22 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile("preferences.json.bad"), "kept");
     }
 
+    TEST_F(EditorSettingsTest, AnUnreadableFileThatCannotBeMovedAsideIsNeverOverwritten) {
+        const char* garbage = "{ not json";
+        WriteFile("preferences.json", garbage);
+        // A folder with something in it where the `.bad` file should go makes the move fail
+        MakeDirectory(_directory / "preferences.json.bad");
+        WriteFile("preferences.json.bad/kept", "kept");
+        EditorSettings settings(_directory);
+        settings.Load();
+
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            EXPECT_FALSE(settings.SavePreferences());
+            EXPECT_FALSE(settings.GetLastSaveError().empty());
+            EXPECT_EQ(ReadFile("preferences.json"), garbage);
+        }
+    }
+
     TEST_F(EditorSettingsTest, SettingsRoundTripUnderANonAsciiFolder) {
         const Path folder = _directory / "caf\xC3\xA9";
         EditorSettings settings(folder);

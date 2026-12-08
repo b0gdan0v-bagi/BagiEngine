@@ -2,7 +2,9 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/LogRecorder.h>
 #include <Common/Require.h>
+#include <Common/TempPath.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreSDL/SDLUtils.h>
 #include <Events/SDLEvents.h>
@@ -244,6 +246,19 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(window->Initialize(kWindowConfig));
         EXPECT_FALSE(window->IsValid());
+    }
+
+    TEST_F(SDLWindowMetricsTest, AConfigWithoutAWindowElementFailsInitializeAndSaysSo) {
+        window->Destroy();
+        const TestTempFolder folder("WindowMetrics");
+        const String path = folder.Write("SDLWindowConfig.xml", "<root />");
+        LogRecorder log;
+
+        EXPECT_FALSE(window->Initialize(StringView(path)));
+
+        LogEvent::Flush();
+        EXPECT_FALSE(window->IsValid());
+        EXPECT_EQ(log.Count(LogLevel::Error, {"<window>", "SDLWindowConfig.xml"}), 1u);
     }
 
     TEST_F(SDLWindowMetricsTest, ASecondWindowStartsFromTheConfigAgainAfterDestroy) {

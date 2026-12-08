@@ -64,6 +64,7 @@ namespace BECore {
 
         if (!SDL_Init(SDL_INIT_VIDEO)) {
             LOG_ERROR("[SDLMainWindow] cannot start the video system: {}", SDL_GetError());
+            SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
             SDL_ResetHint(SDL_HINT_MAC_BACKGROUND_APP);
             return false;
         }
@@ -87,6 +88,7 @@ namespace BECore {
 
         SDLWindowConfig windowConfig;
         if (!deserializer.BeginObject("window")) {
+            LOG_ERROR("[SDLMainWindow] '{}' has no <window> element", configPath);
             return false;
         }
         windowConfig.Deserialize(deserializer);
