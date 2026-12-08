@@ -1,5 +1,6 @@
 #include "UIRectEdit.h"
 
+#include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/UI/UILayout.h>
 
 namespace BECore {
@@ -109,6 +110,18 @@ namespace BECore {
             return attempt;
         }
 
+        template <typename TNames>
+        void FillRegionChoices(const UIRegionSet& regions, PoolString current, TNames& names) {
+            names.clear();
+            names.reserve(regions.Size() + 1);
+            for (const UIRegionSet::Entry& entry : regions) {
+                names.push_back(entry.name);
+            }
+            if (!current.Empty() && eastl::find(names.begin(), names.end(), current) == names.end()) {
+                names.push_back(current);
+            }
+        }
+
     }  // namespace
 
     UIRectEditResult UIRectEdit::SpecForRect(const Rect& parent, const UIRectSpec& spec, const Rect& wanted) {
@@ -142,14 +155,12 @@ namespace BECore {
 
     Vector<PoolString> UIRectEdit::RegionChoices(const UIRegionSet& regions, PoolString current) {
         Vector<PoolString> names;
-        names.reserve(regions.Size() + 1);
-        for (const UIRegionSet::Entry& entry : regions) {
-            names.push_back(entry.name);
-        }
-        if (!current.Empty() && eastl::find(names.begin(), names.end(), current) == names.end()) {
-            names.push_back(current);
-        }
+        FillRegionChoices(regions, current, names);
         return names;
+    }
+
+    void UIRectEdit::RegionChoices(const UIRegionSet& regions, PoolString current, ArenaVector<PoolString>& out) {
+        FillRegionChoices(regions, current, out);
     }
 
 }  // namespace BECore

@@ -148,7 +148,7 @@ class GameSession:
         `window` ("WxH" in window units) and `density` are the start size and pixel density of a headless window (`--window=`, `--density=`), which
         set_window changes later. `editor` starts the game in the Editor run mode (`--editor`; a build without the editor runs Game: `status.runMode` says which).
         An editor starts with its scenes edited (`status.playState` `Edit`): no game is active until `call("play")`, and the answer's `game` names the one it is on.
-        `content_overlay` is a folder (made when missing) that every write through the config save, the node-file save and the mounted paths goes into instead of the content files, in either run mode (`--content-overlay=`; the Generate panel's presets and sets and imgui.ini are not redirected); it has to lie outside every git work tree, so that a QA session never leaves a change
+        `content_overlay` is a folder (made when missing) that every write through the config save, the node-file save and the mounted paths goes into instead of the content files, in either run mode (`--content-overlay=`; the Generate panel's presets and sets are not redirected); it has to lie outside every git work tree, so that a QA session never leaves a change
         in a repository, and it is not part of a recording's header (a path of this machine). `extra` are more start flags for the game. `record` is the path of a scenario file to record the session to (start_recording).
         """
         by_path = bool(exe)

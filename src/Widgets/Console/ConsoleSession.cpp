@@ -5,6 +5,7 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonWriter.h>
 #include <Widgets/Console/ConsoleCommandLine.h>
+#include <Widgets/Console/ConsoleText.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 
 namespace BECore {
@@ -12,20 +13,6 @@ namespace BECore {
     namespace {
 
         constexpr StringView kCutMark = "... (";
-
-        bool IsBlank(char c) {
-            return c == ' ' || c == '\t';
-        }
-
-        StringView Trim(StringView text) {
-            while (!text.empty() && IsBlank(text.front())) {
-                text.remove_prefix(1);
-            }
-            while (!text.empty() && IsBlank(text.back())) {
-                text.remove_suffix(1);
-            }
-            return text;
-        }
 
         /// What the control service's journal calls the command line
         constexpr StringView kClientName = "console";
@@ -144,7 +131,7 @@ namespace BECore {
     ConsoleSession::ConsoleSession() : _output(New<ConsoleOutput>()) {}
 
     Optional<String> ConsoleSession::Submit(ControlService& service, StringView text) {
-        const StringView line = Trim(text);
+        const StringView line = TrimBlanks(text);
         if (line.empty()) {
             return std::nullopt;
         }

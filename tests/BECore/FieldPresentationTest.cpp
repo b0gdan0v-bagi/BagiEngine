@@ -21,6 +21,11 @@ namespace BECore::Tests {
             return attributes;
         }
 
+        constexpr int64_t kAboveDouble = (int64_t{1} << 53) + 1;
+        constexpr int64_t kLowestSigned = std::numeric_limits<int64_t>::lowest();
+        constexpr int64_t kHighestSigned = std::numeric_limits<int64_t>::max();
+        constexpr uint64_t kHighestUnsigned = std::numeric_limits<uint64_t>::max();
+
     }  // namespace
 
     TEST(FieldPresentationTest, NoAttributesGiveADragWithTheSpeedOfTheKind) {
@@ -168,6 +173,52 @@ namespace BECore::Tests {
         EXPECT_EQ(FromDouble<uint64_t>(1e30), std::numeric_limits<uint64_t>::max());
         EXPECT_EQ(FromDouble<int64_t>(-1e30), std::numeric_limits<int64_t>::lowest());
         EXPECT_FLOAT_EQ(FromDouble<float>(0.25), 0.25f);
+    }
+
+    TEST(FieldPresentationTest, AWideIntegerKeepsItsLowDigitsThroughAnEditAndADrag) {
+        const Presentation plain = Describe({}, NumberKind::Integer);
+        EXPECT_EQ(ConstrainValue(plain, kAboveDouble), kAboveDouble);
+        EXPECT_EQ(ConstrainValue(plain, kHighestUnsigned - 1), kHighestUnsigned - 1);
+        EXPECT_EQ(DraggedValue(plain, kAboveDouble, 3.0), kAboveDouble + 3);
+        EXPECT_EQ(DraggedValue(plain, -kAboveDouble, -3.0), -kAboveDouble - 3);
+        EXPECT_EQ(DraggedValue(plain, kHighestUnsigned - 10, 3.0), kHighestUnsigned - 7);
+
+        const Presentation stepped = Describe(WithStep(10.0), NumberKind::Integer);
+        EXPECT_EQ(ConstrainValue(stepped, kAboveDouble), kAboveDouble - 3);
+        // The step is the speed of the drag, and the press is where it counts from
+        EXPECT_EQ(DraggedValue(stepped, kAboveDouble, 2.0), kAboveDouble - 3 + 20);
+    }
+
+    TEST(FieldPresentationTest, AWideIntegerStopsAtTheLimitsOfItsType) {
+        const Presentation plain = Describe({}, NumberKind::Integer);
+        EXPECT_EQ(DraggedValue(plain, kHighestSigned - 1, 100.0), kHighestSigned);
+        EXPECT_EQ(DraggedValue(plain, kLowestSigned + 1, -100.0), kLowestSigned);
+        EXPECT_EQ(DraggedValue(plain, kHighestUnsigned - 1, 100.0), kHighestUnsigned);
+        EXPECT_EQ(DraggedValue(plain, uint64_t{1}, -100.0), uint64_t{0});
+
+        // The grid points beyond the ends are not reachable
+        const Presentation stepped = Describe(WithStep(10.0), NumberKind::Integer);
+        EXPECT_EQ(ConstrainValue(stepped, kHighestUnsigned), kHighestUnsigned);
+        EXPECT_EQ(ConstrainValue(stepped, kLowestSigned), kLowestSigned);
+    }
+
+    TEST(FieldPresentationTest, AWideIntegerSnapsFromTheStartOfItsRangeAndStaysInside) {
+        FieldAttributes attributes = WithRange(-10.0, 10.0);
+        attributes.step = 3.0;
+        const Presentation ranged = Describe(attributes, NumberKind::Integer);
+        EXPECT_EQ(ConstrainValue(ranged, int64_t{0}), -1);
+        EXPECT_EQ(ConstrainValue(ranged, int64_t{9}), 8);
+        EXPECT_EQ(ConstrainValue(ranged, int64_t{100}), 10);
+        EXPECT_EQ(ConstrainValue(ranged, int64_t{-100}), -10);
+        EXPECT_EQ(DraggedValue(ranged, int64_t{-1}, 1000.0), 10);
+
+        // Halves go up, below the start of the grid too
+        const Presentation stepped = Describe(WithStep(4.0), NumberKind::Integer);
+        EXPECT_EQ(ConstrainValue(stepped, int64_t{2}), 4);
+        EXPECT_EQ(ConstrainValue(stepped, int64_t{-2}), 0);
+        EXPECT_EQ(ConstrainValue(stepped, int64_t{-3}), -4);
+        // A step below one leaves every whole number on the grid
+        EXPECT_EQ(ConstrainValue(Describe(WithStep(0.25), NumberKind::Integer), kAboveDouble), kAboveDouble);
     }
 
 }  // namespace BECore::Tests

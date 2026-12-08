@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Types/Types.h>
 #include <Widgets/Console/ConsoleSession.h>
+#include <Widgets/Console/EditorLauncher.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
 #include <cstdint>
@@ -41,6 +42,7 @@ namespace BECore {
         static int OnInputCallback(ImGuiInputTextCallbackData* data);
 
         ConsolePanelModel& _model;
+        OpenableSiteCache _openableSites;
         PanelSlotHandle _rowsSlot;
         PanelSlotHandle _outputSlot;
         PanelSlotHandle _commandSlot;

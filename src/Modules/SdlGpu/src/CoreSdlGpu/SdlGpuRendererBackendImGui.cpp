@@ -80,6 +80,9 @@ namespace BECore {
         }
         // Closes the windows outside the main one too
         ImGui_ImplSDLGPU3_Shutdown();
+        if (ImGui::GetIO().BackendPlatformUserData) {
+            ImGui_ImplSDL3_Shutdown();
+        }
         if (_imguiPipeline) {
             SDL_ReleaseGPUGraphicsPipeline(_device, _imguiPipeline);
             _imguiPipeline = nullptr;

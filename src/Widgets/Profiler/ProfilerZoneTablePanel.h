@@ -1,8 +1,12 @@
 #pragma once
 
 #include <BECore/Profiler/Ring/ZoneStats.h>
+#include <BECore/Utils/EnumUtils.h>
 
 namespace BECore {
+
+    /// The frames the zone table's statistics are taken over
+    CORE_ENUM(ProfilerZoneWindow, uint8_t, SelectedFrame, RecentFrames, AllFrames)
 
     /**
      * @brief The zone table of the Profiler panel: the statistics of every zone site over a window of frames, with sortable columns and a
@@ -18,18 +22,16 @@ namespace BECore {
         /**
          * @param snapshot the ring's snapshot; @p version changes whenever the snapshot does
          * @param selectedFrame a RingFrame::index; "the selected frame" is the newest frame when none is selected
-         * @param windowIndex the value of `Window` (0 the selected frame, 1 the last `kRecentFrames`, 2 every frame of the ring); another value reads as 0
+         * @param windowIndex the value of a `ProfilerZoneWindow` (RecentFrames: the last `kRecentFrames`); another number reads as SelectedFrame
          * @param filterText rows whose name or `file:line` holds this are shown
          * @return The site whose "Timeline" button was pressed this frame, nullptr otherwise
          */
         [[nodiscard]] const ProfileSite* DrawTable(const RingSnapshot& snapshot, uint64_t version, Optional<uint64_t> selectedFrame, int windowIndex, StringView filterText);
 
     private:
-        enum class Window : int { SelectedFrame, RecentFrames, AllFrames };
-
         struct StatsKey {
             uint64_t version = 0;
-            Window window = Window::SelectedFrame;
+            ProfilerZoneWindow window = ProfilerZoneWindow::SelectedFrame;
             uint64_t firstFrame = 0;
             uint64_t lastFrame = 0;
             bool valid = false;
@@ -45,7 +47,7 @@ namespace BECore {
             bool operator==(const RowsKey&) const = default;
         };
 
-        void RefreshRows(const RingSnapshot& snapshot, uint64_t version, Optional<uint64_t> selectedFrame, Window window, StringView filterText);
+        void RefreshRows(const RingSnapshot& snapshot, uint64_t version, Optional<uint64_t> selectedFrame, ProfilerZoneWindow window, StringView filterText);
 
         ZoneStatColumn _sortColumn = ZoneStatColumn::Total;
         bool _sortAscending = false;

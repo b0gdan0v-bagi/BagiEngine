@@ -13,6 +13,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Text/Utf8.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UICanvasWalk.h>
 #include <BECore/UI/UIChoice.h>
 #include <BECore/UI/UIControlAnswers.h>
 #include <BECore/UI/UIDropdown.h>
@@ -38,14 +39,10 @@ namespace BECore {
             IntrusivePtr<UICanvasComponent> canvas;
         };
 
-        /// The canvases of a subtree in the order of the scene: a node, then its children
+        /// Every canvas of a subtree with its node's name: a node hidden in the editor is listed too, the control API answers what the game has
         void CollectCanvases(const SceneNode& node, Vector<CanvasEntry>& out) {
-            if (auto canvas = node.GetComponent<UICanvasComponent>()) {
-                out.push_back({node.GetName(), std::move(canvas)});
-            }
-            for (const auto& child : node.GetChildren()) {
-                CollectCanvases(*child, out);
-            }
+            WalkUICanvases(
+                node, [](const SceneNode&) { return false; }, [&out](const SceneNode& owner, IntrusivePtr<UICanvasComponent> canvas) { out.push_back({owner.GetName(), std::move(canvas)}); });
         }
 
         ArenaString ArenaText(StringView text) {

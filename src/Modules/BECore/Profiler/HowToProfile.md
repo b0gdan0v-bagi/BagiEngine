@@ -48,7 +48,7 @@ In a build with the profiler (or the editor) Ctrl+Shift+P shows the overlay over
 cmake --preset macos-release-stats
 cmake --build --preset macos-release-stats --target BagiStress
 # the browser (a game's page: the engine has no web executable of its own)
-python CI/scripts/setup_emsdk.py                       # once per checkout
+python CI/scripts/setup_emsdk.py                       # once per machine
 cmake --preset web-release-stats
 cmake --build --preset web-release-stats --target <Game>
 python tools/web/package.py build/web-release-stats/bin dist

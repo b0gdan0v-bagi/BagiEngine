@@ -84,7 +84,8 @@ printed), 77 skipped (Playwright is not installed, or the named browser is absen
 Limits: check 3 needs a canvas that stands still, with the pointer on the click point, for --settle + 5 s before the click (a game
 with an idle animation, a fade-in that is not over by then or a cursor that blinks fails with "cannot judge"; the idle shots are about
 0.5 s apart, so a blink short enough to fall between two shots is not seen, and a change slower than the whole window is not seen
-and can pass for the click's; raise --settle for a start that is slow). The screenshots are decoded by
+and can pass for the click's; raise --settle for a start that is slow; --no-click-check leaves check 3 out for a page that moves by
+itself, so such a page proves no input). The screenshots are decoded by
 tools/control/tests/png_reader.py (imported from there, not copied), in plain Python: keep the viewport small.
 Run against a real Chromium and Edge with --selftest and every --selftest-fault, and against the page of a game (tools/web/CLAUDE.md).
 """
@@ -437,6 +438,7 @@ class Options:
     saves_check: bool = True
     stats: bool = False
     on_demand: bool = False
+    click_check: bool = True
 
 
 # ----- command line -----
@@ -485,6 +487,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="fail unless a console message (any level) matching this appears within --timeout (repeatable)")
     parser.add_argument("--no-upload-check", action="store_true",
                         help="leave out check 7 (the page posts a match log piece): for a dist built before window.bagiWebPost existed")
+    parser.add_argument("--no-click-check", action="store_true",
+                        help="leave out check 3 (the click changes the canvas): for a page that moves by itself, where it can only say "
+                             "'cannot judge'")
     parser.add_argument("--no-saves-check", action="store_true",
                         help="leave out check 8 (the save folder survives a reload): for a dist built without web/saves.js; the --selftest page has no module")
     parser.add_argument("--stats", action="store_true",
@@ -513,6 +518,8 @@ def parse_options(argv: list[str] | None = None) -> Options:
         parser.error("--device-scale-factor must be positive")
     if args.browser_channel and args.executable_path:
         parser.error("name at most one of --browser-channel and --executable-path")
+    if args.no_click_check and args.click:
+        parser.error("--click belongs to check 3, which --no-click-check leaves out")
     for option, patterns in (("--allow-console", args.allow_console), ("--expect-console", args.expect_console)):
         for pattern in patterns:
             try:
@@ -522,7 +529,7 @@ def parse_options(argv: list[str] | None = None) -> Options:
     return Options(args.dist, args.selftest, args.click, args.viewport, args.timeout, args.settle, args.allow_console,
                    args.chromium_arg, args.selftest_fault, args.browser_channel, args.executable_path, args.device_scale_factor,
                    args.touch, args.expect_console, not args.no_upload_check, not args.no_saves_check and not args.selftest, args.stats,
-                   args.on_demand)
+                   args.on_demand, not args.no_click_check)
 
 
 # ----- judging: no browser needed -----
@@ -1241,6 +1248,8 @@ def run_browser(playwright_api, url: str, options: Options, upload_store: Path |
             if options.expect_console:
                 wait_for_expected_console(page, run, options.expect_console, options.timeout)
             page.wait_for_timeout(options.settle * 1000)
+            if not options.click_check:
+                return run
 
             box = canvas.bounding_box()
             if box is None:
@@ -1590,7 +1599,10 @@ def run_smoke(options: Options, playwright_api) -> int:
     errors = sum(1 for entry in run.console if entry.kind == "error")
     print("ok: (1) the page loaded with HTTP 200 and no page error")
     print("ok: (2) the first frame is drawn (not one flat color)")
-    print(f"ok: (3) the canvas changed after the {'tap' if run.touch else 'click'}")
+    if options.click_check:
+        print(f"ok: (3) the canvas changed after the {'tap' if run.touch else 'click'}")
+    else:
+        print("skip: (3) the click: --no-click-check")
     expected = f", {len(options.expect_console)} expected message(s) seen" if options.expect_console else ""
     print(f"ok: (4) no console error outside the allow-list ({errors} allowed, {len(run.console)} messages{expected})")
     if not run.check_canvas_size:

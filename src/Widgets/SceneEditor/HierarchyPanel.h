@@ -26,8 +26,9 @@ namespace BECore {
         String componentType;           ///< empty = any
         Vector<String> componentTypes;  ///< what the type combo offers, made again each time it opens
         bool typeComboOpen = false;
-        bool focusSearch = false;       ///< Ctrl+F: the search box takes the keyboard focus
-        SceneNode* dragNode = nullptr;  ///< the node being dragged, once found alive in the tree (the payload holds only a pointer)
+        HierarchyModel::FilterMatches filterMatches;  ///< made again by each draw with a filter on
+        bool focusSearch = false;                     ///< Ctrl+F: the search box takes the keyboard focus
+        SceneNode* dragNode = nullptr;                ///< the node being dragged, once found alive in the tree (the payload holds only a pointer)
 
         // Answers to the widget
         SceneNode* clickedNode = nullptr;    ///< a row was clicked: the widget applies the click to its SceneSelection (@c clickModifiers) and clears this
@@ -44,6 +45,9 @@ namespace BECore {
     };
 
     namespace HierarchyPanel {
+
+        /// The width of the column the Scene Editor draws the panel in, local and remote, in the font size
+        inline constexpr float kColumnWidthInEm = 21.4f;
 
         /**
          * @brief Draws the "Hierarchy" section of any source into the current ImGui window: the search, the component filter and the tree. Needs a frame in progress
@@ -69,7 +73,8 @@ namespace BECore {
         /// Clears the filter of @p state when it hides @p row of @p source
         void ClearHidingFilter(const IHierarchySource& source, HierarchyState& state, HierarchyRow row);
 
-        /// Starts renaming @p node: its row shows a text field with the current name. Not a locked node (EditorFlags::Locked), nor the root, whose name no file holds
+        /// Starts renaming @p node: its row shows a text field with the current name. Not a locked node (EditorFlags::Locked), nor the root, whose name no file holds,
+        /// nor a node whose name the field cannot hold whole (a warning says so)
         void BeginRename(HierarchyState& state, SceneNode& node);
 
     }  // namespace HierarchyPanel

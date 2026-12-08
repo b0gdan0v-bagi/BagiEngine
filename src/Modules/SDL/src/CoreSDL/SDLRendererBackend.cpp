@@ -656,6 +656,9 @@ namespace BECore {
 
     void SDLRendererBackend::OnImGuiShutdown() {
         ImGui_ImplSDLRenderer3_Shutdown();
+        if (ImGui::GetIO().BackendPlatformUserData) {
+            ImGui_ImplSDL3_Shutdown();
+        }
     }
 
     void SDLRendererBackend::OnImGuiNewFrame() {

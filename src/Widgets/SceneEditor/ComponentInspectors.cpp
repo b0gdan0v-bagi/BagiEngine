@@ -28,6 +28,9 @@ namespace BECore {
         constexpr float kSourceRectFieldWidth = 60.0f;
         /// Pixels of the source rect per pixel of mouse travel
         constexpr double kSourceRectDragSpeed = 0.5;
+        constexpr size_t kNewActionNameBytes = 128;
+        /// The name typed for a new action, with its terminating zero
+        using NewActionDraft = Array<char, kNewActionNameBytes>;
 
         HashMap<uint64_t, InspectorFunc>& GetRegistry() {
             static HashMap<uint64_t, InspectorFunc> reg;
@@ -35,16 +38,16 @@ namespace BECore {
         }
 
         /// The help of the component being inspected, for ShowFieldHelp: a custom inspector gets its component alone, so there is no argument to pass it by
-        const ComponentFieldHelp* _activeHelp = nullptr;
+        const ComponentFieldHelp* activeHelp = nullptr;
 
         /// While it lives, ShowFieldHelp answers with @p help; null: with nothing
         class ScopedActiveHelp {
         public:
-            explicit ScopedActiveHelp(const ComponentFieldHelp* help) : _previous(_activeHelp) {
-                _activeHelp = help;
+            explicit ScopedActiveHelp(const ComponentFieldHelp* help) : _previous(activeHelp) {
+                activeHelp = help;
             }
             ~ScopedActiveHelp() {
-                _activeHelp = _previous;
+                activeHelp = _previous;
             }
             ScopedActiveHelp(const ScopedActiveHelp&) = delete;
             ScopedActiveHelp& operator=(const ScopedActiveHelp&) = delete;
@@ -124,8 +127,8 @@ namespace BECore {
         bool DrawSourceRectNumber(StringView name, const char* id, float& value) {
             FieldPresentation::Presentation presentation = FieldPresentation::Describe(FieldAttributes{}, FieldPresentation::NumberKind::Float);
             presentation.speed = kSourceRectDragSpeed;
-            if (_activeHelp != nullptr) {
-                presentation.tooltip = _activeHelp->Of("srcRect");
+            if (activeHelp != nullptr) {
+                presentation.tooltip = activeHelp->Of("srcRect");
             }
             return DrawNumber(name, id, presentation, value, ImGuiDataType_Float);
         }
@@ -233,14 +236,9 @@ namespace BECore {
             return changed;
         }
 
-        const bool _registeredSpriteRenderer = [] {
-            RegisterComponentInspector<SpriteRendererComponent>(InspectSpriteRenderer);
-            return true;
-        }();
-
-        // Action combo; noneLabel is shown when current is empty ("(none)" / "(any)"), showAdd adds a text field and
+        // Action combo; noneLabel is shown when current is empty ("(none)" / "(any)"), a draft adds a text field for it and
         // a button to register a new action
-        bool ActionCombo(const char* label, StringView field, PoolString& current, const char* noneLabel, bool showAdd) {
+        bool ActionCombo(const char* label, StringView field, PoolString& current, const char* noneLabel, NewActionDraft* draft) {
             const auto& entries = ActionsLibrary::GetInstance().GetAll();
             bool changed = false;
 
@@ -272,14 +270,13 @@ namespace BECore {
             }
             ShowFieldHelp(field);
 
-            if (showAdd) {
-                static char newActionBuf[128] = {};
-                ImGui::InputText("##new_action", newActionBuf, sizeof(newActionBuf));
+            if (draft != nullptr) {
+                ImGui::InputText("##new_action", draft->data(), draft->size());
                 ImGui::SameLine();
                 if (IconTextButton(ICON_LC_PLUS, "Add", "Add the name to the actions library")) {
-                    if (newActionBuf[0] != '\0') {
-                        ActionsLibrary::GetInstance().Add(PoolString::Intern(StringView(newActionBuf)));
-                        newActionBuf[0] = '\0';
+                    if (draft->front() != '\0') {
+                        ActionsLibrary::GetInstance().Add(PoolString::Intern(StringView(draft->data())));
+                        draft->front() = '\0';
                     }
                 }
             }
@@ -287,8 +284,8 @@ namespace BECore {
             return changed;
         }
 
-        bool InspectClickable(ClickableComponent& c) {
-            bool changed = ActionCombo("Action##clickable_action", "actionName", c._actionName, "(none)", true);
+        bool InspectClickable(ClickableComponent& c, NewActionDraft& draft) {
+            bool changed = ActionCombo("Action##clickable_action", "actionName", c._actionName, "(none)", &draft);
 
             const auto& shapeNames = EnumUtils<ClickableShape>::Names();
             const auto& shapeValues = EnumUtils<ClickableShape>::Values();
@@ -314,16 +311,13 @@ namespace BECore {
             return changed;
         }
 
-        const bool _registeredClickable = [] {
-            RegisterComponentInspector<ClickableComponent>(InspectClickable);
-            return true;
-        }();
-
         bool InspectChangeToRandomColor(ChangeToRandomColorDebugComponent& c) {
-            return ActionCombo("Filter##random_color_filter", "actionFilter", c._actionFilter, "(any)", false);
+            return ActionCombo("Filter##random_color_filter", "actionFilter", c._actionFilter, "(any)", nullptr);
         }
 
-        const bool _registeredChangeToRandomColor = [] {
+        const bool kInspectorsRegistered = [] {
+            RegisterComponentInspector<SpriteRendererComponent>(InspectSpriteRenderer);
+            RegisterComponentInspector<ClickableComponent>([draft = NewActionDraft{}](ClickableComponent& c) mutable { return InspectClickable(c, draft); });
             RegisterComponentInspector<ChangeToRandomColorDebugComponent>(InspectChangeToRandomColor);
             return true;
         }();
@@ -335,8 +329,8 @@ namespace BECore {
     }
 
     void ShowFieldHelp(StringView field) {
-        if (_activeHelp != nullptr) {
-            WrappedItemTooltip(_activeHelp->Of(field));
+        if (activeHelp != nullptr) {
+            WrappedItemTooltip(activeHelp->Of(field));
         }
     }
 

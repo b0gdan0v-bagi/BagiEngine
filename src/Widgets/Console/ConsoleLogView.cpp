@@ -52,28 +52,51 @@ namespace BECore {
 
     void ConsoleLogView::Update(const LogHistory& history, const ConsoleLogFilter& filter, bool paused) {
         const uint64_t version = history.GetVersion();
-        if (_built && version == _historyVersion && filter.revision == _filterRevision && paused == _paused) {
+        const bool sameView = &history == _history && filter.revision == _filterRevision && paused == _paused;
+        if (sameView && version == _historyVersion) {
             return;
         }
         if (paused && !_paused) {
             _pauseSequence = history.GetNextSequence();
         }
-        _built = true;
+        _history = &history;
         _historyVersion = version;
         _filterRevision = filter.revision;
         _paused = paused;
-        ++_rebuildCount;
 
-        _rows.clear();
-        for (size_t i = 0; i < history.Size(); ++i) {
-            const LogRecord& record = history.At(i);
-            if (paused && record.sequence >= _pauseSequence) {
-                break;  // sequences grow with the index
-            }
-            if (filter.Matches(record)) {
-                _rows.push_back(static_cast<uint32_t>(i));
+        // The records kept have consecutive sequences, also after a Clear, so an index is a sequence minus the first one
+        const uint64_t firstSequence = history.GetNextSequence() - history.Size();
+        if (sameView) {
+            FollowHistory(firstSequence);
+        } else {
+            ++_rebuildCount;
+            _rows.clear();
+            _scannedEnd = firstSequence;
+        }
+        _firstSequence = firstSequence;
+
+        const uint64_t end = paused ? std::min(_pauseSequence, history.GetNextSequence()) : history.GetNextSequence();
+        for (uint64_t sequence = std::max(_scannedEnd, firstSequence); sequence < end; ++sequence) {
+            const size_t index = static_cast<size_t>(sequence - firstSequence);
+            if (filter.Matches(history.At(index))) {
+                _rows.push_back(static_cast<uint32_t>(index));
             }
         }
+        _scannedEnd = end;
+    }
+
+    void ConsoleLogView::FollowHistory(uint64_t firstSequence) {
+        const uint64_t dropped = firstSequence - _firstSequence;
+        if (dropped == 0) {
+            return;
+        }
+        size_t kept = 0;
+        for (const uint32_t row : _rows) {
+            if (row >= dropped) {
+                _rows[kept++] = static_cast<uint32_t>(row - dropped);
+            }
+        }
+        _rows.resize(kept);
     }
 
     void FormatConsoleTitle(const LogHistory& history, String& out) {

@@ -71,7 +71,7 @@
             <element type="PanelText" id="recorded" bind="pool.recordsText" style="Disabled"/>
           </elements>
         </element>
-        <element type="PanelText" id="zonesNote" text="Zones are known with ENGINE_PROFILER_ALLOC (preset macos-profile-editor)" style="Disabled" visible="!pool.zonesKnown"/>
+        <element type="PanelText" id="zonesNote" text="Zones are known with ENGINE_PROFILER_ALLOC (a *-profile-editor preset)" style="Disabled" visible="!pool.zonesKnown"/>
         <element type="PanelSlot" id="zonesSlot" name="poolStringZones"/>
       </elements>
     </element>

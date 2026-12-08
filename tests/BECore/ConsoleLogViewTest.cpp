@@ -41,6 +41,13 @@ namespace BECore::Tests {
             return title;
         }
 
+        /// What a view that has seen nothing before lists
+        String FreshRows(const LogHistory& history, const ConsoleLogFilter& filter) {
+            ConsoleLogView fresh;
+            fresh.Update(history, filter, false);
+            return Rows(history, fresh);
+        }
+
         LogHistory MakeHistory() {
             LogHistory history(16);
             AddLine(history, LogLevel::Debug, "Texture loaded", kVulkanFile);
@@ -127,16 +134,85 @@ namespace BECore::Tests {
 
         AddLine(history, LogLevel::Info, "more");
         view.Update(history, filter, false);
-        EXPECT_EQ(view.GetRebuildCount(), 2U);
+        EXPECT_EQ(view.GetRebuildCount(), 1U);
 
         ++filter.revision;
         view.Update(history, filter, false);
-        EXPECT_EQ(view.GetRebuildCount(), 3U);
+        EXPECT_EQ(view.GetRebuildCount(), 2U);
 
         view.Update(history, filter, true);
-        EXPECT_EQ(view.GetRebuildCount(), 4U);
+        EXPECT_EQ(view.GetRebuildCount(), 3U);
         view.Update(history, filter, true);
-        EXPECT_EQ(view.GetRebuildCount(), 4U);
+        EXPECT_EQ(view.GetRebuildCount(), 3U);
+    }
+
+    TEST(ConsoleLogViewTest, FollowingTheRingListsWhatAFreshViewLists) {
+        LogHistory history(5);
+        ConsoleLogFilter filter;
+        filter.levelMask = LogLevelBit(LogLevel::Info) | LogLevelBit(LogLevel::Error);
+        filter.text = "keep";
+        ConsoleLogView view;
+        view.Update(history, filter, false);
+
+        // Steps below, at and above the capacity, so an Update meets a ring that grew, wrapped or was replaced whole
+        int line = 0;
+        for (const int added : {2, 3, 1, 1, 4, 5, 12, 1}) {
+            for (int i = 0; i < added; ++i, ++line) {
+                const LogLevel level = line % 3 == 0 ? LogLevel::Debug : (line % 3 == 1 ? LogLevel::Info : LogLevel::Error);
+                AddLine(history, level, Format("{} {}", line % 4 == 0 ? "drop" : "keep", line));
+            }
+            view.Update(history, filter, false);
+            EXPECT_EQ(Rows(history, view), FreshRows(history, filter)) << "after line " << line;
+        }
+
+        history.Clear();
+        view.Update(history, filter, false);
+        EXPECT_TRUE(view.GetRows().empty());
+
+        AddLine(history, LogLevel::Info, "keep after");
+        history.Clear();
+        AddLine(history, LogLevel::Info, "keep after two clears");
+        view.Update(history, filter, false);
+        EXPECT_EQ(Rows(history, view), "keep after two clears");
+        EXPECT_EQ(view.GetRebuildCount(), 1U);
+    }
+
+    TEST(ConsoleLogViewTest, APausedViewLosesWhatTheRingOverwritesAndListsNothingNew) {
+        LogHistory history(4);
+        ConsoleLogFilter filter;
+        filter.text = "keep";
+        ConsoleLogView view;
+        AddLine(history, LogLevel::Info, "keep 1");
+        AddLine(history, LogLevel::Info, "drop 2");
+        AddLine(history, LogLevel::Info, "keep 3");
+        view.Update(history, filter, true);
+
+        AddLine(history, LogLevel::Info, "keep 4");
+        AddLine(history, LogLevel::Info, "keep 5");
+        view.Update(history, filter, true);
+        EXPECT_EQ(Rows(history, view), "keep 3");
+
+        for (int i = 6; i <= 11; ++i) {
+            AddLine(history, LogLevel::Info, Format("keep {}", i));
+        }
+        view.Update(history, filter, true);
+        EXPECT_TRUE(view.GetRows().empty());
+        EXPECT_EQ(view.GetRebuildCount(), 1U);
+
+        view.Update(history, filter, false);
+        EXPECT_EQ(Rows(history, view), "keep 8|keep 9|keep 10|keep 11");
+    }
+
+    TEST(ConsoleLogViewTest, AnotherHistoryIsListedFromItsStart) {
+        LogHistory first(4);
+        LogHistory second(4);
+        AddLine(first, LogLevel::Info, "first");
+        AddLine(second, LogLevel::Info, "second");
+        const ConsoleLogFilter filter;
+        ConsoleLogView view;
+        view.Update(first, filter, false);
+        view.Update(second, filter, false);
+        EXPECT_EQ(Rows(second, view), "second");
     }
 
     TEST(ConsoleLogViewTest, APauseFreezesTheViewAndResumingShowsTheNewLines) {

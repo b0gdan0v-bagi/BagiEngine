@@ -59,6 +59,7 @@ from typing import NamedTuple
 
 TOOLS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS_DIR.parent / "alltests"))
+sys.path.insert(0, str(TOOLS_DIR.parents[1] / "CI" / "scripts"))
 
 import alltests_results  # noqa: E402
 import deploy_checkout  # noqa: E402
@@ -66,19 +67,18 @@ import deploy_status  # noqa: E402
 import deploy_targets  # noqa: E402
 import site_upload  # noqa: E402
 import serve  # noqa: E402  (the access rule of an editor page is the server's own)
+import setup_emsdk  # noqa: E402
 
 PACKAGE_SCRIPT = "package.py"
 STAGED_FILES = ("Dockerfile", "serve.py")
 DEFAULT_GAME = "BagiStress"
 DEFAULT_PRESET = "web-release"
 DEFAULT_SERVICE = "bagi-web"
-# The Emscripten SDK is the submodule external/emsdk of the engine (CI/scripts/setup_emsdk.py installs it). The presets read the toolchain
-# file, and emcc reads .emscripten; setup_emsdk.py --check looks at nearly the same files (this script stays stand-alone and does not
-# import it; the version is that script's business)
+# The Emscripten SDK of the machine, in the folder of the version this engine pins (CI/scripts/setup_emsdk.py installs it). The presets'
+# toolchain file includes the SDK's, and emcc reads .emscripten
 ENGINE_DIR = TOOLS_DIR.parents[1]
-EMSDK_RELATIVE = Path("external") / "emsdk"
-EMSDK_DIR = ENGINE_DIR / EMSDK_RELATIVE
-SDK_FILES = (Path("upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"), Path("upstream/emscripten/emcc.py"), Path(".emscripten"))
+EMSDK_DIR = setup_emsdk.sdk_dir()
+SDK_FILES = (setup_emsdk.TOOLCHAIN_FILE, setup_emsdk.COMPILER_DRIVER, setup_emsdk.CONFIG_FILE)
 # alltests.py: 0 green, 3 red (a result is recorded), 1 an error (nothing is recorded)
 ALLTESTS_EXIT_RED = 3
 SETUP_EMSDK_SCRIPT = Path("CI") / "scripts" / "setup_emsdk.py"
@@ -120,7 +120,7 @@ class RefusedSettings(Exception):
 
 
 class CheckoutPlan(NamedTuple):
-    """What checkout mode adds to a run: the script that installs the SDK of the checkout (None when it has one), the dry run's note on
+    """What checkout mode adds to a run: the script that installs the SDK of the checkout's engine (None: no step), the dry run's note on
     the gate and, for the gate that starts the test run itself, `alltests.py` of the checkout's engine and the todo area it files to."""
     setup_sdk: Path | None
     dry_run_gate_note: str
@@ -235,7 +235,7 @@ def package_command(project: Path, preset: str, game: str, build_dir: Path, dist
 def plan_commands(args: argparse.Namespace, source_dir: Path, dist: Path, stage_dir: Path, tools_dir: Path = TOOLS_DIR,
                   setup_sdk: Path | None = None) -> list[Step]:
     """The steps to run, in order. The staging between step 3 and the deploy is done by stage(). `tools_dir` holds package.py (the
-    checkout's own in checkout mode); `setup_sdk` is the script that installs the SDK first, for a checkout that has none."""
+    checkout's own in checkout mode); `setup_sdk` is the script that installs the SDK first (it does nothing when it is installed)."""
     preset = resolve_preset(args)
     build_dir = args.build_dir or source_dir / output_folder(preset)
     package = package_command(source_dir, preset, args.game, build_dir, dist, tools_dir, args.app)
@@ -467,8 +467,9 @@ def run(argv: list[str] | None = None, emsdk_dir: Path = EMSDK_DIR, which=shutil
         except (deploy_checkout.CheckoutError, OSError) as error:
             return fail(status, f"cannot make the checkout: {error}", 2)
         status.set(commit=fetched.commit, engineCommit=fetched.engine_commit)
-        # The SDK of a checkout is installed once, by its first run: a step here, where a hand run refuses and says how
-        plan = CheckoutPlan(None if is_sdk_installed(fetched.engine_dir / EMSDK_RELATIVE) else fetched.engine_dir / SETUP_EMSDK_SCRIPT,
+        # The checkout's engine may pin another SDK than this script's: its own setup_emsdk.py is the first step, and does nothing
+        # when that version is installed on the machine; a hand run refuses instead and says how
+        plan = CheckoutPlan(fetched.engine_dir / SETUP_EMSDK_SCRIPT,
                             f"alltests gate: asked after the fetch, on origin/{base}", fetched.engine_dir / alltests_results.SCRIPT,
                             target.area if target else deploy_targets.DEFAULT_AREA)
         return build_and_package(args, fetched.path, fetched.engine_dir / "tools" / "web", status, which, runner, gate, plan, changes, upload)

@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/UI/UICanvasWalk.h>
 #include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UILayoutValidator.h>
 #include <BECore/UI/UIStrings.h>
@@ -130,15 +131,9 @@ namespace BECore {
     }
 
     void ViewportUIDebug::CollectCanvases(const SceneNode& node, Vector<IntrusivePtr<UICanvasComponent>>& out) {
-        if (node.HasEditorFlag(EditorFlags::Hidden)) {
-            return;
-        }
-        if (auto canvas = node.GetComponent<UICanvasComponent>()) {
-            out.push_back(std::move(canvas));
-        }
-        for (const auto& child : node.GetChildren()) {
-            CollectCanvases(*child, out);
-        }
+        WalkUICanvases(
+            node, [](const SceneNode& candidate) { return candidate.HasEditorFlag(EditorFlags::Hidden); },
+            [&out](const SceneNode&, IntrusivePtr<UICanvasComponent> canvas) { out.push_back(std::move(canvas)); });
     }
 
     bool ViewportUIDebug::IsShown(const CanvasState& state) {

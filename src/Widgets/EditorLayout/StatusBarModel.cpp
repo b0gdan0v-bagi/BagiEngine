@@ -20,10 +20,6 @@ namespace BECore {
         return FrameLevel::Within;
     }
 
-    AllocLevel ClassifyAllocs(uint64_t count) {
-        return count == 0 ? AllocLevel::Zero : AllocLevel::Some;
-    }
-
     bool FrameMeter::Feed(const FrameStats& stats) {
         if (stats.frame <= _lastFrame) {
             return false;

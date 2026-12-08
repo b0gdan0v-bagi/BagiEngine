@@ -21,10 +21,19 @@ namespace BECore {
     /// The `file://` URL of @p path: back slashes become `/`, bytes outside the unreserved set (and `/`, `:`) are percent-encoded
     [[nodiscard]] String FileUrlOf(StringView path);
 
-    /// Whether a log row with this `file` can be opened: an absolute path that exists. @p file must be a string of static lifetime (the
-    /// `__FILE__` of a log call): the answer is cached per pointer, so a frame does not touch the disk per row and the cache is as big as the
-    /// number of source files. Main thread only.
-    [[nodiscard]] bool IsSiteOpenable(const char* file);
+    /**
+     * @brief Whether a log row with a given `file` can be opened: an absolute path that exists.
+     *
+     * The answer is kept per pointer, so a frame does not touch the disk per row and the cache is as big as the number of source files. A
+     * string asked about must therefore outlive the cache, as the `__FILE__` of a log call does.
+     */
+    class OpenableSiteCache {
+    public:
+        [[nodiscard]] bool IsOpenable(const char* file);
+
+    private:
+        HashMap<const char*, bool> _answers;
+    };
 
     /**
      * @brief Opens @p file at @p line.

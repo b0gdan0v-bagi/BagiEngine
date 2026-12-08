@@ -19,7 +19,10 @@ namespace BECore {
         /// ImGui copies the list at AddFont.
         const ImWchar kTextExcludedGlyphRanges[] = {ICON_MIN_LC, ICON_MAX_LC, 0};
 
-        ImGuiFonts activeFonts;
+        class ActiveImGuiFonts : public Singleton<ActiveImGuiFonts> {
+        public:
+            ImGuiFonts fonts;
+        };
 
         bool ReadFontFile(const char* virtualPath, Vector<uint8_t>& bytes) {
             bytes.clear();
@@ -80,6 +83,11 @@ namespace BECore {
             }
         }
 
+        // The first font of the atlas is the default of the context, which the mono font must not become
+        if (!fonts.ui) {
+            io.Fonts->AddFontDefault();
+        }
+
         if (ReadFontFile(paths.mono, buffers.mono)) {
             const ImFontConfig monoConfig = MakeSourceConfig("JetBrains Mono");
             fonts.mono = AddFontSource(io, buffers.mono, kMonoFontSize, monoConfig, textRanges);
@@ -88,14 +96,14 @@ namespace BECore {
     }
 
     const ImGuiFonts& GetImGuiFonts() {
-        return activeFonts;
+        return ActiveImGuiFonts::GetInstance().fonts;
     }
 
     void SetActiveImGuiFonts(const ImGuiFonts& fonts) {
-        activeFonts = fonts;
+        ActiveImGuiFonts::GetInstance().fonts = fonts;
     }
 
-    ScopedMonoFont::ScopedMonoFont() : ScopedMonoFont(activeFonts.mono) {}
+    ScopedMonoFont::ScopedMonoFont() : ScopedMonoFont(GetImGuiFonts().mono) {}
 
     ScopedMonoFont::ScopedMonoFont(ImFont* mono) {
         if (mono) {

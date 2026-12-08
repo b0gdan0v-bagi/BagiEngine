@@ -4,6 +4,7 @@ leave the package as one tar, which BagiTodo keeps on the machine; later publish
 
     python3 <engine>/tools/web/web_target.py --target mahjong-web              # build/web-target/mahjong-web.tar
     python3 <engine>/tools/web/web_target.py --target mahjong-web --dry-run    # print the plan; nothing is run or written
+    python3 <engine>/tools/web/web_target.py --target mahjong-web --smoke      # the page also passes the browser smoke before the tar
     python3 <engine>/tools/web/web_target.py --target mahjong-web --publish-file build/web-target/mahjong-web.tar
     python3 <engine>/tools/web/web_target.py --target mahjong-web --publish-file --dry-run    # no tar needed; nothing is sent
 
@@ -52,6 +53,9 @@ RAILWAY_CHECK_TIMEOUT_SECONDS = 60
 # A part of the hour BagiTodo gives a Publish, of which the test run of the gate may take most
 RAILWAY_UP_TIMEOUT_SECONDS = 900
 SDK_PYTHONS = "python/*/bin/python3"
+# The Playwright venv of tools/web/tests/CLAUDE.md, "The browser smoke": a job's worktree is cleaned, so the main checkout's is taken
+SMOKE_VENV = Path("build") / "web-venv"
+SMOKE_SCRIPT = Path("tools") / "web" / "tests" / "web_smoke.py"
 SDK_PYTHON_VARIABLE = "EMSDK_PYTHON"
 EXIT_OK = 0
 EXIT_FAIL = 1
@@ -63,8 +67,6 @@ class WebTargetError(Exception):
 
 class Sdk(NamedTuple):
     folder: Path
-    # The toolchain file the configure is given over the preset's own (None: the preset's finds this SDK)
-    toolchain: Path | None
     # The script that installs the SDK first (None: it is installed)
     setup: Path | None
     note: str
@@ -91,41 +93,14 @@ def outputs(root: Path, name: str) -> Outputs:
     return Outputs(folder / f"{name}{DIST_SUFFIX}", tar, tar.with_name(tar.name + PARTIAL_SUFFIX))
 
 
-def shared_sdk_problem(engine: Path, shared: Path) -> str:
-    """Why the SDK folder `shared` of another checkout cannot serve `engine`, or "" when it can: it has to be a checkout of its own,
-    at the commit `engine` records for external/emsdk, with the pinned SDK installed."""
-    if not (shared / ".git").exists():
-        # Without it git would answer for the repository around the folder
-        return f"{shared} is no checkout of the SDK"
-    path = build_and_deploy.EMSDK_RELATIVE.as_posix()
-    # The record of the commit, not the folder: the submodule of `engine` may be empty
-    entry = alltests_results.git(engine, "ls-tree", "HEAD", path).split()
-    if len(entry) < 3 or entry[1] != "commit":
-        return f"{engine} records no commit for {path}"
-    head = alltests_results.git(shared, "rev-parse", "HEAD")
-    if head != entry[2]:
-        return f"{shared} is at {head[:12]}, this engine records {entry[2][:12]}"
-    if not setup_emsdk.is_installed(shared, setup_emsdk.EMSDK_VERSION):
-        return f"the SDK {setup_emsdk.EMSDK_VERSION} is not installed in {shared}"
-    return ""
-
-
-def choose_sdk(root: Path, engine: Path, main: Path) -> Sdk:
-    """The SDK of this folder when it is installed; else the one of the main checkout `main` when it fits; else this folder's after
-    setup_emsdk.py. Nothing is ever linked into either external/emsdk: BagiTodo cleans every submodule of its worktree
-    (`git clean -ffdx`), which through a link would delete the installed SDK of the owner."""
+def choose_sdk(engine: Path, folder: Path) -> Sdk:
+    """The SDK of the machine in `folder`, the one of the version this engine pins; when it is not installed, `engine`'s
+    setup_emsdk.py installs it there first. Every checkout and worker folder shares it, so only the machine's first build pays."""
     version = setup_emsdk.EMSDK_VERSION
-    own = engine / build_and_deploy.EMSDK_RELATIVE
-    if setup_emsdk.is_installed(own, version):
-        return Sdk(own, None, None, f"Emscripten SDK {version}: this folder's, {own}")
-    why = "this folder is the main checkout"
-    if main != root:
-        shared = main / own.relative_to(root)
-        why = shared_sdk_problem(engine, shared)
-        if not why:
-            return Sdk(shared, shared / build_and_deploy.SDK_FILES[0], None, f"Emscripten SDK {version}: the main checkout's, {shared}")
+    if setup_emsdk.is_installed(folder, version):
+        return Sdk(folder, None, f"Emscripten SDK {version}: {folder}")
     setup = engine / build_and_deploy.SETUP_EMSDK_SCRIPT
-    return Sdk(own, None, setup, f"Emscripten SDK {version}: not installed in {own} ({why}), so {setup.name} installs it there (about 2 GB)")
+    return Sdk(folder, setup, f"Emscripten SDK {version}: not installed in {folder}, so {setup.name} installs it there (about 2 GB, once per machine)")
 
 
 def sdk_environment(sdk: Sdk, environ: Mapping[str, str]) -> dict[str, str]:
@@ -144,15 +119,35 @@ def uncommitted(root: Path) -> list[str]:
     return alltests_results.uncommitted(root, [root / "build", *(root / folder for folder in alltests.VENV_FOLDERS)])
 
 
-def build_commands(root: Path, engine: Path, target: deploy_targets.Target, sdk: Sdk, commits: bool) -> list[list[str]]:
+def build_commands(root: Path, engine: Path, target: deploy_targets.Target, commits: bool) -> list[list[str]]:
     """Configure, build, package."""
     configure = ["cmake", "--preset", target.preset]
-    if sdk.toolchain:
-        # The command line wins over the preset's toolchainFile
-        configure.append(f"-DCMAKE_TOOLCHAIN_FILE={sdk.toolchain}")
     package = build_and_deploy.package_command(root, target.preset, target.game, root / build_and_deploy.output_folder(target.preset),
                                                outputs(root, target.name).dist, engine / "tools" / "web", commits=commits)
     return [configure, ["cmake", "--build", "--preset", target.preset, "--target", target.game], package]
+
+
+def smoke_python(main: Path) -> Path:
+    """The Python of the Playwright venv in the main checkout (in a game the engine's folder may hold it)."""
+    executable = Path("Scripts") / "python.exe" if os.name == "nt" else Path("bin") / "python"
+    candidates = [main / SMOKE_VENV / executable, main / "engine" / SMOKE_VENV / executable]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise WebTargetError(f"--smoke needs the Playwright venv {candidates[0].parent.parent} (tools/web/tests/CLAUDE.md, \"The browser smoke\")")
+
+
+def smoke_command(python: Path, engine: Path, target: deploy_targets.Target, dist: Path) -> list[str]:
+    """The browser smoke of the packaged page with the target's options. Exit 77 (Playwright or the browser missing) fails the step
+    like a failure: a build that asked for the smoke is not passed without one."""
+    command = [str(python), str(engine / SMOKE_SCRIPT), "--dist", str(dist)]
+    for pattern in target.smoke.expect:
+        command += ["--expect-console", pattern]
+    for pattern in target.smoke.allow:
+        command += ["--allow-console", pattern]
+    if not target.smoke.click:
+        command.append("--no-click-check")
+    return command
 
 
 def run_step(command: list[str], root: Path, environ: Mapping[str, str], runner: Callable[..., subprocess.CompletedProcess]) -> None:
@@ -173,9 +168,9 @@ def uncommitted_line(changed: list[str]) -> str:
 
 
 def build(root: Path, engine: Path, target: deploy_targets.Target, runner: Callable[..., subprocess.CompletedProcess],
-          environ: Mapping[str, str], dry_run: bool) -> None:
-    """The package of `target` built from `root` and written as one tar. A failed step leaves no tar, an earlier one included. A dry
-    run prints the same decisions and commands."""
+          environ: Mapping[str, str], dry_run: bool, smoke: bool = False) -> None:
+    """The package of `target` built from `root` and written as one tar; with `smoke`, only after the page passed the browser smoke.
+    A failed step leaves no tar, an earlier one included. A dry run prints the same decisions and commands."""
     out = outputs(root, target.name)
     if dry_run:
         print(f"dry run: {out.tar} and {out.dist} of an earlier run would be removed first", flush=True)
@@ -188,8 +183,10 @@ def build(root: Path, engine: Path, target: deploy_targets.Target, runner: Calla
     if changed:
         print(uncommitted_line(changed), flush=True)
     main = site_upload.main_checkout(root).resolve()
-    sdk = choose_sdk(root, engine, main)
+    sdk = choose_sdk(engine, setup_emsdk.sdk_dir())
     print(sdk.note, flush=True)
+    # Before the build: a machine without the venv learns it at once, not after minutes of compiling
+    check = smoke_command(smoke_python(main), engine, target, out.dist) if smoke else None
     if main != root:
         if dry_run:
             print(f"dry run: the venvs of {main} would be linked into {root} where it has none", flush=True)
@@ -200,7 +197,7 @@ def build(root: Path, engine: Path, target: deploy_targets.Target, runner: Calla
         if setup:
             print(f"+ ({root}) {build_and_deploy.format_command(setup)}", flush=True)
         sdk_environment(sdk, environ)
-        for command in build_commands(root, engine, target, sdk, not changed):
+        for command in [*build_commands(root, engine, target, not changed), *([check] if check else [])]:
             print(f"+ ({root}) {build_and_deploy.format_command(command)}", flush=True)
         print(f"dry run: the files of {out.dist} would be written as {out.tar}", flush=True)
         return
@@ -208,10 +205,12 @@ def build(root: Path, engine: Path, target: deploy_targets.Target, runner: Calla
         run_step(setup, root, environ, runner)
     # After the setup: the SDK has its Python only once it is installed
     sdk_environ = sdk_environment(sdk, environ)
-    configure, compile_game, package = build_commands(root, engine, target, sdk, not changed)
+    configure, compile_game, package = build_commands(root, engine, target, not changed)
     run_step(configure, root, sdk_environ, runner)
     run_step(compile_game, root, sdk_environ, runner)
     run_step(package, root, environ, runner)
+    if check:
+        run_step(check, root, environ, runner)
     try:
         count = site_upload.build_tar(out.dist, out.partial)
         os.replace(out.partial, out.tar)
@@ -442,6 +441,8 @@ def run(argv: Sequence[str] | None = None, runner: Callable[..., subprocess.Comp
                         help=f"build nothing and publish this tar (without a path: {publish_gate.PUBLISH_FILE_VARIABLE})")
     parser.add_argument("--dry-run", action="store_true", help="print the plan; nothing is run, sent or written and no secret is read")
     parser.add_argument("--no-tests", action="store_true", help="start no test run after the build (a pipeline has one as a job of its own)")
+    parser.add_argument("--smoke", action="store_true",
+                        help="run the browser smoke on the page before the tar is written, with the target's 'smoke' options; a build only")
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="the project (default the current folder)")
     args = parser.parse_args(argv)
     if not deploy_targets.NAME_PATTERN.fullmatch(args.target):
@@ -449,6 +450,8 @@ def run(argv: Sequence[str] | None = None, runner: Callable[..., subprocess.Comp
     root = args.root.resolve()
     if not root.is_dir():
         parser.error(f"--root {root} is not a folder")
+    if args.smoke and args.publish_file is not None:
+        parser.error("--smoke belongs to a build, not to --publish-file")
 
     try:
         target = deploy_targets.find(root, args.target)
@@ -465,7 +468,7 @@ def run(argv: Sequence[str] | None = None, runner: Callable[..., subprocess.Comp
                 publish(root, engine, target, tar, environ, runner, which, upload, gate, tests, recorded)
             return EXIT_OK
         version = build_version(root)
-        build(root, engine, target, runner, environ, args.dry_run)
+        build(root, engine, target, runner, environ, args.dry_run, args.smoke)
         if args.dry_run:
             print(f"dry run: the version would be {version}; nothing was run or written", flush=True)
             return EXIT_OK

@@ -4,9 +4,11 @@
 #include <BECore/Profiler/FrameStats/FrameStatsText.h>
 #include <BECore/Profiler/Profiler.h>
 #include <BECore/Profiler/ProfilerToggle.h>
+#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/ProfilerTestSupport.h>
 #include <Common/RecordingRenderer.h>
@@ -14,6 +16,7 @@
 #include <CoreSDL/SDLEvents.h>
 #include <Widgets/ProfilerOverlayWidget.h>
 #include <chrono>
+#include <cmath>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -533,6 +536,34 @@ namespace BECore::Tests {
             for (const ZoneRecord& zone : thread.zones) {
                 const StringView name = zone.site->name;
                 EXPECT_TRUE(Contains(name, "Overlay test") || name == kProfilerOverlayZone) << String(name.data(), name.size());
+            }
+        }
+    }
+
+    TEST_F(ProfilerOverlayWidgetTest, AConfiguredNumberTheDrawCannotUseGivesWayToTheDefaultAndIsLoggedOnce) {
+        struct Case {
+            const char* config;
+            const char* field;
+        };
+        for (const Case& bad :
+             {Case{R"(<widget visible="true" budgetMs="0"/>)", "budgetMs"}, Case{R"(<widget visible="true" fontSize="-4"/>)", "fontSize"}, Case{R"(<widget visible="true" margin="-1"/>)", "margin"}}) {
+            SCOPED_TRACE(bad.config);
+            XmlDeserializer deserializer;
+            ASSERT_TRUE(deserializer.LoadFromString(bad.config));
+            ProfilerOverlayWidget overlay;
+            overlay.Deserialize(deserializer);
+            const LogRecorder log;
+            ASSERT_TRUE(overlay.Initialize(deserializer));
+            _renderer->ClearCalls();
+            overlay.DrawScreen();
+            overlay.DrawScreen();
+            LogEvent::Flush();
+
+            EXPECT_EQ(log.Count(LogLevel::Warning, {"ProfilerOverlayWidget", bad.field}), 1u);
+            for (const DrawCall& call : _renderer->calls) {
+                EXPECT_TRUE(std::isfinite(call.rect.x) && std::isfinite(call.rect.y) && std::isfinite(call.rect.w) && std::isfinite(call.rect.h));
+                EXPECT_GE(call.rect.x, 0.0f);
+                EXPECT_GE(call.rect.h, 0.0f);
             }
         }
     }

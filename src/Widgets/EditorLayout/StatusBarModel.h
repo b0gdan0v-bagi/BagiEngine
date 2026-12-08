@@ -4,8 +4,6 @@
 
 namespace BECore {
 
-    /// The frame budget of the status bar: 60 fps, fixed (the Profiler panel lets the user pick one, the bar does not)
-    inline constexpr double kFrameBudgetMs = 1000.0 / 60.0;
     /// A frame over this many budgets is the worst level (the rule of the Profiler panel's bars)
     inline constexpr double kOverBudgetFactor = 2.0;
     /// Frames the FrameMeter averages
@@ -16,13 +14,8 @@ namespace BECore {
     /// How a frame time compares with the budget; the colours (success, warning, error) are the widget's business
     CORE_ENUM(FrameLevel, uint8_t, Within, Over, WayOver)
 
-    /// How many allocations the last frame made
-    CORE_ENUM(AllocLevel, uint8_t, Zero, Some)
-
     /// Within when @p frameMs <= @p budgetMs, Over up to twice the budget (inclusive), WayOver above. Zero, negative and NaN are Within.
     [[nodiscard]] FrameLevel ClassifyFrame(double frameMs, double budgetMs);
-
-    [[nodiscard]] AllocLevel ClassifyAllocs(uint64_t count);
 
     /**
      * @brief The frame time and FPS of the status bar: the mean of the last kMeterWindow frames, rounded.

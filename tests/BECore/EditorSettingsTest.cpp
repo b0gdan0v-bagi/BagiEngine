@@ -2,6 +2,7 @@
 #include <BECore/File/File.h>
 #include <BECore/Utils/ScopeGuard.h>
 #include <Common/JsonDoc.h>
+#include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -793,10 +794,16 @@ namespace BECore::Tests {
         EXPECT_FALSE(Exists("preferences.json.tmp"));
     }
 
-    TEST_F(EditorSettingsTest, ASaveWithoutAFolderFails) {
+    TEST_F(EditorSettingsTest, ASaveWithoutAFolderFailsAndLogsNothing) {
+        LogRecorder log;
         EditorSettings settings{Path()};
         EXPECT_FALSE(settings.SavePreferences());
         EXPECT_FALSE(settings.GetLastSaveError().empty());
+        EXPECT_FALSE(settings.SaveHotkeys());
+        EXPECT_FALSE(settings.GetLastSaveError().empty());
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Editor settings"}), 0u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"Editor settings"}), 0u);
     }
 
     TEST_F(EditorSettingsTest, AtomicWriteLeavesNoTempFileAndReplacesTheOldText) {

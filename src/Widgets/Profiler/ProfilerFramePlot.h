@@ -27,12 +27,11 @@ namespace BECore {
      */
     class ProfilerFramePlot {
     public:
-        static constexpr double kBudget60Ms = 1000.0 / 60.0;
         static constexpr double kBudget30Ms = 1000.0 / 30.0;
 
         /// How the bars are read; the panel asset's controls write them into the model's view (`PlotSettingsOf`)
         struct Settings {
-            double budgetMs = kBudget60Ms;
+            double budgetMs = kFrameBudgetMs;
             ProfilerBarMode barMode = ProfilerBarMode::FrameTime;
             bool workOnly = false;
         };

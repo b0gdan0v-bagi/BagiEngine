@@ -6,17 +6,10 @@ namespace BECore {
 
     namespace {
 
-        constexpr KeyChord kReservedChords[] = {
-            {ImGuiKey_E, kChordModCtrl | kChordModShift},
-            {ImGuiKey_P, kChordModCtrl | kChordModShift},
-            {ImGuiKey_A, kChordModCtrl},
-            {ImGuiKey_C, kChordModCtrl},
-            {ImGuiKey_V, kChordModCtrl},
-            {ImGuiKey_X, kChordModCtrl},
-            {ImGuiKey_Y, kChordModCtrl},
-            {ImGuiKey_Z, kChordModCtrl},
-            {ImGuiKey_Z, kChordModCtrl | kChordModShift},
-            {ImGuiKey_Tab, kChordModCtrl},
+        /// ImGui's own: text editing and window switching
+        constexpr KeyChord kImGuiChords[] = {
+            {ImGuiKey_A, kChordModCtrl}, {ImGuiKey_C, kChordModCtrl}, {ImGuiKey_V, kChordModCtrl},   {ImGuiKey_X, kChordModCtrl},
+            {ImGuiKey_Y, kChordModCtrl}, {ImGuiKey_Z, kChordModCtrl}, {ImGuiKey_Tab, kChordModCtrl},
         };
 
         constexpr ImGuiKey kBrowserKeptKeys[] = {ImGuiKey_W, ImGuiKey_T, ImGuiKey_N, ImGuiKey_Q};
@@ -37,7 +30,10 @@ namespace BECore {
     }  // namespace
 
     bool IsReservedChord(const KeyChord& chord) {
-        return std::ranges::find(kReservedChords, chord) != std::end(kReservedChords);
+        if (std::ranges::find(kImGuiChords, chord) != std::end(kImGuiChords)) {
+            return true;
+        }
+        return std::ranges::any_of(GetEditorCommands(), [&chord](const EditorCommand& command) { return !command.rebindable && command.defaultChord == chord; });
     }
 
     bool IsBrowserKeptChord(const KeyChord& chord) {

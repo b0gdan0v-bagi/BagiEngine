@@ -48,6 +48,8 @@ namespace BECore {
 
     namespace {
         constexpr float kUITreeHeight = 160.0f;
+        constexpr float kDefaultWindowWidth = 1000.0f;  ///< until a layout holds the window's size
+        constexpr float kDefaultWindowHeight = 600.0f;
         constexpr StringView kSaveFailedText = "Scene save failed";
         constexpr StringView kSaveBlockedText = "Stop the game first: a scene is not saved while it plays";
         constexpr StringView kToolbarAsset = "SceneEditorToolbarPanel";
@@ -772,7 +774,7 @@ namespace BECore {
             _edits.Release();
             return;
         }
-        ImGui::SetNextWindowSize(ImVec2(1000.0f, 600.0f), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(kDefaultWindowWidth, kDefaultWindowHeight), ImGuiCond_FirstUseEver);
         if (_focusRequested) {
             ImGui::SetNextWindowFocus();
             _focusRequested = false;
@@ -807,8 +809,7 @@ namespace BECore {
 
         PanelBarsRegistry::Draw(kToolbarAsset);
 
-        const float leftPanelWidth = 300.0f;
-        ImGui::BeginChild("##hierarchy", ImVec2(leftPanelWidth, 0.0f), true);
+        ImGui::BeginChild("##hierarchy", ImVec2(ImGui::GetFontSize() * HierarchyPanel::kColumnWidthInEm, 0.0f), true);
 
         HierarchyPanel::Draw(*scene, _hierarchy, _selection, History());
 

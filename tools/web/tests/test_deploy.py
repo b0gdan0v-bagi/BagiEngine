@@ -96,13 +96,12 @@ class DeployTestCase(unittest.TestCase):
         # A fake emsdk folder with the files the SDK check looks for (the real SDK is not needed)
         self.emsdk = Path(self._temp.name) / "emsdk"
         self.install_sdk(self.emsdk)
-        # The checkout of --fetch and --target: a folder of its own with an engine that has its own tool files and SDK
+        # The checkout of --fetch and --target: a folder of its own with an engine that has its own tool files
         self.checkout_dir = Path(self._temp.name).resolve() / "work" / "checkout"
         self.engine = self.checkout_dir / "engine"
         for name in build_and_deploy.STAGED_FILES:
             (self.engine / "tools" / "web").mkdir(parents=True, exist_ok=True)
             (self.engine / "tools" / "web" / name).write_text(f"checkout {name}", encoding="utf-8")
-        self.install_sdk(self.engine / build_and_deploy.EMSDK_RELATIVE)
         self.fake_checkout = FakeCheckout(deploy_checkout.Checkout(self.checkout_dir, GREEN_COMMIT, self.engine, OTHER_COMMIT))
 
     @staticmethod
@@ -236,7 +235,8 @@ class TargetTest(DeployTestCase):
         self.assertEqual(code, 0, err)
         self.assertIn("target mahjong-editor: BagiMahjong, web-editor, studio-mahjong, studio-mahjong.bagiz.dev", out)
         lines = [line for line in out.splitlines() if line.startswith("+ ")]
-        self.assertEqual(len(lines), 3, out)
+        self.assertEqual(len(lines), 4, out)
+        self.assertIn("setup_emsdk.py", lines.pop(0))
         self.assertIn("cmake --preset web-editor", lines[0])
         self.assertIn("cmake --build --preset web-editor --target BagiMahjong", lines[1])
         self.assertIn("--game BagiMahjong", lines[2])
@@ -489,8 +489,8 @@ class CheckoutRunTest(DeployTestCase):
         data = self.status()
         self.assertEqual((data["commit"], data["engineCommit"], data["stages"]), (GREEN_COMMIT, OTHER_COMMIT, ["fetch", "build", "package"]))
 
-    def test_a_checkout_without_the_sdk_installs_it_first_instead_of_refusing(self):
-        (self.engine / build_and_deploy.EMSDK_RELATIVE / ".emscripten").unlink()
+    def test_the_checkout_runs_the_setup_of_its_own_engine_first(self):
+        # Its engine may pin another SDK than this script's; the setup does nothing when that version is installed
         code, _, err, runner = self.run_script("--fetch", "--status-file", str(self.source / "status.json"))
         self.assertEqual(code, 0, err)
         self.assertEqual(runner.calls[0], ([sys.executable, str(self.engine / "CI" / "scripts" / "setup_emsdk.py")], self.checkout_dir))
@@ -498,10 +498,6 @@ class CheckoutRunTest(DeployTestCase):
         code, out, _, runner = self.run_script("--fetch", "--dry-run")
         self.assertEqual(code, 0)
         self.assertRegex(out.splitlines()[0], r"^\+ \(.*checkout\) .*setup_emsdk\.py")
-
-    def test_the_sdk_step_is_not_planned_when_the_checkout_has_the_sdk(self):
-        _, _, _, runner = self.run_script("--fetch")
-        self.assertNotIn("setup_emsdk.py", " ".join(" ".join(call[0]) for call in runner.calls))
 
     def test_a_dry_run_asks_for_the_checkout_dry_and_starts_nothing(self):
         def no_gate(*_):
@@ -582,7 +578,8 @@ class GateRunsTestsTest(DeployTestCase):
         expected = [sys.executable, str(self.engine / "tools" / "alltests" / "alltests.py"), "--repo", str(self.checkout_dir), "--commit", GREEN_COMMIT,
                     "--area", "engine"]
         self.assertEqual(runner.calls[0], (expected, self.checkout_dir))
-        self.assertEqual([call[0][0] for call in runner.calls[1:3]], ["cmake", "cmake"])
+        self.assertEqual(Path(runner.calls[1][0][1]).name, "setup_emsdk.py")
+        self.assertEqual([call[0][0] for call in runner.calls[2:4]], ["cmake", "cmake"])
         self.assertEqual(runner.calls[-1][0][:2], [RAILWAY_PATH, "up"])
         self.assertEqual(sum(Path(call[0][1]).name == "alltests.py" for call in runner.calls if len(call[0]) > 1), 1)
         self.assertIn("alltests gate: alltests is green", out)
@@ -704,7 +701,7 @@ class PreconditionTest(DeployTestCase):
         self.assertEqual(runner.calls, [])
 
     def test_the_environment_variable_emsdk_is_not_read(self):
-        # The presets find the SDK in external/emsdk; a variable neither helps nor is needed
+        # The presets find the SDK in the folder of its version; a variable neither helps nor is needed
         with unittest.mock.patch.dict("os.environ", {"EMSDK": str(self.emsdk)}):
             code, _, err, _ = self.run_script("--dry-run", emsdk=Path(self._temp.name) / "no-sdk")
         self.assertNotEqual(code, 0)
@@ -715,8 +712,9 @@ class PreconditionTest(DeployTestCase):
             code, _, err, _ = self.run_script("--dry-run")
         self.assertEqual(code, 0, err)
 
-    def test_the_sdk_is_looked_for_in_the_submodule_of_the_engine_by_default(self):
-        self.assertEqual(build_and_deploy.EMSDK_DIR, ENGINE_DIR / "external" / "emsdk")
+    def test_the_sdk_is_looked_for_in_the_folder_of_the_pinned_version_by_default(self):
+        self.assertEqual(build_and_deploy.EMSDK_DIR, build_and_deploy.setup_emsdk.sdk_dir())
+        self.assertEqual(build_and_deploy.EMSDK_DIR.name, build_and_deploy.setup_emsdk.EMSDK_VERSION)
         self.assertTrue((ENGINE_DIR / "CI" / "scripts" / "setup_emsdk.py").is_file())
 
     def test_deploy_without_the_railway_cli_returns_non_zero_with_the_message(self):
@@ -1207,8 +1205,9 @@ class SitePageTest(DeployTestCase):
         code, out, err, _ = self.deploy("--deploy", "--status-file", str(self.status_file), runner=runner)
         self.assertEqual(code, 0, err)
         steps = [command[0] if command[0] != "cmake" else " ".join(command[:2]) for command, _ in runner.calls]
-        self.assertEqual(steps[:2], ["cmake --preset", "cmake --build"])
-        self.assertEqual(len(steps), 3, steps)
+        self.assertEqual(Path(runner.calls[0][0][1]).name, "setup_emsdk.py")
+        self.assertEqual(steps[1:3], ["cmake --preset", "cmake --build"])
+        self.assertEqual(len(steps), 4, steps)
         self.assertEqual(self.events, ["fetch", "gate", "upload"])
         (call,) = self.upload.calls
         self.assertEqual((call["site"], call["page"], call["token"]), ("engine.example.dev", "demo", SITE_TOKEN))
@@ -1335,7 +1334,7 @@ class SitePageTest(DeployTestCase):
         runner = SiteRunner()
         code, out, err, _ = self.deploy(runner=runner, environment_token=None)
         self.assertEqual(code, 0, err)
-        self.assertEqual(len(runner.calls), 3)
+        self.assertEqual(len(runner.calls), 4)
         self.assertEqual(self.upload.calls, [])
         self.assertNotIn("PUT ", out)
 

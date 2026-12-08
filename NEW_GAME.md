@@ -148,7 +148,7 @@ ctest --preset macos-debug
 
 ### The editor in a browser (optional)
 
-The engine's `web-editor` preset builds the game's page with the editor. It needs the Emscripten SDK once per checkout (`python3 engine/CI/scripts/setup_emsdk.py`). From the game's root:
+The engine's `web-editor` preset builds the game's page with the editor. It needs the Emscripten SDK once per machine (`python3 engine/CI/scripts/setup_emsdk.py`). From the game's root:
 
 ```bash
 python3 engine/tools/web/build_and_deploy.py --game Bagi<Name> --preset web-editor     # into build/web-editor-dist
@@ -183,7 +183,7 @@ Before the first Publish (the owner's steps):
 - `build/` is in the game's `.gitignore`.
 - The destination exists: the page on the site (a commit in BagiEngineSite), or the Railway service with its domain.
 - The secrets are in the `.env` of the main checkout: `ENGINE_SITE_UPLOAD_TOKEN` for a site page. A Railway service needs `railway login` on the Mac or `RAILWAY_TOKEN`, and a project: the target's `project` / `environment`, the token's own, or a `railway link` of the publish worktree (`engine/tools/web/DEPLOY.md`, "Publish of a kept build").
-- The Emscripten SDK is installed once in the main checkout (`python3.14 engine/CI/scripts/setup_emsdk.py`); without it, or at another commit of the SDK than the built engine records, every build installs about 2 GB.
+- The Emscripten SDK is installed once per machine (`python3 engine/CI/scripts/setup_emsdk.py`); a build whose engine pins a version that is not installed installs it first (about 2 GB).
 - The commit to build has its engine commit pushed: the worktree of Builds fetches the submodule.
 
 `build_and_deploy.py --target <name> --deploy` stays for a deploy by hand.
