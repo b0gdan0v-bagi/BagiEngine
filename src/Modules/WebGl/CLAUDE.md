@@ -11,7 +11,7 @@ An `IRenderer` named by `renderer="WebGlRendererBackend"`. Its contract is the o
 - **Row 0 is the top** of every other framebuffer, as in an uploaded texture, because the shaders are built with Y turned over. So scissor, viewport, `readPixels` and sampling need no flip, and the front face is `GL_CW`.
 - **Swap interval 1** keeps Emscripten's loop on `requestAnimationFrame`; 0 (`--uncapped`) moves it to a timer.
 - The back buffer follows the window at `BeginFrame()`. Nothing sleeps for a hidden window: the thread is the page's.
-- **A lost context** (the browser takes it from a page, as under memory pressure) is not recovered from: no object is made again, so the page draws nothing until it is loaded anew. Only a capture says so.
+- **A lost context** (the browser takes it from a page, as under memory pressure) is not recovered from: no object is made again, and a capture answers an error. The page's shell tells the user to load it anew (`web/shell.html`).
 
 ## 2D draws
 

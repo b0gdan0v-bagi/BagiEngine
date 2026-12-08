@@ -194,7 +194,7 @@ function(be_web_link_options)
         -sALLOW_MEMORY_GROWTH=1
         # The default stack (STACK_SIZE) is 64 KB, too small for the engine (deep calls, large locals): 5 MB
         -sSTACK_SIZE=5242880
-        # WebGL 2 where the browser has it, WebGL 1 as the fallback (the SDL renderer picks the GLES2 driver)
+        # WebGlRendererBackend takes a WebGL 2 context; SDL's GLES2 renderer, which a game's overlay may still name, asks for WebGL 1
         -sMIN_WEBGL_VERSION=1
         -sMAX_WEBGL_VERSION=2
         # main() never returns while the frame loop runs (src/main.cpp, emscripten_set_main_loop_arg with simulate_infinite_loop); when

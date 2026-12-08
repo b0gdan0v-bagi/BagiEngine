@@ -27,7 +27,7 @@ A load is a flag of this scene, not a scene of its own: they combine, and the co
 
 The XML example of the engine's 3D components (`src/Modules/BECore/Scene/Spatial/CLAUDE.md`): a camera, a light with a shadow, a rounded box with a face material, a floor plane, and 2D nodes over them. `config/SceneConfig.xml` places all of it; `StressCubeComponent` only turns the cube's node from the game clock.
 
-- **No 3D** (the SDL renderers, so headless and the browser): the engine's one `LOG_ERROR` and the 2D alone. The smoke expects that line and the QA monkey stays off the scene.
+- **No 3D** (the SDL renderers: a headless run, a page whose overlay names one): the engine's one `LOG_ERROR` and the 2D alone. The smoke expects that line and the QA monkey stays off the scene.
 
 ## The `cubes` scene
 

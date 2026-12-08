@@ -2,7 +2,7 @@
 
 You will build the demo for a browser, serve it from your own machine and open it at `http://127.0.0.1:8080/`. The engine is compiled to WebAssembly, so a game is a folder of static files that any web server can hand out. The first run takes about ten minutes, most of it downloading the compiler once.
 
-You need the checkout of the repository and Python 3.10 or newer. Nothing else is installed on the machine: the compiler lands inside the checkout, and no administrator rights are needed.
+You need the checkout of the repository, Python 3.10 or newer, and the two shader tools `slangc` and `spirv-cross`, which turn the engine's shaders into the browser's; a Vulkan SDK has both. The compiler for the web lands inside the checkout and needs no administrator rights.
 
 ## 1. What you get
 
@@ -10,7 +10,7 @@ The build writes a **page**: `index.html`, a script, a `.wasm` (the engine and t
 
 The browser is not a desktop, and the page differs from the program of [Run the demo](run-the-demo.md) in a few ways:
 
-- The game draws into a canvas of the page. It has no window of its own.
+- The game draws into a canvas of the page with WebGL 2, 3D included. It has no window of its own.
 - It has no control port: a page cannot listen on one.
 - It does not watch files. The `config/` and `assets/` are packed into the `.data` file when the page is built, so a file you changed on disk reaches the page with the next build.
 - Its workers need two headers from the server (section 5), or the page does not start.
@@ -148,7 +148,7 @@ The engine has a few config files that only a page reads, in its `web/config/`. 
 ```xml
 <root
   type="SDL3ApplicationFabric"
-  renderer="SDLRendererBackend"
+  renderer="WebGlRendererBackend"
   path="config/SDLWindowConfig.xml"
   mode="Game">
   <clearColor r="30" g="30" b="30" a="255" />

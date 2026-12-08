@@ -4,7 +4,7 @@ You will take a model with animations from a `.glb` file and make it a character
 
 You need the build from [Run the demo](run-the-demo.md).
 
-**3D is drawn only by the Vulkan and the SDL GPU renderers.** The demo on a desktop uses Vulkan unless you say otherwise, and `--backend=sdl-gpu-api` picks the other one. A headless game and the browser build show no 3D at all. The scene still runs there, and a click still finds the model.
+**3D is drawn only by the Vulkan, the SDL GPU and the WebGL renderers.** The demo on a desktop uses Vulkan unless you say otherwise, and `--backend=sdl-gpu-api` picks SDL GPU. The browser build draws with WebGL. A headless game shows no 3D at all. The scene still runs there, and a click still finds the model.
 
 ## What a `.glb` gives you
 

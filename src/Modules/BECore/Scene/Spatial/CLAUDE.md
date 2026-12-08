@@ -78,5 +78,5 @@ A game tweens a 3D node through its `TransformComponent` on `CoreManager::GetTwe
 - Meshes are shared by `SpatialMeshKey`: equal shapes are one instanced draw per part and texture. The key is compared with the fields at every draw (the generic inspector writes past any setter), so changing `size` or `radius` builds a mesh: animate the node's scale instead.
 - Models: one `ModelRenderData` per `ModelResource` and scene, so the nodes of one file upload it once and are one instanced draw per primitive, in as many poses. It is made by the first draw that shows the model, which also decodes its images: a large one is a hitch there. A refusal is kept and reported once.
 - A hidden renderer keeps its mesh or model; one no component has a use for goes after `WaitIdle()`. Everything goes the same way for another renderer, with the scene and on `ApplicationCleanUpEvent`.
-- A renderer without 3D (the SDL renderers: headless runs and the browser) or a failing `Render()` is one `LOG_ERROR` per renderer and reason; the 2D draws go on.
+- A renderer without 3D (the SDL renderers, as in headless runs) or a failing `Render()` is one `LOG_ERROR` per renderer and reason; the 2D draws go on.
 - A steady `Fill()` allocates nothing.
