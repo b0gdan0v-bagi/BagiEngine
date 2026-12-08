@@ -87,34 +87,36 @@ namespace BECore::Tests {
     }
 
     TEST(EditorLauncherTest, ASiteIsOpenableOnlyForAnExistingAbsolutePath) {
-        // The answer is cached per pointer for the life of the process, so every path asked about lives as long
-        static const String missing((TestTempPath("BagiEditorLauncherMissing") / "nothing.cpp").View());
-        EXPECT_FALSE(IsSiteOpenable(nullptr));
-        EXPECT_FALSE(IsSiteOpenable("relative/path.cpp"));
-        EXPECT_FALSE(IsSiteOpenable(missing.c_str()));
+        const String missing((TestTempPath("BagiEditorLauncherMissing") / "nothing.cpp").View());
+        OpenableSiteCache cache;
+        EXPECT_FALSE(cache.IsOpenable(nullptr));
+        EXPECT_FALSE(cache.IsOpenable("relative/path.cpp"));
+        EXPECT_FALSE(cache.IsOpenable(missing.c_str()));
 
         const char* thisFile = __FILE__;
         if (Path(thisFile).IsAbsolute() && PathExists(thisFile)) {
-            EXPECT_TRUE(IsSiteOpenable(thisFile));
+            EXPECT_TRUE(cache.IsOpenable(thisFile));
         }
     }
 
     TEST(EditorLauncherTest, TheAnswerForASiteIsAskedOfTheDiskOnce) {
         const Path folder(TestTempPath("BagiEditorLauncherSite"));
-        static const String site((folder / "site.cpp").View());
+        const String site((folder / "site.cpp").View());
         WriteFile(folder / "site.cpp", "x");
-        EXPECT_TRUE(IsSiteOpenable(site.c_str()));
+        OpenableSiteCache cache;
+        EXPECT_TRUE(cache.IsOpenable(site.c_str()));
         RemoveDirectory(folder);
-        EXPECT_TRUE(IsSiteOpenable(site.c_str()));
+        EXPECT_TRUE(cache.IsOpenable(site.c_str()));
     }
 
     TEST(EditorLauncherTest, ASiteUnderANonAsciiFolderIsOpenable) {
         const Path folder = TestTempPath("BagiEditorLauncherUtf8") / "caf\xC3\xA9";
         WriteFile(folder / "site.cpp", "x");
-        static const String site((folder / "site.cpp").View());
-        static const String missing((folder / "nothing.cpp").View());
-        EXPECT_TRUE(IsSiteOpenable(site.c_str()));
-        EXPECT_FALSE(IsSiteOpenable(missing.c_str()));
+        const String site((folder / "site.cpp").View());
+        const String missing((folder / "nothing.cpp").View());
+        OpenableSiteCache cache;
+        EXPECT_TRUE(cache.IsOpenable(site.c_str()));
+        EXPECT_FALSE(cache.IsOpenable(missing.c_str()));
         RemoveDirectory(folder.Parent());
     }
 

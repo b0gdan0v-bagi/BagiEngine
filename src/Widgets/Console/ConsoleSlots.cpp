@@ -122,7 +122,7 @@ namespace BECore {
 
                 // A selectable under the texts gives the whole row a hover highlight and a place for the menu
                 const ImVec2 rowStart = ImGui::GetCursorPos();
-                const bool openable = siteFile != nullptr && IsSiteOpenable(siteFile);
+                const bool openable = _openableSites.IsOpenable(siteFile);
                 ImGui::Selectable("##row", false, ImGuiSelectableFlags_AllowOverlap | ImGuiSelectableFlags_AllowDoubleClick);
                 if (openable) {
                     if (ImGui::IsItemHovered()) {

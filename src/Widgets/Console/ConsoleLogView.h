@@ -33,8 +33,9 @@ namespace BECore {
     /**
      * @brief The rows the Console draws: the indices (for LogHistory::At) of the records that pass a filter.
      *
-     * Pure, no ImGui context. The list is a member so it keeps its capacity, and it is made again only when the history, the filter
-     * or the pause changed, so a steady frame does no work.
+     * Pure, no ImGui context. The list is a member so it keeps its capacity, and a steady frame does no work. Lines added to or dropped
+     * from the history move the list: only the records not looked at yet are filtered. Another history object, filter revision or pause
+     * state filters every record again.
      *
      * A pause freezes the view: lines that arrive after it are not listed, and the history goes on behind it. A line the history
      * drops while paused leaves the rows too, since a row is an index into the history.
@@ -48,18 +49,22 @@ namespace BECore {
             return _rows;
         }
 
-        /// How many times Update made the rows again
+        /// How many times Update filtered every record again
         [[nodiscard]] uint32_t GetRebuildCount() const {
             return _rebuildCount;
         }
 
     private:
+        void FollowHistory(uint64_t firstSequence);
+
         Vector<uint32_t> _rows;
+        const LogHistory* _history = nullptr;  ///< only compared: the history of the last Update
         uint64_t _historyVersion = 0;
+        uint64_t _firstSequence = 0;  ///< the sequence of the record that row index 0 points at
+        uint64_t _scannedEnd = 0;     ///< the first sequence the filter has not looked at
         uint64_t _filterRevision = 0;
         uint64_t _pauseSequence = 0;  ///< while paused: the sequence the history had when the pause began
         bool _paused = false;
-        bool _built = false;
         uint32_t _rebuildCount = 0;
     };
 
