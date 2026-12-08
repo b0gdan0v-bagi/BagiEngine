@@ -7,6 +7,7 @@ namespace BECore {
     namespace {
 
         constexpr float kListHeight = 110.0f;
+        constexpr size_t kLabelCapacity = 96;  // a frame number and two times
 
     }  // namespace
 
@@ -20,7 +21,7 @@ namespace BECore {
             // The newest first
             for (size_t i = spikes.size(); i-- > 0;) {
                 const FrozenFrame& spike = spikes[i];
-                char label[96];
+                char label[kLabelCapacity];
                 if (spike.medianMs > 0.0) {
                     snprintf(label, sizeof(label), "frame %llu, %.2f ms (median %.2f ms)", static_cast<unsigned long long>(spike.frameIndex), spike.frameMs, spike.medianMs);
                 } else {

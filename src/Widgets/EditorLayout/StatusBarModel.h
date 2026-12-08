@@ -4,8 +4,6 @@
 
 namespace BECore {
 
-    /// The frame budget of the status bar: 60 fps, fixed (the Profiler panel lets the user pick one, the bar does not)
-    inline constexpr double kFrameBudgetMs = 1000.0 / 60.0;
     /// A frame over this many budgets is the worst level (the rule of the Profiler panel's bars)
     inline constexpr double kOverBudgetFactor = 2.0;
     /// Frames the FrameMeter averages

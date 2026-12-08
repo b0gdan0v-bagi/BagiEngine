@@ -52,7 +52,7 @@ namespace BECore {
         double BudgetOf(ProfilerBudget budget, float customMs) {
             switch (budget) {
                 case ProfilerBudget::Fps60:
-                    return ProfilerFramePlot::kBudget60Ms;
+                    return kFrameBudgetMs;
                 case ProfilerBudget::Fps30:
                     return ProfilerFramePlot::kBudget30Ms;
                 case ProfilerBudget::Custom:

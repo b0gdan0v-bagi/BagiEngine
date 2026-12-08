@@ -23,7 +23,7 @@ namespace BECore {
 
         constexpr int32_t kBudgetChoices = 3;
         constexpr int32_t kBarModes = 2;
-        constexpr int32_t kZoneWindows = 3;
+        constexpr auto kZoneWindows = static_cast<int32_t>(EnumUtils<ProfilerZoneWindow>::Count());
         constexpr int32_t kSpikeModes = 2;
         constexpr auto kAllocSorts = static_cast<int32_t>(EnumUtils<AllocTreeSort>::Count());
 
@@ -68,11 +68,13 @@ namespace BECore {
     ProfilerPanelModel::ProfilerPanelModel() {
         constexpr StringView kBudgetTexts[] = {"16.6 ms (60 fps)", "33.3 ms (30 fps)", "Custom"};
         constexpr StringView kBarModeTexts[] = {"Frame time", "Stage split"};
-        constexpr StringView kZoneWindowTexts[] = {"Selected frame", "Last 60 frames", "All frames in the ring"};
+        const String recentFrames = "Last {} frames"_format(ProfilerZoneTablePanel::kRecentFrames);
+        const StringView zoneWindowTexts[] = {"Selected frame", recentFrames, "All frames in the ring"};  // by ProfilerZoneWindow
+        static_assert(std::extent_v<decltype(zoneWindowTexts)> == EnumUtils<ProfilerZoneWindow>::Count());
         constexpr StringView kSpikeModeTexts[] = {"Over a time (ms)", "Over the median (times)"};
         FillLabels(_view.budgetLabels, kBudgetTexts);
         FillLabels(_view.barModeLabels, kBarModeTexts);
-        FillLabels(_view.zoneWindowLabels, kZoneWindowTexts);
+        FillLabels(_view.zoneWindowLabels, zoneWindowTexts);
         FillLabels(_view.spikeModeLabels, kSpikeModeTexts);
         constexpr StringView kAllocSortTexts[] = {"Bytes", "Count"};  // by AllocTreeSort
         static_assert(eastl::size(kAllocSortTexts) == EnumUtils<AllocTreeSort>::Count());

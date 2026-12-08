@@ -19,6 +19,7 @@ namespace BECore {
         constexpr float kZoomPerNotch = 0.8f;
         constexpr float kRulerLabelSpacing = 110.0f;  // pixels between two labels of the ruler
         constexpr float kRulerTickHeight = 4.0f;
+        constexpr size_t kRulerLabelCapacity = 32;  // a number and " ms"
         constexpr double kNiceSteps[] = {1.0, 2.0, 5.0, 10.0};
         constexpr double kMillisecondsPerNanosecond = 1.0e-6;
         constexpr float kHueScale = 360.0f;
@@ -137,7 +138,7 @@ namespace BECore {
             const float x = origin.x + _view.TickToX(tick, width);
             drawList->AddLine(ImVec2(x, origin.y + rulerHeight - kRulerTickHeight), ImVec2(x, origin.y + rulerHeight), kRulerColor);
             drawList->AddLine(ImVec2(x, origin.y + rulerHeight), ImVec2(x, origin.y + rulerHeight + gridHeight), kRulerGridColor);
-            char label[32];
+            char label[kRulerLabelCapacity];
             snprintf(label, sizeof(label), "%g ms", ms);
             drawList->AddText(ImVec2(x + kLabelPadding, origin.y), kRulerColor, label);
         }
