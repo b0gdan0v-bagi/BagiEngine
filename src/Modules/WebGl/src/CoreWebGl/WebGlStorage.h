@@ -1,5 +1,7 @@
 #pragma once
 
+#include <BECore/Math/Vec4.h>
+#include <BECore/Renderer/Gpu/GpuTypes.h>
 #include <cstdint>
 
 namespace BECore {
@@ -10,5 +12,15 @@ namespace BECore {
 
     /// A framebuffer whose colour is level 0 of @p texture, left bound; 0 when GL takes none
     [[nodiscard]] uint32_t CreateWebGlFramebuffer(uint32_t texture);
+
+    /// Fills the colour of @p framebuffer, left bound, with @p linearColor. The scissor test is off after it: a clear would obey it
+    void ClearWebGlColor(uint32_t framebuffer, const Vec4& linearColor);
+
+    /// The GL target a buffer of @p usage is bound to
+    [[nodiscard]] uint32_t WebGlBufferTarget(BufferUsage usage);
+
+    /// A buffer of @p size zero bytes with the GL usage @p hint, left bound to WebGlBufferTarget(); 0 when the context makes none. It
+    /// unbinds the vertex array, which the binding of an index buffer would otherwise change
+    [[nodiscard]] uint32_t CreateWebGlBuffer(BufferUsage usage, uint32_t size, uint32_t hint);
 
 }  // namespace BECore

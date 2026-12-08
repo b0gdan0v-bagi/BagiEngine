@@ -29,7 +29,7 @@ namespace BECore::Tests {
             return answer.has_value();
         }
 
-        // What the canvas holds, read before the page shows it: its rows start at the bottom, which one colour does not tell apart
+        // What the canvas holds, read before the page shows it: its rows start at the bottom
         PixelBuffer ReadCanvas(uint32_t width, uint32_t height) {
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
             return ReadBoundFramebuffer(width, height);
@@ -118,6 +118,13 @@ namespace BECore::Tests {
         const PixelBuffer captured = CaptureFrame(*backend, Color{40, 90, 200, 128}, [] {});
         ExpectFrameOfColour(captured, pixelWidth, pixelHeight, kBackground);
         ExpectFrameOfColour(ReadCanvas(pixelWidth, pixelHeight), pixelWidth, pixelHeight, kBackground);
+
+        // The back buffer has the top of the picture in its row 0, the canvas in its last one
+        const Color top{200, 60, 20, 255};
+        CaptureFrame(*backend, kBackground, [&] { backend->DrawFilledRect(0.0f, 0.0f, static_cast<float>(pixelWidth), 8.0f, top); });
+        const PixelBuffer shown = ReadCanvas(pixelWidth, pixelHeight);
+        ExpectPixel(shown, 4, pixelHeight - 4, top);
+        ExpectPixel(shown, 4, 4, kBackground);
 
         ASSERT_TRUE(SDL_SetWindowSize(window.GetSDLWindow(), static_cast<int>(kOtherWidth), static_cast<int>(kOtherHeight)));
         ASSERT_TRUE(SDL_GetWindowSizeInPixels(window.GetSDLWindow(), &width, &height));

@@ -12,6 +12,23 @@ An `IRenderer` named by `renderer="WebGlRendererBackend"`. Its contract is the o
 - **Swap interval 1** keeps Emscripten's loop on `requestAnimationFrame`; 0 (`--uncapped`) moves it to a timer.
 - The back buffer follows the window at `BeginFrame()`. Nothing sleeps for a hidden window: the thread is the page's.
 
+## 2D draws
+
+As on SDL GPU (`../SdlGpu/CLAUDE.md`, "2D draws"): `SubmitBatch()` records the batch with `GpuPainter2D` through the backend's own device. GL has no pass object, so the 2D pass is only the backend remembering the output the draws are in. Whatever else draws (a pass of the device, the target calls, `Present()`) forgets it, and the next 2D draw sets the output up afresh: new code that draws outside the device calls `EndDrawPass()` first.
+
+## `WebGlDevice`
+
+Its contract is that of the other devices (`../SdlGpu/CLAUDE.md`, "`SdlGpuDevice`"). A recorded call is a GL call made at once, so every rule is checked before GL: an error of GL is read by nobody and fails the browser test run.
+
+- A draw binds again all it reads (framebuffer, program, vertex pointers, index buffer, textures), since a resource made in the middle of a pass moves GL's bindings. Blend, cull and depth state are set at `SetPipeline()`: making a resource leaves them.
+- GL ES 3.0 adds no vertex offset at a draw, so it goes into the attribute pointers; a draw whose offset starts before the vertex data is dropped.
+- A caller's buffer is held while bound: GL has no deferred release, and a deleted buffer is none for the next draw.
+- WebGL 2 always restarts the primitive at the largest index of a type, so 16-bit indices name vertices up to 65534.
+- A viewport is rounded to whole pixels.
+- **Frame geometry** (`WebGlFrameGeometry`): a vertex and an index buffer per frame, two pairs taken in turn.
+- A depth texture is attached to the output's framebuffer for the length of a pass.
+- Not there yet, and dropped like a broken call: depth-only passes, `SetDepthTexture()`, instances and frame storage.
+
 ## Resources
 
 - **Release:** a resource keeps its GL names in a `WebGlOwnedHandles` member; the `WebGlObjects` of the backend deletes those of the live resources at `Destroy()`, from then on they read 0. `IsOwnedBy()` is how a resource of another backend, or of an earlier start, is refused: the context object is the same one after a restart, so its old names must not reach it.

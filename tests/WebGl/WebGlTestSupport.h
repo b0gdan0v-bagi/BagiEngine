@@ -11,6 +11,9 @@
 
 namespace BECore::Tests {
 
+    /// What the shared cases take for the frames a GPU may still be drawing
+    inline constexpr auto kWebGlFramesInFlight = static_cast<uint32_t>(WebGlFrameGeometry::kFrameCount);
+
     /// The calls of a case so far left no GL error behind
     inline void ExpectNoGlError() {
         EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));

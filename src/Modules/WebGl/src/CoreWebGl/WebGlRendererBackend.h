@@ -1,10 +1,13 @@
 #pragma once
 
 #include <BECore/Math/Vec4.h>
+#include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/PassKey.h>
+#include <CoreWebGl/WebGlDevice.h>
 #include <CoreWebGl/WebGlObjects.h>
 #include <CoreWebGl/WebGlRenderTarget.h>
 #include <cstdint>
@@ -18,6 +21,8 @@ namespace BECore {
      * IRenderer on WebGL 2 (OpenGL ES 3.0), in the browser. In a window or without one it draws into a back buffer of its own, which
      * RequestCapture() reads back; with a window Present() also draws it into the canvas. A frame is BeginFrame() .. Present(). One backend
      * at a time: a page has one canvas and so one context. Main thread only.
+     *
+     * The passes of GetGpuDevice() and the 2D draws, which GpuPainter2D records through that device, are GL calls made as they come.
      */
     class WebGlRendererBackend : public IRenderer {
         BE_CLASS(WebGlRendererBackend)
@@ -65,7 +70,38 @@ namespace BECore {
             return static_cast<float>(_boundTarget ? _boundTarget->GetHeight() : _height);
         }
 
+        /// The device of a started backend, else null. It is a WebGlDevice
+        [[nodiscard]] IGpuDevice* GetGpuDevice() override {
+            return _gpuDevice.Get();
+        }
+        [[nodiscard]] String GetNoGpuDeviceReason() const override;
+
+        /// Between BeginFrame() and Present(): the only time something is recorded
+        [[nodiscard]] bool IsInFrame(PassKey<WebGlDevice>) const {
+            return _inFrame;
+        }
+        /// Something else is about to draw: the next 2D draw starts its output again
+        void EndDrawPass(PassKey<WebGlDevice>) {
+            EndDrawPass();
+        }
+        /// The colour attachment of a pass of @p desc, or why it has none
+        [[nodiscard]] std::expected<WebGlColorTarget, StringView> FindGpuColorTarget(PassKey<WebGlDevice>, const PassDesc& desc) const {
+            return FindColorTarget(desc);
+        }
+        /// A pass has written the colour of @p renderTarget, null for the back buffer
+        void MarkColorWritten(PassKey<WebGlDevice>, WebGlRenderTarget* renderTarget) {
+            MarkWritten(renderTarget);
+        }
+        void CountGpuDraw(PassKey<WebGlDevice>, const ITexture* texture, uint64_t triangles, uint32_t instances) {
+            CountInstancedDraw(texture, triangles, instances);
+        }
+        void CountGpuUpload(PassKey<WebGlDevice>, uint64_t bytes) {
+            CountGeometryUpload(bytes);
+        }
+
     protected:
+        // Starts the 2D output at a draw; refuses one without a frame, inside a pass of the device and under a clip that leaves no pixel
+        [[nodiscard]] bool PrepareDraw() override;
         [[nodiscard]] bool CanDrawTexture(const ITexture& texture) const override;
         void SubmitBatch(const RenderBatch& batch) override;
 
@@ -80,6 +116,21 @@ namespace BECore {
         bool CreateBackBuffer(uint32_t width, uint32_t height);
         void ReleaseBackBuffer();
         bool CreatePresentPass();
+        void CreateGpuDevice();
+        [[nodiscard]] std::expected<WebGlColorTarget, StringView> FindColorTarget(const PassDesc& desc) const;
+        // True with _drawTarget set: the output the 2D draws go to, cleared if nothing had written it
+        [[nodiscard]] bool EnsureDrawPass();
+        void EndDrawPass() {
+            _drawTarget.reset();
+        }
+        // Null is the back buffer
+        void MarkWritten(WebGlRenderTarget* renderTarget) {
+            if (renderTarget) {
+                renderTarget->MarkWritten();
+            } else {
+                _backBufferWritten = true;
+            }
+        }
         // Gives the back buffer the window's size. False for a frame that records nothing
         [[nodiscard]] bool FollowWindow();
         // Draws the back buffer into the canvas
@@ -106,6 +157,15 @@ namespace BECore {
         WebGlObjects _objects;
         // Bound by SetRenderTarget(), null for the back buffer
         IntrusivePtr<WebGlRenderTarget> _boundTarget;
+        IntrusivePtr<WebGlDevice> _gpuDevice;
+        GpuPainter2D _painter;
+        // The output the 2D draws are in, until something else draws: GL has no pass object to keep open
+        Optional<WebGlColorTarget> _drawTarget;
+        // No batch has been recorded into _drawTarget, so the painter and the device know nothing of it
+        bool _painterNeedsNewPass = false;
+        // Something has written the back buffer in this frame
+        bool _backBufferWritten = false;
+        bool _loggedDrawInGpuPass = false;
         // The colour of BeginFrame(), linear: the back buffer encodes on write
         Vec4 _frameClearColor;
         // The colour of a Clear() that no SetRenderTarget() has taken yet, linear

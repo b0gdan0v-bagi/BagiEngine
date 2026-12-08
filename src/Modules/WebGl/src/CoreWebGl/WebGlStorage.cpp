@@ -36,4 +36,27 @@ namespace BECore {
         return framebuffer;
     }
 
+    void ClearWebGlColor(uint32_t framebuffer, const Vec4& linearColor) {
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        glDisable(GL_SCISSOR_TEST);
+        glClearColor(linearColor.x, linearColor.y, linearColor.z, linearColor.w);
+        glClear(GL_COLOR_BUFFER_BIT);
+    }
+
+    uint32_t WebGlBufferTarget(BufferUsage usage) {
+        return usage == BufferUsage::Index ? GL_ELEMENT_ARRAY_BUFFER : GL_ARRAY_BUFFER;
+    }
+
+    uint32_t CreateWebGlBuffer(BufferUsage usage, uint32_t size, uint32_t hint) {
+        GLuint buffer = 0;
+        glGenBuffers(1, &buffer);
+        if (buffer == 0) {
+            return 0;
+        }
+        glBindVertexArray(0);
+        glBindBuffer(WebGlBufferTarget(usage), buffer);
+        glBufferData(WebGlBufferTarget(usage), static_cast<GLsizeiptr>(size), nullptr, hint);
+        return buffer;
+    }
+
 }  // namespace BECore
