@@ -63,8 +63,6 @@ class WebTargetError(Exception):
 
 class Sdk(NamedTuple):
     folder: Path
-    # The toolchain file the configure is given over the preset's own (None: the preset's finds this SDK)
-    toolchain: Path | None
     # The script that installs the SDK first (None: it is installed)
     setup: Path | None
     note: str
@@ -91,41 +89,14 @@ def outputs(root: Path, name: str) -> Outputs:
     return Outputs(folder / f"{name}{DIST_SUFFIX}", tar, tar.with_name(tar.name + PARTIAL_SUFFIX))
 
 
-def shared_sdk_problem(engine: Path, shared: Path) -> str:
-    """Why the SDK folder `shared` of another checkout cannot serve `engine`, or "" when it can: it has to be a checkout of its own,
-    at the commit `engine` records for external/emsdk, with the pinned SDK installed."""
-    if not (shared / ".git").exists():
-        # Without it git would answer for the repository around the folder
-        return f"{shared} is no checkout of the SDK"
-    path = build_and_deploy.EMSDK_RELATIVE.as_posix()
-    # The record of the commit, not the folder: the submodule of `engine` may be empty
-    entry = alltests_results.git(engine, "ls-tree", "HEAD", path).split()
-    if len(entry) < 3 or entry[1] != "commit":
-        return f"{engine} records no commit for {path}"
-    head = alltests_results.git(shared, "rev-parse", "HEAD")
-    if head != entry[2]:
-        return f"{shared} is at {head[:12]}, this engine records {entry[2][:12]}"
-    if not setup_emsdk.is_installed(shared, setup_emsdk.EMSDK_VERSION):
-        return f"the SDK {setup_emsdk.EMSDK_VERSION} is not installed in {shared}"
-    return ""
-
-
-def choose_sdk(root: Path, engine: Path, main: Path) -> Sdk:
-    """The SDK of this folder when it is installed; else the one of the main checkout `main` when it fits; else this folder's after
-    setup_emsdk.py. Nothing is ever linked into either external/emsdk: BagiTodo cleans every submodule of its worktree
-    (`git clean -ffdx`), which through a link would delete the installed SDK of the owner."""
+def choose_sdk(engine: Path, folder: Path) -> Sdk:
+    """The SDK of the machine in `folder`, the one of the version this engine pins; when it is not installed, `engine`'s
+    setup_emsdk.py installs it there first. Every checkout and worker folder shares it, so only the machine's first build pays."""
     version = setup_emsdk.EMSDK_VERSION
-    own = engine / build_and_deploy.EMSDK_RELATIVE
-    if setup_emsdk.is_installed(own, version):
-        return Sdk(own, None, None, f"Emscripten SDK {version}: this folder's, {own}")
-    why = "this folder is the main checkout"
-    if main != root:
-        shared = main / own.relative_to(root)
-        why = shared_sdk_problem(engine, shared)
-        if not why:
-            return Sdk(shared, shared / build_and_deploy.SDK_FILES[0], None, f"Emscripten SDK {version}: the main checkout's, {shared}")
+    if setup_emsdk.is_installed(folder, version):
+        return Sdk(folder, None, f"Emscripten SDK {version}: {folder}")
     setup = engine / build_and_deploy.SETUP_EMSDK_SCRIPT
-    return Sdk(own, None, setup, f"Emscripten SDK {version}: not installed in {own} ({why}), so {setup.name} installs it there (about 2 GB)")
+    return Sdk(folder, setup, f"Emscripten SDK {version}: not installed in {folder}, so {setup.name} installs it there (about 2 GB, once per machine)")
 
 
 def sdk_environment(sdk: Sdk, environ: Mapping[str, str]) -> dict[str, str]:
@@ -144,12 +115,9 @@ def uncommitted(root: Path) -> list[str]:
     return alltests_results.uncommitted(root, [root / "build", *(root / folder for folder in alltests.VENV_FOLDERS)])
 
 
-def build_commands(root: Path, engine: Path, target: deploy_targets.Target, sdk: Sdk, commits: bool) -> list[list[str]]:
+def build_commands(root: Path, engine: Path, target: deploy_targets.Target, commits: bool) -> list[list[str]]:
     """Configure, build, package."""
     configure = ["cmake", "--preset", target.preset]
-    if sdk.toolchain:
-        # The command line wins over the preset's toolchainFile
-        configure.append(f"-DCMAKE_TOOLCHAIN_FILE={sdk.toolchain}")
     package = build_and_deploy.package_command(root, target.preset, target.game, root / build_and_deploy.output_folder(target.preset),
                                                outputs(root, target.name).dist, engine / "tools" / "web", commits=commits)
     return [configure, ["cmake", "--build", "--preset", target.preset, "--target", target.game], package]
@@ -188,7 +156,7 @@ def build(root: Path, engine: Path, target: deploy_targets.Target, runner: Calla
     if changed:
         print(uncommitted_line(changed), flush=True)
     main = site_upload.main_checkout(root).resolve()
-    sdk = choose_sdk(root, engine, main)
+    sdk = choose_sdk(engine, setup_emsdk.sdk_dir())
     print(sdk.note, flush=True)
     if main != root:
         if dry_run:
@@ -200,7 +168,7 @@ def build(root: Path, engine: Path, target: deploy_targets.Target, runner: Calla
         if setup:
             print(f"+ ({root}) {build_and_deploy.format_command(setup)}", flush=True)
         sdk_environment(sdk, environ)
-        for command in build_commands(root, engine, target, sdk, not changed):
+        for command in build_commands(root, engine, target, not changed):
             print(f"+ ({root}) {build_and_deploy.format_command(command)}", flush=True)
         print(f"dry run: the files of {out.dist} would be written as {out.tar}", flush=True)
         return
@@ -208,7 +176,7 @@ def build(root: Path, engine: Path, target: deploy_targets.Target, runner: Calla
         run_step(setup, root, environ, runner)
     # After the setup: the SDK has its Python only once it is installed
     sdk_environ = sdk_environment(sdk, environ)
-    configure, compile_game, package = build_commands(root, engine, target, sdk, not changed)
+    configure, compile_game, package = build_commands(root, engine, target, not changed)
     run_step(configure, root, sdk_environ, runner)
     run_step(compile_game, root, sdk_environ, runner)
     run_step(package, root, environ, runner)

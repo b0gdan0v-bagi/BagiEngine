@@ -189,9 +189,9 @@
         {
             "name": "web",
             "hidden": true,
-            "description": "The browser build with the Emscripten SDK of the submodule external/emsdk (install it once: python CI/scripts/setup_emsdk.py; no environment variable). No tests (ctest does not run wasm), no editor panels (the preset web-editor adds them)",
+            "description": "The browser build with the Emscripten SDK of this machine (install it once per machine: python CI/scripts/setup_emsdk.py; cmake/toolchains/emscripten.cmake finds it, no environment variable). No tests (ctest does not run wasm), no editor panels (the preset web-editor adds them)",
             "inherits": "ninja",
-            "toolchainFile": "${fileDir}/external/emsdk/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+            "toolchainFile": "${fileDir}/cmake/toolchains/emscripten.cmake",
             "cacheVariables": {
                 "ENGINE_BUILD_TESTS": "OFF",
                 "BE_WITH_EDITOR": "OFF",
