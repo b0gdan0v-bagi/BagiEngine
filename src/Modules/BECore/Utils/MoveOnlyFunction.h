@@ -231,7 +231,7 @@ namespace BECore {
      * lambda keeps its state over calls. Calling an empty function is an `ASSERT`ed contract violation.
      *
      * Not `std::move_only_function`: it promises no buffer size, so the allocation of a capture could not be reasoned about, and
-     * libc++ has it only since LLVM 19 (the one of `external/emsdk` was not available to check the web build). Not
+     * libc++ has it only since LLVM 19 (the one of the Emscripten SDK was not available to check the web build). Not
      * `eastl::function`: it copies its callable and so rejects a move-only capture.
      *
      * Constructed from an empty function pointer, `std::function`, `eastl::function` or `MoveOnlyFunction` the result is empty. A

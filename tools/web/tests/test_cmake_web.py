@@ -6,6 +6,7 @@ web presets of CMakePresets.json.
 The tests that run cmake are skipped when cmake is not on PATH.
 """
 
+import importlib.util
 import json
 import os
 import re
@@ -127,12 +128,12 @@ class WebPresetsTest(unittest.TestCase):
                 self.assertEqual(variables["ENGINE_BUILD_TESTS"], "OFF")
                 self.assertEqual(variables["BE_WITH_EDITOR"], "ON" if name in EDITOR_PRESETS else "OFF")
 
-    def test_the_toolchain_file_is_the_emscripten_one_from_the_emsdk_submodule(self):
+    def test_the_toolchain_file_is_the_engines_one_that_finds_the_sdk_of_the_machine(self):
         # ${fileDir} is the folder of the CMakePresets.json that holds the preset: the engine root, also when a game includes the file
         for name in WEB_PRESETS:
             with self.subTest(name):
                 toolchain = resolve_configure_preset(self.presets, name)["toolchainFile"]
-                self.assertEqual(toolchain, "${fileDir}/external/emsdk/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake")
+                self.assertEqual(toolchain, "${fileDir}/cmake/toolchains/emscripten.cmake")
 
     def test_the_presets_do_not_depend_on_the_environment_variable_emsdk(self):
         for name in WEB_PRESETS:
@@ -200,6 +201,52 @@ class BagiWebCmakeTest(unittest.TestCase):
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 0, output)
         self.assertIn("OK", output)
+
+
+@unittest.skipUnless(CMAKE, "cmake is not on PATH")
+class ToolchainWrapperTest(unittest.TestCase):
+    """cmake/toolchains/emscripten.cmake under `cmake -P` with a home of its own: the folder it looks in is setup_emsdk.py's."""
+
+    def run_wrapper(self, home: Path, *definitions: str) -> str:
+        env = {**os.environ, "HOME": str(home), "LOCALAPPDATA": str(home)}
+        result = subprocess.run([CMAKE, *definitions, "-P", str(ENGINE_DIR / "cmake" / "toolchains" / "emscripten.cmake")], env=env,
+                                cwd=home, capture_output=True, text=True, check=False)
+        return f"{result.returncode}\n{result.stdout}{result.stderr}"
+
+    def sdk_folder(self, home: Path) -> Path:
+        spec = importlib.util.spec_from_file_location("setup_emsdk", ENGINE_DIR / "CI" / "scripts" / "setup_emsdk.py")
+        setup_emsdk = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(setup_emsdk)
+        return setup_emsdk.sdk_dir(environ={"HOME": str(home), "LOCALAPPDATA": str(home)})
+
+    def test_the_sdk_toolchain_in_the_folder_of_setup_emsdk_is_included(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            home = Path(scratch)
+            sdk_toolchain = self.sdk_folder(home) / "upstream" / "emscripten" / "cmake" / "Modules" / "Platform" / "Emscripten.cmake"
+            sdk_toolchain.parent.mkdir(parents=True)
+            sdk_toolchain.write_text('message(STATUS "the fake SDK toolchain was included")\n', encoding="utf-8")
+            output = self.run_wrapper(home)
+        self.assertTrue(output.startswith("0\n"), output)
+        self.assertIn("the fake SDK toolchain was included", output)
+
+    def test_a_build_folder_configured_with_another_sdk_is_sent_to_fresh(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            home = Path(scratch)
+            sdk_toolchain = self.sdk_folder(home) / "upstream" / "emscripten" / "cmake" / "Modules" / "Platform" / "Emscripten.cmake"
+            sdk_toolchain.parent.mkdir(parents=True)
+            sdk_toolchain.write_text("", encoding="utf-8")
+            same = self.run_wrapper(home, f"-DBE_EMSDK_TOOLCHAIN={sdk_toolchain.as_posix()}")
+            other = self.run_wrapper(home, f"-DBE_EMSDK_TOOLCHAIN={(home / 'old' / 'Emscripten.cmake').as_posix()}")
+        self.assertTrue(same.startswith("0\n"), same)
+        self.assertFalse(other.startswith("0\n"), other)
+        self.assertIn("--fresh", other)
+
+    def test_without_the_sdk_it_stops_and_names_the_script(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            output = self.run_wrapper(Path(scratch))
+        self.assertFalse(output.startswith("0\n"), output)
+        self.assertIn("setup_emsdk.py", output)
+        self.assertIn("is not installed", output)
 
 
 class WebThreadsTextTest(unittest.TestCase):

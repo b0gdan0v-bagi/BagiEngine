@@ -21,7 +21,7 @@ build/web-venv/Scripts/python tools/web/tests/web_smoke.py --dist dist-single --
 # a Debug build prints one error-level line (TaskSystem/CLAUDE.md, "Browser"):
 build/web-venv/Scripts/python tools/web/tests/web_smoke.py --dist <debug dist> --allow-console "Blocking on the main thread is very dangerous"
 # the stats page (9): the profiler overlay and its trace download of a web-release-stats build
-python CI/scripts/setup_emsdk.py                                                     # once per checkout
+python CI/scripts/setup_emsdk.py                                                     # once per machine
 cmake --preset web-release-stats && cmake --build --preset web-release-stats --target <Game>   # the engine has no web executable of its own: a game's page
 python tools/web/package.py build/web-release-stats/bin dist-stats [--game <Game>]
 build/web-venv/Scripts/python tools/web/tests/web_smoke.py --dist dist-stats --stats --expect-console "Profiler: stats build"

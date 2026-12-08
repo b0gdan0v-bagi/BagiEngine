@@ -23,7 +23,7 @@ The browser is not a desktop, and the page differs from the program of [Run the 
 python3 CI/scripts/setup_emsdk.py
 ```
 
-This installs the Emscripten SDK, the compiler for the web, into `external/emsdk`, which is a submodule of the repository. It is about 2 GB and took seven minutes on the machine this page was written on, mostly download. It writes nothing outside the checkout, and `git status` stays clean. A second run does nothing when the SDK is there; `python3 CI/scripts/setup_emsdk.py --check` only says whether it is.
+This installs the Emscripten SDK, the compiler for the web, once for the whole computer, into a folder of your user (`~/.cache/bagi-emsdk/`, on Windows `%LOCALAPPDATA%\bagi-emsdk\`). It is about 2 GB and took seven minutes on the machine this page was written on, mostly download. Every copy of the engine and every game on the computer uses the same SDK, and nothing is written into the checkout. A second run does nothing when the SDK is there; `python3 CI/scripts/setup_emsdk.py --check` only says whether it is, and `--where` prints the folder.
 
 ## 3. Build
 

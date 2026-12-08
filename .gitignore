@@ -65,3 +65,6 @@ node_modules/
 tools/artgen/local.json
 # What a Generate run in BagiStress, the engine's own game, leaves (tools/artgen/headless_check.py)
 tools/stress/artgen/out/
+
+# The folder of the old emsdk submodule: the SDK is installed once per machine now (CI/scripts/setup_emsdk.py); delete it
+/external/emsdk/
