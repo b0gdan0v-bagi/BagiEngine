@@ -43,7 +43,7 @@ namespace BECore {
     float FontScaleFor(float displayScale, float pixelDensity);
 
     /// Adds Inter + Lucide (the default font) and JetBrains Mono to the atlas of the current ImGui context. A file that cannot
-    /// be read is logged once and its font is left out; the buffers are filled for the files that were read.
+    /// be read is logged once and its font is left out; the buffers are filled for the files that were read. Without Inter the default font is ImGui's own.
     ImGuiFonts LoadImGuiFonts(ImGuiIO& io, ImGuiFontBuffers& buffers, const ImGuiFontPaths& paths = {});
 
     /// The fonts of the live ImGui context (set by ImGuiWidget, empty without one), so a panel can ask for the mono font

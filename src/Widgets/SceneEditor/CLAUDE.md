@@ -87,7 +87,7 @@ The asset `FieldHelpPanel` (hidden until `view.fieldHelp`) over `FieldHelpPanelM
 
 A number of the generic inspector and of the sprite's source rect is drawn by `DrawNumber` (`NumberField.h`), which another custom inspector may call; the UI element section (`UIRectInspector`) draws its own fields. The decisions are in `FieldPresentation`, which needs no ImGui.
 
-- A press on the name and a horizontal drag change the number: the value at the press plus the whole drag times the presentation's speed, through `Constrain`. Counted from the press, so nothing drifts, an integer moves under a speed below one, and a value clamped at an end comes back with the pointer. A click that never moved is no edit.
+- A press on the name and a horizontal drag change the number: the value at the press plus the whole drag times the presentation's speed, through `Constrain`. Counted from the press, so nothing drifts, an integer moves under a speed below one, and a value clamped at an end comes back with the pointer. A click that never moved is no edit. A 64-bit integer is constrained and dragged in whole numbers (`ConstrainValue`, `DraggedValue`), never through `double`, which would drop its low digits.
 - A drag is an edit like any other (a step of the history, and the touch mark goes); a disabled field does not drag.
 - The name is an item of its own, `<name>##label_<id>`, over the text and without room in the layout. The field keeps `##<id>`, which the QA helpers match, so the name's label never holds it.
 - A field named exactly `x`, `y` or `z`, at any depth (a transform, a `Vec2`, a `Rect`), has its frame mixed with the axis colour of the palette.

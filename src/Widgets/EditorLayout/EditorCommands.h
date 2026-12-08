@@ -90,7 +90,7 @@ namespace BECore {
         /// (Profiler/ProfilerToggle.h) and sends this command, which the asset's `command` turns into the open flag
         inline constexpr auto kViewProfiler = "view.profiler"_intern;
         /// The Profiler panel's buttons (config/panels/ProfilerPanel.xml names them). ProfilerPanelModel owns them and runs them only while its panel is open;
-        /// trace takes the literal argument record, restart, write or writeFrames and does nothing for any other text, the rest take none
+        /// trace takes the literal argument record, restart, stop, write or writeFrames and does nothing for any other text, the rest take none
         inline constexpr auto kProfilerTrace = "profiler.trace"_intern;
         inline constexpr auto kProfilerSpikeLive = "profiler.spikeLive"_intern;
         inline constexpr auto kProfilerSpikeClear = "profiler.spikeClear"_intern;

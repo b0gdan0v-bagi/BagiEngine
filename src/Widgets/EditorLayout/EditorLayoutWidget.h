@@ -45,7 +45,7 @@ namespace BECore {
         BE_CLASS(EditorLayoutWidget)
     public:
         EditorLayoutWidget() = default;
-        /// Stores the layout of the active workspace, resumes a pause set from the editor (unless the manual clock holds it) and brings the game back to its
+        /// Stores the layout of the active workspace, resumes the game's pause (unless the manual clock holds it) and brings the game back to its
         /// normal speed, so Game mode is never left frozen or slowed without a button
         ~EditorLayoutWidget() override;
 

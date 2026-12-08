@@ -1,0 +1,167 @@
+// What the Viewport does with no picture to show: a render target that cannot be made, and input held while it is away. An ImGui context with no backend.
+
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/SceneManager.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/RecordingRenderer.h>
+#include <CoreSDL/SDLEvents.h>
+#include <Events/SubscriptionHolder.h>
+#include <Widgets/Viewport/ViewportWidget.h>
+#include <gtest/gtest.h>
+#include <imgui.h>
+#include <imgui_internal.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
+        constexpr float kFrameSeconds = 1.0f / 60.0f;
+        constexpr const char* kViewport = "Viewport";
+
+        class ImageTarget final : public IRenderTarget {
+        public:
+            ImageTarget(uint32_t width, uint32_t height) : _width(width), _height(height) {}
+
+            uint32_t GetWidth() const override {
+                return _width;
+            }
+
+            uint32_t GetHeight() const override {
+                return _height;
+            }
+
+            void* GetImGuiTextureId() const override {
+                return const_cast<ImageTarget*>(this);
+            }
+
+        private:
+            uint32_t _width;
+            uint32_t _height;
+        };
+
+        class SwitchableRenderer final : public RecordingRenderer {
+        public:
+            IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override {
+                ++requests;
+                return failing ? IntrusivePtr<IRenderTarget>() : IntrusivePtr<IRenderTarget>(New<ImageTarget>(width, height));
+            }
+
+            bool failing = false;
+            int requests = 0;
+        };
+
+        /// What reached the game
+        class GameMouse : public SubscriptionHolder {
+        public:
+            GameMouse() {
+                Subscribe<SDLEvents::MouseButtonDownEvent, &GameMouse::OnDown>(this);
+                Subscribe<SDLEvents::MouseMotionEvent, &GameMouse::OnMotion>(this);
+            }
+
+            int downs = 0;
+            int motions = 0;
+
+        private:
+            void OnDown(const SDLEvents::MouseButtonDownEvent&) {
+                ++downs;
+            }
+            void OnMotion(const SDLEvents::MouseMotionEvent&) {
+                ++motions;
+            }
+        };
+
+    }  // namespace
+
+    class ViewportWidgetTest : public ::testing::Test {
+    protected:
+        static void SetUpTestSuite() {
+            EngineEnvironment::EnsureCoreServices();
+        }
+
+        void SetUp() override {
+            _renderer = New<SwitchableRenderer>();
+            CoreManager::GetRendererManager().SetRenderer(_renderer);
+            _scenes = New<SceneManager>();
+            EngineEnvironment::UseSceneManager(_scenes);
+
+            ImGui::CreateContext();
+            ImGuiIO& io = ImGui::GetIO();
+            io.DisplaySize = kDisplaySize;
+            io.IniFilename = nullptr;
+            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+
+            _viewport = New<ViewportWidget>();
+            XmlDeserializer widgetConfig;
+            ASSERT_TRUE(_viewport->Initialize(widgetConfig));
+        }
+
+        void TearDown() override {
+            _viewport.Reset();
+            ImGui::DestroyContext();
+            EngineEnvironment::UseSceneManager({});
+            _scenes.Reset();
+            CoreManager::GetRendererManager().SetRenderer({});
+        }
+
+        void Frame() {
+            ImGui::GetIO().DeltaTime = kFrameSeconds;
+            ImGui::NewFrame();
+            ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+            _viewport->Update();
+            ImGui::Render();
+        }
+
+        void MouseAt(ImVec2 position) {
+            ImGui::GetIO().AddMousePosEvent(position.x, position.y);
+            Frame();
+        }
+
+        IntrusivePtr<SwitchableRenderer> _renderer;
+        IntrusivePtr<SceneManager> _scenes;
+        IntrusivePtr<ViewportWidget> _viewport;
+    };
+
+    TEST_F(ViewportWidgetTest, ATargetThatCannotBeMadeIsAskedForAgainUntilItIs) {
+        _renderer->failing = true;
+        Frame();
+        Frame();
+        Frame();
+        EXPECT_EQ(_renderer->requests, 3);
+
+        _renderer->failing = false;
+        Frame();
+        Frame();
+        EXPECT_EQ(_renderer->requests, 4);
+    }
+
+    TEST_F(ViewportWidgetTest, AGamePressHeldWhileThePanelIsClosedIsForgotten) {
+        const GameMouse game;
+        Frame();
+        const ImGuiWindow* const window = ImGui::FindWindowByName(kViewport);
+        ASSERT_NE(window, nullptr);
+        const ImVec2 onImage = window->ContentRegionRect.GetCenter();
+        const ImVec2 offImage{kDisplaySize.x - 1.0f, kDisplaySize.y - 1.0f};
+
+        MouseAt(onImage);
+        MouseAt(onImage);  // hovered: the first frame at a place only finds the window under the pointer
+        ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        Frame();
+        ASSERT_EQ(game.downs, 1);
+
+        _viewport->SetOpen(false);
+        Frame();
+        ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        Frame();
+        _viewport->SetOpen(true);
+        Frame();
+
+        const int motionsBefore = game.motions;
+        MouseAt(offImage);
+        MouseAt({offImage.x - 1.0f, offImage.y});
+        EXPECT_EQ(game.motions, motionsBefore);
+    }
+
+}  // namespace BECore::Tests

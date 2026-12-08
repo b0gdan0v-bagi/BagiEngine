@@ -4,6 +4,7 @@
 #include <BECore/Control/JsonMemberMap.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonViewOps.h>
+#include <Widgets/Console/ConsoleText.h>
 #include <cmath>
 
 namespace BECore {
@@ -12,10 +13,6 @@ namespace BECore {
 
         /// A parameters object sits one level below the request object that carries it
         constexpr size_t kMaxParamsDepth = ControlService::kMaxRequestDepth - 1;
-
-        bool IsBlank(char c) {
-            return c == ' ' || c == '\t';
-        }
 
         bool IsNameChar(char c) {
             return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.';
@@ -290,12 +287,7 @@ namespace BECore {
     }
 
     std::expected<String, String> ParseConsoleParams(StringView text) {
-        const size_t restStart = SkipBlanks(text, 0);
-        size_t restEnd = text.size();
-        while (restEnd > restStart && IsBlank(text[restEnd - 1])) {
-            --restEnd;
-        }
-        const StringView rest = text.substr(restStart, restEnd - restStart);
+        const StringView rest = TrimBlanks(text);
         if (rest.empty()) {
             return String("{}");
         }

@@ -128,8 +128,10 @@ namespace BECore::Tests {
         const ImGuiFonts fonts = LoadImGuiFonts(ImGui::GetIO(), buffers, paths);
 
         EXPECT_EQ(fonts.ui, nullptr);
-        EXPECT_NE(fonts.mono, nullptr);
+        ASSERT_NE(fonts.mono, nullptr);
         EXPECT_TRUE(buffers.ui.empty());
+        ASSERT_FALSE(ImGui::GetIO().Fonts->Fonts.empty());
+        EXPECT_NE(ImGui::GetIO().Fonts->Fonts[0], fonts.mono) << "the mono font is not the default of the context";
     }
 
     TEST_F(ImGuiFontsTest, AMissingIconFileLeavesTheTextFontWithOneSource) {

@@ -12,7 +12,7 @@ Every `.bin` starts with a content stamp: the root type and its **layout hash** 
 
 ## Output and what is cooked
 
-`CookContent` (`ContentCook.h`) writes **one output folder per source layer**: `<dir>/layer<k>/config/<relative path>`, `k = 0` the lowest layer. The layers, the one-stem-per-layer rule and the web overlay keep the meaning they have for the XML; a merged tree would need its own "which layer wins". `<dir>/layer*` is removed first; an output folder inside a content root, and a `.xml` and a `.bin` of one stem in one layer, are `Failed`. The walk is sorted and leaves out dot files and the editor's `imgui.ini` (its window layout, kept in `config/`), so the same inputs give the same bytes (`ListContentFiles` is shared with the verify).
+`CookContent` (`ContentCook.h`) writes **one output folder per source layer**: `<dir>/layer<k>/config/<relative path>`, `k = 0` the lowest layer. The layers, the one-stem-per-layer rule and the web overlay keep the meaning they have for the XML; a merged tree would need its own "which layer wins". `<dir>/layer*` is removed first; an output folder inside a content root, and a `.xml` and a `.bin` of one stem in one layer, are `Failed`. The walk is sorted and leaves out dot files and ImGui's `imgui.ini` (a window layout, which may lie in `config/`), so the same inputs give the same bytes (`ListContentFiles` is shared with the verify).
 
 A layer's `*.md` (`IsSkippedByCook`) is not written and is listed `Skipped`: a release never reads a developer's notes, so the verify refuses one in a cooked layer.
 

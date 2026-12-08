@@ -113,15 +113,16 @@ namespace BECore {
         // The commands of the window and of the camera (reset, frame the selection)
         void OnCommand(const EditorCommandEvent& event);
 
+        /// The marks in the top-left corner of the image, one under the other: "Paused" while the game is paused (CoreManager::GetPause()) and "Playing" while it runs
+        /// on scenes that a Stop brings back (PlaySession::IsSaveBlocked)
+        void DrawGameMarks(const ImVec2& imageMin, const ImVec2& imageMax) const;
+
         // The overlays over the image, in target pixels through @p frame and clipped to the panel: the view bounds (bars tinted), the bounds of
         // every visible canvas, the regions (named outlines, under the touch targets; the name and the canvas-unit rect on hover), the touch targets
         // (red under UISettings::minTouchSize, the element name on hover, which wins over a region), the UI debug overlays (ViewportUIDebug: element rects, anchors and pivots, the design
         // rectangle, the findings; one tooltip per frame: a finding, a touch target, the element under the pointer, an outline of ViewportUIShapes, a region), the selected element in the checked
         // shapes of other devices (ViewportUIShapes). The canvases are the ones the pass just laid out for this target; their list goes to @p toolbar for the switches, whose
         // answers it takes. @p outputSize is the target's size, @p hovered the pointer is over the image
-        /// The marks in the top-left corner of the image, one under the other: "Paused" while the game is paused (CoreManager::GetPause()) and "Playing" while it runs
-        /// on scenes that a Stop brings back (PlaySession::IsSaveBlocked)
-        void DrawGameMarks(const ImVec2& imageMin, const ImVec2& imageMax) const;
         void DrawOverlays(Scene* scene, const ViewportFrame& frame, const ImVec2& outputSize, const PreviewOverlays& overlays, IViewportToolbar& toolbar, bool hovered);
 
         // The simulated safe area (in target pixels) as an outline over the image, so it is clear what the canvases were given

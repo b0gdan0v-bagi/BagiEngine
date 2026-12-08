@@ -11,7 +11,6 @@ namespace BECore {
         if (_openCount == session.GetOpenCount() && _version == session.GetHistory().Version()) {
             return;
         }
-        _tree.Clear();
         if (const ReflectedConfigDocument* document = session.GetDocument()) {
             // The headers name the types of the elements
             _objects.Prepare(*document);

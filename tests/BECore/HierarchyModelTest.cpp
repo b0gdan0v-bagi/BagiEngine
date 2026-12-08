@@ -135,6 +135,27 @@ namespace BECore::Tests {
             return out;
         }
 
+        /// The rows @p matches shows, in tree order; a row that is shown only for what is below it stands in brackets
+        static String ShownOf(const IHierarchySource& source, const FilterMatches& matches) {
+            String out;
+            AddShown(source, matches, source.GetRoot(), out);
+            return out;
+        }
+
+        static void AddShown(const IHierarchySource& source, const FilterMatches& matches, HierarchyRow row, String& out) {
+            if (matches.IsShown(row)) {
+                const bool match = matches.IsMatch(row);
+                out.append(out.empty() ? "" : " ");
+                out.append(match ? "" : "(");
+                out.append(source.GetName(row));
+                out.append(match ? "" : ")");
+            }
+            // Below a hidden row too: nothing there may claim to be shown
+            for (size_t i = 0; i < source.GetChildCount(row); ++i) {
+                AddShown(source, matches, source.GetChild(row, i), out);
+            }
+        }
+
         static void AddRows(const IHierarchySource& source, HierarchyRow row, size_t depth, Vector<String>& out) {
             out.push_back(Format("{} {} {}", depth, source.GetName(row), source.GetIcon(row)));
             for (size_t i = 0; i < source.GetChildCount(row); ++i) {
@@ -241,6 +262,27 @@ namespace BECore::Tests {
         EXPECT_FALSE(remote.IsTruncated());
     }
 
+    TEST_F(HierarchyModelTest, OneWalkOfAFilterTellsTheMatchesFromTheRowsShownForThem) {
+        AttachedProgram program;
+        const RemoteHierarchySource remote(program.session);
+        const SceneSelection none;
+        HierarchyState state;
+        const LocalHierarchySource local(program.endpoint.GetScene(), state, none);
+
+        for (const IHierarchySource* const source : {static_cast<const IHierarchySource*>(&local), static_cast<const IHierarchySource*>(&remote)}) {
+            FilterMatches matches;
+            EXPECT_TRUE(matches.Collect(*source, source->GetRoot(), "leaf", ""));
+            EXPECT_EQ(ShownOf(*source, matches), "(Root) (Branch) (B1) Leaf");
+
+            // The next walk keeps nothing of the one before
+            EXPECT_TRUE(matches.Collect(*source, source->GetRoot(), "", kTransform));
+            EXPECT_EQ(ShownOf(*source, matches), "(Root) A C");
+
+            EXPECT_FALSE(matches.Collect(*source, source->GetRoot(), "nothing", ""));
+            EXPECT_EQ(ShownOf(*source, matches), "");
+        }
+    }
+
     TEST_F(HierarchyModelTest, AClickOnARowOfAnotherProgramSelectsInTheSession) {
         AttachedProgram program;
         RemoteHierarchySource source(program.session);
@@ -313,8 +355,13 @@ namespace BECore::Tests {
         program.session.Select("Branch/B1");
         const RemoteHierarchySource source(program.session);
         size_t seen = Walk(source, source.GetRoot());  // an icon's first lookup may set itself up
+        FilterMatches matches;
+        ASSERT_TRUE(matches.Collect(source, source.GetRoot(), "b", ""));
 
-        ExpectNoAllocations([&] { seen = Walk(source, source.GetRoot()); });
+        ExpectNoAllocations([&] {
+            seen = Walk(source, source.GetRoot());
+            static_cast<void>(matches.Collect(source, source.GetRoot(), "b", ""));
+        });
         EXPECT_GT(seen, 0u);
     }
 
@@ -416,6 +463,18 @@ namespace BECore::Tests {
         EXPECT_FALSE(ValidateName("   \t "));
         EXPECT_TRUE(ValidateName(String(kMaxNodeNameLength, 'x')));
         EXPECT_FALSE(ValidateName(String(kMaxNodeNameLength + 1, 'x')));
+    }
+
+    TEST_F(HierarchyModelTest, ANameTheRenameFieldCannotHoldOpensNoField) {
+        HierarchyState state;
+        SceneNode& node = Node("A");
+        node.SetName(PoolString::Intern(StringView(String(kMaxNodeNameLength + 1, 'x'))));
+        HierarchyPanel::BeginRename(state, node);
+        EXPECT_EQ(state.renameTarget, nullptr);
+
+        node.SetName(PoolString::Intern(StringView(String(kMaxNodeNameLength, 'x'))));
+        HierarchyPanel::BeginRename(state, node);
+        EXPECT_EQ(state.renameTarget, &node);
     }
 
     TEST_F(HierarchyModelTest, TheComponentTypesAreSortedWithoutRepeats) {
@@ -589,6 +648,9 @@ namespace BECore::Tests {
         EXPECT_EQ(live[1], &Root());
         EXPECT_EQ(live[2], &Node("Leaf"));
         EXPECT_EQ(live[3], &Node("A"));
+        EXPECT_EQ(scratch.size(), 2u);
+        EXPECT_TRUE(scratch.contains(removed));
+        EXPECT_TRUE(scratch.contains(nullptr));
     }
 
     TEST_F(HierarchyModelTest, ResolveLiveReusesItsListAndItsScratch) {

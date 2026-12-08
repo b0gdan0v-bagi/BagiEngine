@@ -1,3 +1,5 @@
+#include <BECore/Memory/ArenaAllocator.h>
+#include <BECore/Memory/ScratchArena.h>
 #include <BECore/UI/UILayout.h>
 #include <BECore/UI/UIRectEdit.h>
 #include <BECore/UI/UITreeLayout.h>
@@ -305,6 +307,13 @@ namespace BECore::Tests {
 
         EXPECT_EQ(UIRectEdit::RegionChoices(regions, {}).size(), 2u);
         EXPECT_TRUE(UIRectEdit::RegionChoices({}, {}).empty());
+
+        const ScratchScope scratch;
+        ArenaVector<PoolString> onArena{ArenaAllocator(scratch.GetArena())};
+        onArena.push_back("stale"_intern);
+        UIRectEdit::RegionChoices(regions, "gone"_intern, onArena);
+        ASSERT_EQ(onArena.size(), withMissing.size());
+        EXPECT_TRUE(eastl::equal(onArena.begin(), onArena.end(), withMissing.begin()));
     }
 
 }  // namespace BECore::Tests

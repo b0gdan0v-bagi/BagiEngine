@@ -27,7 +27,7 @@ namespace BECore {
 
     }  // namespace
 
-    void ProfilerZoneTablePanel::RefreshRows(const RingSnapshot& snapshot, uint64_t version, Optional<uint64_t> selectedFrame, Window window, StringView filterText) {
+    void ProfilerZoneTablePanel::RefreshRows(const RingSnapshot& snapshot, uint64_t version, Optional<uint64_t> selectedFrame, ProfilerZoneWindow window, StringView filterText) {
         StatsKey key;
         key.version = version;
         key.window = window;
@@ -36,14 +36,14 @@ namespace BECore {
             const uint64_t front = snapshot.frames.front().index;
             const uint64_t newest = snapshot.frames.back().index;
             switch (window) {
-                case Window::SelectedFrame:
+                case ProfilerZoneWindow::SelectedFrame:
                     key.firstFrame = key.lastFrame = selectedFrame && *selectedFrame >= front && *selectedFrame <= newest ? *selectedFrame : newest;
                     break;
-                case Window::RecentFrames:
+                case ProfilerZoneWindow::RecentFrames:
                     key.firstFrame = newest - eastl::min(newest - front, kRecentFrames - 1);
                     key.lastFrame = newest;
                     break;
-                case Window::AllFrames:
+                case ProfilerZoneWindow::AllFrames:
                     key.firstFrame = front;
                     key.lastFrame = newest;
                     break;
@@ -69,7 +69,8 @@ namespace BECore {
     }
 
     const ProfileSite* ProfilerZoneTablePanel::DrawTable(const RingSnapshot& snapshot, uint64_t version, Optional<uint64_t> selectedFrame, int windowIndex, StringView filterText) {
-        const Window window = windowIndex >= 0 && windowIndex <= static_cast<int>(Window::AllFrames) ? static_cast<Window>(windowIndex) : Window::SelectedFrame;
+        const bool known = windowIndex >= 0 && windowIndex < static_cast<int>(EnumUtils<ProfilerZoneWindow>::Count());
+        const ProfilerZoneWindow window = known ? static_cast<ProfilerZoneWindow>(windowIndex) : ProfilerZoneWindow::SelectedFrame;
         const ProfileSite* shown = nullptr;
         if (!ImGui::BeginTable("##zoneStats", kColumnCount,
                                ImGuiTableFlags_RowBg | ImGuiTableFlags_Borders | ImGuiTableFlags_ScrollY | ImGuiTableFlags_ScrollX | ImGuiTableFlags_Sortable | ImGuiTableFlags_Resizable,

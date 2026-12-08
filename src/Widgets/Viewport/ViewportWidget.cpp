@@ -21,6 +21,7 @@
 #include <Widgets/AssetBrowser/AssetDrag.h>
 #include <Widgets/EditorLayout/ComponentCategories.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
@@ -63,10 +64,9 @@ namespace BECore {
         constexpr ImU32 kRegionColor = IM_COL32(0, 215, 215, 230);
         constexpr ImU32 kRegionFill = IM_COL32(0, 215, 215, 30);
         constexpr float kRegionLabelInset = 3.0f;  // the gap between the outline of a region and its name, in screen units
-        // Bars thinner than this (output pixels) are not tinted
         constexpr const char* kPausedMark = ICON_LC_PAUSE " Paused";
         constexpr const char* kPlayingMark = ICON_LC_PLAY " Playing: changes are discarded at Stop";
-
+        // Bars thinner than this (output pixels) are not tinted
         constexpr float kMinBarSize = 0.5f;
         // Two bounds closer than this (output pixels) are the same rect
         constexpr float kSameRectTolerance = 0.5f;
@@ -75,6 +75,7 @@ namespace BECore {
         constexpr float kTouchOutlineThickness = 3.0f;  // wider than the selection's, so a touched node that is selected shows
         constexpr const char* kImageHitArea = "##ViewportImage";
         constexpr float kMutedCategoryAlpha = 0.5f;  // a selected node that is not the primary one, outlined in its category's colour
+        constexpr size_t kNoTargetTextSize = 96;     // the line shown in place of the image, with the longest size it can name
 
         // The device of a shape for the Device safe area; none for a custom or an aspect shape and for an index this build lacks
         const PreviewDevice* DeviceOf(const PreviewShape& shape) {
@@ -195,6 +196,7 @@ namespace BECore {
             _remoteView.Release();
         }
         if (!_open) {
+            DropLocalInput();
             _focusArrival.Reset();
             RefuseCapture("the Viewport is closed");
             return;
@@ -263,7 +265,9 @@ namespace BECore {
 
     void ViewportWidget::DrawViewportWindow() {
         ImGui::SetNextWindowSize({800.0f, 600.0f}, ImGuiCond_FirstUseEver);
+        // Without an image there is nothing to point at: a press or a drag left running would resume when it comes back
         if (!BeginViewportWindow()) {
+            DropLocalInput();
             ImGui::End();
             return;
         }
@@ -282,6 +286,7 @@ namespace BECore {
         const uint32_t w = target.width;
         const uint32_t h = target.height;
         if (w == 0 || h == 0) {
+            DropLocalInput();
             ImGui::End();
             return;
         }
@@ -291,15 +296,23 @@ namespace BECore {
 
         IRenderer* renderer = CoreManager::GetRenderer().Get();
         if (!renderer) {
+            DropLocalInput();
             ImGui::End();
             return;
         }
 
-        if (!_renderTarget || _lastWidth != w || _lastHeight != h) {
+        const bool resized = _lastWidth != w || _lastHeight != h;
+        if (resized) {
+            _camera.Reset();  // a camera over another shape of target would look at nothing in particular
+        }
+        if (!_renderTarget || resized) {
             _renderTarget = renderer->CreateRenderTarget(w, h);
             _lastWidth = w;
             _lastHeight = h;
-            _camera.Reset();  // a camera over another shape of target would look at nothing in particular
+            // A target that cannot be made is asked for again every frame, so the log hears of a size once
+            if (!_renderTarget && resized) {
+                LOG_ERROR("ViewportWidget: no render target of {} x {}", w, h);
+            }
         }
 
         if (_renderTarget) {
@@ -419,6 +432,11 @@ namespace BECore {
             ForwardMouse(frame, inputMode, oneOffModifier, imageHovered, panTookPress || gizmoTookPress);
             DrawGameMarks(frame.imageMin, frame.imageMax);
             DrawInputModeMark(frame.imageMin, frame.imageMax, ResolveTarget(inputMode, oneOffModifier));
+        } else {
+            DropLocalInput();
+            char text[kNoTargetTextSize];
+            std::snprintf(text, sizeof(text), "The renderer could not make a %u x %u render target", w, h);
+            EmptyState(ICON_LC_IMAGE_OFF, text);
         }
 
         YieldKeyboardToTextField();

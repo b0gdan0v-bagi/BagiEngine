@@ -42,6 +42,7 @@ namespace BECore {
 
     private:
         Vector<SceneNode*> _nodes;
+        Vector<SceneNode*> _live;  // what Prune() found in the tree, a member for its capacity
     };
 
     /**

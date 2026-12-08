@@ -1,9 +1,9 @@
 #include "ConfigTreeDrawer.h"
 
 #include <BECore/Memory/ArenaAllocator.h>
-#include <EASTL/algorithm.h>
 #include <Widgets/ConfigEditor/ConfigEditCommands.h>
 #include <Widgets/ConfigEditor/StagedChanges.h>
+#include <Widgets/ImGuiTextInput.h>
 #include <Widgets/ImGuiTheme.h>
 #include <imgui.h>
 
@@ -12,6 +12,8 @@ namespace BECore {
     namespace {
         // Room for a path of a few levels, so a key is built in one block of the scratch arena
         constexpr size_t kPathReserve = 128;
+        constexpr float kAttributeIndentEm = 0.572f;
+        constexpr float kNameColumnEm = 10.72f;
 
         /// A comment before the first element must not turn a branch into a leaf
         bool HasElementChild(pugi::xml_node node) {
@@ -25,23 +27,13 @@ namespace BECore {
     }  // namespace
 
     const char* ConfigTreeDrawer::InputValue(StringView key, StringView value) {
-        auto it = _textBuffers.find(key);
-        if (it == _textBuffers.end()) {
-            it = _textBuffers.emplace(String(key), TextBuffer{}).first;
-            eastl::copy_n(value.data(), eastl::min(value.size(), kTextBufferSize - 1), it->second.data());
-        }
+        _text.assign(value.data(), value.size());
         // The key scopes the fixed label, so no label is formatted per frame
         ImGui::PushID(key.data(), key.data() + key.size());
         ImGui::SetNextItemWidth(-1.0f);
-        const bool entered = ImGui::InputText("##value", it->second.data(), it->second.size(), ImGuiInputTextFlags_EnterReturnsTrue);
+        const bool entered = InputGrowingText("##value", _text, ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::PopID();
-        return entered ? it->second.data() : nullptr;
-    }
-
-    void ConfigTreeDrawer::Forget(StringView key) {
-        if (const auto it = _textBuffers.find(key); it != _textBuffers.end()) {
-            _textBuffers.erase(it);
-        }
+        return entered ? _text.c_str() : nullptr;
     }
 
     ConfigTextAddress ConfigTreeDrawer::AddressOf(StringView attribute, size_t textIndex) const {
@@ -75,9 +67,10 @@ namespace BECore {
 
         if (nodeOpen) {
             if (hasAttributes) {
-                ImGui::Indent(8.0f);
+                const float indent = kAttributeIndentEm * ImGui::GetFontSize();
+                ImGui::Indent(indent);
                 if (ImGui::BeginTable("##attrs", 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings)) {
-                    ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, 150.0f);
+                    ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, kNameColumnEm * ImGui::GetFontSize());
                     ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
 
                     for (auto attr = node.first_attribute(); attr; attr = attr.next_attribute()) {
@@ -108,7 +101,7 @@ namespace BECore {
                     }
                     ImGui::EndTable();
                 }
-                ImGui::Unindent(8.0f);
+                ImGui::Unindent(indent);
             }
 
             size_t childIndex = 0;

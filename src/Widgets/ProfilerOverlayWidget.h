@@ -2,6 +2,7 @@
 
 #include <BECore/Input/UIInput.h>
 #include <BECore/Math/Rect.h>
+#include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Profiler/ProfilerToggle.h>
 #include <BECore/Profiler/Ring/RingSnapshot.h>
 #include <BECore/Profiler/Ring/ZoneStats.h>
@@ -19,7 +20,6 @@ namespace BECore {
 
     class IDeserializer;
     class IRenderer;
-    struct FrameStats;
 
     /// The one zone of the overlay's own work that the frame ring records (its inner zones are paused, Ring/RingPause.h), and the name the
     /// list of top zones leaves out
@@ -122,14 +122,18 @@ namespace BECore {
             ProfilerOverlayWidget& _owner;
         };
 
+        static constexpr float kDefaultFontSize = 14.0f;
+        static constexpr float kDefaultMargin = 8.0f;
+        static constexpr float kDefaultBudgetMs = static_cast<float>(kFrameBudgetMs);
+
         /// Makes the ring and the click target follow the visibility
         void SyncRing();
         Font* ResolveFont();
 
-        BE_REFLECT_FIELD bool _visible = false;              ///< shown from the start
-        BE_REFLECT_FIELD float _fontSize = 14.0f;            ///< output pixels
-        BE_REFLECT_FIELD float _margin = 8.0f;               ///< from the top-left corner of the output and around the text, output pixels
-        BE_REFLECT_FIELD float _budgetMs = 1000.0f / 60.0f;  ///< the frame time drawn as a full bar's guide line
+        BE_REFLECT_FIELD bool _visible = false;               ///< shown from the start
+        BE_REFLECT_FIELD float _fontSize = kDefaultFontSize;  ///< output pixels
+        BE_REFLECT_FIELD float _margin = kDefaultMargin;      ///< from the top-left corner of the output and around the text, output pixels
+        BE_REFLECT_FIELD float _budgetMs = kDefaultBudgetMs;  ///< the frame time drawn as a full bar's guide line
 
         ResourceHandle<Font> _font;
         bool _fontTried = false;

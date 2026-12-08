@@ -10,7 +10,6 @@
 #include <Events/SceneEvents.h>
 #include <Generated/SceneDialogsModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/EditorLayout/IconTable.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
 
@@ -40,7 +39,9 @@ namespace BECore {
         for (const ClassMeta& meta : AbstractFactory<IComponent>::GetInstance().GetRegisteredTypes()) {
             SceneComponentRow& row = _view.components.emplace_back();
             row.typeName.assign(meta.typeName.data(), meta.typeName.size());
-            row.label = Format("{} {}", IconOfClass(meta), meta.typeName);
+            char label[HierarchyModel::kComponentLabelSize];
+            HierarchyModel::FormatComponentLabel(meta, label);
+            row.label = label;
         }
     }
 

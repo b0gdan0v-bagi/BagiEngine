@@ -90,7 +90,7 @@ def launch_game(
     An editor starts with its scenes edited (status.playState "Edit"): no game is active, and get_state, perform_action, reset and a game's editor commands are
     refused with no_active_game until play.
     content_overlay: a folder (made when missing, outside every git repository) that every write through the config save, the node-file save and the mounted paths goes into instead of the content
-    files, in either mode; the Generate panel's presets and sets and imgui.ini are not redirected. editor_state names the copy in `file` (needs editor).
+    files, in either mode; the Generate panel's presets and sets are not redirected. editor_state names the copy in `file` (needs editor).
     Answers the port, the clock status and the games the executable has.
     """
     return session.launch(exe, headless=headless, manual_clock=manual_clock, preset=preset, game=game, record=record or None, window=window or None, density=density, editor=editor, content_overlay=content_overlay or None)

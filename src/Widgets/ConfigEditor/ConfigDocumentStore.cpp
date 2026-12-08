@@ -18,6 +18,14 @@ namespace BECore {
 
     ConfigDocumentStore::ConfigDocumentStore() : _epoch(NextEpoch()) {}
 
+    ConfigDocumentStore::~ConfigDocumentStore() {
+        for (const auto& [name, entry] : _sessions) {
+            if (entry.session->HasUnsavedEdits()) {
+                LOG_WARNING("[ConfigDocumentStore] '{}': the editor is closed, its unsaved edits are dropped", name.ToStringView());
+            }
+        }
+    }
+
     void ConfigDocumentStore::Initialize() {
         Subscribe<ConfigEvents::ConfigChangedEvent, &ConfigDocumentStore::OnConfigChanged>(this);
     }

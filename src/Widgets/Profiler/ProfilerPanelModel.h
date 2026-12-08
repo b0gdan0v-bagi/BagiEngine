@@ -16,6 +16,8 @@
 
 namespace BECore {
 
+    class IProfilerBackend;
+
     namespace SDLEvents {
         struct SDLEventWrapper;
     }
@@ -76,6 +78,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool traceFileSupported = true;
         /// The Chrome trace recorder is the primary backend
         BE_REFLECT_FIELD bool recording = false;
+        /// The recording is one this panel started, so Stop can end it
+        BE_REFLECT_FIELD bool canStop = false;
         BE_REFLECT_FIELD bool spikeOpened = false;
         BE_REFLECT_FIELD String openedText;
         BE_REFLECT_FIELD bool hasSpikes = false;
@@ -103,8 +107,11 @@ namespace BECore {
      *
      * The model is alive while the panel is closed, so it reads Ctrl+Shift+P from the raw SDL event (it works while a text field has the keyboard) and
      * sends `view.profiler`, which the asset's `command` turns into the open flag. Commands (`EditorCommandIds`, run only while the panel is open):
-     * `profiler.trace` takes the literal argument `record`, `restart`, `write` or `writeFrames`, `profiler.spikeLive`, `profiler.spikeClear` and
+     * `profiler.trace` takes the literal argument `record`, `restart`, `stop`, `write` or `writeFrames`, `profiler.spikeLive`, `profiler.spikeClear` and
      * `profiler.resetZoneAllocs` take none; an unknown or empty argument does nothing.
+     *
+     * `record` makes the process's Chrome trace the primary backend; `stop` and the destructor give back the one it replaced. A recording the panel did
+     * not start (`--trace=`, `--profiler=chrome`) is not theirs to end.
      *
      * The slots (`ProfilerSlots`, registered in `Initialize`) read the history, the snapshot and the capture from here and report their clicks back through `SelectFrame`,
      * `OpenSpike`, `ShowLive` and `ShowWorstCall`.
@@ -218,6 +225,9 @@ namespace BECore {
         void CaptureTree();
         void RefreshView();
         void RunTrace(StringView argument);
+        /// Gives the primary backend back when the panel's recording still is it, and forgets the recording otherwise
+        void StopRecording();
+        void RefreshRecording();
         /// Writes the frozen spikes, or the frame the view is on when none is frozen, to `tracePath`
         void WriteFrozen();
         [[nodiscard]] const FrameStatsCollector& GetStats() const;
@@ -229,6 +239,7 @@ namespace BECore {
         bool _ringRequested = false;  // what this model asked of Profiler::SetRingEnabled
         bool _pausesAllocCounting = true;
         Optional<ScopedAllocCountersPause> _allocPause;
+        Optional<IProfilerBackend*> _replacedBackend;  // the primary before `record` (null: there was none); empty: no recording of this panel
         const FrameStatsCollector* _stats = nullptr;
         const FrameRingBackend* _ring = nullptr;
         Vector<FrameStats> _history;

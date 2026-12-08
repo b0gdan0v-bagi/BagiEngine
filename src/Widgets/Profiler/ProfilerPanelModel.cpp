@@ -18,12 +18,13 @@ namespace BECore {
 
         constexpr StringView kRecord = "record";
         constexpr StringView kRestart = "restart";
+        constexpr StringView kStop = "stop";
         constexpr StringView kWrite = "write";
         constexpr StringView kWriteFrames = "writeFrames";
 
         constexpr int32_t kBudgetChoices = 3;
         constexpr int32_t kBarModes = 2;
-        constexpr int32_t kZoneWindows = 3;
+        constexpr auto kZoneWindows = static_cast<int32_t>(EnumUtils<ProfilerZoneWindow>::Count());
         constexpr int32_t kSpikeModes = 2;
         constexpr auto kAllocSorts = static_cast<int32_t>(EnumUtils<AllocTreeSort>::Count());
 
@@ -68,11 +69,13 @@ namespace BECore {
     ProfilerPanelModel::ProfilerPanelModel() {
         constexpr StringView kBudgetTexts[] = {"16.6 ms (60 fps)", "33.3 ms (30 fps)", "Custom"};
         constexpr StringView kBarModeTexts[] = {"Frame time", "Stage split"};
-        constexpr StringView kZoneWindowTexts[] = {"Selected frame", "Last 60 frames", "All frames in the ring"};
+        const String recentFrames = "Last {} frames"_format(ProfilerZoneTablePanel::kRecentFrames);
+        const StringView zoneWindowTexts[] = {"Selected frame", recentFrames, "All frames in the ring"};  // by ProfilerZoneWindow
+        static_assert(std::extent_v<decltype(zoneWindowTexts)> == EnumUtils<ProfilerZoneWindow>::Count());
         constexpr StringView kSpikeModeTexts[] = {"Over a time (ms)", "Over the median (times)"};
         FillLabels(_view.budgetLabels, kBudgetTexts);
         FillLabels(_view.barModeLabels, kBarModeTexts);
-        FillLabels(_view.zoneWindowLabels, kZoneWindowTexts);
+        FillLabels(_view.zoneWindowLabels, zoneWindowTexts);
         FillLabels(_view.spikeModeLabels, kSpikeModeTexts);
         constexpr StringView kAllocSortTexts[] = {"Bytes", "Count"};  // by AllocTreeSort
         static_assert(eastl::size(kAllocSortTexts) == EnumUtils<AllocTreeSort>::Count());
@@ -87,6 +90,7 @@ namespace BECore {
         if (_ringRequested) {
             Profiler::SetRingEnabled(false);
         }
+        StopRecording();  // nor may the process go on recording with no panel left to write the trace
     }
 
     void ProfilerPanelModel::Initialize() {
@@ -245,8 +249,13 @@ namespace BECore {
             _spikeTextCount = spikeCount;
             _view.spikeText = Format("{} frozen", spikeCount);
         }
+        RefreshRecording();
+    }
+
+    void ProfilerPanelModel::RefreshRecording() {
         if constexpr (BE_PROFILER != 0) {
             _view.recording = Profiler::GetPrimaryBackend() == &Profiler::GetChromeTrace();
+            _view.canStop = _view.recording && _replacedBackend.has_value();
         }
     }
 
@@ -331,15 +340,32 @@ namespace BECore {
             const bool recording = Profiler::GetPrimaryBackend() == &recorder;
             if (argument == kRecord && !recording) {
                 recorder.MarkTraceStart();
-                Profiler::SetBackend(&recorder);
+                IProfilerBackend* const replaced = Profiler::GetPrimaryBackend();
+                if (Profiler::SetBackend(&recorder)) {
+                    _replacedBackend = replaced;
+                }
+            } else if (argument == kStop) {
+                StopRecording();
             } else if (argument == kRestart && recording) {
                 recorder.MarkTraceStart();
             } else if (argument == kWrite && recording) {
                 const auto written = recorder.WriteFile(_view.tracePath);
                 _view.traceMessage = written ? Format("Written {} (dropped events: {})", _view.tracePath, recorder.GetDroppedCount()) : written.error();
             }
-            _view.recording = Profiler::GetPrimaryBackend() == &recorder;
+            RefreshRecording();
         }
+    }
+
+    void ProfilerPanelModel::StopRecording() {
+        if (!_replacedBackend) {
+            return;
+        }
+        // A backend that someone installed over the recorder since stays
+        if (Profiler::GetPrimaryBackend() == &Profiler::GetChromeTrace() && !Profiler::SetBackend(*_replacedBackend)) {
+            LOG_WARNING("Profiler: the backend that Record replaced did not start again, the Chrome trace stays");
+            return;
+        }
+        _replacedBackend.reset();
     }
 
     void ProfilerPanelModel::WriteFrozen() {

@@ -39,6 +39,9 @@ namespace BECore {
 
         /// The names a region picker offers: the published regions in the order of publishing, then @p current when it is named but not published
         [[nodiscard]] static Vector<PoolString> RegionChoices(const UIRegionSet& regions, PoolString current);
+
+        /// The same names into @p out, which is cleared first: for a picker that asks every frame and keeps the list on an arena
+        static void RegionChoices(const UIRegionSet& regions, PoolString current, ArenaVector<PoolString>& out);
     };
 
 }  // namespace BECore

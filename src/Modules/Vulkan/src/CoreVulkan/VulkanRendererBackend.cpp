@@ -1113,6 +1113,9 @@ namespace BECore {
             _capture.Answer(std::unexpected(String("ImGui was shut down before the capture was taken")));
         }
         ImGui_ImplVulkan_Shutdown();
+        if (ImGui::GetIO().BackendPlatformUserData) {
+            ImGui_ImplSDL3_Shutdown();
+        }
     }
 
     void VulkanRendererBackend::OnImGuiNewFrame() {

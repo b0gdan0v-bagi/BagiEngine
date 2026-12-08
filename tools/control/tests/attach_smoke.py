@@ -11,9 +11,7 @@ game's content overlay and nothing in the editor's; a game in a browser page (--
 flag) says that it saved into its memory, which the editor's status line passes on. Then the game quits: the hierarchy takes no input any more but still
 shows what was read, and the editor stays alive. Neither log may hold a warning or an error.
 
-The dock layout in `imgui.ini` of the checkout is redirected by no flag. A headless editor leaves it alone, but an executable that reads it must start on
-the default layout too: the test takes the file away for the run and puts it back. Exit code: 0 passed, 1 failed, 77 skipped (no executable, a build
-without the editor, or a browser game that cannot start).
+Exit code: 0 passed, 1 failed, 77 skipped (no executable, a build without the editor, or a browser game that cannot start).
 """
 
 import argparse
@@ -48,7 +46,6 @@ VIEWPORT = "Viewport"
 PICTURE_ITEM = "##RemoteImage"
 SCENE_FILE = Path("config") / "SceneConfig.xml"  # in a content overlay
 LAYER_STEP_BUTTON = "+"  # of the inspector's layer stepper, the one such button while every component section is closed
-LAYOUT_FILE = ENGINE_DIR / "tools" / "stress" / "config" / "imgui.ini"
 WAIT_SECONDS = 30.0
 WEB_STARTUP_TIMEOUT = 120.0  # a browser starts, loads the page and compiles the game
 RETRY_SECONDS = 0.1
@@ -258,19 +255,6 @@ def play(exe: Path, game_exe: Path, folders: Overlays) -> None:
 
 
 @contextlib.contextmanager
-def default_layout() -> Iterator[None]:
-    saved = LAYOUT_FILE.read_bytes() if LAYOUT_FILE.is_file() else None
-    LAYOUT_FILE.unlink(missing_ok=True)
-    try:
-        yield
-    finally:
-        if saved is None:
-            LAYOUT_FILE.unlink(missing_ok=True)
-        else:
-            LAYOUT_FILE.write_bytes(saved)
-
-
-@contextlib.contextmanager
 def temporary_folders() -> Iterator[Overlays]:
     """$BAGI_EDITOR_DIR (preferences, layouts) for the editor started inside, and the folders the two programs' writes of content go into."""
     previous = os.environ.get("BAGI_EDITOR_DIR")
@@ -297,7 +281,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"attach: SKIPPED, there is no executable at {path}")
             return EXIT_SKIPPED
     try:
-        with default_layout(), temporary_folders() as overlays:
+        with temporary_folders() as overlays:
             try:
                 play(exe, game_exe, overlays)
             except SmokeFailure as error:

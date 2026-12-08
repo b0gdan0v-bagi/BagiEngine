@@ -1,9 +1,12 @@
 #include "HierarchyModel.h"
 
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Memory/ArenaAllocator.h>
+#include <BECore/Memory/ScratchArena.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
+#include <Widgets/EditorLayout/IconTable.h>
 
 namespace BECore::HierarchyModel {
 
@@ -73,14 +76,33 @@ namespace BECore::HierarchyModel {
             }
         }
 
-        // Takes every node under @p node out of @p missing; stops the walk when nothing is missing any more
-        void CrossOffFound(SceneNode& node, HashSet<const SceneNode*>& missing) {
-            missing.erase(&node);
+        // A pointer ResolveLive is asked about, and whether its walk met it
+        struct Wanted {
+            const SceneNode* node = nullptr;
+            bool found = false;
+        };
+
+        bool ByAddress(const Wanted& left, const Wanted& right) {
+            return eastl::less<const SceneNode*>{}(left.node, right.node);
+        }
+
+        // The entry of @p node in @p sorted (ByAddress), or null
+        Wanted* FindWanted(ArenaVector<Wanted>& sorted, const SceneNode* node) {
+            const auto found = eastl::lower_bound(sorted.begin(), sorted.end(), Wanted{node}, ByAddress);
+            return found != sorted.end() && found->node == node ? found : nullptr;
+        }
+
+        // Marks the entries whose node is in the tree under @p node; stops once @p missing, the count of those not met, is zero
+        void MarkFound(const SceneNode& node, ArenaVector<Wanted>& sorted, size_t& missing) {
+            if (Wanted* const wanted = FindWanted(sorted, &node)) {
+                wanted->found = true;
+                --missing;
+            }
             for (const auto& child : node.GetChildren()) {
-                if (missing.empty()) {
+                if (missing == 0) {
                     return;
                 }
-                CrossOffFound(*child, missing);
+                MarkFound(*child, sorted, missing);
             }
         }
 
@@ -98,14 +120,35 @@ namespace BECore::HierarchyModel {
         return nullptr;
     }
 
-    void ResolveLive(SceneNode& root, Span<SceneNode* const> wanted, Vector<SceneNode*>& live, HashSet<const SceneNode*>& scratch) {
+    void ResolveLive(SceneNode& root, Span<SceneNode* const> wanted, Vector<SceneNode*>& live) {
         live.clear();
-        scratch.clear();
-        scratch.insert(wanted.begin(), wanted.end());
-        CrossOffFound(root, scratch);
+        const ScratchScope scope;
+        ArenaVector<Wanted> sorted{ArenaAllocator(scope.GetArena())};
+        sorted.reserve(wanted.size());
+        for (const SceneNode* const node : wanted) {
+            sorted.push_back({node});
+        }
+        eastl::sort(sorted.begin(), sorted.end(), ByAddress);
+        sorted.erase(eastl::unique(sorted.begin(), sorted.end(), [](const Wanted& left, const Wanted& right) { return left.node == right.node; }), sorted.end());
+
+        size_t missing = sorted.size();
+        MarkFound(root, sorted, missing);
         for (SceneNode* const node : wanted) {
-            if (scratch.find(node) == scratch.end()) {
+            if (FindWanted(sorted, node)->found) {
                 live.push_back(node);
+            }
+        }
+    }
+
+    void ResolveLive(SceneNode& root, Span<SceneNode* const> wanted, Vector<SceneNode*>& live, HashSet<const SceneNode*>& missing) {
+        ResolveLive(root, wanted, live);
+        missing.clear();
+        size_t nextLive = 0;  // live holds a part of wanted, in its order
+        for (SceneNode* const node : wanted) {
+            if (nextLive < live.size() && live[nextLive] == node) {
+                ++nextLive;
+            } else {
+                missing.insert(node);
             }
         }
     }
@@ -144,6 +187,38 @@ namespace BECore::HierarchyModel {
             }
         }
         return false;
+    }
+
+    bool FilterMatches::Collect(const IHierarchySource& source, HierarchyRow root, StringView query, StringView componentType) {
+        _shown.clear();
+        const bool any = Walk(source, root, query, componentType);
+        eastl::sort(_shown.begin(), _shown.end(), [](const Shown& left, const Shown& right) { return eastl::less<const void*>{}(left.handle, right.handle); });
+        return any;
+    }
+
+    bool FilterMatches::Walk(const IHierarchySource& source, HierarchyRow row, StringView query, StringView componentType) {
+        bool below = false;
+        for (size_t i = 0, count = source.GetChildCount(row); i < count; ++i) {
+            // Not short-circuited: every row needs its answer
+            if (Walk(source, source.GetChild(row, i), query, componentType)) {
+                below = true;
+            }
+        }
+        const bool matches = NodeMatchesFilter(source, row, query, componentType);
+        if (!matches && !below) {
+            return false;
+        }
+        _shown.push_back({row.handle, matches});
+        return true;
+    }
+
+    const FilterMatches::Shown* FilterMatches::Find(HierarchyRow row) const {
+        const auto found = eastl::lower_bound(_shown.begin(), _shown.end(), row.handle, [](const Shown& shown, const void* handle) { return eastl::less<const void*>{}(shown.handle, handle); });
+        return found != _shown.end() && found->handle == row.handle ? found : nullptr;
+    }
+
+    void FormatComponentLabel(const ClassMeta& meta, Span<char> out) {
+        snprintf(out.data(), out.size(), "%s %.*s", IconOfClass(meta), static_cast<int>(meta.typeName.size()), meta.typeName.data());
     }
 
     DropPlace ClassifyDropPlace(float fractionOfRowHeight) {

@@ -59,7 +59,7 @@ namespace BECore {
                 {kViewportCapture, "Viewport: Save Image As PNG", kF9, true},
                 {kModeToggle, "Switch Game and Editor", kCtrlShiftE, false},
                 {kViewProfiler, "Profiler", kCtrlShiftP, false},
-                {kProfilerTrace, "Profiler: Chrome Trace (record, restart, write)", std::nullopt, true},
+                {kProfilerTrace, "Profiler: Chrome Trace (record, restart, stop, write)", std::nullopt, true},
                 {kProfilerSpikeLive, "Profiler: Back To The Live Frame", std::nullopt, true},
                 {kProfilerSpikeClear, "Profiler: Clear Spikes", std::nullopt, true},
                 {kProfilerResetZoneAllocs, "Profiler: Reset Allocations Per Zone", std::nullopt, true},
