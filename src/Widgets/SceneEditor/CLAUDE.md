@@ -25,6 +25,13 @@ What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src
 - **A control client's `doc_set`** of the scene is a step as well, with no event: the cards read the live values (`.claude/rules/control-document-api.md`).
 - **The History panel** (`Widgets/EditorLayout/CLAUDE.md`, "Undo targets") jumps among the scene's steps through the history alone; what is selected after a jump comes from `SceneEditorWidget`'s answer to `SceneEditAppliedEvent`, as after an undo.
 
+## Typed names
+
+A name typed in the editor is applied when it is committed (Enter, or the field is left), never per key, so the pool takes no prefixes and a commit is one undo step: the inspector's Name field (the `commitCommand` of its `PanelInput`) and every `PoolString` text field of the generic visitor and of a drawer's name field (`InputCommittedText`, `Widgets/ImGuiTextInput.h`). `String` fields stay live. The hierarchy rename, the Name field and the Add Node dialog take what `HierarchyModel::ValidateName` takes. A Save while a name is still typed writes the old one.
+
+- **What is typed belongs to the node it was typed for** and is dropped by another selection. The component cards keep their ids from node to node (so their open state stays), which is why a draft is tied to the value's address; the inspector bar is drawn under the node's ImGui id.
+- **A commit ends its undo step** (`GetTextCommitCount`): after Tab, or a press on a field above, another item is held by then.
+
 ## Play and Stop
 
 A Stop of the play session makes every node of the loaded scenes anew (`src/Modules/BECore/Edit/CLAUDE.md`, "Play session"), while the `Scene` objects stay, so no panel notices by comparing scenes.

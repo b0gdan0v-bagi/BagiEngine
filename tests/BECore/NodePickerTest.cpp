@@ -288,11 +288,15 @@ namespace BECore::Tests {
         EXPECT_FALSE(_changed);
     }
 
-    TEST_F(NodePickerTest, WithNoActiveSceneTheNameIsTypedAsText) {
+    TEST_F(NodePickerTest, WithNoActiveSceneTheNameIsTypedAsTextAndAppliedByEnter) {
         RemoveScene();
         Settle();
         ASSERT_NO_FATAL_FAILURE(Click(kTextField));
         ImGui::GetIO().AddInputCharactersUTF8("Later");
+        Settle();
+        EXPECT_TRUE(_name.Empty()) << "a typed name is applied before it is committed";
+        EXPECT_FALSE(_changed);
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true);
         Settle();
 
         EXPECT_EQ(_name.ToStringView(), "Later");

@@ -232,16 +232,18 @@ namespace BECore::Tests {
         EXPECT_EQ(_slotCalls, 0);
     }
 
-    TEST_F(SceneEditorAssetTest, TheNameFieldHoldsTheNodesNameAndTypingRenamesItThroughTheHost) {
+    TEST_F(SceneEditorAssetTest, TheNameFieldHoldsTheNodesNameAndAClickAwayRenamesItThroughTheHost) {
         _host.SelectOne(kNodeName);
         Settle();
         ASSERT_NE(Find("node_name"), nullptr);
 
         ASSERT_NO_FATAL_FAILURE(Click("node_name"));
         Type(kTyped);
+        EXPECT_TRUE(_host.renames.empty()) << "typing is no edit";
+        ASSERT_NO_FATAL_FAILURE(ClickAt(FindText(kAddComponentText)));
 
         const String expected = Format("{}{}", kNodeName, kTyped);
-        ASSERT_FALSE(_host.renames.empty());
+        ASSERT_EQ(_host.renames.size(), 1u);
         EXPECT_EQ(_host.renames.back(), expected);
         EXPECT_EQ(_host.inspected.name, StringView(expected.data(), expected.size()));
     }

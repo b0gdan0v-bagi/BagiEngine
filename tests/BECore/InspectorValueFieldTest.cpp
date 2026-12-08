@@ -142,9 +142,9 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(TypeInto("text##", "z"));
         EXPECT_EQ(_text, longText + "z");
 
-        // From one field straight into another, down and back up
+        // From one field straight into another, down and back up. A `PoolString` takes its text when the field is left
         ASSERT_NO_FATAL_FAILURE(TypeInto("key##", "z"));
-        EXPECT_EQ(_key.ToStringView(), StringView(longKey + "z"));
+        EXPECT_EQ(_key.ToStringView(), StringView(longKey));
         EXPECT_EQ(_text, longText + "z");
         ASSERT_NO_FATAL_FAILURE(TypeInto("text##", "y"));
         EXPECT_EQ(_text, longText + "zy");

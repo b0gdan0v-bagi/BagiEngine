@@ -13,7 +13,7 @@
     <element type="PanelRow" id="nameRow" visible="scene.hasSelection">
       <elements>
         <element type="PanelText" id="nameLabel" text="Name:"/>
-        <element type="PanelInput" id="node_name" bind="scene.name" fill="false" enableWhen="!scene.nameReadOnly"/>
+        <element type="PanelInput" id="node_name" bind="scene.name" fill="false" commitCommand="sceneEditor.renameNode" enableWhen="!scene.nameReadOnly"/>
       </elements>
     </element>
     <element type="PanelRow" id="layerRow" visible="scene.hasSelection">

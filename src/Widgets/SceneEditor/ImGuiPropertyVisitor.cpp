@@ -1,6 +1,5 @@
 #include "ImGuiPropertyVisitor.h"
 
-#include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Values/Explain/ValueContextRegistry.h>
 #include <BECore/Values/Explain/ValueExplain.h>
 #include <Widgets/AssetBrowser/AssetDrag.h>
@@ -314,12 +313,8 @@ namespace BECore {
         MakeLabel(label, sizeof(label), name, id);
         const Optional<PoolString> picked = PickAsset(attributes, name, id, value.ToStringView(), TooltipText(attributes));
 
-        // The field edits a copy: the pool's text is never written
-        const ScratchScope scratch;
-        const StringView current = value.ToStringView();
-        ArenaString text(current.data(), current.size());
-
-        const bool changed = InputGrowingText(label, text);
+        // The pool takes a name when it is committed, never what is typed on the way
+        const Optional<StringView> typed = InputCommittedText(label, &value, value.ToStringView());
         const Optional<AssetDragPayload> dropped = AcceptAssetDrop(attributes.asset);
         FieldTooltip(attributes);
         if (dropped) {
@@ -330,10 +325,10 @@ namespace BECore {
             value = *picked;
             return Edited(true);
         }
-        if (changed) {
-            value = PoolString::Intern(StringView(text.data(), text.size()));
+        if (typed) {
+            value = PoolString::Intern(*typed);
         }
-        return Edited(changed);
+        return Edited(typed.has_value());
     }
 
     bool ImGuiPropertyVisitor::Visit(StringView name, String& value) {

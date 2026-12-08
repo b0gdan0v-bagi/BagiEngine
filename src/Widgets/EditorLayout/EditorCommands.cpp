@@ -39,6 +39,7 @@ namespace BECore {
                 {kEditRedo, "Redo", kCtrlShiftZ, false, true, true},
                 {kSceneSave, "Save Scene", kCtrlS, true},
                 {kSceneEditorAddComponent, "Add Component", std::nullopt, false},
+                {kSceneEditorRenameNode, "Apply Node Name", std::nullopt, false},
                 {kSceneEditorSelectionBack, "Selection Back", kAltLeft, true},
                 {kSceneEditorSelectionForward, "Selection Forward", kAltRight, true},
                 {kConfigSave, "Save Config", kCtrlShiftS, true},

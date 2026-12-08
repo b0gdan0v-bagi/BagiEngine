@@ -2,6 +2,7 @@
 
 #include <BECore/Config/XmlDocument.h>
 #include <Widgets/ConfigEditor/ConfigDocumentSession.h>
+#include <Widgets/ImGuiTextInput.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -30,7 +31,12 @@ namespace BECore {
         }
         Sync(session);
         if (ReflectedConfigDocument* const document = session.GetDocument()) {
+            const uint64_t textCommits = GetTextCommitCount();
             _objects.Draw(*document);
+            // A committed text is a whole edit; what the item held by now changes is not of it
+            if (GetTextCommitCount() != textCommits) {
+                session.GetHistory().Seal();
+            }
         } else if (const XmlNode root = session.GetXmlRoot()) {
             _tree.Draw(root, session.GetStagedChanges(), [&session](const ConfigTextAddress& address, StringView value) { session.StageText(address, value); });
         }

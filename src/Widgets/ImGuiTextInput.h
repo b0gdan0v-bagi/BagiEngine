@@ -1,6 +1,8 @@
 #pragma once
 
+#include <BECore/Types/Types.h>
 #include <cstddef>
+#include <cstdint>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -37,5 +39,20 @@ namespace BECore {
         }
         return ImGui::InputText(label, text.data(), text.capacity() + 1, flags | ImGuiInputTextFlags_CallbackResize, &Detail::ResizeInputText<TString>, &text);
     }
+
+    /**
+     * @brief A text field whose typing reaches its value only when it is committed: Enter, or leaving the field with another text
+     *
+     * For a value that must not take every key (a name that is interned). @p owner is the address of that value and @p current its text now. What is
+     * typed is kept here and dropped, never committed, when the field of this ImGui id is not that value any more (another owner or another text) or was
+     * not drawn in the frame before. The field is the last item afterwards. Main thread only.
+     *
+     * @return the committed text, which differs from @p current; valid until the next call
+     */
+    [[nodiscard]] Optional<StringView> InputCommittedText(const char* label, const void* owner, StringView current);
+
+    /// How many texts InputCommittedText has committed. A field may be left while another item is already held, so whoever records undo steps compares
+    /// the count around its draw and ends the step of a commit there
+    [[nodiscard]] uint64_t GetTextCommitCount();
 
 }  // namespace BECore

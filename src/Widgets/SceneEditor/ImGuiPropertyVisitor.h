@@ -13,7 +13,8 @@ namespace BECore {
      * @brief IPropertyVisitor implementation that renders ImGui editing widgets
      *
      * Every Visit returns true when the user changed the value; a compound is a tree node. Every widget gets its ImGui id
-     * from a counter, so fields of the same name do not clash.
+     * from a counter, so fields of the same name do not clash. A `PoolString` field changes its value only when its text is committed
+     * (`InputCommittedText`), or by a pick or a drop; a `String` field at every key.
      *
      * The attributes of `BE_FIELD_ATTRS(...)` arrive through BeginField / EndField (the decisions are in
      * `FieldPresentation`, which needs no ImGui):

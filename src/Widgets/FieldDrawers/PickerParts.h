@@ -32,8 +32,10 @@ namespace BECore {
      * @brief What a drawer of a name draws: @p pick (not called without @p withPicker, as in a `readonly` field) and the name @p current as free text
      * behind it, since the thing named may not exist yet
      *
-     * @p pick gets the id of its button. @return the new name, picked or typed
+     * @p value is the address of the value that holds the name and @p pick gets the id of its button. @return the new name: a picked one at once, a typed
+     * one when it is committed (InputCommittedText)
      */
-    [[nodiscard]] Optional<PoolString> DrawPickedNameField(const FieldDrawerContext& context, StringView current, bool withPicker, FunctionRef<Optional<PoolString>(const char* id)> pick);
+    [[nodiscard]] Optional<PoolString> DrawPickedNameField(const FieldDrawerContext& context, const void* value, StringView current, bool withPicker,
+                                                           FunctionRef<Optional<PoolString>(const char* id)> pick);
 
 }  // namespace BECore
