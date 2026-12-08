@@ -9,7 +9,6 @@
 
 namespace BECore {
 
-    class XmlConfig;
     class XmlNode;
 
     /**

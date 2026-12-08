@@ -114,14 +114,6 @@ namespace BECore {
             size_t metaIndex = 0;
         };
 
-        static constexpr StringView ResolveDebugName() {
-            if constexpr (HasReflection<BaseType>) {
-                return ReflectionTraits<BaseType>::name;
-            } else {
-                return {};
-            }
-        }
-
         AbstractFactory() = default;
 
         BasePtr FindAndCreate(uint64_t hash) const {
@@ -132,7 +124,6 @@ namespace BECore {
             return it->second.creator();
         }
 
-        StringView _debugName = ResolveDebugName();
         HashMap<uint64_t, Entry> _entries;
         Vector<ClassMeta> _metas;
     };
