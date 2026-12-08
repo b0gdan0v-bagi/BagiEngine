@@ -94,26 +94,27 @@ class FakeRunner:
 
 
 class WebTargetTestCase(unittest.TestCase):
-    """A game in its main checkout (`main`, the engine a repository inside it, the SDK a repository inside that, installed) and a
-    linked worktree of both (`worktree`, external/emsdk empty), as BagiTodo's builds folder has them."""
+    """A game in its main checkout (`main`, the engine a repository inside it) and a linked worktree of both (`worktree`), as
+    BagiTodo's builds folder has them; the machine's SDK installed in the folder of a home of its own."""
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.temp = Path(temp.name).resolve()
-        environment = unittest.mock.patch.dict(os.environ, {alltests_results.HOME_VARIABLE: str(self.temp / "alltests-home")})
+        home = self.temp / "home"
+        environment = unittest.mock.patch.dict(os.environ, {alltests_results.HOME_VARIABLE: str(self.temp / "alltests-home"),
+                                                            "HOME": str(home), "LOCALAPPDATA": str(home)})
         environment.start()
         self.addCleanup(environment.stop)
 
         self.main = self.temp / "game"
         engine = self.main / "engine"
-        self.shared = engine / "external" / "emsdk"
-        for repo in (self.shared, engine, self.main):
+        for repo in (engine, self.main):
             repo.mkdir(parents=True, exist_ok=True)
             git(repo, "init", "-q", "-b", "main")
-        write(self.shared / ".gitignore", "/upstream/\n/python/\n/.emscripten\n")
-        commit_all(self.shared, "sdk")
-        install_sdk(self.shared)
+        self.sdk = setup_emsdk.sdk_dir()
+        self.assertTrue(self.sdk.is_relative_to(home))
+        install_sdk(self.sdk)
         write(engine / ".gitignore", "build/\n.venv/\n")
         write(engine / "tools" / "web" / "package.py")
         for name in web_target.build_and_deploy.STAGED_FILES:
@@ -217,57 +218,73 @@ class BuildTest(WebTargetTestCase):
 
 
 class SdkTest(WebTargetTestCase):
-    def test_a_linked_worktree_takes_the_sdk_of_the_main_checkout_and_links_nothing_into_either(self):
+    def test_a_linked_worktree_takes_the_sdk_of_the_machine_as_the_presets_do(self):
         write(self.main / "engine" / ".venv" / "bin" / "python")
-        own = self.worktree / "engine" / "external" / "emsdk"
-        before = files_under(self.shared)
+        before = files_under(self.sdk)
         code, out, err, runner = self.run_target(self.worktree)
         self.assertEqual(code, 0, err)
         configure, build, package = runner.commands
-        self.assertEqual(configure, ["cmake", "--preset", "web-release", f"-DCMAKE_TOOLCHAIN_FILE={self.shared / TOOLCHAIN}"])
-        python = str(self.shared / "python" / "3.13_64bit" / "bin" / "python3")
+        self.assertEqual(configure, ["cmake", "--preset", "web-release"])
+        python = str(self.sdk / "python" / "3.13_64bit" / "bin" / "python3")
         self.assertEqual([env.get("EMSDK_PYTHON") for _, _, env in runner.calls[:2]], [python, python])
-        self.assertIn(str(self.shared), out)
-        self.assertEqual(files_under(self.shared), before)
-        self.assertFalse(own.is_symlink())
-        self.assertEqual(list(own.iterdir()) if own.exists() else [], [])
+        self.assertIn(str(self.sdk), out)
+        self.assertEqual(files_under(self.sdk), before)
         # The venv is linked for the configure, after the tree's state was read: the link itself is no uncommitted change
         self.assertTrue((self.worktree / "engine" / ".venv").is_symlink())
         self.assertIn(f"engine={self.engine_head}", package)
 
-    def test_the_installed_sdk_of_the_folder_is_taken_as_the_presets_take_it(self):
-        own = self.worktree / "engine" / "external" / "emsdk"
-        install_sdk(own)
+    def test_without_the_sdk_the_setup_of_the_engine_installs_it_first(self):
+        (self.sdk / setup_emsdk.VERSION_FILE).unlink()
         code, out, err, runner = self.run_target(self.worktree)
         self.assertEqual(code, 0, err)
-        self.assertEqual(runner.commands[0], ["cmake", "--preset", "web-release"])
-        self.assertEqual(len(runner.commands), 3)
-        self.assertEqual(runner.calls[0][2]["EMSDK_PYTHON"], str(own / "python" / "3.13_64bit" / "bin" / "python3"))
+        self.assertEqual(runner.commands[0], [sys.executable, str(self.worktree / "engine" / "CI" / "scripts" / "setup_emsdk.py")])
+        self.assertEqual(runner.commands[1], ["cmake", "--preset", "web-release"])
+        self.assertIn("not installed", out)
 
-    def test_a_main_checkout_sdk_that_does_not_fit_is_not_taken_and_the_setup_runs(self):
-        def another_commit():
-            git(self.shared, "commit", "-q", "--allow-empty", "-m", "moved")
 
-        def not_installed():
-            (self.shared / setup_emsdk.VERSION_FILE).unlink()
+class SmokeTest(WebTargetTestCase):
+    def setUp(self):
+        super().setUp()
+        targets = json.loads((self.main / "web" / "targets.json").read_text(encoding="utf-8"))
+        targets["targets"][TARGET]["smoke"] = {"expect": ["Run mode: Editor"], "allow": ["Blocking"], "click": False}
+        write(self.main / "web" / "targets.json", json.dumps(targets))
+        executable = Path("Scripts") / "python.exe" if os.name == "nt" else Path("bin") / "python"
+        self.python = self.main / web_target.SMOKE_VENV / executable
+        self.script = str(self.main / "engine" / web_target.SMOKE_SCRIPT)
 
-        def no_checkout_of_its_own():
-            (self.shared / ".git").rename(self.temp / "emsdk-git")
+    def test_the_smoke_runs_on_the_package_with_the_options_of_the_target_before_the_tar(self):
+        write(self.python)
+        code, out, err, runner = self.run_target(self.main, "--smoke")
+        self.assertEqual(code, 0, err)
+        smoke = runner.commands[-1]
+        self.assertEqual(smoke, [str(self.python), self.script, "--dist", str(web_target.outputs(self.main, TARGET).dist),
+                                 "--expect-console", "Run mode: Editor", "--allow-console", "Blocking", "--no-click-check"])
+        self.assertTrue(self.tar_path(self.main).is_file())
+        self.assertLess(out.index("web_smoke.py"), out.index("tar: "))
 
-        for spoil, why in ((another_commit, "this engine records"), (not_installed, "is not installed"),
-                           (no_checkout_of_its_own, "is no checkout")):
-            with self.subTest(why):
-                spoil()
-                code, out, err, runner = self.run_target(self.worktree)
-                self.assertEqual(code, 0, err)
-                self.assertEqual(runner.commands[0], [sys.executable, str(self.worktree / "engine" / "CI" / "scripts" / "setup_emsdk.py")])
-                self.assertEqual(runner.commands[1], ["cmake", "--preset", "web-release"])
-                self.assertIn(why, out)
-            # Each case spoils a fitting SDK, not the one the case before left
-            if (self.temp / "emsdk-git").exists():
-                (self.temp / "emsdk-git").rename(self.shared / ".git")
-            git(self.shared, "reset", "-q", "--hard", git(self.main / "engine", "rev-parse", "HEAD:external/emsdk"))
-            install_sdk(self.shared)
+    def test_a_failed_smoke_leaves_no_tar(self):
+        write(self.python)
+        write(self.tar_path(self.main), "an earlier build")
+        code, _, err, _ = self.run_target(self.main, "--smoke", runner=FakeRunner(fail=self.script))
+        self.assertEqual(code, 1)
+        self.assertIn("web_smoke.py", err)
+        self.assertFalse(self.tar_path(self.main).exists())
+
+    def test_without_the_venv_nothing_is_built(self):
+        code, _, err, runner = self.run_target(self.main, "--smoke")
+        self.assertEqual(code, 1)
+        self.assertIn("Playwright venv", err)
+        self.assertEqual(runner.calls, [])
+
+    def test_a_build_without_smoke_runs_none(self):
+        write(self.python)
+        _, _, _, runner = self.run_target(self.main)
+        self.assertNotIn(self.script, [word for command in runner.commands for word in command])
+
+    def test_smoke_does_not_go_with_a_publish(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:
+            web_target.run(["--target", TARGET, "--root", str(self.main), "--smoke", "--publish-file", "x.tar"], environ={})
+        self.assertEqual(caught.exception.code, 2)
 
 
 class DryRunTest(WebTargetTestCase):
@@ -279,7 +296,8 @@ class DryRunTest(WebTargetTestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual((runner.calls, self.tests_asked), ([], []))
         self.assertEqual(files_under(self.temp), before)
-        self.assertIn(f"-DCMAKE_TOOLCHAIN_FILE={self.shared / TOOLCHAIN}", out)
+        self.assertIn(str(self.sdk), out)
+        self.assertNotIn("CMAKE_TOOLCHAIN_FILE", out)
         self.assertIn("--target BagiGame", out)
         self.assertIn(str(self.tar_path(self.worktree)), out)
 

@@ -4,6 +4,7 @@
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_misc.h>
 #include <SDL3/SDL_process.h>
+#include <Widgets/Console/ConsoleText.h>
 
 namespace BECore {
 
@@ -15,10 +16,6 @@ namespace BECore {
         constexpr StringView kHexDigits = "0123456789ABCDEF";
         constexpr unsigned int kHexShift = 4;
         constexpr unsigned int kHexMask = 0xF;
-
-        bool IsBlank(char c) {
-            return c == ' ' || c == '\t';
-        }
 
         bool IsUnreserved(char c) {
             return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_' || c == '~';
@@ -115,17 +112,16 @@ namespace BECore {
         return url;
     }
 
-    bool IsSiteOpenable(const char* file) {
+    bool OpenableSiteCache::IsOpenable(const char* file) {
         if (file == nullptr) {
             return false;
         }
-        static HashMap<const char*, bool> answers;
-        if (const auto found = answers.find(file); found != answers.end()) {
+        if (const auto found = _answers.find(file); found != _answers.end()) {
             return found->second;
         }
         const Path path(file);
         const bool openable = path.IsAbsolute() && GetFileInfo(path).has_value();
-        answers.emplace(file, openable);
+        _answers.emplace(file, openable);
         return openable;
     }
 

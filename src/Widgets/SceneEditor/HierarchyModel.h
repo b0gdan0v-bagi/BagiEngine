@@ -8,6 +8,7 @@
 #include <Widgets/SceneEditor/HierarchySource.h>
 
 namespace BECore {
+    struct ClassMeta;
     class SceneEditHistory;
 }  // namespace BECore
 
@@ -65,9 +66,12 @@ namespace BECore::HierarchyModel {
     SceneNode* FindNode(SceneNode& root, const SceneNode* wanted);
 
     /// Replaces @p live with the pointers of @p wanted that are in the tree under @p root (the root included), in the order of @p wanted: one walk of the tree, where FindNode per pointer is a
-    /// walk each. Compares pointers only and never dereferences one of @p wanted, so stale ones, null ones and ones of another scene are dropped. @p scratch is the caller's, so a steady frame
-    /// allocates nothing: it is cleared first and holds the pointers that were not found when the call returns. @p live keeps its capacity
-    void ResolveLive(SceneNode& root, Span<SceneNode* const> wanted, Vector<SceneNode*>& live, HashSet<const SceneNode*>& scratch);
+    /// walk each. Compares pointers only and never dereferences one of @p wanted, so stale ones, null ones and ones of another scene are dropped. @p live keeps its capacity and the working
+    /// list is on the ScratchArena, so a steady frame takes nothing from the heap
+    void ResolveLive(SceneNode& root, Span<SceneNode* const> wanted, Vector<SceneNode*>& live);
+
+    /// The same, and @p missing is left holding the pointers that were not found: it takes from the heap only when there are such
+    void ResolveLive(SceneNode& root, Span<SceneNode* const> wanted, Vector<SceneNode*>& live, HashSet<const SceneNode*>& missing);
 
     /// Replaces the contents of @p out with the ancestors of @p node from the root down to its parent: the nodes whose rows must be open for @p node to be seen.
     /// @p out keeps its capacity
@@ -104,6 +108,46 @@ namespace BECore::HierarchyModel {
 
     /// True when the row or any row below it passes the filter: an ancestor of a match stays in the tree (the panel dims it and opens its path)
     bool SubtreeMatchesFilter(const IHierarchySource& source, HierarchyRow row, StringView query, StringView componentType);
+
+    /**
+     * @brief The filter's answers for the rows of a tree, from one walk that tests each row once
+     *
+     * The answers are those of the last Collect() and hold only while its tree stands. Rows are told apart by HierarchyRow::handle.
+     * A walk that shows no more rows than an earlier one allocates nothing.
+     */
+    class FilterMatches {
+    public:
+        /// Walks the tree below @p root (the root included). True when any row passes the filter (NodeMatchesFilter)
+        bool Collect(const IHierarchySource& source, HierarchyRow root, StringView query, StringView componentType);
+
+        /// The row or a row below it passes: the tree shows it
+        [[nodiscard]] bool IsShown(HierarchyRow row) const {
+            return Find(row) != nullptr;
+        }
+
+        /// The row itself passes
+        [[nodiscard]] bool IsMatch(HierarchyRow row) const {
+            const Shown* const shown = Find(row);
+            return shown != nullptr && shown->matches;
+        }
+
+    private:
+        struct Shown {
+            const void* handle = nullptr;
+            bool matches = false;
+        };
+
+        bool Walk(const IHierarchySource& source, HierarchyRow row, StringView query, StringView componentType);
+        [[nodiscard]] const Shown* Find(HierarchyRow row) const;
+
+        Vector<Shown> _shown;  ///< sorted by handle
+    };
+
+    /// A buffer of this size holds the label of every component class of the engine
+    inline constexpr size_t kComponentLabelSize = 96;
+
+    /// Writes the label of a component type in an Add Component list, its icon and its class name, into @p out, cut to fit
+    void FormatComponentLabel(const ClassMeta& meta, Span<char> out);
 
     /// The upper quarter of a row drops before it, the lower quarter after it, the middle into it. @p fractionOfRowHeight is 0 at the top of the row, 1 at the bottom
     DropPlace ClassifyDropPlace(float fractionOfRowHeight);

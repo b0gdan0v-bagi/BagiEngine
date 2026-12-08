@@ -30,15 +30,14 @@ namespace BECore::Stress {
         bool done = false;   // the ramp is over: GetResult() has the answer
     };
 
-    struct RampResult {
+    /// The base: the means over the measured frames of the last full step run at `objectsAt60fps`; zeros when that is 0
+    struct RampResult : SampleMeans {
         uint32_t objectsAt60fps = 0;  // the largest count whose frames fit the budget, whatever the budget; 0 when even kRampStart does not
         bool capped = false;          // kMaxCount fit: the machine is faster than the app can ask
         bool aborted = false;         // kMaxRampFrames went first: objectsAt60fps is the best count found so far
         bool verified = false;        // the count passed its own re-measure at the end
         uint32_t steps = 0;           // how many steps (settle + measure) ran
         uint32_t frames = 0;          // how many frames the ramp took
-        /// The means over the measured frames of the last full step run at `objectsAt60fps`; zeros when that is 0
-        StageTimes stages;
     };
 
     /**
@@ -106,10 +105,10 @@ namespace BECore::Stress {
         uint32_t _settleLeft = kSettleFrames;
         uint32_t _measured = 0;
         Array<double, kMeasureFrames> _window{};
-        StageSum _stepSum;        // of the measured frames of the running step
+        SampleSum _stepSum;       // of the measured frames of the running step
         uint32_t _stepCount = 0;  // the count of the last full step, 0 before the first
-        StageTimes _stepStages;   // ... and its means
-        StageTimes _loStages;     // the means of the last full step run at `_lo`: an abort publishes `_lo` after steps at other counts
+        SampleMeans _stepMeans;   // ... and its means
+        SampleMeans _loMeans;     // the means of the last full step run at `_lo`: an abort publishes `_lo` after steps at other counts
         RampResult _result;
     };
 
@@ -120,6 +119,7 @@ namespace BECore::Stress {
         uint32_t atlases = 0;
         bool manualClock = false;
         bool allocTracking = false;
+        uint32_t physicsThreads = 0;  // as StressRunContext
         double budgetMs = kDefaultRampBudgetMs;
         StressLoad load;
         RunTarget target;

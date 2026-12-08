@@ -119,6 +119,61 @@ def test_a_scene_node_takes_the_reference_the_loader_expands():
     assert {"name", "ref", "type", "enabled"} <= attributes
 
 
+def scene_schema() -> dict:
+    """A scene of nodes and their components: the two factories whose elements an override of a node reference patches."""
+
+    def entry(name: str, fields: list, abstract: bool = False) -> dict:
+        return {"name": name, "parent": None, "abstract": abstract, "creatable": not abstract, "fields": fields}
+
+    def field(name: str, kind: dict) -> dict:
+        return {"name": name, "type": kind, "attributes": {}}
+
+    def pointers(base: str) -> dict:
+        return {"kind": "list", "element": {"kind": "pointer", "object": base}}
+
+    types = [
+        entry("SceneNode", [field("name", {"kind": "string"}), field("components", pointers("IComponent")), field("children", pointers("SceneNode"))]),
+        entry("IComponent", [], abstract=True),
+        entry("TextComponent", [field("text", {"kind": "string"}), field("color", {"kind": "opaque"})]),
+        entry("SceneManager", [field("nodes", pointers("SceneNode"))]),
+    ]
+    factories = [{"base": "SceneNode", "derived": ["SceneNode"]}, {"base": "IComponent", "derived": ["TextComponent"], "elementName": "component"}]
+    return {"version": 1, "types": types, "factories": factories, "roots": []}
+
+
+REFERENCE_WITH_PATCHES = """<SceneManager><nodes>
+  <node ref="nodes/Setup">
+    <patch-remove at-path="components[type=QuadRendererComponent]"/>
+    <components>
+      <component type="TextComponent" text="hi">
+        <patch-set at-path="elements[Plate]" visible="false"/>
+        <color r="1"/>
+        <patch-remove at-path="elements[Dim]"/>
+        <patch-add at-path="elements[Extra]" after="Plate"><element type="UIElement" name="Extra"/></patch-add>
+      </component>
+    </components>
+    <patch-add at-path="components[type=TextComponent]"><component type="TextComponent" text="hi"/></patch-add>
+    <patch-set at-path="children[Label].components[type=TextComponent]" text="x"><color r="2"/></patch-set>
+    <patch-set at-path="children[Other]" layer="2"/>
+  </node>
+</nodes></SceneManager>
+"""
+
+
+@needs_xmllint
+def test_a_reference_takes_the_patch_elements_on_the_node_and_in_a_component(tmp_path):
+    schema_path = tmp_path / "SceneConfig.xsd"
+    schema_path.write_text(xsd.build_xsd(scene_schema(), "SceneManager", "SceneManager"), encoding="utf-8")
+    scene = tmp_path / "SceneConfig.xml"
+    scene.write_text(REFERENCE_WITH_PATCHES, encoding="utf-8")
+    assert xsd.validate_with_xmllint(schema_path, scene) == []
+    for wrong, name in ((REFERENCE_WITH_PATCHES.replace('<patch-set at-path="children[Other]"', '<patch-move at-path="children[Other]"'), "patch-move"),
+                        (REFERENCE_WITH_PATCHES.replace("<nodes>", '<nodes><patch-remove at-path="a"/>'), "patch-remove")):
+        scene.write_text(wrong, encoding="utf-8")
+        findings = " ".join(xsd.validate_with_xmllint(schema_path, scene))
+        assert f"Element '{name}': This element is not expected" in findings
+
+
 def test_a_type_that_holds_itself_ends(schema):
     text = xsd.build_xsd(schema, "Leaf", SETTINGS_ROOT)
     assert 'type="factory_Leaf"' in text

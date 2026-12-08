@@ -1,7 +1,6 @@
 #pragma once
 
 #include <BECore/Types/Types.h>
-#include <BECore/Utils/FunctionRef.h>
 #include <EASTL/iterator.h>
 #include <EASTL/unordered_map.h>
 #include <cstddef>
@@ -83,16 +82,9 @@ namespace BECore {
         bool IsEmpty() const;
 
         /**
-         * @brief Apply all staged changes to the pugixml DOM
-         * @param root Root node (unused - handles are stored directly; kept for API clarity)
+         * @brief Apply all staged changes to the pugixml DOM, through the stored handles
          */
-        void ApplyTo(pugi::xml_node root);
-
-        /**
-         * @brief Iterate all staged entries
-         * @param fn Callback receiving (key, newValue) for each staged change
-         */
-        void ForEach(FunctionRef<void(const String&, const String&)> fn) const;
+        void ApplyTo();
 
     private:
         struct Entry {

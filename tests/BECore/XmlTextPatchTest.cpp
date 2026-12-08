@@ -455,4 +455,115 @@ namespace BECore::Tests {
         }
     }
 
+    namespace {
+
+        using Insertion = XmlTextPatch::Insertion;
+        using NewElement = XmlTextPatch::NewElement;
+
+        NewElement Entry(const String& key) {
+            return NewElement{"s", {{"k", key}}};
+        }
+
+        /// An insertion into the @p nth `<l>`, after its @p after-th `<s>` or, without one, first
+        struct Place {
+            size_t nth = 0;
+            Optional<size_t> after;
+            Vector<NewElement> elements;
+        };
+
+        /// Removes the `<s>` elements named by their index in document order and inserts at @p places
+        Result Rebuild(const String& text, const Vector<size_t>& removed, const Vector<Place>& places = {}) {
+            pugi::xml_document doc;
+            Result result;
+            if (!XmlTextPatch::Parse(text, doc, result.error)) {
+                return result;
+            }
+            Vector<pugi::xml_node> removals;
+            for (const size_t index : removed) {
+                removals.push_back(FindElement(doc, "s", index));
+            }
+            Vector<Insertion> insertions;
+            for (const Place& place : places) {
+                const pugi::xml_node parent = FindElement(doc, "l", place.nth);
+                pugi::xml_node after;
+                if (place.after) {
+                    after = parent.child("s");
+                    for (size_t i = 0; i < *place.after; ++i) {
+                        after = after.next_sibling("s");
+                    }
+                }
+                insertions.push_back({parent, after, place.elements});
+            }
+            result.ok = XmlTextPatch::Apply(text, {}, removals, insertions, result.text, result.error);
+            return result;
+        }
+
+        void ExpectRebuilt(const Result& result, const String& expected) {
+            ASSERT_TRUE(result.ok) << result.error.c_str();
+            EXPECT_EQ(result.text, expected);
+        }
+
+    }  // namespace
+
+    TEST(XmlTextPatchTest, ARemovalTakesItsLineAndLeavesTheComments) {
+        const String text = "<r>\n  <l>\n    <!-- one -->\n    <s k=\"a\"/>\n    <s k=\"b\"></s>\n    <!-- end -->\n  </l>\n</r>\n";
+        ExpectRebuilt(Rebuild(text, {0}), "<r>\n  <l>\n    <!-- one -->\n    <s k=\"b\"></s>\n    <!-- end -->\n  </l>\n</r>\n");
+        ExpectRebuilt(Rebuild(text, {1, 0}), "<r>\n  <l>\n    <!-- one -->\n    <!-- end -->\n  </l>\n</r>\n");
+    }
+
+    TEST(XmlTextPatchTest, ARemovalInACrlfFileTakesTheWholeBreak) {
+        ExpectRebuilt(Rebuild("<l>\r\n  <s k=\"a\"/>\r\n  <s k=\"b\"/>\r\n</l>\r\n", {1}), "<l>\r\n  <s k=\"a\"/>\r\n</l>\r\n");
+    }
+
+    TEST(XmlTextPatchTest, ARemovalBesideOtherContentKeepsIt) {
+        ExpectRebuilt(Rebuild("<l>\n  <s k=\"a\"/> <!-- about a -->\n</l>\n", {0}), "<l>\n  <!-- about a -->\n</l>\n");
+        ExpectRebuilt(Rebuild("<l><s k=\"a\"/> <s k=\"b\"/> <s k=\"c\"/></l>", {1}), "<l><s k=\"a\"/> <s k=\"c\"/></l>");
+        ExpectRebuilt(Rebuild("<l>\n  <s k=\"a\"/> <s k=\"b\"/>\n</l>\n", {0, 1}), "<l>\n</l>\n");
+    }
+
+    TEST(XmlTextPatchTest, ARemovalTakesAllTheElementHolds) {
+        const String text = "<l>\n  <s k=\"a\">\n    <!-- </s> -->\n    <s k=\"inner\"><![CDATA[</s>]]></s>\n  </s>\n  <s k=\"b\"/>\n</l>\n";
+        ExpectRebuilt(Rebuild(text, {0}), "<l>\n  <s k=\"b\"/>\n</l>\n");
+    }
+
+    TEST(XmlTextPatchTest, AnInsertionAfterAnElementCopiesItsLine) {
+        const String text = "<l>\r\n\t<s k=\"a\" /> <!-- about a -->\r\n\t<s k=\"d\" />\r\n</l>\r\n";
+        ExpectRebuilt(Rebuild(text, {}, {{0, 0, {Entry("b"), Entry("c")}}}), "<l>\r\n\t<s k=\"a\" /> <!-- about a -->\r\n\t<s k=\"b\" />\r\n\t<s k=\"c\" />\r\n\t<s k=\"d\" />\r\n</l>\r\n");
+        ExpectRebuilt(Rebuild(text, {}, {{0, 1, {Entry("e")}}}), "<l>\r\n\t<s k=\"a\" /> <!-- about a -->\r\n\t<s k=\"d\" />\r\n\t<s k=\"e\" />\r\n</l>\r\n");
+        ExpectRebuilt(Rebuild("<l><s k=\"a\"/></l>", {}, {{0, 0, {Entry("b")}}}), "<l><s k=\"a\"/><s k=\"b\"/></l>");
+        ExpectRebuilt(Rebuild("<l>\n  <s k=\"a\"/></l>", {}, {{0, 0, {Entry("b")}}}), "<l>\n  <s k=\"a\"/>\n  <s k=\"b\"/></l>");
+    }
+
+    TEST(XmlTextPatchTest, AnInsertionWithoutAnAnchorGoesFirst) {
+        const String text = "<r>\n  <l>\n      <!-- words -->\n      <s k=\"b\"/>\n  </l>\n</r>\n";
+        ExpectRebuilt(Rebuild(text, {}, {{0, std::nullopt, {Entry("a")}}}), "<r>\n  <l>\n      <s k=\"a\"/>\n      <!-- words -->\n      <s k=\"b\"/>\n  </l>\n</r>\n");
+        ExpectRebuilt(Rebuild(text, {0}, {{0, std::nullopt, {Entry("a")}}}), "<r>\n  <l>\n      <s k=\"a\"/>\n      <!-- words -->\n  </l>\n</r>\n");
+    }
+
+    TEST(XmlTextPatchTest, AnInsertionOpensAnEmptyParent) {
+        const Vector<Place> place{{1, std::nullopt, {Entry("a")}}};
+        const String head = "<r>\n  <l>\n    <s k=\"z\"/>\n  </l>\n";
+        const String opened = head + "  <l id=\"e\">\n    <s k=\"a\"/>\n  </l>\n</r>\n";
+        ExpectRebuilt(Rebuild(head + "  <l id=\"e\" />\n</r>\n", {}, place), opened);
+        ExpectRebuilt(Rebuild(head + "  <l id=\"e\"></l>\n</r>\n", {}, place), opened);
+        ExpectRebuilt(Rebuild(head + "  <l id=\"e\">\n  </l>\n</r>\n", {}, place), opened);
+        ExpectRebuilt(Rebuild("<l/>", {}, {{0, std::nullopt, {Entry("a")}}}), "<l>\n  <s k=\"a\"/>\n</l>");
+        ExpectRebuilt(Rebuild("<r><l/></r>", {}, {{0, std::nullopt, {Entry("a")}}}), "<r><l><s k=\"a\"/></l></r>");
+    }
+
+    TEST(XmlTextPatchTest, ANewValueIsEscaped) {
+        const Result result = Rebuild("<l/>", {}, {{0, std::nullopt, {Entry("\"<&\n\t")}}});
+        ExpectRebuilt(result, "<l>\n  <s k=\"&quot;&lt;&amp;&#10;&#9;\"/>\n</l>");
+    }
+
+    TEST(XmlTextPatchTest, RemovalsAndInsertionsThatCannotHoldAreRefused) {
+        const String text = "<l>\n  <s k=\"a\"><s k=\"inner\"/></s>\n</l>\n";
+        EXPECT_FALSE(Rebuild(text, {0, 0}).ok);
+        EXPECT_FALSE(Rebuild(text, {0, 1}).ok);
+        EXPECT_FALSE(Rebuild(text, {0}, {{0, 0, {Entry("b")}}}).ok) << "the anchor is removed";
+        EXPECT_FALSE(Rebuild(text, {}, {{0, 0, {Entry("b")}}, {0, 0, {Entry("c")}}}).ok) << "one place twice";
+        EXPECT_FALSE(Rebuild(text, {}, {{0, 0, {NewElement{"no good", {}}}}}).ok);
+        EXPECT_FALSE(Rebuild(text, {}, {{0, 0, {NewElement{"s", {{"k", "1"}, {"k", "2"}}}}}}).ok);
+    }
+
 }  // namespace BECore::Tests

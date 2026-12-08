@@ -75,6 +75,7 @@ namespace BECore {
         /// The next frame that is submitted copies its image, and its Present() waits for the GPU and calls back before it presents. Calls
         /// back at once with an error when the image cannot be copied (not started, or a surface that does not allow it)
         void RequestCapture(CaptureCallback callback) override;
+        void RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback) override;
         /// Made at the start, since the 2D draws go through it. Null before a start, and when the back buffer is not sRGB: only 2D works there
         [[nodiscard]] IGpuDevice* GetGpuDevice() override;
         [[nodiscard]] String GetNoGpuDeviceReason() const override;
@@ -212,7 +213,7 @@ namespace BECore {
 
         // How a capture of the back buffer is read back, or why there can be none
         [[nodiscard]] std::expected<VulkanSwapchainPolicy::CaptureOrder, StringView> FindCaptureOrder() const;
-        // Records the copy of the back buffer into _readback, after its last pass
+        // Records the copy of what the pending request asks for into _readback, after the last pass of the frame
         [[nodiscard]] std::expected<VulkanSwapchainPolicy::CaptureOrder, StringView> RecordCapture(VkCommandBuffer cmd);
         // When the frame just submitted answers the capture request: waits for the submit of its slot, which holds the copy, and calls back
         void ServeCapture(uint32_t frameIdx);
@@ -254,7 +255,7 @@ namespace BECore {
         VulkanSwapchain _swapchain;
         // The back buffer without a window, instead of the swapchain
         VulkanOffscreenOutput _offscreenOutput;
-        // The copy of the back buffer for a capture
+        // The copy of the back buffer or of a render target for a capture
         VulkanReadback _readback;
         VulkanTexturePipeline _texturePipeline;
         // FrameStats::gpuMs: a pair of timestamps per frame slot, read in AcquireFrame()
@@ -284,8 +285,8 @@ namespace BECore {
         bool _swapchainDirty = false;
         // Started by InitializeOffscreen(): no window, surface, swapchain or semaphores
         bool _offscreen = false;
-        // The capture request not yet served
-        CaptureCallback _captureCallback;
+        // The capture request not yet served; its target is a VulkanRenderTarget of this device
+        PendingCapture _capture;
         // Set when the submitted frame that Present() is about to finish answers the request: with how to read its copy, or why it has none
         Optional<std::expected<VulkanSwapchainPolicy::CaptureOrder, StringView>> _captureOutcome;
 

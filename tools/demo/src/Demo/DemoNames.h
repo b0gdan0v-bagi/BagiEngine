@@ -11,6 +11,7 @@ namespace BECore::Demo {
         static constexpr auto game = "Demo"_intern;
         static constexpr auto animateVar = "demoAnimate"_intern;
         static constexpr auto emissionVar = "demoEmission"_intern;
+        static constexpr auto nameVar = "demoName"_intern;
         static constexpr auto animateAction = "DemoAnimate"_intern;
         static constexpr auto emissionAction = "DemoEmission"_intern;
         static constexpr auto burstAction = "DemoBurst"_intern;
@@ -54,6 +55,22 @@ namespace BECore::Demo {
         static constexpr auto crate = "Crate"_intern;
         static constexpr auto orb = "Orb"_intern;
         static constexpr auto ring = "Ring"_intern;
+    };
+
+    /// The names of the physics scene: shared by the command line, its content and the tests
+    struct DemoPhysicsNames {
+        static constexpr auto scene = "DemoPhysics"_intern;
+        static constexpr StringView flag = "--physics";
+        static constexpr auto portionAction = "DemoPhysicsPortion"_intern;
+        // The node file of a ball
+        static constexpr auto ballPrefab = "nodes/DemoBall"_intern;
+    };
+
+    /// The names of the scene dropdown: shared by its screen document, its component, the game and the tests
+    struct DemoSwitcherNames {
+        static constexpr auto element = "SceneSwitcher"_intern;
+        static constexpr auto sceneVar = "demoScene"_intern;
+        static constexpr auto action = "DemoSwitchScene"_intern;
     };
 
 }  // namespace BECore::Demo

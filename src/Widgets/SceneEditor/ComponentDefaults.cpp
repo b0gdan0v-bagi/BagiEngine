@@ -14,63 +14,7 @@ namespace BECore {
 
     namespace {
 
-        /// The longest default text, in bytes: it is one line of a tooltip
-        constexpr size_t kMaxDefaultTextBytes = 96;
         constexpr size_t kInlineResets = 16;
-
-        String JoinAttributes(pugi::xml_node element) {
-            String text;
-            for (const pugi::xml_attribute attribute : element.attributes()) {
-                if (!text.empty()) {
-                    text += ", ";
-                }
-                text += "{}={}"_format(attribute.name(), attribute.value());
-            }
-            return text;
-        }
-
-        /// What the default's save of one field wrote under @p root, as one line
-        String DescribeSaved(const TypeDesc& type, StringView name, pugi::xml_node root) {
-            for (const pugi::xml_attribute attribute : root.attributes()) {
-                if (name == attribute.name()) {
-                    return *attribute.value() != '\0' ? String(attribute.value()) : String("empty");
-                }
-            }
-            for (const pugi::xml_node child : root.children()) {
-                if (name != child.name()) {
-                    continue;
-                }
-                const TypeDesc& shown = type.kind == TypeKind::Optional && type.element != nullptr ? *type.element : type;
-                if (shown.kind == TypeKind::List || shown.kind == TypeKind::Map) {
-                    size_t items = 0;
-                    for (pugi::xml_node item = child.first_child(); item; item = item.next_sibling()) {
-                        ++items;
-                    }
-                    return items == 0 ? String("empty") : "{} items"_format(items);
-                }
-                String text = JoinAttributes(child);
-                if (child.first_child()) {
-                    text += text.empty() ? "..." : ", ...";
-                }
-                return text.empty() ? String("empty") : text;
-            }
-            return "none";
-        }
-
-        /// Cuts @p text to the longest default text, never inside a UTF-8 sequence
-        void CutToOneTooltipLine(String& text) {
-            if (text.size() <= kMaxDefaultTextBytes) {
-                return;
-            }
-            constexpr uint8_t kContinuationMask = 0xC0;
-            constexpr uint8_t kContinuationBits = 0x80;
-            size_t size = kMaxDefaultTextBytes;
-            while (size > 0 && (static_cast<uint8_t>(text[size]) & kContinuationMask) == kContinuationBits) {
-                --size;
-            }
-            text.resize(size);
-            text += "...";
-        }
 
     }  // namespace
 
@@ -148,8 +92,7 @@ namespace BECore {
                     field.defaultHash = field.HashIn(defaults);
                     XmlSerializer saved;
                     desc.save(field.OwnerIn(defaults), saved);
-                    field.defaultText = DescribeSaved(*desc.type, desc.name, saved.GetRootNode());
-                    CutToOneTooltipLine(field.defaultText);
+                    field.defaultText = DescribeSavedValue(*desc.type, desc.name, saved.GetRootNode());
                     prototype->fields.push_back(eastl::move(field));
                 }
             }

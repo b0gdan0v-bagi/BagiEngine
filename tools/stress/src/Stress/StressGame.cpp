@@ -24,6 +24,8 @@ namespace BECore::Stress {
                     return StressNames::ui;
                 case StressScene::Cube:
                     return StressNames::cube;
+                case StressScene::Physics:
+                    return StressNames::physics;
                 case StressScene::Cubes:
                     return StressNames::cubes;
                 case StressScene::Crowd:

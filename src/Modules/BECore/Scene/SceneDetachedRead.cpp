@@ -57,13 +57,28 @@ namespace BECore {
             DetachedNode read;
             pugi::xml_document expanded;
             pugi::xml_node element = nodeEl;
-            // Only a `<node>` can be a reference (ExpandNodeReferences)
-            if (const pugi::xml_attribute ref = nodeEl.attribute(kNodeRefAttribute.data()); ref && StringView(nodeEl.name()) == kNodeElementName) {
+            // Only a `<node>` can be a reference or hold one (ExpandNodeReferences)
+            const bool isNode = StringView(nodeEl.name()) == kNodeElementName;
+            if (const pugi::xml_attribute ref = nodeEl.attribute(kNodeRefAttribute.data()); ref && isNode) {
                 read.ref = ref.value();
-                if (!ExpandNodeReference(nodeEl, loader, true, expanded, read.expansionError)) {
+                NestedNodeFindings nested;
+                if (!ExpandNodeReference(nodeEl, loader, true, expanded, read.expansionError, &read.expansionWarnings, &nested)) {
                     return read;
                 }
+                read.nestedErrors = eastl::move(nested.errors);
+                for (String& warning : nested.warnings) {
+                    read.expansionWarnings.push_back(eastl::move(warning));
+                }
                 element = expanded.document_element();
+            } else if (isNode) {
+                const pugi::xml_node copy = expanded.append_copy(nodeEl);
+                NodeExpansion below = ExpandChildReferences(copy, loader, {}, true);
+                // Without a reference below, the element itself is read: only it knows the lines of its findings
+                if (below.expanded != 0 || !below.errors.empty()) {
+                    read.nestedErrors = eastl::move(below.errors);
+                    read.expansionWarnings = eastl::move(below.warnings);
+                    element = copy;
+                }
             }
             ReadElementDetached(element, diagnostics, what, read);
             return read;
@@ -100,13 +115,22 @@ namespace BECore {
         return read;
     }
 
-    DetachedNode ReadNodeFileDetached(pugi::xml_node root, DiagnosticsMode diagnostics, StringView what) {
+    DetachedNode ReadNodeFileDetached(pugi::xml_node root, StringView ref, NodeFileLoaderRef loader, DiagnosticsMode diagnostics, StringView what) {
         pugi::xml_document copy;
         pugi::xml_node element = copy.append_copy(root);
         element.remove_attribute(kContentVersionAttribute.data());
         DetachedNode read;
+        const Array<StringView, 1> chain{ref};
+        NodeExpansion below = ExpandChildReferences(element, loader, ref.empty() ? NodeFileChain{} : NodeFileChain{chain.data(), chain.size()}, true);
+        read.nestedErrors = eastl::move(below.errors);
+        read.expansionWarnings = eastl::move(below.warnings);
         ReadElementDetached(element, diagnostics, what, read);
         return read;
+    }
+
+    DetachedNode ReadNodeFileDetached(pugi::xml_node root, DiagnosticsMode diagnostics, StringView what) {
+        const NodeFileLoader noFiles = MakeFailingNodeLoader("this read was given no node files");
+        return ReadNodeFileDetached(root, {}, noFiles, diagnostics, what);
     }
 
     Vector<DetachedNode> ReadSceneNodesDetached(pugi::xml_node sceneEl, NodeFileLoaderRef loader, DiagnosticsMode diagnostics, StringView what) {

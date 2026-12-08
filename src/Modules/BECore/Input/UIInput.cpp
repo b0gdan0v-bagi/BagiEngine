@@ -100,10 +100,15 @@ namespace BECore {
     bool UIInput::DispatchMouseButtonDown(const SDL_MouseButtonEvent& event) {
         NotePointerInput();
         BeginDispatch();
+        const uint32_t textClaims = _textInput.BeginPress({});
         const Consumption result = Walk(event, event.x, event.y, &IUIInputHandler::OnMouseButtonDown, nullptr);
         _lastPressTaker = result.taker;
         if (result.handler != nullptr) {
             _tracker.BeginCapture(event.which, event.button, *result.handler);
+        }
+        // After the capture: what the loss of the focus destroys then takes its capture with it
+        if (event.button == SDL_BUTTON_LEFT) {
+            _textInput.EndPress({}, textClaims);
         }
         EndDispatch();
 

@@ -39,7 +39,6 @@ namespace BECore {
 
         LockGuard lock(_mutex);
 
-        // The time is written out, not {:%Y-%m-%d %H:%M:%S}: the Emscripten build cannot use fmt/chrono.h
         _writer.AppendFormat("[{}] [{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03d}] {}\n", level, now.tm.tm_year + 1900, now.tm.tm_mon + 1, now.tm.tm_mday, now.tm.tm_hour, now.tm.tm_min, now.tm.tm_sec,
                              now.millisecond, message);
     }

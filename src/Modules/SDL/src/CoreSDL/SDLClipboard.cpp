@@ -81,6 +81,17 @@ namespace BECore {
         }
     }
 
+    PagePasteRoute RoutePagePaste(double msAfterShortcut, int readCode) {
+        const bool samePress = msAfterShortcut >= 0.0 && msAfterShortcut <= kSamePressPasteMs;  // false for NaN
+        if (!samePress) {
+            return PagePasteRoute::Emit;
+        }
+        if (readCode == kWebCodePending) {
+            return PagePasteRoute::AnswerRead;
+        }
+        return readCode == kWebCodeOk ? PagePasteRoute::Drop : PagePasteRoute::Emit;
+    }
+
     bool IsGestureReadFresh(double nowMs, double startedMs, double windowMs) {
         if (!std::isfinite(nowMs) || !std::isfinite(startedMs) || !std::isfinite(windowMs)) {
             return false;
@@ -106,7 +117,6 @@ namespace BECore {
         constexpr int kWriteRetryGestures = 3;
         // Pastes of the page the game has not taken yet; the oldest is dropped beyond it
         constexpr int kPastedQueueLimit = 8;
-        constexpr int kWebCodePending = -1;
         // What a write reports: the browser has no API, the call threw at once, the call was made (it can still be rejected later)
         constexpr int kWriteNoApi = -1;
         constexpr int kWriteThrew = 0;
@@ -116,8 +126,9 @@ namespace BECore {
         // The state of the page lives in window.bagiClipboard (as bagiSafeAreaProbe does), made once:
         //   read         the read BeginRead started: done, code, text, startedMs
         //   gestureRead  the read the keydown of Ctrl/Cmd+V started inside the gesture, for BeginRead to take if it is fresh
+        //   pressRead    the same read, kept for the paste event of that press (RoutePagePaste)
         //   pendingWrite a text the browser refused, tried again at the next gesture (Safari writes only inside one)
-        //   pasted       the texts of the paste event of the page, taken by TakePasted
+        //   pasted       the paste events of the page (text, the read of their press and how long after it), taken by TakePasted
         //   outgoing     the string being copied to the C++ side
         // clang-format off
         void InstallPageState() {
@@ -135,6 +146,7 @@ namespace BECore {
                     s.threw = $7;
                     s.read = null;
                     s.gestureRead = null;
+                    s.pressRead = null;
                     s.pendingWrite = null;
                     s.pasted = [];
                     s.outgoing = "";
@@ -155,6 +167,10 @@ namespace BECore {
                             return r;
                         }
                         var finish = function(code, text) {
+                            // The paste event of the same press may have answered first
+                            if (r.done) {
+                                return;
+                            }
                             r.code = code;
                             r.text = text;
                             r.done = true;
@@ -227,12 +243,18 @@ namespace BECore {
                         s.retryWrite();
                         if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.repeat && typeof e.key === "string" && e.key.toLowerCase() === "v") {
                             s.gestureRead = s.startRead();
+                            s.pressRead = s.gestureRead;
                         }
                     }, true);
                     window.addEventListener("paste", function(e) {
                         var data = e.clipboardData;
                         var text = data ? data.getData("text/plain") : "";
-                        s.pasted.push(typeof text === "string" ? text : "");
+                        var entry = {};
+                        entry.text = typeof text === "string" ? text : "";
+                        entry.read = s.pressRead;
+                        entry.afterMs = s.pressRead ? performance.now() - s.pressRead.startedMs : NaN;
+                        s.pressRead = null;
+                        s.pasted.push(entry);
                         if (s.pasted.length > s.pastedLimit) {
                             s.pasted.shift();
                         }
@@ -299,15 +321,37 @@ namespace BECore {
             });
         }
 
-        bool TakePagePaste() {
+        bool HasPagePaste() {
+            return EM_ASM_INT({ return window.bagiClipboard.pasted.length; }) > 0;
+        }
+
+        // How long after the shortcut of its press the oldest paste event came (NaN: no read of a press)
+        double PagePasteAfterMs() {
+            return EM_ASM_DOUBLE({ return window.bagiClipboard.pasted[0].afterMs; });
+        }
+
+        // The code of the read of that press, kWebCodePending while it runs
+        int PagePasteReadCode() {
             return EM_ASM_INT({
+                var r = window.bagiClipboard.pasted[0].read;
+                return !r ? $0 : r.done ? r.code : $1;
+            }, kWebCodeRefused, kWebCodePending);
+        }
+
+        // Takes the oldest paste event: its text answers the read of its press, or is moved to `outgoing`, or is forgotten
+        void TakePagePaste(bool answerRead, bool keepText) {
+            EM_ASM({
                 var s = window.bagiClipboard;
-                if (s.pasted.length === 0) {
-                    return 0;
+                var entry = s.pasted.shift();
+                if ($0) {
+                    entry.read.done = true;
+                    entry.read.code = entry.text.length > 0 ? s.codeOk : s.codeEmpty;
+                    entry.read.text = entry.text;
                 }
-                s.outgoing = s.pasted.shift();
-                return 1;
-            }) != 0;
+                if ($1) {
+                    s.outgoing = entry.text;
+                }
+            }, answerRead ? 1 : 0, keepText ? 1 : 0);
         }
 
         // Copies `outgoing` into @p out in two steps (the size, then the bytes into a buffer sized here), so no function is exported.
@@ -376,8 +420,13 @@ namespace BECore {
             }
 
             bool TakePasted(ClipboardText& out) override {
-                if (!TakePagePaste()) {
-                    return false;
+                PagePasteRoute route = PagePasteRoute::Drop;
+                while (route != PagePasteRoute::Emit) {
+                    if (!HasPagePaste()) {
+                        return false;
+                    }
+                    route = RoutePagePaste(PagePasteAfterMs(), PagePasteReadCode());
+                    TakePagePaste(route == PagePasteRoute::AnswerRead, route == PagePasteRoute::Emit);
                 }
                 int code = kWebCodeOk;
                 if (!CopyOutgoing(_text)) {

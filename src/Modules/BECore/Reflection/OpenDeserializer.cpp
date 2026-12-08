@@ -27,11 +27,12 @@ namespace BECore {
 
     }  // namespace
 
-    std::expected<UniquePtr<IDeserializer>, String> OpenDeserializer(StringView virtualPath) {
+    std::expected<UniquePtr<IDeserializer>, String> OpenDeserializer(StringView virtualPath, bool strictLayout) {
         using Error = std::unexpected<String>;
 
         if (EndsWith(virtualPath, kXmlExtension)) {
             auto deserializer = MakeUnique<XmlDeserializer>();
+            deserializer->SetStrictLayout(strictLayout);
             if (!deserializer->LoadFromVirtualPath(virtualPath)) {
                 return Error(Format("Failed to load XML '{}': {}", virtualPath, FirstError(*deserializer)));
             }

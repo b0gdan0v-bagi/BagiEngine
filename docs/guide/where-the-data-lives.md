@@ -86,7 +86,7 @@ Read it as the layers: your file over the demo's, the demo's over the engine's. 
 
 ## Who writes a file
 
-You do, in an editor of text. Or the editor of the engine does, with Save: the Scene Editor's Save writes the scene back, and the Config Editor's Save writes the config ([The editor](editor.md), section 5). Save writes the file the config was read from, the one that won; with an overlay it writes a copy in the overlay and leaves the original (`src/Modules/BECore/Config/CLAUDE.md`, "ConfigManager"; `FileSystem/CLAUDE.md`, "Content overlay"). Two things the overlay does not cover are named there: the editor's window layout (`imgui.ini` in `config/`, written by the editor at run time and kept out of git) and the presets of the Generate panel.
+You do, in an editor of text. Or the editor of the engine does, with Save: the Scene Editor's Save writes the scene back, and the Config Editor's Save writes the config ([The editor](editor.md), section 5). Save writes the file the config was read from, the one that won; with an overlay it writes a copy in the overlay and leaves the original (`src/Modules/BECore/Config/CLAUDE.md`, "ConfigManager"; `FileSystem/CLAUDE.md`, "Content overlay"). What the overlay does not cover is named there too, the presets of the Generate panel among it. The editor's window layout is no content file: the editor keeps it, as `imgui.ini`, in a folder of the person who uses it, outside the repository.
 
 When a file changes while the game runs, the engine can read it again: [Config and reflection](config-and-reflection.md#change-a-config-while-the-game-runs) shows it, and that a scene that is already running keeps what it built.
 
@@ -99,7 +99,7 @@ A file that is slightly wrong does not stop the game. It is read, and what is wr
 [Warning] [12:00:00.000] Config 'SceneConfig': scenes[0].nodes[1].children[0].components[2].fontsize: Unknown attribute 'fontsize', did you mean 'fontSize'?
 ```
 
-The wording is the engine's. The title is drawn as before, because the key it did not know was skipped. An unknown key, a missing required field and a value outside its range are warnings, never silence (`src/Modules/BECore/Config/CLAUDE.md`, "Reading values"). Run with `--strict-config` and the same line is an `[Error]`; the demo still starts, and the title is drawn the same.
+The wording is the engine's. The title is drawn as before, because the key it did not know was skipped. An unknown key, a missing required field and a value outside its range are warnings, never silence (`src/Modules/BECore/Config/CLAUDE.md`, "Reading values"). Run with `--strict-config` and the same line is an `[Error]`; the demo still starts, and the title is drawn the same. The flag also makes errors of what a read would pass over in silence, such as an element written twice.
 
 <!-- command -->
 ```bash

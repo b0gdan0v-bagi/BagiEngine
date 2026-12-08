@@ -24,6 +24,8 @@ namespace BECore::Tests {
         constexpr int kSettleSteps = 240;
         constexpr int kStackedBoxes = 20;
         constexpr int kSteadySteps = 120;
+        constexpr size_t kOwnThreadWorlds = 4;
+        constexpr size_t kChurnCircles = 8;
 
         /// Box2D's own switch (base.h): upstream turns its assertions on in RelWithDebInfo too
 #if !defined(NDEBUG) || defined(B2_ENABLE_ASSERT)
@@ -62,6 +64,19 @@ namespace BECore::Tests {
                 definition.position = {0.0f, kCircleRadius * static_cast<float>(2 * i + 1)};
                 const b2BodyId body = b2CreateBody(world, &definition);
                 b2CreatePolygonShape(body, &shape, &box);
+            }
+        }
+
+        /// Replaces the oldest of a column of circles ahead of every step
+        void ChurnCircles(BridgedWorld& world) {
+            Array<b2BodyId, kChurnCircles> circles{};
+            for (int step = 0; step < kSettleSteps; ++step) {
+                const size_t slot = static_cast<size_t>(step) % kChurnCircles;
+                if (B2_IS_NON_NULL(circles[slot])) {
+                    b2DestroyBody(circles[slot]);
+                }
+                circles[slot] = AddCircle(world.Id(), kCircleRadius * static_cast<float>(2 * slot + 1));
+                world.Step();
             }
         }
 
@@ -134,6 +149,51 @@ namespace BECore::Tests {
 #if !BE_SINGLE_THREAD
         EXPECT_GT(world.GetEnqueuedTaskCount(), tasks);
 #endif
+    }
+
+    TEST(Box2dRuntimeTest, TheBlocksAreKeptOnlyWhileAWorldLives) {
+        // No case leaves a world behind
+        ASSERT_EQ(Box2dRuntime::GetMemoryStats().liveBlocks, 0u);
+        {
+            BridgedWorld world(nullptr, 1);
+            AddGround(world.Id());
+            AddStack(world.Id(), kStackedBoxes);
+            world.Step();
+
+            // The arrays that grew on the way gave their first blocks back
+            const Box2dMemoryStats alive = Box2dRuntime::GetMemoryStats();
+            EXPECT_GT(alive.cachedBlocks, 0u);
+            EXPECT_GT(alive.cachedBytes, 0u);
+        }
+        const Box2dMemoryStats after = Box2dRuntime::GetMemoryStats();
+        EXPECT_EQ(after.liveBlocks, 0u);
+        EXPECT_EQ(after.cachedBlocks, 0u);
+        EXPECT_EQ(after.cachedBytes, 0u);
+    }
+
+    TEST(Box2dRuntimeTest, WorldsChurningOnThreadsOfTheirOwnGiveEveryBlockBack) {
+        if (!Thread::kAvailable) {
+            GTEST_SKIP() << "a single-thread build has no thread to step a world on";
+        }
+        const Box2dMemoryStats before = Box2dRuntime::GetMemoryStats();
+        {
+            // Worlds are made and destroyed on one thread (Box2D keeps them in an unlocked array)
+            Array<UniquePtr<BridgedWorld>, kOwnThreadWorlds> worlds;
+            for (UniquePtr<BridgedWorld>& world : worlds) {
+                world = MakeUnique<BridgedWorld>(nullptr, 1);
+                AddGround(world->Id());
+            }
+            Array<Thread, kOwnThreadWorlds> threads;
+            for (size_t i = 0; i < kOwnThreadWorlds; ++i) {
+                threads[i] = Thread("Box2d churn", [world = worlds[i].get()] { ChurnCircles(*world); });
+            }
+            for (Thread& thread : threads) {
+                thread.join();
+            }
+        }
+        const Box2dMemoryStats after = Box2dRuntime::GetMemoryStats();
+        EXPECT_EQ(after.liveBlocks, before.liveBlocks);
+        EXPECT_EQ(after.liveBytes, before.liveBytes);
     }
 
     TEST(Box2dRuntimeTest, Box2dReportsToTheEngineLogAndAssert) {

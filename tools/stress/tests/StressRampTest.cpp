@@ -96,6 +96,7 @@ namespace BECore::Stress::Tests {
                 }
                 StressSample sample = FrameOf(cost(count, visits[count]));
                 sample.updateMs = framesShown++ < kSettleFrames ? -1.0e9 : StepMark(count, visits[count]);
+                sample.physics.contacts = sample.updateMs;
                 controller.OnFrame(sample);
             }
             run.result = controller.GetResult();
@@ -354,6 +355,7 @@ namespace BECore::Stress::Tests {
         ASSERT_TRUE(run.result.aborted);
         ASSERT_EQ(run.result.objectsAt60fps, 337u);
         EXPECT_DOUBLE_EQ(run.result.stages.updateMs, StepMark(337, 1)) << "neither the failed step after it nor the half step of the abort";
+        EXPECT_DOUBLE_EQ(run.result.physics.contacts, StepMark(337, 1));
     }
 
     TEST(StressRampTest, ACountOfZeroHasNoStages) {
@@ -378,6 +380,7 @@ namespace BECore::Stress::Tests {
             sample.presentMs = odd ? 9.0 : 7.0;
             sample.waitMs = odd ? 11.0 : 9.0;
             sample.gpuMs = odd ? 6.0 : 0.0;
+            sample.physics = {.stepMs = odd ? 4.0 : 0.0, .contacts = odd ? 13.0 : 11.0, .awakeBodies = odd ? 15.0 : 13.0};
             controller.OnFrame(sample);
         }
         controller.OnFrame(FrameOf(1.0));  // past the limit: the count that passed is published
@@ -390,6 +393,9 @@ namespace BECore::Stress::Tests {
         EXPECT_DOUBLE_EQ(result.stages.presentMs, 8.0);
         EXPECT_DOUBLE_EQ(result.stages.waitMs, 10.0);
         EXPECT_DOUBLE_EQ(result.stages.gpuMs, 6.0) << "half the frames had no GPU time";
+        EXPECT_DOUBLE_EQ(result.physics.stepMs, 4.0) << "half the frames stepped nothing";
+        EXPECT_DOUBLE_EQ(result.physics.contacts, 12.0);
+        EXPECT_DOUBLE_EQ(result.physics.awakeBodies, 14.0);
     }
 
     TEST(StressRampTest, TheLineHasEveryKeyInSortedOrder) {
@@ -408,6 +414,8 @@ namespace BECore::Stress::Tests {
         context.load.world = 4;
         context.load.churn = 12;
         context.load.mix = true;
+        context.physicsThreads = 3;
+        result.physics = {.stepMs = 7.0, .contacts = 8.0, .awakeBodies = 9.0};
         context.target = {.backend = "vulkan", .platform = "Linux", .shadow = true};
 
         const String line = FormatRampLine(result, StressMeasure::Cpu, context);
@@ -438,9 +446,15 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(line.front(), '{');
         EXPECT_EQ(line.find('\n'), String::npos);
         const Vector<String> keys = KeysInOrder(line);
-        const Vector<String> expected = {"aborted",      "allocTracking", "atlases",    "backend",       "budgetMs", "capped",   "churn",          "drawMs",   "frames",    "gpuMs",
-                                         "interleave",   "manualClock",   "measure",    "measureFrames", "mix",      "mode",     "objectsAt60fps", "platform", "presentMs", "scene",
-                                         "settleFrames", "shadow",        "spriteSize", "steps",         "submitMs", "updateMs", "verified",       "waitMs",   "world"};
+        const Vector<String> expected = {"aborted",        "allocTracking", "atlases",        "awakeBodies", "backend",     "budgetMs", "capped",        "churn",  "contacts",
+                                         "drawMs",         "frames",        "gpuMs",          "interleave",  "manualClock", "measure",  "measureFrames", "mix",    "mode",
+                                         "objectsAt60fps", "physicsMode",   "physicsThreads", "platform",    "presentMs",   "scene",    "settleFrames",  "shadow", "spriteSize",
+                                         "stepMs",         "steps",         "submitMs",       "updateMs",    "verified",    "waitMs",   "world"};
+        EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "stepMs").value_or(0.0), 7.0);
+        EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "contacts").value_or(0.0), 8.0);
+        EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "awakeBodies").value_or(0.0), 9.0);
+        EXPECT_EQ(GetParamString(parsed.Root(), "physicsMode").value_or(""), "shaken");
+        EXPECT_EQ(GetParamInt(parsed.Root(), "physicsThreads").value_or(0), 3);
         EXPECT_EQ(keys, expected);
         EXPECT_EQ(keys.size(), parsed.Root().Size());
         for (size_t i = 1; i < keys.size(); ++i) {

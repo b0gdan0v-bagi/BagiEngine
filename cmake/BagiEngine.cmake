@@ -137,15 +137,6 @@ endif()
 set_target_properties(SDL3-shared PROPERTIES FOLDER "External")
 set_target_properties(fmt PROPERTIES FOLDER "External")
 
-# Clang 22 (emsdk 4.0.23) refuses the FMT_STRING() uses inside the vendored fmt 11.0.2 (src/os.cc, fmt/format-inl.h): a string literal
-# evaluated twice at compile time is two objects now, and fmt subtracts pointers into both ("call to consteval function ... is not a
-# constant expression"). Below C++20 fmt has no consteval checks, so the library (not its users) is compiled as C++17 on the web;
-# the compiled functions are the same, only the compile-time format check of fmt's own sources is off. Homebrew LLVM 21 (the fuzz presets,
-# cmake/BagiFuzz.cmake) and the Clang 21 of the Android NDK have the same refusal; Apple clang does not (its compiler id is AppleClang), and the other presets are left alone
-if(ENGINE_TARGET_WEB OR ((BE_SANITIZED OR ENGINE_TARGET_ANDROID) AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 21))
-    set_target_properties(fmt PROPERTIES CXX_STANDARD 17)
-endif()
-
 # MSVC: fmt rejects a non-UTF-8 execution charset (static_assert in fmt/base.h). The vendored libraries are
 # added before the global compile options below, so fmt gets /utf-8 here; PUBLIC carries it to every user.
 if(MSVC)
@@ -187,9 +178,8 @@ if(ENGINE_NO_EXCEPTIONS)
     message(STATUS "C++ exceptions: DISABLED")
     add_compile_definitions(ENGINE_NO_EXCEPTIONS=1)
     add_compile_definitions(EASTL_EXCEPTIONS_ENABLED=0)
-    # fmt guesses from __EXCEPTIONS (GCC, Clang) or _HAS_EXCEPTIONS (the MSVC library, which says 1 whatever the flags): with Clang for
-    # MSVC it picked `try`, which -fno-exceptions refuses outside a system header (a header checked alone, BagiHeadersStandalone)
-    add_compile_definitions(FMT_EXCEPTIONS=0)
+    # Left to guess, fmt reads _HAS_EXCEPTIONS under cl, which the MSVC library sets to 1 whatever the flags, and uses `try` under /EHs-c-
+    add_compile_definitions(FMT_USE_EXCEPTIONS=0)
 
     if(NOT MSVC)
         add_compile_options(-fno-exceptions)
@@ -389,7 +379,7 @@ endif()
 
 # The folders of src/Widgets that hold the editor, as a regex alternation: src/CMakeLists.txt leaves them out of a build without the editor,
 # and tests/CMakeLists.txt the tests that include their headers
-set(BE_EDITOR_WIDGET_FOLDERS "ArtGen|AssetBrowser|AssetInspector|ConfigEditor|Console|EditorLayout|Export|Feedback|FieldDrawers|FileChanges|GamePanel|PanelAssets|PoolStrings|Profiler|RemoteEditor|SceneEditor|TextureEditor|Viewport")
+set(BE_EDITOR_WIDGET_FOLDERS "ArtGen|AssetBrowser|AssetInspector|ConfigEditor|Console|EditorLayout|Export|Feedback|FieldDrawers|FileChanges|GamePanel|PanelAssets|PhysicsPanel|PoolStrings|Profiler|RemoteEditor|SceneEditor|StringTable|TextureEditor|Viewport")
 
 # =============================================================================
 # Python Virtual Environment Detection

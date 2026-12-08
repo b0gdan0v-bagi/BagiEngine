@@ -152,7 +152,7 @@ namespace BECore {
             }
         }
 
-        // The input mode as it is written in the file: a lower-case word, so the file reads like a setting and not like a C++ name
+        // The input mode as it is written in the file: these words are what stored files hold
         StringView InputModeName(ViewportInputMode mode) {
             return mode == ViewportInputMode::Edit ? kInputModeEditName : kInputModePlayName;
         }
@@ -509,7 +509,6 @@ namespace BECore {
         _lastSaveError.clear();
         if (_directory.Empty()) {
             _lastSaveError = "There is no folder for the editor settings";
-            LOG_ERROR("Editor settings: {}", _lastSaveError);
             return false;
         }
 

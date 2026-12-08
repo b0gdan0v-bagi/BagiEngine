@@ -19,8 +19,7 @@ namespace BECore {
     inline constexpr size_t kMaxConsoleHistory = 64;
     inline constexpr size_t kMaxConsoleCommandLength = 1024;
 
-    /// The look of the editor, chosen in the preferences window. There is one theme (ImGuiTheme.h) and no setting for it; the
-    /// `theme` key of an older `preferences.json` is kept as an unknown member and written back, never applied.
+    /// The per-user preferences of the editor
     struct EditorPreferences {
         float fontScale = 1.0f;
         bool viewportGrid = false;
@@ -91,7 +90,8 @@ namespace BECore {
      * a wrong type gives the empty default.
      *
      * Save writes atomically (`WriteFileAtomically`, `File/File.h`). On failure it keeps the old file, logs the error and returns false; the
-     * text is in GetLastSaveError().
+     * text is in GetLastSaveError(). With an empty directory it returns false with that text and logs nothing: whoever found no folder has
+     * said so, and the editor saves at every changed choice.
      */
     class EditorSettings {
     public:

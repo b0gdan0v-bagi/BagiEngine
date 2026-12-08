@@ -134,6 +134,25 @@ namespace BECore::Tests {
         EXPECT_NE(messages[0].find("SceneConfig.xml: scenes[0].nodes[0].layerr: Unknown attribute 'layerr'"), String::npos) << messages[0];
     }
 
+    TEST_F(EngineConfigFilesTest, TheFinderNamesTheLayoutFaultsWithTheirLine) {
+        const Path dir = SeededFolder();
+        WriteFile(dir / "ApplicationConfig.xml", "<root type=\"A\"/>\n<extra/>\n");
+        WriteFile(dir / "TestsConfig.xml", "<root>\n  <tests/>\n  <tests/>\n</root>\nleft over\n");
+        WriteFile(dir / "SceneConfig.xml", Format("<SceneManager contentVersion=\"{}\"><scenes/><scenes/></SceneManager>", kContentVersion).c_str());
+
+        const Vector<ConfigReader> readers{ApplicationConfigReader(), {"TestsConfig", [](IDeserializer& d) { New<Tests::TestList>()->Deserialize(d); }}, SceneConfigReader()};
+        const Vector<String> messages = FindConfigFindings(dir, readers, {});
+        RemoveDirectory(dir);
+
+        const auto has = [&](StringView text) { return std::ranges::any_of(messages, [&](const String& message) { return StringView(message) == text; }); };
+        EXPECT_TRUE(has("ApplicationConfig.xml: More than one root element: 'extra' (line 2)")) << ::testing::PrintToString(messages);
+        EXPECT_TRUE(has("TestsConfig.xml: tests: Repeated element 'tests' (line 3)")) << ::testing::PrintToString(messages);
+        EXPECT_TRUE(has("TestsConfig.xml: Text outside the root element (line 5)")) << ::testing::PrintToString(messages);
+        // The expanded copy of a scene has no lines
+        EXPECT_TRUE(has("SceneConfig.xml: scenes: Repeated element 'scenes'")) << ::testing::PrintToString(messages);
+        EXPECT_EQ(messages.size(), 4u) << ::testing::PrintToString(messages);
+    }
+
     TEST_F(EngineConfigFilesTest, ACleanFolderHasNoFindings) {
         const Path dir = SeededFolder();
         WriteFile(dir / "ApplicationConfig.xml", "<root type=\"A\"/>");

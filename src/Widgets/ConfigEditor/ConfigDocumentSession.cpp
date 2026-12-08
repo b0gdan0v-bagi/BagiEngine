@@ -23,6 +23,10 @@ namespace BECore {
             return {};
         }
 
+        void ToastSaveFailed(PoolString name) {
+            EditorToastEvent::Emit(ToastLevel::Error, "Save failed: {}"_format(name.ToStringView()));
+        }
+
     }  // namespace
 
     ConfigDocumentSession::ConfigDocumentSession(ConfigManager& manager, PoolString name, const ContentCookRegistry& registry) : _manager(manager), _registry(registry), _name(name) {
@@ -68,8 +72,11 @@ namespace BECore {
     bool ConfigDocumentSession::Save() {
         if (_document) {
             _document->Apply();
-        } else if (const XmlNode rootNode = _manager.GetConfig(_name)) {
-            _staged.ApplyTo(rootNode.GetPugiNode());
+        } else if (GetXmlRoot()) {
+            _staged.ApplyTo();
+        } else {
+            ToastSaveFailed(_name);
+            return false;
         }
         _makingOwnChange = true;
         const bool saved = _manager.SaveConfig(_name);
@@ -77,7 +84,7 @@ namespace BECore {
         // Applying left a document clean and the XML holding the edits, so after a failed write nothing but this flag says what the file lacks
         _unwritten = !saved;
         if (!saved) {
-            EditorToastEvent::Emit(ToastLevel::Error, "Save failed: {}"_format(_name.ToStringView()));
+            ToastSaveFailed(_name);
             return false;
         }
         _showChangedOnDisk = false;

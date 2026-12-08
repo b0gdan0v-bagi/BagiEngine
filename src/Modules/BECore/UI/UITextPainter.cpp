@@ -70,6 +70,10 @@ namespace BECore {
         return StringView(_expanded.Get(kNoContext, build));
     }
 
+    StringView UITextPainter::ShownText(const UITextParams& params) {
+        return params.literal ? params.text : GetDisplayText(params.text);
+    }
+
     Font* UITextPainter::ResolveFont(const UITextParams& params) {
         const FontRequest request{params.font, params.fontFamily, params.fontWeight};
         bool known = true;
@@ -104,7 +108,7 @@ namespace BECore {
     }
 
     void UITextPainter::Draw(IRenderer& renderer, const UITextParams& params, const Rect& area, const Color& color, const Color& fullColor) {
-        const StringView shown = GetDisplayText(params.text);
+        const StringView shown = ShownText(params);
         if (shown.empty() || area.IsEmpty() || color.a == 0) {
             return;
         }
@@ -152,7 +156,7 @@ namespace BECore {
     }
 
     Vec2 UITextPainter::Measure(const UITextParams& params, float maxWidth, float scale) {
-        const StringView shown = GetDisplayText(params.text);
+        const StringView shown = ShownText(params);
         Font* resolved = shown.empty() ? nullptr : ResolveFont(params);
         if (!resolved || maxWidth <= 0.0f || scale <= 0.0f) {
             return {};
@@ -164,7 +168,7 @@ namespace BECore {
 
     UIContentFit UITextPainter::Check(const UITextParams& params, float width, float height, float scale) {
         UIContentFit fit;
-        const StringView shown = GetDisplayText(params.text);
+        const StringView shown = ShownText(params);
         Font* resolved = shown.empty() ? nullptr : ResolveFont(params);
         if (!resolved || width <= 0.0f || height <= 0.0f || scale <= 0.0f) {
             return fit;

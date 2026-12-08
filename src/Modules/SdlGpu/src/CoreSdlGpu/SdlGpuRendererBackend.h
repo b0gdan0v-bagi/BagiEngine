@@ -68,6 +68,7 @@ namespace BECore {
         /// Submits the frame, with a window also shown in it; with a capture pending it waits for the GPU and calls back
         void Present() override;
         void RequestCapture(CaptureCallback callback) override;
+        void RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback) override;
 
         [[nodiscard]] std::expected<PixelBuffer, String> DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide) override;
         using IRenderer::CreateTexture;
@@ -167,17 +168,26 @@ namespace BECore {
                 _backBufferWritten = true;
             }
         }
-        // Records the copy of the back buffer into _readback, after its last pass
-        bool RecordCapture();
-        // The picture the submit behind @p fence copied
-        [[nodiscard]] CaptureResult ReadCapture(SDL_GPUFence* fence);
-        void AnswerCapture(CaptureResult result);
+        // The copy a Present() records for the pending capture, in a download buffer of its own, so that none is kept while no capture is
+        // asked for
+        struct CaptureCopy {
+            SDL_GPUTransferBuffer* buffer = nullptr;
+            uint32_t width = 0;
+            uint32_t height = 0;
+            bool opaque = false;
+        };
+        // Records the copy of what the pending request asks for, after the last pass of the frame
+        [[nodiscard]] std::expected<CaptureCopy, String> RecordCapture();
+        // The picture the submit behind @p fence copied; releases the buffer of @p copy
+        [[nodiscard]] CaptureResult ReadCapture(const CaptureCopy& copy, SDL_GPUFence* fence);
 
         // The handlers of the ImGui events, in SdlGpuRendererBackendImGui.cpp
         void OnImGuiInit();
         void OnImGuiNewFrame();
         // Records ImGui's draw data over what the back buffer has. Dropped while a target is bound or the device records a pass
         void OnImGuiRender();
+        // The handler of ImGuiShutdownEvent: fails a pending capture of a target, then ShutdownImGui()
+        void OnImGuiShutdown();
         // Does nothing unless OnImGuiInit() started ImGui's renderer
         void ShutdownImGui();
         // ImGuiPlatformIO::Renderer_RenderWindow of a window outside the main one
@@ -188,7 +198,6 @@ namespace BECore {
         // The claimed window, null without one
         SDL_Window* _window = nullptr;
         SDL_GPUTexture* _backBuffer = nullptr;
-        SDL_GPUTransferBuffer* _readback = nullptr;
         // The command buffer of the open frame, null between frames
         SDL_GPUCommandBuffer* _commands = nullptr;
         // What the textures and the resources of the device own on _device
@@ -219,8 +228,8 @@ namespace BECore {
         bool _loggedDrawInGpuPass = false;
         bool _loggedAcquireFailure = false;
         bool _uncapped = false;
-        // The capture request not yet served
-        CaptureCallback _captureCallback;
+        // The capture request not yet served; its target is an SdlGpuRenderTarget of this start
+        PendingCapture _capture;
         // The SDL_GPUPresentMode of _window
         uint32_t _presentMode = 0;
         // ImGui's renderer is started in the ImGui context of the application

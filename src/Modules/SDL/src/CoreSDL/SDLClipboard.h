@@ -3,6 +3,7 @@
 #include <BECore/Clipboard/IClipboardBackend.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <SDL3/SDL_keycode.h>
 
 namespace BECore {
@@ -25,6 +26,24 @@ namespace BECore {
     /// How long (ms) a read started by Ctrl/Cmd+V inside the key press may wait for the game to ask for it; a browser allows
     /// `readText` only inside a gesture (Safari does not take one made a frame later), so the page starts the read itself
     inline constexpr double kGestureReadWindowMs = 2000.0;
+
+    /// The code of a web read that still runs
+    inline constexpr int kWebCodePending = -1;
+
+    /// How long (ms) after the keydown of Ctrl/Cmd+V a paste event of the page still belongs to that press; a paste from a menu comes later
+    inline constexpr double kSamePressPasteMs = 1000.0;
+
+    CORE_ENUM(PagePasteRoute, uint8_t, Emit, AnswerRead, Drop)
+
+    /**
+     * @brief What becomes of a paste event of the page, so that one press of the paste shortcut pastes once.
+     *
+     * The shortcut starts a read inside its press and the browser may send its `paste` event for the same press. @p msAfterShortcut is
+     * how long after the press the event came (NaN: no read of a press waits for it), @p readCode the code of that read. A running read
+     * takes the text of the event (AnswerRead), a read that has its text leaves the event nothing to bring (Drop), and an event with no
+     * read, or with one that failed, is a paste of its own (Emit).
+     */
+    PagePasteRoute RoutePagePaste(double msAfterShortcut, int readCode);
 
     /// The status of a web code; a code that is none of the four is Refused
     ClipboardStatus StatusFromWebCode(int code);

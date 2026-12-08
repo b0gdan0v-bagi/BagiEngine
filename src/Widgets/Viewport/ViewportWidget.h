@@ -16,6 +16,7 @@
 #include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/RemoteEditor/RemoteViewportView.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
+#include <Widgets/Viewport/ViewportColliderGizmos.h>
 #include <Widgets/Viewport/ViewportGizmos.h>
 #include <Widgets/Viewport/ViewportInput.h>
 #include <Widgets/Viewport/ViewportToolbarState.h>
@@ -42,18 +43,24 @@ namespace BECore {
     // see during the scene pass is the simulated one; a device or custom size renders the target at exactly that size and shows it scaled down to fit the panel
     // (never above 100%), the mouse is mapped back through that zoom. A forced view variant (Scene::SetViewOverride) lives around the viewport's own pass only.
     //
+    // While a field of the scene holds the text focus (UITextInput) and the window is focused, ImGui does not capture the keyboard, the window takes no keyboard
+    // navigation and the viewport reads no key of its own; the widget also tells UITextInput where the target lies on the window, for the input method.
+    //
     // The image is covered by an InvisibleButton (an item with an id: a press on it is always seen and never moves the
     // window) and its mouse is the game's input as the window's (ViewportPointer). The input mode (ViewportInputMode) says
     // whether a press goes to the game (Play) or to the editor as ViewportEditClickEvent (Edit); Alt flips it for one click.
     // Selected nodes (SceneSelectionChangedEvent) are outlined over the image, the primary in the accent colour. In Edit the
     // image has an editor camera (ViewportCamera), a drag on empty ground draws a rubber band, and the gizmo
-    // (ViewportGizmos) moves, turns and scales the selected nodes; its keys are read here and handed to the toolbar's model, which runs its commands.
+    // (ViewportGizmos) moves, turns and scales the selected nodes; its keys are read here and handed to the toolbar's model, which runs its commands. Under the Collider
+    // tool the handles of the primary node's colliders take its place (ViewportColliderGizmos).
     // The selected canvas element (UIElementSelectedEvent) gets eight handles and an anchor widget (ViewportUIGizmos): a drag writes its style.rect and tells UIRectDragEvent.
     // While the scenes are edited (PlaySession) the input mode is Edit whatever the toolbar's choice; a mark says that a Play's changes are discarded at its Stop,
     // and before a Stop replaces the nodes (ScenesWillRestoreEvent) the drags end and every node, canvas and element kept of the scene is let go.
     // While the scenes are edited the item boards of the active scene stand in their preview (SyncBoardPreviews, synced before the scene pass and ended with the
     // editing or with the widget), and a selected board or zone node has its zones and slots outlined (ViewportZoneGizmos).
     // In remote mode (RemoteSessionRegistry::GetRemote) the window is RemoteViewportView's: the attached program's picture, on which a click selects; no scene pass, no input to a game, no drag.
+    // viewport.capture saves the target of the next scene pass (SaveViewportCapture), which holds what the game draws and nothing of the editor's drawing over the image. An Update without a
+    // scene pass refuses the request with a toast: a request kept would save a picture later, when nobody expects it.
     class ViewportWidget : public IWidget, public IEditorPanel {
         BE_CLASS(ViewportWidget)
     public:
@@ -79,7 +86,10 @@ namespace BECore {
         /// The "Viewport" window: toolbar, image, overlays and input
         void DrawViewportWindow();
 
-        /// Ends whatever of the pointer and the keys is going on over the local scene: a gizmo or UI drag is cancelled, held presses are forgotten
+        /// Drops a capture that this Update's drawing did not serve, with a toast that says @p reason; nothing when none is asked for
+        void RefuseCapture(StringView reason);
+
+        /// Ends whatever of the pointer and the keys is going on over the local scene: a gizmo, collider or UI drag is cancelled, held presses are forgotten
         void DropLocalInput();
 
         /// Ends the drags and lets go of the selection and the canvases of the overlays, while the nodes are alive
@@ -91,6 +101,9 @@ namespace BECore {
         /// `Begin` of the "Viewport" window in either mode; the focus arriving at it makes the scene the undo target
         [[nodiscard]] bool BeginViewportWindow();
 
+        /// Inside the focused "Viewport" window: gives the keys to the field of the game that holds the text focus
+        void YieldKeyboardToTextField() const;
+
         // The grid preference of the editor (EditorLayoutWidget sends it on its first frame and on every change)
         void OnPreferencesChanged(const EditorPreferencesChangedEvent& event);
 
@@ -100,15 +113,16 @@ namespace BECore {
         // The commands of the window and of the camera (reset, frame the selection)
         void OnCommand(const EditorCommandEvent& event);
 
+        /// The marks in the top-left corner of the image, one under the other: "Paused" while the game is paused (CoreManager::GetPause()) and "Playing" while it runs
+        /// on scenes that a Stop brings back (PlaySession::IsSaveBlocked)
+        void DrawGameMarks(const ImVec2& imageMin, const ImVec2& imageMax) const;
+
         // The overlays over the image, in target pixels through @p frame and clipped to the panel: the view bounds (bars tinted), the bounds of
         // every visible canvas, the regions (named outlines, under the touch targets; the name and the canvas-unit rect on hover), the touch targets
         // (red under UISettings::minTouchSize, the element name on hover, which wins over a region), the UI debug overlays (ViewportUIDebug: element rects, anchors and pivots, the design
         // rectangle, the findings; one tooltip per frame: a finding, a touch target, the element under the pointer, an outline of ViewportUIShapes, a region), the selected element in the checked
         // shapes of other devices (ViewportUIShapes). The canvases are the ones the pass just laid out for this target; their list goes to @p toolbar for the switches, whose
         // answers it takes. @p outputSize is the target's size, @p hovered the pointer is over the image
-        /// The marks in the top-left corner of the image, one under the other: "Paused" while the game is paused (CoreManager::GetPause()) and "Playing" while it runs
-        /// on scenes that a Stop brings back (PlaySession::IsSaveBlocked)
-        void DrawGameMarks(const ImVec2& imageMin, const ImVec2& imageMax) const;
         void DrawOverlays(Scene* scene, const ViewportFrame& frame, const ImVec2& outputSize, const PreviewOverlays& overlays, IViewportToolbar& toolbar, bool hovered);
 
         // The simulated safe area (in target pixels) as an outline over the image, so it is clear what the canvases were given
@@ -119,6 +133,7 @@ namespace BECore {
 
         // The UI element the scene editor selected (UIElementSelectedEvent), for the handles and the anchor widget of ViewportUIGizmos
         void OnUIElementSelected(const UIElementSelectedEvent& event);
+        void OnTextFitHighlight(const ViewportTextFitHighlightEvent& event);
 
         // The outline of every selected node (ScenePick::SelectionOutlines: its rect and, for a canvas, the canvas bounds) over the image, in the colour of the node's category or, without one, the
         // accent colour; the primary (the last) in full, the others muted; clipped to the panel. Nothing for no selection, another scene, or a node that is no longer in the tree of @p scene; a node
@@ -155,6 +170,7 @@ namespace BECore {
         Vector<RegionMark> _canvasRegionMarks;
         Vector<TouchMark> _canvasTouchMarks;
         ViewportUIDebug _uiDebug;  // element rects, anchors, design rectangle and findings (they keep their marks between frames)
+        bool _highlightTextFit = false;
         bool _gridEnabled = false;
         int32_t _gridStep = 0;
         const Scene* _selectedScene = nullptr;  // the selection last told by SceneSelectionChangedEvent: a node is never dereferenced before it is found in the active scene
@@ -164,9 +180,11 @@ namespace BECore {
         ViewportCamera _camera;  // the editor camera; the image is drawn with it while the input mode is Edit
         ViewportCameraInput _cameraInput;
         ViewportGizmos _gizmos;
-        ViewportUIShapes _uiShapes;    // the selected element in the shapes of the devices the toolbar checked
-        ViewportUIGizmos _uiGizmos;    // handles and anchor petals of the selected canvas element; before _gizmos in a frame, which it disables while it drags or is pointed at
-        bool _frameRequested = false;  // viewport.frameSelected, answered in the next Update (it needs the panel size)
+        ViewportColliderGizmos _colliderGizmos;  // the handles of the Collider tool
+        ViewportUIShapes _uiShapes;              // the selected element in the shapes of the devices the toolbar checked
+        ViewportUIGizmos _uiGizmos;              // handles and anchor petals of the selected canvas element; before the other two gizmos in a frame, which it disables while it drags or is pointed at
+        bool _frameRequested = false;            // viewport.frameSelected, answered in the next Update (it needs the panel size)
+        bool _captureRequested = false;          // viewport.capture, taken by the next scene pass
         ViewportBoxSelect _boxSelect;
         ViewportPointer _pointer;  // the held presses and where each goes
         RemoteViewportView _remoteView;

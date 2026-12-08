@@ -1,7 +1,9 @@
 #pragma once
 
+#include <BECore/Math/Vec2.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <EASTL/algorithm.h>
 #include <Physics/Components/ColliderComponent.h>
 #include <cstdint>
 
@@ -32,6 +34,18 @@ namespace BECore {
         }
         [[nodiscard]] CapsuleAxis GetAxis() const {
             return _axis;
+        }
+        void SetRadius(float radius);
+        void SetHeight(float height);
+
+        /// The radius of the shape of a stored @p radius along @p axis on a node whose box is @p box
+        [[nodiscard]] static float FitRadius(float radius, CapsuleAxis axis, Vec2 box) {
+            const float across = axis == CapsuleAxis::Z ? eastl::min(box.x, box.y) : (axis == CapsuleAxis::X ? box.y : box.x);
+            return radius != 0.0f ? radius : 0.5f * across;
+        }
+        /// As FitRadius(), for the height; along Z nothing reads it
+        [[nodiscard]] static float FitHeight(float height, CapsuleAxis axis, Vec2 box) {
+            return height != 0.0f ? height : (axis == CapsuleAxis::X ? box.x : box.y);
         }
 
         void BuildShape(ColliderShapeBuilder& builder) const override;

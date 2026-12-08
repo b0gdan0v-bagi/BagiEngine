@@ -15,8 +15,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr float kHierarchyWidth = 300.0f;
-
         const RemoteTreeNode* SelectedNode(const RemoteSession& session) {
             const Optional<String>& selection = session.GetSelection();
             return selection ? session.GetTree().Find(*selection) : nullptr;
@@ -108,7 +106,7 @@ namespace BECore {
         // A link that is not up takes no click, a selection included: the components of another node could not be read
         ImGui::BeginDisabled(session.GetState() != RemoteSessionState::Attached);
 
-        ImGui::BeginChild("##hierarchy", ImVec2(kHierarchyWidth, 0.0f), true);
+        ImGui::BeginChild("##hierarchy", ImVec2(ImGui::GetFontSize() * HierarchyPanel::kColumnWidthInEm, 0.0f), true);
         RemoteHierarchySource source(session);
         if (_reveal) {
             if (const Optional<HierarchyRow> row = source.Reveal(*_reveal)) {

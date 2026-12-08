@@ -49,7 +49,8 @@ namespace BECore::Fuzz {
     /// LoadContentBytes (the loader that trusts the hashes of a cooked file) with and without the hash check, then LoadFromContent against the reader of the whole stream
     void FuzzBinaryContent(const uint8_t* data, size_t size);
 
-    /// XmlDeserializer::LoadFromString, lenient and strict: every read over the whole document, strict refusals against a grammar of the values, a reflected probe type
+    /// XmlDeserializer::LoadFromString, lenient and strict: every read over the whole document, strict refusals against a grammar of the values, a reflected probe type, and the same under strict
+    /// layout
     void FuzzXmlDeserializer(const uint8_t* data, size_t size);
 
     /// JsonTape and JsonDeserializer over a JSON text: the probe types read under every mode of diagnostics, a round trip through JsonStreamSerializer, the text written back by WriteJson, and the

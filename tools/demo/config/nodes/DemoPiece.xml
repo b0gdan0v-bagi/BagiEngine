@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!-- A piece of the squares of the board scene: the size of a square -->
-<node contentVersion="7" name="DemoPiece">
+<node contentVersion="8" name="DemoPiece">
   <components>
     <component type="TransformComponent" x="0" y="0" />
     <component type="RectComponent" width="64" height="64" />

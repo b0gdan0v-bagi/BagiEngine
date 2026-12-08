@@ -15,6 +15,7 @@
 #include <BECore/UI/UIPreviewOverlay.h>
 #include <BECore/UI/UISliderComponent.h>
 #include <BECore/UI/UISwitchComponent.h>
+#include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UIToggleComponent.h>
 #include <BECore/UI/UITransitionComponent.h>
 #include <Common/EngineEnvironment.h>
@@ -848,6 +849,44 @@ namespace BECore::Tests {
         again.EndObject();
         EXPECT_FALSE(again.HasErrors());
         EXPECT_STREQ(ElementToXml(*reloaded).c_str(), saved.c_str());
+    }
+
+    TEST_F(UIComponentTest, TheTextFieldComponentComesFromAFileAndSavesBack) {
+        constexpr const char* xml =
+            R"(<root><element type="UIElement" name="Name"><components><component type="UITextFieldComponent" bind="name" action="Submit" placeholder="{#hint}" maxLength="12" filter="LatinDigits" allowed="abc12" font="assets/fonts/RussoOne-Regular.ttf" fontFamily="russo" fontWeight="700" textColor="1,2,3,255" placeholderColor="4,5,6,255" selectionColor="7,8,9,255" caretColor="10,11,12,255" focusColor="@ring"/></components></element></root>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(xml));
+        auto loaded = New<UIElement>();
+        ASSERT_TRUE(deserializer.BeginObject("element"));
+        loaded->Deserialize(deserializer);
+        deserializer.EndObject();
+        ASSERT_FALSE(deserializer.HasErrors());
+
+        const UITextFieldComponent* field = loaded->GetComponent<UITextFieldComponent>();
+        ASSERT_NE(field, nullptr);
+        EXPECT_EQ(field->bind, "name"_intern);
+        EXPECT_EQ(field->action, "Submit"_intern);
+        EXPECT_EQ(field->placeholder, "{#hint}");
+        EXPECT_EQ(field->maxLength, 12u);
+        EXPECT_EQ(field->filter, UITextFilter::LatinDigits);
+        EXPECT_EQ(field->allowed, "abc12");
+        EXPECT_EQ(field->fontWeight, 700);
+        EXPECT_TRUE(ColorsEqual(field->caretColor, Color(10, 11, 12, 255)));
+        EXPECT_EQ(field->focusColor.token, "ring"_intern);
+        EXPECT_TRUE(loaded->IsInteractive());
+
+        const String saved = ElementToXml(*loaded);
+        XmlDeserializer again;
+        ASSERT_TRUE(again.LoadFromString(StringView(saved)));
+        auto reloaded = New<UIElement>();
+        ASSERT_TRUE(again.BeginObject("element"));
+        reloaded->Deserialize(again);
+        again.EndObject();
+        EXPECT_FALSE(again.HasErrors());
+        EXPECT_STREQ(ElementToXml(*reloaded).c_str(), saved.c_str());
+        for (const char* attribute : {"bind=", "action=", "placeholder=", "maxLength=", "filter=", "allowed=", "focusColor=\"@ring\""}) {
+            EXPECT_NE(saved.find(attribute), String::npos) << attribute;
+        }
     }
 
 }  // namespace BECore::Tests

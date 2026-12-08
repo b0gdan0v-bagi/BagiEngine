@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Input/PointerTracker.h>
+#include <BECore/Input/UITextInput.h>
 #include <BECore/Types/Types.h>
 #include <SDL3/SDL_events.h>
 
@@ -107,6 +108,11 @@ namespace BECore {
         /// forgotten. A mouse has no such moment; a press the pointer still holds is not touched
         void EndHover(uint32_t which);
 
+        /// The text focus of the program. A left press that its holder does not claim takes the focus away
+        [[nodiscard]] UITextInput& GetTextInput() {
+            return _textInput;
+        }
+
         /// @return true when a handler consumed the event, so game code did not get it
         bool DispatchMouseButtonDown(const SDL_MouseButtonEvent& event);
         bool DispatchMouseButtonUp(const SDL_MouseButtonEvent& event);
@@ -138,6 +144,7 @@ namespace BECore {
         Vector<Entry> _entries;
         Vector<Entry> _registeredDuringDispatch;
         PointerTracker _tracker;
+        UITextInput _textInput;
         int _dispatchDepth = 0;
         uint64_t _dispatchSerial = 0;
         const IUIInputHandler* _lastPressTaker = nullptr;

@@ -1,5 +1,6 @@
 """check_types.py on small trees made in a temp folder."""
 
+import re
 import sys
 from pathlib import Path
 
@@ -55,6 +56,14 @@ POSITIVES = [
     ("type", "auto p = std::make_pair(1, 2);"),
     ("type", "std::variant<int, float> v;"),
     ("type", "std::tuple<int, float> t;"),
+    ("type", "eastl::fixed_hash_map<int, int, 4> m;"),
+    ("type", "eastl::vector_map<int, int> m;"),
+    ("type", "eastl::vector_set<int> s;"),
+    ("type", "std::flat_map<int, int> m;"),
+    ("type", "std::flat_set<int> s;"),
+    ("type", "std::basic_string<char> s;"),
+    ("type", "eastl::basic_string<char> s;"),
+    ("type", "eastl::basic_string_view<char> v;"),
     ("function", "std::function<void()> f;"),
     ("function", "eastl::function<void()> f;"),
     ("to_string", "auto s = std::to_string(1);"),
@@ -65,6 +74,7 @@ POSITIVES = [
     ("regex", "std::smatch m;"),
     ("stringstream", "std::ostringstream out;"),
     ("stringstream", "std::stringstream io;"),
+    ("stringstream", "std::basic_stringstream<char> io;"),
     ("fstream", "std::ofstream out;"),
     ("fstream", "std::ifstream in;"),
     ("getline", "std::getline(in, line);"),
@@ -118,6 +128,7 @@ def test_every_rule_id_has_a_positive_case():
         "std::string_view_like x;",
         "Optional<int> o;",
         "String s; StringView v;",
+        "FlatMap<int, int> m; FixedHashMap<int, int, 4> h;",
         "auto p = std::move(x); std::forward<T>(x);",
         "std::atomic<int> a;",
         "std::format_string x;",
@@ -165,6 +176,65 @@ def test_the_message_names_the_file_the_line_the_rule_and_the_name(tmp_path):
     write(tmp_path, "src/Foo.cpp", "int x;\nstd::string s;\n")
     [finding] = types.check(tmp_path).findings
     assert finding.startswith("src/Foo.cpp:2: [type] std::string: use the `String`")
+
+
+# ---- the type layer -----------------------------------------------------------------------------------------------------------
+
+TYPES_FOLDER = ENGINE / "src" / "Modules" / "BECore" / "Types"
+# They choose the hash or the comparison of a key and stand for no raw type: `eastl::hash` stays a legitimate spelling
+ALIASES_WITHOUT_RULE = {"DefaultHash", "DefaultEqual", "DefaultLess"}
+BRACE_OR_ALIAS = re.compile(r"(?P<open>\{)|(?P<close>\})|\busing\s+(?P<alias>\w+)\s*(?:\[\[[^\]]*\]\]\s*)?=\s*(?P<target>[^;{}]+);")
+
+
+def namespace_aliases(header: str) -> dict[str, str]:
+    """The `using X = ...;` of a header that stand in namespaces only (not in a class or a function), as {X: right side}."""
+    code = nostd.mask(header)
+    aliases = {}
+    scopes = []  # per open brace: whether it is a namespace's
+    for match in BRACE_OR_ALIAS.finditer(code):
+        if match.group("open"):
+            head = re.split(r"[;{}]", code[: match.start()])[-1]
+            scopes.append(re.search(r"\bnamespace\b", head) is not None)
+        elif match.group("close"):
+            scopes.pop()
+        elif all(scopes):
+            aliases[match.group("alias")] = match.group("target").strip()
+    return aliases
+
+
+def aliases_without_rule(header: str) -> list[str]:
+    """The aliases of a header whose raw type no rule finds, or finds with an advice that does not name the alias."""
+    missing = []
+    for alias, target in namespace_aliases(header).items():
+        if alias in ALIASES_WITHOUT_RULE:
+            continue
+        raw = re.match(r"(?:::)?((?:std|eastl)::\w+)", target)
+        hits = types.scan_source(f"{raw.group(1)}<int> x;", "src/X.h", types.effective_allowed({})) if raw else []
+        if [hit.rule for hit in hits] != ["type"] or not re.search(rf"\b{alias}\b", hits[0].advice):
+            missing.append(alias)
+    return missing
+
+
+def type_layer() -> str:
+    if not TYPES_FOLDER.is_dir():
+        pytest.skip("the engine tree is not here")
+    return "\n".join(path.read_text(encoding="utf-8") for path in sorted(TYPES_FOLDER.glob("*.h")))
+
+
+def test_every_alias_of_the_type_layer_has_a_rule():
+    assert aliases_without_rule(type_layer()) == []
+
+
+def test_the_aliases_of_the_type_layer_are_really_read():
+    names = set(namespace_aliases(type_layer()))
+    assert {"String", "ArenaString", "Vector", "FixedHashMap", "FlatSet", "Tuple"} <= names
+    assert not {"is_transparent", "Widened"} & names
+    assert ALIASES_WITHOUT_RULE <= names
+
+
+def test_a_new_alias_without_a_rule_is_reported():
+    header = "namespace BECore {\n    template <typename T>\n    using Deque = eastl::deque<T>;\n}\n"
+    assert aliases_without_rule(header) == ["Deque"]
 
 
 # ---- the marker ---------------------------------------------------------------------------------------------------------------

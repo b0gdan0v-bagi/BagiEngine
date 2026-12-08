@@ -33,6 +33,8 @@ namespace pugi {
 namespace BECore {
 
     class ConfigManager;
+    class NodeFileImages;
+    class PrefabOverridesInspector;
     class UICanvasComponent;
     struct FieldHelpSavedEvent;
     struct SceneEditAppliedEvent;
@@ -62,7 +64,7 @@ namespace BECore {
     class SceneEditorWidget : public IWidget, public ISceneEditorHost, public IEditorPanel {
         BE_CLASS(SceneEditorWidget)
     public:
-        SceneEditorWidget() = default;
+        SceneEditorWidget();
         /// Clears the editor flags (hidden, locked) of every scene, so Game mode is never left with a hidden node. A switch of the active scene clears nothing by itself
         ~SceneEditorWidget() override;
 
@@ -71,6 +73,11 @@ namespace BECore {
         /// Save writes into @p manager instead of the program's, which a test must not make write a shipped file; it must outlive the widget
         void SetConfigManager(ConfigManager& manager) {
             _configManager = &manager;
+        }
+
+        /// The overrides of the instances are read against @p images in place of the program's, for a test whose scene was made from them; before Initialize, and they outlive the widget
+        void SetNodeFileImages(NodeFileImages& images) {
+            _nodeFileImages = &images;
         }
 
         /// The scene and the node files with unsaved changes, for `editor_state` (`.claude/rules/control-editor-api.md`); nothing without an active scene
@@ -184,6 +191,8 @@ namespace BECore {
 
         /// Answers a gizmo drag: the transforms are captured at Begin, ahead of the first write, a Commit records the drag as one step and a Cancel records nothing
         void OnTransformEdit(const NodeTransformEditEvent& event);
+        /// The same for a drag of a collider handle
+        void OnColliderEdit(const ColliderEditEvent& event);
         void OnSceneEdited(const SceneEditedEvent& event);
         /// A field a control client wrote is unsaved like one the inspector edits, unless Save leaves its node out
         void OnNodeEdited(const SceneEvents::SceneNodeEditedEvent& event);
@@ -224,10 +233,15 @@ namespace BECore {
 
         [[nodiscard]] ConfigManager& Configs() const;
 
-        /// The slot `sceneComponents` of the inspector bar: a card per component of the selected node (ComponentCard) with the "UI elements" section and the
+        /// The slot `sceneComponents` of the inspector bar: for a node at or below an instance of a node file, while the scenes are edited, the section "Prefab
+        /// overrides" (PrefabOverridesInspector); then a card per component of the selected node (ComponentCard) with the "UI elements" section and the
         /// inspectors in it, disabled for a locked node; in remote mode the list of `RemoteSceneView`. Drawn directly when no inspector bar is registered, so a game
         /// without its asset line keeps the component list. What a card changes and its "Remove" are steps of the edit history (SceneEditorEdits)
         void DrawComponents();
+
+        /// Takes back what was clicked in the overrides section or on a reset arrow of a prefab field of @p node, the inspected one, and lets go of what a change
+        /// of the tree removed: the nodes that are left stay selected, and the selection and the UI element are announced anew
+        void ApplyPrefabRevert(SceneNode& node);
 
         /**
          * @brief Writes the pending canvas rects into their node files (UINodeFileSession), then saves the active scene with SaveSceneToConfig; the unsaved mark stays when that fails. Not to be
@@ -246,14 +260,17 @@ namespace BECore {
         FocusArrival _focusArrival;
         SceneEditCapture _gizmoCapture;               // open between the Begin and the end of a gizmo drag
         SceneEditCapture _rectCapture;                // the same for a drag of a canvas element
+        SceneEditCapture _colliderCapture;            // the same for a drag of a collider handle
         Optional<Vector<uint64_t>> _selectionAtPlay;  // noted when the scenes were captured; none for a widget made during a Play
         Vector<uint64_t> _selectionToRestore;         // between the two events of a Stop
         ComponentDefaults _componentDefaults;
         FieldHelp _fieldHelp;
         FieldTooltips _fieldTooltips{_fieldHelp, _componentDefaults};
-        Vector<SceneNode*> _boxHits;         // the nodes of a rubber band, kept for its capacity
-        Vector<SceneNode*> _pathAncestors;   // the same for the breadcrumbs
-        Vector<SceneNode*> _announcedNodes;  // what SceneSelectionChangedEvent last told
+        UniquePtr<PrefabOverridesInspector> _prefabOverrides;  // made by Initialize
+        NodeFileImages* _nodeFileImages = nullptr;             // null: the program's
+        Vector<SceneNode*> _boxHits;                           // the nodes of a rubber band, kept for its capacity
+        Vector<SceneNode*> _pathAncestors;                     // the same for the breadcrumbs
+        Vector<SceneNode*> _announcedNodes;                    // what SceneSelectionChangedEvent last told
         const Scene* _announcedNodesScene = nullptr;
         HierarchyModel::SelectionTracker _announcedSelection;  // what SceneNodeSelectedEvent last told
         Scene* _lastScene = nullptr;                           // the scene the selection belongs to: a replaced scene drops it

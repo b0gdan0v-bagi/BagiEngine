@@ -8,6 +8,7 @@
 #include <BECore/Renderer/DrawTransform.h>
 #include <BECore/Renderer/GeometryDetail.h>
 #include <BECore/Renderer/GeometryVertex.h>
+#include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/RenderBatch.h>
 #include <BECore/Renderer/RenderCounters.h>
 #include <BECore/Renderer/RenderQuad.h>
@@ -25,7 +26,6 @@ namespace BECore {
     class IGpuDevice;
     class IMainWindow;
     class ITexture;
-    class IRenderTarget;
 
     /// An image of the output: RGBA8 (red first), the rows packed one after another from the top, so `rgba.size()` is `width * height * 4`
     struct PixelBuffer {
@@ -37,6 +37,18 @@ namespace BECore {
     /// The image, or why it could not be taken
     using CaptureResult = std::expected<PixelBuffer, String>;
     using CaptureCallback = MoveOnlyFunction<void(CaptureResult)>;
+
+    /// The one capture request a backend holds until a frame answers it, of either kind (IRenderer::RequestCapture(), RequestTargetCapture())
+    struct PendingCapture {
+        CaptureCallback callback;
+        IntrusivePtr<IRenderTarget> target;  // null: the back buffer. Held only together with a callback
+
+        /// Takes a new request in place of the held one, whose callback is then answered with an error
+        void Replace(CaptureCallback newCallback, IntrusivePtr<IRenderTarget> newTarget);
+        /// Answers the held request, if any, and holds nothing. The target is released before the callback runs, which may destroy the
+        /// renderer
+        void Answer(CaptureResult result);
+    };
 
     class IRenderer : public RefCounted, public SubscriptionHolder {
         BE_CLASS(IRenderer, FACTORY_BASE)
@@ -146,6 +158,15 @@ namespace BECore {
         // presented (from Present() or the RenderPresentEvent, not from here). A new request replaces one not yet served, whose callback gets
         // an error. The default, for a backend that cannot read its output back, calls @p callback at once with an error.
         virtual void RequestCapture(CaptureCallback callback);
+
+        // RequestCapture() for @p target instead of the back buffer: @p callback gets the target as the frame being drawn leaves it, once, on the
+        // calling thread, from Present(), at the target's own size, alpha as the target holds it. The two share the one pending request: a newer
+        // one of either kind answers the older one with an error. A null target, a target of another backend or one whose renderer is gone is
+        // answered with an error at once and replaces nothing. A GPU backend answers with an error for a target nothing has drawn into. The
+        // backend keeps @p target alive until the request is answered or dropped. The default, for a backend that cannot read a target back,
+        // calls @p callback at once with an error.
+        // Not BE_FUNCTION, like RequestCapture() (a callback).
+        virtual void RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback);
 
         // How the draws combine with the target (BlendMode.h; Alpha by default). State of the interface, like the view transform. Whoever sets
         // another mode puts the previous one back (ScopedBlendMode), so no mode leaks into a later draw.

@@ -114,13 +114,9 @@ namespace BECore {
             return text.SaveToString();
         }
 
-        /// The node a node loader gives for @p ref as text, or the loader's reason in @p error
-        Optional<String> NodeText(const NodeFileLoader& loader, StringView ref, String& error) {
-            pugi::xml_document document;
-            if (!loader(ref, document, error)) {
-                return {};
-            }
-            const IntrusivePtr<SceneNode> node = DeserializeNode(document.document_element(), ref);
+        /// The node of the `<node>` element @p element, read and printed
+        String NodeText(pugi::xml_node element, StringView ref) {
+            const IntrusivePtr<SceneNode> node = DeserializeNode(element, ref);
             XmlSerializer text;
             node->Serialize(text);
             return text.SaveToString();
@@ -257,20 +253,33 @@ namespace BECore {
                     return false;
                 }
                 String error;
+                pugi::xml_document source;
                 const NodeFileLoader sourceLoader = MakeFileSystemNodeLoader(_sourceOnly);
-                const Optional<String> source = NodeText(sourceLoader, ref, error);
-                if (!source) {
+                if (!sourceLoader(ref, source, error)) {
                     messages.push_back(Format("the source node file: {}", error));
                     return false;
                 }
+                // The file is the one of the layer under check; what it nests comes through every layer, as the cook reads it
+                const NodeFileLoader layered = MakeFileSystemNodeLoader(_sourceFs);
+                const Array<StringView, 1> chain{ref};
+                const NodeExpansion nested = ExpandChildReferences(source.document_element(), layered, NodeFileChain{chain.data(), chain.size()}, true);
+                for (const Vector<String>* list : {&nested.errors, &nested.warnings}) {
+                    for (const String& message : *list) {
+                        messages.push_back(Format("the source node file: {}", message));
+                    }
+                }
+                if (!nested.errors.empty() || !nested.warnings.empty()) {
+                    return false;
+                }
+                // A cooked file holds no reference
+                pugi::xml_document cooked;
                 const NodeFileLoader cookedLoader = MakeFileSystemNodeLoader(_cooked->Files());
-                const Optional<String> cooked = NodeText(cookedLoader, ref, error);
-                if (!cooked) {
+                if (!cookedLoader(ref, cooked, error)) {
                     messages.push_back(Format("the cooked node file: {}", error));
                     return false;
                 }
-                sourceText = *source;
-                cookedText = *cooked;
+                sourceText = NodeText(source.document_element(), ref);
+                cookedText = NodeText(cooked.document_element(), ref);
                 return true;
             }
 

@@ -28,7 +28,7 @@ namespace BECore::Stress {
             Vector<double> values;
             values.reserve(samples.size());
             for (const StressSample& sample : samples) {
-                values.push_back(sample.*field);
+                values.push_back(eastl::invoke(field, sample));
             }
             eastl::sort(values.begin(), values.end());
             return values;
@@ -39,8 +39,8 @@ namespace BECore::Stress {
             return NearestRank(SortedOf(samples, field), kMedian);
         }
 
-        /// The tail of @p sorted that holds a GPU time: the frames without one are the zeros in front
-        Span<const double> WithGpuTime(const Vector<double>& sorted) {
+        /// The tail of @p sorted that holds a value: the frames without one are the zeros in front
+        Span<const double> WithValue(const Vector<double>& sorted) {
             const auto first = eastl::upper_bound(sorted.begin(), sorted.end(), 0.0);
             return Span<const double>(sorted.data(), sorted.size()).subspan(static_cast<size_t>(first - sorted.begin()));
         }
@@ -80,31 +80,42 @@ namespace BECore::Stress {
         return sorted[index];
     }
 
-    void StageSum::Add(const StageTimes& frame) {
-        _sum.updateMs += frame.updateMs;
-        _sum.drawMs += frame.drawMs;
-        _sum.submitMs += frame.submitMs;
-        _sum.presentMs += frame.presentMs;
-        _sum.waitMs += frame.waitMs;
+    void SampleSum::Add(const StressSample& sample) {
+        _sum.stages.updateMs += sample.updateMs;
+        _sum.stages.drawMs += sample.drawMs;
+        _sum.stages.submitMs += sample.submitMs;
+        _sum.stages.presentMs += sample.presentMs;
+        _sum.stages.waitMs += sample.waitMs;
+        _sum.physics.contacts += sample.physics.contacts;
+        _sum.physics.awakeBodies += sample.physics.awakeBodies;
         ++_frames;
-        if (frame.gpuMs > 0.0) {
-            _sum.gpuMs += frame.gpuMs;
+        if (sample.gpuMs > 0.0) {
+            _sum.stages.gpuMs += sample.gpuMs;
             ++_gpuFrames;
+        }
+        if (sample.physics.stepMs > 0.0) {
+            _sum.physics.stepMs += sample.physics.stepMs;
+            ++_stepFrames;
         }
     }
 
-    StageTimes StageSum::Mean() const {
-        StageTimes mean;
+    SampleMeans SampleSum::Mean() const {
+        SampleMeans mean;
         if (_frames > 0) {
             const double n = static_cast<double>(_frames);
-            mean.updateMs = _sum.updateMs / n;
-            mean.drawMs = _sum.drawMs / n;
-            mean.submitMs = _sum.submitMs / n;
-            mean.presentMs = _sum.presentMs / n;
-            mean.waitMs = _sum.waitMs / n;
+            mean.stages.updateMs = _sum.stages.updateMs / n;
+            mean.stages.drawMs = _sum.stages.drawMs / n;
+            mean.stages.submitMs = _sum.stages.submitMs / n;
+            mean.stages.presentMs = _sum.stages.presentMs / n;
+            mean.stages.waitMs = _sum.stages.waitMs / n;
+            mean.physics.contacts = _sum.physics.contacts / n;
+            mean.physics.awakeBodies = _sum.physics.awakeBodies / n;
         }
         if (_gpuFrames > 0) {
-            mean.gpuMs = _sum.gpuMs / static_cast<double>(_gpuFrames);
+            mean.stages.gpuMs = _sum.stages.gpuMs / static_cast<double>(_gpuFrames);
+        }
+        if (_stepFrames > 0) {
+            mean.physics.stepMs = _sum.physics.stepMs / static_cast<double>(_stepFrames);
         }
         return mean;
     }
@@ -145,8 +156,10 @@ namespace BECore::Stress {
         summary.stagesP50.presentMs = MedianOf(_samples, &StressSample::presentMs);
         summary.stagesP50.waitMs = MedianOf(_samples, &StressSample::waitMs);
         const auto gpuMs = SortedOf(_samples, &StressSample::gpuMs);
-        summary.stagesP50.gpuMs = NearestRank(WithGpuTime(gpuMs), kMedian);
-        summary.gpuMsP99 = NearestRank(WithGpuTime(gpuMs), kTail);
+        summary.stagesP50.gpuMs = NearestRank(WithValue(gpuMs), kMedian);
+        summary.gpuMsP99 = NearestRank(WithValue(gpuMs), kTail);
+        const auto stepMs = SortedOf(_samples, [](const StressSample& sample) { return sample.physics.stepMs; });
+        summary.stepMsP50 = NearestRank(WithValue(stepMs), kMedian);
 
         double drawCalls = 0.0;
         double primitives = 0.0;
@@ -155,9 +168,9 @@ namespace BECore::Stress {
         double allocCount = 0.0;
         double allocBytes = 0.0;
         double driverAllocCount = 0.0;
-        StageSum stages;
+        SampleSum sum;
         for (const StressSample& sample : _samples) {
-            stages.Add(sample);
+            sum.Add(sample);
             summary.cpuMs += sample.cpuMs;
             summary.workMs += sample.workMs;
             drawCalls += sample.drawCalls;
@@ -188,7 +201,9 @@ namespace BECore::Stress {
         summary.allocsPerFrame = allocCount / n;
         summary.allocBytesPerFrame = allocBytes / n;
         summary.driverAllocsPerFrame = driverAllocCount / n;
-        summary.stages = stages.Mean();
+        const SampleMeans means = sum.Mean();
+        summary.stages = means.stages;
+        summary.physics = means.physics;
         return summary;
     }
 
@@ -260,6 +275,7 @@ namespace BECore::Stress {
         line.AddBool("allocTracking", context.allocTracking);
         line.AddNumber("allocsPerFrame", summary.allocsPerFrame);
         line.AddInteger("atlases", context.atlases);
+        line.AddNumber("awakeBodies", summary.physics.awakeBodies);
         line.AddText("backend", context.target.backend);
         line.AddNumber("batchBreakBlend", summary.batchBreaks[+BatchBreak::Blend]);
         line.AddNumber("batchBreakBoundary", summary.batchBreaks[+BatchBreak::Boundary]);
@@ -269,6 +285,7 @@ namespace BECore::Stress {
         line.AddNumber("batchBreakUnbatched", summary.batchBreaks[+BatchBreak::Unbatched]);
         line.AddInteger("batching", context.batching ? 1 : 0);
         line.AddInteger("churn", context.load.churn);
+        line.AddNumber("contacts", summary.physics.contacts);
         line.AddInteger("count", context.count);
         line.AddNumber("cpuMs", summary.cpuMs);
         line.AddNumber("cpuMsP50", summary.cpuMsP50);
@@ -287,6 +304,8 @@ namespace BECore::Stress {
         line.AddBool("interleave", context.interleave);
         line.AddBool("manualClock", context.manualClock);
         line.AddBool("mix", context.load.mix);
+        line.AddText("physicsMode", ToFlagValue(context.load.physicsMode));
+        line.AddInteger("physicsThreads", context.physicsThreads);
         line.AddText("platform", context.target.platform);
         line.AddNumber("presentMs", summary.stages.presentMs);
         line.AddNumber("presentMsP50", summary.stagesP50.presentMs);
@@ -294,6 +313,8 @@ namespace BECore::Stress {
         line.AddText("scene", ToFlagValue(context.scene));
         line.AddBool("shadow", context.target.shadow);
         line.AddInteger("spriteSize", context.load.spriteSize);
+        line.AddNumber("stepMs", summary.physics.stepMs);
+        line.AddNumber("stepMsP50", summary.stepMsP50);
         line.AddNumber("submitMs", summary.stages.submitMs);
         line.AddNumber("submitMsP50", summary.stagesP50.submitMs);
         line.AddNumber("textureSwitches", summary.textureSwitches);

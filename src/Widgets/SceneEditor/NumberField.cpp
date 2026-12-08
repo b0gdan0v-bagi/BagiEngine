@@ -22,7 +22,7 @@ namespace BECore {
         /// The press the pointer drags a name from. One for all fields: ImGui has one active item, and each press takes it over
         struct NameDrag {
             ImGuiID owner = 0;
-            double atPress = 0.0;
+            uint64_t atPress = 0;
         };
 
         NameDrag& GetNameDrag() {
@@ -64,7 +64,7 @@ namespace BECore {
         }
     }
 
-    Optional<double> DrawNumberName(StringView name, const char* id, const FieldPresentation::Presentation& presentation, double value) {
+    Optional<Detail::NumberNameDrag> Detail::DrawNumberNameItem(StringView name, const char* id, uint64_t value) {
         ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
         ImGui::TextUnformatted(name.data(), name.data() + name.size());
         // A map key from a file may be empty, and ImGui reads a zero width as "all that is left"
@@ -95,7 +95,7 @@ namespace BECore {
         if (!held || drag.owner != ImGui::GetItemID() || !ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
             return {};
         }
-        return FieldPresentation::Dragged(presentation, drag.atPress, ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).x);
+        return NumberNameDrag{drag.atPress, ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).x};
     }
 
 }  // namespace BECore

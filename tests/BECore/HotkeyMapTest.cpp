@@ -129,6 +129,7 @@ namespace BECore::Tests {
     TEST(HotkeyMapTest, ReservedChordsAreRefused) {
         HotkeyMap map;
         const KeyChord reserved[] = {kCtrlShiftE,
+                                     {ImGuiKey_P, kChordModCtrl | kChordModShift},
                                      {ImGuiKey_A, kChordModCtrl},
                                      {ImGuiKey_C, kChordModCtrl},
                                      {ImGuiKey_V, kChordModCtrl},
@@ -147,6 +148,17 @@ namespace BECore::Tests {
         EXPECT_EQ(map.GetChord(kSceneSave), kCtrlS);
         EXPECT_EQ(map.GetChord(kModeToggle), kCtrlShiftE);
         EXPECT_FALSE(IsReservedChord(kCtrlK));
+    }
+
+    TEST(HotkeyMapTest, TheChordOfEveryFixedCommandIsReserved) {
+        size_t chords = 0;
+        for (const EditorCommand& command : GetEditorCommands()) {
+            if (!command.rebindable && command.defaultChord) {
+                EXPECT_TRUE(IsReservedChord(*command.defaultChord)) << command.id.CStr();
+                ++chords;
+            }
+        }
+        EXPECT_GT(chords, 0u);
     }
 
     TEST(HotkeyMapTest, ChordWithoutCtrlOrAltIsRefused) {

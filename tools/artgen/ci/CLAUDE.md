@@ -1,0 +1,45 @@
+# Art from the owner's CI
+
+A person orders a batch of pictures or sounds from the CI page (a game's pipeline `artgen`), marks the good ones and approves; later the picks are taken into the game through the editor's own Accept. The scripts are in the parent folder (`ci_generate.py`, `artgen_ci.py`, `artgen_picks.py`, `artgen_import.py`); this folder holds only this contract. The CI itself (`pipelines.toml`, `bagi-ci`, the page) is the owner's tool, not described here.
+
+## The pipeline
+
+A game's `pipelines.toml` has the block `artgen`; `artgen.py pipeline --game-root .` prints it from the game's own ComfyUI presets (the game's text is that output):
+
+```toml
+[pipelines.artgen.params.preset]   # options = the game's own ComfyUI presets, nothing else
+[pipelines.artgen.params.subject]  # free text, default ""
+[pipelines.artgen.params.count]    # "1".."16" as text, default "4"
+
+[pipelines.artgen.jobs.generate]
+runs-on = ["comfyui"]
+env = { ARTGEN_SUBJECT = "${params.subject}" }
+steps = ["${python} engine/tools/artgen/ci_generate.py --game-root . --preset ${params.preset} --count ${params.count}"]
+artifacts = { art = { path = "artgen/out/ci", kind = "images" } }
+
+[pipelines.artgen.jobs.pick]
+needs = ["generate"]
+gate = "Mark the good ones. Approve ends the picking."
+```
+
+- **The machine.** `runs-on = ["comfyui"]`: only a machine whose `~/.bagi-ci/machine.toml` has `labels = ["comfyui"]` takes the job. ComfyUI must be **installed** there (`artgen_setup.py install`, never run by a job), not running: it holds VRAM, so the job brings it up and takes it down.
+- **Start and stop.** When the status says `not_running` for a local address (the default url or a `--url` on 127.0.0.1, localhost or ::1) with an install at `artgen_setup.default_root()`, the job calls `artgen_setup.start` (waits for the models), prints one plain line (never a `[k/n]` one) and, in a `finally`, `artgen_setup.stop`: it runs on success, a failure and Ctrl+C, but a CI cancel or timeout kills the step's tree (Windows: `taskkill /T /F`) or process group (elsewhere: `killpg`) and no `finally` runs. On Windows ComfyUI is a child of the step and dies with it (the stale pid file is overwritten by the next start); elsewhere it is in its own session and survives, and the next run stops it as a leftover. The pid file `start` writes is what makes it ours: a ComfyUI up without it was started by hand and is used and left; one whose pid file is ours (`LocalSetup.started_here`) is a leftover of a job the CI killed, and is used and stopped after, so it never stays up. `--keep-comfyui` leaves what the job started. Not installed (or a model missing), a remote `--url` and a `start` that fails (its message names the log) exit 1 with the reason, and a `start` that timed out is stopped. `--generator fake` never looks at ComfyUI. **Two jobs at once on one machine** share the pid file: the first one's stop ends it under the second (the pipeline is `priority = "low"`; a lock would be a later entry).
+- **The subject is free text from a page, so it travels in the environment only** (`ARTGEN_SUBJECT`), never in a step: a `${params.subject}` in a command would be spliced into a shell line. It must be one line of at most 200 characters. `preset` and `count` are plain arguments; `ci_generate.py` checks both itself, since `options` on the page do not bind a run started by the API.
+- **A paid preset is refused** (exit 2, nothing written): a page must not spend money and the CI machine holds no key. It looks at the preset's provider, so it holds with `--generator fake` too.
+- **The progress lines.** `[k/n] <file name>` once per finished image at the start of a line, flushed; the CI reads `^\[(\d+)/(\d+)\] ` for its percent of the node (`n` grows when a preset's `regenerate` adds extras). Nothing else printed matches it, so a new message must not start that way.
+- **The folder.** The images and their `.artgen.json` go to `artgen/out/ci` (the constant `CI_OUT` of `artgen_ci.py`, the pipeline's artifact path): a run's folder is its own, and a non-empty one is refused. The game ignores `artgen/out/`.
+- **The gate `pick`.** The person marks pictures on the page; Approve ends the picking. The reference image of a run is not a CI parameter (a parameter cannot carry a file): later.
+- **The check a game's test calls:** `python engine/tools/artgen/artgen.py pipeline --check pipelines.toml --game-root .` prints what no longer fits (a preset added or removed, a changed key, a `${params.subject}` in a step), exit 1, or `ok`; exit 77 below Python 3.11 (`tomllib`). The game's own test runs it, so a new preset shows up as a red test until the block is printed again.
+
+## Taking the picks
+
+```bash
+python engine/tools/artgen/artgen.py accept --ci-run N --game-root . --exe build/<preset>/bin/<Game> [--into DIR] [--name a,b,c] [--replace] [--dry-run]
+```
+
+`bagi-ci picks N --into DIR` downloads the marked files (default `<game root>/artgen/out/ci-N`; the program's token, Drive and sha256 are its own, nothing here is an HTTP client). Each pick must carry its `.artgen.json`; a file without one was not made by this tool and is refused. Then:
+
+- **Names.** Derived as `<stem>_<n>` (the subject's slug cut to 64 characters, `n` from 1 over the picks of one subject, the first free against the batch, the sprites of `config/TextureLibrary.xml` and the files of `assets/artgen`). `--name` gives one per pick in the order of the list (`--dry-run` shows it): 1 to 64 of `A-Z a-z 0-9 _ -`, no repeat, and none that exists unless `--replace` (the editor would replace a sprite silently). Names are compared without case. A second `accept` over the same picks makes new names (`_3`, `_4`): nothing records what was taken.
+- **The editor.** `--exe` is the game's Debug editor build; the import starts its own headless one (the person's open editor is never used: two on one game write the same files) and refuses one that works on another game. It plays the service's side of the editor's contract for one run per preset and kind: the preset content of the pick's provenance goes as a draft (the same `accept` and `atlas` settings as in the CI run), the downloaded files and seeds as the variants (seeds must be unique in a group: `ci_generate.py` makes consecutive ones), then the editor's `artgen_accept` per pick. The files and the library entries are the editor's: `assets/artgen/<name>.png` (a sound: `.wav`) with its `.artgen.json`, and `config/TextureLibrary.xml`. Putting a sound over a game clip stays the person's.
+- **Exit codes.** 0 done; 1 a download, the editor or an Accept failed (names already accepted stay in the game and are listed); 2 a refusal found before the editor started (a bad name, no pick, no `--exe`, no `bagi-ci`).
+- The result is a diff for the person to review with `git status` and commit; nothing here commits.

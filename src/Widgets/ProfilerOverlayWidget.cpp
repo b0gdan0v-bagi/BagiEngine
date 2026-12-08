@@ -19,6 +19,7 @@
 #include <CoreSDL/SDLEvents.h>
 #include <CoreSDL/SDLWebDownload.h>
 #include <Generated/ProfilerOverlayWidget.gen.hpp>
+#include <cmath>
 
 namespace BECore {
 
@@ -35,6 +36,16 @@ namespace BECore {
         constexpr float kBarsHeight = 48.0f;
         constexpr float kBudgetLineHeight = 1.0f;
         constexpr float kBudgetsShown = 2.0f;
+
+        /// A configured number the draw cannot use gives way to @p fallback: a typo should not take the overlay away
+        void KeepUsable(float& value, bool zeroAllowed, float fallback, StringView field) {
+            if (std::isfinite(value) && (value > 0.0f || (zeroAllowed && value == 0.0f))) {
+                return;
+            }
+            LOG_WARNING("ProfilerOverlayWidget: {} = {} cannot be drawn with, {} is taken", field, value, fallback);
+            value = fallback;
+        }
+
         std::expected<void, String> SaveTrace(StringView fileName, const String& json) {
 #ifdef __EMSCRIPTEN__
             return WebDownloadStart(fileName, json, "application/json");
@@ -67,6 +78,9 @@ namespace BECore {
     }
 
     bool ProfilerOverlayWidget::Initialize(IDeserializer& /*deserializer*/) {
+        KeepUsable(_fontSize, false, kDefaultFontSize, "fontSize");
+        KeepUsable(_margin, true, kDefaultMargin, "margin");
+        KeepUsable(_budgetMs, false, kDefaultBudgetMs, "budgetMs");
         Subscribe<SDLEvents::SDLEventWrapper, &ProfilerOverlayWidget::OnSDLEvent>(this);
         SyncRing();  // shown from the start
         return true;

@@ -32,7 +32,7 @@ struct BECore::Formatter<Point> : TextFormatter {
 - A type written as text derives from `TextFormatter`: it parses the usual string spec (`{:>8}`, `{:<6}`, `{:.3}`) and `FormatText(StringView, ctx)` writes the text with that spec. Only a type with its own spec writes `Parse` itself.
 - Every `CORE_ENUM` type is formattable through a `Formatter` of `Utils/EnumUtils.h` (the name of the value, a string spec works); do not specialize one for it. Any other enum is left to fmt (its `format_as`).
 - One bridge, `fmt::formatter<T, char>` constrained by `HasFormatter<T>`, hands every such type to fmt. Do not add a second `fmt::formatter` for a type that has a `Formatter`: the two are ambiguous.
-- `String` and `StringView` are formattable through `fmt::formatter` specializations in `Format.h`: a layer file may name `fmt::`; nothing else may (the vendored `src/Modules/fmt/` is never edited).
+- `String`, `StringView` and `std::byte` (as its number) are formattable through `fmt::formatter` specializations in `Format.h`: a layer file may name `fmt::`; nothing else may (the vendored `src/Modules/fmt/` is never edited).
 
 The codemod family `fmt` (`tools/codemod/CLAUDE.md`) moves plain `fmt::` calls of other code to these names; a game runs `codemod.py --family fmt` on its `src` and `tests` after `Update engine`, and a `fmt::` it reports is marked `//-NoStd: <why>` or given a layer name. The folder is skipped by the codemod and by `check_types.py`; outside it the check reports every `fmt::`.
 

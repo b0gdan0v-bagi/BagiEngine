@@ -5,6 +5,7 @@
 #include <BECore/UI/UIHtmlParser.h>
 #include <BECore/UI/UIImageComponent.h>
 #include <BECore/UI/UISwitchComponent.h>
+#include <BECore/UI/UITextEdit.h>
 #include <BECore/UI/UITextPainter.h>
 #include <BECore/UI/UIValueText.h>
 #include <BECore/UI/UIWebText.h>
@@ -58,13 +59,22 @@ namespace BECore {
         constexpr const char* FadeWhenDisabledKey = "fadeWhenDisabled";  ///< the caption of a toggle fades while it is disabled
         constexpr Color CaptionWhite{255, 255, 255, 255};                ///< the caption colour the switch component's own fallbacks assume
 
+        // The component of an `<input>` and the values of its `data-filter`
+        constexpr StringView FieldKeys[] = {"bind",       "action",     "placeholder", "maxLength",        "filter",         "allowed",    "font",
+                                            "fontFamily", "fontWeight", "textColor",   "placeholderColor", "selectionColor", "caretColor", "focusColor"};
+        struct FilterName {
+            StringView name;
+            UITextFilter filter;
+        };
+        constexpr FilterName FilterNames[] = {{"digits", UITextFilter::Digits}, {"latin", UITextFilter::Latin}, {"latin-digits", UITextFilter::LatinDigits}};
+
         template <size_t N>
         bool IsKeyOf(const StringView (&keys)[N], StringView key) {
             return std::find(std::begin(keys), std::end(keys), key) != std::end(keys);
         }
 
         // The kinds of element the compile writes
-        CORE_ENUM(WebKind, uint8_t, Group, Panel, Label, Button, Image, Segmented, Toggle, Slider, Progress)
+        CORE_ENUM(WebKind, uint8_t, Group, Panel, Label, Button, Image, Segmented, Toggle, Slider, Progress, Input)
 
         const char* TypeName(WebKind kind) {
             switch (kind) {
@@ -80,6 +90,7 @@ namespace BECore {
                 case WebKind::Button:  // written by `WriteButton`, a composed `UIElement`
                 case WebKind::Toggle:  // by `WriteToggle`
                 case WebKind::Slider:  // by `WriteSlider`
+                case WebKind::Input:   // by `WriteInput`
                     break;
             }
             return "UIElement";
@@ -214,6 +225,10 @@ namespace BECore {
             Optional<UIWebText::WebColor> fillColor;
             Optional<UIWebText::WebColor> thumbColor;
             Optional<UIWebText::WebColor> iconColor;
+            Optional<UIWebText::WebColor> caretColor;
+            Optional<UIWebText::WebColor> placeholderColor;
+            Optional<UIWebText::WebColor> selectionColor;
+            Optional<UIWebText::WebColor> focusColor;
             Optional<float> opacity;
             Optional<TransitionValue> transition;
             Optional<float> transitionScale;
@@ -476,6 +491,14 @@ namespace BECore {
                 return true;
             }
             return false;
+        }
+
+        bool ParseColorInto(StringView value, Optional<UIWebText::WebColor>& out) {
+            const auto color = UIWebText::ParseColor(value);
+            if (color) {
+                out = *color;
+            }
+            return color.has_value();
         }
 
         enum class ApplyResult { Applied, Ignored, BadValue, UnknownProperty };
@@ -1046,6 +1069,17 @@ namespace BECore {
                  }
                  return color.has_value();
              }},
+            {"caret-color",
+             [](Resolved& r, StringView v) {
+                 if (UIWebText::ToLower(UIWebText::TrimSpace(v)) == "auto") {
+                     r.caretColor.reset();
+                     return true;
+                 }
+                 return ParseColorInto(v, r.caretColor);
+             }},
+            {"-be-placeholder-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.placeholderColor); }},
+            {"-be-selection-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.selectionColor); }},
+            {"-be-focus-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.focusColor); }},
             {"white-space",
              [](Resolved& r, StringView v) {
                  const String lower = UIWebText::ToLower(v);
@@ -1586,10 +1620,10 @@ namespace BECore {
                 return std::nullopt;
             }
 
-            /// The widget an element is, when it says `data-widget` with a name we know and is not a button or an image (those keep their own kind and the attribute is reported)
+            /// The widget an element is, when it says `data-widget` with a name we know and is not a button, an image or an input (those keep their own kind and the attribute is reported)
             [[nodiscard]] static Optional<WebKind> WidgetOf(const UIHtmlNode& html) {
                 const String* widget = html.FindAttribute(WidgetAttribute);
-                if (widget == nullptr || html.tag == "button" || html.tag == "img") {
+                if (widget == nullptr || html.tag == "button" || html.tag == "img" || html.tag == "input") {
                     return std::nullopt;
                 }
                 return WidgetKindOf(*widget);
@@ -1646,6 +1680,54 @@ namespace BECore {
                 return lower == "above" ? "Above" : nullptr;
             }
 
+            /// The attributes of an `<input>`: one it cannot honour, and one of a field anywhere else, are reported
+            void CheckInputAttributes(const UIHtmlNode& html, WebKind kind) {
+                const auto report = [&](String message) { _report.AddOnce(HtmlSource, html.line, std::move(message)); };
+                if (kind != WebKind::Input) {
+                    for (const char* attribute : {"placeholder", "maxlength", "data-filter", "data-allowed"}) {
+                        if (html.HasAttribute(attribute)) {
+                            report(Format("{} only applies to an <input>", attribute));
+                        }
+                    }
+                    return;
+                }
+                if (const String* type = html.FindAttribute("type"); type != nullptr && !type->empty() && UIWebText::ToLower(*type) != "text") {
+                    report(Format("<input type=\"{}\"> is not supported (only text): it is read as a text field", type->c_str()));
+                }
+                if (html.HasAttribute("value")) {
+                    report("value is not supported on an <input>: the value of a field is the variable data-bind names");
+                }
+                for (const char* attribute : {"readonly", "pattern"}) {
+                    if (html.HasAttribute(attribute)) {
+                        report(Format("{} is not supported on an <input>", attribute));
+                    }
+                }
+                if (const String* limit = html.FindAttribute("maxlength"); limit != nullptr && !ReadMaxLength(html)) {
+                    report(Format("maxlength=\"{}\" is not a whole number from 1 to {}: no limit is set", limit->c_str(), UITextEdit::kMaxBytes));
+                }
+                if (const String* filter = html.FindAttribute("data-filter"); filter != nullptr && !FilterOf(*filter)) {
+                    report(Format("data-filter=\"{}\" is not supported (\"digits\", \"latin\" or \"latin-digits\"): every character is let in", filter->c_str()));
+                }
+            }
+
+            [[nodiscard]] static Optional<float> ReadMaxLength(const UIHtmlNode& html) {
+                const auto number = ReadNumber(html, "maxlength", 1.0f);
+                if (!number || *number > static_cast<float>(UITextEdit::kMaxBytes) || std::floor(*number) != *number) {
+                    return std::nullopt;
+                }
+                return number;
+            }
+
+            [[nodiscard]] static Optional<UITextFilter> FilterOf(const String& name) {
+                const String lower = UIWebText::ToLower(UIWebText::TrimSpace(name));
+                for (const FilterName& entry : FilterNames) {
+                    if (lower == entry.name) {
+                        return entry.filter;
+                    }
+                }
+                return std::nullopt;
+            }
+
             /// `data-widget` and the `data-*` attributes of the widgets outside the places that understand them are reported, never dropped in silence
             void CheckWidgetAttributes(int htmlIndex, WebKind kind) {
                 const UIHtmlNode& html = _document.nodes[htmlIndex];
@@ -1657,16 +1739,17 @@ namespace BECore {
                                                    : Format("data-widget=\"{}\" is not supported (the widgets are \"segmented\", \"toggle\", \"slider\" and \"progress\")", name->c_str()));
                     }
                 }
-                if (!widget && html.HasAttribute("data-bind")) {
-                    report("data-bind only applies to an element with data-widget=\"segmented\", \"toggle\", \"slider\" or \"progress\"");
+                if (!widget && kind != WebKind::Input && html.HasAttribute("data-bind")) {
+                    report("data-bind only applies to an <input> or an element with data-widget=\"segmented\", \"toggle\", \"slider\" or \"progress\"");
                 }
                 if (kind != WebKind::Button && html.HasAttribute("data-value")) {
                     report("data-value only applies to a <button>");
                 }
-                if (html.HasAttribute("data-action") && kind != WebKind::Button && kind != WebKind::Toggle && kind != WebKind::Slider) {
-                    report("data-action only applies to a <button> or an element with data-widget=\"toggle\" or \"slider\"");
+                if (html.HasAttribute("data-action") && kind != WebKind::Button && kind != WebKind::Toggle && kind != WebKind::Slider && kind != WebKind::Input) {
+                    report("data-action only applies to a <button>, an <input> or an element with data-widget=\"toggle\" or \"slider\"");
                 }
                 CheckIconAttributes(html, kind);
+                CheckInputAttributes(html, kind);
                 if (kind != WebKind::Toggle) {
                     for (const char* attribute : {"data-on", "data-off"}) {
                         if (html.HasAttribute(attribute)) {
@@ -1718,6 +1801,8 @@ namespace BECore {
                     node.kind = WebKind::Button;
                 } else if (html.tag == "img") {
                     node.kind = WebKind::Image;
+                } else if (html.tag == "input") {
+                    node.kind = WebKind::Input;
                 } else if (onlyText && (HasDirectText(htmlIndex) || (IsLabelTag(html.tag) && (hasText || IsEmptyContent(htmlIndex))))) {
                     node.kind = WebKind::Label;
                 } else {
@@ -1772,7 +1857,7 @@ namespace BECore {
                 }
                 AddStack(attrs, r, report);
 
-                if (IsTextKind(node.kind) && r.fontSize) {
+                if ((IsTextKind(node.kind) || node.kind == WebKind::Input) && r.fontSize) {
                     attrs.Set("fontSize", Number(*r.fontSize));
                 }
                 // A gradient replaces the background color (CSS paints the image over the color); its start is the `color` of the element
@@ -1785,15 +1870,18 @@ namespace BECore {
                 AddBox(attrs, r, node.kind, report);
                 AddTransition(attrs, r, report);
                 // A panel takes clicks by itself; any other element does when it is a visible plate, and `pointer-events` decides when it is said.
-                // A button, a toggle and a slider are interactive already, which is hit-testable, and a progress bar takes no input at all, so they are left alone
+                // A button, a toggle, a slider and an input are interactive already, which is hit-testable, and a progress bar takes no input at all, so they are left alone
                 const bool defaultBlocks = node.kind == WebKind::Panel;
                 const bool blocks = r.pointerEvents.value_or(defaultBlocks || hasFill);
-                const bool ownsInput = node.kind == WebKind::Button || node.kind == WebKind::Toggle || node.kind == WebKind::Slider || node.kind == WebKind::Progress;
+                const bool ownsInput = node.kind == WebKind::Button || node.kind == WebKind::Toggle || node.kind == WebKind::Slider || node.kind == WebKind::Progress || node.kind == WebKind::Input;
                 if (!ownsInput && blocks != defaultBlocks) {
                     attrs.Set("blocksInput", blocks ? "true" : "false");
                 }
                 if (r.pointerEvents && (node.kind == WebKind::Toggle || node.kind == WebKind::Slider || node.kind == WebKind::Progress)) {
                     Note(report, "pointer-events does not apply to a toggle, slider or progress bar: a toggle and a slider take input and a progress bar never does");
+                }
+                if (r.pointerEvents && node.kind == WebKind::Input) {
+                    Note(report, "pointer-events does not apply to an <input>: it takes input");
                 }
 
                 switch (node.kind) {
@@ -1842,10 +1930,17 @@ namespace BECore {
                         AddNumber(attrs, html, "data-min", "minValue");
                         AddNumber(attrs, html, "data-max", "maxValue");
                         break;
+                    case WebKind::Input:
+                        AddBind(attrs, html);
+                        AddAction(attrs, html);
+                        AddField(attrs, r, html, report);
+                        AddDisabled(attrs, html);
+                        break;
                     case WebKind::Group:
                         break;
                 }
                 AddWidgetColors(attrs, r, node.kind, report);
+                AddFieldColors(attrs, r, node.kind, report);
                 if (node.kind == WebKind::Toggle) {
                     AddDerivedSwitchColors(attrs, r, report);
                 }
@@ -2029,6 +2124,66 @@ namespace BECore {
                 }
             }
 
+            /// The four colors a text field alone has; on any other element they are reported
+            static void AddFieldColors(Attrs& attrs, const Resolved& r, WebKind kind, UIWebReport* report) {
+                const auto add = [&](const Optional<UIWebText::WebColor>& color, const char* key, const char* property) {
+                    if (!color) {
+                        return;
+                    }
+                    if (kind == WebKind::Input) {
+                        attrs.Set(key, UIWebText::FormatWebColor(*color));
+                    } else {
+                        Note(report, Format("{} applies to an <input> only", property));
+                    }
+                };
+                add(r.placeholderColor, "placeholderColor", "-be-placeholder-color");
+                add(r.selectionColor, "selectionColor", "-be-selection-color");
+                add(r.caretColor, "caretColor", "caret-color");
+                add(r.focusColor, "focusColor", "-be-focus-color");
+            }
+
+            /// What the component of an `<input>` takes from the markup and the text properties; what a line under edit cannot show is reported
+            static void AddField(Attrs& attrs, const Resolved& r, const UIHtmlNode& html, UIWebReport* report) {
+                if (const String* placeholder = html.FindAttribute("placeholder"); placeholder != nullptr && !placeholder->empty()) {
+                    attrs.Set("placeholder", *placeholder);
+                }
+                if (const auto limit = ReadMaxLength(html)) {
+                    attrs.Set("maxLength", Number(*limit));
+                }
+                if (const String* name = html.FindAttribute("data-filter")) {
+                    if (const auto filter = FilterOf(*name)) {
+                        attrs.Set("filter", Format("{}", *filter));
+                    }
+                }
+                if (const String* allowed = html.FindAttribute("data-allowed"); allowed != nullptr && !allowed->empty()) {
+                    attrs.Set("allowed", *allowed);
+                }
+                AddFont(attrs, r);
+                if (r.textColor) {
+                    attrs.Set("textColor", UIWebText::FormatWebColor(*r.textColor));
+                }
+                if ((!r.textAlign.empty() && r.textAlign != "Left") || (!r.verticalAlign.empty() && r.verticalAlign != "Center")) {
+                    Note(report, "text-align and vertical-align do not apply to an <input>: its line is left aligned and centred in the height");
+                }
+                if (r.textShadow || (r.textOutline && r.textOutline->width > 0.0f)) {
+                    Note(report, "text-shadow and -be-text-outline do not apply to an <input>");
+                }
+                if (r.textOverflow == "Ellipsis" || r.textFit.value_or(false) || r.minFontSize) {
+                    Note(report, "text-overflow, -be-text-fit and -be-min-font-size do not apply to an <input>: its line scrolls");
+                }
+            }
+
+            static void AddFont(Attrs& attrs, const Resolved& r) {
+                if (!r.fontPath.empty()) {
+                    attrs.Set("font", r.fontPath);
+                } else if (!r.fontFamily.empty()) {
+                    attrs.Set("fontFamily", r.fontFamily);
+                }
+                if (r.fontWeight && *r.fontWeight != FontWeightNormal) {
+                    attrs.Set("fontWeight", Number(static_cast<float>(*r.fontWeight)));
+                }
+            }
+
             static void AddSprite(Attrs& attrs, const Resolved& r, StringView key) {
                 if (!r.sprite.empty()) {
                     attrs.Set(key, r.sprite);
@@ -2143,14 +2298,7 @@ namespace BECore {
 
             static void AddText(Attrs& attrs, const Resolved& r, const WebNode& node, const UIHtmlNode& html, UIWebReport* report) {
                 attrs.Set("text", node.text);
-                if (!r.fontPath.empty()) {
-                    attrs.Set("font", r.fontPath);
-                } else if (!r.fontFamily.empty()) {
-                    attrs.Set("fontFamily", r.fontFamily);
-                }
-                if (r.fontWeight && *r.fontWeight != FontWeightNormal) {
-                    attrs.Set("fontWeight", Number(static_cast<float>(*r.fontWeight)));
-                }
+                AddFont(attrs, r);
                 if (r.textOutline && r.textOutline->width > 0.0f) {
                     attrs.Set("textOutline", UIText::FormatTextOutline(r.textOutline->width, r.textOutline->color, r.textOutline->color.token));
                 }
@@ -2269,7 +2417,7 @@ namespace BECore {
                 return entry;
             }
 
-            /// `:hover`, `:active`, `:disabled` and `:checked` of a button become its hoverColor, pressedColor, disabledColor and selectedColor
+            /// `:hover`, `:active`, `:disabled` and `:checked` of a button become its hoverColor, pressedColor, disabledColor and selectedColor; of an input the first three
             void ApplyStates() {
                 static const Pair<CascadeState, const char*> States[] = {
                     {CascadeState::Hover, "hoverColor"}, {CascadeState::Active, "pressedColor"}, {CascadeState::Disabled, "disabledColor"}, {CascadeState::Checked, "selectedColor"}};
@@ -2291,9 +2439,10 @@ namespace BECore {
                                 continue;
                             }
                             const WebKind kind = _nodes[i].kind;
-                            if (kind == WebKind::Button && key == "color") {
+                            const bool buttonLike = kind == WebKind::Button || (kind == WebKind::Input && state != CascadeState::Checked);
+                            if (buttonLike && key == "color") {
                                 base.Set(colorKey, value);
-                            } else if (kind == WebKind::Button && key == "gradientColor") {
+                            } else if (buttonLike && key == "gradientColor") {
                                 _report.AddOnce(CssSource, 0, "the far end of a state gradient is derived from its start color, as the states of a <button> are: it is left out");
                             } else if (kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Progress) {
                                 _report.AddOnce(CssSource, 0,
@@ -2301,7 +2450,8 @@ namespace BECore {
                                                        key.c_str(), _document.nodes[_nodes[i].html].tag.c_str()));
                             } else {
                                 _report.AddOnce(CssSource, 0,
-                                                Format("a state rule can change only the background of a <button>, not '{}' of a <{}>", key.c_str(), _document.nodes[_nodes[i].html].tag.c_str()));
+                                                Format("a state rule can change only the background of a <button> or an <input> (an <input> has no :checked), not '{}' of a <{}>", key.c_str(),
+                                                       _document.nodes[_nodes[i].html].tag.c_str()));
                             }
                         }
                     }
@@ -2574,6 +2724,35 @@ namespace BECore {
                 AddTransitionComponent(element, attrs);
             }
 
+            /// A text field as one element with a clicker (`disabled`, the states of the box) and the field component
+            void WriteInput(pugi::xml_node parent, int index) {
+                const WebNode& node = _nodes[index];
+                const Attrs& attrs = _baseAttrs[index];
+
+                pugi::xml_node element = parent.append_child("element");
+                element.append_attribute("type") = TypeName(WebKind::Group);
+                if (!node.name.empty()) {
+                    element.append_attribute("name") = node.name.c_str();
+                }
+                for (const auto& [key, value] : attrs.Entries()) {
+                    if (!IsKeyOf(FieldKeys, key) && !IsKeyOf(TransitionKeys, key) && key != "disabled") {
+                        element.append_attribute(key.c_str()) = value.c_str();
+                    }
+                }
+                ++_report.elements;
+
+                pugi::xml_node components = element.append_child("components");
+                pugi::xml_node clicker = components.append_child("component");
+                clicker.append_attribute("type") = "UIInputClicker";
+                AddComponentAttribute(clicker, attrs, "disabled");
+                pugi::xml_node field = components.append_child("component");
+                field.append_attribute("type") = "UITextFieldComponent";
+                for (const StringView key : FieldKeys) {
+                    AddComponentAttribute(field, attrs, key);
+                }
+                AddTransitionComponent(element, attrs);
+            }
+
             void WriteNode(pugi::xml_node parent, int index) {
                 const WebNode& node = _nodes[index];
                 if (node.kind == WebKind::Button) {
@@ -2586,6 +2765,10 @@ namespace BECore {
                 }
                 if (node.kind == WebKind::Slider) {
                     WriteSlider(parent, index);
+                    return;
+                }
+                if (node.kind == WebKind::Input) {
+                    WriteInput(parent, index);
                     return;
                 }
                 pugi::xml_node element = parent.append_child("element");

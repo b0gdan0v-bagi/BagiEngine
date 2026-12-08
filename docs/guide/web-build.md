@@ -23,7 +23,7 @@ The browser is not a desktop, and the page differs from the program of [Run the 
 python3 CI/scripts/setup_emsdk.py
 ```
 
-This installs the Emscripten SDK, the compiler for the web, into `external/emsdk`, which is a submodule of the repository. It is about 2 GB and took seven minutes on the machine this page was written on, mostly download. It writes nothing outside the checkout, and `git status` stays clean. A second run does nothing when the SDK is there; `python3 CI/scripts/setup_emsdk.py --check` only says whether it is.
+This installs the Emscripten SDK, the compiler for the web, once for the whole computer, into a folder of your user (`~/.cache/bagi-emsdk/`, on Windows `%LOCALAPPDATA%\bagi-emsdk\`). It is about 2 GB and took seven minutes on the machine this page was written on, mostly download. Every copy of the engine and every game on the computer uses the same SDK, and nothing is written into the checkout. A second run does nothing when the SDK is there; `python3 CI/scripts/setup_emsdk.py --check` only says whether it is, and `--where` prints the folder.
 
 ## 3. Build
 
@@ -71,7 +71,7 @@ python3 tools/web/serve.py --root dist --host 127.0.0.1 --port 8080
 serve.py: dist on http://127.0.0.1:8080 (cross-origin isolation on: manifest.json says threads: true, a threaded build; access: open; match store: off)
 ```
 
-Open `http://127.0.0.1:8080/` in a current desktop browser. The page shows a loading bar while the browser fetches about 3 MB (the compressed files), then the demo scene appears, the same as in [Run the demo](run-the-demo.md): the title, the sprites, the sparks and the panel with `Burst`, `Animate` and the `Emission` slider, which work with a click or a tap. A button at the top right makes the page full screen. Press `Ctrl+C` in the terminal to stop the server.
+Open `http://127.0.0.1:8080/` in a current desktop browser. The page shows a loading bar while the browser fetches about 3 MB (the compressed files), then the demo scene appears, the same as in [Run the demo](run-the-demo.md): the title, the sprites, the sparks and the panel with the name field, `Burst`, `Animate` and the `Emission` slider, which work with a click or a tap. A button at the top right makes the page full screen. Press `Ctrl+C` in the terminal to stop the server.
 
 What the writer saw, in a headless Chromium on a Mac: the page started, `crossOriginIsolated` was true, the log said `Created with 4 threads`, and the scene was drawn. Not observed: Firefox and Safari, a phone, a sound (a headless browser plays none).
 

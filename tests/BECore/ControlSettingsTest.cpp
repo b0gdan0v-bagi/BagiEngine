@@ -675,6 +675,43 @@ namespace BECore::Tests {
         EXPECT_NE(settings->warnings[0].errorMessage.find("--control-port"), String::npos) << settings->warnings[0].errorMessage.c_str();
     }
 
+    TEST(ControlSettingsTest, OnlyARunNobodySeesHasAnIdleLimitByDefault) {
+        const auto expectLimit = [](const Args& args, uint32_t seconds, const char* configXml = nullptr) {
+            const auto settings = Resolve(args, configXml);
+            ASSERT_TRUE(settings.has_value()) << settings.error().message.c_str();
+            EXPECT_EQ(settings->idleExitSeconds, seconds);
+        };
+        expectLimit({"--control", "--headless"}, kDefaultIdleExitSeconds);
+        expectLimit({}, kDefaultIdleExitSeconds, R"(<root control="true" headless="true"/>)");
+        expectLimit({"--control", "--hidden-window"}, kDefaultIdleExitSeconds);
+        expectLimit({"--control"}, 0);
+        expectLimit({"--control", "--manual-clock"}, 0);
+        expectLimit({}, 0);
+        expectLimit({"--headless=false"}, 0, R"(<root control="true" headless="true"/>)");
+    }
+
+    TEST(ControlSettingsTest, TheIdleExitFlagHoldsOverTheDefaultWhateverTheWindow) {
+        for (const Args& run : {Args{"--control", "--headless"}, Args{"--control", "--hidden-window"}, Args{"--control"}}) {
+            for (const uint32_t seconds : {0u, 5u}) {
+                Args args = run;
+                args.push_back(Format("--idle-exit={}", seconds));
+                const auto settings = Resolve(args);
+                ASSERT_TRUE(settings.has_value()) << settings.error().message.c_str();
+                EXPECT_EQ(settings->idleExitSeconds, seconds);
+            }
+        }
+    }
+
+    TEST(ControlSettingsTest, ABadIdleExitFlagIsAnErrorNamingTheFlag) {
+        for (const Args& args : {Args{"--idle-exit=5"}, Args{"--idle-exit=0"}, Args{"--control", "--idle-exit"}, Args{"--control", "--idle-exit="}, Args{"--control", "--idle-exit=-1"},
+                                 Args{"--control", "--idle-exit=1.5"}, Args{"--control", "--idle-exit=soon"}}) {
+            SCOPED_TRACE(args.back().c_str());
+            const auto result = Resolve(args);
+            ExpectInvalid(result);
+            EXPECT_NE(result.error().message.find("--idle-exit"), String::npos) << result.error().message.c_str();
+        }
+    }
+
     TEST(ControlSettingsTest, ABadAttributeOfTheFileStopsBeforeTheFlagsAreRead) {
         const auto result = Resolve({"--control-port=abc"}, R"(<root controlPort="70000"/>)");
         ExpectInvalid(result);

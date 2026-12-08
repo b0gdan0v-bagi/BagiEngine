@@ -1,21 +1,12 @@
 #pragma once
 
 #include <BECore/Types/Types.h>
+#include <Widgets/SceneEditor/ComponentBaseline.h>
 
 namespace BECore {
 
     class IComponent;
     struct ClassMeta;
-
-    /// A top-level field of a component that differs from its default
-    struct ComponentFieldDifference {
-        /// The serialized name of the field
-        StringView field;
-        /// The default as one line of text; it lives as long as the `ComponentDefaults` that answered
-        StringView defaultText;
-        /// False for a `readonly` field and for one that cannot be loaded: `Reset` refuses it
-        bool resettable = true;
-    };
 
     /**
      * @brief What a component is by default, compared and restored field by field
@@ -29,15 +20,15 @@ namespace BECore {
      *
      * A comparison of a type seen before allocates nothing, unless the save of a field itself does (a hash map sorts its keys).
      */
-    class ComponentDefaults {
+    class ComponentDefaults final : public ComponentBaseline {
     public:
         ComponentDefaults();
         ~ComponentDefaults();
         ComponentDefaults(const ComponentDefaults&) = delete;
         ComponentDefaults& operator=(const ComponentDefaults&) = delete;
 
-        /// The fields of @p component that differ, the parents' first; the span is valid until the next call of `Compare` or of a reset
-        Span<const ComponentFieldDifference> Compare(IComponent& component);
+        /// The fields of @p component that differ, the parents' first; the span is valid until the next call of `Compare` or of a reset, its texts as long as this object
+        Span<const ComponentFieldDifference> Compare(IComponent& component) override;
 
         /// The default of the field of this serialized name as one line of text, whether it differs or not; empty for a field that is never compared.
         /// It lives as long as this object and leaves the span of `Compare` alone
@@ -51,7 +42,7 @@ namespace BECore {
          *
          * False, with nothing done, for a field that does not differ, is not resettable or is unknown, and when the default cannot be read back.
          */
-        bool Reset(IComponent& component, StringView field);
+        bool Reset(IComponent& component, StringView field) override;
 
         /// Resets every differing field that can be: all values first, then the `OnPropertyWritten` calls, so a hook sees the others at their defaults. True when any was
         bool ResetAll(IComponent& component);

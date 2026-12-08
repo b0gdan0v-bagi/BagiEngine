@@ -53,6 +53,10 @@ def echo_handler(method: str, params: dict | None):
         if (params or {}).get("name") == "Nothing":
             raise FakeError("not_found", "no element named 'Nothing'")
         return {"clicked": (params or {}).get("name"), "params": params}
+    if method == "ui_type":
+        if (params or {}).get("name") == "Nothing":
+            raise FakeError("not_text_field", "'Nothing' is not a text field")
+        return {"params": params}
     if method == "click_at":
         if not isinstance((params or {}).get("x"), (int, float)):
             raise FakeError("invalid_params", "'x' and 'y' have to be finite numbers")
@@ -333,7 +337,7 @@ def test_set_window_without_a_game_is_refused(session):
 
 
 EXPECTED_TOOLS = {
-    "launch_game", "connect", "status", "get_state", "list_actions", "perform_action", "set_state", "reset", "step", "screenshot", "ui_tree", "ui_click", "click_at", "scene_click", "game_log", "quit",
+    "launch_game", "connect", "status", "get_state", "list_actions", "perform_action", "set_state", "reset", "step", "screenshot", "ui_tree", "ui_click", "ui_type", "click_at", "scene_click", "game_log", "quit",
     "frame_stats", "profiler_dump", "zone_allocs", "memory_stats", "record_start", "record_stop", "image_diff",
     "log_mark", "log_since", "log_subscribe", "batch", "run_until", "set_window",
     "imgui_find", "imgui_click", "imgui_type", "imgui_key", "editor_state", "pool_strings",
@@ -403,6 +407,12 @@ def test_the_mcp_server_serves_the_tools_over_stdio(server):
 
             missing = await client.call_tool("ui_click", {"name": "Nothing"})
             assert missing.is_error and "not_found" in missing.content[0].text
+
+            typed = await client.call_tool("ui_type", {"name": "Name", "text": "Ann", "keys": ["Enter"], "clear": True, "canvas": "Debug"})
+            assert not typed.is_error
+            assert not (await client.call_tool("ui_type", {"text": "a"})).is_error
+            unfielded = await client.call_tool("ui_type", {"name": "Nothing"})
+            assert unfielded.is_error and "not_text_field" in unfielded.content[0].text
 
             point = await client.call_tool("click_at", {"x": 10, "y": 20})
             assert not point.is_error and "consumed" in point.content[0].text
@@ -478,6 +488,7 @@ def test_the_mcp_server_serves_the_tools_over_stdio(server):
         {"width": 390, "height": 844, "density": 3.0, "userScale": 1.5, "safeArea": {"top": 47, "right": 0, "bottom": 34, "left": 0}},
     ]
     assert requests_of(server, "ui_click")[:3] == [{"name": "Ok"}, {"name": "Ok", "canvas": "Debug"}, {"name": "Volume", "at": 0.25}]
+    assert requests_of(server, "ui_type")[:2] == [{"name": "Name", "canvas": "Debug", "clear": True, "text": "Ann", "keys": ["Enter"]}, {"text": "a"}]
     assert requests_of(server, "scene_tree") == [{}, {"node": "Board", "limit": 5}]
     assert requests_of(server, "scene_get") == [
         {"node": "Board/Cell[2]", "component": "TransformComponent"},

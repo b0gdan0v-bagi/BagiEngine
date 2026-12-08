@@ -8,8 +8,8 @@
 
 namespace BECore::Gizmo {
 
-    /// What a drag of the gizmo does to the selected nodes
-    CORE_ENUM(Tool, uint8_t, Translate, Rotate, Scale)
+    /// What a drag of the gizmo does to the selected nodes. Under Collider the gizmo of the nodes has no handle: ViewportColliderGizmos drags the sizes of colliders instead
+    CORE_ENUM(Tool, uint8_t, Translate, Rotate, Scale, Collider)
 
     /// The axes of the translate gizmo: World's are the screen's, Local's are the turned axes of one selected node (a group always uses World's)
     CORE_ENUM(Space, uint8_t, World, Local)
@@ -130,7 +130,7 @@ namespace BECore::Gizmo {
      * @brief The handle of @p tool under @p point (scene units), or None.
      *
      * Translate: the free-move square wins over the arrows, and of the two arrows the one nearer to the point (X on a tie). Rotate: the ring. Scale: the nearest of the
-     * corners and edge midpoints within kHandleHitRadius (a corner on a tie); a group has the corners only.
+     * corners and edge midpoints within kHandleHitRadius (a corner on a tie); a group has the corners only. Collider: nothing.
      */
     [[nodiscard]] Handle HitTest(const Frame& frame, Tool tool, Vec2 point, float unitsPerScreenPixel);
 

@@ -13,6 +13,7 @@ paths:
   - "src/Modules/BECore/UI/UIToggleComponent*"
   - "src/Modules/BECore/UI/UISwitchComponent*"
   - "src/Modules/BECore/UI/UISliderComponent*"
+  - "src/Modules/BECore/UI/UITextFieldComponent*"
   - "src/Modules/BECore/UI/UIDropdown*"
   - "src/Modules/BECore/UI/UIProgressBar*"
   - "src/Modules/BECore/UI/UIVars*"
@@ -97,6 +98,7 @@ A button is no class but a set of components on one `UIElement` (`<components><c
 | `UIToggleComponent` | `bind`, `action`, `onValue`, `offValue` | on the row of a toggle (a caption with a switch at the right; the whole row is the touch target): on when the variable equals `onValue` (`IsOn()`, the row's state `checked`); a click emits the opposite value (its own `action`: the clicker's stays empty) |
 | `UISwitchComponent` | `trackColor`, `fillColor`, `thumbColor`, `partShape` | the track and the thumb in the rect of its element (`Round`: pill track, round thumb), on / off from the row's `checked`; the element is `height="100%" aspectRatio="1.25"` (`kAreaAspect`) |
 | `UISliderComponent` | `bind`, `action`, `minValue`, `maxValue`, `step`, colors, `partShape` | a whole slider on one element with a clicker `stateLook="false"` (the plate stays still): horizontal; press and drag emit the value text under the pointer (only when it changes), snapped to `step`; a continuous slider (`step` 0) snaps to 1000 steps of its range, so the pool holds at most 1001 texts of it. The thumb is as high as the element, so height decides the touch check. `Round`: pill track and fill, round thumb |
+| `UITextFieldComponent` | `bind`, `action`, `placeholder`, `maxLength`, `filter`, `allowed`, font and colours | a line a person types into; the one control that writes its bound variable (`ui-text-field.md`) |
 
 - **One component of each type per element:** `GetComponent<T>()` is the first, `AddComponent<T>()` returns the existing one, a second in a file is logged and dropped.
 - **Order:** the element draws its box, then its components in list order, then its children. `OnClick` / `OnPress` / `OnDrag` and `CheckContent` reach the components with the owner as the argument; a subclass that overrides them is unchanged.
@@ -146,7 +148,7 @@ A caption colour other than white comes with an explicit `trackColor` / `thumbCo
 ## Variables and strings
 
 - **`UIVars`** (`CoreManager::GetUIVars().Set("score"_intern, 120)`): name → text, a version that never goes back; `{name}` in a label is replaced, an unset one, and a name nobody ever set, is empty (`Expand` only looks a name up, it never interns), `{{` / `}}` are literal braces.
-- **`UIStrings`** (`config/UIStrings.xml`: `<UIStrings default="en"><language id="en"><string key="menu.start" text="Start"/>...`): `{#key}` resolves in the current language, then the default; **a missing key shows as the key** and is recorded once in `GetMissing()`. Strings resolve first, variables second, so a translation may hold `{score}`; a literal `{#x}` is `{{#x}}`. `SetLanguage(id)` is false and changes nothing for an unknown id. Problems of the file are warnings; the rest loads.
+- **`UIStrings`** (`config/UIStrings.xml`: `<UIStrings default="en"><language id="en"><string key="menu.start" text="Start"/>...`): `{#key}` resolves in the current language, then the default; **a missing key shows as the key** and is recorded once in `GetMissing()`. Strings resolve first, variables second, so a translation may hold `{score}`; a literal `{#x}` is `{{#x}}`. `SetLanguage(id)` is false and changes nothing for an unknown id. `Remove(language, key)` takes one string back (an editor's delete or rename; the language stays). Problems of the file are warnings; the rest loads.
 - **Derived values of a screen** (`Values/Derived/CLAUDE.md`): a game keeps one `Context` as a member and a `Derived` per text, list or layout, with no version key of its own. `UIAmbient::Declare(decl)` adds the levels `language` (`UILanguageView`, owned by `UIStrings`: `language.language`, `language.defaultLanguage`) and `window` (`UIWindowView`, owned by each `UICanvasComponent`: `window.outputWidth`, `pixelDensity`, `safeArea`, ...); `UIAmbient::Fill(context, levels, strings, canvas.GetWindowView(), canvas.GetWindowVersion())` puts them in once, not per frame. The language counter is the `UIStrings` version (a changed string moves it too: versions are per level); the window counter moves exactly when the canvas lays out for another `UILayoutContext` (its first layout counts). `UIVars::GetVersionCounter()` is for `DerivedReads::AddSource`, since variables belong to no level.
 - **Cost:** a label re-expands (`UITextPainter`'s `Derived<String>`, declared again when the `text` changes) only when its `text`, the `UIVars` version or (for a text with `{#`) the `UIStrings` version moved, and lays out again only when the result changed. A language switch rewords every label at the next draw; the control API and ids stay language-free.
 

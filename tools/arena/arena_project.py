@@ -53,7 +53,7 @@ class Project:
 def arena_home() -> Path:
     """The folder of the runs of every game of this PC."""
     override = os.environ.get(HOME_ENV)
-    return Path(override).resolve() if override else Path.home() / ".claude" / "arena"
+    return Path(override).resolve() if override else Path.home() / ".bagi-ci" / "arena"
 
 
 def relative_path(value, where: str) -> Path:

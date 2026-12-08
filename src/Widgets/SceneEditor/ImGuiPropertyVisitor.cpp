@@ -1,5 +1,6 @@
 #include "ImGuiPropertyVisitor.h"
 
+#include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Values/Explain/ValueContextRegistry.h>
 #include <BECore/Values/Explain/ValueExplain.h>
 #include <Widgets/AssetBrowser/AssetDrag.h>
@@ -9,7 +10,8 @@
 #include <Widgets/FieldDrawers/AssetPicker.h>
 #include <Widgets/FieldDrawers/FieldDrawers.h>
 #include <Widgets/Icons/IconsLucide.h>
-#include <Widgets/SceneEditor/ComponentDefaults.h>
+#include <Widgets/ImGuiTextInput.h>
+#include <Widgets/SceneEditor/ComponentBaseline.h>
 #include <Widgets/SceneEditor/DefaultMarkDraw.h>
 #include <Widgets/SceneEditor/FieldTooltips.h>
 #include <Widgets/SceneEditor/NumberField.h>
@@ -312,13 +314,12 @@ namespace BECore {
         MakeLabel(label, sizeof(label), name, id);
         const Optional<PoolString> picked = PickAsset(attributes, name, id, value.ToStringView(), TooltipText(attributes));
 
-        char buf[256] = {};
-        const StringView sv = value.ToStringView();
-        size_t copyLen = sv.size() < sizeof(buf) - 1 ? sv.size() : sizeof(buf) - 1;
-        memcpy(buf, sv.data(), copyLen);
-        buf[copyLen] = '\0';
+        // The field edits a copy: the pool's text is never written
+        const ScratchScope scratch;
+        const StringView current = value.ToStringView();
+        ArenaString text(current.data(), current.size());
 
-        const bool changed = ImGui::InputText(label, buf, sizeof(buf));
+        const bool changed = InputGrowingText(label, text);
         const Optional<AssetDragPayload> dropped = AcceptAssetDrop(attributes.asset);
         FieldTooltip(attributes);
         if (dropped) {
@@ -330,7 +331,7 @@ namespace BECore {
             return Edited(true);
         }
         if (changed) {
-            value = PoolString::Intern(StringView(buf));
+            value = PoolString::Intern(StringView(text.data(), text.size()));
         }
         return Edited(changed);
     }
@@ -346,12 +347,7 @@ namespace BECore {
         MakeLabel(label, sizeof(label), name, id);
         const Optional<PoolString> picked = PickAsset(attributes, name, id, value, TooltipText(attributes));
 
-        char buf[256] = {};
-        size_t copyLen = value.size() < sizeof(buf) - 1 ? value.size() : sizeof(buf) - 1;
-        memcpy(buf, value.data(), copyLen);
-        buf[copyLen] = '\0';
-
-        const bool changed = ImGui::InputText(label, buf, sizeof(buf));
+        const bool changed = InputGrowingText(label, value);
         const Optional<AssetDragPayload> dropped = AcceptAssetDrop(attributes.asset);
         FieldTooltip(attributes);
         if (dropped) {
@@ -362,9 +358,6 @@ namespace BECore {
             const StringView path = picked->ToStringView();
             value.assign(path.data(), path.size());
             return Edited(true);
-        }
-        if (changed) {
-            value.assign(buf);
         }
         return Edited(changed);
     }

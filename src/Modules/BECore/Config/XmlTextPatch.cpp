@@ -10,9 +10,16 @@ namespace BECore {
 
         constexpr StringView kNameStopCharacters = "=<>/\"'&";
         constexpr StringView kNameExtraCharacters = "-.";
+        constexpr StringView kCommentOpen = "<!--";
+        constexpr StringView kCommentClose = "-->";
+        constexpr StringView kUtf8ByteOrderMark = "\xEF\xBB\xBF";
+
+        bool IsBlank(char c) {
+            return c == ' ' || c == '\t';
+        }
 
         bool IsXmlSpace(char c) {
-            return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+            return IsBlank(c) || c == '\r' || c == '\n';
         }
 
         bool IsLineBreak(char c) {
@@ -38,7 +45,7 @@ namespace BECore {
             return IsNameStart(c) || (c >= '0' && c <= '9') || kNameExtraCharacters.find(c) != StringView::npos;
         }
 
-        bool IsValidAttributeName(StringView name) {
+        bool IsValidName(StringView name) {
             if (name.empty() || !IsNameStart(name.front())) {
                 return false;
             }
@@ -65,6 +72,9 @@ namespace BECore {
 
         struct ScannedTag {
             size_t nameEnd = 0;
+            /// The '>' that ends the tag, or the '/' of a "/>"
+            size_t close = 0;
+            bool selfClosing = false;
             Vector<ScannedAttribute> attributes;
         };
 
@@ -93,6 +103,8 @@ namespace BECore {
                     return false;
                 }
                 const char c = text[tokenBegin];
+                tag.close = tokenBegin;
+                tag.selfClosing = c == '/';
                 if (c == '>') {
                     return true;
                 }
@@ -277,10 +289,364 @@ namespace BECore {
             return true;
         }
 
+        /// An element as written in the text: from its '<' to the byte after its end tag or "/>"
+        struct LocatedElement {
+            size_t begin = 0;
+            size_t end = 0;
+            ScannedTag tag;
+        };
+
+        bool SkipPast(StringView text, size_t& pos, StringView terminator) {
+            const size_t found = text.find(terminator, pos);
+            if (found == StringView::npos) {
+                return false;
+            }
+            pos = found + terminator.size();
+            return true;
+        }
+
+        /// The byte after the end tag of the element whose start tag ends before @p pos
+        bool FindElementEnd(StringView text, size_t pos, size_t& end, String& error) {
+            ScannedTag tag;
+            size_t depth = 1;
+            while ((pos = text.find('<', pos)) != StringView::npos) {
+                const StringView rest = text.substr(pos);
+                if (rest.starts_with(kCommentOpen)) {
+                    if (!SkipPast(text, pos, kCommentClose)) {
+                        break;
+                    }
+                } else if (rest.starts_with("<![CDATA[")) {
+                    if (!SkipPast(text, pos, "]]>")) {
+                        break;
+                    }
+                } else if (rest.starts_with("<?")) {
+                    if (!SkipPast(text, pos, "?>")) {
+                        break;
+                    }
+                } else if (rest.starts_with("</")) {
+                    if (!SkipPast(text, pos, ">")) {
+                        break;
+                    }
+                    if (--depth == 0) {
+                        end = pos;
+                        return true;
+                    }
+                } else {
+                    size_t nameEnd = pos + 1;
+                    while (nameEnd < text.size() && !IsXmlSpace(text[nameEnd]) && text[nameEnd] != '/' && text[nameEnd] != '>') {
+                        ++nameEnd;
+                    }
+                    if (!ScanStartTag(text, pos + 1, nameEnd - pos - 1, tag, error)) {
+                        return false;
+                    }
+                    if (!tag.selfClosing) {
+                        ++depth;
+                    }
+                    pos = tag.close + 1;
+                }
+            }
+            error = "an element does not end";
+            return false;
+        }
+
+        bool LocateElement(StringView text, pugi::xml_node element, LocatedElement& located, String& error) {
+            if (element.type() != pugi::node_element) {
+                error = "a change names a node that is not an element";
+                return false;
+            }
+            const ptrdiff_t offset = element.offset_debug();
+            if (!MatchesDocument(text, element, located.tag, offset, error)) {
+                return false;
+            }
+            located.begin = static_cast<size_t>(offset) - 1;
+            if (located.tag.selfClosing) {
+                located.end = located.tag.close + 2;
+                return true;
+            }
+            return FindElementEnd(text, located.tag.close + 1, located.end, error);
+        }
+
+        size_t SkipBlanks(StringView text, size_t pos) {
+            while (pos < text.size() && IsBlank(text[pos])) {
+                ++pos;
+            }
+            return pos;
+        }
+
+        size_t SkipBlanksAndComments(StringView text, size_t pos) {
+            while (true) {
+                pos = SkipBlanks(text, pos);
+                size_t after = pos;
+                if (!text.substr(pos).starts_with(kCommentOpen) || !SkipPast(text, after, kCommentClose)) {
+                    return pos;
+                }
+                pos = after;
+            }
+        }
+
+        /// Where the line of @p pos starts; a byte order mark is before the first line, not part of it
+        size_t LineStart(StringView text, size_t pos) {
+            const size_t first = text.starts_with(kUtf8ByteOrderMark) ? kUtf8ByteOrderMark.size() : 0;
+            while (pos > first && !IsLineBreak(text[pos - 1])) {
+                --pos;
+            }
+            return pos;
+        }
+
+        /// Whether nothing but blanks is before @p pos on its line
+        bool StartsLine(StringView text, size_t pos) {
+            return SkipBlanks(text, LineStart(text, pos)) >= pos;
+        }
+
+        /// Whether the byte at @p pos, past the blanks, ends a line
+        bool IsLineEnd(StringView text, size_t pos) {
+            return pos < text.size() && IsLineBreak(text[pos]);
+        }
+
+        /// The byte after the LF, CRLF or CR at @p pos; @p pos at the end of the text
+        size_t LineBreakEnd(StringView text, size_t pos) {
+            if (pos >= text.size()) {
+                return pos;
+            }
+            return text.substr(pos).starts_with("\r\n") ? pos + 2 : pos + 1;
+        }
+
+        StringView FirstLineBreak(StringView text) {
+            const size_t pos = text.find_first_of("\r\n");
+            return pos == StringView::npos ? StringView{"\n"} : text.substr(pos, LineBreakEnd(text, pos) - pos);
+        }
+
+        /// The indentation of @p element when it starts its line
+        Optional<StringView> IndentOf(StringView text, pugi::xml_node element) {
+            const ptrdiff_t offset = element.offset_debug();
+            if (element.type() != pugi::node_element || offset < 1 || static_cast<size_t>(offset) > text.size()) {
+                return std::nullopt;
+            }
+            const size_t open = static_cast<size_t>(offset) - 1;
+            if (!StartsLine(text, open)) {
+                return std::nullopt;
+            }
+            const size_t lineStart = LineStart(text, open);
+            return text.substr(lineStart, open - lineStart);
+        }
+
+        pugi::xml_node FirstElementChild(pugi::xml_node element) {
+            for (const pugi::xml_node child : element.children()) {
+                if (child.type() == pugi::node_element) {
+                    return child;
+                }
+            }
+            return {};
+        }
+
+        /// How a child of @p parent is indented: like its first child, else like the children of an element of the same name
+        /// next to it, else one step of the file deeper than @p parent
+        String ChildIndent(StringView text, pugi::xml_node parent, StringView parentIndent) {
+            if (const auto indent = IndentOf(text, FirstElementChild(parent))) {
+                return String{*indent};
+            }
+            for (const pugi::xml_node sibling : parent.parent().children(parent.name())) {
+                if (const auto indent = IndentOf(text, FirstElementChild(sibling))) {
+                    return String{*indent};
+                }
+            }
+            const StringView outer = IndentOf(text, parent.parent()).value_or(StringView{});
+            String indent{parentIndent};
+            if (parentIndent.size() > outer.size() && parentIndent.starts_with(outer)) {
+                indent.append(parentIndent.data() + outer.size(), parentIndent.size() - outer.size());
+            } else {
+                indent.append("  ");
+            }
+            return indent;
+        }
+
+        bool BuildMarkup(const XmlTextPatch::NewElement& element, bool spaceBeforeSlash, String& markup, String& error) {
+            if (!IsValidName(element.name)) {
+                error = Format("'{}' is not an element name", element.name);
+                return false;
+            }
+            markup = Format("<{}", element.name);
+            for (size_t i = 0; i < element.attributes.size(); ++i) {
+                const XmlTextPatch::Attribute& attribute = element.attributes[i];
+                if (!IsValidName(attribute.name)) {
+                    error = Format("'{}' is not an attribute name", attribute.name);
+                    return false;
+                }
+                for (size_t j = 0; j < i; ++j) {
+                    if (element.attributes[j].name == attribute.name) {
+                        error = Format("the attribute '{}' of a new '<{}>' is set twice", attribute.name, element.name);
+                        return false;
+                    }
+                }
+                markup.push_back(' ');
+                markup.append(attribute.name);
+                markup.append("=\"");
+                if (!AppendEscaped(markup, attribute.value, '"', error)) {
+                    return false;
+                }
+                markup.push_back('"');
+            }
+            markup.append(spaceBeforeSlash ? " />" : "/>");
+            return true;
+        }
+
+        /// Each of @p markup between @p before and @p after
+        String Join(const Vector<String>& markup, StringView before, StringView after) {
+            String joined;
+            for (const String& element : markup) {
+                joined.append(before.data(), before.size());
+                joined.append(element);
+                joined.append(after.data(), after.size());
+            }
+            return joined;
+        }
+
+        Replacement InsertAfter(StringView text, const LocatedElement& after, const Vector<String>& markup) {
+            if (!StartsLine(text, after.begin)) {
+                return {after.end, after.end, Join(markup, {}, {})};
+            }
+            const size_t lineStart = LineStart(text, after.begin);
+            const StringView indent = text.substr(lineStart, after.begin - lineStart);
+            const size_t rest = SkipBlanksAndComments(text, after.end);
+            if (IsLineEnd(text, rest)) {
+                const size_t next = LineBreakEnd(text, rest);
+                return {next, next, Join(markup, indent, text.substr(rest, next - rest))};
+            }
+            String before{FirstLineBreak(text)};
+            before.append(indent.data(), indent.size());
+            return {after.end, after.end, Join(markup, before, {})};
+        }
+
+        Replacement InsertFirst(StringView text, pugi::xml_node parent, const LocatedElement& located, const Vector<String>& markup) {
+            const ScannedTag& tag = located.tag;
+            const bool ownLine = StartsLine(text, located.begin);
+            const size_t lineStart = LineStart(text, located.begin);
+            const StringView parentIndent = ownLine ? text.substr(lineStart, located.begin - lineStart) : StringView{};
+            const StringView lineBreak = FirstLineBreak(text);
+            String before{lineBreak};
+            before.append(ChildIndent(text, parent, parentIndent));
+            String closingLine{lineBreak};
+            closingLine.append(parentIndent.data(), parentIndent.size());
+
+            if (tag.selfClosing) {
+                const size_t from = tag.attributes.empty() ? tag.nameEnd : tag.attributes.back().valueEnd + 1;
+                String block = ">";
+                block.append(ownLine ? Join(markup, before, {}) : Join(markup, {}, {}));
+                if (ownLine) {
+                    block.append(closingLine);
+                }
+                block.append(Format("</{}>", parent.name()));
+                return {from, located.end, eastl::move(block)};
+            }
+
+            const size_t content = tag.close + 1;
+            const size_t rest = SkipBlanksAndComments(text, content);
+            if (IsLineEnd(text, rest)) {
+                const size_t next = LineBreakEnd(text, rest);
+                return {next, next, Join(markup, StringView{before}.substr(lineBreak.size()), text.substr(rest, next - rest))};
+            }
+            if (ownLine && text.substr(content).starts_with("</")) {
+                String block = Join(markup, before, {});
+                block.append(closingLine);
+                return {content, content, eastl::move(block)};
+            }
+            return {content, content, Join(markup, {}, {})};
+        }
+
+        bool BuildInsertion(StringView text, const XmlTextPatch::Insertion& insertion, Vector<Replacement>& replacements, String& error) {
+            LocatedElement parent;
+            if (!LocateElement(text, insertion.parent, parent, error)) {
+                return false;
+            }
+            if (insertion.after && insertion.after.parent() != insertion.parent) {
+                error = Format("the element to insert after is not a child of '<{}>'", insertion.parent.name());
+                return false;
+            }
+            const pugi::xml_node neighbourNode = insertion.after ? insertion.after : FirstElementChild(insertion.parent);
+            LocatedElement neighbour;
+            if (neighbourNode && !LocateElement(text, neighbourNode, neighbour, error)) {
+                return false;
+            }
+            const bool spaceBeforeSlash = neighbourNode && neighbour.tag.selfClosing && text[neighbour.tag.close - 1] == ' ';
+            Vector<String> markup;
+            for (const XmlTextPatch::NewElement& element : insertion.elements) {
+                if (!BuildMarkup(element, spaceBeforeSlash, markup.emplace_back(), error)) {
+                    return false;
+                }
+            }
+            if (!markup.empty()) {
+                replacements.push_back(insertion.after ? InsertAfter(text, neighbour, markup) : InsertFirst(text, insertion.parent, parent, markup));
+            }
+            return true;
+        }
+
+        /// The bytes that go with the removed [begin, end): its whole line when nothing else is on it, else the blanks beside it
+        Replacement RemovalOf(StringView text, size_t begin, size_t end) {
+            const size_t rest = SkipBlanks(text, end);
+            if (rest < text.size() && !IsLineBreak(text[rest])) {
+                return {begin, rest, String{}};
+            }
+            if (StartsLine(text, begin)) {
+                return {LineStart(text, begin), LineBreakEnd(text, rest), String{}};
+            }
+            while (begin > 0 && IsBlank(text[begin - 1])) {
+                --begin;
+            }
+            return {begin, rest, String{}};
+        }
+
+        bool BuildRemovals(StringView text, Span<const pugi::xml_node> removals, Vector<Replacement>& replacements, String& error) {
+            Vector<Replacement> elements;
+            LocatedElement located;
+            for (const pugi::xml_node element : removals) {
+                if (!LocateElement(text, element, located, error)) {
+                    return false;
+                }
+                elements.push_back({located.begin, located.end, String{}});
+            }
+            eastl::sort(elements.begin(), elements.end(), [](const Replacement& a, const Replacement& b) { return a.begin < b.begin; });
+            for (size_t i = 0; i < elements.size();) {
+                const size_t begin = elements[i].begin;
+                size_t end = elements[i].end;
+                // Neighbours with only blanks between them go as one piece, so that their line goes too
+                for (++i; i < elements.size(); ++i) {
+                    if (elements[i].begin < end) {
+                        error = "an element is removed twice, or together with an element that holds it";
+                        return false;
+                    }
+                    if (SkipBlanks(text, end) != elements[i].begin) {
+                        break;
+                    }
+                    end = elements[i].end;
+                }
+                replacements.push_back(RemovalOf(text, begin, end));
+            }
+            return true;
+        }
+
+        bool CheckInsertionPlaces(Span<const pugi::xml_node> removals, Span<const XmlTextPatch::Insertion> insertions, String& error) {
+            for (size_t i = 0; i < insertions.size(); ++i) {
+                const XmlTextPatch::Insertion& insertion = insertions[i];
+                for (const pugi::xml_node removed : removals) {
+                    if (removed == insertion.parent || removed == insertion.after) {
+                        error = Format("'<{}>' is removed and an insertion is placed by it", removed.name());
+                        return false;
+                    }
+                }
+                for (size_t j = 0; j < i; ++j) {
+                    if (insertions[j].parent == insertion.parent && insertions[j].after == insertion.after) {
+                        error = Format("two insertions go to the same place of '<{}>'", insertion.parent.name());
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
         bool CheckAttributeEdits(const XmlTextPatch::ElementEdit& edit, String& error) {
             for (size_t i = 0; i < edit.attributes.size(); ++i) {
                 const String& name = edit.attributes[i].name;
-                if (!IsValidAttributeName(name)) {
+                if (!IsValidName(name)) {
                     error = Format("'{}' is not an attribute name", name);
                     return false;
                 }
@@ -315,6 +681,13 @@ namespace BECore {
     }
 
     bool XmlTextPatch::Apply(StringView text, Span<const ElementEdit> edits, String& out, String& error) {
+        return Apply(text, edits, {}, {}, out, error);
+    }
+
+    bool XmlTextPatch::Apply(StringView text, Span<const ElementEdit> edits, Span<const pugi::xml_node> removals, Span<const Insertion> insertions, String& out, String& error) {
+        if (!CheckInsertionPlaces(removals, insertions, error)) {
+            return false;
+        }
         Vector<Replacement> replacements;
         Vector<ptrdiff_t> offsets;
         ScannedTag tag;
@@ -338,6 +711,15 @@ namespace BECore {
                 return false;
             }
             if (!BuildReplacements(text, edit, tag, replacements, error)) {
+                return false;
+            }
+        }
+
+        if (!BuildRemovals(text, removals, replacements, error)) {
+            return false;
+        }
+        for (const Insertion& insertion : insertions) {
+            if (!BuildInsertion(text, insertion, replacements, error)) {
                 return false;
             }
         }

@@ -19,6 +19,7 @@ What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src
 - **A card is captured ahead of its draw and committed when it answers `changed`**, each card with a capture of its own that is kept from frame to frame, so a settled frame allocates nothing. "Remove" goes through the history; the name and the layer through `RenameNode` and `SetNodeLayer`. The root takes neither of those two: no file holds them.
 - **A gesture is one step.** Changes with one merge target (the node and the component, or the node and the property) join the open step until the widget's `Update` finds the gesture over (`EditGesture`, `src/Modules/BECore/Edit/CLAUDE.md`, "Gestures").
 - **A custom inspector gets undo for free** for whatever it writes into reflected fields, the "UI elements" rect included (a field of the canvas's elements). State outside reflected fields is not seen: it is neither a step nor a mark of an unsaved scene. An element a card adds or removes only marks the scene unsaved.
+- **A drag in the viewport** (a node gizmo, a canvas element, a collider handle) is one step too: the widget answers the drag's events (`Widgets/Viewport/ViewportEvents.h`) with a capture for each kind of drag, begun ahead of the first write, so the drag needs no merge target.
 - A capture holds its component and the elements of a canvas, so the widget releases them with the selection, the scene and the drawn panel.
 - **A control client's structural edit** (`scene_add_node` and the like, `.claude/rules/control-scene-api.md`) is a step too, so `edit.undo` takes it back and the unsaved mark needs no event. After it comes `SceneEvents::SceneStructureEditedEvent`: **whoever keeps a pointer into the tree checks or drops it in that handler**, not at its next frame, where a node made meanwhile may have the dead one's address. The widget keeps the nodes that are left selected, drops the rename, the pending edit, the UI element and the card captures, and announces the selection and the element from the handler (also while the window is closed); a gizmo drag that lost a node and a dialog that lost its target end there as well.
 - **A control client's `doc_set`** of the scene is a step as well, with no event: the cards read the live values (`.claude/rules/control-document-api.md`).
@@ -39,11 +40,21 @@ A Stop of the play session makes every node of the loaded scenes anew (`src/Modu
 
 ## Marks and reset arrows
 
-`RenderComponentInspector` with a `ComponentDefaults` marks each differing top-level field (`DrawDefaultMark`): the accent bar and the reset arrow stand in the indent left of the field and take no room, so a field at its default draws exactly as without defaults and no field id moves.
+`RenderComponentInspector` with a `ComponentBaseline` (`ComponentBaseline.h`: `ComponentDefaults`, or the node file as `PrefabOverridesInspector`) marks each differing top-level field (`DrawDefaultMark`): a bar and the reset arrow stand in the indent left of the field and take no room, so a field that does not differ draws exactly as without a baseline and no field id moves. The colour of the bar and the arrow's tooltip say which baseline it is.
 
 - A `readonly` field and a disabled scope (a locked node) have the bar and no arrow. A field whose visitor draws nothing has neither; the card's "Reset" still covers it.
 - A custom inspector cannot mark its own controls, so the card lists one line per differing field above it; its signature does not change, so a game's inspector gets the arrows too.
 - A click is applied after the inspector has run and removes that field's touch mark only.
+
+## Prefab overrides
+
+For a node at or below an instance of a node file the component list starts with the section "Prefab overrides" (`PrefabOverridesInspector` over `InstanceOverrides`, `src/Modules/BECore/Edit/CLAUDE.md`, "What an instance overrides"): the node file, a row with a Revert button per item of the node and below, and "Revert all". A node under no instance and a generated one have none.
+
+- **Marks.** A component the node file has is compared with the prefab in place of its defaults, on a paired node only: the mark then means "differs from the node file", whatever the default is. An added component keeps the default marks; the card's "Reset" menu item means the defaults everywhere. A component listed as a whole, a canvas's `elements` and hidden fields have no field mark; their way back is the section.
+- **A reset arrow of a prefab field reverts its item** as the row would, not through the card's capture: a draw may show the prefab's value over another authored one, which only the revert takes back.
+- **Applied after the cards.** A click is noted while the frame draws and applied after the last card, since a revert may remove what is being drawn. After one that changes the tree the widget lets go of what it keeps of it, selects again by runtime id what is left and announces the selection.
+- **Only while the scenes are edited:** during a Play the objects hold what the game does with them, so there is no section and the marks are the defaults'. A locked node's section is disabled; the remote inspector has none.
+- A settled frame allocates nothing: the texts of the rows are made when the list is.
 
 ## Field tooltips
 
@@ -77,7 +88,7 @@ The asset `FieldHelpPanel` (hidden until `view.fieldHelp`) over `FieldHelpPanelM
 
 A number of the generic inspector and of the sprite's source rect is drawn by `DrawNumber` (`NumberField.h`), which another custom inspector may call; the UI element section (`UIRectInspector`) draws its own fields. The decisions are in `FieldPresentation`, which needs no ImGui.
 
-- A press on the name and a horizontal drag change the number: the value at the press plus the whole drag times the presentation's speed, through `Constrain`. Counted from the press, so nothing drifts, an integer moves under a speed below one, and a value clamped at an end comes back with the pointer. A click that never moved is no edit.
+- A press on the name and a horizontal drag change the number: the value at the press plus the whole drag times the presentation's speed, through `Constrain`. Counted from the press, so nothing drifts, an integer moves under a speed below one, and a value clamped at an end comes back with the pointer. A click that never moved is no edit. A 64-bit integer is constrained and dragged in whole numbers (`ConstrainValue`, `DraggedValue`), never through `double`, which would drop its low digits.
 - A drag is an edit like any other (a step of the history, and the touch mark goes); a disabled field does not drag.
 - The name is an item of its own, `<name>##label_<id>`, over the text and without room in the layout. The field keeps `##<id>`, which the QA helpers match, so the name's label never holds it.
 - A field named exactly `x`, `y` or `z`, at any depth (a transform, a `Vec2`, a `Rect`), has its frame mixed with the axis colour of the palette.

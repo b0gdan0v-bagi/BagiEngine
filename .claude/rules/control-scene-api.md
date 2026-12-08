@@ -133,7 +133,7 @@ A node and what is below it as exact JSON: what a save would keep, with runtime 
 - A component entry: the factory shape of `Reflection/CLAUDE.md`, "JSON shapes of the reflection pair": `type`, `enabled` and every field, without those the component does not save (`IComponent::IsFieldSaved`). A canvas is whole inside its component entry.
 - Generated descendants are left out, as a save leaves them out; the node asked for is written even when it is generated.
 - `depth` is the node levels below the named node (0: that node alone), all without it; canvas elements are no nodes. A node whose children were cut has no `children` member, one with none has `children: []`; `truncated` says some were cut.
-- **Equality:** the snapshot after `scene_save` and a reload equals the one before but for every `id`, and for the `sourceRef` of an instance that Save writes inline ("Saving").
+- **Equality:** the snapshot after `scene_save` and a reload equals the one before but for every `id`, for the `sourceRef` of an instance that Save writes inline and, while the scenes are edited, for what only a draw wrote ("Saving").
 - **Whatever is answered can be sent back:** `snapshot` is at most `SceneSnapshotLimits::kMaxBytes` and nests at most `SceneSnapshotLimits::kMaxNesting` levels, so a request holds it. Over either the call is `snapshot_too_large`, whose message says to pass `depth` or a deeper node; nothing is cut silently.
 - A saved field under a name the entry uses itself (`type` of a component; `id` or `type` of a node subclass) fails the call with `internal_error`, which names it.
 - Code writes the same entry with `WriteSceneNodeSnapshot` / `WriteSceneRootSnapshot` (`SceneControlSnapshot.h`), under no limit but the depth of the writer.
@@ -162,7 +162,7 @@ Makes a node and what is below it match an entry of the snapshot shape: read, ed
 
 | Method | Node | Component, field |
 |--------|------|------------------|
-| `ui_click` that found its element | the canvas's | the canvas component, no field; also when something above took the press |
+| `ui_click` that found its element, `ui_type` its field | the canvas's | the canvas component, no field; also when something above took the press |
 | `scene_click` that pressed | the named one | none; also when something else took the press |
 | `artgen_accept` with `useOnSelected` that succeeded | the selected one | the sprite renderer's `spriteId`, or the audio source's `clip` |
 
@@ -190,8 +190,11 @@ Clicks a node by name through `UIInput`, as `click_at` clicks a point: a point o
 
 - Writes the **active scene** as the Save of the program's editor writes the scene file (`SaveSceneToConfig`, `SceneConfigWriter.h`): its `<scene>` of the program's own `SceneConfig` is edited and saved by `ConfigManager::SaveConfig`, so a content overlay is honoured. Only what differs from what the element loads as is touched (comments, order, spelling and explicit defaults stay), so an unchanged scene leaves it as it is; the other scenes stay.
 - **Not written:** a node file and a `.ui.xml`. An edit of a canvas element of an instance goes into the scene file as an override. Generated nodes are left out.
+- **Nested instances** stay references at any depth: a change inside one that a node file nests is a patch of the `<node ref>` around it, and one below an inline node or added to an instance is a `<node ref>` of its own (`Scene/CLAUDE.md`, "Saving").
 - It writes the **live** scene: in the Game mode what gameplay changed in authored nodes is saved too, not only what `scene_set` and `scene_set_node` wrote. The editor's Locked and Hidden flags are never saved.
-- `file` is the real file written (the overlay's, when one is set); `notes` are the writer's lines (a node written inline, a node left out, a `<scene>` that could not be edited and was rewritten whole), also logged as warnings. `persistent` is false in a web page: the file lives in the page's memory and is gone on a reload.
+- **While the scenes are edited** a value that only a draw of the scene wrote (a component that sets up what it shows in `OnDraw`) is left out and the file keeps what was authored; any other write is saved (`Edit/CLAUDE.md`, "What a draw writes"). `scene_get` and `scene_snapshot` still show the live values.
+- **A node file that changed** (`doc_save`, the editor's Save, a change on disk) counts for an instance once the scenes took it in: until then the instance is compared with the file it was made from, so no old value becomes an override (`Edit/CLAUDE.md`, "A changed node file").
+- `file` is the real file written (the overlay's, when one is set); `notes` are the writer's lines (a node written inline, also a nested instance alone while the one around it stays a reference; a node left out; a `<scene>` that could not be edited and was rewritten whole), also logged as warnings. `persistent` is false in a web page: the file lives in the page's memory and is gone on a reload.
 - After the write it sends `SceneEvents::SceneSavedEvent`. The Scene Editor then clears its unsaved mark for the active scene, unless canvas edits of its own still wait to go into node files.
 
 ## Codes

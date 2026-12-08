@@ -1,5 +1,6 @@
 #include "Scene.h"
 
+#include <BECore/Edit/DrawWriteLedger.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/MemTag.h>
@@ -108,10 +109,17 @@ namespace BECore {
         if (SceneSpatialSystem* const spatial = FindSystem<SceneSpatialSystem>()) {
             spatial->Draw();
         }
+        // While the scenes are edited, what a component writes in this pass is noted: a save leaves it out
+        DrawWriteLedger& drawn = CoreManager::GetDrawWriteLedger();
+        drawn.BeginDraw(*this);
         SceneDrawSystem::Run(*this);
+        drawn.EndDraw(*this);
 
-        // Widgets and ImGui draw in output pixels, so the scene's fit must not leak out of its pass.
         if (renderer) {
+            for (const SystemEntry& entry : _systems) {
+                entry.system->DrawOverlay(*renderer);
+            }
+            // Widgets and ImGui draw in output pixels, so the scene's fit must not leak out of its pass.
             renderer->SetViewTransform({});
         }
     }
@@ -360,8 +368,18 @@ namespace BECore {
 
         pugi::xml_document expanded;
         String error;
-        if (!ExpandNodeReference(reference, loader, true, expanded, error)) {
+        Vector<String> warnings;
+        NestedNodeFindings nested;
+        if (!ExpandNodeReference(reference, loader, true, expanded, error, &warnings, &nested)) {
             return fail(error);
+        }
+        for (const String& dropped : nested.errors) {
+            LOG_ERROR("Scene '{}': instance of '{}': {}", _name.CStr(), ref, dropped);
+        }
+        for (const auto* skipped : {&warnings, &nested.warnings}) {
+            for (const String& warning : *skipped) {
+                LOG_WARNING("Scene '{}': instance of '{}': {}", _name.CStr(), ref, warning);
+            }
         }
 
         auto node = DeserializeNode(expanded.document_element(), Format("{} instance of {}", _name.CStr(), ref));
@@ -462,10 +480,9 @@ namespace BECore {
         }
 
         pugi::xml_document document;
-        AppendNodeElement(document, node, NodeWriteOptions{.skipGenerated = true});
+        AppendNodeElement(document, node, NodeWriteOptions{.skipGenerated = true, .keepSourceRefs = true});
         auto copy = DeserializeNode(document.document_element(), Format("{} copy of {}", _name.CStr(), node.GetName().CStr()));
         copy->SetName(FreeSiblingName(*parent, Format("{} (copy", node.GetName().CStr()), ")"));
-        copy->SetSourceRef(node.GetSourceRef());
 
         InvalidateDrawOrder();
         copy->WireToScene(this, parent);

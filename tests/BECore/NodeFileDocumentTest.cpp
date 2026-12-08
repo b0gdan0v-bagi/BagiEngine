@@ -50,6 +50,28 @@ namespace BECore::Tests {
 </node>
 )";
 
+        // Nests an instance written without a name, a reference to a file that is not there and one to itself
+        constexpr const char* kNesting = R"(<node name="Box" contentVersion="{}">
+	<components>
+		<component type="TransformComponent" x="10" />
+	</components>
+	<children>
+		<!-- the badge, moved right -->
+		<node ref="nodes/Badge">
+			<!-- kept -->
+			<components>
+				<component type="TransformComponent" x="5" />
+			</components>
+		</node>
+		<!-- not made yet -->
+		<node ref="nodes/Missing" />
+		<node ref="nodes/Box" />
+	</children>
+</node>
+)";
+
+        constexpr const char* kBadge = R"(<node name="Badge" contentVersion="{}"><components><component type="TransformComponent" x="1" y="{}"/></components></node>)";
+
         constexpr StringView kTransform = "TransformComponent";
         constexpr StringView kQuad = "QuadRendererComponent";
 
@@ -115,6 +137,22 @@ namespace BECore::Tests {
 
         Path File() const {
             return _folder / "root" / "config" / "nodes" / "Box.xml";
+        }
+
+        Path BadgeFile() const {
+            return _folder / "root" / "config" / "nodes" / "Badge.xml";
+        }
+
+        void WriteBadge(int y = 2) const {
+            WriteFile(BadgeFile(), Format(kBadge, kContentVersion, y));
+        }
+
+        /// The file becomes the one that nests the badge. Use through ASSERT_NO_FATAL_FAILURE
+        void StartNesting() {
+            _original = Format(kNesting, kContentVersion);
+            WriteFile(File(), _original);
+            WriteBadge();
+            Start();
         }
 
         Path OverlayFile() const {
@@ -395,6 +433,83 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Start());
 
         EXPECT_EQ(Read(At("layer")), "not_editable");
+    }
+
+    TEST_F(NodeFileDocumentTest, ANestedInstanceIsReadExpandedAndAWriteBelowItIsAnOverrideOfItsReference) {
+        ASSERT_NO_FATAL_FAILURE(StartNesting());
+        EXPECT_EQ(Read(At("x", kTransform, "Badge")), "5.0");
+        EXPECT_EQ(Read(At("y", kTransform, "Badge")), "2.0");
+        String snapshot;
+        JsonWriter writer(snapshot);
+        ASSERT_TRUE(_document->WriteSnapshot(At("", {}, "Badge"), writer).has_value());
+        EXPECT_NE(snapshot.find("nodes/Badge"), String::npos) << snapshot.c_str();
+
+        ASSERT_EQ(Write(At("y", kTransform, "Badge"), Number(7)), "");
+        ASSERT_EQ(Write(At("x", kTransform), Number(11)), "");
+
+        EXPECT_TRUE(Save().empty());
+        // The broken references, the one to itself too, and every comment are the file's still
+        const String saved = Replaced(Replaced(_original, R"(x="10")", R"(x="11")"), R"(x="5" />)", R"(x="5" y="7" />)");
+        EXPECT_EQ(ReadFile(File()), saved);
+        EXPECT_EQ(Undo(), EditResult::Applied) << "a save is not another writer's change";
+
+        // Back to what the nested file says
+        ASSERT_EQ(Write(At("y", kTransform, "Badge"), Number(2)), "");
+        ASSERT_EQ(Write(At("x", kTransform, "Badge"), Number(1)), "");
+        EXPECT_TRUE(Save().empty());
+        const String text = ReadFile(File());
+        EXPECT_EQ(text.find("y=\"7\""), String::npos) << text.c_str();
+        EXPECT_EQ(text.find("x=\"5\""), String::npos) << text.c_str();
+        EXPECT_NE(text.find("<!-- kept -->"), String::npos) << text.c_str();
+        EXPECT_NE(text.find(R"(<node ref="nodes/Badge">)"), String::npos) << text.c_str();
+        EXPECT_NE(text.find("nodes/Missing"), String::npos) << text.c_str();
+    }
+
+    TEST_F(NodeFileDocumentTest, ANestedFileChangedWhileEditsWaitIsTakenInAndASaveKeepsTheEditsAndTheComments) {
+        ASSERT_NO_FATAL_FAILURE(StartNesting());
+        ASSERT_EQ(Write(At("y", kTransform, "Badge"), Number(7)), "");
+        ASSERT_EQ(Write(At("x", kTransform), Number(11)), "");
+
+        // The nested file now says what one of the edits wrote
+        WriteBadge(/*y=*/7);
+
+        EXPECT_EQ(Read(At("y", kTransform, "Badge")), "7.0");
+        EXPECT_EQ(Undo(), EditResult::NothingToDo);
+        EXPECT_TRUE(Save().empty()) << "no rewrite of the node";
+        EXPECT_EQ(ReadFile(File()), Replaced(_original, R"(x="10")", R"(x="11")"));
+
+        WriteBadge(/*y=*/8);
+        EXPECT_EQ(Read(At("y", kTransform, "Badge")), "8.0") << "read again with nothing unsaved too";
+    }
+
+    TEST_F(NodeFileDocumentTest, EditsWaitWhileANestedFileTheyWereMadeAgainstDoesNotLoad) {
+        ASSERT_NO_FATAL_FAILURE(StartNesting());
+        ASSERT_EQ(Write(At("y", kTransform, "Badge"), Number(7)), "");
+
+        RemoveFileIfPresent(BadgeFile());
+        const auto saved = _document->Save();
+        ASSERT_FALSE(saved.has_value());
+        EXPECT_EQ(saved.error().code, "not_editable");
+        EXPECT_NE(saved.error().message.find("nodes/Badge"), String::npos) << saved.error().message.c_str();
+        EXPECT_EQ(ReadFile(File()), _original);
+
+        WriteBadge();
+        EXPECT_TRUE(Save().empty());
+        EXPECT_EQ(ReadFile(File()), Replaced(_original, R"(x="5" />)", R"(x="5" y="7" />)"));
+    }
+
+    TEST_F(NodeFileDocumentTest, AWriteThatNoOverrideOfTheNestedReferenceCanSayIsRefused) {
+        WriteFile(_folder / "root" / "config" / "nodes" / "Twins.xml",
+                  Format(R"(<node name="Twins" contentVersion="{}"><children><node name="Dot"/><node name="Dot"/></children></node>)", kContentVersion));
+        _original = Format(R"(<node name="Box" contentVersion="{}"><children><node ref="nodes/Twins" /></children></node>)", kContentVersion);
+        WriteFile(File(), _original);
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        // The name reaches the first of the two alone
+        EXPECT_EQ(Write(At("layer", {}, "Twins/Dot[1]"), Number(3)), "read_only");
+
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        EXPECT_EQ(Read(At("layer", {}, "Twins/Dot[1]")), "0");
     }
 
     TEST_F(NodeFileDocumentTest, AFileThatCannotBeWrittenStaysUnsaved) {

@@ -572,6 +572,20 @@ namespace BECore::Tests {
         ExpectAt(*_child, {10.0f, 0.0f});
     }
 
+    TEST_F(TransformHierarchyTest, ATurnedNodeWithANodeBelowComesAndGoesWithoutAnAllocation) {
+        const auto comeAndGo = [this] {
+            const IntrusivePtr<SceneNode> turned = AddBoxed(*_scene, nullptr, "Turned", {0.0f, 0.0f, 10.0f, 10.0f});
+            TransformOf(*turned).SetRotationDegrees(30.0f);
+            const IntrusivePtr<SceneNode> below = AddBoxed(*_scene, turned.Get(), "Below", {0.0f, 0.0f, 4.0f, 4.0f});
+            static_cast<void>(TransformOf(*below).GetWorldPlacement());
+            _scene->GetRootNode().RemoveChild(turned.Get());
+        };
+        // The pools and the lists take their room
+        comeAndGo();
+        comeAndGo();
+        ExpectNoAllocations(comeAndGo);
+    }
+
     TEST_F(TransformHierarchyDrawTest, ASteadyFrameRecomputesNothing) {
         const uint64_t resolves = _scene->GetWorldResolves();
 

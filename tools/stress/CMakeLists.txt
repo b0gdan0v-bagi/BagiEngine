@@ -1,11 +1,12 @@
 # BagiStress
-# The engine's own stress app: an IGame with no rules and the scenes sprites, entities, ui, cube, cubes, crowd (with ENGINE_UI_RMLUI also rmlui) chosen by argument (CLAUDE.md).
+# The engine's own stress app: an IGame with no rules and the scenes sprites, entities, ui, cube, physics, cubes, crowd (with ENGINE_UI_RMLUI also rmlui) chosen by argument (CLAUDE.md).
 # The engine's own runnable program, in tools/. Not a game of its own repository, so there is no standalone block.
 
 be_add_module(Stress LINK
     BECoreModule
     EventsModule
     GamesModule
+    PhysicsModule
     SDLModule
 )
 be_add_game_reflection(StressModule)
@@ -30,7 +31,7 @@ if(ENGINE_BUILD_TESTS)
     )
     # the control smoke of the app: its own script (a fresh game per scene, the check of the game's log)
     be_add_game_control_tests(BagiStress SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/stress_smoke.py)
-    # the editor attached to the app over two processes (src/Widgets/RemoteEditor); it takes the smoke lock because it moves the app's imgui.ini aside
+    # the editor attached to the app over two processes (src/Widgets/RemoteEditor); it takes the smoke lock for the control port
     if(Python3_FOUND)
         add_test(NAME BagiStressAttachSmoke
             COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/tests/attach_smoke.py --exe $<TARGET_FILE:BagiStress>)
@@ -45,6 +46,15 @@ if(ENGINE_BUILD_TESTS)
         add_test(NAME BagiStressFramesSmoke
             COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/tests/frames_smoke.py --exe $<TARGET_FILE:BagiStress>)
         set_tests_properties(BagiStressFramesSmoke PROPERTIES
+            SKIP_RETURN_CODE 77
+            TIMEOUT 120
+            RESOURCE_LOCK bagi_control_smoke
+            LABELS smoke
+        )
+        # an unused headless program quits by itself (--idle-exit, .claude/rules/control-startup.md); the same lock for the port
+        add_test(NAME BagiStressIdleExitSmoke
+            COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/tests/idle_exit_smoke.py --exe $<TARGET_FILE:BagiStress>)
+        set_tests_properties(BagiStressIdleExitSmoke PROPERTIES
             SKIP_RETURN_CODE 77
             TIMEOUT 120
             RESOURCE_LOCK bagi_control_smoke

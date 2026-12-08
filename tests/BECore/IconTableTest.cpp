@@ -21,10 +21,14 @@
 #include <Physics/Components/BoxColliderComponent.h>
 #include <Physics/Components/CapsuleColliderComponent.h>
 #include <Physics/Components/Chain2DColliderComponent.h>
+#include <Physics/Components/DistanceJointComponent.h>
 #include <Physics/Components/PhysicsWorld2DComponent.h>
 #include <Physics/Components/Polygon2DColliderComponent.h>
+#include <Physics/Components/PrismaticJointComponent.h>
+#include <Physics/Components/RevoluteJointComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Components/SphereColliderComponent.h>
+#include <Physics/Components/WeldJointComponent.h>
 #include <Widgets/EditorLayout/IconTable.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiFonts.h>
@@ -243,7 +247,9 @@ namespace BECore::Tests {
             PhysicsWorld2DComponent::GetStaticTypeMeta(),  RigidBodyComponent::GetStaticTypeMeta(),
             SphereColliderComponent::GetStaticTypeMeta(),  BoxColliderComponent::GetStaticTypeMeta(),
             CapsuleColliderComponent::GetStaticTypeMeta(), Polygon2DColliderComponent::GetStaticTypeMeta(),
-            Chain2DColliderComponent::GetStaticTypeMeta(),
+            Chain2DColliderComponent::GetStaticTypeMeta(), RevoluteJointComponent::GetStaticTypeMeta(),
+            PrismaticJointComponent::GetStaticTypeMeta(),  DistanceJointComponent::GetStaticTypeMeta(),
+            WeldJointComponent::GetStaticTypeMeta(),
         };
         for (const ClassMeta& meta : metas) {
             EXPECT_FALSE(meta.icon.empty()) << meta.typeName.data();

@@ -46,6 +46,16 @@ namespace BECore::Stress {
             return _rmlUiReloadRequests;
         }
 
+        /// False while the scene `physics` has not yet reached the state to measure with what is shown now; true in every other scene
+        bool IsReadyToMeasure() const {
+            return _state.GetScene() != StressScene::Physics || _readyVersion == _state.Version();
+        }
+
+        /// The scene `physics` reached it with the state of version @p version; a later change of the state makes it not ready again
+        void SetReadyToMeasure(uint64_t version) {
+            _readyVersion = version;
+        }
+
         /// Copies the version of the state into the read-only `stateVersion`; called every frame by the run component, so it follows the control API's actions
         void SyncStateVersion();
 
@@ -71,6 +81,7 @@ namespace BECore::Stress {
         BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly, tooltip("The version of the shown state")) uint64_t _stateVersion = 0;
 
         uint32_t _rmlUiReloadRequests = 0;
+        uint64_t _readyVersion = 0;  // 0 is never a version of the state
         StressSettings _settings;
         StressState _state;
         StressGameControl _control;  // after _state: it drives it

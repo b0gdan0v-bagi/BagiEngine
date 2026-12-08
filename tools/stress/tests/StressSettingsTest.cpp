@@ -43,6 +43,8 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(result->load.world, 1u);
         EXPECT_EQ(result->load.churn, 0u);
         EXPECT_FALSE(result->load.mix);
+        EXPECT_EQ(result->load.physicsMode, StressPhysicsMode::Shaken);
+        EXPECT_EQ(result->load.physicsThreads, 0u);
     }
 
     TEST(StressSettingsTest, OtherFlagsOfTheProgramAreIgnored) {
@@ -168,12 +170,26 @@ namespace BECore::Stress::Tests {
         ExpectErrorNaming({"--stress-mix=1"}, "--stress-mix");
     }
 
+    TEST(StressSettingsTest, ThePhysicsFlagsAreRead) {
+        EXPECT_EQ(Parse({"--stress-scene=physics"})->scene, StressScene::Physics);
+        EXPECT_EQ(Parse({"--stress-physics-mode=settled"})->load.physicsMode, StressPhysicsMode::Settled);
+        EXPECT_EQ(Parse({"--stress-physics-mode=Shaken"})->load.physicsMode, StressPhysicsMode::Shaken);
+        EXPECT_EQ(Parse({"--stress-physics-threads=1"})->load.physicsThreads, 1u);
+        EXPECT_EQ(Parse({"--stress-physics-threads=32"})->load.physicsThreads, kMaxPhysicsThreads);
+        for (const char* wrong : {"--stress-physics-threads=0", "--stress-physics-threads=33", "--stress-physics-threads="}) {
+            ExpectErrorNaming({wrong}, "--stress-physics-threads");
+        }
+        for (const char* wrong : {"--stress-physics-mode=still", "--stress-physics-mode"}) {
+            ExpectErrorNaming({wrong}, "--stress-physics-mode");
+        }
+    }
+
     TEST(StressSettingsTest, AnUnknownChoiceNamesItsFlagAndTheChoices) {
         ExpectErrorNaming({"--stress-scene=3d"}, "--stress-scene");
         ExpectErrorNaming({"--stress-measure=wall"}, "--stress-measure");
         ExpectErrorNaming({"--stress-language=de"}, "--stress-language");
         const auto result = Parse({"--stress-scene=3d"});
-        EXPECT_TRUE(result.error().find("sprites, entities, ui, cube, cubes, crowd") != String::npos) << result.error().c_str();
+        EXPECT_TRUE(result.error().find("sprites, entities, ui, cube, physics, cubes, crowd") != String::npos) << result.error().c_str();
     }
 
     TEST(StressSettingsTest, AnEmptyValueIsAnError) {
@@ -208,6 +224,7 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(ToFlagValue(StressScene::Entities), "entities");
         EXPECT_EQ(ToFlagValue(StressLanguage::Ru), "ru");
         EXPECT_EQ(ToFlagValue(StressMeasure::Cpu), "cpu");
+        EXPECT_EQ(ToFlagValue(StressPhysicsMode::Settled), "settled");
         EXPECT_EQ(ToFlagValue(StressMeasure::Frame), "frame");
         EXPECT_FALSE(ParseScene("").has_value());
         EXPECT_FALSE(ParseScene("sprite").has_value());

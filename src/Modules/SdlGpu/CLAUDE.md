@@ -61,7 +61,7 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 - The offscreen device is always in SDL's **debug mode**, a window's only without `NDEBUG`.
 - `Destroy()` releases every SDL object the backend made, cancels an open frame, answers a pending capture with an error and gives back its reference on the video subsystem; the backend can start again.
 - **Frames:** `BeginFrame()` waits for the fence of the frame slot (`kMaxFramesInFlight`) and takes a command buffer; `Present()` submits it with a fence. `EndFrame()` submits nothing. A frame that nothing wrote into the back buffer is cleared at `Present()`.
-- **Capture:** the copy of the back buffer goes into the same command buffer; `Present()` waits for its fence and calls back (a stall).
+- **Capture:** the copy of the back buffer, or of the target of `RequestTargetCapture()`, goes into the same command buffer, into a download buffer made for it (a target may be larger than the back buffer); `Present()` waits for its fence and calls back (a stall). A target nothing has written is an error, and the ImGui shutdown answers a pending capture of a target with one.
 - **Colour:** the back buffer is `R8G8B8A8_UNORM_SRGB` (red first, so the read-back needs no swizzle), and the clear colour is handed to SDL linear.
 
 ## Window
@@ -73,7 +73,7 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 - **Present mode** (`SdlGpuSwapchainPolicy.h`) is chosen as Vulkan's.
 - **Resize:** `BeginFrame()` gives the back buffer the window's pixel size. A minimized or zero-sized window records nothing, keeps a pending capture and sleeps.
 - **The swapchain image** is acquired in `Present()`, last: SDL cancels no command buffer that holds one. The wait for it and for the slot's fence is `FrameStage::Wait`. No image (a window that shows nothing) just submits.
-- A window's capture is opaque.
+- A window's capture of its back buffer is opaque; a render target keeps its alpha.
 - The SDL GPU API has no timestamp queries, so `FrameStats::gpuMs` has no value.
 - No gtest drives a window: `BagiStressControlSmoke` draws in a hidden one.
 
@@ -83,7 +83,7 @@ The `RenderEvents::ImGui*Event` are served in a window alone, with the upstream 
 
 - **Colour:** ImGui means sRGB values and every target here encodes on write, so it is drawn with a pipeline of the engine (`shaders/ImGui.slang`, the upstream shaders with the vertex colour made linear): one for the back buffer, one for the swapchain format of the windows outside the main one.
 - **Those windows** are drawn by a handler of the backend that replaces the upstream `Renderer_RenderWindow`, which knows only the upstream pipeline. It submits before the frame does, so a render target shown there is the one of the last frame, as on Vulkan.
-- `Destroy()` stops ImGui's renderer first, when nothing else has.
+- `Destroy()` stops ImGui's backends first, when nothing else has.
 
 ## Video and drivers
 

@@ -21,6 +21,8 @@ namespace BECore {
     inline constexpr size_t kFrameStageCount = 7;
     static_assert(kFrameStageCount == EnumUtils<FrameStage>::Count(), "kFrameStageCount follows FrameStage");
     inline constexpr size_t kMaxFrameCounters = 16;
+    /// The 60 fps frame budget: fixed in the editor's status bar, the default of the profiler views
+    inline constexpr double kFrameBudgetMs = 1000.0 / 60.0;
 
     struct FrameCounter {
         PoolString name;

@@ -50,6 +50,8 @@ namespace BECore {
 
         /// Serves the request just before the next SDL_RenderPresent with SDL_RenderReadPixels
         void RequestCapture(CaptureCallback callback) override;
+        /// Served at the same point, with the target bound for the read
+        void RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback) override;
 
         SDL_Renderer* GetSDLRenderer() const {
             return _renderer;
@@ -110,6 +112,8 @@ namespace BECore {
         void OnRenderPresent();
         void PresentFrame();
         void ServeCapture();
+        /// The pixels of @p target, which must be one of this renderer; the back buffer is bound again on return
+        CaptureResult ReadTargetPixels(const IRenderTarget& target);
 
         /// Fills the scratch arrays from the vertices of @p batch and queues them: one SDL_RenderGeometryRaw, or one per run of equal mip level
         /// of its texture; false when there is no renderer, the texture is not ours or SDL refused
@@ -144,7 +148,7 @@ namespace BECore {
         void OnImGuiRender();
 
         SDL_Renderer* _renderer = nullptr;
-        CaptureCallback _captureCallback;
+        PendingCapture _capture;
         Vector<SDLRenderTarget*> _targets;  // the live targets, not owned
         SDLRenderTarget* _currentTarget = nullptr;
         Color _nextTargetClear{0, 0, 0, 255};

@@ -86,7 +86,8 @@ printed), 77 skipped (Playwright is not installed, or the named browser is absen
 Limits: check 3 needs a canvas that stands still, with the pointer on the click point, for --settle + 5 s before the click (a game
 with an idle animation, a fade-in that is not over by then or a cursor that blinks fails with "cannot judge"; the idle shots are about
 0.5 s apart, so a blink short enough to fall between two shots is not seen, and a change slower than the whole window is not seen
-and can pass for the click's; raise --settle for a start that is slow). The screenshots are decoded by
+and can pass for the click's; raise --settle for a start that is slow; --no-click-check leaves check 3 out for a page that moves by
+itself, so such a page proves no input). The screenshots are decoded by
 tools/control/tests/png_reader.py (imported from there, not copied), in plain Python: keep the viewport small.
 Run against a real Chromium and Edge with --selftest and every --selftest-fault, and against the page of a game (tools/web/CLAUDE.md).
 """
@@ -475,8 +476,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--click", type=parse_point, metavar="X,Y", help="where to click, in pixels from the top left of the canvas (default: the middle)")
     parser.add_argument("--query", type=parse_query, action="append", default=[], metavar="KEY=VALUE",
                         help="added to the address of the page, for a game that takes options there (repeatable)")
-    parser.add_argument("--no-click-check", action="store_true",
-                        help="leave out check 3 (the click): for a scene that moves by itself")
     parser.add_argument("--viewport", type=parse_size, metavar="WxH", default=DEFAULT_VIEWPORT,
                         help=f"size of the browser window (default: {DEFAULT_VIEWPORT[0]}x{DEFAULT_VIEWPORT[1]}; small, the screenshots are decoded in Python)")
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_SECONDS,
@@ -500,6 +499,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="fail unless a console message (any level) matching this appears within --timeout (repeatable)")
     parser.add_argument("--no-upload-check", action="store_true",
                         help="leave out check 7 (the page posts a match log piece): for a dist built before window.bagiWebPost existed")
+    parser.add_argument("--no-click-check", action="store_true",
+                        help="leave out check 3 (the click changes the canvas): for a page that moves by itself, where it can only say "
+                             "'cannot judge'")
     parser.add_argument("--no-saves-check", action="store_true",
                         help="leave out check 8 (the save folder survives a reload): for a dist built without web/saves.js; the --selftest page has no module")
     parser.add_argument("--stats", action="store_true",
@@ -528,6 +530,8 @@ def parse_options(argv: list[str] | None = None) -> Options:
         parser.error("--device-scale-factor must be positive")
     if args.browser_channel and args.executable_path:
         parser.error("name at most one of --browser-channel and --executable-path")
+    if args.no_click_check and args.click:
+        parser.error("--click belongs to check 3, which --no-click-check leaves out")
     for option, patterns in (("--allow-console", args.allow_console), ("--expect-console", args.expect_console)):
         for pattern in patterns:
             try:
@@ -1615,7 +1619,7 @@ def run_smoke(options: Options, playwright_api) -> int:
     if options.click_check:
         print(f"ok: (3) the canvas changed after the {'tap' if run.touch else 'click'}")
     else:
-        print("skip: (3) the click (--no-click-check)")
+        print("skip: (3) the click: --no-click-check")
     expected = f", {len(options.expect_console)} expected message(s) seen" if options.expect_console else ""
     print(f"ok: (4) no console error outside the allow-list ({errors} allowed, {len(run.console)} messages{expected})")
     if not run.check_canvas_size:

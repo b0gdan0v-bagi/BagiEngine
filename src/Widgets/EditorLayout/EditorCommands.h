@@ -71,15 +71,18 @@ namespace BECore {
         /// Flips what a press in the viewport is for, Play (the game gets it) or Edit (the editor does). ViewportToolbarModel owns the action.
         inline constexpr auto kViewportInputMode = "viewport.inputMode"_intern;
         /// The gizmo tool, the World / Local space of the gizmo and the snap switches (ViewportToolbarModel owns them), and the camera frame of the viewport (ViewportWidget). No default chord:
-        /// a bare letter is refused as a hotkey, the keys W / E / R / X / F are read by the viewport itself while it has the keys
+        /// a bare letter is refused as a hotkey, the keys W / E / R / C / X / F are read by the viewport itself while it has the keys
         inline constexpr auto kViewportToolTranslate = "viewport.tool.translate"_intern;
         inline constexpr auto kViewportToolRotate = "viewport.tool.rotate"_intern;
         inline constexpr auto kViewportToolScale = "viewport.tool.scale"_intern;
+        inline constexpr auto kViewportToolCollider = "viewport.tool.collider"_intern;
         inline constexpr auto kViewportGizmoSpace = "viewport.gizmoSpace"_intern;
         inline constexpr auto kViewportSnap = "viewport.snap"_intern;
         inline constexpr auto kViewportFrameSelected = "viewport.frameSelected"_intern;
         /// The Reset button of the viewport's toolbar: the editor camera back to the whole image. ViewportWidget owns the camera, so it runs the command
         inline constexpr auto kViewportCameraReset = "viewport.cameraReset"_intern;
+        /// Saves the viewport's image as a PNG file (ViewportCapture.h). ViewportWidget runs it, with the picture of its next scene pass
+        inline constexpr auto kViewportCapture = "viewport.capture"_intern;
         /// Switches Game and Editor. Application reads Ctrl+Shift+E from the raw SDL event (RunMode.h), before ImGui, so
         /// this command is fixed: the map lists it, the palette runs it through WidgetManager::RequestToggle().
         inline constexpr auto kModeToggle = "mode.toggle"_intern;
@@ -87,7 +90,7 @@ namespace BECore {
         /// (Profiler/ProfilerToggle.h) and sends this command, which the asset's `command` turns into the open flag
         inline constexpr auto kViewProfiler = "view.profiler"_intern;
         /// The Profiler panel's buttons (config/panels/ProfilerPanel.xml names them). ProfilerPanelModel owns them and runs them only while its panel is open;
-        /// trace takes the literal argument record, restart, write or writeFrames and does nothing for any other text, the rest take none
+        /// trace takes the literal argument record, restart, stop, write or writeFrames and does nothing for any other text, the rest take none
         inline constexpr auto kProfilerTrace = "profiler.trace"_intern;
         inline constexpr auto kProfilerSpikeLive = "profiler.spikeLive"_intern;
         inline constexpr auto kProfilerSpikeClear = "profiler.spikeClear"_intern;
@@ -160,6 +163,11 @@ namespace BECore {
         inline constexpr auto kViewHistory = "view.history"_intern;
         /// The button of a row of the History panel: HistoryPanelModel takes the undo target to the position the argument names, only while its panel is open
         inline constexpr auto kHistoryJump = "history.jump"_intern;
+        /// Show and hide the Physics panel (the `command` of its asset); hidden at start, no default chord
+        inline constexpr auto kViewPhysics = "view.physics"_intern;
+        /// The buttons of the Physics panel: PhysicsPanelModel pauses and resumes the physics, and asks for one step of it, only while its panel is open
+        inline constexpr auto kPhysicsPause = "physics.pause"_intern;
+        inline constexpr auto kPhysicsStep = "physics.step"_intern;
         /// Show and hide the Field Help panel (the `command` of its asset); hidden at start, no default chord
         inline constexpr auto kViewFieldHelp = "view.fieldHelp"_intern;
         /// The Field Help panel's rows and buttons. FieldHelpPanelModel owns them and runs them only while its panel is open; select takes the name of a
@@ -167,6 +175,18 @@ namespace BECore {
         inline constexpr auto kFieldHelpSelect = "fieldHelp.select"_intern;
         inline constexpr auto kFieldHelpSave = "fieldHelp.save"_intern;
         inline constexpr auto kFieldHelpRevert = "fieldHelp.revert"_intern;
+        /// Show and hide the String Table panel (the `command` of its asset); hidden at start, no default chord
+        inline constexpr auto kViewStringTable = "view.stringTable"_intern;
+        /// The String Table panel's buttons. StringTablePanelModel owns them and runs them only while its panel is open; select takes a key as the
+        /// argument, addKey and renameKey take the name from the panel's field
+        inline constexpr auto kStringTableSelect = "stringTable.select"_intern;
+        inline constexpr auto kStringTableSave = "stringTable.save"_intern;
+        inline constexpr auto kStringTableRevert = "stringTable.revert"_intern;
+        inline constexpr auto kStringTableAddKey = "stringTable.addKey"_intern;
+        inline constexpr auto kStringTableRenameKey = "stringTable.renameKey"_intern;
+        inline constexpr auto kStringTableDeleteKey = "stringTable.deleteKey"_intern;
+        inline constexpr auto kStringTableDeleteConfirm = "stringTable.deleteConfirm"_intern;
+        inline constexpr auto kStringTableDeleteCancel = "stringTable.deleteCancel"_intern;
         /// The Game panel's buttons (config/panels/GamePanel.xml names them). GamePanelAssetModel owns them and runs them only while its panel is open;
         /// perform and call take the index of a row of the actions or the methods as the argument, copyState and reset take none
         inline constexpr auto kGamePanelReset = "gamePanel.reset"_intern;

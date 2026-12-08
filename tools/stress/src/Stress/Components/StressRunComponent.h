@@ -29,11 +29,13 @@ namespace BECore::Stress {
      * only with `--stress-frames` (the fixed mode, below) or `--stress-ramp`; a plain run just shows the scene.
      *
      * **Fixed mode.** A sample is the `FrameStats` of the last finished frame, which this update (inside the next frame) reads once per new frame
-     * id; the frame that notices a change of `StressState::Version()` builds the new nodes, so it and the next `warmup` frames are skipped. After
+     * id, with the physics this component read in the update of that frame. The frame that notices a change of `StressState::Version()` builds the
+     * new nodes, so it and the next `warmup` frames are skipped; while `StressGame::IsReadyToMeasure()` is false the warm-up stays ahead. After
      * `frames` samples the line (`FormatJsonLine`) goes to the sink and `ApplicationEvents::QuitEvent` is emitted, once.
      *
      * **Ramp mode** (`--stress-ramp`, which wins over `--stress-frames`). Each new frame's sample goes to the `RampController`, and the count it
-     * answers is set into the state; its settle frames cover the frame that builds the new count. When it is done (or aborted) the line
+     * answers is set into the state; its settle frames cover the frame that builds the new count. A frame of a scene that is not ready to measure
+     * is not fed, so it counts for neither a step nor `kMaxRampFrames`. When it is done (or aborted) the line
      * (`FormatRampLine`) goes out and the application is asked to quit, once. Both modes: `CLAUDE.md`, "Fixed mode" and "Ramp mode".
      *
      * A measuring run of `cubes` or `crowd` on a renderer without 3D draws nothing, so it logs one error and quits without a line.
@@ -78,8 +80,12 @@ namespace BECore::Stress {
         /// Ends a run that would measure a 3D scene which draws nothing; true when it did
         bool RefuseWithout3D(const StressGame& game);
 
-        /// The last finished frame when it is one this component has not looked at yet and the game did advance in it, else null
-        const FrameStats* TakeNewFrame();
+        /// The sample of the last finished frame when it is one to measure and this component has not looked at it yet; every update calls it once
+        Optional<StressSample> TakeNewSample();
+        /// What the physics of the active scene did in the running frame so far
+        PhysicsNumbers ReadPhysics();
+        /// The threads of the physics world of this scene, 0 without one
+        uint32_t GetPhysicsThreads() const;
         void UpdateFixed(const StressGame& game);
         void UpdateRamp(StressGame& game);
         /// Prints the line of the run and ends it
@@ -98,6 +104,8 @@ namespace BECore::Stress {
         uint64_t _seenVersion = 0;    // the StressState version of the last update; 0 is never a version
         uint64_t _firstMeasured = 0;  // the first frame id a sample is taken of
         uint64_t _lastTaken = 0;      // the frame id of the last sample seen (taken or skipped), so a frame is judged once
+        PhysicsNumbers _physics;      // read in the last update, so of the frame whose FrameStats the next one sees
+        uint64_t _seenSteps = 0;      // PhysicsWorld2D::GetStepCount() at that read
         bool _batchingOff = false;    // ApplyBatchingChoice has switched the batcher off
         bool _done = false;
     };

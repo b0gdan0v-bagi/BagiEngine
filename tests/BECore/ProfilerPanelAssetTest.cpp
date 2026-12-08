@@ -4,6 +4,7 @@
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/ProfilerTestSupport.h>
 #include <Common/RegistryEntries.h>
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -407,6 +408,24 @@ namespace BECore::Tests {
         EXPECT_TRUE(Clicked("profiler.trace"));
         EXPECT_EQ(View().traceMessage, kNothingToWrite);
         EXPECT_FALSE(View().recording);
+    }
+
+    TEST_F(ProfilerPanelAssetTest, StopShowsOnlyForARecordingThePanelCanEnd) {
+        const ProfilerStateGuard guard;
+        ShowZoneSections();
+        ASSERT_NO_FATAL_FAILURE(Click("Chrome trace"));
+        EXPECT_EQ(Find("Stop"), nullptr);
+
+        // A profiler build takes the flag from its backend, so only a real Record sets it there
+        if constexpr (BE_PROFILER != 0) {
+            ASSERT_NO_FATAL_FAILURE(Click("Record"));
+        } else {
+            View().canStop = true;
+            Settle();
+        }
+        ASSERT_NO_FATAL_FAILURE(Click("Stop"));
+        EXPECT_TRUE(Clicked("profiler.trace"));
+        EXPECT_EQ(Find("Stop") != nullptr, BE_PROFILER == 0);
     }
 
     TEST_F(ProfilerPanelAssetTest, TheMemorySectionDrawsArenasAndPoolsWithAllocationsNotCounted) {

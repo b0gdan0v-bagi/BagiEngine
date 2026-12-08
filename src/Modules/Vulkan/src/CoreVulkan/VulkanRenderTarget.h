@@ -25,6 +25,7 @@ namespace BECore {
 
         VkDevice      GetDevice()      const { return _device; }
         VkImage       GetImage()       const { return _image; }
+        VkFormat      GetFormat()      const { return _format; }
         VkImageView   GetImageView()   const { return _imageView; }
         VkRenderPass  GetRenderPass()  const { return _renderPass; }
         VkFramebuffer GetFramebuffer() const { return _framebuffer; }
@@ -42,6 +43,7 @@ namespace BECore {
         uint32_t      _writtenEpoch = 0;
         VkDevice      _device      = VK_NULL_HANDLE;
         VkImage       _image       = VK_NULL_HANDLE;
+        VkFormat      _format      = VK_FORMAT_UNDEFINED;
         VkDeviceMemory _memory     = VK_NULL_HANDLE;
         VkImageView   _imageView   = VK_NULL_HANDLE;
         VkSampler     _sampler     = VK_NULL_HANDLE;

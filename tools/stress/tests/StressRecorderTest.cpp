@@ -26,6 +26,7 @@ namespace BECore::Stress::Tests {
                                          "allocTracking",
                                          "allocsPerFrame",
                                          "atlases",
+                                         "awakeBodies",
                                          "backend",
                                          "batchBreakBlend",
                                          "batchBreakBoundary",
@@ -35,6 +36,7 @@ namespace BECore::Stress::Tests {
                                          "batchBreakUnbatched",
                                          "batching",
                                          "churn",
+                                         "contacts",
                                          "count",
                                          "cpuMs",
                                          "cpuMsP50",
@@ -53,6 +55,8 @@ namespace BECore::Stress::Tests {
                                          "interleave",
                                          "manualClock",
                                          "mix",
+                                         "physicsMode",
+                                         "physicsThreads",
                                          "platform",
                                          "presentMs",
                                          "presentMsP50",
@@ -60,6 +64,8 @@ namespace BECore::Stress::Tests {
                                          "scene",
                                          "shadow",
                                          "spriteSize",
+                                         "stepMs",
+                                         "stepMsP50",
                                          "submitMs",
                                          "submitMsP50",
                                          "textureSwitches",
@@ -88,6 +94,9 @@ namespace BECore::Stress::Tests {
             context.load.world = 4;
             context.load.churn = 12;
             context.load.mix = true;
+            context.load.physicsMode = StressPhysicsMode::Settled;
+            context.load.physicsThreads = 8;
+            context.physicsThreads = 3;
             context.target = {.backend = "sdl-gpu-api", .platform = "macOS", .shadow = true};
             return context;
         }
@@ -319,6 +328,38 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(summary.stages.gpuMs, 0.0);
         EXPECT_EQ(summary.stagesP50.gpuMs, 0.0);
         EXPECT_EQ(summary.gpuMsP99, 0.0);
+    }
+
+    TEST(StressRecorderTest, AFrameWithoutAStepIsLeftOutOfTheStepTimeAndOfNothingElse) {
+        StressRecorder recorder;
+        recorder.Reserve(6);
+        for (const double ms : {0.0, 8.0, 0.0, 0.0, 4.0, 0.0}) {
+            StressSample sample;
+            sample.physics = {.stepMs = ms, .contacts = ms, .awakeBodies = ms * 2};
+            recorder.Add(sample);
+        }
+
+        const StressSummary summary = recorder.Summarize();
+        EXPECT_DOUBLE_EQ(summary.physics.stepMs, 6.0);
+        EXPECT_DOUBLE_EQ(summary.stepMsP50, 4.0);
+        EXPECT_DOUBLE_EQ(summary.physics.contacts, 2.0);
+        EXPECT_DOUBLE_EQ(summary.physics.awakeBodies, 4.0);
+    }
+
+    TEST(StressRecorderTest, EveryPhysicsKeyOfTheLineHoldsItsOwnValue) {
+        StressSummary summary;
+        summary.physics = {.stepMs = 1.0, .contacts = 2.0, .awakeBodies = 3.0};
+        summary.stepMsP50 = 4.0;
+
+        const BECore::Tests::JsonDoc parsed(FormatJsonLine(summary, Context()));
+
+        ASSERT_TRUE(parsed.IsParsed());
+        EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "stepMs").value_or(0.0), 1.0);
+        EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "contacts").value_or(0.0), 2.0);
+        EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "awakeBodies").value_or(0.0), 3.0);
+        EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "stepMsP50").value_or(0.0), 4.0);
+        EXPECT_EQ(GetParamString(parsed.Root(), "physicsMode").value_or(""), "settled");
+        EXPECT_EQ(GetParamInt(parsed.Root(), "physicsThreads").value_or(0), 3) << "what the world ran with, not what the flag asked";
     }
 
     TEST(StressRecorderTest, NumbersArePlainDecimalsAndNeverNanOrInf) {

@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!-- A tile of the board scene: the root and `Back` are what a tile with no face shows, and the shadow lies on a layer under every tile -->
-<node contentVersion="7" name="DemoTile">
+<node contentVersion="8" name="DemoTile">
   <components>
     <component type="TransformComponent" x="0" y="0" />
     <component type="RectComponent" width="44" height="60" />

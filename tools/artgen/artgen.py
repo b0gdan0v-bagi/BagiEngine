@@ -9,9 +9,23 @@ The art generation service on the command line (tools/artgen/CLAUDE.md). Standar
                                             [--min-pass N] [--extra N] [--max-cost USD]
                                             [--reference-image <path> [--reference-mode init] [--reference-weight 0.4]]
     python3 tools/artgen/artgen.py check    <png>... [--preset <name or file> [--game-root <game repository>]] [--json]
+    python3 tools/artgen/artgen.py pipeline --game-root <game repository> [--engine-dir engine] [--name artgen] [--title T]
+                                            [--check <pipelines.toml>]
+    python3 tools/artgen/artgen.py accept   --ci-run <N> --game-root <game repository> [--exe <the game's Debug editor>]
+                                            [--into <folder>] [--name a,b,c] [--replace] [--dry-run] [--bagi-ci <program>]
 
 `check` runs the cut-out checks (artgen_checks.py) on files already on disk: exit 0 when every file passes or has no alpha
 channel, 1 when one fails or cannot be read, 2 for a file or preset that cannot be opened.
+
+`pipeline` prints the pipeline block `artgen` of a game's pipelines.toml from the game's own ComfyUI presets (tools/artgen/ci/CLAUDE.md;
+`--title` names the game, the folder's name by default); with `--check FILE` it says instead what of the file no longer fits the
+presets or ci_generate.py, one line each (exit 1), or `ok` (exit 0), and exits 77 below Python 3.11 (reading TOML needs `tomllib`).
+
+`accept` takes the picks marked in run N of the owner's CI (tools/artgen/ci/CLAUDE.md) into the game: `bagi-ci picks N --into <folder>`
+(default `<game root>/artgen/out/ci-N`) downloads them, each gets a name (`<subject>_<n>`, or `--name a,b,c` in the order of the list)
+and the game's own headless Debug editor (`--exe`) Accepts them: the files and the library entries are the editor's, to be reviewed
+with git and committed by the person. `--dry-run` downloads and lists, no editor starts. Exit 0, 1 (a download, the editor or an
+Accept failed), 2 (a refusal: a bad name, no pick, no `--exe`, no `bagi-ci`).
 
 `generate` makes up to `--extra` more images (on the next seeds) while fewer than `--min-pass` pass their checks; both default to
 the preset's `regenerate`, and a run still short at the limit exits 0 (the verdicts are in the provenance).
@@ -38,6 +52,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import artgen_checks  # noqa: E402
+import artgen_ci  # noqa: E402
+import artgen_import  # noqa: E402
+import artgen_picks  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_providers  # noqa: E402
 import artgen_service  # noqa: E402
@@ -49,6 +66,7 @@ EXIT_FAILED = 1
 EXIT_NOT_INSTALLED = 2
 EXIT_USAGE = 2  # `check`: a file or a preset that cannot be read
 EXIT_CANCELLED = 130
+EXIT_SKIPPED = 77  # the convention of the tests: this machine cannot run it
 DEFAULT_REFERENCE_MODE = "init"
 
 
@@ -175,6 +193,62 @@ def cmd_generate(args):
     return EXIT_OK
 
 
+def cmd_pipeline(args):
+    if args.check:
+        if sys.version_info < (3, 11):
+            print("skipped: reading pipelines.toml needs Python 3.11")
+            return EXIT_SKIPPED
+        problems = artgen_ci.check(args.check, args.game_root, args.engine_dir, args.name)
+        print("\n".join(problems) if problems else "ok")
+        return EXIT_FAILED if problems else EXIT_OK
+    print(artgen_ci.block(args.game_root, args.engine_dir, args.name, args.title), end="")
+    return EXIT_OK
+
+
+def describe_accept(pick, name, folder):
+    return f"{name} <- {pick.path.relative_to(folder).as_posix()} ({pick.subject}, {pick.preset})"
+
+
+def accepted_line(pick, name, answer):
+    written = answer.get("png") or answer.get("wav")
+    size = f"{answer['width']}x{answer['height']}" if "width" in answer else f"{answer.get('seconds', 0):.2f} s"
+    return f"accepted {name}: {written}, {size}"
+
+
+def cmd_accept(args):
+    """The picks of a CI run through the editor's Accept; the refusals (exit 2) are found before the editor starts."""
+    from bagi_control_client import ControlError
+    from bagi_session import SessionError
+
+    game_root = Path(args.game_root)
+    folder = Path(args.into) if args.into else game_root / "artgen" / "out" / f"ci-{args.ci_run}"
+    command = [args.bagi_ci] if args.bagi_ci else artgen_picks.BAGI_CI_COMMAND
+    try:
+        if not args.dry_run and not args.exe:
+            raise artgen_picks.PicksRefused("--exe (the game's Debug editor) is needed, or --dry-run to only list the picks")
+        artgen_picks.fetch(args.ci_run, folder, command)
+        picks = artgen_picks.find(folder)
+        taken = artgen_picks.taken_names(game_root)
+        if args.name:
+            names = artgen_picks.check_names([part.strip() for part in args.name.split(",")], picks, taken, args.replace)
+        else:
+            names = artgen_picks.derive_names(picks, taken)
+        for pick, name in zip(picks, names):
+            print(describe_accept(pick, name, folder), flush=True)
+        if args.dry_run:
+            return EXIT_OK
+        with artgen_import.launch_editor(args.exe, game_root) as editor:
+            artgen_import.import_picks(editor, picks, names, lambda pick, name, answer: print(accepted_line(pick, name, answer), flush=True))
+    except artgen_picks.PicksRefused as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_USAGE
+    except (artgen_picks.PicksError, ControlError, SessionError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    print(f"{len(picks)} accepted; review with git status and commit", flush=True)
+    return EXIT_OK
+
+
 def check_line(path, verdict):
     if verdict is None:
         return f"{path}: not applicable (no alpha channel)"
@@ -236,10 +310,27 @@ def main(argv=None):
     check.add_argument("--preset", help="a preset name or .json file whose thresholds are used (default: the defaults)")
     check.add_argument("--game-root", help="the game repository, to find the preset")
     check.add_argument("--json", action="store_true")
+    pipeline = sub.add_parser("pipeline", help="print or check the artgen block of a game's pipelines.toml")
+    pipeline.add_argument("--game-root", required=True, help="the game repository (its artgen/presets/)")
+    pipeline.add_argument("--engine-dir", default="engine", help="where the game's CI steps find the engine (default engine)")
+    pipeline.add_argument("--name", default="artgen", help="the pipeline's name in pipelines.toml (default artgen)")
+    pipeline.add_argument("--title", help="the game's name in the pipeline's title (default: the game folder's name)")
+    pipeline.add_argument("--check", metavar="FILE", help="check this pipelines.toml against the presets instead of printing the block")
+    accept = sub.add_parser("accept", help="take the picks of a CI run into the game through the editor's Accept")
+    accept.add_argument("--ci-run", type=int, required=True, metavar="N", help="the run of the CI server (bagi-ci picks N)")
+    accept.add_argument("--game-root", required=True, help="the game repository")
+    accept.add_argument("--exe", help="the game's Debug editor (a build with the editor); not needed with --dry-run")
+    accept.add_argument("--into", help="where the picks are downloaded (default <game root>/artgen/out/ci-N)")
+    accept.add_argument("--name", help="one name per pick, in the order of the list, comma-separated (default: derived from the subjects)")
+    accept.add_argument("--replace", action="store_true", help="let a --name replace a sprite or a file the game already has")
+    accept.add_argument("--dry-run", action="store_true", help="download and list the picks with their names, change nothing in the game")
+    accept.add_argument("--bagi-ci", metavar="PROGRAM", help="the CI client (default bagi-ci on PATH)")
     args = parser.parse_args(argv)
     try:
-        return {"status": cmd_status, "presets": cmd_presets, "generate": cmd_generate, "check": cmd_check}[args.command](args)
-    except (artgen_preset.PresetError, artgen_service.RequestError, GenerationError) as error:
+        commands = {"status": cmd_status, "presets": cmd_presets, "generate": cmd_generate, "check": cmd_check, "pipeline": cmd_pipeline,
+                    "accept": cmd_accept}
+        return commands[args.command](args)
+    except (artgen_preset.PresetError, artgen_service.RequestError, GenerationError, artgen_ci.PipelineError) as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_USAGE if args.command == "check" else EXIT_FAILED
 

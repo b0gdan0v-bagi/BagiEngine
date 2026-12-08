@@ -28,6 +28,8 @@ namespace BECore {
     class ConfigDocumentStore : public SubscriptionHolder {
     public:
         ConfigDocumentStore();
+        /// Edits that were not saved are lost with the store (the editor is left): one warning per config that had some
+        ~ConfigDocumentStore() override;
 
         /// Starts to listen to the changes of the configs; once, ahead of the first session
         void Initialize();

@@ -1,6 +1,7 @@
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Renderer/MipChain.h>
 #include <Common/Gpu2DCases.h>
+#include <Common/GpuCaptureCases.h>
 #include <CoreVulkan/Gpu/VulkanGpuDevice.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
 #include <Vulkan/VulkanTestSupport.h>
@@ -148,6 +149,22 @@ namespace BECore::Tests {
             EXPECT_EQ(pending, 2);
             EXPECT_EQ(replaced, 1);
         });
+    }
+
+    TEST(VulkanOffscreenPixelTest, ATargetCaptureHoldsTheTargetAtItsOwnSize) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { GpuCapture::ExpectATargetCaptureToHoldTheTargetAtItsOwnSize(backend); });
+    }
+
+    TEST(VulkanOffscreenPixelTest, ATargetAndABackBufferRequestReplaceEachOther) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { GpuCapture::ExpectATargetAndABackBufferRequestToReplaceEachOther(backend); });
+    }
+
+    TEST(VulkanOffscreenPixelTest, ATargetThatCannotBeReadIsAnError) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { GpuCapture::ExpectATargetThatCannotBeReadToBeAnError(backend); });
+    }
+
+    TEST(VulkanOffscreenPixelTest, DestroyAnswersAPendingTargetCapture) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { GpuCapture::ExpectDestroyToAnswerAPendingTargetCapture(backend); });
     }
 
     TEST(VulkanOffscreenPixelTest, ABackendThatFailedToStartCanBeDestroyedAndStartedAgain) {

@@ -11,7 +11,7 @@
         <element type="PanelNumber" id="customHeight" bind="tb.customHeight" text="H" min="64" max="4096" input="true" width="4.3" visible="tb.isCustom" tooltip="The height of the image in pixels"/>
         <element type="PanelCheckbox" id="rotate" bind="tb.rotated" text="Rotate" icon="rotate-cw" enableWhen="!tb.sizeFree" tooltip="Swap the width and the height of a device or custom size, turn the ratio of an aspect (not for Free)"/>
         <element type="PanelCombo" id="safeArea" bind="tb.safeAreaRow" items="tb.safeAreaItems" width="9.3" tooltip="Simulate a safe area for the canvases: a notch, side insets or the cut-out of the chosen device"/>
-        <element type="PanelDropdown" id="overlays" text="Overlays" icon="layers" tooltip="What is drawn over the image: the safe area, the bounds of the view and the canvases, the touch targets, the regions, the rects, anchors and findings of the UI elements">
+        <element type="PanelDropdown" id="overlays" text="Overlays" icon="layers" tooltip="What is drawn over the image: the safe area, the bounds of the view and the canvases, the touch targets, the regions, the rects, anchors and findings of the UI elements, the physics of the scene">
           <elements>
             <element type="PanelCheckbox" id="safeAreaOutline" bind="tb.overlaySafeArea" text="Safe area"/>
             <element type="PanelCheckbox" id="viewBounds" bind="tb.overlayViewBounds" text="View bounds"/>
@@ -23,6 +23,12 @@
             <element type="PanelCheckbox" id="anchors" bind="tb.overlayAnchors" text="Anchors and pivots"/>
             <element type="PanelCheckbox" id="designRect" bind="tb.overlayDesignRect" text="Design rectangle"/>
             <element type="PanelCheckbox" id="findings" bind="tb.overlayFindings" text="Findings"/>
+            <element type="PanelSeparator" id="physicsLine"/>
+            <element type="PanelCheckbox" id="physics" bind="tb.physics" text="Physics" tooltip="Draw the colliders and, once the scene is played, the bodies, contacts and joints of the physics world (not stored)"/>
+            <element type="PanelCheckbox" id="physicsShapes" bind="tb.physicsShapes" text="Shapes" visible="tb.physics"/>
+            <element type="PanelCheckbox" id="physicsBounds" bind="tb.physicsBounds" text="Bounding boxes" visible="tb.physics"/>
+            <element type="PanelCheckbox" id="physicsContacts" bind="tb.physicsContacts" text="Contacts" visible="tb.physics"/>
+            <element type="PanelCheckbox" id="physicsJoints" bind="tb.physicsJoints" text="Joints" visible="tb.physics"/>
             <element type="PanelSeparator" id="canvasesLine" visible="tb.hasCanvases"/>
             <element type="PanelText" id="canvasesTitle" text="Canvases" style="Disabled" visible="tb.hasCanvases"/>
             <element type="PanelTable" id="canvases" source="tb.canvases" header="false" visible="tb.hasCanvases">
@@ -40,6 +46,7 @@
             </element>
           </elements>
         </element>
+        <element type="PanelButton" id="capture" icon="camera" command="viewport.capture" tooltip="Save the image as a PNG at the size of the size picker, without the editor's drawing: into Pictures/Bagi Captures, or into the editor's folder in a run no person watches. Hotkey: F9 by default"/>
         <element type="PanelButton" id="play" text="Play" icon="gamepad-2" visible="tb.inputMode == Play" enableWhen="!tb.inputModeForced" command="viewport.inputMode" tooltip="Where a click on the image goes: Play sends it to the game as the window would, Edit keeps it for the editor (the game gets nothing). Hold Alt (Option) for the other one for one click. Hotkey: F8 by default. While the scenes are edited it is Edit"/>
         <element type="PanelButton" id="edit" text="Edit" icon="mouse-pointer-2" visible="tb.inputMode == Edit" enableWhen="!tb.inputModeForced" command="viewport.inputMode" tooltip="Where a click on the image goes: Play sends it to the game as the window would, Edit keeps it for the editor (the game gets nothing). Hold Alt (Option) for the other one for one click. Hotkey: F8 by default. While the scenes are edited it is Edit"/>
         <element type="PanelText" id="zoom" bind="tb.zoomText" style="Disabled" mono="true" tooltip="The size of the image on the screen. Wheel: zoom about the pointer, middle button or Space + left button: pan, F: frame the selection (Edit input mode)"/>
@@ -53,6 +60,7 @@
         <element type="PanelButton" id="toolMove" icon="move-3d" fill="Accent" fillWhen="tb.tool == Translate" enableWhen="tb.inputMode == Edit" command="viewport.tool.translate" tooltip="Move the selected nodes: drag an arrow or the square (W)"/>
         <element type="PanelButton" id="toolRotate" icon="rotate-3d" fill="Accent" fillWhen="tb.tool == Rotate" enableWhen="tb.inputMode == Edit" command="viewport.tool.rotate" tooltip="Rotate the selected nodes about the pivot: drag the ring (E)"/>
         <element type="PanelButton" id="toolScale" icon="scale-3d" fill="Accent" fillWhen="tb.tool == Scale" enableWhen="tb.inputMode == Edit" command="viewport.tool.scale" tooltip="Scale the selected nodes: drag a corner or a side; Shift keeps the aspect (R)"/>
+        <element type="PanelButton" id="toolCollider" icon="shapes" fill="Accent" fillWhen="tb.tool == Collider" enableWhen="tb.inputMode == Edit" command="viewport.tool.collider" tooltip="Resize the box, sphere and capsule colliders of the selected node: drag a handle; Shift keeps the aspect of a box corner (C)"/>
         <element type="PanelButton" id="spaceWorld" text="World" icon="globe" visible="tb.space == World" enableWhen="tb.inputMode == Edit" command="viewport.gizmoSpace" tooltip="The axes of the Move gizmo: World (the screen's) or Local (the turned axes of the node); a group always uses World (X)"/>
         <element type="PanelButton" id="spaceLocal" text="Local" icon="box" visible="tb.space == Local" enableWhen="tb.inputMode == Edit" command="viewport.gizmoSpace" tooltip="The axes of the Move gizmo: World (the screen's) or Local (the turned axes of the node); a group always uses World (X)"/>
         <element type="PanelDropdown" id="snap" text="Snap" icon="magnet" enableWhen="tb.inputMode == Edit" tooltip="Snap a drag to a step; hold Ctrl (Cmd) to flip the switches for one drag">

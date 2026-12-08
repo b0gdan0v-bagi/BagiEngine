@@ -17,9 +17,13 @@
 #include <BECore/UI/UIPreviewOverlay.h>
 #include <Generated/ViewportEvents.gen.hpp>
 #include <Generated/ViewportWidget.gen.hpp>
+#include <Physics/PhysicsDebugDraw.h>
 #include <Widgets/AssetBrowser/AssetDrag.h>
 #include <Widgets/EditorLayout/ComponentCategories.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/EditorLayout/EditorHost.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
@@ -27,6 +31,7 @@
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
 #include <Widgets/SceneEditor/SceneAssetDrop.h>
+#include <Widgets/Viewport/ViewportCapture.h>
 #include <Widgets/Viewport/ViewportGizmos.h>
 #include <Widgets/Viewport/ViewportUIDebug.h>
 #include <Widgets/Viewport/ViewportUIGizmos.h>
@@ -59,10 +64,9 @@ namespace BECore {
         constexpr ImU32 kRegionColor = IM_COL32(0, 215, 215, 230);
         constexpr ImU32 kRegionFill = IM_COL32(0, 215, 215, 30);
         constexpr float kRegionLabelInset = 3.0f;  // the gap between the outline of a region and its name, in screen units
-        // Bars thinner than this (output pixels) are not tinted
         constexpr const char* kPausedMark = ICON_LC_PAUSE " Paused";
         constexpr const char* kPlayingMark = ICON_LC_PLAY " Playing: changes are discarded at Stop";
-
+        // Bars thinner than this (output pixels) are not tinted
         constexpr float kMinBarSize = 0.5f;
         // Two bounds closer than this (output pixels) are the same rect
         constexpr float kSameRectTolerance = 0.5f;
@@ -71,6 +75,7 @@ namespace BECore {
         constexpr float kTouchOutlineThickness = 3.0f;  // wider than the selection's, so a touched node that is selected shows
         constexpr const char* kImageHitArea = "##ViewportImage";
         constexpr float kMutedCategoryAlpha = 0.5f;  // a selected node that is not the primary one, outlined in its category's colour
+        constexpr size_t kNoTargetTextSize = 96;     // the line shown in place of the image, with the longest size it can name
 
         // The device of a shape for the Device safe area; none for a custom or an aspect shape and for an index this build lacks
         const PreviewDevice* DeviceOf(const PreviewShape& shape) {
@@ -79,6 +84,10 @@ namespace BECore {
                 return nullptr;
             }
             return &devices[static_cast<size_t>(shape.device)];
+        }
+
+        UITextInput& TextInput() {
+            return CoreManager::GetUIInput().GetTextInput();
         }
 
         bool SameRect(const Rect& a, const Rect& b) {
@@ -124,6 +133,7 @@ namespace BECore {
         // area or the density of the target in Game mode whatever state the widget dies in
         CoreManager::GetUIEnvironment().SetSafeAreaOverride(std::nullopt);
         CoreManager::GetUIEnvironment().SetPixelDensityOverride(std::nullopt);
+        TextInput().SetOutputPlacement(std::nullopt);
         // A drag in progress gives the nodes their start values back, so the scene is not left half moved
         DropLocalInput();
         SceneManager* const sceneManager = CoreManager::FindSceneManager();
@@ -140,9 +150,14 @@ namespace BECore {
         Subscribe<EditorCommandEvent, &ViewportWidget::OnCommand>(this);
         Subscribe<SceneSelectionChangedEvent, &ViewportWidget::OnSelectionChanged>(this);
         Subscribe<UIElementSelectedEvent, &ViewportWidget::OnUIElementSelected>(this);
+        Subscribe<ViewportTextFitHighlightEvent, &ViewportWidget::OnTextFitHighlight>(this);
         Subscribe<ScenesWillRestoreEvent, &ViewportWidget::OnScenesWillRestore>(this);
         _panelHandle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kViewport, *this);
         return true;
+    }
+
+    void ViewportWidget::OnTextFitHighlight(const ViewportTextFitHighlightEvent& event) {
+        _highlightTextFit = event.enabled;
     }
 
     void ViewportWidget::OnUIElementSelected(const UIElementSelectedEvent& event) {
@@ -161,6 +176,9 @@ namespace BECore {
             _frameRequested = true;  // the panel size and the base zoom are known in Update
         } else if (event.commandId == EditorCommandIds::kViewportCameraReset) {
             _camera.Reset();
+        } else if (event.commandId == EditorCommandIds::kViewportCapture) {
+            // A chord reaches the command also in a host that offers no button for it
+            _captureRequested = IsEditorCommandAvailable(event.commandId.ToStringView());
         }
     }
 
@@ -178,14 +196,18 @@ namespace BECore {
             _remoteView.Release();
         }
         if (!_open) {
+            DropLocalInput();
             _focusArrival.Reset();
+            RefuseCapture("the Viewport is closed");
             return;
         }
         if (remote != nullptr) {
             DrawRemoteWindow(*remote);
+            RefuseCapture("the Viewport shows an attached program");
             return;
         }
         DrawViewportWindow();
+        RefuseCapture("the Viewport is not on the screen");
         // Its own window, so it can be docked beside the viewport; drawn from the findings the viewport's pass just made
         IViewportToolbar& toolbar = ViewportToolbarRegistry::GetInstance().GetOrDefault();
         if (toolbar.GetPreview().overlays.findings && !_uiDebug.DrawFindingsWindow()) {
@@ -193,10 +215,17 @@ namespace BECore {
         }
     }
 
+    void ViewportWidget::RefuseCapture(StringView reason) {
+        if (std::exchange(_captureRequested, false)) {
+            EditorToastEvent::Emit(ToastLevel::Warning, "No image saved: {}"_format(reason));
+        }
+    }
+
     void ViewportWidget::DropLocalInput() {
         SceneManager* const sceneManager = CoreManager::FindSceneManager();
         Scene* const scene = sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr;
         _gizmos.AbortDrag(scene);
+        _colliderGizmos.AbortDrag(scene);
         _uiGizmos.AbortDrag(scene);
         _boxSelect.Cancel();
         _cameraInput.Cancel();
@@ -225,7 +254,9 @@ namespace BECore {
     }
 
     bool ViewportWidget::BeginViewportWindow() {
-        const bool shown = ImGui::Begin("Viewport", &_open);
+        // While a field of the game is typed into, its keys must not move ImGui's navigation as well: a space would press the button the arrows reached
+        const ImGuiWindowFlags flags = TextInput().HasFocus() ? ImGuiWindowFlags_NoNavInputs : ImGuiWindowFlags_None;
+        const bool shown = ImGui::Begin("Viewport", &_open, flags);
         if (_focusArrival.Update()) {
             EditorUndoRegistry::GetInstance().FocusScene();
         }
@@ -234,7 +265,9 @@ namespace BECore {
 
     void ViewportWidget::DrawViewportWindow() {
         ImGui::SetNextWindowSize({800.0f, 600.0f}, ImGuiCond_FirstUseEver);
+        // Without an image there is nothing to point at: a press or a drag left running would resume when it comes back
         if (!BeginViewportWindow()) {
+            DropLocalInput();
             ImGui::End();
             return;
         }
@@ -253,6 +286,7 @@ namespace BECore {
         const uint32_t w = target.width;
         const uint32_t h = target.height;
         if (w == 0 || h == 0) {
+            DropLocalInput();
             ImGui::End();
             return;
         }
@@ -262,15 +296,23 @@ namespace BECore {
 
         IRenderer* renderer = CoreManager::GetRenderer().Get();
         if (!renderer) {
+            DropLocalInput();
             ImGui::End();
             return;
         }
 
-        if (!_renderTarget || _lastWidth != w || _lastHeight != h) {
+        const bool resized = _lastWidth != w || _lastHeight != h;
+        if (resized) {
+            _camera.Reset();  // a camera over another shape of target would look at nothing in particular
+        }
+        if (!_renderTarget || resized) {
             _renderTarget = renderer->CreateRenderTarget(w, h);
             _lastWidth = w;
             _lastHeight = h;
-            _camera.Reset();  // a camera over another shape of target would look at nothing in particular
+            // A target that cannot be made is asked for again every frame, so the log hears of a size once
+            if (!_renderTarget && resized) {
+                LOG_ERROR("ViewportWidget: no render target of {} x {}", w, h);
+            }
         }
 
         if (_renderTarget) {
@@ -293,13 +335,21 @@ namespace BECore {
             if (activeScene) {
                 activeScene->SetViewOverride(toolbar.GetForcedView(activeScene));
             }
+            // A world paints the physics debug draw (the toolbar's Overlays) inside the pass, not over the image, so the pass a capture takes goes without it
+            bool& physicsDebugDraw = PhysicsDebugDraw::GetInstance().GetOptions().enabled;
+            const bool physicsDebugDrawWanted = physicsDebugDraw;
+            physicsDebugDraw = physicsDebugDrawWanted && !_captureRequested;
             CoreManager::GetSceneManager().DrawAll();
+            physicsDebugDraw = physicsDebugDrawWanted;
             if (activeScene) {
                 activeScene->SetViewOverride(std::nullopt);
             }
             uiEnvironment.SetSafeAreaOverride(std::nullopt);
             uiEnvironment.SetPixelDensityOverride(std::nullopt);
             renderer->UnsetRenderTarget();
+            if (std::exchange(_captureRequested, false)) {
+                renderer->RequestTargetCapture(_renderTarget, &SaveViewportCapture);
+            }
 
             // The image is drawn by the draw list at the camera's rect, so the item the layout sees is the hit area over the un-zoomed rect, centered when the shape leaves
             // room on one side. It is an item with an id of its own: the press is always seen (an Image has no id, its hover is fragile) and never starts a window move
@@ -327,8 +377,12 @@ namespace BECore {
             bool panTookPress = false;
             if (editing) {
                 panTookPress = _cameraInput.Update(_camera, {imageMin.x, imageMin.y, shown.x, shown.y}, zoom, imageHovered, editorTarget);
-                _gizmos.ReadKeys(toolbar);
-                if (ViewportKeyPressed(ImGuiKey_F) || _frameRequested) {
+                // A letter typed into a field of the game is no key of the viewport
+                const bool typing = TextInput().HasFocus();
+                if (!typing && !_colliderGizmos.IsDragging()) {  // the tool does not change under a drag
+                    _gizmos.ReadKeys(toolbar);
+                }
+                if ((!typing && ViewportKeyPressed(ImGuiKey_F)) || _frameRequested) {
                     FrameSelection(activeScene, shown, zoom);
                 }
             } else {
@@ -337,6 +391,9 @@ namespace BECore {
             _frameRequested = false;
 
             const ViewportFrame frame = MakeViewportFrame(editing ? _camera : ViewportCamera{}, imageMin, shown, size, zoom);
+            // A field lays out in the target's pixels; the input method needs its place on the window, and ImGui's screen is the desktop's with platform windows on
+            const ImVec2 windowMin = ImGui::GetMainViewport()->Pos;
+            TextInput().SetOutputPlacement(TextOutputPlacement{{frame.origin.x - windowMin.x, frame.origin.y - windowMin.y}, frame.scale});
             toolbar.PublishCamera(frame.scale * kPercent, !_camera.IsIdentity());
             ImDrawList* const drawList = ImGui::GetWindowDrawList();
             drawList->PushClipRect(frame.imageMin, frame.imageMax, true);
@@ -359,26 +416,41 @@ namespace BECore {
                 ViewportAssetDropEvent::Emit(droppedAsset->kind, PoolString::Intern(StringView(droppedAsset->path)), at.x, at.y);
             }
 
-            // The gizmos go before the mouse is forwarded, so a press on a handle is consumed first. The UI element's handles come before the node gizmo, which stays out of a drag of
-            // theirs and of a pointer over one of them
+            // The gizmos go before the mouse is forwarded, so a press on a handle is consumed first. The UI element's handles come before the node and collider gizmos, which stay out of a
+            // drag of theirs and of a pointer over one of them
             const bool pointerFree = editing && editorTarget && !_cameraInput.IsPanning();
             const SceneNode* const primary = activeScene && activeScene == _selectedScene && !_selectedNodes.empty() ? _selectedNodes.back() : nullptr;
-            const bool uiTookPress = _uiGizmos.Update({activeScene, primary, &frame, editing, pointerFree && !_gizmos.IsDragging(), imageHovered});
+            const bool uiTookPress = _uiGizmos.Update({activeScene, primary, &frame, editing, pointerFree && !_gizmos.IsDragging() && !_colliderGizmos.IsDragging(), imageHovered});
             const bool nodeGizmoFree = pointerFree && !_uiGizmos.IsDragging() && !_uiGizmos.IsOverHandle();
-            const bool gizmoTookPress =
-                _gizmos.Update({activeScene, {_liveSelection.data(), _liveSelection.size()}, &frame, editing, nodeGizmoFree, imageHovered, toolbar.GetGizmoSettings()}) || uiTookPress;
+            const ViewportGizmoContext gizmoContext{activeScene, {_liveSelection.data(), _liveSelection.size()}, &frame, editing, nodeGizmoFree, imageHovered, toolbar.GetGizmoSettings()};
+            const bool nodeTookPress = _gizmos.Update(gizmoContext);
+            const bool colliderTookPress = _colliderGizmos.Update(gizmoContext);
+            const bool gizmoTookPress = uiTookPress || nodeTookPress || colliderTookPress;
             _boxSelect.Update(frame, activeScene, pointerFree, imageHovered, gizmoTookPress);
 
             // Hand the mouse to the scene with target-pixel coordinates, so it can map them to scene units (Scene::ScreenToSceneX/Y) with the fit of its last draw
             ForwardMouse(frame, inputMode, oneOffModifier, imageHovered, panTookPress || gizmoTookPress);
             DrawGameMarks(frame.imageMin, frame.imageMax);
             DrawInputModeMark(frame.imageMin, frame.imageMax, ResolveTarget(inputMode, oneOffModifier));
+        } else {
+            DropLocalInput();
+            char text[kNoTargetTextSize];
+            std::snprintf(text, sizeof(text), "The renderer could not make a %u x %u render target", w, h);
+            EmptyState(ICON_LC_IMAGE_OFF, text);
         }
 
+        YieldKeyboardToTextField();
         ImGui::End();
     }
 
     void ViewportWidget::Draw() {}
+
+    void ViewportWidget::YieldKeyboardToTextField() const {
+        // ImGui's keyboard navigation claims the keyboard for a focused window, which would keep every key from the field. A text box of the editor keeps its own
+        if (TextInput().HasFocus() && ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && !ImGui::GetIO().WantTextInput) {
+            ImGui::SetNextFrameWantCaptureKeyboard(false);
+        }
+    }
 
     void ViewportWidget::DrawGrid(const ViewportFrame& frame) const {
         if (!_gridEnabled || _gridStep <= 0) {
@@ -492,16 +564,18 @@ namespace BECore {
             }
         }
 
-        // The UI debug overlays go over the touch targets; nothing is collected or validated while all four are off
-        const bool uiDebug = scene && ViewportUIDebug::AnyOn(overlays);
+        // The UI debug overlays go over the touch targets; nothing is collected or validated while all four and the text-fit highlight are off
+        const bool anyOverlay = scene && ViewportUIDebug::AnyOn(overlays);
+        const bool uiDebug = anyOverlay || (scene && _highlightTextFit);
         if (uiDebug) {
-            _uiDebug.Collect(scene, [&toolbar](const SceneNode* node) { return toolbar.IsCanvasEnabled(node); });
-            _uiDebug.Draw(*drawList, frame, overlays, hovered, mouse);
+            // The canvas switches belong to the four overlays: with none on they are out of sight and switch nothing off
+            _uiDebug.Collect(scene, [&toolbar, anyOverlay](const SceneNode* node) { return !anyOverlay || toolbar.IsCanvasEnabled(node); });
+            _uiDebug.Draw(*drawList, frame, overlays, _highlightTextFit, hovered, mouse);
         } else {
             _uiDebug.Release();
         }
         // An empty list while the four are off: the Overlays popup lists the canvases only while one of them is on
-        toolbar.PublishCanvases(scene, _uiDebug.GetCanvasRows());
+        toolbar.PublishCanvases(scene, anyOverlay ? _uiDebug.GetCanvasRows() : Span<const CanvasSwitchRow>{});
 
         // The selected element in the shapes checked in the popup, nothing is probed while none is
         _uiShapes.SetShapes(toolbar.GetShapeMask(), toolbar.IsLandscapeShapes());

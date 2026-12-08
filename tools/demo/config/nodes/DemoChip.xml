@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!-- A chip of the ring of the board scene -->
-<node contentVersion="7" name="DemoChip">
+<node contentVersion="8" name="DemoChip">
   <components>
     <component type="TransformComponent" x="0" y="0" />
     <component type="RectComponent" width="40" height="40" />

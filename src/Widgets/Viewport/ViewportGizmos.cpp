@@ -30,11 +30,9 @@ namespace BECore {
         constexpr float kArrowHeadLength = 12.0f;
         constexpr float kArrowHeadHalfWidth = 5.0f;
         constexpr float kHandleDrawHalfSize = 4.5f;
-        constexpr ImU32 kAxisXColor = IM_COL32(235, 80, 80, 255);
-        constexpr ImU32 kAxisYColor = IM_COL32(90, 205, 100, 255);
         constexpr ImU32 kFreeColor = IM_COL32(235, 235, 235, 200);
         constexpr ImU32 kRingColor = IM_COL32(90, 170, 255, 255);
-        constexpr ImU32 kScaleColor = IM_COL32(255, 255, 255, 255);
+        constexpr ImU32 kHandleColor = IM_COL32(255, 255, 255, 255);
         constexpr ImU32 kScaleBoxColor = IM_COL32(255, 255, 255, 160);
         constexpr float kScaleBoxThickness = 1.0f;
         constexpr ImU32 kHandleOutlineColor = IM_COL32(0, 0, 0, 200);
@@ -48,24 +46,6 @@ namespace BECore {
 
         ImVec2 Along(const ImVec2& origin, Vec2 direction, float length) {
             return {origin.x + direction.x * length, origin.y + direction.y * length};
-        }
-
-        /// The scene point under the mouse
-        Vec2 ScenePointOf(const ViewportGizmoContext& context, const ImVec2& mouse) {
-            const Vec2 output = context.frame->ToTarget(mouse);
-            return {context.scene->ScreenToSceneX(output.x), context.scene->ScreenToSceneY(output.y)};
-        }
-
-        /// How many scene units one screen unit is, through the scale of the view and of the frame
-        float UnitsPerScreenPixel(const ViewportGizmoContext& context) {
-            const float screenPerUnit = context.frame->scale * context.scene->GetViewTransform().scale;
-            return screenPerUnit > 0.0f ? 1.0f / screenPerUnit : 1.0f;
-        }
-
-        /// A scene point on the screen: the view of the scene takes it to the render output, the frame to the screen
-        ImVec2 SceneToScreen(const ViewportFrame& frame, const ViewTransform& view, Vec2 point) {
-            const Rect output = view.ToOutput(point.x, point.y, 0.0f, 0.0f);
-            return frame.ToScreen({output.x, output.y});
         }
 
         /// The transform the position of @p node is measured from: that of the nearest node above that has one, or null
@@ -132,6 +112,28 @@ namespace BECore {
         }
 
     }  // namespace
+
+    Vec2 ScenePointOf(const ViewportGizmoContext& context, const ImVec2& screen) {
+        const Vec2 output = context.frame->ToTarget(screen);
+        return {context.scene->ScreenToSceneX(output.x), context.scene->ScreenToSceneY(output.y)};
+    }
+
+    float UnitsPerScreenPixel(const ViewportGizmoContext& context) {
+        const float screenPerUnit = context.frame->scale * context.scene->GetViewTransform().scale;
+        return screenPerUnit > 0.0f ? 1.0f / screenPerUnit : 1.0f;
+    }
+
+    ImVec2 SceneToScreen(const ViewportFrame& frame, const ViewTransform& view, Vec2 point) {
+        const Rect output = view.ToOutput(point.x, point.y, 0.0f, 0.0f);
+        return frame.ToScreen({output.x, output.y});
+    }
+
+    void DrawGizmoHandle(ImDrawList& drawList, const ImVec2& screen, bool highlighted) {
+        const ImVec2 low{screen.x - kHandleDrawHalfSize, screen.y - kHandleDrawHalfSize};
+        const ImVec2 high{screen.x + kHandleDrawHalfSize, screen.y + kHandleDrawHalfSize};
+        drawList.AddRectFilled(low, high, highlighted ? kHighlightColor : kHandleColor);
+        drawList.AddRect(low, high, kHandleOutlineColor);
+    }
 
     ViewportFrame MakeViewportFrame(const ViewportCamera& camera, const ImVec2& panelMin, const ImVec2& panelSize, const ImVec2& targetSize, float baseZoom) {
         const Rect panel{panelMin.x, panelMin.y, panelSize.x, panelSize.y};
@@ -431,7 +433,7 @@ namespace BECore {
         if (!_drag.IsActive()) {
             return;
         }
-        static_cast<void>(_drag.Cancel());
+        _drag.Cancel();
         _handle = Gizmo::Handle::None;
         // Only nodes still in the tree of the scene of the drag are written to or told; a replaced scene has nothing left to give back
         const bool sameScene = activeScene != nullptr && activeScene == _scene;
@@ -460,6 +462,8 @@ namespace BECore {
             toolbar.SetTool(Gizmo::Tool::Rotate);
         } else if (ViewportKeyPressed(ImGuiKey_R)) {
             toolbar.SetTool(Gizmo::Tool::Scale);
+        } else if (ViewportKeyPressed(ImGuiKey_C)) {
+            toolbar.SetTool(Gizmo::Tool::Collider);
         } else if (ViewportKeyPressed(ImGuiKey_X)) {
             toolbar.ToggleSpace();
         }
@@ -528,8 +532,8 @@ namespace BECore {
             case Gizmo::Tool::Translate: {
                 const Vec2 axisX = Gizmo::AxisX(gizmoFrame);
                 const Vec2 axisY = Gizmo::AxisY(gizmoFrame);
-                DrawArrow(*drawList, origin, axisX, colorOf(Gizmo::Handle::AxisX, kAxisXColor));
-                DrawArrow(*drawList, origin, axisY, colorOf(Gizmo::Handle::AxisY, kAxisYColor));
+                DrawArrow(*drawList, origin, axisX, colorOf(Gizmo::Handle::AxisX, ImGui::ColorConvertFloat4ToU32(GetImGuiPalette().axisX)));
+                DrawArrow(*drawList, origin, axisY, colorOf(Gizmo::Handle::AxisY, ImGui::ColorConvertFloat4ToU32(GetImGuiPalette().axisY)));
                 const Vec2 halfX = axisX * Gizmo::kCenterHalfSize;
                 const Vec2 halfY = axisY * Gizmo::kCenterHalfSize;
                 const ImVec2 corners[] = {{origin.x - halfX.x - halfY.x, origin.y - halfX.y - halfY.y},
@@ -555,14 +559,12 @@ namespace BECore {
                 const size_t lastHandle = gizmoFrame.isGroup ? static_cast<size_t>(Gizmo::Handle::Corner3) : static_cast<size_t>(Gizmo::Handle::Edge3);
                 for (size_t index = static_cast<size_t>(Gizmo::Handle::Corner0); index <= lastHandle; ++index) {
                     const auto handle = static_cast<Gizmo::Handle>(index);
-                    const ImVec2 position = toScreen(Gizmo::HandlePosition(gizmoFrame, handle, unitsPerScreenPixel));
-                    const ImVec2 low{position.x - kHandleDrawHalfSize, position.y - kHandleDrawHalfSize};
-                    const ImVec2 high{position.x + kHandleDrawHalfSize, position.y + kHandleDrawHalfSize};
-                    drawList->AddRectFilled(low, high, colorOf(handle, kScaleColor));
-                    drawList->AddRect(low, high, kHandleOutlineColor);
+                    DrawGizmoHandle(*drawList, toScreen(Gizmo::HandlePosition(gizmoFrame, handle, unitsPerScreenPixel)), shown == handle);
                 }
                 break;
             }
+            case Gizmo::Tool::Collider:
+                break;
         }
         drawList->PopClipRect();
     }

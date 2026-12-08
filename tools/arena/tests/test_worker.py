@@ -3,6 +3,7 @@ the runs of the invented game and portions that last until a test lets them end 
 
 import contextlib
 import ctypes
+import gzip
 import json
 import os
 import signal
@@ -310,6 +311,27 @@ def test_a_stop_ends_a_long_portion_within_seconds(game, gates):
     gate.open()
     run.wait("done")
     assert results_of(run.folder) == uninterrupted(game, run)
+
+
+def test_a_run_is_packed_while_it_plays_and_after_a_stop(game, gates):
+    gate = gates()
+    run = start(game, gate.task())
+    gate.open(FIRST)
+    gate.wait_started(SECOND)
+
+    def packed() -> tuple[list, list]:
+        """The first seeds of the portions in the run's pack, and the seeds the pack says the run took."""
+        pack = Path(run.do("pack").strip())
+        assert pack == run.folder / "pack"
+        journal = gzip.decompress((pack / "journal.jsonl.gz").read_bytes())
+        ranges = json.loads((pack / "seed_ranges.json").read_bytes())["ranges"]
+        return ([json.loads(line)["portion"]["first"] for line in journal.splitlines()],
+                [(held["first"], held["seeds"]) for held in ranges])
+
+    assert packed() == ([FIRST], [(FIRST, PORTION_SEEDS)])
+    assert run.state() == "running"
+    run.do("stop")
+    assert packed() == ([FIRST], [(FIRST, PORTION_SEEDS)])
 
 
 def test_a_stop_reaches_a_run_that_waits_and_one_that_is_paused(game, gates):

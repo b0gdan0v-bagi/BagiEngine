@@ -1,7 +1,11 @@
 #include "NodeFileDocument.h"
 
 #include <BECore/Config/ContentVersion.h>
+#include <BECore/Config/XmlDocument.h>
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/Edit/NodeFileSync.h>
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Scene/SceneElementPatch.h>
 #include <BECore/Scene/SceneNode.h>
@@ -14,18 +18,13 @@ namespace BECore {
 
     namespace {
 
-        constexpr NodeWriteOptions kNormalForm{.skipGenerated = true, .skipDefaults = true};
         constexpr const char* kRewrittenNote = "the node was rewritten whole: its element in the file cannot be edited to load as the document does";
 
-        String FormOf(const SceneNode& node) {
+        /// The normal form of @p node, the node of a node file whose chain is @p chain: the instances below it as `<node ref>`, in @p lost those it cannot keep so
+        String FormOf(const SceneNode& node, NodeFileLoaderRef loader, NodeFileChain chain, Vector<LostNodeLink>& lost) {
             pugi::xml_document document;
-            AppendNodeElement(document, node, kNormalForm);
+            AppendInlineNodeElement(document, node, loader, chain, lost);
             return XmlFieldDiff::CompactText(document.document_element());
-        }
-
-        /// The normal form of what @p element, a `<node>`, loads as
-        String FormOf(pugi::xml_node element, StringView what) {
-            return FormOf(*DeserializeNode(element, what));
         }
 
     }  // namespace
@@ -46,7 +45,42 @@ namespace BECore {
         if (const auto checked = CheckNodeFileRoot(root, Format("{}/{}{}", kNodeFilesMountPoint, _ref.ToStringView(), kNodeFileExtension)); !checked) {
             return std::unexpected(checked.error());
         }
-        return FormOf(root, LogName());
+        return FormOfElement(root);
+    }
+
+    String NodeFileDocument::FormOfElement(pugi::xml_node element) const {
+        const NodeFileLoader files = MakeFileSystemNodeLoader(GetFileSystem());
+        Vector<String> dropped;
+        const IntrusivePtr<SceneNode> node = LoadFileNode(element, files, _chain, LogName(), &dropped);
+        for (const String& message : dropped) {
+            LOG_ERROR("{}: {}", LogName(), message);
+        }
+        Vector<LostNodeLink> unheard;
+        return FormOf(*node, files, _chain, unheard);
+    }
+
+    std::expected<String, String> NodeFileDocument::ReadDependencies(StringView text) {
+        XmlDocument document;
+        if (!document.LoadFromString(text)) {
+            return String();  // the read of the file says why
+        }
+        const NodeFileLoader files = MakeFileSystemNodeLoader(GetFileSystem());
+        String read;
+        const auto recorded = [&files, &read](StringView ref, pugi::xml_document& out, String& error) {
+            const bool loaded = files(ref, out, error);
+            read += Format("{}\n{}\n", ref, loaded ? XmlFieldDiff::CompactText(out.document_element()) : error);
+            return loaded;
+        };
+        pugi::xml_document copy;
+        NodeExpansion nested = ExpandChildReferences(copy.append_copy(document.GetRoot().GetPugiNode()), recorded, _chain);
+        // A patch cannot find an instance that does not load: it would append what was edited beside the reference that is there
+        for (const String& message : nested.errors) {
+            if (HasUnsavedEdits() && eastl::find(_dropped.begin(), _dropped.end(), message) == _dropped.end()) {
+                return std::unexpected(Format("{}; the unsaved edits wait until it loads again", message));
+            }
+        }
+        _dropped = std::move(nested.errors);
+        return read;
     }
 
     void NodeFileDocument::PatchRoot(pugi::xml_node root, StringView current, StringView base) {
@@ -55,8 +89,14 @@ namespace BECore {
         ParseForm(currentForm, current);
         ParseForm(baseForm, base);
         const String what = LogName();
-        PatchNodeElement(root, currentForm.document_element(), baseForm.document_element(), [&what](pugi::xml_node fileNode, pugi::xml_node out) {
-            AppendNodeElement(out, *DeserializeNode(fileNode, what), kNormalForm);
+        const NodeFileLoader files = MakeFileSystemNodeLoader(GetFileSystem());
+        PatchNodeElement(root, currentForm.document_element(), baseForm.document_element(), [&](pugi::xml_node fileNode, pugi::xml_node out) {
+            const IntrusivePtr<SceneNode> node = LoadFileNode(fileNode, files, _chain, what);
+            if (!node) {
+                return false;
+            }
+            Vector<LostNodeLink> unheard;
+            AppendChildNodeElement(out, *node, files, _chain, unheard);
             return true;
         });
     }
@@ -77,14 +117,18 @@ namespace BECore {
     String NodeFileDocument::TakeInChange(pugi::xml_node root, StringView current, StringView base, const String& /*loaded*/) {
         // Another writer changed the file: the unsaved edits move onto its node
         PatchRoot(root, current, base);
-        return FormOf(root, LogName());
+        return FormOfElement(root);
     }
 
     void NodeFileDocument::AppendSaveNotes(Vector<String>& notes) {
+        CoreManager::GetNodeFileSync().Request();
+        const PlaySession& play = CoreManager::GetPlaySession();
+        if (play.IsEditing()) {
+            return;  // the instances take the change in the next frame
+        }
         if (const size_t instances = _countInstances ? _countInstances(_ref) : 0; instances > 0) {
-            notes.push_back(Format("the active scene holds {} instance(s) of the node file: they keep the old values until the scene is loaded again, and a scene save before that "
-                                   "writes those values as their overrides",
-                                   instances));
+            const StringView until = play.IsSaveBlocked() ? StringView("they take the change at the Stop") : StringView("they keep the old values until the scene is loaded again");
+            notes.push_back(Format("the active scene holds {} instance(s) of the node file: {}", instances, until));
         }
     }
 
@@ -98,7 +142,7 @@ namespace BECore {
         pugi::xml_document form;
         ParseForm(form, GetForm());
         Loaded loaded;
-        loaded.root = DeserializeNode(form.document_element(), LogName());
+        loaded.root = LoadFileNode(form.document_element(), MakeFileSystemNodeLoader(GetFileSystem()), _chain, LogName());
         auto at = RequireDocumentTarget(*loaded.root, address, "node file", _ref.ToStringView());
         if (!at) {
             return std::unexpected(std::move(at.error()));
@@ -131,10 +175,18 @@ namespace BECore {
         if (auto written = WriteDocumentValue(loaded->at, address.path, value, /*authoring=*/true, setLayer); !written) {
             return written;
         }
+        const NodeFileLoader files = MakeFileSystemNodeLoader(GetFileSystem());
+        Vector<LostNodeLink> lost;
+        const String changed = FormOf(*loaded->root, files, _chain, lost);
+        if (!lost.empty()) {
+            return std::unexpected(
+                MakePropertyControlError({PropertyErrorCode::read_only, Format("the nested instance '{}' cannot hold this as an override of its <node ref>: {}. Edit its node file instead",
+                                                                               lost.front().node->GetName().CStr(), lost.front().reason)}));
+        }
         // Loaded once more: what is kept is what a load of it gives, so that a save finds the file to load as the document does
         pugi::xml_document form;
-        ParseForm(form, FormOf(*loaded->root));
-        Commit(FormOf(form.document_element(), LogName()), Format("Set {}", address.path));
+        ParseForm(form, changed);
+        Commit(FormOfElement(form.document_element()), Format("Set {}", address.path));
         return {};
     }
 

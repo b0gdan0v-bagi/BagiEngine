@@ -26,6 +26,9 @@ namespace BECore {
         /// What changed since the last `Capture`, which must have been of @p component
         [[nodiscard]] ComponentEdit Diff(IComponent& component) const;
 
+        /// Lets go of the captured component and of what its canvas holds, for a state kept between uses: the next call is a `Capture`, which still finds the texts
+        void Release();
+
         /// The fields that hold the tree of a canvas, whose elements and UI components are compared one by one
         [[nodiscard]] static bool IsTreeField(const FieldRef& field);
 

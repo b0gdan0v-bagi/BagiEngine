@@ -47,8 +47,12 @@ namespace BECore {
         if (!text) {
             return refuse("it cannot be read");
         }
+        std::expected<String, String> dependencies = ReadDependencies(*text);
+        if (!dependencies) {
+            return refuse(dependencies.error());
+        }
         // Before the first read there is no text to compare with, and an empty file must still be refused
-        if (!_fileText.empty() && *text == _fileText) {
+        if (!_fileText.empty() && *text == _fileText && *dependencies == _dependencies) {
             return std::move(*file);
         }
         XmlDocument document;
@@ -63,6 +67,7 @@ namespace BECore {
         _current = HasUnsavedEdits() ? TakeInChange(root, _current, _base, *loaded) : *loaded;
         _base = std::move(*loaded);
         _fileText = std::move(*text);
+        _dependencies = std::move(*dependencies);
         // The steps hold forms of the old file: applying one would take the other writer's change back
         _history.Clear();
         return std::move(*file);

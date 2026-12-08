@@ -52,6 +52,8 @@ from schema_common import (  # noqa: E402
     NODE_TYPE,
     PAIR_FIRST,
     PAIR_SECOND,
+    PATCHABLE_FACTORIES,
+    PATCH_ELEMENTS,
     SCALAR_XSD_TYPES,
     SCHEMA_VERSION,
     TREE_ELEMENT,
@@ -105,12 +107,16 @@ class Content:
 
     `open`: any other attribute and child element too (`lax`); an open content has no children of its own, since a named child beside
     `xs:any` would break the unique particle attribution rule of XSD 1.0.
+
+    `patchable`: the patch elements of an override too, any number of them anywhere among the children, their content unchecked. XSD 1.0
+    lets nothing repeat beside the members of an `xs:all`, so the children are a repeated choice and a child written twice passes.
     """
 
     attributes: tuple[Attribute, ...] = ()
     children: tuple[Child, ...] = ()
     repeated: bool = False
     open: bool = False
+    patchable: bool = False
 
 
 @dataclass(frozen=True)
@@ -329,7 +335,7 @@ class XsdBuilder:
                     children[child.name] = optional_child
                 elif known_child.complex != child.complex:
                     children[child.name] = Child(child.name, XS_ANY_TYPE, False, known_child.doc)
-        return Content(tuple(attributes.values()), tuple(children.values()))
+        return Content(tuple(attributes.values()), tuple(children.values()), patchable=base in PATCHABLE_FACTORIES)
 
     def _pointee(self, desc: dict[str, Any]) -> str | None:
         name = desc.get("object")
@@ -468,6 +474,11 @@ class XsdBuilder:
         if content.open:
             group = ET.SubElement(node, f"{{{XS_NAMESPACE}}}sequence")
             ET.SubElement(group, f"{{{XS_NAMESPACE}}}any", {"minOccurs": "0", "maxOccurs": "unbounded", "processContents": "lax"})
+        elif content.patchable:
+            group = ET.SubElement(node, f"{{{XS_NAMESPACE}}}choice", {"minOccurs": "0", "maxOccurs": "unbounded"})
+            for child in (*content.children, *(Child(patch, XS_ANY_TYPE) for patch in PATCH_ELEMENTS)):
+                element = ET.SubElement(group, f"{{{XS_NAMESPACE}}}element", {"name": child.name, "type": child.complex})
+                self._annotate(element, child.doc)
         elif content.children:
             group = ET.SubElement(node, f"{{{XS_NAMESPACE}}}sequence" if content.repeated else f"{{{XS_NAMESPACE}}}all")
             for child in content.children:

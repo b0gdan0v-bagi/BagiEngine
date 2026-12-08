@@ -18,7 +18,7 @@ The core of the external control API: a program or a model sends commands, the e
 | `SchemaExport` | The type registry as JSON; pure over a `TypeRegistry`; its rules: `Reflection/CLAUDE.md`, "Schema export" |
 | `ControlBuiltins` | `RegisterControlBuiltins()`; its and `EventControl`'s answers: `ControlBuiltinAnswers.h` |
 | `ControlClock` | Reflected clock (`frame`, `totalTime`, ...); the parent of every answer that carries it |
-| `ControlSettings` | `ResolveControlSettings(args, ApplicationConfigLoad)`: the start-up flags and the reflected `ApplicationConfig`; pure |
+| `ControlSettings`, `ControlIdleExit` | `ResolveControlSettings()`: flags over `ApplicationConfig`; idle quit (`control-startup.md`) |
 | `ControlTypes.h` | `ControlError`, `ControlErrors::k*` (error codes), `ControlReplyFn`, `ControlServerStatus`, `ControlMethodInfo` (what a module says about a method) |
 | `ControlEnvelope.h` | The envelopes as reflected structs (`ControlOkEnvelope`, ...); `id`, `result` and `data` are payloads; a `JsonWriter` failure is the error `ControlCall` answers or `Publish` drops |
 | `JsonWriter` | Streaming JSON writer into a caller's `String`: no DOM, no allocation beyond its growth; doubles by `JsonDoubleText` (Grisu2, not always the shortest) |
@@ -60,7 +60,7 @@ Error codes are strings and part of the protocol (`ControlErrors`): `parse_error
 
 ## JSON rules
 
-- **A handler reads `call.Params()`** (a `JsonView` into the request's tape; `.claude/rules/json-tape.md`) with `ControlParams.h`: every read is checked, a number must be finite (`1e999` reads as nothing, so the handler answers `invalid_params`). A reflected type is read with `JsonDeserializer::Load(view)`.
+- **A handler reads `call.Params()`** (a `JsonView` into the request's tape) with `ControlParams.h`: every read is checked, a number must be finite (`1e999` reads as nothing, so the handler answers `invalid_params`). A reflected type is read with `JsonDeserializer::Load(view)`.
 - Keep the 1 MiB request limit (`ControlService::kMaxRequestBytes`) at every transport. A request nested deeper than `kMaxRequestDepth` (128) is `invalid_request` with `id: null` (`IsJsonNestedDeeperThan` runs before the tape, whose own limit is 256 and a `parse_error`).
 - **JSON is written with `JsonWriter`.** A document that is passed on or kept is text (`JsonMemberMap` for unknown keys written back, `WriteJsonSorted` for keys in byte order) and is read through a `JsonTape`. A type with no native writer (a field with only `Serialize`) goes through `WriteSerializedMember` / `WriteSerializedObject`: `Serialize` into a `JsonStreamSerializer`, taped and written sorted; it allocates, so it is never a hot path.
 - A plain answer is a reflected struct of arena types and `TextView`s, a local of the handler or of `done`, `call.ReplyObject(answer)` (`Reflection/CLAUDE.md`, "Answers on the scratch arena"); an answer with the clock derives `ControlClock`. A foreign JSON value in it (the client's `id`, a game's document) is a `JsonPayload` member, by holder: `Streamed` for a game's document written straight into the writer (a failing callback answers its `ControlError` with `JsonWriter::Fail`), `Text` for ready text.
@@ -100,7 +100,7 @@ Off by default (`--control`, `control="true"`); the command line beats the attri
 | `BECore/Control/PlayControl` | `play`, `stop` (to `{playState}`; `not_editor` in the Game mode), `set_time_scale` (`{scale}` to `{timeScale}`; `manual_clock`); contract: `PlayControl.h` |
 | `BECore/Control/ControlWindow` | `set_window` (`{width, height, density?, userScale?, safeArea?}` on a headless window, answered after a frame; `not_headless` on a real one) and the `window` object of `status`; `.claude/rules/control-window-api.md` |
 | `SDL/CoreSDL/SDLScreenshot` | `screenshot` (`{maxSize}` to `{width, height, png_base64}`; `capture_failed` where the renderer cannot capture; `SDL/CLAUDE.md`) |
-| `BECore/UI/UIControl` | answers are the reflected structs of `UIControlAnswers.h`; `ui_tree` (the canvases and elements of the active scene with rects and the validator's findings), `ui_click` (`{name, canvas?, at?}`: a real click on a visible button, toggle or slider, `at` 0..1 also sets a slider; codes `no_scene`, `not_found`, `not_clickable`, `invalid_params`; `.claude/rules/ui-control-api.md`) |
+| `BECore/UI/UIControl` | `ui_tree` (the active scene's canvases, rects, findings), `ui_click` (`{name, canvas?, at?}`: a real click; `at` 0..1 sets a slider), `ui_type` (`{name?, canvas?, clear?, text?, keys?}`: into a text field); codes `no_scene`, `not_found`, `not_clickable`, `not_text_field`, `no_focus`, `invalid_params` (`.claude/rules/ui-control-api.md`) |
 | `BECore/Scene/Scene*Control` | `scene_*` (the active scene; `.claude/rules/control-scene-api.md`) |
 | `BECore/Input/InputControl` | `click_at` (`{x, y, space?, button?, which?}`; `Input/CLAUDE.md`), `wheel_at` (`{x, y, dx?, dy?, flipped?, which?}`: a wheel event at an output pixel to `{consumed, x, y}`) |
 | `BECore/Input/ImGuiInputControl` | `imgui_input` (`{events, space?}`: events into `ImGuiIO`, answered once ImGui took the queue and a frame reacted), `imgui_find` (`{label?, id?, window?, kind?, ...}` to the matches with rects in output pixels; no filter lists the windows); `Input/CLAUDE.md`, `.claude/rules/control-imgui-api.md` |
@@ -115,6 +115,7 @@ Off by default (`--control`, `control="true"`); the command line beats the attri
 | `BECore/Widgets/ContentValidateControl` | `content_validate` (`control-validate-api.md`) |
 | `BECore/Audio/AudioControl` | `audio_state`, `audio_set` (`{bus, volume?, muted?}`); `Audio/CLAUDE.md` |
 | `BECore/Bindings/BindingsControl` | `bindings_state`; `Bindings/CLAUDE.md` |
+| `Physics/Physics*Control` | `physics_debug_draw`, `physics_pause`, `physics_step`; `Physics/CLAUDE.md` |
 | `BECore/Tutorial/TutorialControl` | `tutorial_state`, `tutorial_start` (`{id, replay?}`), `tutorial_advance`, `tutorial_skip`; `Tutorial/CLAUDE.md` |
 | `BECore/Values/Explain/ValueExplainControl` | `explain_value` (`{root, path, context?}`; `Values/Explain/CLAUDE.md`) |
 | `Games/GameControl` | `list_games`, `switch_game`, `reset`, `get_state`, `list_actions`, `perform_action`, `set_state`, `run_until`, `record_start`, `record_stop`, `replay` (`Games/CLAUDE.md`; shape of `run_until`: `.claude/rules/control-qa-api.md`) |

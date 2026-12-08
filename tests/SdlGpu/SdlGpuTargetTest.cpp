@@ -1,6 +1,7 @@
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
+#include <Common/GpuCaptureCases.h>
 #include <Common/GpuPassCases.h>
 #include <SdlGpu/SdlGpuTestSupport.h>
 
@@ -139,6 +140,9 @@ namespace BECore::Tests {
             ASSERT_TRUE(backend.InitializeOffscreen(kWidth, kHeight, driver).has_value());
             ASSERT_NE(backend.GetGpuDevice(), nullptr);
             EXPECT_NE(backend.GetGpuDevice(), old.Get());
+            Optional<CaptureResult> ofOldTarget;
+            backend.RequestTargetCapture(oldTarget, GpuCapture::Into(ofOldTarget));
+            EXPECT_TRUE(GpuCapture::IsError(ofOldTarget));
             const TintedCube newCube(*backend.GetGpuDevice(), kOrange);
             // What is left of the earlier start is neither drawn nor drawn into
             const PixelBuffer stale = CaptureFrame(backend, kBackground, [&] {
@@ -158,6 +162,22 @@ namespace BECore::Tests {
             renderer3D.Reset();
             // The locals are released while the backend is started again: those of the earlier start must not reach its device
         });
+    }
+
+    TEST(SdlGpuTargetTest, ATargetCaptureHoldsTheTargetAtItsOwnSize) {
+        ForEachTargetBackend([](SdlGpuRendererBackend& backend) { GpuCapture::ExpectATargetCaptureToHoldTheTargetAtItsOwnSize(backend); });
+    }
+
+    TEST(SdlGpuTargetTest, ATargetAndABackBufferRequestReplaceEachOther) {
+        ForEachTargetBackend([](SdlGpuRendererBackend& backend) { GpuCapture::ExpectATargetAndABackBufferRequestToReplaceEachOther(backend); });
+    }
+
+    TEST(SdlGpuTargetTest, ATargetThatCannotBeReadIsAnError) {
+        ForEachTargetBackend([](SdlGpuRendererBackend& backend) { GpuCapture::ExpectATargetThatCannotBeReadToBeAnError(backend); });
+    }
+
+    TEST(SdlGpuTargetTest, DestroyAnswersAPendingTargetCapture) {
+        ForEachTargetBackend([](SdlGpuRendererBackend& backend) { GpuCapture::ExpectDestroyToAnswerAPendingTargetCapture(backend); });
     }
 
 }  // namespace BECore::Tests

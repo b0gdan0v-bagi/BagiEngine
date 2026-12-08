@@ -178,6 +178,7 @@ namespace BECore {
         };
 
         template <typename K, typename V, size_t NodeCount, size_t BucketCount, bool Overflow, typename Hash, typename Pred, bool CacheHashCode, typename OverflowAlloc>
+        //-NoStd: the specialization names the type it matches, as Ser::DataAccessor does
         struct MapTraits<eastl::fixed_hash_map<K, V, NodeCount, BucketCount, Overflow, Hash, Pred, CacheHashCode, OverflowAlloc>> {
             static constexpr bool kMatch = true;
             using Key = K;

@@ -1,0 +1,38 @@
+<?xml version="1.0"?>
+<SceneManager contentVersion="7">
+  <scenes>
+    <scene type="Scene" name="Main" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <!-- an untouched instance -->
+        <node ref="nodes/Setup" name="Plain"/>
+        <!-- the node's own two overrides, a field as an attribute and one as an element -->
+        <node ref="nodes/Setup" name="Moved" layer="3">
+          <components>
+            <component type="TransformComponent" x="100"/>
+            <component type="QuadRendererComponent">
+              <color r="200" g="110" b="40" a="255"/>
+            </component>
+          </components>
+        </node>
+        <!-- a list given by an override replaces the file's list: the plate and its seat are gone -->
+        <node ref="nodes/Setup" name="Retitled">
+          <components>
+            <component type="UICanvasComponent" visible="true">
+              <elements>
+                <element type="UIElement" name="Heading" width="120" height="20"/>
+              </elements>
+            </component>
+          </components>
+        </node>
+        <!-- an empty element stands for the field at its default -->
+        <node ref="nodes/Setup" name="Emptied">
+          <components>
+            <component type="UICanvasComponent">
+              <elements/>
+            </component>
+          </components>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>

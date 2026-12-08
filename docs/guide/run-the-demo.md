@@ -13,11 +13,11 @@ Type this in the root of the repository:
 build/macos-debug/bin/BagiDemo
 ```
 
-A window opens with the demo scene: a title, a few sprites, two particle emitters, three shapes that move and a small panel at the top right.
+A window opens with the demo scene: a title, a few sprites, two particle emitters, three shapes that move and a small panel at the top right. The dropdown at the top left switches between this scene and the two others of the demo: a board of tiles and pieces, and a field of 2D physics with obstacles and a turning windmill, where a click pours balls.
 
 ![BagiDemo in Game mode: a dark scene with a title, sprites, particles and a Controls panel](img/demo-game.png)
 
-Try the panel. `Burst` fires the second emitter once. `Animate` stops and starts the moving shapes. The `Emission` slider changes how many sparks the first emitter makes each second. The panel is part of the scene, not part of the window, so it is drawn by the engine in the same way as everything else.
+Try the panel. The field at the top takes a name: click it and type. `Burst` fires the second emitter once. `Animate` stops and starts the moving shapes. The `Emission` slider changes how many sparks the first emitter makes each second. The panel is part of the scene, not part of the window, so it is drawn by the engine in the same way as everything else.
 
 Close the window to quit.
 

@@ -1,11 +1,11 @@
 """Control smoke test of BagiStress (the ctest entry BagiStressControlSmoke, `be_add_game_control_tests`).
 
-Starts the app in a fresh process per scene (sprites 500, entities 500, ui 200, cube, cubes 9, crowd 9), `--headless --control --manual-clock`, and drives
+Starts the app in a fresh process per scene (sprites 500, entities 500, ui 200, cube, physics 100, cubes 9, crowd 9), `--headless --control --manual-clock`, and drives
 it over the control API: the state, `set_count` shown in the next frame (`frame_stats` draw calls and the `Stress objects` counter),
 the bad values, screenshots that are not flat, `set_language` rewording the `ui` scene, `set_scene`, `ui_tree`, the scene methods on the `sprites` scene and the `set_window` step of smoke.py
 on the `ui` scene (its Screen canvas must follow the simulated window), and a log with no Warning or Error. The `rmlui` scenario probes `get_state.scenes`
 and prints a skip line when the build has no `rmlui` (only `ENGINE_UI_RMLUI` builds list it), so the same script passes in every preset; with it the scene's documents, textures,
-`wheel_at` on both axes, `ReloadRmlUiDocuments` and the scene switch are checked. The `cube` scenario checks that a game without 3D says so in one error and still draws the 2D; `vulkan cube`, on a hidden GPU window, that the picture is not flat and changes with the game clock; the `editor` rows there, that the editor's empty panels have the theme's colour. The `cubes` scenario checks that one error and no draw without 3D; on a GPU window, one draw per cube and floor, into the shadow map and into the picture, and that the picture moves. The `crowd` scenario checks the same for the animated characters: one error without 3D, on a GPU window one draw of the crowd and one of the floor in each pass. The `reflection` scene drives the by-name methods over `StressGame` (`list_types`, `describe_type`, `schema`,
+`wheel_at` on both axes, `ReloadRmlUiDocuments` and the scene switch are checked. The `cube` scenario checks that a game without 3D says so in one error and still draws the 2D; `vulkan cube`, on a hidden GPU window, that the picture is not flat and changes with the game clock; the `editor` rows there, that the editor's empty panels have the theme's colour. The `cubes` scenario checks that one error and no draw without 3D; on a GPU window, one draw per cube and floor, into the shadow map and into the picture, and that the picture moves. The `crowd` scenario checks the same for the animated characters: one error without 3D, on a GPU window one draw of the crowd and one of the floor in each pass. The `physics` scenario (shaken, one physics thread) reads the world with `physics_pause`: it is built, holds a body per ball and every ball is awake, and the draw calls follow the count; `physics settled` steps until no body is awake. The `reflection` scene drives the by-name methods over `StressGame` (`list_types`, `describe_type`, `schema`,
 `get_property`, `set_property`, `call_method`) and checks the engine's `config/*.xml` against the XSD made from the live schema (`tools/schema`; printed as skipped when `xmllint` is missing). The `editor` scenario runs `--headless --editor` (a temp `BAGI_EDITOR_DIR`): `status.runMode` is `Editor`, the fresh editor answers `playState` `Edit` with no active game, a screenshot is the whole window and differs from the Game mode's of the same game; after `play` a `scene_save` is `save_failed`, the View menu opens the Game panel, a chord closes it and opens it again, its filter takes typed text, and an action button changes `get_state` and the picture, all through `imgui_find` / `imgui_input`, and `stop` answers `Edit` again; it also runs with `--content-overlay=<temp folder>`, and `editor_state` must say nothing is dirty, name a `scene:` document whose `file` is inside that folder, and the checkout's `SceneConfig.xml` is unchanged with nothing written into the folder (a build without the editor prints a skip line). The `editor cycle` step starts an editor of its own through `GameSession` (the moves of `tools/qa/bagi_qa_editor.py` need its `imgui_*` helpers) and never leaves Edit: a rename makes the scene dirty in `dirty`, `any_dirty` and `editor_state`, the overlay holds no scene file yet, Save clears the flag and writes the overlay's file only, and the checkout's `SceneConfig.xml` keeps its hash; first the Config Editor must sit docked under the Scene Editor (a stale `imgui.ini` leaves it floating). The helpers are those of tools/control/tests/smoke.py (the default scenario of `smoke.py` is not touched).
 
 Unlike smoke.py's `run_smoke` this script drives the process through `GameProcess`, because the check of the game's log needs the log's
@@ -49,6 +49,11 @@ REFLECTION_COUNT = 50
 RMLUI_COUNT = 20
 GPU_SPRITES_COUNT = 500
 CUBE_COUNT = 1  # the cube scene ignores the count
+PHYSICS_COUNT = 100
+PHYSICS_OTHER_BODIES = 2  # the kinematic box and the static body of the shelves
+PHYSICS_FLAGS = ["--stress-scene=physics", f"--stress-count={PHYSICS_COUNT}", "--stress-physics-threads=1"]
+PHYSICS_SLEEP_STEPS = 30  # frames per `step` while the settled balls fall asleep
+PHYSICS_SLEEP_LIMIT = 600  # frames: kSettledReadySteps of StressPhysicsComponent, what a measurement waits at most
 CUBE_FLAGS = ["--stress-scene=cube", f"--stress-count={CUBE_COUNT}"]
 CUBE_TURN_STEPS = 60  # frames of the game clock after which the cube has visibly turned
 CUBE_NO_3D = "Scene 'StressCube': cannot draw in 3D"  # the one error of the cube scene where the renderer has no 3D
@@ -183,6 +188,46 @@ def scenario_entities(client: BagiControlClient) -> None:
     check(last_frame(client)["drawCalls"] == 0, "the entities scene drew something")
     check(set_count(client, ENTITIES_COUNT * 2)["drawCalls"] == 0, "the entities scene drew something after set_count")
     check_bad_counts(client)
+
+
+def physics_report(client: BagiControlClient) -> dict:
+    """The world of the active scene; the call that reads it leaves it running."""
+    return client.call("physics_pause", {"paused": False})
+
+
+def check_shaken_world(client: BagiControlClient, count: int) -> None:
+    report = physics_report(client)
+    check(report["built"] is True, f"physics_pause says no world is built: {report}")
+    check(report["bodies"] == count + PHYSICS_OTHER_BODIES, f"{count} balls made {report['bodies']} bodies")
+    # The balls and the box: none of them may sleep, the static body never does anything else
+    check(report["awakeBodies"] == count + 1, f"{report['awakeBodies']} bodies of the shaken {count} balls and the box are awake")
+
+
+def scenario_physics(client: BagiControlClient) -> None:
+    check_state(client, "physics", PHYSICS_COUNT)
+    check_shaken_world(client, PHYSICS_COUNT)
+    before = last_frame(client)["drawCalls"]
+    check(before >= PHYSICS_COUNT, f"{PHYSICS_COUNT} balls made {before} draw calls")
+    after = set_count(client, PHYSICS_COUNT * 2)["drawCalls"]
+    check(after > before, f"the draw calls did not grow with the count: {before} then {after}")
+    check_shaken_world(client, PHYSICS_COUNT * 2)
+    check(set_count(client, PHYSICS_COUNT // 2)["drawCalls"] < after, "the draw calls did not fall with the count")
+    check_shaken_world(client, PHYSICS_COUNT // 2)
+    check_bad_counts(client)
+    check_not_flat(client, "physics")
+
+
+def scenario_physics_settled(client: BagiControlClient) -> None:
+    check_state(client, "physics", PHYSICS_COUNT)
+    report = physics_report(client)
+    stepped = 0
+    while report["awakeBodies"] != 0 and stepped < PHYSICS_SLEEP_LIMIT:
+        client.call("step", {"frames": PHYSICS_SLEEP_STEPS})
+        stepped += PHYSICS_SLEEP_STEPS
+        report = physics_report(client)
+    check(report["awakeBodies"] == 0, f"{report['awakeBodies']} bodies of the settled balls are still awake after {stepped} frames")
+    check(report["bodies"] == PHYSICS_COUNT + PHYSICS_OTHER_BODIES and report["contacts"] > 0, f"the settled world is {report}")
+    check_not_flat(client, "physics settled")
 
 
 def scenario_cube(client: BagiControlClient) -> None:
@@ -807,6 +852,8 @@ SCENARIOS: list[tuple[str, list[str], Callable[..., None]]] = [  # `editor` take
     ("entities", ["--stress-scene=entities", f"--stress-count={ENTITIES_COUNT}"], scenario_entities),
     ("ui", ["--stress-scene=ui", f"--stress-count={UI_COUNT}"], scenario_ui),
     ("cube", CUBE_FLAGS, scenario_cube),
+    ("physics", PHYSICS_FLAGS, scenario_physics),
+    ("physics settled", [*PHYSICS_FLAGS, "--stress-physics-mode=settled"], scenario_physics_settled),
     ("cubes", CUBES_FLAGS, scenario_cubes),
     ("crowd", CROWD_FLAGS, scenario_crowd),
     ("scenes", ["--stress-scene=sprites", f"--stress-count={SPRITES_COUNT}"], scenario_scenes),

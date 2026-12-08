@@ -568,6 +568,69 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
       }
     },
     {
+      "name": "stress-physics",
+      "about": "BagiStress physics without a window: 10000 balls, none asleep, in a box that is shaken (tools/stress/src/Stress/CLAUDE.md), 300 frames of one fixed step each after the scene is ready and 30 of warm-up, a run of about 5 s. step_ms_p50 is Box2D's own time of a step, work_ms_p50 the frame without the present (the engine's sync and transform writes and the draws included). On a Mac16,7 (M4 Pro), macos-release, three runs at load average 7 to 8, the step on 5 threads: step_ms_p50 1.20 to 1.45, work_ms_p50 3.8 to 4.1 ms, 33147 contacts, 10001 awake bodies. The times inform until a baseline shows their noise",
+      "fast": false,
+      "command": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "physics", "--count", "10000", "--frames", "300", "--warmup", "30"],
+      "traceCommand": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "physics", "--count", "10000", "--frames", "300", "--warmup", "30", "--trace", "{trace}"],
+      "metrics": {
+        "step_ms_p50": {"source": "json", "key": "stepMsP50", "unit": "ms/step", "better": "lower", "gate": false},
+        "work_ms_p50": {"source": "json", "key": "workMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "contacts": {"source": "json", "key": "contacts", "unit": "per frame", "better": "lower", "gate": false},
+        "awake_bodies": {"source": "json", "key": "awakeBodies", "unit": "per frame", "better": "lower", "gate": false}
+      }
+    },
+    {
+      "name": "stress-physics-1t",
+      "about": "stress-physics with the step on one thread (--physics-threads 1): against stress-physics, what splitting the step over threads gains. On a Mac16,7 (M4 Pro), macos-release, three runs alternated with those of stress-physics at load average 7 to 8: step_ms_p50 3.6 to 3.7, work_ms_p50 6.0 to 6.5 ms, the same contacts and awake bodies (the simulation is the same on any number of threads)",
+      "fast": false,
+      "command": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "physics", "--count", "10000", "--frames", "300", "--warmup", "30", "--physics-threads", "1"],
+      "traceCommand": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "physics", "--count", "10000", "--frames", "300", "--warmup", "30", "--physics-threads", "1", "--trace", "{trace}"],
+      "metrics": {
+        "step_ms_p50": {"source": "json", "key": "stepMsP50", "unit": "ms/step", "better": "lower", "gate": false},
+        "work_ms_p50": {"source": "json", "key": "workMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "contacts": {"source": "json", "key": "contacts", "unit": "per frame", "better": "lower", "gate": false},
+        "awake_bodies": {"source": "json", "key": "awakeBodies", "unit": "per frame", "better": "lower", "gate": false}
+      }
+    },
+    {
+      "name": "stress-physics-settled",
+      "about": "10000 balls asleep on shelves (--physics-mode settled), what a world at rest costs: step_ms_p50 is next to nothing and work_ms_p50 the frame the engine still pays for 10000 bodies and their sprites. awake_bodies above 0 says the pile did not fall asleep before the cap. On a Mac16,7 (M4 Pro), macos-release, three runs at load average 7 to 8, about 2 s a run: step_ms_p50 under 0.001, work_ms_p50 1.4 to 2.2 ms, 36672 contacts, 0 awake bodies",
+      "fast": false,
+      "command": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "physics", "--count", "10000", "--frames", "300", "--warmup", "30", "--physics-mode", "settled"],
+      "traceCommand": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "physics", "--count", "10000", "--frames", "300", "--warmup", "30", "--physics-mode", "settled", "--trace", "{trace}"],
+      "metrics": {
+        "step_ms_p50": {"source": "json", "key": "stepMsP50", "unit": "ms/step", "better": "lower", "gate": false},
+        "work_ms_p50": {"source": "json", "key": "workMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "contacts": {"source": "json", "key": "contacts", "unit": "per frame", "better": "lower", "gate": false},
+        "awake_bodies": {"source": "json", "key": "awakeBodies", "unit": "per frame", "better": "lower", "gate": false}
+      }
+    },
+    {
+      "name": "stress-physics-churn",
+      "about": "stress-physics with the 100 oldest balls replaced every fixed step (--churn), from the moment the scene is ready: bodies, shapes and contacts made and dropped. On a Mac16,7 (M4 Pro), macos-release, three runs at load average 7 to 8, about 6 s a run: step_ms_p50 1.5 to 1.6, work_ms_p50 8.0 to 8.2 ms (update about 5.4 against 2.5 without churn), 33509 contacts, 10001 awake bodies. A Release build counts no allocations: that a churn frame makes none is pinned by StressPhysicsTest in macos-profile",
+      "fast": false,
+      "command": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "physics", "--count", "10000", "--frames", "300", "--warmup", "30", "--churn", "100"],
+      "traceCommand": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "physics", "--count", "10000", "--frames", "300", "--warmup", "30", "--churn", "100", "--trace", "{trace}"],
+      "metrics": {
+        "step_ms_p50": {"source": "json", "key": "stepMsP50", "unit": "ms/step", "better": "lower", "gate": false},
+        "work_ms_p50": {"source": "json", "key": "workMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "contacts": {"source": "json", "key": "contacts", "unit": "per frame", "better": "lower", "gate": false},
+        "awake_bodies": {"source": "json", "key": "awakeBodies", "unit": "per frame", "better": "lower", "gate": false}
+      }
+    },
+    {
+      "name": "stress-physics-ramp",
+      "about": "BagiStress physics ramp, the shaken box: the count of balls at which work_ms fits 16.6 ms; every step of the search first waits for the scene to be ready, so a run is long. On a Mac16,7 (M4 Pro), macos-release, three runs at load average 5 to 10: 29000 to 36000 balls in 43 to 48 s, every line verified. gate false until a baseline shows the noise of the number",
+      "fast": false,
+      "repetitions": 3,
+      "timeoutSeconds": 300,
+      "command": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "physics", "--ramp"],
+      "metrics": {
+        "objects_at_60fps": {"source": "json", "key": "objectsAt60fps", "unit": "objects", "better": "higher", "gate": false}
+      }
+    },
+    {
       "name": "value-get",
       "about": "The cost of a Get of a Value<T> (ValueBenchTest, int32_t and Vec3): plain is a field read in place, const and slot are the two kinds of Value, tree_field and tree_slot end a chain of three virtual reads in a field or in a slot. Slot is expected within a few percent of plain; the trees show what the virtual calls add. The formula_* lines time one formula of about five operations over two objects: int32_t `caster.attack * (100 + cast.level * 10) / 100`, Vec3 `(caster.velocity + cast.target) * cast.power - caster.velocity * 0.5`; plain is C++, tree a heap object and a virtual Eval per step (the shape of a formula held as parts), program the compiled `expr` run with `Evaluate` in the interpreter, native the same program through its generated function (`Programs/Native/CLAUDE.md`; the test switches generated code off for program and unfused), unfused the same with `CompileOptions::fuse = false`, cached a `CachedValue` read with nothing changed. The madd_* lines time `slot * k + b` alone (int32_t `caster.attack * 3 + 7`, Vec3 `caster.velocity * 2 + vec3(1, 2, 3)`): program against unfused is what the peephole gains, native against program what generated code gains (Release: the formula about 6.5 times faster than the interpreter and 2.2 times plain C++). The mask_* lines time a formula over a game's registered type (the toy 256-bit mask: `popcount(or_mask(and_mask(a.mask, shift(b.mask, East)), c.mask)) > 3` over three objects, five CallDomain instructions): mask_plain is C++ over the mask, mask_program the interpreter, mask_run `Run` called directly, mask_native the generated function (Release: plain 1.2 ns, program 27, native 12). The trigger_* lines time a script of `Values/Effects/CLAUDE.md` over one cell (a timer counted down, a flag flipped and a command emitted at zero, or a mask narrowed and another command emitted): trigger_plain is C++ writing the same cell and pushing into the same `EmitBuffer`, trigger_script is `RunEffects` (Release: plain 4.4 ns, script 46, about 10 times; each includes the copy of the prototype cell and a digest). The ratios to watch: program against plain and against tree, native against program, unfused against program, cached against program. On the machine of the loop (lowest of three, with other worker loops running at load 40 to 77, so the ratios hold better than the absolute times): the program costs about 12 to 14 times plain C++ and about 1.8 to 2.1 times the virtual tree, (a program of one fused instruction already costs about 5 ns); fusing `slot * k + b` is worth 1.37 times for int32_t, and a cached read of two levels costs about 0.19 times the program for int32_t and 0.17 for Vec3 (about 2.5 ns against 13 to 14; before the raw stamp compare 0.84 and 0.93; one loaded run). The iterations come from BE_VALUE_BENCH, set by env in the command (a run of about fifteen seconds in Release). Nothing here gates until the owner records a baseline. The list_* lines time a formula with a loop over the lists of a hand (count, any over a full loop and answered by the first element, sum, a loop in a loop) as a plain C++ loop, in the interpreter and as generated code. The derived_* lines time a Derived value read with nothing changed (one level, two levels, one source counter) against the hand-kept version compare it replaces.",
       "fast": true,
@@ -755,6 +818,7 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
 
 - Headless, the present of the SDL software renderer is most of a frame whatever the scene draws; `work_ms` (the frame without the present) is the number that moves with scene and UI code.
 - The `stress-*` benchmarks run `BagiStress` (`tools/stress/CLAUDE.md`) through `tools/perf/stress_frames.py`; the game measures itself (`work_ms` is the CPU time of a frame without the present, nearest-rank percentiles) and the ramp is a number per scene and machine (the scenes do not compare with one another). The stress scenes are the engine's frame benchmarks; the engine has no game of its own. Their baseline is the owner's word, like every other. `stress-sprites-gpu` and `stress-sprites-vulkan` run the same scene on a GPU backend in a hidden window (`--backend`, `--hidden-window`: `tools/stress/CLAUDE.md`), `stress-sprites-vulkan-500k` at a count where the frame is long enough to read its stages and GPU time (its times inform only), and the loads of the `sprites` scene have one each, their times informing only too: `stress-sprites-world-vulkan` (culling), `-fill-vulkan` (overdraw), `-churn-vulkan` (despawn and spawn) and `-mix-vulkan` (broken batches); every `-vulkan` sprite one has a `sdl-gpu-api` twin (`stress-sprites-sdl-gpu-api`, `-sdl-gpu-api-500k`, `stress-sprites-<load>-sdl-gpu-api`) with the same load and counts and no GPU time; `stress-cubes-vulkan` and `stress-cubes-sdl-gpu-api` are the 3D ones, `stress-crowd-vulkan` and `-sdl-gpu-api` the skinned and animated ones; all of these skip where the backend is missing (`tools/perf/CLAUDE.md`, exit codes); a machine under load of other workers moves their cpu and frame numbers, not the counts.
+- The `stress-physics*` benchmarks (the scene `physics`) inform only until a baseline shows their noise: read `-1t` against `stress-physics` for what the threads of the step gain, `-settled` for a world asleep and `-churn` for bodies made and removed.
 - **Exact counts gate at 0 %:** `draw_calls`, `primitives`, `texture_switches` and `texture_upload_bytes` of the benchmarks of the `sprites`, `ui`, `entities`, `cubes` and `crowd` scenes (the ramps and `editor-frame` aside) are what the renderer was asked to do on the manual clock, so any change of one is a change of the scene, of the engine's draws or of the batcher: no repeat with more runs makes it noise, and a change on purpose becomes the baseline on the owner's word. `batch_break_<reason>` and `geometry_upload_bytes` of the GPU benchmarks inform: they say why a gated count moved (`.claude/skills/perf-render/SKILL.md`).
 - `value-get` has a line per case and type (`ValueBench <type> <case> ns_per_get=<x>`: `plain`, `const`, `slot`, `tree_field`, `tree_slot`, then `formula_plain`, `formula_tree`, `formula_program`, `formula_native`, `formula_run` (printed, not in the set: `Run` without the look for a bound function), `formula_unfused`, `formula_cached` and `madd_plain`, `madd_program`, `madd_native`, `madd_unfused`; the `Vec3` `madd` program is fused like the numbers), then `ValueBench mask_<case>` with no type (`mask_plain`, `mask_program`, `mask_run` (printed, not in the set), `mask_native`), then `ValueBench derived_hit_1`, `derived_hit_2`, `derived_hit_sources` and `derived_hand` (a `Derived` hit over one level, two levels and one source counter against the hand-kept compare, no type), then `ValueBench trigger_plain` and `trigger_script` (a script of a cell over `RunEffects` against C++, no type), then `ValueBench int32_t list_<op>_<case>` and `ValueBench bool list_<op>_<case>` (`list_count`, `list_any`, `list_any_early`, `list_sum` and `list_nested`, each as `_plain`, `_program` and `_native`: a formula with a loop over a hand's lists against a C++ loop). Nothing in it gates. Only the ratios of one run mean anything, and a loaded machine (other worker loops) moves every one: take the lowest of several runs.
 - `editor-frame` names its own `preset` (`macos-release-editor`), so a run that selects it builds the editor too (a full editor build the first time), which is why it is not `fast`; its baseline is the owner's word like every other.

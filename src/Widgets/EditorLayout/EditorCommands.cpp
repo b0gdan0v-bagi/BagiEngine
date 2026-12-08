@@ -17,6 +17,7 @@ namespace BECore {
         constexpr KeyChord kF6{ImGuiKey_F6, 0};
         constexpr KeyChord kF7{ImGuiKey_F7, 0};
         constexpr KeyChord kF8{ImGuiKey_F8, 0};
+        constexpr KeyChord kF9{ImGuiKey_F9, 0};
         constexpr KeyChord kAltLeft{ImGuiKey_LeftArrow, kChordModAlt};
         constexpr KeyChord kAltRight{ImGuiKey_RightArrow, kChordModAlt};
         constexpr KeyChord kCtrlZ{ImGuiKey_Z, kChordModCtrl};
@@ -50,13 +51,15 @@ namespace BECore {
                 {kViewportToolTranslate, "Viewport Tool: Move", std::nullopt, true},
                 {kViewportToolRotate, "Viewport Tool: Rotate", std::nullopt, true},
                 {kViewportToolScale, "Viewport Tool: Scale", std::nullopt, true},
+                {kViewportToolCollider, "Viewport Tool: Collider", std::nullopt, true},
                 {kViewportGizmoSpace, "Viewport Gizmo: World / Local", std::nullopt, true},
                 {kViewportSnap, "Viewport Snap: On / Off", std::nullopt, true},
                 {kViewportFrameSelected, "Viewport: Frame Selection", std::nullopt, true},
                 {kViewportCameraReset, "Viewport: Reset Camera", std::nullopt, true},
+                {kViewportCapture, "Viewport: Save Image As PNG", kF9, true},
                 {kModeToggle, "Switch Game and Editor", kCtrlShiftE, false},
                 {kViewProfiler, "Profiler", kCtrlShiftP, false},
-                {kProfilerTrace, "Profiler: Chrome Trace (record, restart, write)", std::nullopt, true},
+                {kProfilerTrace, "Profiler: Chrome Trace (record, restart, stop, write)", std::nullopt, true},
                 {kProfilerSpikeLive, "Profiler: Back To The Live Frame", std::nullopt, true},
                 {kProfilerSpikeClear, "Profiler: Clear Spikes", std::nullopt, true},
                 {kProfilerResetZoneAllocs, "Profiler: Reset Allocations Per Zone", std::nullopt, true},
@@ -100,10 +103,22 @@ namespace BECore {
                 {kActivitySelectNode, "Activity: Select Node", std::nullopt, false},
                 {kViewHistory, "History", std::nullopt, true},
                 {kHistoryJump, "History: Jump To Step", std::nullopt, false},
+                {kViewPhysics, "Physics", std::nullopt, true},
+                {kPhysicsPause, "Physics: Pause Or Resume", std::nullopt, false},
+                {kPhysicsStep, "Physics: Step", std::nullopt, false},
                 {kViewFieldHelp, "Field Help", std::nullopt, true},
                 {kFieldHelpSelect, "Field Help: Select Field", std::nullopt, false},
                 {kFieldHelpSave, "Field Help: Save", std::nullopt, false},
                 {kFieldHelpRevert, "Field Help: Revert", std::nullopt, false},
+                {kViewStringTable, "String Table", std::nullopt, true},
+                {kStringTableSelect, "String Table: Select Key", std::nullopt, false},
+                {kStringTableSave, "String Table: Save", std::nullopt, false},
+                {kStringTableRevert, "String Table: Revert", std::nullopt, false},
+                {kStringTableAddKey, "String Table: Add Key", std::nullopt, false},
+                {kStringTableRenameKey, "String Table: Rename Key", std::nullopt, false},
+                {kStringTableDeleteKey, "String Table: Delete Key", std::nullopt, false},
+                {kStringTableDeleteConfirm, "String Table: Confirm Delete", std::nullopt, false},
+                {kStringTableDeleteCancel, "String Table: Cancel Delete", std::nullopt, false},
                 {kConsolePause, "Console: Pause / Resume", std::nullopt, true},
                 {kConsoleClear, "Console: Clear Log", std::nullopt, true},
                 {kConsoleClearOutput, "Console: Clear Output", std::nullopt, true},

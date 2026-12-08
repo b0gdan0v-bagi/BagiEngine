@@ -288,10 +288,10 @@ namespace BECore::Tests {
 
         // Staging the same key again replaces the value and adds no entry
         staged.Set(key, sinks.front().attribute("type"), "ConsoleSink");
-        size_t entries = 0;
-        staged.ForEach([&](const String&, const String&) { ++entries; });
-        EXPECT_EQ(entries, 1u);
+        ASSERT_NE(staged.Get(key), nullptr);
         EXPECT_EQ(*staged.Get(key), "ConsoleSink");
+        staged.Remove(key);
+        EXPECT_TRUE(staged.IsEmpty());
     }
 
     namespace {
