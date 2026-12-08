@@ -3,6 +3,7 @@
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Profiler/FrameStats/FrameStatsText.h>
 #include <EASTL/algorithm.h>
+#include <Widgets/ImGuiTheme.h>
 #include <cmath>
 #include <imgui.h>
 
@@ -33,8 +34,6 @@ namespace BECore {
         constexpr uint32_t kGreenShift = 8;
 
         constexpr ImU32 kBarTextColor = IM_COL32(255, 255, 255, 235);
-        constexpr ImU32 kHeaderColor = IM_COL32(200, 200, 210, 255);
-        constexpr ImU32 kRulerColor = IM_COL32(150, 150, 160, 255);
         constexpr ImU32 kRulerGridColor = IM_COL32(255, 255, 255, 22);
         constexpr ImU32 kFrameLineColor = IM_COL32(255, 220, 90, 110);
         constexpr ImU32 kMarkedColor = IM_COL32(255, 255, 255, 255);
@@ -133,14 +132,15 @@ namespace BECore {
         const double firstMs = (_view.BeginTicks() - static_cast<double>(frame.beginTicks)) / ticksPerMs;
         const double lastMs = (_view.EndTicks() - static_cast<double>(frame.beginTicks)) / ticksPerMs;
         const float rulerHeight = ImGui::GetTextLineHeight();
+        const ImU32 rulerColor = ImGui::ColorConvertFloat4ToU32(GetImGuiPalette().textDisabled);
         for (double ms = std::ceil(firstMs / stepMs) * stepMs; ms <= lastMs; ms += stepMs) {
             const double tick = static_cast<double>(frame.beginTicks) + ms * ticksPerMs;
             const float x = origin.x + _view.TickToX(tick, width);
-            drawList->AddLine(ImVec2(x, origin.y + rulerHeight - kRulerTickHeight), ImVec2(x, origin.y + rulerHeight), kRulerColor);
+            drawList->AddLine(ImVec2(x, origin.y + rulerHeight - kRulerTickHeight), ImVec2(x, origin.y + rulerHeight), rulerColor);
             drawList->AddLine(ImVec2(x, origin.y + rulerHeight), ImVec2(x, origin.y + rulerHeight + gridHeight), kRulerGridColor);
             char label[kRulerLabelCapacity];
             snprintf(label, sizeof(label), "%g ms", ms);
-            drawList->AddText(ImVec2(x + kLabelPadding, origin.y), kRulerColor, label);
+            drawList->AddText(ImVec2(x + kLabelPadding, origin.y), rulerColor, label);
         }
     }
 
@@ -182,6 +182,7 @@ namespace BECore {
             }
         }
 
+        const ImU32 headerColor = ImGui::ColorConvertFloat4ToU32(GetImGuiPalette().text);
         for (size_t laneIndex = 0; laneIndex < _lanes.size(); ++laneIndex) {
             const RingThread& thread = snapshot.threads[_lanes[laneIndex].threadIndex];
             const float headerTop = lanesTop + LaneTop(_lanes, laneIndex, rowHeight, headerHeight);
@@ -190,9 +191,9 @@ namespace BECore {
             if (thread.name.empty()) {
                 char title[kThreadTitleCapacity];
                 const FormatResult written = FormatToN(title, kThreadTitleCapacity, "Thread {}", thread.threadId);
-                drawList->AddText(titlePos, kHeaderColor, title, title + eastl::min(written.size, kThreadTitleCapacity));
+                drawList->AddText(titlePos, headerColor, title, title + eastl::min(written.size, kThreadTitleCapacity));
             } else {
-                drawList->AddText(titlePos, kHeaderColor, thread.name.data(), thread.name.data() + thread.name.size());
+                drawList->AddText(titlePos, headerColor, thread.name.data(), thread.name.data() + thread.name.size());
             }
             for (const ZoneRecord& zone : thread.zones) {
                 if (static_cast<double>(zone.endTicks) < _view.BeginTicks() || static_cast<double>(zone.beginTicks) > _view.EndTicks() || !IsVisible(zone, pixelsPerTick)) {

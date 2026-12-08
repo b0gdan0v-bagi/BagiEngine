@@ -4,8 +4,10 @@
 
 namespace BECore {
 
-    /// The colour roles of the editor's one theme: a Godot-like dark blue-grey with a violet accent. Panels take their
-    /// colours from here (the warning of "(unsaved changes)"), never from a literal.
+    /// The colour roles of the editor's one theme: a Godot-like dark blue-grey with a violet accent. The colours of panel
+    /// chrome and of a status come from here (the warning of "(unsaved changes)"). A colour that tells data apart (stages,
+    /// depths, findings, shapes, zone sites) or is drawn over a picture or a graph (guides, outlines, tints, grid and marker
+    /// lines) is a named constant where it is drawn.
     struct ImGuiPalette {
         // Surfaces, from the deepest to the nearest: the gaps between docked panels, a panel, a field inside it
         ImVec4 windowBg;

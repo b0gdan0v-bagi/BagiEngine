@@ -18,13 +18,8 @@ namespace BECore {
         constexpr double kScaleHeadroom = 1.1;
         constexpr double kOverBudgetFactor = 2.0;  // a frame over this many budgets is the red one
 
-        constexpr ImU32 kBackgroundColor = IM_COL32(20, 20, 24, 255);
-        constexpr ImU32 kWithinColor = IM_COL32(70, 190, 100, 255);
-        constexpr ImU32 kOverColor = IM_COL32(230, 180, 60, 255);
-        constexpr ImU32 kWayOverColor = IM_COL32(225, 80, 70, 255);
         constexpr ImU32 kBudgetLineColor = IM_COL32(255, 255, 255, 150);
         constexpr ImU32 kDoubleLineColor = IM_COL32(255, 255, 255, 70);
-        constexpr ImU32 kSelectedColor = IM_COL32(255, 255, 255, 255);
         constexpr ImU32 kHoverColor = IM_COL32(255, 255, 255, 60);
 
         constexpr float kCounterGraphHeight = 40.0f;
@@ -43,10 +38,11 @@ namespace BECore {
         }
 
         ImU32 BarColor(double frameMs, double budgetMs) {
+            const ImGuiPalette& palette = GetImGuiPalette();
             if (frameMs <= budgetMs) {
-                return kWithinColor;
+                return ImGui::ColorConvertFloat4ToU32(palette.success);
             }
-            return frameMs <= budgetMs * kOverBudgetFactor ? kOverColor : kWayOverColor;
+            return ImGui::ColorConvertFloat4ToU32(frameMs <= budgetMs * kOverBudgetFactor ? palette.warning : palette.error);
         }
 
         double BudgetOf(ProfilerBudget budget, float customMs) {
@@ -107,7 +103,7 @@ namespace BECore {
         const auto yOf = [&](double ms) { return bottom - static_cast<float>(eastl::min(ms / scaleMs, 1.0)) * size.y; };
 
         ImDrawList* drawList = ImGui::GetWindowDrawList();
-        drawList->AddRectFilled(origin, ImVec2(origin.x + size.x, bottom), kBackgroundColor);
+        drawList->AddRectFilled(origin, ImVec2(origin.x + size.x, bottom), ImGui::ColorConvertFloat4ToU32(GetImGuiPalette().windowBg));
         const Optional<size_t> selectedPosition = FramePosition(snapshot, selectedFrame);
         for (size_t bar = 0; bar < barCount; ++bar) {
             const float x = origin.x + static_cast<float>(bar) * barWidth;
@@ -135,7 +131,7 @@ namespace BECore {
             }
             const Optional<size_t> position = RingFramePosition(bar, barCount, snapshot.frames.size());
             if (position && selectedPosition && *position == *selectedPosition) {
-                drawList->AddRect(ImVec2(min.x - 1.0f, min.y - 1.0f), ImVec2(max.x + 1.0f, max.y), kSelectedColor);
+                drawList->AddRect(ImVec2(min.x - 1.0f, min.y - 1.0f), ImVec2(max.x + 1.0f, max.y), ImGui::ColorConvertFloat4ToU32(GetImGuiPalette().accent));
             }
         }
         drawList->AddLine(ImVec2(origin.x, yOf(budgetMs)), ImVec2(origin.x + size.x, yOf(budgetMs)), kBudgetLineColor);

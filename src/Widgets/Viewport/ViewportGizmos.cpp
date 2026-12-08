@@ -29,8 +29,6 @@ namespace BECore {
         constexpr float kArrowHeadLength = 12.0f;
         constexpr float kArrowHeadHalfWidth = 5.0f;
         constexpr float kHandleDrawHalfSize = 4.5f;
-        constexpr ImU32 kAxisXColor = IM_COL32(235, 80, 80, 255);
-        constexpr ImU32 kAxisYColor = IM_COL32(90, 205, 100, 255);
         constexpr ImU32 kFreeColor = IM_COL32(235, 235, 235, 200);
         constexpr ImU32 kRingColor = IM_COL32(90, 170, 255, 255);
         constexpr ImU32 kHandleColor = IM_COL32(255, 255, 255, 255);
@@ -533,8 +531,8 @@ namespace BECore {
             case Gizmo::Tool::Translate: {
                 const Vec2 axisX = Gizmo::AxisX(gizmoFrame);
                 const Vec2 axisY = Gizmo::AxisY(gizmoFrame);
-                DrawArrow(*drawList, origin, axisX, colorOf(Gizmo::Handle::AxisX, kAxisXColor));
-                DrawArrow(*drawList, origin, axisY, colorOf(Gizmo::Handle::AxisY, kAxisYColor));
+                DrawArrow(*drawList, origin, axisX, colorOf(Gizmo::Handle::AxisX, ImGui::ColorConvertFloat4ToU32(GetImGuiPalette().axisX)));
+                DrawArrow(*drawList, origin, axisY, colorOf(Gizmo::Handle::AxisY, ImGui::ColorConvertFloat4ToU32(GetImGuiPalette().axisY)));
                 const Vec2 halfX = axisX * Gizmo::kCenterHalfSize;
                 const Vec2 halfY = axisY * Gizmo::kCenterHalfSize;
                 const ImVec2 corners[] = {{origin.x - halfX.x - halfY.x, origin.y - halfX.y - halfY.y},

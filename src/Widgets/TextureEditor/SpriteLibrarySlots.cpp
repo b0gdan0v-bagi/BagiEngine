@@ -4,6 +4,7 @@
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <Widgets/FieldDrawers/AssetPicker.h>
+#include <Widgets/ImGuiTheme.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
 #include <Widgets/TextureEditor/SpriteLibraryPanelModel.h>
 #include <Widgets/TextureEditor/SpriteTextureCache.h>
@@ -22,8 +23,7 @@ namespace BECore {
         /// The longer side of the preview in screen pixels; a smaller texture is drawn at its own size
         constexpr float kPreviewMaxSize = 400.0f;
         constexpr float kRectThickness = 2.0f;
-        const ImVec4 kRectColor(0.0f, 1.0f, 0.0f, 1.0f);
-        const ImVec4 kDragFillColor(0.0f, 1.0f, 0.0f, 0.3f);
+        constexpr float kDragFillAlpha = 0.3f;
 
     }  // namespace
 
@@ -117,7 +117,7 @@ namespace BECore {
         if (!rect.IsEmpty()) {
             const ImVec2 rectMin(_imageOrigin.x + rect.x / _imageScaleX, _imageOrigin.y + rect.y / _imageScaleY);
             const ImVec2 rectMax(rectMin.x + rect.w / _imageScaleX, rectMin.y + rect.h / _imageScaleY);
-            drawList->AddRect(rectMin, rectMax, ImGui::GetColorU32(kRectColor), 0.0f, 0, kRectThickness);
+            drawList->AddRect(rectMin, rectMax, ImGui::GetColorU32(GetImGuiPalette().accent), 0.0f, 0, kRectThickness);
         }
 
         // A packed sprite's rect points into its atlas: it waits for Unpack
@@ -160,8 +160,9 @@ namespace BECore {
         const float maxY = std::max(_dragStart.y, _dragEnd.y);
         const ImVec2 screenMin(_imageOrigin.x + minX / _imageScaleX, _imageOrigin.y + minY / _imageScaleY);
         const ImVec2 screenMax(_imageOrigin.x + maxX / _imageScaleX, _imageOrigin.y + maxY / _imageScaleY);
-        drawList.AddRectFilled(screenMin, screenMax, ImGui::GetColorU32(kDragFillColor));
-        drawList.AddRect(screenMin, screenMax, ImGui::GetColorU32(kRectColor), 0.0f, 0, kRectThickness);
+        const ImVec4& accent = GetImGuiPalette().accent;
+        drawList.AddRectFilled(screenMin, screenMax, ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, kDragFillAlpha)));
+        drawList.AddRect(screenMin, screenMax, ImGui::GetColorU32(accent), 0.0f, 0, kRectThickness);
 
         if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
             _isDragging = false;
