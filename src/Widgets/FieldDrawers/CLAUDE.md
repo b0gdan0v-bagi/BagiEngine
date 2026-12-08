@@ -1,6 +1,6 @@
 # Field drawers: an editor for a field, by its type or by name
 
-A field drawer draws one reflected value in place of the generic editor. One registry serves everything that draws through `ImGuiPropertyVisitor`: the component inspector of the Scene Editor, the typed Config Editor and the `PanelField` / `PanelFields` of a panel asset. The remote editor walks a schema and the Config Editor's text mode guesses no type, so neither uses it. A custom component inspector (`RegisterComponentInspector`) draws its own controls and gets none.
+A field drawer draws one reflected value in place of the generic editor. One registry serves everything that draws through `ImGuiPropertyVisitor`: the component inspector of the Scene Editor, the typed Config Editor and the `PanelField` / `PanelFields` of a panel asset. The remote editor walks a schema and the Config Editor's text mode guesses no type, so neither uses it. The controls a custom component inspector (`RegisterComponentInspector`) draws itself get none; the fields it does not name are the visitor's and get theirs.
 
 ## The registry
 

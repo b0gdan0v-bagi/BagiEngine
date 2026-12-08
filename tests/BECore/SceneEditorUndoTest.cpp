@@ -919,7 +919,7 @@ namespace BECore::Tests {
         ASSERT_FALSE(Require(Node("Cell").GetComponent<ClickableComponent>()).IsEnabled());
         const Vector<String> disabled = ComponentTexts(Node("Cell"));
         ASSERT_NO_FATAL_FAILURE(Click(FindText("ClickableComponent##card")));
-        ASSERT_NO_FATAL_FAILURE(Click(Find("Blocks input")));
+        ASSERT_NO_FATAL_FAILURE(Click(Find("blocksInput")));
         ASSERT_NE(ComponentTexts(Node("Cell")), disabled);
         EXPECT_EQ(StepCount(), 2u);
 

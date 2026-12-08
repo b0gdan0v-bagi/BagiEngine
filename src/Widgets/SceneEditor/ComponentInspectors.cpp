@@ -7,6 +7,7 @@
 #include <BECore/Scene/Components/ClickableComponent.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Widgets/PanelAssets/SingleFieldVisitor.h>
 #include <EASTL/unordered_map.h>
 #include <Widgets/AssetBrowser/AssetDrag.h>
 #include <Widgets/EditorLayout/EditorControls.h>
@@ -33,8 +34,18 @@ namespace BECore {
         /// The name typed for a new action, with its terminating zero
         using NewActionDraft = Array<char, kNewActionNameBytes>;
 
-        HashMap<uint64_t, InspectorFunc>& GetRegistry() {
-            static HashMap<uint64_t, InspectorFunc> reg;
+        constexpr Array<StringView, 3> kSpriteOwnedFields{"spriteId", "texturePath", "srcRect"};
+        constexpr Array<StringView, 1> kClickableOwnedFields{"actionName"};
+        constexpr Array<StringView, 1> kRandomColorOwnedFields{"actionFilter"};
+
+        struct CustomInspector {
+            InspectorFunc draw;
+            /// The fields `draw` stands for; empty: the whole component
+            Span<const StringView> ownedFields;
+        };
+
+        HashMap<uint64_t, CustomInspector>& GetRegistry() {
+            static HashMap<uint64_t, CustomInspector> reg;
             return reg;
         }
 
@@ -57,13 +68,11 @@ namespace BECore {
             const ComponentFieldHelp* _previous;
         };
 
-        /// The marks of the fields no control of the inspector stands for, a line each, flashing with its field; @p shown are the fields that have one
-        void DrawMarkLines(const ComponentTouches& touches, Span<const InspectorNumber> shown = {}) {
-            touches.highlights.ForEachMark(touches.nodeId, touches.component, [&touches, shown](StringView field, const ControlClient& client) {
-                for (const InspectorNumber& number : shown) {
-                    if (number.field == field) {
-                        return;
-                    }
+        /// The marks of the fields no control of the inspector marks where it stands, a line each, flashing with its field; @p needsLine says which those are
+        void DrawMarkLines(const ComponentTouches& touches, FunctionRef<bool(StringView field)> needsLine) {
+            touches.highlights.ForEachMark(touches.nodeId, touches.component, [&touches, needsLine](StringView field, const ControlClient& client) {
+                if (!needsLine(field)) {
+                    return;
                 }
                 DrawTouchMark(client, field, field);
                 FillItemWithTouchFlash(touches.highlights.FieldAlpha(touches.nodeId, touches.component, field));
@@ -108,10 +117,27 @@ namespace BECore {
             return changed;
         }
 
-        /// The differences of a component whose inspector does not draw field by field, a line each; the field whose arrow was clicked, or empty
-        StringView DrawDifferenceLines(Span<const ComponentFieldDifference> differences) {
+        /// The fields of @p component that @p visitor shows; a component that caches what they hold is told of a write, which goes past its setters
+        bool DrawReflectedFields(IComponent& component, IPropertyVisitor& visitor) {
+            const bool changed = component.AcceptPropertyVisitor(visitor);
+            if (changed && component.WantsInspectorWrites()) {
+                component.OnPropertyWritten({});
+            }
+            return changed;
+        }
+
+        /// Whether a custom inspector stands for @p field: every field when it names none
+        bool IsOwned(const CustomInspector& inspector, StringView field) {
+            return inspector.ownedFields.empty() || eastl::find(inspector.ownedFields.begin(), inspector.ownedFields.end(), field) != inspector.ownedFields.end();
+        }
+
+        /// The differences of the fields of a custom inspector, which draws none of them itself, a line each; the field whose arrow was clicked, or empty
+        StringView DrawDifferenceLines(Span<const ComponentFieldDifference> differences, const CustomInspector& inspector) {
             StringView clicked;
             for (const ComponentFieldDifference& difference : differences) {
+                if (!IsOwned(inspector, difference.field)) {
+                    continue;
+                }
                 const float left = ImGui::GetCursorScreenPos().x;
                 ImGui::AlignTextToFramePadding();
                 ImGui::TextDisabled("%.*s differs from the %s", static_cast<int>(difference.field.size()), difference.field.data(),
@@ -187,52 +213,6 @@ namespace BECore {
                 ImGui::EndDisabled();
             }
 
-            // Fit is the node's choice, not the library's, so it stays editable with a sprite ID
-            const auto& fitNames = EnumUtils<SpriteFit>::Names();
-            const auto& fitValues = EnumUtils<SpriteFit>::Values();
-            if (ImGui::BeginCombo("Fit##sprite_fit", EnumUtils<SpriteFit>::ToString(s._fit).data())) {
-                for (size_t i = 0; i < fitNames.size(); ++i) {
-                    const bool isSelected = (s._fit == fitValues[i]);
-                    if (ImGui::Selectable(fitNames[i].data(), isSelected)) {
-                        s._fit = fitValues[i];
-                        changed = true;
-                    }
-                    if (isSelected) {
-                        ImGui::SetItemDefaultFocus();
-                    }
-                }
-                ImGui::EndCombo();
-            }
-            ShowFieldHelp("fit");
-
-            // Blend and flip are the node's choices too (the rotation is on the TransformComponent)
-            const auto& blendNames = EnumUtils<BlendMode>::Names();
-            const auto& blendValues = EnumUtils<BlendMode>::Values();
-            if (ImGui::BeginCombo("Blend##sprite_blend", EnumUtils<BlendMode>::ToString(s._blend).data())) {
-                for (size_t i = 0; i < blendNames.size(); ++i) {
-                    const bool isSelected = (s._blend == blendValues[i]);
-                    if (ImGui::Selectable(blendNames[i].data(), isSelected)) {
-                        s._blend = blendValues[i];
-                        changed = true;
-                    }
-                    if (isSelected) {
-                        ImGui::SetItemDefaultFocus();
-                    }
-                }
-                ImGui::EndCombo();
-            }
-            ShowFieldHelp("blend");
-
-            if (ImGui::Checkbox("Flip X##sprite_flip_x", &s._flipX)) {
-                changed = true;
-            }
-            ShowFieldHelp("flipX");
-            ImGui::SameLine();
-            if (ImGui::Checkbox("Flip Y##sprite_flip_y", &s._flipY)) {
-                changed = true;
-            }
-            ShowFieldHelp("flipY");
-
             return changed;
         }
 
@@ -285,30 +265,7 @@ namespace BECore {
         }
 
         bool InspectClickable(ClickableComponent& c, NewActionDraft& draft) {
-            bool changed = ActionCombo("Action##clickable_action", "actionName", c._actionName, "(none)", &draft);
-
-            const auto& shapeNames = EnumUtils<ClickableShape>::Names();
-            const auto& shapeValues = EnumUtils<ClickableShape>::Values();
-            if (ImGui::BeginCombo("Shape##clickable_shape", EnumUtils<ClickableShape>::ToString(c._shape).data())) {
-                for (size_t i = 0; i < shapeNames.size(); ++i) {
-                    const bool isSelected = (c._shape == shapeValues[i]);
-                    if (ImGui::Selectable(shapeNames[i].data(), isSelected)) {
-                        c._shape = shapeValues[i];
-                        changed = true;
-                    }
-                    if (isSelected) {
-                        ImGui::SetItemDefaultFocus();
-                    }
-                }
-                ImGui::EndCombo();
-            }
-            ShowFieldHelp("shape");
-
-            if (ImGui::Checkbox("Blocks input##clickable_blocks_input", &c._blocksInput)) {
-                changed = true;
-            }
-            ShowFieldHelp("blocksInput");
-            return changed;
+            return ActionCombo("Action##clickable_action", "actionName", c._actionName, "(none)", &draft);
         }
 
         bool InspectChangeToRandomColor(ChangeToRandomColorDebugComponent& c) {
@@ -316,16 +273,16 @@ namespace BECore {
         }
 
         const bool kInspectorsRegistered = [] {
-            RegisterComponentInspector<SpriteRendererComponent>(InspectSpriteRenderer);
-            RegisterComponentInspector<ClickableComponent>([draft = NewActionDraft{}](ClickableComponent& c) mutable { return InspectClickable(c, draft); });
-            RegisterComponentInspector<ChangeToRandomColorDebugComponent>(InspectChangeToRandomColor);
+            RegisterComponentInspector<SpriteRendererComponent>(InspectSpriteRenderer, kSpriteOwnedFields);
+            RegisterComponentInspector<ClickableComponent>([draft = NewActionDraft{}](ClickableComponent& c) mutable { return InspectClickable(c, draft); }, kClickableOwnedFields);
+            RegisterComponentInspector<ChangeToRandomColorDebugComponent>(InspectChangeToRandomColor, kRandomColorOwnedFields);
             return true;
         }();
 
     }  // namespace
 
-    void RegisterComponentInspector(uint64_t typeHash, InspectorFunc func) {
-        GetRegistry()[typeHash] = eastl::move(func);
+    void RegisterComponentInspector(uint64_t typeHash, InspectorFunc func, Span<const StringView> ownedFields) {
+        GetRegistry()[typeHash] = CustomInspector{eastl::move(func), ownedFields};
     }
 
     void ShowFieldHelp(StringView field) {
@@ -351,26 +308,38 @@ namespace BECore {
         bool changed = false;
         const auto it = GetRegistry().find(component->GetTypeMeta().typeHash);
         if (it != GetRegistry().end()) {
+            CustomInspector& custom = it->second;
             if (touches) {
-                DrawMarkLines(*touches);
+                DrawMarkLines(*touches, [&custom](StringView field) { return IsOwned(custom, field); });
             }
-            reset = DrawDifferenceLines(differences);
-            changed = it->second(component);
+            reset = DrawDifferenceLines(differences, custom);
+            changed = custom.draw(component);
             if (changed && touches) {
-                touches->highlights.DismissComponent(touches->nodeId, touches->component);
+                if (custom.ownedFields.empty()) {
+                    touches->highlights.DismissComponent(touches->nodeId, touches->component);
+                }
+                for (const StringView field : custom.ownedFields) {
+                    touches->highlights.Dismiss(touches->nodeId, touches->component, field);
+                }
+            }
+            if (!custom.ownedFields.empty()) {
+                ImGuiPropertyVisitor visitor(touches, differences, helpOfComponent);
+                SingleFieldVisitor rest(visitor, SingleFieldVisitor::AllBut{custom.ownedFields});
+                changed |= DrawReflectedFields(*component, rest);
+                if (reset.empty()) {
+                    reset = visitor.ResetRequest();
+                }
             }
         } else {
             ImGuiPropertyVisitor visitor(touches, differences, helpOfComponent);
             if (const Span<const InspectorNumber> numbers = ChooseNumbers(*component); !numbers.empty()) {
                 if (touches) {
-                    DrawMarkLines(*touches, numbers);
+                    DrawMarkLines(*touches,
+                                  [numbers](StringView field) { return eastl::none_of(numbers.begin(), numbers.end(), [field](const InspectorNumber& number) { return number.field == field; }); });
                 }
                 changed = DrawInspectorNumbers(*component, numbers, visitor);
             } else {
-                changed = component->AcceptPropertyVisitor(visitor);
-                if (changed && component->WantsInspectorWrites()) {
-                    component->OnPropertyWritten({});
-                }
+                changed = DrawReflectedFields(*component, visitor);
             }
             reset = visitor.ResetRequest();
         }

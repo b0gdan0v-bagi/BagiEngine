@@ -12,13 +12,20 @@ namespace BECore {
     bool SingleFieldVisitor::Admits(StringView name) {
         if (_depth == 1 && !_named) {
             _named = true;
-            if (name == _fieldName) {
+            if (Shows(name)) {
                 _shown = true;
                 _found = true;
                 _inner.BeginField(_held);
             }
         }
         return _shown;
+    }
+
+    bool SingleFieldVisitor::Shows(StringView name) const {
+        if (!_showsRest) {
+            return name == _fieldName;
+        }
+        return eastl::find(_excluded.begin(), _excluded.end(), name) == _excluded.end();
     }
 
     void SingleFieldVisitor::BeginField(const FieldAttributes& attributes) {
