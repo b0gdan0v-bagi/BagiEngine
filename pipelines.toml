@@ -13,7 +13,8 @@ title = "BagiDemo: web and APK, to the site after the tests"
 title = "The demo with the editor for the browser"
 runs-on = ["macos"]
 timeout-minutes = 120
-steps = ["${python} tools/web/web_target.py --target engine-demo --no-tests"]
+# --smoke: the page passes the browser smoke (the Playwright venv of the main checkout) before its tar is handed on
+steps = ["${python} tools/web/web_target.py --target engine-demo --no-tests --smoke"]
 artifacts = { package = "build/web-target/engine-demo.tar" }
 
 [pipelines.demo.jobs.apk]

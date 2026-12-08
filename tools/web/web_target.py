@@ -4,6 +4,7 @@ leave the package as one tar, which BagiTodo keeps on the machine; later publish
 
     python3 <engine>/tools/web/web_target.py --target mahjong-web              # build/web-target/mahjong-web.tar
     python3 <engine>/tools/web/web_target.py --target mahjong-web --dry-run    # print the plan; nothing is run or written
+    python3 <engine>/tools/web/web_target.py --target mahjong-web --smoke      # the page also passes the browser smoke before the tar
     python3 <engine>/tools/web/web_target.py --target mahjong-web --publish-file build/web-target/mahjong-web.tar
     python3 <engine>/tools/web/web_target.py --target mahjong-web --publish-file --dry-run    # no tar needed; nothing is sent
 
@@ -52,6 +53,9 @@ RAILWAY_CHECK_TIMEOUT_SECONDS = 60
 # A part of the hour BagiTodo gives a Publish, of which the test run of the gate may take most
 RAILWAY_UP_TIMEOUT_SECONDS = 900
 SDK_PYTHONS = "python/*/bin/python3"
+# The Playwright venv of tools/web/tests/CLAUDE.md, "The browser smoke": a job's worktree is cleaned, so the main checkout's is taken
+SMOKE_VENV = Path("build") / "web-venv"
+SMOKE_SCRIPT = Path("tools") / "web" / "tests" / "web_smoke.py"
 SDK_PYTHON_VARIABLE = "EMSDK_PYTHON"
 EXIT_OK = 0
 EXIT_FAIL = 1
@@ -123,6 +127,29 @@ def build_commands(root: Path, engine: Path, target: deploy_targets.Target, comm
     return [configure, ["cmake", "--build", "--preset", target.preset, "--target", target.game], package]
 
 
+def smoke_python(main: Path) -> Path:
+    """The Python of the Playwright venv in the main checkout (in a game the engine's folder may hold it)."""
+    executable = Path("Scripts") / "python.exe" if os.name == "nt" else Path("bin") / "python"
+    candidates = [main / SMOKE_VENV / executable, main / "engine" / SMOKE_VENV / executable]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise WebTargetError(f"--smoke needs the Playwright venv {candidates[0].parent.parent} (tools/web/tests/CLAUDE.md, \"The browser smoke\")")
+
+
+def smoke_command(python: Path, engine: Path, target: deploy_targets.Target, dist: Path) -> list[str]:
+    """The browser smoke of the packaged page with the target's options. Exit 77 (Playwright or the browser missing) fails the step
+    like a failure: a build that asked for the smoke is not passed without one."""
+    command = [str(python), str(engine / SMOKE_SCRIPT), "--dist", str(dist)]
+    for pattern in target.smoke.expect:
+        command += ["--expect-console", pattern]
+    for pattern in target.smoke.allow:
+        command += ["--allow-console", pattern]
+    if not target.smoke.click:
+        command.append("--no-click-check")
+    return command
+
+
 def run_step(command: list[str], root: Path, environ: Mapping[str, str], runner: Callable[..., subprocess.CompletedProcess]) -> None:
     shown = build_and_deploy.format_command(command)
     print(f"+ ({root}) {shown}", flush=True)
@@ -141,9 +168,9 @@ def uncommitted_line(changed: list[str]) -> str:
 
 
 def build(root: Path, engine: Path, target: deploy_targets.Target, runner: Callable[..., subprocess.CompletedProcess],
-          environ: Mapping[str, str], dry_run: bool) -> None:
-    """The package of `target` built from `root` and written as one tar. A failed step leaves no tar, an earlier one included. A dry
-    run prints the same decisions and commands."""
+          environ: Mapping[str, str], dry_run: bool, smoke: bool = False) -> None:
+    """The package of `target` built from `root` and written as one tar; with `smoke`, only after the page passed the browser smoke.
+    A failed step leaves no tar, an earlier one included. A dry run prints the same decisions and commands."""
     out = outputs(root, target.name)
     if dry_run:
         print(f"dry run: {out.tar} and {out.dist} of an earlier run would be removed first", flush=True)
@@ -158,6 +185,8 @@ def build(root: Path, engine: Path, target: deploy_targets.Target, runner: Calla
     main = site_upload.main_checkout(root).resolve()
     sdk = choose_sdk(engine, setup_emsdk.sdk_dir())
     print(sdk.note, flush=True)
+    # Before the build: a machine without the venv learns it at once, not after minutes of compiling
+    check = smoke_command(smoke_python(main), engine, target, out.dist) if smoke else None
     if main != root:
         if dry_run:
             print(f"dry run: the venvs of {main} would be linked into {root} where it has none", flush=True)
@@ -168,7 +197,7 @@ def build(root: Path, engine: Path, target: deploy_targets.Target, runner: Calla
         if setup:
             print(f"+ ({root}) {build_and_deploy.format_command(setup)}", flush=True)
         sdk_environment(sdk, environ)
-        for command in build_commands(root, engine, target, not changed):
+        for command in [*build_commands(root, engine, target, not changed), *([check] if check else [])]:
             print(f"+ ({root}) {build_and_deploy.format_command(command)}", flush=True)
         print(f"dry run: the files of {out.dist} would be written as {out.tar}", flush=True)
         return
@@ -180,6 +209,8 @@ def build(root: Path, engine: Path, target: deploy_targets.Target, runner: Calla
     run_step(configure, root, sdk_environ, runner)
     run_step(compile_game, root, sdk_environ, runner)
     run_step(package, root, environ, runner)
+    if check:
+        run_step(check, root, environ, runner)
     try:
         count = site_upload.build_tar(out.dist, out.partial)
         os.replace(out.partial, out.tar)
@@ -410,6 +441,8 @@ def run(argv: Sequence[str] | None = None, runner: Callable[..., subprocess.Comp
                         help=f"build nothing and publish this tar (without a path: {publish_gate.PUBLISH_FILE_VARIABLE})")
     parser.add_argument("--dry-run", action="store_true", help="print the plan; nothing is run, sent or written and no secret is read")
     parser.add_argument("--no-tests", action="store_true", help="start no test run after the build (a pipeline has one as a job of its own)")
+    parser.add_argument("--smoke", action="store_true",
+                        help="run the browser smoke on the page before the tar is written, with the target's 'smoke' options; a build only")
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="the project (default the current folder)")
     args = parser.parse_args(argv)
     if not deploy_targets.NAME_PATTERN.fullmatch(args.target):
@@ -417,6 +450,8 @@ def run(argv: Sequence[str] | None = None, runner: Callable[..., subprocess.Comp
     root = args.root.resolve()
     if not root.is_dir():
         parser.error(f"--root {root} is not a folder")
+    if args.smoke and args.publish_file is not None:
+        parser.error("--smoke belongs to a build, not to --publish-file")
 
     try:
         target = deploy_targets.find(root, args.target)
@@ -433,7 +468,7 @@ def run(argv: Sequence[str] | None = None, runner: Callable[..., subprocess.Comp
                 publish(root, engine, target, tar, environ, runner, which, upload, gate, tests, recorded)
             return EXIT_OK
         version = build_version(root)
-        build(root, engine, target, runner, environ, args.dry_run)
+        build(root, engine, target, runner, environ, args.dry_run, args.smoke)
         if args.dry_run:
             print(f"dry run: the version would be {version}; nothing was run or written", flush=True)
             return EXIT_OK

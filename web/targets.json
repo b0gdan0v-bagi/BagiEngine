@@ -5,7 +5,12 @@
       "game": "BagiDemo",
       "preset": "web-editor",
       "site": "engine.bagiz.dev",
-      "page": "demo"
+      "page": "demo",
+      "smoke": {
+        "expect": ["Run mode: Editor"],
+        "allow": ["Blocking on the main thread is very dangerous"],
+        "click": false
+      }
     },
     "engine-demo-preview": {
       "game": "BagiDemo",
