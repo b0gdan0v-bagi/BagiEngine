@@ -154,10 +154,16 @@ def install_lock(emsdk_dir: Path):
                 except OSError:
                     # LK_LOCK gives up after about ten seconds; another run is still installing
                     continue
+            try:
+                yield
+            finally:
+                # The CRT asks for a region to be unlocked before its file is closed
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
         else:
             import fcntl
             fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-        yield
+            yield
 
 
 def _make_writable_and_retry(function, path, _info) -> None:
