@@ -30,6 +30,11 @@ namespace BECore::Tests {
             PoolString _path;
         };
 
+        class OtherResource : public FakeResource {
+        public:
+            using FakeResource::FakeResource;
+        };
+
     }  // namespace
 
     TEST(ResourceCacheTest, ConcurrentReadersKeepTheReferenceCountExact) {
@@ -81,6 +86,26 @@ namespace BECore::Tests {
         ASSERT_TRUE(held);
         EXPECT_EQ(held->GetPath(), path);
         EXPECT_FALSE(cache.Get(path));
+    }
+
+    TEST(ResourceCacheTest, GetOrPutKeepsTheFirstResourceOfTheAskedType) {
+        ResourceCache cache;
+        const auto path = "cache_test/once.png"_intern;
+        const IntrusivePtr<IResource> first = New<FakeResource>(path);
+
+        EXPECT_EQ(cache.GetOrPut<FakeResource>(path, first).Get(), first.Get());
+        EXPECT_EQ(cache.GetOrPut<FakeResource>(path, New<FakeResource>(path)).Get(), first.Get());
+        EXPECT_TRUE(cache.Holds(path, first.Get()));
+    }
+
+    TEST(ResourceCacheTest, GetOrPutReplacesAResourceOfAnotherType) {
+        ResourceCache cache;
+        const auto path = "cache_test/retyped.png"_intern;
+        cache.Put(path, New<FakeResource>(path));
+        const IntrusivePtr<IResource> other = New<OtherResource>(path);
+
+        EXPECT_EQ(cache.GetOrPut<OtherResource>(path, other).Get(), other.Get());
+        EXPECT_TRUE(cache.Holds(path, other.Get()));
     }
 
     TEST(ResourceCacheTest, HoldsIsFalseForAHandleTheCacheNoLongerHas) {

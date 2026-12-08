@@ -43,6 +43,7 @@ namespace BECore {
          * @brief Returns the cached resource or loads it through the loader of the path.
          *
          * A cached resource of another type than T is loaded again and replaces the cached one.
+         * Loads of one path that overlap hand out one object, the first one stored.
          * The handle is empty when no loader accepts the path, the load fails or the result is not a T.
          * The path is copied before the call returns: the task starts later, when the caller's string may be gone.
          */
@@ -154,9 +155,7 @@ namespace BECore {
             co_return ResourceHandle<T>();
         }
 
-        auto resource = resourceResult.value();
-
-        _cache.Put(pathKey, resource);
+        const IntrusivePtr<IResource> resource = _cache.GetOrPut<T>(pathKey, std::move(resourceResult.value()));
 
         if (auto typed = dynamic_cast<T*>(resource.Get())) {
             co_return ResourceHandle<T>(IntrusivePtr<T>(typed));
@@ -183,13 +182,13 @@ namespace BECore {
             return ResourceHandle<T>();
         }
 
-        auto resource = loader->LoadSync(pathKey);
-        if (!resource) {
+        auto loaded = loader->LoadSync(pathKey);
+        if (!loaded) {
             LOG_ERROR("Failed to load resource: {}", path);
             return ResourceHandle<T>();
         }
 
-        _cache.Put(pathKey, resource);
+        const IntrusivePtr<IResource> resource = _cache.GetOrPut<T>(pathKey, std::move(loaded));
 
         if (auto typed = dynamic_cast<T*>(resource.Get())) {
             return ResourceHandle<T>(IntrusivePtr<T>(typed));

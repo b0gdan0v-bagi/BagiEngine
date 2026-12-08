@@ -4,10 +4,13 @@
 #include <BECore/PoolString/PoolStringMap.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Resource/IResource.h>
+#include <BECore/Threading/LockGuards.h>
 #include <BECore/Threading/SharedMutex.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 
 namespace BECore {
 
@@ -32,6 +35,22 @@ namespace BECore {
 
         /** @brief Replaces an entry of the same path. */
         void Put(PoolString path, IntrusivePtr<IResource> resource);
+
+        /**
+         * @brief Keeps the resource of @p path when it is a TResource, else stores @p resource as Put does
+         *
+         * One exclusive lock for both: of the loads of a path that overlap, the first to arrive wins and the others hand it out.
+         * @return What the path holds after the call
+         */
+        template <std::derived_from<IResource> TResource>
+        IntrusivePtr<IResource> GetOrPut(PoolString path, IntrusivePtr<IResource> resource) {
+            UniqueLock lock(_mutex);
+            IntrusivePtr<IResource>& resident = _cache[path];
+            if (!dynamic_cast<TResource*>(resident.Get())) {
+                resident = std::move(resource);
+            }
+            return resident;
+        }
 
         bool Contains(PoolString path) const;
 
