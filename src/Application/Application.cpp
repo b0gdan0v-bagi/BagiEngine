@@ -467,8 +467,8 @@ namespace BECore {
 #endif
         GameManager::GetInstance().Shutdown();
         // The glyph pages, the box textures and the widgets own GPU objects (a texture, the viewport's target, ImGui's descriptors): they go before
-        // the renderer's own cleanup destroys the device. Direct calls, not handlers of ApplicationCleanUpEvent: EnTT calls the
-        // handlers in the reverse order of the subscription, so the renderer's Destroy would run first
+        // the renderer's own cleanup destroys the device. Direct calls, not handlers of ApplicationCleanUpEvent: the event channel
+        // calls the handlers in the reverse order of the subscription, so the renderer's Destroy would run first
         CoreManager::GetFontAtlasLibrary().Clear();
         CoreManager::GetUIBoxTextureCache().Clear();
         CoreManager::GetWidgetManager().DestroyAll();
