@@ -69,7 +69,8 @@ namespace BECore {
         /// Clears the filter of @p state when it hides @p row of @p source
         void ClearHidingFilter(const IHierarchySource& source, HierarchyState& state, HierarchyRow row);
 
-        /// Starts renaming @p node: its row shows a text field with the current name. Not a locked node (EditorFlags::Locked), nor the root, whose name no file holds
+        /// Starts renaming @p node: its row shows a text field with the current name. Not a locked node (EditorFlags::Locked), nor the root, whose name no file holds,
+        /// nor a node whose name the field cannot hold whole (a warning says so)
         void BeginRename(HierarchyState& state, SceneNode& node);
 
     }  // namespace HierarchyPanel

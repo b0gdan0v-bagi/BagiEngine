@@ -411,6 +411,11 @@ namespace BECore {
             if (IsLocked(node) || node.GetParent() == nullptr) {
                 return;
             }
+            // The field would show the name cut, and Enter would give the node that
+            if (node.GetName().Length() > HierarchyModel::kMaxNodeNameLength) {
+                LOG_WARNING("[HierarchyPanel] '{}' is not renamed: its name is longer than the {} bytes an edit gives a node", node.GetName().ToStringView(), HierarchyModel::kMaxNodeNameLength);
+                return;
+            }
             state.renameTarget = &node;
             state.renameFocus = true;
             snprintf(state.renameBuffer, sizeof(state.renameBuffer), "%s", node.GetName().CStr());

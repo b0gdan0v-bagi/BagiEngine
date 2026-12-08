@@ -418,6 +418,18 @@ namespace BECore::Tests {
         EXPECT_FALSE(ValidateName(String(kMaxNodeNameLength + 1, 'x')));
     }
 
+    TEST_F(HierarchyModelTest, ANameTheRenameFieldCannotHoldOpensNoField) {
+        HierarchyState state;
+        SceneNode& node = Node("A");
+        node.SetName(PoolString::Intern(StringView(String(kMaxNodeNameLength + 1, 'x'))));
+        HierarchyPanel::BeginRename(state, node);
+        EXPECT_EQ(state.renameTarget, nullptr);
+
+        node.SetName(PoolString::Intern(StringView(String(kMaxNodeNameLength, 'x'))));
+        HierarchyPanel::BeginRename(state, node);
+        EXPECT_EQ(state.renameTarget, &node);
+    }
+
     TEST_F(HierarchyModelTest, TheComponentTypesAreSortedWithoutRepeats) {
         Vector<StringView> types;
         types.push_back("Stale");
