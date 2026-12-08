@@ -2,7 +2,7 @@
 
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 
-namespace BECore::detail {
+namespace BECore::Detail {
 
     void NameHeapCallable() noexcept {
         if constexpr (AllocTracker::kEnabled) {
@@ -11,4 +11,4 @@ namespace BECore::detail {
         }
     }
 
-}  // namespace BECore::detail
+}  // namespace BECore::Detail

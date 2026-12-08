@@ -39,6 +39,9 @@ namespace BECore::Tests {
         static_assert(std::is_constructible_v<FunctionRef<int(int)>, int (*)(int)>);
         static_assert(!std::is_constructible_v<FunctionRef<int(int)>, int (*)(String)>);
         static_assert(!std::is_constructible_v<FunctionRef<int(int)>, int>);
+        static_assert(std::is_copy_assignable_v<FunctionRef<int(int)>> && std::is_assignable_v<FunctionRef<int(int)>&, FunctionRef<int(int)>&>);
+        static_assert(!std::is_assignable_v<FunctionRef<int(int)>&, Counter>, "a view of a temporary would dangle");
+        static_assert(!std::is_assignable_v<FunctionRef<int(int)>&, Counter&>);
 
     }  // namespace
 

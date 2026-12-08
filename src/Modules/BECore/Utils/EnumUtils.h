@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <limits>
-#include <mutex>
 #include <type_traits>
 
 namespace BECore {
@@ -85,9 +84,8 @@ namespace BECore {
 
             struct RuntimeCache {
                 Array<PoolString, Count> poolStrings{};
-                std::once_flag initFlag{};
 
-                void Initialize() {
+                RuntimeCache() {
                     for (size_t i = 0; i < Count; ++i) {
                         poolStrings[i] = PoolString::Intern(names[i]);
                     }
@@ -96,7 +94,6 @@ namespace BECore {
 
             static RuntimeCache& GetCache() {
                 static RuntimeCache cache;
-                std::call_once(cache.initFlag, [&] { cache.Initialize(); });
                 return cache;
             }
 

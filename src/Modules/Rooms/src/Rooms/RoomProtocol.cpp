@@ -790,7 +790,7 @@ namespace BECore {
     }
 
     StringView GetClientMessageType(const ClientMessage& message) {
-        return std::visit(overload{
+        return std::visit(Overload{
                               [](const CreateRoomMessage&) { return RoomMessageTypes::kCreateRoom; },
                               [](const JoinRoomMessage&) { return RoomMessageTypes::kJoinRoom; },
                               [](const ChooseSeatMessage&) { return RoomMessageTypes::kChooseSeat; },
@@ -808,7 +808,7 @@ namespace BECore {
     void AppendClientMessage(String& out, const ClientMessage& message) {
         ScratchScope scratch;  // above the wire structs: they die first, then the scope rewinds
         JsonWriter writer(out);
-        std::visit(overload{
+        std::visit(Overload{
                        [&](const CreateRoomMessage& m) {
                            RoomWireCreateRoom wire;
                            wire.game = TextView(m.game);
@@ -1191,7 +1191,7 @@ namespace BECore {
     }
 
     StringView GetServerMessageType(const ServerMessage& message) {
-        return std::visit(overload{
+        return std::visit(Overload{
                               [](const JoinedMessage&) { return RoomMessageTypes::kJoined; },
                               [](const LobbyMessage&) { return RoomMessageTypes::kLobby; },
                               [](const ViewMessage&) { return RoomMessageTypes::kView; },
