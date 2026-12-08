@@ -12,9 +12,8 @@ namespace BECore {
         // WebGL's limit of a vertex stride
         constexpr uint32_t kMaxStride = 255;
         constexpr GLsizei kNameBytes = 128;
-        // What spirv-cross ends the name of a block with: the push constant of the SPIR-V is the Draw slot (cmake/BagiShaders.cmake)
-        constexpr StringView kFrameBlockSuffix = "_std140";
-        constexpr StringView kDrawBlockSuffix = "_std430";
+        // A block is named after the type the shader declares it with: the Draw slot's is DrawConstants, every other block is the Frame slot's
+        constexpr StringView kDrawBlockPrefix = "DrawConstants_";
 
         String Refusal(const PipelineDesc& desc, StringView reason) {
             return Format("WebGL: pipeline '{}' of the shader '{}': {}", desc.debugName.ToStringView(), desc.shader.ToStringView(), reason);
@@ -56,10 +55,7 @@ namespace BECore {
                 GLsizei length = 0;
                 glGetActiveUniformBlockName(program, block, kNameBytes, &length, name.data());
                 const StringView view(name.data(), static_cast<size_t>(length));
-                if (!view.ends_with(kFrameBlockSuffix) && !view.ends_with(kDrawBlockSuffix)) {
-                    return std::unexpected(Format("the program has a block of no constant slot: {}", view));
-                }
-                const ConstantsSlot slot = view.ends_with(kFrameBlockSuffix) ? ConstantsSlot::Frame : ConstantsSlot::Draw;
+                const ConstantsSlot slot = view.starts_with(kDrawBlockPrefix) ? ConstantsSlot::Draw : ConstantsSlot::Frame;
                 GLint size = 0;
                 glGetActiveUniformBlockiv(program, block, GL_UNIFORM_BLOCK_DATA_SIZE, &size);
                 if (static_cast<uint32_t>(size) > desc.ConstantsSize(slot)) {
@@ -83,6 +79,7 @@ namespace BECore {
             BindSampler(program, "image", 0);
             BindSampler(program, "baseColor", 0);
             BindSampler(program, "shadowMap", 1);
+            BindSampler(program, "jointColumns", kWebGlStorageUnit);
             if (textureSlots > 0) {
                 BindSampler(program, "normalMap", textureSlots - 1);  // it comes behind what the plain shader reads
             }
@@ -121,7 +118,7 @@ namespace BECore {
         BindSamplers(*program, declared.textureSlots);
         WebGlHandles handles;
         handles.program = *program;
-        return New<WebGlPipeline>(desc, declared.textureSlots, FindReadAttributes(desc.vertexLayout, declared), objects, handles);
+        return New<WebGlPipeline>(desc, declared.textureSlots, FindReadAttributes(desc.vertexLayout, declared), FindReadAttributes(desc.instanceLayout, declared), objects, handles);
     }
 
 }  // namespace BECore

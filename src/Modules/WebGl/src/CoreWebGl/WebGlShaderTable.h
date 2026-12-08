@@ -9,6 +9,8 @@ namespace BECore {
 
     /// Texels of a row of the RGBA32F texture the vertex stage reads where the other backends read a storage buffer (Skinning.slangh)
     constexpr uint32_t kWebGlStorageRowTexels = BAGI_STORAGE_ROW_TEXELS;
+    /// The texture unit of that texture, above the units of the texture slots, so a draw's textures never take its place
+    constexpr uint32_t kWebGlStorageUnit = kMaxTextureSlots;
 
     /// The GLSL ES 3.00 source of both stages of a program, each closed by a zero
     struct WebGlShaderSources {

@@ -184,7 +184,7 @@ BECoreModule must be first (provides PCH):
 
 ## Shaders
 
-Each GPU backend module turns its shaders into code at build time and embeds it in headers of its build folder; no compiled shader is committed. `cmake/BagiShaders.cmake` (functions only, included before the backend modules) holds what they share: `be_find_shader_tool`, `be_compile_slang` (one entry point of a `.slang` file as SPIR-V or Metal source), `be_translate_glsl_es` (that SPIR-V as GLSL ES 3.00, by `spirv-cross`) and `be_embed_shader` (`cmake/SpvToHeader.cmake`, `cmake/TextToHeader.cmake`).
+Each GPU backend module turns its shaders into code at build time and embeds it in headers of its build folder; no compiled shader is committed. `cmake/BagiShaders.cmake` (functions only, included before the backend modules) holds what they share: `be_find_shader_tool`, `be_compile_slang` (one entry point of a `.slang` file as SPIR-V or Metal source), `be_translate_glsl_es` (that SPIR-V, which holds no push constant, as GLSL ES 3.00, by `spirv-cross`) and `be_embed_shader` (`cmake/SpvToHeader.cmake`, `cmake/TextToHeader.cmake`).
 
 - `src/Modules/Vulkan/CMakeLists.txt` (target `VulkanShaders`): SPIR-V only. `compile_shader` takes a GLSL file of the module (`glslc`), `compile_slang_shader` one entry point of a `.slang` file of `BECore/Renderer/Render3D/Shaders/`, where a shader lives that more than one backend compiles.
 - `src/Modules/SdlGpu/CMakeLists.txt` (target `SdlGpuShaders`): `compile_sdl_shader` gives SPIR-V in SDL's binding layout and, on Apple, Metal source (`rendering-module.md`, "Generic GPU interface and 3D"). The module's own shaders are in its `shaders/`: the empty fragment shader a depth-only pipeline gets (SDL refuses a pipeline without a fragment stage) and ImGui's.

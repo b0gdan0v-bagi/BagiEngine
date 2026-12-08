@@ -26,8 +26,10 @@ Its contract is that of the other devices (`../SdlGpu/CLAUDE.md`, "`SdlGpuDevice
 - WebGL 2 always restarts the primitive at the largest index of a type, so 16-bit indices name vertices up to 65534.
 - A viewport is rounded to whole pixels.
 - **Frame geometry** (`WebGlFrameGeometry`): a vertex and an index buffer per frame, two pairs taken in turn.
-- A depth texture is attached to the output's framebuffer for the length of a pass.
-- Not there yet, and dropped like a broken call: depth-only passes, `SetDepthTexture()`, instances and frame storage.
+- A depth texture is attached to the output's framebuffer for the length of a pass, which holds it; a depth-only pass has a framebuffer of the device without a colour attachment (draw buffer `NONE`).
+- A sampled depth texture is unbound when its pass ends: left in a unit, it would make a later pass into it a feedback loop.
+- **Instances:** GL ES 3.0 has no base instance either, so the first one is part of the attribute pointers. The blocks of a frame share a buffer in `WebGlFrameGeometry`; one that is outgrown stays until the next frame, since a block handed out still names it.
+- **Frame storage** (`WebGlFrameStorage`): GL ES 3.0 has no storage buffers, so a block is an `RGBA32F` texture of its own, `kWebGlStorageRowTexels` to a row, sampled nearest (a float texture with a linear filter reads as zeros). It takes the unit behind the texture slots (`kWebGlStorageUnit`). A block of more rows than the longest texture side is refused.
 
 ## Resources
 
@@ -39,6 +41,6 @@ Its contract is that of the other devices (`../SdlGpu/CLAUDE.md`, "`SdlGpuDevice
 
 ## Shaders
 
-The build turns every shader of `ShaderIds`, ImGui's and the empty fragment shader into GLSL ES 3.00 and embeds the text (`CMakeLists.txt`; the binding names and the storage texture: `rendering-module.md`). `FindWebGlShader()` (`WebGlShaderTable.h`) gives the two stages of a `ShaderId` with its `ShaderInterface`; a shader that declares no fragment stage gets the empty one, since GL links no program without. ImGui's program has no `ShaderId`.
+The build turns every shader of `ShaderIds`, ImGui's and the empty fragment shader into GLSL ES 3.00 and embeds the text (`CMakeLists.txt`; the binding names, the storage texture and the `Draw` block: `rendering-module.md`). `FindWebGlShader()` (`WebGlShaderTable.h`) gives the two stages of a `ShaderId` with its `ShaderInterface`; a shader that declares no fragment stage gets the empty one, since GL links no program without. ImGui's program has no `ShaderId`.
 
 A new shader is a line in `CMakeLists.txt` and a row in `WebGlShaderTable.cpp`. A mistake in one shows only when the browser links the program.

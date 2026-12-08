@@ -14,14 +14,14 @@ namespace BECore {
     /// bound to the uniform bindings of their ConstantsSlot numbers, its textures to the units of their slots
     class WebGlPipeline final : public IGpuPipeline {
     public:
-        /// The attributes the shader reads of the vertex layout
+        /// The attributes the shader reads of one of the two layouts
         struct Attributes {
             Array<VertexAttribute, kMaxVertexAttributes> list{};
             uint32_t count = 0;
         };
 
-        WebGlPipeline(const PipelineDesc& desc, uint32_t textureSlots, const Attributes& vertexAttributes, WebGlObjects& objects, const WebGlHandles& handles)
-            : _desc(desc), _textureSlots(textureSlots), _vertexAttributes(vertexAttributes), _handles(objects, handles) {}
+        WebGlPipeline(const PipelineDesc& desc, uint32_t textureSlots, const Attributes& vertexAttributes, const Attributes& instanceAttributes, WebGlObjects& objects, const WebGlHandles& handles)
+            : _desc(desc), _textureSlots(textureSlots), _vertexAttributes(vertexAttributes), _instanceAttributes(instanceAttributes), _handles(objects, handles) {}
 
         /// As IGpuDevice::CreatePipeline(), for the backend whose resources @p objects owns. It changes the current program. Beside the
         /// shared rules it refuses a layout whose stride or offsets WebGL does not take
@@ -36,6 +36,9 @@ namespace BECore {
         [[nodiscard]] const Attributes& GetVertexAttributes() const {
             return _vertexAttributes;
         }
+        [[nodiscard]] const Attributes& GetInstanceAttributes() const {
+            return _instanceAttributes;
+        }
         /// 0 once the owner is destroyed
         [[nodiscard]] uint32_t GetGlProgram() const {
             return _handles.Get().program;
@@ -48,6 +51,7 @@ namespace BECore {
         PipelineDesc _desc;
         uint32_t _textureSlots = 0;
         Attributes _vertexAttributes;
+        Attributes _instanceAttributes;
         WebGlOwnedHandles _handles;
     };
 

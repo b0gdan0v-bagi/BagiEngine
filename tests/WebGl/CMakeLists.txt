@@ -43,3 +43,9 @@ foreach(_ENTRY IN LISTS _PRELOAD)
     be_web_content_inputs(OUT _CONTENT FOLDER "${_FOLDER}" STAMP "${CMAKE_CURRENT_BINARY_DIR}/web-content/BagiWebGlTests${_ID}.txt")
     set_property(TARGET BagiWebGlTests APPEND PROPERTY LINK_DEPENDS ${_CONTENT})
 endforeach()
+
+# The sample model of a skinning case, which names it beside the case's own source: preloaded at the path it has on this machine
+set(_SAMPLE_MODEL "${BAGI_ENGINE_DIR}/tests/BECore/ModelData/sample_rig.glb")
+string(REPLACE "@" "@@" _SAMPLE_SOURCE "${_SAMPLE_MODEL}")
+target_link_options(BagiWebGlTests PRIVATE "SHELL:--preload-file \"${_SAMPLE_SOURCE}@${_SAMPLE_MODEL}\"")
+set_property(TARGET BagiWebGlTests APPEND PROPERTY LINK_DEPENDS "${_SAMPLE_MODEL}")

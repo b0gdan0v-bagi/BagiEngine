@@ -66,9 +66,11 @@ endfunction()
 
 # be_translate_glsl_es(<vert|frag> <input.spv> <output.glsl>)
 # The SPIR-V of one stage as GLSL ES 3.00 (WebGL 2). Clip space becomes GL's: depth -w to w, and Y turned over, so that row 0 of a framebuffer
-# is the top of the picture, as in an uploaded texture. A push constant becomes a uniform block. ES 3.00 matches what one stage hands the next
-# by name, which slangc derives from the stage, so both sides are renamed by location.
-# A trap: spirv-cross writes a storage buffer as a `buffer` block, which ES 3.00 lacks, without an error; only the browser's compiler says so.
+# is the top of the picture, as in an uploaded texture. ES 3.00 matches what one stage hands the next by name, which slangc derives from the
+# stage, so both sides are renamed by location.
+# Two traps, neither of them an error of spirv-cross: it writes a storage buffer as a `buffer` block, which ES 3.00 lacks and only the
+# browser's compiler refuses; and it multiplies a matrix of a push constant the wrong way round, which only pixels show. So the input has no
+# push constant (BAGI_UNIFORM_DRAW, ShaderBindings.slangh).
 function(be_translate_glsl_es STAGE INPUT OUTPUT)
     if(STAGE STREQUAL "vert")
         set(_SIDE out)
@@ -87,7 +89,7 @@ function(be_translate_glsl_es STAGE INPUT OUTPUT)
     add_custom_command(
         OUTPUT "${OUTPUT}"
         COMMAND "${_SPIRV_CROSS_PATH}" "${INPUT}" --es --version 300 --flip-vert-y --fixup-clipspace
-            --glsl-emit-push-constant-as-ubo ${_VARYINGS} --output "${OUTPUT}"
+            ${_VARYINGS} --output "${OUTPUT}"
         DEPENDS "${INPUT}"
         COMMENT "Translating ${_OUTPUT_NAME}"
         VERBATIM

@@ -10,6 +10,7 @@
 #include <CoreWebGl/WebGlBuffer.h>
 #include <CoreWebGl/WebGlDepthTexture.h>
 #include <CoreWebGl/WebGlFrameGeometry.h>
+#include <CoreWebGl/WebGlFrameStorage.h>
 #include <CoreWebGl/WebGlObjects.h>
 #include <CoreWebGl/WebGlPipeline.h>
 #include <CoreWebGl/WebGlTexture.h>
@@ -46,8 +47,6 @@ namespace BECore {
      * Every rule of a call is checked here before GL is called, which would raise an error that nobody reads. A call that breaks the
      * contract is dropped and logged once per WebGlFault; so are a draw without a texture the shader reads, an index range past the buffer
      * and a resource of another device. After the backend's Destroy() the device makes and records nothing.
-     *
-     * Not carried out yet, and dropped like a broken call: depth-only passes, SetDepthTexture(), instances and frame storage.
      */
     class WebGlDevice final : public IGpuDevice {
     public:
@@ -70,9 +69,13 @@ namespace BECore {
         [[nodiscard]] bool IsPassOpen() const {
             return _pass == WebGlPassState::Recording;
         }
-        /// The bytes of the buffers behind SetFrameGeometry()
+        /// The bytes of the buffers behind SetFrameGeometry() and AddFrameInstances()
         [[nodiscard]] uint64_t GetFrameGeometryCapacity() const {
             return _frameGeometry.GetCapacity();
+        }
+        /// The bytes of the textures behind AddFrameStorage()
+        [[nodiscard]] uint64_t GetFrameStorageCapacity() const {
+            return _frameStorage.GetCapacity();
         }
 
         IntrusivePtr<IGpuBuffer> CreateBuffer(const BufferDesc& desc, Span<const std::byte> initial) override;
@@ -102,7 +105,15 @@ namespace BECore {
         struct Bound {
             IntrusivePtr<WebGlPipeline> pipeline;
             Array<bool, kConstantsSlotCount> constantsSet{};
+            // A slot has a texture or a depth texture, the one set last
             Array<IntrusivePtr<WebGlTexture>, kMaxTextureSlots> textures;
+            Array<IntrusivePtr<WebGlDepthTexture>, kMaxTextureSlots> depthTextures;
+            GpuFrameInstances instances;  // empty for none
+            uint32_t firstInstance = 0;
+            uint32_t instanceBuffer = 0;
+            uint32_t instanceOffset = 0;  // bytes, of the first instance
+            GpuFrameStorage storage;      // empty for none
+            uint32_t storageTexture = 0;
             uint32_t vertexBuffer = 0;
             uint32_t vertexOffset = 0;  // bytes
             uint32_t indexBuffer = 0;
@@ -112,6 +123,15 @@ namespace BECore {
             // Holds what the names above are of when they are a caller's buffers: GL would lose a released one under the next draw
             IntrusivePtr<WebGlBuffer> heldVertices;
             IntrusivePtr<WebGlBuffer> heldIndices;
+        };
+
+        struct InstanceBlock {
+            GpuFrameInstances handle;
+            WebGlFrameGeometry::InstanceRange range;
+        };
+        struct StorageBlock {
+            GpuFrameStorage handle;
+            uint32_t texture = 0;
         };
 
         void Report(WebGlFault fault, StringView reason);
@@ -131,6 +151,15 @@ namespace BECore {
         WebGlObjects* _objects = nullptr;
         uint32_t _maxTextureSide = 0;
         WebGlFrameGeometry _frameGeometry;
+        WebGlFrameStorage _frameStorage;
+        // The blocks handed out in this frame, by the index in their handle
+        Vector<InstanceBlock> _instanceBlocks;
+        Vector<StorageBlock> _storageBlocks;
+        uint64_t _frame = 0;  // what a handle is told apart by from one of an earlier frame
+        // The framebuffer of the depth-only passes: no colour attachment, nothing drawn or read
+        uint32_t _depthFramebuffer = 0;
+        // A bit per texture unit a draw has bound a depth texture to
+        uint32_t _depthUnits = 0;
         uint32_t _vertexArray = 0;
         // A bit per attribute location that is enabled in _vertexArray
         uint32_t _enabledAttributes = 0;
@@ -143,7 +172,8 @@ namespace BECore {
         uint32_t _targetWidth = 0;
         uint32_t _targetHeight = 0;
         bool _passHasColor = false;
-        bool _passHasDepth = false;
+        // The depth attachment, null without one. Held: GL would detach a released one from under the draws
+        IntrusivePtr<WebGlDepthTexture> _passDepth;
         bool _viewportEmpty = false;
         bool _scissorEmpty = false;
         Bound _bound;

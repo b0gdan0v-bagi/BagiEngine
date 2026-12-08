@@ -19,12 +19,28 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    TEST(WebGlPassTest, APassIntoTheBoundTargetKeepsItsClearColourAndThe2DDrawsAroundIt) {
+        WithPassBackend([](WebGlRendererBackend& backend) { ExpectAPassIntoTheBoundTargetToKeepItsClearColourAndThe2DDrawsAroundIt(backend, kWebGlFramesInFlight, &ReadTarget); });
+    }
+
     TEST(WebGlPassTest, AnExplicitTargetIsDrawnWithoutBeingBoundAndKeepsItsContent) {
         WithPassBackend([](WebGlRendererBackend& backend) { ExpectAnExplicitTargetToBeDrawnWithoutBeingBoundAndKeepItsContent(backend, &ReadTarget); });
     }
 
     TEST(WebGlPassTest, A3DPassThatLoadsKeepsThe2DDrawsBeforeItAndTakesTheOnesAfter) {
         WithPassBackend([](WebGlRendererBackend& backend) { ExpectA3DPassThatLoadsToKeepThe2DDrawsBeforeItAndTakeTheOnesAfter(backend, kWebGlFramesInFlight); });
+    }
+
+    TEST(WebGlPassTest, ADepthOnlyPassKeepsThe2DDrawsAroundItOnTheBackBuffer) {
+        WithPassBackend([](WebGlRendererBackend& backend) { ExpectADepthOnlyPassToKeepThe2DDrawsAroundItOnTheBackBuffer(backend, kWebGlFramesInFlight); });
+    }
+
+    TEST(WebGlPassTest, ADepthOnlyPassKeepsTheBoundTargetAndTheColorPassThatLoadsAfterIt) {
+        WithPassBackend([](WebGlRendererBackend& backend) { ExpectADepthOnlyPassToKeepTheBoundTargetAndTheColorPassThatLoadsAfterIt(backend, kWebGlFramesInFlight, &ReadTarget); });
+    }
+
+    TEST(WebGlPassTest, ADepthOnlyPassWritesTheDepthThatAColorPassLoads) {
+        WithPassBackend([](WebGlRendererBackend& backend) { ExpectADepthOnlyPassToWriteTheDepthThatAColorPassLoads(backend, kWebGlFramesInFlight); });
     }
 
     TEST(WebGlPassTest, PassesThatShareADepthTextureAndLoadItHideWhatIsBehind) {
@@ -52,6 +68,11 @@ namespace BECore::Tests {
             ExpectEverySetOfFrameGeometryToBeDrawnAsItWasHanded(backend, kWebGlFramesInFlight, &ReadTarget,
                                                                 [&backend] { return static_cast<WebGlDevice*>(backend.GetGpuDevice())->GetFrameGeometryCapacity(); });
         });
+    }
+
+    // A broken call that reached GL would leave an error, which fails the run
+    TEST(WebGlPassTest, ABrokenCallIsDroppedWithoutHarmToTheDrawsThatFollow) {
+        WithPassBackend([](WebGlRendererBackend& backend) { ExpectABrokenCallToBeDroppedWithoutHarmToTheDrawsThatFollow(backend, &ReadTarget); });
     }
 
     // WebGL's own rules: no vertex offset at a draw, and a deleted buffer is no buffer even while a draw has it bound

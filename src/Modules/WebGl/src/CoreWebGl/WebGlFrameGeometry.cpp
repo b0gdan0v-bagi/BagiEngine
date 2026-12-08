@@ -21,6 +21,10 @@ namespace BECore {
         for (Stream& stream : _indices) {
             Release(stream);
         }
+        for (Stream& stream : _instances) {
+            Release(stream);
+        }
+        ReleaseOutgrown();
         _current = 0;
     }
 
@@ -28,6 +32,8 @@ namespace BECore {
         _current = (_current + 1) % kFrameCount;
         _vertices[_current].used = 0;
         _indices[_current].used = 0;
+        _instances[_current].used = 0;
+        ReleaseOutgrown();
     }
 
     Optional<WebGlFrameGeometry::Range> WebGlFrameGeometry::Add(Span<const std::byte> vertices, Span<const std::byte> indices) {
@@ -41,6 +47,14 @@ namespace BECore {
         return Range{_vertices[_current].buffer, *vertexOffset, _indices[_current].buffer, *indexOffset};
     }
 
+    Optional<WebGlFrameGeometry::InstanceRange> WebGlFrameGeometry::AddInstances(Span<const std::byte> bytes) {
+        const Optional<uint32_t> offset = Append(_instances[_current], BufferUsage::Vertex, bytes, &_outgrown);
+        if (!offset) {
+            return {};
+        }
+        return InstanceRange{_instances[_current].buffer, *offset};
+    }
+
     uint64_t WebGlFrameGeometry::GetCapacity() const {
         uint64_t bytes = 0;
         for (const Stream& stream : _vertices) {
@@ -49,21 +63,28 @@ namespace BECore {
         for (const Stream& stream : _indices) {
             bytes += stream.capacity;
         }
+        for (const Stream& stream : _instances) {
+            bytes += stream.capacity;
+        }
         return bytes;
     }
 
-    Optional<uint32_t> WebGlFrameGeometry::Append(Stream& stream, BufferUsage usage, Span<const std::byte> bytes) {
+    Optional<uint32_t> WebGlFrameGeometry::Append(Stream& stream, BufferUsage usage, Span<const std::byte> bytes, Vector<uint32_t>* outgrown) {
         const uint64_t offset = (stream.used + kOffsetAlignment - 1) / kOffsetAlignment * kOffsetAlignment;
         const uint64_t end = offset + bytes.size();
         if (end > stream.capacity) {
-            // Room for the whole frame, the sets in the buffer left behind included. GL keeps that one for the draws already made of it
+            // Room for the whole frame, the sets in the buffer left behind included. GL keeps a deleted one for the draws already made of it
             const uint64_t capacity = std::max({end, 2 * uint64_t{stream.capacity}, kFirstCapacity});
             const uint32_t buffer = capacity <= INT32_MAX ? CreateWebGlBuffer(usage, static_cast<uint32_t>(capacity), GL_STREAM_DRAW) : 0;
             if (buffer == 0) {
                 LOG_ERROR("WebGL: no frame geometry buffer of {} bytes can be made", capacity);
                 return {};
             }
-            glDeleteBuffers(1, &stream.buffer);
+            if (outgrown != nullptr && stream.buffer != 0) {
+                outgrown->push_back(stream.buffer);
+            } else {
+                glDeleteBuffers(1, &stream.buffer);
+            }
             stream.buffer = buffer;
             stream.capacity = static_cast<uint32_t>(capacity);
         }
@@ -77,6 +98,11 @@ namespace BECore {
         // GL ignores the name 0
         glDeleteBuffers(1, &stream.buffer);
         stream = {};
+    }
+
+    void WebGlFrameGeometry::ReleaseOutgrown() {
+        glDeleteBuffers(static_cast<GLsizei>(_outgrown.size()), _outgrown.data());
+        _outgrown.clear();
     }
 
 }  // namespace BECore

@@ -3,6 +3,7 @@
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <CoreWebGl/WebGlRendererBackend.h>
+#include <CoreWebGl/WebGlShaderTable.h>
 #include <CoreWebGl/WebGlStorage.h>
 #include <GLES3/gl3.h>
 #include <cmath>
@@ -101,11 +102,36 @@ namespace BECore {
             return reinterpret_cast<const void*>(static_cast<uintptr_t>(bytes));
         }
 
+        // Points the attributes into the buffer bound to GL_ARRAY_BUFFER, the first element at @p start; a divisor of 1 takes an element per
+        // instance. A bit per location pointed
+        uint32_t PointAttributes(const WebGlPipeline::Attributes& attributes, uint32_t stride, int64_t start, GLuint divisor) {
+            uint32_t locations = 0;
+            for (uint32_t i = 0; i < attributes.count; ++i) {
+                const VertexAttribute& attribute = attributes.list[i];
+                const GlAttributeFormat format = ToGlAttributeFormat(attribute.format);
+                const void* offset = AsOffset(start + attribute.offset);
+                if (format.integer) {
+                    glVertexAttribIPointer(attribute.location, format.components, format.type, static_cast<GLsizei>(stride), offset);
+                } else {
+                    glVertexAttribPointer(attribute.location, format.components, format.type, format.normalized, static_cast<GLsizei>(stride), offset);
+                }
+                glVertexAttribDivisor(attribute.location, divisor);
+                locations |= 1u << attribute.location;
+            }
+            return locations;
+        }
+
     }  // namespace
 
     void WebGlDevice::Initialize(WebGlRendererBackend& backend, WebGlObjects& objects, uint32_t maxTextureSide) {
         glGenVertexArrays(1, &_vertexArray);
         glGenBuffers(static_cast<GLsizei>(_constants.size()), _constants.data());
+        glGenFramebuffers(1, &_depthFramebuffer);
+        glBindFramebuffer(GL_FRAMEBUFFER, _depthFramebuffer);
+        const GLenum noColor = GL_NONE;
+        glDrawBuffers(1, &noColor);
+        glReadBuffer(GL_NONE);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
         _backend = &backend;
         _objects = &objects;
         _maxTextureSide = maxTextureSide;
@@ -118,11 +144,18 @@ namespace BECore {
         _pass = WebGlPassState::Closed;
         // While the context is there: this may release the last reference to a resource
         _bound = {};
+        _passDepth = {};
+        _instanceBlocks.clear();
+        _storageBlocks.clear();
         _frameGeometry.Destroy();
+        _frameStorage.Destroy();
+        glDeleteFramebuffers(1, &_depthFramebuffer);
         glDeleteBuffers(static_cast<GLsizei>(_constants.size()), _constants.data());
         glDeleteVertexArrays(1, &_vertexArray);
         _constants = {};
         _vertexArray = 0;
+        _depthFramebuffer = 0;
+        _depthUnits = 0;
         _enabledAttributes = 0;
         _backend = nullptr;
         _objects = nullptr;
@@ -131,7 +164,11 @@ namespace BECore {
     void WebGlDevice::BeginFrame() {
         _pass = WebGlPassState::Closed;
         _bound = {};
+        _instanceBlocks.clear();
+        _storageBlocks.clear();
         _frameGeometry.BeginFrame();
+        _frameStorage.BeginFrame();
+        ++_frame;
     }
 
     void WebGlDevice::ClosePassAtPresent() {
@@ -146,7 +183,7 @@ namespace BECore {
         ASSERT(_backend != nullptr && _pass == WebGlPassState::Closed);
         _pass = WebGlPassState::In2DPass;
         _passHasColor = true;
-        _passHasDepth = false;
+        _passDepth = {};
         if (newPass) {
             StartTarget(target.framebuffer, target.width, target.height);
             _bound = {};
@@ -216,14 +253,16 @@ namespace BECore {
             Report(WebGlFault::Pass, valid.error());
             return;
         }
-        if (!desc.colorAttachment) {
-            Report(WebGlFault::Pass, "a depth-only pass is not carried out by this backend yet");
-            return;
-        }
-        const std::expected<WebGlColorTarget, StringView> target = _backend->FindGpuColorTarget({}, desc);
-        if (!target) {
-            Report(WebGlFault::Pass, target.error());
-            return;
+        // A depth-only pass draws into the framebuffer without a colour attachment, in the size of its depth texture
+        WebGlColorTarget target;
+        target.framebuffer = _depthFramebuffer;
+        if (desc.colorAttachment) {
+            const std::expected<WebGlColorTarget, StringView> found = _backend->FindGpuColorTarget({}, desc);
+            if (!found) {
+                Report(WebGlFault::Pass, found.error());
+                return;
+            }
+            target = *found;
         }
         WebGlDepthTexture* depth = nullptr;
         if (desc.depth) {
@@ -232,15 +271,18 @@ namespace BECore {
                 Report(WebGlFault::Pass, "the depth texture of the pass is not one of this device");
                 return;
             }
-            if (const GpuValidation fits = ValidateDepthSize(depth->GetWidth(), depth->GetHeight(), target->width, target->height); !fits) {
+            if (!desc.colorAttachment) {
+                target.width = depth->GetWidth();
+                target.height = depth->GetHeight();
+            } else if (const GpuValidation fits = ValidateDepthSize(depth->GetWidth(), depth->GetHeight(), target.width, target.height); !fits) {
                 Report(WebGlFault::Pass, fits.error());
                 return;
             }
         }
 
-        glBindFramebuffer(GL_FRAMEBUFFER, target->framebuffer);
-        if (target->loadOp == PassLoadOp::Clear) {
-            ClearWebGlColor(target->framebuffer, target->clearColor);
+        glBindFramebuffer(GL_FRAMEBUFFER, target.framebuffer);
+        if (desc.colorAttachment && target.loadOp == PassLoadOp::Clear) {
+            ClearWebGlColor(target.framebuffer, target.clearColor);
         }
         if (depth != nullptr) {
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth->GetGlTexture(), 0);
@@ -253,11 +295,13 @@ namespace BECore {
             }
             depth->MarkWritten();
         }
-        _backend->MarkColorWritten({}, target->renderTarget);
+        if (desc.colorAttachment) {
+            _backend->MarkColorWritten({}, target.renderTarget);
+        }
         _pass = WebGlPassState::Recording;
-        _passHasColor = true;
-        _passHasDepth = depth != nullptr;
-        StartTarget(target->framebuffer, target->width, target->height);
+        _passHasColor = desc.colorAttachment;
+        _passDepth = IntrusivePtr<WebGlDepthTexture>(depth);
+        StartTarget(target.framebuffer, target.width, target.height);
         _bound = {};
     }
 
@@ -281,11 +325,20 @@ namespace BECore {
         if (!RequirePass("EndPass")) {
             return;
         }
-        if (_passHasDepth) {
+        if (_passDepth) {
             // The framebuffer is the output's, which the 2D draws and later passes use without this texture
             glBindFramebuffer(GL_FRAMEBUFFER, _framebuffer);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+            _passDepth = {};
         }
+        // A depth texture left in a unit would make a later pass into it a feedback loop
+        for (uint32_t slot = 0; _depthUnits != 0; ++slot, _depthUnits >>= 1) {
+            if ((_depthUnits & 1u) != 0) {
+                glActiveTexture(GL_TEXTURE0 + slot);
+                glBindTexture(GL_TEXTURE_2D, 0);
+            }
+        }
+        glActiveTexture(GL_TEXTURE0);
         _pass = WebGlPassState::Closed;
         _bound = {};
     }
@@ -299,7 +352,7 @@ namespace BECore {
             Report(WebGlFault::Pipeline, "the pipeline is not one of this device");
             return;
         }
-        if (const GpuValidation fits = ValidatePipelineInPass(webGlPipeline->GetDesc(), _passHasColor, _passHasDepth); !fits) {
+        if (const GpuValidation fits = ValidatePipelineInPass(webGlPipeline->GetDesc(), _passHasColor, static_cast<bool>(_passDepth)); !fits) {
             Report(WebGlFault::Pipeline, fits.error());
             return;
         }
@@ -368,31 +421,76 @@ namespace BECore {
         _backend->CountGpuUpload({}, vertices.size() + indexBytes.size());
     }
 
-    GpuFrameInstances WebGlDevice::AddFrameInstances(Span<const std::byte> /*bytes*/, uint32_t /*stride*/) {
-        if (_backend != nullptr && _backend->IsInFrame({})) {
-            Report(WebGlFault::Buffer, "instances are not carried out by this backend yet");
+    GpuFrameInstances WebGlDevice::AddFrameInstances(Span<const std::byte> bytes, uint32_t stride) {
+        if (_backend == nullptr || !_backend->IsInFrame({})) {
+            return {};
         }
-        return {};
+        if (const GpuValidation valid = ValidateFrameInstances(bytes.size(), stride); !valid) {
+            Report(WebGlFault::Buffer, valid.error());
+            return {};
+        }
+        const Optional<WebGlFrameGeometry::InstanceRange> range = _frameGeometry.AddInstances(bytes);
+        if (!range) {
+            return {};  // logged
+        }
+        const GpuFrameInstances handle{static_cast<uint32_t>(bytes.size() / stride), stride, static_cast<uint32_t>(_instanceBlocks.size()), _frame};
+        _instanceBlocks.push_back({handle, *range});
+        _backend->CountGpuUpload({}, bytes.size());
+        return handle;
     }
 
-    GpuFrameStorage WebGlDevice::AddFrameStorage(Span<const std::byte> /*bytes*/, uint32_t /*stride*/) {
-        if (_backend != nullptr && _backend->IsInFrame({})) {
-            Report(WebGlFault::Buffer, "frame storage is not carried out by this backend yet");
+    GpuFrameStorage WebGlDevice::AddFrameStorage(Span<const std::byte> bytes, uint32_t stride) {
+        if (_backend == nullptr || !_backend->IsInFrame({})) {
+            return {};
         }
-        return {};
+        if (const GpuValidation valid = ValidateFrameStorage(bytes.size(), stride); !valid) {
+            Report(WebGlFault::Buffer, valid.error());
+            return {};
+        }
+        const uint32_t texture = _frameStorage.Add(bytes, _maxTextureSide);
+        if (texture == 0) {
+            return {};  // logged
+        }
+        const GpuFrameStorage handle{static_cast<uint32_t>(bytes.size() / stride), stride, static_cast<uint32_t>(_storageBlocks.size()), _frame};
+        _storageBlocks.push_back({handle, texture});
+        _backend->CountGpuUpload({}, bytes.size());
+        return handle;
     }
 
-    void WebGlDevice::SetFrameInstances(const GpuFrameInstances& instances, uint32_t /*firstInstance*/) {
-        // The device hands out no block, so only the empty one is its own
-        if (RequirePass("SetFrameInstances") && !instances.Empty()) {
+    void WebGlDevice::SetFrameInstances(const GpuFrameInstances& instances, uint32_t firstInstance) {
+        if (!RequirePass("SetFrameInstances")) {
+            return;
+        }
+        if (instances.Empty()) {
+            _bound.instances = {};
+            return;
+        }
+        if (instances.index >= _instanceBlocks.size() || _instanceBlocks[instances.index].handle != instances) {
             Report(WebGlFault::Buffer, "SetFrameInstances got a block this frame did not add");
+            return;
         }
+        if (const GpuValidation inside = ValidateFirstInstance(firstInstance, instances.count); !inside) {
+            Report(WebGlFault::Buffer, inside.error());
+            return;
+        }
+        const WebGlFrameGeometry::InstanceRange& range = _instanceBlocks[instances.index].range;
+        _bound.instances = instances;
+        _bound.firstInstance = firstInstance;
+        _bound.instanceBuffer = range.buffer;
+        // GL ES 3.0 has no base instance: the attributes start at the first one
+        _bound.instanceOffset = range.offset + firstInstance * instances.stride;
     }
 
     void WebGlDevice::SetFrameStorage(const GpuFrameStorage& storage) {
-        if (RequirePass("SetFrameStorage") && !storage.Empty()) {
-            Report(WebGlFault::Buffer, "SetFrameStorage got a block this frame did not add");
+        if (!RequirePass("SetFrameStorage")) {
+            return;
         }
+        if (!storage.Empty() && (storage.index >= _storageBlocks.size() || _storageBlocks[storage.index].handle != storage)) {
+            Report(WebGlFault::Buffer, "SetFrameStorage got a block this frame did not add");
+            return;
+        }
+        _bound.storage = storage;
+        _bound.storageTexture = storage.Empty() ? 0 : _storageBlocks[storage.index].texture;
     }
 
     bool WebGlDevice::CheckSlot(uint32_t slot) {
@@ -413,12 +511,28 @@ namespace BECore {
             return;
         }
         _bound.textures[slot] = IntrusivePtr<WebGlTexture>(webGlTexture);
+        _bound.depthTextures[slot] = {};
     }
 
-    void WebGlDevice::SetDepthTexture(uint32_t slot, IGpuDepthTexture& /*texture*/) {
-        if (RequirePass("SetDepthTexture") && CheckSlot(slot)) {
-            Report(WebGlFault::Texture, "sampling a depth texture is not carried out by this backend yet");
+    void WebGlDevice::SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) {
+        if (!RequirePass("SetDepthTexture") || !CheckSlot(slot)) {
+            return;
         }
+        auto* depth = dynamic_cast<WebGlDepthTexture*>(&texture);
+        if (depth == nullptr || !depth->IsOwnedBy(*_objects)) {
+            Report(WebGlFault::Texture, "SetDepthTexture got no depth texture of this device");
+            return;
+        }
+        if (_passDepth.Get() == depth) {
+            Report(WebGlFault::Texture, "SetDepthTexture got the depth attachment of the open pass");
+            return;
+        }
+        if (!depth->IsWritten()) {
+            Report(WebGlFault::Texture, "SetDepthTexture got a depth texture no earlier pass has written");
+            return;
+        }
+        _bound.depthTextures[slot] = IntrusivePtr<WebGlDepthTexture>(depth);
+        _bound.textures[slot] = {};
     }
 
     void WebGlDevice::SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) {
@@ -477,12 +591,12 @@ namespace BECore {
             Report(WebGlFault::Draw, set.error());
             return false;
         }
-        if (const GpuValidation storage = ValidateStorageDraw(_bound.pipeline->GetDesc(), {}); !storage) {
+        if (const GpuValidation storage = ValidateStorageDraw(_bound.pipeline->GetDesc(), _bound.storage); !storage) {
             Report(WebGlFault::Draw, storage.error());
             return false;
         }
         for (uint32_t slot = 0; slot < _bound.pipeline->GetTextureSlotCount(); ++slot) {
-            if (!_bound.textures[slot]) {
+            if (!_bound.textures[slot] && !_bound.depthTextures[slot]) {
                 Report(WebGlFault::Draw, Format("DrawIndexed without a texture in slot {}, which the shader reads", slot));
                 return false;
             }
@@ -496,19 +610,10 @@ namespace BECore {
         glUseProgram(pipeline.GetGlProgram());
         glBindVertexArray(_vertexArray);
         glBindBuffer(GL_ARRAY_BUFFER, _bound.vertexBuffer);
-        const auto stride = static_cast<GLsizei>(pipeline.GetDesc().vertexLayout.stride);
-        const WebGlPipeline::Attributes& attributes = pipeline.GetVertexAttributes();
-        uint32_t used = 0;
-        for (uint32_t i = 0; i < attributes.count; ++i) {
-            const VertexAttribute& attribute = attributes.list[i];
-            const GlAttributeFormat format = ToGlAttributeFormat(attribute.format);
-            const void* offset = AsOffset(vertexStart + attribute.offset);
-            if (format.integer) {
-                glVertexAttribIPointer(attribute.location, format.components, format.type, stride, offset);
-            } else {
-                glVertexAttribPointer(attribute.location, format.components, format.type, format.normalized, stride, offset);
-            }
-            used |= 1u << attribute.location;
+        uint32_t used = PointAttributes(pipeline.GetVertexAttributes(), pipeline.GetDesc().vertexLayout.stride, vertexStart, 0);
+        if (pipeline.GetDesc().IsInstanced()) {
+            glBindBuffer(GL_ARRAY_BUFFER, _bound.instanceBuffer);
+            used |= PointAttributes(pipeline.GetInstanceAttributes(), pipeline.GetDesc().instanceLayout.stride, _bound.instanceOffset, 1);
         }
         // An array left enabled by another pipeline would be checked against its own buffer, which may be gone
         for (uint32_t changed = used ^ _enabledAttributes, location = 0; changed != 0; changed >>= 1, ++location) {
@@ -526,7 +631,16 @@ namespace BECore {
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _bound.indexBuffer);
         for (uint32_t slot = 0; slot < pipeline.GetTextureSlotCount(); ++slot) {
             glActiveTexture(GL_TEXTURE0 + slot);
-            glBindTexture(GL_TEXTURE_2D, _bound.textures[slot]->GetGlTexture());
+            if (_bound.textures[slot]) {
+                glBindTexture(GL_TEXTURE_2D, _bound.textures[slot]->GetGlTexture());
+            } else {
+                glBindTexture(GL_TEXTURE_2D, _bound.depthTextures[slot]->GetGlTexture());
+                _depthUnits |= 1u << slot;
+            }
+        }
+        if (pipeline.GetDesc().storageStride != 0) {
+            glActiveTexture(GL_TEXTURE0 + kWebGlStorageUnit);
+            glBindTexture(GL_TEXTURE_2D, _bound.storageTexture);
         }
         glActiveTexture(GL_TEXTURE0);
     }
@@ -550,7 +664,7 @@ namespace BECore {
             Report(WebGlFault::Draw, inside.error());
             return;
         }
-        if (const GpuValidation fits = ValidateInstancedDraw(_bound.pipeline->GetDesc(), {}, 0, instanceCount); !fits) {
+        if (const GpuValidation fits = ValidateInstancedDraw(_bound.pipeline->GetDesc(), _bound.instances, _bound.firstInstance, instanceCount); !fits) {
             Report(WebGlFault::Draw, fits.error());
             return;
         }
@@ -565,7 +679,8 @@ namespace BECore {
         }
         BindForDraw(vertexStart);
         const GLenum indexType = _bound.indexType == IndexType::Uint16 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT;
-        glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(indexCount), indexType, AsOffset(int64_t{_bound.indexOffset} + int64_t{firstIndex} * IndexTypeSize(_bound.indexType)));
+        glDrawElementsInstanced(GL_TRIANGLES, static_cast<GLsizei>(indexCount), indexType, AsOffset(int64_t{_bound.indexOffset} + int64_t{firstIndex} * IndexTypeSize(_bound.indexType)),
+                                static_cast<GLsizei>(instanceCount));
         if (_pass == WebGlPassState::Recording) {
             const ITexture* texture = _bound.pipeline->GetTextureSlotCount() > 0 ? _bound.textures[0].Get() : nullptr;
             _backend->CountGpuDraw({}, texture, indexCount / kIndicesPerTriangle, instanceCount);

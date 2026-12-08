@@ -6,8 +6,8 @@ be_add_module(WebGl LINK BECoreModule EventsModule SDLModule)
 set(_STORAGE_ROW_TEXELS 1024)
 target_compile_definitions(WebGlModule PUBLIC BAGI_STORAGE_ROW_TEXELS=${_STORAGE_ROW_TEXELS})
 
-# The shaders as GLSL ES 3.00, embedded into headers of the build folder: slangc writes SPIR-V in the layout without a define (the Draw block
-# stays a push constant), spirv-cross translates it (.claude/rules/cmake-rules.md, "Shaders")
+# The shaders as GLSL ES 3.00, embedded into headers of the build folder: slangc writes SPIR-V in the layout of BAGI_UNIFORM_DRAW,
+# spirv-cross translates it (.claude/rules/cmake-rules.md, "Shaders")
 set(_SHADER_BIN_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 set(_SLANG_SRC_DIR "${BAGI_ENGINE_DIR}/src/Modules/BECore/Renderer/Render3D/Shaders")
 # ImGui's shader and the empty fragment shader are the SDL GPU module's: compiled from there, so there is one source of each
@@ -19,7 +19,7 @@ file(MAKE_DIRECTORY "${_SHADER_BIN_DIR}")
 function(compile_webgl_shader STAGE SOURCE ENTRY BASE_NAME VAR_STEM)
     set(_STEM "${_SHADER_BIN_DIR}/glsl_${BASE_NAME}_${STAGE}")
 
-    be_compile_slang(spirv SOURCE "${SOURCE}" ENTRY ${ENTRY} OUTPUT "${_STEM}.spv" PROFILE spirv_1_0 DEFINES ${ARGN}
+    be_compile_slang(spirv SOURCE "${SOURCE}" ENTRY ${ENTRY} OUTPUT "${_STEM}.spv" PROFILE spirv_1_0 DEFINES BAGI_UNIFORM_DRAW ${ARGN}
         DEPENDS "${_SLANG_SRC_DIR}/ShaderBindings.slangh" "${_SLANG_SRC_DIR}/Skinning.slangh")
     be_translate_glsl_es(${STAGE} "${_STEM}.spv" "${_STEM}.glsl")
     be_embed_shader(glsl "${_STEM}.glsl" "${_STEM}.h" kWebGl${VAR_STEM})
