@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Assert/AssertMacros.h>
+#include <BECore/Random/SplitMix64.h>
 #include <BECore/Types/Types.h>
 #include <cstddef>
 #include <cstdint>
@@ -30,7 +31,7 @@ namespace BECore {
 
         /// Draw number `n` (1-based) without moving the counter: `Rng(seed).At(n)` is the `n`-th `Next64()` of that seed.
         [[nodiscard]] constexpr uint64_t At(uint64_t n) const {
-            return Mix(_seed + n * kStep);
+            return SplitMix64Finalize(_seed + n * kSplitMix64Step);
         }
 
         /// Skips `n` draws.
@@ -122,21 +123,9 @@ namespace BECore {
         [[nodiscard]] constexpr bool operator==(const Rng&) const = default;
 
     private:
-        static constexpr uint64_t kStep = 0x9E3779B97F4A7C15ULL;
-        static constexpr uint64_t kMixMul1 = 0xBF58476D1CE4E5B9ULL;
-        static constexpr uint64_t kMixMul2 = 0x94D049BB133111EBULL;
-        static constexpr int kMixShift1 = 30;
-        static constexpr int kMixShift2 = 27;
-        static constexpr int kMixShift3 = 31;
         static constexpr int kHighHalfShift = 32;
         static constexpr int kDoubleDroppedBits = 11;
         static constexpr double kDoubleUnit = 0x1p-53;
-
-        [[nodiscard]] static constexpr uint64_t Mix(uint64_t z) {
-            z = (z ^ (z >> kMixShift1)) * kMixMul1;
-            z = (z ^ (z >> kMixShift2)) * kMixMul2;
-            return z ^ (z >> kMixShift3);
-        }
 
         uint64_t _seed = 0;
         uint64_t _counter = 0;

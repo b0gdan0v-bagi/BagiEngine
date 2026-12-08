@@ -413,4 +413,16 @@ namespace BECore::Tests {
         EXPECT_EQ(document.GetLines().LineAt(0), 0);
     }
 
+    TEST(XmlNodeTest, ANumberAttributeIsItsWholeText) {
+        XmlDocument document;
+        ASSERT_TRUE(document.LoadFromString(R"(<root whole="12" tail="12abc" fraction="1.5x" spaced="3 " empty=""/>)"));
+        const XmlNode root = document.GetRoot();
+
+        EXPECT_EQ(root.ParseAttribute<int>("whole"), Optional<int>(12));
+        EXPECT_FALSE(root.ParseAttribute<int>("tail").has_value());
+        EXPECT_FALSE(root.ParseAttribute<float>("fraction").has_value());
+        EXPECT_FALSE(root.ParseAttribute<uint32_t>("spaced").has_value());
+        EXPECT_FALSE(root.ParseAttribute<int>("empty").has_value());
+    }
+
 }  // namespace BECore::Tests

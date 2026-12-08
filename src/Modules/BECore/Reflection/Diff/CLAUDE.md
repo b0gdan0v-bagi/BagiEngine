@@ -8,7 +8,7 @@
 
 - a member with no `BE_REFLECT_FIELD` is invisible; `hidden` and `readonly` fields are state and count;
 - `-0.0` equals `+0.0` and NaN equals NaN. A float that a hand-written accessor writes as **text** (`UIEdges`, a UI length) is compared as that text;
-- null elements of a factory list are not written, so `[a, null]` equals `[a]`;
+- null elements of a resizable pointer list are not written, so `[a, null]` equals `[a]`;
 - a pointee's type counts where the file names it (`type`); behind a pointer whose accessor writes none, two derived types with the same fields are equal, as a load would make them.
 
 **The hash is a stored value:** equal on every platform, compiler and build. It changes with a type name, a field's name or place in the order, the width of a field, a value, and with the encoding itself; not with offsets, attributes or the compiler. That holds as long as every `Serialize` and accessor writes in an order the values decide: the hash maps save their keys sorted (`PoolString` keys by text), an `eastl::map` saves in its comparator's order (so the comparator compares values, never addresses), and a hand-written `Save` never walks an unordered container.

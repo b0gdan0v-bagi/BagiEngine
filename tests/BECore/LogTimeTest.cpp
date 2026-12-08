@@ -100,7 +100,7 @@ namespace BECore::Tests {
     // A whole log message (the ring cell size) with the longest head fits, so the newline is not lost.
     TEST(OutputLineTest, FullSizeMessageKeepsItsNewline) {
         char buffer[kOutputLineSize];
-        const String message(LogEntry::MaxMessageSize - 1, 'm');
+        const String message(LogEntry::kMaxMessageSize - 1, 'm');
         const StringView line = FormatOutputLine(buffer, LogLevel::Warning, "23:59:59.999", message);
         EXPECT_EQ(line.back(), '\n');
     }

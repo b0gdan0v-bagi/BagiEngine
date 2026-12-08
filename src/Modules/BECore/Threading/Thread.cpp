@@ -6,14 +6,12 @@ namespace BECore {
 
         static_assert(kNoThreadSortIndex == Profiler::kNoSortIndex, "Thread.h repeats the constant of the profiler to stay lean");
 
-        void NameCurrentThread(const char* name, uint32_t sortIndex) {
+        void NameCurrentThread([[maybe_unused]] const char* name, uint32_t sortIndex) {
             if (sortIndex == kNoThreadSortIndex) {
                 BE_PROFILE_THREAD(name);
             } else {
                 BE_PROFILE_THREAD_ORDER(name, sortIndex);
             }
-            static_cast<void>(name);
-            static_cast<void>(sortIndex);
         }
 
         void ThreadUnavailable() {

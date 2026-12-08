@@ -29,9 +29,10 @@
  * A map entry is the object `{key, value}`; when the value is a `BE_CLASS` its members sit in the entry itself, the `key` merged in (the object's own member `key` wins).
  * A map with another kind of value (a `Math` type, a variant, a pointer, an event) bridges.
  *
- * Sequences of pointers bridge as well: an element carries `type` and `enabled` and a null one still counts in the array. So do sequences of pairs, variants and maps, and a sequence of one-field
- * objects: the bridge writes an element that holds only a scalar `value` as that scalar (`[1,2,3]`), and the native writer cannot take a written object back. An element with two or more fields never
- * collapses. Known gap: an element with a field `value` whose other fields are all absent (an empty `Optional`, a null pointer) collapses in the bridge and is written as an object here.
+ * Sequences of pointers bridge as well: an element may carry `type` and `enabled`, and only an `Array` writes a (blank) element for a null one. So do sequences of pairs, variants and maps, and a
+ * sequence of one-field objects: the bridge writes an element that holds only a scalar `value` as that scalar (`[1,2,3]`), and the native writer cannot take a written object back. An element with two
+ * or more fields never collapses. Known gap: an element with a field `value` whose other fields are all absent (an empty `Optional`, a null pointer) collapses in the bridge and is written as an
+ * object here.
  *
  * A class with a reflected parent is native: its members merge with its parent's (MemberMerge). A member that writes nothing (an empty `Optional`, a null
  * pointer) hides a member of the same key in a parent, and in a factory object the `type` the pointer writes, where the bridge keeps that one.

@@ -93,8 +93,9 @@ namespace BECore {
     struct DefaultMaker<eastl::array<T, N>> {
         static constexpr bool HasMakeDefault = DefaultMaker<T>::HasMakeDefault;
         static void MakeDefault(eastl::array<T, N>& arr) {
-            for (auto& v : arr)
+            for (auto& v : arr) {
                 DefaultMaker<T>::MakeDefault(v);
+            }
         }
     };
 

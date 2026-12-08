@@ -12,14 +12,13 @@ namespace BECore {
      */
     class SharedMutex {
     public:
-        constexpr explicit SharedMutex(const LockSite& site) noexcept
+        constexpr explicit SharedMutex([[maybe_unused]] const LockSite& site) noexcept
 #if BE_PROFILER
             : _site(&site), _events(LockKind::SharedWriter)
 #elif BE_LOCK_SITES
             : _site(&site)
 #endif
         {
-            static_cast<void>(site);
         }
 
         SharedMutex(const SharedMutex&) = delete;

@@ -125,7 +125,7 @@ namespace BECore {
 
     /// What `"{}"_format` makes: calling it is Format with the literal, so the literal is checked at compile time against the
     /// arguments of that call. The text is a template argument because only a constant can be checked.
-    template <Details::FixedString Str>
+    template <Details::StringLiteral Str>
     class FormatLiteral {
     public:
         template <typename... Args>
@@ -135,7 +135,7 @@ namespace BECore {
     };
 
     inline namespace Literals {
-        template <Details::FixedString Str>
+        template <Details::StringLiteral Str>
         [[nodiscard]] consteval auto operator""_format() {
             return FormatLiteral<Str>{};
         }

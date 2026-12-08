@@ -12,7 +12,7 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr size_t kCellText = LogEntry::MaxMessageSize - 1;
+        constexpr size_t kCellText = LogEntry::kMaxMessageSize - 1;
 
         bool EndsWith(const char* text, StringView tail) {
             const StringView view(text);

@@ -24,7 +24,6 @@ namespace BECore::Tests {
 
         const PoolString kLoggerConfig = "LoggerConfig"_intern;
         const PoolString kAudioConfig = "AudioConfig"_intern;
-        const PoolString kAssertConfig = "AssertHandlersConfig"_intern;
         const PoolString kProbeConfig = "AccessProbeConfig"_intern;
         const PoolString kTextConfig = "AccessTextConfig"_intern;
         constexpr StringView kProbeText =
@@ -69,7 +68,7 @@ namespace BECore::Tests {
         void SetUp() override {
             _dir = TestTempDirectory("cfg_doc_access");
             MakeEmptyDirectory(_dir);
-            for (const PoolString shipped : {kLoggerConfig, kAudioConfig, kAssertConfig}) {
+            for (const PoolString shipped : {kLoggerConfig, kAudioConfig}) {
                 WriteFile(FileOf(shipped), ReadShippedConfig(Format("{}.xml", shipped.ToStringView())));
             }
             WriteFile(FileOf(kProbeConfig), kProbeText);
@@ -227,14 +226,14 @@ namespace BECore::Tests {
     }
 
     TEST_F(ConfigDocumentAccessTest, TheEnabledFieldOfATypeThatReflectsOneIsWrittenAsAField) {
-        ConfigDocumentSession handlers(_manager, kAssertConfig);
-        ASSERT_EQ(Get(handlers, "handlers[1].type"), "\"DebugBreakHandler\"");
+        WriteFile(FileOf(kProbeConfig), "<root><items><item type=\"ProbeDocumentSwitch\"/></items></root>");
+        ConfigDocumentSession probe(_manager, kProbeConfig, _probes);
 
-        EXPECT_EQ(Set(handlers, "handlers[1].enabled", Flag(false)), "ok");
+        EXPECT_EQ(Set(probe, "items[0].enabled", Flag(false)), "ok");
 
-        EXPECT_EQ(Get(handlers, "handlers[1].enabled"), "false");
-        ASSERT_TRUE(handlers.Save());
-        EXPECT_NE(ReadFile(FileOf(kAssertConfig)).find("enabled=\"false\""), String::npos);
+        EXPECT_EQ(Get(probe, "items[0].enabled"), "false");
+        ASSERT_TRUE(probe.Save());
+        EXPECT_NE(ReadFile(FileOf(kProbeConfig)).find("enabled=\"false\""), String::npos);
     }
 
     TEST_F(ConfigDocumentAccessTest, ASaveAfterOneWriteChangesOneLine) {

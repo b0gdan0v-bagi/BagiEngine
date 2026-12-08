@@ -1,4 +1,4 @@
-#include <BECore/Text/Utf8.h>
+#include "Utf8.h"
 
 namespace BECore::Utf8 {
 
@@ -10,6 +10,16 @@ namespace BECore::Utf8 {
         constexpr int kContinuationBits = 6;
         constexpr char32_t kSurrogateFirst = 0xD800;
         constexpr char32_t kSurrogateLast = 0xDFFF;
+
+        /// A sequence of more than one byte: its lead byte has `tag` under `mask` and payload in the other bits
+        struct SequenceForm {
+            uint8_t mask = 0;
+            uint8_t tag = 0;
+            char32_t first = 0;  ///< the smallest code point of this length: below it a sequence is overlong
+        };
+        constexpr SequenceForm kTwoBytes{0xE0, 0xC0, 0x80};
+        constexpr SequenceForm kThreeBytes{0xF0, 0xE0, 0x800};
+        constexpr SequenceForm kFourBytes{0xF8, 0xF0, 0x10000};
 
         bool IsContinuation(uint8_t byte) {
             return (byte & kContinuationMask) == kContinuationTag;
@@ -29,21 +39,21 @@ namespace BECore::Utf8 {
         size_t length = 0;
         char32_t codePoint = 0;
         char32_t smallest = 0;  // below this the sequence is overlong
-        if (lead < 0x80) {
+        if (lead < kTwoBytes.first) {
             ++pos;
             return lead;
-        } else if ((lead & 0xE0) == 0xC0) {
+        } else if ((lead & kTwoBytes.mask) == kTwoBytes.tag) {
             length = 2;
-            codePoint = lead & 0x1F;
-            smallest = 0x80;
-        } else if ((lead & 0xF0) == 0xE0) {
+            codePoint = lead & ~kTwoBytes.mask;
+            smallest = kTwoBytes.first;
+        } else if ((lead & kThreeBytes.mask) == kThreeBytes.tag) {
             length = 3;
-            codePoint = lead & 0x0F;
-            smallest = 0x800;
-        } else if ((lead & 0xF8) == 0xF0) {
+            codePoint = lead & ~kThreeBytes.mask;
+            smallest = kThreeBytes.first;
+        } else if ((lead & kFourBytes.mask) == kFourBytes.tag) {
             length = 4;
-            codePoint = lead & 0x07;
-            smallest = 0x10000;
+            codePoint = lead & ~kFourBytes.mask;
+            smallest = kFourBytes.first;
         } else {
             ++pos;  // a stray continuation byte or an impossible lead byte
             return kReplacement;
@@ -74,17 +84,17 @@ namespace BECore::Utf8 {
             codePoint = kReplacement;
         }
         const auto push = [&out](uint32_t value) { out.push_back(static_cast<char>(value)); };
-        if (codePoint < 0x80) {
+        if (codePoint < kTwoBytes.first) {
             push(codePoint);
-        } else if (codePoint < 0x800) {
-            push(0xC0 | (codePoint >> kContinuationBits));
+        } else if (codePoint < kThreeBytes.first) {
+            push(kTwoBytes.tag | (codePoint >> kContinuationBits));
             push(kContinuationTag | (codePoint & kContinuationPayload));
-        } else if (codePoint < 0x10000) {
-            push(0xE0 | (codePoint >> (2 * kContinuationBits)));
+        } else if (codePoint < kFourBytes.first) {
+            push(kThreeBytes.tag | (codePoint >> (2 * kContinuationBits)));
             push(kContinuationTag | ((codePoint >> kContinuationBits) & kContinuationPayload));
             push(kContinuationTag | (codePoint & kContinuationPayload));
         } else {
-            push(0xF0 | (codePoint >> (3 * kContinuationBits)));
+            push(kFourBytes.tag | (codePoint >> (3 * kContinuationBits)));
             push(kContinuationTag | ((codePoint >> (2 * kContinuationBits)) & kContinuationPayload));
             push(kContinuationTag | ((codePoint >> kContinuationBits) & kContinuationPayload));
             push(kContinuationTag | (codePoint & kContinuationPayload));
@@ -95,7 +105,7 @@ namespace BECore::Utf8 {
         size_t count = 0;
         size_t pos = 0;
         while (pos < text.size()) {
-            (void)DecodeNext(text, pos);
+            [[maybe_unused]] const char32_t skipped = DecodeNext(text, pos);
             ++count;
         }
         return count;

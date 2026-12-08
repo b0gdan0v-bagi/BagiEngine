@@ -15,7 +15,7 @@ namespace BECore {
     /// the same type never fits (it is larger than the buffer): that is the heap path.
     inline constexpr size_t kDefaultFunctionInlineBytes = 48;
 
-    namespace detail {
+    namespace Detail {
 
         /// The buffer is aligned like a pointer: a callable that needs more goes to the heap instead of padding every function.
         inline constexpr size_t kFunctionInlineAlign = alignof(void*);
@@ -28,13 +28,13 @@ namespace BECore {
         /// line so that this header, which every module includes, does not include the profiler.
         void NameHeapCallable() noexcept;
 
-    }  // namespace detail
+    }  // namespace Detail
 
     /// True when a callable of the type @p TCallable stays in the buffer of @p InlineBytes of a MoveOnlyFunction; false means one heap allocation.
     template <typename TCallable, size_t InlineBytes = kDefaultFunctionInlineBytes>
-    inline constexpr bool kFunctionFitsInline = detail::kFitsInline<std::decay_t<TCallable>, InlineBytes>;
+    inline constexpr bool kFunctionFitsInline = Detail::kFitsInline<std::decay_t<TCallable>, InlineBytes>;
 
-    namespace detail {
+    namespace Detail {
 
         template <typename TSignature, size_t InlineBytes, bool AllowHeap>
         class FunctionImpl;
@@ -186,14 +186,14 @@ namespace BECore {
                 if (IsEmptyCallable(callable)) {
                     return;
                 }
-                if constexpr (detail::kFitsInline<Stored, InlineBytes>) {
+                if constexpr (Detail::kFitsInline<Stored, InlineBytes>) {
                     ::new (static_cast<void*>(_buffer)) Stored(std::forward<TCallable>(callable));
                     _invoke = &InvokeInline<Stored>;
                     _ops = &kInlineOps<Stored>;
                 } else {
                     static_assert(AllowHeap);
                     // The one place that owns a raw allocation: the buffer holds only the pointer, kHeapOps deletes it.
-                    detail::NameHeapCallable();
+                    Detail::NameHeapCallable();
                     ::new (static_cast<void*>(_buffer)) Stored*(new Stored(std::forward<TCallable>(callable)));
                     _invoke = &InvokeHeap<Stored>;
                     _ops = &kHeapOps<Stored>;
@@ -215,12 +215,12 @@ namespace BECore {
                 _ops = ops;
             }
 
-            alignas(detail::kFunctionInlineAlign) mutable unsigned char _buffer[InlineBytes];
+            alignas(Detail::kFunctionInlineAlign) mutable unsigned char _buffer[InlineBytes];
             Invoke _invoke = nullptr;
             const Ops* _ops = nullptr;
         };
 
-    }  // namespace detail
+    }  // namespace Detail
 
     /**
      * @brief An owning, move-only callable of the signature `R(Args...)`: a `std::function` that may hold a move-only capture.
@@ -230,14 +230,13 @@ namespace BECore {
      * leaves the source empty. `operator()` is const and calls the stored callable as non-const, like `std::function`: a `mutable`
      * lambda keeps its state over calls. Calling an empty function is an `ASSERT`ed contract violation.
      *
-     * Not `std::move_only_function`: it promises no buffer size, so the allocation of a capture could not be reasoned about, and
-     * libc++ has it only since LLVM 19 (the one of the Emscripten SDK was not available to check the web build). Not
+     * Not `std::move_only_function`: it promises no buffer size, so the allocation of a capture could not be reasoned about. Not
      * `eastl::function`: it copies its callable and so rejects a move-only capture.
      *
      * Constructed from an empty function pointer, `std::function`, `eastl::function` or `MoveOnlyFunction` the result is empty. A
      * `MoveOnlyFunction` of another buffer size is moved in as a callable: its storage is never shared.
      */
     template <typename TSignature, size_t InlineBytes = kDefaultFunctionInlineBytes>
-    using MoveOnlyFunction = detail::FunctionImpl<TSignature, InlineBytes, true>;
+    using MoveOnlyFunction = Detail::FunctionImpl<TSignature, InlineBytes, true>;
 
 }  // namespace BECore

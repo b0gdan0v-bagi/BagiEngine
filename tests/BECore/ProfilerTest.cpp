@@ -122,6 +122,14 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(ProfilerSettingsTest, ABareFlagIsToldTheFormThatTakesItsValue) {
+        for (const char* flag : {"--trace", "--profiler"}) {
+            const auto settings = ResolveProfilerSettings(Args{flag}, kFullBuild);
+            ASSERT_FALSE(settings.has_value()) << flag;
+            EXPECT_NE(settings.error().find("{}=<value>"_format(flag)), String::npos) << settings.error().c_str();
+        }
+    }
+
     TEST(ProfilerSettingsTest, TracyNotBuiltIsAnError) {
         const auto settings = ResolveProfilerSettings(Args{"--profiler=tracy"}, kChromeOnlyBuild);
         ASSERT_FALSE(settings.has_value());

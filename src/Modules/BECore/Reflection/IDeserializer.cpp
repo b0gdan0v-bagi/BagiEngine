@@ -69,6 +69,15 @@ namespace BECore {
         return text.substr(0, length);
     }
 
+    String IDeserializer::QuotableValue(StringView text) {
+        const StringView shown = CutText(text, ReaderLimits::kMaxQuotedValueBytes);
+        String quotable = Printable(shown);
+        if (shown.size() < text.size()) {
+            quotable += "...";
+        }
+        return quotable;
+    }
+
     void IDeserializer::StoreError(Vector<DeserializeError>& errors, StringView path, StringView message, int32_t line) {
         if (errors.size() >= ReaderLimits::kMaxRecordedErrors) {
             return;

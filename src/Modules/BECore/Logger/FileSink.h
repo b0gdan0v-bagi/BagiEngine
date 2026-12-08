@@ -11,7 +11,7 @@
 namespace BECore {
 
     /// The line buffer of a FileSink: a whole log message and the head `[level] [date time.ms] ` of its line fit, so the line is never cut.
-    inline constexpr size_t kFileSinkBufferSize = LogEntry::MaxMessageSize + 64;
+    inline constexpr size_t kFileSinkBufferSize = LogEntry::kMaxMessageSize + 64;
 
     class FileSink : public ILogSink {
         BE_CLASS(FileSink)
@@ -34,19 +34,6 @@ namespace BECore {
 
         void OnFlushEvent();
 
-        void SetFilename(StringView filename);
-        const String& GetFilename() const {
-            return _filename;
-        }
-
-        void SetAppend(bool append) {
-            _append = append;
-        }
-        bool IsAppend() const {
-            return _append;
-        }
-
-    private:
         BE_REFLECT_FIELD String _filename = "engine.log";
         BE_REFLECT_FIELD bool _append = false;
         TextFileWriter<kFileSinkBufferSize> _writer;

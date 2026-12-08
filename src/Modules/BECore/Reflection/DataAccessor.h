@@ -9,6 +9,7 @@
 #include <BECore/Reflection/SerializationTraits.h>
 #include <BECore/Reflection/TextView.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <EASTL/algorithm.h>
 #include <EASTL/array.h>
 #include <EASTL/fixed_hash_map.h>
 #include <EASTL/map.h>
@@ -173,8 +174,9 @@ namespace BECore {
                                 s.WriteAttribute("type", item->GetTypeMeta().typeName);
                             }
                         }
-                        if constexpr (::BECore::Detail::HasSerialize<Pointee, ISerializer>)
+                        if constexpr (::BECore::Detail::HasSerialize<Pointee, ISerializer>) {
                             item->Serialize(s);
+                        }
                     }
                 } else if constexpr (::BECore::Detail::HasSerialize<T, ISerializer>) {
                     item.Serialize(s);
@@ -235,25 +237,30 @@ namespace BECore {
                                 return;
                             }
                             item = AbstractFactory<Pointee>::GetInstance().Create(typeStr);
-                            if (!item && HasFactory<Pointee>)
-                                d.ReportError("type", eastl::string_view(Format("Unknown factory type: '{}'", typeStr).c_str()));
+                            if (!item && HasFactory<Pointee>) {
+                                d.ReportError("type", Format("Unknown factory type: '{}'", typeStr));
+                            }
                         }
                         if (!item) {
-                            if constexpr (!std::is_abstract_v<Pointee>)
+                            if constexpr (!std::is_abstract_v<Pointee>) {
                                 item = New<Pointee>();
+                            }
                         }
                     }
                     if (item) {
-                        if constexpr (::BECore::Detail::HasDeserialize<Pointee, IDeserializer>)
+                        if constexpr (::BECore::Detail::HasDeserialize<Pointee, IDeserializer>) {
                             item->Deserialize(d);
-                        if constexpr (::BECore::Detail::HasInitialize<Pointee>)
+                        }
+                        if constexpr (::BECore::Detail::HasInitialize<Pointee>) {
                             item->Initialize();
+                        }
                         if constexpr (::BECore::Detail::HasInitializeFrom<Pointee>) {
                             if (!item->Initialize(d)) {
                                 eastl::string_view typeName = "element";
-                                if constexpr (HasFactory<Pointee>)
+                                if constexpr (HasFactory<Pointee>) {
                                     typeName = item->GetTypeMeta().typeName;
-                                d.ReportError("type", eastl::string_view(Format("{} failed to initialize", typeName).c_str()));
+                                }
+                                d.ReportError("type", Format("{} failed to initialize", typeName));
                                 item = {};
                             }
                         }
@@ -320,12 +327,25 @@ namespace BECore {
             // Vector-like helpers: resizable containers (vector, fixed_vector)
             // -----------------------------------------------------------------
 
+            /// Resizable lists write no element for a null pointer: an empty element would load as a new object
+            template <typename T>
+            bool IsNullPointer([[maybe_unused]] const T& item) {
+                if constexpr (::BECore::Detail::IsIntrusivePtr<T>) {
+                    return !item;
+                } else {
+                    return false;
+                }
+            }
+
             template <typename Container>
             void SaveVectorLike(ISerializer& s, const Container& vec, eastl::string_view key) {
                 size_t count = vec.size();
+                if constexpr (::BECore::Detail::IsIntrusivePtr<typename Container::value_type>) {
+                    count -= static_cast<size_t>(eastl::count_if(vec.begin(), vec.end(), [](const auto& item) { return IsNullPointer(item); }));
+                }
                 if (s.BeginArray(key, kGenericElementName, count)) {
                     for (const auto& item : vec) {
-                        if (s.BeginArrayElement()) {
+                        if (!IsNullPointer(item) && s.BeginArrayElement()) {
                             SaveElement(s, item);
                             s.EndArrayElement();
                         }
@@ -455,8 +475,14 @@ namespace BECore {
                         }
                     }
                     using Elem = typename Arr::value_type;
-                    for (size_t i = loadCount; i < arr.size(); ++i)
-                        DefaultMaker<Elem>::MakeDefault(arr[i]);
+                    for (size_t i = loadCount; i < arr.size(); ++i) {
+                        // DefaultMaker does nothing for a struct, which would keep the values of an earlier load
+                        if constexpr (std::is_default_constructible_v<Elem> && std::is_move_assignable_v<Elem>) {
+                            arr[i] = Elem{};
+                        } else {
+                            DefaultMaker<Elem>::MakeDefault(arr[i]);
+                        }
+                    }
                     // Elements past the array's size are skipped on purpose: their keys are not reported as unknown keys
                     for (size_t i = loadCount; i < count; ++i) {
                         if (d.BeginArrayElement()) {
@@ -590,7 +616,7 @@ namespace BECore {
                         value = *result;
                         return true;
                     }
-                    d.ReportError(key, eastl::string_view(Format("Invalid enum value: '{}'", str).c_str()));
+                    d.ReportError(key, Format("Invalid enum value: '{}'", str));
                 }
                 return false;
             }
@@ -636,8 +662,9 @@ namespace BECore {
 
             static void Save(ISerializer& s, const Ptr& ptr, eastl::string_view key) {
                 if (ptr && s.BeginObject(key)) {
-                    if constexpr (::BECore::Detail::HasSerialize<T, ISerializer>)
+                    if constexpr (::BECore::Detail::HasSerialize<T, ISerializer>) {
                         ptr->Serialize(s);
+                    }
                     s.EndObject();
                 }
             }
@@ -645,14 +672,17 @@ namespace BECore {
             static bool Load(IDeserializer& d, Ptr& ptr, eastl::string_view key) {
                 if (d.BeginObject(key)) {
                     if (!ptr) {
-                        if constexpr (!std::is_abstract_v<T>)
+                        if constexpr (!std::is_abstract_v<T>) {
                             ptr = New<T>();
+                        }
                     }
                     if (ptr) {
-                        if constexpr (::BECore::Detail::HasDeserialize<T, IDeserializer>)
+                        if constexpr (::BECore::Detail::HasDeserialize<T, IDeserializer>) {
                             ptr->Deserialize(d);
-                        if constexpr (::BECore::Detail::HasInitialize<T>)
+                        }
+                        if constexpr (::BECore::Detail::HasInitialize<T>) {
                             ptr->Initialize();
+                        }
                         // No Initialize(IDeserializer&) hook here: only the factory vector can drop a failed element (LoadElement).
                     }
                     d.EndObject();
@@ -675,8 +705,9 @@ namespace BECore {
             static void Save(ISerializer& s, const Ptr& ptr, eastl::string_view key) {
                 if (ptr && s.BeginObject(key)) {
                     s.WriteAttribute("type", ptr->GetTypeMeta().typeName);
-                    if constexpr (::BECore::Detail::HasSerialize<T, ISerializer>)
+                    if constexpr (::BECore::Detail::HasSerialize<T, ISerializer>) {
                         ptr->Serialize(s);
+                    }
                     s.EndObject();
                 }
             }
@@ -691,19 +722,23 @@ namespace BECore {
                                 return true;
                             }
                             ptr = AbstractFactory<T>::GetInstance().Create(StringView(typeStr));
-                            if (!ptr)
-                                d.ReportError(key, eastl::string_view(Format("Unknown factory type: '{}'", typeStr).c_str()));
+                            if (!ptr) {
+                                d.ReportError(key, Format("Unknown factory type: '{}'", typeStr));
+                            }
                         }
                         if (!ptr) {
-                            if constexpr (!std::is_abstract_v<T>)
+                            if constexpr (!std::is_abstract_v<T>) {
                                 ptr = New<T>();
+                            }
                         }
                     }
                     if (ptr) {
-                        if constexpr (::BECore::Detail::HasDeserialize<T, IDeserializer>)
+                        if constexpr (::BECore::Detail::HasDeserialize<T, IDeserializer>) {
                             ptr->Deserialize(d);
-                        if constexpr (::BECore::Detail::HasInitialize<T>)
+                        }
+                        if constexpr (::BECore::Detail::HasInitialize<T>) {
                             ptr->Initialize();
+                        }
                         // No Initialize(IDeserializer&) hook here: only the factory vector can drop a failed element (LoadElement).
                     }
                     d.EndObject();
@@ -836,8 +871,9 @@ namespace BECore {
             static constexpr bool kWalkable = true;
 
             static void Save(ISerializer& s, const std::optional<T>& opt, eastl::string_view key) {
-                if (opt.has_value())
+                if (opt.has_value()) {
                     DataAccessor<T>::Save(s, *opt, key);
+                }
             }
 
             static bool Load(IDeserializer& d, std::optional<T>& opt, eastl::string_view key) {
@@ -946,6 +982,11 @@ namespace BECore {
                 }
             }
 
+            /// Inside the entry's own scope, so the finding names the entry; the key is input of any length and is not quoted
+            inline void ReportDuplicateKey(IDeserializer& d) {
+                d.ReportFinding("key", "Duplicate map key, the first entry is kept");
+            }
+
             /// @p FixedStorage: the nodes are in the map's own block, so nothing is reserved, and a map that may not overflow keeps what fits and
             /// reports the rest
             template <bool FixedStorage, typename HashMapType>
@@ -966,7 +1007,10 @@ namespace BECore {
                             K k{};
                             d.ReadAttribute("key", k);
                             V element = MakeElement<V>(d);
-                            if (IsFull(map)) {
+                            // Looked up first: a full fixed map has no node even for the emplace that would be refused
+                            if (map.find(k) != map.end()) {
+                                ReportDuplicateKey(d);
+                            } else if (IsFull(map)) {
                                 ++dropped;
                             } else {
                                 map.emplace(eastl::move(k), eastl::move(element));
@@ -976,7 +1020,7 @@ namespace BECore {
                     }
                     d.EndArray();
                     if (dropped > 0) {
-                        ReportDropped(d, key, offered - dropped, offered, "entries");
+                        ReportDropped(d, key, map.size(), offered, "entries");
                     }
                     return true;
                 }
@@ -1044,7 +1088,9 @@ namespace BECore {
                         if (d.BeginArrayElement()) {
                             K k{};
                             d.ReadAttribute("key", k);
-                            map.emplace(eastl::move(k), Detail::MakeElement<V>(d));
+                            if (!map.emplace(eastl::move(k), Detail::MakeElement<V>(d)).second) {
+                                Detail::ReportDuplicateKey(d);
+                            }
                             d.EndArrayElement();
                         }
                     }

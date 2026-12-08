@@ -378,7 +378,7 @@ namespace BECore {
             Emit(RoomClientEventKind::Error, _lastError.code, _lastError.message);
             return;
         }
-        std::visit(overload{
+        std::visit(Overload{
                        [&](JoinedMessage& message) { OnJoined(std::move(message)); },
                        [&](LobbyMessage& message) { OnLobby(std::move(message)); },
                        [&](ViewMessage& message) { OnView(std::move(message)); },

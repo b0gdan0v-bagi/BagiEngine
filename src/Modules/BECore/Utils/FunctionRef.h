@@ -18,6 +18,8 @@ namespace BECore {
      * dangles as soon as the callable it points at is gone. A callable object is referenced, so it must outlive every call; a function
      * or a function pointer is copied into the view and has no such limit. `operator()` is const and calls the referenced object as
      * non-const, so a `mutable` lambda lvalue works. A `FunctionRef` built from a `FunctionRef` is a plain copy, not a view of a view.
+     * Only a `FunctionRef` of the same signature can be assigned: a view assigned from a temporary callable would outlive it with
+     * the statement.
      */
     template <typename R, typename... Args>
     class FunctionRef<R(Args...)> {
@@ -51,6 +53,9 @@ namespace BECore {
 
         FunctionRef(const FunctionRef&) noexcept = default;
         FunctionRef& operator=(const FunctionRef&) noexcept = default;
+
+        template <typename TCallable>
+        requires(kIsOther<TCallable>) FunctionRef& operator=(TCallable&&) = delete;
 
         R operator()(Args... args) const {
             return _call(_target, std::forward<Args>(args)...);

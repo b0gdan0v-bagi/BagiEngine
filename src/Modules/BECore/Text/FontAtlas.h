@@ -38,6 +38,9 @@ namespace BECore {
         /// A transparent border around every glyph, so that linear filtering never picks up its neighbour
         static constexpr uint32_t kPadding = 1;
 
+        /// The smallest side of a page: a smaller `pageSize` is raised to it
+        static constexpr uint32_t kMinPageSize = 64;
+
         FontAtlas(IntrusivePtr<Font> font, int pixelSize, uint32_t pageSize, int outlinePixels = 0);
 
         [[nodiscard]] const Font& GetFont() const {

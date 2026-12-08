@@ -13,7 +13,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr uint32_t kMinPageSize = 64;
         constexpr uint32_t kBytesPerPixel = 4;
         constexpr uint8_t kWhite = 255;
         constexpr float kPackingSlack = 1.25f;  // the area of a page is this much more than the area of its glyphs
@@ -32,7 +31,7 @@ namespace BECore {
         }
 
         uint32_t NextPowerOfTwo(uint32_t value) {
-            uint32_t result = kMinPageSize;
+            uint32_t result = FontAtlas::kMinPageSize;
             while (result < value) {
                 result *= 2;
             }

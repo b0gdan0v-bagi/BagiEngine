@@ -1,5 +1,4 @@
 #include <BECore/Application/ApplicationConfig.h>
-#include <BECore/Assert/AssertHandlers.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Edit/CommandHistory.h>
 #include <BECore/Input/ImGuiItemIndex.h>
@@ -186,23 +185,24 @@ namespace BECore::Tests {
     }
 
     TEST(ReflectedConfigDocumentTest, AReflectedEnabledFieldIsTheOneControlOfTheAttribute) {
-        ConfigDom dom(Shipped("AssertHandlersConfig"));
+        ContentCookRegistry registry;
+        const CookableConfig<ProbeDocumentRoot> cookable{"ProbeDocument", false, registry};
+        ConfigDom dom(R"(<root><items><item type="ProbeDocumentSwitch" enabled="true"/></items></root>)");
         const String before = dom.Text();
-        auto opened = ReflectedConfigDocument::Open("AssertHandlersConfig", dom.Root());
+        auto opened = ReflectedConfigDocument::Open("ProbeDocument", dom.Root(), registry);
         ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
         ReflectedConfigDocument& document = *opened;
-        const size_t breaker = IndexOf(At(document.GetLists(), 0), "DebugBreakHandler");
-        EXPECT_TRUE(At(At(document.GetLists(), 0).elements, breaker).hasEnabledField);
+        EXPECT_TRUE(At(At(document.GetLists(), 0).elements, 0).hasEnabledField);
 
-        ObjectAt<DebugBreakHandler>(document, breaker).SetEnabled(false);
+        ObjectAt<ProbeDocumentSwitch>(document, 0).enabled = false;
         document.NoteChange();
         EXPECT_TRUE(document.IsDirty());
         document.Apply();
 
-        EXPECT_EQ(dom.Text(), With(before, R"(type="DebugBreakHandler" enabled="true")", R"(type="DebugBreakHandler" enabled="false")"));
-        const auto reopened = ReflectedConfigDocument::Open("AssertHandlersConfig", dom.Root());
+        EXPECT_EQ(dom.Text(), With(before, R"(enabled="true")", R"(enabled="false")"));
+        const auto reopened = ReflectedConfigDocument::Open("ProbeDocument", dom.Root(), registry);
         ASSERT_TRUE(reopened.has_value()) << reopened.error().c_str();
-        EXPECT_FALSE(ObjectAt<DebugBreakHandler>(*reopened, breaker).IsEnabled());
+        EXPECT_FALSE(ObjectAt<ProbeDocumentSwitch>(*reopened, 0).enabled);
     }
 
     TEST(ReflectedConfigDocumentTest, AChangedTypeIsSavedWithTheAttributesItDoesNotRead) {

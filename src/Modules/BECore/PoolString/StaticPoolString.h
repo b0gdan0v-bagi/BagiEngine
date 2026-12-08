@@ -10,9 +10,9 @@
 namespace BECore {
     namespace Details {
         template <size_t N>
-        struct FixedString {
+        struct StringLiteral {
             char data[N]{};
-            consteval FixedString(const char (&str)[N]) {
+            consteval StringLiteral(const char (&str)[N]) {
                 for (size_t i = 0; i < N; ++i) {
                     data[i] = str[i];
                 }
@@ -31,7 +31,7 @@ namespace BECore {
             const uint32_t size;
             char text[N];
 
-            constexpr explicit StaticEntryStore(const FixedString<N>& str) : hash(BECore::StringUtils::GetHash(str.View())), size(static_cast<uint32_t>(N - 1)), text{} {
+            constexpr explicit StaticEntryStore(const StringLiteral<N>& str) : hash(BECore::StringUtils::GetHash(str.View())), size(static_cast<uint32_t>(N - 1)), text{} {
                 for (size_t i = 0; i < N; ++i) {
                     text[i] = str.data[i];
                 }
@@ -39,7 +39,7 @@ namespace BECore {
         };
     }  // namespace Details
 
-    template <Details::FixedString Str>
+    template <Details::StringLiteral Str>
     class StaticPoolString {
         using Store = Details::StaticEntryStore<sizeof(Str.data)>;
 
@@ -75,7 +75,7 @@ namespace BECore {
             return ToPoolString();
         }
 
-        template <Details::FixedString OtherStr>
+        template <Details::StringLiteral OtherStr>
         constexpr bool operator==(StaticPoolString<OtherStr>) const noexcept {
             return Str.View() == OtherStr.View();
         }
@@ -120,37 +120,37 @@ namespace BECore {
         }
     };
 
-    template <Details::FixedString Str>
+    template <Details::StringLiteral Str>
     constexpr bool operator==(const PoolString& lhs, const StaticPoolString<Str>& rhs) noexcept {
         return rhs == lhs;
     }
 
-    template <Details::FixedString Str>
+    template <Details::StringLiteral Str>
     constexpr bool operator!=(const PoolString& lhs, const StaticPoolString<Str>& rhs) noexcept {
         return rhs != lhs;
     }
 
-    template <Details::FixedString Str>
+    template <Details::StringLiteral Str>
     constexpr bool operator<(const PoolString& lhs, const StaticPoolString<Str>& rhs) noexcept {
         return rhs > lhs;
     }
 
-    template <Details::FixedString Str>
+    template <Details::StringLiteral Str>
     constexpr bool operator>(const PoolString& lhs, const StaticPoolString<Str>& rhs) noexcept {
         return rhs < lhs;
     }
 
-    template <Details::FixedString Str>
+    template <Details::StringLiteral Str>
     constexpr bool operator<=(const PoolString& lhs, const StaticPoolString<Str>& rhs) noexcept {
         return rhs >= lhs;
     }
 
-    template <Details::FixedString Str>
+    template <Details::StringLiteral Str>
     constexpr bool operator>=(const PoolString& lhs, const StaticPoolString<Str>& rhs) noexcept {
         return rhs <= lhs;
     }
 
-    template <Details::FixedString Str>
+    template <Details::StringLiteral Str>
     consteval auto operator""_intern() {
         return StaticPoolString<Str>{};
     }

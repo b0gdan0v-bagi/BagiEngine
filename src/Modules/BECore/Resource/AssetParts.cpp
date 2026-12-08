@@ -14,10 +14,6 @@ namespace BECore {
         constexpr StringView kAssetSuffix = ".asset.xml";
         constexpr StringView kSplitExtension = ".xml";
 
-        bool EndsWith(StringView text, StringView suffix) {
-            return text.size() >= suffix.size() && text.substr(text.size() - suffix.size()) == suffix;
-        }
-
         /// Equal times (coarse time stamps, a copy that gives every file one time) and a time that cannot be read count as stale:
         /// the whole file is always the right content.
         bool IsFresh(const Path& splitFile, const Path& wholeFile) {
@@ -113,7 +109,7 @@ namespace BECore {
 
     String SplitPartPath(StringView assetPath, AssetPurpose part) {
         const StringView name = PartName(part);
-        if (name.empty() || !EndsWith(assetPath, kAssetSuffix)) {
+        if (name.empty() || !assetPath.ends_with(kAssetSuffix)) {
             return {};
         }
         const StringView stem = assetPath.substr(0, assetPath.size() - kAssetSuffix.size());

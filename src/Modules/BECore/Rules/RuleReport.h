@@ -3,6 +3,7 @@
 #include <BECore/Rules/RuleAxis.h>
 #include <BECore/Rules/RuleBaker.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <cstdint>
 
 namespace BECore {
@@ -27,6 +28,18 @@ namespace BECore {
         /// file wants the table only.
         bool withRules = false;
     };
+
+    /// The value of each axis of a row-major cell, the last axis fastest.
+    [[nodiscard]] Vector<uint32_t> RuleCellValues(Span<const RuleAxis> axes, uint32_t cell);
+
+    /// Appends the cell as the value names of its axes: `stone x Hit x blast`.
+    void AppendRuleCellName(String& out, Span<const RuleAxis> axes, Span<const uint32_t> values);
+
+    /// The errors of a bake quote the rule's text, the explanations do not; both spellings are pinned by tests and golden files.
+    CORE_ENUM(RuleTextStyle, uint8_t, Bare, Quoted)
+
+    /// Appends `#3 [origin] text`, the parts that exist.
+    void AppendRuleRef(String& out, uint32_t rule, StringView origin, StringView text, RuleTextStyle style);
 
     /// The non-template part of BakedRuleTable::Explain: the rules that match @p cell (a row-major index of @p cells) and the winner.
     [[nodiscard]] CellExplanation ExplainRuleCell(Span<const RuleAxis> axes, Span<const RuleSpec> rules, const RuleCells& cells, uint32_t cell);

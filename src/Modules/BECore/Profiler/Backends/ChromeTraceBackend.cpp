@@ -20,7 +20,6 @@ namespace BECore {
         constinit thread_local uint64_t t_cachedRecorder = 0;
         constinit thread_local void* t_cachedBuffer = nullptr;
 
-        constexpr double kNanosecondsPerMicrosecond = 1000.0;
         constexpr size_t kMaxAllocNames = 100;
         constexpr size_t kMaxAllocSizeZones = 100;
 
@@ -179,7 +178,7 @@ namespace BECore {
     void ChromeTraceBackend::WriteEvents(String& out, FunctionRef<void(String&)> checkpoint) const {
         constexpr int kPid = 1;
         const uint64_t start = _startTicks.load(std::memory_order_relaxed);
-        const auto timestamp = [start](uint64_t ticks) { return ticks > start ? ProfilerClock::ToNanoseconds(ticks - start) / kNanosecondsPerMicrosecond : 0.0; };
+        const auto timestamp = [start](uint64_t ticks) { return ticks > start ? ProfilerClock::ToNanoseconds(ticks - start) / ProfilerClock::kNanosecondsPerMicrosecond : 0.0; };
 
         std::lock_guard lock(_registryMutex);  //-NoStd: profiler lock (Threading/CLAUDE.md); against MarkTraceStart and a buffer being registered, a recording thread takes it only to register its
                                                // buffer, on its first event

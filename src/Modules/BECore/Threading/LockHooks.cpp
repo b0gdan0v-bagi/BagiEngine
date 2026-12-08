@@ -7,14 +7,6 @@
 
 namespace BECore::LockHooks {
 
-#if BE_PROFILER
-    namespace {
-
-        constexpr double kNanosecondsPerMicrosecond = 1000.0;
-
-    }  // namespace
-#endif
-
     uint64_t WaitBegin() noexcept {
 #if BE_PROFILER
         // No backend, no clock read: a lock waited on in a run that does not profile costs the blocking lock and one atomic load
@@ -35,7 +27,7 @@ namespace BECore::LockHooks {
             return;
         }
         const uint64_t endTicks = ProfilerClock::Now();
-        const double waitedUs = ProfilerClock::ToNanoseconds(endTicks - beginTicks) / kNanosecondsPerMicrosecond;
+        const double waitedUs = ProfilerClock::ToNanoseconds(endTicks - beginTicks) / ProfilerClock::kNanosecondsPerMicrosecond;
         if (waitedUs >= static_cast<double>(Profiler::GetLockWaitThresholdUs())) {
             backend->RecordZone(site.wait, beginTicks, endTicks);
         }

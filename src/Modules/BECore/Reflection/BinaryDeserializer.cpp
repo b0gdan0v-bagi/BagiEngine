@@ -191,6 +191,9 @@ namespace BECore {
         _scopeStack.clear();
         _arrayStack.clear();
         ClearPathSegments();
+        _errors.clear();
+        ForgetRefusedName();
+        ClearWarnings();
     }
 
     bool BinaryDeserializer::Validate(const uint8_t* data, size_t size, Checked& outChecked, const BinaryContent* content) {

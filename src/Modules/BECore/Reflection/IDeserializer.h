@@ -332,14 +332,16 @@ namespace BECore {
                     result += seg.name;
                     result += ']';
                 } else {
-                    if (!result.empty())
+                    if (!result.empty()) {
                         result += '.';
+                    }
                     result += seg.name;
                 }
             }
             if (!leafKey.empty()) {
-                if (!result.empty())
+                if (!result.empty()) {
                     result += '.';
+                }
                 result.append(leafKey.data(), leafKey.size());
             }
             return result;
@@ -405,8 +407,9 @@ namespace BECore {
          * @brief Subclasses call this in EndObject / EndArray / EndArrayElement
          */
         void PopPathSegment() {
-            if (!_pathStack.empty())
+            if (!_pathStack.empty()) {
                 _pathStack.pop_back();
+            }
         }
 
         /**
@@ -435,6 +438,13 @@ namespace BECore {
         static StringView CutText(StringView text, size_t maxBytes);
 
     public:
+        /**
+         * @brief A text of the input as a message outside a reader may quote it
+         *
+         * Cut to ReaderLimits::kMaxQuotedValueBytes (then ends in "..."), control characters replaced as in a reader error.
+         */
+        static String QuotableValue(StringView text);
+
         /**
          * @brief ", did you mean 'y'?" for an unknown key, or an empty text
          *

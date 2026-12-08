@@ -6,9 +6,6 @@
 
 namespace BECore {
 
-    class XmlConfig;
-    class XmlNode;
-
     /**
      * @brief XML serializer (writer) on pugixml: human-readable save files and configuration
      *

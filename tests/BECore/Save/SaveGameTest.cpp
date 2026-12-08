@@ -425,6 +425,19 @@ namespace BECore::Tests {
         ExpectUntouched(state);
     }
 
+    TEST_F(SaveGameTest, WrongGameDetailCutsAndCleansTheNameFromTheFile) {
+        const String hostile = String("line\nbreak") + String(10 * ReaderLimits::kMaxQuotedValueBytes, 'x');
+        ASSERT_TRUE(Service().Save("slot", SaveSchema{hostile, 2, 1}, MakeState()).has_value());
+
+        GameState state = MakeUntouchedState();
+        const auto result = Service().Load("slot", kSchema, state);
+        ASSERT_NO_FATAL_FAILURE(ExpectFailure(result, SaveErrorKind::WrongGame));
+        const StringView detail = result.error().detail;
+        EXPECT_LT(detail.size(), hostile.size());
+        EXPECT_NE(detail.find("line?break"), StringView::npos) << result.error().detail.c_str();
+        EXPECT_NE(detail.find("x...'"), StringView::npos) << result.error().detail.c_str();
+    }
+
     TEST_F(SaveGameTest, NewerVersionIsRefusedAndTheStateIsUntouched) {
         ASSERT_TRUE(Service().Save("slot", SaveSchema{kGame, 3, 1}, MakeState()).has_value());
 

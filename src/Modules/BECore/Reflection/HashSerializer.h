@@ -21,7 +21,7 @@ namespace BECore {
         void AddBytes(const void* data, size_t size) override;
 
     private:
-        uint64_t _hash = StringUtils::hashOffset;
+        uint64_t _hash = StringUtils::kHashOffset;
     };
 
     /// Whether a value of this type is, or holds at any depth, a pointer to an object

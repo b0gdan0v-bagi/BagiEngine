@@ -9,6 +9,10 @@ namespace BECore {
     public:
         ProfilerClock() = delete;
 
+        static constexpr double kNanosecondsPerMicrosecond = 1.0e3;
+        static constexpr double kNanosecondsPerMillisecond = 1.0e6;
+        static constexpr double kNanosecondsPerSecond = 1.0e9;
+
         /// The current tick (any thread)
         [[nodiscard]] static uint64_t Now();
         /// @p ticks as nanoseconds

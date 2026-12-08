@@ -43,8 +43,4 @@ namespace BECore {
                              now.millisecond, message);
     }
 
-    void FileSink::SetFilename(StringView filename) {
-        _filename = filename;
-    }
-
 }  // namespace BECore

@@ -55,7 +55,7 @@ namespace BECore {
     }
 
     void Time::AdvanceBy(double seconds) {
-        const double frameTime = std::clamp(seconds, 0.0, kMaxFrameTime);
+        const double frameTime = !(seconds > 0.0) ? 0.0 : std::min(seconds, kMaxFrameTime);  // std::clamp would pass a NaN through
 
         _deltaTime = static_cast<float>(frameTime);
         _totalTime += frameTime;

@@ -12,6 +12,6 @@ namespace BECore {
      * (not a `static_assert`) makes `std::is_constructible_v` say false, and the compiler's note names the callable and the buffer.
      */
     template <size_t InlineBytes, typename TSignature>
-    using FixedFunction = detail::FunctionImpl<TSignature, InlineBytes, false>;
+    using FixedFunction = Detail::FunctionImpl<TSignature, InlineBytes, false>;
 
 }  // namespace BECore

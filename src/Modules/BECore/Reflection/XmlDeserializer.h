@@ -9,7 +9,6 @@
 
 namespace BECore {
 
-    class XmlConfig;
     class XmlNode;
 
     /**
@@ -27,9 +26,7 @@ namespace BECore {
      * deserializer.EndObject();
      *
      * if (deserializer.HasErrors()) {
-     *     for (const auto& err : deserializer.GetErrors()) {
-     *         LOG_ERROR("Error: {}", err.errorMessage);
-     *     }
+     *     LogDeserializeErrors("save.xml", deserializer);  // Reflection/OpenDeserializer.h
      * }
      */
     class XmlDeserializer : public IDeserializer {
@@ -161,6 +158,9 @@ namespace BECore {
          * @brief Drop the document and every node of it that a stack holds, before another one is loaded
          */
         void ResetDocument();
+
+        /// What every load starts without: the open scopes, the lines, the errors and the warnings of the one before
+        void ResetReading();
 
         /**
          * @brief Whether one more open object, array or element would pass ReaderLimits::kMaxXmlNesting; reports it under @p name when it would

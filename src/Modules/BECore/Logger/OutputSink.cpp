@@ -58,6 +58,10 @@ namespace BECore {
     }
 
     void OutputSink::Write(LogLevel level, StringView message) {
+#if !defined(PLATFORM_WINDOWS) && !defined(PLATFORM_MACOS) && !defined(PLATFORM_ANDROID)
+        // Nowhere to write to, so no line is built either
+        return;
+#endif
         if (!ShouldLog(level)) {
             return;
         }

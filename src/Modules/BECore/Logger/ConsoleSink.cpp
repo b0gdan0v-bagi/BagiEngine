@@ -53,7 +53,7 @@ namespace BECore {
 
         if (_colorEnabled && ColorsStream(stream)) {
             const char* color = LogLevelColor(level);
-            const char* reset = LogColorReset;
+            const char* reset = kLogColorReset;
 
             Print(stream, "{}[{}]{} [{}] {}\n", color, level, reset, time, message);
         } else {

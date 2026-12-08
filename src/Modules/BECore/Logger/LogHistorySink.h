@@ -45,14 +45,6 @@ namespace BECore {
 
         void Record(LogLevel level, StringView message, LogSite site);
 
-        void SetCapacity(int capacity) {
-            _capacity = capacity;
-        }
-        int GetCapacity() const {
-            return _capacity;
-        }
-
-    private:
         BE_REFLECT_FIELD int _capacity = kDefaultCapacity;
         UniquePtr<LogHistory> _history;
         bool _initialized = false;

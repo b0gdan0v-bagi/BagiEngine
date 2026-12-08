@@ -4,7 +4,7 @@
 namespace BECore {
 
     IntrusivePtr<XmlResource> XmlResource::Create() {
-        return IntrusivePtr<XmlResource>(new XmlResource());
+        return New<XmlResource>();
     }
 
     ResourceState XmlResource::GetState() const {

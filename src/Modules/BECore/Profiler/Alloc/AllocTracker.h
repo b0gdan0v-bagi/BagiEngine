@@ -134,7 +134,7 @@ namespace BECore {
         [[nodiscard]] static uint64_t GetNameOverflow();
 
         /// BE_PROFILE_NO_ALLOC: allocations of the calling thread count as violations until the matching Leave. Returns the violations of this thread so far
-        static uint64_t EnterNoAlloc(const ProfileSite& site);
+        static uint64_t EnterNoAlloc();
         static uint64_t LeaveNoAlloc();
 
         /// Test hook: how many slots an insert into the block-tag table may probe (0: every block stays unregistered, as in a full table).

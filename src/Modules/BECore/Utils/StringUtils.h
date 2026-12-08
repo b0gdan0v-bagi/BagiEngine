@@ -11,19 +11,20 @@ namespace BECore {
     public:
         using SmallStrVector = SmallVector<StringView, 4>;
 
-        static constexpr uint64_t hashOffset = 14695981039346656037ULL;
-        static constexpr uint64_t hashPrime = 1099511628211ULL;
+        static constexpr uint64_t kHashOffset = 14695981039346656037ULL;
+        static constexpr uint64_t kHashPrime = 1099511628211ULL;
+        [[deprecated("use kHashOffset")]] static constexpr uint64_t hashOffset = kHashOffset;
+        [[deprecated("use kHashPrime")]] static constexpr uint64_t hashPrime = kHashPrime;
 
         /// Views into `str`, which must outlive them; an empty string gives no part, every delimiter ends a part (so "a," gives "a" and "").
         static SmallStrVector Split(StringView str, char delimiter);
 
-        /// FNV-1a, 64 bit.
+        /// FNV-1a, 64 bit, over the bytes of the text: the same value whether `char` is signed or not.
         static constexpr uint64_t GetHash(StringView sv) noexcept {
-
-            uint64_t hash = hashOffset;
-            for (char c : sv) {
-                hash ^= static_cast<uint64_t>(c);
-                hash *= hashPrime;
+            uint64_t hash = kHashOffset;
+            for (const char c : sv) {
+                hash ^= static_cast<uint8_t>(c);
+                hash *= kHashPrime;
             }
             return hash;
         }
@@ -42,7 +43,7 @@ namespace BECore {
         }
 
         static constexpr uint64_t GetEmptyHash() noexcept {
-            return hashOffset;
+            return kHashOffset;
         }
     };
 

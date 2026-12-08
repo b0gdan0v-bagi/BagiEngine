@@ -100,12 +100,13 @@ namespace BECore::Tests {
             {"Insert shapes[0]", [](PatchFixture& f) { f.shapes.insert(f.shapes.begin(), IntrusivePtr<PatchShape>(New<PatchBox>())); }},
             {"Set tree.next.value", [](PatchFixture& f) { f.tree->next->value = 4; }},
             {"Set tree.next.next", [](PatchFixture& f) { f.tree->next->next = New<PatchNode>(); }},
-            {"Insert nodes[0]", [](PatchFixture& f) { f.nodes.push_back({}); }},
+            {"Insert nodes[0]", [](PatchFixture& f) { f.nodes.push_back(New<PatchNode>()); }},
             {"Set views", [](PatchFixture& f) { f.views[0].width = 20.0f; }},
             // What saves the same is no change
             {"", [](PatchFixture& f) { f.ratio = -0.0f; }},
             {"", [](PatchFixture& f) { f.unmarked = 4; }},
             {"", [](PatchFixture& f) { f.shapes.push_back({}); }},
+            {"", [](PatchFixture& f) { f.nodes.push_back({}); }},
         };
 
         ReflectedPatch Required(const PatchFixture& from, const PatchFixture& to) {

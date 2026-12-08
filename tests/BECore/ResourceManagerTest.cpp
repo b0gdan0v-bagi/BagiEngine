@@ -33,6 +33,37 @@ namespace BECore::Tests {
             co_return handle->Get()->GetState();
         }
 
+        constexpr StringView kReentrantExtension = ".reentrant";
+        constexpr const char* kReentrantPath = "resource_test/a.reentrant";
+
+        /// Its first load loads the same path through the manager before it returns: two loads of one path that overlap, without threads
+        class ReentrantLoader : public IResourceLoader {
+        public:
+            explicit ReentrantLoader(ResourceManager& manager) : _manager(manager) {}
+
+            bool CanLoad(StringView extension) const override {
+                return extension == kReentrantExtension;
+            }
+
+            Task<IntrusivePtr<IResource>> LoadAsync(PoolString path) override {
+                co_return LoadSync(path);
+            }
+
+            IntrusivePtr<IResource> LoadSync(PoolString path) override {
+                if (!_nested) {
+                    _nested = true;
+                    inner = _manager.Load<XmlResource>(path.ToStringView());
+                }
+                return XmlResource::Create();
+            }
+
+            ResourceHandle<XmlResource> inner;
+
+        private:
+            ResourceManager& _manager;
+            bool _nested = false;
+        };
+
     }  // namespace
 
     /// Needs the live engine services: FileSystem with the config mount, ConfigManager, TaskManager.
@@ -94,6 +125,32 @@ namespace BECore::Tests {
 
         EXPECT_EQ(handle1.Get(), handle2.Get()) << "Cache miss: the resources are different instances";
         EXPECT_NE(rm.GetCache().GetCount(), 0u) << "Cache is empty after loading";
+    }
+
+    TEST_F(ResourceManagerTest, OverlappingLoadsOfOnePathHandOutOneResource) {
+        ResourceManager manager;
+        const auto loader = New<ReentrantLoader>(manager);
+        manager.RegisterLoader(loader);
+
+        const auto outer = manager.Load<XmlResource>(kReentrantPath);
+
+        ASSERT_TRUE(outer);
+        ASSERT_TRUE(loader->inner);
+        EXPECT_EQ(outer.Get(), loader->inner.Get());
+    }
+
+    TEST_F(ResourceManagerTest, OverlappingAsyncLoadHandsOutTheResourceStoredMeanwhile) {
+        ResourceManager manager;
+        const auto loader = New<ReentrantLoader>(manager);
+        manager.RegisterLoader(loader);
+
+        auto taskHandle = CoreManager::GetTaskManager().Run(manager.LoadAsync<XmlResource>(kReentrantPath));
+        const auto outer = taskHandle->GetResult();
+
+        ASSERT_TRUE(outer.has_value());
+        ASSERT_TRUE(*outer);
+        ASSERT_TRUE(loader->inner);
+        EXPECT_EQ(outer->Get(), loader->inner.Get());
     }
 
     TEST_F(ResourceManagerTest, InvalidPath) {

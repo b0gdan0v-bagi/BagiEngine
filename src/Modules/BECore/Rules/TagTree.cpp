@@ -13,10 +13,6 @@ namespace BECore {
             return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
         }
 
-        bool EndsWith(StringView text, StringView suffix) {
-            return text.size() >= suffix.size() && text.substr(text.size() - suffix.size()) == suffix;
-        }
-
         /// What is wrong with a path as a phrase that follows the path's name, empty when the path is a valid tag.
         String CheckPath(StringView path) {
             if (path.empty()) {
@@ -66,7 +62,7 @@ namespace BECore {
             if (pattern == kAnyText) {
                 return {PatternKind::All, {}};
             }
-            if (EndsWith(pattern, kSubtreeSuffix)) {
+            if (pattern.ends_with(kSubtreeSuffix)) {
                 return {PatternKind::Subtree, pattern.substr(0, pattern.size() - kSubtreeSuffix.size())};
             }
             return {PatternKind::Tag, pattern};

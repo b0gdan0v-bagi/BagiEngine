@@ -325,7 +325,7 @@ namespace BECore {
         const size_t limit = static_cast<size_t>(effect.maxParticles);
         for (; next < due; ++next) {
             if (_particles.size() >= limit) {
-                _dropped += due - next;  // a full pool drops the rest of this update, counted in one step
+                _dropped += due - next;  // one step, not a loop over the rest: the lifetimes are not drawn, so the dead on arrival count too
                 break;
             }
             Spawn(effect, area, next, _playStart + static_cast<double>(next + 1) / rate, kWhite);

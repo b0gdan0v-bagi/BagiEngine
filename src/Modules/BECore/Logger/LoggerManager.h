@@ -5,6 +5,7 @@
 #include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/PrioritySubscribers.h>
 
 namespace BECore {
 
@@ -40,12 +41,7 @@ namespace BECore {
          */
         template <typename T>
         T* GetSink() {
-            for (auto& sink : _sinks) {
-                if (auto* typed = dynamic_cast<T*>(sink.Get())) {
-                    return typed;
-                }
-            }
-            return nullptr;
+            return FindByType<T>(_sinks);
         }
 
         /// Sorted ascending by priority (equal ones in config order) once Initialize() has run
@@ -54,8 +50,6 @@ namespace BECore {
         }
 
     private:
-        void SortSinksByPriority();
-
         BE_REFLECT_FIELD Vector<IntrusivePtr<ILogSink>> _sinks;
         bool _initialized = false;
     };

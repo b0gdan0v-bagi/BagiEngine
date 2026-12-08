@@ -1,5 +1,6 @@
 #include "XmlDiagnosticsTest.h"
 
+#include <BECore/Config/XmlNode.h>
 #include <BECore/Reflection/BinaryDeserializer.h>
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/ReaderLimits.h>
@@ -477,7 +478,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(d.LoadFromString("<TileConfig tileSise=\"3\"/>"));
         value.Deserialize(d);
         d.FinishLoad();
-        EXPECT_EQ(d.GetWarnings().size(), 2u);
+        EXPECT_EQ(d.GetWarnings().size(), 1u);
     }
 
     TEST(XmlDiagnosticsTest, NoteKnownKeyRemovesAKeyReadByHand) {
@@ -607,6 +608,44 @@ namespace BECore::Tests {
         EXPECT_LE(warning.path.size(), ReaderLimits::kMaxErrorTextBytes);
         EXPECT_LE(warning.errorMessage.size(), ReaderLimits::kMaxQuotedValueBytes + 64);
         EXPECT_EQ(warning.errorMessage.find("did you mean"), StringView::npos);
+    }
+
+    TEST(XmlDiagnosticsTest, ALoadStartsWithoutTheErrorsAndWarningsOfTheOneBefore) {
+        const auto leaveFindings = [](IDeserializer& d) {
+            d.ReportError("x", "an error");
+            d.ReportFinding("x", "a finding");
+        };
+        const auto expectNone = [](const IDeserializer& d) {
+            EXPECT_FALSE(d.HasErrors());
+            EXPECT_TRUE(d.GetWarnings().empty());
+        };
+
+        XmlDeserializer xml;
+        xml.SetDiagnostics(DiagnosticsMode::Warn);
+        ASSERT_TRUE(xml.LoadFromString("<root/>"));
+        leaveFindings(xml);
+        ASSERT_TRUE(xml.LoadFromString("<root/>"));
+        expectNone(xml);
+
+        pugi::xml_document document;
+        const XmlNode node{document.append_child("root")};
+        leaveFindings(xml);
+        ASSERT_TRUE(xml.LoadFromXmlNode(node));
+        expectNone(xml);
+
+        leaveFindings(xml);
+        EXPECT_FALSE(xml.LoadFromVirtualPath(""));
+        EXPECT_EQ(xml.GetErrors().size(), 1u);
+        EXPECT_TRUE(xml.GetWarnings().empty());
+
+        BinarySerializer writer;
+        const Vector<uint8_t> bytes = writer.GetData();
+        BinaryDeserializer binary;
+        binary.SetDiagnostics(DiagnosticsMode::Warn);
+        ASSERT_TRUE(binary.LoadFromBuffer(bytes));
+        leaveFindings(binary);
+        ASSERT_TRUE(binary.LoadFromBuffer(bytes));
+        expectNone(binary);
     }
 
 }  // namespace BECore::Tests

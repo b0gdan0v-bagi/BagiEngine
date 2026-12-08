@@ -12,10 +12,6 @@ namespace BECore {
         constexpr StringView kXmlExtension = ".xml";
         constexpr StringView kBinaryExtension = ".bin";
 
-        bool EndsWith(StringView text, StringView suffix) {
-            return text.size() >= suffix.size() && text.substr(text.size() - suffix.size()) == suffix;
-        }
-
         /// The first error of the deserializer for a message, or a fallback when it recorded none.
         String FirstError(const IDeserializer& deserializer) {
             const auto& errors = deserializer.GetErrors();
@@ -30,7 +26,7 @@ namespace BECore {
     std::expected<UniquePtr<IDeserializer>, String> OpenDeserializer(StringView virtualPath, bool strictLayout) {
         using Error = std::unexpected<String>;
 
-        if (EndsWith(virtualPath, kXmlExtension)) {
+        if (virtualPath.ends_with(kXmlExtension)) {
             auto deserializer = MakeUnique<XmlDeserializer>();
             deserializer->SetStrictLayout(strictLayout);
             if (!deserializer->LoadFromVirtualPath(virtualPath)) {
@@ -39,7 +35,7 @@ namespace BECore {
             return UniquePtr<IDeserializer>(eastl::move(deserializer));
         }
 
-        if (EndsWith(virtualPath, kBinaryExtension)) {
+        if (virtualPath.ends_with(kBinaryExtension)) {
             const Path realPath = CoreManager::GetFileSystem().ResolvePath(virtualPath);
             if (realPath.Empty()) {
                 return Error(Format("Failed to resolve virtual path '{}'", virtualPath));

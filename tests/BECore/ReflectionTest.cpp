@@ -3,6 +3,8 @@
 #include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonStreamSerializer.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/RefCounted/New.h>
+#include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Reflection/BinaryDeserializer.h>
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/DataAccessor.h>
@@ -1527,6 +1529,89 @@ namespace BECore::Tests {
 
         EXPECT_NE(pathStr.find("player"), String::npos) << "error path '" << pathStr.c_str() << "'";
         EXPECT_NE(pathStr.find("inventory"), String::npos) << "error path '" << pathStr.c_str() << "'";
+    }
+
+    namespace {
+
+        /// The pointee of a list that no factory fills
+        struct ListedItem : RefCounted {
+            int32_t amount = 0;
+
+            void Serialize(ISerializer& s) const {
+                Ser::Save(s, amount, "amount");
+            }
+
+            void Deserialize(IDeserializer& d) {
+                Ser::Load(d, amount, "amount");
+            }
+        };
+
+        template <typename Map>
+        void ExpectFirstOfADuplicateKeyIsKept(DiagnosticsMode mode, size_t expectedFindings) {
+            XmlDeserializer deserializer;
+            deserializer.SetDiagnostics(mode);
+            ASSERT_TRUE(deserializer.LoadFromString(R"(<Root><items><entry key="a" value="1"/><entry key="a" value="2"/></items></Root>)"));
+            Map loaded;
+            ASSERT_TRUE(Ser::Load(deserializer, loaded, "items"));
+
+            ASSERT_EQ(loaded.size(), 1u);
+            EXPECT_EQ(loaded.begin()->second, 1);
+            EXPECT_FALSE(deserializer.HasErrors()) << DescribeErrors(deserializer).c_str();
+            ASSERT_EQ(deserializer.GetWarnings().size(), expectedFindings);
+            if (expectedFindings > 0) {
+                EXPECT_NE(deserializer.GetWarnings()[0].path.find("items[1]"), String::npos) << deserializer.GetWarnings()[0].path.c_str();
+            }
+        }
+
+    }  // namespace
+
+    TEST(ReflectionTest, ANullElementOfAPointerListDoesNotComeBackAsAnObject) {
+        constexpr int32_t kAmount = 7;
+        IntrusivePtr<ListedItem> item = New<ListedItem>();
+        item->amount = kAmount;
+        Vector<IntrusivePtr<ListedItem>> original;
+        original.push_back({});
+        original.push_back(item);
+        original.push_back({});
+
+        Vector<IntrusivePtr<ListedItem>> fromXml;
+        ASSERT_NO_FATAL_FAILURE(LoadFromXml(SaveToXml("Root", "items", original), "Root", "items", fromXml));
+        Vector<IntrusivePtr<ListedItem>> fromBinary;
+        ASSERT_NO_FATAL_FAILURE(LoadFromBinary(SaveToBinary("Root", "items", original), "Root", "items", fromBinary));
+
+        for (const auto* loaded : {&fromXml, &fromBinary}) {
+            ASSERT_EQ(loaded->size(), 1u);
+            ASSERT_TRUE(loaded->front());
+            EXPECT_EQ(loaded->front()->amount, kAmount);
+        }
+    }
+
+    TEST(ReflectionTest, StructElementsPastTheFilesCountAreReset) {
+        const Array<TestData::Inventory, 1> shortList = {TestData::Inventory{}};
+        const Array<TestData::Inventory, 3> stale = [] {
+            Array<TestData::Inventory, 3> items;
+            for (TestData::Inventory& inventory : items) {
+                inventory.gold = 99;
+            }
+            return items;
+        }();
+
+        Array<TestData::Inventory, 3> fromXml = stale;
+        ASSERT_NO_FATAL_FAILURE(LoadFromXml(SaveToXml("Root", "items", shortList), "Root", "items", fromXml));
+        Array<TestData::Inventory, 3> fromBinary = stale;
+        ASSERT_NO_FATAL_FAILURE(LoadFromBinary(SaveToBinary("Root", "items", shortList), "Root", "items", fromBinary));
+
+        for (const auto* loaded : {&fromXml, &fromBinary}) {
+            EXPECT_EQ((*loaded)[1].gold, 0);
+            EXPECT_EQ((*loaded)[2].gold, 0);
+        }
+    }
+
+    TEST(ReflectionTest, ADuplicateMapKeyKeepsTheFirstEntryAndIsAFinding) {
+        ExpectFirstOfADuplicateKeyIsKept<HashMap<String, int32_t>>(DiagnosticsMode::Warn, 1);
+        ExpectFirstOfADuplicateKeyIsKept<Map<String, int32_t>>(DiagnosticsMode::Warn, 1);
+        ExpectFirstOfADuplicateKeyIsKept<FixedHashMap<String, int32_t, 1, 2, false>>(DiagnosticsMode::Warn, 1);
+        ExpectFirstOfADuplicateKeyIsKept<HashMap<String, int32_t>>(DiagnosticsMode::Off, 0);
     }
 
 }  // namespace BECore::Tests

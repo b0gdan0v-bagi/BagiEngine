@@ -1,5 +1,6 @@
 #include "RuleAxis.h"
 
+#include <BECore/Reflection/StrictText.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 
@@ -10,28 +11,6 @@ namespace BECore {
         constexpr StringView kTagPrefix = "tag:";
         constexpr StringView kDescendantsSuffix = ".*";
         constexpr StringView kAnyText = "*";
-
-        bool IsSpace(char c) {
-            return c == ' ' || c == '\t' || c == '\n' || c == '\r';
-        }
-
-        StringView Trim(StringView text) {
-            while (!text.empty() && IsSpace(text.front())) {
-                text.remove_prefix(1);
-            }
-            while (!text.empty() && IsSpace(text.back())) {
-                text.remove_suffix(1);
-            }
-            return text;
-        }
-
-        bool StartsWith(StringView text, StringView prefix) {
-            return text.size() >= prefix.size() && text.substr(0, prefix.size()) == prefix;
-        }
-
-        bool EndsWith(StringView text, StringView suffix) {
-            return text.size() >= suffix.size() && text.substr(text.size() - suffix.size()) == suffix;
-        }
 
         /// A tree that is empty and baked, for an axis without tags.
         TagTree EmptyBakedTree() {
@@ -60,7 +39,7 @@ namespace BECore {
         axis._name = String(name);
         axis._tags = tags;
         for (StringView valueName : valueNames) {
-            if (valueName.empty() || valueName == kAnyText || StartsWith(valueName, kTagPrefix) || valueName != Trim(valueName)) {
+            if (valueName.empty() || valueName == kAnyText || valueName.starts_with(kTagPrefix) || valueName != StrictText::TrimAsciiSpaces(valueName)) {
                 return std::unexpected(Format("axis '{}': '{}' cannot be a value name (empty, '*', starting with 'tag:' or with a space at an end)", name, valueName));
             }
             const uint32_t value = static_cast<uint32_t>(axis._valueNames.size());
@@ -167,7 +146,7 @@ namespace BECore {
     }
 
     std::expected<RuleSelector, String> RuleAxis::ParseSelector(StringView text) const {
-        const StringView trimmed = Trim(text);
+        const StringView trimmed = StrictText::TrimAsciiSpaces(text);
         const auto fail = [&](StringView reason) { return std::unexpected(Format("axis '{}': selector '{}' {}", _name, text, reason)); };
         if (trimmed.empty()) {
             return fail("is empty");
@@ -177,9 +156,9 @@ namespace BECore {
         if (trimmed == kAnyText) {
             return selector;
         }
-        if (StartsWith(trimmed, kTagPrefix)) {
-            StringView path = Trim(trimmed.substr(kTagPrefix.size()));
-            const bool descendantsOnly = EndsWith(path, kDescendantsSuffix);
+        if (trimmed.starts_with(kTagPrefix)) {
+            StringView path = StrictText::TrimAsciiSpaces(trimmed.substr(kTagPrefix.size()));
+            const bool descendantsOnly = path.ends_with(kDescendantsSuffix);
             if (descendantsOnly) {
                 path = path.substr(0, path.size() - kDescendantsSuffix.size());
             }
