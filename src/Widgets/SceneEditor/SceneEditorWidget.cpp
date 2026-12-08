@@ -838,7 +838,9 @@ namespace BECore {
             _uiSelectionNode = _hierarchy.selected;
         }
         // The bar's fields are items of the inspected node: ImGui itself drops what is typed and not yet applied when another node is inspected
-        ImGui::PushID(static_cast<int>(_hierarchy.selected != nullptr ? _hierarchy.selected->GetRuntimeId() : 0));
+        const uint64_t inspected = _hierarchy.selected != nullptr ? _hierarchy.selected->GetRuntimeId() : 0;
+        // The bytes of the whole id: PushID(int) would cut it
+        ImGui::PushID(reinterpret_cast<const char*>(&inspected), reinterpret_cast<const char*>(&inspected + 1));
         const bool barDrawn = PanelBarsRegistry::Draw(kInspectorAsset);
         ImGui::PopID();
         if (!barDrawn) {

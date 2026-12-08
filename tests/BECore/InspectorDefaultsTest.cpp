@@ -318,11 +318,174 @@ namespace BECore::Tests {
         Click("##reset_flipX");
 
         EXPECT_FALSE(sprite->_flipX);
+        EXPECT_TRUE(_changed);
         EXPECT_FLOAT_EQ(sprite->_srcRect.w, 8.0f);
 
         Click("##reset_srcRect");
 
         EXPECT_FLOAT_EQ(sprite->_srcRect.w, 0.0f);
+        EXPECT_EQ(Arrows(), 0u);
+    }
+
+    TEST_F(InspectorDefaultsTest, AReadOnlyFieldIsMarkedAndHasNoArrow) {
+        const IntrusivePtr<DefaultsProbeComponent> probe = New<DefaultsProbeComponent>();
+        _component = probe.Get();
+        Settle();
+        const size_t unmarked = _accentVertices;
+
+        probe->serial = 2;
+        Settle();
+
+        EXPECT_GT(_accentVertices, unmarked);
+        EXPECT_EQ(Arrows(), 0u);
+    }
+
+    TEST_F(InspectorDefaultsTest, ADisabledInspectorIsMarkedAndHasNoArrow) {
+        const IntrusivePtr<AudioSourceComponent> audio = New<AudioSourceComponent>();
+        _component = audio.Get();
+        _disabled = true;
+        Settle();
+        const size_t unmarked = _accentVertices;
+
+        audio->_volume = 0.5f;
+        Settle();
+
+        EXPECT_GT(_accentVertices, unmarked);
+        EXPECT_EQ(Arrows(), 0u);
+    }
+
+    TEST_F(InspectorDefaultsTest, ADragOfANumbersNameCountsFromThePressAndIsAnEditOfTheUser) {
+        const IntrusivePtr<AudioSourceComponent> audio = New<AudioSourceComponent>();
+        _component = audio.Get();
+        Touch(*audio, "volume");
+        // The pixels that cross the range 0..1 of the volume
+        const float range = static_cast<float>(1.0 / FieldPresentation::kRangeDragShare);
+
+        Press("volume##label_2");
+        EXPECT_FALSE(_changed);
+        DragTo(-range * 0.75f);
+
+        EXPECT_FLOAT_EQ(audio->_volume, 0.25f);
+        EXPECT_TRUE(_changed);
+        EXPECT_EQ(ImGui::GetMouseCursor(), ImGuiMouseCursor_ResizeEW);
+        EXPECT_EQ(Mark(*audio, "volume"), nullptr);
+
+        // Far past the end and back: what was clamped away does not stay away
+        DragTo(-range * 4.0f);
+        EXPECT_FLOAT_EQ(audio->_volume, 0.0f);
+        DragTo(-range * 0.5f);
+        EXPECT_FLOAT_EQ(audio->_volume, 0.5f);
+        Release();
+
+        _changed = false;
+        DragTo(0.0f);
+        EXPECT_FLOAT_EQ(audio->_volume, 0.5f) << "a released name follows the pointer no more";
+        EXPECT_FALSE(_changed);
+    }
+
+    TEST_F(InspectorDefaultsTest, ADraggedPositionShowsInTheNodesBelow) {
+        const IntrusivePtr<Scene> scene = New<Scene>();
+        scene->Initialize();
+        const auto parent = scene->CreateNode("Parent"_intern, nullptr);
+        const IntrusivePtr<TransformComponent> transform = AddNodeBox(*parent, {0.0f, 0.0f, 10.0f, 10.0f});
+        const IntrusivePtr<TransformComponent> below = AddNodeBox(*scene->CreateNode("Child"_intern, parent.Get()), {0.0f, 0.0f, 1.0f, 1.0f});
+        ASSERT_EQ(below->GetWorldPlacement().corner.x, 0.0f);
+        _component = transform.Get();
+
+        Press("x##label");
+        DragTo(40.0f);
+        Release();
+
+        ASSERT_NE(transform->GetPosition2D().x, 0.0f);
+        EXPECT_EQ(below->GetWorldPlacement().corner.x, transform->GetPosition2D().x);
+    }
+
+    TEST_F(InspectorDefaultsTest, TheDegreesOfAPlanarTransformCarryTheMarksAndTheResetOfItsRotation) {
+        const IntrusivePtr<TransformComponent> transform = New<TransformComponent>();
+        _component = transform.Get();
+        transform->SetRotationDegrees(30.0f);
+        Touch(*transform, "rotation");
+        // No number of the view stands for it, so its mark has a line of its own
+        Touch(*transform, "scaleZ");
+        Settle();
+        Frame(true);
+
+        EXPECT_NE(Find("rotation##label_"), nullptr);
+        EXPECT_NE(Find("scaleY##label_"), nullptr);
+        EXPECT_EQ(Find("z##label_"), nullptr);
+        EXPECT_NE(_text.find("scaleZ"), String::npos) << _text.c_str();
+        EXPECT_EQ(Arrows(), 1u);
+
+        Click("##reset_rotation");
+
+        EXPECT_EQ(transform->GetRotation(), Quat{});
+        EXPECT_EQ(transform->GetRotationDegrees(), 0.0f);
+        EXPECT_EQ(Mark(*transform, "rotation"), nullptr);
+        EXPECT_EQ(Mark(*transform, "scaleZ"), _agent.Get());
+    }
+
+    TEST_F(InspectorDefaultsTest, ATransformThatBecomesPlanarUnderAHeldItemKeepsEveryFieldUntilItIsReleased) {
+        const IntrusivePtr<TransformComponent> transform = New<TransformComponent>();
+        _component = transform.Get();
+        transform->SetPosition({0.0f, 0.0f, 5.0f});
+        const float perPixel = static_cast<float>(FieldPresentation::kFloatDragSpeed);
+
+        Press("z##label_");
+        // The depth passes 0, as a drag may take it
+        transform->SetPosition({});
+        Frame();
+
+        EXPECT_NE(Find("z##label_"), nullptr);
+        DragTo(-3.0f / perPixel);
+        EXPECT_NEAR(transform->GetPosition().z, 2.0f, 1e-4f);
+        EXPECT_EQ(transform->GetRotation(), Quat{}) << "the held item is no other field";
+        transform->SetPosition({});
+        Release();
+
+        EXPECT_EQ(Find("z##label_"), nullptr);
+        EXPECT_NE(Find("rotation##label_"), nullptr);
+    }
+
+    TEST_F(InspectorDefaultsTest, AFieldByFieldEditOfATransformShowsInTheNodesBelow) {
+        const IntrusivePtr<Scene> scene = New<Scene>();
+        scene->Initialize();
+        const auto parent = scene->CreateNode("Parent"_intern, nullptr);
+        const IntrusivePtr<TransformComponent> transform = AddNodeBox(*parent, {0.0f, 0.0f, 10.0f, 10.0f});
+        transform->SetPosition({0.0f, 0.0f, 5.0f});
+        const IntrusivePtr<TransformComponent> below = AddNodeBox(*scene->CreateNode("Child"_intern, parent.Get()), {0.0f, 0.0f, 1.0f, 1.0f});
+        ASSERT_EQ(below->GetWorldPlacement().corner.x, 0.0f);
+        _component = transform.Get();
+
+        Press("x##label_");
+        DragTo(40.0f);
+        Release();
+
+        ASSERT_NE(transform->GetPosition2D().x, 0.0f);
+        EXPECT_EQ(below->GetWorldPlacement().corner.x, transform->GetPosition2D().x);
+    }
+
+    TEST_F(InspectorDefaultsTest, AClickOnANumbersNameIsNoEdit) {
+        const IntrusivePtr<AudioSourceComponent> audio = New<AudioSourceComponent>();
+        _component = audio.Get();
+        audio->_volume = 3.0f;  // outside the range, which only an edit applies
+
+        Click("volume##label_2");
+
+        EXPECT_FLOAT_EQ(audio->_volume, 3.0f);
+        EXPECT_FALSE(_changed);
+    }
+
+    TEST_F(InspectorDefaultsTest, TheNameOfAReadOnlyNumberDoesNotDrag) {
+        const IntrusivePtr<DefaultsProbeComponent> probe = New<DefaultsProbeComponent>();
+        _component = probe.Get();
+
+        Press("serial##label_");
+        DragTo(50.0f);
+
+        EXPECT_EQ(probe->serial, 1);
+        EXPECT_FALSE(_changed);
+        EXPECT_NE(ImGui::GetMouseCursor(), ImGuiMouseCursor_ResizeEW);
+        Release();
     }
 
     TEST_F(InspectorDefaultsTest, TheSourceRectOfASpriteDragsByItsNamesAndTintsItsAxes) {

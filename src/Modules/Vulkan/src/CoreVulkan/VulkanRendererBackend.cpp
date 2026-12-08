@@ -10,7 +10,6 @@
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Utils/ScopeGuard.h>
 #include <CoreSDL/ImageFile.h>
-#include <Events/SDLEvents.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreVulkan/VulkanFramePolicy.h>
 #include <CoreVulkan/VulkanRenderTarget.h>
@@ -19,6 +18,7 @@
 #include <CoreVulkan/VulkanTextureUpload.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
+#include <Events/SDLEvents.h>
 #include <Generated/VulkanRendererBackend.gen.hpp>
 #include <SDL3/SDL_vulkan.h>
 #include <backends/imgui_impl_sdl3.h>
