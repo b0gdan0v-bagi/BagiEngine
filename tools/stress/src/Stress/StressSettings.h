@@ -10,12 +10,13 @@ namespace BECore::Stress {
 
     /// `RmlUi` exists only in a build with the RmlUi host (STRESS_WITH_RMLUI, set by tools/stress/CMakeLists.txt); an `#if` cannot sit inside the macro's arguments
 #ifdef STRESS_WITH_RMLUI
-    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics, RmlUi)
+    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics, Cubes, Crowd, RmlUi)
 #else
-    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics)
+    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics, Cubes, Crowd)
 #endif
-    /// Which time the ramp holds to its budget: `work` is the frame without the Present stage, `cpu` the whole CPU frame (CLAUDE.md, "Fixed mode")
-    CORE_ENUM(StressMeasure, uint8_t, Work, Cpu)
+    /// Which time the ramp holds to its budget: `work` is the frame without the Present stage, `cpu` the whole CPU frame, `frame` the interval from the
+    /// frame before, which is what a vsynced display shows (CLAUDE.md, "Fixed mode")
+    CORE_ENUM(StressMeasure, uint8_t, Work, Cpu, Frame)
     CORE_ENUM(StressLanguage, uint8_t, En, Ru)
     /// What the balls of the scene `physics` do: settled, they rest and fall asleep; shaken, the box moves and none sleeps
     CORE_ENUM(StressPhysicsMode, uint8_t, Settled, Shaken)
@@ -32,6 +33,8 @@ namespace BECore::Stress {
     inline constexpr uint32_t kDefaultAtlases = 4;
     /// The frame time a step of the ramp must keep unless the flag says otherwise: a frame that fits 60 fps (1000 / 60, rounded down)
     inline constexpr double kDefaultRampBudgetMs = 16.6;
+    /// The default of the measure `frame`: above the interval of a 60 Hz display, below that of a missed refresh
+    inline constexpr double kDefaultFrameBudgetMs = 20.0;
     inline constexpr double kMinRampBudgetMs = 1.0;
     inline constexpr double kMaxRampBudgetMs = 1000.0;
     /// The largest side `--stress-sprite-size` takes: the height of the view, so a sprite of any allowed side fits the field
@@ -52,6 +55,7 @@ namespace BECore::Stress {
         inline constexpr StringView kBudgetMs = "--stress-budget-ms";
         inline constexpr StringView kInterleave = "--stress-interleave";
         inline constexpr StringView kNoBatching = "--stress-no-batching";
+        inline constexpr StringView kNoShadow = "--stress-no-shadow";
         inline constexpr StringView kAtlases = "--stress-atlases";
         inline constexpr StringView kLanguage = "--stress-language";
         inline constexpr StringView kSpriteSize = "--stress-sprite-size";
@@ -84,6 +88,7 @@ namespace BECore::Stress {
         double budgetMs = kDefaultRampBudgetMs;  // the frame time the ramp holds its measure to
         bool interleave = false;                 // a new atlas and blend mode on every sprite instead of runs (the worst case for a batcher)
         bool noBatching = false;                 // the renderer's 2D batcher is turned off at the first update: the comparison of a GPU backend with and without it
+        bool noShadow = false;                   // the scenes `cubes` and `crowd` draw no shadow map
         uint32_t atlases = kDefaultAtlases;
         StressLanguage language = StressLanguage::En;
         StressLoad load;
@@ -99,15 +104,16 @@ namespace BECore::Stress {
      *
      * | Flag | Value |
      * |------|-------|
-     * | --stress-scene= | sprites, entities, ui, cube, physics, rmlui only with STRESS_WITH_RMLUI (any case) |
+     * | --stress-scene= | sprites, entities, ui, cube, physics, cubes, crowd, rmlui only with STRESS_WITH_RMLUI (any case) |
      * | --stress-count= | 1..kMaxCount |
      * | --stress-frames= | 1..kMaxFrames |
      * | --stress-warmup= | 0..kMaxFrames |
      * | --stress-ramp | bare flag (the ramp starts at kRampStart: StressGame ignores --stress-count then; it wins over --stress-frames) |
-     * | --stress-measure= | work, cpu |
-     * | --stress-budget-ms= | a decimal from kMinRampBudgetMs to kMaxRampBudgetMs |
+     * | --stress-measure= | work, cpu, frame |
+     * | --stress-budget-ms= | a decimal from kMinRampBudgetMs to kMaxRampBudgetMs; without it kDefaultRampBudgetMs, kDefaultFrameBudgetMs for `frame` |
      * | --stress-interleave | bare flag |
      * | --stress-no-batching | bare flag |
+     * | --stress-no-shadow | bare flag |
      * | --stress-atlases= | kMinAtlases..kMaxAtlases |
      * | --stress-language= | en, ru |
      * | --stress-sprite-size= | 1..kMaxSpriteSize |
@@ -127,6 +133,9 @@ namespace BECore::Stress {
     StringView ToFlagValue(StressMeasure measure);
     StringView ToFlagValue(StressLanguage language);
     StringView ToFlagValue(StressPhysicsMode mode);
+
+    /// A scene whose load is 3D alone, with a shadow map: without 3D there is nothing to measure
+    [[nodiscard]] bool IsLoadIn3D(StressScene scene);
 
     /// The value as the flag and the control API spell it (any case); nullopt for anything else
     Optional<StressScene> ParseScene(StringView text);

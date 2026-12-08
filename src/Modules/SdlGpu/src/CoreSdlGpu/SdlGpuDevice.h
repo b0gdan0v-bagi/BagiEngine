@@ -13,6 +13,7 @@
 #include <CoreSdlGpu/SdlGpuTexture.h>
 #include <cstdint>
 
+struct SDL_GPUBuffer;
 struct SDL_GPUCommandBuffer;
 struct SDL_GPUDevice;
 struct SDL_GPURenderPass;
@@ -62,11 +63,12 @@ namespace BECore {
         void BeginFrame();
         /// The frame ends: a pass still open is reported and ended
         void ClosePassAtPresent();
-        /// Called right before the frame's command buffer is submitted: hands the GPU the frame geometry that its draws read
+        /// Called right before the frame's command buffer is submitted: hands the GPU the frame geometry, the instances and the storage blocks
+        /// that its draws read
         void SubmitFrameGeometry() {
             _frameGeometry.Submit();
         }
-        /// The bytes of the buffers behind SetFrameGeometry()
+        /// The bytes of the buffers behind SetFrameGeometry(), AddFrameInstances() and AddFrameStorage()
         [[nodiscard]] uint64_t GetFrameGeometryCapacity() const {
             return _frameGeometry.GetCapacity();
         }
@@ -84,20 +86,37 @@ namespace BECore {
         std::expected<IntrusivePtr<IGpuPipeline>, String> CreatePipeline(const PipelineDesc& desc) override;
         IntrusivePtr<IGpuDepthTexture> CreateDepthTexture(uint32_t width, uint32_t height) override;
 
+        GpuFrameInstances AddFrameInstances(Span<const std::byte> bytes, uint32_t stride) override;
+        GpuFrameStorage AddFrameStorage(Span<const std::byte> bytes, uint32_t stride) override;
+
         void BeginPass(const PassDesc& desc) override;
         void EndPass() override;
         void SetPipeline(IGpuPipeline& pipeline) override;
         void SetVertexBuffer(IGpuBuffer& buffer) override;
         void SetIndexBuffer(IGpuBuffer& buffer, IndexType type) override;
         void SetFrameGeometry(Span<const std::byte> vertices, Span<const uint32_t> indices) override;
+        void SetFrameInstances(const GpuFrameInstances& instances, uint32_t firstInstance) override;
+        void SetFrameStorage(const GpuFrameStorage& storage) override;
         void SetTexture(uint32_t slot, ITexture& texture) override;
         void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override;
         void SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) override;
         void SetViewport(const Rect& rect) override;
         void SetScissor(const Rect& rect) override;
-        void DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset) override;
+        void DrawIndexedInstanced(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t instanceCount) override;
 
     private:
+        /// Where a block of AddFrameInstances() lies
+        struct InstanceBlock {
+            GpuFrameInstances handle;  ///< as it was given out
+            SdlGpuFrameGeometry::InstanceRange range;
+        };
+
+        /// Where a block of AddFrameStorage() lies
+        struct StorageBlock {
+            GpuFrameStorage handle;  ///< as it was given out
+            SDL_GPUBuffer* buffer = nullptr;
+        };
+
         /// What the open pass has bound
         struct Bound {
             IntrusivePtr<SdlGpuPipeline> pipeline;
@@ -105,8 +124,19 @@ namespace BECore {
             // A slot holds one of the two
             Array<IntrusivePtr<SdlGpuTexture>, kMaxTextureSlots> textures;
             Array<IntrusivePtr<SdlGpuDepthTexture>, kMaxTextureSlots> depthTextures;
-            bool hasVertexBuffer = false;
-            uint32_t indexCapacity = 0;  // in indices, 0 without an index buffer
+            SDL_GPUBuffer* vertexBuffer = nullptr;
+            uint32_t vertexOffset = 0;    // bytes
+            uint32_t indexCapacity = 0;   // in indices, 0 without an index buffer
+            GpuFrameInstances instances;  // empty without one
+            uint32_t firstInstance = 0;
+            SDL_GPUBuffer* instanceBuffer = nullptr;
+            uint32_t instanceOffset = 0;  // bytes, of the first instance
+            // The instances are bound at the draw, together with the vertices
+            bool staleInstances = false;
+            GpuFrameStorage storage;  // empty without one
+            SDL_GPUBuffer* storageBuffer = nullptr;
+            // Bound at the draw, and again after a pipeline change: on Metal the uniforms of another pipeline may have taken its place
+            bool staleStorage = false;
             // SDL forgets the textures of a pipeline bound before, so they are bound at the draw
             bool staleTextures = true;
         };
@@ -117,6 +147,10 @@ namespace BECore {
         // False and reported for a slot past the last one
         [[nodiscard]] bool CheckSlot(uint32_t slot);
         [[nodiscard]] bool HasAllInputs();
+        // Binds @p buffer for the vertices, from the byte @p offset on
+        void BindVertices(SDL_GPUBuffer* buffer, uint32_t offset);
+        void BindInstances();
+        void BindStorage();
         void BindTextures();
 
         SdlGpuRendererBackend* _backend = nullptr;  // null before Initialize() and after Destroy()
@@ -126,6 +160,9 @@ namespace BECore {
         SDL_GPUSampler* _textureSampler = nullptr;
         SDL_GPUSampler* _depthSampler = nullptr;
         SdlGpuFrameGeometry _frameGeometry;
+        Vector<InstanceBlock> _instanceBlocks;  // of the frame being recorded
+        Vector<StorageBlock> _storageBlocks;    // the same
+        uint64_t _frame = 0;                    // counts BeginFrame(), which dates a block
 
         SdlGpuPassState _pass = SdlGpuPassState::Closed;
         // Of the open pass

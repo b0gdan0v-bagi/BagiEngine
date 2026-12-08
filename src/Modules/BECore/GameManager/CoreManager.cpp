@@ -56,6 +56,7 @@
 #include <BECore/Scene/SceneNodeControl.h>
 #include <BECore/Scene/ScenePickControl.h>
 #include <BECore/Scene/SceneSaveControl.h>
+#include <BECore/Scene/Spatial/SceneClickControl.h>
 #include <BECore/Tests/TestManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/Time/FrameDemand.h>
@@ -217,6 +218,7 @@ namespace BECore {
         // The editor draws the scene into the viewport's target, so only the Game mode shows it on the screen
         RegisterScenePickControl(*_controlService, activeScene, [] { return GetWidgetManager().GetMode() == RunMode::Game; });
         RegisterSceneSaveControl(*_controlService, activeScene, [] { return &GetConfigManager(); });
+        RegisterSceneClickControl(*_controlService, activeScene);
         const auto rendererOutput = []() -> Optional<Vec2> {
             const IntrusivePtr<IRenderer>& renderer = GetRenderer();
             if (!renderer) {

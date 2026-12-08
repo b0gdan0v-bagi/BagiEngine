@@ -122,6 +122,7 @@ namespace BECore::Stress {
         uint32_t physicsThreads = 0;  // as StressRunContext
         double budgetMs = kDefaultRampBudgetMs;
         StressLoad load;
+        RunTarget target;
     };
 
     /**

@@ -2,14 +2,14 @@
 <!--
     Web build overlay (the layer on top of the game's content, BAGI_WEB_ROOT; src/main.cpp).
     A game that wants other settings in its page puts its own file of this name in its web/config/. That file replaces this one
-    whole, so it keeps type, renderer="SDLRendererBackend", path and mode="Game" and adds what it needs (clearColor, framePacing).
-    The browser has no Vulkan: the SDL renderer draws (SDL3 opengles2 over WebGL). No control server: a page cannot listen, and only a Debug page
+    whole, so it keeps type, renderer="WebGlRendererBackend", path and mode="Game" and adds what it needs (clearColor, framePacing).
+    The browser has no Vulkan: the engine draws with WebGL 2 (src/Modules/WebGl/), 3D included. No control server: a page cannot listen, and only a Debug page
     dials a bridge when its address asks for it (.claude/rules/control-web-link.md), so no attribute here switches that on.
     mode="Game" is the release page; a page built with the editor asks for Editor itself (src/main.cpp).
 -->
 <root
   type="SDL3ApplicationFabric"
-  renderer="SDLRendererBackend"
+  renderer="WebGlRendererBackend"
   path="config/SDLWindowConfig.xml"
   mode="Game">
   <clearColor r="30" g="30" b="30" a="255" />

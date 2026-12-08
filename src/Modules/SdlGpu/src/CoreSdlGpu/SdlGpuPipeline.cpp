@@ -10,7 +10,8 @@ namespace BECore {
 
         // Metal takes a vertex stride and an attribute offset in multiples of this, and ends the process on another
         constexpr uint32_t kVertexAlignment = 4;
-        constexpr uint32_t kVertexBufferSlot = 0;
+        // The vendored SDL hands this to the driver as the divisor, so it is one element per instance. A later SDL reserves the field and asks for 0
+        constexpr uint32_t kInstanceStepRate = 1;
 
         SDL_GPUVertexElementFormat ToSdlVertexFormat(VertexFormat format) {
             switch (format) {
@@ -22,6 +23,8 @@ namespace BECore {
                     return SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4;
                 case VertexFormat::Unorm8x4:
                     return SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM;
+                case VertexFormat::Uint8x4:
+                    return SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4;
             }
             return SDL_GPU_VERTEXELEMENTFORMAT_INVALID;
         }
@@ -91,30 +94,41 @@ namespace BECore {
             return Format("SDL GPU: pipeline '{}' of the shader '{}': {}", desc.debugName.ToStringView(), desc.shader.ToStringView(), reason);
         }
 
-        GpuValidation ValidateAlignment(const VertexLayout& layout) {
+        GpuValidation ValidateAlignment(const char* what, const VertexLayout& layout) {
             bool aligned = layout.stride % kVertexAlignment == 0;
             for (uint32_t i = 0; i < layout.attributeCount; ++i) {
                 aligned = aligned && layout.attributes[i].offset % kVertexAlignment == 0;
             }
             if (!aligned) {
-                return std::unexpected(Format("the stride and the offsets of the vertex layout must be multiples of {}", kVertexAlignment));
+                return std::unexpected(Format("the stride and the offsets of the {} layout must be multiples of {}", what, kVertexAlignment));
             }
             return {};
         }
 
         SDL_GPUGraphicsPipeline* CreateSdlPipeline(SDL_GPUDevice& device, const PipelineDesc& desc, const ShaderInterface& declared, SDL_GPUShader& vertex, SDL_GPUShader& fragment) {
             // Only the attributes the shader reads: a location it does not read may be beyond what the device has
-            Array<SDL_GPUVertexAttribute, kMaxVertexAttributes> attributes{};
+            Array<SDL_GPUVertexAttribute, 2 * kMaxVertexAttributes> attributes{};
             uint32_t attributeCount = 0;
+            bool readsVertices = false;
+            bool readsInstances = false;
             for (const uint32_t location : declared.vertexLocations) {
-                for (uint32_t i = 0; i < desc.vertexLayout.attributeCount; ++i) {
-                    const VertexAttribute& attribute = desc.vertexLayout.attributes[i];
-                    if (attribute.location == location) {
-                        attributes[attributeCount++] = {location, kVertexBufferSlot, ToSdlVertexFormat(attribute.format), attribute.offset};
-                    }
+                if (const VertexAttribute* attribute = desc.vertexLayout.FindAttribute(location)) {
+                    attributes[attributeCount++] = {location, kSdlGpuVertexSlot, ToSdlVertexFormat(attribute->format), attribute->offset};
+                    readsVertices = true;
+                } else if (const VertexAttribute* perInstance = desc.instanceLayout.FindAttribute(location)) {
+                    attributes[attributeCount++] = {location, kSdlGpuInstanceSlot, ToSdlVertexFormat(perInstance->format), perInstance->offset};
+                    readsInstances = true;
                 }
             }
-            const SDL_GPUVertexBufferDescription buffer{kVertexBufferSlot, desc.vertexLayout.stride, SDL_GPU_VERTEXINPUTRATE_VERTEX, 0};
+            // Metal ends the process on a buffer that no attribute reads
+            Array<SDL_GPUVertexBufferDescription, 2> buffers{};
+            uint32_t bufferCount = 0;
+            if (readsVertices) {
+                buffers[bufferCount++] = {kSdlGpuVertexSlot, desc.vertexLayout.stride, SDL_GPU_VERTEXINPUTRATE_VERTEX, 0};
+            }
+            if (readsInstances) {
+                buffers[bufferCount++] = {kSdlGpuInstanceSlot, desc.instanceLayout.stride, SDL_GPU_VERTEXINPUTRATE_INSTANCE, kInstanceStepRate};
+            }
 
             SDL_GPUColorTargetDescription color{};
             color.format = kSdlGpuColorFormat;
@@ -123,8 +137,8 @@ namespace BECore {
             SDL_GPUGraphicsPipelineCreateInfo info{};
             info.vertex_shader = &vertex;
             info.fragment_shader = &fragment;
-            info.vertex_input_state.vertex_buffer_descriptions = &buffer;
-            info.vertex_input_state.num_vertex_buffers = 1;
+            info.vertex_input_state.vertex_buffer_descriptions = buffers.data();
+            info.vertex_input_state.num_vertex_buffers = bufferCount;
             info.vertex_input_state.vertex_attributes = attributes.data();
             info.vertex_input_state.num_vertex_attributes = attributeCount;
             info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
@@ -159,7 +173,10 @@ namespace BECore {
         if (const GpuValidation valid = ValidatePipelineShader(desc, declared); !valid) {
             return std::unexpected(Refusal(desc, valid.error()));
         }
-        if (const GpuValidation valid = ValidateAlignment(desc.vertexLayout); !valid) {
+        if (const GpuValidation valid = ValidateAlignment("vertex", desc.vertexLayout); !valid) {
+            return std::unexpected(Refusal(desc, valid.error()));
+        }
+        if (const GpuValidation valid = ValidateAlignment("instance", desc.instanceLayout); !valid) {
             return std::unexpected(Refusal(desc, valid.error()));
         }
 

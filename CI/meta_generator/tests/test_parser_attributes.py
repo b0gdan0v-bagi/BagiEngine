@@ -139,7 +139,7 @@ def test_range_is_fine_on_integers_and_other_types(parse):
     assert warnings == []
 
 
-@pytest.mark.parametrize("kind", ["Texture", "Font", "Sound", "UiDocument"])
+@pytest.mark.parametrize("kind", ["Texture", "Font", "Sound", "UiDocument", "Model"])
 @pytest.mark.parametrize("type_name", ["PoolString", "String", "FixedString<64>"])
 def test_asset_on_a_string_field(parse, kind, type_name):
     field, warnings = one_field(parse, f"BE_REFLECT_FIELD BE_FIELD_ATTRS(asset( {kind} )) {type_name} _x;")

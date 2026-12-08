@@ -16,6 +16,18 @@ namespace BECore::Stress {
             return static_cast<uint32_t>(std::min<uint64_t>(next, kMaxCount));
         }
 
+        double MeasuredMs(const StressSample& sample, StressMeasure measure) {
+            switch (measure) {
+                case StressMeasure::Work:
+                    return sample.workMs;
+                case StressMeasure::Cpu:
+                    return sample.cpuMs;
+                case StressMeasure::Frame:
+                    return sample.frameMs;
+            }
+            return sample.workMs;
+        }
+
         /// The widest bracket the bisection leaves: kRampPrecision of @p lo, at least 1
         uint32_t Resolution(uint32_t lo) {
             return std::max<uint32_t>(1, static_cast<uint32_t>(static_cast<double>(lo) * kRampPrecision));
@@ -41,7 +53,7 @@ namespace BECore::Stress {
         }
 
         _stepSum.Add(sample);
-        _window[_measured++] = _measure == StressMeasure::Work ? sample.workMs : sample.cpuMs;
+        _window[_measured++] = MeasuredMs(sample, _measure);
         if (_measured < kMeasureFrames) {
             return {_count, false};
         }
@@ -133,6 +145,7 @@ namespace BECore::Stress {
         line.AddBool("allocTracking", context.allocTracking);
         line.AddInteger("atlases", context.atlases);
         line.AddNumber("awakeBodies", result.physics.awakeBodies);
+        line.AddText("backend", context.target.backend);
         line.AddNumber("budgetMs", context.budgetMs);
         line.AddBool("capped", result.capped);
         line.AddInteger("churn", context.load.churn);
@@ -149,9 +162,11 @@ namespace BECore::Stress {
         line.AddInteger("objectsAt60fps", result.objectsAt60fps);
         line.AddText("physicsMode", ToFlagValue(context.load.physicsMode));
         line.AddInteger("physicsThreads", context.physicsThreads);
+        line.AddText("platform", context.target.platform);
         line.AddNumber("presentMs", result.stages.presentMs);
         line.AddText("scene", ToFlagValue(context.scene));
         line.AddInteger("settleFrames", kSettleFrames);
+        line.AddBool("shadow", context.target.shadow);
         line.AddInteger("spriteSize", context.load.spriteSize);
         line.AddNumber("stepMs", result.physics.stepMs);
         line.AddInteger("steps", result.steps);

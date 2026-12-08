@@ -11,7 +11,7 @@ namespace BECore {
     class VulkanDevice;
 
     /**
-     * Vertex and index memory for the draws of one frame, one set per frame in flight.
+     * Vertex, index and storage memory for the draws of one frame, one set per frame in flight.
      *
      * A frame slot owns a list of host-visible, host-coherent buffers that stay mapped. Allocate() hands out a piece of
      * the current buffer (vertices first, then indices, both 4-byte aligned) and adds a bigger buffer when the piece does
@@ -44,8 +44,9 @@ namespace BECore {
 
         void BeginFrame(uint32_t frameIndex);
 
-        /// False when the memory cannot be had (logged); the draw is then skipped
-        bool Allocate(uint32_t frameIndex, VkDeviceSize vertexBytes, VkDeviceSize indexBytes, Allocation& allocation);
+        /// False when the memory cannot be had (logged); the draw is then skipped. @p alignment: a power of two the offset of the piece is a
+        /// multiple of besides 4, what a storage buffer descriptor asks for
+        bool Allocate(uint32_t frameIndex, VkDeviceSize vertexBytes, VkDeviceSize indexBytes, Allocation& allocation, VkDeviceSize alignment = 1);
 
         /// The total size of the buffers made so far, in bytes (a test and the log use it)
         [[nodiscard]] VkDeviceSize GetCapacity() const;

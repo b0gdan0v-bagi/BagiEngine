@@ -47,7 +47,7 @@ _RE_ATTR_STRING = re.compile(r'"[ \n]*"')
 _ATTR_FLAGS = ('readonly', 'hidden', 'required', 'no_factory')
 _ATTR_NAMES = ('range', 'step', 'tooltip', 'asset', 'drawer') + _ATTR_FLAGS
 # The values of BECore::AssetKind a field can take: the kinds a string names by a file path that is dropped on it.
-_ATTR_ASSET_KINDS = ('Texture', 'Font', 'Sound', 'UiDocument')
+_ATTR_ASSET_KINDS = ('Texture', 'Font', 'Sound', 'UiDocument', 'Model')
 _RE_IDENT = re.compile(r'[A-Za-z_]\w*$')
 # Pure virtual declaration: `virtual X Foo() const = 0;`
 _RE_PURE_VIRTUAL = re.compile(r'\)\s*(?:const\s*)?(?:noexcept\s*)?(?:override\s*)?=\s*0\s*;')

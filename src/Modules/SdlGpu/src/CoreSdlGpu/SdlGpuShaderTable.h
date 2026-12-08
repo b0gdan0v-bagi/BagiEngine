@@ -20,6 +20,7 @@ namespace BECore {
         const char* entryPoint = "";
         uint32_t samplers = 0;
         uint32_t uniformBuffers = 0;  ///< uniform slots from 0, numbered as ConstantsSlot
+        uint32_t storageBuffers = 0;  ///< read-only ones
     };
 
     struct SdlGpuShader {

@@ -10,7 +10,6 @@ namespace BECore {
     namespace {
 
         constexpr uint32_t kIndicesPerTriangle = 3;
-        constexpr uint32_t kVertexBufferSlot = 0;
         constexpr uint32_t kFirstSamplerSlot = 0;
         // SDL clamps the level of detail to this, so it only has to be past the longest chain
         constexpr float kEveryMipLevel = 1000.0f;
@@ -84,6 +83,8 @@ namespace BECore {
         }
         _pass = SdlGpuPassState::Closed;
         _bound = {};
+        _instanceBlocks.clear();
+        _storageBlocks.clear();
         _frameGeometry.Destroy();
         ReleaseSampler(_device, _textureSampler);
         ReleaseSampler(_device, _depthSampler);
@@ -96,6 +97,9 @@ namespace BECore {
         _pass = SdlGpuPassState::Closed;
         _bound = {};
         _frameGeometry.BeginFrame();
+        _instanceBlocks.clear();
+        _storageBlocks.clear();
+        ++_frame;
     }
 
     void SdlGpuDevice::ClosePassAtPresent() {
@@ -283,6 +287,7 @@ namespace BECore {
         SDL_BindGPUGraphicsPipeline(_renderPass, sdlPipeline->GetSdlPipeline());
         _bound.pipeline = IntrusivePtr<SdlGpuPipeline>(sdlPipeline);
         _bound.constantsSet = {};  // SDL keeps what was pushed, the contract does not
+        _bound.staleStorage = true;
         _bound.staleTextures = true;
     }
 
@@ -295,9 +300,7 @@ namespace BECore {
             Report(SdlGpuFault::Buffer, "SetVertexBuffer got no vertex buffer of this device");
             return;
         }
-        const SDL_GPUBufferBinding binding{sdlBuffer->GetSdlBuffer(), 0};
-        SDL_BindGPUVertexBuffers(_renderPass, kVertexBufferSlot, &binding, 1);
-        _bound.hasVertexBuffer = true;
+        BindVertices(sdlBuffer->GetSdlBuffer(), 0);
     }
 
     void SdlGpuDevice::SetIndexBuffer(IGpuBuffer& buffer, IndexType type) {
@@ -326,17 +329,115 @@ namespace BECore {
         const Optional<SdlGpuFrameGeometry::Range> range = _frameGeometry.Add(vertices, indexBytes);
         if (!range) {
             // Logged. A draw that follows is dropped, not made of the geometry bound before
-            _bound.hasVertexBuffer = false;
+            _bound.vertexBuffer = nullptr;
             _bound.indexCapacity = 0;
             return;
         }
-        const SDL_GPUBufferBinding vertexBinding{range->vertices, range->vertexOffset};
-        SDL_BindGPUVertexBuffers(_renderPass, kVertexBufferSlot, &vertexBinding, 1);
+        BindVertices(range->vertices, range->vertexOffset);
         const SDL_GPUBufferBinding indexBinding{range->indices, range->indexOffset};
         SDL_BindGPUIndexBuffer(_renderPass, &indexBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-        _bound.hasVertexBuffer = true;
         _bound.indexCapacity = static_cast<uint32_t>(indices.size());
         _backend->CountGpuUpload({}, vertices.size() + indexBytes.size());
+    }
+
+    GpuFrameInstances SdlGpuDevice::AddFrameInstances(Span<const std::byte> bytes, uint32_t stride) {
+        if (_backend == nullptr || _backend->GetFrameCommands({}) == nullptr) {
+            return {};
+        }
+        if (const GpuValidation valid = ValidateFrameInstances(bytes.size(), stride); !valid) {
+            Report(SdlGpuFault::Buffer, valid.error());
+            return {};
+        }
+        const Optional<SdlGpuFrameGeometry::InstanceRange> range = _frameGeometry.AddInstances(bytes);
+        if (!range) {
+            return {};  // logged
+        }
+        const GpuFrameInstances handle{static_cast<uint32_t>(bytes.size() / stride), stride, static_cast<uint32_t>(_instanceBlocks.size()), _frame};
+        _instanceBlocks.push_back({handle, *range});
+        _backend->CountGpuUpload({}, bytes.size());
+        return handle;
+    }
+
+    void SdlGpuDevice::SetFrameInstances(const GpuFrameInstances& instances, uint32_t firstInstance) {
+        if (!RequirePass("SetFrameInstances")) {
+            return;
+        }
+        if (instances.Empty()) {
+            _bound.instances = {};
+            _bound.staleInstances = false;
+            return;
+        }
+        if (instances.index >= _instanceBlocks.size() || _instanceBlocks[instances.index].handle != instances) {
+            Report(SdlGpuFault::Buffer, "SetFrameInstances got a block this frame did not add");
+            return;
+        }
+        if (const GpuValidation inside = ValidateFirstInstance(firstInstance, instances.count); !inside) {
+            Report(SdlGpuFault::Buffer, inside.error());
+            return;
+        }
+        const SdlGpuFrameGeometry::InstanceRange& range = _instanceBlocks[instances.index].range;
+        _bound.instances = instances;
+        _bound.firstInstance = firstInstance;
+        _bound.instanceBuffer = range.buffer;
+        _bound.instanceOffset = range.offset + firstInstance * instances.stride;
+        _bound.staleInstances = true;
+    }
+
+    GpuFrameStorage SdlGpuDevice::AddFrameStorage(Span<const std::byte> bytes, uint32_t stride) {
+        if (_backend == nullptr || _backend->GetFrameCommands({}) == nullptr) {
+            return {};
+        }
+        if (const GpuValidation valid = ValidateFrameStorage(bytes.size(), stride); !valid) {
+            Report(SdlGpuFault::Buffer, valid.error());
+            return {};
+        }
+        SDL_GPUBuffer* buffer = _frameGeometry.AddStorage(bytes);
+        if (buffer == nullptr) {
+            return {};  // logged
+        }
+        const GpuFrameStorage handle{static_cast<uint32_t>(bytes.size() / stride), stride, static_cast<uint32_t>(_storageBlocks.size()), _frame};
+        _storageBlocks.push_back({handle, buffer});
+        _backend->CountGpuUpload({}, bytes.size());
+        return handle;
+    }
+
+    void SdlGpuDevice::SetFrameStorage(const GpuFrameStorage& storage) {
+        if (!RequirePass("SetFrameStorage")) {
+            return;
+        }
+        if (!storage.Empty() && (storage.index >= _storageBlocks.size() || _storageBlocks[storage.index].handle != storage)) {
+            Report(SdlGpuFault::Buffer, "SetFrameStorage got a block this frame did not add");
+            return;
+        }
+        _bound.storage = storage;
+        _bound.storageBuffer = storage.Empty() ? nullptr : _storageBlocks[storage.index].buffer;
+        _bound.staleStorage = true;
+    }
+
+    void SdlGpuDevice::BindStorage() {
+        if (!_bound.staleStorage || _bound.pipeline->GetDesc().storageStride == 0) {
+            return;
+        }
+        SDL_BindGPUVertexStorageBuffers(_renderPass, 0, &_bound.storageBuffer, 1);
+        _bound.staleStorage = false;
+    }
+
+    void SdlGpuDevice::BindVertices(SDL_GPUBuffer* buffer, uint32_t offset) {
+        const SDL_GPUBufferBinding binding{buffer, offset};
+        SDL_BindGPUVertexBuffers(_renderPass, kSdlGpuVertexSlot, &binding, 1);
+        _bound.vertexBuffer = buffer;
+        _bound.vertexOffset = offset;
+    }
+
+    void SdlGpuDevice::BindInstances() {
+        if (!_bound.staleInstances) {
+            return;
+        }
+        // One call from the vertex slot on: the vendored SDL's Metal driver binds the wrong buffer in a call that starts at a later slot
+        static_assert(kSdlGpuInstanceSlot == kSdlGpuVertexSlot + 1);
+        const Array<SDL_GPUBufferBinding, 2> bindings{{{_bound.vertexBuffer, _bound.vertexOffset}, {_bound.instanceBuffer, _bound.instanceOffset}}};
+        SDL_BindGPUVertexBuffers(_renderPass, kSdlGpuVertexSlot, bindings.data(), static_cast<Uint32>(bindings.size()));
+        _bound.staleInstances = false;
     }
 
     void SdlGpuDevice::SetTexture(uint32_t slot, ITexture& texture) {
@@ -440,6 +541,10 @@ namespace BECore {
             Report(SdlGpuFault::Draw, set.error());
             return false;
         }
+        if (const GpuValidation storage = ValidateStorageDraw(_bound.pipeline->GetDesc(), _bound.storage); !storage) {
+            Report(SdlGpuFault::Draw, storage.error());
+            return false;
+        }
         for (uint32_t slot = 0; slot < _bound.pipeline->GetTextureSlotCount(); ++slot) {
             if (!_bound.textures[slot] && !_bound.depthTextures[slot]) {
                 Report(SdlGpuFault::Draw, Format("DrawIndexed without a texture in slot {}, which the shader reads", slot));
@@ -466,7 +571,7 @@ namespace BECore {
         _bound.staleTextures = false;
     }
 
-    void SdlGpuDevice::DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset) {
+    void SdlGpuDevice::DrawIndexedInstanced(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t instanceCount) {
         if (!RequirePass("DrawIndexed")) {
             return;
         }
@@ -474,7 +579,7 @@ namespace BECore {
             Report(SdlGpuFault::Draw, "DrawIndexed without a pipeline");
             return;
         }
-        if (!_bound.hasVertexBuffer || _bound.indexCapacity == 0) {
+        if (_bound.vertexBuffer == nullptr || _bound.indexCapacity == 0) {
             Report(SdlGpuFault::Draw, "DrawIndexed without a vertex buffer and an index buffer");
             return;
         }
@@ -485,14 +590,20 @@ namespace BECore {
             Report(SdlGpuFault::Draw, inside.error());
             return;
         }
-        if (indexCount == 0 || _viewportEmpty || _scissorEmpty) {
+        if (const GpuValidation fits = ValidateInstancedDraw(_bound.pipeline->GetDesc(), _bound.instances, _bound.firstInstance, instanceCount); !fits) {
+            Report(SdlGpuFault::Draw, fits.error());
             return;
         }
+        if (indexCount == 0 || instanceCount == 0 || _viewportEmpty || _scissorEmpty) {
+            return;
+        }
+        BindInstances();
+        BindStorage();
         BindTextures();
-        SDL_DrawGPUIndexedPrimitives(_renderPass, indexCount, 1, firstIndex, vertexOffset, 0);
+        SDL_DrawGPUIndexedPrimitives(_renderPass, indexCount, instanceCount, firstIndex, vertexOffset, 0);
         if (_pass == SdlGpuPassState::Recording) {
             const ITexture* texture = _bound.pipeline->GetTextureSlotCount() > 0 ? _bound.textures[0].Get() : nullptr;
-            _backend->CountGpuDraw({}, texture, indexCount / kIndicesPerTriangle);
+            _backend->CountGpuDraw({}, texture, indexCount / kIndicesPerTriangle, instanceCount);
         }
     }
 

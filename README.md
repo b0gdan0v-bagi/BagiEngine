@@ -1,6 +1,6 @@
 # BagiEngine
 
-A C++23 game engine on a scene graph of `SceneNode` + components. It runs on SDL3 with an SDL or a Vulkan renderer, on desktop and in the browser (Emscripten).
+A C++23 game engine on a scene graph of `SceneNode` + components. It runs on SDL3, on desktop and in the browser (Emscripten), with a Vulkan, SDL GPU or WebGL 2 renderer, and SDL's own for 2D.
 
 ## What it has
 

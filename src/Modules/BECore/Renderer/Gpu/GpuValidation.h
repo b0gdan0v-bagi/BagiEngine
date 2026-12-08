@@ -14,12 +14,13 @@ namespace BECore {
     using GpuValidation = std::expected<void, String>;
 
     /// The rules every IGpuDevice applies to a description, so the backends and the test double agree: the constant sizes (each at most
-    /// MaxConstantsBytes() of its slot, a multiple of kConstantsAlignment), a vertex layout that fits its stride with distinct locations, depth state only
-    /// with a depth attachment, a depth attachment where there is no color one.
+    /// MaxConstantsBytes() of its slot, a multiple of kConstantsAlignment), vertex and instance layouts that fit their strides with locations distinct
+    /// across both, depth state only with a depth attachment, a depth attachment where there is no color one, a storage stride that is a multiple
+    /// of 4 and only next to a Frame block.
     [[nodiscard]] GpuValidation ValidatePipelineDesc(const PipelineDesc& desc);
 
-    /// What a backend that has the shader asks of a description: a colour attachment exactly with a fragment stage, the constant sizes the
-    /// shader declares, and a vertex attribute for every location it reads
+    /// What a backend that has the shader asks of a description: a colour attachment exactly with a fragment stage, the constant sizes and the
+    /// storage stride the shader declares, and an attribute of one of the two layouts for every location it reads
     [[nodiscard]] GpuValidation ValidatePipelineShader(const PipelineDesc& desc, const ShaderInterface& declared);
 
     /// A pipeline is bound only in a pass that agrees with it on both attachments
@@ -39,6 +40,23 @@ namespace BECore {
 
     /// The geometry of IGpuDevice::SetFrameGeometry() has vertices and indices, and no more of either than a device can place with 32 bits
     [[nodiscard]] GpuValidation ValidateFrameGeometry(size_t vertexBytes, size_t indexCount);
+
+    /// The data of IGpuDevice::AddFrameInstances(): a whole number of strides, at least one, a stride that is a multiple of 4, and no more bytes
+    /// than a set of frame geometry takes
+    [[nodiscard]] GpuValidation ValidateFrameInstances(size_t byteCount, uint32_t stride);
+
+    /// IGpuDevice::SetFrameInstances() starts at an instance the block of @p instanceCount holds
+    [[nodiscard]] GpuValidation ValidateFirstInstance(uint32_t firstInstance, uint32_t instanceCount);
+
+    /// What a draw of @p instanceCount instances asks of the pipeline and of what is bound: with an instance layout a block of its stride
+    /// (@p bound, empty for none) that holds them all from @p firstInstance; without one at most one instance
+    [[nodiscard]] GpuValidation ValidateInstancedDraw(const PipelineDesc& desc, const GpuFrameInstances& bound, uint32_t firstInstance, uint32_t instanceCount);
+
+    /// The data of IGpuDevice::AddFrameStorage(): as ValidateFrameInstances(), and no more bytes than every device shows a shader as one block
+    [[nodiscard]] GpuValidation ValidateFrameStorage(size_t byteCount, uint32_t stride);
+
+    /// A draw of a pipeline that reads storage needs a block of its stride (@p bound, empty for none); one that reads none ignores it
+    [[nodiscard]] GpuValidation ValidateStorageDraw(const PipelineDesc& desc, const GpuFrameStorage& bound);
 
     /// The indices a draw reads lie in an index buffer of @p capacity indices
     [[nodiscard]] GpuValidation ValidateIndexRange(uint32_t indexCount, uint32_t firstIndex, uint32_t capacity);

@@ -13,12 +13,16 @@ struct SDL_GPUTransferBuffer;
 namespace BECore {
 
     /**
-     * The geometry of one frame of SdlGpuDevice: a vertex and an index buffer, each behind a transfer buffer, which the sets of a frame are
-     * appended to.
+     * The geometry of one frame of SdlGpuDevice: a vertex, an index and an instance buffer, each behind a transfer buffer, which the sets and the
+     * blocks of instances of a frame are appended to, and a buffer of its own for each storage block of a frame, since SDL binds a storage buffer
+     * from its start. The buffer of a block is cycled, so a frame in flight keeps what it reads.
      *
      * SDL records no copy inside a render pass, so the copies of a frame go into a command buffer of their own, which Submit() hands to the GPU
-     * before the frame's one. The first set of a frame cycles the buffers, away from what earlier frames still read; the sets after it go beside
-     * it, never over it. A buffer that is full is followed by a bigger one that holds the whole frame, so a steady frame makes none.
+     * before the frame's one. They share one copy pass, open until then: a pass per set is an encoder of the driver per 2D batch.
+     *
+     * The first set of a frame cycles the buffers, away from what earlier frames still read; the sets after it go beside it, never over it. A
+     * buffer that is full is followed by a bigger one that holds the whole frame, so a steady frame makes none. A set is bound as soon as it is
+     * copied, a block of instances at any later time of its frame, so an outgrown instance buffer is released only by the next BeginFrame().
      */
     class SdlGpuFrameGeometry {
     public:
@@ -30,6 +34,12 @@ namespace BECore {
             uint32_t indexOffset = 0;
         };
 
+        /// Where one block of instances was put
+        struct InstanceRange {
+            SDL_GPUBuffer* buffer = nullptr;
+            uint32_t offset = 0;  ///< bytes
+        };
+
         /// @p device is alive until Destroy()
         void Initialize(SDL_GPUDevice& device) {
             _device = &device;
@@ -38,22 +48,24 @@ namespace BECore {
         /// Drops the copies not yet submitted and releases the buffers. Safe to repeat
         void Destroy();
 
-        /// A new frame: the buffers are filled from the start again
-        void BeginFrame() {
-            _vertices.used = 0;
-            _indices.used = 0;
-        }
+        /// A new frame: the buffers are filled from the start again, and the ranges of the frame before name nothing
+        void BeginFrame();
 
         /// Copies both; nothing (logged) when SDL fails
         [[nodiscard]] Optional<Range> Add(Span<const std::byte> vertices, Span<const std::byte> indices);
 
+        /// Copies a block of instances; nothing (logged) when SDL fails. The range holds until the next BeginFrame()
+        [[nodiscard]] Optional<InstanceRange> AddInstances(Span<const std::byte> bytes);
+
+        /// Copies a storage block into a buffer it has to itself until the next BeginFrame(), from its first byte on; null (logged) when SDL
+        /// fails
+        [[nodiscard]] SDL_GPUBuffer* AddStorage(Span<const std::byte> bytes);
+
         /// Hands the copies of the frame to the GPU; called before the command buffer whose draws read them is submitted
         void Submit();
 
-        /// The bytes of the vertex and the index buffer
-        [[nodiscard]] uint64_t GetCapacity() const {
-            return uint64_t{_vertices.capacity} + _indices.capacity;
-        }
+        /// The bytes of the vertex, the index, the instance and the storage buffers
+        [[nodiscard]] uint64_t GetCapacity() const;
 
     private:
         /// One buffer and the transfer buffer of the same size that fills it
@@ -64,16 +76,26 @@ namespace BECore {
             uint32_t used = 0;  ///< bytes this frame has taken
         };
 
+        /// The open copy pass of the command buffer of the copies, begun when there is none; null (logged) when SDL fails
+        [[nodiscard]] SDL_GPUCopyPass* EnsureCopyPass();
+        void EndCopyPass();
         /// The offset @p bytes were put at; @p usage is the SDL usage of the buffer
         [[nodiscard]] Optional<uint32_t> Append(SDL_GPUCopyPass& pass, Stream& stream, uint32_t usage, Span<const std::byte> bytes);
         [[nodiscard]] bool Grow(Stream& stream, uint32_t usage, uint64_t needed);
         void Release(Stream& stream);
+        void ReleaseOutgrown();
 
         SDL_GPUDevice* _device = nullptr;
         // The command buffer of the copies, null while the frame has none to submit
         SDL_GPUCommandBuffer* _copies = nullptr;
+        // Open in _copies from the first copy until Submit() or Destroy()
+        SDL_GPUCopyPass* _pass = nullptr;
         Stream _vertices;
         Stream _indices;
+        Stream _instances;
+        Vector<Stream> _outgrown;  // instance buffers a block of this frame may still be bound from
+        Vector<Stream> _storage;   // one per storage block of a frame, as many as the frame with the most had
+        size_t _storageUsed = 0;   // the ones this frame has taken
     };
 
 }  // namespace BECore

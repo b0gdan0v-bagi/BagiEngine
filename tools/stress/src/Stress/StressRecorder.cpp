@@ -1,5 +1,6 @@
 #include "StressRecorder.h"
 
+#include <BECore/Application/RenderBackendChoice.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 
@@ -13,6 +14,13 @@ namespace BECore::Stress {
         constexpr int kDecimals = 4;
         /// Room for the fixed line with large numbers in every key, so that writing it does not grow the string
         constexpr size_t kLineReserve = 2048;
+        // The renderers by class name: the app includes none of the backends' headers
+        constexpr StringView kSdlRendererType = "SDLRendererBackend";
+        constexpr StringView kVulkanRendererType = "VulkanRendererBackend";
+        constexpr StringView kSdlGpuApiRendererType = "SdlGpuRendererBackend";
+        constexpr StringView kWebGlRendererType = "WebGlRendererBackend";
+        // No --backend spells it: a browser's page takes the renderer of its config
+        constexpr StringView kWebGlBackendName = "webgl2";
 
         /// The sorted values of one field of the samples
         template <typename Field>
@@ -244,6 +252,22 @@ namespace BECore::Stress {
         return std::move(_line);
     }
 
+    StringView BackendNameOf(StringView rendererType, GeometryDetail detail) {
+        if (rendererType == kSdlRendererType) {
+            return detail == GeometryDetail::Reduced ? RenderBackendSpelling::kSoftware : RenderBackendSpelling::kSdlGpu;
+        }
+        if (rendererType == kVulkanRendererType) {
+            return RenderBackendSpelling::kVulkan;
+        }
+        if (rendererType == kSdlGpuApiRendererType) {
+            return RenderBackendSpelling::kSdlGpuApi;
+        }
+        if (rendererType == kWebGlRendererType) {
+            return kWebGlBackendName;
+        }
+        return rendererType;
+    }
+
     String FormatJsonLine(const StressSummary& summary, const StressRunContext& context) {
         JsonLineWriter line(kLineReserve);
         // Sorted by key (byte order, so `allocBytesPerFrame` < `allocTracking` < `allocsPerFrame`): a reader can diff two lines
@@ -252,6 +276,7 @@ namespace BECore::Stress {
         line.AddNumber("allocsPerFrame", summary.allocsPerFrame);
         line.AddInteger("atlases", context.atlases);
         line.AddNumber("awakeBodies", summary.physics.awakeBodies);
+        line.AddText("backend", context.target.backend);
         line.AddNumber("batchBreakBlend", summary.batchBreaks[+BatchBreak::Blend]);
         line.AddNumber("batchBreakBoundary", summary.batchBreaks[+BatchBreak::Boundary]);
         line.AddNumber("batchBreakClip", summary.batchBreaks[+BatchBreak::Clip]);
@@ -281,10 +306,12 @@ namespace BECore::Stress {
         line.AddBool("mix", context.load.mix);
         line.AddText("physicsMode", ToFlagValue(context.load.physicsMode));
         line.AddInteger("physicsThreads", context.physicsThreads);
+        line.AddText("platform", context.target.platform);
         line.AddNumber("presentMs", summary.stages.presentMs);
         line.AddNumber("presentMsP50", summary.stagesP50.presentMs);
         line.AddNumber("primitives", summary.primitives);
         line.AddText("scene", ToFlagValue(context.scene));
+        line.AddBool("shadow", context.target.shadow);
         line.AddInteger("spriteSize", context.load.spriteSize);
         line.AddNumber("stepMs", summary.physics.stepMs);
         line.AddNumber("stepMsP50", summary.stepMsP50);

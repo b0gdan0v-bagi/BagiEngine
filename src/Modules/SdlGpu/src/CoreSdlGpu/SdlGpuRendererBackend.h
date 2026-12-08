@@ -70,9 +70,11 @@ namespace BECore {
         void RequestCapture(CaptureCallback callback) override;
         void RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback) override;
 
+        [[nodiscard]] std::expected<PixelBuffer, String> DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide) override;
         using IRenderer::CreateTexture;
         /// A texture for IGpuDevice::SetTexture(); one still held at Destroy() loses its SDL texture and is drawn by nothing
         [[nodiscard]] IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override;
+        [[nodiscard]] IntrusivePtr<ITexture> CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) override;
         /// As CreateTexture(), for the pixels of the file @p path, which the texture reports
         [[nodiscard]] IntrusivePtr<ITexture> CreateFileTexture(PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips);
         /// A target for passes; one still held at Destroy() loses its SDL texture and is drawn into by nothing
@@ -117,8 +119,8 @@ namespace BECore {
         void MarkColorWritten(PassKey<SdlGpuDevice>, SdlGpuRenderTarget* renderTarget) {
             MarkWritten(renderTarget);
         }
-        void CountGpuDraw(PassKey<SdlGpuDevice>, const ITexture* texture, uint64_t triangles) {
-            CountDraw(texture, triangles);
+        void CountGpuDraw(PassKey<SdlGpuDevice>, const ITexture* texture, uint64_t triangles, uint32_t instances) {
+            CountInstancedDraw(texture, triangles, instances);
         }
         void CountGpuUpload(PassKey<SdlGpuDevice>, uint64_t bytes) {
             CountGeometryUpload(bytes);

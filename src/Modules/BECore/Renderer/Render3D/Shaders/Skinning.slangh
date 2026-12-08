@@ -1,0 +1,31 @@
+// The joints of a skinned vertex, for the shaders compiled with SKINNED. Included behind their constant blocks, after ShaderBindings.slangh:
+// Metal numbers the buffers in declaration order
+
+// The joint matrices of the frame, four columns each. Not a matrix type, whose layout in a buffer differs by target
+#ifdef BAGI_STORAGE_TEXTURE
+// For a target without storage buffers (GLSL ES 3.00): an RGBA32F texture, a column per texel, in rows of BAGI_STORAGE_ROW_TEXELS
+BAGI_STORAGE_BUFFER Sampler2D jointColumns;
+
+float4 JointColumn(uint index) {
+    return jointColumns.Load(int3(int(index % BAGI_STORAGE_ROW_TEXELS), int(index / BAGI_STORAGE_ROW_TEXELS), 0));
+}
+#else
+BAGI_STORAGE_BUFFER StructuredBuffer<float4> jointColumns;
+
+float4 JointColumn(uint index) {
+    return jointColumns[index];
+}
+#endif
+
+// The columns of the weighted sum of the matrices of a vertex's four joints; `first` is the instance's first matrix in the buffer
+void BlendJoints(uint first, uint4 joints, float4 weights, out float4 columns[4]) {
+    for (uint column = 0; column < 4; ++column) {
+        columns[column] = float4(0.0);
+    }
+    for (uint influence = 0; influence < 4; ++influence) {
+        const uint start = (first + joints[influence]) * 4;
+        for (uint column = 0; column < 4; ++column) {
+            columns[column] += JointColumn(start + column) * weights[influence];
+        }
+    }
+}

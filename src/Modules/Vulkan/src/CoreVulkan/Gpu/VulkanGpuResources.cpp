@@ -10,18 +10,15 @@ namespace BECore {
 
     namespace {
 
-        // One binding, or none: set 0 of a pipeline
+        // Set 0 of a pipeline, of the first `bindingCount` of these: none, the Frame block, and the frame storage behind it
         VkDescriptorSetLayout CreateFrameSetLayout(VkDevice device, uint32_t bindingCount) {
-            VkDescriptorSetLayoutBinding binding{};
-            binding.binding = 0;
-            binding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-            binding.descriptorCount = 1;
-            binding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+            const Array<VkDescriptorSetLayoutBinding, 2> bindings{{{0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+                                                                   {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT, nullptr}}};
 
             VkDescriptorSetLayoutCreateInfo layoutInfo{};
             layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
             layoutInfo.bindingCount = bindingCount;
-            layoutInfo.pBindings = &binding;
+            layoutInfo.pBindings = bindings.data();
 
             VkDescriptorSetLayout layout = VK_NULL_HANDLE;
             if (vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &layout) != VK_SUCCESS) {
@@ -64,8 +61,10 @@ namespace BECore {
         _pipelineContext.textureSetLayout = setup.texturePipeline->GetDescriptorSetLayout();
         _pipelineContext.frameSetLayout = CreateFrameSetLayout(device, 1);
         _pipelineContext.emptySetLayout = CreateFrameSetLayout(device, 0);
+        _pipelineContext.frameStorageSetLayout = CreateFrameSetLayout(device, 2);
         _depthSampler = CreateDepthSampler(device);
-        if (_pipelineContext.frameSetLayout == VK_NULL_HANDLE || _pipelineContext.emptySetLayout == VK_NULL_HANDLE || _depthSampler == VK_NULL_HANDLE) {
+        if (_pipelineContext.frameSetLayout == VK_NULL_HANDLE || _pipelineContext.emptySetLayout == VK_NULL_HANDLE || _pipelineContext.frameStorageSetLayout == VK_NULL_HANDLE ||
+            _depthSampler == VK_NULL_HANDLE) {
             LOG_ERROR("Vulkan: the descriptor set layouts and the depth sampler of the GPU device could not be made");
             Destroy();
             return false;
@@ -87,6 +86,7 @@ namespace BECore {
         _renderPasses.Destroy();
         vkDestroyDescriptorSetLayout(device, _pipelineContext.frameSetLayout, nullptr);
         vkDestroyDescriptorSetLayout(device, _pipelineContext.emptySetLayout, nullptr);
+        vkDestroyDescriptorSetLayout(device, _pipelineContext.frameStorageSetLayout, nullptr);
         vkDestroySampler(device, _depthSampler, nullptr);
         _depthSampler = VK_NULL_HANDLE;
         _pipelineContext = {};

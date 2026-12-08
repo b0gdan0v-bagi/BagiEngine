@@ -1,0 +1,163 @@
+#pragma once
+
+#include <BECore/Math/Vec2.h>
+#include <BECore/Model/ModelRenderData.h>
+#include <BECore/Model/ModelResource.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Renderer/Render3D/Mesh.h>
+#include <BECore/Renderer/Render3D/Renderer3D.h>
+#include <BECore/Renderer/Render3D/Scene3D.h>
+#include <BECore/Scene/SceneSystem.h>
+#include <BECore/Scene/Spatial/SpatialMeshKey.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/PassKey.h>
+#include <Events/SubscriptionHolder.h>
+#include <cstdint>
+
+namespace BECore {
+
+    class Camera3DComponent;
+    class DirectionalLightComponent;
+    class IComponent;
+    class IRenderer;
+    class MeshRendererComponent;
+    class ModelRendererComponent;
+    class PointerTarget3DComponent;
+    class Scene;
+
+    /// What SceneSpatialSystem::PickAt() found
+    struct SpatialHit {
+        const IComponent* component = nullptr;  ///< a MeshRendererComponent or a ModelRendererComponent
+        float depth = 0.0f;                     ///< the view depth of the point where the ray enters it
+    };
+
+    /**
+     * @brief The 3D of one scene: its mesh and model renderers, cameras, lights and pointer targets, and what they hold on the renderer
+     * (`Scene/Spatial/CLAUDE.md`)
+     *
+     * A spatial component makes it as it is attached, and Scene::Draw() runs it before the 2D draws. What it made on a renderer goes, after
+     * WaitIdle(), for another renderer, with the scene and on the application's clean-up, after which it draws nothing.
+     */
+    class SceneSpatialSystem final : public SceneSystem, public SubscriptionHolder {
+    public:
+        explicit SceneSpatialSystem(Scene& scene);
+        ~SceneSpatialSystem() override;
+
+        /// The 3D passes of the scene, into the whole output over what is there; a reason not to draw is logged once per renderer
+        void Draw();
+
+        /**
+         * @brief The part of Draw() before it records: reads the components into the scene of the pass, makes the meshes and models it
+         * lacks on @p renderer and drops those no renderer component has a use for. A steady frame allocates nothing.
+         * @return false when there is nothing to draw, or nothing to draw it with
+         */
+        bool Fill(IRenderer& renderer);
+
+        /// What the last Fill() left; emptied by a model renderer that leaves or takes another model, whose joints the instances point into
+        [[nodiscard]] const Scene3D& GetFilledScene() const {
+            return _scene3D;
+        }
+
+        /// Whether the component takes part in the picture: enabled, on a node that is visible and not hidden by the editor, up to the root
+        [[nodiscard]] static bool IsShown(const IComponent& component);
+
+        /// The camera the pass and the pick look through: the first shown one in registration order, empty without one
+        [[nodiscard]] Optional<Camera3D> FindViewCamera() const;
+
+        /// The mesh renderers of the scene, shown or not, in the order they registered
+        [[nodiscard]] const Vector<const MeshRendererComponent*>& GetRenderers() const {
+            return _renderers;
+        }
+
+        /// The model renderers of the scene, shown or not, in the order they registered
+        [[nodiscard]] const Vector<const ModelRendererComponent*>& GetModelRenderers() const {
+            return _modelRenderers;
+        }
+
+        /// The target that takes the pointer on what @p drawn shows: the first enabled one on its node, else on the nearest node above that has one
+        [[nodiscard]] const PointerTarget3DComponent* FindTargetOf(const IComponent& drawn) const;
+
+        /**
+         * @brief The shown mesh or model nearest to the camera under @p outputPoint, in pixels of the output the scene last drew into
+         * (`Scene/Spatial/CLAUDE.md`, "Picking").
+         *
+         * Reads the components as they are now and needs no GPU device. Empty without a camera, before the first draw and off the output.
+         * Allocates nothing but what a transform makes at its first read.
+         */
+        [[nodiscard]] Optional<SpatialHit> PickAt(const Vec2& outputPoint) const;
+
+        /**
+         * @brief The 3D pointer target under @p outputPoint: that of what PickAt() finds there, null without a hit or a target of it
+         *
+         * Inside a dispatch of UIInput the pick is made once and kept for every target that asks about the same point, until a mesh or
+         * model renderer, a camera or a target joins or leaves. Outside one it is made at every call.
+         */
+        [[nodiscard]] const PointerTarget3DComponent* FindTargetAt(const Vec2& outputPoint);
+
+        void AddRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>);
+        void RemoveRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>);
+        void AddModel(const ModelRendererComponent& component, PassKey<ModelRendererComponent>);
+        void RemoveModel(const ModelRendererComponent& component, PassKey<ModelRendererComponent>);
+        /// A model renderer took another model, or none
+        void OnModelChanged(PassKey<ModelRendererComponent>);
+        void AddCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>);
+        void RemoveCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>);
+        void AddLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>);
+        void RemoveLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>);
+        void AddTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>);
+        void RemoveTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>);
+
+    private:
+        struct SharedMesh {
+            SpatialMeshKey key;
+            IntrusivePtr<Mesh> body;  // both empty for a shape with no geometry, or one the renderer refused
+            IntrusivePtr<Mesh> face;
+            uint64_t lastFill = 0;  // the last Fill() that found a renderer component of this key
+        };
+
+        struct SharedModel {
+            IntrusivePtr<ModelResource> resource;  // held, so that no other model gets its address while it is the key
+            IntrusivePtr<ModelRenderData> data;    // empty when the renderer refused it
+            uint64_t lastFill = 0;
+        };
+
+        /// The last FindTargetAt() of a dispatch
+        struct TargetPick {
+            uint64_t dispatch = 0;
+            Vec2 point;
+            const PointerTarget3DComponent* target = nullptr;  // compared only
+        };
+
+        [[nodiscard]] SharedMesh* FindMesh(const SpatialMeshKey& key);
+        SharedMesh& MakeMesh(IGpuDevice& device, const SpatialMeshKey& key);
+        [[nodiscard]] SharedModel* FindModel(const ModelResource& resource);
+        SharedModel& MakeModel(IRenderer& renderer, const IntrusivePtr<ModelResource>& resource);
+        [[nodiscard]] IGpuDevice* FindDevice(IRenderer& renderer);
+        void DropUnused(IRenderer& renderer);
+        void Report(const String& reason);
+        /// Waits for the GPU and lets go of everything made on a renderer
+        void Release();
+        void OnApplicationCleanUp();
+
+        Scene& _scene;
+        // In the order they registered: the first camera and light that count are the ones used, and the instances are drawn in this order
+        Vector<const MeshRendererComponent*> _renderers;
+        Vector<const ModelRendererComponent*> _modelRenderers;
+        Vector<const Camera3DComponent*> _cameras;
+        Vector<const DirectionalLightComponent*> _lights;
+        Vector<const PointerTarget3DComponent*> _targets;
+        Optional<TargetPick> _targetPick;
+        Vector<SharedMesh> _meshes;
+        Vector<SharedModel> _models;
+        Renderer3D _renderer3D;
+        Scene3D _scene3D;
+        Vector<String> _reported;  // the reasons logged for the renderer of _rendererId
+        uint64_t _rendererId = 0;  // 0 is never an id
+        uint64_t _fillCount = 0;
+        bool _rendered = false;  // _renderer3D may hold objects of the renderer
+        bool _reportedNoDevice = false;
+        bool _warnedNoCamera = false;
+        bool _cleanedUp = false;
+    };
+
+}  // namespace BECore

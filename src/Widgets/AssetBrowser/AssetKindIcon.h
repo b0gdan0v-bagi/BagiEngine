@@ -22,6 +22,8 @@ namespace BECore {
                 return ICON_LC_LAYOUT_TEMPLATE;
             case AssetKind::Config:
                 return ICON_LC_SETTINGS;
+            case AssetKind::Model:
+                return ICON_LC_AXIS_3D;
             case AssetKind::None:
             case AssetKind::Other:
                 break;

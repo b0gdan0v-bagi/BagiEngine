@@ -54,10 +54,11 @@ namespace BECore {
     void PointerTargetComponent::OnAttached() {
         if (!_registered) {
             // The scene attaches its nodes one by one while it fills its tree, so this order may be provisional: OnDraw() settles it
-            _inputOrder = GetScene().GetInputOrder(*this);
+            _inputOrder = GetTargetInputOrder();
             CoreManager::GetUIInput().Register(*this, _inputOrder);
             _registered = true;
         }
+        OnTargetRegistered();
         OnTargetAttached();
     }
 
@@ -77,7 +78,7 @@ namespace BECore {
     void PointerTargetComponent::RefreshInputOrder() {
         // Unregister forgets a held press and the hover, so the order is touched only when the draw order really moved (a node
         // added, a layer edited). The pointers over the target are forgotten with them: no exit is told for those
-        const int32_t order = GetScene().GetInputOrder(*this);
+        const int32_t order = GetTargetInputOrder();
         if (order == _inputOrder) {
             return;
         }
@@ -86,6 +87,15 @@ namespace BECore {
         _over.clear();
         _inputOrder = order;
         input.Register(*this, _inputOrder);
+    }
+
+    int32_t PointerTargetComponent::GetTargetInputOrder() const {
+        return GetScene().GetInputOrder(*this);
+    }
+
+    bool PointerTargetComponent::ContainsOutputPoint(float outputX, float outputY) const {
+        const Scene& scene = GetScene();
+        return _clip.Contains(outputX, outputY) && ContainsScenePoint(scene.ScreenToSceneX(outputX), scene.ScreenToSceneY(outputY));
     }
 
     bool PointerTargetComponent::ContainsScenePoint(float sceneX, float sceneY) const {
@@ -114,10 +124,7 @@ namespace BECore {
         if (scene.GetDrawPass() != 0 && _drawnPass != scene.GetDrawPass()) {
             return false;
         }
-        if (!_clip.Contains(outputX, outputY)) {
-            return false;
-        }
-        return ContainsScenePoint(scene.ScreenToSceneX(outputX), scene.ScreenToSceneY(outputY));
+        return ContainsOutputPoint(outputX, outputY);
     }
 
     PointerEvent PointerTargetComponent::MakeEvent(uint32_t which, uint8_t button, uint8_t clicks, float outputX, float outputY) const {

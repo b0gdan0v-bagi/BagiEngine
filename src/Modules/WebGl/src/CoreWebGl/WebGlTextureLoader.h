@@ -1,0 +1,24 @@
+#pragma once
+
+#include <BECore/Resource/IResourceLoader.h>
+
+namespace BECore {
+
+    /// Loads image files into textures of WebGlRendererBackend. CanLoad() is true only while it is the active renderer, so the loader of the
+    /// SDL renderer serves its own
+    class WebGlTextureLoader : public IResourceLoader {
+        BE_CLASS(WebGlTextureLoader)
+    public:
+        WebGlTextureLoader() = default;
+        ~WebGlTextureLoader() override = default;
+
+        bool CanLoad(StringView extension) const override;
+        Task<IntrusivePtr<IResource>> LoadAsync(PoolString path) override;
+        IntrusivePtr<IResource> LoadSync(PoolString path) override;
+
+    private:
+        // Never empty: a file that cannot be made a texture gives a failed one
+        IntrusivePtr<IResource> LoadInternal(PoolString path);
+    };
+
+}  // namespace BECore

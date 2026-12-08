@@ -1,0 +1,285 @@
+#include <BECore/Model/GltfImport.h>
+#include <BECore/Model/ModelPose.h>
+#include <Fuzz/FuzzChecks.h>
+#include <Fuzz/FuzzTargets.h>
+#include <cmath>
+#include <cstring>
+
+namespace BECore::Fuzz {
+
+    namespace {
+
+        /// How many clips of a model are sampled: every sample composes all its nodes, and a file may have as many clips as nodes
+        constexpr size_t kMaxSampledClips = 8;
+        constexpr float kUnitTolerance = 1e-4f;
+
+        template <typename T>
+        void CheckFinite(const T& value) {
+            static_assert(sizeof(T) % sizeof(float) == 0);
+            float floats[sizeof(T) / sizeof(float)];
+            std::memcpy(floats, &value, sizeof(T));
+            for (const float f : floats) {
+                FUZZ_CHECK(std::isfinite(f));
+            }
+        }
+
+        void CheckUnit(float x, float y, float z, float w) {
+            FUZZ_CHECK(std::abs(x * x + y * y + z * z + w * w - 1.0f) <= kUnitTolerance);
+        }
+
+        void CheckMeshes(const ModelData& model) {
+            size_t vertices = 0;
+            size_t indices = 0;
+            for (const ModelMesh& mesh : model.meshes) {
+                CheckFinite(mesh.bounds);
+                for (const ModelPrimitive& primitive : mesh.primitives) {
+                    const size_t count = primitive.mesh.vertices.size();
+                    vertices += count;
+                    indices += primitive.mesh.indices.size();
+                    FUZZ_CHECK(primitive.mesh.indices.size() % 3 == 0);
+                    for (const uint32_t index : primitive.mesh.indices) {
+                        FUZZ_CHECK(index < count);
+                    }
+                    for (const Vertex3D& vertex : primitive.mesh.vertices) {
+                        CheckFinite(vertex);
+                    }
+                    FUZZ_CHECK(!primitive.material || *primitive.material < model.materials.size());
+                    FUZZ_CHECK(primitive.influences.empty() || primitive.influences.size() == count);
+                    for (const ModelSkinInfluence& influence : primitive.influences) {
+                        float sum = 0.0f;
+                        for (size_t slot = 0; slot < kInfluencesPerVertex; ++slot) {
+                            const float weight = influence.weights[slot];
+                            FUZZ_CHECK(weight >= 0.0f && weight <= 1.0f);
+                            FUZZ_CHECK(weight > 0.0f || influence.joints[slot] == 0);
+                            sum += weight;
+                        }
+                        FUZZ_CHECK(std::abs(sum - 1.0f) <= kUnitTolerance);
+                    }
+                }
+            }
+            FUZZ_CHECK(vertices <= kMaxModelVertices);
+            FUZZ_CHECK(indices <= kMaxModelIndices);
+        }
+
+        void CheckMaterials(const ModelData& model, size_t inputSize) {
+            for (const ModelMaterial& material : model.materials) {
+                CheckFinite(material.baseColorFactor);
+                CheckFinite(material.normalScale);
+                CheckFinite(material.alphaCutoff);
+                FUZZ_CHECK(!material.baseColorImage || *material.baseColorImage < model.images.size());
+                FUZZ_CHECK(!material.normalImage || *material.normalImage < model.images.size());
+            }
+            size_t imageBytes = 0;
+            for (const ModelImage& image : model.images) {
+                FUZZ_CHECK(!image.bytes.empty());
+                imageBytes += image.bytes.size();
+            }
+            FUZZ_CHECK(imageBytes <= inputSize);
+        }
+
+        void CheckSkeleton(const ModelData& model) {
+            for (size_t i = 0; i < model.nodes.size(); ++i) {
+                const ModelNode& node = model.nodes[i];
+                FUZZ_CHECK(!node.parent || *node.parent < i);
+                FUZZ_CHECK(!node.mesh || *node.mesh < model.meshes.size());
+                FUZZ_CHECK(!node.skin || *node.skin < model.skins.size());
+                CheckFinite(node.rest.translation);
+                CheckFinite(node.rest.scale);
+                CheckUnit(node.rest.rotation.x, node.rest.rotation.y, node.rest.rotation.z, node.rest.rotation.w);
+                if (node.matrix) {
+                    CheckFinite(*node.matrix);
+                }
+            }
+            for (const ModelSkin& skin : model.skins) {
+                FUZZ_CHECK(!skin.joints.empty() && skin.joints.size() <= kMaxSkinJoints);
+                FUZZ_CHECK(skin.inverseBindMatrices.size() == skin.joints.size());
+                for (const uint32_t joint : skin.joints) {
+                    FUZZ_CHECK(joint < model.nodes.size());
+                }
+                for (const Mat4& matrix : skin.inverseBindMatrices) {
+                    CheckFinite(matrix);
+                }
+            }
+            // A mesh and its skin meet on a node: a mesh on a node without a skin may name any joint. Once per pair of mesh and skin size,
+            // since any number of nodes may share both
+            Vector<uint32_t> checkedUpTo(model.meshes.size(), kMaxSkinJoints + 1);
+            for (const ModelNode& node : model.nodes) {
+                if (!node.mesh || !node.skin) {
+                    continue;
+                }
+                const auto joints = static_cast<uint32_t>(model.skins[*node.skin].joints.size());
+                if (joints >= checkedUpTo[*node.mesh]) {
+                    continue;
+                }
+                checkedUpTo[*node.mesh] = joints;
+                for (const ModelPrimitive& primitive : model.meshes[*node.mesh].primitives) {
+                    for (const ModelSkinInfluence& influence : primitive.influences) {
+                        for (const uint8_t joint : influence.joints) {
+                            FUZZ_CHECK(joint < joints);
+                        }
+                    }
+                }
+            }
+        }
+
+        void CheckClips(const ModelData& model) {
+            size_t keys = 0;
+            for (const ModelClip& clip : model.clips) {
+                FUZZ_CHECK(!clip.name.Empty());
+                float last = 0.0f;
+                for (const ModelChannel& channel : clip.channels) {
+                    FUZZ_CHECK(channel.node < model.nodes.size());
+                    FUZZ_CHECK(!model.nodes[channel.node].matrix);
+                    FUZZ_CHECK(!channel.times.empty());
+                    keys += channel.times.size();
+                    for (size_t i = 0; i < channel.times.size(); ++i) {
+                        FUZZ_CHECK(std::isfinite(channel.times[i]));
+                        FUZZ_CHECK(i == 0 ? channel.times[i] >= 0.0f : channel.times[i] > channel.times[i - 1]);
+                    }
+                    last = std::max(last, channel.times.back());
+                    const bool cubic = channel.interpolation == ModelInterpolation::CubicSpline;
+                    const size_t perKey = cubic ? kValuesPerCubicKey : 1;
+                    FUZZ_CHECK(channel.values.size() == channel.times.size() * perKey);
+                    for (const Vec4& value : channel.values) {
+                        CheckFinite(value);
+                    }
+                    if (channel.path == ModelChannelPath::Rotation) {
+                        for (size_t i = cubic ? 1 : 0; i < channel.values.size(); i += perKey) {
+                            CheckUnit(channel.values[i].x, channel.values[i].y, channel.values[i].z, channel.values[i].w);
+                        }
+                    }
+                }
+                FUZZ_CHECK(clip.duration == last);
+            }
+            FUZZ_CHECK(keys <= kMaxModelKeys);
+        }
+
+        /// The matrices themselves are not judged: finite numbers of a file can still multiply past the range of a float
+        void SampleClips(const ModelData& model) {
+            ModelPose pose;
+            Vector<Mat4> world;
+            Vector<Mat4> palette;
+            const size_t clips = std::min(model.clips.size(), kMaxSampledClips);
+            for (size_t i = 0; i < clips; ++i) {
+                const ModelClip& clip = model.clips[i];
+                for (const float time : {0.0f, clip.duration * 0.5f, clip.duration}) {
+                    ResetToRest(model, pose);
+                    SampleClip(clip, time, pose);
+                    ComputeWorldMatrices(model, pose, world);
+                    FUZZ_CHECK(world.size() == model.nodes.size());
+                    for (const ModelSkin& skin : model.skins) {
+                        ComputeSkinPalette(skin, {world.data(), world.size()}, palette);
+                        FUZZ_CHECK(palette.size() == skin.joints.size());
+                    }
+                }
+            }
+        }
+
+        /// Everything the model holds, field by field: structs have padding
+        uint64_t DigestModel(const ModelData& model) {
+            FuzzDigest digest;
+            const auto addIndex = [&digest](const Optional<uint32_t>& index) {
+                digest.Add(index.has_value());
+                digest.Add(index.value_or(0));
+            };
+            const auto addVector = [&digest](const auto& values) {
+                digest.Add(values.size());
+                digest.AddBytes(values.data(), values.size() * sizeof(values[0]));
+            };
+            digest.Add(model.meshes.size());
+            for (const ModelMesh& mesh : model.meshes) {
+                digest.Add(mesh.bounds.min);
+                digest.Add(mesh.bounds.max);
+                digest.Add(mesh.primitives.size());
+                for (const ModelPrimitive& primitive : mesh.primitives) {
+                    addIndex(primitive.material);
+                    addVector(primitive.mesh.vertices);
+                    addVector(primitive.mesh.indices);
+                    digest.Add(primitive.influences.size());
+                    for (const ModelSkinInfluence& influence : primitive.influences) {
+                        digest.Add(influence.joints);
+                        digest.Add(influence.weights);
+                    }
+                }
+            }
+            digest.Add(model.materials.size());
+            for (const ModelMaterial& material : model.materials) {
+                digest.Add(material.baseColorFactor);
+                addIndex(material.baseColorImage);
+                addIndex(material.normalImage);
+                digest.Add(material.normalScale);
+                digest.Add(material.alphaMode);
+                digest.Add(material.alphaCutoff);
+                digest.Add(material.doubleSided);
+            }
+            digest.Add(model.images.size());
+            for (const ModelImage& image : model.images) {
+                digest.Add(image.format);
+                addVector(image.bytes);
+            }
+            digest.Add(model.nodes.size());
+            for (const ModelNode& node : model.nodes) {
+                digest.AddText(node.name.ToStringView());
+                addIndex(node.parent);
+                addIndex(node.mesh);
+                addIndex(node.skin);
+                digest.Add(node.rest.translation);
+                digest.Add(node.rest.rotation);
+                digest.Add(node.rest.scale);
+                digest.Add(node.matrix.has_value());
+                if (node.matrix) {
+                    digest.Add(*node.matrix);
+                }
+            }
+            digest.Add(model.skins.size());
+            for (const ModelSkin& skin : model.skins) {
+                addVector(skin.joints);
+                addVector(skin.inverseBindMatrices);
+            }
+            digest.Add(model.clips.size());
+            for (const ModelClip& clip : model.clips) {
+                digest.AddText(clip.name.ToStringView());
+                digest.Add(clip.duration);
+                digest.Add(clip.channels.size());
+                for (const ModelChannel& channel : clip.channels) {
+                    digest.Add(channel.node);
+                    digest.Add(channel.path);
+                    digest.Add(channel.interpolation);
+                    addVector(channel.times);
+                    addVector(channel.values);
+                }
+            }
+            for (const String& warning : model.warnings) {
+                digest.AddText(warning);
+            }
+            return digest.Value();
+        }
+
+    }  // namespace
+
+    void FuzzGlb(const uint8_t* data, size_t size) {
+        // The second read is of a copy one byte into its buffer: a file in memory need not be aligned
+        Vector<uint8_t> shifted(size + 1, 0);
+        if (size != 0) {
+            std::memcpy(shifted.data() + 1, data, size);
+        }
+        const std::expected<ModelData, String> first = ImportGlb({data, size});
+        const std::expected<ModelData, String> second = ImportGlb({shifted.data() + 1, size});
+        FUZZ_CHECK(first.has_value() == second.has_value());
+        if (!first) {
+            // One bounded line: the loader logs it after the name of the file
+            FUZZ_CHECK(!first.error().empty() && first.error().size() <= kMaxRefusalBytes);
+            FUZZ_CHECK(!HasControlCharacter(first.error()));
+            FUZZ_CHECK(first.error() == second.error());
+            return;
+        }
+        const ModelData& model = *first;
+        CheckMeshes(model);
+        CheckMaterials(model, size);
+        CheckSkeleton(model);
+        CheckClips(model);
+        FUZZ_CHECK(DigestModel(model) == DigestModel(*second));
+        SampleClips(model);
+    }
+
+}  // namespace BECore::Fuzz

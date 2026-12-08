@@ -48,14 +48,16 @@ namespace BECore {
 
     }  // namespace
 
-    IntrusivePtr<VulkanTexture> VulkanTextureUpload::Upload(VulkanRendererBackend& backend, PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
+    IntrusivePtr<VulkanTexture> VulkanTextureUpload::Upload(VulkanRendererBackend& backend, PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips,
+                                                            TexelContent content) {
         BE_PROFILE_SCOPE("VulkanTextureUpload::Upload");
         auto texture = New<VulkanTexture>();
 
         const uint32_t texWidth = width;
         const uint32_t texHeight = height;
         // Built on the CPU and not by GPU blits, so both backends show the same levels (a blit cannot weight the colour by alpha)
-        const MipChain chain(rgba, texWidth, texHeight, mips);
+        const MipChain chain(rgba, texWidth, texHeight, mips, content);
+        const VkFormat format = content == TexelContent::Data ? VK_FORMAT_R8G8B8A8_UNORM : VK_FORMAT_R8G8B8A8_SRGB;
         const uint32_t levels = chain.GetLevelCount();
         const VkDeviceSize baseSize = MipChain::ChainBytes(texWidth, texHeight, 1);
         const VkDeviceSize chainSize = MipChain::ChainBytes(texWidth, texHeight, levels);
@@ -78,7 +80,7 @@ namespace BECore {
         VkImageCreateInfo imageInfo{};
         imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
         imageInfo.imageType = VK_IMAGE_TYPE_2D;
-        imageInfo.format = VK_FORMAT_R8G8B8A8_SRGB;
+        imageInfo.format = format;
         imageInfo.extent = {texWidth, texHeight, 1};
         imageInfo.mipLevels = levels;
         imageInfo.arrayLayers = 1;
@@ -180,7 +182,7 @@ namespace BECore {
         viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
         viewInfo.image = image;
         viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        viewInfo.format = VK_FORMAT_R8G8B8A8_SRGB;
+        viewInfo.format = format;
         viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
         viewInfo.subresourceRange.baseMipLevel = 0;
         viewInfo.subresourceRange.levelCount = levels;

@@ -37,6 +37,10 @@ namespace BECore::Stress {
      * answers is set into the state; its settle frames cover the frame that builds the new count. A frame of a scene that is not ready to measure
      * is not fed, so it counts for neither a step nor `kMaxRampFrames`. When it is done (or aborted) the line
      * (`FormatRampLine`) goes out and the application is asked to quit, once. Both modes: `CLAUDE.md`, "Fixed mode" and "Ramp mode".
+     *
+     * A measuring run of `cubes` or `crowd` on a renderer without 3D draws nothing, so it logs one error and quits without a line.
+     *
+     * A browser's page has nothing to quit to: wherever the above says quit, it goes on running and shows the line (or the reason) over the page.
      */
     class StressRunComponent : public IComponent {
         BE_CLASS(StressRunComponent, CATEGORY = logic)
@@ -57,7 +61,7 @@ namespace BECore::Stress {
             _sink = std::move(sink);
         }
 
-        /// The line has been printed and the run asked the application to quit
+        /// The run is over: its line printed, or refused
         bool IsDone() const {
             return _done;
         }
@@ -73,6 +77,9 @@ namespace BECore::Stress {
         /// `--stress-no-batching`: turns the batcher of the renderer off once, as soon as there is a renderer
         void ApplyBatchingChoice(const StressSettings& settings);
 
+        /// Ends a run that would measure a 3D scene which draws nothing; true when it did
+        bool RefuseWithout3D(const StressGame& game);
+
         /// The sample of the last finished frame when it is one to measure and this component has not looked at it yet; every update calls it once
         Optional<StressSample> TakeNewSample();
         /// What the physics of the active scene did in the running frame so far
@@ -81,11 +88,14 @@ namespace BECore::Stress {
         uint32_t GetPhysicsThreads() const;
         void UpdateFixed(const StressGame& game);
         void UpdateRamp(StressGame& game);
-        /// Prints the line of the run and asks the application to quit
+        /// Prints the line of the run and ends it
         void FinishFixed(const StressGame& game);
         void FinishRamp(const StressGame& game);
         void Print(const String& line) const;
+        /// Asks the application to quit; a page shows @p result instead
+        static void EndRun(StringView result);
         static bool IsManualClock();
+        static RunTarget TargetOf(const StressGame& game);
 
         PoolString _counterName = StressNames::objectsCounter;
         StressRecorder _recorder;

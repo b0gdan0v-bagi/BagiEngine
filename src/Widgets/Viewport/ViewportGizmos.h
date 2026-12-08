@@ -64,7 +64,8 @@ namespace BECore {
      */
     void ApplyItem(SceneNode& node, const Gizmo::Item& item);
 
-    /// True when the gizmo may move @p node: it has a TransformComponent and the editor has not locked it. A canvas-only node has no gizmo
+    /// True when the gizmo may move @p node: it has a TransformComponent and the editor has not locked it. A canvas-only node has no gizmo, nor has a
+    /// spatial node without a RectComponent: a drag in the XY plane of the scene would move it where its 3D camera need not show it
     [[nodiscard]] bool IsMovable(const SceneNode& node);
 
     /// The movable nodes of @p live with their geometry as items, in its order. A node below another movable one of @p live is left out: it moves with that one.

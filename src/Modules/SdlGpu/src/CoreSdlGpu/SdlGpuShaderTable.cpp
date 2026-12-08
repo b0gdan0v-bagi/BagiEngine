@@ -5,18 +5,46 @@
 #include <sdl_draw2d_vert_spv.h>
 #include <sdl_empty_frag_spv.h>
 #include <sdl_lit3d_frag_spv.h>
+#include <sdl_lit3d_instanced_frag_spv.h>
+#include <sdl_lit3d_instanced_vert_spv.h>
 #include <sdl_lit3d_shadowed_frag_spv.h>
+#include <sdl_lit3d_shadowed_instanced_frag_spv.h>
+#include <sdl_lit3d_shadowed_instanced_vert_spv.h>
 #include <sdl_lit3d_shadowed_vert_spv.h>
+#include <sdl_lit3d_skinned_frag_spv.h>
+#include <sdl_lit3d_skinned_shadowed_frag_spv.h>
+#include <sdl_lit3d_skinned_shadowed_vert_spv.h>
+#include <sdl_lit3d_skinned_vert_spv.h>
+#include <sdl_lit3d_surface_instanced_frag_spv.h>
+#include <sdl_lit3d_surface_instanced_vert_spv.h>
+#include <sdl_lit3d_surface_shadowed_instanced_frag_spv.h>
+#include <sdl_lit3d_surface_shadowed_instanced_vert_spv.h>
 #include <sdl_lit3d_vert_spv.h>
+#include <sdl_shadow_depth3d_instanced_vert_spv.h>
+#include <sdl_shadow_depth3d_skinned_vert_spv.h>
 #include <sdl_shadow_depth3d_vert_spv.h>
 #if defined(__APPLE__)
 #include <sdl_draw2d_frag_msl.h>
 #include <sdl_draw2d_vert_msl.h>
 #include <sdl_empty_frag_msl.h>
 #include <sdl_lit3d_frag_msl.h>
+#include <sdl_lit3d_instanced_frag_msl.h>
+#include <sdl_lit3d_instanced_vert_msl.h>
 #include <sdl_lit3d_shadowed_frag_msl.h>
+#include <sdl_lit3d_shadowed_instanced_frag_msl.h>
+#include <sdl_lit3d_shadowed_instanced_vert_msl.h>
 #include <sdl_lit3d_shadowed_vert_msl.h>
+#include <sdl_lit3d_skinned_frag_msl.h>
+#include <sdl_lit3d_skinned_shadowed_frag_msl.h>
+#include <sdl_lit3d_skinned_shadowed_vert_msl.h>
+#include <sdl_lit3d_skinned_vert_msl.h>
+#include <sdl_lit3d_surface_instanced_frag_msl.h>
+#include <sdl_lit3d_surface_instanced_vert_msl.h>
+#include <sdl_lit3d_surface_shadowed_instanced_frag_msl.h>
+#include <sdl_lit3d_surface_shadowed_instanced_vert_msl.h>
 #include <sdl_lit3d_vert_msl.h>
+#include <sdl_shadow_depth3d_instanced_vert_msl.h>
+#include <sdl_shadow_depth3d_skinned_vert_msl.h>
 #include <sdl_shadow_depth3d_vert_msl.h>
 #endif
 
@@ -52,6 +80,30 @@ namespace BECore {
             if (id == ShaderIds::shadowDepth3D) {
                 return StageCodes{Spirv(kSdlShadowDepth3DVertSpv), Spirv(kSdlEmptyFragSpv)};
             }
+            if (id == ShaderIds::lit3DInstanced) {
+                return StageCodes{Spirv(kSdlLit3DInstancedVertSpv), Spirv(kSdlLit3DInstancedFragSpv)};
+            }
+            if (id == ShaderIds::lit3DShadowedInstanced) {
+                return StageCodes{Spirv(kSdlLit3DShadowedInstancedVertSpv), Spirv(kSdlLit3DShadowedInstancedFragSpv)};
+            }
+            if (id == ShaderIds::lit3DSurfaceInstanced) {
+                return StageCodes{Spirv(kSdlLit3DSurfaceInstancedVertSpv), Spirv(kSdlLit3DSurfaceInstancedFragSpv)};
+            }
+            if (id == ShaderIds::lit3DSurfaceShadowedInstanced) {
+                return StageCodes{Spirv(kSdlLit3DSurfaceShadowedInstancedVertSpv), Spirv(kSdlLit3DSurfaceShadowedInstancedFragSpv)};
+            }
+            if (id == ShaderIds::lit3DSkinned) {
+                return StageCodes{Spirv(kSdlLit3DSkinnedVertSpv), Spirv(kSdlLit3DSkinnedFragSpv)};
+            }
+            if (id == ShaderIds::shadowDepth3DInstanced) {
+                return StageCodes{Spirv(kSdlShadowDepth3DInstancedVertSpv), Spirv(kSdlEmptyFragSpv)};
+            }
+            if (id == ShaderIds::lit3DSkinnedShadowed) {
+                return StageCodes{Spirv(kSdlLit3DSkinnedShadowedVertSpv), Spirv(kSdlLit3DSkinnedShadowedFragSpv)};
+            }
+            if (id == ShaderIds::shadowDepth3DSkinned) {
+                return StageCodes{Spirv(kSdlShadowDepth3DSkinnedVertSpv), Spirv(kSdlEmptyFragSpv)};
+            }
             return {};
         }
 
@@ -68,6 +120,31 @@ namespace BECore {
             }
             if (id == ShaderIds::shadowDepth3D) {
                 return StageCodes{{kSdlShadowDepth3DVertMsl, kSdlShadowDepth3DVertMslSize}, {kSdlEmptyFragMsl, kSdlEmptyFragMslSize}};
+            }
+            if (id == ShaderIds::lit3DInstanced) {
+                return StageCodes{{kSdlLit3DInstancedVertMsl, kSdlLit3DInstancedVertMslSize}, {kSdlLit3DInstancedFragMsl, kSdlLit3DInstancedFragMslSize}};
+            }
+            if (id == ShaderIds::lit3DShadowedInstanced) {
+                return StageCodes{{kSdlLit3DShadowedInstancedVertMsl, kSdlLit3DShadowedInstancedVertMslSize}, {kSdlLit3DShadowedInstancedFragMsl, kSdlLit3DShadowedInstancedFragMslSize}};
+            }
+            if (id == ShaderIds::lit3DSurfaceInstanced) {
+                return StageCodes{{kSdlLit3DSurfaceInstancedVertMsl, kSdlLit3DSurfaceInstancedVertMslSize}, {kSdlLit3DSurfaceInstancedFragMsl, kSdlLit3DSurfaceInstancedFragMslSize}};
+            }
+            if (id == ShaderIds::lit3DSurfaceShadowedInstanced) {
+                return StageCodes{{kSdlLit3DSurfaceShadowedInstancedVertMsl, kSdlLit3DSurfaceShadowedInstancedVertMslSize},
+                                  {kSdlLit3DSurfaceShadowedInstancedFragMsl, kSdlLit3DSurfaceShadowedInstancedFragMslSize}};
+            }
+            if (id == ShaderIds::lit3DSkinned) {
+                return StageCodes{{kSdlLit3DSkinnedVertMsl, kSdlLit3DSkinnedVertMslSize}, {kSdlLit3DSkinnedFragMsl, kSdlLit3DSkinnedFragMslSize}};
+            }
+            if (id == ShaderIds::shadowDepth3DInstanced) {
+                return StageCodes{{kSdlShadowDepth3DInstancedVertMsl, kSdlShadowDepth3DInstancedVertMslSize}, {kSdlEmptyFragMsl, kSdlEmptyFragMslSize}};
+            }
+            if (id == ShaderIds::lit3DSkinnedShadowed) {
+                return StageCodes{{kSdlLit3DSkinnedShadowedVertMsl, kSdlLit3DSkinnedShadowedVertMslSize}, {kSdlLit3DSkinnedShadowedFragMsl, kSdlLit3DSkinnedShadowedFragMslSize}};
+            }
+            if (id == ShaderIds::shadowDepth3DSkinned) {
+                return StageCodes{{kSdlShadowDepth3DSkinnedVertMsl, kSdlShadowDepth3DSkinnedVertMslSize}, {kSdlEmptyFragMsl, kSdlEmptyFragMslSize}};
             }
             return {};
         }
@@ -97,7 +174,7 @@ namespace BECore {
         const uint32_t uniforms = CountUniformSlots(*declared);
         SdlGpuShader shader;
         shader.declared = declared;
-        shader.vertex = {codes->vertex, metal ? kMetalVertexEntryPoint : kSpirvEntryPoint, 0, uniforms};
+        shader.vertex = {codes->vertex, metal ? kMetalVertexEntryPoint : kSpirvEntryPoint, 0, uniforms, declared->storageStride != 0 ? 1u : 0u};
         shader.fragment = {codes->fragment, metal ? kMetalFragmentEntryPoint : kSpirvEntryPoint};
         if (declared->fragmentStage) {
             shader.fragment.samplers = declared->textureSlots;
@@ -119,6 +196,7 @@ namespace BECore {
         info.stage = stage == SdlGpuShaderStage::Vertex ? SDL_GPU_SHADERSTAGE_VERTEX : SDL_GPU_SHADERSTAGE_FRAGMENT;
         info.num_samplers = code.samplers;
         info.num_uniform_buffers = code.uniformBuffers;
+        info.num_storage_buffers = code.storageBuffers;
         return SDL_CreateGPUShader(&device, &info);
     }
 

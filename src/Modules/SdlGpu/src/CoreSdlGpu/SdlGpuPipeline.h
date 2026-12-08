@@ -13,6 +13,10 @@ struct SDL_GPUGraphicsPipeline;
 
 namespace BECore {
 
+    /// The vertex buffer slots of a pipeline: the vertices, and the instances of one with an instance layout
+    inline constexpr uint32_t kSdlGpuVertexSlot = 0;
+    inline constexpr uint32_t kSdlGpuInstanceSlot = 1;
+
     /// A pipeline of a PipelineDesc and a shader of the build
     class SdlGpuPipeline final : public IGpuPipeline {
     public:

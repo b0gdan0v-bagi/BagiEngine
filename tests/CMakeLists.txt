@@ -158,7 +158,8 @@ if(Python3_FOUND)
     # every header compiles alone (no PCH), and any header that does not fails the test: there is no baseline (CI/scripts/check_headers.py).
     # A fragment by design would be an --exclude here, with its reason in a comment above it; there is none.
     # RmlUiHost is compiled only with ENGINE_UI_RMLUI, so a build without it has no flags for its headers and the check leaves them out;
-    # with the option (macos-rmlui-debug) the same test checks them. The same for SdlGpu and ENGINE_WITH_SDL_GPU.
+    # with the option (macos-rmlui-debug) the same test checks them. The same for SdlGpu and ENGINE_WITH_SDL_GPU, and for WebGl and
+    # ENGINE_WITH_WEBGL, which no desktop build has.
     # 4 compiles at once, so no RUN_SERIAL (it would stop the other slots while it waits and runs).
     set(HEADERS_STANDALONE_EXCLUDE)
     if(NOT ENGINE_UI_RMLUI)
@@ -166,6 +167,9 @@ if(Python3_FOUND)
     endif()
     if(NOT ENGINE_WITH_SDL_GPU)
         list(APPEND HEADERS_STANDALONE_EXCLUDE --exclude src/Modules/SdlGpu --exclude tests/SdlGpu)
+    endif()
+    if(NOT ENGINE_WITH_WEBGL)
+        list(APPEND HEADERS_STANDALONE_EXCLUDE --exclude src/Modules/WebGl --exclude tests/WebGl)
     endif()
     add_test(NAME BagiHeadersStandalone
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_headers.py --root ${BAGI_ENGINE_DIR} --build ${CMAKE_BINARY_DIR}

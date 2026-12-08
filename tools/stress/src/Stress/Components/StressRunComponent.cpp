@@ -10,7 +10,9 @@
 #include <Generated/StressRunComponent.gen.hpp>
 #include <Physics/PhysicsSimulation.h>
 #include <Physics/PhysicsWorld2D.h>
+#include <SDL3/SDL_platform.h>
 #include <Stress/StressGame.h>
+#include <Stress/StressPage.h>
 
 namespace BECore::Stress {
 
@@ -29,7 +31,7 @@ namespace BECore::Stress {
         frameStats.SetCounter(_counterName, game->GetState().GetCount());
 
         const StressSettings& settings = game->GetSettings();
-        if (_done || !settings.IsMeasuring()) {
+        if (_done || !settings.IsMeasuring() || RefuseWithout3D(*game)) {
             return;
         }
         if (settings.ramp) {
@@ -48,6 +50,23 @@ namespace BECore::Stress {
             renderer->SetBatchingEnabled(false);
             _batchingOff = true;
         }
+    }
+
+    bool StressRunComponent::RefuseWithout3D(const StressGame& game) {
+        const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
+        if (!IsLoadIn3D(game.GetState().GetScene()) || !renderer) {
+            return false;
+        }
+        const std::expected<IGpuDevice*, String> device = RequireGpuDevice(*renderer);
+        if (device) {
+            return false;
+        }
+        _done = true;
+        // tools/perf/stress_frames.py knows this refusal by its words
+        const String reason = Format("no measurement without 3D: {}", device.error());
+        LOG_ERROR("StressRunComponent: {}", reason);
+        EndRun(reason);
+        return true;
     }
 
     PhysicsNumbers StressRunComponent::ReadPhysics() {
@@ -105,6 +124,9 @@ namespace BECore::Stress {
     void StressRunComponent::UpdateRamp(StressGame& game) {
         const StressSettings& settings = game.GetSettings();
         if (!_ramp) {
+            if (settings.measure == StressMeasure::Frame && IsManualClock()) {
+                LOG_WARNING("StressRunComponent: the measure frame on a manual clock holds the idle between steps");
+            }
             _ramp.emplace(settings.measure, settings.budgetMs);  // the state already shows kRampStart (StressGame)
         }
         if (!game.IsReadyToMeasure()) {
@@ -131,6 +153,16 @@ namespace BECore::Stress {
         return CoreManager::GetControlService().IsManualClock();
     }
 
+    RunTarget StressRunComponent::TargetOf(const StressGame& game) {
+        RunTarget target;
+        if (const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer()) {
+            target.backend = BackendNameOf(renderer->GetTypeMeta().typeName, renderer->GetGeometryDetail());
+        }
+        target.platform = SDL_GetPlatform();
+        target.shadow = IsLoadIn3D(game.GetState().GetScene()) && !game.GetSettings().noShadow;
+        return target;
+    }
+
     void StressRunComponent::FinishFixed(const StressGame& game) {
         _done = true;
         const StressSettings& settings = game.GetSettings();
@@ -146,8 +178,10 @@ namespace BECore::Stress {
         context.allocTracking = AllocTracker::kEnabled;
         context.physicsThreads = GetPhysicsThreads();
         context.load = settings.load;
-        Print(FormatJsonLine(_recorder.Summarize(), context));
-        ApplicationEvents::QuitEvent::Emit();
+        context.target = TargetOf(game);
+        const String line = FormatJsonLine(_recorder.Summarize(), context);
+        Print(line);
+        EndRun(line);
     }
 
     void StressRunComponent::FinishRamp(const StressGame& game) {
@@ -162,8 +196,16 @@ namespace BECore::Stress {
         context.budgetMs = settings.budgetMs;
         context.physicsThreads = GetPhysicsThreads();
         context.load = settings.load;
-        Print(FormatRampLine(_ramp->GetResult(), settings.measure, context));
-        ApplicationEvents::QuitEvent::Emit();
+        context.target = TargetOf(game);
+        const String line = FormatRampLine(_ramp->GetResult(), settings.measure, context);
+        Print(line);
+        EndRun(line);
+    }
+
+    void StressRunComponent::EndRun(StringView result) {
+        if (!ShowOnPage(result)) {
+            ApplicationEvents::QuitEvent::Emit();
+        }
     }
 
     void StressRunComponent::Print(const String& line) const {

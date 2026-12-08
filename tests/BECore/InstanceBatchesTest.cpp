@@ -1,0 +1,243 @@
+#include <BECore/Renderer/Render3D/InstanceBatches.h>
+#include <Common/AllocCheck.h>
+#include <Common/RecordingGpuDevice.h>
+#include <Common/RecordingRenderer.h>
+#include <Common/Require.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr Color kOpaque{255, 255, 255, 255};
+        constexpr Color kTranslucent{255, 255, 255, 254};
+
+        /// Two meshes, two textures and a list of instances whose model says its place in the list
+        class InstanceBatchesTest : public ::testing::Test {
+        protected:
+            InstanceBatchesTest() : _device(New<RecordingGpuDevice>()), _cube(Mesh::Create(*_device, MakeUnitCube())), _other(Mesh::Create(*_device, MakeUnitCube())) {
+                const Array<uint8_t, 4> pixel = {1, 2, 3, 4};
+                _wood = _renderer.CreateTexture(pixel.data(), 1, 1);
+                _stone = _renderer.CreateTexture(pixel.data(), 1, 1);
+            }
+
+            void Add(const IntrusivePtr<Mesh>& mesh, const IntrusivePtr<ITexture>& texture = {}, Color tint = kOpaque) {
+                const float place = static_cast<float>(_list.size());
+                _list.push_back(MeshInstance{mesh.Get(), Material{texture, tint}, Mat4::Translation(Vec3{place, 0.0f, 0.0f})});
+            }
+
+            bool Build() {
+                return _batches.Build({_list.data(), _list.size()});
+            }
+
+            /// The places in the list of the instances, in draw order
+            Vector<int> Order() const {
+                Vector<int> places;
+                for (const InstanceData& data : _batches.Instances()) {
+                    places.push_back(static_cast<int>((data.model * Vec4{0.0f, 0.0f, 0.0f, 1.0f}).x));
+                }
+                return places;
+            }
+
+            static void ExpectDraws(Span<const InstanceBatch> actual, const Vector<InstanceBatch>& expected) {
+                ASSERT_EQ(actual.size(), expected.size());
+                for (size_t i = 0; i < expected.size(); ++i) {
+                    SCOPED_TRACE(i);
+                    EXPECT_EQ(actual[i].mesh, expected[i].mesh);
+                    EXPECT_EQ(actual[i].texture, expected[i].texture);
+                    EXPECT_EQ(actual[i].firstInstance, expected[i].firstInstance);
+                    EXPECT_EQ(actual[i].instanceCount, expected[i].instanceCount);
+                    EXPECT_EQ(actual[i].normalMap, expected[i].normalMap);
+                    EXPECT_EQ(actual[i].surface, expected[i].surface);
+                    EXPECT_EQ(actual[i].doubleSided, expected[i].doubleSided);
+                }
+            }
+
+            RecordingRenderer _renderer;
+            IntrusivePtr<RecordingGpuDevice> _device;
+            IntrusivePtr<Mesh> _cube;
+            IntrusivePtr<Mesh> _other;
+            IntrusivePtr<ITexture> _wood;
+            IntrusivePtr<ITexture> _stone;
+            Vector<MeshInstance> _list;
+            InstanceBatches _batches;
+        };
+
+    }  // namespace
+
+    TEST_F(InstanceBatchesTest, OpaqueInstancesAreGatheredByMeshAndTextureInTheOrderTheyAppear) {
+        Add(_other, _stone);
+        Add(_cube, _wood);
+        Add(_other, _wood);
+        Add(_cube, _wood);
+        Add({}, _wood);  // no mesh
+        Add(_other, _stone);
+        Build();
+
+        EXPECT_EQ(Order(), (Vector<int>{0, 5, 2, 1, 3}));
+        ExpectDraws(_batches.LitDraws(), {{_other.Get(), _stone.Get(), 0, 2}, {_other.Get(), _wood.Get(), 2, 1}, {_cube.Get(), _wood.Get(), 3, 2}});
+        ExpectDraws(_batches.ShadowDraws(), {{_other.Get(), nullptr, 0, 3}, {_cube.Get(), nullptr, 3, 2}});
+    }
+
+    TEST_F(InstanceBatchesTest, TheAddressesOfTheMeshesDoNotDecideTheOrder) {
+        // One of the two lists starts with the mesh at the higher address
+        for (const bool cubeFirst : {true, false}) {
+            SCOPED_TRACE(cubeFirst);
+            const IntrusivePtr<Mesh>& first = cubeFirst ? _cube : _other;
+            const IntrusivePtr<Mesh>& second = cubeFirst ? _other : _cube;
+            _list.clear();
+            Add(first);
+            Add(second);
+            Add(first);
+            Build();
+            EXPECT_EQ(Order(), (Vector<int>{0, 2, 1}));
+        }
+    }
+
+    TEST_F(InstanceBatchesTest, TranslucentInstancesComeLastInListOrderAndShareADrawOnlyAsNeighbours) {
+        Add(_cube, {}, kTranslucent);
+        Add(_other);
+        Add(_cube);
+        Add(_cube, {}, kTranslucent);
+        Add(_other, {}, kTranslucent);
+        Add(_cube, {}, kTranslucent);
+        Build();
+
+        EXPECT_EQ(Order(), (Vector<int>{1, 2, 0, 3, 4, 5}));
+        ExpectDraws(_batches.LitDraws(), {{_other.Get(), nullptr, 0, 1}, {_cube.Get(), nullptr, 1, 3}, {_other.Get(), nullptr, 4, 1}, {_cube.Get(), nullptr, 5, 1}});
+    }
+
+    TEST_F(InstanceBatchesTest, TintAndRectBelongToTheInstanceAndSplitNothing) {
+        Add(_cube, _wood, Color{255, 0, 0, 255});
+        Add(_cube, _wood, Color{0, 255, 0, 255});
+        _list[1].material.uvRect = Rect{0.5f, 0.25f, 0.125f, 0.0625f};
+        Build();
+
+        ASSERT_EQ(_batches.LitDraws().size(), 1u);
+        const InstanceData& first = _batches.Instances()[0];
+        const InstanceData& second = _batches.Instances()[1];
+        EXPECT_EQ(first.tint, Vec4(1.0f, 0.0f, 0.0f, 1.0f));
+        EXPECT_EQ(first.uvRect, Vec4(0.0f, 0.0f, 1.0f, 1.0f));
+        EXPECT_EQ(second.tint, Vec4(0.0f, 1.0f, 0.0f, 1.0f));
+        EXPECT_EQ(second.uvRect, Vec4(0.5f, 0.25f, 0.125f, 0.0625f));
+    }
+
+    TEST_F(InstanceBatchesTest, AMovedOrRetintedInstanceKeepsTheOrderAndShowsItsNewData) {
+        Add(_cube, _wood);
+        Add(_other, _wood);
+        Add(_cube, _wood);
+        EXPECT_TRUE(Build());
+        EXPECT_FALSE(Build());
+
+        _list[2].model = Mat4::Translation(Vec3{2.0f, 7.0f, 0.0f});
+        _list[1].material.tint = Color{0, 0, 255, 255};
+        _list[0].material.uvRect = Rect{0.5f, 0.0f, 0.5f, 1.0f};
+        EXPECT_FALSE(Build());
+
+        EXPECT_EQ(Order(), (Vector<int>{0, 2, 1}));
+        EXPECT_EQ((_batches.Instances()[1].model * Vec4{0.0f, 0.0f, 0.0f, 1.0f}).y, 7.0f);
+        EXPECT_EQ(_batches.Instances()[2].tint, Vec4(0.0f, 0.0f, 1.0f, 1.0f));
+        EXPECT_EQ(_batches.Instances()[0].uvRect, Vec4(0.5f, 0.0f, 0.5f, 1.0f));
+    }
+
+    TEST_F(InstanceBatchesTest, AChangeOfMeshTextureOpacityOrLengthRegroups) {
+        Add(_cube);
+        Add(_cube);
+        Add(_cube);
+        Build();
+
+        _list[1].mesh = _other.Get();
+        EXPECT_TRUE(Build());
+        EXPECT_EQ(Order(), (Vector<int>{0, 2, 1}));
+
+        _list[1].mesh = _cube.Get();
+        _list[0].material.texture = _wood;
+        EXPECT_TRUE(Build());
+        ExpectDraws(_batches.LitDraws(), {{_cube.Get(), _wood.Get(), 0, 1}, {_cube.Get(), nullptr, 1, 2}});
+
+        _list[0].material.tint = kTranslucent;
+        EXPECT_TRUE(Build());
+        EXPECT_EQ(Order(), (Vector<int>{1, 2, 0}));
+
+        _list[1].mesh = nullptr;
+        EXPECT_TRUE(Build());
+        EXPECT_EQ(Order(), (Vector<int>{2, 0}));
+
+        _list.pop_back();
+        EXPECT_TRUE(Build());
+        EXPECT_EQ(Order(), (Vector<int>{0}));
+
+        _list.clear();
+        EXPECT_TRUE(Build());
+        EXPECT_TRUE(_batches.Instances().empty());
+        EXPECT_TRUE(_batches.LitDraws().empty());
+        EXPECT_TRUE(_batches.ShadowDraws().empty());
+    }
+
+    TEST_F(InstanceBatchesTest, SurfaceMaterialsSplitTheLitDrawsAndOnlySidednessSplitsTheShadowDraws) {
+        Add(_cube, _wood);
+        Add(_cube, _wood);
+        _list[1].material.doubleSided = true;
+        Add(_cube, _wood);
+        _list[2].material.normalMap = _stone;
+        Add(_cube, _wood);
+        Add(_cube, _wood);
+        _list[4].material.doubleSided = true;
+        Add(_cube, _wood, kTranslucent);  // a cutout is opaque whatever its tint
+        _list[5].material.alphaCutoff = 0.5f;
+        Add(_cube, _wood, kTranslucent);
+        _list[6].material.normalMap = _stone;
+        Build();
+
+        EXPECT_EQ(Order(), (Vector<int>{0, 3, 2, 5, 1, 4, 6}));
+        Mesh* cube = _cube.Get();
+        ITexture* wood = _wood.Get();
+        ITexture* stone = _stone.Get();
+        ExpectDraws(_batches.LitDraws(),
+                    {{cube, wood, 0, 2}, {cube, wood, 2, 1, stone, true}, {cube, wood, 3, 1, nullptr, true}, {cube, wood, 4, 2, nullptr, true, true}, {cube, wood, 6, 1, stone, true}});
+        ExpectDraws(_batches.ShadowDraws(), {{cube, nullptr, 0, 4}, {cube, nullptr, 4, 2, nullptr, false, true}, {cube, nullptr, 6, 1}});
+    }
+
+    TEST_F(InstanceBatchesTest, ParamsSayTheNormalScaleAndTheCutoffAndTheirValuesRegroupNothing) {
+        Add(_cube);
+        Add(_cube);
+        Add(_cube);
+        _list[0].material.normalScale = 0.5f;  // without a normal map
+        _list[1].material.normalMap = _stone;
+        _list[1].material.normalScale = 0.5f;
+        _list[2].material.alphaCutoff = 0.25f;
+        Build();
+        ASSERT_EQ(Order(), (Vector<int>{0, 1, 2}));
+        EXPECT_EQ(_batches.Instances()[0].params, Vec4{});
+        EXPECT_EQ(_batches.Instances()[1].params, Vec4(0.0f, 0.5f, 0.0f, 0.0f));
+        EXPECT_EQ(_batches.Instances()[2].params, Vec4(0.0f, 0.0f, 0.25f, 0.0f));
+
+        _list[1].material.normalScale = 2.0f;
+        _list[2].material.alphaCutoff = 0.75f;
+        EXPECT_FALSE(Build());
+        EXPECT_EQ(_batches.Instances()[1].params.y, 2.0f);
+        EXPECT_EQ(_batches.Instances()[2].params.z, 0.75f);
+
+        _list[2].material.alphaCutoff = 0.0f;
+        EXPECT_TRUE(Build());
+        _list[1].material.normalMap = {};
+        EXPECT_TRUE(Build());
+        _list[0].material.doubleSided = true;
+        EXPECT_TRUE(Build());
+    }
+
+    TEST_F(InstanceBatchesTest, ASteadyBuildAllocatesNothing) {
+        for (int i = 0; i < 32; ++i) {
+            Add(i % 2 == 0 ? _cube : _other, i % 3 == 0 ? _wood : _stone, i % 5 == 0 ? kTranslucent : kOpaque);
+            _list.back().material.doubleSided = i % 7 == 0;
+        }
+        Build();
+
+        ExpectNoAllocations([this] {
+            _list[3].model = Mat4::Identity();
+            Build();
+            Build();
+        });
+    }
+
+}  // namespace BECore::Tests

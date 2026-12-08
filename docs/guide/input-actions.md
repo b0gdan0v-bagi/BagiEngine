@@ -178,6 +178,21 @@ DemoBurst '' element
 
 `takenBy` says who took the press: `element` (the element itself), `target` (something drawn above it, a `ClickableComponent`, took it, and the element sent nothing) or `none`. The game's own `perform_action` is another thing: it is the call of a game that has registered its moves with the control API (the QA games of the engine), and it does not go through the mouse at all. For a scene or a screen, `click_at` and `ui_click` are the calls.
 
+## A 3D object
+
+A node of a 3D scene is clicked with a `Clickable3DComponent`. It has an `actionName` like the pad, and the node's mesh is what you press: there is no shape to set. The cube of the engine's stress program has one:
+
+<!-- source: tools/stress/config/SceneConfig.xml -->
+```xml
+<component type="MeshRendererComponent" shape="RoundedBox" radius="0.2">
+...
+<component type="Clickable3DComponent" actionName="StressCubeClick" />
+```
+
+The press goes to the mesh that is nearest to the camera under the pointer. A mesh in front covers what is behind it, even one that sends nothing. Everything 2D is drawn over the 3D, so a UI screen or a `ClickableComponent` there takes the press first. One component on a parent node serves all the meshes below it. A model from a `.glb` file is pressed like a mesh ([An animated 3D model](animated-model.md)). The stress program does not listen for `StressCubeClick`, so a click on its cube changes nothing you can see; your component listens for the name as shown above.
+
+A script does not have to know where the node is on the screen. `scene_click` takes the node's path or id, finds a point where the node shows and presses it. On `BagiStress` started with `--stress-scene=cube`, after a `step`, `session.call("scene_click", {"node": "Field"})` answers with `takenBy` `node`: the cube's component took the press. `other` means something drawn above took it, and `none` that nobody did. A node that shows nowhere is refused with `not_clickable`, and the message says why: hidden, off the screen, or covered by which node. `click_at` with a pixel of the window works on 3D too.
+
 ## What you did
 
 You made a pad send a name and an emitter listen for it, in two nodes and two words, and saw that a press beside the pad sends nothing. You read what else sends a name (a button, a toggle, a slider, a choice), why a widget holds no state, how a component listens in C++, how a file in data answers instead, and where raw mouse and key events fit. You pressed the pad from a script.

@@ -9,6 +9,10 @@ namespace BECore {
 
         // Far below what 32 bits count, so a device may add the sets of a frame and double its buffers without overflow
         constexpr size_t kMaxFrameGeometryBytes = size_t{1} << 30;
+        // What the components of an instance or a storage element, and a bind offset, ask for
+        constexpr uint32_t kElementStrideAlignment = 4;
+        // The smallest largest range of a storage buffer a Vulkan device may offer
+        constexpr size_t kMaxFrameStorageBytes = size_t{1} << 27;
 
         GpuValidation ValidateConstantsSize(const char* what, ConstantsSlot slot, uint32_t size) {
             if (size > MaxConstantsBytes(slot)) {
@@ -20,20 +24,31 @@ namespace BECore {
             return {};
         }
 
-        GpuValidation ValidateVertexLayout(const VertexLayout& layout) {
+        GpuValidation ValidateVertexLayout(const char* what, const VertexLayout& layout) {
             if (layout.attributeCount > kMaxVertexAttributes) {
-                return std::unexpected(Format("the vertex layout has {} attributes, at most {} are allowed", layout.attributeCount, kMaxVertexAttributes));
+                return std::unexpected(Format("the {} layout has {} attributes, at most {} are allowed", what, layout.attributeCount, kMaxVertexAttributes));
             }
             for (uint32_t i = 0; i < layout.attributeCount; ++i) {
                 const VertexAttribute& attribute = layout.attributes[i];
                 if (attribute.offset + VertexFormatSize(attribute.format) > layout.stride) {
-                    return std::unexpected(Format("the vertex attribute at location {} does not fit the stride of {} bytes", attribute.location, layout.stride));
+                    return std::unexpected(Format("the {} attribute at location {} does not fit the stride of {} bytes", what, attribute.location, layout.stride));
                 }
-                for (uint32_t other = 0; other < i; ++other) {
-                    if (layout.attributes[other].location == attribute.location) {
-                        return std::unexpected(Format("the vertex layout uses location {} twice", attribute.location));
-                    }
+                if (layout.FindAttribute(attribute.location) != &attribute) {
+                    return std::unexpected(Format("the {} layout uses location {} twice", what, attribute.location));
                 }
+            }
+            return {};
+        }
+
+        GpuValidation ValidateFrameElements(const char* what, size_t byteCount, uint32_t stride, size_t maxBytes) {
+            if (stride == 0 || stride % kElementStrideAlignment != 0) {
+                return std::unexpected(Format("the {} stride of {} bytes is not a multiple of {}", what, stride, kElementStrideAlignment));
+            }
+            if (byteCount == 0 || byteCount % stride != 0) {
+                return std::unexpected(Format("{} bytes of {} data are not a whole number of strides of {} bytes", byteCount, what, stride));
+            }
+            if (byteCount > maxBytes) {
+                return std::unexpected(Format("the {} data of {} bytes is over {} bytes", what, byteCount, maxBytes));
             }
             return {};
         }
@@ -50,14 +65,30 @@ namespace BECore {
         if (auto draw = ValidateConstantsSize("draw", ConstantsSlot::Draw, desc.drawConstantsSize); !draw) {
             return draw;
         }
-        if (auto layout = ValidateVertexLayout(desc.vertexLayout); !layout) {
+        if (auto layout = ValidateVertexLayout("vertex", desc.vertexLayout); !layout) {
             return layout;
+        }
+        if (auto layout = ValidateVertexLayout("instance", desc.instanceLayout); !layout) {
+            return layout;
+        }
+        for (uint32_t i = 0; i < desc.instanceLayout.attributeCount; ++i) {
+            const uint32_t location = desc.instanceLayout.attributes[i].location;
+            if (desc.vertexLayout.FindAttribute(location) != nullptr) {
+                return std::unexpected(Format("location {} is in both the vertex and the instance layout", location));
+            }
         }
         if ((desc.depthTest || desc.depthWrite) && desc.depthFormat == DepthFormat::None) {
             return std::unexpected(String("the pipeline tests or writes depth but has no depth format"));
         }
         if (!desc.colorAttachment && desc.depthFormat == DepthFormat::None) {
             return std::unexpected(String("the pipeline has neither a color attachment nor a depth format"));
+        }
+        if (desc.storageStride % kElementStrideAlignment != 0) {
+            return std::unexpected(Format("the storage stride of {} bytes is not a multiple of {}", desc.storageStride, kElementStrideAlignment));
+        }
+        // The backends number the storage block behind the Frame block
+        if (desc.storageStride != 0 && desc.frameConstantsSize == 0) {
+            return std::unexpected(String("the pipeline reads storage and has no frame constants"));
         }
         return {};
     }
@@ -71,10 +102,12 @@ namespace BECore {
             return std::unexpected(Format("the shader declares {} bytes of frame and {} of draw constants, the description {} and {}", declared.frameConstantsSize, declared.drawConstantsSize,
                                           desc.frameConstantsSize, desc.drawConstantsSize));
         }
-        const auto attributes = desc.vertexLayout.attributes.begin();
+        if (desc.storageStride != declared.storageStride) {
+            return std::unexpected(Format("the shader reads storage elements of {} bytes, the description says {}", declared.storageStride, desc.storageStride));
+        }
         for (const uint32_t location : declared.vertexLocations) {
-            if (std::none_of(attributes, attributes + desc.vertexLayout.attributeCount, [location](const VertexAttribute& attribute) { return attribute.location == location; })) {
-                return std::unexpected(Format("the shader reads location {}, which the vertex layout lacks", location));
+            if (desc.vertexLayout.FindAttribute(location) == nullptr && desc.instanceLayout.FindAttribute(location) == nullptr) {
+                return std::unexpected(Format("the shader reads location {}, which neither the vertex nor the instance layout has", location));
             }
         }
         return {};
@@ -143,6 +176,53 @@ namespace BECore {
         }
         if (vertexBytes > kMaxFrameGeometryBytes || indexCount > kMaxFrameGeometryBytes / sizeof(uint32_t)) {
             return std::unexpected(Format("the frame geometry of {} bytes of vertices and {} indices is over {} bytes", vertexBytes, indexCount, kMaxFrameGeometryBytes));
+        }
+        return {};
+    }
+
+    GpuValidation ValidateFrameInstances(size_t byteCount, uint32_t stride) {
+        return ValidateFrameElements("instance", byteCount, stride, kMaxFrameGeometryBytes);
+    }
+
+    GpuValidation ValidateFrameStorage(size_t byteCount, uint32_t stride) {
+        return ValidateFrameElements("storage", byteCount, stride, kMaxFrameStorageBytes);
+    }
+
+    GpuValidation ValidateStorageDraw(const PipelineDesc& desc, const GpuFrameStorage& bound) {
+        if (desc.storageStride == 0) {
+            return {};
+        }
+        if (bound.Empty()) {
+            return std::unexpected(String("a draw with a pipeline that reads storage and no storage set"));
+        }
+        if (bound.stride != desc.storageStride) {
+            return std::unexpected(Format("the storage elements are {} bytes apart, the pipeline reads them {} apart", bound.stride, desc.storageStride));
+        }
+        return {};
+    }
+
+    GpuValidation ValidateFirstInstance(uint32_t firstInstance, uint32_t instanceCount) {
+        if (firstInstance >= instanceCount) {
+            return std::unexpected(Format("the first instance {} is past the {} instances of the block", firstInstance, instanceCount));
+        }
+        return {};
+    }
+
+    GpuValidation ValidateInstancedDraw(const PipelineDesc& desc, const GpuFrameInstances& bound, uint32_t firstInstance, uint32_t instanceCount) {
+        if (!desc.IsInstanced()) {
+            if (instanceCount > 1) {
+                return std::unexpected(Format("a draw of {} instances needs a pipeline with an instance layout", instanceCount));
+            }
+            return {};
+        }
+        if (bound.Empty()) {
+            return std::unexpected(String("a draw with an instanced pipeline and no instances set"));
+        }
+        if (bound.stride != desc.instanceLayout.stride) {
+            return std::unexpected(Format("the instances are {} bytes apart, the pipeline reads them {} apart", bound.stride, desc.instanceLayout.stride));
+        }
+        if (uint64_t{firstInstance} + instanceCount > bound.count) {
+            return std::unexpected(Format("the draw reads {} instances from {}, the block holds {}", instanceCount, firstInstance, bound.count));
         }
         return {};
     }

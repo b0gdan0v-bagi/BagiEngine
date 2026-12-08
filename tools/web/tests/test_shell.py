@@ -187,9 +187,9 @@ class ShellScriptTest(unittest.TestCase):
         self.assertIsNotNone(match)
         self.assertIn("setProgress", match.group(0))
 
-    def test_webgl_is_tested_with_both_contexts_and_a_failure_stops_before_the_game_starts(self):
-        self.assertIn('getContext("webgl2")', self.script)
-        self.assertIn('getContext("webgl")', self.script)
+    def test_webgl_2_is_asked_for_and_a_failure_stops_before_the_game_starts(self):
+        # The engine's renderer has no WebGL 1 form
+        self.assertEqual(re.findall(r'getContext\("(webgl\w*)"\)', self.script), ["webgl2"])
         failure = re.search(r"if \(!hasWebGL\(\)\) \{(.*?)\n\s{12}\}", self.script, flags=re.DOTALL)
         self.assertIsNotNone(failure, "no branch for a missing WebGL")
         self.assertIn("showError(", failure.group(1))

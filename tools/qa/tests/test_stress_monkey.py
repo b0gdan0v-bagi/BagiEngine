@@ -52,9 +52,10 @@ def test_a_small_reset_is_added_for_each_scene_and_nothing_else(module):
     assert [(move.kind, move.method, move.params) for move in kept] == [(KIND_RESET, "reset", {"scene": scene, "count": 20}) for scene in sorted(SCENES)]
 
 
-def test_no_move_goes_to_the_cube(module):
-    to_cube = [Move(KIND_ACTION, PERFORM_ACTION_METHOD, {"type": "set_scene", "scene": "cube"}, "set_scene cube"), Move(KIND_RESET, "reset", {"scene": "cube"}, "reset cube")]
-    kept = module.monkey_moves(answer(scenes=[*SCENES, "cube"]), [*to_cube, set_count(1)])
+@pytest.mark.parametrize("scene", ["cube", "cubes", "crowd"])
+def test_no_move_goes_to_a_3d_scene(module, scene):
+    to_it = [Move(KIND_ACTION, PERFORM_ACTION_METHOD, {"type": "set_scene", "scene": scene}, f"set_scene {scene}"), Move(KIND_RESET, "reset", {"scene": scene}, f"reset {scene}")]
+    kept = module.monkey_moves(answer(scenes=[*SCENES, scene]), [*to_it, set_count(1)])
     assert sorted(move.params.get("scene", "") for move in kept) == sorted(["", *SCENES])
 
 

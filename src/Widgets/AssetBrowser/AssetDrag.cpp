@@ -25,6 +25,7 @@ namespace BECore {
             case AssetKind::Sound:
             case AssetKind::UiDocument:
             case AssetKind::Node:
+            case AssetKind::Model:
                 return true;
             case AssetKind::None:
             case AssetKind::Scene:

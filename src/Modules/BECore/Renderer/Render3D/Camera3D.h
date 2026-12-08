@@ -1,6 +1,9 @@
 #pragma once
 
 #include <BECore/Math/Mat4.h>
+#include <BECore/Math/Ray3.h>
+#include <BECore/Math/Vec2.h>
+#include <cmath>
 #include <numbers>
 
 namespace BECore {
@@ -26,6 +29,17 @@ namespace BECore {
         /// View to clip space for a target of @p aspect (width over height): depth 0 to 1, Y up
         [[nodiscard]] Mat4 ProjectionMatrix(float aspect) const {
             return Mat4::Perspective(fovYRadians, aspect, nearPlane, farPlane);
+        }
+
+        /// The ray from the camera through the point @p ndc of its picture (x and y from -1 to 1, Y up) on a target of @p aspect. Its parameter
+        /// is the view depth, the measure of the near and the far plane
+        [[nodiscard]] Ray3 MakeRay(const Vec2& ndc, float aspect) const {
+            // The basis of Mat4::LookAt
+            const Vec3 forward = (target - position).Normalized();
+            const Vec3 side = Cross(forward, up).Normalized();
+            const Vec3 cameraUp = Cross(side, forward);
+            const float halfHeight = std::tan(fovYRadians * 0.5f);  // at a depth of 1
+            return {position, forward + side * (ndc.x * halfHeight * aspect) + cameraUp * (ndc.y * halfHeight)};
         }
     };
 

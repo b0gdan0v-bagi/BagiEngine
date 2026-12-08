@@ -2,7 +2,9 @@
 
 #include <BECore/Math/Vec2.h>
 #include <BECore/Math/Vec3.h>
+#include <BECore/Math/Vec4.h>
 #include <BECore/Renderer/Gpu/GpuTypes.h>
+#include <BECore/Types/Types.h>
 #include <cstdint>
 #include <type_traits>
 
@@ -28,6 +30,33 @@ namespace BECore {
         layout.AddAttribute(kVertex3DPositionLocation, VertexFormat::Float3, offsetof(Vertex3D, position));
         layout.AddAttribute(kVertex3DNormalLocation, VertexFormat::Float3, offsetof(Vertex3D, normal));
         layout.AddAttribute(kVertex3DUvLocation, VertexFormat::Float2, offsetof(Vertex3D, uv));
+        return layout;
+    }
+
+    /// A vertex of a skinned mesh: a Vertex3D at rest, in the space of the mesh, and the four joints that move it
+    struct SkinnedVertex3D {
+        Vec3 position;
+        Vec3 normal;
+        Vec2 uv;
+        Array<uint8_t, 4> joints{};  ///< into the joint matrices of the instance
+        Vec4 weights{};              ///< one per joint above, summing to 1
+    };
+
+    static_assert(std::is_standard_layout_v<SkinnedVertex3D> && sizeof(SkinnedVertex3D) == 12 * sizeof(float) + 4, "SkinnedVertex3D goes to the GPU as it is");
+
+    // Behind the locations of InstanceData, which a skinned pipeline reads too
+    constexpr uint32_t kVertex3DJointsLocation = 10;
+    constexpr uint32_t kVertex3DWeightsLocation = 11;
+
+    /// The vertex buffer layout of SkinnedVertex3D
+    [[nodiscard]] inline VertexLayout MakeSkinnedVertex3DLayout() {
+        VertexLayout layout;
+        layout.stride = sizeof(SkinnedVertex3D);
+        layout.AddAttribute(kVertex3DPositionLocation, VertexFormat::Float3, offsetof(SkinnedVertex3D, position));
+        layout.AddAttribute(kVertex3DNormalLocation, VertexFormat::Float3, offsetof(SkinnedVertex3D, normal));
+        layout.AddAttribute(kVertex3DUvLocation, VertexFormat::Float2, offsetof(SkinnedVertex3D, uv));
+        layout.AddAttribute(kVertex3DJointsLocation, VertexFormat::Uint8x4, offsetof(SkinnedVertex3D, joints));
+        layout.AddAttribute(kVertex3DWeightsLocation, VertexFormat::Float4, offsetof(SkinnedVertex3D, weights));
         return layout;
     }
 

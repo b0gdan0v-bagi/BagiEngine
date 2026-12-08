@@ -1,0 +1,56 @@
+# WebGl Module
+
+`WebGlModule` (`src/CoreWebGl/`, included as `<CoreWebGl/...>`) is the renderer backend of the browser, on **WebGL 2** (OpenGL ES 3.0). It exists in a web build only (`ENGINE_WITH_WEBGL`), so a desktop build and `ctest` compile none of it. Why WebGL 2 and not WebGPU: `.claude/rules/rendering-module.md`, "Generic GPU interface and 3D".
+
+## `WebGlRendererBackend`
+
+An `IRenderer` named by `renderer="WebGlRendererBackend"`. Its contract is the one of the SDL GPU backend (`../SdlGpu/CLAUDE.md`, "Life", "Window"), with these differences. It is tested by `BagiWebGlTests` in a browser (`.claude/rules/tests-module.md`, "GPU tests").
+
+- **One context:** a page has one canvas, and a canvas hands a later context the very object of the one before, with the state it was left in. So a start sets every state the backend relies on, and `Destroy()` deletes every object it made. `InitializeOffscreen(width, height)` needs the canvas too, through a window of its own.
+- **Back buffer:** a framebuffer of the backend's own (`SRGB8_ALPHA8`), so blending is linear as on the other GPU backends. The canvas has no sRGB form and starts its rows at the bottom: `Present()` draws the back buffer into it with a pass that encodes and turns it over.
+- **Row 0 is the top** of every other framebuffer, as in an uploaded texture, because the shaders are built with Y turned over. So scissor, viewport, `readPixels` and sampling need no flip, and the front face is `GL_CW`.
+- **Swap interval 1** keeps Emscripten's loop on `requestAnimationFrame`; 0 (`--uncapped`) moves it to a timer.
+- The back buffer follows the window at `BeginFrame()`. Nothing sleeps for a hidden window: the thread is the page's.
+- **A lost context** (the browser takes it from a page, as under memory pressure) is not recovered from: no object is made again, and a capture answers an error. The page's shell tells the user to load it anew (`web/shell.html`).
+
+## 2D draws
+
+As on SDL GPU (`../SdlGpu/CLAUDE.md`, "2D draws"): `SubmitBatch()` records the batch with `GpuPainter2D` through the backend's own device. GL has no pass object, so the 2D pass is only the backend remembering the output the draws are in. Whatever else draws (a pass of the device, the target calls, `Present()`) forgets it, and the next 2D draw sets the output up afresh: new code that draws outside the device calls `EndDrawPass()` first.
+
+## ImGui
+
+In a window the backend serves `RenderEvents::ImGui*Event`, with `ImGui_ImplSDL3` for the platform side and a renderer of its own (`WebGlImGuiRenderer`) for the draw data, since the vendored ImGui has no OpenGL backend and nothing is added to it. It draws into the back buffer with the program of `ImGui.slang`, which makes the vertex colours linear as on SDL GPU.
+
+- **Textures:** ImGui asks for them as it goes (`ImGuiBackendFlags_RendererHasTextures`); they are `RGBA8`, whose texels are taken as they are. What `ImGui::Image` shows is the GL name of an engine texture or target.
+- GL ES 3.0 adds no vertex offset at a draw: that of a command goes into the attribute pointers, as in the device. A command with texture 0 draws nothing.
+- A page has no windows outside its canvas, so ImGui is given no platform windows.
+- `Destroy()` stops the renderer first, when nothing else has.
+
+## `WebGlDevice`
+
+Its contract is that of the other devices (`../SdlGpu/CLAUDE.md`, "`SdlGpuDevice`"). A recorded call is a GL call made at once, so every rule is checked before GL: an error of GL is read by nobody and fails the browser test run.
+
+- A draw binds again all it reads (framebuffer, program, vertex pointers, index buffer, textures), since a resource made in the middle of a pass moves GL's bindings. Blend, cull and depth state are set at `SetPipeline()`: making a resource leaves them.
+- GL ES 3.0 adds no vertex offset at a draw, so it goes into the attribute pointers; a draw whose offset starts before the vertex data is dropped.
+- A caller's buffer is held while bound: GL has no deferred release, and a deleted buffer is none for the next draw.
+- WebGL 2 always restarts the primitive at the largest index of a type, so 16-bit indices name vertices up to 65534.
+- A viewport is rounded to whole pixels.
+- **Frame geometry** (`WebGlFrameGeometry`): a vertex and an index buffer per frame, two pairs taken in turn.
+- A depth texture is attached to the output's framebuffer for the length of a pass, which holds it; a depth-only pass has a framebuffer of the device without a colour attachment (draw buffer `NONE`).
+- A sampled depth texture is unbound when its pass ends: left in a unit, it would make a later pass into it a feedback loop.
+- **Instances:** GL ES 3.0 has no base instance either, so the first one is part of the attribute pointers. The blocks of a frame share a buffer in `WebGlFrameGeometry`; one that is outgrown stays until the next frame, since a block handed out still names it.
+- **Frame storage** (`WebGlFrameStorage`): GL ES 3.0 has no storage buffers, so a block is an `RGBA32F` texture of its own, `kWebGlStorageRowTexels` to a row, sampled nearest (a float texture with a linear filter reads as zeros). It takes the unit behind the texture slots (`kWebGlStorageUnit`). A block of more rows than the longest texture side is refused.
+
+## Resources
+
+- **Release:** a resource keeps its GL names in a `WebGlOwnedHandles` member; the `WebGlObjects` of the backend deletes those of the live resources at `Destroy()`, from then on they read 0. `IsOwnedBy()` is how a resource of another backend, or of an earlier start, is refused: the context object is the same one after a restart, so its old names must not reach it.
+- **Checked before GL:** a size past `GL_MAX_TEXTURE_SIZE` or without pixels is refused by the backend, since a GL error fails the test run. Nothing asks `glGetError()` after an allocation: it stalls the browser.
+- **Textures** are `SRGB8_ALPHA8` (`RGBA8` for a data texture) with the levels of `MipChain`, sampled trilinear and clamped to the edge, as on the other GPU backends. Their native handle, like a target's ImGui id, is the GL name.
+- **Files:** `WebGlTextureLoader` serves image files while this backend is the active renderer; a file it cannot make a texture of gives a failed one, which nothing draws or counts.
+- **Targets** keep the contract of `../SdlGpu/CLAUDE.md`, "Targets": `SetRenderTarget()` clears at once with the colour of the last `Clear()`, else opaque black, and binds nothing between frames.
+
+## Shaders
+
+The build turns every shader of `ShaderIds`, ImGui's and the empty fragment shader into GLSL ES 3.00 and embeds the text (`CMakeLists.txt`; the binding names, the storage texture and the `Draw` block: `rendering-module.md`). `FindWebGlShader()` (`WebGlShaderTable.h`) gives the two stages of a `ShaderId` with its `ShaderInterface`; a shader that declares no fragment stage gets the empty one, since GL links no program without. ImGui's program has no `ShaderId`.
+
+A new shader is a line in `CMakeLists.txt` and a row in `WebGlShaderTable.cpp`. A mistake in one shows only when the browser links the program.

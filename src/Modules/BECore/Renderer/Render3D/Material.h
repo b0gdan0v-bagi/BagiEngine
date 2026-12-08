@@ -1,15 +1,24 @@
 #pragma once
 
 #include <BECore/Math/Color.h>
+#include <BECore/Math/Rect.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/ITexture.h>
 
 namespace BECore {
 
     /// What a mesh instance looks like: the texture multiplied by the tint. No texture means a white one (Renderer3D supplies it), so the tint alone colors the mesh.
+    /// A normal map, an alpha cutoff or `doubleSided` makes it a surface material, drawn by the surface shaders.
     struct Material {
         IntrusivePtr<ITexture> texture;
-        Color tint{255, 255, 255, 255};  ///< sRGB bytes like every Color of the engine; the renderer converts to linear
+        Color tint{255, 255, 255, 255};       ///< sRGB bytes like every Color of the engine; the renderer converts to linear
+        Rect uvRect{0.0f, 0.0f, 1.0f, 1.0f};  ///< the part of the texture the mesh shows, in UV units: the mesh's 0 to 1 maps onto it
+        /// In the tangent space of the mesh's UVs, as glTF stores it; a data texture (IRenderer::CreateDataTexture), mapped by uvRect like `texture`
+        IntrusivePtr<ITexture> normalMap;
+        float normalScale = 1.0f;  ///< how far the normal map leans the surface; not read without one
+        /// Above 0: a pixel whose texel alpha times tint alpha is below this is not drawn and the rest is opaque, whatever the tint's alpha
+        float alphaCutoff = 0.0f;
+        bool doubleSided = false;  ///< both sides are drawn, each lit from its own, and cast a shadow
     };
 
 }  // namespace BECore

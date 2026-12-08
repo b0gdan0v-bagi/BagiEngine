@@ -108,4 +108,4 @@ CoreManager::GetTaskManager().RunOnMainThread([]() -> Task<void> {
 
 ## Not there yet
 
-`Vec3` and `Vec4` are `Tweenable` (`Math/`); a `Quat` or `Mat4` is not tweened. A clip has no cancel callback of its own (rule 14).
+`Vec3`, `Vec4`, `Quat` are `Tweenable` (`Math/`); a `Mat4` is not tweened. A clip has no cancel callback of its own (rule 14).

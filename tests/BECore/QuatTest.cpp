@@ -1,3 +1,4 @@
+#include <BECore/Animation/TweenManager.h>
 #include <BECore/Math/Quat.h>
 #include <Common/MathTestSupport.h>
 #include <gtest/gtest.h>
@@ -28,6 +29,13 @@ namespace BECore::Tests {
 
         Quat Negated(const Quat& q) {
             return {-q.x, -q.y, -q.z, -q.w};
+        }
+
+        /// Rotations, not components: `q` and `-q` are one
+        void ExpectSameRotation(const Quat& actual, const Quat& expected) {
+            for (const Vec3& axis : {kAxisX, kAxisY, kAxisZ}) {
+                ExpectVecNear(actual.Rotate(axis), expected.Rotate(axis));
+            }
         }
 
     }  // namespace
@@ -184,6 +192,70 @@ namespace BECore::Tests {
         const auto loaded = RoundTripThroughXml(original);
         ASSERT_TRUE(loaded.has_value());
         EXPECT_EQ(*loaded, original);
+    }
+
+    TEST(QuatTest, EulerAppliesRollThenPitchThenYaw) {
+        const Vec3 angles{0.3f, -1.1f, 0.7f};
+        const Quat expected = Quat::FromAxisAngle(kAxisY, angles.y) * Quat::FromAxisAngle(kAxisX, angles.x) * Quat::FromAxisAngle(kAxisZ, angles.z);
+        ExpectQuatNear(Quat::FromEuler(angles), expected);
+        // Roll turns X to Y, pitch turns that to Z, yaw turns that to X
+        ExpectVecNear(Quat::FromEuler({kHalfPi, kHalfPi, kHalfPi}).Rotate(kAxisX), kAxisX);
+    }
+
+    TEST(QuatTest, EulerAnglesRoundTrip) {
+        for (const Vec3& angles : {Vec3{}, Vec3{0.3f, -1.1f, 0.7f}, Vec3{-1.2f, 3.0f, -2.9f}, Vec3{1.5f, 0.4f, 2.0f}, Vec3{0.0f, kHalfPi, 0.0f}}) {
+            ExpectVecNear(Quat::FromEuler(angles).ToEuler(), angles);
+        }
+    }
+
+    TEST(QuatTest, EulerAnglesOfAPitchPastTheVerticalNameTheSameRotation) {
+        const Quat q = Quat::FromEuler({2.5f, 0.4f, 0.3f});
+        const Vec3 angles = q.ToEuler();
+        EXPECT_LE(std::abs(angles.x), kHalfPi);
+        ExpectSameRotation(Quat::FromEuler(angles), q);
+        ExpectSameRotation(Quat::FromEuler(Negated(q).ToEuler()), q);
+    }
+
+    TEST(QuatTest, EulerAtThePoleGivesTheWholeTurnToYaw) {
+        for (const float pitch : {kHalfPi, -kHalfPi}) {
+            const Quat q = Quat::FromEuler({pitch, 0.9f, 0.4f});
+            const Vec3 angles = q.ToEuler();
+            // Looking up, yaw and roll subtract; looking down, they add
+            ExpectVecNear(angles, {pitch, pitch > 0.0f ? 0.5f : 1.3f, 0.0f});
+            EXPECT_EQ(angles.z, 0.0f);
+            ExpectSameRotation(Quat::FromEuler(angles), q);
+        }
+    }
+
+    TEST(QuatTest, EulerAnglesNextToThePoleKeepTheRotation) {
+        for (const float distance : {1e-2f, 1e-3f, 1e-4f, 1e-6f}) {
+            for (const float pitch : {kHalfPi - distance, distance - kHalfPi}) {
+                const Quat q = Quat::FromEuler({pitch, -2.0f, 1.0f});
+                ExpectSameRotation(Quat::FromEuler(q.ToEuler()), q);
+            }
+        }
+    }
+
+    TEST(QuatTest, LerpGivesBackItsEndsAndSlerpsBetween) {
+        const Quat from = Quat::FromAxisAngle(kAxisY, 0.2f);
+        // The far twin of the target, which `Slerp` would negate
+        const Quat to = Negated(Quat::FromAxisAngle(kAxisY, 1.2f));
+        EXPECT_EQ(Lerp(from, to, 0.0f), from);
+        EXPECT_EQ(Lerp(from, to, 1.0f), to);
+        ExpectQuatNear(Lerp(from, to, 0.5f), Quat::FromAxisAngle(kAxisY, 0.7f));
+        // An overshooting ease goes past the target
+        ExpectQuatNear(Lerp(from, to, 1.1f), Quat::FromAxisAngle(kAxisY, 1.3f));
+    }
+
+    TEST(QuatTest, TweenEndsExactlyOnTheTarget) {
+        TweenManager tweens;
+        const Quat to = Negated(Quat::FromAxisAngle(Vec3(1.0f, 2.0f, 3.0f), 1.0f));
+        Quat value;
+        tweens.Start<Quat>(Quat::Identity(), to, {.duration = 0.5f}, [&value](const Quat& q) { value = q; });
+        tweens.Advance(0.25f);
+        ExpectSameRotation(value, Quat::FromAxisAngle(Vec3(1.0f, 2.0f, 3.0f), 0.5f));
+        tweens.Advance(0.25f);
+        EXPECT_EQ(value, to);
     }
 
 }  // namespace BECore::Tests

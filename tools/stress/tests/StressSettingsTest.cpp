@@ -36,6 +36,7 @@ namespace BECore::Stress::Tests {
         EXPECT_DOUBLE_EQ(result->budgetMs, 16.6);
         EXPECT_FALSE(result->interleave);
         EXPECT_FALSE(result->noBatching);
+        EXPECT_FALSE(result->noShadow);
         EXPECT_EQ(result->atlases, 4u);
         EXPECT_EQ(result->language, StressLanguage::En);
         EXPECT_EQ(result->load.spriteSize, 0u);
@@ -54,7 +55,7 @@ namespace BECore::Stress::Tests {
 
     TEST(StressSettingsTest, EveryFlagIsRead) {
         const auto result = Parse({"--stress-scene=ui", "--stress-count=300", "--stress-frames=600", "--stress-warmup=0", "--stress-ramp", "--stress-measure=cpu", "--stress-budget-ms=8.5",
-                                   "--stress-interleave", "--stress-no-batching", "--stress-atlases=8", "--stress-language=ru"});
+                                   "--stress-interleave", "--stress-no-batching", "--stress-no-shadow", "--stress-atlases=8", "--stress-language=ru"});
         ASSERT_TRUE(result.has_value());
         EXPECT_EQ(result->scene, StressScene::Ui);
         EXPECT_EQ(result->count, 300u);
@@ -65,6 +66,7 @@ namespace BECore::Stress::Tests {
         EXPECT_DOUBLE_EQ(result->budgetMs, 8.5);
         EXPECT_TRUE(result->interleave);
         EXPECT_TRUE(result->noBatching);
+        EXPECT_TRUE(result->noShadow);
         EXPECT_EQ(result->atlases, 8u);
         EXPECT_EQ(result->language, StressLanguage::Ru);
     }
@@ -119,6 +121,14 @@ namespace BECore::Stress::Tests {
         ExpectErrorNaming({"--stress-count=99999999999999"}, "--stress-count");
         ExpectErrorNaming({"--stress-frames= 5"}, "--stress-frames");
         ExpectErrorNaming({"--stress-warmup=x"}, "--stress-warmup");
+    }
+
+    TEST(StressSettingsTest, TheFrameMeasureHasADefaultBudgetOfItsOwn) {
+        const auto result = Parse({"--stress-measure=frame"});
+        ASSERT_TRUE(result.has_value());
+        EXPECT_EQ(result->measure, StressMeasure::Frame);
+        EXPECT_DOUBLE_EQ(result->budgetMs, kDefaultFrameBudgetMs);
+        EXPECT_DOUBLE_EQ(Parse({"--stress-budget-ms=8", "--stress-measure=frame"})->budgetMs, 8.0);
     }
 
     TEST(StressSettingsTest, TheBudgetIsADecimalWithinItsBounds) {
@@ -179,7 +189,7 @@ namespace BECore::Stress::Tests {
         ExpectErrorNaming({"--stress-measure=wall"}, "--stress-measure");
         ExpectErrorNaming({"--stress-language=de"}, "--stress-language");
         const auto result = Parse({"--stress-scene=3d"});
-        EXPECT_TRUE(result.error().find("sprites, entities, ui, cube, physics") != String::npos) << result.error().c_str();
+        EXPECT_TRUE(result.error().find("sprites, entities, ui, cube, physics, cubes, crowd") != String::npos) << result.error().c_str();
     }
 
     TEST(StressSettingsTest, AnEmptyValueIsAnError) {
@@ -215,6 +225,7 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(ToFlagValue(StressLanguage::Ru), "ru");
         EXPECT_EQ(ToFlagValue(StressMeasure::Cpu), "cpu");
         EXPECT_EQ(ToFlagValue(StressPhysicsMode::Settled), "settled");
+        EXPECT_EQ(ToFlagValue(StressMeasure::Frame), "frame");
         EXPECT_FALSE(ParseScene("").has_value());
         EXPECT_FALSE(ParseScene("sprite").has_value());
         EXPECT_FALSE(ParseLanguage("english").has_value());

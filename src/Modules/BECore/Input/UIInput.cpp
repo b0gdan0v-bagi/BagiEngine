@@ -86,10 +86,12 @@ namespace BECore {
 
     void UIInput::BeginDispatch() {
         ++_dispatchDepth;
+        ++_dispatchSerial;
     }
 
     void UIInput::EndDispatch() {
         --_dispatchDepth;
+        ++_dispatchSerial;
         if (_dispatchDepth == 0) {
             ApplyDeferredChanges();
         }

@@ -78,6 +78,10 @@ namespace BECore {
         [[nodiscard]] VkDescriptorSetLayout GetFrameSetLayout() const {
             return _pipelineContext.frameSetLayout;
         }
+        /// For the descriptor sets of the Frame block with frame storage
+        [[nodiscard]] VkDescriptorSetLayout GetFrameStorageSetLayout() const {
+            return _pipelineContext.frameStorageSetLayout;
+        }
 
     private:
         Setup _setup;

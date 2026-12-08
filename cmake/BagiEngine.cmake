@@ -205,7 +205,7 @@ if(NOT ENGINE_TEST_SHARDS MATCHES "^[1-9][0-9]*$")
     message(FATAL_ERROR "ENGINE_TEST_SHARDS must be a positive integer, not '${ENGINE_TEST_SHARDS}'")
 endif()
 
-if(ENGINE_BUILD_TESTS)
+if(ENGINE_BUILD_TESTS OR ENGINE_WEB_GL_TESTS)
     if(NOT EXISTS "${BAGI_ENGINE_DIR}/external/googletest/CMakeLists.txt")
         message(FATAL_ERROR "GoogleTest submodule is missing. Run: git submodule update --init external/googletest "
                             "(or configure with -DENGINE_BUILD_TESTS=OFF to skip the tests).")
@@ -491,6 +491,9 @@ function(be_link_engine TARGET_NAME)
         if(TARGET SdlGpuModule)
             target_link_libraries(${TARGET_NAME} PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,SdlGpuModule>)
         endif()
+        if(TARGET WebGlModule)
+            target_link_libraries(${TARGET_NAME} PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,WebGlModule>)
+        endif()
     endif()
 endfunction()
 
@@ -737,13 +740,16 @@ add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/SDL)
 
 # Optional: path to Vulkan SDK (Windows). If set and Lib/vulkan-1.lib exists, used for linking; else vendored external/Vulkan-Loader is used.
 set(VULKAN_SDK "C:/VulkanSDK/1.4.341.1" CACHE PATH "Path to Vulkan SDK (optional; used for loader on Windows)")
-# The shader steps of the two GPU backends
+# The shader steps of the GPU backends
 include(${BAGI_ENGINE_DIR}/cmake/BagiShaders.cmake)
 if(ENGINE_WITH_VULKAN)
     add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Vulkan)
 endif()
 if(ENGINE_WITH_SDL_GPU)
     add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/SdlGpu)
+endif()
+if(ENGINE_WITH_WEBGL)
+    add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/WebGl)
 endif()
 
 # Game infrastructure (IGame, GameManager). Concrete games live outside the engine and register through it.
@@ -958,11 +964,13 @@ endfunction()
 # =============================================================================
 # Game tests
 # =============================================================================
+# BagiEngineTestSupport: main(), the engine environment and the assert bridge shared by every gtest executable
+if(ENGINE_BUILD_TESTS OR ENGINE_WEB_GL_TESTS)
+    add_subdirectory(${BAGI_ENGINE_DIR}/tests/Common)
+endif()
+
 if(ENGINE_BUILD_TESTS)
     include(GoogleTest)
-
-    # BagiEngineTestSupport: main(), the engine environment and the assert bridge shared by every gtest executable
-    add_subdirectory(${BAGI_ENGINE_DIR}/tests/Common)
 
     # The .claude/settings.json of the top-level checkout against the engine's SessionStart hook, registered here so that a game
     # has the check too. extended: a game that takes a new engine fails the full run, not the everyday one, until it copies the entry.

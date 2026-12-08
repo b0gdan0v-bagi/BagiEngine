@@ -1,7 +1,11 @@
 #pragma once
 
+#include <BECore/Control/ControlTypes.h>
+#include <BECore/Control/JsonView.h>
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
+#include <expected>
 
 namespace BECore {
 
@@ -13,6 +17,11 @@ namespace BECore {
     /// own
     inline constexpr uint32_t kControlPointerId = 0;
 
+    /// The word that the `takenBy` of every click by name (`ui_click`, `scene_click`) has for a press no handler took
+    struct ClickNames {
+        static constexpr auto takenByNone = "none"_intern;
+    };
+
     /// What a click at a point came to
     struct PointClick {
         bool consumed = false;                   ///< a handler took the press
@@ -21,6 +30,12 @@ namespace BECore {
 
     /// Moves the pointer to the output pixel (@p x, @p y), presses @p button and releases it through @p input, as a person does
     PointClick ClickOutputPoint(UIInput& input, float x, float y, uint8_t button, uint32_t which);
+
+    /// The SDL button of the member `button` of a click: "left" (also when absent), "right" or "middle"; else its `invalid_params`
+    [[nodiscard]] std::expected<uint8_t, ControlError> RequireParamButton(JsonView params);
+
+    /// The pointer id of the member `which` of a click or a wheel, `kControlPointerId` when absent; else its `invalid_params`
+    [[nodiscard]] std::expected<uint32_t, ControlError> RequireParamPointer(JsonView params);
 
     /// Turns the wheel by (@p dx, @p dy) with the pointer at the output pixel (@p x, @p y) through @p input; @p flipped is SDL's `SDL_MOUSEWHEEL_FLIPPED`. The pointer is not moved first:
     /// a wheel carries its own position, and a person's wheel does not move the pointer. @return whether a handler took it

@@ -24,7 +24,7 @@ ctest --preset macos-debug-all       # every test (build-project.md, "Tests")
 
 **Module order** (bottom → top; every module links `BECoreModule`, which provides the PCH):
 ```
-BECore → Events → TaskSystem → Physics → RemoteControl → SDL → Vulkan / SdlGpu → Games → Rooms → RoomClient → RoomStore → RoomServer → Runtime (src/Application, src/Widgets) → game → executable
+BECore → Events → TaskSystem → Physics → RemoteControl → SDL → Vulkan / SdlGpu / WebGl → Games → Rooms → RoomClient → RoomStore → RoomServer → Runtime (src/Application, src/Widgets) → game → executable
 ```
 
 **Stack:** CMake 3.31+ / Ninja, SDL3, ImGui, EASTL, pugixml, stb, dr_flac, fmt, Box2D, GoogleTest.
@@ -39,7 +39,7 @@ config/, assets/  engine content; a game's file of the same name wins (FileSyste
 tools/            Python and helper tools (tools/CLAUDE.md)
 ```
 
-**BECore subsystems** (each has a `CLAUDE.md`): `GameManager/CoreManager` (service locator), `Scene/`, `Board/`, `Edit/` (undo and redo), `UI/`, `Text/`, `Animation/`, `Particles/`, `Control/`, `Save/`, `Config/`, `Cook/` (XML content to `.bin`), `File/`, `FileSystem/`, `Resource/`, `Renderer/`, `Audio/`, `Bindings/`, `Reflection/`, `Logger/`, `Profiler/`, `Memory/` (arenas, pools).
+**BECore subsystems** (each has a `CLAUDE.md`): `GameManager/CoreManager` (service locator), `Scene/`, `Board/`, `Edit/` (undo and redo), `UI/`, `Text/`, `Animation/`, `Model/`, `Particles/`, `Control/`, `Save/`, `Config/`, `Cook/` (XML content to `.bin`), `File/`, `FileSystem/`, `Resource/`, `Renderer/`, `Audio/`, `Bindings/`, `Reflection/`, `Logger/`, `Profiler/`, `Memory/` (arenas, pools).
 
 **Serialization:** split `ISerializer` / `IDeserializer`, never archive-style. Reflection code is generated from `BE_CLASS` / `BE_REFLECT_FIELD` (`.claude/rules/reflection-module.md`).
 

@@ -231,6 +231,247 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
       }
     },
     {
+      "name": "stress-sprites-sdl-gpu-api",
+      "about": "stress-sprites-vulkan on the SDL GPU API (Metal on macOS), the same load and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing. On a Mac16,7 (M4 Pro), macos-release, medians of five runs alternated with the Vulkan one at load average 6 to 7: work_ms_p50 0.25, cpu_ms_p50 0.35 ms, 23 draw calls (Vulkan 0.26 and 0.45)",
+      "fast": false,
+      "command": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "sprites", "--count", "5000", "--frames", "300", "--warmup", "30", "--backend", "sdl-gpu-api"],
+      "traceCommand": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "sprites", "--count", "5000", "--frames", "300", "--warmup", "30", "--backend", "sdl-gpu-api", "--trace", "{trace}"],
+      "metrics": {
+        "work_ms_p50": {"source": "json", "key": "workMsP50", "unit": "ms/frame", "better": "lower"},
+        "draw_calls": {"source": "json", "key": "drawCalls", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "primitives": {"source": "json", "key": "primitives", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_switches": {"source": "json", "key": "textureSwitches", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_upload_bytes": {"source": "json", "key": "textureUploadBytes", "unit": "bytes/frame", "better": "lower", "thresholdPercent": 0},
+        "work_ms_p99": {"source": "json", "key": "workMsP99", "unit": "ms/frame", "better": "lower", "gate": false},
+        "cpu_ms_p50": {"source": "json", "key": "cpuMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "frame_ms_p50": {"source": "json", "key": "frameMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "allocs_per_frame": {"source": "json", "key": "allocsPerFrame", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_texture": {"source": "json", "key": "batchBreakTexture", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_blend": {"source": "json", "key": "batchBreakBlend", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_full": {"source": "json", "key": "batchBreakFull", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_clip": {"source": "json", "key": "batchBreakClip", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_unbatched": {"source": "json", "key": "batchBreakUnbatched", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_boundary": {"source": "json", "key": "batchBreakBoundary", "unit": "per frame", "better": "lower", "gate": false},
+        "geometry_upload_bytes": {"source": "json", "key": "geometryUploadBytes", "unit": "bytes/frame", "better": "lower", "gate": false}
+      }
+    },
+    {
+      "name": "stress-sprites-sdl-gpu-api-500k",
+      "about": "stress-sprites-vulkan-500k on the SDL GPU API (Metal on macOS), the same load and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing. On a Mac16,7 (M4 Pro), macos-release, medians of five runs alternated with the Vulkan one at load average 5 to 7: work_ms_p50 23.7, cpu_ms_p50 23.8, update 4.6, draw 16.8, submit 2.3, present 0.04, wait 0.02 ms, 1957 draw calls (Vulkan work 23.4, submit 2.5). The times inform until a baseline shows their noise",
+      "fast": false,
+      "repetitions": 3,
+      "timeoutSeconds": 180,
+      "command": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "sprites", "--count", "500000", "--frames", "200", "--warmup", "30", "--backend", "sdl-gpu-api"],
+      "traceCommand": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "sprites", "--count", "500000", "--frames", "200", "--warmup", "30", "--backend", "sdl-gpu-api", "--trace", "{trace}"],
+      "metrics": {
+        "work_ms_p50": {"source": "json", "key": "workMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "cpu_ms_p50": {"source": "json", "key": "cpuMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "frame_ms_p50": {"source": "json", "key": "frameMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "update_ms_p50": {"source": "json", "key": "updateMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "draw_ms_p50": {"source": "json", "key": "drawMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "submit_ms_p50": {"source": "json", "key": "submitMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "present_ms_p50": {"source": "json", "key": "presentMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "wait_ms_p50": {"source": "json", "key": "waitMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "draw_calls": {"source": "json", "key": "drawCalls", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "primitives": {"source": "json", "key": "primitives", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_switches": {"source": "json", "key": "textureSwitches", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_upload_bytes": {"source": "json", "key": "textureUploadBytes", "unit": "bytes/frame", "better": "lower", "thresholdPercent": 0},
+        "batch_break_texture": {"source": "json", "key": "batchBreakTexture", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_blend": {"source": "json", "key": "batchBreakBlend", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_full": {"source": "json", "key": "batchBreakFull", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_clip": {"source": "json", "key": "batchBreakClip", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_unbatched": {"source": "json", "key": "batchBreakUnbatched", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_boundary": {"source": "json", "key": "batchBreakBoundary", "unit": "per frame", "better": "lower", "gate": false},
+        "geometry_upload_bytes": {"source": "json", "key": "geometryUploadBytes", "unit": "bytes/frame", "better": "lower", "gate": false}
+      }
+    },
+    {
+      "name": "stress-sprites-world-sdl-gpu-api",
+      "about": "stress-sprites-world-vulkan on the SDL GPU API (Metal on macOS), the same load and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing. On a Mac16,7 (M4 Pro), macos-release, medians of five runs alternated with the Vulkan one at load average 4 to 5: work_ms_p50 12.9, update 4.6, draw 6.3, submit 2.0 ms, 34783 primitives, 1957 draw calls (Vulkan work 12.7, submit 1.9). The times inform until a baseline shows their noise",
+      "fast": false,
+      "repetitions": 3,
+      "timeoutSeconds": 180,
+      "command": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "sprites", "--count", "500000", "--frames", "200", "--warmup", "30", "--backend", "sdl-gpu-api", "--world", "4"],
+      "traceCommand": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "sprites", "--count", "500000", "--frames", "200", "--warmup", "30", "--backend", "sdl-gpu-api", "--world", "4", "--trace", "{trace}"],
+      "metrics": {
+        "work_ms_p50": {"source": "json", "key": "workMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "cpu_ms_p50": {"source": "json", "key": "cpuMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "update_ms_p50": {"source": "json", "key": "updateMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "draw_ms_p50": {"source": "json", "key": "drawMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "submit_ms_p50": {"source": "json", "key": "submitMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "draw_calls": {"source": "json", "key": "drawCalls", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "primitives": {"source": "json", "key": "primitives", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_switches": {"source": "json", "key": "textureSwitches", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_upload_bytes": {"source": "json", "key": "textureUploadBytes", "unit": "bytes/frame", "better": "lower", "thresholdPercent": 0},
+        "batch_break_texture": {"source": "json", "key": "batchBreakTexture", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_blend": {"source": "json", "key": "batchBreakBlend", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_full": {"source": "json", "key": "batchBreakFull", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_clip": {"source": "json", "key": "batchBreakClip", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_unbatched": {"source": "json", "key": "batchBreakUnbatched", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_boundary": {"source": "json", "key": "batchBreakBoundary", "unit": "per frame", "better": "lower", "gate": false},
+        "geometry_upload_bytes": {"source": "json", "key": "geometryUploadBytes", "unit": "bytes/frame", "better": "lower", "gate": false}
+      }
+    },
+    {
+      "name": "stress-sprites-fill-sdl-gpu-api",
+      "about": "stress-sprites-fill-vulkan on the SDL GPU API (Metal on macOS), the same load and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing. Without a GPU time the number to read is cpu_ms_p50, almost all of it the wait for the GPU. On a Mac16,7 (M4 Pro), macos-release, medians of five runs alternated with the Vulkan one at load average 4 to 5: cpu_ms_p50 5.41, wait 5.29, work_ms_p50 0.10 ms, 11 draw calls (Vulkan cpu 7.51). The times inform until a baseline shows their noise",
+      "fast": false,
+      "repetitions": 3,
+      "timeoutSeconds": 180,
+      "command": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "sprites", "--count", "2000", "--sprite-size", "512", "--frames", "300", "--warmup", "30", "--backend", "sdl-gpu-api"],
+      "traceCommand": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "sprites", "--count", "2000", "--sprite-size", "512", "--frames", "300", "--warmup", "30", "--backend", "sdl-gpu-api", "--trace", "{trace}"],
+      "metrics": {
+        "work_ms_p50": {"source": "json", "key": "workMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "cpu_ms_p50": {"source": "json", "key": "cpuMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "frame_ms_p50": {"source": "json", "key": "frameMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "wait_ms_p50": {"source": "json", "key": "waitMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "draw_calls": {"source": "json", "key": "drawCalls", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "primitives": {"source": "json", "key": "primitives", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_switches": {"source": "json", "key": "textureSwitches", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_upload_bytes": {"source": "json", "key": "textureUploadBytes", "unit": "bytes/frame", "better": "lower", "thresholdPercent": 0},
+        "batch_break_texture": {"source": "json", "key": "batchBreakTexture", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_blend": {"source": "json", "key": "batchBreakBlend", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_full": {"source": "json", "key": "batchBreakFull", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_clip": {"source": "json", "key": "batchBreakClip", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_unbatched": {"source": "json", "key": "batchBreakUnbatched", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_boundary": {"source": "json", "key": "batchBreakBoundary", "unit": "per frame", "better": "lower", "gate": false},
+        "geometry_upload_bytes": {"source": "json", "key": "geometryUploadBytes", "unit": "bytes/frame", "better": "lower", "gate": false}
+      }
+    },
+    {
+      "name": "stress-sprites-churn-sdl-gpu-api",
+      "about": "stress-sprites-churn-vulkan on the SDL GPU API (Metal on macOS), the same load and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing. On a Mac16,7 (M4 Pro), macos-release, medians of five runs alternated with the Vulkan one at load average 5: work_ms_p50 8.7, update 5.9, draw 2.6, submit 0.12 ms, 83 draw calls (Vulkan work 8.4). The times inform until a baseline shows their noise",
+      "fast": false,
+      "repetitions": 3,
+      "timeoutSeconds": 180,
+      "command": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "sprites", "--count", "20000", "--churn", "100", "--frames", "300", "--warmup", "30", "--backend", "sdl-gpu-api"],
+      "traceCommand": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "sprites", "--count", "20000", "--churn", "100", "--frames", "300", "--warmup", "30", "--backend", "sdl-gpu-api", "--trace", "{trace}"],
+      "metrics": {
+        "work_ms_p50": {"source": "json", "key": "workMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "cpu_ms_p50": {"source": "json", "key": "cpuMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "update_ms_p50": {"source": "json", "key": "updateMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "draw_ms_p50": {"source": "json", "key": "drawMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "submit_ms_p50": {"source": "json", "key": "submitMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "draw_calls": {"source": "json", "key": "drawCalls", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "primitives": {"source": "json", "key": "primitives", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_switches": {"source": "json", "key": "textureSwitches", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_upload_bytes": {"source": "json", "key": "textureUploadBytes", "unit": "bytes/frame", "better": "lower", "thresholdPercent": 0},
+        "batch_break_texture": {"source": "json", "key": "batchBreakTexture", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_blend": {"source": "json", "key": "batchBreakBlend", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_full": {"source": "json", "key": "batchBreakFull", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_clip": {"source": "json", "key": "batchBreakClip", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_unbatched": {"source": "json", "key": "batchBreakUnbatched", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_boundary": {"source": "json", "key": "batchBreakBoundary", "unit": "per frame", "better": "lower", "gate": false},
+        "geometry_upload_bytes": {"source": "json", "key": "geometryUploadBytes", "unit": "bytes/frame", "better": "lower", "gate": false}
+      }
+    },
+    {
+      "name": "stress-sprites-mix-sdl-gpu-api",
+      "about": "stress-sprites-mix-vulkan on the SDL GPU API (Metal on macOS), the same load and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing. On a Mac16,7 (M4 Pro), macos-release, medians of five runs alternated with the Vulkan one at load average 4 to 5: work_ms_p50 7.7, cpu_ms_p50 7.7, update 0.41, draw 2.2, submit 5.0 ms, 6073 draw calls (Vulkan work 6.7, cpu 7.2, submit 3.8, present 0.47). The times inform until a baseline shows their noise",
+      "fast": false,
+      "repetitions": 3,
+      "timeoutSeconds": 180,
+      "command": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "sprites", "--count", "20000", "--mix", "--frames", "300", "--warmup", "90", "--backend", "sdl-gpu-api"],
+      "traceCommand": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "sprites", "--count", "20000", "--mix", "--frames", "300", "--warmup", "90", "--backend", "sdl-gpu-api", "--trace", "{trace}"],
+      "metrics": {
+        "work_ms_p50": {"source": "json", "key": "workMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "cpu_ms_p50": {"source": "json", "key": "cpuMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "update_ms_p50": {"source": "json", "key": "updateMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "draw_ms_p50": {"source": "json", "key": "drawMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "submit_ms_p50": {"source": "json", "key": "submitMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "present_ms_p50": {"source": "json", "key": "presentMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "draw_calls": {"source": "json", "key": "drawCalls", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "primitives": {"source": "json", "key": "primitives", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_switches": {"source": "json", "key": "textureSwitches", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_upload_bytes": {"source": "json", "key": "textureUploadBytes", "unit": "bytes/frame", "better": "lower", "thresholdPercent": 0},
+        "batch_break_texture": {"source": "json", "key": "batchBreakTexture", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_blend": {"source": "json", "key": "batchBreakBlend", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_full": {"source": "json", "key": "batchBreakFull", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_clip": {"source": "json", "key": "batchBreakClip", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_unbatched": {"source": "json", "key": "batchBreakUnbatched", "unit": "per frame", "better": "lower", "gate": false},
+        "batch_break_boundary": {"source": "json", "key": "batchBreakBoundary", "unit": "per frame", "better": "lower", "gate": false},
+        "geometry_upload_bytes": {"source": "json", "key": "geometryUploadBytes", "unit": "bytes/frame", "better": "lower", "gate": false}
+      }
+    },
+    {
+      "name": "stress-cubes-vulkan",
+      "about": "The 3D load: BagiStress cubes on Vulkan, 5000 lit turning cubes over a floor, instances of one mesh in the shadow map and in the picture, 300 frames after 30 of warm-up in a hidden window with the present uncapped, a run of a few seconds; skipped where the backend or a display is missing. update_ms_p50 is the model matrices, draw_ms_p50 the per-instance data and the recording of the two passes, gpu_ms_p50 the GPU's time; draw_calls is exact (one into the map, the cubes and the floor apart into the picture) and so is primitives (the cubes and the floor, once per pass) (tools/stress/src/Stress/CLAUDE.md, The cubes scene)",
+      "fast": false,
+      "command": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "cubes", "--count", "5000", "--frames", "300", "--warmup", "30", "--backend", "vulkan"],
+      "traceCommand": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "cubes", "--count", "5000", "--frames", "300", "--warmup", "30", "--backend", "vulkan", "--trace", "{trace}"],
+      "metrics": {
+        "work_ms_p50": {"source": "json", "key": "workMsP50", "unit": "ms/frame", "better": "lower"},
+        "draw_calls": {"source": "json", "key": "drawCalls", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "primitives": {"source": "json", "key": "primitives", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_switches": {"source": "json", "key": "textureSwitches", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_upload_bytes": {"source": "json", "key": "textureUploadBytes", "unit": "bytes/frame", "better": "lower", "thresholdPercent": 0},
+        "cpu_ms_p50": {"source": "json", "key": "cpuMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "frame_ms_p50": {"source": "json", "key": "frameMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "update_ms_p50": {"source": "json", "key": "updateMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "draw_ms_p50": {"source": "json", "key": "drawMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "allocs_per_frame": {"source": "json", "key": "allocsPerFrame", "unit": "per frame", "better": "lower", "gate": false},
+        "gpu_ms_p50": {"source": "json", "key": "gpuMsP50", "unit": "ms/frame", "better": "lower", "gate": false}
+      }
+    },
+    {
+      "name": "stress-cubes-sdl-gpu-api",
+      "about": "stress-cubes-vulkan on the SDL GPU API (Metal on macOS), the same scene and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing",
+      "fast": false,
+      "command": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "cubes", "--count", "5000", "--frames", "300", "--warmup", "30", "--backend", "sdl-gpu-api"],
+      "traceCommand": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "cubes", "--count", "5000", "--frames", "300", "--warmup", "30", "--backend", "sdl-gpu-api", "--trace", "{trace}"],
+      "metrics": {
+        "work_ms_p50": {"source": "json", "key": "workMsP50", "unit": "ms/frame", "better": "lower"},
+        "draw_calls": {"source": "json", "key": "drawCalls", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "primitives": {"source": "json", "key": "primitives", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_switches": {"source": "json", "key": "textureSwitches", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_upload_bytes": {"source": "json", "key": "textureUploadBytes", "unit": "bytes/frame", "better": "lower", "thresholdPercent": 0},
+        "cpu_ms_p50": {"source": "json", "key": "cpuMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "frame_ms_p50": {"source": "json", "key": "frameMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "update_ms_p50": {"source": "json", "key": "updateMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "draw_ms_p50": {"source": "json", "key": "drawMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "allocs_per_frame": {"source": "json", "key": "allocsPerFrame", "unit": "per frame", "better": "lower", "gate": false}
+      }
+    },
+    {
+      "name": "stress-crowd-vulkan",
+      "about": "The animated crowd: BagiStress crowd on Vulkan, 5000 characters of a 20 joint figure, each a node with a ModelRendererComponent and an AnimatorComponent, a third with a layer over the upper body, over a floor with a shadow map, 300 frames after 30 of warm-up in a hidden window; skipped where the backend or a display is missing. update_ms_p50 is the clips, blends and joint matrices, draw_ms_p50 the instances, the joint block and the recording of the two passes; draw_calls is exact (the crowd and the floor, once per pass) and so is primitives (tools/stress/src/Stress/CLAUDE.md, The crowd scene)",
+      "fast": false,
+      "command": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "crowd", "--count", "5000", "--frames", "300", "--warmup", "30", "--backend", "vulkan"],
+      "traceCommand": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "crowd", "--count", "5000", "--frames", "300", "--warmup", "30", "--backend", "vulkan", "--trace", "{trace}"],
+      "metrics": {
+        "work_ms_p50": {"source": "json", "key": "workMsP50", "unit": "ms/frame", "better": "lower"},
+        "draw_calls": {"source": "json", "key": "drawCalls", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "primitives": {"source": "json", "key": "primitives", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_switches": {"source": "json", "key": "textureSwitches", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_upload_bytes": {"source": "json", "key": "textureUploadBytes", "unit": "bytes/frame", "better": "lower", "thresholdPercent": 0},
+        "cpu_ms_p50": {"source": "json", "key": "cpuMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "frame_ms_p50": {"source": "json", "key": "frameMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "update_ms_p50": {"source": "json", "key": "updateMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "draw_ms_p50": {"source": "json", "key": "drawMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "allocs_per_frame": {"source": "json", "key": "allocsPerFrame", "unit": "per frame", "better": "lower", "gate": false},
+        "gpu_ms_p50": {"source": "json", "key": "gpuMsP50", "unit": "ms/frame", "better": "lower", "gate": false}
+      }
+    },
+    {
+      "name": "stress-crowd-sdl-gpu-api",
+      "about": "stress-crowd-vulkan on the SDL GPU API (Metal on macOS), the same scene and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing",
+      "fast": false,
+      "command": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "crowd", "--count", "5000", "--frames", "300", "--warmup", "30", "--backend", "sdl-gpu-api"],
+      "traceCommand": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "crowd", "--count", "5000", "--frames", "300", "--warmup", "30", "--backend", "sdl-gpu-api", "--trace", "{trace}"],
+      "metrics": {
+        "work_ms_p50": {"source": "json", "key": "workMsP50", "unit": "ms/frame", "better": "lower"},
+        "draw_calls": {"source": "json", "key": "drawCalls", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "primitives": {"source": "json", "key": "primitives", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_switches": {"source": "json", "key": "textureSwitches", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_upload_bytes": {"source": "json", "key": "textureUploadBytes", "unit": "bytes/frame", "better": "lower", "thresholdPercent": 0},
+        "cpu_ms_p50": {"source": "json", "key": "cpuMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "frame_ms_p50": {"source": "json", "key": "frameMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "update_ms_p50": {"source": "json", "key": "updateMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "draw_ms_p50": {"source": "json", "key": "drawMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "allocs_per_frame": {"source": "json", "key": "allocsPerFrame", "unit": "per frame", "better": "lower", "gate": false}
+      }
+    },
+    {
       "name": "stress-entities",
       "about": "BagiStress entities without a window: 30000 nodes with a transform and a looping tween each, nothing drawn, 3000 frames after 120 of warm-up. On a Mac16,7 (M4 Pro), macos-release, three runs on a machine loaded by other loops: work_ms_p50 0.49 to 0.50 ms, p99 0.52 to 0.55 (with every tween restarted from onComplete, runs alternated with these: 0.51 to 0.53, p99 0.70 to 0.72)",
       "fast": true,
@@ -576,9 +817,9 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
 ## Notes
 
 - Headless, the present of the SDL software renderer is most of a frame whatever the scene draws; `work_ms` (the frame without the present) is the number that moves with scene and UI code.
-- The `stress-*` benchmarks run `BagiStress` (`tools/stress/CLAUDE.md`) through `tools/perf/stress_frames.py`; the game measures itself (`work_ms` is the CPU time of a frame without the present, nearest-rank percentiles) and the ramp is a number per scene and machine (the scenes do not compare with one another). The stress scenes are the engine's frame benchmarks; the engine has no game of its own. Their baseline is the owner's word, like every other. `stress-sprites-gpu` and `stress-sprites-vulkan` run the same scene on a GPU backend in a hidden window (`--backend`, `--hidden-window`: `tools/stress/CLAUDE.md`), `stress-sprites-vulkan-500k` at a count where the frame is long enough to read its stages and GPU time (its times inform only), and the loads of the `sprites` scene have one each, their times informing only too: `stress-sprites-world-vulkan` (culling), `-fill-vulkan` (overdraw), `-churn-vulkan` (despawn and spawn) and `-mix-vulkan` (broken batches); all of these skip where the backend is missing (`tools/perf/CLAUDE.md`, exit codes); a machine under load of other workers moves their cpu and frame numbers, not the counts.
+- The `stress-*` benchmarks run `BagiStress` (`tools/stress/CLAUDE.md`) through `tools/perf/stress_frames.py`; the game measures itself (`work_ms` is the CPU time of a frame without the present, nearest-rank percentiles) and the ramp is a number per scene and machine (the scenes do not compare with one another). The stress scenes are the engine's frame benchmarks; the engine has no game of its own. Their baseline is the owner's word, like every other. `stress-sprites-gpu` and `stress-sprites-vulkan` run the same scene on a GPU backend in a hidden window (`--backend`, `--hidden-window`: `tools/stress/CLAUDE.md`), `stress-sprites-vulkan-500k` at a count where the frame is long enough to read its stages and GPU time (its times inform only), and the loads of the `sprites` scene have one each, their times informing only too: `stress-sprites-world-vulkan` (culling), `-fill-vulkan` (overdraw), `-churn-vulkan` (despawn and spawn) and `-mix-vulkan` (broken batches); every `-vulkan` sprite one has a `sdl-gpu-api` twin (`stress-sprites-sdl-gpu-api`, `-sdl-gpu-api-500k`, `stress-sprites-<load>-sdl-gpu-api`) with the same load and counts and no GPU time; `stress-cubes-vulkan` and `stress-cubes-sdl-gpu-api` are the 3D ones, `stress-crowd-vulkan` and `-sdl-gpu-api` the skinned and animated ones; all of these skip where the backend is missing (`tools/perf/CLAUDE.md`, exit codes); a machine under load of other workers moves their cpu and frame numbers, not the counts.
 - The `stress-physics*` benchmarks (the scene `physics`) inform only until a baseline shows their noise: read `-1t` against `stress-physics` for what the threads of the step gain, `-settled` for a world asleep and `-churn` for bodies made and removed.
-- **Exact counts gate at 0 %:** `draw_calls`, `primitives`, `texture_switches` and `texture_upload_bytes` of the benchmarks of the `sprites`, `ui` and `entities` scenes (the ramps and `editor-frame` aside) are what the renderer was asked to do on the manual clock, so any change of one is a change of the scene, of the engine's draws or of the batcher: no repeat with more runs makes it noise, and a change on purpose becomes the baseline on the owner's word. `batch_break_<reason>` and `geometry_upload_bytes` of the GPU benchmarks inform: they say why a gated count moved (`.claude/skills/perf-render/SKILL.md`).
+- **Exact counts gate at 0 %:** `draw_calls`, `primitives`, `texture_switches` and `texture_upload_bytes` of the benchmarks of the `sprites`, `ui`, `entities`, `cubes` and `crowd` scenes (the ramps and `editor-frame` aside) are what the renderer was asked to do on the manual clock, so any change of one is a change of the scene, of the engine's draws or of the batcher: no repeat with more runs makes it noise, and a change on purpose becomes the baseline on the owner's word. `batch_break_<reason>` and `geometry_upload_bytes` of the GPU benchmarks inform: they say why a gated count moved (`.claude/skills/perf-render/SKILL.md`).
 - `value-get` has a line per case and type (`ValueBench <type> <case> ns_per_get=<x>`: `plain`, `const`, `slot`, `tree_field`, `tree_slot`, then `formula_plain`, `formula_tree`, `formula_program`, `formula_native`, `formula_run` (printed, not in the set: `Run` without the look for a bound function), `formula_unfused`, `formula_cached` and `madd_plain`, `madd_program`, `madd_native`, `madd_unfused`; the `Vec3` `madd` program is fused like the numbers), then `ValueBench mask_<case>` with no type (`mask_plain`, `mask_program`, `mask_run` (printed, not in the set), `mask_native`), then `ValueBench derived_hit_1`, `derived_hit_2`, `derived_hit_sources` and `derived_hand` (a `Derived` hit over one level, two levels and one source counter against the hand-kept compare, no type), then `ValueBench trigger_plain` and `trigger_script` (a script of a cell over `RunEffects` against C++, no type), then `ValueBench int32_t list_<op>_<case>` and `ValueBench bool list_<op>_<case>` (`list_count`, `list_any`, `list_any_early`, `list_sum` and `list_nested`, each as `_plain`, `_program` and `_native`: a formula with a loop over a hand's lists against a C++ loop). Nothing in it gates. Only the ratios of one run mean anything, and a loaded machine (other worker loops) moves every one: take the lowest of several runs.
 - `editor-frame` names its own `preset` (`macos-release-editor`), so a run that selects it builds the editor too (a full editor build the first time), which is why it is not `fast`; its baseline is the owner's word like every other.
 - The sentinel (`todo-merge`): `ask`. Its commands: the fast run `python3 <engine>/tools/perf/perf.py --fast --json <scratchpad>/sentinel-<branch-id>.json` after the preflight of `.claude/skills/perf/SKILL.md` step 1; the repeat of the regressed ones `--only <names> --repetitions 10 --no-build`; the investigate command an entry ends with: `/perf-investigate <benchmark>`. A report whose baseline is unavailable (`baselineError`: no store) compared nothing: say that, never "no regression".

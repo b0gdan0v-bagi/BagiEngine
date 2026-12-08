@@ -8,6 +8,7 @@
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Renderer/ITexture.h>
+#include <CoreSDL/ImageFile.h>
 #include <CoreSDL/SDLEvents.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreVulkan/VulkanFramePolicy.h>
@@ -958,12 +959,24 @@ namespace BECore {
         });
     }
 
+    std::expected<PixelBuffer, String> VulkanRendererBackend::DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide) {
+        return DecodePngOrJpegImage(encoded, maxSide);
+    }
+
     IntrusivePtr<ITexture> VulkanRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
+        return MakeMemoryTexture(rgba, width, height, mips, TexelContent::Color);
+    }
+
+    IntrusivePtr<ITexture> VulkanRendererBackend::CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) {
+        return MakeMemoryTexture(rgba, width, height, TextureMips::Full(), TexelContent::Data);
+    }
+
+    IntrusivePtr<ITexture> VulkanRendererBackend::MakeMemoryTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips, TexelContent content) {
         BE_PROFILE_SCOPE("Vulkan::CreateTexture");
         if (!rgba || width == 0 || height == 0) {
             return {};
         }
-        auto texture = VulkanTextureUpload::Upload(*this, TexturePaths::memory, rgba, width, height, mips);
+        auto texture = VulkanTextureUpload::Upload(*this, TexturePaths::memory, rgba, width, height, mips, content);
         if (texture->GetState() != ResourceState::Loaded) {
             return {};
         }

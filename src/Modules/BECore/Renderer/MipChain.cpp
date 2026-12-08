@@ -64,40 +64,67 @@ namespace BECore {
             return taps;
         }
 
-        void Downsample(const uint8_t* source, uint32_t sourceWidth, uint32_t sourceHeight, uint8_t* destination, uint32_t width, uint32_t height) {
-            const SrgbTables& tables = GetSrgbTables();
+        // Calls @p average once per texel of the smaller level, in row order, with where it goes and a visitor of the texels it covers, which
+        // gets each with its weight; the weights of a texel add up to sourceWidth * sourceHeight
+        template <typename TAverage>
+        void BoxFilter(const uint8_t* source, uint32_t sourceWidth, uint32_t sourceHeight, uint8_t* destination, uint32_t width, uint32_t height, TAverage average) {
             const ScratchScope scope;
             ArenaVector<Taps> columns(width);
             for (uint32_t x = 0; x < width; ++x) {
                 columns[x] = CoveredTexels(x, sourceWidth, width);
             }
-            const uint64_t area = static_cast<uint64_t>(sourceWidth) * sourceHeight;
             for (uint32_t y = 0; y < height; ++y) {
                 const Taps row = CoveredTexels(y, sourceHeight, height);
                 for (const Taps& column : columns) {
-                    uint64_t alpha = 0;
-                    Array<uint64_t, kColorChannels> visible{};  // weighted by alpha
-                    Array<uint64_t, kColorChannels> plain{};    // the colour of a texel that covers nothing visible
-                    for (uint32_t j = 0; j < row.count; ++j) {
-                        const uint8_t* texel = source + (static_cast<size_t>(row.first + j) * sourceWidth + column.first) * MipChain::kTexelBytes;
-                        for (uint32_t i = 0; i < column.count; ++i, texel += MipChain::kTexelBytes) {
-                            const uint64_t weight = static_cast<uint64_t>(row.weights[j]) * column.weights[i];
-                            const uint64_t covered = weight * texel[kAlphaChannel];
-                            alpha += covered;
-                            for (size_t channel = 0; channel < kColorChannels; ++channel) {
-                                const uint64_t linear = tables.toLinear[texel[channel]];
-                                visible[channel] += covered * linear;
-                                plain[channel] += weight * linear;
+                    average(destination, [&](auto&& tap) {
+                        for (uint32_t j = 0; j < row.count; ++j) {
+                            const uint8_t* texel = source + (static_cast<size_t>(row.first + j) * sourceWidth + column.first) * MipChain::kTexelBytes;
+                            for (uint32_t i = 0; i < column.count; ++i, texel += MipChain::kTexelBytes) {
+                                tap(texel, static_cast<uint64_t>(row.weights[j]) * column.weights[i]);
                             }
                         }
-                    }
-                    for (size_t channel = 0; channel < kColorChannels; ++channel) {
-                        destination[channel] = tables.toSrgb[alpha > 0 ? DivideRounded(visible[channel], alpha) : DivideRounded(plain[channel], area)];
-                    }
-                    destination[kAlphaChannel] = static_cast<uint8_t>(DivideRounded(alpha, area));
+                    });
                     destination += MipChain::kTexelBytes;
                 }
             }
+        }
+
+        void DownsampleColor(const uint8_t* source, uint32_t sourceWidth, uint32_t sourceHeight, uint8_t* destination, uint32_t width, uint32_t height) {
+            const SrgbTables& tables = GetSrgbTables();
+            const uint64_t area = static_cast<uint64_t>(sourceWidth) * sourceHeight;
+            BoxFilter(source, sourceWidth, sourceHeight, destination, width, height, [&](uint8_t* result, auto&& covered) {
+                uint64_t alpha = 0;
+                Array<uint64_t, kColorChannels> visible{};  // weighted by alpha
+                Array<uint64_t, kColorChannels> plain{};    // the colour of a texel that covers nothing visible
+                covered([&](const uint8_t* texel, uint64_t weight) {
+                    const uint64_t seen = weight * texel[kAlphaChannel];
+                    alpha += seen;
+                    for (size_t channel = 0; channel < kColorChannels; ++channel) {
+                        const uint64_t linear = tables.toLinear[texel[channel]];
+                        visible[channel] += seen * linear;
+                        plain[channel] += weight * linear;
+                    }
+                });
+                for (size_t channel = 0; channel < kColorChannels; ++channel) {
+                    result[channel] = tables.toSrgb[alpha > 0 ? DivideRounded(visible[channel], alpha) : DivideRounded(plain[channel], area)];
+                }
+                result[kAlphaChannel] = static_cast<uint8_t>(DivideRounded(alpha, area));
+            });
+        }
+
+        void DownsampleData(const uint8_t* source, uint32_t sourceWidth, uint32_t sourceHeight, uint8_t* destination, uint32_t width, uint32_t height) {
+            const uint64_t area = static_cast<uint64_t>(sourceWidth) * sourceHeight;
+            BoxFilter(source, sourceWidth, sourceHeight, destination, width, height, [&](uint8_t* result, auto&& covered) {
+                Array<uint64_t, MipChain::kTexelBytes> sums{};
+                covered([&](const uint8_t* texel, uint64_t weight) {
+                    for (size_t channel = 0; channel < sums.size(); ++channel) {
+                        sums[channel] += weight * texel[channel];
+                    }
+                });
+                for (size_t channel = 0; channel < sums.size(); ++channel) {
+                    result[channel] = static_cast<uint8_t>(DivideRounded(sums[channel], area));
+                }
+            });
         }
 
         // A texel without alpha takes the colour of the neighbours that have some, so a bilinear tap across an edge of straight alpha mixes
@@ -173,7 +200,7 @@ namespace BECore {
         return std::max(alongX, alongY) / std::abs(determinant);
     }
 
-    MipChain::MipChain(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) : _width(width), _height(height), _levelCount(CountLevels(width, height, mips)) {
+    MipChain::MipChain(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips, TexelContent content) : _width(width), _height(height), _levelCount(CountLevels(width, height, mips)) {
         if (_levelCount <= 1) {
             return;
         }
@@ -182,8 +209,12 @@ namespace BECore {
         const uint8_t* source = rgba;
         uint8_t* destination = _pixels.data();
         for (uint32_t level = 1; level < _levelCount; ++level) {
-            Downsample(source, GetWidth(level - 1), GetHeight(level - 1), destination, GetWidth(level), GetHeight(level));
-            BleedIntoTransparent(destination, GetWidth(level), GetHeight(level));
+            if (content == TexelContent::Data) {
+                DownsampleData(source, GetWidth(level - 1), GetHeight(level - 1), destination, GetWidth(level), GetHeight(level));
+            } else {
+                DownsampleColor(source, GetWidth(level - 1), GetHeight(level - 1), destination, GetWidth(level), GetHeight(level));
+                BleedIntoTransparent(destination, GetWidth(level), GetHeight(level));
+            }
             source = destination;
             destination += static_cast<size_t>(GetWidth(level)) * GetHeight(level) * kTexelBytes;
         }

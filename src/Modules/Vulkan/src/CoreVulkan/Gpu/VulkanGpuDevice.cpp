@@ -30,6 +30,10 @@ namespace BECore {
             return false;
         }
         _vkDevice = setup.device->GetDevice();
+        VkPhysicalDeviceProperties properties{};
+        vkGetPhysicalDeviceProperties(setup.device->GetPhysicalDevice(), &properties);
+        _storageAlignment = properties.limits.minStorageBufferOffsetAlignment;
+        _storageSets.Initialize(_vkDevice, _resources.GetFrameStorageSetLayout(), setup.framesInFlight);
         _frameSlot = setup.frameSlot;
         _backend = &backend;
         return true;
@@ -38,6 +42,9 @@ namespace BECore {
     void VulkanGpuDevice::Destroy() {
         _pass = VulkanGpuPassState::Closed;
         _bound = {};
+        _instanceBlocks.clear();
+        _storageBlocks.clear();
+        _storageSets.Destroy();
         _frameConstants.Destroy();
         _frameGeometry.Destroy(_vkDevice);
         _resources.Destroy();
@@ -51,6 +58,10 @@ namespace BECore {
         _resources.BeginFrame(slot);
         _frameConstants.BeginFrame(slot);
         _frameGeometry.BeginFrame(slot);
+        _storageSets.BeginFrame(slot);
+        _instanceBlocks.clear();
+        _storageBlocks.clear();
+        ++_frame;
     }
 
     void VulkanGpuDevice::AbandonFrame() {
@@ -226,6 +237,7 @@ namespace BECore {
         vkCmdBindPipeline(_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vkPipeline->GetVkPipeline());
         _bound.pipeline = IntrusivePtr<VulkanGpuPipeline>(vkPipeline);
         _bound.constantsSet = {};  // the layouts of two pipelines may differ
+        _bound.staleFrameSet = true;
         _bound.staleTextures = ~0u;
     }
 
@@ -240,7 +252,7 @@ namespace BECore {
         }
         const VkBuffer handle = vkBuffer->GetVkBuffer();
         const VkDeviceSize offset = 0;
-        vkCmdBindVertexBuffers(_cmd, 0, 1, &handle, &offset);
+        vkCmdBindVertexBuffers(_cmd, kVulkanVertexBinding, 1, &handle, &offset);
         _bound.hasVertexBuffer = true;
     }
 
@@ -274,11 +286,84 @@ namespace BECore {
         }
         std::memcpy(allocation.vertices, vertices.data(), vertices.size());
         std::memcpy(allocation.indices, indices.data(), indices.size_bytes());
-        vkCmdBindVertexBuffers(_cmd, 0, 1, &allocation.buffer, &allocation.vertexOffset);
+        vkCmdBindVertexBuffers(_cmd, kVulkanVertexBinding, 1, &allocation.buffer, &allocation.vertexOffset);
         vkCmdBindIndexBuffer(_cmd, allocation.buffer, allocation.indexOffset, VK_INDEX_TYPE_UINT32);
         _bound.hasVertexBuffer = true;
         _bound.indexCapacity = static_cast<uint32_t>(indices.size());
         _backend->CountGpuUpload({}, vertices.size() + indices.size_bytes());
+    }
+
+    GpuFrameInstances VulkanGpuDevice::AddFrameInstances(Span<const std::byte> bytes, uint32_t stride) {
+        if (_backend == nullptr || !_backend->IsFrameOpen({})) {
+            return {};
+        }
+        if (const GpuValidation valid = ValidateFrameInstances(bytes.size(), stride); !valid) {
+            Report(VulkanGpuFault::Buffer, valid.error());
+            return {};
+        }
+        VulkanGeometryBuffer::Allocation allocation;
+        if (!_frameGeometry.Allocate(_frameSlot, bytes.size(), 0, allocation)) {
+            return {};  // logged
+        }
+        std::memcpy(allocation.vertices, bytes.data(), bytes.size());
+        const GpuFrameInstances handle{static_cast<uint32_t>(bytes.size() / stride), stride, static_cast<uint32_t>(_instanceBlocks.size()), _frame};
+        _instanceBlocks.push_back({handle, allocation.buffer, allocation.vertexOffset});
+        _backend->CountGpuUpload({}, bytes.size());
+        return handle;
+    }
+
+    void VulkanGpuDevice::SetFrameInstances(const GpuFrameInstances& instances, uint32_t firstInstance) {
+        if (!RequirePass("SetFrameInstances")) {
+            return;
+        }
+        if (instances.Empty()) {
+            _bound.instances = {};
+            return;
+        }
+        if (instances.index >= _instanceBlocks.size() || _instanceBlocks[instances.index].handle != instances) {
+            Report(VulkanGpuFault::Buffer, "SetFrameInstances got a block this frame did not add");
+            return;
+        }
+        if (const GpuValidation inside = ValidateFirstInstance(firstInstance, instances.count); !inside) {
+            Report(VulkanGpuFault::Buffer, inside.error());
+            return;
+        }
+        const InstanceBlock& block = _instanceBlocks[instances.index];
+        const VkDeviceSize offset = block.offset + VkDeviceSize{firstInstance} * instances.stride;
+        vkCmdBindVertexBuffers(_cmd, kVulkanInstanceBinding, 1, &block.buffer, &offset);
+        _bound.instances = instances;
+        _bound.firstInstance = firstInstance;
+    }
+
+    GpuFrameStorage VulkanGpuDevice::AddFrameStorage(Span<const std::byte> bytes, uint32_t stride) {
+        if (_backend == nullptr || !_backend->IsFrameOpen({})) {
+            return {};
+        }
+        if (const GpuValidation valid = ValidateFrameStorage(bytes.size(), stride); !valid) {
+            Report(VulkanGpuFault::Buffer, valid.error());
+            return {};
+        }
+        VulkanGeometryBuffer::Allocation allocation;
+        if (!_frameGeometry.Allocate(_frameSlot, bytes.size(), 0, allocation, _storageAlignment)) {
+            return {};  // logged
+        }
+        std::memcpy(allocation.vertices, bytes.data(), bytes.size());
+        const GpuFrameStorage handle{static_cast<uint32_t>(bytes.size() / stride), stride, static_cast<uint32_t>(_storageBlocks.size()), _frame};
+        _storageBlocks.push_back({handle, allocation.buffer, allocation.vertexOffset, bytes.size()});
+        _backend->CountGpuUpload({}, bytes.size());
+        return handle;
+    }
+
+    void VulkanGpuDevice::SetFrameStorage(const GpuFrameStorage& storage) {
+        if (!RequirePass("SetFrameStorage")) {
+            return;
+        }
+        if (!storage.Empty() && (storage.index >= _storageBlocks.size() || _storageBlocks[storage.index].handle != storage)) {
+            Report(VulkanGpuFault::Buffer, "SetFrameStorage got a block this frame did not add");
+            return;
+        }
+        _bound.storage = storage;
+        _bound.staleFrameSet = true;
     }
 
     void VulkanGpuDevice::SetTexture(uint32_t slot, ITexture& texture) {
@@ -345,7 +430,8 @@ namespace BECore {
             if (!block) {
                 return;
             }
-            vkCmdBindDescriptorSets(_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _bound.pipeline->GetLayout(), kFrameSet, 1, &block->set, 1, &block->offset);
+            _bound.frameConstants = *block;
+            _bound.staleFrameSet = true;
         } else {
             vkCmdPushConstants(_cmd, _bound.pipeline->GetLayout(), kDrawConstantStages, 0, static_cast<uint32_t>(bytes.size()), bytes.data());
         }
@@ -384,9 +470,28 @@ namespace BECore {
         vkCmdSetViewport(_cmd, 0, 1, &viewport);
     }
 
+    bool VulkanGpuDevice::BindFrameSet() {
+        const VulkanGpuUniformRing::Block& constants = _bound.frameConstants;
+        VkDescriptorSet set = constants.set;
+        if (_bound.pipeline->GetDesc().storageStride != 0) {
+            const StorageBlock& block = _storageBlocks[_bound.storage.index];
+            set = _storageSets.Get(_frameSlot, {constants.buffer, block.buffer, block.offset, block.size});
+            if (set == VK_NULL_HANDLE) {
+                return false;  // logged
+            }
+        }
+        vkCmdBindDescriptorSets(_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _bound.pipeline->GetLayout(), kFrameSet, 1, &set, 1, &constants.offset);
+        _bound.staleFrameSet = false;
+        return true;
+    }
+
     bool VulkanGpuDevice::HasAllInputs() {
         if (const GpuValidation set = ValidateConstantsSet(_bound.pipeline->GetDesc(), _bound.constantsSet); !set) {
             Report(VulkanGpuFault::Draw, set.error());
+            return false;
+        }
+        if (const GpuValidation storage = ValidateStorageDraw(_bound.pipeline->GetDesc(), _bound.storage); !storage) {
+            Report(VulkanGpuFault::Draw, storage.error());
             return false;
         }
         for (uint32_t slot = 0; slot < _bound.pipeline->GetTextureSlotCount(); ++slot) {
@@ -398,7 +503,7 @@ namespace BECore {
         return true;
     }
 
-    void VulkanGpuDevice::DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset) {
+    void VulkanGpuDevice::DrawIndexedInstanced(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t instanceCount) {
         if (!RequirePass("DrawIndexed")) {
             return;
         }
@@ -417,7 +522,14 @@ namespace BECore {
             Report(VulkanGpuFault::Draw, inside.error());
             return;
         }
-        if (indexCount == 0 || _viewportEmpty) {
+        if (const GpuValidation fits = ValidateInstancedDraw(_bound.pipeline->GetDesc(), _bound.instances, _bound.firstInstance, instanceCount); !fits) {
+            Report(VulkanGpuFault::Draw, fits.error());
+            return;
+        }
+        if (indexCount == 0 || instanceCount == 0 || _viewportEmpty) {
+            return;
+        }
+        if (_bound.staleFrameSet && _bound.pipeline->GetDesc().frameConstantsSize != 0 && !BindFrameSet()) {
             return;
         }
 
@@ -429,9 +541,9 @@ namespace BECore {
                 _bound.staleTextures &= ~(1u << slot);
             }
         }
-        vkCmdDrawIndexed(_cmd, indexCount, 1, firstIndex, vertexOffset, 0);
+        vkCmdDrawIndexed(_cmd, indexCount, instanceCount, firstIndex, vertexOffset, 0);
         if (_pass == VulkanGpuPassState::Recording) {
-            _backend->CountGpuDraw({}, textureSlots > 0 ? _bound.textures[0].Get() : nullptr, indexCount / kIndicesPerTriangle);
+            _backend->CountGpuDraw({}, textureSlots > 0 ? _bound.textures[0].Get() : nullptr, indexCount / kIndicesPerTriangle, instanceCount);
         }
     }
 

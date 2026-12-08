@@ -109,6 +109,14 @@ class ArgumentsTest(unittest.TestCase):
         self.assertEqual(options.allow_console, [])
         self.assertEqual(options.selftest_fault, "none")
 
+    def test_query_repeats_and_needs_a_key_and_a_value_separator(self):
+        options = self.parse("--dist", "d", "--query", "stress-scene=cube", "--query", "flag=", "--no-click-check")
+        self.assertEqual(options.query, [("stress-scene", "cube"), ("flag", "")])
+        self.assertFalse(options.click_check)
+        self.assertTrue(self.parse("--dist", "d").click_check)
+        self.fails("--dist", "d", "--query", "stress-scene")
+        self.fails("--dist", "d", "--query", "=cube")
+
     def test_the_click_point_and_the_viewport_are_read(self):
         options = self.parse("--dist", "d", "--click", "320, 240.5", "--viewport", "800x600")
         self.assertEqual(options.click, (320.0, 240.5))
@@ -1810,6 +1818,22 @@ class BrowserFlowTest(unittest.TestCase):
         self.assertEqual(fake.launch_args[0], True)
         self.assertEqual(fake.launch_args[1][-1], "--extra")
 
+    def test_the_parameters_of_query_are_in_the_address(self):
+        page = FakePage(FakeCanvas([STRIPES]))
+        web_smoke.run_browser(SimpleNamespace(sync_playwright=FakePlaywright(page).sync_playwright), "http://h/",
+                              options(query=[("stress-scene", "cube"), ("note", "a b&c")]))
+        self.assertEqual(page.urls, ["http://h/?fullscreen=0&stress-scene=cube&note=a+b%26c"])
+
+    def test_without_the_click_check_nothing_is_pressed_and_a_moving_canvas_passes(self):
+        canvas = FakeCanvas([STRIPES, OTHER_STRIPES, STRIPES])
+        page = FakePage(canvas)
+        run = web_smoke.run_browser(SimpleNamespace(sync_playwright=FakePlaywright(page).sync_playwright), "http://h/",
+                                    options(click_check=False))
+        self.assertIsNone(run.second_png)
+        self.assertIsNone(run.idle_png)
+        self.assertEqual(page.clicks, [])
+        self.assertEqual(web_smoke.evaluate(run), [])
+
     def test_the_context_gets_the_pixel_ratio_and_touch_and_the_launch_gets_the_named_browser(self):
         fake = FakePlaywright(FakePage(FakeCanvas([STRIPES])))
         web_smoke.run_browser(SimpleNamespace(sync_playwright=fake.sync_playwright), "http://h/", options())
@@ -2246,6 +2270,12 @@ class RealBrowserTest(unittest.TestCase):
         code, output = self.run_selftest("--expect-console", "no such message", "--timeout", "2")
         self.assertEqual(code, 1, output)
         self.assertIn("FAIL: (4) no console message matched", output)
+
+    def test_a_query_reaches_the_page_and_a_moving_canvas_passes_without_the_click_check(self):
+        code, output = self.run_selftest("--query", "stress-scene=cube", "--expect-console", "stress-scene=cube",
+                                         "--selftest-fault", "moving", "--no-click-check")
+        self.assertEqual(code, 0, output)
+        self.assertIn("skip: (3)", output)
 
     def test_the_stats_page_passes_and_each_stats_fault_is_found(self):
         code, output = self.run_selftest("--stats")

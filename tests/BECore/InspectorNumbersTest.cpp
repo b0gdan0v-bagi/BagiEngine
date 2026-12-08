@@ -1,5 +1,5 @@
-// The numbers the component inspector shows in place of the stored fields of a rect and of a planar transform: which view a component gets and what
-// its numbers read and write.
+// The numbers the component inspector shows in place of the stored fields of a rect and of a transform: which view a component gets and what its
+// numbers read and write.
 
 #include <BECore/Audio/AudioSourceComponent.h>
 #include <BECore/Reflection/ClassMeta.h>
@@ -7,6 +7,7 @@
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/Spatial/Camera3DComponent.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -23,27 +24,33 @@ namespace BECore::Tests {
         Vector<String> NamesOf(const IComponent& component) {
             Vector<String> names;
             for (const InspectorNumber& number : InspectorNumbersOf(component)) {
-                names.emplace_back(number.field);
+                names.emplace_back(number.Label());
             }
             return names;
         }
 
-        const InspectorNumber& NumberOf(const IComponent& component, StringView field) {
+        const InspectorNumber& NumberOf(const IComponent& component, StringView label) {
             for (const InspectorNumber& number : InspectorNumbersOf(component)) {
-                if (number.field == field) {
+                if (number.Label() == label) {
                     return number;
                 }
             }
-            ADD_FAILURE() << "no number " << String(field).c_str();
+            ADD_FAILURE() << "no number " << String(label).c_str();
             return InspectorNumbersOf(component).front();
         }
 
-        void Write(IComponent& component, StringView field, float value) {
-            NumberOf(component, field).set(component, value);
+        void Write(IComponent& component, StringView label, float value) {
+            NumberOf(component, label).set(component, value);
         }
 
-        [[nodiscard]] float Read(const IComponent& component, StringView field) {
-            return NumberOf(component, field).get(component);
+        [[nodiscard]] float Read(const IComponent& component, StringView label) {
+            return NumberOf(component, label).get(component);
+        }
+
+        const Vector<String> kNamesOf3D{"x", "y", "z", "rotationX", "rotationY", "rotationZ", "scaleX", "scaleY", "scaleZ"};
+
+        Vec3 ReadAngles(const IComponent& component) {
+            return {Read(component, "rotationX"), Read(component, "rotationY"), Read(component, "rotationZ")};
         }
 
         class InspectorNumbersTest : public ::testing::Test {
@@ -70,7 +77,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Read(*transform, "scaleY"), 0.5f);
     }
 
-    TEST_F(InspectorNumbersTest, ATransformThatLeavesThePlaneIsDrawnFieldByField) {
+    TEST_F(InspectorNumbersTest, ATransformThatLeavesThePlaneShowsThreeDimensions) {
         const IntrusivePtr<TransformComponent> deep = New<TransformComponent>();
         deep->SetPosition({0.0f, 0.0f, 1.0f});
         const IntrusivePtr<TransformComponent> thick = New<TransformComponent>();
@@ -82,8 +89,59 @@ namespace BECore::Tests {
 
         for (const IntrusivePtr<TransformComponent>& transform : {deep, thick, tiltedX, tiltedY}) {
             EXPECT_FALSE(IsPlanarTransform(*transform));
-            EXPECT_TRUE(InspectorNumbersOf(*transform).empty());
+            EXPECT_EQ(NamesOf(*transform), kNamesOf3D);
         }
+    }
+
+    TEST_F(InspectorNumbersTest, ATransformOfASpatialNodeShowsThreeDimensionsAtTheOriginToo) {
+        const IntrusivePtr<Scene> scene = New<Scene>();
+        scene->Initialize();
+        const auto node = scene->CreateNode("Eye"_intern, nullptr);
+        const IntrusivePtr<TransformComponent> transform = New<TransformComponent>();
+        node->AddComponent(transform);
+        ASSERT_FALSE(IsSpatialTransform(*transform));
+
+        node->AddComponent(New<Camera3DComponent>());
+
+        EXPECT_EQ(NamesOf(*transform), kNamesOf3D);
+        // The three angles are one field of the file, so its marks and its reset stay one
+        EXPECT_EQ(NumberOf(*transform, "rotationY").field, "rotation");
+
+        Write(*transform, "z", 5.0f);
+        Write(*transform, "scaleZ", 2.0f);
+        EXPECT_EQ(transform->GetPosition(), (Vec3{0.0f, 0.0f, 5.0f}));
+        EXPECT_EQ(transform->GetScale(), (Vec3{1.0f, 1.0f, 2.0f}));
+    }
+
+    TEST_F(InspectorNumbersTest, AnAnglePastThePoleStaysAsWrittenUntilTheRotationChanges) {
+        const IntrusivePtr<TransformComponent> transform = New<TransformComponent>();
+        transform->SetPosition({0.0f, 0.0f, 1.0f});
+
+        Write(*transform, "rotationY", 30.0f);
+        Write(*transform, "rotationX", 100.0f);
+        EXPECT_EQ(ReadAngles(*transform), (Vec3{100.0f, 30.0f, 0.0f}));
+        const Vec3 forward = transform->GetRotation().Rotate({0.0f, 0.0f, 1.0f});
+        // Turned past straight down, so +Z points back from where the yaw alone takes it
+        EXPECT_LT(forward.z, 0.0f);
+        EXPECT_LT(forward.y, 0.0f);
+
+        // Written past the numbers (undo, a client): the angles are read from the quaternion again
+        transform->SetRotation(Quat::FromAxisAngle({0.0f, 1.0f, 0.0f}, std::numbers::pi_v<float> / 4.0f));
+        EXPECT_NEAR(Read(*transform, "rotationY"), 45.0f, kTolerance);
+        EXPECT_NEAR(Read(*transform, "rotationX"), 0.0f, kTolerance);
+    }
+
+    TEST_F(InspectorNumbersTest, AnAngleWrittenAsItIsShownLeavesTheStoredRotationAlone) {
+        const IntrusivePtr<TransformComponent> transform = New<TransformComponent>();
+        // Not a unit quaternion, as a file may hold: rebuilding it from its angles would not give it back
+        const Quat stored{0.5f, 0.0f, 0.0f, 0.5f};
+        transform->SetRotation(stored);
+
+        for (const StringView label : {StringView("rotationX"), StringView("rotationY"), StringView("rotationZ")}) {
+            Write(*transform, label, Read(*transform, label));
+        }
+
+        EXPECT_EQ(transform->GetRotation(), stored);
     }
 
     TEST_F(InspectorNumbersTest, OtherComponentsHaveNoNumbers) {

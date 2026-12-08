@@ -5,9 +5,9 @@
 
     - The canvas with the id "canvas" is the one SDL draws on (SDL_HINT_EMSCRIPTEN_CANVAS_SELECTOR defaults to "#canvas").
       It fills the browser window by CSS; the engine follows the window size and devicePixelRatio (SDLWebCanvas.cpp).
-    - The page first asks the browser for a WebGL context. Without one it shows a message and never starts the game: the
-      script that emcc substitutes for the SCRIPT placeholder (below) sits in a <template>, which the browser does not run, and
-      only the test below starts it.
+    - The page first asks the browser for a WebGL 2 context, which the engine's renderer needs. Without one it shows a message
+      and never starts the game: the script that emcc substitutes for the SCRIPT placeholder (below) sits in a <template>, which
+      the browser does not run, and only the test below starts it.
     - A threaded build (placeholder BAGI_WEB_THREADS below, set by cmake/BagiWeb.cmake when it copies this file next to the page)
       needs a cross-origin isolated page: its worker threads share the wasm memory through a SharedArrayBuffer. Without that the
       page shows a message and does not start the game, because a pthread wasm that finds no SharedArrayBuffer stops with a cryptic
@@ -414,13 +414,13 @@
                 return (bytes / (1024 * 1024)).toFixed(1);
             }
 
-            // The WebGL test: a context of either version on a scratch canvas. The game's own canvas is left alone, because a
+            // The WebGL test: a context of version 2 on a scratch canvas. The game's own canvas is left alone, because a
             // canvas keeps the first kind of context it was asked for. The scratch context is lost on purpose at once: a phone has
             // few contexts and little GPU memory, and a live one would sit beside the game's for the life of the page.
             function hasWebGL() {
                 try {
                     var scratch = document.createElement("canvas");
-                    var gl = scratch.getContext("webgl2") || scratch.getContext("webgl");
+                    var gl = scratch.getContext("webgl2");
                     if (!gl) {
                         return false;
                     }
@@ -472,8 +472,8 @@
                 }
                 setWebGLReloads(0);
                 showError(
-                    "WebGL is not available",
-                    "This game draws with WebGL, and this browser did not give it a WebGL context. If the game ran here before, the browser may have turned WebGL off for this site after a graphics error: close every tab of the game, or restart the browser, and open it again. Otherwise try another browser, turn on hardware acceleration in its settings, or update the browser or its graphics driver.");
+                    "WebGL 2 is not available",
+                    "This game draws with WebGL 2, and this browser did not give it a WebGL 2 context. If the game ran here before, the browser may have turned WebGL off for this site after a graphics error: close every tab of the game, or restart the browser, and open it again. Otherwise try another browser, turn on hardware acceleration in its settings, or update the browser or its graphics driver.");
                 return;
             }
             setWebGLReloads(0);

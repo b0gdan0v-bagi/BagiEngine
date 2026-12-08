@@ -7,6 +7,7 @@ or Edge through Playwright for Python and checks that the game starts and answer
     python tools/web/tests/web_smoke.py --dist dist --touch --device-scale-factor 2
     python tools/web/tests/web_smoke.py --dist dist --expect-console "Initialized with \\d+ worker threads" --browser-channel msedge
     python tools/web/tests/web_smoke.py --dist dist --on-demand
+    python tools/web/tests/web_smoke.py --dist dist --query stress-scene=cube --no-click-check
     python tools/web/tests/web_smoke.py --selftest
 
 The checks, in this order:
@@ -20,7 +21,8 @@ The checks, in this order:
      into a mouse event). The pointer is moved to the click point first (a hover effect is shown before the shots, so it cannot
      pass for the click's; not with --touch, which has no pointer). Then the canvas is watched with no click for as long as it is
      watched after one, --settle + CLICK_TIMEOUT_SECONDS (5 s): if any shot in that window differs from the first one, the canvas
-     changes by itself, the click cannot be judged and the run FAILS with "(3) cannot judge" (no click is made);
+     changes by itself, the click cannot be judged and the run FAILS with "(3) cannot judge" (no click is made). --no-click-check
+     leaves the check out, for a scene that moves by itself;
   4. the browser console has no error-level message outside the allow-list (DEFAULT_CONSOLE_ALLOW plus every --allow-console REGEX,
      searched in the text of the message and in the URL it names), and every --expect-console REGEX matched a message (of any level)
      within --timeout;
@@ -438,6 +440,7 @@ class Options:
     saves_check: bool = True
     stats: bool = False
     on_demand: bool = False
+    query: list[tuple[str, str]] = field(default_factory=list)
     click_check: bool = True
 
 
@@ -448,6 +451,13 @@ def parse_point(text: str) -> tuple[float, float]:
     if not match:
         raise argparse.ArgumentTypeError(f"'{text}' is not X,Y (two non-negative numbers, such as 320,240)")
     return float(match.group(1)), float(match.group(2))
+
+
+def parse_query(text: str) -> tuple[str, str]:
+    key, separator, value = text.partition("=")
+    if not key or not separator:
+        raise argparse.ArgumentTypeError(f"'{text}' is not KEY=VALUE (such as stress-scene=cube)")
+    return key, value
 
 
 def parse_size(text: str) -> tuple[int, int]:
@@ -464,6 +474,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--selftest-fault", choices=SELFTEST_FAULTS, default="none",
                         help="break the generated page on purpose; the run then has to fail (default: none)")
     parser.add_argument("--click", type=parse_point, metavar="X,Y", help="where to click, in pixels from the top left of the canvas (default: the middle)")
+    parser.add_argument("--query", type=parse_query, action="append", default=[], metavar="KEY=VALUE",
+                        help="added to the address of the page, for a game that takes options there (repeatable)")
     parser.add_argument("--viewport", type=parse_size, metavar="WxH", default=DEFAULT_VIEWPORT,
                         help=f"size of the browser window (default: {DEFAULT_VIEWPORT[0]}x{DEFAULT_VIEWPORT[1]}; small, the screenshots are decoded in Python)")
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_SECONDS,
@@ -529,7 +541,7 @@ def parse_options(argv: list[str] | None = None) -> Options:
     return Options(args.dist, args.selftest, args.click, args.viewport, args.timeout, args.settle, args.allow_console,
                    args.chromium_arg, args.selftest_fault, args.browser_channel, args.executable_path, args.device_scale_factor,
                    args.touch, args.expect_console, not args.no_upload_check, not args.no_saves_check and not args.selftest, args.stats,
-                   args.on_demand, not args.no_click_check)
+                   args.on_demand, args.query, not args.no_click_check)
 
 
 # ----- judging: no browser needed -----
@@ -1092,7 +1104,7 @@ if (onDemand) {{
 if (!deaf) {{
     canvas.addEventListener("mousedown", function () {{ clicked = true; ask(); }});
 }}
-console.log("selftest page started");
+console.log("selftest page started " + window.location.search);
 {console_error}
 {page_error}
 ask();
@@ -1202,6 +1214,11 @@ def press(page, x: float, y: float, touch: bool) -> None:
         page.mouse.click(x, y)
 
 
+def page_address(url: str, options: Options) -> str:
+    """The address every check opens: the page at `url` with the switch of the shell and the parameters of --query."""
+    return url + PAGE_QUERY + ("&" + urllib.parse.urlencode(options.query) if options.query else "")
+
+
 def run_browser(playwright_api, url: str, options: Options, upload_store: Path | None = None) -> BrowserRun:
     """Opens `url`, takes the screenshots and collects the console; does not judge (evaluate() does). `upload_store` is the match
     store of the server at `url`, where check 7 looks for the piece the page posts (no check without it or with --no-upload-check).
@@ -1222,7 +1239,7 @@ def run_browser(playwright_api, url: str, options: Options, upload_store: Path |
             page.on("pageerror", lambda error: run.page_errors.append(str(error)))
             page.on("crash", lambda *_: run.page_errors.append("the page crashed"))
 
-            response = page.goto(url + PAGE_QUERY, wait_until="load", timeout=timeout_ms)
+            response = page.goto(page_address(url, options), wait_until="load", timeout=timeout_ms)
             run.status = response.status if response else None
             canvas = page.locator(CANVAS_SELECTOR).first
             try:
@@ -1305,7 +1322,7 @@ def open_game_page(browser, url: str, options: Options, console: list[ConsoleEnt
     page.on("console", lambda message: console.append(ConsoleEntry(message.type, message.text, (message.location or {}).get("url", ""))))
     page.on("pageerror", lambda error: page_errors.append(str(error)))
     page.on("crash", lambda *_: page_errors.append("the page crashed"))
-    page.goto(url + PAGE_QUERY, wait_until="load", timeout=options.timeout * 1000)
+    page.goto(page_address(url, options), wait_until="load", timeout=options.timeout * 1000)
     return page, page.locator(CANVAS_SELECTOR).first
 
 

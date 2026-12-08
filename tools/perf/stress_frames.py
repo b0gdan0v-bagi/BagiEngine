@@ -20,6 +20,9 @@ passes `--stress-budget-ms` (the frame time a `--ramp` holds; the game checks th
 the loads of the `sprites` scene (`tools/stress/src/Stress/CLAUDE.md`; `--churn` of the `physics` scene too), and `--physics-mode` and
 `--physics-threads` of the `physics` scene are passed only when given and checked by the game too. A run of `physics` is stepped further: its
 scene is measured only once it is ready, which the ramp waits for at every step.
+
+`--scene cubes` and `crowd` are 3D, so they take `--backend vulkan` or `sdl-gpu-api` and are refused on the others (`--no-shadow` passes
+`--stress-no-shadow`). A game that finds no 3D on a backend that should have it quits without a line, which is an error with its words.
 """
 
 import argparse
@@ -34,8 +37,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 from bagi_control_client import ConnectionClosed, ControlError  # noqa: E402
 from game_process import BACKEND_UNAVAILABLE_MARKER, GameLaunchError, GameProcess, build_game_command, free_port  # noqa: E402
 
-SCENES = ("sprites", "entities", "ui", "physics")
+SCENES = ("sprites", "entities", "ui", "physics", "cubes", "crowd")
+SCENES_3D = ("cubes", "crowd")
 BACKENDS = ("software", "sdl-gpu", "sdl-gpu-api", "vulkan")
+BACKENDS_3D = ("sdl-gpu-api", "vulkan")
+NO_3D_MARKER = "no measurement without 3D"  # the refusal of StressRunComponent
 DEFAULT_BACKEND = "software"
 LOG_PREFIX_RE = re.compile(r"^\[[^\]]*\]\s*\[[^\]]*\]\s*")  # "[Error] [12:00:00.000] "
 EXIT_SKIPPED = 77  # the convention of the smokes (tools/control/CLAUDE.md); perf.py reads it
@@ -60,6 +66,10 @@ EXIT_WAIT_SECONDS = 10.0  # how long the game gets to exit after its connection 
 
 class StressRunError(Exception):
     """The run did not give a line; the message says why and carries the end of the game's log."""
+
+
+class NoThreeD(StressRunError):
+    """The game refused to measure a 3D scene: its renderer has no 3D."""
 
 
 class BackendUnavailable(Exception):
@@ -91,6 +101,8 @@ def stress_flags(args: argparse.Namespace) -> list[str]:
         flags.append(f"--stress-physics-mode={args.physics_mode}")
     if args.physics_threads is not None:
         flags.append(f"--stress-physics-threads={args.physics_threads}")
+    if args.no_shadow:
+        flags.append("--stress-no-shadow")
     if args.trace:
         flags.append(f"--trace={Path(args.trace).resolve()}")
     return flags
@@ -103,16 +115,21 @@ def game_command(exe: Path, port: int, args: argparse.Namespace) -> list[str]:
     return build_game_command(exe, port, headless=False, extra=["--hidden-window", f"--backend={args.backend}", *stress_flags(args)])
 
 
-def unavailable_reason(log_path: Path) -> str | None:
-    """The game's line that says the backend cannot start on this machine (without its time stamp), or None."""
+def logged_line(log_path: Path, marker: str) -> str | None:
+    """The game's first log line that holds `marker` (without its time stamp), or None."""
     try:
         text = log_path.read_text(errors="replace")
     except OSError:
         return None
     for line in text.splitlines():
-        if BACKEND_UNAVAILABLE_MARKER in line:
+        if marker in line:
             return LOG_PREFIX_RE.sub("", line).strip()
     return None
+
+
+def unavailable_reason(log_path: Path) -> str | None:
+    """The game's line that says the backend cannot start on this machine, or None."""
+    return logged_line(log_path, BACKEND_UNAVAILABLE_MARKER)
 
 
 def step_bound(args: argparse.Namespace) -> int:
@@ -181,6 +198,9 @@ def run(args: argparse.Namespace) -> str:
             raise fail(game, f"the game ended with exit code {exit_code}")
         line = read_line(game.log_path)
         if line is None:
+            refusal = logged_line(game.log_path, NO_3D_MARKER)
+            if refusal is not None:
+                raise NoThreeD(refusal)
             raise fail(game, "the game quit without a JSON line")
         try:
             json.loads(line)
@@ -189,7 +209,8 @@ def run(args: argparse.Namespace) -> str:
         return line
 
 
-def main() -> int:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """The arguments of a run, checked; a wrong one ends the program as argparse does."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--exe", required=True, help="the BagiStress executable")
     parser.add_argument("--scene", choices=SCENES, default="sprites", help="the scene (default sprites)")
@@ -209,12 +230,20 @@ def main() -> int:
     parser.add_argument("--mix", action="store_true", help="make the objects of the sprites scene sprites, texts, shapes and particle emitters on several layers")
     parser.add_argument("--physics-mode", choices=PHYSICS_MODES, help="what the balls of the physics scene do (the game's default: shaken)")
     parser.add_argument("--physics-threads", help="threads of the physics world of the physics scene (the game's default: the engine's setting)")
+    parser.add_argument("--no-shadow", action="store_true", help="draw a 3D scene without its shadow map (--stress-no-shadow)")
     parser.add_argument("--chunk", type=int, default=DEFAULT_CHUNK, help=f"frames per step (default {DEFAULT_CHUNK})")
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_SECONDS, help=f"seconds the whole run may take (default {DEFAULT_TIMEOUT_SECONDS:g})")
     parser.add_argument("--trace", help="record a Chrome trace into this file (a profile build)")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.chunk < 1 or args.frames < 1 or args.warmup < 0 or args.count < 1 or args.timeout <= 0:
         parser.error("--chunk, --frames and --count must be at least 1, --warmup at least 0 and --timeout positive")
+    if args.scene in SCENES_3D and args.backend not in BACKENDS_3D:
+        parser.error(f"--scene {args.scene} is 3D and --backend {args.backend} has none: take --backend {' or '.join(BACKENDS_3D)}")
+    return args
+
+
+def main() -> int:
+    args = parse_args()
     try:
         print(run(args))
     except BackendUnavailable as skipped:

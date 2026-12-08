@@ -1,0 +1,69 @@
+<?xml version="1.0"?>
+<SceneManager contentVersion="8">
+  <scenes>
+    <scene type="Scene" name="DemoScene" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="Camera">
+          <components>
+            <component type="TransformComponent" y="1.6" z="4.2">
+              <rotation x="-0.07088" y="0" z="0" w="0.99748" />
+            </component>
+            <component type="Camera3DComponent" fovYDegrees="40" />
+          </components>
+        </node>
+        <node name="Sun">
+          <components>
+            <component type="TransformComponent">
+              <rotation x="-0.38268" y="0" z="0" w="0.92388" />
+            </component>
+            <component type="DirectionalLightComponent" castShadow="true" shadowRadius="2.5" shadowResolution="1024" shadowBias="0.03" />
+          </components>
+        </node>
+        <node name="Floor">
+          <components>
+            <component type="TransformComponent" />
+            <component type="MeshRendererComponent" shape="Plane">
+              <size x="6" y="0" z="6" />
+              <material>
+                <tint r="150" g="175" b="205" a="255" />
+              </material>
+            </component>
+          </components>
+        </node>
+        <node name="Figure">
+          <components>
+            <component type="TransformComponent">
+              <rotation x="0" y="0.30071" z="0" w="0.95372" />
+            </component>
+            <component type="ModelRendererComponent" model="assets/models/figure.glb" />
+            <component type="AnimatorComponent" clip="walk">
+              <layers>
+                <item name="upper" clip="wave">
+                  <joints>
+                    <item value="spine" />
+                  </joints>
+                </item>
+              </layers>
+              <events>
+                <item clip="walk" time="0" event="step" />
+                <item clip="walk" time="0.5" event="step" />
+              </events>
+            </component>
+            <component type="Clickable3DComponent" actionName="FigureClick" />
+          </components>
+        </node>
+        <node name="Title">
+          <components>
+            <component type="TransformComponent" x="24" y="14" />
+            <component type="RectComponent" width="1232" height="62" />
+            <component type="TextComponent" text="Click the figure" fontFamily="Russo One" fontSize="46" align="Center" wrap="false" overflow="AutoFit" outlineWidth="2" shadowOffsetX="3" shadowOffsetY="4">
+              <color r="255" g="226" b="140" a="255" />
+              <outlineColor r="90" g="45" b="10" a="255" />
+              <shadowColor r="0" g="0" b="0" a="150" />
+            </component>
+          </components>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>

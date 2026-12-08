@@ -2,6 +2,7 @@
 
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Renderer/TexelContent.h>
 #include <BECore/Renderer/TextureMips.h>
 #include <CoreSdlGpu/SdlGpuObjects.h>
 #include <cstdint>
@@ -25,9 +26,10 @@ namespace BECore {
         explicit SdlGpuTexture(PoolString path) : _path(path) {}
 
         /// As IRenderer::CreateTexture() of @p renderer, whose device is @p device and whose resources @p objects owns; the texture reports
-        /// @p path. The pixels count as uploaded by @p renderer. Empty (logged) when a side is zero or too long, or SDL fails
+        /// @p path. The pixels count as uploaded by @p renderer. @p content picks the format and the average of the mip levels. Empty (logged)
+        /// when a side is zero or too long, or SDL fails
         [[nodiscard]] static IntrusivePtr<SdlGpuTexture> Create(IRenderer& renderer, SDL_GPUDevice& device, SdlGpuObjects& objects, PoolString path, const uint8_t* rgba, uint32_t width,
-                                                                uint32_t height, TextureMips mips);
+                                                                uint32_t height, TextureMips mips, TexelContent content);
 
         ResourceState GetState() const override {
             return _handles ? ResourceState::Loaded : ResourceState::Failed;

@@ -11,43 +11,13 @@ from pathlib import Path
 import pytest
 
 PERF_DIR = Path(__file__).resolve().parents[1]
-FAKE_GAME = Path(__file__).resolve().parent / "fake_stress_game.py"
 sys.path.insert(0, str(PERF_DIR))
 
 import stress_frames  # noqa: E402
 
 
 def make_args(*argv: str) -> argparse.Namespace:
-    """The namespace main() would parse: the parser is rebuilt from the module's own defaults."""
-    namespace = argparse.Namespace(
-        exe="BagiStress",
-        scene="sprites",
-        count=stress_frames.DEFAULT_COUNT,
-        frames=stress_frames.DEFAULT_FRAMES,
-        warmup=stress_frames.DEFAULT_WARMUP,
-        ramp=False,
-        measure="work",
-        interleave=False,
-        atlases=stress_frames.DEFAULT_ATLASES,
-        chunk=stress_frames.DEFAULT_CHUNK,
-        timeout=stress_frames.DEFAULT_TIMEOUT_SECONDS,
-        trace=None,
-        backend=stress_frames.DEFAULT_BACKEND,
-        no_batching=False,
-        budget_ms=None,
-        sprite_size=None,
-        world=None,
-        churn=None,
-        mix=False,
-        physics_mode=None,
-        physics_threads=None,
-    )
-    for item in argv:
-        name, _, value = item.partition("=")
-        key = name.lstrip("-").replace("-", "_")
-        current = getattr(namespace, key)
-        setattr(namespace, key, True if value == "" and isinstance(current, bool) else type(current)(value) if current is not None else value)
-    return namespace
+    return stress_frames.parse_args(["--exe", "BagiStress", *argv])
 
 
 def test_a_fixed_run_passes_the_count_the_frames_and_the_warmup():
@@ -85,6 +55,22 @@ def test_the_mode_and_the_threads_of_the_physics_scene_are_passed_only_when_aske
     assert not any(flag.startswith("--stress-physics") for flag in stress_frames.stress_flags(make_args("--scene=physics")))
 
 
+@pytest.mark.parametrize("scene", ["cubes", "crowd"])
+def test_a_3d_scene_runs_on_a_backend_with_3d_and_the_shadow_can_be_left_out(scene):
+    for backend in stress_frames.BACKENDS_3D:
+        flags = stress_frames.stress_flags(make_args(f"--scene={scene}", f"--backend={backend}", "--no-shadow"))
+        assert f"--stress-scene={scene}" in flags and "--stress-no-shadow" in flags
+    assert "--stress-no-shadow" not in stress_frames.stress_flags(make_args(f"--scene={scene}", "--backend=vulkan"))
+
+
+@pytest.mark.parametrize("scene", ["cubes", "crowd"])
+@pytest.mark.parametrize("backend", ["software", "sdl-gpu"])
+def test_a_3d_scene_is_refused_on_a_backend_without_3d(scene, backend, capsys):
+    with pytest.raises(SystemExit):
+        make_args(f"--scene={scene}", f"--backend={backend}")
+    assert f"--backend {backend} has none" in capsys.readouterr().err
+
+
 def test_the_software_backend_is_the_headless_run_and_a_gpu_backend_a_hidden_window():
     exe = Path("BagiStress")
     software = stress_frames.game_command(exe, 7000, make_args())
@@ -120,19 +106,6 @@ def test_the_last_line_that_starts_with_a_brace_is_the_line():
 def test_a_log_without_a_brace_line_has_none():
     assert stress_frames.last_json_line("[Info] [12:00:00.000] start\n  {indented}\n") is None
     assert stress_frames.last_json_line("") is None
-
-
-@pytest.fixture
-def fake_stress_exe(tmp_path):
-    """An executable that runs fake_stress_game.py with the flags it is given (a script with a shebang, a .bat on Windows)."""
-    if sys.platform == "win32":
-        exe = tmp_path / "FakeStress.bat"
-        exe.write_text(f'@"{sys.executable}" "{FAKE_GAME}" %*\r\n@exit /b %ERRORLEVEL%\r\n')
-        return exe
-    exe = tmp_path / "FakeStress"
-    exe.write_text(f"#!{sys.executable}\nimport runpy\nrunpy.run_path({str(FAKE_GAME)!r}, run_name='__main__')\n")
-    exe.chmod(0o755)
-    return exe
 
 
 def run_script(exe: Path, *extra: str, env: dict | None = None) -> subprocess.CompletedProcess:
@@ -174,6 +147,12 @@ def test_a_game_that_quits_without_a_line_is_an_error_with_its_log(fake_stress_e
     result = run_script(fake_stress_exe, "--frames", "50", "--warmup", "0", env={"FAKE_STRESS_MODE": "noline"})
     assert result.returncode == 1 and result.stdout == ""
     assert "without a JSON line" in result.stderr and "the run is over" in result.stderr
+
+
+def test_a_game_without_3d_is_an_error_with_its_words(fake_stress_exe):
+    result = run_script(fake_stress_exe, "--scene", "cubes", "--backend", "vulkan", "--frames", "50", "--warmup", "0", env={"FAKE_STRESS_MODE": "no3d"})
+    assert result.returncode == 1 and result.stdout == ""
+    assert stress_frames.NO_3D_MARKER in result.stderr and "game log (tail)" not in result.stderr
 
 
 def test_a_non_zero_exit_code_is_an_error_even_with_a_line(fake_stress_exe):

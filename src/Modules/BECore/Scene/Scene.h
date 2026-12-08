@@ -93,6 +93,9 @@ namespace BECore {
          */
         int32_t GetInputOrder(const IComponent& component) const;
 
+        /// The input order key of a target in 3D: below every GetInputOrder(), since every 2D layer is drawn over the 3D pass
+        static constexpr int32_t kSpatialInputOrder = -1;
+
         /**
          * @brief How many times Draw() started a pass; 0 while the scene never drew.
          *

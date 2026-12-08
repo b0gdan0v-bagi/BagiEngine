@@ -33,10 +33,11 @@ A guide for a person who is new to the engine. Each page is one task, done from 
 18. [Where the data lives](where-the-data-lives.md): where each kind of file is, which file wins when two have the same name, how to change data without code, how a mistake in a file shows, and what the cook does for a release.
 19. [A tutorial](tutorial.md): play the demo's tour, read the steps that describe it, put its screen on a scene, write the C++ that answers for the game, keep the progress, and play the tour from a Python script.
 20. [A board](board.md): play the demo's board of tiles and pieces, read the zones, the node files and the view a game publishes, wire the pointer in data, write a layout of your own, and see what a game does to move onto it.
+21. [An animated 3D model](animated-model.md): take a character from a `.glb` file, look at it in the editor, make it walk and wave in a 3D scene, send an event at each step, and answer a click in C++.
 
 ## Where to start
 
-**You make scenes and screens (a designer, an artist).** Start with "Run the demo", then "Your first scene", "A UI screen", "A prefab and its overrides", "A tween and a timeline", "Config and reflection", "Input actions", "The editor" and "Where the data lives".
+**You make scenes and screens (a designer, an artist).** Start with "Run the demo", then "Your first scene", "A UI screen", "A prefab and its overrides", "A tween and a timeline", "Config and reflection", "Input actions", "The editor" and "Where the data lives", and "An animated 3D model" when your game has 3D characters.
 
 **You write Python (tools, bots, tests).** "Run the demo" shows the game you will drive, then "The C++ rules" for the code you will read next to it, then "Config and reflection", "Input actions", "The control API from Python" and "Test a game", and "Where the data lives" when you touch content.
 

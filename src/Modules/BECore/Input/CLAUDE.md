@@ -1,6 +1,6 @@
 # Input
 
-`UIInput` (`CoreManager::GetUIInput()`) is the one door for mouse input. `SDLEventsProvider` (`SDL/CLAUDE.md`), `ViewportWidget` (the editor viewport, through `ViewportPointer::Forward`) and the control API's `ui_click`, `click_at` and `wheel_at` call `DispatchMouseButtonDown/Up`, `DispatchMouseMotion`, `DispatchMouseWheel`; none of them emits the `SDLEvents` mouse events itself. Positions are render output pixels.
+`UIInput` (`CoreManager::GetUIInput()`) is the one door for mouse input. `SDLEventsProvider` (`SDL/CLAUDE.md`), `ViewportWidget` (the editor viewport, through `ViewportPointer::Forward`) and the control API's `ui_click`, `click_at`, `wheel_at` and `scene_click` call `DispatchMouseButtonDown/Up`, `DispatchMouseMotion`, `DispatchMouseWheel`; none of them emits the `SDLEvents` mouse events itself. Positions are render output pixels.
 
 ## The walk
 
@@ -13,6 +13,7 @@
   - **A callback may destroy the component** (a scene switch): the base touches no member after a callback that can be followed by another call, and a derived class copies what it needs before the call that may destroy it.
   - `ClickableComponent` (`_actionName`, `_shape` Rect or Ellipse, `_blocksInput`) emits the action on a press; `_blocksInput` takes the press and the motion over the shape even with no action, a shield for what is drawn below. Both fields are optional with the old behaviour as default, so an old file means the same and there is no migration step.
   - **`ClipRectComponent`** (no fields): the node's upright rect (scaled, not turned; `Scene/NodeBox.h`) clips the node, its subtree, what it draws and what it hits: the targets read the renderer's clip as they draw, so a point outside the clip reaches the handler below. `SceneDrawSystem` applies it (each entry of the draw list names its clip owner in the list's clip table), because the draw order is by layer and not by subtree; nested clips intersect up to `SceneDrawSystem::kMaxClipDepth`.
+- **A 3D target** (`PointerTarget3DComponent`, `Scene/Spatial/CLAUDE.md`, "Pointer targets") is the exception to the order key: it registers at `Scene::kSpatialInputOrder`, under every 2D handler, and asks the camera's pick instead of its clip and shape. `GetDispatchSerial()` numbers the dispatch in progress, so that pick is made once per event and not once per target.
 - A handler answers `true` only for what it used. `OnPointerLeave(which)` is called once when the pointer it was over (the last motion it consumed) goes to another handler or to nothing.
 
 ## Capture and hover
@@ -58,4 +59,4 @@
 
 - Register and unregister inside a handler are safe: a registration joins after the dispatch in progress, an unregistered handler is not called again, not even by that dispatch, and is never called to leave. A handler that unregisters itself while answering `true` starts no capture.
 - **A dispatch allocates nothing:** no container per event; `PointerTracker` holds `kMaxEntries` captures and hovers inline (a further one is refused and the dispatcher then simply holds nothing).
-- Tests: `PointerTrackerTest`, `UIInputTest`, `UIInputPointerTest`, `SceneInputOrderTest`, `PointerTargetComponentTest`, `ClickableComponentTest`, `ClipRectComponentTest`, `FingerPointersTest`, `ClickAtControlTest`, `WheelAtControlTest`, `ImGuiItemIndexTest`, `ImGuiInputEventsTest`, `ImGuiInputControlTest`, `UITextInputTest`.
+- Tests: `PointerTrackerTest`, `UIInputTest`, `UIInputPointerTest`, `SceneInputOrderTest`, `PointerTargetComponentTest`, `PointerTarget3DTest`, `ClickableComponentTest`, `ClipRectComponentTest`, `FingerPointersTest`, `ClickAtControlTest`, `WheelAtControlTest`, `ImGuiItemIndexTest`, `ImGuiInputEventsTest`, `ImGuiInputControlTest`, `UITextInputTest`.

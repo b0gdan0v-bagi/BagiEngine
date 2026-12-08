@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/File/Path.h>
+#include <BECore/Renderer/IRenderer.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
 #include <expected>
@@ -37,5 +38,13 @@ namespace BECore {
      * sides of the header can hold. The error is a line for a log or a status text.
      */
     [[nodiscard]] std::expected<RgbaImage, String> DecodePngImage(Span<const uint8_t> bytes, uint32_t maxSide);
+
+    /**
+     * @brief Decodes a PNG or JPEG of a content file held in memory as straight RGBA: IRenderer::DecodeImage() of the GPU backends.
+     *
+     * A PNG as by DecodePngImage(). A side above @p maxSide is refused before the pixels are allocated; a JPEG that does not reach its end marker
+     * is refused too. The error is a line for a log or a status text.
+     */
+    [[nodiscard]] std::expected<PixelBuffer, String> DecodePngOrJpegImage(Span<const uint8_t> bytes, uint32_t maxSide);
 
 }  // namespace BECore

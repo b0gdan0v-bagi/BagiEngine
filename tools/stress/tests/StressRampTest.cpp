@@ -132,6 +132,19 @@ namespace BECore::Stress::Tests {
         }
     }
 
+    TEST(StressRampTest, TheFrameMeasureHoldsTheIntervalNotTheWork) {
+        RampController controller(StressMeasure::Frame, kDefaultFrameBudgetMs);
+        StressSample missedRefresh = FrameOf(0.0);  // the CPU is idle: only the display's interval is long
+        missedRefresh.frameMs = kDefaultFrameBudgetMs * 2.0;
+
+        RampNext next;
+        for (uint32_t i = 0; i < kSettleFrames + kMeasureFrames; ++i) {
+            next = controller.OnFrame(missedRefresh);
+        }
+        EXPECT_TRUE(next.done);
+        EXPECT_EQ(controller.GetResult().objectsAt60fps, 0u);
+    }
+
     TEST(StressRampTest, HalfTheBudgetFindsAboutHalfTheCount) {
         RampController whole(StressMeasure::Work, 16.6);
         RampController half(StressMeasure::Work, 8.3);
@@ -403,6 +416,7 @@ namespace BECore::Stress::Tests {
         context.load.mix = true;
         context.physicsThreads = 3;
         result.physics = {.stepMs = 7.0, .contacts = 8.0, .awakeBodies = 9.0};
+        context.target = {.backend = "vulkan", .platform = "Linux", .shadow = true};
 
         const String line = FormatRampLine(result, StressMeasure::Cpu, context);
 
@@ -410,6 +424,9 @@ namespace BECore::Stress::Tests {
         ASSERT_TRUE(parsed.IsParsed()) << line.c_str();
         EXPECT_EQ(GetParamString(parsed.Root(), "mode").value_or(""), "ramp");
         EXPECT_EQ(GetParamString(parsed.Root(), "scene").value_or(""), "entities");
+        EXPECT_EQ(GetParamString(parsed.Root(), "backend").value_or(""), "vulkan");
+        EXPECT_EQ(GetParamString(parsed.Root(), "platform").value_or(""), "Linux");
+        EXPECT_EQ(GetParamBool(parsed.Root(), "shadow"), Optional(true));
         EXPECT_EQ(GetParamString(parsed.Root(), "measure").value_or(""), "cpu");
         EXPECT_EQ(GetParamInt(parsed.Root(), "objectsAt60fps").value_or(0), 4321);
         EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "budgetMs").value_or(0.0), 8.5);
@@ -429,9 +446,10 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(line.front(), '{');
         EXPECT_EQ(line.find('\n'), String::npos);
         const Vector<String> keys = KeysInOrder(line);
-        const Vector<String> expected = {"aborted",      "allocTracking", "atlases", "awakeBodies",   "budgetMs", "capped",   "churn",          "contacts",    "drawMs",         "frames",    "gpuMs",
-                                         "interleave",   "manualClock",   "measure", "measureFrames", "mix",      "mode",     "objectsAt60fps", "physicsMode", "physicsThreads", "presentMs", "scene",
-                                         "settleFrames", "spriteSize",    "stepMs",  "steps",         "submitMs", "updateMs", "verified",       "waitMs",      "world"};
+        const Vector<String> expected = {"aborted",        "allocTracking", "atlases",        "awakeBodies", "backend",     "budgetMs", "capped",        "churn",  "contacts",
+                                         "drawMs",         "frames",        "gpuMs",          "interleave",  "manualClock", "measure",  "measureFrames", "mix",    "mode",
+                                         "objectsAt60fps", "physicsMode",   "physicsThreads", "platform",    "presentMs",   "scene",    "settleFrames",  "shadow", "spriteSize",
+                                         "stepMs",         "steps",         "submitMs",       "updateMs",    "verified",    "waitMs",   "world"};
         EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "stepMs").value_or(0.0), 7.0);
         EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "contacts").value_or(0.0), 8.0);
         EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "awakeBodies").value_or(0.0), 9.0);

@@ -1,0 +1,82 @@
+# 3D in a scene
+
+These components put 3D into the same scene graph as the 2D, and `SceneSpatialSystem` (a `SceneSystem` they register with) draws them through `Renderer3D` (`.claude/rules/rendering-module.md`, "Generic GPU interface and 3D"). `IComponent::IsSpatial()` is true for them, and for the pointer targets of "Pointer targets".
+
+| Component | What it takes from its node |
+|-----------|------------------------------|
+| `MeshRendererComponent` | A `Box`, a `RoundedBox` or a `Plane` built at `size`, centered on the origin, placed by the world matrix. The face is the +Y side of a box and has its own material when `faceMaterial` is set; a plane lies in XZ, faces +Y and takes `material` |
+| `ModelRendererComponent` | The model of a `.glb` (`model`; `Model/CLAUDE.md`) in the pose it holds ("The pose of a model"), placed by the world matrix |
+| `Camera3DComponent` | Stands at the node and looks along its -Z with its +Y up. The size of a scale does not matter, a negative one mirrors the axis |
+| `DirectionalLightComponent` | The light travels along the node's -Z; the shadow box is centered on the node. The ambient light is a field of it too |
+
+## The pose of a model
+
+`ModelRendererComponent` is the skeleton of what it shows: it holds a `ModelPose` of its model and what the pose gives, the matrix of every node and the palette of every skin, at rest after a load. `SetPose()` is the only way to move it. The model is loaded on the main thread at the attach and on `OnPropertyWritten()`; code that writes `model` calls `ReloadModel()`. An empty name shows nothing, and so does a file that does not load.
+
+## The animator
+
+`AnimatorComponent` plays the clips of the `ModelRendererComponent` of its node over a `ModelAnimator` (`Model/CLAUDE.md`, "Playing"): a base clip, `layers` over it with a mask, `events`, root motion (off by default).
+
+```xml
+<component type="AnimatorComponent" clip="walk">
+  <layers><item name="upper" clip="wave"><joints><item value="spine"/></joints></item></layers>
+  <events><item clip="walk" time="0.25" event="step"/></events>
+</component>
+```
+
+- **The fields are what plays.** `Play()`, `Stop()` and `SetLayerWeight()` write them, so a swapped model goes on with them, and a save of the scene keeps what code chose. A write by name (`OnPropertyWritten()`, `scene_set`) cross-fades over `fade`.
+- The renderer and its model are looked up at each use, so their order on the node does not matter. A clip, node or layer name that is not there is one error and changes nothing.
+- **Game time** (`SceneUpdateEvent`): a pause, and the editor's Edit, show the model still. It asks for frames only while something moves; a held `DecorativeLoop` does not advance.
+- **Events** are `AnimationEvents::AnimationClipEvent`, sent after the pose and the node are written: a handler may call `Play()` or remove the component or the node, which ends the sending.
+- **Root motion** moves the node's `TransformComponent` through its own turn and scale; without one the model walks on the spot.
+
+## Coordinates
+
+One `TransformComponent` places both kinds. 3D reads its world matrix: right-handed, **Y up**, in world units that no view size or fit scales; the camera decides how large they look. 2D reads the XY projection of the same numbers with **y down**, in view units. So make a node one or the other: a 3D node under a 2D parent inherits positions meant as pixels. A node without a transform stands where the nearest one above it does. On a node with a `RectComponent` the matrix is that of its box ("Transform hierarchy" in `Scene/CLAUDE.md`): the origin of the mesh is the box's top left corner.
+
+## The pass
+
+- `Scene::Draw()` runs the system before the 2D draws, and only when a spatial component made it: a 2D scene asks the renderer nothing.
+- It covers the **whole output**, not the scene's view (the camera's aspect is the output's), over the frame's clear colour. **Every 2D layer, negative ones too, is over it.**
+- Takes part: enabled, on a node that is visible and not hidden by the editor, up to the root. The first such camera and light in registration order (the order of the file at a load, then of adding) are used; code switches with `SetEnabled()`. No camera: no 3D pass and one warning. No light: the defaults of `Scene3D`.
+- Meshes, then models, each in registration order, drawn as `InstanceBatches` groups them. Translucent ones (a tint alpha below 255) are **not sorted by distance**.
+
+## Picking
+
+`SceneSpatialSystem::PickAt()` answers which shown mesh or model renderer is nearest to the camera under a point of the output, from the components as they are at the call: it needs no GPU device, so it works where nothing 3D is drawn (headless, the browser). It takes the camera and the output of "The pass", the output being that of the last `Draw()`, so a scene that never drew hits nothing.
+
+What is hit is what the picture shows, to the precision of a box:
+
+- The oriented box of the mesh. A rounded box is its whole box (the corners the rounding takes off are hit); a plane is a rectangle hit from the side that is drawn (+Y, the other one under a mirroring scale).
+- A model, in the pose it holds, to the precision of a box per joint (`Model/ModelPickBounds.h`; `SpatialBoxes.h`): of the vertices each joint of a skin moves, and of each primitive a node moves as a whole. So a hit can miss the skin where it blends between two joints, or catch the air beside it, and a flat primitive is hit from both sides.
+- Only a point between the near and the far plane: a box the near plane cuts is not hit where its front is cut away.
+- Not a size that draws nothing, nor a matrix with no inverse (a scale of 0). Textures and tint alpha are not read.
+- Of two at one depth, a mesh before a model, then the first registered.
+
+## Pointer targets
+
+`PointerTarget3DComponent` is the `PointerTargetComponent` of 3D: the same callbacks, press and hover (`Input/CLAUDE.md`, "The walk"); a game derives from it. `Clickable3DComponent` (`actionName`) emits an action on a press and takes nothing while the name is empty.
+
+- It is asked after every 2D handler, whatever its 2D layer, since all of them are drawn over the 3D. No 2D clip or shape applies to it, and a 2D quad without a target does not stop a click.
+- The target of a mesh or model is the first enabled one on its node or above, so one target serves a tile built of several meshes.
+- **Every shown mesh and model covers what is behind it,** with a target or without: a target holds a point only where the nearest one is its own.
+- One pick per event: `FindTargetAt()` keeps its answer under `UIInput::GetDispatchSerial()` for the other targets of the dispatch, and drops it when a mesh or model renderer, a camera or a target joins or leaves. What a callback only moves is seen from the next event.
+- A script clicks a node by name with `scene_click` (`SceneClickControl.h`; `.claude/rules/control-scene-api.md`).
+
+## Materials
+
+`material` and `faceMaterial` are a tint over a texture, named as a sprite renderer names one: a `spriteId` of the `TextureLibrary` (its source rect is what the part shows, so the sprites of an atlas stay one draw) or else a `texturePath`. They are loaded at the attach and on `OnPropertyWritten()`; code that writes a sprite id or a path calls `ReloadTextures()`. A tint is read at every draw.
+
+`content_validate` reports a size that draws nothing (`ReportProblems()`) and, as for every `drawer(sprite)` field, an unknown sprite.
+
+## Moving a node
+
+A game tweens a 3D node through its `TransformComponent` on `CoreManager::GetTweens()` (game time): `Start<Vec3>` with `SetPosition` / `SetScale`, `Start<Quat>` with `SetRotation`. The setter holds the component by `IntrusivePtr` (`Animation/CLAUDE.md`).
+
+## What it holds on the renderer
+
+- Meshes are shared by `SpatialMeshKey`: equal shapes are one instanced draw per part and texture. The key is compared with the fields at every draw (the generic inspector writes past any setter), so changing `size` or `radius` builds a mesh: animate the node's scale instead.
+- Models: one `ModelRenderData` per `ModelResource` and scene, so the nodes of one file upload it once and are one instanced draw per primitive, in as many poses. It is made by the first draw that shows the model, which also decodes its images: a large one is a hitch there. A refusal is kept and reported once.
+- A hidden renderer keeps its mesh or model; one no component has a use for goes after `WaitIdle()`. Everything goes the same way for another renderer, with the scene and on `ApplicationCleanUpEvent`.
+- A renderer without 3D (the SDL renderers, as in headless runs) or a failing `Render()` is one `LOG_ERROR` per renderer and reason; the 2D draws go on.
+- A steady `Fill()` allocates nothing.
