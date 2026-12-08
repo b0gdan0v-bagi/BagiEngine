@@ -241,6 +241,28 @@ class ToolchainWrapperTest(unittest.TestCase):
         self.assertFalse(other.startswith("0\n"), other)
         self.assertIn("--fresh", other)
 
+    def test_a_change_of_setup_emsdk_configures_the_build_folder_again(self):
+        # Without it a new EMSDK_VERSION would build on with the old SDK until somebody configured by hand
+        ninja = shutil.which("ninja")
+        if ninja is None:
+            self.skipTest("ninja is not on PATH")
+        with tempfile.TemporaryDirectory() as scratch:
+            home = Path(scratch)
+            sdk_toolchain = self.sdk_folder(home) / "upstream" / "emscripten" / "cmake" / "Modules" / "Platform" / "Emscripten.cmake"
+            sdk_toolchain.parent.mkdir(parents=True)
+            sdk_toolchain.write_text("", encoding="utf-8")
+            source = home / "project"
+            source.mkdir()
+            (source / "CMakeLists.txt").write_text("cmake_minimum_required(VERSION 3.31)\nproject(Probe LANGUAGES NONE)\n",
+                                                   encoding="utf-8")
+            env = {**os.environ, "HOME": str(home), "LOCALAPPDATA": str(home)}
+            result = subprocess.run([CMAKE, "-G", "Ninja", f"-DCMAKE_MAKE_PROGRAM={ninja}",
+                                     f"-DCMAKE_TOOLCHAIN_FILE={ENGINE_DIR / 'cmake' / 'toolchains' / 'emscripten.cmake'}",
+                                     "-S", str(source), "-B", str(home / "build")], env=env, capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            rules = (home / "build" / "build.ninja").read_text(encoding="utf-8")
+        self.assertIn((ENGINE_DIR / "CI" / "scripts" / "setup_emsdk.py").resolve().as_posix(), rules.replace("$:", ":"))
+
     def test_without_the_sdk_it_stops_and_names_the_script(self):
         with tempfile.TemporaryDirectory() as scratch:
             output = self.run_wrapper(Path(scratch))

@@ -245,6 +245,31 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertFalse(temporary.exists())
 
+    def test_a_left_read_only_clone_is_replaced(self):
+        # git writes its pack files read-only; on Windows those cannot be deleted until they are made writable
+        temporary = self.emsdk.with_name(f"{VERSION}.clone")
+        (temporary / "objects").mkdir(parents=True)
+        packed = temporary / "objects" / "pack"
+        packed.write_text("", encoding="utf-8")
+        packed.chmod(0o444)
+        code, _, _ = self.setup(FakeRunner())
+        self.assertEqual(code, 0)
+        self.assertFalse(temporary.exists())
+
+    def test_a_clone_that_cannot_be_deleted_is_a_setup_error(self):
+        temporary = self.emsdk.with_name(f"{VERSION}.clone")
+        temporary.mkdir(parents=True)
+        with unittest.mock.patch.object(setup_emsdk.shutil, "rmtree", side_effect=PermissionError("in use")):
+            with self.assertRaises(setup_emsdk.SetupError) as raised:
+                self.setup(FakeRunner())
+        self.assertIn("cannot delete", str(raised.exception))
+
+    def test_a_rename_that_fails_is_a_setup_error(self):
+        with unittest.mock.patch.object(Path, "rename", side_effect=PermissionError("in use")):
+            with self.assertRaises(setup_emsdk.SetupError) as raised:
+                self.setup(FakeRunner())
+        self.assertIn("cannot rename", str(raised.exception))
+
     def test_a_folder_without_emsdk_py_is_not_touched(self):
         self.emsdk.mkdir(parents=True)
         (self.emsdk / "mine").write_text("", encoding="utf-8")
@@ -307,6 +332,15 @@ class LockTest(unittest.TestCase):
                 thread.join(5)
             self.assertEqual(order, ["first in", "first out", "second in"])
             self.assertTrue(emsdk.with_name(f"{VERSION}.lock").is_file())
+
+    def test_a_lock_folder_that_cannot_be_made_is_a_setup_error(self):
+        with tempfile.TemporaryDirectory() as temp:
+            blocker = Path(temp) / "file"
+            blocker.write_text("", encoding="utf-8")
+            with self.assertRaises(setup_emsdk.SetupError) as raised:
+                with setup_emsdk.install_lock(blocker / "bagi-emsdk" / VERSION):
+                    pass
+            self.assertIn("lock file", str(raised.exception))
 
 
 class MainTest(unittest.TestCase):

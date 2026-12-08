@@ -29,6 +29,7 @@ import contextlib
 import os
 import platform
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -137,8 +138,12 @@ def install_lock(emsdk_dir: Path):
     """Holds a lock file beside the SDK folder while one run clones and installs. The system lets it go when the process ends, so a
     run that is killed leaves no stale lock."""
     path = emsdk_dir.with_name(emsdk_dir.name + LOCK_SUFFIX)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a+b") as handle:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handle = path.open("a+b")
+    except OSError as error:
+        raise SetupError(f"cannot create the lock file {path}: {error}") from error
+    with handle:
         if os.name == "nt":
             import msvcrt
             handle.seek(0)
@@ -155,16 +160,36 @@ def install_lock(emsdk_dir: Path):
         yield
 
 
+def _make_writable_and_retry(function, path, _info) -> None:
+    """Git writes its pack files read-only, and on Windows a read-only file cannot be deleted until it is made writable."""
+    os.chmod(path, stat.S_IWRITE)
+    function(path)
+
+
+def remove_tree(folder: Path) -> None:
+    """Deletes a half-made clone; a file that still cannot go (held open by another program) is a SetupError, not a traceback."""
+    try:
+        if sys.version_info >= (3, 12):
+            shutil.rmtree(folder, onexc=_make_writable_and_retry)
+        else:
+            shutil.rmtree(folder, onerror=_make_writable_and_retry)
+    except OSError as error:
+        raise SetupError(f"cannot delete {folder} (is a program holding a file in it?): {error}") from error
+
+
 def clone(emsdk_dir: Path, version: str, runner=subprocess.run) -> None:
     """Clones emsdk at the tag `version` into a folder beside `emsdk_dir` and renames it into place, so a broken clone never sits
     under the version's name. A clone holds no absolute path; `activate`, which writes them, runs after the rename."""
     temporary = emsdk_dir.with_name(emsdk_dir.name + CLONE_SUFFIX)
     if temporary.exists():
-        shutil.rmtree(temporary)
+        remove_tree(temporary)
     print(f"Cloning emsdk {version} (network)", flush=True)
     if run_step(clone_command(version, temporary), emsdk_dir.parent, runner) != 0 or not is_cloned(temporary):
         raise SetupError(f"`git clone --branch {version} {EMSDK_REPOSITORY}` failed (network? does the tag exist?)")
-    temporary.rename(emsdk_dir)
+    try:
+        temporary.rename(emsdk_dir)
+    except OSError as error:
+        raise SetupError(f"cannot rename {temporary} to {emsdk_dir}: {error}") from error
 
 
 def note_old_submodule(engine_dir: Path) -> None:

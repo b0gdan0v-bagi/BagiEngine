@@ -3,7 +3,7 @@
 # sdk_root() and includes the SDK's own toolchain file. The version is read from the script, so EMSDK_VERSION stays the only pin.
 # CMake reads a toolchain file again for every try_compile project: nothing here may depend on a cache variable of the main project.
 
-set(_beSetupScript "${CMAKE_CURRENT_LIST_DIR}/../../CI/scripts/setup_emsdk.py")
+cmake_path(SET _beSetupScript NORMALIZE "${CMAKE_CURRENT_LIST_DIR}/../../CI/scripts/setup_emsdk.py")
 file(STRINGS "${_beSetupScript}" _beVersionLine REGEX "^EMSDK_VERSION = \"[^\"]+\"$")
 if(NOT _beVersionLine MATCHES "^EMSDK_VERSION = \"([^\"]+)\"$")
     message(FATAL_ERROR "No line `EMSDK_VERSION = \"<version>\"` in ${_beSetupScript}")
@@ -11,7 +11,12 @@ endif()
 set(_beVersion "${CMAKE_MATCH_1}")
 
 if(CMAKE_HOST_WIN32)
-    file(TO_CMAKE_PATH "$ENV{LOCALAPPDATA}" _beBase)
+    # The same fallback as sdk_root() of the script when LOCALAPPDATA is not set.
+    if(DEFINED ENV{LOCALAPPDATA} AND NOT "$ENV{LOCALAPPDATA}" STREQUAL "")
+        file(TO_CMAKE_PATH "$ENV{LOCALAPPDATA}" _beBase)
+    else()
+        file(TO_CMAKE_PATH "$ENV{USERPROFILE}/AppData/Local" _beBase)
+    endif()
     set(_beRoot "${_beBase}/bagi-emsdk")
 else()
     set(_beRoot "$ENV{HOME}/.cache/bagi-emsdk")
@@ -33,5 +38,7 @@ if(NOT CMAKE_IN_TRY_COMPILE)
                             "configure it again from scratch (`cmake --preset <preset> --fresh`)")
     endif()
     set(BE_EMSDK_TOOLCHAIN "${_beSdkToolchain}" CACHE INTERNAL "The SDK toolchain file this build folder was configured with")
+    # A change of EMSDK_VERSION has to configure again (and then stop above), not build on with the old SDK unnoticed.
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_beSetupScript}")
 endif()
 include("${_beSdkToolchain}")
