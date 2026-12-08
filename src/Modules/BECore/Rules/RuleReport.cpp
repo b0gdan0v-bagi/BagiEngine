@@ -22,36 +22,44 @@ namespace BECore {
             out.append(name.data(), name.size());
         }
 
-        /// The value of each axis of a row-major cell.
-        Vector<uint32_t> CellValues(const RuleCells& cells, uint32_t cell) {
-            Vector<uint32_t> values(cells.axisSizes.size());
-            for (size_t a = cells.axisSizes.size(); a-- > 0;) {
-                values[a] = cell % cells.axisSizes[a];
-                cell /= cells.axisSizes[a];
-            }
-            return values;
-        }
-
         RuleRef MakeRef(uint32_t number, const RuleSpec& rule) {
             return RuleRef{number, rule.origin, rule.text};
         }
 
-        /// `#3 [origin] text`, the parts that exist.
-        void AppendRef(String& out, const RuleRef& ref) {
-            AppendFormat(out, "#{}", ref.rule);
-            if (!ref.origin.empty()) {
-                AppendFormat(out, " [{}]", ref.origin);
-            }
-            if (!ref.text.empty()) {
-                AppendFormat(out, " {}", ref.text);
-            }
-        }
-
     }  // namespace
+
+    Vector<uint32_t> RuleCellValues(Span<const RuleAxis> axes, uint32_t cell) {
+        Vector<uint32_t> values(axes.size());
+        for (size_t a = axes.size(); a-- > 0;) {
+            values[a] = cell % axes[a].Count();
+            cell /= axes[a].Count();
+        }
+        return values;
+    }
+
+    void AppendRuleCellName(String& out, Span<const RuleAxis> axes, Span<const uint32_t> values) {
+        for (size_t a = 0; a < axes.size(); ++a) {
+            if (a != 0) {
+                out.append(kAxisSeparator.data(), kAxisSeparator.size());
+            }
+            AppendValueName(out, axes[a], values[a]);
+        }
+    }
+
+    void AppendRuleRef(String& out, uint32_t rule, StringView origin, StringView text, RuleTextStyle style) {
+        AppendFormat(out, "#{}", rule);
+        if (!origin.empty()) {
+            AppendFormat(out, " [{}]", origin);
+        }
+        if (!text.empty()) {
+            const StringView quote = style == RuleTextStyle::Quoted ? "'" : "";
+            AppendFormat(out, " {}{}{}", quote, text, quote);
+        }
+    }
 
     CellExplanation ExplainRuleCell(Span<const RuleAxis> axes, Span<const RuleSpec> rules, const RuleCells& cells, uint32_t cell) {
         ASSERT(cell < cells.cellRule.size(), "ExplainRuleCell: cell out of range");
-        const Vector<uint32_t> values = CellValues(cells, cell);
+        const Vector<uint32_t> values = RuleCellValues(axes, cell);
         const uint32_t winner = cells.cellRule[cell];
         CellExplanation explanation;
         for (uint32_t r = 0; r < rules.size(); ++r) {
@@ -73,14 +81,8 @@ namespace BECore {
 
     String ExplainRuleCellText(Span<const RuleAxis> axes, Span<const RuleSpec> rules, const RuleCells& cells, uint32_t cell, StringView valueText) {
         const CellExplanation explanation = ExplainRuleCell(axes, rules, cells, cell);
-        const Vector<uint32_t> values = CellValues(cells, cell);
         String line;
-        for (size_t a = 0; a < axes.size(); ++a) {
-            if (a != 0) {
-                line.append(kAxisSeparator.data(), kAxisSeparator.size());
-            }
-            AppendValueName(line, axes[a], values[a]);
-        }
+        AppendRuleCellName(line, axes, RuleCellValues(axes, cell));
         line.append(" = ");
         AppendEscaped(line, valueText);
         line.append("  <- ");
@@ -88,14 +90,15 @@ namespace BECore {
             line.append("default");
             return line;
         }
-        AppendRef(line, *explanation.winner);
+        AppendRuleRef(line, explanation.winner->rule, explanation.winner->origin, explanation.winner->text, RuleTextStyle::Bare);
         if (!explanation.overridden.empty()) {
             line.append("; overridden: ");
             for (size_t i = 0; i < explanation.overridden.size(); ++i) {
                 if (i != 0) {
                     line.append(", ");
                 }
-                AppendRef(line, explanation.overridden[i]);
+                const RuleRef& ref = explanation.overridden[i];
+                AppendRuleRef(line, ref.rule, ref.origin, ref.text, RuleTextStyle::Bare);
             }
         }
         return line;

@@ -1,5 +1,6 @@
 #include "RuleBaker.h"
 
+#include <BECore/Rules/RuleReport.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 
@@ -7,31 +8,15 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kAxisSeparator = " x ";
-
-        /// A rule for a message: `#3 [origin] 'text'`, the parts that exist.
         String DescribeRule(uint32_t number, const RuleSpec& rule) {
-            String text = Format("#{}", number);
-            if (!rule.origin.empty()) {
-                AppendFormat(text, " [{}]", rule.origin);
-            }
-            if (!rule.text.empty()) {
-                AppendFormat(text, " '{}'", rule.text);
-            }
+            String text;
+            AppendRuleRef(text, number, rule.origin, rule.text, RuleTextStyle::Quoted);
             return text;
         }
 
-        /// The cell as the value names of its axes: `stone x Hit x blast`.
-        String DescribeCell(Span<const RuleAxis> axes, Span<const uint32_t> strides, uint32_t cell) {
+        String DescribeCell(Span<const RuleAxis> axes, uint32_t cell) {
             String text;
-            for (size_t a = 0; a < axes.size(); ++a) {
-                if (a != 0) {
-                    text.append(kAxisSeparator.data(), kAxisSeparator.size());
-                }
-                const uint32_t value = (cell / strides[a]) % axes[a].Count();
-                const StringView name = axes[a].ValueName(value);
-                text.append(name.data(), name.size());
-            }
+            AppendRuleCellName(text, axes, RuleCellValues(axes, cell));
             return text;
         }
 
@@ -55,13 +40,13 @@ namespace BECore {
             return RuleError{std::move(message), {}};
         }
 
-        String ConflictMessage(Span<const RuleAxis> axes, Span<const uint32_t> strides, Span<const RuleSpec> rules, const Vector<RuleConflict>& conflicts) {
+        String ConflictMessage(Span<const RuleAxis> axes, Span<const RuleSpec> rules, const Vector<RuleConflict>& conflicts) {
             String message = Format("{} rule conflicts (rules with different values win the same cell, with equal specificity or neither more specific than the other):", conflicts.size());
             const size_t listed = eastl::min(conflicts.size(), kMaxListedRuleConflicts);
             for (size_t i = 0; i < listed; ++i) {
                 const RuleConflict& conflict = conflicts[i];
                 AppendFormat(message, "\n  {} and {}: {} cells, the first is {}", DescribeRule(conflict.ruleA, rules[conflict.ruleA]), DescribeRule(conflict.ruleB, rules[conflict.ruleB]),
-                             conflict.cellCount, DescribeCell(axes, strides, conflict.firstCell));
+                             conflict.cellCount, DescribeCell(axes, conflict.firstCell));
             }
             if (conflicts.size() > listed) {
                 AppendFormat(message, "\n  and {} more", conflicts.size() - listed);
@@ -255,7 +240,7 @@ namespace BECore {
         if (!conflicts.empty()) {
             eastl::sort(conflicts.begin(), conflicts.end(), [](const RuleConflict& a, const RuleConflict& b) { return a.ruleA != b.ruleA ? a.ruleA < b.ruleA : a.ruleB < b.ruleB; });
             RuleError error;
-            error.message = ConflictMessage(axes, strides, rules, conflicts);
+            error.message = ConflictMessage(axes, rules, conflicts);
             error.conflicts = std::move(conflicts);
             return std::unexpected(std::move(error));
         }

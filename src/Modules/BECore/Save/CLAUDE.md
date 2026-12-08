@@ -70,7 +70,7 @@ The file is input nobody trusts: a player edits it, a disk damages it, an update
 - **One message, one log line, never a crash.** Every refusal is a `SaveError` whose `detail` is one short sentence; the game shows or logs it once and goes on. A check the consumer makes after `Load` (a board of 63 letters) is worded by the consumer as `Corrupt`, with its reason in the `detail`.
 - **The game starts clean** (a new game, the menu) when there is nothing usable to load.
 - **The damaged file is left alone** until the player chooses to save again, so a mistaken refusal (a save of a newer build, a rule too strict) loses nothing. A consumer does not delete or rewrite a file it refused.
-- **A secret never reaches a message or a log**: a `detail` names the slot and the reason, not the contents. The engine caps the quoted text of a reader error (`ReaderLimits`).
+- **A secret never reaches a message or a log**: a `detail` names the slot and the reason, not the contents. The engine caps the text it quotes from a file, in a reader error and in the game id of `WrongGame` (`ReaderLimits`).
 
 ## How a game uses it
 

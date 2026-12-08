@@ -439,6 +439,13 @@ namespace BECore {
 
     public:
         /**
+         * @brief A text of the input as a message outside a reader may quote it
+         *
+         * Cut to ReaderLimits::kMaxQuotedValueBytes (then ends in "..."), control characters replaced as in a reader error.
+         */
+        static String QuotableValue(StringView text);
+
+        /**
          * @brief ", did you mean 'y'?" for an unknown key, or an empty text
          *
          * y is the nearest name of @p askedKeys (at most 2 edits away and under half the length of @p unknown, case of ASCII letters

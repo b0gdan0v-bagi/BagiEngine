@@ -13,7 +13,7 @@ namespace BECore {
     CORE_ENUM(RuleSelectorKind, uint8_t, Any, Id, Tags)
 
     /// The specificity of an Id selector, above every tag selector (a tag of depth d gives at most 2 * d + 1).
-    inline constexpr uint32_t kIdSpecificity = 2 * static_cast<uint32_t>(kMaxTagCount) + 2;
+    inline constexpr uint32_t kIdSpecificity = 2 * static_cast<uint32_t>(kMaxTagDepth) + 2;
 
     /**
      * @brief What a rule says about one axis of a table: `Any`, `Id(value)` or `Tags(range)`; it matches a value when it is `Any`,
