@@ -434,7 +434,7 @@ namespace BECore {
         if (!_drag.IsActive()) {
             return;
         }
-        static_cast<void>(_drag.Cancel());
+        _drag.Cancel();
         _handle = Gizmo::Handle::None;
         // Only nodes still in the tree of the scene of the drag are written to or told; a replaced scene has nothing left to give back
         const bool sameScene = activeScene != nullptr && activeScene == _scene;

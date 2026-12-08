@@ -39,7 +39,7 @@ namespace BECore::Gizmo {
         [[nodiscard]] Span<const Item> Update(Vec2 point, bool snapModifier, bool keepAspect = false);
 
         /// Ends the drag and returns the start snapshot, valid until the next Begin()
-        [[nodiscard]] Span<const Item> Cancel();
+        Span<const Item> Cancel();
 
         /// Ends the drag and keeps the last result as it is
         void End();
