@@ -2,7 +2,7 @@
 
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Control/JsonView.h>
-#include <BECore/PoolString/PoolString.h>
+#include <BECore/PoolString/StaticPoolString.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
 #include <expected>
