@@ -2,6 +2,7 @@
 
 #include <BECore/Assert/IAssertHandler.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Utils/PrioritySubscribers.h>
 
 namespace BECore {
 
@@ -24,7 +25,8 @@ namespace BECore {
         }
 
     private:
-        BE_REFLECT_FIELD bool _enabled = true;
+        // Not a config key: the factory loader reads `enabled` of an entry itself and builds no disabled handler
+        bool _enabled = true;
     };
 
     class LogHandler : public IAssertHandler {
@@ -60,12 +62,7 @@ namespace BECore {
 
         template <typename T>
         T* GetHandler() {
-            for (auto& handler : _handlers) {
-                if (auto* typed = dynamic_cast<T*>(handler.Get())) {
-                    return typed;
-                }
-            }
-            return nullptr;
+            return FindByType<T>(_handlers);
         }
 
         const Vector<IntrusivePtr<IAssertHandler>>& GetHandlers() const {
@@ -73,8 +70,6 @@ namespace BECore {
         }
 
     private:
-        void SortHandlersByPriority();
-
         BE_REFLECT_FIELD Vector<IntrusivePtr<IAssertHandler>> _handlers;
         bool _initialized = false;
     };

@@ -4,7 +4,6 @@
 #include <BECore/Assert/StackTrace.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
-#include <EASTL/sort.h>
 #include <Generated/AssertHandlers.gen.hpp>
 
 namespace BECore {
@@ -14,12 +13,8 @@ namespace BECore {
         Subscribe<AssertEvent, &DebugBreakHandler::OnAssert>(this);
     }
 
-    void DebugBreakHandler::OnAssert(const AssertEvent& event) {
-        if (!_enabled) {
-            return;
-        }
-
-        if (event.type == AssertType::FatalError || event.type == AssertType::Assert || event.type == AssertType::Expect) {
+    void DebugBreakHandler::OnAssert(const AssertEvent&) {
+        if (_enabled) {
             ENGINE_DEBUG_BREAK();
         }
     }
@@ -112,23 +107,9 @@ namespace BECore {
             _handlers.push_back(debugHandler);
         }
 
-        SortHandlersByPriority();
-
-        // Publish calls the last connected listener first, and a disconnect moves the last entry into the freed slot, so the order the deserializer left
-        // depends on the config. Disconnect every handler first, then connect from the highest priority number to the lowest: the lowest runs first.
-        for (const auto& handler : _handlers) {
-            handler->Disconnect();
-        }
-        for (size_t pos = _handlers.size(); pos > 0; --pos) {
-            _handlers[pos - 1]->Initialize();
-        }
+        ConnectByPriority(_handlers);
 
         _initialized = true;
-    }
-
-    void AssertHandlerManager::SortHandlersByPriority() {
-        // Insertion sort is stable (handlers of one priority keep the order of the config) and allocates nothing
-        eastl::insertion_sort(_handlers.begin(), _handlers.end(), [](auto&& a, auto&& b) { return a->GetPriority() < b->GetPriority(); });
     }
 
 }  // namespace BECore

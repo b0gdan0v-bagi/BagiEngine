@@ -22,6 +22,13 @@ namespace BECore::Tests {
         BE_REFLECT_FIELD int32_t weight = 1;
     };
 
+    /// Reflects `enabled`, the attribute the factory loader reads too
+    class ProbeDocumentSwitch : public ProbeDocumentItem {
+        BE_CLASS(ProbeDocumentSwitch)
+    public:
+        BE_REFLECT_FIELD bool enabled = true;
+    };
+
     /// A type with a factory list of its own
     class ProbeDocumentNest : public ProbeDocumentItem {
         BE_CLASS(ProbeDocumentNest)

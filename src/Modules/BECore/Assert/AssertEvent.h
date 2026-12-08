@@ -5,6 +5,7 @@
 
 namespace BECore {
 
+    // Not CORE_ENUM: that needs the pool strings, which use the assert macros, which include this header
     enum class AssertType { Assert, Expect, FatalError };
 
     /**
