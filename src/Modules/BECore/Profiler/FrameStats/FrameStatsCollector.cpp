@@ -7,10 +7,8 @@ namespace BECore {
 
     namespace {
 
-        constexpr double kNanosecondsPerMillisecond = 1.0e6;
-
         double ToMs(uint64_t nanoseconds) {
-            return static_cast<double>(nanoseconds) / kNanosecondsPerMillisecond;
+            return static_cast<double>(nanoseconds) / ProfilerClock::kNanosecondsPerMillisecond;
         }
 
     }  // namespace

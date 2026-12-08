@@ -1,6 +1,7 @@
 #include "TimelineView.h"
 
 #include <BECore/Profiler/Profiler.h>
+#include <BECore/Profiler/ProfilerClock.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <cmath>
@@ -9,7 +10,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr double kNanosecondsPerMicrosecond = 1000.0;
         constexpr double kOnePixel = 1.0;
 
         bool Overlaps(const ZoneRecord& zone, double beginTicks, double endTicks) {
@@ -19,7 +19,7 @@ namespace BECore {
     }  // namespace
 
     double TimelineView::MinSpan() const {
-        return eastl::max(1.0, std::ceil(kMinSpanMicroseconds * kNanosecondsPerMicrosecond / _nanosecondsPerTick));
+        return eastl::max(1.0, std::ceil(kMinSpanMicroseconds * ProfilerClock::kNanosecondsPerMicrosecond / _nanosecondsPerTick));
     }
 
     void TimelineView::SetExtent(uint64_t beginTicks, uint64_t endTicks, double nanosecondsPerTick) {

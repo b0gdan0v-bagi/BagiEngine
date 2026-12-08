@@ -7,6 +7,7 @@
 namespace BECore {
 
     /// Which side of which lock an event is about (a lock's Tracy context type follows from the kind it was announced with)
+    // Not CORE_ENUM: the lock headers include this one and come before the pool strings in the PCH
     enum class LockKind : uint8_t {
         Mutex,
         SharedWriter,  // the exclusive side of a SharedMutex (also the kind it is announced with)

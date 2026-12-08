@@ -162,8 +162,8 @@ namespace BECore {
             size_t depth = 0;
             for (size_t i = 0; i < zones.size(); ++i) {
                 const ZoneRecord& zone = zones[i];
-                while (depth > 0 && (zones[stack[depth - 1]].endTicks < zone.beginTicks || zones[stack[depth - 1]].endTicks < zone.endTicks)) {
-                    --depth;  // the one on top ends before this one begins or ends: this zone is not inside it
+                while (depth > 0 && !NestsIn(zone, zones[stack[depth - 1]])) {
+                    --depth;
                 }
                 if (depth > 0) {
                     childTicks[stack[depth - 1]] += zone.endTicks - zone.beginTicks;

@@ -443,7 +443,7 @@ namespace BECore {
 #endif
     }
 
-    uint64_t AllocTracker::EnterNoAlloc(const ProfileSite& /*site*/) {
+    uint64_t AllocTracker::EnterNoAlloc() {
         ThreadState& state = t_state;
         ++state.noAllocDepth;
         return state.noAllocViolations;

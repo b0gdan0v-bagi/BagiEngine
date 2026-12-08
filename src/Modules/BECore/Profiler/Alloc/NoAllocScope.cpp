@@ -4,7 +4,7 @@
 
 namespace BECore {
 
-    NoAllocScope::NoAllocScope(const ProfileSite& site) : _site(site), _violationsAtBegin(AllocTracker::EnterNoAlloc(site)) {}
+    NoAllocScope::NoAllocScope(const ProfileSite& site) : _site(site), _violationsAtBegin(AllocTracker::EnterNoAlloc()) {}
 
     NoAllocScope::~NoAllocScope() {
         // Left first: the warning below allocates

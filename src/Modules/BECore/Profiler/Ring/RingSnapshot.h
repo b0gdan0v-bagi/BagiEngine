@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Profiler/ProfileSite.h>
+#include <BECore/Profiler/ProfilerClock.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
 
@@ -15,6 +16,11 @@ namespace BECore {
         uint64_t allocBytes = 0;
         uint32_t depth = 0;  // 0: no zone of this thread around it
     };
+
+    /// Whether @p inner lies inside @p outer. Both are zones of one thread and @p inner does not begin before @p outer, as in a walk of RingThread::zones
+    [[nodiscard]] inline bool NestsIn(const ZoneRecord& inner, const ZoneRecord& outer) {
+        return inner.endTicks <= outer.endTicks;
+    }
 
     /// The zones of one thread, sorted by begin tick (a parent before its children when they begin on the same tick)
     struct RingThread {
@@ -45,14 +51,12 @@ namespace BECore {
         uint64_t dropped = 0;  // zones the ring could not record (too many threads, too deep)
 
         [[nodiscard]] double TicksToMs(uint64_t ticks) const {
-            return static_cast<double>(ticks) * nanosecondsPerTick / kNanosecondsPerMillisecond;
+            return static_cast<double>(ticks) * nanosecondsPerTick / ProfilerClock::kNanosecondsPerMillisecond;
         }
 
         [[nodiscard]] double DurationMs(const ZoneRecord& zone) const {
             return TicksToMs(zone.endTicks - zone.beginTicks);
         }
-
-        static constexpr double kNanosecondsPerMillisecond = 1.0e6;
     };
 
 }  // namespace BECore

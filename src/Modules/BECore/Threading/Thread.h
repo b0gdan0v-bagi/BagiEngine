@@ -66,11 +66,8 @@ namespace BECore {
         Thread(const char* name, TBody&& body) : Thread(name, Detail::kNoThreadSortIndex, std::forward<TBody>(body)) {}
 
         template <typename TBody>
-        Thread(const char* name, uint32_t sortIndex, TBody&& body) {
+        Thread([[maybe_unused]] const char* name, [[maybe_unused]] uint32_t sortIndex, [[maybe_unused]] TBody&& body) {
 #if BE_SINGLE_THREAD
-            static_cast<void>(name);
-            static_cast<void>(sortIndex);
-            static_cast<void>(body);
             Detail::ThreadUnavailable();
 #else
             _thread = std::thread(Detail::NamedThreadBody<std::decay_t<TBody>>(name, sortIndex, std::forward<TBody>(body)));

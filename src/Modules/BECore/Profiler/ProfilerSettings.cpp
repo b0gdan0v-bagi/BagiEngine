@@ -45,7 +45,7 @@ namespace BECore {
                     return std::unexpected(Format("'{}': the profiler is one of {}, {}, {}", argument, kNone, kChrome, kTracy));
                 }
             } else if (argument == BareFlag(kTracePrefix) || argument == BareFlag(kProfilerPrefix)) {
-                return std::unexpected(Format("'{}' needs a value: {}<value>", argument, argument));
+                return std::unexpected(Format("'{}' needs a value: {}=<value>", argument, argument));
             }
         }
 

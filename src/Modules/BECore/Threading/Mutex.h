@@ -19,14 +19,13 @@ namespace BECore {
      */
     class Mutex {
     public:
-        constexpr explicit Mutex(const LockSite& site) noexcept
+        constexpr explicit Mutex([[maybe_unused]] const LockSite& site) noexcept
 #if BE_PROFILER
             : _site(&site), _events(LockKind::Mutex)
 #elif BE_LOCK_SITES
             : _site(&site)
 #endif
         {
-            static_cast<void>(site);
         }
 
         Mutex(const Mutex&) = delete;

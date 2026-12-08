@@ -2,6 +2,7 @@
 
 #include <BECore/Profiler/Backends/ChromeTraceJson.h>
 #include <BECore/Profiler/Profiler.h>
+#include <BECore/Profiler/ProfilerClock.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 
@@ -10,7 +11,6 @@ namespace BECore {
     namespace {
 
         constexpr int kPid = 1;
-        constexpr double kNanosecondsPerMicrosecond = 1000.0;
 
         /// One zone of a thread with the factor that turns its ticks into time
         struct ThreadZone {
@@ -55,7 +55,7 @@ namespace BECore {
             }
         }
         const auto timestamp = [start](uint64_t ticks, double nanosecondsPerTick) {
-            return ticks > start ? static_cast<double>(ticks - start) * nanosecondsPerTick / kNanosecondsPerMicrosecond : 0.0;
+            return ticks > start ? static_cast<double>(ticks - start) * nanosecondsPerTick / ProfilerClock::kNanosecondsPerMicrosecond : 0.0;
         };
 
         String out;
@@ -88,7 +88,7 @@ namespace BECore {
                 AppendZoneEndEvent(out, kPid, lane.threadId, timestamp(endTicks, zone.nanosecondsPerTick), zone.zone.allocCount, zone.zone.allocBytes);
             };
             for (const ThreadZone& entry : lane.zones) {
-                while (!open.empty() && (open.back()->zone.endTicks < entry.zone.beginTicks || open.back()->zone.endTicks < entry.zone.endTicks)) {
+                while (!open.empty() && !NestsIn(entry.zone, open.back()->zone)) {
                     endEvent(*open.back(), eastl::min(open.back()->zone.endTicks, entry.zone.beginTicks));
                     open.pop_back();
                 }

@@ -1,6 +1,7 @@
 #include "RingTraceExport.h"
 
 #include <BECore/Profiler/Backends/ChromeTraceJson.h>
+#include <BECore/Profiler/ProfilerClock.h>
 #include <BECore/Profiler/ProfilerToggle.h>
 #include <BECore/Profiler/Ring/FrozenTrace.h>
 #include <BECore/Profiler/Ring/SpikeCapture.h>
@@ -9,15 +10,13 @@ namespace BECore {
 
     namespace {
 
-        constexpr double kNanosecondsPerSecond = 1.0e9;
-
         /// The first tick a frame of the window may end at; 0 when the window reaches back past the ring's start
         uint64_t WindowStartTicks(const RingSnapshot& snapshot, double seconds) {
             const uint64_t newestEnd = snapshot.frames.back().endTicks;
             if (seconds <= 0.0 || snapshot.nanosecondsPerTick <= 0.0) {
                 return newestEnd;
             }
-            const double windowTicks = seconds * kNanosecondsPerSecond / snapshot.nanosecondsPerTick;
+            const double windowTicks = seconds * ProfilerClock::kNanosecondsPerSecond / snapshot.nanosecondsPerTick;
             return windowTicks >= static_cast<double>(newestEnd) ? 0 : newestEnd - static_cast<uint64_t>(windowTicks);
         }
 
