@@ -5,6 +5,8 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Types/Types.h>
+#include <CoreWebGl/WebGlObjects.h>
+#include <CoreWebGl/WebGlRenderTarget.h>
 #include <cstdint>
 
 struct SDL_GLContextState;
@@ -43,20 +45,28 @@ namespace BECore {
         void Present() override;
         void RequestCapture(CaptureCallback callback) override;
 
+        [[nodiscard]] std::expected<PixelBuffer, String> DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide) override;
         using IRenderer::CreateTexture;
+        /// A texture still held at Destroy() loses its GL texture and is drawn by nothing
         [[nodiscard]] IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override;
+        [[nodiscard]] IntrusivePtr<ITexture> CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) override;
+        /// As CreateTexture(), for the pixels of the file @p path, which the texture reports
+        [[nodiscard]] IntrusivePtr<ITexture> CreateFileTexture(PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips);
+        /// A target still held at Destroy() loses its GL objects and is drawn into by nothing
         [[nodiscard]] IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override;
+        /// Binds @p target in an open frame, cleared. Dropped (logged) for a target that is not of this backend
         void SetRenderTarget(IRenderTarget* target) override;
         void UnsetRenderTarget() override;
 
         float GetOutputWidth() const override {
-            return static_cast<float>(_width);
+            return static_cast<float>(_boundTarget ? _boundTarget->GetWidth() : _width);
         }
         float GetOutputHeight() const override {
-            return static_cast<float>(_height);
+            return static_cast<float>(_boundTarget ? _boundTarget->GetHeight() : _height);
         }
 
     protected:
+        [[nodiscard]] bool CanDrawTexture(const ITexture& texture) const override;
         void SubmitBatch(const RenderBatch& batch) override;
 
     private:
@@ -90,6 +100,12 @@ namespace BECore {
         uint32_t _presentVertexArray = 0;
         uint32_t _width = 0;
         uint32_t _height = 0;
+        // The longest side of a texture the context takes
+        uint32_t _maxTextureSide = 0;
+        // What the textures and the targets own in the context
+        WebGlObjects _objects;
+        // Bound by SetRenderTarget(), null for the back buffer
+        IntrusivePtr<WebGlRenderTarget> _boundTarget;
         // The colour of BeginFrame(), linear: the back buffer encodes on write
         Vec4 _frameClearColor;
         // The colour of a Clear() that no SetRenderTarget() has taken yet, linear
@@ -98,6 +114,7 @@ namespace BECore {
         bool _inFrame = false;
         bool _holdsVideo = false;
         bool _uncapped = false;
+        bool _loggedBoundAtPresent = false;
         // The capture request not yet served
         CaptureCallback _captureCallback;
     };

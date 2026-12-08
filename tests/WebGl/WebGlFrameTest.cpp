@@ -31,13 +31,8 @@ namespace BECore::Tests {
 
         // What the canvas holds, read before the page shows it: its rows start at the bottom, which one colour does not tell apart
         PixelBuffer ReadCanvas(uint32_t width, uint32_t height) {
-            PixelBuffer image;
-            image.width = width;
-            image.height = height;
-            image.rgba.resize(size_t{width} * height * kPixelChannels);
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
-            glReadPixels(0, 0, static_cast<GLsizei>(width), static_cast<GLsizei>(height), GL_RGBA, GL_UNSIGNED_BYTE, image.rgba.data());
-            return image;
+            return ReadBoundFramebuffer(width, height);
         }
 
     }  // namespace

@@ -1,0 +1,69 @@
+#pragma once
+
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Renderer/ITexture.h>
+#include <BECore/Renderer/TexelContent.h>
+#include <BECore/Renderer/TextureMips.h>
+#include <CoreWebGl/WebGlObjects.h>
+#include <cstdint>
+
+namespace BECore {
+
+    class IRenderer;
+
+    /// A texture from pixels, in memory or of a file, with the mip levels of MipChain. It may be held past the backend, which takes its GL
+    /// texture
+    class WebGlTexture final : public ITexture {
+    public:
+        WebGlTexture(PoolString path, uint32_t width, uint32_t height, uint32_t mipLevels, WebGlObjects& objects, const WebGlHandles& handles)
+            : _path(path), _width(width), _height(height), _mipLevels(mipLevels) {
+            _handles.emplace(objects, handles);
+        }
+        /// The texture of the file @p path that could not be loaded: Failed, without a size and a GL texture, so nothing draws it
+        explicit WebGlTexture(PoolString path) : _path(path) {}
+
+        /// As IRenderer::CreateTexture() of @p renderer, whose resources @p objects owns and whose context takes sides up to @p maxSide; the
+        /// texture reports @p path. The pixels count as uploaded by @p renderer. @p content picks the format and the average of the mip
+        /// levels. Empty (logged) when a side is zero or too long, or the context makes none
+        [[nodiscard]] static IntrusivePtr<WebGlTexture> Create(IRenderer& renderer, WebGlObjects& objects, uint32_t maxSide, PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height,
+                                                               TextureMips mips, TexelContent content);
+
+        ResourceState GetState() const override {
+            return _handles ? ResourceState::Loaded : ResourceState::Failed;
+        }
+        PoolString GetPath() const override {
+            return _path;
+        }
+        uint64_t GetMemoryUsage() const override;
+        PoolString GetTypeName() const override;
+        float GetWidth() const override {
+            return static_cast<float>(_width);
+        }
+        float GetHeight() const override {
+            return static_cast<float>(_height);
+        }
+        uint32_t GetMipLevelCount() const override {
+            return _mipLevels;
+        }
+        /// The GL name as a pointer, which is what an ImTextureID holds
+        void* GetNativeHandle() const override {
+            return reinterpret_cast<void*>(static_cast<uintptr_t>(GetGlTexture()));
+        }
+        /// 0 once the owner is destroyed, and for a texture that failed
+        [[nodiscard]] uint32_t GetGlTexture() const {
+            return _handles ? _handles->Get().texture : 0;
+        }
+        [[nodiscard]] bool IsOwnedBy(const WebGlObjects& objects) const {
+            return _handles && _handles->IsOwnedBy(objects);
+        }
+
+    private:
+        PoolString _path;
+        uint32_t _width = 0;
+        uint32_t _height = 0;
+        uint32_t _mipLevels = 1;
+        // Empty for a texture that failed
+        Optional<WebGlOwnedHandles> _handles;
+    };
+
+}  // namespace BECore

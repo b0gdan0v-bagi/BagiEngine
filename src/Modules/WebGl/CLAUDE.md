@@ -12,6 +12,14 @@ An `IRenderer` named by `renderer="WebGlRendererBackend"`. Its contract is the o
 - **Swap interval 1** keeps Emscripten's loop on `requestAnimationFrame`; 0 (`--uncapped`) moves it to a timer.
 - The back buffer follows the window at `BeginFrame()`. Nothing sleeps for a hidden window: the thread is the page's.
 
+## Resources
+
+- **Release:** a resource keeps its GL names in a `WebGlOwnedHandles` member; the `WebGlObjects` of the backend deletes those of the live resources at `Destroy()`, from then on they read 0. `IsOwnedBy()` is how a resource of another backend, or of an earlier start, is refused: the context object is the same one after a restart, so its old names must not reach it.
+- **Checked before GL:** a size past `GL_MAX_TEXTURE_SIZE` or without pixels is refused by the backend, since a GL error fails the test run. Nothing asks `glGetError()` after an allocation: it stalls the browser.
+- **Textures** are `SRGB8_ALPHA8` (`RGBA8` for a data texture) with the levels of `MipChain`, sampled trilinear and clamped to the edge, as on the other GPU backends. Their native handle, like a target's ImGui id, is the GL name.
+- **Files:** `WebGlTextureLoader` serves image files while this backend is the active renderer; a file it cannot make a texture of gives a failed one, which nothing draws or counts.
+- **Targets** keep the contract of `../SdlGpu/CLAUDE.md`, "Targets": `SetRenderTarget()` clears at once with the colour of the last `Clear()`, else opaque black, and binds nothing between frames.
+
 ## Shaders
 
 The build turns every shader of `ShaderIds`, ImGui's and the empty fragment shader into GLSL ES 3.00 and embeds the text (`CMakeLists.txt`; the binding names and the storage texture: `rendering-module.md`). `FindWebGlShader()` (`WebGlShaderTable.h`) gives the two stages of a `ShaderId` with its `ShaderInterface`; a shader that declares no fragment stage gets the empty one, since GL links no program without. ImGui's program has no `ShaderId`.

@@ -3,8 +3,11 @@
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <CoreSDL/ImageFile.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreWebGl/WebGlProgram.h>
+#include <CoreWebGl/WebGlStorage.h>
+#include <CoreWebGl/WebGlTexture.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <GLES3/gl3.h>
@@ -24,8 +27,9 @@ namespace BECore {
         constexpr int kNoVsyncInterval = 0;
         constexpr const char* kOffscreenWindowTitle = "BagiEngine offscreen";
         constexpr uint8_t kOpaqueAlpha = 255;
-        constexpr size_t kBytesPerPixel = 4;
         constexpr GLsizei kPresentVertexCount = 3;
+        // The colour of a target bound without a Clear() before it, linear
+        const Vec4 kOpaqueBlack{0.0f, 0.0f, 0.0f, 1.0f};
 
         // One triangle that covers the canvas. The canvas has its row 0 at the bottom, the back buffer at the top of the picture
         constexpr const char* kPresentVertexSource = R"glsl(#version 300 es
@@ -60,6 +64,13 @@ void main() {
             glBindBuffer(GL_UNIFORM_BUFFER, 0);
             glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
             glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+            // Rows of pixels go in and out packed, one after another
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+            glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+            glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+            glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+            glPixelStorei(GL_PACK_ALIGNMENT, 4);
+            glPixelStorei(GL_PACK_ROW_LENGTH, 0);
             glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_2D, 0);
             glDisable(GL_BLEND);
@@ -166,6 +177,9 @@ void main() {
             return false;
         }
         ResetState();
+        GLint maxTextureSide = 0;
+        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSide);
+        _maxTextureSide = static_cast<uint32_t>(std::max(maxTextureSide, 0));
         return true;
     }
 
@@ -174,24 +188,11 @@ void main() {
     }
 
     bool WebGlRendererBackend::CreateBackBuffer(uint32_t width, uint32_t height) {
-        GLuint texture = 0;
-        glGenTextures(1, &texture);
-        glBindTexture(GL_TEXTURE_2D, texture);
-        glTexStorage2D(GL_TEXTURE_2D, 1, GL_SRGB8_ALPHA8, static_cast<GLsizei>(width), static_cast<GLsizei>(height));
-        // It has one level, which the default filter (a mipmapped one) cannot sample
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        const GLuint texture = width <= _maxTextureSide && height <= _maxTextureSide ? CreateWebGlTexture(GL_SRGB8_ALPHA8, width, height, 1) : 0;
+        const GLuint framebuffer = texture != 0 ? CreateWebGlFramebuffer(texture) : 0;
         glBindTexture(GL_TEXTURE_2D, 0);
-
-        GLuint framebuffer = 0;
-        glGenFramebuffers(1, &framebuffer);
-        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
-        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        if (framebuffer == 0) {
             LOG_ERROR("WebGlRendererBackend: cannot make a back buffer of {} x {}", width, height);
-            glDeleteFramebuffers(1, &framebuffer);
             glDeleteTextures(1, &texture);
             return false;
         }
@@ -226,7 +227,9 @@ void main() {
     void WebGlRendererBackend::Destroy() {
         // The open batch is not submitted; dropping it releases its texture while the context is there
         DiscardBatch();
+        _boundTarget = {};
         if (_context) {
+            _objects.Destroy();
             glDeleteProgram(_presentProgram);
             glDeleteVertexArrays(1, &_presentVertexArray);
             _presentProgram = 0;
@@ -248,6 +251,8 @@ void main() {
         _height = 0;
         _inFrame = false;
         _targetClearColor.reset();
+        _maxTextureSide = 0;
+        _loggedBoundAtPresent = false;
 
         // Last: the callback may call the renderer
         AnswerCapture(std::unexpected(String("the renderer was destroyed before the capture was taken")));
@@ -292,6 +297,13 @@ void main() {
     void WebGlRendererBackend::Present() {
         BE_PROFILE_SCOPE("WebGl::Present");
         Flush();
+        if (_boundTarget) {
+            if (!_loggedBoundAtPresent) {
+                _loggedBoundAtPresent = true;
+                LOG_ERROR("WebGlRendererBackend: Present() found a render target still bound (SetRenderTarget() without UnsetRenderTarget()), it is unbound");
+            }
+            UnsetRenderTarget();
+        }
         if (!_inFrame) {
             return;
         }
@@ -369,20 +381,62 @@ void main() {
         }
     }
 
-    IntrusivePtr<ITexture> WebGlRendererBackend::CreateTexture(const uint8_t* /*rgba*/, uint32_t /*width*/, uint32_t /*height*/, TextureMips /*mips*/) {
-        return {};
+    std::expected<PixelBuffer, String> WebGlRendererBackend::DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide) {
+        return DecodePngOrJpegImage(encoded, maxSide);
     }
 
-    IntrusivePtr<IRenderTarget> WebGlRendererBackend::CreateRenderTarget(uint32_t /*width*/, uint32_t /*height*/) {
-        return {};
+    IntrusivePtr<ITexture> WebGlRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
+        return CreateFileTexture(TexturePaths::memory, rgba, width, height, mips);
     }
 
-    void WebGlRendererBackend::SetRenderTarget(IRenderTarget* /*target*/) {
+    IntrusivePtr<ITexture> WebGlRendererBackend::CreateFileTexture(PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
+        if (!_context) {
+            return {};
+        }
+        return WebGlTexture::Create(*this, _objects, _maxTextureSide, path, rgba, width, height, mips, TexelContent::Color);
+    }
+
+    IntrusivePtr<ITexture> WebGlRendererBackend::CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) {
+        if (!_context) {
+            return {};
+        }
+        return WebGlTexture::Create(*this, _objects, _maxTextureSide, TexturePaths::memory, rgba, width, height, TextureMips::Full(), TexelContent::Data);
+    }
+
+    IntrusivePtr<IRenderTarget> WebGlRendererBackend::CreateRenderTarget(uint32_t width, uint32_t height) {
+        if (!_context) {
+            return {};
+        }
+        return WebGlRenderTarget::Create(_objects, _maxTextureSide, width, height);
+    }
+
+    bool WebGlRendererBackend::CanDrawTexture(const ITexture& texture) const {
+        const auto* webGlTexture = dynamic_cast<const WebGlTexture*>(&texture);
+        return webGlTexture != nullptr && webGlTexture->IsOwnedBy(_objects);
+    }
+
+    void WebGlRendererBackend::SetRenderTarget(IRenderTarget* target) {
+        BE_PROFILE_SCOPE("WebGl::SetRenderTarget");
         Flush();
+        // The colour of a Clear() is for this binding even when it is dropped: it must not wait for a later one of another target
+        const Vec4 clearColor = _targetClearColor.value_or(kOpaqueBlack);
+        _targetClearColor.reset();
+        if (!_inFrame) {
+            return;
+        }
+        auto* webGlTarget = dynamic_cast<WebGlRenderTarget*>(target);
+        if (webGlTarget == nullptr || !webGlTarget->IsOwnedBy(_objects)) {
+            LOG_ERROR("WebGlRendererBackend: SetRenderTarget() got no render target of this backend");
+            return;
+        }
+        _boundTarget = IntrusivePtr<WebGlRenderTarget>(webGlTarget);
+        ClearFramebuffer(webGlTarget->GetGlFramebuffer(), clearColor);
+        webGlTarget->MarkWritten();
     }
 
     void WebGlRendererBackend::UnsetRenderTarget() {
         Flush();
+        _boundTarget = {};
     }
 
     void WebGlRendererBackend::SubmitBatch(const RenderBatch& /*batch*/) {}
