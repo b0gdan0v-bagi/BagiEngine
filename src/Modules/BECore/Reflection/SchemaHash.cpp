@@ -61,7 +61,7 @@ namespace BECore {
 
             void MixByte(uint8_t byte) {
                 _hash ^= byte;
-                _hash *= StringUtils::hashPrime;
+                _hash *= StringUtils::kHashPrime;
             }
 
             void Desc(const TypeDesc* desc) {
@@ -137,7 +137,7 @@ namespace BECore {
             }
 
             const TypeRegistry& _registry;
-            uint64_t _hash = StringUtils::hashOffset;
+            uint64_t _hash = StringUtils::kHashOffset;
             HashSet<uint64_t> _visited;
             HashSet<uint64_t> _expanded;
         };

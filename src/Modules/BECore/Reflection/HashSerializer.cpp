@@ -46,7 +46,7 @@ namespace BECore {
         const auto* bytes = static_cast<const uint8_t*>(data);
         for (size_t i = 0; i < size; ++i) {
             _hash ^= bytes[i];
-            _hash *= StringUtils::hashPrime;
+            _hash *= StringUtils::kHashPrime;
         }
     }
 

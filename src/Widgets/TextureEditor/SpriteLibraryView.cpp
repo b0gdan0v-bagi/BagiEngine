@@ -84,14 +84,14 @@ namespace BECore {
         const auto* bytes = static_cast<const uint8_t*>(data);
         for (size_t i = 0; i < size; ++i) {
             _value ^= bytes[i];
-            _value *= StringUtils::hashPrime;
+            _value *= StringUtils::kHashPrime;
         }
     }
 
     void KeyHasher::AddNumber(uint64_t value) {
         for (size_t shift = 0; shift < sizeof(value) * kBitsPerByte; shift += kBitsPerByte) {
             _value ^= (value >> shift) & kByteMask;
-            _value *= StringUtils::hashPrime;
+            _value *= StringUtils::kHashPrime;
         }
     }
 

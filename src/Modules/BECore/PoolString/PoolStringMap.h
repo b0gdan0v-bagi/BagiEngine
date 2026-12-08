@@ -9,7 +9,7 @@
 
 namespace eastl {
 
-    template <BECore::Details::FixedString Str>
+    template <BECore::Details::StringLiteral Str>
     struct hash<BECore::StaticPoolString<Str>> {
         constexpr size_t operator()(const BECore::StaticPoolString<Str>& sps) const noexcept {
             return static_cast<size_t>(sps.HashValue());
@@ -45,28 +45,6 @@ namespace BECore {
         }
         bool operator()(const StringView& a, const PoolString& b) const {
             return a == b.ToStringView();
-        }
-    };
-
-    struct PoolStringEqual {
-        constexpr bool operator()(const PoolString& lhs, const PoolString& rhs) const noexcept {
-            return lhs == rhs;
-        }
-    };
-
-    template <Details::FixedString Str>
-    struct StaticPoolStringEqual {
-        template <Details::FixedString OtherStr>
-        constexpr bool operator()(const StaticPoolString<Str>& lhs, const StaticPoolString<OtherStr>& rhs) const noexcept {
-            return lhs == rhs;
-        }
-
-        constexpr bool operator()(const StaticPoolString<Str>& lhs, const PoolString& rhs) const noexcept {
-            return lhs == rhs;
-        }
-
-        constexpr bool operator()(const PoolString& lhs, const StaticPoolString<Str>& rhs) const noexcept {
-            return rhs == lhs;
         }
     };
 
@@ -116,22 +94,6 @@ namespace eastl {
         }
         constexpr bool operator()(const BECore::StringView& lhs, const BECore::PoolString& rhs) const noexcept {
             return lhs == rhs.ToStringView();
-        }
-    };
-
-    template <BECore::Details::FixedString Str>
-    struct equal_to<BECore::StaticPoolString<Str>> {
-        template <BECore::Details::FixedString OtherStr>
-        constexpr bool operator()(const BECore::StaticPoolString<Str>& lhs, const BECore::StaticPoolString<OtherStr>& rhs) const noexcept {
-            return lhs == rhs;
-        }
-
-        constexpr bool operator()(const BECore::StaticPoolString<Str>& lhs, const BECore::PoolString& rhs) const noexcept {
-            return lhs == rhs;
-        }
-
-        constexpr bool operator()(const BECore::PoolString& lhs, const BECore::StaticPoolString<Str>& rhs) const noexcept {
-            return rhs == lhs;
         }
     };
 

@@ -60,7 +60,7 @@ namespace BECore {
         }
 
     private:
-        uint64_t _value = StringUtils::hashOffset;
+        uint64_t _value = StringUtils::kHashOffset;
     };
 
     /**

@@ -26,6 +26,13 @@ namespace BECore::Tests {
         EXPECT_EQ(StringUtils::GetEmptyHash(), 0xcbf29ce484222325ULL);
     }
 
+    TEST(StringUtilsTest, GetHashReadsEveryByteAsUnsigned) {
+        // The two bytes of U+00E9, both above 0x7F: sign extension would give a signed-char target a hash of its own
+        EXPECT_EQ(StringUtils::GetHash(StringView{"\xC3\xA9"}), 0x0ac21707b7181e01ULL);
+        // Cooked files carry the id of the function; a reader that knows another one recomputes every hash
+        static_assert(Details::PoolHashFunctionId() == 1);
+    }
+
     TEST(StringUtilsTest, ParseNumberReadsTheWholeTextOrNothing) {
         EXPECT_EQ(StringUtils::ParseNumber<int32_t>("42"), Optional<int32_t>(42));
         EXPECT_EQ(StringUtils::ParseNumber<int32_t>("-7"), Optional<int32_t>(-7));
