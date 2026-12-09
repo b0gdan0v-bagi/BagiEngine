@@ -282,6 +282,11 @@ class WebThreadsTextTest(unittest.TestCase):
         for name in ("BE_WEB_KEPT_FOLDER_JS", "BE_WEB_SAVES_JS"):
             self.assertRegex(text, r'LINK_DEPENDS[^\n]*"\$\{' + name + r'\}"')
 
+    def test_an_edit_of_the_edits_script_relinks_an_editor_page_only(self):
+        text = self.cmake_text("BagiWeb.cmake")
+        self.assertRegex(text, r'if\(BE_EDITOR_ENABLED\)\s+set_property\(TARGET \$\{TARGET_NAME\} APPEND PROPERTY LINK_DEPENDS "\$\{BE_WEB_EDITS_JS\}"\)')
+        self.assertRegex(text, r'if\(BE_EDITOR_ENABLED\)\s+set\(_editor EDITOR\)')
+
     def test_threads_are_not_forced_on_the_web(self):
         text = self.cmake_text("BagiPlatformOptions.cmake")
         self.assertNotRegex(text, r"set\(ENGINE_SINGLE_THREAD [^)]*FORCE\)")

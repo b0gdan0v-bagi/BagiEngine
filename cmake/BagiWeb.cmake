@@ -33,10 +33,10 @@
 #       The page that is not cross-origin isolated shows a message instead of starting only when the build is threaded, and the shell
 #       cannot know that by itself. configure_file(), so the copy is rewritten only when its text changes and a change of web/shell.html
 #       configures again.
-#   be_web_link_options(OUT <var> [SINGLE_THREAD] [SHELL_FILE <file>])
+#   be_web_link_options(OUT <var> [SINGLE_THREAD] [EDITOR] [SHELL_FILE <file>])
 #       The Emscripten link options: the "-s..." settings, the HTML shell (web/shell.html, or SHELL_FILE: the copy of
 #       be_web_generate_shell), the persistent save folder (web/kept_folder.js, then web/saves.js, as --pre-js, -lidbfs.js and FS
-#       exported: web/CLAUDE.md), and the assertions in Debug only (as a generator expression, so the list is the same for every
+#       exported: web/CLAUDE.md; with EDITOR also web/edits.js, the edit layer of an editor page, after them), and the assertions in Debug only (as a generator expression, so the list is the same for every
 #       configuration). Without SINGLE_THREAD it also has -pthread and the Web Worker pool (BE_WEB_THREAD_POOL_SIZE); with
 #       SINGLE_THREAD it has neither (no thread, no shared memory).
 #   be_web_editor_marker_command(OUT <var> MARKER <file> EDITOR <bool>)
@@ -87,6 +87,8 @@ set(BE_WEB_SHELL_FILE "${BE_WEB_DIR}/shell.html")
 # it) and the script of the save folder (web/saves.js, linked with --pre-js)
 set(BE_WEB_KEPT_FOLDER_JS "${BE_WEB_DIR}/kept_folder.js")
 set(BE_WEB_SAVES_JS "${BE_WEB_DIR}/saves.js")
+# The edit layer of an editor page (web/edits.js, --pre-js after the two above, only in a build with the editor)
+set(BE_WEB_EDITS_JS "${BE_WEB_DIR}/edits.js")
 
 function(be_web_preload_args)
     cmake_parse_arguments(ARG "" "OUT;ENGINE_ROOT;GAME_ROOT;WEB_ROOT;GAME_WEB_ROOT;COOKED_DIR;MISSING" "" ${ARGN})
@@ -180,7 +182,7 @@ function(be_web_generate_shell)
 endfunction()
 
 function(be_web_link_options)
-    cmake_parse_arguments(ARG "SINGLE_THREAD" "OUT;SHELL_FILE" "" ${ARGN})
+    cmake_parse_arguments(ARG "SINGLE_THREAD;EDITOR" "OUT;SHELL_FILE" "" ${ARGN})
     if(NOT ARG_OUT)
         message(FATAL_ERROR "be_web_link_options: OUT is required")
     endif()
@@ -217,6 +219,10 @@ function(be_web_link_options)
         # Runtime checks of the glue code (memory growth, stack, wrong calls); they cost speed and size, so Debug only
         $<$<CONFIG:Debug>:-sASSERTIONS=1>
     )
+    if(ARG_EDITOR)
+        # A release page must not fetch its manifest or open a second database: the edit layer is the editor's (web/CLAUDE.md, "edits.js")
+        list(APPEND _options "SHELL:--pre-js \"${BE_WEB_EDITS_JS}\"")
+    endif()
     # The optimisation level is not set here: CMake passes CMAKE_CXX_FLAGS_<CONFIG> to the link line as well, and emcc needs the
     # same -O level at link time to run wasm-opt. The end of this file sets Release to -O2 on the web (smaller code than -O3 for
     # little speed) and Debug stays -O0 -g.
@@ -282,13 +288,20 @@ function(be_web_configure_target TARGET_NAME)
         set(_single SINGLE_THREAD)
     endif()
     be_web_generate_shell(OUTPUT "${_shell}" ${_single})
-    be_web_link_options(OUT _link_options SHELL_FILE "${_shell}" ${_single})
+    set(_editor "")
+    if(BE_EDITOR_ENABLED)
+        set(_editor EDITOR)
+    endif()
+    be_web_link_options(OUT _link_options SHELL_FILE "${_shell}" ${_single} ${_editor})
     target_link_options(${TARGET_NAME} PRIVATE ${_link_options})
     # The shell is read at link time: a change of the page relinks (the copy changes when the source does, at the next configure,
     # which configure_file() triggers; the source is listed too)
     set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS "${BE_WEB_SHELL_FILE}" "${_shell}")
     # The pre-js scripts are part of the output .js: an edit relinks
     set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS "${BE_WEB_KEPT_FOLDER_JS}" "${BE_WEB_SAVES_JS}")
+    if(BE_EDITOR_ENABLED)
+        set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS "${BE_WEB_EDITS_JS}")
+    endif()
 
     set(_cooked "")
     if(ENGINE_WEB_COOKED_DIR)

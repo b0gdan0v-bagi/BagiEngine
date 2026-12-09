@@ -8,6 +8,7 @@
 #include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/ScopedEditorHost.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -225,6 +226,29 @@ namespace BECore::Tests {
         ASSERT_NE(Find("quit"), nullptr);
         ASSERT_NO_FATAL_FAILURE(Click("quit"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kFileQuit), 1u);
+    }
+
+    TEST_F(MainMenuAssetTest, TheFileMenuOffersDiscardMyEditsBeforeQuitInABrowser) {
+        const ScopedEditorHost host(EditorHostKind::Browser);
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        ASSERT_NO_FATAL_FAILURE(Click("file"));
+
+        const ImGuiItemRecord* discard = Find("discardEdits");
+        const ImGuiItemRecord* quit = Find("quit");
+        ASSERT_NE(discard, nullptr);
+        ASSERT_NE(quit, nullptr);
+        EXPECT_LT(discard->minY, quit->minY);
+        ASSERT_NO_FATAL_FAILURE(Click("discardEdits"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kEditLayerDiscard), 1u);
+    }
+
+    TEST_F(MainMenuAssetTest, ADesktopFileMenuHasNoPageLayerToDiscard) {
+        const ScopedEditorHost host(EditorHostKind::Desktop);
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        ASSERT_NO_FATAL_FAILURE(Click("file"));
+
+        EXPECT_NE(Find("quit"), nullptr);
+        EXPECT_EQ(Find("discardEdits"), nullptr);
     }
 
     TEST_F(MainMenuAssetTest, TheViewMenuListsThePanelsInTheOrderOfTheOldMenu) {

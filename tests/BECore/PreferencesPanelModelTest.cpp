@@ -4,6 +4,7 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/HotkeyMap.h>
 #include <Widgets/EditorLayout/PreferencesPanelModel.h>
 #include <gtest/gtest.h>
@@ -243,7 +244,9 @@ namespace BECore::Tests {
     }
 
     TEST_F(PreferencesPanelModelTest, TheRowsListTheCommandTableWithTheChordTextAndTheFlagsOfEachButton) {
-        EXPECT_EQ(View().hotkeyRows.size(), GetEditorCommands().size());
+        // A row is made for each command the host offers: a desktop has no page layer to discard
+        const size_t offered = static_cast<size_t>(std::ranges::count_if(GetEditorCommands(), [](const EditorCommand& command) { return IsEditorCommandAvailable(command.id.ToStringView()); }));
+        EXPECT_EQ(View().hotkeyRows.size(), offered);
 
         const HotkeyRow* bound = FindRow(View(), "scene.save");
         ASSERT_NE(bound, nullptr);

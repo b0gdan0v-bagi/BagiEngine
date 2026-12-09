@@ -32,7 +32,7 @@ namespace BECore {
     // Must be registered after ImGuiWidget and the `Bar` assets it draws (`MainToolbarPanel`, `MainMenuPanel`: their models update before
     // this widget draws them) and before the other editor windows, so they dock into this space.
     //
-    // In a browser it also shows, once per page load, that nothing changed here is kept (EditorHost.h).
+    // In a browser it also shows, once per page load, what of the changes made here is kept (EditorHost.h), and asks before `editLayer.discard` drops them.
     //
     // It also owns the per-user editor state (EditorSettings, LayoutStore, the workspaces of WorkspaceSwitcher) and runs the commands it is in charge of
     // (EditorCommandEvent): quit, switch mode, switch the workspace, reset its layout and open the palette (`view.preferences` is the Preferences asset's own command, `view.saveLayout` is run by
@@ -79,6 +79,8 @@ namespace BECore {
         void DrawMenuBar();
         /// The modal that says a browser editor keeps nothing; opened on the first Update after Initialize took the notice
         void DrawReloadNotice();
+        /// The confirmation of `editLayer.discard`, then the wait for the page: a failed discard stays in the window with its reason, a reload ends the page
+        void DrawDiscardEditsModal();
         /// Tells the panels the preferences they read (EditorPreferencesChangedEvent)
         void AnnouncePreferences() const;
 
@@ -102,6 +104,11 @@ namespace BECore {
         bool _preferencesNotified = false;  // NotifyPreferencesChanged waits here for the next Update
         bool _preferencesAnnounced = false;
         bool _reloadNoticePending = false;
+        String _reloadNoticeLabel;     // the title and the id of the notice, made once when it is taken
+        StringView _reloadNoticeText;  // a literal of ReloadNoticeText
+        bool _discardOpenPending = false;
+        bool _discardRunning = false;
+        String _discardError;
     };
 
 }  // namespace BECore

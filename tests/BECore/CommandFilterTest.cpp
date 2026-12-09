@@ -1,6 +1,7 @@
 #include <Common/AllocCheck.h>
 #include <Common/Printers.h>
 #include <Widgets/EditorLayout/CommandFilter.h>
+#include <Widgets/EditorLayout/EditorHost.h>
 
 namespace BECore::Tests {
 
@@ -96,7 +97,9 @@ namespace BECore::Tests {
         ASSERT_GE(found.size(), 2u);
         EXPECT_EQ(found[0]->id, PoolString(EditorCommandIds::kViewResetLayout));
         EXPECT_EQ(found[1]->id, PoolString(EditorCommandIds::kViewSaveLayout));
-        EXPECT_EQ(FilterCommands("", commands).size(), commands.size());
+        // The palette lists what the host offers: a desktop has no page layer to discard
+        const size_t offered = static_cast<size_t>(std::ranges::count_if(commands, [](const EditorCommand& command) { return IsEditorCommandAvailable(command.id.ToStringView()); }));
+        EXPECT_EQ(FilterCommands("", commands).size(), offered);
     }
 
     TEST(CommandFilterTest, IntoGivesTheListOfFilterCommands) {

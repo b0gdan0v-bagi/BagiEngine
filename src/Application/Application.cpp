@@ -11,6 +11,7 @@
 #include <BECore/Control/ControlSettings.h>
 #include <BECore/Cook/CookCommand.h>
 #include <BECore/Edit/PlaySession.h>
+#include <BECore/FileSystem/EditLayer.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatchSetting.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -58,8 +59,6 @@ namespace BECore {
 #else
         constexpr bool kIsWeb = false;
 #endif
-
-        constexpr StringView kContentOverlayFlag = "--content-overlay";
 
         /// Applies `--content-overlay=<dir>` to the FileSystem (it must run before the FileSystem initializes); false, with the reason in the log,
         /// when the flag has no value or the folder cannot be made

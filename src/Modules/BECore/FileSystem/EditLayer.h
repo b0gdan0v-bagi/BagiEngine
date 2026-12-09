@@ -1,0 +1,56 @@
+#pragma once
+
+#include <BECore/File/Path.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
+#include <cstdint>
+
+namespace BECore {
+
+    /// The flag that names the folder of FileSystem::SetContentOverlay(): `--content-overlay=<dir>`
+    inline constexpr StringView kContentOverlayFlag = "--content-overlay";
+
+    /// The argument that makes the program use @p directory as the content overlay; the text is the one CommandLine::FindValue(kContentOverlayFlag) reads back
+    [[nodiscard]] String MakeContentOverlayArgument(const Path& directory);
+
+    /**
+     * @brief Whether the edits made in the editor outlive the page.
+     *
+     * NotApplicable: not a browser build, so there is no page layer (a desktop editor writes into the project or into --content-overlay).
+     * Persistent: the page's edit layer folder is kept in the site's IndexedDB (web/edits.js). NotRemembered: a browser build whose edits
+     * are gone at the next reload (IndexedDB refused or did not answer, the page could not be named, or the page has no web/edits.js).
+     */
+    CORE_ENUM(EditLayerState, uint8_t, NotApplicable, Persistent, NotRemembered)
+
+    /// How far "Discard my edits" is: Running while the page empties the layer and writes that to IndexedDB, Failed with a reason when it could not (the page then stays as it is)
+    CORE_ENUM(EditLayerDiscardState, uint8_t, Idle, Running, Failed)
+
+    /**
+     * @brief The page's edit layer folder (Module.bagiEdits.directory of web/edits.js), the content overlay of an editor page.
+     *
+     * Empty off the web and when the page has no such script or the folder does not exist yet. Read before the application starts: the
+     * page makes the folder before main(). Main thread only.
+     */
+    [[nodiscard]] Path WebEditLayerDirectory();
+
+    /// Whether the editor's edits are kept; see EditLayerState. Main thread only
+    [[nodiscard]] EditLayerState GetEditLayerState();
+
+    /**
+     * @brief Ask the page to discard the layer: it empties the folder, flushes it and reloads the page, but only after a flush that worked.
+     *
+     * The answer comes through ReadEditLayerDiscardState(), which reads Running at once when the page took the request. Main thread only.
+     */
+    void RequestEditLayerDiscard();
+
+    /// The state of the last RequestEditLayerDiscard(). One call into the page, no allocation; Idle off the web. A page without the script reads Failed
+    [[nodiscard]] EditLayerDiscardState ReadEditLayerDiscardState();
+
+    /// Why the discard failed (Module.bagiEdits.discardError); empty when it did not
+    [[nodiscard]] String ReadEditLayerDiscardError();
+
+    /// For tests: replace what RequestEditLayerDiscard() calls. An empty function restores the default.
+    void SetEditLayerDiscardHandler(MoveOnlyFunction<void()> handler);
+
+}  // namespace BECore

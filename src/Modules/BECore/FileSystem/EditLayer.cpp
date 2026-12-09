@@ -1,0 +1,145 @@
+#include "EditLayer.h"
+
+
+#ifdef __EMSCRIPTEN__
+#include <cstdlib>
+#include <emscripten/em_asm.h>
+#include <emscripten/em_js.h>
+#include <emscripten/threading.h>
+
+// The JavaScript of EM_ASM calls this runtime function; EM_ASM code does not pull it in by itself
+EM_JS_DEPS(bagi_edit_layer, "$stringToNewUTF8");
+#endif
+
+namespace BECore {
+
+    namespace {
+
+        MoveOnlyFunction<void()>& Handler() {
+            static MoveOnlyFunction<void()> handler;
+            return handler;
+        }
+
+#ifdef __EMSCRIPTEN__
+        // The page's script and its mount live on the main thread (a Worker has no window)
+        void CheckOwner() {
+            ASSERT(emscripten_is_main_browser_thread(), "The edit layer is used off the main thread");
+        }
+
+        String TakeText(char* text) {
+            String copy(text != nullptr ? text : "");
+            std::free(text);  // the JavaScript made the copy with malloc
+            return copy;
+        }
+
+        // The JavaScript of EM_ASM is stringized as it stands, so clang-format must not touch it (it splits === into == =)
+        // clang-format off
+        String PageDirectory() {
+            return TakeText(static_cast<char*>(EM_ASM_PTR({
+                var edits = Module.bagiEdits;
+                return stringToNewUTF8(edits && typeof edits.directory === 'string' ? edits.directory : '');
+            })));
+        }
+
+        bool PageEditsArePersistent() {
+            return EM_ASM_INT({
+                var edits = Module.bagiEdits;
+                return edits && edits.state === 'persistent' ? 1 : 0;
+            }) != 0;
+        }
+
+        void AskPageToDiscard() {
+            EM_ASM({
+                var edits = Module.bagiEdits;
+                if (edits && typeof edits.discard === 'function') {
+                    edits.discard();
+                }
+            });
+        }
+
+        // 0 idle, 1 running, 2 failed (also a page that has no edit layer, so a request that nobody took is not a silent nothing)
+        int PageDiscardState() {
+            return EM_ASM_INT({
+                var edits = Module.bagiEdits;
+                if (!edits || typeof edits.discard !== 'function') {
+                    return 2;
+                }
+                return edits.discardState === 'running' ? 1 : (edits.discardState === 'failed' ? 2 : 0);
+            });
+        }
+
+        String PageDiscardError() {
+            return TakeText(static_cast<char*>(EM_ASM_PTR({
+                var edits = Module.bagiEdits;
+                var text = edits && typeof edits.discard === 'function' ? edits.discardError : 'this page has no edit layer';
+                return stringToNewUTF8(typeof text === 'string' ? text : '');
+            })));
+        }
+        // clang-format on
+#endif
+
+    }  // namespace
+
+    String MakeContentOverlayArgument(const Path& directory) {
+        return Format("{}={}", kContentOverlayFlag, directory.View());
+    }
+
+    Path WebEditLayerDirectory() {
+#ifdef __EMSCRIPTEN__
+        CheckOwner();
+        return Path(PageDirectory());
+#else
+        return {};
+#endif
+    }
+
+    EditLayerState GetEditLayerState() {
+#ifdef __EMSCRIPTEN__
+        CheckOwner();
+        return PageEditsArePersistent() ? EditLayerState::Persistent : EditLayerState::NotRemembered;
+#else
+        return EditLayerState::NotApplicable;
+#endif
+    }
+
+    void RequestEditLayerDiscard() {
+        if (const auto& handler = Handler()) {
+            handler();
+            return;
+        }
+#ifdef __EMSCRIPTEN__
+        CheckOwner();
+        AskPageToDiscard();
+#endif
+    }
+
+    EditLayerDiscardState ReadEditLayerDiscardState() {
+#ifdef __EMSCRIPTEN__
+        CheckOwner();
+        switch (PageDiscardState()) {
+            case 1:
+                return EditLayerDiscardState::Running;
+            case 2:
+                return EditLayerDiscardState::Failed;
+            default:
+                return EditLayerDiscardState::Idle;
+        }
+#else
+        return EditLayerDiscardState::Idle;
+#endif
+    }
+
+    String ReadEditLayerDiscardError() {
+#ifdef __EMSCRIPTEN__
+        CheckOwner();
+        return PageDiscardError();
+#else
+        return {};
+#endif
+    }
+
+    void SetEditLayerDiscardHandler(MoveOnlyFunction<void()> handler) {
+        Handler() = std::move(handler);
+    }
+
+}  // namespace BECore
