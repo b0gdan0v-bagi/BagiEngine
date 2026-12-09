@@ -2,7 +2,9 @@
 
 This writes new files only (it never edits one, so the lossless model of tools/migrate is not needed): plain text in the shapes the serializers
 write (tools/schema/schema_common.py). A scalar is an attribute, an object by value a child element, a list of scalars `<tags><item value=""/></tags>`;
-the rows of a table are `<item/>` elements inside the list field of the root, which is named like the root type. The header is the second line, a
+a map of scalars `<caps><entry key="" value=""/></caps>`, a map of objects `<perks><entry key="" .../></perks>` (the key, then what an item has);
+the rows of a table are `<item/>` elements inside the list field of the root, which is named like the root type, and the rows of a child table
+the same inside the field of their parent's `<item/>`. The header is the second line, a
 comment holding the SHA-256 of every byte after that line, so a hand edit (or an editor's line-end change) shows. Standard library only.
 """
 
@@ -10,12 +12,15 @@ import hashlib
 import re
 from dataclasses import dataclass, field
 
+from cells import CellValue, MapCell
 from schema_model import Column
 from tables_common import (
+    ENTRY_ELEMENT,
     HEADER_MIDDLE,
     HEADER_PREFIX,
     HEADER_SUFFIX,
     ITEM_ELEMENT,
+    KEY_ATTRIBUTE,
     SHA256_HEX_LENGTH,
     VALUE_NAME,
     XML_DECLARATION,
@@ -41,7 +46,7 @@ class GeneratedHeader:
     body: bytes  # every byte after the header's line
 
 
-def item_element(values: list[tuple[Column, str | list[str]]]) -> Element:
+def item_element(values: list[tuple[Column, CellValue]]) -> Element:
     """The `<item>` of one row from its (column, value) pairs in schema order; a nested object is a child element made at its first column."""
     item = Element(ITEM_ELEMENT)
     nested: dict[tuple[str, ...], Element] = {(): item}
@@ -56,9 +61,22 @@ def item_element(values: list[tuple[Column, str | list[str]]]) -> Element:
         name = column.path[-1]
         if isinstance(value, list):
             parent.children.append(Element(name, children=[Element(ITEM_ELEMENT, [(VALUE_NAME, text)]) for text in value]))
+        elif isinstance(value, MapCell):
+            parent.children.append(Element(name, children=[Element(ENTRY_ELEMENT, [(KEY_ATTRIBUTE, key), (VALUE_NAME, text)]) for key, text in value.entries]))
         else:
             parent.attributes.append((name, value))
     return item
+
+
+def entry_element(key: str, values: list[tuple[Column, CellValue]]) -> Element:
+    """The `<entry>` of one row of a map of objects: the key attribute, then the attributes and elements the row's other columns make."""
+    item = item_element(values)
+    return Element(ENTRY_ELEMENT, [(KEY_ATTRIBUTE, key), *item.attributes], item.children)
+
+
+def append_list(item: Element, field_name: str, rows: list[Element]) -> None:
+    """Adds the rows of a child table to the `<item>` of their parent as the element `field_name`, after what the item already holds."""
+    item.children.append(Element(field_name, children=rows))
 
 
 def render_document(root_name: str, sheets: list[str], tables: list[tuple[str, list[Element]]]) -> bytes:

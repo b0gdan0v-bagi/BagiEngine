@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from cells import CellError, parse_cell
+from cells import CellError, CellValue, parse_cell
 from csv_table import Sheet, SheetError, column_letters, read_sheet
 from schema_model import Column, Schema, SchemaError, columns_of
 from tables_common import CONFIG_EXTENSION, CSV_EXTENSION, EXIT_BAD_USAGE, EXIT_FAILED, EXIT_PASSED, MANIFEST_VERSION, MAX_ERRORS, TEMP_SUFFIX
@@ -173,7 +173,7 @@ def import_table(table: Table, sheet: Sheet, errors: list[DataError]) -> list[El
     elements = []
     first_id_cell: dict[str, str] = {}
     for row in sheet.rows:
-        values: list[tuple[Column, str | list[str]]] = []
+        values: list[tuple[Column, CellValue]] = []
         for column in table.columns:
             if column.name not in positions:
                 continue
@@ -213,7 +213,7 @@ def _match_headers(table: Table, sheet: Sheet, errors: list[DataError]) -> dict[
     return positions
 
 
-def _check_id(table: Table, sheet: str, address: str, value: str | list[str] | None, first: dict[str, str], errors: list[DataError]) -> None:
+def _check_id(table: Table, sheet: str, address: str, value: CellValue | None, first: dict[str, str], errors: list[DataError]) -> None:
     name = table.spec.id or ""
     if value is None:
         errors.append(DataError(sheet, address, name, "the id is empty"))

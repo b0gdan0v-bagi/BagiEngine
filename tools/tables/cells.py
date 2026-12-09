@@ -4,14 +4,16 @@ The checks are no more lenient than the engine's strict values (`XmlDeserializer
 digits with an optional sign and fits its width (`3.0`, `1e3` and `1,000` are errors), a float is a finite number, a bool is `true`, `false`, `1` or `0`
 in any case (so a spreadsheet's `TRUE` works), an enum is one of its names exactly. The `range` of the field is checked on the number, on every item of
 a list. A cell is trimmed first, strings too. An empty cell is no value: an error for a `required` column, else None, and the field keeps its default.
-Standard library only.
+A map of scalars is one cell, `key=value;key=value`: the first `=` of an item splits it (a value may hold more), a key is checked as its kind and
+not repeated, a value as the column's kind and range. Standard library only.
 """
 
 import math
 import re
+from dataclasses import dataclass
 
 from schema_model import Column
-from tables_common import INTEGER_KINDS, LIST_SEPARATOR
+from tables_common import INTEGER_KINDS, LIST_SEPARATOR, MAP_ASSIGN
 
 INTEGER_LIMITS = {
     "int8": (-(2**7), 2**7 - 1),
@@ -37,8 +39,18 @@ class CellError(Exception):
     """A cell the column does not accept; the message says what was wrong and what was expected."""
 
 
-def parse_cell(column: Column, text: str) -> str | list[str] | None:
-    """The value of `text` in `column` as XML text (a list column: one text per item), or None when the cell is empty; CellError otherwise."""
+@dataclass(frozen=True)
+class MapCell:
+    """The items of a map cell as XML text, in the order of the cell: (key, value) pairs."""
+
+    entries: tuple[tuple[str, str], ...]
+
+
+CellValue = str | list[str] | MapCell
+
+
+def parse_cell(column: Column, text: str) -> CellValue | None:
+    """The value of `text` in `column` as XML text (a list column: one text per item, a map column: a MapCell), or None when the cell is empty; CellError otherwise."""
     if column.unsupported:
         raise CellError(column.unsupported)
     text = text.strip()
@@ -46,18 +58,63 @@ def parse_cell(column: Column, text: str) -> str | list[str] | None:
         if column.required:
             raise CellError("a value is required")
         return None
+    if column.map_of:
+        return _parse_map(column, text)
     if not column.list_of:
         return _parse_value(column, text)
     items: list[str] = []
-    for position, item in enumerate(text.split(LIST_SEPARATOR), start=1):
-        item = item.strip()
-        if not item:
-            raise CellError(f"item {position} is empty (items are separated by '{LIST_SEPARATOR}', no empty item and no trailing '{LIST_SEPARATOR}')")
+    for position, item in enumerate(_split_items(text), start=1):
         try:
             items.append(_parse_value(column, item))
         except CellError as error:
             raise CellError(f"item {position}: {error}") from error
     return items
+
+
+def parse_key(kind: str, values: tuple[str, ...], text: str) -> str:
+    """A map key of `kind` (a string, an integer, an enum with the names `values`, a bool) as XML text: one place for the key of a map cell and of a child table's key column."""
+    if kind == "string":
+        return _parse_string(text)
+    if kind == "bool":
+        return _parse_bool(text)
+    if kind == "enum":
+        return _parse_enum(values, text)
+    return str(_parse_integer(kind, text))
+
+
+def _split_items(text: str) -> list[str]:
+    """The trimmed items of a list or map cell; an empty item is an error that says its position."""
+    items = [item.strip() for item in text.split(LIST_SEPARATOR)]
+    for position, item in enumerate(items, start=1):
+        if not item:
+            raise CellError(f"item {position} is empty (items are separated by '{LIST_SEPARATOR}', no empty item and no trailing '{LIST_SEPARATOR}')")
+    return items
+
+
+def _parse_map(column: Column, text: str) -> MapCell:
+    entries: list[tuple[str, str]] = []
+    first_at: dict[str, int] = {}
+    for position, item in enumerate(_split_items(text), start=1):
+        key_text, assign, value_text = item.partition(MAP_ASSIGN)
+        if not assign:
+            raise CellError(f"item {position}: '{item}' needs key{MAP_ASSIGN}value")
+        key_text, value_text = key_text.strip(), value_text.strip()
+        if not key_text:
+            raise CellError(f"item {position}: the key is empty, write key{MAP_ASSIGN}value")
+        if not value_text:
+            raise CellError(f"item {position}: the value of '{key_text}' is empty, write key{MAP_ASSIGN}value")
+        try:
+            key = parse_key(column.key_kind, column.key_values, key_text)
+        except CellError as error:
+            raise CellError(f"item {position}: key: {error}") from error
+        if key in first_at:
+            raise CellError(f"item {position}: duplicate key '{key}', first at item {first_at[key]}")
+        first_at[key] = position
+        try:
+            entries.append((key, _parse_value(column, value_text)))
+        except CellError as error:
+            raise CellError(f"item {position}: value: {error}") from error
+    return MapCell(tuple(entries))
 
 
 def _parse_value(column: Column, text: str) -> str:
@@ -67,7 +124,7 @@ def _parse_value(column: Column, text: str) -> str:
     if kind == "bool":
         return _parse_bool(text)
     if kind == "enum":
-        return _parse_enum(column, text)
+        return _parse_enum(column.values, text)
     if kind in INTEGER_KINDS:
         number: int | float = _parse_integer(kind, text)
         written = str(number)
@@ -92,9 +149,9 @@ def _parse_bool(text: str) -> str:
     return spelling
 
 
-def _parse_enum(column: Column, text: str) -> str:
-    if text not in column.values:
-        raise CellError(f"'{text}' is not a value of the enum, expected one of: {', '.join(column.values)}")
+def _parse_enum(values: tuple[str, ...], text: str) -> str:
+    if text not in values:
+        raise CellError(f"'{text}' is not a value of the enum, expected one of: {', '.join(values)}")
     return text
 
 

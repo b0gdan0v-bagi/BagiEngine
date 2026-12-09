@@ -1,7 +1,7 @@
 """One cell against its column: every kind accepted and refused, with the message the designer reads."""
 
 import pytest
-from cells import CellError, parse_cell
+from cells import CellError, MapCell, parse_cell, parse_key
 from schema_model import Column
 
 
@@ -144,3 +144,66 @@ def test_an_empty_list_item_is_an_error(text: str) -> None:
 
 def test_an_unsupported_column_gives_its_reason() -> None:
     assert refusal(Column(("m",), "map", unsupported="kind map is not supported by the import"), "1") == "kind map is not supported by the import"
+
+
+def map_column(key_kind: str = "string", kind: str = "int32", **fields) -> Column:
+    return Column(path=("caps",), kind=kind, map_of=True, key_kind=key_kind, **fields)
+
+
+def test_a_map_cell_keeps_its_entries_in_the_order_of_the_cell_and_trims_both_sides() -> None:
+    assert parse_cell(map_column(), "width = 640; height=480") == MapCell((("width", "640"), ("height", "480")))
+
+
+@pytest.mark.parametrize(
+    ("column", "text", "entries"),
+    [
+        (map_column("string"), "a=1", (("a", "1"),)),
+        (map_column("int32"), "-3=1;07=2", (("-3", "1"), ("7", "2"))),
+        (map_column("uint8"), "255=1", (("255", "1"),)),
+        (map_column("enum", key_values=("Warrior", "Mage")), "Mage=1;Warrior=2", (("Mage", "1"), ("Warrior", "2"))),
+        (map_column("bool"), "TRUE=1;0=2", (("true", "1"), ("false", "2"))),
+    ],
+)
+def test_a_map_key_is_checked_as_its_kind_and_written_as_the_engine_reads_it(column: Column, text: str, entries: tuple) -> None:
+    assert parse_cell(column, text) == MapCell(entries)
+
+
+def test_a_map_value_is_a_scalar_of_the_column_and_may_hold_an_equals_sign() -> None:
+    assert parse_cell(map_column(kind="string"), "a=b=c;d= x ") == MapCell((("a", "b=c"), ("d", "x")))
+    assert parse_cell(map_column(kind="float"), "a=2e-3") == MapCell((("a", "0.002"),))
+
+
+@pytest.mark.parametrize(
+    ("column", "text", "message"),
+    [
+        (map_column(), "a=1;b", "item 2: 'b' needs key=value"),
+        (map_column(), "=1", "item 1: the key is empty, write key=value"),
+        (map_column(), "a=", "item 1: the value of 'a' is empty, write key=value"),
+        (map_column(), "a=1;;b=2", "item 2 is empty (items are separated by ';', no empty item and no trailing ';')"),
+        (map_column(), "a=1;", "item 2 is empty (items are separated by ';', no empty item and no trailing ';')"),
+        (map_column("int32"), "a=1", "item 1: key: 'a' is not an integer, expected int32 digits with an optional sign (no decimals, no exponent)"),
+        (map_column("uint8"), "256=1", "item 1: key: 256 does not fit uint8, which holds 0 to 255"),
+        (map_column("bool"), "yes=1", "item 1: key: 'yes' is not a bool, expected true, false, 1 or 0"),
+        (map_column("enum", key_values=("Warrior", "Mage")), "Mage=1;Rogue=2", "item 2: key: 'Rogue' is not a value of the enum, expected one of: Warrior, Mage"),
+        (map_column(), "a=x", "item 1: value: 'x' is not an integer, expected int32 digits with an optional sign (no decimals, no exponent)"),
+        (map_column(range=(0.0, 100.0)), "a=1;b=101", "item 2: value: 101 is above the range [0, 100]"),
+        (map_column(range=(0.0, 100.0)), "a=-1", "item 1: value: -1 is below the range [0, 100]"),
+        (map_column(), "a=1;b=2;a=3", "item 3: duplicate key 'a', first at item 1"),
+        (map_column("int32"), "1=1;01=2", "item 2: duplicate key '1', first at item 1"),
+        (map_column("bool"), "true=1;1=2", "item 2: duplicate key 'true', first at item 1"),
+    ],
+)
+def test_a_map_cell_error_names_the_item_and_what_was_expected(column: Column, text: str, message: str) -> None:
+    assert refusal(column, text) == message
+
+
+def test_an_empty_map_cell_is_no_value_unless_required() -> None:
+    assert parse_cell(map_column(), " ") is None
+    assert refusal(map_column(required=True), "") == "a value is required"
+
+
+def test_a_key_column_of_a_child_table_reads_a_key_like_a_map_cell_does() -> None:
+    assert parse_key("int32", (), "012") == "12"
+    assert parse_key("enum", ("A", "B"), "B") == "B"
+    with pytest.raises(CellError, match="'x' is not an integer"):
+        parse_key("int32", (), "x")
