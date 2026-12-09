@@ -8,6 +8,7 @@
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <cstddef>
 #include <cstdint>
@@ -28,6 +29,24 @@ namespace BECore {
      */
     class SceneEditHistory {
     public:
+        /**
+         * @brief The group that BeginGroup() opened and EndGroup() has not ended: its commands are held here until the group ends
+         *
+         * The nesting marks and the saved flag are the history's own bookkeeping.
+         */
+        struct OpenGroup {
+            String label;
+            String author;       ///< asked of the author source when the group opened
+            uint64_t owner = 0;  ///< whoever opened it, as the caller names them; 0 for none
+            Vector<UniquePtr<IEditCommand>> commands;
+            Vector<size_t> nestedMarks;   ///< the command count at each inner BeginGroup
+            bool savedWhileOpen = false;  ///< MarkSaved() ran while the group held a command
+
+            [[nodiscard]] size_t GetEditCount() const {
+                return commands.size();
+            }
+        };
+
         /// Binds to @p scene: the steps of another one are dropped, and unsaved changes of it stay as a change outside the history
         void Bind(Scene& scene);
 
@@ -39,7 +58,7 @@ namespace BECore {
         /**
          * @brief Sets who an edit is made by: @p source is asked once for every step that is recorded, and its answer is the step's author
          *
-         * A step pushed into an open group has the author of the group's first edit. The source stays through Clear(), OpenTrial() and DropTrial(); an empty
+         * A group's step has the author asked when the group opened. The source stays through Clear(), OpenTrial() and DropTrial(); an empty
          * function (the default) leaves every author empty. The callable must outlive the history's use.
          */
         void SetAuthorSource(MoveOnlyFunction<String()> source) {
@@ -100,12 +119,27 @@ namespace BECore {
         /**
          * @brief Makes one step, labelled @p label, of every edit of @p scene from here to EndGroup(): one undo takes all of them back
          *
-         * The merge targets of those edits are not used. One group at a time and for one scene; Undo, Redo and JumpTo do nothing while it is open.
+         * The merge targets of those edits are not used. One group at a time and for one scene; Undo, Redo and JumpTo do nothing while it is open. @p owner is
+         * kept for whoever asks GetOpenGroup(). A call while a group of this scene is open is nested: it joins that group, whose label, author and owner stay,
+         * and only the outermost EndGroup() ends it. A group of another scene is dropped (Bind).
          */
-        void BeginGroup(Scene& scene, String label);
+        void BeginGroup(Scene& scene, String label, uint64_t owner = 0);
 
-        /// Ends the group; false when no edit was recorded in it, which leaves no step and keeps the redo tail
+        /// Ends the group (the inner one of a nested pair only reports); false when no edit was recorded in it, which leaves no step and keeps the redo tail
         bool EndGroup();
+
+        /**
+         * @brief Takes back the commands of the open group, in reverse, and drops it: no step is recorded and the steps, the redo tail and the saved point stay
+         *
+         * `NothingToDo` for a group with no command (the group is closed all the same), for none open, for one that is not bound to @p scene (it stays) and
+         * inside a nested BeginGroup. `StepDropped` when a command no longer fits; the rest is taken back. One SceneEditAppliedEvent.
+         */
+        EditResult RollbackGroup(Scene& scene);
+
+        /// The open group, null when none; the pointer is good until the group ends
+        [[nodiscard]] const OpenGroup* GetOpenGroup() const {
+            return _group ? &*_group : nullptr;
+        }
 
         /// The open top step takes nothing more: call it where a gesture ends
         void SealStep() {
@@ -117,9 +151,9 @@ namespace BECore {
         /// Undoes or redoes up to @p position of GetSteps()
         EditResult JumpTo(Scene& scene, size_t position);
 
-        /// Whether the scene differs from the saved one: changed outside the history, or not at the saved point. In a trial, what it was when the trial opened
+        /// Whether the scene differs from the saved one: changed outside the history, not at the saved point, or an open group holds a command. In a trial, what it was when the trial opened
         [[nodiscard]] bool IsDirty() const {
-            return _setAside ? _setAside->dirty : _changedOutside || !_steps.IsAtSavedPoint();
+            return _setAside ? _setAside->dirty : _changedOutside || !_steps.IsAtSavedPoint() || (_group && !_group->commands.empty());
         }
 
         /// The scene holds a change that no step takes back, until the next save
@@ -181,6 +215,12 @@ namespace BECore {
         void Record(String label, UniquePtr<IEditCommand> command, StringView mergeTarget = {});
         /// Every step goes through here: into the open group, or onto the history
         void PushStep(EditStep step);
+        /// Ends the group whatever its nesting, as EndGroup() ends the outermost one
+        bool EndWholeGroup();
+        /// Drops the open group with its commands, which may name what is gone: one warning, and the scene counts as changed outside when it held a command
+        void DiscardGroup();
+        /// Runs @p run over the steps with the apply function of a scene edit, and announces what it did; the common part of JumpTo and RollbackGroup
+        EditResult ApplySteps(Scene& scene, FunctionRef<EditResult(CommandHistory::ApplyCommand)> run);
         /// Makes Version() answer more than @p previous, whichever steps are held now
         void ContinueVersion(uint64_t previous) {
             _versionOffset = previous + 1 - _steps.Version();
@@ -193,7 +233,7 @@ namespace BECore {
         CommandHistory _steps;
         MoveOnlyFunction<String()> _authorSource;
         Optional<SetAside> _setAside;  // holds a value while a trial is open
-        Optional<EditStep> _group;     // holds a value while a group is open
+        Optional<OpenGroup> _group;    // holds a value while a group is open
         uint64_t _scene = 0;           // the runtime id of the root of the bound scene; 0 while bound to none
         uint64_t _versionOffset = 0;   // what Version() adds to the version of the steps
         bool _changedOutside = false;

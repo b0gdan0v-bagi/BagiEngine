@@ -99,7 +99,7 @@ namespace BECore {
         if (root == _scene) {
             return;
         }
-        ASSERT(!_group, "a group of edits is for one scene");
+        DiscardGroup();
         if (IsDirty()) {
             MarkChangedOutside();
         }
@@ -119,29 +119,88 @@ namespace BECore {
             _steps.Push(eastl::move(step));
             return;
         }
-        if (_group->commands.empty()) {
-            _group->author = AskAuthor();
+        if (_group->commands.empty() && !step.commands.empty()) {
+            ++_versionOffset;  // the scene is dirty from its first command, which no step shows yet
         }
         for (UniquePtr<IEditCommand>& command : step.commands) {
             _group->commands.push_back(eastl::move(command));
         }
     }
 
-    void SceneEditHistory::BeginGroup(Scene& scene, String label) {
+    void SceneEditHistory::BeginGroup(Scene& scene, String label, uint64_t owner) {
         Bind(scene);
-        ASSERT(!_group, "a group of edits is open already");
-        _group.emplace(EditStep{eastl::move(label), {}, {}});
+        if (_group) {
+            _group->nestedMarks.push_back(_group->commands.size());
+            return;
+        }
+        OpenGroup& group = _group.emplace();
+        group.label = eastl::move(label);
+        group.author = AskAuthor();
+        group.owner = owner;
     }
 
     bool SceneEditHistory::EndGroup() {
         if (!_group) {
             return false;
         }
-        EditStep step = eastl::move(*_group);
+        if (!_group->nestedMarks.empty()) {
+            const size_t mark = _group->nestedMarks.back();
+            _group->nestedMarks.pop_back();
+            return _group->commands.size() > mark;
+        }
+        OpenGroup group = eastl::move(*_group);
         _group.reset();
+        if (group.commands.empty()) {
+            return false;
+        }
         const uint64_t version = _steps.Version();
-        _steps.Push(eastl::move(step));
+        _steps.Push(EditStep{eastl::move(group.label), {}, eastl::move(group.commands), eastl::move(group.author)});
+        ++_versionOffset;
+        if (group.savedWhileOpen) {
+            MarkChangedOutside();  // the file holds a state that no position of the steps reaches
+        }
         return _steps.Version() != version;
+    }
+
+    bool SceneEditHistory::EndWholeGroup() {
+        if (_group) {
+            _group->nestedMarks.clear();
+        }
+        return EndGroup();
+    }
+
+    EditResult SceneEditHistory::RollbackGroup(Scene& scene) {
+        if (!_group || !IsBoundTo(scene) || !_group->nestedMarks.empty()) {
+            return EditResult::NothingToDo;
+        }
+        OpenGroup group = eastl::move(*_group);
+        _group.reset();
+        if (group.commands.empty()) {
+            return EditResult::NothingToDo;
+        }
+        // Undone as a step of a history of its own, so the apply function, the drop-and-warn rule and the order are those of an undo
+        CommandHistory held;
+        held.Push(EditStep{eastl::move(group.label), {}, eastl::move(group.commands), eastl::move(group.author)});
+        const EditResult result = ApplySteps(scene, [&](CommandHistory::ApplyCommand apply) { return held.Undo(apply); });
+        ++_versionOffset;
+        if (group.savedWhileOpen) {
+            MarkChangedOutside();
+        }
+        return result;
+    }
+
+    void SceneEditHistory::DiscardGroup() {
+        if (!_group) {
+            return;
+        }
+        OpenGroup group = eastl::move(*_group);
+        _group.reset();
+        if (group.commands.empty()) {
+            return;
+        }
+        LOG_WARNING("The open edit group '{}' held {} edits and was dropped: the scene it was for changed", group.label, group.commands.size());
+        ++_versionOffset;
+        MarkChangedOutside();
     }
 
     IntrusivePtr<SceneNode> SceneEditHistory::AddNode(Scene& scene, PoolString name, SceneNode* parent, size_t index) {
@@ -395,10 +454,14 @@ namespace BECore {
         if (_group) {
             return EditResult::NothingToDo;
         }
+        return ApplySteps(scene, [&](CommandHistory::ApplyCommand apply) { return _steps.JumpTo(position, apply); });
+    }
+
+    EditResult SceneEditHistory::ApplySteps(Scene& scene, FunctionRef<EditResult(CommandHistory::ApplyCommand)> run) {
         SceneEditEffect effect;
         DrawWriteLedger& drawn = CoreManager::GetDrawWriteLedger();
         drawn.Observe(scene);  // ahead of the steps, so that it can tell a drawn value they bring back from one that was there
-        const EditResult result = _steps.JumpTo(position, [&](IEditCommand& command, EditSide side) { return ApplySceneEditCommand(scene, command, side, effect); });
+        const EditResult result = run([&](IEditCommand& command, EditSide side) { return ApplySceneEditCommand(scene, command, side, effect); });
         if (result != EditResult::NothingToDo) {
             drawn.StepsApplied(scene);
             SceneEditAppliedEvent::Emit(&scene, effect.node, effect.treeChanged);
@@ -414,6 +477,9 @@ namespace BECore {
     }
 
     void SceneEditHistory::MarkSaved() {
+        if (_group && !_group->commands.empty()) {
+            _group->savedWhileOpen = true;
+        }
         if (_changedOutside) {
             _changedOutside = false;
             ++_versionOffset;
@@ -425,7 +491,7 @@ namespace BECore {
     }
 
     void SceneEditHistory::DropSteps() {
-        ASSERT(!_group, "steps are not dropped inside a group of edits");
+        DiscardGroup();
         const uint64_t version = Version();
         const bool dirty = IsDirty();
         _steps.Clear();
@@ -439,6 +505,9 @@ namespace BECore {
             ++_versionOffset;
         }
         _steps.Clear();
+        if (_group && !_group->commands.empty()) {
+            ++_versionOffset;
+        }
         _group.reset();
         _scene = 0;
     }
@@ -447,7 +516,7 @@ namespace BECore {
         if (_setAside) {
             return;
         }
-        ASSERT(!_group, "a trial does not open inside a group of edits");
+        EndWholeGroup();  // the scenes are captured and restored around the trial: no group can span it
         const uint64_t version = Version();
         const bool dirty = IsDirty();
         _setAside.emplace(SetAside{eastl::exchange(_steps, CommandHistory{}), eastl::exchange(_scene, uint64_t{0}), eastl::exchange(_changedOutside, false), dirty, false});
@@ -458,7 +527,7 @@ namespace BECore {
         if (!_setAside) {
             return;
         }
-        ASSERT(!_group, "a trial does not end inside a group of edits");
+        EndWholeGroup();
         const uint64_t version = Version();
         _steps = eastl::move(_setAside->steps);
         _scene = _setAside->scene;

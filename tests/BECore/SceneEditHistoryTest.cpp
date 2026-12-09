@@ -726,6 +726,212 @@ namespace BECore::Tests {
         EXPECT_EQ(_history.GetSteps().GetLabel(0), "Rename to Before");
     }
 
+    // -------------------------------------------------------------------------
+    // The rollback of a group, its bookkeeping and the ends it can meet
+    // -------------------------------------------------------------------------
+
+    TEST_F(SceneEditHistoryTest, ARollbackRestoresTheSceneAndLeavesNoStepAndTheRedoTail) {
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "Tail"_intern));
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        const String start = Written();
+        const uint64_t removedId = Node("B2").GetRuntimeId();
+        const AppliedLog log;
+
+        _history.BeginGroup(*_scene, "Several");
+        ASSERT_TRUE(_history.MoveNode(*_scene, Node("A"), &Node("B"), 1));
+        ASSERT_TRUE(EditComponent(Transform("A"), [&] { MoveToX(Transform("A"), kMovedX); }));
+        ASSERT_TRUE(_history.InsertListElement(*_scene, Canvas(), "elements[0].children", {}, "UIElement").has_value());
+        ASSERT_TRUE(_history.SetNodeLayer(*_scene, Node("B"), 7));
+        ASSERT_TRUE(_history.RemoveNode(*_scene, Node("B2")));
+        ASSERT_TRUE(_history.AddNode(*_scene, "New"_intern));
+        ASSERT_NE(Written(), start);
+
+        EXPECT_EQ(_history.RollbackGroup(*_scene), EditResult::Applied);
+
+        EXPECT_EQ(Written(), start);
+        EXPECT_EQ(Node("B2").GetRuntimeId(), removedId);
+        EXPECT_EQ(log.count, 1);
+        EXPECT_EQ(_history.GetOpenGroup(), nullptr);
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        EXPECT_EQ(_history.GetSteps().GetPosition(), 0u);
+        EXPECT_FALSE(_history.IsDirty());
+        EXPECT_EQ(_history.Redo(*_scene), EditResult::Applied) << "the redo tail is as it was";
+        EXPECT_EQ(Node("Tail").GetName(), "Tail"_intern);
+    }
+
+    TEST_F(SceneEditHistoryTest, AGroupWithNothingInItIsClosedByARollbackAndAnotherSceneKeepsIt) {
+        Scene& other = Require(_manager->GetSceneByName("Other"_intern));
+        _history.BeginGroup(*_scene, "Open");
+        EXPECT_EQ(_history.RollbackGroup(other), EditResult::NothingToDo);
+        EXPECT_NE(_history.GetOpenGroup(), nullptr) << "a group of another scene stays";
+
+        EXPECT_EQ(_history.RollbackGroup(*_scene), EditResult::NothingToDo);
+
+        EXPECT_EQ(_history.GetOpenGroup(), nullptr);
+        EXPECT_FALSE(_history.IsDirty());
+        EXPECT_EQ(_history.RollbackGroup(*_scene), EditResult::NothingToDo);
+    }
+
+    TEST_F(SceneEditHistoryTest, TheUnsavedMarkAndTheVersionFollowTheGroup) {
+        uint64_t last = _history.Version();
+        _history.BeginGroup(*_scene, "Some");
+        EXPECT_FALSE(_history.IsDirty());
+        EXPECT_EQ(_history.Version(), last);
+
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "One"_intern));
+        EXPECT_TRUE(_history.IsDirty());
+        EXPECT_GT(_history.Version(), last) << "the first command";
+        last = _history.Version();
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("C"), "Two"_intern));
+        ASSERT_TRUE(_history.EndGroup());
+        EXPECT_GT(_history.Version(), last) << "the group ends";
+        EXPECT_TRUE(_history.IsDirty());
+
+        _history.BeginGroup(*_scene, "Taken back");
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("B"), "Three"_intern));
+        last = _history.Version();
+        ASSERT_EQ(_history.RollbackGroup(*_scene), EditResult::Applied);
+        EXPECT_GT(_history.Version(), last) << "the group is taken back";
+        EXPECT_TRUE(_history.IsDirty()) << "the committed step is still unsaved";
+        _history.MarkSaved();
+        EXPECT_FALSE(_history.IsDirty());
+    }
+
+    TEST_F(SceneEditHistoryTest, AGroupHasTheLabelTheAuthorAndTheOwnerOfItsOpener) {
+        String author = "opener";
+        _history.SetAuthorSource([&author] { return author; });
+
+        EXPECT_EQ(_history.GetOpenGroup(), nullptr);
+        _history.BeginGroup(*_scene, "Mine", 7);
+        author = "first editor";
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "One"_intern));
+
+        const SceneEditHistory::OpenGroup* const group = _history.GetOpenGroup();
+        ASSERT_NE(group, nullptr);
+        EXPECT_EQ(group->label, "Mine");
+        EXPECT_EQ(group->author, "opener");
+        EXPECT_EQ(group->owner, 7u);
+        EXPECT_EQ(group->GetEditCount(), 1u);
+
+        ASSERT_TRUE(_history.EndGroup());
+        EXPECT_EQ(_history.GetSteps().GetStep(0).author, "opener");
+    }
+
+    TEST_F(SceneEditHistoryTest, AGroupOpenedInsideAGroupJoinsItAndOnlyTheOutermostEndsIt) {
+        _history.BeginGroup(*_scene, "Outer", 3);
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "One"_intern));
+
+        _history.BeginGroup(*_scene, "Inner", 4);
+        EXPECT_FALSE(_history.EndGroup()) << "no edit was added inside";
+        _history.BeginGroup(*_scene, "Inner", 4);
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("C"), "Two"_intern));
+        EXPECT_EQ(_history.RollbackGroup(*_scene), EditResult::NothingToDo) << "not from inside";
+        EXPECT_TRUE(_history.EndGroup());
+
+        const SceneEditHistory::OpenGroup* const group = _history.GetOpenGroup();
+        ASSERT_NE(group, nullptr);
+        EXPECT_EQ(group->label, "Outer");
+        EXPECT_EQ(group->owner, 3u);
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_TRUE(_history.EndGroup());
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        EXPECT_EQ(_history.GetSteps().GetLabel(0), "Outer");
+    }
+
+    TEST_F(SceneEditHistoryTest, ASaveInsideAGroupLeavesTheSceneUnsavedWhateverEndsTheGroup) {
+        const String start = Written();
+        _history.BeginGroup(*_scene, "Saved inside");
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "One"_intern));
+        _history.MarkSaved();
+        EXPECT_TRUE(_history.IsDirty()) << "the group is open";
+        ASSERT_EQ(_history.RollbackGroup(*_scene), EditResult::Applied);
+        EXPECT_EQ(Written(), start);
+        EXPECT_TRUE(_history.IsDirty()) << "the file holds what the rollback took back";
+
+        _history.MarkSaved();
+        EXPECT_FALSE(_history.IsDirty());
+        _history.BeginGroup(*_scene, "Saved inside");
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "One"_intern));
+        _history.MarkSaved();
+        ASSERT_TRUE(_history.EndGroup());
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_TRUE(_history.IsDirty()) << "the saved point is no state of the steps";
+    }
+
+    TEST_F(SceneEditHistoryTest, ABindToAnotherSceneDropsTheGroupAndMarksTheSceneChanged) {
+        Scene& other = Require(_manager->GetSceneByName("Other"_intern));
+        _history.BeginGroup(*_scene, "Dropped");
+        _history.Bind(other);
+        EXPECT_EQ(_history.GetOpenGroup(), nullptr);
+        EXPECT_FALSE(_history.IsDirty()) << "an empty group leaves nothing";
+
+        _history.BeginGroup(other, "Dropped");
+        ASSERT_TRUE(_history.AddNode(other, "Added"_intern));
+        const uint64_t version = _history.Version();
+        _history.Bind(*_scene);
+
+        EXPECT_EQ(_history.GetOpenGroup(), nullptr);
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_TRUE(_history.IsDirty());
+        EXPECT_NE(_history.Version(), version);
+        EXPECT_FALSE(_history.EndGroup());
+    }
+
+    TEST_F(SceneEditHistoryTest, ADropOfTheStepsDropsTheGroupAndMarksTheSceneChanged) {
+        _history.BeginGroup(*_scene, "Dropped");
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "One"_intern));
+
+        _history.DropSteps();
+
+        EXPECT_EQ(_history.GetOpenGroup(), nullptr);
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_TRUE(_history.IsDirty());
+        EXPECT_FALSE(_history.EndGroup());
+    }
+
+    TEST_F(SceneEditHistoryTest, ATrialEndsAGroupWhereItOpensAndWhereItEnds) {
+        _history.BeginGroup(*_scene, "Before the trial");
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "One"_intern));
+        _history.OpenTrial();
+        EXPECT_EQ(_history.GetOpenGroup(), nullptr);
+        EXPECT_FALSE(_history.EndGroup());
+
+        _history.BeginGroup(*_scene, "In the trial");
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("B"), "Tried"_intern));
+        _history.DropTrial();
+
+        EXPECT_EQ(_history.GetOpenGroup(), nullptr);
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        EXPECT_EQ(_history.GetSteps().GetLabel(0), "Before the trial");
+    }
+
+    TEST_F(SceneEditHistoryTest, ARollbackInATrialStaysInTheTrial) {
+        const String start = Written();
+        _history.OpenTrial();
+        _history.BeginGroup(*_scene, "Tried");
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "One"_intern));
+
+        EXPECT_EQ(_history.RollbackGroup(*_scene), EditResult::Applied);
+
+        EXPECT_EQ(Written(), start);
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        _history.DropTrial();
+        EXPECT_FALSE(_history.IsDirty());
+    }
+
+    TEST_F(SceneEditHistoryTest, ACommandThatNoLongerFitsIsDroppedAndTheRestIsTakenBack) {
+        _history.BeginGroup(*_scene, "Several");
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("C"), "Doomed"_intern));
+        ASSERT_TRUE(_history.SetNodeLayer(*_scene, Node("B"), 7));
+        _scene->GetRootNode().RemoveChild(&Node("Doomed"));
+
+        EXPECT_EQ(_history.RollbackGroup(*_scene), EditResult::StepDropped);
+
+        EXPECT_EQ(Node("B").GetLayer(), 2);
+        EXPECT_EQ(_history.GetOpenGroup(), nullptr);
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+    }
+
     TEST_F(SceneEditHistoryTest, AComponentGoesInAtItsPlace) {
         const String start = Written();
         IntrusivePtr<IComponent> quad = New<QuadRendererComponent>();
