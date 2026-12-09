@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Games/IGame.h>
+#include <Stress/StressContext.h>
 #include <Stress/StressGameControl.h>
 #include <Stress/StressSettings.h>
 #include <Stress/StressState.h>
@@ -11,7 +12,8 @@ namespace BECore::Stress {
      * @brief The IGame of BagiStress: no rules, only the scene the arguments chose (`--stress-scene=`), shown with `--stress-count=` objects.
      *
      * The settings are parsed from `CoreManager::GetCommandLine()` in the constructor, because GameManager asks GetSceneName() before Start().
-     * A bad flag is logged once and the game starts with the defaults. The components read the live scene, count and language from GetState().
+     * A bad flag is logged once and the game starts with the defaults. The settings and the state live in its StressContext, which the scene
+     * components find with FindStressContext() and read the live scene, count and language from; GetSettings() and GetState() are that context's.
      * Owns the adapter of the external control API (StressGameControl), which changes that state; a change of the scene switches the active scene.
      *
      * The reflected members are the surface the control API's by-name methods (`get_property`, `set_property`, `call_method`) reach under the
@@ -43,32 +45,36 @@ namespace BECore::Stress {
 
         /// How many times ReloadRmlUiDocuments() was called; not reflected, the scene reads it
         uint32_t GetRmlUiReloadRequests() const {
-            return _rmlUiReloadRequests;
+            return _context.GetRmlUiReloadRequests();
         }
 
-        /// False while the scene `physics` has not yet reached the state to measure with what is shown now; true in every other scene
+        /// StressContext::IsReadyToMeasure()
         bool IsReadyToMeasure() const {
-            return _state.GetScene() != StressScene::Physics || _readyVersion == _state.Version();
+            return _context.IsReadyToMeasure();
         }
 
-        /// The scene `physics` reached it with the state of version @p version; a later change of the state makes it not ready again
+        /// StressContext::SetReadyToMeasure()
         void SetReadyToMeasure(uint64_t version) {
-            _readyVersion = version;
+            _context.SetReadyToMeasure(version);
         }
 
         /// Copies the version of the state into the read-only `stateVersion`; called every frame by the run component, so it follows the control API's actions
         void SyncStateVersion();
 
+        StressContext& GetContext() {
+            return _context;
+        }
+
         const StressSettings& GetSettings() const {
-            return _settings;
+            return _context.GetSettings();
         }
 
         StressState& GetState() {
-            return _state;
+            return _context.GetState();
         }
 
         const StressState& GetState() const {
-            return _state;
+            return _context.GetState();
         }
 
     private:
@@ -80,11 +86,8 @@ namespace BECore::Stress {
         /// StressState::Version() as of the last SyncStateVersion(); never written by a client
         BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly, tooltip("The version of the shown state")) uint64_t _stateVersion = 0;
 
-        uint32_t _rmlUiReloadRequests = 0;
-        uint64_t _readyVersion = 0;  // 0 is never a version of the state
-        StressSettings _settings;
-        StressState _state;
-        StressGameControl _control;  // after _state: it drives it
+        StressContext _context;
+        StressGameControl _control;  // after _context: it drives its state
     };
 
 }  // namespace BECore::Stress

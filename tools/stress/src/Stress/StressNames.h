@@ -1,6 +1,9 @@
 #pragma once
 
 #include <BECore/PoolString/StaticPoolString.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <Stress/StressSettings.h>
 
 namespace BECore::Stress {
 
@@ -17,5 +20,40 @@ namespace BECore::Stress {
         static constexpr auto game = "Stress"_intern;
         static constexpr auto objectsCounter = "Stress objects"_intern;
     };
+
+    /// The scene that shows @p scene (a scene of tools/stress/config/SceneConfig.xml)
+    inline PoolString SceneNameOf(StressScene scene) {
+        switch (scene) {
+            case StressScene::Sprites:
+                return StressNames::sprites;
+            case StressScene::Entities:
+                return StressNames::entities;
+            case StressScene::Ui:
+                return StressNames::ui;
+            case StressScene::Cube:
+                return StressNames::cube;
+            case StressScene::Physics:
+                return StressNames::physics;
+            case StressScene::Cubes:
+                return StressNames::cubes;
+            case StressScene::Crowd:
+                return StressNames::crowd;
+#ifdef STRESS_WITH_RMLUI
+            case StressScene::RmlUi:
+                return StressNames::rmlui;
+#endif
+        }
+        return StressNames::sprites;
+    }
+
+    /// The kind of the stress scene called @p name, the reverse of SceneNameOf(); empty for a scene that is not a stress one
+    inline Optional<StressScene> SceneOfName(PoolString name) {
+        for (const StressScene scene : EnumUtils<StressScene>::Values()) {
+            if (SceneNameOf(scene) == name) {
+                return scene;
+            }
+        }
+        return {};
+    }
 
 }  // namespace BECore::Stress
