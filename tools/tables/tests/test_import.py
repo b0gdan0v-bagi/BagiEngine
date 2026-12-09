@@ -56,6 +56,15 @@ def test_a_required_field_without_a_column_is_an_error_of_the_sheet(workspace: W
     assert (code, errors[0]) == (1, "Heroes (id): the sheet has no column for this required field")
 
 
+def test_an_id_column_the_sheet_lacks_is_an_error_of_the_sheet(workspace: Workspace, capsys: pytest.CaptureFixture[str]) -> None:
+    manifest = json.loads(workspace.manifest.read_text(encoding="utf-8"))
+    manifest["configs"][0]["tables"][0]["id"] = "name"
+    workspace.write_manifest(manifest)
+    workspace.write_sheet("Heroes", "id,hp\nh1,1\n")
+    code, errors = run(workspace, capsys)
+    assert (code, errors[0]) == (1, "Heroes (name): the sheet has no column for the id")
+
+
 def test_a_wrong_type_names_the_cell_and_what_was_expected(workspace: Workspace, capsys: pytest.CaptureFixture[str]) -> None:
     workspace.write_sheet("Heroes", HEADER + "h1,Aria,Archer,12.5,120,0,true,,,,,\n")
     code, errors = run(workspace, capsys)

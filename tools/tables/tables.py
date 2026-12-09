@@ -166,6 +166,8 @@ def import_table(table: Table, sheet: Sheet, errors: list[DataError]) -> list[El
     for column in table.columns:
         if column.required and column.name not in positions:
             errors.append(DataError(sheet.name, "", column.name, "the sheet has no column for this required field"))
+    if table.id_column is not None and not table.id_column.required and table.id_column.name not in positions:
+        errors.append(DataError(sheet.name, "", table.id_column.name, "the sheet has no column for the id"))
     for row_number, position in sheet.extra:
         errors.append(DataError(sheet.name, f"{column_letters(position)}{row_number}", "", "a value in a column that has no header"))
     elements = []
