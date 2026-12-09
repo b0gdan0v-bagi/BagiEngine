@@ -52,6 +52,26 @@ namespace BECore {
         /// Spawn @p count particles now around (@p x, @p y) in scene units; -1 is the effect's `burstCount`. @p tint multiplies their color
         void Burst(float x, float y, int32_t count = kEffectBurstCount, Color tint = Color(255, 255, 255, 255));
 
+        /// `Burst` at the center of the node's upright rect: what the `burstAction` does
+        void BurstAtCenter(int32_t count = kEffectBurstCount, Color tint = Color(255, 255, 255, 255));
+
+        /**
+         * @brief Advance the emitter by @p dt seconds with no scene update (the editor's preview)
+         *
+         * In the Edit state no scene update runs, so the Particle Editor is the caller. Does the work of an update (a changed sprite is loaded, the
+         * pool is reserved, the simulation steps) and nothing the update does for the main loop: it asks for no frame, and a decorative effect is stepped
+         * also while the frame loop holds decorative loops. A disabled emitter does nothing, as it is frozen in a scene.
+         */
+        void AdvancePreview(float dt);
+
+        /**
+         * @brief Put the emitter back in the state `OnAttached` leaves: no live particle, and `Play()` when `_playOnStart`, else `Stop()`
+         *
+         * Not `Clear()`: that one leaves a one-shot consumed, and a Play session that starts on these objects (they go on as the game) must fire it as
+         * an untouched scene would. The editor calls it when a preview ends.
+         */
+        void ResetPreview();
+
         /**
          * Draw builds the vertices through `TaskManager::ParallelFor` when at least @p minParticles are alive, on the drawing thread below
          * that. 0 never goes parallel. The picture is byte-equal either way; a game's switch and a test hook.
@@ -97,6 +117,8 @@ namespace BECore {
         /// longer holds the loaded texture (an Accept or a switch of the Generate panel evicted the path); a texture of `SetTexture` is not checked
         void ResolveSprite();
         void ReservePools();
+        /// What an update needs before it steps the simulation: a changed or evicted sprite loaded again, the pool for the effect
+        void PrepareToStep();
         [[nodiscard]] Rect NodeRect() const;
 
         ParticleSimulation _simulation;
