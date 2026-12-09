@@ -11,6 +11,18 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "for f in \"$CLAUDE_PROJECT_DIR/engine/.claude/hooks/bagi-content-guard.py\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/bagi-content-guard.py\"; do [ -f \"$f\" ] && { python3 \"$f\" || python \"$f\"; break; }; done; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
