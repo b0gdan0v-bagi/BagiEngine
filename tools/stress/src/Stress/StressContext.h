@@ -103,7 +103,8 @@ namespace BECore::Stress {
      * The tweens of `StressEntities` are on the global TweenManager and would keep moving nodes of a scene that is not shown. They are cancelled and
      * the nodes go; the scene builds them again at its next update. The other stress scenes run only while they are the active scene (the physics
      * world steps in the scene's fixed update), so they have nothing to let go of. Looks for the components on the root's children, where the shipped
-     * scenes put them.
+     * scenes put them. The scene `StressRmlUi` makes RmlUi documents, which are contexts of a runtime that is global to the process: they are removed
+     * too (StressRmlUiComponent::Release()), so a game that shows another scene keeps none of them, and the runtime goes with the last one.
      */
     void ReleaseStressScene(Scene& scene);
 

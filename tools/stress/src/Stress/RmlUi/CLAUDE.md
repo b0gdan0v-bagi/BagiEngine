@@ -6,6 +6,8 @@ The scene `StressRmlUi` (flag `rmlui`): `count` RmlUi documents, each its own `R
 
 - `StressScene::RmlUi`, its entry in `kSceneNames` and so `get_state.scenes`, `set_scene`, `reset` and `--stress-scene=rmlui` exist **only when `STRESS_WITH_RMLUI` is defined**. `tools/stress/CMakeLists.txt` defines it (PUBLIC, with the link to `RmlUiHostModule`) when the target exists, i.e. with `-DENGINE_UI_RMLUI=ON` (`macos-rmlui-debug`, `-release`). Without it `--stress-scene=rmlui` is the usual "not one of" warning.
 - The scene in `config/SceneConfig.xml` and `StressRmlUiComponent` are in **every** build, so one content file is valid in every preset (`ContentFilesVersionTest`); without the option the component does nothing and the scene is never shown. The header names no RmlUi header, the body of the `.cpp` is under the same `#ifdef`.
+- **BagiDemo** has the scene in its own `SceneConfig.xml` in every build too and offers it (dropdown, `get_state.scenes`, `switch_scene`) only with the host: `DemoStressNames::IsOffered`. A `StressStateComponent` in a scene named `StressRmlUi` returns quietly in a build without the host (it has no scene kind there); any other non-stress name logs its one error.
+- **A scene that is left lets go of its documents:** they are contexts of the global `RmlUiRuntime` (which stops with the last holder), so `StressRmlUiComponent::Release()` removes `Docs` and `Panel` and forgets what was built, and `ReleaseStressScene` calls it as it calls `StressEntitiesComponent::Release()`. BagiStress never calls it (it shows one scene). A switch past `DemoGame::SwitchScene` releases nothing.
 
 ## What `count` is
 

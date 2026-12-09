@@ -17,7 +17,11 @@
 #include <Stress/Components/StressSpritesComponent.h>
 #include <Stress/Components/StressStateComponent.h>
 #include <Stress/Components/StressUiComponent.h>
+#include <Stress/RmlUi/StressRmlUiComponent.h>
 #include <Stress/StressContext.h>
+#ifdef STRESS_WITH_RMLUI
+#include <RmlUiHost/RmlUiRuntime.h>
+#endif
 #include <tests/DemoSceneFixture.h>
 
 namespace BECore::Demo::Tests {
@@ -30,6 +34,9 @@ namespace BECore::Demo::Tests {
         constexpr const char* kPlateElement = "StressPlate";
         constexpr int kFramesToBuild = 6;
         constexpr int kFramesAway = 12;
+        // The reference size of every stress scene's view; the RmlUi documents are laid out for it
+        constexpr float kStressViewWidth = 1920.0f;
+        constexpr float kStressViewHeight = 1080.0f;
 
     }  // namespace
 
@@ -43,6 +50,8 @@ namespace BECore::Demo::Tests {
             ASSERT_TRUE(strings.LoadFromFile(file)) << file.CStr();
             ASSERT_TRUE(CoreManager::GetUIStrings().LoadFromXml(strings.GetRoot()).empty());
             ASSERT_NO_FATAL_FAILURE(LoadScene());
+            _renderer->width = kStressViewWidth;
+            _renderer->height = kStressViewHeight;
             if (WithDevice()) {
                 GiveDevice();
             }
@@ -79,8 +88,8 @@ namespace BECore::Demo::Tests {
             Frames(kFramesToBuild);
         }
 
-        /// What the shown stress scene with a count holds: sprites, nodes, labels, balls, the cubes (the instances of a frame drawn now, less the floor) or the
-        /// characters under `Field`
+        /// What the shown stress scene with a count holds: sprites, nodes, labels, balls, RmlUi documents, the cubes (the instances of a frame drawn now, less the floor)
+        /// or the characters under `Field`
         size_t Built() {
             const SceneNode& field = *BECore::Tests::FindNodeBelow(GetScene().GetRootNode(), kFieldNode);
             const PoolString name = GetScene().GetName();
@@ -101,6 +110,9 @@ namespace BECore::Demo::Tests {
             }
             if (name == Stress::StressNames::ui) {
                 return field.GetComponent<Stress::StressUiComponent>()->GetLabelCount();
+            }
+            if (name == Stress::StressNames::rmlui) {
+                return field.GetComponent<Stress::StressRmlUiComponent>()->GetDocumentCount();
             }
             return field.GetComponent<Stress::StressPhysicsComponent>()->GetBallCount();
         }
@@ -165,6 +177,9 @@ namespace BECore::Demo::Tests {
     TEST_F(DemoStressScenesTest, TheGameShowsEachStressSceneWithItsSmallCountAndBackToTheDemo) {
         const BECore::Tests::LogRecorder log;
         for (const DemoStressScene& row : DemoStressNames::scenes) {
+            if (!IsOffered(row)) {
+                continue;
+            }
             SCOPED_TRACE(row.scene.data());
             ASSERT_NO_FATAL_FAILURE(Show(PoolString::Intern(row.scene)));
             if (row.counted) {
@@ -180,6 +195,9 @@ namespace BECore::Demo::Tests {
     TEST_F(DemoStressScenesTest, TheDropdownShowsEachStressSceneWithItsSmallCountAndBack) {
         Update();
         for (const DemoStressScene& row : DemoStressNames::scenes) {
+            if (!IsOffered(row)) {
+                continue;
+            }
             SCOPED_TRACE(row.scene.data());
             const PoolString scene = PoolString::Intern(row.scene);
             ASSERT_NO_FATAL_FAILURE(Choose(scene));
@@ -242,7 +260,7 @@ namespace BECore::Demo::Tests {
 
     TEST_F(DemoStressScenesTest, ThePanelShowsTheCountAndItsSliderChangesTheBuiltCount) {
         for (const DemoStressScene& row : DemoStressNames::scenes) {
-            if (!row.counted) {
+            if (!row.counted || !IsOffered(row)) {
                 continue;
             }
             SCOPED_TRACE(row.scene.data());
@@ -369,6 +387,66 @@ namespace BECore::Demo::Tests {
         EXPECT_EQ(StateCount(), 1u);
         EXPECT_EQ(Control().GetStateVersion(), version);
     }
+
+#ifdef STRESS_WITH_RMLUI
+
+    /// The scene `StressRmlUi`, which only a build with the RmlUi host shows: its documents are contexts of a runtime that is global to the process
+    TEST_F(DemoStressScenesTest, TheRmlUiSceneShowsItsDocumentsByTheGameAndByTheDropdownAndLeavesNoneWhenLeft) {
+        const BECore::Tests::LogRecorder log;
+        const DemoStressScene& row = *DemoStressNames::Find(Stress::StressNames::rmlui);
+        EXPECT_EQ(row.count, 8u);
+        EXPECT_EQ(RmlUiRuntime::GetInstance().GetHolderCount(), 0) << "the demo's own scenes hold no document";
+
+        ASSERT_NO_FATAL_FAILURE(Show(Stress::StressNames::rmlui));
+        EXPECT_EQ(Built(), row.count);
+        EXPECT_GE(RmlUiRuntime::GetInstance().GetHolderCount(), static_cast<int>(row.count));
+        const SceneNode& field = *BECore::Tests::FindNodeBelow(GetScene().GetRootNode(), kFieldNode);
+        ASSERT_EQ(field.GetChildren().size(), 2u) << "the documents and the panel";
+
+        ASSERT_NO_FATAL_FAILURE(Show(DemoNames::scene));
+        EXPECT_EQ(RmlUiRuntime::GetInstance().GetHolderCount(), 0) << "a scene that is left keeps no context of the global runtime";
+        EXPECT_TRUE(field.GetChildren().empty());
+        EXPECT_EQ(field.GetComponent<Stress::StressRmlUiComponent>()->GetDocumentCount(), 0u);
+
+        ASSERT_NO_FATAL_FAILURE(Show(Stress::StressNames::rmlui));
+        EXPECT_EQ(Built(), row.count) << "coming back builds them again";
+        ASSERT_NO_FATAL_FAILURE(Show(DemoNames::scene));
+
+        Update();
+        ASSERT_NO_FATAL_FAILURE(Choose(Stress::StressNames::rmlui));
+        ASSERT_EQ(GetScene().GetName(), Stress::StressNames::rmlui);
+        Frames(kFramesToBuild);
+        EXPECT_EQ(Built(), row.count);
+        ASSERT_NO_FATAL_FAILURE(Choose(DemoNames::scene));
+        Frames(kFramesToBuild);
+        EXPECT_EQ(RmlUiRuntime::GetInstance().GetHolderCount(), 0);
+
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {}), 0u);
+    }
+
+    TEST_F(DemoStressScenesTest, TheSliderAndSetCountChangeTheDocumentCountUpToTheCap) {
+        const BECore::Tests::LogRecorder log;
+        const DemoStressScene& row = *DemoStressNames::Find(Stress::StressNames::rmlui);
+        ASSERT_NO_FATAL_FAILURE(Show(Stress::StressNames::rmlui));
+
+        EXPECT_EQ(BECore::Tests::Require(PerformActionText(Control(), R"({"count":3,"type":"set_count"})")), R"({"count":3})");
+        Frames(kFramesToBuild);
+        EXPECT_EQ(Built(), 3u);
+
+        InputEvents::ActionEvent::Emit(DemoStressNames::countAction, "100000"_intern);
+        Frames(kFramesToBuild);
+        EXPECT_EQ(Built(), row.cap) << "the cap of the row, not the stress app's";
+        ASSERT_NO_FATAL_FAILURE(Show(DemoNames::scene));
+        EXPECT_EQ(RmlUiRuntime::GetInstance().GetHolderCount(), 0);
+
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {}), 0u);
+    }
+
+#endif
 
     /// The renderer of a build with no 3D (the web page's software path, a headless run): the engine says so once, and the 2D of the scene stays
     class DemoStressNoThreeDTest : public DemoStressScenesTest {

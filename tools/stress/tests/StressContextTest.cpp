@@ -1,6 +1,8 @@
+#include <BECore/Logger/LogEvent.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <Common/LogRecorder.h>
 #include <Stress/Components/StressStateComponent.h>
 #include <Stress/StressContext.h>
 #include <Stress/StressNames.h>
@@ -23,6 +25,23 @@ namespace BECore::Stress::Tests {
 
         const Scene& SpritesScene() const {
             return GetScene("StressSprites");
+        }
+
+        /// A scene manager with one scene called @p sceneName that holds a StressStateComponent, as a game that is not BagiStress writes it; returns the component
+        StressStateComponent& LoadSceneWithState(const char* sceneName) {
+            XmlDeserializer deserializer;
+            EXPECT_TRUE(deserializer.LoadFromString(
+                Format(
+                    R"(<SceneManager><scenes><scene type="Scene" name="{}"><nodes><node name="State"><components><component type="StressStateComponent"/></components></node></nodes></scene></scenes></SceneManager>)",
+                    sceneName)
+                    .c_str()));
+            _manager = New<SceneManager>();
+            _manager->Deserialize(deserializer);
+            EXPECT_FALSE(deserializer.HasErrors());
+            _manager->Initialize();
+            const auto component = GetScene(sceneName).GetRootNode().GetChildren()[0]->GetComponent<StressStateComponent>();
+            EXPECT_TRUE(component);
+            return *component;
         }
     };
 
@@ -88,21 +107,43 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(component->GetContext(), nullptr);
     }
 
-    TEST_F(StressContextTest, ASceneThatIsNotAStressSceneRegistersNothing) {
-        XmlDeserializer deserializer;
-        ASSERT_TRUE(deserializer.LoadFromString(
-            R"(<SceneManager><scenes><scene type="Scene" name="Elsewhere"><nodes><node name="State"><components><component type="StressStateComponent"/></components></node></nodes></scene></scenes></SceneManager>)"));
-        _manager = New<SceneManager>();
-        _manager->Deserialize(deserializer);
-        ASSERT_FALSE(deserializer.HasErrors());
-        _manager->Initialize();
-        Scene& scene = GetScene("Elsewhere");
+    TEST_F(StressContextTest, ASceneThatIsNotAStressSceneRegistersNothingAndLogsTheOneError) {
+        const BECore::Tests::LogRecorder log;
+        StressStateComponent& component = LoadSceneWithState("Elsewhere");
 
-        const auto component = scene.GetRootNode().GetChildren()[0]->GetComponent<StressStateComponent>();
-        ASSERT_TRUE(component);
-        EXPECT_EQ(component->GetContext(), nullptr);
-        EXPECT_EQ(FindStressContext(scene), nullptr);
+        EXPECT_EQ(component.GetContext(), nullptr);
+        EXPECT_EQ(FindStressContext(GetScene("Elsewhere")), nullptr);
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Elsewhere", "is not a stress scene"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 1u);
     }
+
+#ifdef STRESS_WITH_RMLUI
+
+    TEST_F(StressContextTest, TheRmlUiSceneRegistersTheContextOfItsKindWhenTheBuildHasTheHost) {
+        const BECore::Tests::LogRecorder log;
+        StressStateComponent& component = LoadSceneWithState("StressRmlUi");
+
+        ASSERT_NE(component.GetContext(), nullptr);
+        EXPECT_EQ(component.GetContext()->GetState().GetScene(), StressScene::RmlUi);
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u);
+    }
+
+#else
+
+    TEST_F(StressContextTest, TheRmlUiSceneOfTheSharedFileIsQuietInABuildWithoutTheHost) {
+        const BECore::Tests::LogRecorder log;
+        StressStateComponent& component = LoadSceneWithState("StressRmlUi");
+
+        EXPECT_EQ(component.GetContext(), nullptr) << "the build cannot show the scene, so there is no state to read";
+        EXPECT_EQ(FindStressContext(GetScene("StressRmlUi")), nullptr);
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {}), 0u);
+    }
+
+#endif
 
     TEST_F(StressContextTest, ASecondComponentInASceneIsIgnored) {
         StartGame();

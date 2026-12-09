@@ -3,6 +3,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Stress/Components/StressEntitiesComponent.h>
+#include <Stress/RmlUi/StressRmlUiComponent.h>
 #include <Stress/StressGame.h>
 
 namespace BECore::Stress {
@@ -35,6 +36,9 @@ namespace BECore::Stress {
         for (const auto& child : scene.GetRootNode().GetChildren()) {
             if (const auto entities = child->GetComponent<StressEntitiesComponent>()) {
                 entities->Release();
+            }
+            if (const auto rmlui = child->GetComponent<StressRmlUiComponent>()) {
+                rmlui->Release();
             }
         }
     }

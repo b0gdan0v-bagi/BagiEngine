@@ -17,6 +17,8 @@ namespace BECore::Demo::Tests {
         constexpr const char* kEmission = "Emission";
         constexpr StringView kComponentKey = "component";
         constexpr int kStepFrames = 8;
+        constexpr float kStressViewWidth = 1920.0f;  // the view of every stress scene, which the RmlUi documents are laid out for
+        constexpr float kStressViewHeight = 1080.0f;
 
         /// One step of a replay: a click on an element of the panel, @p at of its width from the left (no click without an element), and the frames after it
         struct Step {
@@ -109,8 +111,13 @@ namespace BECore::Demo::Tests {
                 DemoSceneFixture::TearDown();
             }
             ASSERT_NO_FATAL_FAILURE(LoadScene());
+            _renderer->width = kStressViewWidth;
+            _renderer->height = kStressViewHeight;
             GiveDevice();
             for (const DemoStressScene& row : DemoStressNames::scenes) {
+                if (!IsOffered(row)) {
+                    continue;
+                }
                 InputEvents::ActionEvent::Emit(DemoSwitcherNames::action, PoolString::Intern(row.scene));
                 for (int i = 0; i < kStepFrames; ++i) {
                     Update();

@@ -13,6 +13,11 @@ namespace BECore::Stress {
         }
         const Optional<StressScene> kind = SceneOfName(scene->GetName());
         if (!kind) {
+#ifndef STRESS_WITH_RMLUI
+            if (scene->GetName() == StressNames::rmlui) {
+                return;
+            }
+#endif
             LOG_ERROR("StressStateComponent: the scene {} is not a stress scene; its stress components do nothing", scene->GetName().ToStringView());
             return;
         }

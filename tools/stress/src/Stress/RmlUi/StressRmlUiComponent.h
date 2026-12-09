@@ -64,6 +64,10 @@ namespace BECore::Stress {
             _panelSource = source;
         }
 
+        /// Removes the nodes `Docs` and `Panel` and forgets what was built, so a scene that is left holds no RmlUi context (they belong to a runtime that is global
+        /// to the process) and the next update makes them again. Nothing without the host; see ReleaseStressScene()
+        void Release();
+
         /// The documents made so far (a test counts them)
         size_t GetDocumentCount() const {
             return _documents.size();

@@ -47,6 +47,9 @@ namespace BECore::Demo {
     }
 
     void DemoGame::SwitchScene(PoolString name) {
+        if (!DemoStressNames::IsOffered(name)) {
+            return;
+        }
         SceneManager& scenes = CoreManager::GetSceneManager();
         Scene* const shown = scenes.GetActiveScene();
         scenes.SetActiveScene(name);

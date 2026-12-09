@@ -13,7 +13,8 @@ namespace BECore::Stress {
      * @brief The stress state of a scene of a game that is not BagiStress: the context the stress components of this scene use
      *
      * Put on a node of a scene named as a stress scene (`StressSprites`, ...; StressNames.h): the kind of scene comes from that name, so no field can
-     * disagree with it. A scene of another name logs one error and registers nothing, so its stress components do nothing. The context is made from
+     * disagree with it. A scene of another name logs one error and registers nothing, so its stress components do nothing; the one exception is `StressRmlUi` in a build
+     * without the RmlUi host, which is a stress scene of the shared scene file that the build cannot show: it registers nothing and logs nothing. The context is made from
      * the default settings (no command line, no page address) with the fields `count` and `language`; a later write of either, by name or in the
      * inspector, goes into the state, and an equal value moves no version. A second component in one scene is an error and the first one stays.
      * FindStressContext() prefers the active StressGame's context, so under BagiStress this component is never used.

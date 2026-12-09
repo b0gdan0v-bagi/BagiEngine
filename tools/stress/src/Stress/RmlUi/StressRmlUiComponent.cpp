@@ -79,6 +79,22 @@ namespace BECore::Stress {
         SetCounters();
     }
 
+    void StressRmlUiComponent::Release() {
+        if (!_panelNode) {
+            return;
+        }
+        // The documents are children of `Docs`: removing it detaches every document and lets go of its context
+        GetNode().RemoveChild(_docsNode.Get());
+        GetNode().RemoveChild(_panelNode.Get());
+        _documents.clear();
+        _docsNode.Reset();
+        _panelNode.Reset();
+        _trackedDocument = nullptr;
+        _scroller = nullptr;
+        _builtVersion = 0;
+        _builtCount = kNothingBuilt;
+    }
+
     void StressRmlUiComponent::EnsureNodes() {
         if (_panelNode) {
             return;
@@ -151,6 +167,7 @@ namespace BECore::Stress {
 #else
 
     void StressRmlUiComponent::OnAttached() {}
+    void StressRmlUiComponent::Release() {}
 
 #endif
 

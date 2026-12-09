@@ -16,6 +16,8 @@ namespace BECore::Demo::Tests {
         constexpr const char* kTitle = "Title";
         constexpr const char* kTypedText = "Hello, scene";
         constexpr int kSomeFrames = 24;
+        constexpr float kStressViewWidth = 1920.0f;  // the view of every stress scene, which the RmlUi documents are laid out for
+        constexpr float kStressViewHeight = 1080.0f;
 
     }  // namespace
 
@@ -68,6 +70,8 @@ namespace BECore::Demo::Tests {
         /// (what the field generates is not written). Use through ASSERT_NO_FATAL_FAILURE.
         void ExpectOnlyTheCountOfAStressSceneChanges(const DemoStressScene& row) {
             const PoolString scene = PoolString::Intern(row.scene);
+            _renderer->width = kStressViewWidth;
+            _renderer->height = kStressViewHeight;
             GiveDevice();
             BECore::Tests::Require(GameManager::GetInstance().GetActive()->Cast<DemoGame>()).SwitchScene(scene);
             ASSERT_EQ(GetScene().GetName(), scene);
@@ -139,6 +143,9 @@ namespace BECore::Demo::Tests {
 
     TEST_F(DemoSaveTest, ASaveOfAStressSceneAfterItsFieldIsBuiltChangesOnlyTheEditedCount) {
         for (const DemoStressScene& row : DemoStressNames::scenes) {
+            if (!IsOffered(row)) {
+                continue;
+            }
             LoadScene();
             ASSERT_NO_FATAL_FAILURE(ExpectOnlyTheCountOfAStressSceneChanges(row));
             BECore::Tests::WriteFile(SavedPath(), _shipped);

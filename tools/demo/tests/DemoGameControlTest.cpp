@@ -12,10 +12,13 @@ namespace BECore::Demo::Tests {
         constexpr const char* kToDemo = R"({"scene":"DemoScene","type":"switch_scene"})";
         constexpr const char* kToPhysics = R"({"scene":"DemoPhysics","type":"switch_scene"})";
 
-        /// The switch actions of the stress scenes, which every list of the demo's own scenes ends with
+        /// The switch actions of the stress scenes this build offers, which every list of the demo's own scenes ends with
         String ToStress() {
             String text;
             for (const DemoStressScene& row : DemoStressNames::scenes) {
+                if (!DemoStressNames::IsOffered(PoolString::Intern(row.scene))) {
+                    continue;
+                }
                 text += Format(R"({}{{"scene":"{}","type":"switch_scene"}})", text.empty() ? "" : ",", row.scene);
             }
             return text;
@@ -90,6 +93,30 @@ namespace BECore::Demo::Tests {
 
         EXPECT_EQ(State(), StateOn("DemoScene"));
         EXPECT_EQ(Control().GetStateVersion(), before);
+    }
+
+    /// The scene of the file that a build without the RmlUi host cannot show: the list leaves it out and an action naming it is refused, not shown empty
+    TEST_F(DemoGameControlTest, ASceneThatNeedsTheRmlUiHostIsListedAndSwitchedToOnlyWhereTheHostIs) {
+        constexpr StringView kToRmlUi = R"({"scene":"StressRmlUi","type":"switch_scene"})";
+        const bool listed = BECore::Tests::Require(ActionsText(Control())).find(kToRmlUi.data()) != String::npos;
+        EXPECT_EQ(listed, DemoStressNames::hasRmlUiHost);
+        EXPECT_NE(_manager->GetSceneByName(Stress::StressNames::rmlui), nullptr) << "the file has it in every build";
+
+        const uint64_t before = Control().GetStateVersion();
+        const auto outcome = PerformActionText(Control(), kToRmlUi.data());
+        if (DemoStressNames::hasRmlUiHost) {
+            EXPECT_TRUE(outcome.has_value());
+            return;
+        }
+        ASSERT_FALSE(outcome.has_value());
+        EXPECT_EQ(StringView(outcome.error().code), ControlErrors::kInvalidParams);
+        EXPECT_NE(String(outcome.error().message).find("not offered by this build"), String::npos);
+        EXPECT_EQ(GetScene().GetName(), DemoNames::scene);
+        EXPECT_EQ(State(), StateOn("DemoScene"));
+        EXPECT_EQ(Control().GetStateVersion(), before);
+
+        InputEvents::ActionEvent::Emit(DemoSwitcherNames::action, Stress::StressNames::rmlui);
+        EXPECT_EQ(GetScene().GetName(), DemoNames::scene) << "the dropdown's action is held to the same rule";
     }
 
     TEST_F(DemoGameControlTest, ResetShowsTheStartScene) {

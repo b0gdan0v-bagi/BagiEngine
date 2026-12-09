@@ -88,13 +88,20 @@ namespace BECore::Demo::Tests {
             ASSERT_EQ(GameManager::GetInstance().GetActive()->GetName(), DemoNames::game);
         }
 
-        /// The `scenes` of the control state: the demo's own three, then the stress rows in the order of the table, which is the order of the file
+        /// The `scenes` of the control state: the demo's own three, then the stress rows this build offers in the order of the table, which is the order of the file
         static String ScenesText() {
             String text = R"("DemoScene","BoardScene","DemoPhysics")";
             for (const DemoStressScene& row : DemoStressNames::scenes) {
-                text += Format(R"(,"{}")", row.scene);
+                if (IsOffered(row)) {
+                    text += Format(R"(,"{}")", row.scene);
+                }
             }
             return text;
+        }
+
+        /// Whether this build shows the stress scene of @p row (a scene that needs the RmlUi host is in the file of every build)
+        static bool IsOffered(const DemoStressScene& row) {
+            return DemoStressNames::IsOffered(PoolString::Intern(row.scene));
         }
 
         /// Gives the renderer a GPU device that records and the image decoder, so a 3D scene builds and draws; a case that wants a renderer with no 3D does not call it.

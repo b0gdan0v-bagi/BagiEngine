@@ -81,18 +81,21 @@ namespace BECore::Demo {
         uint32_t count;
         uint32_t cap;
         bool counted = true;
+        /// The scene is in the file of every build but shows only where the RmlUi host exists (see DemoStressNames::IsOffered)
+        bool needsRmlUi = false;
     };
 
     /// The stress scenes of the demo; `count` is the `count` of the StressStateComponent in each (a test holds the two together). Small, so a Debug frame stays fast
     struct DemoStressNames {
         static constexpr DemoStressScene scenes[] = {
-            {Stress::StressNames::sprites.View(), 300, 3000},   // sprites
-            {Stress::StressNames::entities.View(), 300, 3000},  // nodes and tweens
-            {Stress::StressNames::ui.View(), 60, 600},          // labels
-            {Stress::StressNames::physics.View(), 100, 600},    // balls
-            {Stress::StressNames::cube.View(), 1, 1, false},    // one cube: no count
-            {Stress::StressNames::cubes.View(), 200, 2000},     // instances of one mesh
-            {Stress::StressNames::crowd.View(), 12, 100},       // animated characters
+            {Stress::StressNames::sprites.View(), 300, 3000},        // sprites
+            {Stress::StressNames::entities.View(), 300, 3000},       // nodes and tweens
+            {Stress::StressNames::ui.View(), 60, 600},               // labels
+            {Stress::StressNames::physics.View(), 100, 600},         // balls
+            {Stress::StressNames::cube.View(), 1, 1, false},         // one cube: no count
+            {Stress::StressNames::cubes.View(), 200, 2000},          // instances of one mesh
+            {Stress::StressNames::crowd.View(), 12, 100},            // animated characters
+            {Stress::StressNames::rmlui.View(), 8, 60, true, true},  // documents, each its own RmlUi context
         };
         static constexpr auto countVar = "demoStressCount"_intern;
         static constexpr auto countAction = "DemoStressCount"_intern;
@@ -107,6 +110,20 @@ namespace BECore::Demo {
                 }
             }
             return nullptr;
+        }
+
+        /// Whether the build has the RmlUi host the scene `StressRmlUi` needs (StressModule defines STRESS_WITH_RMLUI for its users)
+#ifdef STRESS_WITH_RMLUI
+        static constexpr bool hasRmlUiHost = true;
+#else
+        static constexpr bool hasRmlUiHost = false;
+#endif
+
+        /// Whether this build offers @p scene (the dropdown, `get_state.scenes`, `switch_scene`): every scene that is no stress row, and a stress row
+        /// except one that needs the RmlUi host in a build that has none. The file lists all of them in every build, so a game has one content file
+        static bool IsOffered(PoolString scene) {
+            const DemoStressScene* const row = Find(scene);
+            return row == nullptr || !row->needsRmlUi || hasRmlUiHost;
         }
     };
 

@@ -50,7 +50,9 @@ namespace BECore::Demo {
         writer.Key("scenes");
         writer.BeginArray();
         for (const auto& scene : CoreManager::GetSceneManager().GetScenes()) {
-            writer.Value(scene->GetName());
+            if (DemoStressNames::IsOffered(scene->GetName())) {
+                writer.Value(scene->GetName());
+            }
         }
         writer.EndArray();
         writer.EndObject();
@@ -61,7 +63,7 @@ namespace BECore::Demo {
         const PoolString active = ActiveSceneName();
         writer.BeginArray();
         for (const auto& scene : CoreManager::GetSceneManager().GetScenes()) {
-            if (scene->GetName() != active) {
+            if (scene->GetName() != active && DemoStressNames::IsOffered(scene->GetName())) {
                 writer.BeginObject();
                 writer.Member("scene", scene->GetName());
                 writer.Member("type", kSwitchScene);
@@ -103,6 +105,9 @@ namespace BECore::Demo {
             return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("there is no scene '{}'", ShownClientText(*name))));
         }
 
+        if (!DemoStressNames::IsOffered(scene->GetName())) {
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("the scene '{}' is not offered by this build", scene->GetName().ToStringView())));
+        }
         _game.SwitchScene(scene->GetName());
         outcome.BeginObject();
         outcome.Member("scene", scene->GetName());
