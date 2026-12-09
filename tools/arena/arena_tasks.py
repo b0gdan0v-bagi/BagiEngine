@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 import arena_api
 import arena_compare
@@ -23,9 +24,10 @@ OUTSIDE_FINGERPRINT = ("$schema", "title", "description", "portionCells")
 class InvalidTask(Refused):
     """A task file that cannot be played as it is; `problems` has every reason found."""
 
-    def __init__(self, problems: list[str]):
+    def __init__(self, problems: list[str], name: str | None = None):
         super().__init__("; ".join(problems))
         self.problems = problems
+        self.name = name  # set for a task file from outside the folder, which `check_tasks` holds under it
 
 
 @dataclass(frozen=True)
@@ -39,12 +41,25 @@ class Catalog:
 
 
 @dataclass(frozen=True)
+class Source:
+    """Where a task was read from: a file of the tasks folder, a file elsewhere, or one made for a todo entry (`entry`)."""
+
+    kind: str  # "folder", "file" or "entry"
+    path: str  # as the person gave it; for a folder task, below the root
+    entry: str | None = None
+
+    def as_json(self) -> dict:
+        return {"kind": self.kind, "path": self.path, "entry": self.entry}
+
+
+@dataclass(frozen=True)
 class Task:
     name: str
     data: dict
     kind: Kind
     ranges: tuple[Range, ...]
     fingerprint: str
+    source: Source | None = None
 
 
 def kinds_of(adapter: arena_api.Arena) -> dict[str, Kind]:
@@ -92,33 +107,60 @@ def _range_problems(project: arena_project.Project, ranges: tuple[Range, ...]) -
     return problems
 
 
-def load_task(catalog: Catalog, name: str) -> Task:
-    """The task `<tasks>/<name>.json`, checked on its own: the register and the program are not asked."""
-    if not TASK_NAME_RE.fullmatch(name):
-        raise InvalidTask([f"'{name}' is not a task name (letters, digits, '.', '_' and '-')"])
-    path = catalog.project.tasks / f"{name}.json"
+def load_task_data(catalog: Catalog, name: str, path: Path, source: Source) -> Task:
+    """The task file `path` as the task `name`, checked on its own: the register and the program are not asked."""
     try:
         data = arena_schema.parse(arena_host.read_text(path))
     except (OSError, ValueError) as error:
-        raise InvalidTask([f"{path}: cannot be read: {error}"]) from error
+        raise InvalidTask([f"{path}: cannot be read: {error}"], name) from error
     if not isinstance(data, dict):
-        raise InvalidTask([f"{path}: a task must be an object"])
+        raise InvalidTask([f"{path}: a task must be an object"], name)
     kind_name = data.get("kind")
     if not isinstance(kind_name, str) or kind_name not in catalog.kinds:
         said = "the key 'kind' is missing" if "kind" not in data else f"kind: there is no kind {json.dumps(kind_name, ensure_ascii=False)}"
-        raise InvalidTask([f"{said} (the kinds: {', '.join(sorted(catalog.kinds))})"])
+        raise InvalidTask([f"{said} (the kinds: {', '.join(sorted(catalog.kinds))})"], name)
     problems = arena_schema.validate(data, catalog.schemas[kind_name])
     if problems:
-        raise InvalidTask(problems)
+        raise InvalidTask(problems, name)
     kind = catalog.kinds[kind_name]
     try:
         ranges = tuple(kind.ranges(data))
         problems = _range_problems(catalog.project, ranges) + list(kind.check(data))
     except Exception as error:  # a game's kind may trip over a task its schema let through
-        raise InvalidTask([f"the kind '{kind_name}' fails on this task: {type(error).__name__}: {error}"]) from error
+        raise InvalidTask([f"the kind '{kind_name}' fails on this task: {type(error).__name__}: {error}"], name) from error
     if problems:
-        raise InvalidTask(problems)
-    return Task(name, data, kind, ranges, fingerprint(data))
+        raise InvalidTask(problems, name)
+    return Task(name, data, kind, ranges, fingerprint(data), source)
+
+
+def _check_name(name: str) -> None:
+    if not TASK_NAME_RE.fullmatch(name):
+        raise InvalidTask([f"'{name}' is not a task name (letters, digits, '.', '_' and '-')"], name)
+
+
+def load_task(catalog: Catalog, name: str) -> Task:
+    """The task `<tasks>/<name>.json`."""
+    _check_name(name)
+    path = catalog.project.tasks / f"{name}.json"
+    source = Source("folder", (catalog.project.tasks.relative_to(catalog.project.root) / path.name).as_posix())
+    return load_task_data(catalog, name, path, source)
+
+
+def read_task_file(catalog: Catalog, path: Path, name: str | None = None) -> Task | InvalidTask:
+    """The task file `path` anywhere on disk, read once; the problems when it makes no task, never an error.
+    The name is `name` (the id of a todo entry the file was written for) or the file's stem."""
+    path = Path(path)
+    held = name or path.stem
+    try:
+        _check_name(held)
+        if held in task_names(catalog.project):
+            raise InvalidTask([f"a task of the tasks folder is named '{held}': give the file another name"], held)
+        source = Source("file" if name is None else "entry", path.as_posix(), name)
+        return load_task_data(catalog, held, path, source)
+    except InvalidTask as error:
+        return error
+    except Exception as error:  # a file that cannot be read must not stop `check`
+        return InvalidTask([f"{path}: cannot be read: {type(error).__name__}: {error}"], held)
 
 
 def register_of(project: arena_project.Project) -> arena_seeds.Register:
@@ -161,9 +203,12 @@ def _program_problems(catalog: Catalog) -> list[str]:
     return []
 
 
-def check_tasks(catalog: Catalog, names: list[str]) -> dict[str, Checked]:
-    """What stands against starting each of the tasks `names` now, with every task file of the game read once."""
-    held = {name: _loaded(catalog, name) for name in dict.fromkeys([*task_names(catalog.project), *names])}
+def check_tasks(catalog: Catalog, names: list[str], outside: Task | InvalidTask | None = None) -> dict[str, Checked]:
+    """What stands against starting each of the tasks `names` now, with every task file of the game read once.
+    `outside` is a task read from elsewhere by `read_task_file`: it stands in the folder's place under its name."""
+    held = {name: _loaded(catalog, name) for name in dict.fromkeys([*task_names(catalog.project), *names]) if outside is None or name != outside.name}
+    if outside is not None:
+        held[outside.name] = outside
     program = _program_problems(catalog)
     checked = {}
     for name in names:
@@ -175,6 +220,6 @@ def check_tasks(catalog: Catalog, names: list[str]) -> dict[str, Checked]:
     return checked
 
 
-def problems(catalog: Catalog, name: str) -> list[str]:
+def problems(catalog: Catalog, name: str, outside: Task | InvalidTask | None = None) -> list[str]:
     """Every reason why the task cannot start now; empty when it can."""
-    return check_tasks(catalog, [name])[name].problems
+    return check_tasks(catalog, [name], outside)[name].problems

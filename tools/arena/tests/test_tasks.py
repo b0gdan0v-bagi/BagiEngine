@@ -2,6 +2,7 @@
 
 import json
 import re
+from pathlib import Path
 
 import pytest
 
@@ -204,3 +205,76 @@ def test_the_schema_file_holds_the_schema_of_every_kind(game):
 def test_the_validator_reads_a_keyword_as_json_schema_does(value, schema, valid):
     arena_schema.check_schema(schema, "schema")
     assert (arena_schema.validate(value, schema) == []) == valid
+
+
+def task_file(tmp_path, task, name: str = "from-entry") -> Path:
+    """A task file in a folder that is no part of the game's checkout."""
+    path = tmp_path / "elsewhere" / f"{name}.json"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(task if isinstance(task, str) else json.dumps(task), encoding="utf-8")
+    return path
+
+
+def test_a_task_file_outside_the_root_is_read_like_a_folder_task(game, tmp_path):
+    path = task_file(tmp_path, compare_task())
+    read = arena_tasks.read_task_file(game.catalog(), path)
+    assert isinstance(read, arena_tasks.Task) and read.name == "from-entry"
+    assert read.source == arena_tasks.Source("file", path.as_posix(), None)
+    assert read.fingerprint == arena_tasks.fingerprint(compare_task())
+    named = arena_tasks.read_task_file(game.catalog(), path, "the-entry-id")
+    assert named.name == "the-entry-id" and named.source == arena_tasks.Source("entry", path.as_posix(), "the-entry-id")
+    assert arena_tasks.problems(game.catalog(), read.name, read) == []
+    game.write_task("task", compare_task())
+    assert arena_tasks.load_task(game.catalog(), "task").source == arena_tasks.Source("folder", "lab/tasks/task.json")
+
+
+def test_a_task_file_with_the_name_of_a_folder_task_is_refused_by_name(game, tmp_path):
+    game.write_task("taken", compare_task(ranges=[{"name": "far", "first": 9000, "seeds": 10}], verdict=None))
+    path = task_file(tmp_path, compare_task(), "taken")
+    for read in (arena_tasks.read_task_file(game.catalog(), path), arena_tasks.read_task_file(game.catalog(), path, "taken")):
+        assert isinstance(read, arena_tasks.InvalidTask) and "named 'taken'" in read.problems[0]
+        assert arena_tasks.problems(game.catalog(), "taken", read) == read.problems
+    assert isinstance(arena_tasks.read_task_file(game.catalog(), path, "free"), arena_tasks.Task)
+
+
+def test_a_task_file_gives_every_problem_it_has(game, tmp_path):
+    catalog = game.catalog()
+    bad = compare_task(title=None, ranges=[MAIN, {**SIDE, "first": 1099}], verdict=verdict(player="a"))
+    found = arena_tasks.problems(catalog, "from-entry", arena_tasks.read_task_file(catalog, task_file(tmp_path, bad)))
+    assert len(found) >= 1 and any("title" in line for line in found), found
+    ranges_only = compare_task(ranges=[MAIN, {**SIDE, "first": 1099}, {**SIDE, "name": "main", "first": 7000}], verdict=verdict(player="a"))
+    found = arena_tasks.read_task_file(catalog, task_file(tmp_path, ranges_only)).problems
+    assert len(found) == 3, found  # the overlap, the name and the verdict
+    for task, reason in (({**compare_task(), "kind": "duel"}, "there is no kind"), ("{", "cannot be read")):
+        found = arena_tasks.read_task_file(catalog, task_file(tmp_path, task)).problems
+        assert len(found) == 1 and reason in found[0], found
+    for name in ("a b", "../x"):
+        found = arena_tasks.read_task_file(catalog, task_file(tmp_path, compare_task()), name).problems
+        assert len(found) == 1 and "is not a task name" in found[0], found
+    gone = arena_tasks.read_task_file(catalog, tmp_path / "nobody.json")
+    assert isinstance(gone, arena_tasks.InvalidTask) and "cannot be read" in gone.problems[0]
+
+
+def test_the_judged_seeds_of_a_task_file_are_held_by_fingerprint_and_by_the_folder(game, tmp_path):
+    catalog = game.catalog()
+    task = compare_task()
+    read = arena_tasks.read_task_file(catalog, task_file(tmp_path, task))
+    arena_tasks.register_of(catalog.project).claim(read.name, read.fingerprint, list(read.ranges), 1000, 100)
+    again = arena_tasks.read_task_file(catalog, task_file(tmp_path, {**task, "title": "renamed"}))
+    assert arena_tasks.problems(catalog, again.name, again) == []  # the same content starts again
+    changed = arena_tasks.read_task_file(catalog, task_file(tmp_path, {**task, "players": ["a", "b", "c"]}))
+    found = arena_tasks.problems(catalog, changed.name, changed)
+    assert len(found) == 1 and "has played here as judged" in found[0], found
+    game.write_task("neighbour", compare_task(ranges=[{"name": "theirs", "first": 40_000, "seeds": 50, "judged": True}], verdict=None))
+    inside = arena_tasks.read_task_file(catalog, task_file(tmp_path, compare_task(ranges=[{"name": "mine", "first": 40_010, "seeds": 10}], verdict=None), "inside"))
+    found = arena_tasks.problems(catalog, "inside", inside)
+    assert len(found) == 1 and "'theirs'" in found[0] and "'neighbour'" in found[0], found
+
+
+def test_a_task_file_is_seen_by_the_folder_only_while_it_is_passed_in(game, tmp_path):
+    catalog = game.catalog()
+    game.write_task("neighbour", compare_task(ranges=[{"name": "theirs", "first": 40_000, "seeds": 50, "judged": True}], verdict=None))
+    outside = arena_tasks.read_task_file(catalog, task_file(tmp_path, compare_task(ranges=[{"name": "mine", "first": 40_010, "seeds": 10, "judged": True}], verdict=None)))
+    assert arena_tasks.check_tasks(catalog, ["neighbour"])["neighbour"].problems == []  # a plain `list` never sees the file
+    found = arena_tasks.check_tasks(catalog, ["neighbour"], outside)["neighbour"].problems
+    assert len(found) == 1 and "'mine'" in found[0] and "'from-entry'" in found[0], found

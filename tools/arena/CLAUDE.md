@@ -4,7 +4,7 @@ The runner of a game's bot arena: a program of the game plays participants on se
 
 **The boundary.** The folder knows no game: no game's word in any file of it, and its tests play an invented one (`tests/invented/`). To the runner a participant is a string and a metric is a name with numbers; what they mean, which program plays and how its answer reads is the game's **adapter**.
 
-`arena.py` is the command line, `arena_api.py` all an adapter imports; each other module's head says what it holds. Tests, in the engine: `.venv/bin/python -m pytest tools/arena/tests`. A test never reaches the runs of the PC (`BAGI_ARENA_HOME` is a temp folder) and leaves no process behind; `tests/conftest.py` lays the invented game out as a checkout.
+`arena.py` is the command line, `arena_api.py` all an adapter imports; each other module's head says what it holds. Tests, in the engine: `.venv/bin/python -m pytest tools/arena/tests`. A test reaches no run of the PC (`BAGI_ARENA_HOME` is a temp folder), leaves no process behind, and `tests/conftest.py` lays the invented game out as a checkout.
 
 For a person, from the root of a game:
 
@@ -18,13 +18,6 @@ python3 <engine>/tools/arena/arena.py [--root DIR] pack <run>        # the resul
 ```
 
 Exit code: 0 done, 2 refused (wrong arguments, an invalid task, a refused command; nothing was changed), 1 an error, also `schema --check` of a stale file. Files are UTF-8, and so is what is printed of them, whatever the console's code page.
-
-## Plugging a game in
-
-1. Put the adapter and every Python module it needs in a folder of its own: a run copies only that folder's Python. Whatever the program reads belongs in `files(task)`.
-2. Add the rules block.
-3. Write a first task with its `$schema`, run `schema`, commit the schema file and add a test of the game that runs `schema --check`.
-4. Build the program, `check` the task, and rehearse it with `start <task> --scale 0.01`.
 
 ## The rules block
 
@@ -46,7 +39,9 @@ The first fenced `json` block under `## Arena` of `<root>/.claude/rules/arena-pr
  "runTool": ["{python}", "{engine}/tools/arena/arena.py", "--root", "{root}"]}
 ```
 
-The runs' home (`<home>`) is `~/.bagi-ci/arena`, or `BAGI_ARENA_HOME`. A person moves the runs left in `~/.claude/arena`: `mkdir -p ~/.bagi-ci && mv ~/.claude/arena ~/.bagi-ci/arena` (PowerShell: `mkdir -Force $HOME\.bagi-ci; Move-Item $HOME\.claude\arena $HOME\.bagi-ci\arena`). Only with no run live (stop it first; macOS would move it from under its worker), with `~/.bagi-ci/arena` not there yet (else the folder lands inside it) and before the first `start` with this runner (the new home has no list of played seeds). A moved run resumes: it holds no absolute path.
+A game commits its schema file (`schema`) and a test that runs `schema --check`; a first task is rehearsed with `start <task> --scale 0.01`.
+
+The runs' home (`<home>`) is `~/.bagi-ci/arena`, or `BAGI_ARENA_HOME`.
 
 ## Contract 1
 
@@ -57,7 +52,7 @@ The agent calls one command, the checkout's **run tool** (`runTool`): from the r
 | Call | Standard output |
 |------|-----------------|
 | `list --json` | one JSON object in UTF-8, at most 65536 bytes with its line end, and nothing else |
-| `start <task>` | the run's id alone; the run is detached, and queued while another plays |
+| `start <task>` or `start --task-file <path> [--name <id>]` | the run's id alone; the run is detached, and queued while another plays |
 | `pause <run>`, `resume <run>`, `stop <run>`, `threads <run> <n>` | `ok` ("The worker") |
 | `pack <run>` | the folder of the run's result pack alone ("Runs") |
 
@@ -70,6 +65,8 @@ A **task** (they are listed by name): `name`, what `start` takes; `title` and `d
 | A run, the newest first | |
 |-------------------------|-|
 | `id`, `task` | strings |
+| `source` | `{"kind": "folder"\|"file"\|"entry", "path", "entry"}` (`entry`: the todo entry's id), or null |
+| `commit` | `{"root", "engine", "dirty"}`: the shas of HEAD (null without git), true when either checkout had tracked changes; or null |
 | `state` | `queued`, `running`, `paused`, `stopped`, `done`, `failed` ("The worker") |
 | `startedAt`, `updatedAt` | UTC, `yyyy-mm-ddThh:mm:ssZ`; null for a run never started |
 | `progress` | 0 .. 1 |
@@ -127,6 +124,12 @@ A kind's schema is one object: the common fields, `task_fields()` and the kind's
 
 **The schema file** is draft-07, `anyOf` over the kinds' schemas. The same schemas give the same bytes.
 
+## A task from outside the folder
+
+`check` and `start` take `--task-file <path> [--name <id>]` in place of `<task>`: a task written in a todo entry runs without a commit and a push into the game. The file is read once and checked like a folder task. Its name is `--name` (the entry's id) or the file's stem; a name of a folder task is refused, since it would hide that task's declared ranges.
+
+The folder's judged ranges and the register hold against it, and its own judged seeds in `seeds.json` by fingerprint. It is no file of the folder, so a plain `list` never sees it, and no folder task is told of its ranges: the price of no commit. A run keeps its own copy of the task, so a resume or a pack needs no file; `source` and `commit` of `run.json` (so of the pack) say where the task came from and at which checkouts. The game's paragraph on tasks from entries is its own, in `docs/arena-lab.md`.
+
 ## Seeds
 
 A player tuned or picked on seeds would pass a verdict on them by its luck there, so the register keeps judged seeds fresh. Two ranges of different owners conflict when they overlap and **either is judged**; seeds that no verdict rests on may be looked at any number of times.
@@ -137,7 +140,7 @@ A player tuned or picked on seeds would pass a verdict on them by its luck there
 | the ranges the other task files declare (a task that fails its own checks declares nothing) | that task file |
 | `<home>/<game>/seeds.json`: what runs of this PC have played | the **fingerprint** of the task that played |
 
-The fingerprint is the hash of the task without `$schema`, `title`, `description` and `portionCells`: the same task may be run again on its own judged seeds, a changed one is another task and needs fresh ones. An unscaled run claims each portion before it plays it (`Register.claim`, against its copy of the game's file and the local list): a portion outside every declared range is a bug of the kind, and one a list holds against the task fails the run. Intervals of one owner that touch are joined. A list that cannot be read is an error, never an empty list.
+The fingerprint is the hash of the task without `$schema`, `title`, `description` and `portionCells`: the same task may be run again on its own judged seeds, a changed one is another task and needs fresh ones. An unscaled run claims each portion before it plays it (`Register.claim`, against its copy of the game's file and the local list): a portion outside every declared range is a bug of the kind, and one a list holds against the task fails the run. Intervals of one owner that touch are joined. An unreadable list is an error, never an empty one.
 
 ## Runs
 
@@ -145,18 +148,18 @@ A run is a folder `<home>/<game>/<task>-<yyyymmdd-hhmmss>[-n]`, executed by **on
 
 | In it | What |
 |-------|------|
-| `run.json` | fixed when the run is made: format and version, the task and its fingerprint, scale, portion cells, seed limits, program and adapter, the hash of every copy. Written last: a folder without it is no run |
+| `run.json` | fixed when the run is made: format and version, the task and its fingerprint, scale, portion cells, seed limits, program and adapter, where the task came from (`source`) and the commits (`commit`), the hash of every copy. Written last: a folder without it is no run |
 | `files/` | the program, the `*.dll` / `*.dylib` / `*.so` beside it and the adapter's `files(task)`, each at its path from the root; the portions run here |
 | `adapter/` | the `.py` files of the adapter's folder, without `tests/` and `__pycache__` |
 | `tool/` | the runner's own copy (`tool/arena/`, `tool/alltests/alltests_host.py`) |
 | `register/`, `journal.jsonl`, `log.txt`, `report.md` | the game's `seedRanges` file, the portions played, what happened, the report |
 | `pack/` | the result pack, written anew by each `pack <run>` |
 
-**The result pack** is small enough to take to another machine: report, journal, log, task and the seeds the run took, in the format of a `seedRanges` file (`arena_pack.py`). It can be taken of a run that still plays. Nothing reads its ranges back: the game's file in git stays the only seed list the PCs share.
+**The result pack** is small enough to take to another machine: report, journal, log, task and the seeds the run took, in the format of a `seedRanges` file. It can be taken of a run that still plays. Nothing reads its ranges back: the game's file in git stays the only seed list the PCs share.
 
-**After it is made a run reads nothing of the checkout**: no branch switch, rebuild or edit reaches it, and seeds the game adds to its list afterwards do not hold against it. A copy that changed or went fails the run, so a program writes nothing into its own files. Only the local list of seeds is shared, beside the runs.
+**After it is made a run reads nothing of the checkout**: no branch switch, rebuild or edit reaches it, and seeds the game adds to its list afterwards do not hold against it. A copy that changed or went fails the run, so a program writes nothing into its own files.
 
-**Portions and the journal.** `context.play` names a portion by the hash of its participants, first seed, seeds, `others` and fields: everything its answer depends on, so not the threads. A portion in the journal is answered from it; any other is claimed, played and appended as one line, flushed to the disk. Bytes after the last line end are a line that was being written when the run ended: they are cut off and that portion is played again. A broken whole line is an error, never skipped. A stop kills the portion in flight.
+**Portions and the journal.** `context.play` names a portion by the hash of its participants, first seed, seeds, `others` and fields: everything its answer depends on, so not the threads. A portion in the journal is answered from it; any other is claimed, played and appended as one line, flushed to the disk. Bytes after the last line end are a line that was being written when the run ended: they are cut off and that portion is played again. A broken whole line is an error, never skipped.
 
 **A kind in its run.** A resumed run calls `Kind.run` again and gets the journal's answers, so a kind is a deterministic function of the task and the answers: no clock, no unseeded random, no file besides what the context gives. A failed portion (a non-zero exit, an unreadable answer, a refused claim, an error of the adapter) ends the run past any `except Exception` of the kind; the log gets the end of the program's stderr.
 
@@ -164,7 +167,7 @@ The `context` has `task`, `portion_cells` (fixed with the run), `scale`, `range(
 
 **A report is a function of the task, the scale and the cells:** no time, duration, thread count, run id or path, so an interrupted run ends with the bytes of an uninterrupted one.
 
-**Scale** `0 < s <= 1`. Below 1 the run is a rehearsal: `context.range` gives `first + scaleShift` and `max(2, round(seeds * s))` seeds, nothing is checked against the register or written to it, and a portion below `scaleShift` fails the run, so a rehearsal never looks at a real seed.
+**Scale** `0 < s <= 1`. Below 1 the run is a rehearsal: `context.range` gives `first + scaleShift` and `max(2, round(seeds * s))` seeds, nothing is checked against the register or written to it, and a portion below `scaleShift` fails the run.
 
 ## The worker
 
@@ -180,12 +183,12 @@ The `context` has `task`, `portion_cells` (fixed with the run), `scale`, `range(
 
 **Runners of other checkouts and versions share the home: a field may be added, never renamed.**
 
-States: `queued`, `running`, `paused` (the live ones), `stopped`, `done`, `failed`. A live one whose `alive.lock` is free reads as `stopped`, "the process is gone" (after a reboot all of them; a person resumes); a launched run no worker has taken yet counts as alive for some minutes; a later worker leaves it. Every queued run has its own waiting worker; the smallest `ticket` among the live queued runs told to run takes `pc.lock`.
+States: `queued`, `running`, `paused` (the live ones), `stopped`, `done`, `failed`. A live one whose `alive.lock` is free reads as `stopped`, "the process is gone"; a launched run no worker has taken yet counts as alive for some minutes; a later worker leaves it. Every queued run has its own waiting worker; the smallest `ticket` among the live queued runs told to run takes `pc.lock`.
 
 | Command | Effect | Refused (and any unknown run) |
 |---------|--------|-------------------------------|
-| `start <task> [--scale s]` | returns once the worker has taken the run, or after a while without it: the run stays queued | a task with a problem or with a live run |
-| `pause <run>` | after the portion in flight. A run that was playing keeps `pc.lock` (a pause usually means the PC is wanted) and lets the PC sleep; one paused in the queue is passed over and keeps its ticket | stopped, failed, done |
+| `start <task>` or `--task-file <path>` `[--scale s]` | returns once the worker has taken the run, or after a while without it: the run stays queued | a task with a problem or with a live run |
+| `pause <run>` | after the portion in flight. A run that was playing keeps `pc.lock` and lets the PC sleep; one paused in the queue is passed over and keeps its ticket | stopped, failed, done |
 | `resume <run>` | goes on; a stopped, failed or gone run gets a new worker and ticket | done; another live run of the task |
 | `stop <run>` | kills the portion in flight; returns once no worker holds the run | failed, done |
 | `threads <run> <n>` | from the next portion on; a new run leaves two processors free | done; `n` outside 1 .. processors |
@@ -194,7 +197,7 @@ What a command finds already done is no error. `speed` is participant x seed pai
 
 ## What a run does to the machine
 
-Portions have a low priority, as has a worker once it has taken its run; a stop ends a portion with all it started; the PC is kept awake only while a run plays; the load shown is the whole PC's. On macOS a worker leaves the background band first (`tools/alltests/CLAUDE.md`, "What a run does to the machine"). A worker ended from outside does not take its portion with it; the portion ends by itself.
+Portions and a worker that has taken its run have a low priority (`tools/alltests/CLAUDE.md`, "What a run does to the machine"); a stop ends a portion with all it started; the PC stays awake only while a run plays.
 
 ## Pooling
 
@@ -204,7 +207,7 @@ Per participant and metric, own and paired apart, over cells of `n_i` seeds in p
 
 Each range is a stage, in file order, played by all `players` with the range's `others` and fields. A portion has `max(2, portion cells // players)` seeds, the last one the rest; a rest of one seed, which has no interval, joins the portion before it.
 
-After each portion the run has a table per range played so far and the report, which gets the verdict once every range is complete. Without `verdict` there are tables only. A portion whose answer has no paired `metric` for the verdict's `player` fails the run at once: a misspelt name found at the end would have used up the judged seeds.
+After each portion the run has a table per range played so far and the report, which gets the verdict once every range is complete. A portion whose answer has no paired `metric` for the verdict's `player` fails the run at once: a misspelt name found at the end would have used up the judged seeds.
 
 ## The verdict
 

@@ -394,3 +394,111 @@ def test_a_folder_without_a_run_is_not_executed(tmp_path):
     with pytest.raises(ArenaError, match="not a run"):
         arena_run.execute(tmp_path)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_run_records_where_its_task_came_from(game, tmp_path):
+    info = arena_run.read_info(game.new_run(one_range(100, 50)))
+    assert info["source"] == {"kind": "folder", "path": "lab/tasks/task.json", "entry": None}
+    file = tmp_path / "elsewhere" / "idea.json"
+    file.parent.mkdir()
+    file.write_text(json.dumps(one_range(100, 50)), encoding="utf-8")
+    for name, source in ((None, {"kind": "file", "path": file.as_posix(), "entry": None}),
+                         ("an-entry", {"kind": "entry", "path": file.as_posix(), "entry": "an-entry"})):
+        task = arena_tasks.read_task_file(game.catalog(), file, name)
+        folder = arena_run.create(game.catalog(), task)
+        info = arena_run.read_info(folder)
+        assert info["source"] == source and info["name"] == task.name and folder.name.startswith(f"{task.name}-")
+        assert info["task"] == task.data and info["fingerprint"] == task.fingerprint
+
+
+def test_a_run_made_from_a_file_plays_without_the_file(game, tmp_path, played):
+    file = tmp_path / "idea.json"
+    file.write_text(json.dumps(one_range(100, 50)), encoding="utf-8")
+    folder = arena_run.create(game.catalog(), arena_tasks.read_task_file(game.catalog(), file))
+    file.unlink()
+    arena_run.execute(folder)
+    assert played and (folder / "report.md").is_file()
+
+
+def git(folder, *arguments) -> None:
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-C", str(folder), *arguments], check=True, capture_output=True)
+
+
+@pytest.fixture
+def repository(tmp_path):
+    """A git checkout with a tracked file and one commit; the file `repository / "tracked.txt"`."""
+    if shutil.which("git") is None:
+        pytest.skip("no git")
+    folder = tmp_path / "repository"
+    folder.mkdir()
+    git(folder, "init", "-q")
+    (folder / "tracked.txt").write_text("one", encoding="utf-8")
+    git(folder, "add", "tracked.txt")
+    git(folder, "commit", "-q", "-m", "one")
+    return folder
+
+
+def head_of(folder) -> str:
+    return subprocess.run(["git", "-C", str(folder), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def test_the_commits_of_a_run_are_those_of_its_two_checkouts(repository, tmp_path):
+    engine = tmp_path / "engine"
+    engine.mkdir()
+    git(engine, "init", "-q")
+    (engine / "e.txt").write_text("e", encoding="utf-8")
+    git(engine, "add", "e.txt")
+    git(engine, "commit", "-q", "-m", "e")
+    clean = {"root": head_of(repository), "engine": head_of(engine), "dirty": False}
+    assert arena_run.commit_of(repository, engine) == clean
+    (repository / "untracked.txt").write_text("x", encoding="utf-8")
+    assert arena_run.commit_of(repository, engine) == clean  # a file git does not know changes no commit
+    (repository / "tracked.txt").write_text("two", encoding="utf-8")
+    assert arena_run.commit_of(repository, engine) == {**clean, "dirty": True}
+    git(repository, "checkout", "tracked.txt")
+    (engine / "e.txt").write_text("changed", encoding="utf-8")
+    assert arena_run.commit_of(repository, engine) == {**clean, "dirty": True}
+
+
+def test_what_git_does_not_answer_is_no_commit_and_no_failure(repository, tmp_path):
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    assert arena_run.commit_of(plain, plain) == {"root": None, "engine": None, "dirty": None}
+    assert arena_run.commit_of(tmp_path / "nobody", tmp_path / "nobody") == {"root": None, "engine": None, "dirty": None}
+    assert arena_run.commit_of(plain, repository) == {"root": None, "engine": head_of(repository), "dirty": None}
+    assert arena_run.commit_of(repository, plain) == {"root": head_of(repository), "engine": None, "dirty": False}
+
+    def raises(error):
+        def run(*arguments, **keywords):
+            raise error
+
+        return run
+
+    for error in (FileNotFoundError("git"), PermissionError("git"), subprocess.TimeoutExpired("git", 5)):
+        assert arena_run.commit_of(repository, repository, raises(error)) == {"root": None, "engine": None, "dirty": None}
+    seen = []
+
+    def records(argv, **keywords):
+        seen.append(keywords)
+        return subprocess.CompletedProcess(argv, 1, "", "")
+
+    arena_run.commit_of(repository, repository, records)
+    assert seen and all(keywords["timeout"] > 0 and keywords["stdin"] == subprocess.DEVNULL for keywords in seen)
+
+
+def test_a_run_holds_the_commits_it_was_made_at(game, repository, monkeypatch):
+    assert arena_run.read_info(game.new_run(one_range(100, 50)))["commit"] == {"root": None, "engine": None, "dirty": None}
+    monkeypatch.setattr(arena_run, "ENGINE_DIR", repository)
+    (repository / "tracked.txt").write_text("changed", encoding="utf-8")
+    info = arena_run.read_info(game.new_run(one_range(100, 50)))
+    assert info["commit"] == {"root": None, "engine": head_of(repository), "dirty": None}
+
+
+def test_a_run_of_before_the_source_and_the_commit_still_reads_and_plays(game, played):
+    folder = game.new_run(one_range(100, 50))
+    info = arena_run.read_info(folder)
+    del info["source"], info["commit"]
+    (folder / arena_run.RUN_FILE).write_text(json.dumps(info), encoding="utf-8")
+    assert "source" not in arena_run.read_info(folder)
+    arena_run.execute(folder)
+    assert played
