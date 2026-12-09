@@ -187,6 +187,7 @@ namespace BECore::Demo::Tests {
             }
             ASSERT_NO_FATAL_FAILURE(Show(DemoNames::scene));
         }
+        LogEvent::Flush();
         EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u) << "a renderer that draws 3D makes no error";
         EXPECT_EQ(log.Count(LogLevel::Warning, {}), 0u);
         EXPECT_TRUE(_device->errors.empty());
