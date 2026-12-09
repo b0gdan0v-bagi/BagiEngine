@@ -38,6 +38,18 @@ namespace BECore {
 
         [[nodiscard]] std::expected<Vector<String>, ControlError> Save() final;
 
+        /// The bytes of the file as it was last read or saved
+        [[nodiscard]] const String& GetFileText() const {
+            return _fileText;
+        }
+
+        /**
+         * @brief Writes @p text, bytes the file once had, as the file, so that a way back of a save returns the layout (comments, spelling) it dropped
+         *
+         * Refused, with the file unchanged, when @p text does not load as the current form, which is then to be saved by Save().
+         */
+        [[nodiscard]] std::expected<void, ControlError> RestoreFileText(StringView text);
+
         /// The history of the writes, after a Refresh(): a change of the file has dropped its steps
         [[nodiscard]] std::expected<CommandHistory*, ControlError> GetHistory() final;
 

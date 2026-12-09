@@ -228,8 +228,9 @@ namespace BECore {
         /// One item that is to be written, and where
         struct Target {
             InstanceOverride item;
-            PoolString ref;  // the node file of its base
-            String path;     // of its node in that file, from the file's node
+            PoolString ref;     // the node file of its base
+            uint64_t base = 0;  // the runtime id of that base
+            String path;        // of its node in that file, from the file's node
             bool done = false;
         };
 
@@ -312,6 +313,7 @@ namespace BECore {
             }
             Target target;
             target.ref = place.base->GetSourceRef();
+            target.base = place.base->GetRuntimeId();
             // The prefab is a tree that was read and is in no scene: its nodes know no parent, so the way is searched from its root
             const SceneNode* const root = _owner.Prefab(target.ref);
             if (root == nullptr || (root != place.prefab && !AppendPathBelow(*root, *place.prefab, target.path))) {
@@ -347,6 +349,7 @@ namespace BECore {
         void Write() {
             // What a draw wrote over authored values is not an edit: the live objects hold the authored values while the writes are made
             UniquePtr<AuthoredView> authored = MakeUnique<AuthoredView>(_scene);
+            Vector<PrefabApplyUndo::Instance> instances = SnapshotBases();
             Vector<PoolString> done;
             for (const Target& target : _targets) {
                 if (eastl::find(done.begin(), done.end(), target.ref) == done.end()) {
@@ -356,16 +359,47 @@ namespace BECore {
             }
             authored.reset();
             size_t applied = 0;
+            Vector<uint64_t> appliedFrom;
             for (const Target& target : _targets) {
                 if (target.done) {
                     ++applied;
                     ForgetEdit(target.item);
+                    if (eastl::find(appliedFrom.begin(), appliedFrom.end(), target.base) == appliedFrom.end()) {
+                        appliedFrom.push_back(target.base);
+                    }
                 }
             }
             _result.applied = applied;
             if (applied > 0) {
                 _result.replaced = _sync.Apply();
+                PrefabApplyUndo& undo = _result.undo;
+                undo._scene = _scene.GetRootNode().GetRuntimeId();
+                undo._items = applied;
+                for (auto& instance : instances) {
+                    if (eastl::find(appliedFrom.begin(), appliedFrom.end(), instance.id) != appliedFrom.end()) {
+                        undo._instances.push_back(eastl::move(instance));
+                    }
+                }
+                undo._forgotten = eastl::move(_forgotten);
+            } else {
+                _result.undo = PrefabApplyUndo();
             }
+        }
+
+        /// A snapshot of each instance that an item is written from, before anything is written
+        Vector<PrefabApplyUndo::Instance> SnapshotBases() const {
+            Vector<PrefabApplyUndo::Instance> instances;
+            for (const Target& target : _targets) {
+                const auto same = [&target](const PrefabApplyUndo::Instance& instance) { return instance.id == target.base; };
+                if (eastl::find_if(instances.begin(), instances.end(), same) != instances.end()) {
+                    continue;
+                }
+                const SceneNode* const base = FindNodeByRuntimeId(_scene.GetRootNode(), target.base);
+                if (base != nullptr && base->GetParent() != nullptr) {
+                    instances.push_back({target.base, NodeSnapshot::Of(*base)});
+                }
+            }
+            return instances;
         }
 
         void Fail(PoolString ref, StringView why) {
@@ -373,24 +407,16 @@ namespace BECore {
         }
 
         void WriteFile(PoolString ref) {
-            const String virtualPath = Format("{}/{}{}", kNodeFilesMountPoint, ref.ToStringView(), kNodeFileExtension);
-            const std::expected<ContentDocument*, ControlError> opened = _documents.Open(virtualPath);
-            if (!opened) {
-                Fail(ref, opened.error().message);
+            String why;
+            NodeFileDocument* const opened = OpenNodeFile(_documents, ref, why);
+            if (opened == nullptr) {
+                Fail(ref, why);
                 return;
             }
-            ContentDocument* const found = *opened;
-            if (found == nullptr || found->GetInfo().kind != EditorDocumentKind::NodeFile) {
-                Fail(ref, "it is no node file that can be edited (a cooked file, or none on the disk)");
-                return;
-            }
-            NodeFileDocument& document = static_cast<NodeFileDocument&>(*found);
-            if (const auto read = document.Refresh(); !read) {
-                Fail(ref, read.error().message);
-                return;
-            }
+            NodeFileDocument& document = *opened;
             const bool heldEdits = document.HasUnsavedEdits();
             const size_t position = document.PeekHistory().GetPosition();
+            String text = document.GetFileText();
             bool changed = WriteStructure(document, ref);
             for (const Group& group : _groups) {
                 if (group.ref == ref) {
@@ -411,6 +437,7 @@ namespace BECore {
                 return;
             }
             _result.files.push_back(String(ref.ToStringView()));
+            _result.undo._files.push_back({ref, position, document.PeekHistory().GetPosition(), eastl::move(text)});
             if (heldEdits) {
                 _result.notes.push_back(Format("{}: edits of its node file window that were not saved went into the file too", ref.ToStringView()));
             }
@@ -533,7 +560,9 @@ namespace BECore {
                         return;
                     }
                 }
-                _journal.Forget(key);
+                if (_journal.Forget(key)) {
+                    _forgotten.push_back(key);
+                }
             };
             forget(item.MakeEditKey());
             if (item.kind == InstanceOverrideKind::WholeComponent) {
@@ -653,7 +682,28 @@ namespace BECore {
         Vector<Target> _targets;
         Vector<Group> _groups;
         Vector<InstanceOverride> _all;  // everything the asked node and below overrode, applied or not
+        Vector<EditKey> _forgotten;     // the keys this call took out of the journal
     };
+
+    NodeFileDocument* InstanceOverrides::OpenNodeFile(ContentDocuments& documents, PoolString ref, String& why) {
+        const String virtualPath = Format("{}/{}{}", kNodeFilesMountPoint, ref.ToStringView(), kNodeFileExtension);
+        const std::expected<ContentDocument*, ControlError> opened = documents.Open(virtualPath);
+        if (!opened) {
+            why = opened.error().message;
+            return nullptr;
+        }
+        ContentDocument* const found = *opened;
+        if (found == nullptr || found->GetInfo().kind != EditorDocumentKind::NodeFile) {
+            why = "it is no node file that can be edited (a cooked file, or none on the disk)";
+            return nullptr;
+        }
+        NodeFileDocument& document = static_cast<NodeFileDocument&>(*found);
+        if (const auto read = document.Refresh(); !read) {
+            why = read.error().message;
+            return nullptr;
+        }
+        return &document;
+    }
 
     PrefabApplyResult InstanceOverrides::ApplyToPrefab(Scene& scene, const PrefabApplyRequest& request, EditJournal& journal, ContentDocuments& documents, NodeFileSync& sync) {
         return PrefabApplication(*this, scene, journal, documents, sync).Run(request);

@@ -1,7 +1,9 @@
 #pragma once
 
 #include <BECore/Edit/ComponentEdit.h>
+#include <BECore/Edit/EditJournal.h>
 #include <BECore/Edit/ReflectedEditState.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/TypedRef.h>
@@ -14,10 +16,9 @@
 namespace BECore {
 
     class ContentDocuments;
-    class EditJournal;
-    struct EditKey;
     class HashSerializer;
     class IComponent;
+    class NodeFileDocument;
     class NodeFileImages;
     class NodeFileSync;
     class Scene;
@@ -104,6 +105,55 @@ namespace BECore {
         InstanceOverride _target;
     };
 
+    /**
+     * @brief What it takes to take one ApplyToPrefab() back: the position of each node file document's history before the first write and after the last,
+     * a snapshot of each instance that was applied from, and the journal keys the apply forgot
+     *
+     * Good only while nothing else touched those documents and that scene; UndoApplyToPrefab() checks and says. Single use. The contract: `CLAUDE.md` of this
+     * folder, "What an instance overrides".
+     */
+    class PrefabApplyUndo {
+    public:
+        PrefabApplyUndo() = default;
+        PrefabApplyUndo(PrefabApplyUndo&&) noexcept = default;
+        PrefabApplyUndo& operator=(PrefabApplyUndo&&) noexcept = default;
+        PrefabApplyUndo(const PrefabApplyUndo&) = delete;
+        PrefabApplyUndo& operator=(const PrefabApplyUndo&) = delete;
+
+        /// Nothing was applied, or the record was used
+        [[nodiscard]] bool Empty() const {
+            return _files.empty();
+        }
+
+        /// The references of the node files the apply wrote
+        [[nodiscard]] Vector<String> GetFiles() const;
+
+        /// How many items the apply put into the files
+        [[nodiscard]] size_t GetItemCount() const {
+            return _items;
+        }
+
+    private:
+        friend class InstanceOverrides;
+
+        struct File {
+            PoolString ref;
+            size_t before = 0;  // the position of the document's history ahead of the first write
+            size_t after = 0;   // and behind the last
+            String text;        // the bytes of the file ahead of it: a save keeps what it can of the layout, a jump back would not
+        };
+        struct Instance {
+            uint64_t id = 0;
+            NodeSnapshot snapshot;  // as authored, taken before the write
+        };
+
+        uint64_t _scene = 0;  // the runtime id of the root of the scene the apply was made in
+        size_t _items = 0;
+        Vector<File> _files;
+        Vector<Instance> _instances;
+        Vector<EditKey> _forgotten;
+    };
+
     /// What ApplyToPrefab() did. A line of `skipped` is one item that was left out, with the reason
     struct PrefabApplyResult {
         /// The items now in a node file
@@ -117,6 +167,21 @@ namespace BECore {
         String error;
         /// The instances of the scenes that were made anew from the changed files
         size_t replaced = 0;
+        /// How to take it back; empty when nothing was applied
+        PrefabApplyUndo undo;
+    };
+
+    /// What UndoApplyToPrefab() did
+    struct PrefabUndoResult {
+        /// The references of the node files that went back
+        Vector<String> files;
+        /// What a save said, and an instance that could not be put back
+        Vector<String> notes;
+        /// Why nothing was done (or, for a failed save, what could not be taken back). Empty on success
+        String error;
+        /// The instances made anew from the old files, and those put back from their snapshots
+        size_t replaced = 0;
+        size_t restored = 0;
     };
 
     /**
@@ -173,6 +238,15 @@ namespace BECore {
          */
         [[nodiscard]] PrefabApplyResult ApplyToPrefab(Scene& scene, const PrefabApplyRequest& request, EditJournal& journal, ContentDocuments& documents, NodeFileSync& sync);
 
+        /**
+         * @brief Takes the apply that made @p record back: the node files return to what they held before it, every instance to what it was, with the overrides the
+         * apply dropped, and the journal gets the keys back, so the apply can be done again
+         *
+         * Refused, with nothing changed, when a Play runs, @p scene is another one, or the history of a document is not where the apply left it (someone wrote to
+         * the file, in a window or on the disk). The scene's steps are dropped, as a node file swap drops them, and no step is recorded. @p record is used up on success.
+         */
+        static PrefabUndoResult UndoApplyToPrefab(Scene& scene, PrefabApplyUndo& record, EditJournal& journal, ContentDocuments& documents, NodeFileSync& sync);
+
         /// Whether @p journal says @p item was edited: what ApplyToPrefab() takes. Of every kind
         [[nodiscard]] static bool IsEdited(const InstanceOverride& item, const EditJournal& journal);
 
@@ -188,6 +262,8 @@ namespace BECore {
 
         /// Makes the change that reverts @p item, one of the list as it is now, through the scene edit history; false when it did not happen
         [[nodiscard]] bool Apply(Scene& scene, const InstanceOverride& item);
+        /// The open document of the node file @p ref, read afresh; null, with the reason in @p why, for a file that cannot be edited
+        [[nodiscard]] static NodeFileDocument* OpenNodeFile(ContentDocuments& documents, PoolString ref, String& why);
         /// Lets go of the prefabs when an image changed
         void FollowImages();
         [[nodiscard]] Place Locate(SceneNode& node);

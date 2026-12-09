@@ -261,12 +261,76 @@ namespace BECore::Tests {
                 return false;
             }
 
-            static String Describe(const PrefabApplyResult& result) {
+            static String DescribeResult(const PrefabApplyResult& result) {
                 String text = result.error;
                 for (const String& line : result.skipped) {
                     text += "; " + line;
                 }
                 return text;
+            }
+
+            PrefabUndoResult Undo(PrefabApplyResult& applied) {
+                return InstanceOverrides::UndoApplyToPrefab(*_scene, applied.undo, CoreManager::GetSceneEditHistory().GetJournal(), _documents, _sync);
+            }
+
+            static void Describe(const SceneNode& node, String& out) {
+                out += Format("{} [", node.GetName().ToStringView());
+                for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
+                    out += Format("{} ", component->GetTypeMeta().typeName);
+                }
+                if (const auto transform = node.GetComponent<TransformComponent>()) {
+                    out += Format("x={} ", transform->GetPosition2D().x);
+                }
+                if (const auto canvas = node.GetComponent<UICanvasComponent>()) {
+                    for (const IntrusivePtr<UIElement>& element : canvas->_elements) {
+                        DescribeElement(*element, out);
+                    }
+                }
+                out += "] {";
+                for (const IntrusivePtr<SceneNode>& child : node.GetChildren()) {
+                    Describe(*child, out);
+                }
+                out += "} ";
+            }
+
+            static void DescribeElement(const UIElement& element, String& out) {
+                out += Format("<{} parts={} ", element.name.ToStringView(), element.components.size());
+                for (const IntrusivePtr<UIElement>& child : element.children) {
+                    DescribeElement(*child, out);
+                }
+                out += ">";
+            }
+
+            /// Every node of the scene with its components, values of the transform, children and canvas elements, and the items of the nodes that can have some
+            String Fingerprint() {
+                String text;
+                Describe(_scene->GetRootNode(), text);
+                for (const IntrusivePtr<SceneNode>& node : _scene->GetRootNode().GetChildren()) {
+                    for (const String& label : Labels(*node)) {
+                        text += Format("{}: {}; ", node->GetName().ToStringView(), label);
+                    }
+                }
+                return text;
+            }
+
+            /// Applies @p request, takes it back, and finds the files, the instances and the items as they were before; then the apply goes through again
+            void ExpectApplyAndUndoRestore(const PrefabApplyRequest& request, StringView file) {
+                const String text = Text(file);
+                const String scene = Fingerprint();
+                PrefabApplyResult applied = Apply(request);
+                ASSERT_GT(applied.applied, 0u) << DescribeResult(applied).c_str();
+                ASSERT_NE(Text(file), text);
+                ASSERT_FALSE(applied.undo.Empty());
+                const size_t count = applied.applied;
+
+                const PrefabUndoResult undone = Undo(applied);
+
+                EXPECT_TRUE(undone.error.empty()) << undone.error.c_str();
+                EXPECT_EQ(Text(file), text) << "byte for byte";
+                EXPECT_EQ(Fingerprint(), scene);
+                EXPECT_TRUE(applied.undo.Empty()) << "single use";
+                PrefabApplyResult again = Apply(request);
+                EXPECT_EQ(again.applied, count) << "the keys are back: " << DescribeResult(again).c_str();
             }
 
             Path _folder;
@@ -289,7 +353,7 @@ namespace BECore::Tests {
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(one));
 
             EXPECT_TRUE(result.error.empty()) << result.error.c_str();
-            EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
+            EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
             EXPECT_EQ(result.files, Vector<String>{"nodes/Badge"});
             EXPECT_TRUE(Has(Text("Badge"), "ClickableComponent"));
             EXPECT_NE(Node("Two").GetComponent<ClickableComponent>(), nullptr);
@@ -308,7 +372,7 @@ namespace BECore::Tests {
 
             for (const PrefabApplyResult* result : {&node, &component, &row}) {
                 EXPECT_EQ(result->applied, 0u);
-                EXPECT_TRUE(Mentions(result->skipped, "written by code, not edited")) << Describe(*result).c_str();
+                EXPECT_TRUE(Mentions(result->skipped, "written by code, not edited")) << DescribeResult(*result).c_str();
             }
             EXPECT_EQ(Text("Badge"), before);
             EXPECT_EQ(Node("One").GetComponent<ClickableComponent>(), nullptr);
@@ -320,7 +384,7 @@ namespace BECore::Tests {
 
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(one));
 
-            EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
+            EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
             EXPECT_EQ(result.notes.size(), 0u) << "the file is patched, not rewritten";
             const String text = Text("Badge");
             EXPECT_FALSE(Has(text, "QuadRendererComponent"));
@@ -342,7 +406,7 @@ namespace BECore::Tests {
 
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(twins));
 
-            EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
+            EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
             EXPECT_TRUE(Has(Text("Twins"), "Extra"));
             EXPECT_EQ(ComponentTypes(Node("TwinsTwo")), (Vector<String>{"TransformComponent", "UICanvasComponent", "ClipRectComponent"}));
             EXPECT_EQ(ElementNames(CanvasOf(Node("TwinsTwo"))._elements), (Vector<String>{"Same", "Same", "Extra"}));
@@ -359,7 +423,7 @@ namespace BECore::Tests {
 
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(one));
 
-            EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
+            EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
             EXPECT_EQ(ChildNames(Node("Two")), (Vector<String>{"Dot", "Star", "Pin"}));
             SceneNode& other = Below(Node("Two"), "Star");
             EXPECT_NE(other.GetComponent<ClickableComponent>(), nullptr);
@@ -373,7 +437,7 @@ namespace BECore::Tests {
 
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(one));
 
-            EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
+            EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
             EXPECT_TRUE(Has(Text("Badge"), R"(<node ref="nodes/Leaf" name="Tag")"));
             EXPECT_EQ(XOf(Below(Node("Two"), "Tag")), 7.0f);
         }
@@ -384,7 +448,7 @@ namespace BECore::Tests {
 
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(one));
 
-            EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
+            EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
             EXPECT_FALSE(Has(Text("Badge"), R"(name="Dot")"));
             EXPECT_FALSE(Has(Text("Badge"), "a dot")) << "the comment above it goes with it";
             EXPECT_EQ(ChildNames(Node("Two")), Vector<String>{"Pin"});
@@ -398,12 +462,12 @@ namespace BECore::Tests {
 
             const PrefabApplyResult addedOnly = Apply(PrefabApplyRequest::OfItem(ItemOf(one, "child Dot added")));
             EXPECT_EQ(addedOnly.applied, 0u);
-            EXPECT_TRUE(Mentions(addedOnly.skipped, "apply its removal first")) << Describe(addedOnly).c_str();
+            EXPECT_TRUE(Mentions(addedOnly.skipped, "apply its removal first")) << DescribeResult(addedOnly).c_str();
             EXPECT_EQ(Text("Badge"), before);
 
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(one));
 
-            EXPECT_EQ(result.applied, 2u) << Describe(result).c_str();
+            EXPECT_EQ(result.applied, 2u) << DescribeResult(result).c_str();
             EXPECT_EQ(ChildNames(Node("Two")), (Vector<String>{"Pin", "Dot"}));
             EXPECT_TRUE(Labels(one).empty());
         }
@@ -418,7 +482,7 @@ namespace BECore::Tests {
             ASSERT_TRUE(history.RemoveNode(*_scene, *one.GetChildren()[2]));
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(one));
 
-            EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
+            EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
             EXPECT_EQ(ChildNames(Node("Two")), (Vector<String>{"Dot", "Pin"}));
             EXPECT_TRUE(Has(Text("Badge"), "a dot")) << "the first one, and its comment, stay";
         }
@@ -436,7 +500,7 @@ namespace BECore::Tests {
             const PrefabApplyResult rest = Apply(PrefabApplyRequest::OfNode(hud));
 
             EXPECT_TRUE(rest.error.empty()) << rest.error.c_str();
-            EXPECT_EQ(rest.applied, 2u) << Describe(rest).c_str();
+            EXPECT_EQ(rest.applied, 2u) << DescribeResult(rest).c_str();
             EXPECT_EQ(ElementNames(PlateChildren(Node("HudTwo"))), (Vector<String>{"Front", "Mid", "Seat", "Picture"}));
             EXPECT_EQ(ElementNames(PlateChildren(Node("HudTwo"))[3]->children), Vector<String>{"Below"});
             EXPECT_TRUE(Labels(hud).empty());
@@ -451,7 +515,7 @@ namespace BECore::Tests {
 
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(hud));
 
-            EXPECT_EQ(result.applied, 3u) << Describe(result).c_str();
+            EXPECT_EQ(result.applied, 3u) << DescribeResult(result).c_str();
             const Vector<IntrusivePtr<UIElement>>& children = PlateChildren(Node("HudTwo"));
             EXPECT_EQ(ElementNames(children), Vector<String>{"Picture"});
             EXPECT_TRUE(Require(At(children, 0)).components.empty());
@@ -465,7 +529,7 @@ namespace BECore::Tests {
 
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(hud));
 
-            EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
+            EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
             EXPECT_EQ(Require(At(PlateChildren(Node("HudTwo")), 0)).components.size(), 1u);
         }
 
@@ -477,7 +541,7 @@ namespace BECore::Tests {
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(sourced));
 
             EXPECT_EQ(result.applied, 0u);
-            EXPECT_TRUE(Mentions(result.skipped, "belong to its screen file")) << Describe(result).c_str();
+            EXPECT_TRUE(Mentions(result.skipped, "belong to its screen file")) << DescribeResult(result).c_str();
             EXPECT_EQ(Text("Sourced"), before);
         }
 
@@ -493,7 +557,7 @@ namespace BECore::Tests {
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(one));
 
             EXPECT_TRUE(result.error.empty()) << result.error.c_str();
-            EXPECT_EQ(result.applied, 5u) << Describe(result).c_str();
+            EXPECT_EQ(result.applied, 5u) << DescribeResult(result).c_str();
             EXPECT_EQ(result.files, Vector<String>{"nodes/Badge"}) << "one save of the file";
             const NodeFileDocument* const document = DocumentOf("Badge");
             ASSERT_NE(document, nullptr);
@@ -515,9 +579,9 @@ namespace BECore::Tests {
 
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(panel));
 
-            EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
+            EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
             ASSERT_EQ(result.skipped.size(), 1u);
-            EXPECT_TRUE(Mentions(result.skipped, "another node file")) << Describe(result).c_str();
+            EXPECT_TRUE(Mentions(result.skipped, "another node file")) << DescribeResult(result).c_str();
             EXPECT_TRUE(Has(Text("Panel"), "ClickableComponent"));
             EXPECT_FALSE(Has(Text("Leaf"), "ClickableComponent"));
         }
@@ -531,7 +595,7 @@ namespace BECore::Tests {
 
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(tag));
 
-            EXPECT_EQ(result.applied, 2u) << Describe(result).c_str();
+            EXPECT_EQ(result.applied, 2u) << DescribeResult(result).c_str();
             EXPECT_EQ(result.files, Vector<String>{"nodes/Leaf"});
             EXPECT_TRUE(Has(Text("Leaf"), "ClickableComponent"));
             EXPECT_TRUE(Has(Text("Leaf"), R"(x="50")"));
@@ -550,6 +614,170 @@ namespace BECore::Tests {
             EXPECT_FALSE(result.error.empty());
             EXPECT_EQ(result.applied, 0u);
             EXPECT_EQ(Text("Badge"), before);
+        }
+
+        TEST_F(PrefabApplyStructureTest, TakingBackAnApplyOfAFieldGivesBackTheFileTheInstancesAndTheOverrideWithItsKey) {
+            SceneNode& one = Node("One");
+            const uint64_t id = one.GetRuntimeId();
+            EditX(one, kNewX);
+
+            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore(PrefabApplyRequest::OfNode(one), "Badge"));
+
+            EXPECT_EQ(Node("One").GetRuntimeId(), id) << "a selection by runtime id survives";
+            EXPECT_EQ(XOf(Node("One")), kNewX);
+            EXPECT_EQ(XOf(Node("Two")), 50.0f) << "the second apply of the helper wrote it again";
+        }
+
+        TEST_F(PrefabApplyStructureTest, TheInstancesFollowTheOldFileAgainAndTheEditedOneHasItsOverrideBack) {
+            SceneNode& one = Node("One");
+            EditX(one, kNewX);
+            PrefabApplyResult applied = Apply(PrefabApplyRequest::OfNode(one));
+            ASSERT_EQ(XOf(Node("Two")), kNewX);
+            ASSERT_TRUE(Labels(Node("One")).empty());
+
+            const PrefabUndoResult undone = Undo(applied);
+
+            EXPECT_TRUE(undone.error.empty()) << undone.error.c_str();
+            EXPECT_EQ(XOf(Node("Two")), 10.0f);
+            EXPECT_EQ(XOf(Node("Mine")), kMineX);
+            EXPECT_EQ(XOf(Node("One")), kNewX);
+            EXPECT_EQ(Labels(Node("One")), Vector<String>{"TransformComponent.x"});
+            EXPECT_EQ(undone.files, Vector<String>{"nodes/Badge"});
+            EXPECT_GT(undone.replaced, 0u);
+        }
+
+        TEST_F(PrefabApplyStructureTest, TakingBackTheApplyOfAComponentAddedGivesBackTheFile) {
+            SceneNode& one = Node("One");
+            ASSERT_TRUE(CoreManager::GetSceneEditHistory().AddComponent(*_scene, one, New<ClickableComponent>()));
+
+            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore(PrefabApplyRequest::OfNode(one), "Badge"));
+        }
+
+        TEST_F(PrefabApplyStructureTest, TakingBackTheApplyOfAComponentRemovedGivesBackTheFileAndTheComponent) {
+            SceneNode& two = Node("Two");
+            ASSERT_TRUE(CoreManager::GetSceneEditHistory().RemoveComponent(*_scene, two, "ClipRectComponent"));
+
+            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore(PrefabApplyRequest::OfNode(two), "Badge"));
+        }
+
+        TEST_F(PrefabApplyStructureTest, TakingBackTheApplyOfAChildAddedGivesBackTheFile) {
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            SceneNode& one = Node("One");
+            const IntrusivePtr<SceneNode> star = history.AddNode(*_scene, "Star"_intern, &one, 1);
+            ASSERT_NE(star, nullptr);
+            ASSERT_TRUE(history.AddComponent(*_scene, *star, New<ClickableComponent>()));
+
+            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore(PrefabApplyRequest::OfNode(one), "Badge"));
+        }
+
+        TEST_F(PrefabApplyStructureTest, TakingBackTheApplyOfAChildRemovedGivesBackTheFileAndTheChild) {
+            SceneNode& two = Node("Two");
+            ASSERT_TRUE(CoreManager::GetSceneEditHistory().RemoveNode(*_scene, Below(two, "Dot")));
+
+            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore(PrefabApplyRequest::OfNode(two), "Badge"));
+        }
+
+        TEST_F(PrefabApplyStructureTest, TakingBackTheApplyOfAChildMovedGivesBackTheFileAndTheOrder) {
+            SceneNode& one = Node("One");
+            ASSERT_TRUE(CoreManager::GetSceneEditHistory().MoveNode(*_scene, Below(one, "Dot"), &one));
+
+            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore(PrefabApplyRequest::OfNode(one), "Badge"));
+        }
+
+        TEST_F(PrefabApplyStructureTest, TakingBackTheApplyOfElementsPartsAndAWholeCanvasGivesBackTheFiles) {
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            SceneNode& hud = Node("Hud");
+            AddElement(hud, "elements[0].children", 0, "Front");
+            ASSERT_TRUE(history.InsertListElement(*_scene, CanvasOf(hud), "elements[0].children[1].components", {}, "UIImageComponent").has_value());
+            ASSERT_TRUE(history.RemoveListElement(*_scene, CanvasOf(hud), "elements[0].children[2].components", 0).has_value());
+            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore(PrefabApplyRequest::OfNode(hud), "Screen"));
+
+            SceneNode& twins = Node("Twins");
+            AddElement(twins, "elements", {}, "Extra");
+            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore(PrefabApplyRequest::OfNode(twins), "Twins"));
+        }
+
+        TEST_F(PrefabApplyStructureTest, TakingBackAMixOfEveryKindOfOneFileIsOneJump) {
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            SceneNode& one = Node("One");
+            ASSERT_TRUE(history.AddComponent(*_scene, one, New<ClickableComponent>()));
+            ASSERT_TRUE(history.RemoveComponent(*_scene, one, "ClipRectComponent"));
+            ASSERT_NE(history.AddNode(*_scene, "Star"_intern, &one), nullptr);
+            ASSERT_TRUE(history.RemoveNode(*_scene, Below(one, "Dot")));
+            EditX(one, kNewX);
+
+            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore(PrefabApplyRequest::OfNode(one), "Badge"));
+        }
+
+        TEST_F(PrefabApplyStructureTest, TakingBackTheApplyOfAnInstanceAddedInTheSceneGivesItsOwnFileAndItsItemsBack) {
+            SceneNode& one = Node("One");
+            SceneNode& tag = AddInstance(one, "nodes/Leaf", "Tag");
+            ASSERT_TRUE(CoreManager::GetSceneEditHistory().AddComponent(*_scene, tag, New<ClickableComponent>()));
+            EditX(tag, kNewX);
+
+            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore(PrefabApplyRequest::OfNode(Below(Node("One"), "Tag")), "Leaf"));
+        }
+
+        TEST_F(PrefabApplyStructureTest, TwoAppliesAreTakenBackInTheReverseOrderAndTheFirstOneRefusesToGoFirst) {
+            SceneNode& one = Node("One");
+            EditX(one, kNewX);
+            PrefabApplyResult first = Apply(PrefabApplyRequest::OfNode(one));
+            const String afterFirst = Text("Badge");
+            ASSERT_TRUE(CoreManager::GetSceneEditHistory().AddComponent(*_scene, Node("One"), New<ClickableComponent>()));
+            PrefabApplyResult second = Apply(PrefabApplyRequest::OfNode(Node("One")));
+            ASSERT_EQ(second.applied, 1u) << DescribeResult(second).c_str();
+            const String afterSecond = Text("Badge");
+
+            const PrefabUndoResult early = Undo(first);
+
+            EXPECT_TRUE(Has(early.error, "changed since"));
+            EXPECT_EQ(Text("Badge"), afterSecond) << "nothing changed";
+            ASSERT_FALSE(first.undo.Empty());
+            EXPECT_TRUE(Undo(second).error.empty());
+            EXPECT_EQ(Text("Badge"), afterFirst);
+            EXPECT_TRUE(Undo(first).error.empty());
+            EXPECT_EQ(XOf(Node("Two")), 10.0f);
+        }
+
+        TEST_F(PrefabApplyStructureTest, AnUndoAfterTheDocumentWasEditedIsRefusedWithNothingChanged) {
+            SceneNode& one = Node("One");
+            EditX(one, kNewX);
+            PrefabApplyResult applied = Apply(PrefabApplyRequest::OfNode(one));
+            NodeFileDocument* const document = DocumentOf("Badge");
+            ASSERT_NE(document, nullptr);
+            ASSERT_TRUE(document->Undo().has_value());
+            const String fingerprint = Fingerprint();
+
+            const PrefabUndoResult undone = Undo(applied);
+
+            EXPECT_TRUE(Has(undone.error, "changed since")) << undone.error.c_str();
+            EXPECT_EQ(Fingerprint(), fingerprint);
+            EXPECT_FALSE(applied.undo.Empty()) << "the record stays for the caller to drop";
+        }
+
+        TEST_F(PrefabApplyStructureTest, NothingAppliedLeavesNoRecordAndAnUndoOfNoneSaysSo) {
+            SceneNode& mine = Node("Mine");
+            mine.AddComponent(New<ClickableComponent>());
+
+            PrefabApplyResult none = Apply(PrefabApplyRequest::OfNode(mine));
+
+            EXPECT_EQ(none.applied, 0u);
+            EXPECT_TRUE(none.undo.Empty());
+            EXPECT_FALSE(Undo(none).error.empty());
+        }
+
+        TEST_F(PrefabApplyStructureTest, AnUndoDuringAPlayIsRefused) {
+            SceneNode& one = Node("One");
+            EditX(one, kNewX);
+            PrefabApplyResult applied = Apply(PrefabApplyRequest::OfNode(one));
+            const String before = Text("Badge");
+            CoreManager::GetPlaySession().Reset();
+
+            const PrefabUndoResult undone = Undo(applied);
+
+            EXPECT_FALSE(undone.error.empty());
+            EXPECT_EQ(Text("Badge"), before);
+            EXPECT_FALSE(applied.undo.Empty());
         }
 
     }  // namespace
