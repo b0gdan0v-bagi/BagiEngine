@@ -14,6 +14,7 @@ The files the browser build links or packs in (`cmake/BagiWeb.cmake`), and `lice
 | `licenses/` | Copies of the licence texts of the Emscripten SDK for a page's third-party notices (`README.md` inside); not packed into a page |
 | `kept_folder.js` | The machinery that keeps a folder of the page in IndexedDB (`--pre-js`, first of the scripts that use it): "`kept_folder.js`" |
 | `saves.js` | The persistent save folder (`--pre-js`, with `-lidbfs.js`): `/bagi/saves` kept in the site's IndexedDB. The C++ side is `src/Modules/BECore/Save/SaveStorage.*` (`Save/CLAUDE.md`, "In the browser") |
+| `edits.js` | The edit layer of an editor page (`--pre-js`, only in a build with the editor): a folder of the page kept in IndexedDB that the editors write into above the shipped content. The C++ side is `src/Modules/BECore/FileSystem/EditLayer.*` (`FileSystem/CLAUDE.md`, "Content overlay") |
 
 ## `kept_folder.js`
 
@@ -35,3 +36,16 @@ One factory, `bagiKeptFolder.create({label, runDependencyId, folderName})`, for 
 **Limits:** the quota is the browser's (per site); clearing the site data clears the saves; a private window or a browser that refuses IndexedDB (Firefox private mode) gives `"memory"`; Safari may evict the data of a site not visited for a week; two tabs of one origin share the database, the last flush wins and a tab sees the other's writes only after a reload.
 
 `tools/web/tests/test_saves_js.py` runs both files under node with a fake `FS` and timers (the rules above are its cases); the real reload round trip is check (8) of the browser smoke.
+
+## `edits.js`
+
+An editor page has no command line, so the engine's `--content-overlay=<dir>` (every editor writer asks it: `FileSystem/CLAUDE.md`, "Content overlay") gets its folder from here: `Module.bagiEdits.directory`. The folder is `<directory>/config` and `<directory>/assets`, the same relative paths as the edits package (`tools/webedit/CLAUDE.md`); what the page shipped is never written.
+
+- **The key, and why the manifest.** IDBFS names its database after the mount point and the mount point must exist before `main()`, but the game's name is only in the page's `manifest.json` (`game`, written by `tools/web/package.py`). So a `preRun` function holds the start, fetches it (relative address, `cache: "no-store"`, `kManifestTimeoutMs`), and the mount point is `/bagi/edits/<game>-<enc(page folder)>` (`mountPointFor`, pure): the page folder is `location.pathname` up to its last `/`, so `index.html` and a trailing `/` are one page and two games on one origin, or one game's two pages, never share a database. `enc` keeps `[A-Za-z0-9-]` and writes every other byte of the UTF-8 text as `_` and two lower-case hex digits: reversible, no `/` and no `=` (the name goes into `--content-overlay=<dir>`). A game outside `[A-Za-z0-9_]+` is no name (it has no `-`, which separates it).
+- **A page that cannot be named** (no `fetch`, a refused, malformed or slow manifest, a bad game) gets the plain folder `/bagi/edits/page` in memory, with one `console.warn`: `state` `"memory"`, nothing stored, the writes still apart from the shipped content. A browser that refuses IndexedDB gives `"memory"` on the named folder. The start is never stopped; a late manifest or a late load changes nothing (`kept_folder.js`).
+- **`Module.bagiEdits`:** `state`, `directory` (empty until the folder exists), `game` (empty when unknown: an export must then refuse, never invent a game), `markDirty()`, `flush(callback)`, `discard()` with `discardState` (`"idle"`, `"running"`, `"failed"`) and `discardError` (C++ polls them), `mountPointFor`.
+- **How it learns that the layer changed.** The writers have no hook (`WriteFileAtomically`, and the sprite atlas goes round `WriteTarget`), so every `kWatchIntervalMs` the script takes a signature of the names, sizes and times below the two folders (a few `stat`s for a few edited files; nothing in the C++ frame) and calls `markDirty()` when it moved. The first signature is taken after the load, which itself changes the folder. Only a persistent folder is watched.
+- **Discard** removes every file and folder below `config` and `assets` (the two stay), flushes, and reloads the page **only when the flush succeeded**: after a failed one the old edits would come back at the reload as if nothing had happened, so the page stays and `discardState` says `"failed"` with the reason. A memory folder has nothing stored, so it reloads at once.
+- **Limits:** a deleted or renamed asset is refused while an overlay is on (`AssetFileOps`: the layer cannot express a removal); the editor's own settings, layouts and `imgui.ini` are not in the layer and stay in memory; two tabs of one page share one database (the last flush wins, a tab sees the other's writes after a reload); a stale tab can write over a newer one's edits.
+
+`tools/web/tests/test_edits_js.py` runs it under node with a fake `FS`, `fetch` and timers; the reload round trip is check (11) of the browser smoke.
