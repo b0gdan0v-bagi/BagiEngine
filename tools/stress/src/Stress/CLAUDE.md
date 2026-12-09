@@ -60,7 +60,7 @@ The 3D load: `count` cubes over a floor, `count + 1` instances of one mesh and (
 
 ## The `crowd` scene
 
-The animated load, made of what a game would use: each character is a node with a `TransformComponent`, a `ModelRendererComponent` and an `AnimatorComponent` (`src/Modules/BECore/Scene/Spatial/CLAUDE.md`), so a run pays their update and their draw. All show one file, `assets/models/crowd_figure.glb` (the engine's own, written by `tests/BECore/ModelData/make_sample_glb.py`), so the crowd is one instanced draw per pass and the floor another. Camera, light and floor are in `SceneConfig.xml`.
+The animated load, made of what a game would use: each character is a node with a `TransformComponent`, a `ModelRendererComponent` and an `AnimatorComponent` (`src/Modules/BECore/Scene/Spatial/CLAUDE.md`), so a run pays their update and their draw. All show one file, `assets/models/crowd_figure.glb` (the engine's own, written by `tests/BECore/ModelData/make_sample_glb.py`; BagiDemo ships a byte copy in its `assets/`), so the crowd is one instanced draw per pass and the floor another. Camera, light and floor are in `SceneConfig.xml`.
 
 - **`CrowdField` (pure)** is to the characters what `CubeField` is to the cubes. The clip, its start and speed, and the wave over the upper body depend on the index alone, so the crowd is out of step and a bigger count keeps what the first ones play.
 - **Two stages of a run:** `updateMs` is the animators (clips, blends, joint matrices); `drawMs` the instances, the joint block and the two passes. `StressCrowdComponent` only makes and removes nodes, when the state's version moved.
