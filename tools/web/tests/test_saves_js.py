@@ -315,6 +315,48 @@ class SavesJsTest(unittest.TestCase):
         """)
 
     @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_d_the_folders_of_a_page_never_sync_together_loads_and_writes(self):
+        self.script += "\nModule.kept = bagiKeptFolder;\n"
+        self.run_node(r"""
+            const w = load();
+            w.boot();
+            const other = w.Module.kept.create({label: "other", runDependencyId: "other-dep", folderName: "other folder"});
+            other.begin("/other");
+            assert.strictEqual(w.syncs.length, 1, "the second load waits for the first");
+            w.syncs[0].callback(null);
+            assert.strictEqual(w.syncs.length, 2);
+            assert.strictEqual(w.syncs[1].populate, true);
+            w.syncs[1].callback(null);
+            assert.strictEqual(w.saves().state, "persistent");
+            assert.strictEqual(other.state, "persistent");
+            w.syncs.length = 0;
+            w.saves().markDirty();
+            other.markDirty();
+            w.advance(DELAY);
+            assert.strictEqual(w.writes().length, 1, "one write of the two at a time");
+            w.writes()[0].callback(null);
+            assert.strictEqual(w.writes().length, 2);
+            w.writes()[1].callback(null);
+            w.advance(MAX_WAIT * 2);
+            assert.strictEqual(w.writes().length, 2, "nothing more");
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_d_a_load_that_timed_out_while_it_waited_for_the_other_folder_is_never_started(self):
+        self.script += "\nModule.kept = bagiKeptFolder;\n"
+        self.run_node(r"""
+            const w = load();
+            w.boot();
+            const other = w.Module.kept.create({label: "other", runDependencyId: "other-dep", folderName: "other folder"});
+            other.begin("/other");
+            w.advance(TIMEOUT);
+            assert.strictEqual(other.state, "memory");
+            w.syncs[0].callback(null);
+            assert.strictEqual(w.syncs.length, 1, "no load for a folder that gave up");
+            assert.strictEqual(w.deps.size, 0);
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
     def test_e_a_failed_sync_is_warned_once_and_retried_by_the_next_markDirty(self):
         self.run_node(r"""
             const w = load();

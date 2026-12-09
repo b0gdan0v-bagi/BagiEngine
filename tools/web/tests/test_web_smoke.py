@@ -16,6 +16,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+import xml.etree.ElementTree
 import zlib
 from pathlib import Path
 from types import SimpleNamespace
@@ -1023,6 +1024,251 @@ class SavesRunTest(unittest.TestCase):
             code = web_smoke.run_smoke(options(), SimpleNamespace(sync_playwright=fake.sync_playwright))
         self.assertEqual(code, 0, out.getvalue())
         self.assertIn("skip: (8)", out.getvalue())
+
+
+class EditsCheckTest(unittest.TestCase):
+    """Check 11 on what the three browser runs showed (no browser)."""
+
+    def good_persist(self, **changes):
+        written = list(range(48))
+        values = dict(written=written, state="persistent", flush=None, restarted=True, state_after="persistent",
+                      read_back=list(written), restarted_after_discard=True, file_after_discard=False)
+        values.update(changes)
+        return web_smoke.EditsPersistRun(**values)
+
+    def good_refused(self):
+        return [web_smoke.EditsRefusedRun(mode, started=True, state="memory") for mode in web_smoke.SAVES_REFUSED_MODES]
+
+    def test_a_file_that_came_back_and_went_with_the_discard_and_pages_that_started_in_memory_pass(self):
+        self.assertEqual(web_smoke.check_edits(self.good_persist(), self.good_refused()), [])
+
+    def test_each_step_that_can_go_wrong_is_one_reason_of_check_11a(self):
+        cases = {
+            "error": (dict(error="the page has no Module.bagiEdits"), "no Module.bagiEdits"),
+            "state": (dict(state="memory"), "'memory', not 'persistent'"),
+            "flush": (dict(flush="quota"), "flush did not succeed: quota"),
+            "restart": (dict(restarted=False), "did not draw a frame after the reload"),
+            "state after": (dict(state_after="memory"), "'memory' after the reload"),
+            "gone": (dict(read_back=None), "is not there after it"),
+            "changed": (dict(read_back=[1, 2, 3]), "differs from the one written (3 bytes, 48 written)"),
+            "failed discard": (dict(discard_error="the empty folder could not be written to IndexedDB: quota"), "discard() failed: the empty folder"),
+            "failed discard without a text": (dict(discard_error=""), "discard() failed: no reason given"),
+            "no reload": (dict(restarted_after_discard=False, file_after_discard=None), "did not reload and draw a frame"),
+            "still there": (dict(file_after_discard=True), "still there after Module.bagiEdits.discard()"),
+        }
+        for name, (changes, text) in cases.items():
+            with self.subTest(name):
+                problems = web_smoke.check_edits(self.good_persist(**changes), self.good_refused())
+                self.assertEqual(len(problems), 1, problems)
+                self.assertTrue(problems[0].startswith("(11a) "), problems)
+                self.assertIn(text, problems[0])
+
+    def test_a_refused_indexeddb_must_not_stop_the_page_and_the_state_must_be_memory_with_a_folder(self):
+        for changes, text in ((dict(started=False, state=None), "did not start"), (dict(state="persistent"), "not 'memory'"),
+                              (dict(error="the edit layer folder '' does not exist"), "does not exist")):
+            with self.subTest(text):
+                refused = self.good_refused()
+                refused[1] = web_smoke.EditsRefusedRun("silent", **{"started": True, "state": "memory", **changes})
+                problems = web_smoke.check_edits(self.good_persist(), refused)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertTrue(problems[0].startswith("(11, IndexedDB silent): "), problems)
+                self.assertIn(text, problems[0])
+
+    def test_console_errors_and_page_errors_count_in_every_run_and_the_allow_list_applies(self):
+        error = ConsoleEntry("error", "storage exploded")
+        persist = self.good_persist(console=[error, ConsoleEntry("warning", "[edits] x")], page_errors=["boom"])
+        refused = self.good_refused()
+        refused[0].console.append(error)
+        self.assertEqual(len(web_smoke.check_edits(persist, refused)), 3)
+        self.assertEqual(web_smoke.check_edits(persist, refused, ["storage exploded"]), ["(11a): uncaught error in the page: boom"])
+
+    def test_the_problems_reach_the_verdict_of_a_run_and_a_run_without_the_check_passes(self):
+        self.assertEqual(web_smoke.evaluate(good_run(edits_problems=["(11a) boom"])), ["(11a) boom"])
+        self.assertEqual(web_smoke.evaluate(good_run(edits_problems=[])), [])
+        self.assertEqual(web_smoke.evaluate(good_run()), [])
+
+    def test_the_edit_is_a_well_formed_xml_file_of_its_own_in_every_run(self):
+        first, second = web_smoke.edits_file_bytes(), web_smoke.edits_file_bytes()
+        self.assertNotEqual(first, second)
+        root = xml.etree.ElementTree.fromstring(bytes(first))
+        self.assertEqual(root.tag, "SmokeEdit")
+
+    def test_the_check_is_opt_in_and_the_selftest_page_refuses_it(self):
+        self.assertFalse(web_smoke.parse_options(["--dist", "d"]).edits)
+        self.assertTrue(web_smoke.parse_options(["--dist", "d", "--edits"]).edits)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:
+            web_smoke.parse_options(["--selftest", "--edits"])
+        self.assertEqual(caught.exception.code, 2)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_the_page_scripts_are_valid_javascript(self):
+        for name in ("EDITS_WRITE_SCRIPT", "EDITS_READ_SCRIPT", "EDITS_DISCARD_SCRIPT", "EDITS_DISCARD_STATUS_SCRIPT"):
+            with self.subTest(name), tempfile.TemporaryDirectory() as scratch:
+                path = Path(scratch) / "script.js"
+                path.write_text(f"const f = {getattr(web_smoke, name)};\n", encoding="utf-8")
+                result = subprocess.run([NODE, "--check", str(path)], capture_output=True, text=True, check=False)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class FakeEditsPage:
+    """A page for check 11: the edit layer as the world of the test says. `discard_polls` is how many status asks the old document
+    answers before the reload; a world with `discard_fails` never reloads and says "failed"."""
+
+    def __init__(self, world, init_script):
+        self.world = world
+        self.persistent = not init_script and world.get("state", "persistent") == "persistent"
+        self.canvas = FakeCanvas([STRIPES])
+        self.file = None
+        self.reloads = 0
+        self.marker_set = False
+        self.polls_left = 0
+
+    def on(self, name, handler):
+        pass
+
+    def goto(self, url, wait_until, timeout):
+        pass
+
+    def reload(self, wait_until, timeout):
+        self.reloads += 1
+        if not (self.world.get("keeps", True) and self.persistent):
+            self.file = None
+
+    def locator(self, selector):
+        return self.canvas
+
+    def wait_for_timeout(self, milliseconds):
+        pass
+
+    def evaluate(self, script, arg=None):
+        if script == web_smoke.GAME_SHOWN_SCRIPT:
+            return True
+        state = "persistent" if self.persistent else "memory"
+        if script == web_smoke.EDITS_WRITE_SCRIPT:
+            if "error" in self.world:
+                return {"error": self.world["error"]}
+            _, written, _ = arg
+            self.file = list(written)
+            return {"state": state, "flush": self.world.get("flush") if self.persistent else None}
+        if script == web_smoke.EDITS_READ_SCRIPT:
+            return {"state": state, "bytes": self.file} if self.file is not None else {"state": state, "error": "the file is not there"}
+        if script == web_smoke.EDITS_DISCARD_SCRIPT:
+            assert arg == web_smoke.EDITS_RELOAD_MARKER
+            self.marker_set = True
+            self.polls_left = self.world.get("discard_polls", 2)
+            return None
+        assert script == web_smoke.EDITS_DISCARD_STATUS_SCRIPT
+        if self.world.get("discard_fails"):
+            return {"oldDocument": True, "state": "failed", "error": "quota"}
+        if self.marker_set and self.polls_left > 0:
+            self.polls_left -= 1
+            if self.polls_left == 0 and self.world.get("discard_throws"):
+                raise RuntimeError("Execution context was destroyed")
+            return {"oldDocument": True, "state": "running", "error": ""}
+        if self.marker_set:  # the reload happened
+            self.marker_set = False
+            self.reloads += 1
+            if not self.world.get("discard_works", True):
+                return {"oldDocument": False, "state": "idle", "error": ""}
+            self.file = None
+        return {"oldDocument": False, "state": "idle", "error": ""}
+
+
+class FakeEditsBrowser(FakeSavesBrowser):
+    def new_context(self, viewport, **kwargs):
+        browser = self
+        context = SimpleNamespace(scripts=[], kwargs=kwargs)
+        self.contexts.append(context)
+        context.add_init_script = context.scripts.append
+
+        def new_page():
+            page = FakeEditsPage(browser.world, context.scripts[0] if context.scripts else None)
+            browser.pages.append(page)
+            return page
+
+        context.new_page = new_page
+        return context
+
+
+class EditsRunTest(unittest.TestCase):
+    """run_edits_persistence and run_edits_refused against a fake browser: the order of the calls and what is judged."""
+
+    def setUp(self):
+        patcher = mock.patch.object(web_smoke, "POLL_INTERVAL_SECONDS", 0.01)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_checks(self, timeout=1.0, **world):
+        browser = FakeEditsBrowser(world)
+        playwright = SimpleNamespace(chromium=SimpleNamespace(launch=lambda headless, args, **kwargs: browser,
+                                                              executable_path=str(Path(__file__))))
+        api = SimpleNamespace(sync_playwright=lambda: contextlib.nullcontext(playwright))
+        problems = web_smoke.run_edits_checks(api, "http://h/", options(timeout=timeout))
+        return problems, browser
+
+    def test_a_layer_that_keeps_the_file_and_empties_at_the_discard_passes_in_three_fresh_contexts(self):
+        problems, browser = self.run_checks()
+        self.assertEqual(problems, [])
+        self.assertEqual(len(browser.contexts), 1 + len(web_smoke.SAVES_REFUSED_MODES))
+        self.assertEqual([page.reloads for page in browser.pages], [2, 0, 0])
+        self.assertEqual([bool(context.scripts) for context in browser.contexts], [False, True, True])
+        self.assertTrue(browser.closed)
+
+    def test_a_reload_that_the_polling_does_not_see_as_an_answer_is_waited_for(self):
+        problems, _ = self.run_checks(discard_polls=4, discard_throws=True)
+        self.assertEqual(problems, [])
+
+    def test_a_layer_that_loses_the_file_at_the_reload_fails_11a_before_any_discard(self):
+        problems, browser = self.run_checks(keeps=False)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("is not there after it", problems[0])
+        self.assertEqual(browser.pages[0].reloads, 1)
+
+    def test_a_discard_that_reloads_and_leaves_the_file_is_found(self):
+        problems, _ = self.run_checks(discard_works=False)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("still there after", problems[0])
+
+    def test_a_discard_that_says_failed_is_reported_with_its_text_and_nothing_waits_for_a_reload(self):
+        problems, browser = self.run_checks(discard_fails=True)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("discard() failed: quota", problems[0])
+        self.assertEqual(browser.pages[0].reloads, 1)
+
+    def test_a_discard_that_never_reloads_is_a_reason_when_the_time_is_gone(self):
+        problems, _ = self.run_checks(timeout=0.05, discard_polls=10**6)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("did not reload and draw a frame", problems[0])
+
+    def test_a_page_whose_state_is_memory_never_reloads_and_fails_11a(self):
+        problems, browser = self.run_checks(state="memory")
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("'memory', not 'persistent'", problems[0])
+        self.assertEqual(browser.pages[0].reloads, 0)
+
+    def test_a_page_without_the_module_is_reported_in_every_run(self):
+        problems, _ = self.run_checks(error="the page has no Module.bagiEdits")
+        self.assertEqual(len(problems), 1 + len(web_smoke.SAVES_REFUSED_MODES), problems)
+
+    def test_run_smoke_runs_check_11_for_a_dist_and_prints_its_line(self):
+        with tempfile.TemporaryDirectory() as folder:
+            dist = package_fake_dist(Path(folder))
+            browser = FakeEditsBrowser({})
+            fake = FakePlaywright(FakePage(FakeCanvas([STRIPES], after_click=[OTHER_STRIPES])))
+            launched = []  # the first browser is the one of the checks 1 to 7, the next one is that of check 11
+
+            def launch(headless, args, **kwargs):
+                launched.append(1)
+                return fake._launch(headless, args, **kwargs) if len(launched) == 1 else browser
+
+            fake.chromium.launch = launch
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), mock.patch.object(web_smoke, "CLICK_TIMEOUT_SECONDS", 0.05):
+                code = web_smoke.run_smoke(options(selftest=False, dist=dist, upload_check=False, edits=True),
+                                           SimpleNamespace(sync_playwright=fake.sync_playwright))
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn("ok: (11)", out.getvalue())
+        self.assertEqual(len(browser.pages), 1 + len(web_smoke.SAVES_REFUSED_MODES))
 
 
 class GameShownScriptTest(unittest.TestCase):

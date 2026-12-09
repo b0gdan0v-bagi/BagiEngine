@@ -19,8 +19,9 @@
  *   answer changes nothing and the mount is never written again: a late load would overwrite what the game wrote meanwhile.
  * - state ("persistent" or "memory"; "memory" until the load is answered), markDirty() (the folder changed: write it to IndexedDB
  *   soon) and flush(callback) (write it now). Writes are batched: a burst of markDirty() is one FS.syncfs(false), never two at
- *   once; a write during a sync makes one more after it; a failed sync is reported once with console.warn and tried again by the
- *   next markDirty(). The tab being hidden or closed flushes at once (best effort: the browser may cut the transaction).
+ *   once, and the folders of a page never sync together either (Emscripten warns about two FS.syncfs in flight); a write during
+ *   a sync makes one more after it; a failed sync is reported once with console.warn and tried again by the next markDirty().
+ *   The tab being hidden or closed flushes at once (best effort: the browser may cut the transaction).
  * - settled and whenSettled(callback): the first load is over (answered, failed or timed out); the callback gets the state, once.
  * - directory: what begin() or beginInMemory() was given; empty before.
  * - addPreRun(function): Module.preRun is an array, a function or absent; this appends to it.
@@ -47,6 +48,34 @@ var bagiKeptFolder = (function () {
     }
     if (typeof ENVIRONMENT_IS_PTHREAD !== "undefined" && ENVIRONMENT_IS_PTHREAD) {
         return null;  // the module's script also runs in every thread worker
+    }
+
+    // Emscripten's FS.syncfs walks every IDBFS mount and warns (as an error line, which the smoke fails on) when two run at once: a
+    // page with two folders asks for the first loads together. So all folders of the page share one gate: a job starts when the
+    // one before it was answered, and its `release` is called once, whatever the answer
+    var syncQueue = [];
+    var syncBusy = false;
+
+    function pumpSyncs() {
+        if (syncBusy || syncQueue.length === 0) {
+            return;
+        }
+        var job = syncQueue.shift();
+        syncBusy = true;
+        var released = false;
+        job(function release() {
+            if (released) {
+                return;
+            }
+            released = true;
+            syncBusy = false;
+            pumpSyncs();
+        });
+    }
+
+    function enqueueSync(job) {
+        syncQueue.push(job);
+        pumpSyncs();
     }
 
     function describe(error) {
@@ -156,11 +185,17 @@ var bagiKeptFolder = (function () {
                 }
             }
 
-            try {
-                FS.syncfs(false, done);
-            } catch (error) {
-                done(error);
-            }
+            enqueueSync(function (release) {
+                try {
+                    FS.syncfs(false, function (error) {
+                        release();
+                        done(error);
+                    });
+                } catch (error) {
+                    release();
+                    done(error);
+                }
+            });
         }
 
         function markDirty() {
@@ -316,14 +351,26 @@ var bagiKeptFolder = (function () {
                     timeoutTimer = null;
                     settle(false, "IndexedDB did not answer in time");
                 }, kLoadTimeoutMs);
-                FS.syncfs(true, function (error) {
+                enqueueSync(function (release) {
                     if (settled) {
-                        return;  // timed out: a late answer is ignored
+                        release();  // timed out while it waited for the other folder: no load is started
+                        return;
                     }
-                    if (error) {
-                        settle(false, "IndexedDB could not be read: " + describe(error));
-                    } else {
-                        settle(true);
+                    try {
+                        FS.syncfs(true, function (error) {
+                            release();
+                            if (settled) {
+                                return;  // timed out: a late answer is ignored
+                            }
+                            if (error) {
+                                settle(false, "IndexedDB could not be read: " + describe(error));
+                            } else {
+                                settle(true);
+                            }
+                        });
+                    } catch (error) {
+                        release();
+                        settle(false, "the mount failed: " + describe(error));
                     }
                 });
             } catch (error) {

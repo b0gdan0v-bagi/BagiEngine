@@ -63,6 +63,14 @@ The checks, in this order:
      stalled half way would move on the frames the return woke). The draw calls of each step are printed. The --selftest page then
      draws only when something asks (faults ondemand-busy, ondemand-deaf-resize, ondemand-deaf-visibility, ondemand-stalls).
 
+ 11. (only with --edits, for the page of a build with the editor) the edit layer of web/edits.js (web/CLAUDE.md), in three runs of a
+     browser of their own, each in a fresh profile. (a) `Module.bagiEdits.state` is "persistent"; `<directory>/config/SmokeEdit.xml` is
+     written through `Module.FS`, `Module.bagiEdits.flush` answers with no error, the page is reloaded and the file is read back byte
+     for byte; then `Module.bagiEdits.discard()` makes the page reload again and the file is gone (a `discardState` "failed" is the
+     reason, with its text). (b) and (c): the page with IndexedDB made to throw on `open`, and with `open` that never answers: the page
+     still starts, the state is "memory" and the folder exists. The console has no error outside the allow-list in each run. The
+     --selftest page has no module: --edits is refused with it.
+
 The page is opened with `?fullscreen=0` (the switch of the shell, web/shell.html): without it the first tap of --touch would ask for
 fullscreen and resize the canvas under checks 3 and 5. So the smoke does not exercise the first-tap request, the toggle button or the
 orientation lock (a real phone does).
@@ -154,6 +162,11 @@ SAVES_REFUSED_SCRIPTS = {
     "throws": "IDBFactory.prototype.open = function () { throw new DOMException('refused on purpose', 'SecurityError'); };",
     "silent": "IDBFactory.prototype.open = function () { return {}; };",
 }
+# Check 11: the file written below the layer's folder (web/edits.js; the two folders of FileSystem/CLAUDE.md, "Content overlay"), the
+# longest wait for the flush, and the marker that tells the old document from the one after the reload that discard() makes
+EDITS_FILE_NAME = "config/SmokeEdit.xml"
+EDITS_FLUSH_TIMEOUT_SECONDS = 15.0
+EDITS_RELOAD_MARKER = "__bagiSmokeBeforeDiscard"
 # Check 9: the console line of Application.cpp, the two chords of ProfilerToggle.h, the file the overlay saves, and what a good trace
 # holds. The export is tried again while the ring (which runs only while the overlay is open) has too few frames
 STATS_CONSOLE_PATTERN = r"Profiler: stats build"
@@ -282,6 +295,60 @@ SAVES_READ_SCRIPT = """(path) => {
         return {state: saves.state, error: "the file is not there: " + error};
     }
 }"""
+# Run in the page: the state of the edit layer and, when it is persistent, a write below its folder through Module.FS and a flush
+EDITS_WRITE_SCRIPT = """async ([name, bytes, timeoutMs]) => {
+    const edits = window.Module && window.Module.bagiEdits;
+    if (!edits) {
+        return {error: "the page has no Module.bagiEdits (a page without the editor, or built without web/edits.js?)"};
+    }
+    const FS = window.Module.FS;
+    if (!FS) {
+        return {error: "Module.FS is not exported (-sEXPORTED_RUNTIME_METHODS=FS)"};
+    }
+    const state = edits.state;
+    const directory = edits.directory;
+    if (!directory || !FS.analyzePath(directory).exists) {
+        return {state: state, error: "the edit layer folder '" + directory + "' does not exist"};
+    }
+    try {
+        const path = directory + "/" + name;
+        const parent = path.substring(0, path.lastIndexOf("/"));
+        if (!FS.analyzePath(parent).exists) {
+            FS.mkdir(parent);
+        }
+        FS.writeFile(path, new Uint8Array(bytes));
+    } catch (error) {
+        return {state: state, error: "the file could not be written: " + error};
+    }
+    if (state !== "persistent") {
+        return {state: state, flush: null};
+    }
+    const flush = await new Promise((resolve) => {
+        const timer = setTimeout(() => resolve("no answer within " + timeoutMs / 1000 + " s"), timeoutMs);
+        edits.flush((error) => { clearTimeout(timer); resolve(error); });
+    });
+    return {state: state, flush: flush};
+}"""
+EDITS_READ_SCRIPT = """(name) => {
+    const edits = window.Module && window.Module.bagiEdits;
+    if (!edits || !window.Module.FS) {
+        return {error: "the page has no Module.bagiEdits or Module.FS after the reload"};
+    }
+    try {
+        return {state: edits.state, bytes: Array.from(window.Module.FS.readFile(edits.directory + "/" + name))};
+    } catch (error) {
+        return {state: edits.state, error: "the file is not there: " + error};
+    }
+}"""
+# discard() reloads the page when the empty folder is stored; the marker lives only in the old document
+EDITS_DISCARD_SCRIPT = """(marker) => {
+    window[marker] = true;
+    window.Module.bagiEdits.discard();
+}"""
+EDITS_DISCARD_STATUS_SCRIPT = """(marker) => {
+    const edits = window.Module && window.Module.bagiEdits;
+    return {oldDocument: window[marker] === true, state: edits ? edits.discardState : null, error: edits ? edits.discardError : ""};
+}"""
 # What the page tells about itself (page.evaluate); read after the first frame
 PAGE_INFO_SCRIPT = """() => {
     const canvas = document.querySelector("canvas#canvas");
@@ -347,6 +414,7 @@ class BrowserRun:
     web_manifest_problems: list[str] | None = None  # check 6, made by check_web_manifest and check_page_icon (None: not made)
     upload_problems: list[str] | None = None  # check 7, made by check_upload (None: not made)
     saves_problems: list[str] | None = None  # check 8, made by check_saves (None: not made)
+    edits_problems: list[str] | None = None  # check 11, made by check_edits (None: not made)
     stats_problems: list[str] | None = None  # check 9, made by check_stats (None: not made)
     stats_summary: str = ""  # what check 9 saw in the trace, for the report
     on_demand_problems: list[str] | None = None  # check 10, made by check_on_demand (None: not made)
@@ -376,6 +444,36 @@ class SavesRefusedRun:
     started: bool = False  # the game drew a frame
     state: str | None = None
     error: str | None = None
+    console: list[ConsoleEntry] = field(default_factory=list)
+    page_errors: list[str] = field(default_factory=list)
+
+
+@dataclass
+class EditsPersistRun:
+    """Check 11 (a): what the page showed across a write, a flush, a reload, a discard and the reload after it."""
+
+    written: list[int] = field(default_factory=list)
+    state: str | None = None  # Module.bagiEdits.state before the first reload
+    flush: str | None = None  # None: the flush answered with no error, else why not
+    restarted: bool = False  # the game drew a frame after the reload
+    state_after: str | None = None
+    read_back: list[int] | None = None
+    discard_error: str | None = None  # the text of a discard that ended in state "failed"
+    restarted_after_discard: bool = False  # the page reloaded and the game drew a frame
+    file_after_discard: bool | None = None  # the file is still there after the discard (None: not looked at)
+    error: str | None = None  # the page could not be driven (no Module.bagiEdits, Module.FS, folder, file)
+    console: list[ConsoleEntry] = field(default_factory=list)
+    page_errors: list[str] = field(default_factory=list)
+
+
+@dataclass
+class EditsRefusedRun:
+    """Check 11 (b), (c): the page started with IndexedDB made to fail in the way `mode` names."""
+
+    mode: str
+    started: bool = False  # the game drew a frame
+    state: str | None = None
+    error: str | None = None  # also: the folder does not exist
     console: list[ConsoleEntry] = field(default_factory=list)
     page_errors: list[str] = field(default_factory=list)
 
@@ -442,6 +540,7 @@ class Options:
     on_demand: bool = False
     query: list[tuple[str, str]] = field(default_factory=list)
     click_check: bool = True
+    edits: bool = False
 
 
 # ----- command line -----
@@ -509,6 +608,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--on-demand", action="store_true",
                         help=f"also run check 10: a page that draws on demand rests ({ON_DEMAND_REST_SECONDS:g} s without a draw call) and wakes on the "
                              "click, on a resize and on a tab that comes back (the --selftest page then draws on demand too)")
+    parser.add_argument("--edits", action="store_true",
+                        help="also run check 11 (the edit layer of an editor page survives a reload and is emptied by Discard My Edits); "
+                             "needs a dist built with the editor, which the --selftest page is not")
     return parser
 
 
@@ -524,6 +626,8 @@ def parse_options(argv: list[str] | None = None) -> Options:
         parser.error(f"--selftest-fault {args.selftest_fault} belongs to --stats")
     if args.selftest_fault in SELFTEST_ON_DEMAND_FAULTS and not args.on_demand:
         parser.error(f"--selftest-fault {args.selftest_fault} belongs to --on-demand")
+    if args.edits and args.selftest:
+        parser.error("--edits needs the page of an editor build (--dist): the --selftest page has no Module.bagiEdits")
     if args.timeout <= 0 or args.settle < 0:
         parser.error("--timeout must be positive and --settle not negative")
     if args.device_scale_factor <= 0:
@@ -541,7 +645,7 @@ def parse_options(argv: list[str] | None = None) -> Options:
     return Options(args.dist, args.selftest, args.click, args.viewport, args.timeout, args.settle, args.allow_console,
                    args.chromium_arg, args.selftest_fault, args.browser_channel, args.executable_path, args.device_scale_factor,
                    args.touch, args.expect_console, not args.no_upload_check, not args.no_saves_check and not args.selftest, args.stats,
-                   args.on_demand, args.query, not args.no_click_check)
+                   args.on_demand, args.query, not args.no_click_check, args.edits)
 
 
 # ----- judging: no browser needed -----
@@ -644,6 +748,8 @@ def evaluate(run: BrowserRun, allow_console: list[str] | None = None, expect_con
         problems.extend(run.upload_problems)
     if run.saves_problems:
         problems.extend(run.saves_problems)
+    if run.edits_problems:
+        problems.extend(run.edits_problems)
     if run.stats_problems:
         problems.extend(run.stats_problems)
     if run.on_demand_problems:
@@ -692,6 +798,48 @@ def check_saves(persist: SavesPersistRun, refused: list[SavesRefusedRun], allow_
                             "must not stop the game")
         elif run.state != "memory":
             problems.append(f"{label}: Module.bagiSaves.state is {run.state!r}, not 'memory'")
+        problems.extend(console_error_problems(label + ":", run.console, run.page_errors, allow))
+    return problems
+
+
+def check_edits(persist: EditsPersistRun, refused: list[EditsRefusedRun], allow_console: list[str] | None = None) -> list[str]:
+    """Check 11 on what the three browser runs showed: the reasons, empty when the file written below the layer's folder is there after
+    a reload and gone after the discard, and the page starts, in state "memory" with its folder, when IndexedDB is refused."""
+    allow = allow_console or []
+    problems = []
+    label = "(11a) reload"
+    if persist.error:
+        problems.append(f"{label}: {persist.error}")
+    elif persist.state != "persistent":
+        problems.append(f"{label}: Module.bagiEdits.state is {persist.state!r}, not 'persistent': IndexedDB was refused in this browser, "
+                        "did not answer in time, or the page could not be named (its manifest.json)")
+    elif persist.flush is not None:
+        problems.append(f"{label}: Module.bagiEdits.flush did not succeed: {persist.flush}")
+    elif not persist.restarted:
+        problems.append(f"{label}: the game did not draw a frame after the reload (the module may not have run)")
+    elif persist.state_after != "persistent":
+        problems.append(f"{label}: Module.bagiEdits.state is {persist.state_after!r} after the reload, not 'persistent'")
+    elif persist.read_back is None:
+        problems.append(f"{label}: the file written before the reload is not there after it")
+    elif persist.read_back != persist.written:
+        problems.append(f"{label}: the file after the reload differs from the one written ({len(persist.read_back)} bytes, "
+                        f"{len(persist.written)} written)")
+    elif persist.discard_error is not None:
+        problems.append(f"(11a) discard: Module.bagiEdits.discard() failed: {persist.discard_error or 'no reason given'}")
+    elif not persist.restarted_after_discard:
+        problems.append("(11a) discard: the page did not reload and draw a frame after Module.bagiEdits.discard()")
+    elif persist.file_after_discard:
+        problems.append("(11a) discard: the file is still there after Module.bagiEdits.discard() and the reload")
+    problems.extend(console_error_problems("(11a):", persist.console, persist.page_errors, allow))
+    for run in refused:
+        label = f"(11, IndexedDB {run.mode})"
+        if run.error:
+            problems.append(f"{label}: {run.error}")
+        elif not run.started:
+            problems.append(f"{label}: the page did not start (no frame was drawn, the module may not have run): a refused IndexedDB "
+                            "must not stop the game")
+        elif run.state != "memory":
+            problems.append(f"{label}: Module.bagiEdits.state is {run.state!r}, not 'memory'")
         problems.extend(console_error_problems(label + ":", run.console, run.page_errors, allow))
     return problems
 
@@ -1410,6 +1558,92 @@ def run_saves_checks(playwright_api, url: str, options: Options) -> list[str]:
     return check_saves(persist, refused, options.allow_console)
 
 
+def edits_file_bytes() -> list[int]:
+    """The bytes of the smoke's edit: an XML file, because every start of the page parses each .xml of the layer (a config of the
+    stem SmokeEdit), with a token that makes each run's bytes its own."""
+    return list(f'<SmokeEdit token="{secrets.token_hex(16)}"/>\n'.encode("ascii"))
+
+
+def run_edits_persistence(browser, url: str, options: Options) -> EditsPersistRun:
+    """Check 11 (a): write below the layer's folder, flush, reload, read it back, discard, and look for it after the reload."""
+    run = EditsPersistRun(written=edits_file_bytes())
+    page, canvas = open_game_page(browser, url, options, run.console, run.page_errors)
+    if not game_draws(page, canvas, options.timeout):
+        run.error = "the game did not draw a frame (the module may not have run), so the edit layer was not tried"
+        return run
+    answer = page.evaluate(EDITS_WRITE_SCRIPT, [EDITS_FILE_NAME, run.written, EDITS_FLUSH_TIMEOUT_SECONDS * 1000])
+    run.state = answer.get("state")
+    if "error" in answer:
+        run.error = answer["error"]
+        return run
+    run.flush = answer.get("flush")
+    if run.state != "persistent" or run.flush is not None:
+        return run
+    page.reload(wait_until="load", timeout=options.timeout * 1000)
+    run.restarted = game_draws(page, canvas, options.timeout)
+    if not run.restarted:
+        return run
+    answer = page.evaluate(EDITS_READ_SCRIPT, EDITS_FILE_NAME)
+    run.state_after = answer.get("state")
+    if "bytes" in answer:
+        run.read_back = answer["bytes"]
+    elif run.state_after is None:
+        run.error = answer.get("error")
+    if run.read_back != run.written:
+        return run
+    page.evaluate(EDITS_DISCARD_SCRIPT, EDITS_RELOAD_MARKER)
+    status = wait_for_discard(page, options.timeout)
+    if status.get("state") == "failed":
+        run.discard_error = status.get("error") or ""
+        return run
+    if status.get("oldDocument") is not False:
+        return run
+    run.restarted_after_discard = game_draws(page, canvas, options.timeout)
+    if run.restarted_after_discard:
+        answer = page.evaluate(EDITS_READ_SCRIPT, EDITS_FILE_NAME)
+        run.file_after_discard = "bytes" in answer
+    return run
+
+
+def wait_for_discard(page, timeout: float) -> dict:
+    """Polls the page until the document that called discard() is gone (the reload) or discard() says it failed; returns the last
+    answer of EDITS_DISCARD_STATUS_SCRIPT ({} when none came: the page is between two documents)."""
+    def ask() -> dict:
+        try:
+            return page.evaluate(EDITS_DISCARD_STATUS_SCRIPT, EDITS_RELOAD_MARKER)
+        except Exception:  # the old document is being torn down
+            return {}
+
+    answer, _ = poll(ask, lambda status: status.get("state") == "failed" or status.get("oldDocument") is False, timeout,
+                     sleep=page_sleep(page))
+    return answer
+
+
+def run_edits_refused(browser, url: str, options: Options, mode: str) -> EditsRefusedRun:
+    """Check 11 (b), (c): the page starts with IndexedDB failing as `mode` says and keeps its layer in memory, in a folder."""
+    run = EditsRefusedRun(mode)
+    page, canvas = open_game_page(browser, url, options, run.console, run.page_errors, SAVES_REFUSED_SCRIPTS[mode])
+    run.started = game_draws(page, canvas, options.timeout)
+    if not run.started:
+        return run
+    answer = page.evaluate(EDITS_WRITE_SCRIPT, [EDITS_FILE_NAME, edits_file_bytes(), EDITS_FLUSH_TIMEOUT_SECONDS * 1000])
+    run.state = answer.get("state")
+    run.error = answer.get("error")
+    return run
+
+
+def run_edits_checks(playwright_api, url: str, options: Options) -> list[str]:
+    """Check 11: runs the three browsers of the module comment against the page at `url` and judges them."""
+    with playwright_api.sync_playwright() as playwright:
+        browser = launch_browser(playwright, options)
+        try:
+            persist = run_edits_persistence(browser, url, options)
+            refused = [run_edits_refused(browser, url, options, mode) for mode in SAVES_REFUSED_MODES]
+        finally:
+            browser.close()
+    return check_edits(persist, refused, options.allow_console)
+
+
 def run_stats_check(browser, url: str, options: Options) -> StatsRun:
     """Check 9: show the overlay, then save the trace until it is good or the attempts are gone."""
     run = StatsRun()
@@ -1593,6 +1827,8 @@ def run_smoke(options: Options, playwright_api) -> int:
                 run.web_manifest_problems = [*check_web_manifest(fetch), *check_page_icon(fetch)]
                 if options.saves_check:
                     run.saves_problems = run_saves_checks(playwright_api, url, options)
+                if options.edits:
+                    run.edits_problems = run_edits_checks(playwright_api, url, options)
                 if options.stats:
                     run.stats_problems, run.stats_summary = run_stats_checks(playwright_api, url, options)
                 if options.on_demand:
@@ -1642,6 +1878,9 @@ def run_smoke(options: Options, playwright_api) -> int:
     if options.on_demand:
         print(f"ok: (10) the page rests with no draw call, wakes on the {'tap' if run.touch else 'click'}, on a resize and on a tab that comes back, "
               "and nothing stood half way")
+    if options.edits:
+        print("ok: (11) a file written below the edit layer's folder is read back after a reload and gone after Discard My Edits; "
+              "with IndexedDB refused the page still starts, in state memory, with its folder")
     print("PASS")
     return EXIT_PASSED
 
