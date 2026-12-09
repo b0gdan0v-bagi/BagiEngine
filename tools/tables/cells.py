@@ -72,7 +72,10 @@ def parse_cell(column: Column, text: str) -> CellValue | None:
 
 
 def parse_key(kind: str, values: tuple[str, ...], text: str) -> str:
-    """A map key of `kind` (a string, an integer, an enum with the names `values`, a bool) as XML text: one place for the key of a map cell and of a child table's key column."""
+    """A trimmed map key of `kind` (a string, an integer, an enum with the names `values`, a bool) as XML text, the key rules of a map cell.
+
+    A child table's key column is read by `parse_cell` with the key's kind (it also trims and handles an empty cell, which is an error there); both end in
+    the same `_parse_*` helpers, so one text is a key in both or in neither (tests/test_cells.py)."""
     if kind == "string":
         return _parse_string(text)
     if kind == "bool":

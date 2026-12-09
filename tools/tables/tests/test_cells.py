@@ -1,5 +1,7 @@
 """One cell against its column: every kind accepted and refused, with the message the designer reads."""
 
+import re
+
 import pytest
 from cells import CellError, MapCell, parse_cell, parse_key
 from schema_model import Column
@@ -202,8 +204,34 @@ def test_an_empty_map_cell_is_no_value_unless_required() -> None:
     assert refusal(map_column(required=True), "") == "a value is required"
 
 
-def test_a_key_column_of_a_child_table_reads_a_key_like_a_map_cell_does() -> None:
-    assert parse_key("int32", (), "012") == "12"
-    assert parse_key("enum", ("A", "B"), "B") == "B"
-    with pytest.raises(CellError, match="'x' is not an integer"):
-        parse_key("int32", (), "x")
+KEY_CASES = [
+    ("string", (), "knight", True),
+    ("string", (), "  padded  ", True),
+    ("bool", (), "TRUE", True),
+    ("bool", (), "yes", False),
+    ("int32", (), "012", True),
+    ("int32", (), "-5", True),
+    ("int32", (), "x", False),
+    ("int32", (), "3.0", False),
+    ("int32", (), "1,000", False),
+    ("uint8", (), "256", False),
+    ("uint8", (), "-1", False),
+    ("enum", ("Low", "High"), "High", True),
+    ("enum", ("Low", "High"), "high", False),
+    ("enum", ("Low", "High"), "Mid", False),
+]
+
+
+@pytest.mark.parametrize(("kind", "values", "text", "accepted"), KEY_CASES)
+def test_a_map_cell_and_a_key_column_accept_and_refuse_the_same_keys(kind: str, values: tuple[str, ...], text: str, accepted: bool) -> None:
+    map_cell = column("int32", map_of=True, key_kind=kind, key_values=values)
+    key_column = Column(path=("tier",), kind=kind, values=values, required=True)
+    if not accepted:
+        in_key_column = refusal(key_column, text)
+        assert in_key_column in refusal(map_cell, f"{text}=1")
+        with pytest.raises(CellError, match=re.escape(in_key_column)):
+            parse_key(kind, values, text.strip())
+        return
+    written = parse_cell(key_column, text)
+    assert written == parse_key(kind, values, text.strip())
+    assert parse_cell(map_cell, f"{text}=1") == MapCell(((written, "1"),))

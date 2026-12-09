@@ -4,29 +4,34 @@ Balance data lives in a spreadsheet; the engine reads XML. This tool turns the C
 
 | File | Purpose |
 |------|---------|
-| `tables.py` | The commands `import` and `check`; `main(argv)` is importable, so tests call it without a subprocess |
-| `manifest.py` | The manifest: `ConfigSpec`, `TableSpec` (with `refs`, `children`, `parent`, `key`) and their refusals |
+| `tables.py` | The commands `fetch`, `import` and `check`; `main(argv)` is importable, so tests call it without a subprocess |
+| `fetch.py` | One sheet from its Google export link: the URL, the opener (http and https only), one `FetchError` message per kind of failure |
+| `schema_source.py` | The schema for `import`: a JSON file, or a built game asked through `tools/schema/export_schema.py` |
+| `manifest.py` | The manifest: `ConfigSpec`, `TableSpec` (with `refs`, `children`, `parent`, `key`, `gid`), `Manifest` (the configs and the spreadsheet id) and their refusals |
 | `table_tree.py` | The manifest against the schema: for each table its element type, columns, id, referenced tables and child tables (`Table`, `ConfigTree`) |
 | `table_import.py` | The sheets read into rows, then the cross-table pass (ids, references, parents, map keys) and the children placed in their parents |
 | `schema_model.py` | The schema JSON to the **columns** of a table: own and inherited fields (parent first), a nested object or a pair as dotted names, a scalar map as one column, the kinds the import cannot read kept with a reason |
-| `cells.py` | One cell and its column to the XML text the serializers write, or one `CellError`; the one place of the key rules of a map |
+| `cells.py` | One cell and its column to the XML text the serializers write, or one `CellError` (`parse_cell`); `parse_key` holds the key rules of a map cell, and a child's key column goes through `parse_cell`, both ending in the same helpers |
 | `csv_table.py` | The sheet file, the A1 address of a cell |
 | `xml_out.py` | The document text, the body hash, the generated header |
 | `tables_common.py` | The cell separators, the error cap, the header text, the exit codes (the names of the XML and the codes come from `tools/schema/schema_common.py`) |
 
 ```bash
-python3 engine/tools/tables/tables.py import --manifest tables.json --schema schema.json --csv-dir sheets --out-dir config
+python3 engine/tools/tables/tables.py fetch  --manifest tables.json --csv-dir sheets [--spreadsheet ID] [--base-url URL] [--timeout SECONDS]
+python3 engine/tools/tables/tables.py import --manifest tables.json --csv-dir sheets --out-dir config  (--schema schema.json | --exe BUILT_GAME | --preset P --game G [--root R])
 python3 engine/tools/tables/tables.py check  --manifest tables.json --out-dir config
 ```
 
-Exit 0 ok, 1 errors in the data or a hand-edited config, 2 a bad command line, manifest, schema or sheet file.
+`import` takes the schema from exactly one source. `--exe` or `--preset P --game G` (the executable `build/<P>/bin/<G>` of the repository `R`, default the engine's) start the built game and ask it (`--startup-timeout`); a game that is not built, does not start, refuses `schema` or gives another schema version is exit 2 with what to do, never a skip: a tool that writes configs does not skip. `check` prints `ok <path>` for each good config and is the entry point of a game's CI: `be_add_game_tables_check(NAME <ctest name> MANIFEST <file> OUT_DIR <dir>)` in the game's CMakeLists registers it as a ctest entry (`cmake/BagiEngine.cmake`).
+
+Exit 0 ok, 1 errors in the data, a hand-edited config or a sheet that could not be fetched, 2 a bad command line, manifest, schema or sheet file.
 
 ## The manifest
 
 ```json
-{"version": 1,
+{"version": 1, "spreadsheet": "1AbC-dEf_0123",
  "configs": [{"file": "Roster", "type": "RosterConfig", "tables": [
-   {"field": "factions", "sheet": "Factions", "id": "id"},
+   {"field": "factions", "sheet": "Factions", "gid": "0", "id": "id"},
    {"field": "units", "sheet": "Units", "id": "id",
     "refs": {"faction": "Factions", "allies": "Units"},
     "children": [
@@ -34,7 +39,7 @@ Exit 0 ok, 1 errors in the data or a hand-edited config, 2 a bad command line, m
       {"field": "perks", "sheet": "Perks", "parent": "unit", "key": "tier"}]}]}]}
 ```
 
-`file` is the stem written as `<out-dir>/<file>.xml`, `type` the reflected root type, `field` a list field of it whose element is an object, `sheet` the file `<csv-dir>/<sheet>.csv` (one sheet is one table of the whole manifest), `id` the column that must be unique and non-empty (optional; the sheet must have it). An unknown key is an error and the message lists what that kind of table takes. A reference lives in the manifest, never in reflection (it has no `ref` attribute).
+`file` is the stem written as `<out-dir>/<file>.xml`, `type` the reflected root type, `field` a list field of it whose element is an object, `sheet` the file `<csv-dir>/<sheet>.csv` (one sheet is one table of the whole manifest), `id` the column that must be unique and non-empty (optional; the sheet must have it). `spreadsheet` and `gid` (optional, for `fetch` only) say where a sheet comes from: the spreadsheet id is the part of the link between `/d/` and `/edit`, no secret and no key; `gid` is the number after `#gid=` of the tab (a number or its digits as text, one per table). An unknown key is an error and the message lists what that kind of table takes. A reference lives in the manifest, never in reflection (it has no `ref` attribute).
 
 ## References and child tables
 
@@ -56,6 +61,14 @@ The root element is named like the root type (`schema_to_xsd.py` binds a file by
 
 **A generated config is never edited by hand, the table is.** A game keeps `tables.json` and the CSV in its own repository and runs the tool there; the engine's own configs are not generated by it.
 
+## Google Sheets
+
+`fetch` downloads every table of the manifest, children too, into `<csv-dir>/<sheet>.csv` (the folder is created). Only the standard library, no key and no sign-in: the spreadsheet must be shared **Share > Anyone with the link > Viewer**. A table with a `gid` is asked by `<base>/spreadsheets/d/<id>/export?format=csv&gid=<gid>`, one without by the tab named like its `sheet` through `<base>/spreadsheets/d/<id>/gviz/tq?tqx=out:csv&sheet=<name>`; `<base>` is `https://docs.google.com`, `--base-url` replaces it (a proxy, a test server; `http` and `https` only, `file:` is never opened, a redirect included). Prefer `gid`: for a tab name Google does not know the name form answers the first tab, so a typo is caught only by the import's column checks.
+
+Every failure is its own message with the sheet named (not shared or a wrong id, a timeout, a host that does not answer, an HTTP status, an empty or non-UTF-8 answer, an answer over the size cap); all sheets are tried and **nothing is written when one fails**, so the CSV folder is all of one fetch or what it was. The bytes are written as received, so a diff of the CSV in git is the data and nothing else. `import` never touches the network: the committed CSV folder is the offline copy that CI and tests read, and a fetch is a deliberate step whose diff is the review.
+
+A sheet in a locale with a decimal comma (`1,5`) is refused by the import with a message that says so; set the spreadsheet's locale to one with a point (File > Settings).
+
 ## Not here yet
 
-Google Sheets, the live schema from a built game, export back to CSV, a hot-reload test and the guide page.
+Export back to CSV, a hot-reload test and the guide page.
