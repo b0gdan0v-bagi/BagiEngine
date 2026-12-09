@@ -1,7 +1,10 @@
 """`tables.py check`: a generated file is accepted, and a missing, headerless or edited one is reported."""
 
+import json
+import shutil
+
 import pytest
-from conftest import Workspace
+from conftest import FIXTURES, Workspace
 from tables import main
 
 
@@ -50,3 +53,29 @@ def test_a_bad_manifest_is_exit_2(generated: Workspace, capsys: pytest.CaptureFi
     generated.manifest.write_text("[]", encoding="utf-8")
     code, errors = check(generated, capsys)
     assert code == 2 and "must be a JSON object" in errors[0]
+
+
+def test_a_good_config_is_printed_with_ok_and_the_count_stays_the_last_line(generated: Workspace, capsys: pytest.CaptureFixture[str]) -> None:
+    capsys.readouterr()
+    assert main(generated.check_args()) == 0
+    assert capsys.readouterr().out.splitlines() == [f"ok {generated.heroes_xml}", "1 generated config(s) are as they were written"]
+
+
+def test_the_roster_set_is_printed_with_ok(roster: Workspace, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(roster.import_args()) == 0
+    capsys.readouterr()
+    assert main(roster.check_args()) == 0
+    assert capsys.readouterr().out.splitlines() == [f"ok {roster.roster_xml}", "1 generated config(s) are as they were written"]
+
+
+def test_an_edited_file_is_a_problem_and_the_other_config_of_the_manifest_is_still_ok(roster: Workspace, capsys: pytest.CaptureFixture[str]) -> None:
+    shutil.copy(FIXTURES / "csv" / "Heroes.csv", roster.csv_dir / "Heroes.csv")
+    heroes = json.loads((FIXTURES / "manifest.json").read_text(encoding="utf-8"))["configs"]
+    roster.edit_manifest(lambda data: data["configs"].extend(heroes))
+    assert main(roster.import_args()) == 0
+    roster.heroes_xml.write_bytes(roster.heroes_xml.read_bytes().replace(b'hp="120"', b'hp="121"'))
+    capsys.readouterr()
+    assert main(roster.check_args()) == 1
+    output = capsys.readouterr()
+    assert output.out.splitlines() == [f"ok {roster.roster_xml}"]
+    assert [line.split(": ")[0] for line in output.err.splitlines()] == [str(roster.heroes_xml)]

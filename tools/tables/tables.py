@@ -8,8 +8,9 @@
 `fetch` downloads every sheet of the manifest from the Google spreadsheet it names (shared as "Anyone with the link: Viewer") into the CSV folder, all or
 none, so the folder is the offline copy `import` reads; `import` never touches the network. `import` checks every cell against the schema of the
 game, a JSON file or the built game asked for it (`tools/schema/export_schema.py`, `--startup-timeout SECONDS`; this tool never knows a game type),
-lists every error as `<sheet>!<cell> (<column>): <message>` (up to MAX_ERRORS) and writes nothing when there is one. `check` reads the generated header of each config of the manifest and reports a missing file, a
-missing header or a body that no longer matches its hash. Exit code: 0 ok, 1 errors in the data, a hand-edited config or a sheet that could not be
+lists every error as `<sheet>!<cell> (<column>): <message>` (up to MAX_ERRORS) and writes nothing when there is one. `check` reads the generated
+header of each config of the manifest, prints `ok <path>` for a good one and reports a missing file, a missing header or a body that no longer
+matches its hash. Exit code: 0 ok, 1 errors in the data, a hand-edited config or a sheet that could not be
 fetched, 2 a bad command line, manifest, schema (also a game that cannot give it) or sheet file. Standard library only.
 """
 
@@ -131,6 +132,8 @@ def run_check(manifest: Path, out_dir: Path) -> int:
             problems.append(f"{path}: no generated header, the file was not made by tools/tables")
         elif body_hash(header.body) != header.sha256:
             problems.append(f"{path}: edited by hand, its body no longer matches the hash of the header; change the table and import again")
+        else:
+            print(f"ok {path}")
     for problem in problems:
         print(problem, file=sys.stderr)
     if not problems:
