@@ -1,6 +1,7 @@
 #include "ParticleEditorModel.h"
 
 #include <BECore/Edit/PlayEvents.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditEvents.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -8,8 +9,10 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Time/Time.h>
 #include <Events/SceneEvents.h>
 #include <Generated/ParticleEditorModel.gen.hpp>
+#include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 
 namespace BECore {
@@ -23,6 +26,10 @@ namespace BECore {
         }
 
     }  // namespace
+
+    ParticleEditorModel::~ParticleEditorModel() {
+        EndPreview();
+    }
 
     TypedRef ParticleEditorModel::GetObject() {
         return TypedRef::Of(_view);
@@ -58,7 +65,9 @@ namespace BECore {
             _nodeId = node;
             _mergeTarget = "particleEffect:{}"_format(node);
         }
-        Resolve();
+        if (_open) {
+            Resolve();
+        }
         ShowState(_emitter ? &_emitter->GetNode() : nullptr);
     }
 
@@ -73,6 +82,7 @@ namespace BECore {
     }
 
     void ParticleEditorModel::OnOpenChanged(bool open) {
+        _open = open;
         if (!open) {
             DropEmitter();
         }
@@ -87,14 +97,27 @@ namespace BECore {
         IntrusivePtr<ParticleEmitterComponent> emitter = node != nullptr ? node->GetComponent<ParticleEmitterComponent>() : IntrusivePtr<ParticleEmitterComponent>();
         if (emitter != _emitter) {
             DropEdit();
+            EndPreview();
             _emitter = eastl::move(emitter);
+            _view.paused = false;
+            // A Play drives what the editor found again: the game's emitter is not started here
+            if (_emitter && CoreManager::GetPlaySession().IsEditing()) {
+                _emitter->Play();
+            }
         }
         return _emitter ? scene : nullptr;
     }
 
     void ParticleEditorModel::DropEmitter() {
         DropEdit();
+        EndPreview();
         _emitter.Reset();
+    }
+
+    void ParticleEditorModel::EndPreview() {
+        if (_emitter) {
+            _emitter->ResetPreview();
+        }
     }
 
     void ParticleEditorModel::DropEdit() {
@@ -119,6 +142,9 @@ namespace BECore {
         if (scene == nullptr) {
             return;
         }
+        if (CoreManager::GetPlaySession().IsEditing()) {
+            Advance(CoreManager::GetTime().GetDeltaTime());
+        }
         IComponent* const edited[] = {_emitter.Get()};
         History().BeginEdit(*scene, _capture, edited);
         _editOpen = true;
@@ -137,8 +163,31 @@ namespace BECore {
         History().CommitEdit(*scene, _capture, kEditLabel, _mergeTarget);
     }
 
-    bool ParticleEditorModel::RunCommand(StringView /*id*/, StringView /*argument*/) {
-        return false;
+    void ParticleEditorModel::Advance(float dt) {
+        if (_emitter && !_view.paused) {
+            _emitter->AdvancePreview(dt);
+        }
+    }
+
+    bool ParticleEditorModel::RunCommand(StringView id, StringView /*argument*/) {
+        if (id == EditorCommandIds::kParticlesPause.View()) {
+            if (_emitter) {
+                _view.paused = !_view.paused;
+            }
+        } else if (id == EditorCommandIds::kParticlesRestart.View()) {
+            if (_emitter) {
+                _emitter->Clear();
+                _emitter->Play();
+                _view.paused = false;
+            }
+        } else if (id == EditorCommandIds::kParticlesBurst.View()) {
+            if (_emitter) {
+                _emitter->BurstAtCenter();
+            }
+        } else {
+            return false;
+        }
+        return true;
     }
 
 }  // namespace BECore

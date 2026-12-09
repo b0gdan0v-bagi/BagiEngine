@@ -1,6 +1,8 @@
-// The model of the Particle Editor panel: the emitter it follows, the effect as a source, the edits it records as steps (Widgets/ParticleEditor).
+// The model of the Particle Editor panel: the emitter it follows, the effect as a source, the edits it records as steps, the preview it drives
+// (Widgets/ParticleEditor).
 
 #include <BECore/Edit/PlayEvents.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Particles/ParticleEffect.h>
@@ -8,11 +10,13 @@
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Time/Time.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/ParticleEditor/ParticleEditorModel.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <gtest/gtest.h>
@@ -33,6 +37,16 @@ namespace BECore::Tests {
       <component type="TransformComponent" x="1" y="2"/>
       <component type="RectComponent" width="8" height="4"/>
       <component type="ParticleEmitterComponent" playOnStart="false"><effect burstCount="3"/></component>
+    </components></node>
+    <node name="Loop"><components>
+      <component type="TransformComponent" x="2" y="2"/>
+      <component type="RectComponent" width="8" height="4"/>
+      <component type="ParticleEmitterComponent" playOnStart="false"><effect looping="true" rate="40" maxParticles="64" seed="3" lifetimeMin="5" lifetimeMax="5"/></component>
+    </components></node>
+    <node name="Auto"><components>
+      <component type="TransformComponent" x="3" y="3"/>
+      <component type="RectComponent" width="8" height="4"/>
+      <component type="ParticleEmitterComponent" playOnStart="true"><effect burstCount="4" maxParticles="16" lifetimeMin="5" lifetimeMax="5"/></component>
     </components></node>
     <node name="Plain"><components><component type="TransformComponent" x="5" y="5"/></components></node>
   </nodes></scene>
@@ -66,12 +80,17 @@ namespace BECore::Tests {
                 ASSERT_EQ(_manager->GetActiveScene(), _scene);
                 History().Clear();
                 History().Bind(*_scene);
+                CoreManager::GetPlaySession().Reset();
+                CoreManager::GetPlaySession().BeginEditing();
+                CoreManager::GetTime().Advance(0.0);
                 _model = New<ParticleEditorModel>();
                 _model->Initialize();
+                _model->OnOpenChanged(true);
             }
 
             void TearDown() override {
                 _model.Reset();
+                CoreManager::GetPlaySession().Reset();
                 History().Clear();
                 EngineEnvironment::UseSceneManager({});
                 _manager.Reset();
@@ -113,6 +132,29 @@ namespace BECore::Tests {
             static const ParticleEffect* SourceEffect() {
                 const TypedRef source = PanelDataSources::GetInstance().Find(kSource);
                 return source ? static_cast<const ParticleEffect*>(source.ConstAddress()) : nullptr;
+            }
+
+            void Run(PoolString command) {
+                EXPECT_TRUE(_model->RunCommand(command.ToStringView(), {}));
+            }
+
+            /// The emitter of @p name is held and has run for a moment of preview
+            ParticleEmitterComponent& SelectAndPreview(const char* name) {
+                Select(name);
+                _model->Update();
+                ParticleEmitterComponent& emitter = Emitter(name);
+                _model->Advance(0.1f);
+                return emitter;
+            }
+
+            /// What a preview that ended leaves: the state `OnAttached` leaves, so a later scene update (a Play) fires a one-shot as an untouched scene does
+            void ExpectBackAsAttached(ParticleEmitterComponent& emitter) {
+                EXPECT_EQ(emitter.GetLiveCount(), 0u);
+                EXPECT_EQ(emitter.IsEmitting(), emitter._playOnStart);
+                CoreManager::GetTime().Advance(0.1);
+                _manager->UpdateAll();
+                EXPECT_EQ(emitter.GetLiveCount(), emitter._playOnStart ? 4u : 0u);
+                emitter.ResetPreview();
             }
 
             [[nodiscard]] static size_t Steps() {
@@ -311,6 +353,153 @@ namespace BECore::Tests {
         ASSERT_NE(SourceEffect(), nullptr);
         _model.Reset();
         EXPECT_EQ(SourceEffect(), nullptr);
+    }
+
+    TEST_F(ParticleEditorModelTest, ANewlySelectedEmitterStartsPlayingAndAdvancesMakeLiveParticlesUntilAPauseFreezesThem) {
+        Select("Loop");
+        _model->Update();
+        ParticleEmitterComponent& loop = Emitter("Loop");
+        EXPECT_TRUE(loop.IsEmitting()) << "its `playOnStart` is false: the panel starts the preview";
+        EXPECT_FALSE(_model->GetView().paused);
+
+        _model->Advance(0.25f);
+        const size_t live = loop.GetLiveCount();
+        EXPECT_GT(live, 0u);
+
+        Run(EditorCommandIds::kParticlesPause);
+        EXPECT_TRUE(_model->GetView().paused);
+        _model->Advance(0.25f);
+        EXPECT_EQ(loop.GetLiveCount(), live) << "the particles stay and are frozen";
+
+        Run(EditorCommandIds::kParticlesPause);
+        EXPECT_FALSE(_model->GetView().paused);
+        _model->Advance(0.25f);
+        EXPECT_GT(loop.GetLiveCount(), live);
+    }
+
+    TEST_F(ParticleEditorModelTest, UpdateAdvancesByTheFrameTimeOnlyWhileTheScenesAreEdited) {
+        CoreManager::GetPlaySession().Reset();  // a session that plays: the game drives the emitters
+        Select("Loop");
+        CoreManager::GetTime().Advance(0.2);
+        _model->Update();
+        ParticleEmitterComponent& loop = Emitter("Loop");
+        EXPECT_EQ(loop.GetLiveCount(), 0u);
+        EXPECT_FALSE(loop.IsEmitting()) << "a game's emitter is not started by the panel";
+
+        CoreManager::GetPlaySession().BeginEditing();
+        Select("Other");
+        Select("Loop");
+        _model->Update();
+        EXPECT_GT(loop.GetLiveCount(), 0u);
+        EXPECT_NEAR(loop.GetSimulation().GetTime(), 0.2, 1e-6) << "the frame time of the clock";
+    }
+
+    TEST_F(ParticleEditorModelTest, ARestartGivesTheSameLiveCountAfterTheSameAdvancesAndResumes) {
+        ParticleEmitterComponent& loop = SelectAndPreview("Loop");
+        _model->Advance(0.3f);
+        const size_t live = loop.GetLiveCount();
+        ASSERT_GT(live, 0u);
+
+        Run(EditorCommandIds::kParticlesPause);
+        Run(EditorCommandIds::kParticlesRestart);
+        EXPECT_FALSE(_model->GetView().paused);
+        EXPECT_EQ(loop.GetLiveCount(), 0u);
+        _model->Advance(0.1f);
+        _model->Advance(0.3f);
+        EXPECT_EQ(loop.GetLiveCount(), live);
+    }
+
+    TEST_F(ParticleEditorModelTest, AFinishedOneShotStaysFinishedUntilARestartAndABurstAddsTheBurstCount) {
+        ParticleEmitterComponent& fx = SelectAndPreview("Fx");
+        EXPECT_EQ(fx.GetLiveCount(), 7u);
+        _model->Advance(0.1f);
+        EXPECT_EQ(fx.GetLiveCount(), 7u);
+
+        Run(EditorCommandIds::kParticlesBurst);
+        EXPECT_EQ(fx.GetLiveCount(), 14u);
+
+        Run(EditorCommandIds::kParticlesRestart);
+        _model->Advance(0.1f);
+        EXPECT_EQ(fx.GetLiveCount(), 7u);
+    }
+
+    TEST_F(ParticleEditorModelTest, AnEditOfTheEffectWhilePlayingTakesEffectWithNoRestart) {
+        ParticleEmitterComponent& loop = SelectAndPreview("Loop");
+        const size_t before = loop.GetLiveCount();
+        loop._effect.rate = 400.0f;
+        _model->Advance(0.1f);
+        EXPECT_GT(loop.GetLiveCount(), before + 10u);
+    }
+
+    TEST_F(ParticleEditorModelTest, EveryEndOfThePreviewPutsTheEmitterBackAsAttached) {
+        {
+            SCOPED_TRACE("a deselect");
+            ParticleEmitterComponent& emitter = SelectAndPreview("Auto");
+            ASSERT_EQ(emitter.GetLiveCount(), 4u);
+            Deselect();
+            ExpectBackAsAttached(emitter);
+        }
+        {
+            SCOPED_TRACE("another node");
+            ParticleEmitterComponent& emitter = SelectAndPreview("Auto");
+            ASSERT_EQ(emitter.GetLiveCount(), 4u);
+            Select("Other");
+            _model->Update();
+            ExpectBackAsAttached(emitter);
+            EXPECT_EQ(Emitter("Other").GetLiveCount(), 3u) << "the second one is the preview now, its one-shot fired in that update";
+        }
+        {
+            SCOPED_TRACE("a close");
+            ParticleEmitterComponent& emitter = SelectAndPreview("Auto");
+            ASSERT_EQ(emitter.GetLiveCount(), 4u);
+            _model->OnOpenChanged(false);
+            ExpectBackAsAttached(emitter);
+            _model->OnOpenChanged(true);
+        }
+        {
+            SCOPED_TRACE("the start of a Play");
+            ParticleEmitterComponent& emitter = SelectAndPreview("Auto");
+            ASSERT_EQ(emitter.GetLiveCount(), 4u);
+            ScenesCapturedEvent::Emit();
+            ExpectBackAsAttached(emitter);
+        }
+        {
+            SCOPED_TRACE("a restore");
+            ParticleEmitterComponent& emitter = SelectAndPreview("Auto");
+            ASSERT_EQ(emitter.GetLiveCount(), 4u);
+            ScenesWillRestoreEvent::Emit();
+            ExpectBackAsAttached(emitter);
+        }
+        {
+            SCOPED_TRACE("the model going away");
+            ParticleEmitterComponent& emitter = SelectAndPreview("Auto");
+            ASSERT_EQ(emitter.GetLiveCount(), 4u);
+            _model.Reset();
+            ExpectBackAsAttached(emitter);
+        }
+    }
+
+    TEST_F(ParticleEditorModelTest, ASelectionWhileThePanelIsClosedStartsNoPreview) {
+        _model->OnOpenChanged(false);
+        Select("Loop");
+        EXPECT_EQ(_model->GetEmitter(), nullptr);
+        EXPECT_FALSE(Emitter("Loop").IsEmitting());
+        _model->OnOpenChanged(true);
+        _model->Update();
+        EXPECT_TRUE(Emitter("Loop").IsEmitting());
+    }
+
+    TEST_F(ParticleEditorModelTest, ACommandWithNoEmitterChangesNothing) {
+        Select("Plain");
+        _model->Update();
+        const bool wasPaused = _model->GetView().paused;
+        Run(EditorCommandIds::kParticlesPause);
+        Run(EditorCommandIds::kParticlesRestart);
+        Run(EditorCommandIds::kParticlesBurst);
+        EXPECT_EQ(_model->GetView().paused, wasPaused);
+        EXPECT_FALSE(_model->GetView().hasEmitter);
+        EXPECT_EQ(Emitter("Fx").GetLiveCount(), 0u);
+        EXPECT_FALSE(_model->RunCommand(EditorCommandIds::kViewParticleEditor.View(), {})) << "the toggle of the panel is the widget's";
     }
 
 }  // namespace BECore::Tests

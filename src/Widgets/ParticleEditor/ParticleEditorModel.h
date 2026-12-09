@@ -24,7 +24,8 @@ namespace BECore {
 
         BE_REFLECT_FIELD bool hasEmitter = false;  ///< the primary selected node has a `ParticleEmitterComponent`
         BE_REFLECT_FIELD bool noEmitter = true;
-        BE_REFLECT_FIELD String nodeName;  ///< the name of that node; empty with no emitter
+        BE_REFLECT_FIELD String nodeName;      ///< the name of that node; empty with no emitter
+        BE_REFLECT_FIELD bool paused = false;  ///< the preview is held: the particles stay drawn and frozen
     };
 
     /**
@@ -42,6 +43,10 @@ namespace BECore {
      * the panel's draw of the same frame, commits it with a merge target made of the node and `effect`, so a drag over several frames is one step until the scene
      * editor seals the gesture. Committing in `EndUpdate` and not at the next `Update` keeps what the inspector writes later in the frame out of this step: it
      * has a capture of its own. The model never seals a step.
+     *
+     * **The preview drives the real component.** While the scenes are edited no scene update runs, so `Update` advances the held emitter by the frame time
+     * (`Advance`) and the Viewport's own scene draw shows it. The emitter is put back to the state it was attached in (`ResetPreview`) whenever the model
+     * lets go of it, so a Play never inherits the preview's particles or a consumed one-shot.
      */
     class ParticleEditorModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(ParticleEditorModel)
@@ -50,7 +55,7 @@ namespace BECore {
         static constexpr StringView kEffectSource = "particleEffect";
 
         ParticleEditorModel() = default;
-        ~ParticleEditorModel() override = default;
+        ~ParticleEditorModel() override;
 
         [[nodiscard]] TypedRef GetObject() override;
         void Initialize() override;
@@ -58,6 +63,10 @@ namespace BECore {
         void EndUpdate() override;
         void OnOpenChanged(bool open) override;
         bool RunCommand(StringView id, StringView argument) override;
+
+        /// Steps the preview of the held emitter by @p dt seconds; nothing while there is none or the preview is paused. `Update` calls it with the frame time
+        /// while the scenes are edited; a test calls it with a fixed one
+        void Advance(float dt);
 
         [[nodiscard]] const ParticleEditorView& GetView() const {
             return _view;
@@ -75,10 +84,12 @@ namespace BECore {
 
         /// Finds the node and its emitter again in the active scene; drops them (and an open edit) when they are gone. Returns the scene while an emitter is held
         Scene* Resolve();
-        /// Lets go of the emitter and ends the open edit with no step
+        /// Lets go of the emitter (it is reset first) and ends the open edit with no step
         void DropEmitter();
         /// Ends the open edit with no step and releases what the capture holds
         void DropEdit();
+        /// `ResetPreview` of the held emitter, if any: the state it was attached in
+        void EndPreview();
         void ShowState(const SceneNode* node);
 
         ParticleEditorView _view;
@@ -90,6 +101,7 @@ namespace BECore {
         uint64_t _sceneRoot = 0;  ///< the runtime id of the root of the scene of the selection; 0 for none
         uint64_t _nodeId = 0;     ///< the runtime id of the primary selected node; 0 for none
         bool _editOpen = false;   ///< `Update` began an edit that `EndUpdate` has not committed
+        bool _open = false;       ///< the panel is open: a closed one holds no emitter, so it neither starts a preview nor leaves one running
     };
 
 }  // namespace BECore
