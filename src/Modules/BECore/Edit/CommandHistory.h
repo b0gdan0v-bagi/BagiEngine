@@ -104,6 +104,9 @@ namespace BECore {
             return GetStep(index).label;
         }
 
+        /// Names who made the step @p index, over its author; nothing for an index of no step. Moves the version, so a view that lists authors follows
+        void SetStepAuthor(size_t index, String author);
+
         /// The position that is the saved document; empty while none is
         [[nodiscard]] Optional<size_t> GetSavedPosition() const {
             return _savedPosition;

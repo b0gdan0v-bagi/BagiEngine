@@ -56,7 +56,7 @@ namespace BECore {
             if (client == nullptr) {
                 return {};
             }
-            return client->GetName().empty() ? Format("client {}", client->GetId()) : client->GetName();
+            return client->GetAuthorName();
         }
 
         String OwnerOf(const GroupSource& source, const SceneEditHistory::OpenGroup& group) {

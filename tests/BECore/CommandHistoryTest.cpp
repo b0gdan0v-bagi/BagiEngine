@@ -183,6 +183,26 @@ namespace BECore::Tests {
         EXPECT_EQ(_history.GetStep(1).author, "");
     }
 
+    TEST_F(CommandHistoryTest, AnAuthorIsSetOverTheOneAStepHasAndABadIndexChangesNothing) {
+        Set("one", {{"a", 1}});
+        Set("two", {{"a", 2}});
+        const uint64_t version = _history.Version();
+
+        _history.SetStepAuthor(1, "tool");
+        EXPECT_EQ(_history.GetStep(1).author, "tool");
+        EXPECT_EQ(_history.GetStep(0).author, "");
+        EXPECT_GT(_history.Version(), version);
+
+        _history.SetStepAuthor(1, "other");
+        EXPECT_EQ(_history.GetStep(1).author, "other");
+
+        const uint64_t named = _history.Version();
+        _history.SetStepAuthor(2, "nobody");
+        EXPECT_EQ(_history.GetStepCount(), 2u);
+        EXPECT_EQ(_history.Version(), named);
+        EXPECT_EQ(_history.GetPosition(), 2u);
+    }
+
     TEST_F(CommandHistoryTest, AStepThatWasUndoneAndRedoneTakesNothingMore) {
         Set("drag", {{"a", 1}}, "node 1");
         Undo();

@@ -16,6 +16,14 @@ namespace BECore {
             MakeControlError(ContentDocumentErrors::kUnsupportedKind, Format("the '{}' documents are not checked by content_validate", EditorDocumentKindName(GetInfo().kind).ToStringView())));
     }
 
+    std::expected<CommandHistory*, ControlError> ContentDocument::GetHistory() {
+        return nullptr;
+    }
+
+    std::expected<EditResult, ControlError> ContentDocument::JumpTo(size_t /*position*/) {
+        return EditResult::NothingToDo;
+    }
+
     ContentDocumentsHandle::~ContentDocumentsHandle() {
         Reset();
     }

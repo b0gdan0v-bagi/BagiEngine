@@ -31,7 +31,7 @@ namespace BECore {
             if (client == nullptr) {
                 return "editor";
             }
-            return client->GetName().empty() ? Format("client {}", client->GetId()) : client->GetName();
+            return client->GetAuthorName();
         }
 
         /// The state of the history after the call; a history bound to another scene has nothing to say about this one, so the answer keeps its zeros

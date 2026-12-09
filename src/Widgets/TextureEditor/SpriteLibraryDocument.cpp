@@ -63,12 +63,8 @@ namespace BECore {
         return Vector<String>();
     }
 
-    EditResult SpriteLibraryDocument::Undo() {
-        return _history.Undo([this](IEditCommand& command, EditSide side) { return Apply(command, side); });
-    }
-
-    EditResult SpriteLibraryDocument::Redo() {
-        return _history.Redo([this](IEditCommand& command, EditSide side) { return Apply(command, side); });
+    std::expected<EditResult, ControlError> SpriteLibraryDocument::JumpTo(size_t position) {
+        return _history.JumpTo(position, [this](IEditCommand& command, EditSide side) { return Apply(command, side); });
     }
 
     bool SpriteLibraryDocument::Apply(IEditCommand& command, EditSide side) {

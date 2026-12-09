@@ -168,6 +168,20 @@ namespace BECore {
         return document.ToText();
     }
 
+    std::expected<CommandHistory*, ControlError> XmlFileDocument::GetHistory() {
+        if (auto fresh = Refresh(); !fresh) {
+            return std::unexpected(std::move(fresh.error()));
+        }
+        return &_history;
+    }
+
+    std::expected<EditResult, ControlError> XmlFileDocument::JumpTo(size_t position) {
+        if (auto fresh = Refresh(); !fresh) {
+            return std::unexpected(std::move(fresh.error()));
+        }
+        return _history.JumpTo(position, [this](IEditCommand& command, EditSide side) { return Apply(command, side); });
+    }
+
     std::expected<EditResult, ControlError> XmlFileDocument::Undo() {
         if (auto fresh = Refresh(); !fresh) {
             return std::unexpected(std::move(fresh.error()));

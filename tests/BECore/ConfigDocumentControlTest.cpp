@@ -227,6 +227,38 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->GetView().hasStaged);
     }
 
+    TEST_F(ConfigDocumentControlTest, TheDocumentMovesTheOneHistoryThePanelUses) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        _model->SelectConfig(kLoggerConfig);
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+        ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
+        _model->Update();
+        ContentDocument* const document = _documents.Find("config:LoggerConfig");
+        ASSERT_NE(document, nullptr);
+        const auto history = document->GetHistory();
+        ASSERT_TRUE(history.has_value());
+        EXPECT_EQ(*history, &_model->GetHistory()) << "one history per config";
+        EXPECT_EQ((*history)->GetPosition(), 1u);
+
+        EXPECT_EQ(document->JumpTo(0).value(), EditResult::Applied);
+
+        EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
+        EXPECT_EQ(_model->GetHistory().GetPosition(), 0u);
+        EXPECT_TRUE(DirtyRows().empty());
+        _model->Update();
+        EXPECT_FALSE(_model->GetView().hasStaged) << "the panel's view is made again after a step of a client";
+
+        EXPECT_EQ(document->JumpTo(1).value(), EditResult::Applied);
+        EXPECT_EQ(Get(kGetLevel), "\"Warning\"");
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"config:LoggerConfig"}));
+        EXPECT_EQ(document->JumpTo(1).value(), EditResult::NothingToDo);
+
+        // The panel's own undo takes back the step a client's JumpTo made again
+        ASSERT_EQ(_model->Undo(), EditResult::Applied);
+        EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
+        EXPECT_EQ((*history)->GetPosition(), 0u);
+    }
+
     TEST_F(ConfigDocumentControlTest, AnOpenDocumentKeepsItsEditsWhateverThePanelShows) {
         ASSERT_NO_FATAL_FAILURE(Start());
         _model->SelectConfig(kLoggerConfig);

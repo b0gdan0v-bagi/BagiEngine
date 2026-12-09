@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Edit/CommandHistory.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Scene/SceneControlNode.h>
 #include <BECore/Types/Types.h>
@@ -66,6 +67,17 @@ namespace BECore {
          * Writes no file and keeps the unsaved edits. A kind that does not override it answers `unsupported_kind`.
          */
         [[nodiscard]] virtual std::expected<void, ControlError> Validate(const ContentCheckSources& sources, ContentFindings& findings);
+
+        /**
+         * @brief The steps of the document's edits, to read: null for a kind that keeps none (the default)
+         *
+         * A kind does first what each of its operations does (a file is read again, and one that is gone is `not_editable`), so what is read is what the
+         * document holds now. Valid until the next call that may change the document.
+         */
+        [[nodiscard]] virtual std::expected<CommandHistory*, ControlError> GetHistory();
+
+        /// Undoes or redoes the steps up to @p position of GetHistory() (`CommandHistory::JumpTo`), with what the kind does after a step; `NothingToDo` by default
+        [[nodiscard]] virtual std::expected<EditResult, ControlError> JumpTo(size_t position);
     };
 
     /**
