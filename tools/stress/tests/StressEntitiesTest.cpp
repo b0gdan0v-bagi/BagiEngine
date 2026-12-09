@@ -1,4 +1,6 @@
 #include <BECore/Animation/TweenManager.h>
+#include <BECore/Scene/Components/QuadRendererComponent.h>
+#include <BECore/Scene/Components/RectComponent.h>
 #include <Common/AllocCheck.h>
 #include <Common/PoolCounters.h>
 #include <Stress/Components/StressEntitiesComponent.h>
@@ -16,6 +18,10 @@ namespace BECore::Stress::Tests {
         constexpr float kLongerThanAnOrbit = kOrbitMaxSeconds + 1.0f;
         /// Frames of kStep in the longest turn
         constexpr int kFramesOfALongestTurn = static_cast<int>(kOrbitMaxSeconds / kStep);
+
+        uint32_t RgbOf(Color color) {
+            return (uint32_t{color.r} << 16) | (uint32_t{color.g} << 8) | color.b;
+        }
 
         TweenManager& Tweens() {
             return CoreManager::GetTweens();
@@ -82,6 +88,99 @@ namespace BECore::Stress::Tests {
         Draw();
 
         EXPECT_TRUE(_renderer->calls.empty());
+    }
+
+    TEST_F(StressEntitiesTest, MarkersGiveEveryNodeARectAndAQuadAndTheSceneDrawsThem) {
+        StartEntities(40);
+        Component()._markers = true;
+        Update();
+        Draw();
+
+        for (const auto& node : Field().GetChildren()) {
+            EXPECT_TRUE(node->GetComponent<TransformComponent>());
+            EXPECT_TRUE(node->GetComponent<RectComponent>());
+            EXPECT_TRUE(node->GetComponent<QuadRendererComponent>());
+        }
+        EXPECT_EQ(_renderer->calls.size(), 40u);
+    }
+
+    TEST_F(StressEntitiesTest, TheTurningNodesHaveABarOfAnotherColourAndTheOthersADot) {
+        StartEntities(40);
+        Component()._markers = true;
+        Update();
+
+        const auto& nodes = Field().GetChildren();
+        const Vec2 dot = nodes[1]->GetComponent<RectComponent>()->GetSize();
+        const Color dotColor = nodes[1]->GetComponent<QuadRendererComponent>()->_color;
+        for (size_t i = 0; i < nodes.size(); ++i) {
+            const Vec2 size = nodes[i]->GetComponent<RectComponent>()->GetSize();
+            const Color color = nodes[i]->GetComponent<QuadRendererComponent>()->_color;
+            if (i % kSpinEvery == 0) {
+                EXPECT_GT(size.x, dot.x) << i;
+                EXPECT_NE(RgbOf(color), RgbOf(dotColor)) << i;
+            } else {
+                EXPECT_TRUE(size == dot) << i;
+                EXPECT_EQ(RgbOf(color), RgbOf(dotColor)) << i;
+            }
+        }
+    }
+
+    TEST_F(StressEntitiesTest, TheCentreOfAMarkerIsOnItsOrbit) {
+        StartEntities(20);
+        Component()._markers = true;
+        Update();
+        Tweens().Advance(kStep);
+
+        const FieldView view{GetScene("StressEntities").GetViewWidth(), GetScene("StressEntities").GetViewHeight()};
+        for (uint32_t i = 0; i < 20; ++i) {
+            const EntityOrbit orbit = OrbitOf(i, view);
+            const Vec2 size = Field().GetChildren()[i]->GetComponent<RectComponent>()->GetSize();
+            const Vec2 position = Transform(i).GetPosition2D();
+            const float dx = position.x + 0.5f * size.x - orbit.centerX;
+            const float dy = position.y + 0.5f * size.y - orbit.centerY;
+            EXPECT_NEAR(std::sqrt(dx * dx + dy * dy), orbit.radius, 0.01f) << i;
+        }
+    }
+
+    TEST_F(StressEntitiesTest, TogglingTheMarkersWhileRunningRemakesTheNodesWithTheSameCounts) {
+        StartEntities(40);
+        Update();
+        ASSERT_FALSE(Field().GetChildren()[0]->GetComponent<QuadRendererComponent>());
+
+        Component()._markers = true;
+        Update();
+        EXPECT_EQ(Field().GetChildren().size(), 40u);
+        EXPECT_EQ(Component().GetEntityCount(), 40u);
+        EXPECT_EQ(Tweens().GetActiveCount(), 40u);
+        for (const auto& node : Field().GetChildren()) {
+            EXPECT_TRUE(node->GetComponent<QuadRendererComponent>());
+        }
+
+        Component()._markers = false;
+        Update();
+        EXPECT_EQ(Field().GetChildren().size(), 40u);
+        EXPECT_EQ(Tweens().GetActiveCount(), 40u);
+        for (const auto& node : Field().GetChildren()) {
+            EXPECT_EQ(node->GetComponents().size(), 1u);
+        }
+    }
+
+    TEST_F(StressEntitiesTest, ASteadyFrameWithMarkersAllocatesNothing) {
+        StartEntities();
+        Component()._markers = true;
+        const auto frames = [this](int count) {
+            for (int frame = 0; frame < count; ++frame) {
+                Update();
+                Tweens().Advance(kStep);
+            }
+        };
+        frames(3 * kFramesOfALongestTurn);
+        const uint64_t handles = BECore::Tests::PoolAllocations("TweenHandle");
+
+        const BECore::Tests::AllocCount allocated = BECore::Tests::CountAllocations([&] { frames(kFramesOfALongestTurn); });
+
+        EXPECT_EQ(BECore::Tests::PoolAllocations("TweenHandle"), handles) << "no tween was started again";
+        EXPECT_EQ(allocated.count, 0u) << allocated.bytes << " bytes";
     }
 
     TEST_F(StressEntitiesTest, GrowAddsOnlyAndShrinkCancelsTheTailsTweens) {
