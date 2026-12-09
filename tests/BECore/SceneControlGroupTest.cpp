@@ -22,11 +22,15 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeControl.h>
+#include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Fuzz/FuzzProbeAccess.h>
+#include <Fuzz/MemoryDocuments.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -50,6 +54,9 @@ namespace BECore::Tests {
 </scenes></SceneManager>)";
 
         /// The methods of the gate's list of writes that this fixture does not register for real: a stub that counts the calls that reach it
+        /// The params of a call about the document of the active scene: what the gate treats as a write to the scene
+        constexpr StringView kSceneDocument = R"({"document":"scene:Main"})";
+
         constexpr StringView kStubbed[] = {"doc_set", "artgen_accept", "doc_save", "scene_save"};
 
         class SceneControlGroupTest : public ::testing::Test {
@@ -81,8 +88,11 @@ namespace BECore::Tests {
                 RegisterSceneStructureControl(_service, provider, [] { return false; }, _history);
                 RegisterSceneComponentsControl(_service, provider, _history);
                 RegisterSceneListsControl(_service, provider, _history);
-                RegisterSceneUndoControl(_service, provider, _history);
+                RegisterSceneUndoControl(_service, provider, _history, {&_documents, &_panels, [] { return true; }});
                 RegisterSceneGroupControl(_service, provider, _history);
+                _configHandle = _documents.Add(_configs);
+                _app = &_configs.Add("App", Fuzz::MakeProbeRef(_state));
+                _app->opened = true;
                 for (const StringView method : kStubbed) {
                     _service.RegisterHandler(method, [this](ControlCall& call) {
                         ++_stubCalls;
@@ -154,6 +164,14 @@ namespace BECore::Tests {
             IntrusivePtr<ControlClient> _alpha;
             IntrusivePtr<ControlClient> _beta;
             int _stubCalls = 0;
+            /// A config document with a history of its own, for what the gate lets through while a group is open
+            Fuzz::ProbeState _state = Fuzz::MakeFilledProbe();
+            Fuzz::MemoryDocumentSource _configs{EditorDocumentKind::Config};
+            Fuzz::MemoryDocument* _app = nullptr;
+            // After the source: a handle ends before its source
+            ContentDocuments _documents;
+            ContentDocumentsHandle _configHandle;
+            EditorDocuments _panels;
         };
 
         /// The group control over the program's own history, for what only the real PlaySession reaches (it opens the trial of that one)
@@ -332,13 +350,13 @@ namespace BECore::Tests {
         const String snapshot = Snapshot();
 
         for (const StringView method : writes) {
-            EXPECT_EQ(Beta(method, "{}").ErrorCode(), "edit_open") << String(method).c_str();
+            EXPECT_EQ(Beta(method, kSceneDocument).ErrorCode(), "edit_open") << String(method).c_str();
         }
         EXPECT_EQ(Snapshot(), snapshot);
         EXPECT_EQ(_stubCalls, 0);
 
         ExpectOk(_alpha, "scene_set_node", R"({"node":"Thing","layer":4})");
-        ExpectOk(_alpha, "doc_set", "{}");
+        ExpectOk(_alpha, "doc_set", kSceneDocument);
         EXPECT_EQ(_stubCalls, 1);
         ASSERT_NE(_history.GetOpenGroup(), nullptr);
         EXPECT_EQ(_history.GetOpenGroup()->GetEditCount(), 2u);
@@ -349,9 +367,10 @@ namespace BECore::Tests {
         ExpectOk(_alpha, "edit_begin", R"({"label":"Mine"})");
 
         for (const IntrusivePtr<ControlClient>& client : {_alpha, _beta}) {
-            for (const StringView method : {"undo", "redo", "scene_save", "doc_save"}) {
+            for (const StringView method : {"undo", "redo", "scene_save"}) {
                 EXPECT_EQ(CallAs(client, method).ErrorCode(), "edit_open") << String(method).c_str() << " by " << client->GetName().c_str();
             }
+            EXPECT_EQ(CallAs(client, "doc_save", kSceneDocument).ErrorCode(), "edit_open") << client->GetName().c_str();
         }
         EXPECT_EQ(_stubCalls, 0);
         EXPECT_EQ(Node("Thing").GetLayer(), 3);
@@ -363,6 +382,88 @@ namespace BECore::Tests {
         ASSERT_TRUE(Alpha("edit_commit").IsOk());
         EXPECT_TRUE(Beta("scene_save").IsOk()) << "the group is over";
         EXPECT_EQ(_stubCalls, 1);
+    }
+
+    TEST_F(SceneControlGroupTest, AnotherClientsDocSetIsRefusedOnlyForADocumentOfTheScene) {
+        ExpectOk(_alpha, "edit_begin", R"({"label":"Mine"})");
+
+        EXPECT_EQ(Beta("doc_set", kSceneDocument).ErrorCode(), "edit_open");
+        EXPECT_EQ(_stubCalls, 0);
+        for (const StringView id : {"config:x", "library:sprites", "nodeFile:x", "uiDocument:x"}) {
+            ExpectOk(_beta, "doc_set", Format(R"({{"document":"{}"}})", id));
+        }
+        EXPECT_EQ(_stubCalls, 4);
+        // No usable id: the handler says what is wrong, the gate has nothing to refuse
+        ExpectOk(_beta, "doc_set", "{}");
+        ExpectOk(_beta, "doc_set", R"({"document":5})");
+        EXPECT_EQ(_stubCalls, 6);
+        ExpectOk(_alpha, "doc_set", kSceneDocument);
+        EXPECT_EQ(_stubCalls, 7);
+    }
+
+    TEST_F(SceneControlGroupTest, DocSaveIsRefusedToEveryoneOnlyForADocumentTheScenesRead) {
+        ExpectOk(_alpha, "edit_begin", R"({"label":"Mine"})");
+
+        for (const IntrusivePtr<ControlClient>& client : {_alpha, _beta}) {
+            for (const StringView id : {"scene:Main", "nodeFile:x"}) {
+                EXPECT_EQ(CallAs(client, "doc_save", Format(R"({{"document":"{}"}})", id)).ErrorCode(), "edit_open") << id.data() << " by " << client->GetName().c_str();
+            }
+        }
+        EXPECT_EQ(_stubCalls, 0);
+        for (const StringView id : {"config:x", "library:sprites", "uiDocument:x"}) {
+            ExpectOk(_beta, "doc_save", Format(R"({{"document":"{}"}})", id));
+        }
+        EXPECT_EQ(_stubCalls, 3);
+        ExpectOk(_beta, "doc_save", "{}");
+        EXPECT_EQ(_stubCalls, 4);
+    }
+
+    TEST_F(SceneControlGroupTest, UndoAndRedoAreRefusedWithNoDocumentOrTheSceneAndPassForAnotherKind) {
+        ExpectOk(_alpha, "edit_begin", R"({"label":"Mine"})");
+        ExpectOk(_alpha, "scene_set_node", R"({"node":"Thing","layer":3})");
+
+        for (const IntrusivePtr<ControlClient>& client : {_alpha, _beta}) {
+            for (const StringView method : {"undo", "redo"}) {
+                EXPECT_EQ(CallAs(client, method, kSceneDocument).ErrorCode(), "edit_open") << method.data();
+                EXPECT_EQ(CallAs(client, method, R"({"document":5})").ErrorCode(), "edit_open") << method.data() << " reaches the scene's history as no document does";
+            }
+            EXPECT_TRUE(CallAs(client, "undo", R"({"document":"config:App"})").IsOk());
+            EXPECT_TRUE(CallAs(client, "redo", R"({"document":"config:App"})").IsOk());
+        }
+        EXPECT_EQ(Node("Thing").GetLayer(), 3);
+    }
+
+    TEST_F(SceneControlGroupTest, ANonStringDocumentPassesTheGateOfTheWritesAndFailsInTheirHandler) {
+        ExpectOk(_alpha, "edit_begin", R"({"label":"Mine"})");
+        _service.RegisterHandler("doc_save", [](ControlCall& call) { call.Fail(ControlErrors::kInvalidParams, "the handler's own refusal"); });
+
+        EXPECT_EQ(Beta("doc_save", R"({"document":5})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Beta("doc_save").ErrorCode(), "invalid_params");
+    }
+
+    TEST_F(SceneControlGroupTest, AnUndoOfADocumentWhileAGroupIsOpenTakesBackItsStepAndLeavesTheGroupAlone) {
+        _app->info.dirty = true;
+        _state.i32 = 7;
+        EditStep step;
+        step.label = "i32";
+        step.commands.push_back(MakeUnique<Fuzz::MemoryEdit>("i32", PropertyValue(int64_t{3}), PropertyValue(int64_t{7})));
+        _app->history.Push(std::move(step));
+        ExpectOk(_alpha, "edit_begin", R"({"label":"Mine"})");
+        ExpectOk(_alpha, "scene_set_node", R"({"node":"Thing","layer":3})");
+        const String snapshot = Snapshot();
+        const String group = RawOf(Beta("history").Result(), "group");
+
+        const ControlReply undone = Beta("undo", R"({"document":"config:App"})");
+
+        ASSERT_TRUE(undone.IsOk()) << undone.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(undone.Result(), "applied"), Optional<int64_t>(1));
+        EXPECT_EQ(_state.i32, 3);
+        EXPECT_EQ(Snapshot(), snapshot);
+        EXPECT_EQ(RawOf(Beta("history").Result(), "group"), group);
+        ASSERT_NE(_history.GetOpenGroup(), nullptr);
+        EXPECT_EQ(_history.GetOpenGroup()->GetEditCount(), 1u);
+        EXPECT_EQ(IntOf(Beta("redo", R"({"document":"config:App"})").Result(), "applied"), Optional<int64_t>(1));
+        EXPECT_EQ(_state.i32, 7);
     }
 
     TEST_F(SceneControlGroupTest, HistoryShowsTheOpenGroupAndNullAfterIt) {

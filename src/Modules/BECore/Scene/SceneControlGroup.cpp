@@ -9,24 +9,25 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControlGroupAnswers.h>
 #include <BECore/Scene/SceneControlNode.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
 #include <Generated/SceneControlGroupAnswers.gen.hpp>
 
 namespace BECore {
 
     namespace {
 
-        /// The methods that write what a group's commands address. A new method that writes the scene (or a document that is one) is added here, or a client
-        /// could change the scene under another's open group
+        /// The methods that write what a group's commands address, whatever their params. A new method that writes the scene is added here, or a client
+        /// could change the scene under another's open group. `doc_set` is not here: it writes the scene only for a document of kind `scene`, which AskGate reads
         constexpr StringView kWriteMethods[] = {
-            "scene_set",         "scene_set_node",    "scene_add_node", "scene_remove_node", "scene_move_node", "scene_rename_node", "scene_add_component", "scene_remove_component",
-            "scene_list_insert", "scene_list_remove", "scene_put",
-            "doc_set",  // whatever the document: the gate does not read params
-            "artgen_accept",
+            "scene_set",           "scene_set_node",         "scene_add_node",    "scene_remove_node", "scene_move_node", "scene_rename_node",
+            "scene_add_component", "scene_remove_component", "scene_list_insert", "scene_list_remove", "scene_put",       "artgen_accept",
         };
 
         /// The methods no client may call while a group is open, its owner included: an undo would take back what the group's commands address, and a save
-        /// would write a state that a rollback takes away
-        constexpr StringView kNeverInGroup[] = {"undo", "redo", "scene_save", "doc_save"};
+        /// would write a state that a rollback takes away. `undo` and `redo` only while they reach the scene's history, `doc_save` only for a document the
+        /// scenes read (a node file that is saved is taken in by the scenes, which drops the group); AskGate reads the `document` of those three. A method
+        /// that writes a document the scenes read is added there
+        constexpr StringView kNeverInGroup[] = {"scene_save"};
 
         template <size_t N>
         bool Contains(const StringView (&names)[N], StringView method) {
@@ -80,21 +81,50 @@ namespace BECore {
             return MakeControlError(SceneControlErrors::kEditOpen, Format("the edit group '{}' of {} is open: {}", group.label, OwnerOf(source, group), why));
         }
 
+        /// Whether the `document` param of @p call names a document of @p kind; a missing or mistyped param names none (the handler says `invalid_params`)
+        bool NamesDocumentOf(const ControlCall& call, EditorDocumentKind kind) {
+            const Optional<String> id = GetParamString(call.Params(), "document");
+            return id && DocumentIdName(kind, *id);
+        }
+
+        /// What an open group refuses of @p method: nobody's call (`Never`), a call of anyone but the owner (`Others`), or nothing (`Nothing`)
+        enum class GateRule { Nothing, Others, Never };
+
+        GateRule RuleOf(const ControlCall& call) {
+            const StringView method = call.GetMethod();
+            if (Contains(kWriteMethods, method)) {
+                return GateRule::Others;
+            }
+            if (Contains(kNeverInGroup, method)) {
+                return GateRule::Never;
+            }
+            if (method == "doc_set") {
+                return NamesDocumentOf(call, EditorDocumentKind::Scene) ? GateRule::Others : GateRule::Nothing;
+            }
+            if (method == "doc_save") {
+                return NamesDocumentOf(call, EditorDocumentKind::Scene) || NamesDocumentOf(call, EditorDocumentKind::NodeFile) ? GateRule::Never : GateRule::Nothing;
+            }
+            if (method == "undo" || method == "redo") {
+                // A `document` that is no string reads as none: the handler refuses it, but not before the scene's history was reached
+                const Optional<String> id = GetParamString(call.Params(), "document");
+                return !id || DocumentIdName(EditorDocumentKind::Scene, *id) ? GateRule::Never : GateRule::Nothing;
+            }
+            return GateRule::Nothing;
+        }
+
         Optional<ControlError> AskGate(GroupSource& source, const ControlCall& call) {
             if (source.history.GetOpenGroup() == nullptr) {
                 return std::nullopt;
             }
-            const StringView method = call.GetMethod();
-            const bool write = Contains(kWriteMethods, method);
-            const bool never = Contains(kNeverInGroup, method);
-            if (!write && !never) {
+            const GateRule rule = RuleOf(call);
+            if (rule == GateRule::Nothing) {
                 return std::nullopt;
             }
             const SceneEditHistory::OpenGroup* const group = FindLiveGroup(source, source.find());
             if (group == nullptr) {
                 return std::nullopt;
             }
-            if (never) {
+            if (rule == GateRule::Never) {
                 return EditOpen(source, *group, "commit or roll it back first");
             }
             if (group->owner == IdOf(call.GetClient())) {
