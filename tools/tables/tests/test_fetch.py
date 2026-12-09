@@ -1,9 +1,11 @@
 """`fetch_sheet` and `sheet_url` against a local server: each URL form, and each way a sheet can fail with its own message."""
 
 import pytest
+from conftest import FIXTURES, Workspace
 from fetch import NOT_SHARED, FetchError, fetch_sheet, sheet_url
 from manifest import TableSpec
 from sheet_server import HANG, SheetServer
+from tables import main
 
 CSV = "id,name\r\nA,Ünit\r\n".encode("utf-8")
 SHORT = 5.0  # a timeout that a working local server never reaches
@@ -133,3 +135,133 @@ def test_an_address_that_is_not_http_is_refused_before_anything_opens(url: str) 
     with pytest.raises(FetchError, match="not an address that can be opened") as raised:
         fetch_sheet(url, SHORT, "Units")
     assert raised.value.sheet == "Units"
+
+
+# ---- the command
+
+SPREADSHEET = "SHEET-1_id"
+GIDS = {"Factions": "0", "Units": 12, "UnitLevels": "345", "Perks": 7}  # the roster sheets with a gid; Items and Rewards are asked for by name
+
+
+def path_of(sheet: str, spreadsheet: str = SPREADSHEET) -> str:
+    gid = GIDS.get(sheet)
+    if gid is None:
+        return f"/spreadsheets/d/{spreadsheet}/gviz/tq?tqx=out:csv&sheet={sheet}"
+    return f"/spreadsheets/d/{spreadsheet}/export?format=csv&gid={gid}"
+
+
+def sheet_names(workspace: Workspace) -> list[str]:
+    return sorted(path.stem for path in workspace.csv_dir.glob("*.csv"))
+
+
+def served(sheet_server: SheetServer, roster: Workspace, spreadsheet: str = SPREADSHEET, missing: tuple[str, ...] = ()) -> Workspace:
+    """The roster manifest names the spreadsheet and the gids above, and the server answers with the sheets of the roster fixture."""
+
+    def name_the_sheets(manifest: dict) -> None:
+        manifest["spreadsheet"] = SPREADSHEET
+        by_sheet = {}
+        stack = list(manifest["configs"][0]["tables"])
+        while stack:
+            table = stack.pop()
+            by_sheet[table["sheet"]] = table
+            stack.extend(table.get("children", []))
+        for sheet, gid in GIDS.items():
+            by_sheet[sheet]["gid"] = gid
+
+    roster.edit_manifest(name_the_sheets)
+    for sheet in sheet_names(roster):
+        if sheet not in missing:
+            sheet_server.serve(path_of(sheet, spreadsheet), (roster.csv_dir / f"{sheet}.csv").read_bytes())
+    return roster
+
+
+def test_fetch_then_import_gives_the_golden_config_and_each_table_is_asked_for_by_its_form(sheet_server: SheetServer, roster: Workspace, capsys: pytest.CaptureFixture[str]) -> None:
+    served(sheet_server, roster)
+    assert main(roster.fetch_args(sheet_server.base_url)) == 0
+    assert sorted(sheet_server.requests) == sorted(path_of(sheet) for sheet in sheet_names(roster))
+    assert sorted(path.name for path in roster.fetched_dir.iterdir()) == [f"{sheet}.csv" for sheet in sheet_names(roster)]
+    assert capsys.readouterr().out.count("wrote ") == 6
+    args = roster.import_args()
+    args[args.index("--csv-dir") + 1] = str(roster.fetched_dir)
+    assert main(args) == 0
+    assert roster.roster_xml.read_bytes() == (FIXTURES / "roster" / "expected" / "Roster.xml").read_bytes()
+
+
+def test_the_fetched_bytes_are_those_of_the_sheet(sheet_server: SheetServer, roster: Workspace) -> None:
+    served(sheet_server, roster)
+    (roster.csv_dir / "Items.csv").write_bytes(b'\xef\xbb\xbfid,name\r\nx,"a\r\nb"\r\n')
+    sheet_server.serve(path_of("Items"), (roster.csv_dir / "Items.csv").read_bytes())
+    assert main(roster.fetch_args(sheet_server.base_url)) == 0
+    assert (roster.fetched_dir / "Items.csv").read_bytes() == (roster.csv_dir / "Items.csv").read_bytes()
+
+
+def test_one_sheet_that_fails_writes_none_and_every_failure_is_listed(sheet_server: SheetServer, roster: Workspace, capsys: pytest.CaptureFixture[str]) -> None:
+    served(sheet_server, roster, missing=("Perks",))
+    sheet_server.routes[path_of("Items")] = (500, {"Content-Type": "text/plain"}, b"oops")
+    assert main(roster.fetch_args(sheet_server.base_url)) == 1
+    lines = capsys.readouterr().err.splitlines()
+    assert lines[0].startswith("Items: the server answered HTTP 500")
+    assert lines[1].startswith("Perks: the sheet is not shared by link")
+    assert lines[2:] == ["2 sheet(s) could not be fetched, nothing written"]
+    assert len(sheet_server.requests) == 6
+    assert not roster.fetched_dir.exists()
+
+
+def test_a_folder_with_older_sheets_keeps_them_when_one_sheet_fails(sheet_server: SheetServer, roster: Workspace) -> None:
+    served(sheet_server, roster, missing=("Perks",))
+    roster.fetched_dir.mkdir()
+    (roster.fetched_dir / "Items.csv").write_bytes(b"old\n")
+    assert main(roster.fetch_args(sheet_server.base_url)) == 1
+    assert [(path.name, path.read_bytes()) for path in roster.fetched_dir.iterdir()] == [("Items.csv", b"old\n")]
+
+
+def test_a_second_fetch_replaces_the_older_sheets(sheet_server: SheetServer, roster: Workspace) -> None:
+    served(sheet_server, roster)
+    roster.fetched_dir.mkdir()
+    (roster.fetched_dir / "Items.csv").write_bytes(b"old\n")
+    assert main(roster.fetch_args(sheet_server.base_url)) == 0
+    assert (roster.fetched_dir / "Items.csv").read_bytes() == (roster.csv_dir / "Items.csv").read_bytes()
+
+
+def test_the_spreadsheet_of_the_command_line_overrides_the_manifests(sheet_server: SheetServer, roster: Workspace) -> None:
+    served(sheet_server, roster, spreadsheet="OTHER")
+    assert main(roster.fetch_args(sheet_server.base_url, "--spreadsheet", "OTHER")) == 0
+    assert all(request.startswith("/spreadsheets/d/OTHER/") for request in sheet_server.requests) and len(sheet_server.requests) == 6
+
+
+def test_no_spreadsheet_anywhere_is_a_usage_error_and_asks_nothing(sheet_server: SheetServer, roster: Workspace, capsys: pytest.CaptureFixture[str]) -> None:
+    served(sheet_server, roster)
+    roster.edit_manifest(lambda manifest: manifest.pop("spreadsheet"))
+    assert main(roster.fetch_args(sheet_server.base_url)) == 2
+    assert capsys.readouterr().err == "tables: name the spreadsheet in the manifest ('spreadsheet') or with --spreadsheet\n"
+    assert sheet_server.requests == []
+
+
+def test_a_spreadsheet_that_is_no_link_id_is_a_usage_error(sheet_server: SheetServer, roster: Workspace, capsys: pytest.CaptureFixture[str]) -> None:
+    served(sheet_server, roster)
+    assert main(roster.fetch_args(sheet_server.base_url, "--spreadsheet", "a/b?x")) == 2
+    assert "--spreadsheet must be the id of the spreadsheet's link" in capsys.readouterr().err
+    assert sheet_server.requests == []
+
+
+@pytest.mark.parametrize("base_url", ["docs.google.com", "ftp://example.com", "file:///tmp", "http://"])
+def test_a_base_url_that_is_not_http_is_a_usage_error(sheet_server: SheetServer, roster: Workspace, capsys: pytest.CaptureFixture[str], base_url: str) -> None:
+    served(sheet_server, roster)
+    assert main(roster.fetch_args(base_url)) == 2
+    assert f"--base-url must be an http:// or https:// address, not {base_url!r}" in capsys.readouterr().err
+    assert not roster.fetched_dir.exists()
+
+
+@pytest.mark.parametrize("timeout", ["0", "-3", "nan"])
+def test_a_timeout_that_is_not_above_zero_is_a_usage_error(sheet_server: SheetServer, roster: Workspace, capsys: pytest.CaptureFixture[str], timeout: str) -> None:
+    served(sheet_server, roster)
+    assert main(roster.fetch_args(sheet_server.base_url, "--timeout", timeout)) == 2
+    assert "--timeout must be a number of seconds above 0" in capsys.readouterr().err
+    assert sheet_server.requests == []
+
+
+def test_a_bad_manifest_is_a_usage_error(sheet_server: SheetServer, roster: Workspace, capsys: pytest.CaptureFixture[str]) -> None:
+    served(sheet_server, roster)
+    roster.edit_manifest(lambda manifest: manifest.update(spreadsheet="a b"))
+    assert main(roster.fetch_args(sheet_server.base_url)) == 2
+    assert "'spreadsheet' of the manifest must be the id" in capsys.readouterr().err

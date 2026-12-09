@@ -1,27 +1,42 @@
 #!/usr/bin/env python3
 """Turns the CSV sheets of a game's balance tables into generated, checked XML configs of reflected types, and checks that nobody edited them.
 
+    tables.py fetch  --manifest tables.json --csv-dir sheets [--spreadsheet ID] [--base-url URL] [--timeout SECONDS]
     tables.py import --manifest tables.json --schema schema.json --csv-dir sheets --out-dir config
     tables.py check  --manifest tables.json --out-dir config
 
-`import` checks every cell against the schema JSON of the game (`tools/schema/export_schema.py`; this tool never knows a game type), lists every error
-as `<sheet>!<cell> (<column>): <message>` (up to MAX_ERRORS) and writes nothing when there is one. `check` reads the generated header of each config of
-the manifest and reports a missing file, a missing header or a body that no longer matches its hash. Exit code: 0 ok, 1 errors in the data or a
-hand-edited config, 2 a bad command line, manifest, schema or sheet file. Standard library only.
+`fetch` downloads every sheet of the manifest from the Google spreadsheet it names (shared as "Anyone with the link: Viewer") into the CSV folder, all or
+none, so the folder is the offline copy `import` reads; `import` never touches the network. `import` checks every cell against the schema JSON of the
+game (`tools/schema/export_schema.py`; this tool never knows a game type), lists every error as `<sheet>!<cell> (<column>): <message>` (up to
+MAX_ERRORS) and writes nothing when there is one. `check` reads the generated header of each config of the manifest and reports a missing file, a
+missing header or a body that no longer matches its hash. Exit code: 0 ok, 1 errors in the data, a hand-edited config or a sheet that could not be
+fetched, 2 a bad command line, manifest, schema or sheet file. Standard library only.
 """
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from csv_table import SheetError, read_sheet
-from manifest import ManifestError, load_manifest
+from fetch import FetchError, fetch_sheet, sheet_url
+from manifest import ManifestError, load_manifest, read_manifest, walk_specs
 from schema_model import Schema, SchemaError
 from table_import import DataError, TableRows, link_rows, read_table
 from table_tree import ConfigTree, resolve_tables
-from tables_common import CONFIG_EXTENSION, CSV_EXTENSION, EXIT_BAD_USAGE, EXIT_FAILED, EXIT_PASSED, MAX_ERRORS, TEMP_SUFFIX
+from tables_common import (
+    CONFIG_EXTENSION,
+    CSV_EXTENSION,
+    DEFAULT_FETCH_TIMEOUT,
+    EXIT_BAD_USAGE,
+    EXIT_FAILED,
+    EXIT_PASSED,
+    MAX_ERRORS,
+    SHEETS_BASE_URL,
+    SPREADSHEET_ID_PATTERN,
+    write_all,
+)
 from xml_out import body_hash, read_header, render_document
 
 
@@ -46,8 +61,49 @@ def run_import(manifest: Path, schema_path: Path, csv_dir: Path, out_dir: Path) 
         return EXIT_FAILED
     documents = [(out_dir / f"{tree.spec.file}{CONFIG_EXTENSION}", _render(tree, rows)) for tree in trees]
     out_dir.mkdir(parents=True, exist_ok=True)
-    _write_all(documents)
+    write_all(documents)
     return EXIT_PASSED
+
+
+class UsageError(Exception):
+    """A command line that cannot be run; the message says what to change."""
+
+
+def run_fetch(manifest_path: Path, csv_dir: Path, spreadsheet: str | None, base_url: str, timeout: float) -> int:
+    try:
+        manifest = read_manifest(manifest_path)
+        spreadsheet = spreadsheet or manifest.spreadsheet
+        if spreadsheet is None:
+            raise UsageError("name the spreadsheet in the manifest ('spreadsheet') or with --spreadsheet")
+        if not SPREADSHEET_ID_PATTERN.fullmatch(spreadsheet):
+            raise UsageError(f"--spreadsheet must be the id of the spreadsheet's link (letters, digits, '-' and '_'), not {spreadsheet!r}")
+        _check_base_url(base_url)
+        if not timeout > 0:
+            raise UsageError(f"--timeout must be a number of seconds above 0, not {timeout:g}")
+    except (ManifestError, UsageError) as error:
+        print(f"tables: {error}", file=sys.stderr)
+        return EXIT_BAD_USAGE
+    sheets: list[tuple[Path, bytes]] = []
+    failures: list[FetchError] = []
+    for spec in (table for config in manifest.configs for table in walk_specs(config.tables)):
+        try:
+            sheets.append((csv_dir / f"{spec.sheet}{CSV_EXTENSION}", fetch_sheet(sheet_url(base_url, spreadsheet, spec), timeout, spec.sheet)))
+        except FetchError as error:
+            failures.append(error)
+    if failures:
+        for failure in failures:
+            print(failure, file=sys.stderr)
+        print(f"{len(failures)} sheet(s) could not be fetched, nothing written", file=sys.stderr)
+        return EXIT_FAILED
+    csv_dir.mkdir(parents=True, exist_ok=True)
+    write_all(sheets)
+    return EXIT_PASSED
+
+
+def _check_base_url(base_url: str) -> None:
+    parts = urlsplit(base_url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise UsageError(f"--base-url must be an http:// or https:// address, not {base_url!r}")
 
 
 def _render(tree: ConfigTree, rows: dict[str, TableRows]) -> bytes:
@@ -98,23 +154,15 @@ def _print_errors(errors: list[DataError]) -> None:
     print(f"{len(errors)} error(s), nothing written", file=sys.stderr)
 
 
-def _write_all(documents: list[tuple[Path, bytes]]) -> None:
-    """Every file is written under a temp name first, so a failure while writing leaves all of them as they were; only then they are renamed."""
-    temps = [(path.with_name(path.name + TEMP_SUFFIX), path) for path, _ in documents]
-    try:
-        for (temp, _), (_, data) in zip(temps, documents):
-            temp.write_bytes(data)
-        for temp, path in temps:
-            os.replace(temp, path)
-            print(f"wrote {path}")
-    finally:
-        for temp, _ in temps:
-            temp.unlink(missing_ok=True)
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
+    fetching = commands.add_parser("fetch", help="download the sheets of the manifest from the Google spreadsheet into the CSV folder")
+    fetching.add_argument("--manifest", type=Path, required=True)
+    fetching.add_argument("--csv-dir", type=Path, required=True)
+    fetching.add_argument("--spreadsheet", help="the id of the spreadsheet's link, instead of the manifest's 'spreadsheet'")
+    fetching.add_argument("--base-url", default=SHEETS_BASE_URL, help="instead of Google, for a proxy or a test server")
+    fetching.add_argument("--timeout", type=float, default=DEFAULT_FETCH_TIMEOUT, help="seconds to wait for one sheet")
     importing = commands.add_parser("import", help="write the configs from the sheets")
     importing.add_argument("--manifest", type=Path, required=True)
     importing.add_argument("--schema", type=Path, required=True, help="the JSON of tools/schema/export_schema.py")
@@ -127,6 +175,8 @@ def main(argv: list[str] | None = None) -> int:
         args = parser.parse_args(argv)
     except SystemExit as stop:
         return int(stop.code or EXIT_PASSED)
+    if args.command == "fetch":
+        return run_fetch(args.manifest, args.csv_dir, args.spreadsheet, args.base_url, args.timeout)
     if args.command == "import":
         return run_import(args.manifest, args.schema, args.csv_dir, args.out_dir)
     return run_check(args.manifest, args.out_dir)

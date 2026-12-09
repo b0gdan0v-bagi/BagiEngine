@@ -4,6 +4,7 @@ The names of the XML the serializers write and the exit codes are those of `tool
 Standard library only.
 """
 
+import os
 import re
 import sys
 from pathlib import Path
@@ -53,3 +54,17 @@ HEADER_MIDDLE = ". Edit the table, not this file. body-sha256: "
 HEADER_SUFFIX = " -->"
 SHA256_HEX_LENGTH = 64
 XML_INDENT = "  "
+
+
+def write_all(documents: list[tuple[Path, bytes]]) -> None:
+    """Every file is written under a temp name first, so a failure while writing leaves all of them as they were; only then they are renamed."""
+    temps = [(path.with_name(path.name + TEMP_SUFFIX), path) for path, _ in documents]
+    try:
+        for (temp, _), (_, data) in zip(temps, documents):
+            temp.write_bytes(data)
+        for temp, path in temps:
+            os.replace(temp, path)
+            print(f"wrote {path}")
+    finally:
+        for temp, _ in temps:
+            temp.unlink(missing_ok=True)
