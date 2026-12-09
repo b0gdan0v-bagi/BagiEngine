@@ -175,6 +175,9 @@ namespace BECore {
         inline constexpr auto kParticlesPause = "particles.pause"_intern;
         inline constexpr auto kParticlesRestart = "particles.restart"_intern;
         inline constexpr auto kParticlesBurst = "particles.burst"_intern;
+        /// The Presets section: apply the preset the argument names to the selected emitter as one step of the history, and save its effect under the panel's name
+        inline constexpr auto kParticlesApplyPreset = "particles.applyPreset"_intern;
+        inline constexpr auto kParticlesSavePreset = "particles.savePreset"_intern;
         /// Show and hide the Field Help panel (the `command` of its asset); hidden at start, no default chord
         inline constexpr auto kViewFieldHelp = "view.fieldHelp"_intern;
         /// The Field Help panel's rows and buttons. FieldHelpPanelModel owns them and runs them only while its panel is open; select takes the name of a

@@ -4,9 +4,11 @@
 #include <BECore/Edit/PlayEvents.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Particles/ParticleEffect.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
@@ -16,6 +18,8 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/ParticleEditor/ParticleEditorModel.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
@@ -61,6 +65,21 @@ namespace BECore::Tests {
 
         constexpr StringView kSource = "particleEffect";
 
+        /// The engine's preset file of these cases: the real one is not read, so a case does not depend on what the engine ships
+        constexpr const char* kPresetFile = R"(<root><presets>
+  <preset name="Alpha"><effect burstCount="50" maxParticles="64" seed="9"/></preset>
+  <preset name="Beta"><effect looping="true" rate="10" maxParticles="16" seed="4"/></preset>
+</presets></root>)";
+
+        String EffectText(const ParticleEffect& effect) {
+            XmlSerializer serializer;
+            if (serializer.BeginObject("effect")) {
+                effect.Serialize(serializer);
+                serializer.EndObject();
+            }
+            return serializer.SaveToString();
+        }
+
         class ParticleEditorModelTest : public ::testing::Test {
         protected:
             static void SetUpTestSuite() {
@@ -83,7 +102,14 @@ namespace BECore::Tests {
                 CoreManager::GetPlaySession().Reset();
                 CoreManager::GetPlaySession().BeginEditing();
                 CoreManager::GetTime().Advance(0.0);
+                MakeDirectory(_presetEngine / "config");
+                MakeDirectory(_presetGame / "config");
+                WriteFile(_presetEngine / "config" / "ParticlePresets.xml", kPresetFile);
+                _presetFiles.AddContentRoot(_presetEngine);
+                _presetFiles.AddContentRoot(_presetGame);
+                _presetFiles.Initialize();
                 _model = New<ParticleEditorModel>();
+                _model->SetFileSystem(_presetFiles);
                 _model->Initialize();
                 _model->OnOpenChanged(true);
             }
@@ -161,8 +187,25 @@ namespace BECore::Tests {
                 return History().GetSteps().GetStepCount();
             }
 
+            [[nodiscard]] Path GameFile() const {
+                return _presetGame / "config" / "GameParticlePresets.xml";
+            }
+
+            /// The text of the panel's input
+            void TypeName(StringView name) {
+                static_cast<ParticleEditorView*>(_model->GetObject().Address())->presetName.assign(name.data(), name.size());
+            }
+
+            void RunWith(PoolString command, StringView argument) {
+                EXPECT_TRUE(_model->RunCommand(command.ToStringView(), argument));
+            }
+
             IntrusivePtr<SceneManager> _manager;
             Scene* _scene = nullptr;
+            TestTempFolder _folder{"ParticleEditorModel"};
+            Path _presetEngine{_folder.PathOf("engine")};
+            Path _presetGame{_folder.PathOf("game")};
+            FileSystem _presetFiles;
             IntrusivePtr<ParticleEditorModel> _model;
         };
 
@@ -500,6 +543,142 @@ namespace BECore::Tests {
         EXPECT_FALSE(_model->GetView().hasEmitter);
         EXPECT_EQ(Emitter("Fx").GetLiveCount(), 0u);
         EXPECT_FALSE(_model->RunCommand(EditorCommandIds::kViewParticleEditor.View(), {})) << "the toggle of the panel is the widget's";
+    }
+
+    TEST_F(ParticleEditorModelTest, TheOpenPanelListsThePresetsWithTheirOrigin) {
+        _model->Update();
+        const Vector<ParticlePresetRow>& rows = _model->GetView().presets;
+        ASSERT_EQ(rows.size(), 2u);
+        EXPECT_EQ(rows[0].name, "Alpha");
+        EXPECT_EQ(rows[0].origin, "Engine");
+        EXPECT_EQ(rows[1].name, "Beta");
+    }
+
+    TEST_F(ParticleEditorModelTest, ApplyingAPresetIsOneStepThatAnUndoTakesBackAndARedoBringsAndTheEmitterRestarts) {
+        Select("Fx");
+        _model->Update();
+        ParticleEmitterComponent& emitter = Emitter("Fx");
+        _model->Advance(0.1f);
+        ASSERT_EQ(emitter.GetLiveCount(), 7u);
+        const String original = EffectText(emitter._effect);
+
+        Frame([&] { RunWith(EditorCommandIds::kParticlesApplyPreset, "Alpha"); });
+        ASSERT_EQ(Steps(), 1u);
+        EXPECT_EQ(History().GetSteps().GetLabel(0), "Apply particle preset Alpha");
+        EXPECT_EQ(emitter._effect.burstCount, 50);
+        EXPECT_EQ(emitter._effect.maxParticles, 64);
+        EXPECT_EQ(emitter._effect.seed, 9u) << "the whole effect is replaced, the seed too";
+        EXPECT_EQ(emitter.GetLiveCount(), 0u) << "restarted";
+        _model->Advance(0.01f);
+        EXPECT_EQ(emitter.GetLiveCount(), 50u);
+        EXPECT_NE(_model->GetView().presetStatus.find("Alpha"), String::npos);
+
+        ASSERT_EQ(History().Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(EffectText(Emitter("Fx")._effect), original);
+        ASSERT_EQ(History().Redo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Emitter("Fx")._effect.burstCount, 50);
+    }
+
+    TEST_F(ParticleEditorModelTest, ACommandInsideAFrameKeepsTheWritesBeforeAndAfterItInStepsOfTheirOwn) {
+        Select("Fx");
+        ParticleEmitterComponent& emitter = Emitter("Fx");
+        Frame([&] {
+            emitter._effect.gravityY = 5.0f;
+            RunWith(EditorCommandIds::kParticlesApplyPreset, "Beta");
+            emitter._effect.gravityX = 3.0f;
+        });
+        ASSERT_EQ(Steps(), 3u);
+        EXPECT_EQ(History().GetSteps().GetLabel(0), "Edit particle effect");
+        EXPECT_EQ(History().GetSteps().GetLabel(1), "Apply particle preset Beta");
+        EXPECT_EQ(History().GetSteps().GetLabel(2), "Edit particle effect");
+
+        ASSERT_EQ(History().Undo(*_scene), EditResult::Applied);
+        EXPECT_FLOAT_EQ(Emitter("Fx")._effect.gravityX, 0.0f);
+        EXPECT_TRUE(Emitter("Fx")._effect.looping);
+        ASSERT_EQ(History().Undo(*_scene), EditResult::Applied);
+        EXPECT_FALSE(Emitter("Fx")._effect.looping);
+        EXPECT_FLOAT_EQ(Emitter("Fx")._effect.gravityY, 5.0f);
+    }
+
+    TEST_F(ParticleEditorModelTest, ApplyingWithNoEmitterAnUnknownNameOrALockedNodeChangesNothingAndSaysSo) {
+        Select("Plain");
+        Frame();
+        RunWith(EditorCommandIds::kParticlesApplyPreset, "Alpha");
+        EXPECT_FALSE(_model->GetView().presetStatus.empty());
+        EXPECT_EQ(Steps(), 0u);
+
+        Select("Fx");
+        Frame();
+        const String before = EffectText(Emitter("Fx")._effect);
+        _model->Update();
+        RunWith(EditorCommandIds::kParticlesApplyPreset, "NoSuchPreset");
+        EXPECT_NE(_model->GetView().presetStatus.find("NoSuchPreset"), String::npos);
+        EXPECT_EQ(Steps(), 0u);
+        EXPECT_EQ(EffectText(Emitter("Fx")._effect), before);
+
+        Node("Fx").SetEditorFlags(EditorFlags::Locked);
+        _model->Update();
+        RunWith(EditorCommandIds::kParticlesApplyPreset, "Alpha");
+        EXPECT_NE(_model->GetView().presetStatus.find("locked"), String::npos);
+        EXPECT_EQ(Steps(), 0u);
+        EXPECT_EQ(EffectText(Emitter("Fx")._effect), before);
+        Node("Fx").SetEditorFlags(EditorFlags::None);
+    }
+
+    TEST_F(ParticleEditorModelTest, ASavedPresetIsListedAndASecondSaveOfTheNameReplacesIt) {
+        Select("Fx");
+        ParticleEmitterComponent& emitter = Emitter("Fx");
+        emitter._effect.seed = 31;
+        TypeName("Mine");
+        _model->Update();
+        EXPECT_TRUE(_model->GetView().saveAsValid);
+        RunWith(EditorCommandIds::kParticlesSavePreset, {});
+        EXPECT_NE(_model->GetView().presetStatus.find("Saved"), String::npos);
+        EXPECT_TRUE(PathExists(GameFile()));
+        EXPECT_EQ(Steps(), 0u) << "a save is no edit of the scene";
+
+        _model->Update();
+        const Vector<ParticlePresetRow>& rows = _model->GetView().presets;
+        ASSERT_EQ(rows.size(), 3u);
+        EXPECT_EQ(rows[2].name, "Mine");
+        EXPECT_EQ(rows[2].origin, "Game");
+        ASSERT_NE(_model->GetPresets().Find("Mine"), nullptr);
+        EXPECT_EQ(_model->GetPresets().Find("Mine")->seed, 31u);
+
+        emitter._effect.seed = 32;
+        RunWith(EditorCommandIds::kParticlesSavePreset, {});
+        EXPECT_NE(_model->GetView().presetStatus.find("Replaced"), String::npos);
+        _model->Update();
+        EXPECT_EQ(_model->GetView().presets.size(), 3u);
+        EXPECT_EQ(_model->GetPresets().Find("Mine")->seed, 32u);
+
+        // A name of an engine preset gets a game entry that wins
+        TypeName("Alpha");
+        RunWith(EditorCommandIds::kParticlesSavePreset, {});
+        EXPECT_NE(_model->GetView().presetStatus.find("wins over the engine"), String::npos);
+        EXPECT_EQ(_model->GetPresets().OriginOf("Alpha"), ParticlePresetOrigin::Game);
+    }
+
+    TEST_F(ParticleEditorModelTest, ASaveWithAnInvalidNameWithNoEmitterOrOnALockedNodeWritesNothing) {
+        Select("Fx");
+        TypeName("bad/name");
+        _model->Update();
+        EXPECT_FALSE(_model->GetView().saveAsValid);
+        RunWith(EditorCommandIds::kParticlesSavePreset, {});
+        EXPECT_NE(_model->GetView().presetStatus.find("not a preset name"), String::npos);
+        EXPECT_FALSE(PathExists(GameFile()));
+
+        TypeName("Fine");
+        Node("Fx").SetEditorFlags(EditorFlags::Locked);
+        _model->Update();
+        RunWith(EditorCommandIds::kParticlesSavePreset, {});
+        EXPECT_NE(_model->GetView().presetStatus.find("locked"), String::npos);
+        Node("Fx").SetEditorFlags(EditorFlags::None);
+
+        Select("Plain");
+        _model->Update();
+        RunWith(EditorCommandIds::kParticlesSavePreset, {});
+        EXPECT_FALSE(PathExists(GameFile()));
     }
 
 }  // namespace BECore::Tests

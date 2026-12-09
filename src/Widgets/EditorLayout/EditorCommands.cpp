@@ -110,6 +110,8 @@ namespace BECore {
                 {kParticlesPause, "Particles: Pause Or Resume Preview", std::nullopt, false},
                 {kParticlesRestart, "Particles: Restart Preview", std::nullopt, false},
                 {kParticlesBurst, "Particles: Burst", std::nullopt, false},
+                {kParticlesApplyPreset, "Particles: Apply Preset", std::nullopt, false},
+                {kParticlesSavePreset, "Particles: Save As Preset", std::nullopt, false},
                 {kViewFieldHelp, "Field Help", std::nullopt, true},
                 {kFieldHelpSelect, "Field Help: Select Field", std::nullopt, false},
                 {kFieldHelpSave, "Field Help: Save", std::nullopt, false},

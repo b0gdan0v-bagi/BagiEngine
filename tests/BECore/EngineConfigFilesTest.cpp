@@ -59,6 +59,7 @@ namespace BECore::Tests {
             return {
                 {"TextConfig", "read by hand: the font and text settings of the text system"},
                 {"UIConfig", "read by hand: the UI environment"},
+                {"ParticlePresets", "read by hand: the particle editor's library reads each <preset> element, a name and an <effect> that the reflected ParticleEffect reads"},
                 {"WidgetsConfig", kWidgetsReason},
                 {"GameWidgetsConfig", kWidgetsReason},
             };

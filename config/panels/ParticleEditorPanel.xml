@@ -14,6 +14,24 @@
       </elements>
     </element>
     <element type="PanelText" id="locked" icon="lock" text="Locked in the editor: unlock the node to edit its effect" style="Disabled" visible="panel.locked"/>
+    <element type="PanelSection" id="presets" title="Presets" icon="list" visible="panel.canEdit">
+      <elements>
+        <element type="PanelTable" id="presetList" source="panel.presets" header="false" borders="true" scrollRows="6">
+          <columns>
+            <item type="Text" id="name" field="name"/>
+            <item type="Text" id="origin" field="origin" tooltip="The file the preset comes from: the engine's or the game's"/>
+            <item type="Button" id="apply" icon="check" tooltip="Replace the effect of the selected node with this preset (one undo step)" command="particles.applyPreset" argument="name"/>
+          </columns>
+        </element>
+        <element type="PanelRow" id="saveRow">
+          <elements>
+            <element type="PanelInput" id="presetName" bind="panel.presetName" hint="Name for the effect as a preset" width="14" tooltip="1 to 48 letters, digits, spaces, _ or -; a game preset of the same name is replaced"/>
+            <element type="PanelButton" id="savePreset" icon="save" text="Save as preset" command="particles.savePreset" enableWhen="panel.saveAsValid" tooltip="Save the selected node's effect into the game's preset file"/>
+          </elements>
+        </element>
+        <element type="PanelText" id="presetStatus" bind="panel.presetStatus" wrap="true"/>
+      </elements>
+    </element>
     <element type="PanelSection" id="emission" title="Emission" visible="panel.canEdit">
       <elements>
         <element type="PanelField" id="looping" bind="particleEffect.looping" tooltip="Emit the rate per second while it plays; off fires the burst count once at Play"/>

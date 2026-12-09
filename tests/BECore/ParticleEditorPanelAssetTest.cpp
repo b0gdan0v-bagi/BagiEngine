@@ -7,6 +7,7 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
+#include <BECore/ParticleEditorTestModel.h>
 #include <BECore/Particles/ParticleEffect.h>
 #include <BECore/Reflection/IPropertyVisitor.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -20,6 +21,9 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <Generated/ParticleEditorTestModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
@@ -54,6 +58,8 @@ namespace BECore::Tests {
         constexpr double kPreviewStep = 0.01;  ///< short, so the particles of the one-shot outlive the frames of a case
         constexpr int kSettleFrames = 4;
         constexpr StringView kPanelConfigName = "ParticleEditorPanel";
+        constexpr StringView kShippedModel = "model=\"ParticleEditorModel\"";
+        constexpr StringView kTestModel = "model=\"ParticleEditorTestModel\"";
 
         bool HasFieldRow(const Vector<IntrusivePtr<PanelElement>>& elements, StringView bind) {
             for (const IntrusivePtr<PanelElement>& element : elements) {
@@ -120,7 +126,19 @@ namespace BECore::Tests {
                 CoreManager::GetPlaySession().Reset();
                 CoreManager::GetPlaySession().BeginEditing();
 
-                ASSERT_TRUE(_configFiles.Mount(MountPoints::config, AbsoluteNormalPath(Path(__FILE__).Parent().Parent().Parent() / "config" / "panels")));
+                // The shipped asset over the model of the test, and presets read from the engine's file but saved into a folder of the test
+                String asset = ReadFile(Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "ParticleEditorPanel.xml");
+                const size_t at = asset.find(kShippedModel.data(), 0, kShippedModel.size());
+                ASSERT_NE(at, String::npos);
+                asset.replace(at, kShippedModel.size(), kTestModel.data(), kTestModel.size());
+                MakeDirectory(_panelFolder);
+                MakeDirectory(_presetGame / "config");
+                WriteFile(_panelFolder / "ParticleEditorPanel.xml", asset);
+                ASSERT_TRUE(_configFiles.Mount(MountPoints::config, AbsoluteNormalPath(_panelFolder)));
+                _presetFiles.AddContentRoot(AbsoluteNormalPath(Path(__FILE__).Parent().Parent().Parent()));
+                _presetFiles.AddContentRoot(_presetGame);
+                _presetFiles.Initialize();
+                ParticleEditorTestModel::files = &_presetFiles;
                 _configs.Initialize();
                 ImGui::CreateContext();
                 ImGuiIO& io = ImGui::GetIO();
@@ -146,6 +164,8 @@ namespace BECore::Tests {
 
             void TearDown() override {
                 _widget.Reset();
+                ParticleEditorTestModel::files = nullptr;
+                ParticleEditorTestModel::made = nullptr;
                 _index.Disarm();
                 ImGui::DestroyContext();
                 SetActiveImGuiFonts({});
@@ -225,6 +245,14 @@ namespace BECore::Tests {
                 return text;
             }
 
+            [[nodiscard]] Path GameFile() const {
+                return _presetGame / "config" / "GameParticlePresets.xml";
+            }
+
+            TestTempFolder _folder{"ParticleEditorPanel"};
+            Path _panelFolder{_folder.PathOf("panels")};
+            Path _presetGame{_folder.PathOf("game")};
+            FileSystem _presetFiles;
             FileSystem _configFiles;
             ConfigManager _configs{_configFiles};
             ImGuiFontBuffers _buffers;
@@ -252,7 +280,7 @@ namespace BECore::Tests {
         const String shown = DrawnText();
         EXPECT_EQ(shown.find("Select a node with"), String::npos);
         EXPECT_NE(shown.find("Loop"), String::npos) << "the node's name";
-        for (const char* const part : {"Pause", "Restart", "Burst", "Emission###emission", "rate##label", "speedMax##label"}) {
+        for (const char* const part : {"Pause", "Restart", "Burst", "Emission###emission", "rate##label", "seed##label"}) {
             EXPECT_NE(Find(part), nullptr) << part;
         }
     }
@@ -329,6 +357,57 @@ namespace BECore::Tests {
         Node("Loop").SetEditorFlags(EditorFlags::None);
         Settle();
         EXPECT_NE(Find("looping"), nullptr) << "unlocked again";
+    }
+
+    TEST_F(ParticleEditorPanelAssetTest, ThePresetsAreListedForAnEmitterAndHiddenForALockedNode) {
+        Select("Loop");
+        Settle();
+        EXPECT_NE(Find("Presets###presets"), nullptr);
+        EXPECT_NE(Find("##apply"), nullptr);
+        EXPECT_NE(DrawnText().find("Sparks"), String::npos);
+        EXPECT_NE(Find("Save as preset"), nullptr);
+
+        Node("Loop").SetEditorFlags(EditorFlags::Locked);
+        Settle();
+        EXPECT_EQ(Find("Presets###presets"), nullptr);
+        EXPECT_EQ(Find("##apply"), nullptr);
+        Node("Loop").SetEditorFlags(EditorFlags::None);
+    }
+
+    TEST_F(ParticleEditorPanelAssetTest, AnApplyButtonOfARowReachesTheModelAsOneHistoryStep) {
+        Select("Fx");
+        Settle();
+        ParticleEmitterComponent& fx = Emitter("Fx");
+        ASSERT_EQ(History().GetSteps().GetStepCount(), 0u);
+
+        // The first row is the first name in order: Confetti, a burst of 80
+        ASSERT_NO_FATAL_FAILURE(Click("##apply"));
+        Settle();
+        EXPECT_EQ(fx._effect.burstCount, 80);
+        ASSERT_EQ(History().GetSteps().GetStepCount(), 1u);
+        EXPECT_EQ(History().GetSteps().GetLabel(0), "Apply particle preset Confetti");
+        ASSERT_EQ(History().Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Emitter("Fx")._effect.burstCount, 7);
+    }
+
+    TEST_F(ParticleEditorPanelAssetTest, TheSaveButtonIsDisabledForABadNameAndWritesTheGameFileForAGoodOne) {
+        Select("Fx");
+        Settle();
+        ASSERT_NE(ParticleEditorTestModel::made, nullptr);
+
+        ParticleEditorTestModel::made->View().presetName = "bad/name";
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click("Save as preset"));
+        EXPECT_FALSE(PathExists(GameFile()));
+
+        ParticleEditorTestModel::made->View().presetName = "Mine";
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click("Save as preset"));
+        Settle();
+        EXPECT_TRUE(PathExists(GameFile()));
+        EXPECT_NE(ParticleEditorTestModel::made->GetPresets().Find("Mine"), nullptr);
+        EXPECT_NE(DrawnText().find("Mine"), String::npos) << "listed in the table and in the status";
+        EXPECT_EQ(History().GetSteps().GetStepCount(), 0u);
     }
 
 }  // namespace BECore::Tests

@@ -83,9 +83,15 @@ namespace BECore {
 
     void ParticleEditorModel::OnOpenChanged(bool open) {
         _open = open;
-        if (!open) {
+        if (open) {
+            _presets.Reload();
+        } else {
             DropEmitter();
         }
+    }
+
+    void ParticleEditorModel::SetFileSystem(const FileSystem& fileSystem) {
+        _presets = ParticlePresets(fileSystem);
     }
 
     Scene* ParticleEditorModel::Resolve() {
@@ -139,6 +145,10 @@ namespace BECore {
     }
 
     void ParticleEditorModel::Update() {
+        if (_presets.GetVersion() != _rowsVersion) {
+            RebuildPresetRows();
+        }
+        _view.saveAsValid = ParticlePresets::IsValidName(_view.presetName);
         Scene* const scene = Resolve();
         ShowState(_emitter ? &_emitter->GetNode() : nullptr);
         if (scene == nullptr) {
@@ -171,21 +181,99 @@ namespace BECore {
         }
     }
 
-    bool ParticleEditorModel::RunCommand(StringView id, StringView /*argument*/) {
+    void ParticleEditorModel::RebuildPresetRows() {
+        _rowsVersion = _presets.GetVersion();
+        _view.presets.clear();
+        for (const ParticlePresetListing& listing : _presets.List()) {
+            ParticlePresetRow& row = _view.presets.emplace_back();
+            row.name.assign(listing.name.data(), listing.name.size());
+            const StringView origin = EnumUtils<ParticlePresetOrigin>::ToString(listing.origin);
+            row.origin.assign(origin.data(), origin.size());
+        }
+    }
+
+    void ParticleEditorModel::SetStatus(StringView text) {
+        _view.presetStatus.assign(text.data(), text.size());
+    }
+
+    void ParticleEditorModel::Restart() {
+        _emitter->Clear();
+        _emitter->Play();
+        _view.paused = false;
+    }
+
+    void ParticleEditorModel::ApplyPreset(StringView name) {
+        if (!_emitter) {
+            SetStatus("Select a node with a ParticleEmitterComponent first");
+            return;
+        }
+        if (_emitter->GetNode().HasEditorFlag(EditorFlags::Locked)) {
+            SetStatus("The node is locked in the editor: unlock it to apply a preset");
+            return;
+        }
+        const ParticleEffect* const preset = _presets.Find(name);
+        Scene* const scene = CoreManager::GetSceneManager().GetActiveScene();
+        if (preset == nullptr || scene == nullptr) {
+            SetStatus(Format("No preset named '{}'", name));
+            return;
+        }
+        // The command may come inside the frame's open edit: what the panel wrote before it is a step of its own, and what it writes after it is captured anew
+        const bool wasOpen = _editOpen;
+        if (wasOpen) {
+            History().CommitEdit(*scene, _capture, kEditLabel, _mergeTarget);
+        }
+        IComponent* const edited[] = {_emitter.Get()};
+        History().BeginEdit(*scene, _capture, edited);
+        _emitter->_effect = *preset;
+        History().CommitEdit(*scene, _capture, Format("Apply particle preset {}", name), {});
+        if (wasOpen) {
+            History().BeginEdit(*scene, _capture, edited);
+        }
+        Restart();
+        SetStatus(Format("Applied preset '{}'", name));
+    }
+
+    void ParticleEditorModel::SavePreset() {
+        if (!_emitter) {
+            SetStatus("Select a node with a ParticleEmitterComponent first");
+            return;
+        }
+        if (_emitter->GetNode().HasEditorFlag(EditorFlags::Locked)) {
+            SetStatus("The node is locked in the editor: unlock it to save its effect as a preset");
+            return;
+        }
+        const StringView name = _view.presetName;
+        const Optional<ParticlePresetOrigin> before = _presets.OriginOf(name);
+        if (const std::expected<void, String> saved = _presets.SaveAs(name, _emitter->_effect); !saved) {
+            SetStatus(saved.error());
+            return;
+        }
+        if (before == ParticlePresetOrigin::Game) {
+            SetStatus(Format("Replaced preset '{}'", name));
+        } else if (before == ParticlePresetOrigin::Engine) {
+            SetStatus(Format("Saved preset '{}' in the game's file, where it wins over the engine's", name));
+        } else {
+            SetStatus(Format("Saved preset '{}'", name));
+        }
+    }
+
+    bool ParticleEditorModel::RunCommand(StringView id, StringView argument) {
         if (id == EditorCommandIds::kParticlesPause.View()) {
             if (_emitter) {
                 _view.paused = !_view.paused;
             }
         } else if (id == EditorCommandIds::kParticlesRestart.View()) {
             if (_emitter) {
-                _emitter->Clear();
-                _emitter->Play();
-                _view.paused = false;
+                Restart();
             }
         } else if (id == EditorCommandIds::kParticlesBurst.View()) {
             if (_emitter) {
                 _emitter->BurstAtCenter();
             }
+        } else if (id == EditorCommandIds::kParticlesApplyPreset.View()) {
+            ApplyPreset(argument);
+        } else if (id == EditorCommandIds::kParticlesSavePreset.View()) {
+            SavePreset();
         } else {
             return false;
         }
