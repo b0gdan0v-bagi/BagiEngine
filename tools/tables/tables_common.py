@@ -15,15 +15,20 @@ from schema_common import (  # noqa: E402,F401
     EXIT_BAD_USAGE,
     EXIT_FAILED,
     EXIT_PASSED,
+    ENTRY_ELEMENT,
     INTEGER_KINDS,
     ITEM_ELEMENT,
+    KEY_ATTRIBUTE,
+    PAIR_FIRST,
+    PAIR_SECOND,
     SCHEMA_VERSION,
     VALUE_NAME,
 )
 
 MANIFEST_VERSION = 1  # `version` of tables.json
 
-LIST_SEPARATOR = ";"  # between the items of a list kept in one cell
+LIST_SEPARATOR = ";"  # between the items of a list or of a map kept in one cell
+MAP_ASSIGN = "="  # between the key and the value of an item of a map cell; the first one splits, so a value may hold more
 PATH_SEPARATOR = "."  # between the fields of a nested object in a column name: `stats.hp`
 COMMENT_PREFIX = "#"  # a column whose header starts with it is a note for the designer, never imported
 

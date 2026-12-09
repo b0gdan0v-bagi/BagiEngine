@@ -91,7 +91,10 @@ def test_a_kind_the_import_does_not_know_is_named_at_the_header(workspace: Works
     workspace.write_sheet("Odd", "ok,limits,inner.limits\nx,1,2\n")
     code, errors = run(workspace, capsys)
     assert code == 1
-    assert errors[:2] == ["Odd!B1 (limits): kind map is not supported by the import", "Odd!C1 (inner.limits): kind map is not supported by the import"]
+    assert errors[:2] == [
+        "Odd!B1 (limits): kind map of object is a child table, declare it in 'children' of the manifest",
+        "Odd!C1 (inner.limits): kind map of object is a child table, declare it in 'children' of the manifest",
+    ]
 
 
 def test_a_value_below_a_missing_header_is_an_error(workspace: Workspace, capsys: pytest.CaptureFixture[str]) -> None:
