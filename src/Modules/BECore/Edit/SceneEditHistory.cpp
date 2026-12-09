@@ -14,6 +14,9 @@ namespace BECore {
 
     namespace {
 
+        /// The serialized name of the node's own field that `SceneNodeLayerCommand` writes
+        constexpr StringView kLayerField = "layer";
+
         /// The root counts too
         bool IsInScene(Scene& scene, const SceneNode& node) {
             return &node == &scene.GetRootNode() || node.IsDescendantOf(scene.GetRootNode());
@@ -92,6 +95,40 @@ namespace BECore {
             }
         }
 
+        /// The keys of the fields @p edit changed in @p component
+        void JournalEdit(EditJournal& journal, IComponent& component, const ComponentEdit& edit) {
+            const SceneNode& node = component.GetNode();
+            const StringView type = component.GetTypeMeta().typeName;
+            uint32_t ordinal = 0;
+            for (const IntrusivePtr<IComponent>& other : node.GetComponents()) {
+                if (other.Get() == &component) {
+                    break;
+                }
+                ordinal += other->GetTypeMeta().typeName == type ? 1 : 0;
+            }
+            UICanvasComponent* const canvas = component.Cast<UICanvasComponent>();
+            for (const EditedField& field : edit.fields) {
+                EditKey key{node.GetRuntimeId(), type, ordinal, {}, field.part, field.field->name};
+                if (field.element) {
+                    if (canvas == nullptr) {
+                        continue;
+                    }
+                    const UIElement* element = &canvas->GetRoot();
+                    for (const uint32_t index : edit.elements[*field.element].path) {
+                        element = index < element->children.size() ? element->children[index].Get() : nullptr;
+                        if (element == nullptr) {
+                            break;
+                        }
+                        key.elements.push_back(element->name);
+                    }
+                    if (element == nullptr) {
+                        continue;
+                    }
+                }
+                journal.Add(eastl::move(key));
+            }
+        }
+
     }  // namespace
 
     void SceneEditHistory::Bind(Scene& scene) {
@@ -104,6 +141,7 @@ namespace BECore {
             MarkChangedOutside();
         }
         _steps.Clear();
+        _journal.Clear();
         _scene = root;
     }
 
@@ -398,6 +436,7 @@ namespace BECore {
         }
         node.SetLayer(layer);
         Record("Set the layer of {}"_format(node.GetName().CStr()), MakeUnique<SceneNodeLayerCommand>(node.GetRuntimeId(), before, layer), mergeTarget);
+        _journal.Add({node.GetRuntimeId(), {}, 0, {}, {}, kLayerField});
         return true;
     }
 
@@ -429,6 +468,7 @@ namespace BECore {
                 MarkChangedOutside();
             }
             if (!edit.fields.empty()) {
+                JournalEdit(_journal, component, edit);
                 step.commands.push_back(MakeUnique<ComponentEditCommand>(AddressOf(component), eastl::move(edit)));
             }
         }
@@ -509,6 +549,7 @@ namespace BECore {
             ++_versionOffset;
         }
         _group.reset();
+        _journal.Clear();
         _scene = 0;
     }
 
@@ -519,7 +560,8 @@ namespace BECore {
         EndWholeGroup();  // the scenes are captured and restored around the trial: no group can span it
         const uint64_t version = Version();
         const bool dirty = IsDirty();
-        _setAside.emplace(SetAside{eastl::exchange(_steps, CommandHistory{}), eastl::exchange(_scene, uint64_t{0}), eastl::exchange(_changedOutside, false), dirty, false});
+        _setAside.emplace(
+            SetAside{eastl::exchange(_steps, CommandHistory{}), eastl::exchange(_scene, uint64_t{0}), eastl::exchange(_changedOutside, false), dirty, false, eastl::exchange(_journal, EditJournal{})});
         ContinueVersion(version);
     }
 
@@ -532,6 +574,7 @@ namespace BECore {
         _steps = eastl::move(_setAside->steps);
         _scene = _setAside->scene;
         _changedOutside = _setAside->changedOutside;
+        _journal = eastl::move(_setAside->journal);
         if (_setAside->savedInTrial) {
             _steps.ForgetSavedPoint();
             _changedOutside = true;

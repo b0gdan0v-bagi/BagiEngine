@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Edit/CommandHistory.h>
+#include <BECore/Edit/EditJournal.h>
 #include <BECore/Edit/SceneEditCapture.h>
 #include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/PoolString/PoolString.h>
@@ -188,6 +189,14 @@ namespace BECore {
          */
         void DropTrial();
 
+        /// Which fields were edited through this history, for the scene it is bound to: `CLAUDE.md` of this folder, "The edit journal"
+        [[nodiscard]] EditJournal& GetJournal() {
+            return _journal;
+        }
+        [[nodiscard]] const EditJournal& GetJournal() const {
+            return _journal;
+        }
+
         /// The steps, the position and the saved point, to show them
         [[nodiscard]] const CommandHistory& GetSteps() const {
             return _steps;
@@ -214,6 +223,7 @@ namespace BECore {
             bool changedOutside = false;
             bool dirty = false;
             bool savedInTrial = false;
+            EditJournal journal;
         };
 
         /// Inserts at @p at (the end when empty) a new element of @p type, or the one @p element holds when given; or removes there, which needs @p at
@@ -236,6 +246,7 @@ namespace BECore {
         }
 
         CommandHistory _steps;
+        EditJournal _journal;
         MoveOnlyFunction<String()> _authorSource;
         Optional<SetAside> _setAside;  // holds a value while a trial is open
         Optional<OpenGroup> _group;    // holds a value while a group is open
