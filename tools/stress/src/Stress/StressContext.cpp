@@ -7,17 +7,19 @@
 
 namespace BECore::Stress {
 
-    bool StressSceneSystem::Register(StressContext& context) {
+    bool StressSceneSystem::Register(StressStateComponent& owner, StressContext& context) {
         if (_context != nullptr) {
             return false;
         }
         _context = &context;
+        _owner = &owner;
         return true;
     }
 
     void StressSceneSystem::Unregister(const StressContext& context) {
         if (_context == &context) {
             _context = nullptr;
+            _owner = nullptr;
         }
     }
 

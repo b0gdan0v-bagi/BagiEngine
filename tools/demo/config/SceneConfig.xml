@@ -1089,6 +1089,7 @@
             <component type="StressStateComponent" count="300" />
           </components>
         </node>
+        <node ref="nodes/StressPanel" />
         <node ref="nodes/SceneSwitcher" />
       </nodes>
     </scene>
@@ -1114,6 +1115,7 @@
             <component type="StressStateComponent" count="300" />
           </components>
         </node>
+        <node ref="nodes/StressPanel" />
         <node ref="nodes/SceneSwitcher" />
       </nodes>
     </scene>
@@ -1142,6 +1144,7 @@
             <component type="StressStateComponent" count="60" />
           </components>
         </node>
+        <node ref="nodes/StressPanel" />
         <node ref="nodes/SceneSwitcher" />
       </nodes>
     </scene>
@@ -1217,6 +1220,7 @@
             <component type="StressStateComponent" count="100" />
           </components>
         </node>
+        <node ref="nodes/StressPanel" />
         <node ref="nodes/SceneSwitcher" />
       </nodes>
     </scene>

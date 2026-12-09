@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The words of the demo's tour (DemoTutorial.xml), of the two buttons of its screen (assets/ui/tutorial.ui.xml) of the buttons of the board scene, of the panel of the physics scene, and of the labels of the scene `StressUi` (the strings of tools/stress/config/UIStrings.xml).
+<!-- The words of the demo's tour (DemoTutorial.xml), of the two buttons of its screen (assets/ui/tutorial.ui.xml) of the buttons of the board scene, of the panel of the physics scene, of the object count of the stress scenes and of the labels of the scene `StressUi` (the strings of tools/stress/config/UIStrings.xml).
      English is the default. -->
 <UIStrings default="en">
     <language id="en">
@@ -15,6 +15,7 @@
         <string key="demo.board.reset" text="Start over"/>
         <string key="demo.physics.portion" text="Portion"/>
         <string key="demo.physics.hint" text="Click the field to pour balls there."/>
+        <string key="demo.stress.objects" text="Objects"/>
         <string key="stress.label.0" text="Frame budget"/>
         <string key="stress.label.1" text="Draw calls"/>
         <string key="stress.label.2" text="Glyph atlas"/>
@@ -45,6 +46,7 @@
         <string key="demo.board.reset" text="Сначала"/>
         <string key="demo.physics.portion" text="Порция"/>
         <string key="demo.physics.hint" text="Нажмите на поле, и туда посыплются шарики."/>
+        <string key="demo.stress.objects" text="Объектов"/>
         <string key="stress.label.0" text="Бюджет кадра"/>
         <string key="stress.label.1" text="Вызовы отрисовки"/>
         <string key="stress.label.2" text="Атлас глифов"/>

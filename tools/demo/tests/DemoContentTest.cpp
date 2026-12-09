@@ -33,6 +33,9 @@ namespace BECore::Demo::Tests {
     }
 
     TEST_F(DemoContentTest, TheConfigsAreCleanUnderTheStrictMode) {
+        // Reading the scene file loads the screen documents of its canvases, and the resource manager keeps a load that failed: with no mount the
+        // cases that run after this one in the same process would find their screens empty
+        ASSERT_TRUE(CoreManager::GetFileSystem().Mount("assets"_intern, DemoRoot() / "assets"));
         const Vector<BECore::Tests::ConfigReader> readers{
             {"ApplicationConfig", [](IDeserializer& d) { ApplicationConfig{}.Deserialize(d); }},
             {"GamesConfig", [](IDeserializer& d) { GamesConfig{}.Deserialize(d); }},

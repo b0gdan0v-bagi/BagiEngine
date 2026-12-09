@@ -7,14 +7,19 @@ namespace BECore::Demo {
     class DemoGame;
 
     /**
-     * @brief The external control API of BagiDemo: which scene shows, and a way to show another.
+     * @brief The external control API of BagiDemo: which scene shows, a way to show another and, in a stress scene, how many objects it shows.
      *
-     * State: {"scene", "scenes": [..]}, the names of the active scene and of every loaded one.
+     * State: {"scene", "scenes": [..]}, the names of the active scene and of every loaded one; while a stress scene shows also {"count", "maxCount"}
+     * (its cap in DemoStressNames, not the stress app's kMaxCount).
      *
      * Actions: {"scene", "type": "switch_scene"}, listed for each scene that does not show. PerformAction also accepts the one that shows and then
-     * changes nothing; its outcome is {"scene"}. A missing field or an unknown scene is invalid_params, illegal_action is only for an unknown `type`.
+     * changes nothing; its outcome is {"scene"}. A missing field or an unknown scene is invalid_params.
+     * While a stress scene shows also {"count": N, "type": "set_count"}, listed for the half and the double of the count inside 1..maxCount;
+     * PerformAction takes any integer in that range (another value is invalid_params; the same count is accepted and changes nothing), the outcome
+     * is {"count"}. It is illegal_action in a scene that is not a stress one, as is any other unknown `type`.
+     * The demo's own three scenes have neither the `count` and `maxCount` of the state nor `set_count`.
      *
-     * Reset takes no options: it shows the scene the game starts on and reloads none.
+     * Reset takes no options: it shows the scene the game starts on and reloads none; a count stays.
      */
     class DemoGameControl : public IControllableGame {
     public:
@@ -34,6 +39,8 @@ namespace BECore::Demo {
         }
 
     private:
+        std::expected<void, ControlError> SetCount(JsonView action, JsonWriter& outcome);
+
         DemoGame& _game;
         uint64_t _version = 0;
     };

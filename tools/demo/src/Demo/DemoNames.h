@@ -89,6 +89,9 @@ namespace BECore::Demo {
             {Stress::StressNames::ui.View(), 60, 600},
             {Stress::StressNames::physics.View(), 100, 600},
         };
+        static constexpr auto countVar = "demoStressCount"_intern;
+        static constexpr auto countAction = "DemoStressCount"_intern;
+        static constexpr auto countElement = "StressCount"_intern;
         static constexpr auto stateNode = "StressState"_intern;
 
         /// The row of the scene called @p name, null for a scene that is not a stress one of the demo

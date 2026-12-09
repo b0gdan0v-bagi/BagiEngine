@@ -133,6 +133,39 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(state.Version(), version + 1);
     }
 
+    TEST_F(StressContextTest, TheSceneSystemNamesTheComponentThatOwnsTheContext) {
+        StartGame();
+        const IntrusivePtr<StressStateComponent> component = AddStateTo("StressSprites");
+        const StressSceneSystem* const system = SpritesScene().FindSystem<StressSceneSystem>();
+        ASSERT_NE(system, nullptr);
+        EXPECT_EQ(system->GetOwner(), component.Get());
+
+        component->GetNode().RemoveComponent("StressStateComponent"_intern);
+        EXPECT_EQ(system->GetOwner(), nullptr);
+    }
+
+    TEST_F(StressContextTest, SetCountWritesTheFieldAndTheStateInTheRange) {
+        StartGame();
+        const IntrusivePtr<StressStateComponent> component = AddStateTo("StressSprites");
+        const StressState& state = component->GetContext()->GetState();
+        const uint64_t version = state.Version();
+
+        component->SetCount(7);
+        EXPECT_EQ(component->_count, 7u);
+        EXPECT_EQ(state.GetCount(), 7u);
+        EXPECT_EQ(state.Version(), version + 1);
+
+        component->SetCount(7);
+        EXPECT_EQ(state.Version(), version + 1);
+
+        component->SetCount(0);
+        EXPECT_EQ(component->_count, 1u);
+        EXPECT_EQ(state.GetCount(), 1u);
+        component->SetCount(kMaxCount + 1);
+        EXPECT_EQ(component->_count, kMaxCount);
+        EXPECT_EQ(state.GetCount(), kMaxCount);
+    }
+
     TEST_F(StressContextTest, AWriteOfTheLanguageReachesTheState) {
         StartGame();
         const IntrusivePtr<StressStateComponent> component = AddStateTo("StressUi");

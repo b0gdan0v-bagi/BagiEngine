@@ -11,9 +11,9 @@ namespace BECore::InputEvents {
 namespace BECore::Demo {
 
     /**
-     * @brief The IGame of BagiDemo: no rules and no state, only which scene shows: at the start the demo's own, with DemoBoardNames::flag the board's or
-     * with DemoPhysicsNames::flag the physics one, then the one its dropdown or the control API asks for. Everything else the demo does is a component of
-     * a scene, so what a person edits in the editor is what runs.
+     * @brief The IGame of BagiDemo: no rules, only which scene shows (and the object count of a stress scene, which is the scene's own state): at the start the demo's own, with DemoBoardNames::flag
+     * the board's or with DemoPhysicsNames::flag the physics one, then the one its dropdown or the control API asks for. Everything else the demo does is a component of a scene, so what a person
+     * edits in the editor is what runs.
      */
     class DemoGame : public IGame, public SubscriptionHolder {
         BE_CLASS(DemoGame)
@@ -32,6 +32,13 @@ namespace BECore::Demo {
         /// Shows the loaded scene @p name; the one that shows already changes nothing. A stress scene that is left lets go of what runs outside it
         /// (Stress::ReleaseStressScene); a call of SceneManager::SetActiveScene past this function does not
         void SwitchScene(PoolString name);
+
+        /// The object count of the stress scene that shows, null while another scene shows
+        [[nodiscard]] Optional<uint32_t> GetStressCount() const;
+
+        /// Sets the count of the stress scene that shows to @p count, which is the row's cap (DemoStressNames) at most. False, and nothing changed, while no
+        /// stress scene shows. The count moves the state version of the control API when it differs from the one shown. The slider and `set_count` both come here
+        bool SetStressCount(uint32_t count);
 
     private:
         void OnAction(const InputEvents::ActionEvent& e);

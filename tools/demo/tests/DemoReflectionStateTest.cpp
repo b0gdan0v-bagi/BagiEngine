@@ -5,6 +5,7 @@
 #include <BECore/Reflection/Diff/ChangedFields.h>
 #include <BECore/Reflection/Diff/ReflectedCompare.h>
 #include <BECore/Reflection/Diff/ReflectedPatch.h>
+#include <Events/InputEvents.h>
 #include <tests/DemoSceneFixture.h>
 
 namespace BECore::Demo::Tests {
@@ -99,6 +100,33 @@ namespace BECore::Demo::Tests {
         Vector<uint64_t> oneInputMore;
         ASSERT_NO_FATAL_FAILURE(Replay(busier, oneInputMore));
         EXPECT_NE(BECore::Tests::Back(oneInputMore), BECore::Tests::Back(first));
+    }
+
+    /// Each stress scene is shown, its count is asked for through the slider's action and the frames after it are hashed: the second play repeats the first
+    TEST_F(DemoReflectionStateTest, AReplayOfTheStressScenesRepeatsTheStateHashes) {
+        const auto play = [this](Vector<uint64_t>& hashes) {
+            if (_manager) {
+                DemoSceneFixture::TearDown();
+            }
+            ASSERT_NO_FATAL_FAILURE(LoadScene());
+            for (const DemoStressScene& row : DemoStressNames::scenes) {
+                InputEvents::ActionEvent::Emit(DemoSwitcherNames::action, PoolString::Intern(row.scene));
+                for (int i = 0; i < kStepFrames; ++i) {
+                    Update();
+                    hashes.push_back(ReflectedHash(GetScene()));
+                }
+                InputEvents::ActionEvent::Emit(DemoStressNames::countAction, PoolString::Intern(Format("{}", row.count / 2)));
+                for (int i = 0; i < kStepFrames; ++i) {
+                    Update();
+                    hashes.push_back(ReflectedHash(GetScene()));
+                }
+            }
+        };
+        Vector<uint64_t> first;
+        ASSERT_NO_FATAL_FAILURE(play(first));
+        Vector<uint64_t> second;
+        ASSERT_NO_FATAL_FAILURE(play(second));
+        EXPECT_EQ(first, second);
     }
 
     TEST_F(DemoReflectionStateTest, EveryShippedComponentLoadsBackFromItsChangedFieldsAlone) {

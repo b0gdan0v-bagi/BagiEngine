@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<!-- The object count of a stress scene of BagiDemo: a label and a slider, right of the scene dropdown -->
+<node contentVersion="8" name="StressPanel" layer="10">
+  <components>
+    <component type="UICanvasComponent" source="assets/ui/demo_stress_panel.ui.xml" space="SceneView" />
+    <component type="DemoStressPanelComponent" />
+  </components>
+</node>

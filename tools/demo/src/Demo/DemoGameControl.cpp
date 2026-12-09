@@ -4,12 +4,14 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/SceneManager.h>
 #include <Demo/DemoGame.h>
+#include <Demo/DemoNames.h>
 
 namespace BECore::Demo {
 
     namespace {
 
         constexpr StringView kSwitchScene = "switch_scene";
+        constexpr StringView kSetCount = "set_count";
 
         /// The name of the active scene; empty when none is
         PoolString ActiveSceneName() {
@@ -27,10 +29,23 @@ namespace BECore::Demo {
             return nullptr;
         }
 
+        /// A listed `set_count`, its keys in alphabetical order: the argument, then `type`
+        void WriteSetCount(JsonWriter& writer, uint32_t count) {
+            writer.BeginObject();
+            writer.Member("count", count);
+            writer.Member("type", kSetCount);
+            writer.EndObject();
+        }
+
     }  // namespace
 
     std::expected<void, ControlError> DemoGameControl::WriteState(JsonWriter& writer) const {
         writer.BeginObject();
+        const DemoStressScene* const stress = DemoStressNames::Find(ActiveSceneName());
+        if (const Optional<uint32_t> count = _game.GetStressCount(); stress && count) {
+            writer.Member("count", *count);
+            writer.Member("maxCount", stress->cap);
+        }
         writer.Member("scene", ActiveSceneName());
         writer.Key("scenes");
         writer.BeginArray();
@@ -53,6 +68,17 @@ namespace BECore::Demo {
                 writer.EndObject();
             }
         }
+        const DemoStressScene* const stress = DemoStressNames::Find(active);
+        if (const Optional<uint32_t> count = _game.GetStressCount(); stress && count) {
+            const uint32_t half = *count / 2;
+            const uint64_t twice = static_cast<uint64_t>(*count) * 2;
+            if (half >= 1 && half != *count) {
+                WriteSetCount(writer, half);
+            }
+            if (twice <= stress->cap) {
+                WriteSetCount(writer, static_cast<uint32_t>(twice));
+            }
+        }
         writer.EndArray();
         return {};
     }
@@ -61,6 +87,9 @@ namespace BECore::Demo {
         const auto type = RequireParamString(action, "type");
         if (!type) {
             return std::unexpected(type.error());
+        }
+        if (StringView(*type) == kSetCount) {
+            return SetCount(action, outcome);
         }
         if (StringView(*type) != kSwitchScene) {
             return std::unexpected(MakeControlError(GameControlErrors::kIllegalAction, Format("unknown action type '{}'", ShownClientText(*type))));
@@ -77,6 +106,22 @@ namespace BECore::Demo {
         _game.SwitchScene(scene->GetName());
         outcome.BeginObject();
         outcome.Member("scene", scene->GetName());
+        outcome.EndObject();
+        return {};
+    }
+
+    std::expected<void, ControlError> DemoGameControl::SetCount(JsonView action, JsonWriter& outcome) {
+        const DemoStressScene* const stress = DemoStressNames::Find(ActiveSceneName());
+        if (stress == nullptr || !_game.GetStressCount()) {
+            return std::unexpected(MakeControlError(GameControlErrors::kIllegalAction, "set_count needs a stress scene to show"));
+        }
+        const auto count = GetParamInt(action, "count");
+        if (!count || *count < 1 || *count > static_cast<int64_t>(stress->cap)) {
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'count' has to be an integer from 1 to {}", stress->cap)));
+        }
+        _game.SetStressCount(static_cast<uint32_t>(*count));
+        outcome.BeginObject();
+        outcome.Member("count", *count);
         outcome.EndObject();
         return {};
     }

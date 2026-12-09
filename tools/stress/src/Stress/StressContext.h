@@ -11,6 +11,8 @@ namespace BECore {
 
 namespace BECore::Stress {
 
+    class StressStateComponent;
+
     /**
      * @brief What the stress scenes show and read: the settings, the state and the two counters the scenes and the run share. Plain data, no scene.
      *
@@ -70,15 +72,21 @@ namespace BECore::Stress {
         explicit StressSceneSystem(Scene& /*scene*/) {}
 
         /// False, and nothing changed, while another context is registered
-        bool Register(StressContext& context);
+        bool Register(StressStateComponent& owner, StressContext& context);
         void Unregister(const StressContext& context);
 
         StressContext* GetContext() const {
             return _context;
         }
 
+        /// The component that owns the registered context; null with none
+        StressStateComponent* GetOwner() const {
+            return _owner;
+        }
+
     private:
         StressContext* _context = nullptr;
+        StressStateComponent* _owner = nullptr;
     };
 
     /**
