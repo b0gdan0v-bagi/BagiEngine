@@ -4,13 +4,17 @@ import json
 from pathlib import Path
 
 import pytest
-from conftest import FIXTURES
+from conftest import FIXTURES, TOOL_DIR, Workspace
 from csv_table import read_sheet, write_sheet
 from manifest import load_manifest
 from schema_model import Schema
 from table_export import ConfigFileError, ExportedConfig, export_config
+from fake_executable import run_script, write_executable
+from tables import main
 from table_tree import ConfigTree, resolve_tables
+from tables_common import MAX_ERRORS
 
+FAKE_GAME = TOOL_DIR.parent / "schema" / "tests" / "fake_schema_game.py"
 HEROES_XML = (FIXTURES / "expected" / "Heroes.xml").read_text(encoding="utf-8")
 ROSTER_XML = (FIXTURES / "roster" / "expected" / "Roster.xml").read_text(encoding="utf-8")
 
@@ -203,3 +207,110 @@ def test_a_doctype_is_refused_before_the_parser_sees_it() -> None:
     text = '<?xml version="1.0"?>\n<!DOCTYPE HeroConfig [<!ENTITY a "b">]>\n<HeroConfig/>'
     with pytest.raises(ConfigFileError, match="<!DOCTYPE>"):
         heroes(text)
+
+
+# ---- the command
+
+EXPORTED = FIXTURES / "exported"
+
+
+def written_files(folder: Path, suffix: str) -> dict[str, bytes]:
+    return {path.name: path.read_bytes() for path in sorted(folder.glob(f"*{suffix}"))}
+
+
+@pytest.mark.parametrize(("fixture", "golden"), [("workspace", EXPORTED), ("roster", EXPORTED / "roster")])
+def test_import_export_import_gives_the_same_bytes(fixture: str, golden: Path, request: pytest.FixtureRequest, tmp_path: Path) -> None:
+    ws: Workspace = request.getfixturevalue(fixture)
+    assert main(ws.import_args()) == 0
+    first = written_files(ws.out_dir, ".xml")
+    assert main(ws.export_args()) == 0
+    assert written_files(ws.exported_dir, ".csv") == written_files(golden, ".csv")
+    again = tmp_path / "again"
+    assert main(["import", "--manifest", str(ws.manifest), "--schema", str(ws.schema), "--csv-dir", str(ws.exported_dir), "--out-dir", str(again)]) == 0
+    assert written_files(again, ".xml") == first
+    ws.out_dir = again
+    assert main(ws.check_args()) == 0
+
+
+def test_export_prints_a_line_per_sheet(roster: Workspace, capsys: pytest.CaptureFixture[str]) -> None:
+    main(roster.import_args())
+    capsys.readouterr()
+    assert main(roster.export_args()) == 0
+    names = ["Factions", "Items", "Units", "UnitLevels", "Rewards", "Perks"]
+    assert capsys.readouterr().out.splitlines() == [f"wrote {roster.exported_dir / name}.csv" for name in names]
+
+
+def test_a_config_with_an_attribute_no_column_claims_writes_nothing(workspace: Workspace, capsys: pytest.CaptureFixture[str]) -> None:
+    main(workspace.import_args())
+    workspace.heroes_xml.write_text(edited(HEROES_XML, 'hp="120"', 'hp="120" mana="3"'), encoding="utf-8")
+    workspace.exported_dir.mkdir()
+    old = workspace.exported_dir / "Heroes.csv"
+    old.write_text("old", encoding="utf-8")
+    capsys.readouterr()
+    assert main(workspace.export_args("--force")) == 1
+    assert capsys.readouterr().err.splitlines() == ["Heroes.xml: heroes[1]/@mana: not a column of Hero: mana", "1 error(s), nothing written"]
+    assert old.read_text(encoding="utf-8") == "old"
+
+
+def test_many_errors_are_listed_up_to_the_cap(workspace: Workspace, capsys: pytest.CaptureFixture[str]) -> None:
+    rows = "".join(f'    <item id="h{number}" mana="1" />\n' for number in range(MAX_ERRORS + 5))
+    workspace.out_dir.mkdir()
+    workspace.heroes_xml.write_text(f"<HeroConfig>\n  <heroes>\n{rows}  </heroes>\n</HeroConfig>", encoding="utf-8")
+    assert main(workspace.export_args()) == 1
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == MAX_ERRORS + 2
+    assert lines[-2:] == ["... 5 more", f"{MAX_ERRORS + 5} error(s), nothing written"]
+    assert not workspace.exported_dir.exists()
+
+
+def test_a_sheet_that_exists_is_kept_without_force_and_replaced_with_it(workspace: Workspace, capsys: pytest.CaptureFixture[str]) -> None:
+    main(workspace.import_args())
+    workspace.exported_dir.mkdir()
+    sheet = workspace.exported_dir / "Heroes.csv"
+    sheet.write_text("mine", encoding="utf-8")
+    capsys.readouterr()
+    assert main(workspace.export_args()) == 1
+    err = capsys.readouterr().err
+    assert f"{sheet}: the sheet exists" in err
+    assert "--force" in err
+    assert "notes and column order" in err
+    assert sheet.read_text(encoding="utf-8") == "mine"
+    assert main(workspace.export_args("--force")) == 0
+    assert sheet.read_bytes() == (EXPORTED / "Heroes.csv").read_bytes()
+
+
+def test_a_missing_config_is_exit_2(workspace: Workspace, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(workspace.export_args()) == 2
+    assert f"tables: cannot read {workspace.heroes_xml}" in capsys.readouterr().err
+    assert not workspace.exported_dir.exists()
+
+
+def test_a_config_that_is_not_xml_is_exit_2(workspace: Workspace, capsys: pytest.CaptureFixture[str]) -> None:
+    workspace.out_dir.mkdir()
+    workspace.heroes_xml.write_text("<HeroConfig>", encoding="utf-8")
+    assert main(workspace.export_args()) == 2
+    assert "tables: Heroes.xml is not well-formed XML" in capsys.readouterr().err
+    assert not workspace.exported_dir.exists()
+
+
+def test_a_bad_manifest_is_exit_2(workspace: Workspace, capsys: pytest.CaptureFixture[str]) -> None:
+    workspace.manifest.write_text("{", encoding="utf-8")
+    assert main(workspace.export_args()) == 2
+    assert capsys.readouterr().err.startswith("tables: ")
+
+
+def test_a_command_line_without_a_schema_is_a_usage_error(workspace: Workspace, capsys: pytest.CaptureFixture[str]) -> None:
+    args = ["export", "--manifest", str(workspace.manifest), "--out-dir", str(workspace.out_dir), "--csv-dir", str(workspace.exported_dir)]
+    assert main(args) == 2
+    assert "give the schema in exactly one way" in capsys.readouterr().err
+
+
+def test_the_game_and_its_preset_give_the_schema_to_export(workspace: Workspace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FAKE_SCHEMA_FILE", str(workspace.schema))
+    main(workspace.import_args())
+    game = write_executable(tmp_path / "FakeGame", run_script(FAKE_GAME))
+    args = ["export", "--manifest", str(workspace.manifest), "--out-dir", str(workspace.out_dir), "--csv-dir", str(workspace.exported_dir)]
+    assert main([*args, "--exe", str(game)]) == 0
+    assert (workspace.exported_dir / "Heroes.csv").read_bytes() == (EXPORTED / "Heroes.csv").read_bytes()
+    write_executable(tmp_path / "repo" / "build" / "debug" / "bin" / "Game", run_script(FAKE_GAME))
+    assert main([*args, "--preset", "debug", "--game", "Game", "--root", str(tmp_path / "repo"), "--force"]) == 0

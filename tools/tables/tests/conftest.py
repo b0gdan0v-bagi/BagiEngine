@@ -57,6 +57,7 @@ class Workspace:
         self.schema = root / "schema.json"
         self.csv_dir = root / "csv"
         self.out_dir = root / "out"
+        self.exported_dir = root / "exported"  # where `export` writes the sheets, so the designer's `csv_dir` stays as it is
         self.fetched_dir = root / "fetched"  # where `fetch` writes; `csv_dir` holds the sheets the test server serves
         shutil.copy(source / "manifest.json", self.manifest)
         shutil.copy(FIXTURES / "schema.json", self.schema)
@@ -100,6 +101,9 @@ class Workspace:
 
     def import_args(self) -> list[str]:
         return ["import", "--manifest", str(self.manifest), "--schema", str(self.schema), "--csv-dir", str(self.csv_dir), "--out-dir", str(self.out_dir)]
+
+    def export_args(self, *extra: str) -> list[str]:
+        return ["export", "--manifest", str(self.manifest), "--schema", str(self.schema), "--out-dir", str(self.out_dir), "--csv-dir", str(self.exported_dir), *extra]
 
     def fetch_args(self, base_url: str, *extra: str) -> list[str]:
         return ["fetch", "--manifest", str(self.manifest), "--csv-dir", str(self.fetched_dir), "--base-url", base_url, *extra]
