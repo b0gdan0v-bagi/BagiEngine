@@ -67,6 +67,13 @@ def test_under_does_not_match_a_sibling_folder_with_the_same_prefix():
     assert found == []
 
 
+def test_a_pid_lsof_does_not_answer_for_is_named_on_stderr(capsys):
+    found = stuck.filter_under(stuck.parse_ps(PS_TEXT), "/Users/dev/w1", lambda pids: {7373: "/Users/dev/w1/engine"})
+    assert [item.pid for item in found] == [7373]
+    err = capsys.readouterr().err
+    assert "1516" in err and "7373" not in err
+
+
 def test_the_lines_print_pid_age_and_command():
     item = stuck.Stuck(7373, 1, "UNE", 4 * 3600 + 12 * 60 + 37, "build/bin/DemoTests")
     assert stuck.line_of(item) == "7373 04:12:37 build/bin/DemoTests"

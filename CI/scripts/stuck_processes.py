@@ -75,6 +75,10 @@ def filter_under(stuck: Iterable[Stuck], folder: str, working_folders: Callable[
     stuck = list(stuck)
     unsure = [item.pid for item in stuck if not command_is_under(item.command, folder)]
     folders = working_folders(unsure) if unsure else {}
+    unanswered = [pid for pid in unsure if pid not in folders]
+    if unanswered:
+        print(f"stuck_processes: no working folder known for pid(s) {', '.join(map(str, unanswered))}: left out of --under",
+              file=sys.stderr)
     return [item for item in stuck
             if command_is_under(item.command, folder) or is_under(folders.get(item.pid, ""), folder)]
 

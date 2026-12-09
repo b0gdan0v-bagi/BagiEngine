@@ -12,7 +12,8 @@ ctest runs in a session of its own, its output passes through. When the deadline
 script waits up to `--grace` seconds for ctest to go; then it scans for stuck processes under `--root` (`stuck_processes.py`) and
 prints `stuck: <pid> <age> <command>` for each.
 
-Exit code: ctest's own; 124 when the deadline passed; 125 when it passed and processes under `--root` are stuck (only a reboot clears
+Exit code: ctest's own (128 + the signal when a signal killed it); 128 + the signal when this script got SIGTERM or SIGHUP, after the
+group of ctest was killed; 124 when the deadline passed; 125 when it passed and processes under `--root` are stuck (only a reboot clears
 them); 2 when ctest cannot be started or the arguments are wrong. Standard library only.
 """
 
@@ -59,21 +60,50 @@ def default_scan(under: Path) -> List[stuck_processes.Stuck]:
         return []
 
 
+class Terminated(Exception):
+    def __init__(self, signum: int):
+        super().__init__(signum)
+        self.signum = signum
+
+
+def raise_terminated(signum, _frame) -> None:
+    raise Terminated(signum)
+
+
+def exit_code_of(code: int) -> int:
+    """A child killed by a signal has a negative code; a shell reports it as 128 + signal."""
+    return 128 - code if code < 0 else code
+
+
 def run(ctest: str, ctest_args: List[str], root: Path, deadline: float, grace: float,
         scan: Callable[[Path], List[stuck_processes.Stuck]] = default_scan) -> int:
+    # ctest has a session of its own, so a signal to this script would not reach it: SIGTERM and SIGHUP (what a caller's own
+    # timeout sends) end the group the way Ctrl-C does
+    previous = {number: signal.signal(number, raise_terminated) for number in (signal.SIGTERM, signal.SIGHUP)}
+    process = None
     try:
         process = subprocess.Popen([ctest, *ctest_args], cwd=root, start_new_session=True)
+        return exit_code_of(process.wait(timeout=deadline))
     except OSError as error:
-        print(f"run_ctest: cannot start {ctest}: {error}", file=sys.stderr)
-        return EXIT_ERROR
-    try:
-        return process.wait(timeout=deadline)
+        if process is None:
+            print(f"run_ctest: cannot start {ctest}: {error}", file=sys.stderr)
+            return EXIT_ERROR
+        raise
     except subprocess.TimeoutExpired:
         pass
+    except Terminated as signalled:
+        if process is not None:
+            kill_group(process)
+            wait_gone(process, grace)
+        return 128 + signalled.signum
     except KeyboardInterrupt:
-        kill_group(process)
-        wait_gone(process, grace)
+        if process is not None:
+            kill_group(process)
+            wait_gone(process, grace)
         raise
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, handler)
 
     print(f"run_ctest: the deadline of {deadline:g} s passed, killing the process group of ctest", file=sys.stderr)
     kill_group(process)

@@ -1,6 +1,9 @@
 """run_ctest.py with a fake `ctest` script and a stub for the scan: no real hang is made."""
 
+import os
+import signal
 import stat
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -79,3 +82,41 @@ def test_the_killed_ctest_leaves_no_child_of_its_group(tmp_path):
 def test_a_missing_ctest_and_a_bad_deadline_are_errors(tmp_path):
     assert run_ctest.main(["--ctest", str(tmp_path / "nope"), "--root", str(tmp_path), "--"], scan=never_scan) == run_ctest.EXIT_ERROR
     assert run_ctest.main(["--ctest", "ctest", "--deadline", "0", "--"], scan=never_scan) == run_ctest.EXIT_ERROR
+
+
+def test_a_ctest_killed_by_a_signal_gives_128_plus_the_signal(tmp_path):
+    ctest = fake_ctest(tmp_path, "#!/bin/sh\nkill -9 $$\n")
+    assert run_ctest.main(["--ctest", ctest, "--root", str(tmp_path), "--"], scan=never_scan) == 128 + signal.SIGKILL
+
+
+def pid_is_gone(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
+@pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGHUP])
+def test_a_signal_to_the_script_kills_ctest_and_its_group(tmp_path, signum):
+    pid_file = tmp_path / "ctest.pid"
+    ctest = fake_ctest(tmp_path, f'#!/bin/sh\necho $$ > "{pid_file}"\nsleep 60\n')
+    script = Path(run_ctest.__file__)
+    wrapper = subprocess.Popen([sys.executable, str(script), "--ctest", ctest, "--root", str(tmp_path), "--"])
+    fake_pid = None
+    try:
+        until = time.monotonic() + 10
+        while time.monotonic() < until and not (pid_file.exists() and pid_file.read_text().strip()):
+            time.sleep(0.05)
+        fake_pid = int(pid_file.read_text().strip())
+        wrapper.send_signal(signum)
+        assert wrapper.wait(timeout=20) == 128 + signum
+        until = time.monotonic() + 5
+        while time.monotonic() < until and not pid_is_gone(fake_pid):
+            time.sleep(0.05)
+        assert pid_is_gone(fake_pid)
+    finally:
+        if wrapper.poll() is None:
+            wrapper.kill()
+        if fake_pid is not None and not pid_is_gone(fake_pid):
+            os.kill(fake_pid, signal.SIGKILL)
