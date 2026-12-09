@@ -207,6 +207,20 @@ namespace BECore {
         for (const ClientNotice& notice : _notices) {
             notice.client->_connected = notice.connected;
             _activity->RecordConnection(PassKey<ControlService>{}, *notice.client, notice.connected);
+            if (notice.connected) {
+                continue;
+            }
+            // By index and moved out, as the frame end hooks: a hook may set hooks
+            for (size_t i = 0; i < _clientEndHooks.size(); ++i) {
+                const uint64_t generation = _clientEndHooks[i].generation;
+                ClientEndHook hook = std::move(_clientEndHooks[i].hook);
+                if (hook) {
+                    hook(*notice.client);
+                }
+                if (_clientEndHooks[i].generation == generation) {
+                    _clientEndHooks[i].hook = std::move(hook);
+                }
+            }
         }
         _notices.clear();
     }
@@ -440,6 +454,47 @@ namespace BECore {
         _frameEndHooks.push_back(HookEntry{String(name), std::move(hook), ++_registrations});
     }
 
+    void ControlService::SetCallGate(StringView name, CallGate gate) {
+        for (GateEntry& entry : _callGates) {
+            if (entry.name == name) {
+                entry.gate = std::move(gate);
+                entry.generation = ++_registrations;
+                return;
+            }
+        }
+        _callGates.push_back(GateEntry{String(name), std::move(gate), ++_registrations});
+    }
+
+    void ControlService::SetClientEndHook(StringView name, ClientEndHook hook) {
+        for (ClientEndEntry& entry : _clientEndHooks) {
+            if (entry.name == name) {
+                entry.hook = std::move(hook);
+                entry.generation = ++_registrations;
+                return;
+            }
+        }
+        _clientEndHooks.push_back(ClientEndEntry{String(name), std::move(hook), ++_registrations});
+    }
+
+    Optional<ControlError> ControlService::AskCallGates(const ControlCall& call) {
+        // By index and moved out, as the frame end hooks: a gate that sets gates must not destroy itself while it runs
+        for (size_t i = 0; i < _callGates.size(); ++i) {
+            const uint64_t generation = _callGates[i].generation;
+            CallGate gate = std::move(_callGates[i].gate);
+            Optional<ControlError> refusal;
+            if (gate) {
+                refusal = gate(call);
+            }
+            if (_callGates[i].generation == generation) {
+                _callGates[i].gate = std::move(gate);
+            }
+            if (refusal) {
+                return refusal;
+            }
+        }
+        return std::nullopt;
+    }
+
     bool ControlService::BypassesBarrier(const Request& request) const {
         const auto entry = _handlers.find(request.method);
         return !request.error && entry != _handlers.end() && entry->second.bypassBarrier;
@@ -490,6 +545,11 @@ namespace BECore {
     }
 
     void ControlService::InvokeHandler(HandlerEntry& entry, ControlCall& call) {
+        if (const Optional<ControlError> refusal = AskCallGates(call)) {
+            call.Fail(*refusal);
+            return;
+        }
+
         // The running handler is moved out of the table: it may register and remove handlers, its own too, and its capture must outlive the call
         const uint64_t generation = entry.generation;
         Handler handler = std::move(entry.handler);

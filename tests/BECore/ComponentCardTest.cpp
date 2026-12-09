@@ -38,6 +38,7 @@ namespace BECore::Tests {
         constexpr StringView kEnabledBox = "##card_enabled";
         constexpr StringView kEnabledField = "enabled";
         constexpr StringView kBodyButton = "Body";
+        constexpr StringView kApplyItem = "##card_apply_prefab";
 
         class ToastRecorder : public SubscriptionHolder {
         public:
@@ -85,10 +86,11 @@ namespace BECore::Tests {
                 ImGui::SetNextWindowSize(kInspectorSize);
                 ImGui::Begin("Inspector");
                 ImGui::BeginDisabled(_locked);
-                const ComponentCardAnswer answer = DrawComponentCard(0, *_component, {_defaults, _highlights, kNode}, [] { return ImGui::Button(kBodyButton.data()); });
+                const ComponentCardAnswer answer = DrawComponentCard(0, *_component, {_defaults, _highlights, kNode}, _offer, [] { return ImGui::Button(kBodyButton.data()); });
                 ImGui::EndDisabled();
                 _changed |= answer.changed;
                 _removed |= answer.remove;
+                _applied |= answer.applyToPrefab;
                 ImGui::End();
                 ImGui::Render();
             }
@@ -140,6 +142,8 @@ namespace BECore::Tests {
             bool _locked = false;  ///< as the inspector draws the cards of a locked node
             bool _changed = false;
             bool _removed = false;
+            bool _applied = false;
+            ComponentApplyOffer _offer;  ///< what the inspector says of the node file: no offer unless a test sets it
         };
 
     }  // namespace
@@ -214,6 +218,35 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(_removed);
         EXPECT_FALSE(_changed);
+    }
+
+    TEST_F(ComponentCardTest, ApplyToPrefabIsOnlyInTheMenuOfAComponentTheNodeFileHas) {
+        Click(kMenuButton);
+
+        EXPECT_EQ(Find(kApplyItem), nullptr);
+        EXPECT_NE(Find("Remove"), nullptr);
+    }
+
+    TEST_F(ComponentCardTest, ApplyToPrefabIsAnsweredToTheCallerAndWritesNothingItself) {
+        _offer = {true, true};
+        MoveToX(*_transform, 12.0f);
+
+        Choose(kApplyItem);
+
+        EXPECT_TRUE(_applied);
+        EXPECT_FALSE(_changed);
+        EXPECT_FALSE(_removed);
+        EXPECT_FLOAT_EQ(_transform->GetPosition2D().x, 12.0f);
+        EXPECT_EQ(Find(kApplyItem), nullptr) << "the menu closed";
+    }
+
+    TEST_F(ComponentCardTest, ApplyToPrefabIsDisabledWhileNothingOfTheComponentWasEdited) {
+        _offer = {true, false};
+
+        Choose(kApplyItem);
+
+        EXPECT_FALSE(_applied);
+        EXPECT_NE(Find(kApplyItem), nullptr) << "a disabled item leaves the menu open";
     }
 
     TEST_F(ComponentCardTest, TheCheckboxStandsOnTheHeadersRowBesideTheMenuButton) {

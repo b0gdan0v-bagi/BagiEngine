@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Format/Format.h>
 #include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/PassKey.h>
@@ -36,6 +37,11 @@ namespace BECore {
         /// Empty until a connection names itself. Client text: never interned, never a format string
         [[nodiscard]] const String& GetName() const {
             return _name;
+        }
+
+        /// What a step of an edit history says about who made it: the name, `client <id>` while the connection never named itself
+        [[nodiscard]] String GetAuthorName() const {
+            return _name.empty() ? Format("client {}", _id) : _name;
         }
 
         /// True for a connection from the Drain() that delivered its connect to the one that delivered its disconnect; never for a local client

@@ -69,7 +69,7 @@ For a caller with no event type at compile time (the control API, a script). `BE
 | File | Purpose |
 |------|---------|
 | `ApplicationEvents.h` | App lifecycle (`QuitEvent`, `ApplicationCleanUpEvent`) |
-| `RenderEvents.h` | Rendering (`NewFrameEvent`, `RenderPresentEvent`, `ImGui*Event`) |
+| `RenderEvents.h` | Rendering (`NewFrameEvent`, `RenderPresentEvent`, `ImGui*Event`, `DeviceResetEvent`, `DeviceRestoredEvent`: `SDL/CLAUDE.md`) |
 | `InputEvents.h` | Input (`ActionEvent`, with `BE_EVENT`: subscribed to and read by name, never made by name, since it has no default constructor) |
 | `SceneEvents.h` | Scene (`SceneUpdateEvent` and `SceneFixedUpdateEvent` carry `deltaTime`), declared with `BE_EVENT`. Global, not per scene: components subscribe with `IComponent::SubscribeInScene`. For the two update events that registers in the scene's `SceneUpdateList`, run by `Scene::Update()` (a hand `Emit()` reaches plain `Subscribe`rs only); for the others only the active scene's react (`BECore/Scene/CLAUDE.md`). Drawing is not an event: `Scene::Draw()` runs the draw system in sorted order: it draws the quad and the sprite itself and calls `IComponent::OnDraw()` of the other components |
 | `AnimationEvents.h` | `AnimationClipEvent` (`event`, `clip`, `layer`, and the node as a plain member): an `AnimatorComponent` played past an authored moment of a clip (`BECore/Scene/Spatial/CLAUDE.md`, "The animator"). Subscribed to by name, never made by name |

@@ -3,6 +3,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Widgets/ContentFindings.h>
 #include <EASTL/algorithm.h>
@@ -64,7 +65,7 @@ namespace BECore {
         if (!loaded) {
             return refuse(loaded.error());
         }
-        _current = HasUnsavedEdits() ? TakeInChange(root, _current, _base, *loaded) : *loaded;
+        SetCurrent(HasUnsavedEdits() ? TakeInChange(root, _current, _base, *loaded) : *loaded);
         _base = std::move(*loaded);
         _fileText = std::move(*text);
         _dependencies = std::move(*dependencies);
@@ -81,7 +82,14 @@ namespace BECore {
         step.label = String(label);
         step.commands.push_back(MakeUnique<XmlFormCommand>(_current, form));
         _history.Push(std::move(step));
-        _current = std::move(form);
+        SetCurrent(std::move(form));
+    }
+
+    void XmlFileDocument::SetCurrent(String form) {
+        if (form != _current) {
+            _current = std::move(form);
+            ++_revision;
+        }
     }
 
     void XmlFileDocument::NoteForNextSave(StringView note) {
@@ -126,6 +134,29 @@ namespace BECore {
         return notes;
     }
 
+    std::expected<void, ControlError> XmlFileDocument::RestoreFileText(StringView text) {
+        const std::expected<Path, ControlError> file = ReadFile();
+        if (!file) {
+            return std::unexpected(file.error());
+        }
+        XmlDocument document;
+        if (!document.LoadFromString(String(text))) {
+            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{}: {}", ClientName(), DescribeParseError(text))));
+        }
+        const std::expected<String, String> form = LoadForm(document.GetRoot().GetPugiNode(), text);
+        if (!form || *form != _current) {
+            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} does not load as the document does", ClientName())));
+        }
+        const Path target = PrepareConfigWrite(_fileSystem, *file);
+        if (const auto written = WriteFileAtomically(target.View(), text); !written) {
+            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} cannot be written", ClientName())));
+        }
+        _fileText = String(text);
+        _base = _current;
+        LOG_INFO("{}: restored to the bytes it had, in {}", LogName(), target.View());
+        return {};
+    }
+
     std::expected<Optional<String>, ControlError> XmlFileDocument::PatchCopy(XmlDocument& document) {
         [[maybe_unused]] const bool parsed = document.LoadFromString(_fileText);
         ASSERT(parsed);
@@ -168,6 +199,20 @@ namespace BECore {
         return document.ToText();
     }
 
+    std::expected<CommandHistory*, ControlError> XmlFileDocument::GetHistory() {
+        if (auto fresh = Refresh(); !fresh) {
+            return std::unexpected(std::move(fresh.error()));
+        }
+        return &_history;
+    }
+
+    std::expected<EditResult, ControlError> XmlFileDocument::JumpTo(size_t position) {
+        if (auto fresh = Refresh(); !fresh) {
+            return std::unexpected(std::move(fresh.error()));
+        }
+        return _history.JumpTo(position, [this](IEditCommand& command, EditSide side) { return Apply(command, side); });
+    }
+
     std::expected<EditResult, ControlError> XmlFileDocument::Undo() {
         if (auto fresh = Refresh(); !fresh) {
             return std::unexpected(std::move(fresh.error()));
@@ -184,7 +229,7 @@ namespace BECore {
 
     bool XmlFileDocument::Apply(IEditCommand& command, EditSide side) {
         const XmlFormCommand& forms = static_cast<const XmlFormCommand&>(command);
-        _current = side == EditSide::Before ? forms.before : forms.after;
+        SetCurrent(side == EditSide::Before ? forms.before : forms.after);
         return true;
     }
 

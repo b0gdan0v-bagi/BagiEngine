@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Edit/CommandHistory.h>
+#include <BECore/Edit/EditJournal.h>
 #include <BECore/Edit/SceneEditCapture.h>
 #include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/PoolString/PoolString.h>
@@ -8,6 +9,9 @@
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
+#include <EASTL/algorithm.h>
 #include <cstddef>
 #include <cstdint>
 
@@ -27,8 +31,42 @@ namespace BECore {
      */
     class SceneEditHistory {
     public:
+        /**
+         * @brief The group that BeginGroup() opened and EndGroup() has not ended: its commands are held here until the group ends
+         *
+         * The nesting marks and the saved flag are the history's own bookkeeping.
+         */
+        struct OpenGroup {
+            String label;
+            String author;       ///< asked of the author source when the group opened
+            uint64_t owner = 0;  ///< whoever opened it, as the caller names them; 0 for none
+            Vector<UniquePtr<IEditCommand>> commands;
+            Vector<size_t> nestedMarks;   ///< the command count at each inner BeginGroup
+            bool savedWhileOpen = false;  ///< MarkSaved() ran while the group held a command
+
+            /// The edits, not the journal commands that go with them
+            [[nodiscard]] size_t GetEditCount() const {
+                return eastl::count_if(commands.begin(), commands.end(), [](const UniquePtr<IEditCommand>& command) { return dynamic_cast<const EditJournalCommand*>(command.get()) == nullptr; });
+            }
+        };
+
         /// Binds to @p scene: the steps of another one are dropped, and unsaved changes of it stay as a change outside the history
         void Bind(Scene& scene);
+
+        /// Whether the history is bound to @p scene, so that a call about it would not drop the steps of another one (Bind)
+        [[nodiscard]] bool IsBoundTo(Scene& scene) const {
+            return scene.GetRootNode().GetRuntimeId() == _scene;
+        }
+
+        /**
+         * @brief Sets who an edit is made by: @p source is asked once for every step that is recorded, and its answer is the step's author
+         *
+         * A group's step has the author asked when the group opened. The source stays through Clear(), OpenTrial() and DropTrial(); an empty
+         * function (the default) leaves every author empty. The callable must outlive the history's use.
+         */
+        void SetAuthorSource(MoveOnlyFunction<String()> source) {
+            _authorSource = eastl::move(source);
+        }
 
         /// A new authored node under @p parent (the root when null), at @p index among its children as Scene::MoveNode counts it
         IntrusivePtr<SceneNode> AddNode(Scene& scene, PoolString name, SceneNode* parent = nullptr, size_t index = Scene::kAppend);
@@ -77,19 +115,60 @@ namespace BECore {
          *
          * A component that left its node meanwhile is passed over. An element or a UI component of a canvas that was added, removed or moved meanwhile is
          * no field change: it counts as a change outside the history (InsertListElement and RemoveListElement make such a change a step). False when no step was recorded: nothing changed, or the edit
-         * was open on another scene or not at all.
+         * was open on another scene or not at all. The fields go into the edit journal (their new keys with the step), unless a JournalPause is alive.
          */
         bool CommitEdit(Scene& scene, SceneEditCapture& capture, StringView label, StringView mergeTarget = {});
+
+        /// While one is alive nothing the history records goes into the edit journal: a revert writes the prefab's values, which no person edited
+        class JournalPause {
+        public:
+            explicit JournalPause(SceneEditHistory& history) : _history(history), _was(eastl::exchange(history._journalPaused, true)) {}
+            ~JournalPause() {
+                _history._journalPaused = _was;
+            }
+            JournalPause(const JournalPause&) = delete;
+            JournalPause& operator=(const JournalPause&) = delete;
+
+        private:
+            SceneEditHistory& _history;
+            bool _was;
+        };
+
+        /// Takes @p key out of the edit journal, as a revert says a field is the prefab's again. In a group its redo takes the key out again and its undo does not bring it back: that value may be
+        /// code's
+        void ForgetEdit(const EditKey& key);
 
         /**
          * @brief Makes one step, labelled @p label, of every edit of @p scene from here to EndGroup(): one undo takes all of them back
          *
-         * The merge targets of those edits are not used. One group at a time and for one scene; Undo, Redo and JumpTo do nothing while it is open.
+         * The merge targets of those edits are not used. One group at a time and for one scene; Undo, Redo and JumpTo do nothing while it is open. @p owner is
+         * kept for whoever asks GetOpenGroup(). A call while a group of this scene is open is nested: it joins that group, whose label, author and owner stay,
+         * and only the outermost EndGroup() ends it. A group of another scene is dropped (Bind).
          */
-        void BeginGroup(Scene& scene, String label);
+        void BeginGroup(Scene& scene, String label, uint64_t owner = 0);
 
-        /// Ends the group; false when no edit was recorded in it, which leaves no step and keeps the redo tail
+        /// Ends the group (the inner one of a nested pair only reports); false when no edit was recorded in it, which leaves no step and keeps the redo tail
         bool EndGroup();
+
+        /**
+         * @brief Takes back the commands of the open group, in reverse, and drops it: no step is recorded and the steps, the redo tail and the saved point stay
+         *
+         * `NothingToDo` for a group with no command (the group is closed all the same), for none open, for one that is not bound to @p scene (it stays) and
+         * inside a nested BeginGroup. `StepDropped` when a command no longer fits; the rest is taken back. One SceneEditAppliedEvent.
+         */
+        EditResult RollbackGroup(Scene& scene);
+
+        /**
+         * @brief Drops the open group with its commands, which may name what is gone: one warning, and the scene counts as changed outside when it held a command
+         *
+         * For a group that cannot be rolled back (its scene is no longer the bound one); Bind() and DropSteps() do it themselves.
+         */
+        void DiscardGroup();
+
+        /// The open group, null when none; the pointer is good until the group ends
+        [[nodiscard]] const OpenGroup* GetOpenGroup() const {
+            return _group ? &*_group : nullptr;
+        }
 
         /// The open top step takes nothing more: call it where a gesture ends
         void SealStep() {
@@ -101,9 +180,9 @@ namespace BECore {
         /// Undoes or redoes up to @p position of GetSteps()
         EditResult JumpTo(Scene& scene, size_t position);
 
-        /// Whether the scene differs from the saved one: changed outside the history, or not at the saved point. In a trial, what it was when the trial opened
+        /// Whether the scene differs from the saved one: changed outside the history, not at the saved point, or an open group holds a command. In a trial, what it was when the trial opened
         [[nodiscard]] bool IsDirty() const {
-            return _setAside ? _setAside->dirty : _changedOutside || !_steps.IsAtSavedPoint();
+            return _setAside ? _setAside->dirty : _changedOutside || !_steps.IsAtSavedPoint() || (_group && !_group->commands.empty());
         }
 
         /// The scene holds a change that no step takes back, until the next save
@@ -131,6 +210,14 @@ namespace BECore {
          */
         void DropTrial();
 
+        /// Which fields were edited through this history, for the scene it is bound to: `CLAUDE.md` of this folder, "The edit journal"
+        [[nodiscard]] EditJournal& GetJournal() {
+            return _journal;
+        }
+        [[nodiscard]] const EditJournal& GetJournal() const {
+            return _journal;
+        }
+
         /// The steps, the position and the saved point, to show them
         [[nodiscard]] const CommandHistory& GetSteps() const {
             return _steps;
@@ -157,25 +244,40 @@ namespace BECore {
             bool changedOutside = false;
             bool dirty = false;
             bool savedInTrial = false;
+            EditJournal journal;
         };
 
         /// Inserts at @p at (the end when empty) a new element of @p type, or the one @p element holds when given; or removes there, which needs @p at
         std::expected<ListEditResult, PropertyError> EditList(Scene& scene, IComponent& component, StringView path, bool insert, Optional<size_t> at, StringView type,
                                                               IDeserializer* element = nullptr);
-        void Record(String label, UniquePtr<IEditCommand> command, StringView mergeTarget = {});
+        /// A step of one command; @p keys go into the edit journal with it
+        void Record(String label, UniquePtr<IEditCommand> command, StringView mergeTarget = {}, Vector<EditKey> keys = {});
+        /// Puts @p keys into the edit journal, and those that were new into @p step as a command, so that undo and redo follow
+        void JournalInto(EditStep& step, Vector<EditKey> keys);
         /// Every step goes through here: into the open group, or onto the history
         void PushStep(EditStep step);
+        /// Ends the group whatever its nesting, as EndGroup() ends the outermost one
+        bool EndWholeGroup();
+        /// Runs @p run over the steps with the apply function of a scene edit, and announces what it did; the common part of JumpTo and RollbackGroup
+        EditResult ApplySteps(Scene& scene, FunctionRef<EditResult(CommandHistory::ApplyCommand)> run);
         /// Makes Version() answer more than @p previous, whichever steps are held now
         void ContinueVersion(uint64_t previous) {
             _versionOffset = previous + 1 - _steps.Version();
         }
 
+        String AskAuthor() const {
+            return _authorSource ? _authorSource() : String{};
+        }
+
         CommandHistory _steps;
+        EditJournal _journal;
+        MoveOnlyFunction<String()> _authorSource;
         Optional<SetAside> _setAside;  // holds a value while a trial is open
-        Optional<EditStep> _group;     // holds a value while a group is open
+        Optional<OpenGroup> _group;    // holds a value while a group is open
         uint64_t _scene = 0;           // the runtime id of the root of the bound scene; 0 while bound to none
         uint64_t _versionOffset = 0;   // what Version() adds to the version of the steps
         bool _changedOutside = false;
+        bool _journalPaused = false;  // a JournalPause is alive
     };
 
 }  // namespace BECore

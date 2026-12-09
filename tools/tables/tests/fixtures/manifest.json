@@ -1,0 +1,3 @@
+{"version": 1,
+ "configs": [{"file": "Heroes", "type": "HeroConfig",
+              "tables": [{"field": "heroes", "sheet": "Heroes", "id": "id"}]}]}

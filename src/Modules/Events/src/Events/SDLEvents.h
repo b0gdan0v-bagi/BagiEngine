@@ -70,6 +70,14 @@ namespace BECore {
             DisplayOrientationChangedEvent(SDL_DisplayID d, SDL_DisplayOrientation o) : display(d), orientation(o) {}
         };
 
+        /// SDL_EVENT_RENDER_DEVICE_RESET (every GPU texture is gone) or, with @c targetsOnly, SDL_EVENT_RENDER_TARGETS_RESET. A raw signal
+        /// that only SDLRendererBackend handles; a game listens to RenderEvents::DeviceResetEvent and DeviceRestoredEvent, which it sends
+        struct RenderDeviceResetEvent : public EventBase<RenderDeviceResetEvent> {
+            bool targetsOnly = false;
+
+            explicit RenderDeviceResetEvent(bool targets) : targetsOnly(targets) {}
+        };
+
         // Every SDL event as it came, emitted before its conversion (ImGui reads these)
         struct SDLEventWrapper : public EventBase<SDLEventWrapper> {
             SDL_Event event;

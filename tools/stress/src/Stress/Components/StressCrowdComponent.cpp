@@ -7,7 +7,7 @@
 #include <Events/SceneEvents.h>
 #include <Generated/StressCrowdComponent.gen.hpp>
 #include <Stress/CrowdField.h>
-#include <Stress/StressGame.h>
+#include <Stress/StressContext.h>
 
 namespace BECore::Stress {
 
@@ -35,15 +35,15 @@ namespace BECore::Stress {
     }
 
     void StressCrowdComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& /*event*/) {
-        const StressGame* game = StressGame::GetActive();
-        if (game == nullptr || game->GetState().Version() == _builtVersion) {
+        const StressContext* const context = FindStressContext(GetScene());
+        if (context == nullptr || context->GetState().Version() == _builtVersion) {
             return;
         }
-        if (_builtVersion == 0 && game->GetSettings().noShadow) {
+        if (_builtVersion == 0 && context->GetSettings().noShadow) {
             DropShadow();
         }
-        _builtVersion = game->GetState().Version();
-        Rebuild(game->GetState().GetCount());
+        _builtVersion = context->GetState().Version();
+        Rebuild(context->GetState().GetCount());
     }
 
     void StressCrowdComponent::Rebuild(uint32_t count) {

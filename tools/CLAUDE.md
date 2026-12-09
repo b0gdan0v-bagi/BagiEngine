@@ -19,6 +19,7 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | `changelog` | engine version and changelog fragments |
 | `migrate` | rewrites a game's content files to the engine's format |
 | `schema` | XSDs from reflection |
+| `tables` | CSV sheets (a Google Sheet by its link) of balance data to generated, checked XML configs of reflected types (`tables.py fetch` / `import` / `export` / `check`) |
 | `codemod` | moves `eastl::` / `std::` names to the `BECore` aliases; `log`: `LOG_X(Format(...))` to `LOG_X("...", args)` |
 | `dev` | `dev.py`: a game's products from its `dev.json` |
 | `artgen` | AI art and sounds: ComfyUI, presets (skill `artgen`) |
@@ -36,4 +37,4 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 
 The root's `pipelines.toml` is what the owner's CI builds of this repository (`demo`, `desktop`, `windows-tests`): jobs, what they need, the gate where the owner says yes, the files they hand on. The CI reads it from the commit it builds, so a branch can change its own pipeline. It is a service of the owner's outside this repository, so the file names no address and no secret: the scripts read the `.env` of the main checkout. A step is one command without a shell, the same on macOS and Windows.
 
-A job's worktree is cleaned before each run and has no `.venv`: `alltests.py` takes `--main-checkout`, and `--show-output` so that the CI's page has its log and reads the percent from the lines of ninja and ctest, the build targets link the venv themselves and take `--no-tests`, since the tests are a job; the web build of `demo` also takes `--smoke`, the browser smoke under the main checkout's Playwright venv (`tools/web/DEPLOY.md`).
+A job's worktree is cleaned before each run and has no `.venv`: `alltests.py` takes `--main-checkout`, and `--show-output` so that the CI's page has its log and reads the percent from the lines of ninja and ctest, the build targets link the venv themselves and take `--no-tests`, since the tests are a job; the web build of `demo` also takes `--smoke`, the browser smoke under the machine's Playwright venv (`tools/web/DEPLOY.md`).

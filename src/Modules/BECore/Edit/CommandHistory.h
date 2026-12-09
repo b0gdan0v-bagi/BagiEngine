@@ -50,6 +50,8 @@ namespace BECore {
         /// What the step changes, as a key of its owner's choice: a step with the same non-empty target as the open top step joins it. Empty never merges
         String mergeTarget;
         Vector<UniquePtr<IEditCommand>> commands;
+        /// Who made the step, as its owner names them (a control client); empty for none. A merge keeps the author of the step it joins
+        String author;
     };
 
     /**
@@ -101,6 +103,9 @@ namespace BECore {
         [[nodiscard]] StringView GetLabel(size_t index) const {
             return GetStep(index).label;
         }
+
+        /// Names who made the step @p index, over its author; nothing for an index of no step. Moves the version, so a view that lists authors follows
+        void SetStepAuthor(size_t index, String author);
 
         /// The position that is the saved document; empty while none is
         [[nodiscard]] Optional<size_t> GetSavedPosition() const {

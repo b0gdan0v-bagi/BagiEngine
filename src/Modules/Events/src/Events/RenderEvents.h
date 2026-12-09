@@ -8,13 +8,21 @@ namespace BECore {
         struct NewFrameEvent : public EventBase<NewFrameEvent> {};
         struct RenderPresentEvent : public EventBase<RenderPresentEvent> {};
 
-        /// The GPU lost what it held: SDL_EVENT_RENDER_DEVICE_RESET (every texture is gone, a phone that made a new GL context), or with
-        /// @c targetsOnly SDL_EVENT_RENDER_TARGETS_RESET (only the pictures of the render targets). The renderer backend makes its textures
-        /// again in the handler; whoever keeps a texture from IRenderer::CreateTexture() makes it again after this
+        /// Phase 1 of a device reset, sent by the renderer backend before it destroys its own handles: the GPU lost what it held (every
+        /// texture, or with @c targetsOnly only the pictures of the render targets). Drop every handle of IRenderer::CreateTexture() you
+        /// keep, make none and draw nothing; the order among listeners does not matter
         struct DeviceResetEvent : public EventBase<DeviceResetEvent> {
             bool targetsOnly = false;
 
             explicit DeviceResetEvent(bool targets) : targetsOnly(targets) {}
+        };
+
+        /// Phase 2, after the backend made its own textures again (also for @c targetsOnly): the renderer is whole, make again what you
+        /// dropped on DeviceResetEvent
+        struct DeviceRestoredEvent : public EventBase<DeviceRestoredEvent> {
+            bool targetsOnly = false;
+
+            explicit DeviceRestoredEvent(bool targets) : targetsOnly(targets) {}
         };
 
         // Emitted by ImGuiWidget, handled by every renderer backend.

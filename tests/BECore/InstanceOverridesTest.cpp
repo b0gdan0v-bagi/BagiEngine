@@ -3,6 +3,7 @@
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/EditJournal.h>
 #include <BECore/Edit/InstanceOverrides.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
@@ -573,6 +574,177 @@ namespace BECore::Tests {
             changed.RemoveChild(&Below(changed, "Pin"));
             EXPECT_FALSE(_overrides.Revert(*_scene, pin));
             EXPECT_EQ(StepCount(), 0u);
+        }
+
+        // What the journal says about the items: a thing a person did through the history is edited, the same done in code is not
+
+        TEST_F(InstanceOverridesTest, AComponentAndAChildDoneThroughTheHistoryAreEditedAndTheSameInCodeAreNot) {
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            SceneNode& badge = Node("Badge");
+            SceneNode& changed = Node("Changed");
+            ASSERT_TRUE(history.AddComponent(*_scene, badge, New<ClickableComponent>()));
+            ASSERT_TRUE(history.RemoveComponent(*_scene, badge, "ClipRectComponent"));
+            ASSERT_NE(history.AddNode(*_scene, "Star"_intern, &badge), nullptr);
+            ASSERT_TRUE(history.RemoveNode(*_scene, Below(badge, "Dot")));
+            changed.AddComponent(New<ClickableComponent>());
+            changed.RemoveComponent("ClipRectComponent"_intern);
+            AddPlain(changed, "Star");
+            changed.RemoveChild(&Below(changed, "Dot"));
+
+            for (const char* label : {"ClickableComponent added", "ClipRectComponent removed", "child Star added", "child Dot removed"}) {
+                SCOPED_TRACE(label);
+                EXPECT_TRUE(InstanceOverrides::IsEdited(ItemOf(badge, label), history.GetJournal()));
+                EXPECT_FALSE(InstanceOverrides::IsEdited(ItemOf(changed, label), history.GetJournal())) << "written by code";
+            }
+        }
+
+        TEST_F(InstanceOverridesTest, ANodeThatMovedIsRemovedByNameAtItsOldParentAndAddedByIdAtTheNewOne) {
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            SceneNode& badge = Node("Badge");
+            SceneNode& dot = Below(badge, "Dot");
+            SceneNode& pin = Below(badge, "Pin");
+            const uint64_t badgeId = badge.GetRuntimeId();
+            ASSERT_TRUE(history.MoveNode(*_scene, dot, &pin));
+
+            const EditJournal& journal = history.GetJournal();
+            EXPECT_TRUE(journal.Has(EditKey::OfChildRemoved(badgeId, "Dot"_intern)));
+            EXPECT_TRUE(journal.Has(EditKey::OfChildAdded(pin.GetRuntimeId(), dot.GetRuntimeId())));
+            EXPECT_FALSE(journal.Has(EditKey::OfChildAdded(badgeId, dot.GetRuntimeId())));
+            EXPECT_TRUE(InstanceOverrides::IsEdited(ItemOf(badge, "child Dot removed"), journal));
+            EXPECT_TRUE(InstanceOverrides::IsEdited(ItemOf(badge, "child Pin/Dot added"), journal));
+        }
+
+        TEST_F(InstanceOverridesTest, ACopyOfANodeIsAChildAddedByAPerson) {
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            SceneNode& badge = Node("Badge");
+            const IntrusivePtr<SceneNode> copy = history.DuplicateNode(*_scene, Below(badge, "Dot"));
+            ASSERT_NE(copy, nullptr);
+
+            EXPECT_TRUE(history.GetJournal().Has(EditKey::OfChildAdded(badge.GetRuntimeId(), copy->GetRuntimeId())));
+        }
+
+        TEST_F(InstanceOverridesTest, ElementsAndPartsOfACanvasDoneThroughTheHistoryAreEditedAndTheSameInCodeAreNot) {
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            SceneNode& screen = Node("Screen");
+            ElementOf(screen, 0).AddChild("ByCode"_intern);
+            EXPECT_FALSE(InstanceOverrides::IsEdited(ItemOf(screen, "UICanvasComponent Plate/ByCode element added"), history.GetJournal()));
+
+            AddElement(screen, "elements[0].children", {}, "Extra");
+            ASSERT_TRUE(history.InsertListElement(*_scene, CanvasOf(screen), "elements[0].children[0].components", {}, "UIImageComponent").has_value());
+            RemoveElement(screen, "elements[0].children[1].components", 0);
+
+            for (const char* label :
+                 {"UICanvasComponent Plate/Extra element added", "UICanvasComponent Plate/Seat UIImageComponent added", "UICanvasComponent Plate/Picture UIImageComponent removed"}) {
+                SCOPED_TRACE(label);
+                EXPECT_TRUE(InstanceOverrides::IsEdited(ItemOf(screen, label), history.GetJournal()));
+            }
+            // The cost of keying by the component, which an element renamed after it is added would otherwise escape: the elements code added to that canvas count too
+            EXPECT_TRUE(InstanceOverrides::IsEdited(ItemOf(screen, "UICanvasComponent Plate/ByCode element added"), history.GetJournal()));
+        }
+
+        TEST_F(InstanceOverridesTest, ARemovedElementOfACanvasIsEditedWhenAPersonRemovedIt) {
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            SceneNode& screen = Node("Screen");
+            RemoveElement(screen, "elements[0].children", 0);
+
+            EXPECT_TRUE(InstanceOverrides::IsEdited(ItemOf(screen, "UICanvasComponent Plate/Seat element removed"), history.GetJournal()));
+        }
+
+        TEST_F(InstanceOverridesTest, AFieldEditOfACanvasIsNoEditOfItsElementLists) {
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            SceneNode& screen = Node("Screen");
+            ElementOf(screen, 0).AddChild("ByCode"_intern);
+            SceneEditCapture capture;
+            IComponent* const edited[] = {&CanvasOf(screen)};
+            history.BeginEdit(*_scene, capture, edited);
+            ElementOf(screen, 0).blocksInput = true;
+            ASSERT_TRUE(history.CommitEdit(*_scene, capture, "Edit"));
+
+            EXPECT_TRUE(InstanceOverrides::IsEdited(ItemOf(screen, "UICanvasComponent Plate.blocksInput"), history.GetJournal()));
+            EXPECT_FALSE(InstanceOverrides::IsEdited(ItemOf(screen, "UICanvasComponent Plate/ByCode element added"), history.GetJournal()));
+        }
+
+        TEST_F(InstanceOverridesTest, AWholeComponentIsEditedWhenItsComponentOrItsElementListsAre) {
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            SceneNode& twins = Node("Twins");
+            ElementOf(twins, 1).blocksInput = true;
+            const InstanceOverride whole = ItemOf(twins, "UICanvasComponent as a whole");
+            EXPECT_FALSE(InstanceOverrides::IsEdited(whole, history.GetJournal()));
+
+            EditJournal journal;
+            journal.Add(EditKey::OfComponent(twins.GetRuntimeId(), "UICanvasComponent", 0));
+            EXPECT_TRUE(InstanceOverrides::IsEdited(whole, journal));
+
+            AddElement(twins, "elements", {}, "Extra");
+            EXPECT_TRUE(InstanceOverrides::IsEdited(ItemOf(twins, "UICanvasComponent as a whole"), history.GetJournal()));
+        }
+
+        TEST_F(InstanceOverridesTest, UndoTakesTheKeyOfEveryKindOutAndRedoPutsItBack) {
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            SceneNode& badge = Node("Badge");
+            SceneNode& screen = Node("Screen");
+            const auto expectFollows = [&](const char* what, auto&& make) {
+                SCOPED_TRACE(what);
+                history.Clear();
+                history.Bind(*_scene);
+                ASSERT_TRUE(make());
+                ASSERT_GT(history.GetJournal().Count(), 0u);
+                const size_t keys = history.GetJournal().Count();
+                ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
+                EXPECT_EQ(history.GetJournal().Count(), 0u);
+                ASSERT_EQ(history.Redo(*_scene), EditResult::Applied);
+                EXPECT_EQ(history.GetJournal().Count(), keys);
+                ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
+            };
+            expectFollows("component added", [&] { return history.AddComponent(*_scene, badge, New<ClickableComponent>()); });
+            expectFollows("component removed", [&] { return history.RemoveComponent(*_scene, badge, "ClipRectComponent"); });
+            expectFollows("child added", [&] { return history.AddNode(*_scene, "Star"_intern, &badge) != nullptr; });
+            expectFollows("child removed", [&] { return history.RemoveNode(*_scene, Below(badge, "Dot")); });
+            expectFollows("child moved", [&] { return history.MoveNode(*_scene, Below(badge, "Dot"), &Below(badge, "Pin")); });
+            expectFollows("element added", [&] {
+                AddElement(screen, "elements[0].children", {}, "Extra");
+                return true;
+            });
+            expectFollows("element removed", [&] {
+                RemoveElement(screen, "elements[0].children", 0);
+                return true;
+            });
+        }
+
+        TEST_F(InstanceOverridesTest, ARevertOfEveryKindLeavesNoKeyWhateverIsUndoneAndRedoneAfterwards) {
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            SceneNode& badge = Node("Badge");
+            SceneNode& screen = Node("Screen");
+            const auto expectNoKey = [&](const char* label, SceneNode& node, auto&& make) {
+                SCOPED_TRACE(label);
+                history.Clear();
+                history.Bind(*_scene);
+                ASSERT_TRUE(make());
+                ASSERT_GT(history.GetJournal().Count(), 0u);
+                ASSERT_TRUE(_overrides.Revert(*_scene, ItemOf(node, label)));
+                EXPECT_EQ(history.GetJournal().Count(), 0u);
+                // Back through the edit and forward again: the revert is redone last and forgets what the edit's redo put back
+                ASSERT_EQ(history.JumpTo(*_scene, 0), EditResult::Applied);
+                EXPECT_EQ(history.GetJournal().Count(), 0u);
+                ASSERT_EQ(history.JumpTo(*_scene, history.GetSteps().GetStepCount()), EditResult::Applied);
+                EXPECT_EQ(history.GetJournal().Count(), 0u);
+            };
+            expectNoKey("ClickableComponent added", badge, [&] { return history.AddComponent(*_scene, badge, New<ClickableComponent>()); });
+            expectNoKey("ClipRectComponent removed", badge, [&] { return history.RemoveComponent(*_scene, badge, "ClipRectComponent"); });
+            expectNoKey("child Star added", badge, [&] { return history.AddNode(*_scene, "Star"_intern, &badge) != nullptr; });
+            expectNoKey("child Dot removed", badge, [&] { return history.RemoveNode(*_scene, Below(badge, "Dot")); });
+            expectNoKey("UICanvasComponent Plate/Extra element added", screen, [&] {
+                AddElement(screen, "elements[0].children", {}, "Extra");
+                return true;
+            });
+            expectNoKey("UICanvasComponent Plate/Seat element removed", screen, [&] {
+                RemoveElement(screen, "elements[0].children", 0);
+                return true;
+            });
+            expectNoKey("UICanvasComponent Plate/Picture UIImageComponent removed", screen, [&] {
+                RemoveElement(screen, "elements[0].children[1].components", 0);
+                return true;
+            });
         }
 
     }  // namespace

@@ -7,12 +7,13 @@ be_add_module(Demo LINK
     EventsModule
     GamesModule
     PhysicsModule
+    StressModule
 )
 be_add_game_reflection(DemoModule)
 
 be_add_game_executable(BagiDemo
     GAME_ROOT ${CMAKE_CURRENT_SOURCE_DIR}
-    MODULES DemoModule
+    MODULES DemoModule StressModule
 )
 
 if(ENGINE_BUILD_TESTS)
@@ -20,7 +21,7 @@ if(ENGINE_BUILD_TESTS)
     # WHOLE_ARCHIVE: the tests that load the shipped SceneConfig.xml name components no test references
     be_add_game_tests(DemoTests
         SOURCES ${DEMO_TEST_SOURCES}
-        WHOLE_ARCHIVE DemoModule
+        WHOLE_ARCHIVE DemoModule StressModule
     )
     be_add_game_control_tests(BagiDemo SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/demo_smoke.py)
     be_add_game_cook_test(BagiDemo)

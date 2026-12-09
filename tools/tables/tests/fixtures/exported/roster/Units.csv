@@ -1,0 +1,4 @@
+id,name,faction,allies,caps
+u_knight,Knight,frost,u_mage;u_rogue,hp=100;mp=20
+u_mage,Mage,ember,u_knight,hp=50;mp=100
+u_rogue,Rogue,,,

@@ -27,6 +27,7 @@ from test_site_upload import RecordingServer
 
 alltests_results = web_target.alltests_results
 setup_emsdk = web_target.setup_emsdk
+setup_web_venv = web_target.setup_web_venv
 site_upload = web_target.site_upload
 
 TARGET = "game-web"
@@ -247,12 +248,18 @@ class SmokeTest(WebTargetTestCase):
         targets = json.loads((self.main / "web" / "targets.json").read_text(encoding="utf-8"))
         targets["targets"][TARGET]["smoke"] = {"expect": ["Run mode: Editor"], "allow": ["Blocking"], "click": False}
         write(self.main / "web" / "targets.json", json.dumps(targets))
-        executable = Path("Scripts") / "python.exe" if os.name == "nt" else Path("bin") / "python"
-        self.python = self.main / web_target.SMOKE_VENV / executable
+        self.venv = setup_web_venv.venv_dir()
+        self.assertTrue(self.venv.is_relative_to(self.temp))
+        self.python = setup_web_venv.venv_python(self.venv)
         self.script = str(self.main / "engine" / web_target.SMOKE_SCRIPT)
+        self.setup_command = [sys.executable, str(self.main / "engine" / web_target.SETUP_WEB_VENV_SCRIPT)]
+
+    def install_venv(self):
+        write(self.python)
+        write(self.venv / setup_web_venv.READY_FILE, f"{setup_web_venv.PLAYWRIGHT_VERSION}\n")
 
     def test_the_smoke_runs_on_the_package_with_the_options_of_the_target_before_the_tar(self):
-        write(self.python)
+        self.install_venv()
         code, out, err, runner = self.run_target(self.main, "--smoke")
         self.assertEqual(code, 0, err)
         smoke = runner.commands[-1]
@@ -260,6 +267,8 @@ class SmokeTest(WebTargetTestCase):
                                  "--expect-console", "Run mode: Editor", "--allow-console", "Blocking", "--no-click-check"])
         self.assertTrue(self.tar_path(self.main).is_file())
         self.assertLess(out.index("web_smoke.py"), out.index("tar: "))
+
+        self.assertNotIn(self.setup_command, runner.commands)
 
     def test_the_edits_option_adds_the_switch_of_check_11_and_nothing_else_changes(self):
         target = deploy_targets.load(self.main)[TARGET]
@@ -270,23 +279,46 @@ class SmokeTest(WebTargetTestCase):
         self.assertEqual(asked, [*without, "--edits"])
 
     def test_a_failed_smoke_leaves_no_tar(self):
-        write(self.python)
+        self.install_venv()
         write(self.tar_path(self.main), "an earlier build")
         code, _, err, _ = self.run_target(self.main, "--smoke", runner=FakeRunner(fail=self.script))
         self.assertEqual(code, 1)
         self.assertIn("web_smoke.py", err)
         self.assertFalse(self.tar_path(self.main).exists())
 
-    def test_without_the_venv_nothing_is_built(self):
+    def test_without_the_venv_of_the_machine_its_setup_runs_before_the_build(self):
+        # A venv inside a checkout does not count: a job's worktree is cleaned and another PC has none
+        write(self.main / "build" / "web-venv" / "bin" / "python")
         code, _, err, runner = self.run_target(self.main, "--smoke")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(runner.commands[0], self.setup_command)
+        self.assertEqual(runner.commands[-1][0], str(self.python))
+
+    def test_a_venv_setup_that_fails_builds_nothing(self):
+        code, _, err, runner = self.run_target(self.main, "--smoke", runner=FakeRunner(fail=self.setup_command[1]))
         self.assertEqual(code, 1)
-        self.assertIn("Playwright venv", err)
+        self.assertIn("setup_web_venv.py", err)
+        self.assertEqual(runner.commands, [self.setup_command])
+        self.assertFalse(self.tar_path(self.main).exists())
+
+    def test_a_venv_of_another_playwright_version_is_installed_again(self):
+        write(self.python)
+        write(self.venv / setup_web_venv.READY_FILE, "0.0.1\n")
+        _, _, _, runner = self.run_target(self.main, "--smoke")
+        self.assertEqual(runner.commands[0], self.setup_command)
+
+    def test_a_dry_run_prints_the_venv_setup_and_runs_nothing(self):
+        code, out, err, runner = self.run_target(self.main, "--smoke", "--dry-run")
+        self.assertEqual(code, 0, err)
         self.assertEqual(runner.calls, [])
+        self.assertIn("setup_web_venv.py", out)
+        self.assertFalse(self.venv.exists())
 
     def test_a_build_without_smoke_runs_none(self):
-        write(self.python)
         _, _, _, runner = self.run_target(self.main)
-        self.assertNotIn(self.script, [word for command in runner.commands for word in command])
+        words = [word for command in runner.commands for word in command]
+        self.assertNotIn(self.script, words)
+        self.assertNotIn(self.setup_command[1], words)
 
     def test_smoke_does_not_go_with_a_publish(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:

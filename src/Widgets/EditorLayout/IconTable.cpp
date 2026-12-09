@@ -104,6 +104,7 @@ namespace BECore {
             {"type", ICON_LC_TYPE},
             {"undo-2", ICON_LC_UNDO_2},
             {"unplug", ICON_LC_UNPLUG},
+            {"upload", ICON_LC_UPLOAD},
             {"volume-2", ICON_LC_VOLUME_2},
             {"weight", ICON_LC_WEIGHT},
             {"x", ICON_LC_X},

@@ -26,8 +26,8 @@ namespace BECore {
      *   in order, then the rest in order when `ref`, `type` and, for an inline node, the types of the components agree. An inline node never pairs with a
      *   reference. The list takes the current order: a paired element is moved, an unpaired current node is inserted as its normal form, an unpaired element
      *   of the file (one that loads as nothing among them) is removed. The comments directly above a node element go where it goes and are removed with it.
-     * - **Inline node:** its own fields are patched; its components are paired by type and order and patched the same way, in the current order (comments
-     *   stay where they are); a component of the file that does not load stays; `<children>` is a node list. A list element that loses its last child is
+     * - **Inline node:** its own fields are patched; its components are paired by type and order and patched the same way, in the current order (the comments
+     *   directly above one go with it, also when it is removed); a component of the file that does not load stays; `<children>` is a node list. A list element that loses its last child is
      *   removed, a new `<components>` stands before `<children>`.
      * - **Reference:** `name`, `layer` and the overrides are patched. The override of a type is edited where it is, never written twice; one that is left
      *   with its `type` alone goes, and so does an emptied `<components>`. An override that equals the node file and did not change stays.
@@ -51,14 +51,17 @@ namespace BECore {
     void PatchSceneElement(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, NodeNormalFormRef normalFormOf);
 
     /**
-     * @brief Applies to @p target, a `<node>` element of a file, what differs between @p base and @p current, to any depth
+     * @brief Edits @p target, a `<node>` element of a file, so that it loads as @p current, to any depth
      *
-     * The three-way patch of a node whose tree did not change shape: the two normal forms hold the same nodes and component types in the same
-     * order. @p base need not be what @p target loads as, so what another writer changed in @p target since stays unless @p current changes the same
-     * field: no node or component of @p target is removed or moved. Fields are patched as PatchSceneElement patches them. A component of @p current
-     * that @p target lacks is added, as is a child node that none of the children of @p target pairs with (by the pairing of PatchSceneElement,
-     * against @p base). A reference, @p target itself or a child, is patched in its overrides as PatchSceneElement patches one; a child that
-     * @p current writes as a node of another class or node file than @p base takes the place of the element it pairs with.
+     * Two variants, by what @p target loads as (its normal form from @p normalFormOf):
+     * - **As @p base** (a save): the patch of PatchSceneElement for a node, which removes, moves and inserts what the shapes differ in, comments directly
+     *   above an element going with it. A node of the file that loads as nothing stays here, unlike a scene's.
+     * - **Otherwise** (another writer changed the file since @p base was read): the three-way patch. What another writer changed in @p target stays
+     *   unless @p current changes the same field, and no node or component of @p target is removed or moved. A component of @p current that @p target
+     *   lacks is added, as is a child node that none of the children of @p target pairs with (by the pairing of PatchSceneElement, against @p base).
+     *
+     * Fields, references and their overrides are patched as PatchSceneElement patches them; a child that @p current writes as a node of another class or
+     * node file than @p base takes the place of the element it pairs with.
      *
      * @param target The `<node>` element of the file
      * @param normalFormOf The normal form of a node element of @p target

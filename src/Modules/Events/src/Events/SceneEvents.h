@@ -55,7 +55,8 @@ namespace BECore::SceneEvents {
     };
 
     /**
-     * @brief A client of the control API wrote a field of a component of `node` of `scene` (`scene_set`), which the component already shows.
+     * @brief A client of the control API wrote a field of a component of `node` of `scene` (`scene_set`), or its layer (`scene_set_node`), which no
+     * step of the scene edit history records: `node` is generated or below a generated one.
      *
      * Sent after the write, for who keeps track of unsaved changes. Both are alive when it is sent.
      */

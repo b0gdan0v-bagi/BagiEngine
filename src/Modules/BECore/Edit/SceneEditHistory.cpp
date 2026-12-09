@@ -14,6 +14,9 @@ namespace BECore {
 
     namespace {
 
+        /// The serialized name of the node's own field that `SceneNodeLayerCommand` writes
+        constexpr StringView kLayerField = "layer";
+
         /// The root counts too
         bool IsInScene(Scene& scene, const SceneNode& node) {
             return &node == &scene.GetRootNode() || node.IsDescendantOf(scene.GetRootNode());
@@ -92,6 +95,34 @@ namespace BECore {
             }
         }
 
+        /// Adds to @p keys those of the fields @p edit changed in @p component
+        void KeysOfEdit(Vector<EditKey>& keys, IComponent& component, const ComponentEdit& edit) {
+            const SceneNode& node = component.GetNode();
+            const StringView type = component.GetTypeMeta().typeName;
+            const uint32_t ordinal = ComponentOrdinalOf(node, component);
+            UICanvasComponent* const canvas = component.Cast<UICanvasComponent>();
+            for (const EditedField& field : edit.fields) {
+                EditKey key{node.GetRuntimeId(), type, ordinal, {}, field.part, field.field->name};
+                if (field.element) {
+                    if (canvas == nullptr) {
+                        continue;
+                    }
+                    const UIElement* element = &canvas->GetRoot();
+                    for (const uint32_t index : edit.elements[*field.element].path) {
+                        element = index < element->children.size() ? element->children[index].Get() : nullptr;
+                        if (element == nullptr) {
+                            break;
+                        }
+                        key.elements.push_back(element->name);
+                    }
+                    if (element == nullptr) {
+                        continue;
+                    }
+                }
+                keys.push_back(eastl::move(key));
+            }
+        }
+
     }  // namespace
 
     void SceneEditHistory::Bind(Scene& scene) {
@@ -99,45 +130,132 @@ namespace BECore {
         if (root == _scene) {
             return;
         }
-        ASSERT(!_group, "a group of edits is for one scene");
+        DiscardGroup();
         if (IsDirty()) {
             MarkChangedOutside();
         }
         _steps.Clear();
+        _journal.Clear();
         _scene = root;
     }
 
-    void SceneEditHistory::Record(String label, UniquePtr<IEditCommand> command, StringView mergeTarget) {
+    void SceneEditHistory::Record(String label, UniquePtr<IEditCommand> command, StringView mergeTarget, Vector<EditKey> keys) {
         EditStep step{eastl::move(label), String(mergeTarget.data(), mergeTarget.size()), {}};
         step.commands.push_back(eastl::move(command));
+        JournalInto(step, eastl::move(keys));
         PushStep(eastl::move(step));
+    }
+
+    void SceneEditHistory::JournalInto(EditStep& step, Vector<EditKey> keys) {
+        if (_journalPaused) {
+            return;
+        }
+        Vector<EditKey> added;
+        for (EditKey& key : keys) {
+            if (_journal.Add(key)) {
+                added.push_back(eastl::move(key));
+            }
+        }
+        if (!added.empty()) {
+            step.commands.push_back(MakeUnique<EditJournalCommand>(eastl::move(added), Vector<EditKey>{}));
+        }
+    }
+
+    void SceneEditHistory::ForgetEdit(const EditKey& key) {
+        if (_journal.Forget(key) && _group) {
+            // Outside a group the step would hold no edit, which the history does not keep
+            _group->commands.push_back(MakeUnique<EditJournalCommand>(Vector<EditKey>{}, Vector<EditKey>{key}));
+        }
     }
 
     void SceneEditHistory::PushStep(EditStep step) {
         if (!_group) {
+            step.author = AskAuthor();
             _steps.Push(eastl::move(step));
             return;
+        }
+        if (_group->commands.empty() && !step.commands.empty()) {
+            ++_versionOffset;  // the scene is dirty from its first command, which no step shows yet
         }
         for (UniquePtr<IEditCommand>& command : step.commands) {
             _group->commands.push_back(eastl::move(command));
         }
     }
 
-    void SceneEditHistory::BeginGroup(Scene& scene, String label) {
+    void SceneEditHistory::BeginGroup(Scene& scene, String label, uint64_t owner) {
         Bind(scene);
-        ASSERT(!_group, "a group of edits is open already");
-        _group.emplace(EditStep{eastl::move(label), {}, {}});
+        if (_group) {
+            _group->nestedMarks.push_back(_group->commands.size());
+            return;
+        }
+        OpenGroup& group = _group.emplace();
+        group.label = eastl::move(label);
+        group.author = AskAuthor();
+        group.owner = owner;
     }
 
     bool SceneEditHistory::EndGroup() {
         if (!_group) {
             return false;
         }
-        EditStep step = eastl::move(*_group);
+        if (!_group->nestedMarks.empty()) {
+            const size_t mark = _group->nestedMarks.back();
+            _group->nestedMarks.pop_back();
+            return _group->commands.size() > mark;
+        }
+        OpenGroup group = eastl::move(*_group);
         _group.reset();
+        if (group.commands.empty()) {
+            return false;
+        }
         const uint64_t version = _steps.Version();
-        _steps.Push(eastl::move(step));
+        _steps.Push(EditStep{eastl::move(group.label), {}, eastl::move(group.commands), eastl::move(group.author)});
+        ++_versionOffset;
+        if (group.savedWhileOpen) {
+            MarkChangedOutside();  // the file holds a state that no position of the steps reaches
+        }
         return _steps.Version() != version;
+    }
+
+    bool SceneEditHistory::EndWholeGroup() {
+        if (_group) {
+            _group->nestedMarks.clear();
+        }
+        return EndGroup();
+    }
+
+    EditResult SceneEditHistory::RollbackGroup(Scene& scene) {
+        if (!_group || !IsBoundTo(scene) || !_group->nestedMarks.empty()) {
+            return EditResult::NothingToDo;
+        }
+        OpenGroup group = eastl::move(*_group);
+        _group.reset();
+        if (group.commands.empty()) {
+            return EditResult::NothingToDo;
+        }
+        // Undone as a step of a history of its own, so the apply function, the drop-and-warn rule and the order are those of an undo
+        CommandHistory held;
+        held.Push(EditStep{eastl::move(group.label), {}, eastl::move(group.commands), eastl::move(group.author)});
+        const EditResult result = ApplySteps(scene, [&](CommandHistory::ApplyCommand apply) { return held.Undo(apply); });
+        ++_versionOffset;
+        if (group.savedWhileOpen) {
+            MarkChangedOutside();
+        }
+        return result;
+    }
+
+    void SceneEditHistory::DiscardGroup() {
+        if (!_group) {
+            return;
+        }
+        OpenGroup group = eastl::move(*_group);
+        _group.reset();
+        if (group.commands.empty()) {
+            return;
+        }
+        LOG_WARNING("The open edit group '{}' held {} edits and was dropped: the scene it was for changed", group.label, group.commands.size());
+        ++_versionOffset;
+        MarkChangedOutside();
     }
 
     IntrusivePtr<SceneNode> SceneEditHistory::AddNode(Scene& scene, PoolString name, SceneNode* parent, size_t index) {
@@ -157,7 +275,7 @@ namespace BECore {
         if (!IsBelowRoot(scene, node)) {
             return false;
         }
-        Record("Add {}"_format(node.GetName().CStr()), MakeUnique<SceneNodePresenceCommand>(node, true));
+        Record("Add {}"_format(node.GetName().CStr()), MakeUnique<SceneNodePresenceCommand>(node, true), {}, {EditKey::OfChildAdded(node.GetParent()->GetRuntimeId(), node.GetRuntimeId())});
         return true;
     }
 
@@ -167,12 +285,14 @@ namespace BECore {
             return false;
         }
         String label = "Delete {}"_format(node.GetName().CStr());
+        // The node is gone after the removal: its parent and its name are asked first
+        EditKey removed = EditKey::OfChildRemoved(node.GetParent()->GetRuntimeId(), node.GetName());
         UniquePtr<SceneNodePresenceCommand> removal = MakeUnique<SceneNodePresenceCommand>(node, false);
         SceneEditEffect effect;
         if (!removal->Apply(scene, EditSide::After, effect)) {
             return false;
         }
-        Record(eastl::move(label), eastl::move(removal));
+        Record(eastl::move(label), eastl::move(removal), {}, {eastl::move(removed)});
         return true;
     }
 
@@ -184,7 +304,8 @@ namespace BECore {
             copy = scene.DuplicateNode(node);
         }
         if (copy) {
-            Record("Duplicate {}"_format(node.GetName().CStr()), MakeUnique<SceneNodePresenceCommand>(*copy, true));
+            const uint64_t parent = copy->GetParent() != nullptr ? copy->GetParent()->GetRuntimeId() : 0;
+            Record("Duplicate {}"_format(node.GetName().CStr()), MakeUnique<SceneNodePresenceCommand>(*copy, true), {}, {EditKey::OfChildAdded(parent, copy->GetRuntimeId())});
         }
         return copy;
     }
@@ -200,7 +321,10 @@ namespace BECore {
         if (!IsBelowRoot(scene, node) || PlaceOf(node) == before) {
             return false;
         }
-        Record("Move {}"_format(node.GetName().CStr()), MakeUnique<SceneNodeMoveCommand>(node.GetRuntimeId(), before, PlaceOf(node)));
+        // Removed from the old parent by name, added to the new one by id
+        const NodePlace after = PlaceOf(node);
+        Record("Move {}"_format(node.GetName().CStr()), MakeUnique<SceneNodeMoveCommand>(node.GetRuntimeId(), before, after), {},
+               {EditKey::OfChildRemoved(before.parent, node.GetName()), EditKey::OfChildAdded(after.parent, node.GetRuntimeId())});
         return true;
     }
 
@@ -221,6 +345,7 @@ namespace BECore {
         }
         node.AddComponent(component);
         step.commands.push_back(MakeUnique<SceneComponentPresenceCommand>(*component, true));
+        JournalInto(step, {EditKey::OfComponent(node.GetRuntimeId(), type)});
         PushStep(eastl::move(step));
         return true;
     }
@@ -231,7 +356,8 @@ namespace BECore {
         if (!IsInScene(scene, node) || !node.InsertComponent(eastl::move(component), index)) {
             return false;
         }
-        Record("Add {} to {}"_format(inserted->GetTypeMeta().typeName, node.GetName().CStr()), MakeUnique<SceneComponentPresenceCommand>(*inserted, true));
+        Record("Add {} to {}"_format(inserted->GetTypeMeta().typeName, node.GetName().CStr()), MakeUnique<SceneComponentPresenceCommand>(*inserted, true), {},
+               {EditKey::OfComponent(node.GetRuntimeId(), inserted->GetTypeMeta().typeName)});
         return true;
     }
 
@@ -246,7 +372,7 @@ namespace BECore {
         if (!removal->Apply(scene, EditSide::After, effect)) {
             return false;
         }
-        Record("Remove {} from {}"_format(typeName, node.GetName().CStr()), eastl::move(removal));
+        Record("Remove {} from {}"_format(typeName, node.GetName().CStr()), eastl::move(removal), {}, {EditKey::OfComponent(node.GetRuntimeId(), component->GetTypeMeta().typeName)});
         return true;
     }
 
@@ -297,7 +423,8 @@ namespace BECore {
             const auto result = apply(&removed);
             if (result) {
                 NotifyCanvasListChanged(*canvas, *parsed);
-                Record(eastl::move(label), MakeUnique<CanvasListElementCommand>(component, *parsed, result->at, insert, insert ? Vector<uint8_t>{} : removed.GetData()));
+                Record(eastl::move(label), MakeUnique<CanvasListElementCommand>(component, *parsed, result->at, insert, insert ? Vector<uint8_t>{} : removed.GetData()), {},
+                       {EditKey::OfElementList(node->GetRuntimeId(), typeName, ComponentOrdinalOf(*node, component))});
             }
             return result;
         }
@@ -334,7 +461,9 @@ namespace BECore {
             return false;
         }
         node.SetLayer(layer);
-        Record("Set the layer of {}"_format(node.GetName().CStr()), MakeUnique<SceneNodeLayerCommand>(node.GetRuntimeId(), before, layer), mergeTarget);
+        Vector<EditKey> keys;
+        keys.push_back({node.GetRuntimeId(), {}, 0, {}, {}, kLayerField});
+        Record("Set the layer of {}"_format(node.GetName().CStr()), MakeUnique<SceneNodeLayerCommand>(node.GetRuntimeId(), before, layer), mergeTarget, eastl::move(keys));
         return true;
     }
 
@@ -355,6 +484,7 @@ namespace BECore {
             return false;
         }
         EditStep step{String(label.data(), label.size()), String(mergeTarget.data(), mergeTarget.size()), {}};
+        Vector<EditKey> keys;
         for (const SceneEditCapture::Target& target : capture._targets) {
             IComponent& component = *target.component;
             const SceneNode* const node = component.TryGetNode();
@@ -366,12 +496,14 @@ namespace BECore {
                 MarkChangedOutside();
             }
             if (!edit.fields.empty()) {
+                KeysOfEdit(keys, component, edit);
                 step.commands.push_back(MakeUnique<ComponentEditCommand>(AddressOf(component), eastl::move(edit)));
             }
         }
         if (step.commands.empty()) {
             return false;
         }
+        JournalInto(step, eastl::move(keys));
         PushStep(eastl::move(step));
         return true;
     }
@@ -391,10 +523,20 @@ namespace BECore {
         if (_group) {
             return EditResult::NothingToDo;
         }
+        return ApplySteps(scene, [&](CommandHistory::ApplyCommand apply) { return _steps.JumpTo(position, apply); });
+    }
+
+    EditResult SceneEditHistory::ApplySteps(Scene& scene, FunctionRef<EditResult(CommandHistory::ApplyCommand)> run) {
         SceneEditEffect effect;
         DrawWriteLedger& drawn = CoreManager::GetDrawWriteLedger();
         drawn.Observe(scene);  // ahead of the steps, so that it can tell a drawn value they bring back from one that was there
-        const EditResult result = _steps.JumpTo(position, [&](IEditCommand& command, EditSide side) { return ApplySceneEditCommand(scene, command, side, effect); });
+        const EditResult result = run([&](IEditCommand& command, EditSide side) {
+            if (const auto* const keys = dynamic_cast<const EditJournalCommand*>(&command)) {
+                keys->Apply(_journal, side);
+                return true;
+            }
+            return ApplySceneEditCommand(scene, command, side, effect);
+        });
         if (result != EditResult::NothingToDo) {
             drawn.StepsApplied(scene);
             SceneEditAppliedEvent::Emit(&scene, effect.node, effect.treeChanged);
@@ -410,6 +552,9 @@ namespace BECore {
     }
 
     void SceneEditHistory::MarkSaved() {
+        if (_group && !_group->commands.empty()) {
+            _group->savedWhileOpen = true;
+        }
         if (_changedOutside) {
             _changedOutside = false;
             ++_versionOffset;
@@ -421,7 +566,7 @@ namespace BECore {
     }
 
     void SceneEditHistory::DropSteps() {
-        ASSERT(!_group, "steps are not dropped inside a group of edits");
+        DiscardGroup();
         const uint64_t version = Version();
         const bool dirty = IsDirty();
         _steps.Clear();
@@ -435,7 +580,11 @@ namespace BECore {
             ++_versionOffset;
         }
         _steps.Clear();
+        if (_group && !_group->commands.empty()) {
+            ++_versionOffset;
+        }
         _group.reset();
+        _journal.Clear();
         _scene = 0;
     }
 
@@ -443,10 +592,11 @@ namespace BECore {
         if (_setAside) {
             return;
         }
-        ASSERT(!_group, "a trial does not open inside a group of edits");
+        EndWholeGroup();  // the scenes are captured and restored around the trial: no group can span it
         const uint64_t version = Version();
         const bool dirty = IsDirty();
-        _setAside.emplace(SetAside{eastl::exchange(_steps, CommandHistory{}), eastl::exchange(_scene, uint64_t{0}), eastl::exchange(_changedOutside, false), dirty, false});
+        _setAside.emplace(
+            SetAside{eastl::exchange(_steps, CommandHistory{}), eastl::exchange(_scene, uint64_t{0}), eastl::exchange(_changedOutside, false), dirty, false, eastl::exchange(_journal, EditJournal{})});
         ContinueVersion(version);
     }
 
@@ -454,11 +604,12 @@ namespace BECore {
         if (!_setAside) {
             return;
         }
-        ASSERT(!_group, "a trial does not end inside a group of edits");
+        EndWholeGroup();
         const uint64_t version = Version();
         _steps = eastl::move(_setAside->steps);
         _scene = _setAside->scene;
         _changedOutside = _setAside->changedOutside;
+        _journal = eastl::move(_setAside->journal);
         if (_setAside->savedInTrial) {
             _steps.ForgetSavedPoint();
             _changedOutside = true;

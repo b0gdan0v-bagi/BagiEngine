@@ -20,7 +20,7 @@ namespace BECore::Stress {
      * The labels are `UIElement` + `UITextComponent` children of the canvas's root, made when `StressState::Version()` moved; the kept labels get their
      * cells again, because the grid changes with the count. The canvas is invalidated once after the change. A language change is one
      * `UIStrings::SetLanguage`: the strings' own version rewords the `{#key}` labels, no label is touched. A steady frame does nothing here.
-     * Does nothing while the game is not the active `StressGame`.
+     * Does nothing without a stress context (`FindStressContext`).
      */
     class StressUiComponent : public IComponent {
         BE_CLASS(StressUiComponent, CATEGORY = logic)

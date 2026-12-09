@@ -1,0 +1,54 @@
+{
+ "version": 1,
+ "configs": [
+  {
+   "file": "Roster",
+   "type": "RosterConfig",
+   "tables": [
+    {
+     "field": "factions",
+     "sheet": "Factions",
+     "id": "id"
+    },
+    {
+     "field": "items",
+     "sheet": "Items",
+     "id": "id"
+    },
+    {
+     "field": "units",
+     "sheet": "Units",
+     "id": "id",
+     "refs": {
+      "faction": "Factions",
+      "allies": "Units"
+     },
+     "children": [
+      {
+       "field": "levels",
+       "sheet": "UnitLevels",
+       "parent": "unit",
+       "id": "id",
+       "children": [
+        {
+         "field": "rewards",
+         "sheet": "Rewards",
+         "parent": "level",
+         "refs": {
+          "item": "Items"
+         }
+        }
+       ]
+      },
+      {
+       "field": "perks",
+       "sheet": "Perks",
+       "parent": "unit",
+       "key": "tier"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

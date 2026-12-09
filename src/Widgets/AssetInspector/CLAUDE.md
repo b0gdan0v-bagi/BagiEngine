@@ -4,7 +4,7 @@ The window of one asset, opened by a double click in the Asset Browser. Editor o
 
 ## The inspector
 
-`AssetInspector.h` is the contract: `IAssetInspector` is what one window shows below its common part, made per window from an `AssetInspectorContext` (the virtual path, the kind, the file system). Whatever it takes, its destructor gives back. Its path never changes: a renamed file gets a new window and a new inspector. An inspector that edits hears where the focus is (`OnFocusGained`, `OnHidden`), is offered editor commands (`RunCommand`) and says when it wrote its own file (`TakeFileWritten`).
+`AssetInspector.h` is the contract: `IAssetInspector` is what one window shows below its common part, made per window from an `AssetInspectorContext` (the virtual path, the kind, the file system and the `ContentDocuments` of the `doc_*` methods, which `AssetInspectorHost::SetDocuments` replaces in a test). Whatever it takes, its destructor gives back. Its path never changes: a renamed file gets a new window and a new inspector. An inspector that edits hears where the focus is (`OnFocusGained`, `OnHidden`), is offered editor commands (`RunCommand`) and says when it wrote its own file (`TakeFileWritten`).
 
 ## The registry
 
@@ -63,6 +63,15 @@ The host watches both asset mounts (consumer `AssetInspector`). A notice only ma
 - **Undo and save.** While it has the focus and shows it is the undo target and claims `config.save` (`ConfigDocumentStore::ClaimSave`), with or without the Config Editor panel open; hidden or closed, it gives both back. `edit.undo`, `edit.redo` and `config.save` reach it only while it is the target.
 - **The disk** is followed by the config manager's hot reload, as in the panel, never by the window's own notice: a reload on it would drop edits. A deleted file keeps the loaded config, so Save writes it again, and a Reload that discards the edits lets the window close.
 - **Refused, with a line saying why:** the sprite library's file (the Sprite Library edits it); a file that is not the loaded config of its name, since a config is known by its stem and another layer or folder may win it, or the file was made after the start; an editor with no Config Editor panel, which keeps the store.
+
+## The node file window
+
+`NodeAssetInspector`, the built-in type of the kind `Node`, is a window over the one `NodeFileDocument` that `ContentDocuments` keeps: a toolbar (Save, the unsaved mark, the notes of a save), the tree of the file's nodes (the hierarchy panel over `NodeFileHierarchySource`) and, for the selected node, its name, the node file it comes from when it is an instance, its layer and its components, drawn by the Scene Editor's `RenderComponentInspector` over nodes that no scene holds (every registered component draws so; a test pins it).
+
+- **It owns no edit**, as the config window: so `doc_set`, the control API's `undo`, the window and `editor_state` see one document with one history, and closing the window drops nothing. The document is opened once; a file the documents refuse (it does not parse, a cooked `.bin` is above it, its node is a `<node ref>`) shows the reason and takes no edit, and the next change of the file tries again.
+- **Two trees, one write per gesture.** `NodeFileView` makes an edited and a reference tree from `MakeView()` when the document's revision moved, and reads no file otherwise. The widgets change the edited one; when no item is held, `NodeFileEdits` turns the difference into leaf writes and `SetMany` writes them as one step, and the next frame makes the trees again, the selection kept by its path. One write per gesture, because a step of `XmlFileDocument` holds whole forms and never merges (a drag would fill the history), and a rotation is several leaves. A click in the tree waits until the edit being left is written. A write by another writer during a gesture takes the view from under it and the gesture's edit is lost.
+- **Refused, with a line and nothing written:** adding, removing or renaming a node, adding or removing a component, an element inserted into or removed from a list, an `Optional` engaged, any change that is no leaf of the document, and a write below an instance that no override can say (its node file is to be edited). The view then returns to the document's state.
+- **Undo and save** are the config window's rules, but `config.save` is claimed only where a Config Editor store exists. **The disk:** the host's notice calls `OnFileChanged`, which is the document's `Refresh` (it moves unsaved edits onto the new file and drops the steps); a file that no longer loads leaves the last state under the reason. A deleted file whose window stays for unsaved edits cannot be saved until it is back, since the document patches the file that is there.
 
 ## The views
 

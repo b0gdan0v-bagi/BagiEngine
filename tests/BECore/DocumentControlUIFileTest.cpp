@@ -1,12 +1,14 @@
 // The `.ui.xml` screens as documents of the `doc_*` methods, over a content root and an overlay of the test's own.
 
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneControlUndo.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/UI/UICanvasComponent.h>
@@ -92,6 +94,7 @@ namespace BECore::Tests {
             _screensHandle = _documents.Add(*_screens);
             _rowsHandle = _panels.Add([this](Vector<EditorDocumentState>& out) { _screens->AppendUnsaved(out); });
             RegisterDocumentControl(_service, _documents, _panels, [] { return true; });
+            RegisterSceneUndoControl(_service, [this] { return _active; }, _history, {&_documents, &_panels, [] { return true; }});
         }
 
         /// Lets the resource loaders find the screen too, as a game whose content holds it would
@@ -142,6 +145,7 @@ namespace BECore::Tests {
         ContentDocumentsHandle _screensHandle;
         EditorDocuments _panels;
         EditorDocumentsHandle _rowsHandle;
+        SceneEditHistory _history;
         ControlService _service;
     };
 
@@ -230,6 +234,41 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(canvas).GetRoot().children.front()->style.rect.x.value, 16.0f);
         // With nothing to write there is nothing to say
         EXPECT_EQ(MemberOf(Call("doc_save", kDocument).Result(), "notes").Size(), 0u);
+    }
+
+    TEST_F(DocumentControlUIFileTest, UndoAndRedoTakeBackTheWritesOfAClientAndTheRowFollows) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        const String first = Call("doc_snapshot", kDocument).Text().data();
+        ASSERT_EQ(Value("doc_set", kSetX), "40.0");
+        const String second = Call("doc_snapshot", kDocument).Text().data();
+
+        const ControlReply undone = Call("undo", kDocument);
+
+        ASSERT_TRUE(undone.IsOk()) << undone.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(undone.Result(), "applied"), Optional<int64_t>(1));
+        EXPECT_EQ(BoolOf(undone.Result(), "dirty"), Optional<bool>(false));
+        EXPECT_EQ(Call("doc_snapshot", kDocument).Text(), StringView(first));
+        EXPECT_EQ(ListedScreens(), (Vector<String>{"uiDocument:assets/ui/doc_control_screen.ui.xml true false"}));
+        EXPECT_EQ(IntOf(Call("redo", kDocument).Result(), "applied"), Optional<int64_t>(1));
+        EXPECT_EQ(Call("doc_snapshot", kDocument).Text(), StringView(second));
+        EXPECT_EQ(ListedScreens(), (Vector<String>{"uiDocument:assets/ui/doc_control_screen.ui.xml true true"}));
+    }
+
+    TEST_F(DocumentControlUIFileTest, AFileChangedOnDiskLeavesNothingToUndo) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        ASSERT_EQ(Value("doc_set", kSetX), "40.0");
+        ASSERT_TRUE(Call("doc_save", kDocument).IsOk());
+        String theirs = ReadFile(ScreenFile());
+        const size_t at = theirs.find(R"(height="120")");
+        ASSERT_NE(at, String::npos);
+        theirs.replace(at, 12, R"(height="121")");
+        WriteFile(ScreenFile(), theirs);
+
+        EXPECT_EQ(IntOf(Call("history", kDocument).Result(), "count"), Optional<int64_t>(0));
+        EXPECT_EQ(IntOf(Call("undo", kDocument).Result(), "applied"), Optional<int64_t>(0));
+        EXPECT_EQ(Value("doc_get", kGetX), "40.0");
     }
 
 }  // namespace BECore::Tests

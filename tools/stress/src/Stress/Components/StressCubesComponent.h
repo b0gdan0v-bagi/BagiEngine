@@ -20,7 +20,7 @@ namespace BECore::Stress {
      *
      * The instances are made again only when `StressState::Version()` moved. The model matrices are written in the scene update and the 3D
      * passes recorded in OnDraw(), so a measured run tells the two apart (`updateMs`, `drawMs`). A renderer that cannot draw 3D draws nothing.
-     * Does nothing while the game is not the active `StressGame`.
+     * Does nothing without a stress context (`FindStressContext`).
      */
     class StressCubesComponent : public IComponent {
         BE_CLASS(StressCubesComponent, CATEGORY = render)

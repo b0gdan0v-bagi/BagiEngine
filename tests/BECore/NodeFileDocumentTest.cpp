@@ -4,9 +4,15 @@
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeFileDocument.h>
+#include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/SceneNodeInstance.h>
+#include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIElement.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <gtest/gtest.h>
@@ -113,6 +119,20 @@ namespace BECore::Tests {
 
         private:
             void PatchRoot(pugi::xml_node /*root*/, StringView /*current*/, StringView /*base*/) override {}
+        };
+
+        /// Makes the edits of a shape that no leaf write says: the test gives the form
+        class FormEditedNodeFileDocument final : public NodeFileDocument {
+        public:
+            using NodeFileDocument::NodeFileDocument;
+
+            [[nodiscard]] String Form() const {
+                return String(GetForm());
+            }
+
+            void Change(String form) {
+                Commit(std::move(form), "Change the shape");
+            }
         };
 
     }  // namespace
@@ -246,6 +266,117 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(Save().empty());
         EXPECT_EQ(ChangedLines(_original, ReadFile(File())), (Vector<String>{R"(    <component type="TransformComponent" y="20" x="77" z="0" />)"}));
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+    }
+
+    TEST_F(NodeFileDocumentTest, ASaveOfAChangedShapeRemovesWhatWentAndKeepsTheLayoutOfTheRest) {
+        _fileSystem.Initialize();
+        FormEditedNodeFileDocument document(_fileSystem, "nodes/Box"_intern);
+        ASSERT_TRUE(document.Get(At("x", kTransform)));
+        String form = document.Form();
+        form = Replaced(form, R"(<component type="RectComponent" width="30" height="40"/>)", "");
+        form = Replaced(form, R"(<node name="Tag" layer="2"/>)", "");
+        document.Change(form);
+
+        const std::expected<Vector<String>, ControlError> saved = document.Save();
+        ASSERT_TRUE(saved) << saved.error().message.c_str();
+        EXPECT_TRUE(saved->empty()) << "a note: " << (saved->empty() ? "" : saved->front().c_str());
+
+        String expected = Replaced(_original, "    <component type=\"RectComponent\" width=\"30\" height=\"40\" />\n", "");
+        expected = Replaced(expected, "    <node name=\"Tag\" layer=\"2\" />\n", "");
+        EXPECT_EQ(ReadFile(File()), expected);
+    }
+
+    TEST_F(NodeFileDocumentTest, AChangedFormIsOneStepThatAnUndoTakesBackAndASaveKeepsTheLayoutOf) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(Read(At("x", kTransform)), "10.0");  // the first read
+
+        const auto removeRect = [](NodeFormEdit& edit) { return RemoveComponent(edit.node, "RectComponent"); };
+        const size_t steps = _document->PeekHistory().GetStepCount();
+        ASSERT_TRUE(_document->ChangeForm({}, removeRect, "Remove the rect"));
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), steps + 1);
+        EXPECT_EQ(Read(At("width", "RectComponent")), "component_not_found");
+        EXPECT_TRUE(_document->HasUnsavedEdits());
+
+        EXPECT_EQ(Undo(), EditResult::Applied);
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        EXPECT_EQ(Read(At("width", "RectComponent")), "30.0");
+
+        ASSERT_TRUE(_document->Redo());
+        EXPECT_TRUE(Save().empty());
+        EXPECT_EQ(ReadFile(File()), Replaced(_original, "    <component type=\"RectComponent\" width=\"30\" height=\"40\" />\n", ""));
+    }
+
+    TEST_F(NodeFileDocumentTest, AChangedFormBelowTheNodeIsFoundByItsPathAndANodeThatHoldsNothingAnyMoreLosesItsList) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        ASSERT_TRUE(_document->ChangeForm(At("", {}, "Lid"), [](NodeFormEdit& edit) { return RemoveComponent(edit.node, "TransformComponent"); }, "Strip the lid"));
+        EXPECT_TRUE(Save().empty());
+        const String saved = ReadFile(File());
+        EXPECT_EQ(saved.find("x=\"1\" y=\"2\""), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find("<node name=\"Lid\""), String::npos);
+        EXPECT_NE(saved.find("<!-- where it is -->"), String::npos);
+    }
+
+    TEST_F(NodeFileDocumentTest, ACanvasElementIsAddedAndRemovedThroughOneFormChangeEach) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(Read(At("x", kTransform)), "10.0");
+        const IntrusivePtr<SceneNode> fresh = [] {
+            pugi::xml_document source;
+            source.load_string(
+                R"(<node name="Fresh"><components><component type="UICanvasComponent"><elements><element type="UIElement" name="Lives" width="9" height="9"/></elements></component></components></node>)");
+            return DeserializeNode(source.document_element(), "test");
+        }();
+        const IntrusivePtr<UIElement> lives = Require(fresh->GetComponent<UICanvasComponent>())._elements.front();
+
+        const auto add = [&](NodeFormEdit& edit) { return InsertElement(FindComponentElement(edit.node, "UICanvasComponent", 0), {}, lives, 1); };
+        ASSERT_TRUE(_document->ChangeForm({}, add, "Add an element"));
+        const auto remove = [](NodeFormEdit& edit) {
+            const PoolString score = "Score"_intern;
+            return RemoveElement(FindComponentElement(edit.node, "UICanvasComponent", 0), Span<const PoolString>(&score, 1));
+        };
+        ASSERT_TRUE(_document->ChangeForm({}, remove, "Remove an element"));
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), 2U);
+
+        EXPECT_TRUE(Save().empty());
+        const String saved = ReadFile(File());
+        EXPECT_NE(saved.find(R"(name="Lives")"), String::npos) << saved.c_str();
+        EXPECT_EQ(saved.find(R"(name="Score")"), String::npos);
+        EXPECT_EQ(Read(At("elements[0].name", "UICanvasComponent")), R"("Lives")");
+    }
+
+    TEST_F(NodeFileDocumentTest, AChangeThatIsRefusedOrDoesNotLoadRecordsNothing) {
+        ASSERT_NO_FATAL_FAILURE(StartNesting());
+        ASSERT_EQ(Read(At("x", kTransform)), "10.0");
+        const size_t steps = _document->PeekHistory().GetStepCount();
+        const auto nothing = [](NodeFormEdit& /*edit*/) { return StructureEdit{}; };
+
+        // An instance of another node file cannot be spliced: its changes are overrides of its reference
+        const auto instance = _document->ChangeForm(At("", {}, "Badge"), nothing, "Change the badge");
+        ASSERT_FALSE(instance);
+        EXPECT_EQ(instance.error().code, ControlErrors::kNotEditable);
+        const auto missing = _document->ChangeForm(At("", {}, "Nobody"), nothing, "Change nobody");
+        ASSERT_FALSE(missing);
+
+        // A splice that says no
+        const auto refused = _document->ChangeForm({}, [](NodeFormEdit& edit) { return RemoveComponent(edit.node, "RectComponent"); }, "Remove the rect");
+        ASSERT_FALSE(refused);
+        EXPECT_NE(refused.error().message.find("RectComponent"), String::npos);
+
+        // A component of a class that does not exist loads as another one
+        const auto unloadable = _document->ChangeForm(
+            {},
+            [](NodeFormEdit& edit) {
+                edit.node.child("components").append_child("component").append_attribute("type").set_value("NoSuchComponent");
+                return StructureEdit{};
+            },
+            "Add nothing known");
+        ASSERT_FALSE(unloadable);
+
+        // A splice that changes nothing
+        ASSERT_TRUE(_document->ChangeForm({}, nothing, "Change nothing"));
+
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), steps);
         EXPECT_FALSE(_document->HasUnsavedEdits());
     }
 
@@ -428,6 +559,53 @@ namespace BECore::Tests {
         EXPECT_TRUE(_document->HasUnsavedEdits());
     }
 
+    TEST_F(NodeFileDocumentTest, TheHistoryIsMovedAlongByJumpToAndRowDirtyFollows) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ContentDocument& document = *_document;
+        ASSERT_EQ(Write(At("x", kTransform), Number(77)), "");
+        ASSERT_EQ(Write(At("layer"), Number(3)), "");
+
+        const auto history = document.GetHistory();
+        ASSERT_TRUE(history.has_value());
+        ASSERT_NE(*history, nullptr);
+        EXPECT_EQ((*history)->GetStepCount(), 2u);
+        EXPECT_EQ((*history)->GetPosition(), 2u);
+
+        EXPECT_EQ(document.JumpTo(0).value(), EditResult::Applied);
+        EXPECT_EQ(Read(At("x", kTransform)), "10.0");
+        EXPECT_EQ(Read(At("layer")), "1");
+        EXPECT_FALSE(document.GetInfo().dirty);
+        EXPECT_EQ(document.JumpTo(0).value(), EditResult::NothingToDo);
+
+        EXPECT_EQ(document.JumpTo(2).value(), EditResult::Applied);
+        EXPECT_EQ(Read(At("x", kTransform)), "77.0");
+        EXPECT_EQ(Read(At("layer")), "3");
+        EXPECT_TRUE(document.GetInfo().dirty);
+        EXPECT_EQ(document.JumpTo(3).value(), EditResult::NothingToDo);
+    }
+
+    TEST_F(NodeFileDocumentTest, AChangedFileLeavesNoStepsToJumpToAndAGoneFileRefusesTheHistory) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ContentDocument& document = *_document;
+        ASSERT_EQ(Write(At("x", kTransform), Number(77)), "");
+        EXPECT_TRUE(Save().empty());
+
+        WriteFile(File(), Replaced(ReadFile(File()), R"(y="20")", R"(y="21")"));
+        const auto history = document.GetHistory();
+        ASSERT_TRUE(history.has_value());
+        EXPECT_EQ((*history)->GetStepCount(), 0u);
+        EXPECT_EQ(document.JumpTo(1).value(), EditResult::NothingToDo);
+        EXPECT_EQ(document.JumpTo(0).value(), EditResult::NothingToDo);
+
+        RemoveFileIfPresent(File());
+        const auto gone = document.GetHistory();
+        ASSERT_FALSE(gone.has_value());
+        EXPECT_EQ(gone.error().code, "not_editable");
+        const auto jump = document.JumpTo(0);
+        ASSERT_FALSE(jump.has_value());
+        EXPECT_EQ(jump.error().code, "not_editable");
+    }
+
     TEST_F(NodeFileDocumentTest, AnEmptyFileIsRefusedAtTheFirstRead) {
         WriteFile(File(), "");
         ASSERT_NO_FATAL_FAILURE(Start());
@@ -510,6 +688,137 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(_document->HasUnsavedEdits());
         EXPECT_EQ(Read(At("layer", {}, "Twins/Dot[1]")), "0");
+    }
+
+    TEST_F(NodeFileDocumentTest, TheRevisionMovesWhenTheCurrentFormDoesAndForNothingElse) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), 0u);
+        EXPECT_EQ(_document->MakeView(), nullptr);
+        const uint64_t unread = _document->GetRevision();
+
+        ASSERT_TRUE(_document->Refresh().has_value());
+        const uint64_t read = _document->GetRevision();
+        EXPECT_NE(read, unread);
+        ASSERT_TRUE(_document->Refresh().has_value());
+        EXPECT_EQ(Read(At("x", kTransform)), "10.0");
+        EXPECT_EQ(_document->GetRevision(), read);
+
+        ASSERT_EQ(Write(At("x", kTransform), Number(10)), "");  // the value it holds
+        EXPECT_EQ(_document->GetRevision(), read);
+        ASSERT_EQ(Write(At("x", kTransform), Number(77)), "");
+        const uint64_t written = _document->GetRevision();
+        EXPECT_NE(written, read);
+
+        EXPECT_EQ(Undo(), EditResult::Applied);
+        const uint64_t undone = _document->GetRevision();
+        EXPECT_NE(undone, written);
+        EXPECT_EQ(Redo(), EditResult::Applied);
+        const uint64_t redone = _document->GetRevision();
+        EXPECT_NE(redone, undone);
+        EXPECT_EQ(_document->JumpTo(0).value(), EditResult::Applied);
+        const uint64_t jumped = _document->GetRevision();
+        EXPECT_NE(jumped, redone);
+        EXPECT_EQ(Undo(), EditResult::NothingToDo);
+        EXPECT_EQ(_document->GetRevision(), jumped);
+
+        EXPECT_EQ(_document->JumpTo(1).value(), EditResult::Applied);
+        EXPECT_TRUE(Save().empty());
+        const uint64_t saved = _document->GetRevision();
+        WriteFile(File(), Replaced(ReadFile(File()), R"(y="20")", R"(y="21")"));
+        ASSERT_TRUE(_document->Refresh().has_value());
+        EXPECT_NE(_document->GetRevision(), saved);
+        const uint64_t changedOnDisk = _document->GetRevision();
+        ASSERT_TRUE(_document->Refresh().has_value());
+        EXPECT_EQ(_document->GetRevision(), changedOnDisk);
+    }
+
+    TEST_F(NodeFileDocumentTest, TheViewShowsAnUnsavedEditAndChangingItChangesNothing) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(Write(At("x", kTransform), Number(77)), "");
+        const uint64_t revision = _document->GetRevision();
+
+        const IntrusivePtr<SceneNode> view = _document->MakeView();
+        ASSERT_NE(view, nullptr);
+        EXPECT_EQ(view->GetName(), "Box"_intern);
+        ASSERT_NE(view->GetComponent<TransformComponent>(), nullptr);
+        EXPECT_EQ(view->GetComponent<TransformComponent>()->GetPosition2D().x, 77.0f);
+        view->GetComponent<TransformComponent>()->SetPosition2D({5.0f, 6.0f});
+        view->SetLayer(9);
+
+        EXPECT_EQ(Read(At("x", kTransform)), "77.0");
+        EXPECT_EQ(Read(At("layer")), "1");
+        EXPECT_EQ(_document->GetRevision(), revision);
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), 1u);
+    }
+
+    TEST_F(NodeFileDocumentTest, SeveralLeavesOfOneComponentAreOneStepTheUndoTakesBackAndASaveWrites) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        const Vector<ContentWrite> writes{{"rotation.z", PropertyValue(std::in_place_type<double>, 0.5)}, {"rotation.w", PropertyValue(std::in_place_type<double>, 0.5)}, {"x", Number(77)}};
+        const auto written = _document->SetMany(At({}, kTransform), Span<const ContentWrite>(writes.data(), writes.size()));
+        ASSERT_TRUE(written.has_value()) << written.error().message.c_str();
+
+        EXPECT_EQ(Read(At("x", kTransform)), "77.0");
+        EXPECT_EQ(Read(At("rotation.z", kTransform)), "0.5");
+        ASSERT_EQ(_document->PeekHistory().GetStepCount(), 1u);
+        EXPECT_EQ(_document->PeekHistory().GetLabel(0), "Set 3 values");
+
+        EXPECT_TRUE(Save().empty());
+        const String saved = ReadFile(File());
+        EXPECT_NE(saved.find("rotation"), String::npos) << saved.c_str();
+
+        EXPECT_EQ(Undo(), EditResult::Applied);
+        EXPECT_EQ(Read(At("x", kTransform)), "10.0");
+        EXPECT_EQ(Read(At("rotation.z", kTransform)), "0.0");
+        EXPECT_EQ(Undo(), EditResult::NothingToDo);
+        EXPECT_EQ(Redo(), EditResult::Applied);
+        EXPECT_EQ(Read(At("rotation.w", kTransform)), "0.5");
+    }
+
+    TEST_F(NodeFileDocumentTest, ARefusedLeafAmongSeveralChangesNothingAndRecordsNoStep) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(_document->Refresh().has_value());
+        const uint64_t revision = _document->GetRevision();
+
+        const Vector<ContentWrite> writes{{"layer", Number(3)}, {"name", PropertyValue(std::in_place_type<String>, "Chest")}};
+        const auto written = _document->SetMany(At({}), Span<const ContentWrite>(writes.data(), writes.size()));
+
+        ASSERT_FALSE(written.has_value());
+        EXPECT_EQ(written.error().code, "read_only");
+        EXPECT_EQ(Read(At("layer")), "1");
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), 0u);
+        EXPECT_EQ(_document->GetRevision(), revision);
+    }
+
+    TEST_F(NodeFileDocumentTest, ALeafBelowANestedInstanceThatNoOverrideCanSayRefusesTheWholeWrite) {
+        WriteFile(_folder / "root" / "config" / "nodes" / "Twins.xml",
+                  Format(R"(<node name="Twins" contentVersion="{}"><children><node name="Dot"/><node name="Dot"/></children></node>)", kContentVersion));
+        _original = Format(R"(<node name="Box" contentVersion="{}"><children><node ref="nodes/Twins" /></children></node>)", kContentVersion);
+        WriteFile(File(), _original);
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        const Vector<ContentWrite> writes{{"layer", Number(3)}};
+        const auto written = _document->SetMany(At({}, {}, "Twins/Dot[1]"), Span<const ContentWrite>(writes.data(), writes.size()));
+
+        ASSERT_FALSE(written.has_value());
+        EXPECT_EQ(written.error().code, "read_only");
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), 0u);
+    }
+
+    TEST_F(NodeFileDocumentTest, PeekingAtTheHistoryReadsNoFile) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(Write(At("x", kTransform), Number(77)), "");
+        const auto history = _document->GetHistory();
+        ASSERT_TRUE(history.has_value());
+        EXPECT_EQ(&_document->PeekHistory(), *history);
+
+        // A GetHistory() would read the file and drop the steps of the old one
+        WriteFile(File(), Replaced(_original, R"(y="20")", R"(y="21")"));
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), 1u);
+        ASSERT_TRUE(_document->GetHistory().has_value());
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), 0u);
     }
 
     TEST_F(NodeFileDocumentTest, AFileThatCannotBeWrittenStaysUnsaved) {

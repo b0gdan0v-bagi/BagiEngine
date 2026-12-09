@@ -1,0 +1,5 @@
+﻿id,name,role,level,hp,crit,boss,tags,drops,title,stats.atk,stats.def,#note
+hero_01,Aria,Archer,12,120,0.25,FALSE,a;b;c,1;2;30,,15,7,first row
+
+hero_02,"Brann, the Bold",Warrior,90,200,1,TRUE,boss;elite,0;99,Warden of "the" gate <1>,40,25,
+hero_03,Cyra,Mage,1,1,0,false,,,,,,

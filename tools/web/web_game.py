@@ -10,7 +10,8 @@ console goes to stdout. --window and --density size the browser's viewport; any 
 
 Environment: BAGI_WEB_DIST (absolute, or relative to the engine root: a harness starts an executable in its own folder),
 BAGI_WEB_BROWSER (`chromium`, the default, or `webkit`), BAGI_WEB_HEADED (non-empty and not 0: a browser window to watch).
-Needs Playwright; when this interpreter has none, the script starts again under <engine>/build/web-venv (tools/web/tests/CLAUDE.md).
+Needs Playwright; when this interpreter has none, the script starts again under the machine's Playwright venv
+(CI/scripts/setup_web_venv.py, which installs it).
 
 Exit code: 0 the game ended (after `quit`); 1 the page did not load, aborted, threw, crashed or was closed, or the port is taken;
 2 a wrong command line or BAGI_WEB_BROWSER; 77 no dist, no Playwright or no browser.
@@ -28,7 +29,9 @@ from pathlib import Path
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ENGINE_ROOT / "tools" / "control"))
 sys.path.insert(0, str(ENGINE_ROOT / "tools" / "web" / "tests"))
+sys.path.insert(0, str(ENGINE_ROOT / "CI" / "scripts"))
 
+import setup_web_venv  # noqa: E402
 from bagi_bridge import DEFAULT_CONTROL_PORT, MAX_PORT, Bridge  # noqa: E402
 from web_smoke import CHANNEL_MISSING_PATTERN, DEFAULT_CHROMIUM_ARGS, PAGE_NAME, load_playwright, served  # noqa: E402
 
@@ -41,7 +44,7 @@ DIST_VARIABLE = "BAGI_WEB_DIST"
 BROWSER_VARIABLE = "BAGI_WEB_BROWSER"
 HEADED_VARIABLE = "BAGI_WEB_HEADED"
 BROWSERS = ("chromium", "webkit")
-VENV_DIR = ENGINE_ROOT / "build" / "web-venv"
+VENV_DIR = setup_web_venv.venv_dir()
 
 DEFAULT_VIEWPORT = (1280, 720)
 LOAD_TIMEOUT_SECONDS = 60.0  # for the document alone; how long the game may take to dial is the harness's start-up timeout
@@ -137,7 +140,8 @@ def restart_under_venv(venv: Path, argv: list[str]) -> int:
     """Runs this script again under `venv`; 77 when there is none or this already is its interpreter."""
     python = venv_python(venv)
     if not python.is_file() or Path(sys.prefix).resolve() == venv.resolve():
-        print(f"SKIPPED: Playwright is not installed, neither here nor in {venv} (tools/web/tests/CLAUDE.md)", flush=True)
+        print(f"SKIPPED: Playwright is not installed, neither here nor in {venv} (python {ENGINE_ROOT / 'CI' / 'scripts' / 'setup_web_venv.py'} installs it)",
+              flush=True)
         return EXIT_SKIPPED
     command = [str(python), str(Path(__file__).resolve()), *argv]
     if sys.platform == "win32":

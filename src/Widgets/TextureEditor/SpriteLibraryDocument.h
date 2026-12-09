@@ -30,10 +30,14 @@ namespace BECore {
         [[nodiscard]] std::expected<void, ControlError> WriteSnapshot(const ContentAddress& address, JsonWriter& writer) override;
         [[nodiscard]] std::expected<Vector<String>, ControlError> Save() override;
 
-        EditResult Undo();
-        EditResult Redo();
+        [[nodiscard]] std::expected<CommandHistory*, ControlError> GetHistory() override {
+            return &_history;
+        }
 
-        [[nodiscard]] const CommandHistory& GetHistory() const {
+        [[nodiscard]] std::expected<EditResult, ControlError> JumpTo(size_t position) override;
+
+        /// The steps held, to read
+        [[nodiscard]] const CommandHistory& GetSteps() const {
             return _history;
         }
 

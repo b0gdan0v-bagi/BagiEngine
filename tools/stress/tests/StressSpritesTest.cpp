@@ -586,6 +586,23 @@ namespace BECore::Stress::Tests {
         }
     }
 
+    TEST_F(StressSpritesTest, AStateComponentShowsTheFieldWithoutTheStressGame) {
+        StartSprites();
+        GameManager::GetInstance().Shutdown();
+        const IntrusivePtr<StressStateComponent> state = AddStateComponent("StressSprites", 60);
+        Update();
+        Draw();
+
+        EXPECT_EQ(Field().GetChildren().size(), 60u);
+        EXPECT_EQ(_renderer->calls.size(), 60u);
+
+        state->_count = 35;
+        state->OnPropertyWritten("count");
+        Update();
+
+        EXPECT_EQ(Field().GetChildren().size(), 35u);
+    }
+
     TEST_F(StressSpritesTest, AGameThatIsNotActiveShowsNothing) {
         StartSprites();
         SetCount(100);

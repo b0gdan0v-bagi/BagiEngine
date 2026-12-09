@@ -2,15 +2,18 @@
 
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
+#include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneElementPatch.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodeInstance.h>
+#include <BECore/Scene/SceneNodePath.h>
 #include <BECore/Scene/SceneValidate.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
 
@@ -166,14 +169,25 @@ namespace BECore {
     }
 
     std::expected<void, ControlError> NodeFileDocument::Set(const ContentAddress& address, const PropertyValue& value) {
-        const auto loaded = Load(address);
+        const ContentWrite write{address.path, value};
+        return WriteLeaves(address, Span<const ContentWrite>(&write, 1), Format("Set {}", address.path));
+    }
+
+    std::expected<void, ControlError> NodeFileDocument::SetMany(const ContentAddress& where, Span<const ContentWrite> writes) {
+        return WriteLeaves(where, writes, Format("Set {} values", writes.size()));
+    }
+
+    std::expected<void, ControlError> NodeFileDocument::WriteLeaves(const ContentAddress& where, Span<const ContentWrite> writes, StringView label) {
+        const auto loaded = Load(where);
         if (!loaded) {
             return std::unexpected(loaded.error());
         }
         const auto setLayer = [](SceneNode& node, int32_t layer) { node.SetLayer(layer); };
-        // No OnPropertyWritten: the component is attached to nothing. The documents are the editor's, so a new name is content
-        if (auto written = WriteDocumentValue(loaded->at, address.path, value, /*authoring=*/true, setLayer); !written) {
-            return written;
+        for (const ContentWrite& write : writes) {
+            // No OnPropertyWritten: the component is attached to nothing. The documents are the editor's, so a new name is content
+            if (auto written = WriteDocumentValue(loaded->at, write.path, write.value, /*authoring=*/true, setLayer); !written) {
+                return written;
+            }
         }
         const NodeFileLoader files = MakeFileSystemNodeLoader(GetFileSystem());
         Vector<LostNodeLink> lost;
@@ -186,8 +200,75 @@ namespace BECore {
         // Loaded once more: what is kept is what a load of it gives, so that a save finds the file to load as the document does
         pugi::xml_document form;
         ParseForm(form, changed);
-        Commit(FormOfElement(form.document_element()), Format("Set {}", address.path));
+        Commit(FormOfElement(form.document_element()), label);
         return {};
+    }
+
+    std::expected<pugi::xml_node, ControlError> NodeFileDocument::FindFormNode(pugi::xml_node form, StringView path) const {
+        const auto refuseInstance = [&](StringView name) {
+            return std::unexpected(MakeControlError(ControlErrors::kNotEditable, Format("{}: the node '{}' is an instance of another node file: change it in that file", ClientName(), name)));
+        };
+        const auto segments = SplitSceneNodePath(path);
+        if (!segments) {
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'node': {}", segments.error())));
+        }
+        pugi::xml_node node = form;
+        for (const SceneNodePathSegment& segment : *segments) {
+            uint32_t left = segment.sibling;
+            pugi::xml_node found;
+            for (pugi::xml_node child = node.child(kChildrenElementName.data()).child(kNodeElementName.data()); child && !found; child = child.next_sibling(kNodeElementName.data())) {
+                if (StringView{child.attribute("name").value()} == StringView(segment.name) && left-- == 0) {
+                    found = child;
+                }
+            }
+            if (!found) {
+                return std::unexpected(MakeControlError(SceneControlErrors::kNodeNotFound, Format("there is no node '{}' in {}", ShownClientText(path), ClientName())));
+            }
+            if (found.attribute(kNodeRefAttribute.data())) {
+                return refuseInstance(segment.name);
+            }
+            node = found;
+        }
+        return node;
+    }
+
+    std::expected<void, ControlError> NodeFileDocument::ChangeForm(const ContentAddress& where, FunctionRef<StructureEdit(NodeFormEdit&)> change, StringView label) {
+        if (where.node && where.node->id != 0) {
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "a node of a node file is named by its path below the file's node: it has no id"));
+        }
+        if (auto fresh = Refresh(); !fresh) {
+            return std::unexpected(std::move(fresh.error()));
+        }
+        pugi::xml_document form;
+        ParseForm(form, GetForm());
+        const std::expected<pugi::xml_node, ControlError> element = where.node ? FindFormNode(form.document_element(), where.node->path) : form.document_element();
+        if (!element) {
+            return std::unexpected(element.error());
+        }
+        const NodeFileLoader files = MakeFileSystemNodeLoader(GetFileSystem());
+        NodeFormEdit edit{*element, files, _chain};
+        if (const StructureEdit changed = change(edit); !changed) {
+            return std::unexpected(MakeControlError(ControlErrors::kNotEditable, Format("{} cannot be changed: {}", ClientName(), changed.error())));
+        }
+        // What is kept is what a load of the splice gives, which must be the splice: a component that does not load would come back as another one
+        const String spliced = XmlFieldDiff::CompactText(form.document_element());
+        pugi::xml_document again;
+        ParseForm(again, spliced);
+        String loaded = FormOfElement(again.document_element());
+        if (loaded != spliced) {
+            return std::unexpected(MakeControlError(ControlErrors::kNotEditable, Format("{} cannot be changed: the node file would not load as it was written", ClientName())));
+        }
+        Commit(std::move(loaded), label);
+        return {};
+    }
+
+    IntrusivePtr<SceneNode> NodeFileDocument::MakeView() const {
+        if (GetForm().empty()) {
+            return {};
+        }
+        pugi::xml_document form;
+        ParseForm(form, GetForm());
+        return LoadFileNode(form.document_element(), MakeFileSystemNodeLoader(GetFileSystem()), _chain, LogName());
     }
 
     std::expected<void, ControlError> NodeFileDocument::Validate(const ContentCheckSources& sources, ContentFindings& findings) {

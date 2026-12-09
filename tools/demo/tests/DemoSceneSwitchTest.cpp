@@ -29,14 +29,19 @@ namespace BECore::Demo::Tests {
             return BECore::Tests::Require(ElementOf(Switcher(), kSwitcherNode).Cast<UIDropdown>());
         }
 
-        /// The active scene's dropdown offers every loaded scene, in the file's order, with the active one chosen
+        /// The active scene's dropdown offers every loaded scene this build offers, in the file's order, with the active one chosen
         void ExpectShowsTheActiveScene() const {
-            const auto scenes = _manager->GetScenes();
+            Vector<PoolString> offered;
+            for (const auto& scene : _manager->GetScenes()) {
+                if (DemoStressNames::IsOffered(scene->GetName())) {
+                    offered.push_back(scene->GetName());
+                }
+            }
             const UIDropdown& dropdown = Dropdown();
-            ASSERT_EQ(dropdown.children.size(), scenes.size());
-            for (size_t i = 0; i < scenes.size(); ++i) {
+            ASSERT_EQ(dropdown.children.size(), offered.size());
+            for (size_t i = 0; i < offered.size(); ++i) {
                 const UIInputClicker& clicker = BECore::Tests::Require(dropdown.children[i]->GetComponent<UIInputClicker>());
-                EXPECT_EQ(clicker.value, scenes[i]->GetName());
+                EXPECT_EQ(clicker.value, offered[i]);
             }
             const UIElement& chosen = BECore::Tests::Require(dropdown.FindChosenOption());
             EXPECT_EQ(chosen.name, GetScene().GetName());

@@ -18,6 +18,15 @@ Entry: `web-editor-authoring`. Bump: patch.
 
 - The reload notice of a browser editor says what is kept (`ReloadNoticeText(EditLayerState)`, `BaseNoticeText(EditLayerBaseState)` in `EditorHost.h`) instead of that nothing is. Adapt: nothing.
 
+## 0.45.17 - 2026-12-09 - Tests: DemoTests processes hang in state UE after a run in a worker and cannot be killed
+
+Entry: `demo-tests-hang-ue`. Bump: patch.
+
+### Added
+
+- `CI/scripts/stuck_processes.py`: lists the processes stuck in state UE/UNE (uninterruptible, cannot be killed; only a reboot clears them).
+- `CI/scripts/run_ctest.py`: runs ctest with a deadline, kills its whole process group when it passes and names the children that stay stuck.
+
 ## 0.45.16 - 2026-12-09 - The web build goes through ccache
 
 Entry: `web-build-ccache`. Bump: patch.
@@ -42,6 +51,136 @@ Entry: `worker-build-presets-cleanup`. Bump: patch.
 
 - `CI/scripts/prune_build_presets.py` removes the `build/<preset>` folders of a worker folder except the default preset of the OS (busy, symlinked and non-CMake folders are left); the rules (`build-project.md`, "Build folders of a worker"; `todo-project.md`) make it the last step of a todo-loop entry that configured another preset. Adapt: nothing; a game's worker folders are pruned the same way.
 
+## 0.45.13 - 2026-12-09 - Device reset: a game's texture handler must run before the backend remakes its textures, held only by subscription order
+
+Entry: `engine-device-reset-order`. Bump: patch.
+
+### Added
+
+- `RenderEvents::DeviceRestoredEvent` (with `targetsOnly`): phase 2 of a device reset, sent by the renderer backend after it made its own textures again; make again here what was dropped on `DeviceResetEvent`. Adapt: a game that makes a texture again after a reset moves that to this event.
+
+### Changed
+
+- `DeviceResetEvent` is phase 1, sent by the renderer backend itself before it destroys its handles: drop every handle of `IRenderer::CreateTexture()` you keep and make none. The order among listeners no longer matters. Adapt: a handler that only drops its textures needs nothing; one that relied on the backend being subscribed first may drop that reasoning.
+
+## 0.45.12 - 2026-12-09 - Balance data is edited in XML by hand: no import of tables (CSV, Google Sheets) into typed configs
+
+Entry: `config-tables-import`. Bump: patch.
+
+### Added
+
+- `tools/tables/`: balance tables as CSV (a folder, or a Google Sheets spreadsheet by its CSV export link, `fetch`) imported into a game's reflected configs, checked against the schema of the game (ranges and required fields, references between tables, child tables, maps and pairs), with `import`, `check` and `export` (an import, an export and an import again give the same bytes). A generated config carries a hash header, so a hand edit is found. Adapt: a game that wants tables writes a manifest and its CSV (`tools/tables/CLAUDE.md`, `docs/guide/config-and-reflection.md`).
+- `be_add_game_tables_check(NAME MANIFEST OUT_DIR [CSV_DIR SCHEMA])` in `cmake/BagiEngine.cmake`: a ctest that fails on a hand-edited generated config and, with the CSV folder and the schema, on a config the sheets no longer give. Adapt: call it from the game's CMakeLists when the game has tables.
+- The content guard hook refuses a hand edit of a generated config. Adapt: nothing.
+
+## 0.45.11 - 2026-12-09 - BagiDemo: the StressEntities scene draws nothing, so the demo shows an empty field
+
+Entry: `demo-stress-entities-visible`. Bump: patch.
+
+### Added
+
+- `StressEntitiesComponent` has a field `markers` (off by default): a small square per entity node and a bar of another colour on every rotating one. BagiDemo's `StressEntities` turns it on, so the demo shows the orbits; BagiStress and its benchmarks are unchanged. Adapt: nothing.
+
+## 0.45.10 - 2026-12-09 - Editor: no theme token editor with live preview and a contrast check
+
+Entry: `editor-theme-editor`. Bump: patch.
+
+### Added
+
+- The editor's Theme Editor panel: the tokens of a UI theme by role, a colour changed live through `UIThemes`, switching and duplicating a theme, a WCAG contrast table over the theme's `<contrast>` pairs, and Save / Revert through a text patch of the file. Adapt: nothing; the editor build of a game gets it.
+- `UIContrast.h`: `RelativeLuminance`, `WcagContrastRatio` and the thresholds `kWcagAa`, `kWcagAaLarge`; `UIKeyedTables::RemoveTable`. Adapt: a game with its own contrast helper may use `WcagContrastRatio` instead.
+
+## 0.45.9 - 2026-12-09 - Editor: a prefab cannot be edited from its instance (no Apply to prefab, no Revert, no view of the overrides)
+
+Entry: `editor-prefab-apply`. Bump: patch.
+
+### Added
+
+- Apply to prefab from an instance in the inspector: changed fields and the structural items (added or removed components, children and canvas elements) are written to the node file, and "Undo last apply" takes the last Apply back. Adapt: nothing; the editor build of a game gets it.
+- `EditJournal` in `SceneEditHistory` (`GetJournal`, `ForgetEdit`, `JournalPause`): the keys of what was edited, following undo and redo; `NodeFileStructure` and `NodeFileWrites` in `BECore/Scene`. Adapt: nothing.
+
+### Changed
+
+- `PatchNodeFile` of a node file that still loads as the base now removes, moves and inserts what the shapes differ in, comments directly above an element going with it; the three-way patch stays for a file another writer changed. Adapt: nothing.
+
+## 0.45.8 - 2026-12-09 - BagiDemo: the stress scenes are only in BagiStress, so the engine's one web page cannot show them
+
+Entry: `demo-stress-scenes`. Bump: patch.
+
+### Added
+
+- BagiDemo shows the stress scenes of BagiStress (2D, the 3D cube scenes and the crowd, and RmlUi where the host exists) with a count panel and `set_count` in its control API, so the engine's one web page shows them; `DemoStressDriftTest` holds the demo's copies to BagiStress's. Adapt: nothing; it is the engine's own tools.
+
+### Changed
+
+- The stress components read their state through `StressContext` / `FindStressContext` instead of `StressGame`, so another game can host them. Adapt: nothing for a game that does not link the stress module.
+
+## 0.45.7 - 2026-12-09 - Editor: no particle effect editor with live preview and presets
+
+Entry: `editor-particle-editor`. Bump: patch.
+
+### Added
+
+- The editor's Particle Editor panel: the selected emitter previewed live in the Edit state (play, pause, restart, burst), its bounds drawn in the Viewport, every panel edit one undo step, and presets (fire, smoke, sparks, confetti, from `config/ParticlePresets.xml`) applied or saved. Adapt: nothing; the editor build of a game gets it, and a game may add its own `config/ParticlePresets.xml`.
+- `ParticleEmitterComponent::AdvancePreview`, `ResetPreview` and `BurstAtCenter`: an emitter stepped and reset with no scene update, for a tool's preview. Adapt: nothing.
+
+## 0.45.6 - 2026-12-09 - Editor: a double click on an asset in the Asset Browser opens nothing: there is no inspector window per asset
+
+Entry: `editor-asset-inspector`. Merge: 2. Bump: patch.
+
+### Added
+
+- A node file (prefab) opens in its own inspector window, `nodeInspector`, over the shared `NodeFileDocument`: its tree, the components of the chosen node, one undo step per edit gesture, Save, the disk watched and the unsaved mark. Adapt: nothing; the editor build of a game gets it.
+- `NodeFileDocument` gives a revision, a view, its history without a read, and a write of several leaves as one step. Adapt: nothing.
+
+## 0.45.5 - 2026-12-09 - Arena: a task runs only from a file in the game's tasks folder, so a task written in a todo entry needs a commit and a push
+
+Entry: `arena-task-from-entry`. Bump: patch.
+
+### Added
+
+- `tools/arena/arena.py check|start --task-file <path> [--name <id>]`: a task from a file outside the game's tasks folder (a todo entry's block) runs with the same checks and seed register; its name is `--name` or the file's stem, and a folder task's name is refused. Adapt: nothing; a game's arena doc may say how to start a task from an entry.
+- A run's `run.json` (so its pack) and its row of `list --json` carry `source` (`folder`, `file` or `entry`, the path, the entry id) and `commit` (the shas of the game and engine checkouts, whether either had tracked changes); Contract 1 only gains keys. Adapt: nothing.
+
+## 0.45.4 - 2026-12-09 - Agents: no MCP tools, skill or hook steer a model from hand edits of content XML to the control API
+
+Entry: `control-content-agent-path`. Bump: patch.
+
+### Added
+
+- `tools/control/bagi_mcp.py` has 31 MCP tools over the existing control methods: the scene (node, component, list, snapshot, put, undo, edit group, pick, save), the documents (`doc_*`), validation and reflection. Adapt: nothing; a game's MCP config already starts `bagi_mcp.py`.
+- The skill `content-edit` and the PreToolUse hook `.claude/hooks/bagi-content-guard.py`, which warns (never refuses) when a model writes a content XML by hand. Adapt: link `.claude/skills/content-edit` to `../../engine/.claude/skills/content-edit` and add the `PreToolUse` block of the engine's `.claude/settings.json` to the game's (`NEW_GAME.md`).
+
+## 0.45.3 - 2026-12-09 - alltests: a game's failure reopens the engine's entry of the same name (ids carry no repository)
+
+Entry: `alltests-entry-per-repo`. Bump: patch.
+
+### Changed
+
+- `tools/alltests/alltests.py` names the todo entry of a failing test `alltests-<area>-<test>` outside the engine's area, so a game's failure no longer reopens or edits the engine's entry of the same test; an entry of a foreign area is never edited (a draft is written instead). Adapt: an open `alltests-<test>` entry a game filed before stays as it is; close it by hand once the new one exists.
+
+## 0.45.2 - 2026-12-09 - Publish to the site fails when the site is being deployed: an upload answered with 502 is not tried again
+
+Entry: `site-upload-retry`. Bump: patch.
+
+### Changed
+
+- `tools/web/site_upload.py` tries an upload again when the site answers 502, 503 or 504 or the connection breaks (DNS, TLS, a reset), over about two minutes (5, 10, 20, 40, 45 s); another 4xx fails at once. A publish made while the site is being deployed waits for it instead of failing. Adapt: nothing; a 503 that means a missing token now waits about two minutes before it fails.
+
+## 0.45.1 - 2026-12-09 - Control API: edits cannot be undone or grouped (no undo, redo, history or edit transactions)
+
+Entry: `control-edit-undo`. Bump: patch.
+
+### Added
+
+- Control methods `undo`, `redo` (by `steps`) and `history` (the steps with the name of the client that made each) over the scene's edit history; with `document` (an id of `doc_list`) the same over a config, a screen, a node file or the sprite library. Adapt: nothing; call them through `client.call` or `batch`.
+- `edit_begin`, `edit_commit`, `edit_rollback`: a client's edit group of the scene, one undo step, rolled back whole or when its connection ends; while it is open, the writes of other clients that reach the scene are refused. Adapt: nothing.
+- `ControlService::SetCallGate` and `SetClientEndHook`, `ControlClient::GetAuthorName`. Adapt: nothing.
+
+### Changed
+
+- `scene_set` and `scene_set_node` on an authored node are steps of the scene edit history (undoable, marking the scene unsaved); `SceneControlFieldWritten` is sent only for a write that is no step (a generated node or one below it). `RegisterSceneControl` and `RegisterSceneNodeControl` take an optional `SceneEditHistory*`. Adapt: a game that listened to `SceneControlFieldWritten` for every write also listens to the scene edit history.
+
 ## 0.45.0 - 2026-12-09 - Engine layering: BECore includes SDL, SDL includes the application, editor-only API in runtime scene classes, start failures without a log line
 
 Entry: `engine-layering`. Bump: minor.
@@ -64,6 +203,14 @@ Entry: `engine-layering`. Bump: minor.
 - BECore's public include path no longer holds the SDL module's headers, and the SDL module no longer includes `<Application/...>`. Adapt: a target that includes `<CoreSDL/...>` links the SDL module.
 - The editor renames a node, and writes a `PoolString` field, only on Enter or when the field is left after an edit, after `HierarchyModel::ValidateName`; one committed edit is one undo step. The inspector's Name field commits through the command `sceneEditor.renameNode`. Adapt: a game with its own `config/panels/SceneInspectorPanel.xml` adds `commitCommand="sceneEditor.renameNode"` to the name input; a caller of `DrawPickedNameField` passes the value's address as the new second argument.
 - The sprite renderer's `fit`, `blend`, `flipX`, `flipY` and the clickable's `shape`, `blocksInput` are labelled by their field names in the inspector. Adapt: a test or QA script that finds them by the old labels uses the new ones.
+
+## 0.44.2 - 2026-12-08 - The browser smoke's Playwright venv is installed once per machine, with its version pinned
+
+Entry: `web-smoke-venv-machine`. Bump: patch.
+
+### Changed
+
+- `python CI/scripts/setup_web_venv.py` makes the Playwright venv of the browser smoke in `~/.cache/bagi-web-venv/<version>` (Windows `%LOCALAPPDATA%\bagi-web-venv\<version>`) with the pinned `PLAYWRIGHT_VERSION` and the Chromium it names, through uv on Python 3.12 when uv is on PATH; a lock lets two runs take turns, `--check`, `--where` and `--python` answer without a change. `tools/web/web_target.py --smoke` runs it before the build when the venv is missing, and `web_game.py` restarts under it; the `build/web-venv` of a checkout is no longer read. Adapt: delete `build/web-venv` (and `engine/build/web-venv`) of every checkout; a game's own docs or scripts that name that folder take `$(python engine/CI/scripts/setup_web_venv.py --python)`.
 
 ## 0.44.1 - 2026-12-08 - BagiTodo was deployed with changes the engine has to take over (loader, todo skills, agents, rules)
 

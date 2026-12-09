@@ -6,6 +6,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Components/TransformComponent.h>
@@ -13,6 +14,7 @@
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneConfigWriter.h>
+#include <BECore/Scene/SceneControlUndo.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
@@ -105,6 +107,7 @@ namespace BECore::Tests {
             _nodesHandle = _documents.Add(*_nodes);
             _rowsHandle = _panels.Add([this](Vector<EditorDocumentState>& out) { _nodes->AppendUnsaved(out); });
             RegisterDocumentControl(_service, _documents, _panels, [] { return true; });
+            RegisterSceneUndoControl(_service, [this] { return _active; }, _history, {&_documents, &_panels, [] { return true; }});
         }
 
         ControlReply Call(StringView method, StringView params = {}) {
@@ -149,6 +152,7 @@ namespace BECore::Tests {
         ContentDocumentsHandle _nodesHandle;
         EditorDocuments _panels;
         EditorDocumentsHandle _rowsHandle;
+        SceneEditHistory _history;
         ControlService _service;
     };
 
@@ -289,6 +293,48 @@ namespace BECore::Tests {
         EXPECT_EQ(Value("doc_set", R"({"document":"nodeFile:nodes/Box","path":"name","value":"Chest"})"), "read_only");
         WriteFile(NodeFile(), "<node");
         EXPECT_EQ(Value("doc_get", kGetX), "not_editable");
+    }
+
+    TEST_F(DocumentControlNodeFileTest, UndoAndRedoTakeBackTheWritesOfAClientAndTheRowFollows) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        const String first = Call("doc_snapshot", kDocument).Text().data();
+        ASSERT_EQ(Value("doc_set", kSetX), "77.0");
+        const String second = Call("doc_snapshot", kDocument).Text().data();
+
+        const ControlReply undone = Call("undo", kDocument);
+
+        ASSERT_TRUE(undone.IsOk()) << undone.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(undone.Result(), "applied"), Optional<int64_t>(1));
+        EXPECT_EQ(BoolOf(undone.Result(), "dirty"), Optional<bool>(false));
+        EXPECT_EQ(Call("doc_snapshot", kDocument).Text(), StringView(first));
+        EXPECT_EQ(ListedNodes(), (Vector<String>{"nodeFile:nodes/Box true false"}));
+        EXPECT_TRUE(DirtyRows().empty());
+        const ControlReply redone = Call("redo", kDocument);
+        EXPECT_EQ(IntOf(redone.Result(), "applied"), Optional<int64_t>(1));
+        EXPECT_EQ(Call("doc_snapshot", kDocument).Text(), StringView(second));
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"nodeFile:nodes/Box"}));
+    }
+
+    TEST_F(DocumentControlNodeFileTest, AFileChangedOnDiskLeavesNothingToUndo) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        ASSERT_EQ(Value("doc_set", kSetX), "77.0");
+        ASSERT_TRUE(Call("doc_save", kDocument).IsOk());
+        String theirs = ReadFile(NodeFile());
+        const size_t at = theirs.find(R"(y="20")");
+        ASSERT_NE(at, String::npos);
+        theirs.replace(at, 6, R"(y="21")");
+        WriteFile(NodeFile(), theirs);
+
+        const ControlReply history = Call("history", kDocument);
+        const ControlReply undone = Call("undo", kDocument);
+
+        EXPECT_EQ(IntOf(history.Result(), "count"), Optional<int64_t>(0));
+        EXPECT_EQ(IntOf(undone.Result(), "applied"), Optional<int64_t>(0));
+        EXPECT_EQ(Value("doc_get", kGetX), "77.0");
+        RemoveFileIfPresent(NodeFile());
+        EXPECT_EQ(Call("history", kDocument).ErrorCode(), "not_editable");
     }
 
 }  // namespace BECore::Tests

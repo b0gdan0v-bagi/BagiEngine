@@ -20,7 +20,7 @@ from conftest import ARENA_DIR, compare_task
 
 TASK_KEYS = {"name", "title", "description", "estimateSeconds", "problem"}
 RUN_KEYS = {"id", "task", "state", "startedAt", "updatedAt", "progress", "etaSeconds", "stage", "threads", "cpuPercent", "speed",
-            "error", "tables", "log", "report"}
+            "error", "tables", "log", "report", "source", "commit"}
 # Two participants on the seeds of the two ranges of `compare_task`
 COMPARE_WORK = 2 * (100 + 40)
 WIDE = "Ёж \"ü\" \\ \t"  # more bytes than characters, in UTF-8 and escaped in JSON
@@ -104,6 +104,45 @@ def test_a_played_run_and_its_task_have_every_key_of_the_contract(game):
     assert [table["title"] for table in run["tables"]] == ["main", "side"] and len(run["tables"][0]["rows"]) == 2
     assert run["log"][-1].endswith(" done") and len(run["log"]) <= arena_list.LOG_LINES
     assert run["report"] == (folder / "report.md").read_text(encoding="utf-8")
+
+
+def test_a_run_shows_where_its_task_came_from_and_at_which_commits(game, tmp_path):
+    file = tmp_path / "elsewhere" / "idea.json"
+    file.parent.mkdir()
+    file.write_text(json.dumps(compare_task()), encoding="utf-8")
+    played = played_run(game, compare_task(), "good")
+    from_file = arena_run.create(game.catalog(), arena_tasks.read_task_file(game.catalog(), file, "an-entry"), now=1_800_000_000)
+    info = arena_run.read_info(from_file)
+    runs = {run["id"]: run for run in listed(game)["runs"]}
+    assert runs[played.name]["source"] == {"kind": "folder", "path": "lab/tasks/good.json", "entry": None}
+    assert runs[from_file.name]["source"] == {"kind": "entry", "path": file.as_posix(), "entry": "an-entry"}
+    assert runs[from_file.name]["commit"] == info["commit"] == {"root": None, "engine": None, "dirty": None}
+    # The file task is the person's own, not the game's: `tasks` stay the folder's.
+    assert [task["name"] for task in listed(game)["tasks"]] == ["good"]
+
+
+def test_a_run_of_before_the_source_and_the_commit_shows_null_for_both(game):
+    folder = written_run("task-20260101-000000", {"state": "done"})
+    assert [(run["source"], run["commit"]) for run in listed(game)["runs"]] == [(None, None)]
+    (folder / "run.json").write_text("{", encoding="utf-8")
+    assert [(run["source"], run["commit"]) for run in listed(game)["runs"]] == [(None, None)]
+
+
+def test_what_run_json_says_of_the_source_and_the_commit_is_made_the_contracts_types(game):
+    long = WIDE * 200
+    junk = {"source": {"kind": "ftp", "path": 5}, "commit": [1]}
+    odd = {"source": {"kind": "file", "path": 7, "entry": long}, "commit": {"root": long, "engine": 5, "dirty": "yes"}}
+    for number, held in enumerate([junk, odd, {"source": "x", "commit": {}}, {"source": {}, "commit": None}]):
+        folder = written_run(f"task-20260101-00000{number}", {"state": "done"})
+        info = {**json.loads((folder / "run.json").read_text(encoding="utf-8")), **held}
+        (folder / "run.json").write_text(json.dumps(info), encoding="utf-8")
+    runs = {run["id"]: run for run in listed(game)["runs"]}
+    pairs = [(runs[f"task-20260101-00000{number}"]["source"], runs[f"task-20260101-00000{number}"]["commit"]) for number in range(4)]
+    assert pairs[0] == (None, None)
+    source, commit = pairs[1]
+    assert (source["kind"], source["path"], len(source["entry"])) == ("file", None, arena_list.TASK_CHARACTERS)
+    assert len(commit["root"]) == arena_list.SHA_CHARACTERS and (commit["engine"], commit["dirty"]) == (None, None)
+    assert pairs[2] == (None, {"root": None, "engine": None, "dirty": None}) and pairs[3] == (None, None)
 
 
 def test_the_estimate_of_a_task_waits_for_a_measured_speed(game):
@@ -254,6 +293,19 @@ def test_the_answer_stays_within_the_limit_when_nothing_but_leaving_out_is_left(
     # Cut no further than it had to be: another task would not have fitted.
     size = len(arena_list.encoded(answer).encode("utf-8"))
     assert len(answer["tasks"]) < 300 and size > arena_list.LIMIT_BYTES - 2000
+
+
+def test_the_answer_stays_within_the_limit_when_every_run_has_a_long_source_and_commit(game, alive):
+    long = WIDE * 100
+    for number in range(arena_list.FINISHED_RUNS + 20):
+        folder = written_run(f"task-20260101-{number:06}", {"state": "queued" if number < 20 else "done"})
+        info = {**json.loads((folder / "run.json").read_text(encoding="utf-8")), "source": {"kind": "entry", "path": long, "entry": long},
+                "commit": {"root": long, "engine": long, "dirty": True}}
+        (folder / "run.json").write_text(json.dumps(info), encoding="utf-8")
+        if number < 20:
+            alive(folder)
+    runs = listed(game)["runs"]
+    assert len(runs) >= 20 and all(len(run["source"]["path"]) == arena_list.TASK_CHARACTERS for run in runs)
 
 
 def test_a_list_of_a_hundred_runs_takes_well_under_a_second(game):

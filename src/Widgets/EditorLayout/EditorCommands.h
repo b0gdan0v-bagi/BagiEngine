@@ -174,6 +174,16 @@ namespace BECore {
         /// The buttons of the Physics panel: PhysicsPanelModel pauses and resumes the physics, and asks for one step of it, only while its panel is open
         inline constexpr auto kPhysicsPause = "physics.pause"_intern;
         inline constexpr auto kPhysicsStep = "physics.step"_intern;
+        /// Show and hide the Particle Editor panel (the `command` of its asset); hidden at start, no default chord
+        inline constexpr auto kViewParticleEditor = "view.particleEditor"_intern;
+        /// The buttons of the Particle Editor: ParticleEditorModel pauses or resumes the preview of the selected emitter, restarts it and bursts it, only
+        /// while its panel is open
+        inline constexpr auto kParticlesPause = "particles.pause"_intern;
+        inline constexpr auto kParticlesRestart = "particles.restart"_intern;
+        inline constexpr auto kParticlesBurst = "particles.burst"_intern;
+        /// The Presets section: apply the preset the argument names to the selected emitter as one step of the history, and save its effect under the panel's name
+        inline constexpr auto kParticlesApplyPreset = "particles.applyPreset"_intern;
+        inline constexpr auto kParticlesSavePreset = "particles.savePreset"_intern;
         /// Show and hide the Field Help panel (the `command` of its asset); hidden at start, no default chord
         inline constexpr auto kViewFieldHelp = "view.fieldHelp"_intern;
         /// The Field Help panel's rows and buttons. FieldHelpPanelModel owns them and runs them only while its panel is open; select takes the name of a
@@ -193,6 +203,14 @@ namespace BECore {
         inline constexpr auto kStringTableDeleteKey = "stringTable.deleteKey"_intern;
         inline constexpr auto kStringTableDeleteConfirm = "stringTable.deleteConfirm"_intern;
         inline constexpr auto kStringTableDeleteCancel = "stringTable.deleteCancel"_intern;
+        /// Show and hide the Theme Editor panel (the `command` of its asset); hidden at start, no default chord
+        inline constexpr auto kViewThemeEditor = "view.themeEditor"_intern;
+        /// The Theme Editor panel's buttons. ThemeEditorPanelModel owns them and runs them only while its panel is open; duplicate takes the name from the panel's field,
+        /// setColor takes a token and a colour in any text form of `UIText::ParseColor` ("panel #223344") as the argument
+        inline constexpr auto kThemeEditorSave = "themeEditor.save"_intern;
+        inline constexpr auto kThemeEditorRevert = "themeEditor.revert"_intern;
+        inline constexpr auto kThemeEditorDuplicate = "themeEditor.duplicate"_intern;
+        inline constexpr auto kThemeEditorSetColor = "themeEditor.setColor"_intern;
         /// The Game panel's buttons (config/panels/GamePanel.xml names them). GamePanelAssetModel owns them and runs them only while its panel is open;
         /// perform and call take the index of a row of the actions or the methods as the argument, copyState and reset take none
         inline constexpr auto kGamePanelReset = "gamePanel.reset"_intern;

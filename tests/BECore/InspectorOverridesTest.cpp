@@ -5,7 +5,9 @@
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneEditCapture.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
@@ -16,10 +18,13 @@
 #include <BECore/Scene/Components/ClickableComponent.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeFileDocument.h>
+#include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Widgets/ContentDocuments.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -28,10 +33,12 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
+#include <Widgets/SceneEditor/PrefabOverridesInspector.h>
 #include <Widgets/SceneEditor/SceneEditorWidget.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <gtest/gtest.h>
@@ -54,6 +61,9 @@ namespace BECore::Tests {
         constexpr StringView kSection = "##prefab_overrides";
         constexpr StringView kRow = "##revert_override";
         constexpr StringView kRevertAll = "##revert_all_overrides";
+        constexpr StringView kApplyRow = "##apply_override";
+        constexpr StringView kApplyAll = "##apply_all_overrides";
+        constexpr StringView kUndoApply = "##undo_apply_override";
         constexpr StringView kArrow = "##reset_";
         constexpr StringView kTransformCard = "TransformComponent##card";
         constexpr StringView kClickableCard = "ClickableComponent##card";
@@ -77,6 +87,7 @@ namespace BECore::Tests {
         constexpr StringView kNodes =
             R"(<node ref="nodes/Badge"><components><component type="TransformComponent" x="33"/><component type="ClickableComponent" blocksInput="true"/></components></node>)"
             R"(<node ref="nodes/Leaf"/>)"
+            R"(<node ref="nodes/Leaf" name="Spare"/>)"
             R"(<node ref="nodes/Lamp"><components><component type="QuadRendererComponent"><color r="200" g="2" b="3" a="255"/></component></components></node>)"
             R"(<node name="Plain"><components><component type="TransformComponent" x="5"/></components></node>)";
 
@@ -94,6 +105,21 @@ namespace BECore::Tests {
             void OnSelection(const SceneSelectionChangedEvent& event) {
                 nodes.assign(event.nodes.begin(), event.nodes.end());
                 ++count;
+            }
+        };
+
+        /// The toasts the editor was asked for
+        class ToastRecorder : public SubscriptionHolder {
+        public:
+            ToastRecorder() {
+                Subscribe<EditorToastEvent, &ToastRecorder::OnToast>(this);
+            }
+
+            Vector<String> texts;
+
+        private:
+            void OnToast(const EditorToastEvent& event) {
+                texts.push_back(event.text);
             }
         };
 
@@ -125,6 +151,8 @@ namespace BECore::Tests {
                 _manager->Initialize();
                 EngineEnvironment::UseSceneManager(_manager);
                 CoreManager::GetPlaySession().BeginEditing();
+                _nodes = MakeUnique<NodeFileDocumentSource>(_fileSystem, []() -> ConfigManager* { return nullptr; }, [this]() -> Scene* { return _manager->GetActiveScene(); });
+                _handle = _documents.Add(*_nodes);
 
                 ImGui::CreateContext();
                 ImGuiIO& io = ImGui::GetIO();
@@ -145,6 +173,7 @@ namespace BECore::Tests {
                 _editor = New<SceneEditorWidget>();
                 _editor->SetConfigManager(_config);
                 _editor->SetNodeFileImages(_images);
+                _editor->SetNodeFileTargets(_documents, _sync);
                 XmlDeserializer widgetConfig;
                 ASSERT_TRUE(_editor->Initialize(widgetConfig));
                 Frame();
@@ -155,6 +184,8 @@ namespace BECore::Tests {
             void TearDown() override {
                 TouchHighlights::GetInstance().Reset();
                 _editor.Reset();
+                _handle.Reset();
+                _nodes.reset();
                 _inspector.Reset();
                 _index.Disarm();
                 ImGui::DestroyContext();
@@ -279,15 +310,38 @@ namespace BECore::Tests {
                 return History().GetSteps().GetStepCount();
             }
 
+            [[nodiscard]] String NodeFileText(StringView name) const {
+                return ReadFile(_dir / "nodes" / Format("{}.xml", name));
+            }
+
+            /// What a person does with a field of the inspector: the write goes through the history, so the journal has it
+            void EditX(SceneNode& node, float x) {
+                TransformComponent& transform = Require(node.GetComponent<TransformComponent>());
+                SceneEditCapture capture;
+                IComponent* const components[] = {&transform};
+                History().BeginEdit(ActiveScene(), capture, Span<IComponent* const>(components, 1));
+                transform.SetPosition2D({x, 0.0f});
+                ASSERT_TRUE(History().CommitEdit(ActiveScene(), capture, "Edit"));
+            }
+
             void Undo() {
                 ASSERT_EQ(History().Undo(ActiveScene()), EditResult::Applied);
                 Settle();
+            }
+
+            [[nodiscard]] NodeFileDocument& DocumentOf(StringView name) {
+                const std::expected<ContentDocument*, ControlError> opened = _documents.Open(Format("config/nodes/{}.xml", name));
+                return static_cast<NodeFileDocument&>(*Require(opened));
             }
 
             Path _dir;
             FileSystem _fileSystem;
             NodeFileImages _images{_fileSystem};
             ConfigManager _config{_fileSystem};
+            NodeFileSync _sync{_images};
+            ContentDocuments _documents;
+            UniquePtr<NodeFileDocumentSource> _nodes;
+            ContentDocumentsHandle _handle;
             IntrusivePtr<SceneManager> _manager;
             ImGuiFontBuffers _buffers;
             ImGuiFonts _fonts;
@@ -432,6 +486,291 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(X("Badge"), kPersonX);
         EXPECT_NE(FindNodeBelow(ActiveScene().GetRootNode(), "Extra"), nullptr);
         EXPECT_EQ(FindNodeBelow(ActiveScene().GetRootNode(), "Dot"), nullptr);
+    }
+
+    TEST_F(InspectorOverridesTest, TheApplyButtonOfARowIsDisabledForAValueNoEditMadeAndAfterAnEditWritesItsFieldAndTheRowGoes) {
+        Select(Node("Badge"));
+        ASSERT_EQ(Count(kApplyRow), 2u);
+        ASSERT_EQ(History().GetJournal().Count(), 0u);
+        const String before = NodeFileText("Badge");
+        EXPECT_NE(TextWhileHovering("##apply_override0").find("Written by code, not edited"), String::npos) << _text.c_str();
+
+        Click("##apply_override0");
+
+        EXPECT_EQ(NodeFileText("Badge"), before) << "the scene file gave x, no edit of a person";
+        EXPECT_EQ(Count(kRow), 2u);
+
+        EditX(Node("Badge"), 40.0f);
+        Settle();
+        EXPECT_NE(TextWhileHovering("##apply_override0").find("Write the edited value into nodes/Badge"), String::npos) << _text.c_str();
+        Click("##apply_override0");
+
+        EXPECT_NE(NodeFileText("Badge").find(R"(x="40")"), String::npos) << NodeFileText("Badge").c_str();
+        EXPECT_FLOAT_EQ(X("Badge"), 40.0f);
+        EXPECT_EQ(Count(kRow), 1u);
+        EXPECT_TRUE(Shows("ClickableComponent.blocksInput")) << _text.c_str();
+        EXPECT_EQ(NodeFileText("Badge").find("blocksInput"), String::npos) << "the other override is not in the file";
+    }
+
+    TEST_F(InspectorOverridesTest, ApplyAllDoesNothingWithNothingEditedAndAfterAnEditTakesOnlyTheEditedField) {
+        Select(Node("Badge"));
+        ASSERT_NE(Find(kApplyAll), nullptr);
+        const String before = NodeFileText("Badge");
+
+        Click(kApplyAll);
+
+        EXPECT_EQ(NodeFileText("Badge"), before) << "x and blocksInput were written by the scene file, no edit";
+        EXPECT_EQ(Count(kRow), 2u);
+
+        EditX(Node("Badge"), 40.0f);
+        Settle();
+        Click(kApplyAll);
+
+        EXPECT_NE(NodeFileText("Badge").find(R"(x="40")"), String::npos) << NodeFileText("Badge").c_str();
+        EXPECT_EQ(NodeFileText("Badge").find("blocksInput"), String::npos) << "a value no edit made stays an override";
+        EXPECT_EQ(Count(kRow), 1u);
+        EXPECT_TRUE(Shows("ClickableComponent.blocksInput")) << _text.c_str();
+        EXPECT_EQ(History().GetJournal().Count(), 0u) << "what was applied is forgotten";
+    }
+
+    TEST_F(InspectorOverridesTest, TheComponentRequestAppliesTheEditedFieldsOfThatComponentAndLeavesTheRest) {
+        PrefabOverridesInspector inspector(_images, _documents, _sync);
+        SceneNode& badge = Node("Badge");
+        TransformComponent& transform = Require(badge.GetComponent<TransformComponent>());
+        ClickableComponent& clickable = Require(badge.GetComponent<ClickableComponent>());
+        EditX(badge, 40.0f);
+        inspector.Inspect(badge);
+        EXPECT_TRUE(inspector.CanApplyComponent(transform));
+        EXPECT_FALSE(inspector.CanApplyComponent(clickable));
+
+        inspector.RequestApplyComponent(transform);
+
+        EXPECT_TRUE(inspector.HasRequest());
+        EXPECT_TRUE(inspector.RequestChangesTree());
+        inspector.Apply(ActiveScene(), badge);
+        const Optional<PrefabApplyToast> report = inspector.TakeApplyReport();
+        ASSERT_TRUE(report.has_value());
+        EXPECT_EQ(report->level, ToastLevel::Success) << report->text.c_str();
+        EXPECT_NE(report->text.find("Applied 1 to nodes/Badge"), String::npos) << report->text.c_str();
+        EXPECT_FALSE(inspector.TakeApplyReport().has_value());
+        EXPECT_NE(NodeFileText("Badge").find(R"(x="40")"), String::npos) << NodeFileText("Badge").c_str();
+        EXPECT_EQ(NodeFileText("Badge").find("blocksInput"), String::npos);
+    }
+
+    TEST_F(InspectorOverridesTest, ApplyToPrefabOfACardWritesTheEditedFieldsTellsItAndTheSelectionSurvivesTheInstancesMadeAnew) {
+        SceneNode& leaf = Node("Leaf");
+        const uint64_t id = leaf.GetRuntimeId();
+        EditX(leaf, 40.0f);
+        Select(leaf);
+        Click(kTransformCard);
+        const SelectionRecorder told;
+        const ToastRecorder toasts;
+
+        Click("##card_menu");
+        Click("##card_apply_prefab");
+
+        EXPECT_NE(NodeFileText("Leaf").find(R"(x="40")"), String::npos) << NodeFileText("Leaf").c_str();
+        EXPECT_FLOAT_EQ(X("Spare"), 40.0f) << "the other instance follows";
+        ASSERT_EQ(told.nodes.size(), 1u);
+        EXPECT_EQ(told.nodes[0]->GetRuntimeId(), id);
+        EXPECT_EQ(&Node("Leaf"), told.nodes[0]);
+        ASSERT_EQ(toasts.texts.size(), 1u);
+        EXPECT_NE(toasts.texts[0].find("Applied 1 to nodes/Leaf"), String::npos) << toasts.texts[0].c_str();
+        EXPECT_TRUE(Shows("No overrides")) << _text.c_str();
+    }
+
+    TEST_F(InspectorOverridesTest, ApplyToPrefabOfACardIsDisabledUntilAFieldOfItWasEdited) {
+        Select(Node("Badge"));
+        Click(kTransformCard);
+        const ToastRecorder toasts;
+
+        Click("##card_menu");
+        Click("##card_apply_prefab");
+
+        EXPECT_TRUE(toasts.texts.empty());
+        EXPECT_EQ(NodeFileText("Badge").find(R"(x="33")"), String::npos) << "x was written by the scene file, no edit";
+    }
+
+    TEST_F(InspectorOverridesTest, ACardOfANodeUnderNoInstanceHasNoApplyToPrefab) {
+        Select(Node("Plain"));
+        Click(kTransformCard);
+
+        Click("##card_menu");
+
+        EXPECT_NE(Find("Remove"), nullptr);
+        EXPECT_EQ(Find("##card_apply_prefab"), nullptr);
+    }
+
+    TEST_F(InspectorOverridesTest, EveryRowHasAnApplyButtonAndThatOfAnAddedChildIsEnabledByTheEdit) {
+        SceneNode& badge = Node("Badge");
+        ASSERT_TRUE(History().AddNode(ActiveScene(), "Extra"_intern, &badge));
+        Select(badge);
+
+        ASSERT_EQ(Count(kRow), 3u);
+        EXPECT_EQ(Count(kApplyRow), 3u);
+
+        Click("##apply_override2");
+
+        EXPECT_NE(NodeFileText("Badge").find(R"(name="Extra")"), String::npos) << NodeFileText("Badge").c_str();
+        EXPECT_EQ(Count(kRow), 2u);
+    }
+
+    TEST_F(InspectorOverridesTest, TheRowOfAComponentAPersonAddedWritesItIntoTheFileAndTheRowGoes) {
+        SceneNode& leaf = Node("Leaf");
+        ASSERT_TRUE(History().AddComponent(ActiveScene(), leaf, New<ClickableComponent>()));
+        Select(leaf);
+        ASSERT_EQ(Count(kRow), 1u);
+        EXPECT_NE(TextWhileHovering("##apply_override0").find("Insert the component into nodes/Leaf"), String::npos) << _text.c_str();
+
+        Click("##apply_override0");
+
+        EXPECT_NE(NodeFileText("Leaf").find("ClickableComponent"), String::npos) << NodeFileText("Leaf").c_str();
+        EXPECT_NE(Node("Spare").GetComponent<ClickableComponent>(), nullptr) << "the other instance follows";
+        EXPECT_EQ(Count(kRow), 0u);
+        EXPECT_TRUE(Shows("No overrides")) << _text.c_str();
+    }
+
+    TEST_F(InspectorOverridesTest, TheTooltipOfARemovalNamesTheFile) {
+        SceneNode& leaf = Node("Leaf");
+        ASSERT_TRUE(History().RemoveComponent(ActiveScene(), leaf, "TransformComponent"));
+        Select(leaf);
+
+        EXPECT_NE(TextWhileHovering("##apply_override0").find("Remove the component from nodes/Leaf"), String::npos) << _text.c_str();
+    }
+
+    TEST_F(InspectorOverridesTest, TheRowOfAComponentCodeAddedIsDisabledWithTheByCodeTooltipAndWritesNothing) {
+        SceneNode& leaf = Node("Leaf");
+        leaf.AddComponent(New<ClickableComponent>());
+        Select(leaf);
+        ASSERT_EQ(Count(kRow), 1u);
+        const String before = NodeFileText("Leaf");
+        EXPECT_NE(TextWhileHovering("##apply_override0").find("Written by code, not edited"), String::npos) << _text.c_str();
+
+        Click("##apply_override0");
+
+        EXPECT_EQ(NodeFileText("Leaf"), before);
+        EXPECT_EQ(Count(kRow), 1u);
+    }
+
+    TEST_F(InspectorOverridesTest, ApplyAllCountsAComponentAdded) {
+        SceneNode& leaf = Node("Leaf");
+        ASSERT_TRUE(History().AddComponent(ActiveScene(), leaf, New<ClickableComponent>()));
+        Select(leaf);
+        const ToastRecorder toasts;
+
+        Click(kApplyAll);
+
+        ASSERT_EQ(toasts.texts.size(), 1u);
+        EXPECT_NE(toasts.texts[0].find("Applied 1 to nodes/Leaf"), String::npos) << toasts.texts[0].c_str();
+        EXPECT_NE(NodeFileText("Leaf").find("ClickableComponent"), String::npos);
+    }
+
+    TEST_F(InspectorOverridesTest, TheCardOfAComponentTheFileLacksOffersTheApplyAndIsEnabledByItsEdit) {
+        PrefabOverridesInspector inspector(_images, _documents, _sync);
+        SceneNode& leaf = Node("Leaf");
+        ASSERT_TRUE(History().AddComponent(ActiveScene(), leaf, New<ClickableComponent>()));
+        TransformComponent& transform = Require(leaf.GetComponent<TransformComponent>());
+        ClickableComponent& clickable = Require(leaf.GetComponent<ClickableComponent>());
+        inspector.Inspect(leaf);
+
+        EXPECT_TRUE(inspector.OffersApply(clickable));
+        EXPECT_FALSE(inspector.IsOfPrefab(clickable)) << "it is no baseline of fields";
+        EXPECT_TRUE(inspector.CanApplyComponent(clickable));
+        EXPECT_TRUE(inspector.OffersApply(transform));
+        EXPECT_FALSE(inspector.CanApplyComponent(transform));
+
+        inspector.RequestApplyComponent(clickable);
+        inspector.Apply(ActiveScene(), leaf);
+
+        EXPECT_NE(NodeFileText("Leaf").find("ClickableComponent"), String::npos);
+    }
+
+    TEST_F(InspectorOverridesTest, UndoLastApplyIsDisabledWithNothingToTakeBackAndTakesTheApplyBackAfterOne) {
+        SceneNode& leaf = Node("Leaf");
+        const uint64_t id = leaf.GetRuntimeId();
+        Select(leaf);
+        ASSERT_NE(Find(kUndoApply), nullptr) << "the section shows it with no overrides too";
+        EXPECT_NE(TextWhileHovering(kUndoApply).find("Nothing to take back"), String::npos) << _text.c_str();
+        const String before = NodeFileText("Leaf");
+        {
+            const ToastRecorder toasts;
+            Click(kUndoApply);
+            EXPECT_TRUE(toasts.texts.empty());
+        }
+        ASSERT_TRUE(History().AddComponent(ActiveScene(), Node("Leaf"), New<ClickableComponent>()));
+        Settle();
+        Click("##apply_override0");
+        ASSERT_NE(NodeFileText("Leaf"), before);
+        EXPECT_NE(TextWhileHovering(kUndoApply).find("Take back the last apply: 1 written into nodes/Leaf"), String::npos) << _text.c_str();
+        const SelectionRecorder told;
+        const ToastRecorder toasts;
+
+        Click(kUndoApply);
+
+        EXPECT_EQ(NodeFileText("Leaf"), before);
+        EXPECT_EQ(Node("Spare").GetComponent<ClickableComponent>(), nullptr);
+        EXPECT_NE(Node("Leaf").GetComponent<ClickableComponent>(), nullptr) << "the person's component is back";
+        EXPECT_EQ(Count(kRow), 1u) << "and listed as an override";
+        ASSERT_EQ(told.nodes.size(), 1u);
+        EXPECT_EQ(told.nodes[0]->GetRuntimeId(), id);
+        ASSERT_EQ(toasts.texts.size(), 1u);
+        EXPECT_NE(toasts.texts[0].find("Took back the apply to nodes/Leaf"), String::npos) << toasts.texts[0].c_str();
+        EXPECT_NE(TextWhileHovering(kUndoApply).find("Nothing to take back"), String::npos) << "the record is used up";
+
+        Click("##apply_override0");
+
+        EXPECT_NE(NodeFileText("Leaf").find("ClickableComponent"), String::npos) << "its journal key is back, so it can be applied again";
+    }
+
+    TEST_F(InspectorOverridesTest, UndoLastApplyAfterTheDocumentChangedIsRefusedWithAToastAndDropsTheRecord) {
+        SceneNode& leaf = Node("Leaf");
+        EditX(leaf, 40.0f);
+        Select(leaf);
+        Click(kApplyAll);
+        const String applied = NodeFileText("Leaf");
+        ASSERT_TRUE(DocumentOf("Leaf").Undo().has_value());
+        const ToastRecorder toasts;
+
+        Click(kUndoApply);
+
+        ASSERT_EQ(toasts.texts.size(), 1u);
+        EXPECT_NE(toasts.texts[0].find("changed since"), String::npos) << toasts.texts[0].c_str();
+        EXPECT_EQ(NodeFileText("Leaf"), applied) << "nothing was changed";
+        EXPECT_NE(TextWhileHovering(kUndoApply).find("Nothing to take back"), String::npos);
+    }
+
+    TEST_F(InspectorOverridesTest, TheInspectorKeepsTheLastEightAppliesToTakeBack) {
+        PrefabOverridesInspector inspector(_images, _documents, _sync);
+        constexpr size_t kKept = 8;
+        for (size_t i = 0; i < kKept + 1; ++i) {
+            SceneNode& leaf = Node("Leaf");
+            EditX(leaf, 40.0f + static_cast<float>(i));
+            inspector.Inspect(leaf);
+            inspector.RequestApplyComponent(Require(leaf.GetComponent<TransformComponent>()));
+            inspector.Apply(ActiveScene(), leaf);
+            ASSERT_TRUE(inspector.TakeApplyReport().has_value());
+        }
+
+        EXPECT_EQ(inspector.GetUndoCount(), kKept);
+    }
+
+    TEST_F(InspectorOverridesTest, TheToastNamesTheCountTheFilesTwoSkippedLinesAndHowManyMore) {
+        PrefabApplyResult result;
+        result.applied = 3;
+        result.files = {"nodes/A", "nodes/B"};
+        result.skipped = {"a: x", "b: y", "c: z", "d: w"};
+
+        const PrefabApplyToast toast = PrefabOverridesInspector::DescribeApply(result);
+
+        EXPECT_EQ(toast.level, ToastLevel::Warning);
+        EXPECT_EQ(toast.text, "Applied 3 to nodes/A, nodes/B. Skipped 4: a: x; b: y; and 2 more");
+
+        PrefabApplyResult failed;
+        failed.error = "the game runs";
+        const PrefabApplyToast refused = PrefabOverridesInspector::DescribeApply(failed);
+
+        EXPECT_EQ(refused.level, ToastLevel::Error);
+        EXPECT_EQ(refused.text, "Nothing was applied: the game runs");
     }
 
     TEST_F(InspectorOverridesTest, ALockedNodeTakesNoRevert) {

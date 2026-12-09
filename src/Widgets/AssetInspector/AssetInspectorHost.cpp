@@ -25,6 +25,10 @@ namespace BECore {
         _fileSystem = &fileSystem;
     }
 
+    void AssetInspectorHost::SetDocuments(ContentDocuments& documents) {
+        _documents = &documents;
+    }
+
     void AssetInspectorHost::SetRegistry(AssetInspectorRegistry& registry) {
         _registry = &registry;
     }
@@ -43,6 +47,10 @@ namespace BECore {
 
     const FileSystem& AssetInspectorHost::Files() const {
         return _fileSystem != nullptr ? *_fileSystem : CoreManager::GetFileSystem();
+    }
+
+    ContentDocuments& AssetInspectorHost::Documents() const {
+        return _documents != nullptr ? *_documents : CoreManager::GetContentDocuments();
     }
 
     AssetInspectorRegistry& AssetInspectorHost::Registry() const {
@@ -86,7 +94,7 @@ namespace BECore {
         ReadCommonPart(*window);
         if (AssetInspectorType* const type = Registry().Find(path, file->kind)) {
             window->inspectorId = type->id;
-            window->inspector = type->create(AssetInspectorContext{file->path, file->kind, Files()});
+            window->inspector = type->create(AssetInspectorContext{file->path, file->kind, Files(), Documents()});
         }
         _windows.push_back(std::move(window));
         return {AssetOpenOutcome::Opened, _windows.back().get(), {}};

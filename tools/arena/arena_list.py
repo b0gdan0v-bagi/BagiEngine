@@ -31,6 +31,7 @@ MESSAGE_CHARACTERS = 500  # an error, a problem
 NAME_CHARACTERS = 80  # a column, a stage, a unit
 CELL_CHARACTERS = 80
 LOG_LINE_CHARACTERS = 200
+SHA_CHARACTERS = 64
 LOG_LINES = 10
 TABLES = 4
 TABLE_ROWS = 20
@@ -165,7 +166,32 @@ def _blank_run(run: str) -> dict:
     named = RUN_ID_RE.fullmatch(run)
     return {"id": run, "task": named["task"] if named else run, "state": arena_worker.STOPPED, "startedAt": None, "updatedAt": None,
             "progress": 0.0, "etaSeconds": None, "stage": None, "threads": None, "cpuPercent": None, "speed": None, "error": None,
-            "tables": [], "log": [], "report": None}
+            "source": None, "commit": None, "tables": [], "log": [], "report": None}
+
+
+def _source(value) -> dict | None:
+    if not isinstance(value, dict) or value.get("kind") not in ("folder", "file", "entry"):
+        return None
+    return {"kind": value["kind"], "path": _text_or_none(value.get("path"), TASK_CHARACTERS),
+            "entry": _text_or_none(value.get("entry"), TASK_CHARACTERS)}
+
+
+def _commit(value) -> dict | None:
+    if not isinstance(value, dict):
+        return None
+    dirty = value.get("dirty")
+    return {"root": _text_or_none(value.get("root"), SHA_CHARACTERS), "engine": _text_or_none(value.get("engine"), SHA_CHARACTERS),
+            "dirty": dirty if isinstance(dirty, bool) else None}
+
+
+def _origin(folder: Path) -> dict:
+    """What `run.json` says of where the run's task came from and at which commits; null for a run of before those keys and for
+    a file that cannot be read (the state of the run says what is wrong with the run)."""
+    try:
+        info = arena_run.read_info(folder)
+        return {"source": _source(info.get("source")), "commit": _commit(info.get("commit"))}
+    except Exception:
+        return {"source": None, "commit": None}
 
 
 def _run(folder: Path) -> dict:
@@ -190,6 +216,7 @@ def _run(folder: Path) -> dict:
                    tables=_tables(status["tables"]))
     except Exception as error:  # one run's files never take the list with them
         run["error"] = _text(f"the run cannot be read: {type(error).__name__}: {error}", MESSAGE_CHARACTERS)
+    run.update(_origin(folder))
     return run
 
 

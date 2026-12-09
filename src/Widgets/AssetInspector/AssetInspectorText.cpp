@@ -5,12 +5,16 @@
 
 namespace BECore {
 
-    void DrawAssetWarning(StringView text) {
-        ImGui::PushStyleColor(ImGuiCol_Text, GetImGuiPalette().warning);
+    void DrawAssetLine(const ImVec4& color, StringView text) {
+        ImGui::PushStyleColor(ImGuiCol_Text, color);
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextUnformatted(text.data(), text.data() + text.size());
         ImGui::PopTextWrapPos();
         ImGui::PopStyleColor();
+    }
+
+    void DrawAssetWarning(StringView text) {
+        DrawAssetLine(GetImGuiPalette().warning, text);
     }
 
 }  // namespace BECore

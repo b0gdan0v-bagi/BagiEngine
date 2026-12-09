@@ -13,31 +13,6 @@ namespace BECore::Stress {
 
     namespace {
 
-        /// The scene that shows @p scene (a scene of tools/stress/config/SceneConfig.xml)
-        PoolString SceneNameOf(StressScene scene) {
-            switch (scene) {
-                case StressScene::Sprites:
-                    return StressNames::sprites;
-                case StressScene::Entities:
-                    return StressNames::entities;
-                case StressScene::Ui:
-                    return StressNames::ui;
-                case StressScene::Cube:
-                    return StressNames::cube;
-                case StressScene::Physics:
-                    return StressNames::physics;
-                case StressScene::Cubes:
-                    return StressNames::cubes;
-                case StressScene::Crowd:
-                    return StressNames::crowd;
-#ifdef STRESS_WITH_RMLUI
-                case StressScene::RmlUi:
-                    return StressNames::rmlui;
-#endif
-            }
-            return StressNames::sprites;
-        }
-
         /// The settings of the command line and of a page's address; a bad flag is logged once and the defaults stand
         StressSettings LoadSettings() {
             auto settings = ParseStressSettings(WithPageArguments(CoreManager::GetCommandLine()));
@@ -55,7 +30,7 @@ namespace BECore::Stress {
 
     }  // namespace
 
-    StressGame::StressGame() : _settings(LoadSettings()), _state(_settings), _control(_state, [this] { ShowActiveScene(); }) {}
+    StressGame::StressGame() : _context(LoadSettings()), _control(_context.GetState(), [this] { ShowActiveScene(); }) {}
 
     IControllableGame* StressGame::AsControllable() {
         return &_control;
@@ -66,24 +41,24 @@ namespace BECore::Stress {
     }
 
     PoolString StressGame::GetSceneName() const {
-        return SceneNameOf(_state.GetScene());
+        return SceneNameOf(GetState().GetScene());
     }
 
     void StressGame::SetObjectCount(uint32_t count) {
-        _state.SetCount(count);
+        _context.GetState().SetCount(count);
         SyncStateVersion();
     }
 
     void StressGame::ReloadRmlUiDocuments() {
-        ++_rmlUiReloadRequests;
+        _context.ReloadRmlUiDocuments();
     }
 
     String StressGame::Describe() const {
-        return Format("scene={} count={} language={}", ToFlagValue(_state.GetScene()), _state.GetCount(), ToFlagValue(_state.GetLanguage()));
+        return Format("scene={} count={} language={}", ToFlagValue(GetState().GetScene()), GetState().GetCount(), ToFlagValue(GetState().GetLanguage()));
     }
 
     void StressGame::SyncStateVersion() {
-        _stateVersion = _state.Version();
+        _stateVersion = GetState().Version();
     }
 
     void StressGame::ShowActiveScene() {

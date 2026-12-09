@@ -42,6 +42,9 @@
       asset="StringTablePanel" />
     <widget
       type="AssetPanelWidget"
+      asset="ThemeEditorPanel" />
+    <widget
+      type="AssetPanelWidget"
       asset="ConfigEditorPanel" />
     <widget
       type="AssetPanelWidget"
@@ -93,5 +96,8 @@
     <widget
       type="AssetPanelWidget"
       asset="PhysicsPanel" />
+    <widget
+      type="AssetPanelWidget"
+      asset="ParticleEditorPanel" />
   </widgets>
 </root>

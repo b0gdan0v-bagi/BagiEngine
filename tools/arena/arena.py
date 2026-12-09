@@ -1,8 +1,8 @@
 """The command line of the arena runner (`tools/arena/CLAUDE.md`). Standard library only.
 
-    python3 <engine>/tools/arena/arena.py [--root DIR] check <task>
+    python3 <engine>/tools/arena/arena.py [--root DIR] check (<task> | --task-file PATH [--name ID])
     python3 <engine>/tools/arena/arena.py [--root DIR] schema [--check]
-    python3 <engine>/tools/arena/arena.py [--root DIR] start <task> [--scale S]
+    python3 <engine>/tools/arena/arena.py [--root DIR] start (<task> | --task-file PATH [--name ID]) [--scale S]
     python3 <engine>/tools/arena/arena.py [--root DIR] pause|resume|stop <run>
     python3 <engine>/tools/arena/arena.py [--root DIR] threads <run> <n>
     python3 <engine>/tools/arena/arena.py [--root DIR] list [--json]
@@ -50,9 +50,17 @@ def catalog_of(options) -> arena_tasks.Catalog:
     return arena_tasks.open_catalog(project_of(options))
 
 
+def chosen_task(options, catalog: arena_tasks.Catalog) -> str | arena_tasks.Task | arena_tasks.InvalidTask:
+    """The task of a folder by its name, or the task file of `--task-file` read once."""
+    if options.task_file is None:
+        return options.task
+    return arena_tasks.read_task_file(catalog, Path(options.task_file), options.name)
+
+
 def command_check(options) -> int:
     catalog = catalog_of(options)
-    found = arena_tasks.problems(catalog, options.task)
+    task = chosen_task(options, catalog)
+    found = arena_tasks.problems(catalog, task) if isinstance(task, str) else arena_tasks.problems(catalog, task.name, task)
     for line in found or ["ok"]:
         say(line)
     return EXIT_REFUSED if found else EXIT_DONE
@@ -75,7 +83,11 @@ def command_schema(options) -> int:
 
 
 def command_start(options) -> int:
-    say(arena_worker.start(catalog_of(options), options.task, options.scale))
+    catalog = catalog_of(options)
+    task = chosen_task(options, catalog)
+    if isinstance(task, arena_tasks.InvalidTask):
+        raise task
+    say(arena_worker.start(catalog, task, options.scale))
     return EXIT_DONE
 
 
@@ -113,18 +125,24 @@ def command_worker(options) -> int:
     return arena_worker.work(Path(options.folder))
 
 
+def add_task_source(command: argparse.ArgumentParser) -> None:
+    command.add_argument("task", nargs="?", help="a task of the tasks folder")
+    command.add_argument("--task-file", metavar="PATH", help="a task file anywhere on disk, instead of a task of the folder")
+    command.add_argument("--name", metavar="ID", help="the name of the task of --task-file (default: the file's stem), the id of its todo entry")
+
+
 def parser() -> argparse.ArgumentParser:
     top = argparse.ArgumentParser(prog="arena", description="The runner of a game's bot arena.")
     top.add_argument("--root", default=".", help="the checkout of the game (default: the current folder)")
     commands = top.add_subparsers(dest="command", required=True, metavar="<command>")
     check = commands.add_parser("check", help="say whether a task can start, with every reason when it cannot")
-    check.add_argument("task")
+    add_task_source(check)
     check.set_defaults(run=command_check)
     schema = commands.add_parser("schema", help="write the schema file of the task files")
     schema.add_argument("--check", action="store_true", help="only say whether the file is up to date")
     schema.set_defaults(run=command_schema)
     start = commands.add_parser("start", help="start a run of a task in the background, or queue it; prints the run's id")
-    start.add_argument("task")
+    add_task_source(start)
     start.add_argument("--scale", type=float, default=1.0, help="below 1: a rehearsal on fewer seeds, far from the real ones")
     start.set_defaults(run=command_start)
     for name, act, text in (("pause", arena_worker.pause, "pause a run after the portion in flight"),
@@ -152,7 +170,12 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    options = parser().parse_args(argv)
+    top = parser()
+    options = top.parse_args(argv)
+    if options.command in ("check", "start") and (options.task is None) == (options.task_file is None):
+        top.error("give a task of the tasks folder or --task-file, not both and not neither")
+    if options.command in ("check", "start") and options.name is not None and options.task_file is None:
+        top.error("--name goes with --task-file")
     try:
         return options.run(options)
     except Refused as error:

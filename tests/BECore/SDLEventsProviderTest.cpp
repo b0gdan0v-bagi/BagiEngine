@@ -21,6 +21,7 @@
 #include <Events/ApplicationEvents.h>
 #include <Events/ClipboardEvents.h>
 #include <Events/InputEvents.h>
+#include <Events/RenderEvents.h>
 #include <Events/SDLEvents.h>
 #include <imgui.h>
 
@@ -118,6 +119,27 @@ namespace BECore::Tests {
         private:
             void OnRaw(const SDLEvents::SDLEventWrapper& e) {
                 types.push_back(e.event.type);
+            }
+        };
+
+        /// The raw reset signals of SDL as the provider converts them, and the game-facing phase 1 that only the renderer backend may send
+        class ResetRecorder : public SubscriptionHolder {
+        public:
+            ResetRecorder() {
+                Subscribe<SDLEvents::RenderDeviceResetEvent, &ResetRecorder::OnRaw>(this);
+                Subscribe<RenderEvents::DeviceResetEvent, &ResetRecorder::OnPhaseOne>(this);
+            }
+
+            Vector<bool> rawTargetsOnly;
+            int phaseOnes = 0;
+
+        private:
+            void OnRaw(const SDLEvents::RenderDeviceResetEvent& event) {
+                rawTargetsOnly.push_back(event.targetsOnly);
+            }
+
+            void OnPhaseOne(const RenderEvents::DeviceResetEvent& /*event*/) {
+                ++phaseOnes;
             }
         };
 
@@ -878,6 +900,20 @@ namespace BECore::Tests {
         const Vector<SDL_EventType> expected = {SDL_EVENT_WINDOW_RESIZED, SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED, SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED, SDL_EVENT_WINDOW_FOCUS_LOST};
         EXPECT_EQ(recorder.windowEvents, expected);
         EXPECT_EQ(recorder.safeAreaChanges, 0);
+    }
+
+    TEST_F(SDLEventsProviderTest, ARenderResetIsTheRawSignalAndLeavesPhaseOneToTheBackend) {
+        ResetRecorder recorder;
+        for (const SDL_EventType type : {SDL_EVENT_RENDER_DEVICE_RESET, SDL_EVENT_RENDER_TARGETS_RESET}) {
+            SDL_Event event{};
+            event.type = type;
+            ASSERT_NO_FATAL_FAILURE(PushEvent(event));
+        }
+        _provider.ProcessEvents();
+
+        const Vector<bool> expected = {false, true};
+        EXPECT_EQ(recorder.rawTargetsOnly, expected);
+        EXPECT_EQ(recorder.phaseOnes, 0);
     }
 
     TEST_F(SDLEventsProviderTest, ACloseRequestOfTheMainWindowQuitsEvenAPausedGame) {

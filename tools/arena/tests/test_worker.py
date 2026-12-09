@@ -717,3 +717,41 @@ def test_a_worker_keeps_the_pc_awake_only_while_it_plays(game, monkeypatch):
         assert arena_worker.take_over(run.folder) == 0
     assert seen == ["awake", "may sleep", ("paused", True, "paused"), "awake", "may sleep"]
     assert run.state() == "done" and pc_is_free()
+
+
+def test_a_run_of_a_task_file_goes_on_after_the_file_is_gone(game, gates, tmp_path):
+    gate = gates()
+    data = gate.task(portions=2)
+    file = tmp_path / "elsewhere" / "idea.json"
+    file.parent.mkdir()
+    file.write_text(json.dumps(data), encoding="utf-8")
+    arguments = ("start", "--task-file", file, "--name", "an-entry")
+    run = Run(game, done(game, *arguments).strip())
+    assert run.id.startswith("an-entry-")
+    gate.wait_started()
+    assert "has a run that is running" in refused(game, *arguments)
+    file.unlink()
+    run.do("stop")
+    assert run.state() == "stopped"
+    run.do("resume")
+    gate.open()
+    run.wait("done")
+    info = arena_run.read_info(run.folder)
+    assert info["source"] == {"kind": "entry", "path": file.as_posix(), "entry": "an-entry"} and info["name"] == "an-entry"
+    game.write_task("control", data)
+    control = arena_run.create(game.catalog(), "control")
+    arena_run.execute(control)
+    assert results_of(run.folder) == results_of(control)
+
+
+def test_the_pack_of_a_run_of_a_task_file_holds_its_source_and_commit(game, tmp_path):
+    file = tmp_path / "idea.json"
+    data = compare_task()
+    file.write_text(json.dumps(data), encoding="utf-8")
+    run = Run(game, done(game, "start", "--task-file", file).strip())
+    run.wait("done")
+    pack = Path(run.do("pack").strip())
+    held = json.loads((pack / "run.json").read_text(encoding="utf-8"))
+    assert held["source"] == {"kind": "file", "path": file.as_posix(), "entry": None}
+    assert set(held["commit"]) == {"root", "engine", "dirty"}
+    assert json.loads((pack / "task.json").read_text(encoding="utf-8")) == data

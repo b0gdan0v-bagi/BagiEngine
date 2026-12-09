@@ -2,8 +2,10 @@
 
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Scene/NodeFileStructure.h>
 #include <BECore/Scene/SceneDocumentAccess.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <BECore/Widgets/XmlFileDocument.h>
 #include <cstddef>
@@ -12,6 +14,12 @@
 namespace BECore {
 
     class SceneNode;
+
+    /// One leaf of SetMany(): @p path is a property path of the node or component the address names
+    struct ContentWrite {
+        String path;
+        PropertyValue value;
+    };
 
     /**
      * @brief A node file edited as data, as a document of the `doc_*` methods: no scene and no live node holds it
@@ -37,6 +45,26 @@ namespace BECore {
         [[nodiscard]] EditorDocumentState GetInfo() const override;
         [[nodiscard]] std::expected<PropertyValue, ControlError> Get(const ContentAddress& address) override;
         [[nodiscard]] std::expected<void, ControlError> Set(const ContentAddress& address, const PropertyValue& value) override;
+
+        /**
+         * @brief Writes every leaf of @p writes of the node or component @p where names (its `path` is not used) as one step of the history, without merging
+         *
+         * A refused write, with the error of the first one, changes nothing and records no step. Set() is the case of one.
+         */
+        [[nodiscard]] std::expected<void, ControlError> SetMany(const ContentAddress& where, Span<const ContentWrite> writes);
+
+        /**
+         * @brief Changes the shape of the node @p where.node names (its path below the file's node, left out: that node), one step of the history, in
+         * process only as SetMany() is
+         *
+         * @p change splices into a copy of the form (NodeFileStructure); what it made is loaded again and must come out as it is, or nothing is
+         * recorded. A path that goes through a `<node ref>`, or ends at one, is refused: an instance below the node is changed by an override of its
+         * reference, which a splice cannot say. A form equal to the current one is no step. Only `where.node` is read.
+         */
+        [[nodiscard]] std::expected<void, ControlError> ChangeForm(const ContentAddress& where, FunctionRef<StructureEdit(NodeFormEdit&)> change, StringView label);
+
+        /// A node made from the current form as a request makes one, the nested instances expanded; null before the first read. Changing it changes no document
+        [[nodiscard]] IntrusivePtr<SceneNode> MakeView() const;
         [[nodiscard]] std::expected<void, ControlError> WriteSnapshot(const ContentAddress& address, JsonWriter& writer) override;
         [[nodiscard]] std::expected<void, ControlError> Validate(const ContentCheckSources& sources, ContentFindings& findings) override;
 
@@ -62,6 +90,10 @@ namespace BECore {
         void AppendSaveNotes(Vector<String>& notes) override;
 
         [[nodiscard]] std::expected<Loaded, ControlError> Load(const ContentAddress& address);
+        /// Writes @p writes into one loaded tree and commits it once under @p label
+        [[nodiscard]] std::expected<void, ControlError> WriteLeaves(const ContentAddress& where, Span<const ContentWrite> writes, StringView label);
+        /// The `<node>` element of @p form that @p path names, or why it is none or cannot be spliced
+        [[nodiscard]] std::expected<pugi::xml_node, ControlError> FindFormNode(pugi::xml_node form, StringView path) const;
         /// The normal form of what @p element, the `<node>` of the file or of a form, loads as
         [[nodiscard]] String FormOfElement(pugi::xml_node element) const;
 

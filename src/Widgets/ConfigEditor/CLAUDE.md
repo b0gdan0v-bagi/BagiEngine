@@ -50,7 +50,7 @@ A `ReflectedConfigDocument` given a `CommandHistory` (`SetHistory`; `src/Modules
 
 ## Undo and redo
 
-Every session has one `CommandHistory`, for its life: a reset clears it and never replaces it, because the History panel keys on the document name and the history's version. The scene's history is another and never takes a config's step. With nothing selected the model answers an empty one.
+Every session has one `CommandHistory`, for its life: a reset clears it and never replaces it, because the History panel keys on the document name and the history's version. A client's `undo` / `redo` / `history` with a config's `document` id move this history too (`ConfigContentDocument::JumpTo`), so they and Ctrl+Z take back the same step. The scene's history is another and never takes a config's step. With nothing selected the model answers an empty one.
 
 - **Steps.** In typed mode those of the document (above). In text mode each confirmed value is one, with the text the field showed before and the one after; it never merges, and the value shown already is none. Applying it stages the same way.
 - **The model is an undo target** (`Widgets/EditorLayout/CLAUDE.md`, "Undo targets"): `edit.undo` and `edit.redo` reach this history only while it is the target, in remote mode too, since the configs are local.

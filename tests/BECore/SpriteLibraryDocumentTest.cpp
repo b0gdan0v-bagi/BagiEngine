@@ -2,9 +2,11 @@
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Scene/SceneControlUndo.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
@@ -92,6 +94,7 @@ namespace BECore::Tests {
             _sourceHandle = _documents.Add(_model->GetDocumentSource());
             _panelHandle = _panels.Add([this](Vector<EditorDocumentState>& out) { _model->AppendDocuments(out); });
             RegisterDocumentControl(_service, _documents, _panels, [] { return true; });
+            RegisterSceneUndoControl(_service, [] { return nullptr; }, _history, {&_documents, &_panels, [] { return true; }});
         }
 
         ControlReply Call(StringView method, StringView params = {}) {
@@ -143,6 +146,16 @@ namespace BECore::Tests {
             return _model->GetDocument();
         }
 
+        /// One step back or forward through the document's own `JumpTo`; `NothingToDo` at an end
+        EditResult Undo() {
+            const CommandHistory& steps = Document().GetSteps();
+            return steps.CanUndo() ? Document().JumpTo(steps.GetPosition() - 1).value() : EditResult::NothingToDo;
+        }
+
+        EditResult Redo() {
+            return Document().JumpTo(Document().GetSteps().GetPosition() + 1).value();
+        }
+
         Path LibraryFile() const {
             return _root / "config" / "TextureLibrary.xml";
         }
@@ -158,6 +171,7 @@ namespace BECore::Tests {
         ContentDocumentsHandle _sourceHandle;
         EditorDocuments _panels;
         EditorDocumentsHandle _panelHandle;
+        SceneEditHistory _history;
         ControlService _service;
         int _saves = 0;
     };
@@ -233,7 +247,7 @@ namespace BECore::Tests {
         EXPECT_EQ(SetCode("sprites[0].name", "\"\""), "out_of_range");
         EXPECT_EQ(SetCode("sprites[0].name", "\"queen\""), "ok") << "the name held already";
         EXPECT_EQ(Entry(kQueen).srcRect.w, 8.0f);
-        EXPECT_EQ(Document().GetHistory().GetStepCount(), 0u);
+        EXPECT_EQ(Document().GetSteps().GetStepCount(), 0u);
         EXPECT_TRUE(DirtyRows().empty());
 
         const ControlReply renamed = Set("sprites[0].name", "\"castle\"");
@@ -245,7 +259,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_library.GetSprite(kQueen), nullptr);
         EXPECT_EQ(DirtyRows(), (Vector<String>{"library:sprites"}));
 
-        ASSERT_EQ(Document().Undo(), EditResult::Applied);
+        ASSERT_EQ(Undo(), EditResult::Applied);
         EXPECT_EQ(Get("sprites[0].name"), "\"queen\"");
     }
 
@@ -281,9 +295,9 @@ namespace BECore::Tests {
         EXPECT_EQ(StringOf(cleared.Result(), "value"), "");
         EXPECT_FALSE(Entry(kQueen).atlas.has_value());
 
-        ASSERT_EQ(Document().Undo(), EditResult::Applied);
+        ASSERT_EQ(Undo(), EditResult::Applied);
         EXPECT_EQ(Get("sprites[0].atlas.name"), "\"ui\"");
-        ASSERT_EQ(Document().Undo(), EditResult::Applied);
+        ASSERT_EQ(Undo(), EditResult::Applied);
         EXPECT_FALSE(Entry(kQueen).atlas.has_value());
         EXPECT_TRUE(DirtyRows().empty());
     }
@@ -333,24 +347,45 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Start());
         ASSERT_EQ(SetCode("sprites[0].srcRect.w", "16"), "ok");
         ASSERT_EQ(SetCode("sprites[0].srcRect.w", "16"), "ok");
-        EXPECT_EQ(Document().GetHistory().GetStepCount(), 1u) << "a value held already is no step";
+        EXPECT_EQ(Document().GetSteps().GetStepCount(), 1u) << "a value held already is no step";
         ASSERT_EQ(SetCode("sprites[0].srcRect.h", "12"), "ok");
-        EXPECT_EQ(Document().GetHistory().GetStepCount(), 2u);
+        EXPECT_EQ(Document().GetSteps().GetStepCount(), 2u);
 
-        ASSERT_EQ(Document().Undo(), EditResult::Applied);
+        ASSERT_EQ(Undo(), EditResult::Applied);
         EXPECT_EQ(Get("sprites[0].srcRect.h"), "8.0");
         EXPECT_EQ(Get("sprites[0].srcRect.w"), "16.0") << "one write is one step";
-        ASSERT_EQ(Document().Undo(), EditResult::Applied);
+        ASSERT_EQ(Undo(), EditResult::Applied);
         EXPECT_TRUE(DirtyRows().empty());
-        ASSERT_EQ(Document().Redo(), EditResult::Applied);
+        ASSERT_EQ(Redo(), EditResult::Applied);
         EXPECT_EQ(DirtyRows(), (Vector<String>{"library:sprites"}));
 
         ASSERT_TRUE(Call("doc_save", kSaveParams).IsOk());
         EXPECT_TRUE(DirtyRows().empty());
-        ASSERT_EQ(Document().Undo(), EditResult::Applied);
+        ASSERT_EQ(Undo(), EditResult::Applied);
         EXPECT_EQ(DirtyRows(), (Vector<String>{"library:sprites"}));
-        ASSERT_EQ(Document().Redo(), EditResult::Applied);
+        ASSERT_EQ(Redo(), EditResult::Applied);
         EXPECT_TRUE(DirtyRows().empty());
+    }
+
+    TEST_F(SpriteLibraryDocumentTest, JumpToMovesAlongTheStepsOfTheHistoryTheDocumentGives) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(SetCode("sprites[0].srcRect.w", "16"), "ok");
+        ASSERT_EQ(SetCode("sprites[0].srcRect.h", "12"), "ok");
+        ContentDocument& document = Document();
+        const auto history = document.GetHistory();
+        ASSERT_TRUE(history.has_value());
+        ASSERT_NE(*history, nullptr);
+        EXPECT_EQ((*history)->GetStepCount(), 2u);
+
+        EXPECT_EQ(document.JumpTo(0).value(), EditResult::Applied);
+        EXPECT_EQ(Get("sprites[0].srcRect.w"), "8.0");
+        EXPECT_EQ(Get("sprites[0].srcRect.h"), "8.0");
+        EXPECT_TRUE(DirtyRows().empty());
+
+        EXPECT_EQ(document.JumpTo(2).value(), EditResult::Applied);
+        EXPECT_EQ(Get("sprites[0].srcRect.h"), "12.0");
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"library:sprites"}));
+        EXPECT_EQ(document.JumpTo(5).value(), EditResult::NothingToDo);
     }
 
     TEST_F(SpriteLibraryDocumentTest, ThePanelShowsAClientsWriteAndItsSaveMarksTheSavedPoint) {
@@ -364,14 +399,14 @@ namespace BECore::Tests {
         EXPECT_EQ(_model->GetView().rectW, 16.0f);
         EXPECT_EQ(Entry(kQueen).srcRect.w, 16.0f) << "the stale field of the form is no edit of the panel";
         EXPECT_TRUE(_model->GetView().dirty);
-        EXPECT_EQ(Document().GetHistory().GetStepCount(), 1u);
+        EXPECT_EQ(Document().GetSteps().GetStepCount(), 1u);
 
         EditorCommandEvent::Emit(EditorCommandIds::kTextureSave);
         _model->Update();
 
         EXPECT_FALSE(_model->GetView().dirty);
         EXPECT_NE(ReadFile(LibraryFile()).find("w=\"16\""), String::npos);
-        ASSERT_EQ(Document().Undo(), EditResult::Applied);
+        ASSERT_EQ(Undo(), EditResult::Applied);
         _model->Update();
         EXPECT_TRUE(_model->GetView().dirty);
         EXPECT_EQ(_model->GetView().rectW, 8.0f);
@@ -383,7 +418,7 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(AddInThePanel());
 
-        EXPECT_EQ(Document().Undo(), EditResult::NothingToDo);
+        EXPECT_EQ(Undo(), EditResult::NothingToDo);
         EXPECT_EQ(DirtyRows(), (Vector<String>{"library:sprites"}));
         ASSERT_TRUE(Call("doc_save", kSaveParams).IsOk());
         EXPECT_TRUE(DirtyRows().empty());
@@ -391,7 +426,7 @@ namespace BECore::Tests {
         // An undo of a client's write does not take the panel's unsaved change with it
         ASSERT_TRUE(AddInThePanel());
         ASSERT_EQ(SetCode("sprites[0].srcRect.w", "20"), "ok");
-        ASSERT_EQ(Document().Undo(), EditResult::Applied);
+        ASSERT_EQ(Undo(), EditResult::Applied);
         EXPECT_EQ(DirtyRows(), (Vector<String>{"library:sprites"}));
     }
 
@@ -403,11 +438,11 @@ namespace BECore::Tests {
         changed.texturePath = "assets/queen_2.png"_intern;
         _library.AddOrUpdate(changed);
 
-        EXPECT_EQ(Document().Undo(), EditResult::StepDropped);
+        EXPECT_EQ(Undo(), EditResult::StepDropped);
 
         EXPECT_EQ(Entry(kQueen).srcRect.w, 16.0f);
         EXPECT_EQ(Entry(kQueen).texturePath, changed.texturePath);
-        EXPECT_EQ(Document().GetHistory().GetStepCount(), 0u);
+        EXPECT_EQ(Document().GetSteps().GetStepCount(), 0u);
         EXPECT_EQ(DirtyRows(), (Vector<String>{"library:sprites"}));
     }
 
@@ -418,10 +453,43 @@ namespace BECore::Tests {
         newcomer.name = kQueen;
         _library.AddOrUpdate(newcomer);
 
-        EXPECT_EQ(Document().Undo(), EditResult::StepDropped);
+        EXPECT_EQ(Undo(), EditResult::StepDropped);
 
         EXPECT_EQ(Get("sprites[0].name"), "\"castle\"");
         EXPECT_TRUE(Entry(kQueen).texturePath.Empty());
+    }
+
+    TEST_F(SpriteLibraryDocumentTest, TheUndoMethodTakesBackToTheSavedPointAndIsCleanThere) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(SetCode("sprites[0].srcRect.w", "16"), "ok");
+        ASSERT_TRUE(Call("doc_save", kSaveParams).IsOk());
+        ASSERT_EQ(SetCode("sprites[0].srcRect.h", "12"), "ok");
+        ASSERT_EQ(DirtyRows(), (Vector<String>{"library:sprites"}));
+
+        const ControlReply undone = Call("undo", kSaveParams);
+
+        ASSERT_TRUE(undone.IsOk()) << undone.ErrorMessage().c_str();
+        EXPECT_EQ(Get("sprites[0].srcRect.h"), "8.0");
+        EXPECT_EQ(BoolOf(undone.Result(), "dirty"), Optional<bool>(false));
+        EXPECT_TRUE(DirtyRows().empty());
+        const ControlReply history = Call("history", kSaveParams);
+        EXPECT_EQ(IntOf(history.Result(), "saved"), Optional<int64_t>(1));
+        const ControlReply redone = Call("redo", kSaveParams);
+        EXPECT_EQ(IntOf(redone.Result(), "applied"), Optional<int64_t>(1));
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"library:sprites"}));
+    }
+
+    TEST_F(SpriteLibraryDocumentTest, AfterAPanelEditTheHistoryIsEmpty) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(SetCode("sprites[0].srcRect.w", "16"), "ok");
+        ASSERT_TRUE(AddInThePanel());
+
+        const ControlReply history = Call("history", kSaveParams);
+        const ControlReply undone = Call("undo", kSaveParams);
+
+        EXPECT_EQ(IntOf(history.Result(), "count"), Optional<int64_t>(0));
+        EXPECT_EQ(IntOf(undone.Result(), "applied"), Optional<int64_t>(0));
+        EXPECT_EQ(Get("sprites[0].srcRect.w"), "16.0");
     }
 
 }  // namespace BECore::Tests

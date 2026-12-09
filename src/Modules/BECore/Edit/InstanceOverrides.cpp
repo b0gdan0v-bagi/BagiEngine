@@ -2,6 +2,7 @@
 
 #include <BECore/Edit/ComponentEditState.h>
 #include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/EditJournal.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/HashSerializer.h>
 #include <BECore/Scene/IComponent.h>
@@ -174,6 +175,63 @@ namespace BECore {
     bool InstanceOverride::SameTarget(const InstanceOverride& other) const {
         return kind == other.kind && node == other.node && child == other.child && componentType == other.componentType && componentOrdinal == other.componentOrdinal && elements == other.elements &&
                part == other.part && field == other.field && name == other.name && ordinal == other.ordinal;
+    }
+
+    bool IsFieldKind(InstanceOverrideKind kind) {
+        return kind == InstanceOverrideKind::NodeField || kind == InstanceOverrideKind::ComponentField || kind == InstanceOverrideKind::ElementField;
+    }
+
+    const char* InstanceOverride::ApplyRefusal() const {
+        if (refusal.empty()) {
+            return nullptr;
+        }
+        switch (kind) {
+            case InstanceOverrideKind::ChildRemoved:
+            case InstanceOverrideKind::ElementRemoved:
+                return nullptr;
+            case InstanceOverrideKind::ComponentRemoved:
+                return componentOrdinal > 0 ? refusal.c_str() : nullptr;
+            default:
+                return refusal.c_str();
+        }
+    }
+
+    EditKey InstanceOverride::MakeEditKey() const {
+        switch (kind) {
+            case InstanceOverrideKind::ComponentAdded:
+            case InstanceOverrideKind::ComponentRemoved:
+            case InstanceOverrideKind::WholeComponent:
+                return EditKey::OfComponent(node, componentType, componentOrdinal);
+            case InstanceOverrideKind::ElementAdded:
+            case InstanceOverrideKind::ElementRemoved:
+            case InstanceOverrideKind::PartAdded:
+            case InstanceOverrideKind::PartRemoved:
+                return EditKey::OfElementList(node, componentType, componentOrdinal);
+            case InstanceOverrideKind::ChildAdded:
+                return EditKey::OfChildAdded(node, child);
+            case InstanceOverrideKind::ChildRemoved:
+                return EditKey::OfChildRemoved(node, name);
+            default:
+                break;
+        }
+        EditKey key;
+        key.node = node;
+        key.componentType = componentType;
+        key.componentOrdinal = componentOrdinal;
+        key.part = part;
+        key.field = field != nullptr ? field->name : StringView{};
+        for (const PoolString element : elements) {
+            key.elements.push_back(element);
+        }
+        return key;
+    }
+
+    bool InstanceOverrides::IsEdited(const InstanceOverride& item, const EditJournal& journal) {
+        if (journal.Has(item.MakeEditKey())) {
+            return true;
+        }
+        // A component whose element lists changed is one item, whichever of the two the person edited
+        return item.kind == InstanceOverrideKind::WholeComponent && journal.Has(EditKey::OfElementList(item.node, item.componentType, item.componentOrdinal));
     }
 
     /// One making of the list: walks the live nodes beside their prefabs

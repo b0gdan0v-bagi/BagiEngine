@@ -81,7 +81,7 @@ The skills and agents are **one copy, in the engine**. The game links them; it d
 
 ```bash
 mkdir -p .claude/skills .claude/agents .claude/rules
-for s in build clang-format strip-pch-includes todo-loop todo-merge todo-add todo-db sync; do
+for s in build clang-format strip-pch-includes todo-loop todo-merge todo-add todo-db sync content-edit; do
     ln -s ../../engine/.claude/skills/$s .claude/skills/$s
 done
 for a in todo-architect todo-classifier todo-developer todo-reviewer; do
@@ -95,7 +95,7 @@ The rules are the game's own files, with the same headings as the engine's, beca
 
 | File | Template | What to fill in |
 |------|----------|-----------------|
-| `.claude/settings.json` | [.claude/settings.json](.claude/settings.json) of the engine | `cp engine/.claude/settings.json .claude/settings.json`: the SessionStart hook that gives a hand session the machine's pool of build jobs. Copied, not linked, so the game may add settings of its own; the hook's logic is a script of the engine and comes with `Update engine` |
+| `.claude/settings.json` | [.claude/settings.json](.claude/settings.json) of the engine | `cp engine/.claude/settings.json .claude/settings.json`: the SessionStart hook that gives a hand session the machine's pool of build jobs, and the PreToolUse content guard that warns when a model writes a content XML by hand (skill `content-edit`). Copied, not linked, so the game may add settings of its own; the hooks' logic is a script of the engine and comes with `Update engine` |
 | `.claude/rules/build-project.md` | [.claude/rules/build-project.md](.claude/rules/build-project.md) of the engine (Chess has a filled one) | Product `Bagi<Name>`, Tests `<Name>Tests`, source paths `src tests`, the extra configure trigger "the pointer of `engine` moved", `--root .` everywhere, format scope `src/`, `config/`, `tests/` |
 | `.claude/rules/todo-project.md` | Chess's | two areas: game (`<area>`, `<R>` = `.`, base `main`) and engine (`engine`, `<R>` = `engine`, base `main`), both bases the PC branch on a named PC (the engine's file, "The base on a PC"); the zones nobody edits (the vendored code of `engine/`); the classifier's `needs engine change` |
 | `.claude/rules/engine-and-todo.md` | Chess's | the name of the game |

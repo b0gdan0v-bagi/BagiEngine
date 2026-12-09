@@ -9,6 +9,7 @@ import itertools
 import json
 import os
 import shutil
+import subprocess
 import time
 import traceback
 from pathlib import Path
@@ -35,6 +36,9 @@ LIBRARY_PATTERNS = ("*.dll", "*.dylib", "*.so")
 NOT_COPIED_DIRS = {"tests", "__pycache__"}
 # What the runner's copy needs of the engine's other tools.
 TOOL_NEIGHBOURS = (Path("alltests") / "alltests_host.py",)
+# The engine of the runner that makes a run, which is not always a folder of the game's checkout.
+ENGINE_DIR = arena_project.ARENA_DIR.parent.parent
+GIT_SECONDS = 5
 STDERR_TAIL_CHARACTERS = 2000
 
 
@@ -144,12 +148,43 @@ def _new_folder(home: Path, task: str, now: float | None) -> Path:
         return folder
 
 
-def create(catalog: arena_tasks.Catalog, name: str, scale: float = 1.0, now: float | None = None) -> Path:
-    """A new run of the task `name` in the runs' home, with copies of everything it will read; nothing is left when it cannot
-    be made. Whether the task may start now (`arena_tasks.problems`) is the caller's question."""
+def _git(folder: Path, run, *arguments: str) -> str | None:
+    """The output of `git -C folder ...`, or None for anything that is not a plain answer."""
+    try:
+        done = run(["git", "-C", str(folder), *arguments], capture_output=True, text=True, timeout=GIT_SECONDS, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def _checkout_state(folder: Path, run) -> tuple[str | None, bool | None]:
+    """The sha of HEAD of the checkout `folder` and whether its tracked files have changes; None for what is not known."""
+    head = _git(folder, run, "rev-parse", "HEAD")
+    if head is None or not head.strip():
+        return None, None
+    status = _git(folder, run, "status", "--porcelain", "--untracked-files=no")
+    return head.strip(), None if status is None else bool(status.strip())
+
+
+def commit_of(root: Path, engine_dir: Path, run=subprocess.run) -> dict:
+    """The commits a run was made at: the sha of HEAD of the game's `root` and of the engine, and `dirty`, true when either has
+    changes in tracked files (the two shas do not say which; a person looks at both checkouts). None for a folder that is no git
+    checkout, a missing git or a git that does not answer: never a failure. `dirty` is None when the root's state is not known."""
+    root_sha, root_dirty = _checkout_state(root, run)
+    engine_sha, engine_dirty = _checkout_state(engine_dir, run)
+    dirty = None if root_dirty is None else bool(root_dirty or engine_dirty)
+    return {"root": root_sha, "engine": engine_sha, "dirty": dirty}
+
+
+def create(catalog: arena_tasks.Catalog, task: str | arena_tasks.Task, scale: float = 1.0, now: float | None = None) -> Path:
+    """A new run of the task, the name of a task of the folder or a task read from elsewhere, in the runs' home, with copies of
+    everything it will read; nothing is left when it cannot be made. Whether the task may start now (`arena_tasks.problems`)
+    is the caller's question."""
     if not 0 < scale <= 1:
         raise Refused(f"the scale must be above 0 and at most 1, not {scale}")
-    task = arena_tasks.load_task(catalog, name)
+    if isinstance(task, str):
+        task = arena_tasks.load_task(catalog, task)
+    name = task.name
     project = catalog.project
     program, files = _program_and_files(catalog, task)
     sources = _sources(catalog, files)
@@ -163,7 +198,8 @@ def create(catalog: arena_tasks.Catalog, name: str, scale: float = 1.0, now: flo
         info = {"format": RUN_FORMAT, "version": RUN_VERSION, "name": task.name, "task": task.data, "fingerprint": task.fingerprint,
                 "scale": scale, "portionCells": task.data.get("portionCells", catalog.adapter.portion_cells),
                 "seedLimit": project.seed_limit, "scaleShift": project.scale_shift, "program": program.as_posix(),
-                "adapter": project.adapter.name,
+                "adapter": project.adapter.name, "source": None if task.source is None else task.source.as_json(),
+                "commit": commit_of(project.root, ENGINE_DIR),
                 "register": None if project.seed_ranges is None else f"{REGISTER_DIR}/{project.seed_ranges.name}", "copies": copies}
         # Written last: a folder without it is not a run.
         arena_host.write_atomic(folder / RUN_FILE, json.dumps(info, indent=1, ensure_ascii=False) + "\n")

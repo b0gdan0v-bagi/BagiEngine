@@ -6,6 +6,7 @@
 #include <BECore/Control/ControlActivity.h>
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlTouches.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/PoolString/PoolString.h>
@@ -73,7 +74,7 @@ namespace BECore::Tests {
                 _manager->Initialize();
                 _scene = _manager->GetSceneByName("Main"_intern);
                 ASSERT_NE(_scene, nullptr);
-                RegisterSceneControl(_service, [this] { return _active; });
+                RegisterSceneControl(_service, [this] { return _active; }, {}, &_history);
                 _active = _scene;
             }
 
@@ -120,6 +121,7 @@ namespace BECore::Tests {
             IntrusivePtr<SceneManager> _manager;
             Scene* _scene = nullptr;
             Scene* _active = nullptr;  // what the provider gives
+            SceneEditHistory _history;
         };
 
     }  // namespace
@@ -397,7 +399,7 @@ namespace BECore::Tests {
 
             /// Registers the methods again, in the authoring mode while _authoring is true
             void RegisterWithAuthoring() {
-                RegisterSceneControl(_service, [this] { return _active; }, [this] { return _authoring; });
+                RegisterSceneControl(_service, [this] { return _active; }, [this] { return _authoring; }, &_history);
             }
 
             bool _authoring = false;
@@ -442,6 +444,8 @@ namespace BECore::Tests {
         EXPECT_EQ(Read("QuadRendererComponent", "color.r"), "10");
         EXPECT_EQ(_service.Touches().Size(), 0u);
         EXPECT_TRUE(edits.edits.empty());
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_FALSE(_history.IsDirty());
     }
 
     TEST_F(SceneControlSetTest, ANameFieldTakesOnlyATextThePoolHolds) {
@@ -560,7 +564,8 @@ namespace BECore::Tests {
         EXPECT_EQ(probe->written, (Vector<String>{"enabled"}));
         ASSERT_EQ(_service.Touches().Size(), 1u);
         EXPECT_EQ(_service.Touches().At(0).field, "enabled");
-        EXPECT_EQ(edits.edits.size(), 1u);
+        EXPECT_TRUE(edits.edits.empty());
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 1u);
 
         EXPECT_EQ(Set("EnabledProbeComponent", "enabled", "0", client).ErrorCode(), "type_mismatch");
         EXPECT_FALSE(probe->IsEnabled());
@@ -581,11 +586,11 @@ namespace BECore::Tests {
         EXPECT_EQ(reply.Text(), Format(R"({{"id":1,"ok":true,"result":{{"component":"QuadRendererComponent","id":{},"node":"Thing","path":"color.g","value":5}}}})", id));
         ASSERT_EQ(_service.Touches().Size(), 1u);
         EXPECT_EQ(_service.Touches().At(0).nodeId, id);
-        ASSERT_EQ(edits.edits.size(), 1u);
-        EXPECT_EQ(edits.edits[0].second, &node);
+        EXPECT_TRUE(edits.edits.empty());
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 1u);
     }
 
-    TEST_F(SceneControlSetTest, AWriteIsATouchOfTheTopFieldAndAnEditOfTheNode) {
+    TEST_F(SceneControlSetTest, AWriteIsATouchOfTheTopFieldAndAStepOfTheHistory) {
         const IntrusivePtr<ControlClient> client = _service.OpenLocalClient("tool");
         const NodeEdits edits;
         const SceneNode& node = Node("Thing");
@@ -600,9 +605,74 @@ namespace BECore::Tests {
         EXPECT_EQ(touch.client.Get(), client.Get());
         ASSERT_EQ(_service.Activity().Size(), 1u);
         EXPECT_EQ(_service.Activity().At(0).node, node.GetRuntimeId());
+        EXPECT_TRUE(edits.edits.empty());
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        EXPECT_EQ(_history.GetSteps().GetLabel(0), "Set color of QuadRendererComponent");
+    }
+
+    TEST_F(SceneControlSetTest, AWriteIsAStepThatAnUndoAndARedoTakeBackAndForth) {
+        ASSERT_TRUE(Set("TransformComponent", "x", "-1.5").IsOk());
+        ASSERT_TRUE(Set("QuadRendererComponent", "color.g", "5").IsOk());
+        ASSERT_TRUE(Set("ClickableComponent", "actionName", R"("")").IsOk());
+        ASSERT_TRUE(Set("TextComponent", "text", R"("a text nothing has seen")").IsOk());
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 4u);
+        EXPECT_EQ(_history.GetSteps().GetLabel(1), "Set color of QuadRendererComponent");
+        EXPECT_TRUE(_history.IsDirty());
+
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Read("TextComponent", "text"), R"("before")");
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Read("ClickableComponent", "actionName"), R"("SceneControlKnown")");
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Read("QuadRendererComponent", "color.g"), "20");
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Read("TransformComponent", "x"), "1.0");
+        EXPECT_FALSE(_history.IsDirty());
+
+        ASSERT_EQ(_history.JumpTo(*_scene, 4), EditResult::Applied);
+        EXPECT_EQ(Read("TransformComponent", "x"), "-1.5");
+        EXPECT_EQ(Read("QuadRendererComponent", "color.g"), "5");
+        EXPECT_EQ(Read("TextComponent", "text"), R"("a text nothing has seen")");
+        EXPECT_TRUE(_history.IsDirty());
+    }
+
+    TEST_F(SceneControlSetTest, TheEnabledFlagIsAStepToo) {
+        const IntrusivePtr<EnabledProbeComponent> probe = New<EnabledProbeComponent>();
+        Node("Thing").AddComponent(probe);
+
+        ASSERT_TRUE(Set("EnabledProbeComponent", "enabled", "false").IsOk());
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        EXPECT_EQ(_history.GetSteps().GetLabel(0), "Set enabled of EnabledProbeComponent");
+
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_TRUE(probe->IsEnabled());
+        EXPECT_EQ(Read("EnabledProbeComponent", "enabled"), "true");
+        EXPECT_FALSE(_history.IsDirty());
+    }
+
+    TEST_F(SceneControlSetTest, TheValueHeldAlreadyIsNoStep) {
+        ASSERT_TRUE(Set("TransformComponent", "x", "1").IsOk());
+        ASSERT_TRUE(Set("QuadRendererComponent", "color.r", "10").IsOk());
+
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_FALSE(_history.IsDirty());
+    }
+
+    TEST_F(SceneControlSetTest, ANodeThatIsGeneratedOrBelowOneIsWrittenWithNoStepAndNoMark) {
+        SceneNode& thing = Node("Thing");
+        thing.AddChild("Made"_intern);
+        SceneNode& made = Node("Thing/Made");
+        ASSERT_TRUE(made.IsGenerated());
+        made.AddComponent(New<EnabledProbeComponent>());
+        const NodeEdits edits;
+
+        const ControlReply reply = Call("scene_set", R"({"node":"Thing/Made","component":"EnabledProbeComponent","path":"enabled","value":false})");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_FALSE(_history.IsDirty());
         ASSERT_EQ(edits.edits.size(), 1u);
-        EXPECT_EQ(edits.edits[0].first, _scene);
-        EXPECT_EQ(edits.edits[0].second, &node);
+        EXPECT_EQ(edits.edits[0].second, &made);
     }
 
 }  // namespace BECore::Tests
