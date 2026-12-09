@@ -283,6 +283,72 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(File()), expected);
     }
 
+    TEST_F(NodeFileDocumentTest, AChangedFormIsOneStepThatAnUndoTakesBackAndASaveKeepsTheLayoutOf) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(Read(At("x", kTransform)), "10.0");  // the first read
+
+        const auto removeRect = [](NodeFormEdit& edit) { return RemoveComponent(edit.node, "RectComponent"); };
+        const size_t steps = _document->PeekHistory().GetStepCount();
+        ASSERT_TRUE(_document->ChangeForm({}, removeRect, "Remove the rect"));
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), steps + 1);
+        EXPECT_EQ(Read(At("width", "RectComponent")), "component_not_found");
+        EXPECT_TRUE(_document->HasUnsavedEdits());
+
+        EXPECT_EQ(Undo(), EditResult::Applied);
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        EXPECT_EQ(Read(At("width", "RectComponent")), "30.0");
+
+        ASSERT_TRUE(_document->Redo());
+        EXPECT_TRUE(Save().empty());
+        EXPECT_EQ(ReadFile(File()), Replaced(_original, "    <component type=\"RectComponent\" width=\"30\" height=\"40\" />\n", ""));
+    }
+
+    TEST_F(NodeFileDocumentTest, AChangedFormBelowTheNodeIsFoundByItsPathAndANodeThatHoldsNothingAnyMoreLosesItsList) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        ASSERT_TRUE(_document->ChangeForm(At("", {}, "Lid"), [](NodeFormEdit& edit) { return RemoveComponent(edit.node, "TransformComponent"); }, "Strip the lid"));
+        EXPECT_TRUE(Save().empty());
+        const String saved = ReadFile(File());
+        EXPECT_EQ(saved.find("x=\"1\" y=\"2\""), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find("<node name=\"Lid\""), String::npos);
+        EXPECT_NE(saved.find("<!-- where it is -->"), String::npos);
+    }
+
+    TEST_F(NodeFileDocumentTest, AChangeThatIsRefusedOrDoesNotLoadRecordsNothing) {
+        ASSERT_NO_FATAL_FAILURE(StartNesting());
+        ASSERT_EQ(Read(At("x", kTransform)), "10.0");
+        const size_t steps = _document->PeekHistory().GetStepCount();
+        const auto nothing = [](NodeFormEdit& /*edit*/) { return StructureEdit{}; };
+
+        // An instance of another node file cannot be spliced: its changes are overrides of its reference
+        const auto instance = _document->ChangeForm(At("", {}, "Badge"), nothing, "Change the badge");
+        ASSERT_FALSE(instance);
+        EXPECT_EQ(instance.error().code, ControlErrors::kNotEditable);
+        const auto missing = _document->ChangeForm(At("", {}, "Nobody"), nothing, "Change nobody");
+        ASSERT_FALSE(missing);
+
+        // A splice that says no
+        const auto refused = _document->ChangeForm({}, [](NodeFormEdit& edit) { return RemoveComponent(edit.node, "RectComponent"); }, "Remove the rect");
+        ASSERT_FALSE(refused);
+        EXPECT_NE(refused.error().message.find("RectComponent"), String::npos);
+
+        // A component of a class that does not exist loads as another one
+        const auto unloadable = _document->ChangeForm(
+            {},
+            [](NodeFormEdit& edit) {
+                edit.node.child("components").append_child("component").append_attribute("type").set_value("NoSuchComponent");
+                return StructureEdit{};
+            },
+            "Add nothing known");
+        ASSERT_FALSE(unloadable);
+
+        // A splice that changes nothing
+        ASSERT_TRUE(_document->ChangeForm({}, nothing, "Change nothing"));
+
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), steps);
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+    }
+
     TEST_F(NodeFileDocumentTest, ADefaultWrittenBackTakesTheAttributeOutOfTheElement) {
         ASSERT_NO_FATAL_FAILURE(Start());
 

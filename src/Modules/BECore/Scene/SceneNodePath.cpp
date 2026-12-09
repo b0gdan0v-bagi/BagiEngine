@@ -108,6 +108,28 @@ namespace BECore {
         }
     }
 
+    std::expected<Vector<SceneNodePathSegment>, StringView> SplitSceneNodePath(StringView path) {
+        if (path.size() > SceneNodePathLimits::kMaxPathBytes) {
+            return std::unexpected(StringView("the node path is too long"));
+        }
+        Vector<SceneNodePathSegment> segments;
+        String name;
+        Segment segment{name};
+        size_t position = 0;
+        for (;; ++position) {
+            if (segments.size() >= SceneNodePathLimits::kMaxSegments) {
+                return std::unexpected(StringView("the node path has too many segments"));
+            }
+            if (const auto read = ReadSegment(path, position, segment); !read) {
+                return std::unexpected(read.error());
+            }
+            segments.push_back({segment.name, segment.sibling});
+            if (position >= path.size()) {
+                return segments;
+            }
+        }
+    }
+
     namespace {
 
         void AppendEscapedName(String& path, const SceneNode& node) {

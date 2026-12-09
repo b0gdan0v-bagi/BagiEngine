@@ -2,7 +2,7 @@
 
 ## Overview
 
-Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everything is reflected and loaded from `config/SceneConfig.xml` (the editor: `.claude/rules/widgets-module.md`).
+Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everything is reflected and loaded from `config/SceneConfig.xml`.
 
 | Class | Role |
 |-------|------|
@@ -27,7 +27,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 </nodes></scene></scenes></SceneManager>
 ```
 
-`type` is the component class name; fields lose the underscore. A `<node type>` makes a `SceneNode` subclass through its factory (unknown: an error and a plain node). A sleeping component has `enabled="false"` ("Component lifecycle"). A game's `SceneConfig.xml` wins.
+`type` is the component class name; fields lose the underscore. A `<node type>` makes a `SceneNode` subclass through its factory (unknown: an error and a plain node). A sleeping component has `enabled="false"` ("Component lifecycle").
 
 **Nested nodes:** a node can hold `<children><node name layer>..</node></children>` after its `<components>`, to any depth, in file order, wired like a top-level node. A child may be a `<node ref>` ("Node files").
 
@@ -53,7 +53,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 
 `NodeFileDocument`: a node file edited as data, for the `doc_*` methods (`.claude/rules/control-document-api.md`), over `XmlFileDocument`. Nested instances are expanded for a request and kept as `<node ref>` in what it saves. A save patches the file as "Saving" does (`PatchNodeElement`, removals too); a change on disk of it or of a file it nests is read with the unsaved fields moved onto it. A save reaches edited scenes (`Edit/CLAUDE.md`, "A changed node file").
 
-For a window over it: `GetRevision()` moves exactly when the current form does (no I/O), `PeekHistory()` reads no file, `MakeView()` is a detached node of the current form (null before the first read), and `SetMany(where, writes)` writes several leaves as one step, or none when one is refused (`Set` is its case of one). `NodeFileWrites` turns the difference of a live component or node and the file's into those writes (what no leaf says is refused with the path; `onlyFields` limits it to some fields).
+For a window over it: `GetRevision()` moves exactly when the current form does (no I/O), `PeekHistory()` reads no file, `MakeView()` is a detached node of the current form (null before the first read), and `SetMany(where, writes)` writes several leaves as one step, or none when one is refused (`Set` is its case of one). `ChangeForm(where, change, label)` splices into the form of one node (`NodeFileStructure`: components and children, `PlaceAfterPartner`), one step, refused below a `<node ref>` or when the splice does not load as written. `NodeFileWrites` turns the difference of a live component or node and the file's into those writes (what no leaf says is refused with the path; `onlyFields` limits it to some fields).
 
 ## Editing the tree
 
@@ -142,7 +142,6 @@ A scene says how big its picture is in scene units: `<scene type="Scene" name="G
 | `TextComponent` | `_text`, `_fontPath`, `_fontSize`, `_color`, `_align`, ... | Draws text in the node's box in `OnDraw()` (`Text/CLAUDE.md`) |
 | `UICanvasComponent` | `_space`, `_visible`, `_elements`, ... | A canvas of in-game UI (`UI/CLAUDE.md`) |
 | `ParticleEmitterComponent` | `_effect`, `_playOnStart`, `_burstAction` | Plays a `ParticleEffect` at the node, one `DrawGeometry` batch (`Particles/CLAUDE.md`) |
-| `RenderProbeComponent`, `ChangeToRandomColorDebugComponent` | | Debug: cells of the renderer primitives; recolors the node's quad on an action |
 
 ## Adding a component
 
