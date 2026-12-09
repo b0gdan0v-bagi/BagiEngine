@@ -23,7 +23,8 @@ namespace BECore {
      */
     CORE_ENUM(EditLayerState, uint8_t, NotApplicable, Persistent, NotRemembered)
 
-    /// How far "Discard my edits" is: Running while the page empties the layer and writes that to IndexedDB, Failed with a reason when it could not (the page then stays as it is)
+    /// How far "Discard my edits" is: Running while the page empties the layer and writes that to IndexedDB, Failed with a reason when it could not (the folder is then already empty in this page, see
+    /// web/CLAUDE.md, "`edits.js`")
     CORE_ENUM(EditLayerDiscardState, uint8_t, Idle, Running, Failed)
 
     /**
@@ -52,5 +53,22 @@ namespace BECore {
 
     /// For tests: replace what RequestEditLayerDiscard() calls. An empty function restores the default.
     void SetEditLayerDiscardHandler(MoveOnlyFunction<void()> handler);
+
+    /// What the page said about an export: @p message is one line, for a toast and the log (what was exported, or why nothing was)
+    struct EditLayerExportResult {
+        bool ok = false;
+        String message;
+    };
+
+    /**
+     * @brief Ask the page to write the files of the layer as an edits package (tools/webedit/CLAUDE.md) and download it.
+     *
+     * The page does it before the call returns (Module.bagiEdits.exportChanges), so the result is final. Only saved files are in the
+     * package, and no deleted one. Off the web, and on a page without the script, ok is false with the reason. Main thread only.
+     */
+    [[nodiscard]] EditLayerExportResult ExportEditLayer();
+
+    /// For tests: replace what ExportEditLayer() asks; the handler gets the content version the page would. An empty function restores the default.
+    void SetEditLayerExportHandler(MoveOnlyFunction<EditLayerExportResult(uint32_t)> handler);
 
 }  // namespace BECore

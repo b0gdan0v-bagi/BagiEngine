@@ -228,27 +228,34 @@ namespace BECore::Tests {
         EXPECT_EQ(_commands.Count(EditorCommandIds::kFileQuit), 1u);
     }
 
-    TEST_F(MainMenuAssetTest, TheFileMenuOffersDiscardMyEditsBeforeQuitInABrowser) {
+    TEST_F(MainMenuAssetTest, TheFileMenuOffersExportChangesAndDiscardMyEditsBeforeQuitInABrowser) {
         const ScopedEditorHost host(EditorHostKind::Browser);
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         ASSERT_NO_FATAL_FAILURE(Click("file"));
 
+        const ImGuiItemRecord* exportEdits = Find("exportEdits");
         const ImGuiItemRecord* discard = Find("discardEdits");
         const ImGuiItemRecord* quit = Find("quit");
+        ASSERT_NE(exportEdits, nullptr);
         ASSERT_NE(discard, nullptr);
         ASSERT_NE(quit, nullptr);
+        EXPECT_LT(exportEdits->minY, discard->minY);
         EXPECT_LT(discard->minY, quit->minY);
+        ASSERT_NO_FATAL_FAILURE(Click("exportEdits"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kEditLayerExport), 1u);
+        ASSERT_NO_FATAL_FAILURE(Click("file"));
         ASSERT_NO_FATAL_FAILURE(Click("discardEdits"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kEditLayerDiscard), 1u);
     }
 
-    TEST_F(MainMenuAssetTest, ADesktopFileMenuHasNoPageLayerToDiscard) {
+    TEST_F(MainMenuAssetTest, ADesktopFileMenuHasNoPageLayerToExportOrDiscard) {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         ASSERT_NO_FATAL_FAILURE(Click("file"));
 
         EXPECT_NE(Find("quit"), nullptr);
         EXPECT_EQ(Find("discardEdits"), nullptr);
+        EXPECT_EQ(Find("exportEdits"), nullptr);
     }
 
     TEST_F(MainMenuAssetTest, TheViewMenuListsThePanelsInTheOrderOfTheOldMenu) {

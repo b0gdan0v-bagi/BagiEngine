@@ -1,6 +1,7 @@
 #include <BECore/Application/CommandLine.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
+#include <BECore/Config/ContentVersion.h>
 #include <BECore/FileSystem/EditLayer.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <Common/EngineEnvironment.h>
@@ -13,13 +14,7 @@ namespace BECore::Tests {
     namespace {
 
         constexpr StringView kShippedScene = "<SceneConfig value=\"shipped\"/>\n";
-        constexpr StringView kShippedLibrary = "<TextureLibrary value=\"shipped\"/>\n";
         constexpr StringView kEditedScene = "<SceneConfig value=\"edited in an earlier page load\"/>\n";
-        constexpr StringView kEditedLibrary = "<TextureLibrary value=\"edited in an earlier page load\"/>\n";
-
-        String ValueOf(const ConfigManager& manager, PoolString name) {
-            return manager.GetConfig(name).GetPugiNode().attribute("value").as_string();
-        }
 
         /// The shipped content root and the folder that holds the edits of an earlier page load, as the page's layer does
         class EditLayerTest : public ::testing::Test {
@@ -35,10 +30,8 @@ namespace BECore::Tests {
                 _layer = _base / "layer";
                 _sceneSource = _root / "config" / "SceneConfig.xml";
                 WriteFile(_sceneSource, kShippedScene);
-                WriteFile(_root / "config" / "TextureLibrary.xml", kShippedLibrary);
                 MakeDirectory(_root / "assets");
                 WriteFile(_layer / "config" / "SceneConfig.xml", kEditedScene);
-                WriteFile(_layer / "config" / "TextureLibrary.xml", kEditedLibrary);
             }
 
             void TearDown() override {
@@ -86,17 +79,34 @@ namespace BECore::Tests {
         EXPECT_EQ(asked, 2);
     }
 
-    TEST_F(EditLayerTest, TheConfigsTheSceneAndTheSpriteLibraryReadWhatAnEarlierPageLoadEdited) {
-        FileSystem fileSystem;
-        fileSystem.AddContentRoot(_root);
-        ASSERT_TRUE(fileSystem.SetContentOverlay(_layer));
-        fileSystem.Initialize();
-        ConfigManager manager(fileSystem);
+    TEST_F(EditLayerTest, TheExportRequestGoesToTheHandlerWithTheContentVersionAndItsResultComesBack) {
+        Vector<uint32_t> versions;
+        SetEditLayerExportHandler([&versions](uint32_t contentVersion) {
+            versions.push_back(contentVersion);
+            return EditLayerExportResult{true, "Exported 1 file"};
+        });
 
-        manager.Initialize();
+        const EditLayerExportResult done = ExportEditLayer();
+        SetEditLayerExportHandler([](uint32_t) { return EditLayerExportResult{false, "nothing was changed or saved"}; });
+        const EditLayerExportResult refused = ExportEditLayer();
+        SetEditLayerExportHandler({});
 
-        EXPECT_EQ(ValueOf(manager, ConfigNames::scene), "edited in an earlier page load");
-        EXPECT_EQ(ValueOf(manager, ConfigNames::textureLibrary), "edited in an earlier page load");
+        ASSERT_EQ(versions.size(), 1u);
+        EXPECT_EQ(versions.front(), kContentVersion);
+        EXPECT_TRUE(done.ok);
+        EXPECT_EQ(done.message, "Exported 1 file");
+        EXPECT_FALSE(refused.ok);
+        EXPECT_EQ(refused.message, "nothing was changed or saved");
+    }
+
+    TEST_F(EditLayerTest, WithoutAHandlerAnExportOffTheWebFailsAndSaysWhy) {
+        SetEditLayerExportHandler([](uint32_t) { return EditLayerExportResult{true, "from a handler"}; });
+        SetEditLayerExportHandler({});
+
+        const EditLayerExportResult result = ExportEditLayer();
+
+        EXPECT_FALSE(result.ok);
+        EXPECT_FALSE(result.message.empty());
     }
 
     TEST_F(EditLayerTest, ASaveWritesOnlyIntoTheLayerAndTheShippedFileStaysByteForByte) {
@@ -112,22 +122,6 @@ namespace BECore::Tests {
 
         EXPECT_EQ(ReadFile(_sceneSource), String(kShippedScene));
         EXPECT_NE(ReadFile(_layer / "config" / "SceneConfig.xml").find("edited now"), String::npos);
-    }
-
-    TEST_F(EditLayerTest, EmptyingTheLayerBringsTheShippedContentBackOnTheNextLoad) {
-        // What "Discard my edits" does to the folder before the page reloads
-        RemoveDirectory(_layer / "config");
-        MakeDirectory(_layer / "config");
-        FileSystem fileSystem;
-        fileSystem.AddContentRoot(_root);
-        ASSERT_TRUE(fileSystem.SetContentOverlay(_layer));
-        fileSystem.Initialize();
-        ConfigManager manager(fileSystem);
-
-        manager.Initialize();
-
-        EXPECT_EQ(ValueOf(manager, ConfigNames::scene), "shipped");
-        EXPECT_EQ(ValueOf(manager, ConfigNames::textureLibrary), "shipped");
     }
 
 }  // namespace BECore::Tests

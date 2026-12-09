@@ -27,6 +27,7 @@ namespace BECore {
             using namespace EditorCommandIds;
             static const Vector<EditorCommand> table = {
                 {kFileQuit, "Quit", std::nullopt, true},
+                {kEditLayerExport, "Export Changes", std::nullopt, false},
                 {kEditLayerDiscard, "Discard My Edits", std::nullopt, false},
                 {kViewCommandPalette, "Command Palette", kCtrlP, true},
                 {kViewPreferences, "Preferences", kCtrlComma, true},

@@ -32,7 +32,8 @@ namespace BECore {
     // Must be registered after ImGuiWidget and the `Bar` assets it draws (`MainToolbarPanel`, `MainMenuPanel`: their models update before
     // this widget draws them) and before the other editor windows, so they dock into this space.
     //
-    // In a browser it also shows, once per page load, what of the changes made here is kept (EditorHost.h), and asks before `editLayer.discard` drops them.
+    // In a browser it also shows, once per page load, what of the changes made here is kept (EditorHost.h), asks before `editLayer.discard` drops them and runs `editLayer.export` (a toast with the
+    // page's answer).
     //
     // It also owns the per-user editor state (EditorSettings, LayoutStore, the workspaces of WorkspaceSwitcher) and runs the commands it is in charge of
     // (EditorCommandEvent): quit, switch mode, switch the workspace, reset its layout and open the palette (`view.preferences` is the Preferences asset's own command, `view.saveLayout` is run by
@@ -77,8 +78,10 @@ namespace BECore {
         void ApplyPreferences(const EditorPreferences& preferences);
 
         void DrawMenuBar();
-        /// The modal that says a browser editor keeps nothing; opened on the first Update after Initialize took the notice
+        /// The once-per-load modal that says what a browser editor keeps; opened on the first Update after Initialize took the notice
         void DrawReloadNotice();
+        /// Runs `editLayer.export` at once: the page downloads the package, and the toast and the log carry its one line
+        void ExportEditLayerWithToast();
         /// The confirmation of `editLayer.discard`, then the wait for the page: a failed discard stays in the window with its reason, a reload ends the page
         void DrawDiscardEditsModal();
         /// Tells the panels the preferences they read (EditorPreferencesChangedEvent)

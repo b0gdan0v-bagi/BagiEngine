@@ -18,6 +18,7 @@
 #include <Widgets/EditorLayout/EditorPlayCommands.h>
 #include <Widgets/EditorLayout/GitBranch.h>
 #include <Widgets/EditorLayout/HotkeyDispatch.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/ImGuiLayoutText.h>
 #include <Widgets/ImGuiTheme.h>
@@ -36,7 +37,7 @@ namespace BECore {
         constexpr const char* kDiscardEditsId = "Discard My Edits###discardEdits";
         // The width of the text of a notice, in the height of the font
         constexpr float kNoticeWrapEm = 32.0f;
-        constexpr const char* kDiscardEditsText = "Discard everything you changed in this page? The page reloads with the content it came with.";
+        constexpr const char* kDiscardEditsText = "Discard everything you changed in this page? The page reloads with the content it came with. Export Changes first if you want to keep them.";
 
         /// Where the search for the engine's repository starts: the folder above the lowest layer of the `config` mount (the engine's own
         /// content), else the working directory
@@ -145,6 +146,10 @@ namespace BECore {
             _workspaces->SwitchTo(*workspace);
         } else if (event.commandId == kViewCommandPalette) {
             _palette.Open();
+        } else if (event.commandId == kEditLayerExport) {
+            if (IsEditorCommandAvailable(PoolString(kEditLayerExport).ToStringView())) {
+                ExportEditLayerWithToast();
+            }
         } else if (event.commandId == kEditLayerDiscard) {
             _discardOpenPending = IsEditorCommandAvailable(PoolString(kEditLayerDiscard).ToStringView());
         } else {
@@ -265,6 +270,16 @@ namespace BECore {
         _preferencesNotified = true;
     }
 
+    void EditorLayoutWidget::ExportEditLayerWithToast() {
+        const EditLayerExportResult result = ExportEditLayer();
+        if (result.ok) {
+            LOG_INFO("{}", result.message);
+        } else {
+            LOG_WARNING("Export Changes: {}", result.message);
+        }
+        EditorToastEvent::Emit(result.ok ? ToastLevel::Success : ToastLevel::Error, result.message);
+    }
+
     void EditorLayoutWidget::DrawReloadNotice() {
         if (_reloadNoticeLabel.empty()) {
             return;  // the notice is due once per page load, and only in a browser
@@ -314,7 +329,8 @@ namespace BECore {
         if (_discardRunning) {
             ImGui::TextUnformatted("Discarding...");
         } else if (!_discardError.empty()) {
-            ImGui::Text("The edits were not discarded, and the page stays as it is: %s", _discardError.c_str());
+            ImGui::Text("The edits were taken out of this page, but the browser's storage could not be cleared: they come back at a reload unless a later try works. Discard again to retry. (%s)",
+                        _discardError.c_str());
         } else {
             ImGui::TextUnformatted(kDiscardEditsText);
         }

@@ -1,5 +1,6 @@
 #include "EditLayer.h"
 
+#include <BECore/Config/ContentVersion.h>
 
 #ifdef __EMSCRIPTEN__
 #include <cstdlib>
@@ -17,6 +18,11 @@ namespace BECore {
 
         MoveOnlyFunction<void()>& Handler() {
             static MoveOnlyFunction<void()> handler;
+            return handler;
+        }
+
+        MoveOnlyFunction<EditLayerExportResult(uint32_t)>& ExportHandler() {
+            static MoveOnlyFunction<EditLayerExportResult(uint32_t)> handler;
             return handler;
         }
 
@@ -72,6 +78,26 @@ namespace BECore {
             return TakeText(static_cast<char*>(EM_ASM_PTR({
                 var edits = Module.bagiEdits;
                 var text = edits && typeof edits.discard === 'function' ? edits.discardError : 'this page has no edit layer';
+                return stringToNewUTF8(typeof text === 'string' ? text : '');
+            })));
+        }
+
+        // The page's export is synchronous: exportState and exportMessage are final when exportChanges returns
+        bool AskPageToExport(int contentVersion) {
+            return EM_ASM_INT({
+                var edits = Module.bagiEdits;
+                if (!edits || typeof edits.exportChanges !== 'function') {
+                    return 0;
+                }
+                edits.exportChanges($0);
+                return edits.exportState === 'done' ? 1 : 0;
+            }, contentVersion) != 0;
+        }
+
+        String PageExportMessage() {
+            return TakeText(static_cast<char*>(EM_ASM_PTR({
+                var edits = Module.bagiEdits;
+                var text = edits && typeof edits.exportChanges === 'function' ? edits.exportMessage : 'this page has no edit layer';
                 return stringToNewUTF8(typeof text === 'string' ? text : '');
             })));
         }
@@ -140,6 +166,23 @@ namespace BECore {
 
     void SetEditLayerDiscardHandler(MoveOnlyFunction<void()> handler) {
         Handler() = std::move(handler);
+    }
+
+    EditLayerExportResult ExportEditLayer() {
+        if (const auto& handler = ExportHandler()) {
+            return handler(kContentVersion);
+        }
+#ifdef __EMSCRIPTEN__
+        CheckOwner();
+        const bool ok = AskPageToExport(static_cast<int>(kContentVersion));
+        return {ok, PageExportMessage()};
+#else
+        return {false, "Export Changes works in a browser page only"};
+#endif
+    }
+
+    void SetEditLayerExportHandler(MoveOnlyFunction<EditLayerExportResult(uint32_t)> handler) {
+        ExportHandler() = std::move(handler);
     }
 
 }  // namespace BECore

@@ -42,6 +42,8 @@ namespace BECore {
         inline constexpr auto kFileQuit = "file.quit"_intern;
         /// Drops the edits the page keeps and reloads it (EditLayer.h); EditorLayoutWidget asks first. Only a browser host offers it (EditorHost.h)
         inline constexpr auto kEditLayerDiscard = "editLayer.discard"_intern;
+        /// Downloads the saved edits of the page as a package for tools/webedit/apply_edits.py (EditLayer.h); EditorLayoutWidget runs it and toasts the result. Only a browser host offers it
+        inline constexpr auto kEditLayerExport = "editLayer.export"_intern;
         inline constexpr auto kViewCommandPalette = "view.commandPalette"_intern;
         /// Take back and repeat an edit of the undo target (EditorUndo.h): the scene's by SceneEditorWidget, nothing in remote mode; a config's by ConfigEditorPanelModel
         inline constexpr auto kEditUndo = "edit.undo"_intern;
