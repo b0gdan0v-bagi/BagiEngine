@@ -48,6 +48,66 @@ namespace BECore::Tests {
             BE_REFLECT_FIELD Vector<TableHero> heroes;
         };
 
+        // Twin of the roster types of the same schema.json: references (ids as strings), child tables (lists of objects, a map of objects),
+        // a scalar map in one cell and a pair as two dotted columns. tools/tables/tests/fixtures/roster/ holds the sheets and the golden.
+        struct TableFaction {
+            BE_CLASS(TableFaction)
+
+            BE_REFLECT_FIELD BE_FIELD_ATTRS(required) String id;
+            BE_REFLECT_FIELD String name;
+        };
+
+        struct TableItem {
+            BE_CLASS(TableItem)
+
+            BE_REFLECT_FIELD BE_FIELD_ATTRS(required) String id;
+            BE_REFLECT_FIELD String name;
+            BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 9999)) Pair<int32_t, int32_t> cost;
+        };
+
+        struct TableReward {
+            BE_CLASS(TableReward)
+
+            BE_REFLECT_FIELD String item;
+            BE_REFLECT_FIELD BE_FIELD_ATTRS(range(1, 99)) int32_t count = 0;
+        };
+
+        struct TableUnitLevel {
+            BE_CLASS(TableUnitLevel)
+
+            BE_REFLECT_FIELD BE_FIELD_ATTRS(required) String id;
+            BE_REFLECT_FIELD int32_t xp = 0;
+            BE_REFLECT_FIELD BE_FIELD_ATTRS(range(1, 999)) int32_t hp = 0;
+            BE_REFLECT_FIELD Vector<TableReward> rewards;
+        };
+
+        struct TablePerk {
+            BE_CLASS(TablePerk)
+
+            BE_REFLECT_FIELD String name;
+            BE_REFLECT_FIELD int32_t power = 0;
+        };
+
+        struct TableUnit {
+            BE_CLASS(TableUnit)
+
+            BE_REFLECT_FIELD BE_FIELD_ATTRS(required) String id;
+            BE_REFLECT_FIELD String name;
+            BE_REFLECT_FIELD String faction;
+            BE_REFLECT_FIELD Vector<String> allies;
+            BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 100)) Map<String, int32_t> caps;
+            BE_REFLECT_FIELD Vector<TableUnitLevel> levels;
+            BE_REFLECT_FIELD Map<int32_t, TablePerk> perks;
+        };
+
+        struct TableRosterConfig {
+            BE_CLASS(TableRosterConfig)
+
+            BE_REFLECT_FIELD Vector<TableFaction> factions;
+            BE_REFLECT_FIELD Vector<TableItem> items;
+            BE_REFLECT_FIELD Vector<TableUnit> units;
+        };
+
     }  // namespace ConfigTableFixtureData
 
 }  // namespace BECore::Tests
