@@ -37,6 +37,9 @@ namespace BECore::Stress {
 
         void OnAttached() override;
 
+        /// Cancels every tween and removes the nodes, so nothing of the scene runs while it is not shown; the next update builds them again
+        void Release();
+
         /// The nodes made so far (a test counts them)
         size_t GetEntityCount() const {
             return _entities.size();

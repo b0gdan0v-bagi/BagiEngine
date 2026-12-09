@@ -1,6 +1,8 @@
 #include "StressContext.h"
 
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneNode.h>
+#include <Stress/Components/StressEntitiesComponent.h>
 #include <Stress/StressGame.h>
 
 namespace BECore::Stress {
@@ -25,6 +27,14 @@ namespace BECore::Stress {
         }
         const StressSceneSystem* const system = scene.FindSystem<StressSceneSystem>();
         return system != nullptr ? system->GetContext() : nullptr;
+    }
+
+    void ReleaseStressScene(Scene& scene) {
+        for (const auto& child : scene.GetRootNode().GetChildren()) {
+            if (const auto entities = child->GetComponent<StressEntitiesComponent>()) {
+                entities->Release();
+            }
+        }
     }
 
 }  // namespace BECore::Stress

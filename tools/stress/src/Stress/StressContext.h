@@ -89,4 +89,14 @@ namespace BECore::Stress {
      */
     StressContext* FindStressContext(const Scene& scene);
 
+    /**
+     * @brief Lets go of what the stress components of @p scene run outside it, for a game that stops showing the scene
+     *
+     * The tweens of `StressEntities` are on the global TweenManager and would keep moving nodes of a scene that is not shown. They are cancelled and
+     * the nodes go; the scene builds them again at its next update. The other stress scenes run only while they are the active scene (the physics
+     * world steps in the scene's fixed update), so they have nothing to let go of. Looks for the components on the root's children, where the shipped
+     * scenes put them.
+     */
+    void ReleaseStressScene(Scene& scene);
+
 }  // namespace BECore::Stress

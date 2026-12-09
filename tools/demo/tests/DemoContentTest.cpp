@@ -5,6 +5,7 @@
 #include <BECore/Values/ValueLinkScope.h>
 #include <Common/ConfigFilesCheck.h>
 #include <Common/ContentFilesCheck.h>
+#include <Games/GamesConfig.h>
 #include <tests/DemoSceneFixture.h>
 
 namespace BECore::Demo::Tests {
@@ -34,6 +35,7 @@ namespace BECore::Demo::Tests {
     TEST_F(DemoContentTest, TheConfigsAreCleanUnderTheStrictMode) {
         const Vector<BECore::Tests::ConfigReader> readers{
             {"ApplicationConfig", [](IDeserializer& d) { ApplicationConfig{}.Deserialize(d); }},
+            {"GamesConfig", [](IDeserializer& d) { GamesConfig{}.Deserialize(d); }},
             {"DemoBoardBindings",
              [](IDeserializer& d) {
                  const ValueLinkScope scope("DemoBoardBindings");

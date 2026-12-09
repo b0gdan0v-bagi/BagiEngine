@@ -8,6 +8,7 @@
 #include <Demo/DemoNames.h>
 #include <Events/InputEvents.h>
 #include <Generated/DemoGame.gen.hpp>
+#include <Stress/StressContext.h>
 
 namespace BECore::Demo {
 
@@ -45,9 +46,12 @@ namespace BECore::Demo {
 
     void DemoGame::SwitchScene(PoolString name) {
         SceneManager& scenes = CoreManager::GetSceneManager();
-        const Scene* shown = scenes.GetActiveScene();
+        Scene* const shown = scenes.GetActiveScene();
         scenes.SetActiveScene(name);
         if (scenes.GetActiveScene() != shown) {
+            if (shown) {
+                Stress::ReleaseStressScene(*shown);
+            }
             _control.NoteChange();
         }
     }

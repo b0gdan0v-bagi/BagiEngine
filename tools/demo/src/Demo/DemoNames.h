@@ -2,6 +2,7 @@
 
 #include <BECore/PoolString/StaticPoolString.h>
 #include <BECore/Types/Types.h>
+#include <Stress/StressNames.h>
 
 namespace BECore::Demo {
 
@@ -71,6 +72,34 @@ namespace BECore::Demo {
         static constexpr auto element = "SceneSwitcher"_intern;
         static constexpr auto sceneVar = "demoScene"_intern;
         static constexpr auto action = "DemoSwitchScene"_intern;
+    };
+
+    /// A stress scene of config/SceneConfig.xml (a copy of the one of BagiStress): the count its StressStateComponent starts with and the most the panel's slider and the control API allow
+    struct DemoStressScene {
+        StringView scene;
+        uint32_t count;
+        uint32_t cap;
+    };
+
+    /// The stress scenes of the demo; `count` is the `count` of the StressStateComponent in each (a test holds the two together). Small, so a Debug frame stays fast
+    struct DemoStressNames {
+        static constexpr DemoStressScene scenes[] = {
+            {Stress::StressNames::sprites.View(), 300, 3000},
+            {Stress::StressNames::entities.View(), 300, 3000},
+            {Stress::StressNames::ui.View(), 60, 600},
+            {Stress::StressNames::physics.View(), 100, 600},
+        };
+        static constexpr auto stateNode = "StressState"_intern;
+
+        /// The row of the scene called @p name, null for a scene that is not a stress one of the demo
+        static const DemoStressScene* Find(PoolString name) {
+            for (const DemoStressScene& row : scenes) {
+                if (row.scene == name.ToStringView()) {
+                    return &row;
+                }
+            }
+            return nullptr;
+        }
     };
 
 }  // namespace BECore::Demo

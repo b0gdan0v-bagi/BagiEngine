@@ -79,6 +79,8 @@ namespace BECore::Demo::Tests {
             ASSERT_NO_FATAL_FAILURE(UseBindings());
 
             GameManager::GetInstance().Initialize();
+            // BagiDemo's GamesConfig.xml names the default; the test environment mounts no config of the demo, and StressGame is registered too
+            GameManager::GetInstance().SwitchTo(DemoNames::game);
             ASSERT_NE(GameManager::GetInstance().GetActive(), nullptr);
             ASSERT_EQ(GameManager::GetInstance().GetActive()->GetName(), DemoNames::game);
         }

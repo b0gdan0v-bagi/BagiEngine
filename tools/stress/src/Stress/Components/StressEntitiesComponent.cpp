@@ -25,6 +25,11 @@ namespace BECore::Stress {
         SubscribeInScene<SceneEvents::SceneUpdateEvent, &StressEntitiesComponent::OnUpdate>(this);
     }
 
+    void StressEntitiesComponent::Release() {
+        Rebuild(0);
+        _builtVersion = 0;
+    }
+
     void StressEntitiesComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& event) {
         const StressContext* const context = FindStressContext(GetScene());
         if (context == nullptr) {

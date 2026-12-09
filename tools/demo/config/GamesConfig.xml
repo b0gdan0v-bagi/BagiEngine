@@ -1,0 +1,5 @@
+<?xml version="1.0"?>
+<!-- BagiDemo links the stress scenes' module, which registers StressGame too (never started here): Demo is the game the program is on -->
+<root>
+  <defaultGame name="Demo"/>
+</root>

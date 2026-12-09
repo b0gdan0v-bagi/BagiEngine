@@ -29,7 +29,8 @@ namespace BECore::Demo {
             return &_control;
         }
 
-        /// Shows the loaded scene @p name; the one that shows already changes nothing
+        /// Shows the loaded scene @p name; the one that shows already changes nothing. A stress scene that is left lets go of what runs outside it
+        /// (Stress::ReleaseStressScene); a call of SceneManager::SetActiveScene past this function does not
         void SwitchScene(PoolString name);
 
     private:
