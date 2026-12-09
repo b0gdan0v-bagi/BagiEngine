@@ -7,6 +7,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UITidyMessage.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <EASTL/algorithm.h>
 #include <cstdint>
 
 namespace BECore {
@@ -18,6 +19,7 @@ namespace BECore {
         StringView entries;                         ///< what the problems call the entries of a table
         StringView missingId;                       ///< the whole problem of a table with no id
         String (*unknownElement)(StringView name);  ///< the problem of a child of the root that is not a table
+        StringView ignored{};                       ///< a child of the root the owner reads itself, no table and no problem; empty for none
     };
 
     /**
@@ -71,6 +73,27 @@ namespace BECore {
                 if (table.id == id) {
                     return table.values.erase(*pooledKey) != 0;
                 }
+            }
+            return false;
+        }
+
+        /// Drops the table @p id with its values, as the editor's undo of a table it added. Refused (false) for the default table and for an id with no table. Where the table was
+        /// the current one, the default is current again, which moves the version. Interns nothing
+        bool RemoveTable(PoolString id) {
+            if (id == _default) {
+                return false;
+            }
+            for (auto it = _tables.begin(); it != _tables.end(); ++it) {
+                if (it->id != id) {
+                    continue;
+                }
+                _tables.erase(it);
+                _ids.erase(eastl::find(_ids.begin(), _ids.end(), id));
+                if (_current == id) {
+                    _current = PoolString{};
+                    ++_version;
+                }
+                return true;
             }
             return false;
         }
@@ -162,6 +185,9 @@ namespace BECore {
                 const StringView name = child.Name();
                 if (name.empty()) {
                     continue;  // a comment or text
+                }
+                if (!schema.ignored.empty() && name == schema.ignored) {
+                    continue;
                 }
                 if (name != schema.table) {
                     problems.push_back(schema.unknownElement(name));
