@@ -25,6 +25,7 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | `ccache` | shared cache hits |
 | `export` | a package of a game that runs by itself, desktop or web |
 | `web` | the browser build |
+| `webedit` | the edits package of a browser editor and the tool that applies it to a game's checkout |
 | `mobile` | `android_apk.py`: the APK of a game from an `android-*` build, and a run on a device or the emulator |
 | `fuzz` | `run_fuzzers.py`, the long libFuzzer runs (`tests/Fuzz/CLAUDE.md`) |
 | `natvis` | debugger views of EASTL |
