@@ -63,12 +63,51 @@ ROWS = [
     ("edit_rollback", {"force": True}, "edit_rollback", {"force": True}),
     ("scene_pick", {"x": 0.25, "y": 0.5}, "scene_pick", {"x": 0.25, "y": 0.5}),
     ("scene_save", {}, "scene_save", {}),
+    ("content_validate", {}, "content_validate", {}),
+    ("content_validate", {"document": "nodeFile:Tile", "cook": True}, "content_validate", {"document": "nodeFile:Tile", "cook": True}),
+    # a given False is sent: only an omitted member is left out
+    ("content_validate", {"cook": False}, "content_validate", {"cook": False}),
+    ("doc_list", {}, "doc_list", {}),
+    ("doc_list", {"kind": "uiDocument"}, "doc_list", {"kind": "uiDocument"}),
+    ("doc_open", {"path": "config/nodes/Tile.xml"}, "doc_open", {"path": "config/nodes/Tile.xml"}),
+    ("doc_get", {"document": "config:Foo", "path": "sinks[0].minLevel"}, "doc_get", {"document": "config:Foo", "path": "sinks[0].minLevel"}),
+    (
+        "doc_get",
+        {"document": "scene:Main", "path": "x", "node": 5, "component": "TransformComponent", "index": 0},
+        "doc_get",
+        {"document": "scene:Main", "path": "x", "node": 5, "component": "TransformComponent", "index": 0},
+    ),
+    ("doc_set", {"document": "config:Foo", "path": "a", "value": "text"}, "doc_set", {"document": "config:Foo", "path": "a", "value": "text"}),
+    (
+        "doc_set",
+        {"document": "nodeFile:Tile", "path": "x", "value": 2.5, "node": "Child", "component": "TransformComponent", "index": 1},
+        "doc_set",
+        {"document": "nodeFile:Tile", "path": "x", "value": 2.5, "node": "Child", "component": "TransformComponent", "index": 1},
+    ),
+    ("doc_set", {"document": "config:Foo", "path": "flag", "value": False}, "doc_set", {"document": "config:Foo", "path": "flag", "value": False}),
+    ("doc_snapshot", {"document": "library:sprites"}, "doc_snapshot", {"document": "library:sprites"}),
+    (
+        "doc_snapshot",
+        {"document": "scene:Main", "path": "layer", "node": "Board", "component": "C", "index": 2},
+        "doc_snapshot",
+        {"document": "scene:Main", "path": "layer", "node": "Board", "component": "C", "index": 2},
+    ),
+    ("doc_save", {"document": "uiDocument:assets/ui/main.ui.xml"}, "doc_save", {"document": "uiDocument:assets/ui/main.ui.xml"}),
+    ("get_property", {"root": "game", "path": "count"}, "get_property", {"root": "game", "path": "count"}),
+    ("set_property", {"root": "game", "path": "count", "value": 3}, "set_property", {"root": "game", "path": "count", "value": 3}),
+    ("call_method", {"root": "game", "method": "Reset"}, "call_method", {"root": "game", "method": "Reset"}),
+    ("call_method", {"root": "game", "method": "SetObjectCount", "arguments": {"count": 4}}, "call_method", {"root": "game", "method": "SetObjectCount", "arguments": {"count": 4}}),
+    ("list_types", {}, "list_types", {}),
+    ("list_types", {"base": "IComponent", "recursive": False, "creatable": True}, "list_types", {"base": "IComponent", "recursive": False, "creatable": True}),
+    ("describe_type", {"name": "TransformComponent"}, "describe_type", {"name": "TransformComponent"}),
+    ("schema", {}, "schema", {}),
 ]
 
 # (tool, arguments, the code the game refuses with); the refusal reaches the model as the text of the error
 REFUSALS = [
     ("edit_begin", {"label": "refused"}, "edit_open"),
     ("scene_remove_node", {"node": "Nothing"}, "node_not_found"),
+    ("doc_open", {"path": "config/Missing.xml"}, "unknown_document"),
 ]
 
 
@@ -79,6 +118,8 @@ def game(method: str, params: dict | None):
         return {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
     if method == "edit_begin" and (params or {}).get("label") == "refused":
         raise FakeError("edit_open", "an edit group is open")
+    if method == "doc_open" and (params or {}).get("path") == "config/Missing.xml":
+        raise FakeError("unknown_document", "no document for 'config/Missing.xml'")
     if method == "scene_remove_node" and (params or {}).get("node") == "Nothing":
         raise FakeError("node_not_found", "no node at 'Nothing'")
     return {}

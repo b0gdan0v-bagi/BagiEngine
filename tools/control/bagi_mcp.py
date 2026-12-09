@@ -40,6 +40,9 @@ picture now); it answers the numbers and a map of the difference, with no game n
 
 To keep a bug as a test, call record_start right after launch_game (or pass record= to launch_game) and record_stop when done: the file is
 a scenario that replays from a fresh start of the game, and its calls become the test.
+
+Content (a scene, a node file, a screen, a config, the sprite library) is changed with the editor path, never by hand in XML: launch_game(editor=True), read it
+(scene_snapshot, doc_open and doc_snapshot), edit_begin, the edits, content_validate, edit_commit, then scene_save or doc_save. The skill content-edit has the steps.
 """
 
 session = GameSession(client_name="mcp")
@@ -673,6 +676,143 @@ def scene_save() -> dict[str, Any]:
     Writes no node file and no screen (doc_save does). Refused with edit_open while an edit group is open. Errors: no_scene, edit_open, save_failed.
     """
     return session.call("scene_save", {})
+
+
+@server.tool()
+@reports_errors
+def content_validate(document: str | None = None, cook: bool | None = None) -> dict[str, Any]:
+    """Checks content as a whole and writes nothing: the active scene, or the open document with that id (doc_list), unsaved edits included.
+
+    Answers {document, errors, findings: [{component, field, id, kind, message, node, severity}], ok, truncated, warnings}; ok is errors == 0. cook adds what the
+    cook finds (use it before a save). Contract: .claude/rules/control-validate-api.md. Errors: no_scene, invalid_params, and for a document not_editor,
+    unknown_document, not_editable, unsupported_kind.
+    """
+    return session.call("content_validate", given(document=document, cook=cook))
+
+
+@server.tool()
+@reports_errors
+def doc_list(kind: str | None = None) -> dict[str, Any]:
+    """Lists the content documents the editor can edit: {documents: [{dirty, file, id, kind, name, open, path}]} sorted by id.
+
+    kind keeps one kind (scene, nodeFile, config, library, uiDocument). Editor run mode only. Contract: .claude/rules/control-document-api.md. Errors: not_editor,
+    invalid_params.
+    """
+    return session.call("doc_list", given(kind=kind))
+
+
+@server.tool()
+@reports_errors
+def doc_open(path: str) -> dict[str, Any]:
+    """Opens an existing content file by its virtual path (the `path` of a doc_list row, `config/nodes/Tile.xml`) and answers its row; `id` is the `document` of the other doc_* tools.
+
+    A file that does not exist is not made by this method. Opening an open document keeps its edits. Errors: not_editor, unknown_document, not_editable,
+    unsupported_kind, invalid_params (.claude/rules/control-document-api.md, "Codes").
+    """
+    return session.call("doc_open", {"path": path})
+
+
+@server.tool()
+@reports_errors
+def doc_get(document: str, path: str, node: str | int | None = None, component: str | None = None, index: int | None = None) -> dict[str, Any]:
+    """Reads one value of a document: {document, path, value}.
+
+    The address is `path` and, for a document with nodes (the scene, a node file), `node`, `component` and `index` as in scene_get; each kind says which it takes
+    (.claude/rules/control-document-api.md). Errors: not_editor, unknown_document, not_editable, invalid_params, not_found, not_a_value, node_not_found,
+    component_not_found, invalid_path.
+    """
+    return session.call("doc_get", given(document=document, path=path, node=node, component=component, index=index))
+
+
+@server.tool()
+@reports_errors
+def doc_set(
+    document: str, path: str, value: bool | int | float | str, node: str | int | None = None, component: str | None = None, index: int | None = None
+) -> dict[str, Any]:
+    """Writes one value of a document as one step of its history (undo with the document id takes it back) and answers {dirty, document, path, value}: what it holds now.
+
+    The address as in doc_get. The edit stays in memory until doc_save. Errors: those of doc_get and of scene_set (type_mismatch, out_of_range, read_only,
+    hidden, interning), and edit_open for a scene document while another client's edit group is open.
+    """
+    return session.call("doc_set", given(document=document, path=path, value=value, node=node, component=component, index=index))
+
+
+@server.tool()
+@reports_errors
+def doc_snapshot(
+    document: str, path: str | None = None, node: str | int | None = None, component: str | None = None, index: int | None = None
+) -> dict[str, Any]:
+    """A document as JSON: {document, value}: the whole document, or what the address names (path, node, component, index as in doc_get).
+
+    Errors: those of doc_get.
+    """
+    return session.call("doc_snapshot", given(document=document, path=path, node=node, component=component, index=index))
+
+
+@server.tool()
+@reports_errors
+def doc_save(document: str) -> dict[str, Any]:
+    """Writes the edits of a document to its file (the overlay's under content_overlay) and answers {document, file, notes, persistent}; with nothing unsaved it writes nothing.
+
+    A scene or node file is refused with edit_open while an edit group is open: commit or roll back first. Errors: not_editor, unknown_document, not_editable,
+    save_failed, edit_open.
+    """
+    return session.call("doc_save", {"document": document})
+
+
+@server.tool()
+@reports_errors
+def get_property(root: str, path: str) -> dict[str, Any]:
+    """Reads a property of an object under a root (`game` is the active game) by path: {root, path, value}.
+
+    Contract: src/Modules/BECore/Reflection/CLAUDE.md, "Reflection methods". Errors: unknown_root, no_object, invalid_path, not_found, not_a_value, invalid_params.
+    """
+    return session.call("get_property", {"root": root, "path": path})
+
+
+@server.tool()
+@reports_errors
+def set_property(root: str, path: str, value: bool | int | float | str) -> dict[str, Any]:
+    """Writes a property of an object under a root and answers {root, path, value}: what it holds now. For the game's state, not for content: content is edited with the scene and doc_* tools.
+
+    Errors: as get_property and type_mismatch, out_of_range, read_only, hidden, interning (a new name is refused unless the root allows it).
+    """
+    return session.call("set_property", {"root": root, "path": path, "value": value})
+
+
+@server.tool()
+@reports_errors
+def call_method(root: str, method: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Calls a reflected method of the object under a root: {root, method, result?}. arguments is an object by parameter name (none: no arguments).
+
+    Errors: unknown_root, no_object, unknown_function, not_callable, const_object, bad_arguments, interning, invalid_params.
+    """
+    return session.call("call_method", given(root=root, method=method, arguments=arguments))
+
+
+@server.tool()
+@reports_errors
+def list_types(base: str | None = None, recursive: bool | None = None, creatable: bool | None = None) -> dict[str, Any]:
+    """Lists the reflected types, sorted by name: the type names a scene_add_component `type`, a scene_list_insert `type` or a snapshot `type` takes.
+
+    base: only the types derived from that one (recursive, default true, false for the direct ones). creatable: only those a factory can make. Errors:
+    unknown_type, invalid_params.
+    """
+    return session.call("list_types", given(base=base, recursive=recursive, creatable=creatable))
+
+
+@server.tool()
+@reports_errors
+def describe_type(name: str) -> dict[str, Any]:
+    """Describes one reflected type: its fields (with range, read only, hidden), bases, derived types and events. Errors: unknown_type, invalid_params."""
+    return session.call("describe_type", {"name": name})
+
+
+@server.tool()
+@reports_errors
+def schema() -> dict[str, Any]:
+    """The whole reflection as data: every type, event and root. Big; list_types and describe_type answer one part."""
+    return session.call("schema", {})
 
 
 @server.tool()
