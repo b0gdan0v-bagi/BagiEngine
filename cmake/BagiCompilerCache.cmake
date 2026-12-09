@@ -5,8 +5,8 @@
 # vendored libraries too).
 #
 #   ENGINE_CCACHE           ON   Compile through ccache when `ccache` is on the PATH (no ccache: a plain build, a status line).
-#                                Off for MSVC (cl.exe) and the web build (ccache does not wrap cl.exe and emcc the same way); Clang
-#                                on Windows (the windows-clang-* presets) is covered.
+#                                Off for MSVC (cl.exe) and for the web build on a Windows host; Clang on Windows (the windows-clang-*
+#                                presets) and the web build on macOS and Linux are covered.
 #   ENGINE_CCACHE_BASE_DIR  ""   ccache's base_dir: absolute paths under it are hashed relative to the build folder, so two
 #                                checkouts (the main one and the workers) share hits. The price: the compiler then sees relative
 #                                paths, so __FILE__ (asserts, profiler zones), diagnostics and debug info are relative to the
@@ -44,6 +44,17 @@
 # measures all of this: `python tools/ccache/ccache_share.py probe --work <short scratch> --preset <preset> --targets BagiEngineTests
 # --expect-hit-rate 0.98` (build-project.md, "Local overrides").
 #
+# The web build (Emscripten, macOS and Linux hosts): `ccache em++` would make ccache see the compiler type `other` (em++ is a Python
+# script): it preprocesses through `em++ -E`, has no PCH handling and hashes the script, not the Clang binary. So the launcher is
+# `cmake -E env EM_COMPILER_WRAPPER=cmake/BagiCcacheEmccWrapper.sh ... ` in front of em++: emcc puts that wrapper in front of its real
+# clang++ call, ccache then sees Clang (`Compiler type: clang`) and the same rule as above holds, the PCH and the base_dir ones both,
+# through the same launcher. emcc takes one path with no arguments and reads it from the environment of the build (a variable set
+# here would reach only the configure), hence the env launcher and a wrapper that reads the ccache path from its environment. An
+# EM_COMPILER_WRAPPER of the caller is replaced inside this launcher only. The ccache setting that stays the owner's is
+# compiler_check (default mtime, here of upstream/bin/clang++ of the SDK: an SDK installed again in the same folder, which is named
+# by its version, misses every object once). A Windows host has no web ccache: emcc cannot start a `.sh` as its wrapper, and a
+# wrapper is one path, so the Python launcher would need an interpreter in front of it.
+#
 # Windows: base_dir may be spelled with either slash and either case of the drive letter (it is written with forward slashes here), but
 # a source path is made relative only when its own drive letter has the case Windows gives the folder: configure from a path that
 # does (D:, not d:). Keep the scratch and checkout paths short: SDL's tree is deep.
@@ -58,7 +69,7 @@ if(NOT ENGINE_CCACHE_BASE_DIR AND NOT "$ENV{ENGINE_CCACHE_BASE_DIR}" STREQUAL ""
     set(BE_CCACHE_BASE_DIR_FROM_ENVIRONMENT ON)
 endif()
 
-if(ENGINE_CCACHE AND NOT MSVC AND NOT EMSCRIPTEN)
+if(ENGINE_CCACHE AND NOT MSVC)
     find_program(BE_CCACHE_PROGRAM ccache)
     if(BE_CCACHE_PROGRAM)
         execute_process(COMMAND ${BE_CCACHE_PROGRAM} --version OUTPUT_VARIABLE BE_CCACHE_VERSION_TEXT ERROR_QUIET)
@@ -99,7 +110,20 @@ if(ENGINE_CCACHE AND NOT MSVC AND NOT EMSCRIPTEN)
         endif()
 
         find_program(BE_SH_PROGRAM sh)
-        if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND CMAKE_HOST_UNIX AND BE_SH_PROGRAM)
+        set(BE_CCACHE_NO_LAUNCHER_REASON "ccache: no usable Python (python, python3) for the PCH-aware launcher: a build without a compiler cache")
+        if(EMSCRIPTEN)
+            if(CMAKE_HOST_UNIX AND BE_SH_PROGRAM)
+                # An empty BE_CCACHE_BASE_DIR says there is no base_dir (the wrapper turns it into the launcher's "-").
+                set(BE_CCACHE_LAUNCHER ${CMAKE_COMMAND} -E env
+                    EM_COMPILER_WRAPPER=${CMAKE_CURRENT_LIST_DIR}/BagiCcacheEmccWrapper.sh
+                    BE_CCACHE_PROGRAM=${BE_CCACHE_PROGRAM}
+                    BE_CCACHE_BASE_DIR=${BE_CCACHE_BASE_DIR})
+                set(BE_CCACHE_PCH_LAUNCHER ON)
+            else()
+                set(BE_CCACHE_LAUNCHER "")
+                set(BE_CCACHE_NO_LAUNCHER_REASON "ccache: not used for the web build on a Windows host (emcc starts one executable as its compiler wrapper)")
+            endif()
+        elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND CMAKE_HOST_UNIX AND BE_SH_PROGRAM)
             set(BE_CCACHE_LAUNCHER ${BE_SH_PROGRAM} ${CMAKE_CURRENT_LIST_DIR}/BagiCcacheLauncher.sh ${BE_CCACHE_PROGRAM} ${BE_CCACHE_BASE_DIR_ARGUMENT})
             set(BE_CCACHE_PCH_LAUNCHER ON)
         elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND CMAKE_HOST_WIN32)
@@ -134,7 +158,7 @@ if(ENGINE_CCACHE AND NOT MSVC AND NOT EMSCRIPTEN)
         endif()
 
         if(NOT BE_CCACHE_LAUNCHER)
-            message(STATUS "ccache: no usable Python (python, python3) for the PCH-aware launcher: a build without a compiler cache")
+            message(STATUS "${BE_CCACHE_NO_LAUNCHER_REASON}")
             return()
         endif()
 
@@ -143,7 +167,9 @@ if(ENGINE_CCACHE AND NOT MSVC AND NOT EMSCRIPTEN)
         if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
             add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:SHELL:-Xclang -fno-pch-timestamp>")
         endif()
-        if(BE_CCACHE_PCH_LAUNCHER)
+        if(EMSCRIPTEN)
+            message(STATUS "ccache ${BE_CCACHE_VERSION}: ${BE_CCACHE_PROGRAM} (PCH-aware launcher, through EM_COMPILER_WRAPPER)")
+        elseif(BE_CCACHE_PCH_LAUNCHER)
             message(STATUS "ccache ${BE_CCACHE_VERSION}: ${BE_CCACHE_PROGRAM} (PCH-aware launcher)")
         else()
             message(STATUS "ccache ${BE_CCACHE_VERSION}: ${BE_CCACHE_PROGRAM}")
