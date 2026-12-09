@@ -3,7 +3,8 @@
 UTF-8 with or without a BOM, LF or CRLF line ends, a quoted cell may hold a newline. The first record is the header. A column whose header is empty
 or starts with COMMENT_PREFIX is a note for the designer and is left out. A row that is blank in every column is skipped. A row is a record, counted
 as a spreadsheet counts it (the header is row 1, a cell with a newline is still one row), so an address names the cell the designer sees.
-Standard library only.
+Standard library only. `write_sheet` is the other direction: UTF-8 without a BOM, LF line ends, a cell quoted only when it holds a comma, a quote or a line break
+(the csv module's writer leaves a lone CR unquoted, which the reader then takes for a line end).
 """
 
 import csv
@@ -15,6 +16,9 @@ from tables_common import COMMENT_PREFIX
 LETTERS = 26
 FIRST_LETTER = ord("A")
 HEADER_ROW = 1
+CELL_QUOTED_CHARS = (",", '"', "\n", "\r")
+CELL_QUOTE = '"'
+LINE_END = "\n"
 CELL_SIZE_LIMIT = 1 << 24  # the csv module's default (128 KiB) is too small for a long text cell
 csv.field_size_limit(CELL_SIZE_LIMIT)
 
@@ -88,3 +92,15 @@ def read_sheet(name: str, path: Path) -> Sheet:
         rows.append(Row(number, cells))
         extra.extend((number, position) for position in range(len(header_cells), len(record)) if record[position].strip())
     return Sheet(name, headers, tuple(rows), tuple(extra))
+
+
+def write_sheet(headers: list[str], rows: list[list[str]]) -> bytes:
+    """The bytes of a sheet file: the header record, then a record per row; `read_sheet` reads back the same cells."""
+    records = [headers, *rows]
+    return "".join(",".join(_quoted(cell) for cell in record) + LINE_END for record in records).encode("utf-8")
+
+
+def _quoted(cell: str) -> str:
+    if not any(char in cell for char in CELL_QUOTED_CHARS):
+        return cell
+    return CELL_QUOTE + cell.replace(CELL_QUOTE, CELL_QUOTE * 2) + CELL_QUOTE
