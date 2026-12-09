@@ -21,6 +21,11 @@ namespace BECore {
             return handler;
         }
 
+        MoveOnlyFunction<EditLayerBase()>& BaseHandler() {
+            static MoveOnlyFunction<EditLayerBase()> handler;
+            return handler;
+        }
+
         MoveOnlyFunction<EditLayerExportResult(uint32_t)>& ExportHandler() {
             static MoveOnlyFunction<EditLayerExportResult(uint32_t)> handler;
             return handler;
@@ -101,6 +106,32 @@ namespace BECore {
                 return stringToNewUTF8(typeof text === 'string' ? text : '');
             })));
         }
+
+        void TellPageContentVersion(int contentVersion) {
+            EM_ASM({
+                var edits = Module.bagiEdits;
+                if (edits && typeof edits.noteContentVersion === 'function') {
+                    edits.noteContentVersion($0);
+                }
+            }, contentVersion);
+        }
+
+        // The index of the page's baseState in EditLayerBaseState; a page without the script, or a word this build does not know, is None
+        int PageBaseState() {
+            return EM_ASM_INT({
+                var edits = Module.bagiEdits;
+                var state = edits ? edits.baseState : '';
+                return state === 'same' ? 1 : (state === 'changed' ? 2 : (state === 'unknown' ? 3 : 0));
+            });
+        }
+
+        String PageBaseText() {
+            return TakeText(static_cast<char*>(EM_ASM_PTR({
+                var edits = Module.bagiEdits;
+                var text = edits ? edits.baseText : '';
+                return stringToNewUTF8(typeof text === 'string' ? text : '');
+            })));
+        }
         // clang-format on
 #endif
 
@@ -166,6 +197,37 @@ namespace BECore {
 
     void SetEditLayerDiscardHandler(MoveOnlyFunction<void()> handler) {
         Handler() = std::move(handler);
+    }
+
+    void ReportEditLayerContentVersion() {
+#ifdef __EMSCRIPTEN__
+        CheckOwner();
+        TellPageContentVersion(static_cast<int>(kContentVersion));
+#endif
+    }
+
+    EditLayerBase ReadEditLayerBase() {
+        if (const auto& handler = BaseHandler()) {
+            return handler();
+        }
+#ifdef __EMSCRIPTEN__
+        CheckOwner();
+        switch (PageBaseState()) {
+            case 1:
+                return {EditLayerBaseState::Same, PageBaseText()};
+            case 2:
+                return {EditLayerBaseState::Changed, PageBaseText()};
+            case 3:
+                return {EditLayerBaseState::Unknown, PageBaseText()};
+            default:
+                break;
+        }
+#endif
+        return {};
+    }
+
+    void SetEditLayerBaseHandler(MoveOnlyFunction<EditLayerBase()> handler) {
+        BaseHandler() = std::move(handler);
     }
 
     EditLayerExportResult ExportEditLayer() {

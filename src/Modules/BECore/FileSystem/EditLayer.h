@@ -71,4 +71,32 @@ namespace BECore {
     /// For tests: replace what ExportEditLayer() asks; the handler gets the content version the page would. An empty function restores the default.
     void SetEditLayerExportHandler(MoveOnlyFunction<EditLayerExportResult(uint32_t)> handler);
 
+    /**
+     * @brief Tell the page which content version this build has (Module.bagiEdits.noteContentVersion(kContentVersion)).
+     *
+     * The page records the build its layer's edits were made on and needs the version for that; call it once before the first ReadEditLayerBase(),
+     * after the layer's folder is loaded. A page without the script does nothing, and off the web it is a no-op. Main thread only.
+     */
+    void ReportEditLayerContentVersion();
+
+    /**
+     * @brief How the build the kept edits were made on compares with this page's build.
+     *
+     * None: no record (an empty layer, or the page cannot tell yet). Same: the same commits and content version. Changed: another build.
+     * Unknown: files in the layer with no valid record, or a record and a page that cannot be compared.
+     */
+    CORE_ENUM(EditLayerBaseState, uint8_t, None, Same, Changed, Unknown)
+
+    /// The page's answer about the recorded build: @p text is the one line that names both builds, empty for None
+    struct EditLayerBase {
+        EditLayerBaseState state = EditLayerBaseState::None;
+        String text;
+    };
+
+    /// Module.bagiEdits.baseState and baseText, read once. None with an empty text off the web and on a page without the script. Main thread only
+    [[nodiscard]] EditLayerBase ReadEditLayerBase();
+
+    /// For tests: replace what ReadEditLayerBase() reads. An empty function restores the default.
+    void SetEditLayerBaseHandler(MoveOnlyFunction<EditLayerBase()> handler);
+
 }  // namespace BECore

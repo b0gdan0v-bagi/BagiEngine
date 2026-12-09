@@ -111,10 +111,23 @@ namespace BECore {
         }
         _reloadNoticePending = GetReloadNotice().Take(GetEditorHost());
         if (_reloadNoticePending) {
-            const ReloadNoticeContent notice = ReloadNoticeText(GetEditLayerState());
+            const EditLayerState layerState = GetEditLayerState();
+            ReloadNoticeContent notice = ReloadNoticeText(layerState);
+            if (layerState == EditLayerState::Persistent) {
+                EditLayerBase base = ReadEditLayerBase();
+                if (base.state == EditLayerBaseState::Changed || base.state == EditLayerBaseState::Unknown) {
+                    notice = BaseNoticeText(base.state);
+                    _reloadNoticeOffersBase = true;
+                    _reloadNoticeBaseText = std::move(base.text);
+                }
+            }
             _reloadNoticeLabel = Format("{}{}", notice.title, kReloadNoticeId);
             _reloadNoticeText = notice.text;
-            LOG_INFO("Editor: {}", notice.text);
+            if (_reloadNoticeOffersBase) {
+                LOG_WARNING("Editor: {} {}", notice.text, _reloadNoticeBaseText);
+            } else {
+                LOG_INFO("Editor: {}", notice.text);
+            }
         }
 
         _hostHandle = EditorLayoutHostRegistry::GetInstance().Register(*this);
@@ -292,11 +305,41 @@ namespace BECore {
         if (ImGui::BeginPopupModal(_reloadNoticeLabel.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
             ImGui::PushTextWrapPos(ImGui::GetFontSize() * kNoticeWrapEm);
             ImGui::TextUnformatted(_reloadNoticeText.data(), _reloadNoticeText.data() + _reloadNoticeText.size());
+            if (_reloadNoticeOffersBase) {
+                ImGui::Spacing();
+                ImGui::TextUnformatted(_reloadNoticeBaseText.c_str());
+            }
             ImGui::PopTextWrapPos();
-            if (ImGui::Button("OK")) {
-                ImGui::CloseCurrentPopup();
+            if (!_reloadNoticeOffersBase) {
+                if (ImGui::Button("OK")) {
+                    ImGui::CloseCurrentPopup();
+                }
+            } else {
+                DrawBaseNoticeButtons();
             }
             ImGui::EndPopup();
+        }
+    }
+
+    void EditorLayoutWidget::DrawBaseNoticeButtons() {
+        const bool canExport = IsEditorCommandAvailable(PoolString(EditorCommandIds::kEditLayerExport).ToStringView());
+        const bool canDiscard = IsEditorCommandAvailable(PoolString(EditorCommandIds::kEditLayerDiscard).ToStringView());
+        if (canExport) {
+            // The window stays open: the export is what makes the discard safe, and the toast says it worked
+            if (ImGui::Button("Export Changes")) {
+                ExportEditLayerWithToast();
+            }
+            ImGui::SameLine();
+        }
+        if (canDiscard) {
+            if (ImGui::Button("Discard My Edits")) {
+                ImGui::CloseCurrentPopup();
+                _discardOpenPending = true;  // the confirmation of DrawDiscardEditsModal follows in this Update
+            }
+            ImGui::SameLine();
+        }
+        if (ImGui::Button("Keep Editing")) {
+            ImGui::CloseCurrentPopup();
         }
     }
 

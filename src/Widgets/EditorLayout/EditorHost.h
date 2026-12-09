@@ -33,6 +33,10 @@ namespace BECore {
     /// What the notice says for @p state: Persistent says what is kept, every other state (NotRemembered, and NotApplicable of a desktop test) that nothing is
     [[nodiscard]] ReloadNoticeContent ReloadNoticeText(EditLayerState state);
 
+    /// The window of a page whose kept edits were made on another build, or on one it cannot name: Changed and Unknown have a text each; None and Same (the page keeps its
+    /// edits, nothing to warn about) give the plain notice of a Persistent layer
+    [[nodiscard]] ReloadNoticeContent BaseNoticeText(EditLayerBaseState state);
+
     /// Whether the notice of a browser editor is still due
     class ReloadNotice {
     public:

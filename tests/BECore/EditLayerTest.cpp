@@ -109,6 +109,26 @@ namespace BECore::Tests {
         EXPECT_FALSE(result.message.empty());
     }
 
+    TEST_F(EditLayerTest, WithoutAPageTheBaseIsNoneWithNoText) {
+        ReportEditLayerContentVersion();  // a desktop has no page to tell
+        const EditLayerBase base = ReadEditLayerBase();
+
+        EXPECT_EQ(base.state, EditLayerBaseState::None);
+        EXPECT_TRUE(base.text.empty());
+    }
+
+    TEST_F(EditLayerTest, TheBaseHandlerAnswersAndAnEmptyOneRestoresTheDefault) {
+        SetEditLayerBaseHandler([] { return EditLayerBase{EditLayerBaseState::Changed, "built from other commits"}; });
+
+        const EditLayerBase answered = ReadEditLayerBase();
+        SetEditLayerBaseHandler({});
+        const EditLayerBase restored = ReadEditLayerBase();
+
+        EXPECT_EQ(answered.state, EditLayerBaseState::Changed);
+        EXPECT_EQ(answered.text, "built from other commits");
+        EXPECT_EQ(restored.state, EditLayerBaseState::None);
+    }
+
     TEST_F(EditLayerTest, ASaveWritesOnlyIntoTheLayerAndTheShippedFileStaysByteForByte) {
         FileSystem fileSystem;
         fileSystem.AddContentRoot(_root);

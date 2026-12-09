@@ -78,8 +78,11 @@ namespace BECore {
         void ApplyPreferences(const EditorPreferences& preferences);
 
         void DrawMenuBar();
-        /// The once-per-load modal that says what a browser editor keeps; opened on the first Update after Initialize took the notice
+        /// The once-per-load modal that says what a browser editor keeps, or, when the kept edits are from another build, what to do about it; opened on the first Update after Initialize took the
+        /// notice
         void DrawReloadNotice();
+        /// Export Changes, Discard My Edits and Keep Editing under the text of the window of two builds
+        void DrawBaseNoticeButtons();
         /// Runs `editLayer.export` at once: the page downloads the package, and the toast and the log carry its one line
         void ExportEditLayerWithToast();
         /// The confirmation of `editLayer.discard`, then the wait for the page: a failed discard stays in the window with its reason, a reload ends the page
@@ -107,8 +110,10 @@ namespace BECore {
         bool _preferencesNotified = false;  // NotifyPreferencesChanged waits here for the next Update
         bool _preferencesAnnounced = false;
         bool _reloadNoticePending = false;
-        String _reloadNoticeLabel;     // the title and the id of the notice, made once when it is taken
-        StringView _reloadNoticeText;  // a literal of ReloadNoticeText
+        String _reloadNoticeLabel;             // the title and the id of the notice, made once when it is taken
+        StringView _reloadNoticeText;          // a literal of ReloadNoticeText or BaseNoticeText
+        bool _reloadNoticeOffersBase = false;  // the window of two builds: the page's own line and the three buttons under the text
+        String _reloadNoticeBaseText;          // the page's line naming both builds, made once
         bool _discardOpenPending = false;
         bool _discardRunning = false;
         String _discardError;

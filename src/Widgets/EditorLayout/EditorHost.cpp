@@ -56,6 +56,22 @@ namespace BECore {
                                    "This browser refused to store the edits of the page, or the page could not be named."};
     }
 
+    ReloadNoticeContent BaseNoticeText(EditLayerBaseState state) {
+        switch (state) {
+            case EditLayerBaseState::Changed:
+                return {"Your edits are from another build",
+                        "This page was built from other commits than the build your kept edits were made on. The files of your edits still win over the new content. "
+                        "Export Changes first, then Discard My Edits to start from this build, or keep editing: the export keeps naming the older build."};
+            case EditLayerBaseState::Unknown:
+                return {"Your edits may be from another build", "This page cannot tell which build your kept edits were made on. The files of your edits still win over the content of this page. "
+                                                                "The export will name this page's build, so check them against it before you apply them."};
+            case EditLayerBaseState::None:
+            case EditLayerBaseState::Same:
+                break;
+        }
+        return ReloadNoticeText(EditLayerState::Persistent);
+    }
+
     bool ReloadNotice::Take(EditorHostKind host) {
         if (_taken || host != EditorHostKind::Browser) {
             return false;

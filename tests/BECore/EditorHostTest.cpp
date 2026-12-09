@@ -96,6 +96,24 @@ namespace BECore::Tests {
         EXPECT_EQ(ReloadNoticeText(EditLayerState::NotApplicable).text, lost.text);
     }
 
+    TEST(EditorHostTest, TheWindowOfTwoBuildsSaysWhatToDoAndNeverClaimsTwoBuildsWhenItCannotTell) {
+        const ReloadNoticeContent changed = BaseNoticeText(EditLayerBaseState::Changed);
+        const ReloadNoticeContent unknown = BaseNoticeText(EditLayerBaseState::Unknown);
+        const ReloadNoticeContent plain = ReloadNoticeText(EditLayerState::Persistent);
+
+        EXPECT_NE(changed.title, unknown.title);
+        EXPECT_NE(changed.text, unknown.text);
+        EXPECT_NE(changed.title, plain.title);
+        EXPECT_NE(unknown.title, plain.title);
+        EXPECT_NE(changed.text.find("Export Changes"), StringView::npos);
+        EXPECT_NE(changed.text.find("Discard My Edits"), StringView::npos);
+        EXPECT_NE(unknown.text.find("cannot tell"), StringView::npos);
+        EXPECT_EQ(unknown.text.find("other commits"), StringView::npos) << "an unknown base is not known to be another build";
+        // Nothing to warn about: the states that never open the window read as the plain notice
+        EXPECT_EQ(BaseNoticeText(EditLayerBaseState::None).text, plain.text);
+        EXPECT_EQ(BaseNoticeText(EditLayerBaseState::Same).text, plain.text);
+    }
+
     TEST(EditorHostTest, ThePaletteAndTheHotkeyRowsSkipWhatTheHostDoesNotOffer) {
         const ScopedEditorHost host(EditorHostKind::Browser);
         for (const StringView query : {"", "generate", "file changes", "trace"}) {
