@@ -109,6 +109,7 @@ namespace BECore {
             // A Play drives what the editor found again: the game's emitter is not started here
             if (_emitter && CoreManager::GetPlaySession().IsEditing()) {
                 _emitter->Play();
+                _previewing = true;
             }
         }
         return _emitter ? scene : nullptr;
@@ -121,9 +122,11 @@ namespace BECore {
     }
 
     void ParticleEditorModel::EndPreview() {
-        if (_emitter) {
+        // Only what the model started: the emitter of a Play is the game's, and a release path must leave it running
+        if (_emitter && _previewing) {
             _emitter->ResetPreview();
         }
+        _previewing = false;
     }
 
     void ParticleEditorModel::DropEdit() {

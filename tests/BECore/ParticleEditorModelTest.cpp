@@ -522,6 +522,26 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(ParticleEditorModelTest, EveryEndOfTheSelectionInAPlayLeavesTheGamesEmitterAlone) {
+        CoreManager::GetPlaySession().Reset();  // a session that plays: the game drives the emitters
+        Select("Auto");
+        _model->Update();
+        CoreManager::GetTime().Advance(0.1);
+        _manager->UpdateAll();
+        ParticleEmitterComponent& emitter = Emitter("Auto");
+        const uint32_t live = emitter.GetLiveCount();
+        const bool emitting = emitter.IsEmitting();
+        ASSERT_GT(live, 0u) << "the game's own update made particles";
+
+        Deselect();
+        Select("Auto");
+        _model->Update();
+        _model->OnOpenChanged(false);
+        EXPECT_EQ(emitter.GetLiveCount(), live);
+        EXPECT_EQ(emitter.IsEmitting(), emitting);
+        _model->OnOpenChanged(true);
+    }
+
     TEST_F(ParticleEditorModelTest, ASelectionWhileThePanelIsClosedStartsNoPreview) {
         _model->OnOpenChanged(false);
         Select("Loop");

@@ -115,7 +115,7 @@ namespace BECore {
         void DropEmitter();
         /// Ends the open edit with no step and releases what the capture holds
         void DropEdit();
-        /// `ResetPreview` of the held emitter, if any: the state it was attached in
+        /// `ResetPreview` of the held emitter when the model started its preview: the state it was attached in
         void EndPreview();
         void ShowState(const SceneNode* node);
         /// `Clear()` and `Play()` the held emitter and resume the preview
@@ -130,6 +130,7 @@ namespace BECore {
         uint64_t _rowsVersion = 0;  ///< the version of `_presets` the rows were made from
         PanelSourceHandle _effectSource;
         IntrusivePtr<ParticleEmitterComponent> _emitter;
+        bool _previewing = false;  ///< `Resolve` played `_emitter` in the Edit state, so `EndPreview` resets it
         SceneEditCapture _capture;
         String _mergeTarget;  ///< `particleEffect:<node id>`, made when the target changes so a frame makes no string
         PoolString _shownName;
