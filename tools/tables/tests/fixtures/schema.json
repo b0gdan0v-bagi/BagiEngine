@@ -1,0 +1,201 @@
+{
+  "version": 1,
+  "types": [
+    {
+      "name": "Entity",
+      "abstract": false,
+      "creatable": false,
+      "purpose": "Common",
+      "icon": "",
+      "fields": [
+        {"name": "id", "type": {"kind": "string"}, "attributes": {"required": true}},
+        {"name": "name", "type": {"kind": "string"}, "attributes": {}}
+      ],
+      "methods": []
+    },
+    {
+      "name": "Hero",
+      "parent": "Entity",
+      "abstract": false,
+      "creatable": false,
+      "purpose": "Common",
+      "icon": "",
+      "fields": [
+        {"name": "role", "type": {"kind": "enum", "values": ["Warrior", "Archer", "Mage"]}, "attributes": {}},
+        {"name": "level", "type": {"kind": "uint8"}, "attributes": {"range": [1.0, 90.0]}},
+        {"name": "hp", "type": {"kind": "int32"}, "attributes": {"range": [1.0, 200.0]}},
+        {"name": "crit", "type": {"kind": "float"}, "attributes": {"range": [0.0, 1.0]}},
+        {"name": "boss", "type": {"kind": "bool"}, "attributes": {}},
+        {"name": "tags", "type": {"kind": "list", "resizable": true, "element": {"kind": "string"}}, "attributes": {}},
+        {"name": "drops", "type": {"kind": "list", "resizable": true, "element": {"kind": "int32"}}, "attributes": {"range": [0.0, 99.0]}},
+        {"name": "title", "type": {"kind": "optional", "element": {"kind": "string"}}, "attributes": {}},
+        {"name": "stats", "type": {"kind": "object", "object": "Stats"}, "attributes": {}}
+      ],
+      "methods": []
+    },
+    {
+      "name": "HeroConfig",
+      "abstract": false,
+      "creatable": false,
+      "purpose": "Common",
+      "icon": "",
+      "fields": [
+        {"name": "heroes", "type": {"kind": "list", "resizable": true, "element": {"kind": "object", "object": "Hero"}}, "attributes": {}}
+      ],
+      "methods": []
+    },
+    {
+      "name": "Odd",
+      "abstract": false,
+      "creatable": false,
+      "purpose": "Common",
+      "icon": "",
+      "fields": [
+        {"name": "ok", "type": {"kind": "string"}, "attributes": {}},
+        {"name": "limits", "type": {"kind": "map", "resizable": true, "key": {"kind": "string"}, "element": {"kind": "object", "object": "Stats"}}, "attributes": {}},
+        {"name": "scores", "type": {"kind": "map", "resizable": true, "key": {"kind": "float"}, "element": {"kind": "int32"}}, "attributes": {}},
+        {"name": "choice", "type": {"kind": "variant", "alternatives": [{"kind": "int32"}, {"kind": "string"}]}, "attributes": {}},
+        {"name": "span", "type": {"kind": "pair", "key": {"kind": "object", "object": "Stats"}, "element": {"kind": "object", "object": "Stats"}}, "attributes": {}},
+        {"name": "target", "type": {"kind": "pointer", "object": "Stats"}, "attributes": {}},
+        {"name": "points", "type": {"kind": "list", "resizable": true, "element": {"kind": "object", "object": "Stats"}}, "attributes": {}},
+        {"name": "extra", "type": {"kind": "opaque"}, "attributes": {}},
+        {"name": "amount", "type": {"kind": "value", "element": {"kind": "int32"}}, "attributes": {}},
+        {"name": "maybeTags", "type": {"kind": "optional", "element": {"kind": "list", "resizable": true, "element": {"kind": "string"}}}, "attributes": {}},
+        {"name": "inner", "type": {"kind": "object", "object": "Nested"}, "attributes": {}}
+      ],
+      "methods": []
+    },
+    {
+      "name": "Nested",
+      "abstract": false,
+      "creatable": false,
+      "purpose": "Common",
+      "icon": "",
+      "fields": [
+        {"name": "limits", "type": {"kind": "map", "resizable": true, "key": {"kind": "string"}, "element": {"kind": "object", "object": "Stats"}}, "attributes": {}}
+      ],
+      "methods": []
+    },
+    {
+      "name": "OddConfig",
+      "abstract": false,
+      "creatable": false,
+      "purpose": "Common",
+      "icon": "",
+      "fields": [
+        {"name": "rows", "type": {"kind": "list", "resizable": true, "element": {"kind": "object", "object": "Odd"}}, "attributes": {}},
+        {"name": "names", "type": {"kind": "list", "resizable": true, "element": {"kind": "string"}}, "attributes": {}},
+        {"name": "single", "type": {"kind": "object", "object": "Stats"}, "attributes": {}}
+      ],
+      "methods": []
+    },
+    {
+      "name": "Stats",
+      "abstract": false,
+      "creatable": false,
+      "purpose": "Common",
+      "icon": "",
+      "fields": [
+        {"name": "atk", "type": {"kind": "int32"}, "attributes": {}},
+        {"name": "def", "type": {"kind": "int32"}, "attributes": {}}
+      ],
+      "methods": []
+    }
+,
+    {
+      "name": "RosterConfig",
+      "abstract": false,
+      "creatable": false,
+      "purpose": "Common",
+      "icon": "",
+      "fields": [
+        {"name": "factions", "type": {"kind": "list", "resizable": true, "element": {"kind": "object", "object": "Faction"}}, "attributes": {}},
+        {"name": "items", "type": {"kind": "list", "resizable": true, "element": {"kind": "object", "object": "Item"}}, "attributes": {}},
+        {"name": "units", "type": {"kind": "list", "resizable": true, "element": {"kind": "object", "object": "Unit"}}, "attributes": {}}
+      ],
+      "methods": []
+    },
+    {
+      "name": "Faction",
+      "abstract": false,
+      "creatable": false,
+      "purpose": "Common",
+      "icon": "",
+      "fields": [
+        {"name": "id", "type": {"kind": "string"}, "attributes": {"required": true}},
+        {"name": "name", "type": {"kind": "string"}, "attributes": {}}
+      ],
+      "methods": []
+    },
+    {
+      "name": "Item",
+      "abstract": false,
+      "creatable": false,
+      "purpose": "Common",
+      "icon": "",
+      "fields": [
+        {"name": "id", "type": {"kind": "string"}, "attributes": {"required": true}},
+        {"name": "name", "type": {"kind": "string"}, "attributes": {}},
+        {"name": "cost", "type": {"kind": "pair", "key": {"kind": "int32"}, "element": {"kind": "int32"}}, "attributes": {"range": [0.0, 9999.0]}}
+      ],
+      "methods": []
+    },
+    {
+      "name": "Unit",
+      "abstract": false,
+      "creatable": false,
+      "purpose": "Common",
+      "icon": "",
+      "fields": [
+        {"name": "id", "type": {"kind": "string"}, "attributes": {"required": true}},
+        {"name": "name", "type": {"kind": "string"}, "attributes": {}},
+        {"name": "faction", "type": {"kind": "string"}, "attributes": {}},
+        {"name": "allies", "type": {"kind": "list", "resizable": true, "element": {"kind": "string"}}, "attributes": {}},
+        {"name": "caps", "type": {"kind": "map", "resizable": true, "key": {"kind": "string"}, "element": {"kind": "int32"}}, "attributes": {"range": [0.0, 100.0]}},
+        {"name": "levels", "type": {"kind": "list", "resizable": true, "element": {"kind": "object", "object": "UnitLevel"}}, "attributes": {}},
+        {"name": "perks", "type": {"kind": "map", "resizable": true, "key": {"kind": "int32"}, "element": {"kind": "object", "object": "Perk"}}, "attributes": {}}
+      ],
+      "methods": []
+    },
+    {
+      "name": "UnitLevel",
+      "abstract": false,
+      "creatable": false,
+      "purpose": "Common",
+      "icon": "",
+      "fields": [
+        {"name": "id", "type": {"kind": "string"}, "attributes": {"required": true}},
+        {"name": "xp", "type": {"kind": "int32"}, "attributes": {}},
+        {"name": "hp", "type": {"kind": "int32"}, "attributes": {"range": [1.0, 999.0]}},
+        {"name": "rewards", "type": {"kind": "list", "resizable": true, "element": {"kind": "object", "object": "Reward"}}, "attributes": {}}
+      ],
+      "methods": []
+    },
+    {
+      "name": "Reward",
+      "abstract": false,
+      "creatable": false,
+      "purpose": "Common",
+      "icon": "",
+      "fields": [
+        {"name": "item", "type": {"kind": "string"}, "attributes": {}},
+        {"name": "count", "type": {"kind": "int32"}, "attributes": {"range": [1.0, 99.0]}}
+      ],
+      "methods": []
+    },
+    {
+      "name": "Perk",
+      "abstract": false,
+      "creatable": false,
+      "purpose": "Common",
+      "icon": "",
+      "fields": [
+        {"name": "name", "type": {"kind": "string"}, "attributes": {}},
+        {"name": "power", "type": {"kind": "int32"}, "attributes": {}}
+      ],
+      "methods": []
+    }
+  ],
+  "factories": [],
+  "roots": []
+}

@@ -1,0 +1,4 @@
+unit,tier,name,power
+u_knight,1,Shield Wall,3
+u_knight,2,Rally,4
+u_rogue,1,Backstab,5

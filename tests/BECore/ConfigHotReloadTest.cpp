@@ -304,4 +304,53 @@ namespace BECore::Tests {
         EXPECT_EQ(HotValue(), "a longer value than before");
     }
 
+    namespace {
+
+        /// What `tools/tables` writes for the Heroes sheet (`expected`) and for the same sheet after an edit (`edited`), under tools/tables/tests/fixtures
+        Path TableFixtureFile(StringView folder) {
+            return Path(__FILE__).Parent().Parent().Parent() / "tools" / "tables" / "tests" / "fixtures" / String(folder) / "Heroes.xml";
+        }
+
+        const PoolString kHeroes = "Heroes"_intern;
+
+    }  // namespace
+
+    /// The folder holds the config the tool generated; a designer's re-import rewrites the file under a running game
+    class GeneratedTableHotReloadTest : public ConfigReloadFixture {
+    protected:
+        const char* TempPrefix() const override {
+            return "cfg_hot_table";
+        }
+
+        void WriteConfigFiles() override {
+            WriteFile(_dir / "Heroes.xml", ReadFile(TableFixtureFile("expected")));
+        }
+
+        /// The `item` rows of the table, read through the node as the neighbouring cases do
+        Vector<pugi::xml_node> Rows() const {
+            Vector<pugi::xml_node> rows;
+            for (const pugi::xml_node row : _manager.GetConfig(kHeroes).GetPugiNode().child("heroes").children("item")) {
+                rows.push_back(row);
+            }
+            return rows;
+        }
+    };
+
+    TEST_F(GeneratedTableHotReloadTest, AReimportedTableIsPickedUpWithItsNewValuesInOneEvent) {
+        ASSERT_EQ(Rows().size(), 3u);
+        ASSERT_STREQ(_manager.GetConfig(kHeroes).GetPugiNode().name(), "HeroConfig") << "the header comment is no part of the data";
+        StartOnFake();
+        ChangeRecorder recorder;
+
+        WriteFile(_dir / "Heroes.xml", ReadFile(TableFixtureFile("edited")));
+        PostAndSettle(_dir / "Heroes.xml");
+
+        ASSERT_EQ(recorder.names.size(), 1u);
+        EXPECT_EQ(recorder.names[0], kHeroes);
+        EXPECT_EQ(recorder.causes[0], ConfigEvents::ConfigChangeCause::Reloaded);
+        const Vector<pugi::xml_node> rows = Rows();
+        ASSERT_EQ(rows.size(), 4u);
+        EXPECT_EQ(rows[0].attribute("hp").as_int(), 150);
+    }
+
 }  // namespace BECore::Tests

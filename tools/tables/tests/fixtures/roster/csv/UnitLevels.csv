@@ -1,0 +1,5 @@
+unit,id,xp,hp
+u_knight,k1,0,100
+u_rogue,r1,0,70
+u_knight,k2,50,140
+u_rogue,r2,40,90
