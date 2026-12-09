@@ -18,6 +18,7 @@
 #include <BECore/Scene/Components/ClickableComponent.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeFileDocument.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
@@ -62,6 +63,7 @@ namespace BECore::Tests {
         constexpr StringView kRevertAll = "##revert_all_overrides";
         constexpr StringView kApplyRow = "##apply_override";
         constexpr StringView kApplyAll = "##apply_all_overrides";
+        constexpr StringView kUndoApply = "##undo_apply_override";
         constexpr StringView kArrow = "##reset_";
         constexpr StringView kTransformCard = "TransformComponent##card";
         constexpr StringView kClickableCard = "ClickableComponent##card";
@@ -325,6 +327,11 @@ namespace BECore::Tests {
             void Undo() {
                 ASSERT_EQ(History().Undo(ActiveScene()), EditResult::Applied);
                 Settle();
+            }
+
+            [[nodiscard]] NodeFileDocument& DocumentOf(StringView name) {
+                const std::expected<ContentDocument*, ControlError> opened = _documents.Open(Format("config/nodes/{}.xml", name));
+                return static_cast<NodeFileDocument&>(*Require(opened));
             }
 
             Path _dir;
@@ -591,13 +598,157 @@ namespace BECore::Tests {
         EXPECT_EQ(Find("##card_apply_prefab"), nullptr);
     }
 
-    TEST_F(InspectorOverridesTest, AnItemThatIsNoFieldHasNoApplyButton) {
+    TEST_F(InspectorOverridesTest, EveryRowHasAnApplyButtonAndThatOfAnAddedChildIsEnabledByTheEdit) {
         SceneNode& badge = Node("Badge");
         ASSERT_TRUE(History().AddNode(ActiveScene(), "Extra"_intern, &badge));
         Select(badge);
 
         ASSERT_EQ(Count(kRow), 3u);
-        EXPECT_EQ(Count(kApplyRow), 2u) << "the two fields have one, the added child none";
+        EXPECT_EQ(Count(kApplyRow), 3u);
+
+        Click("##apply_override2");
+
+        EXPECT_NE(NodeFileText("Badge").find(R"(name="Extra")"), String::npos) << NodeFileText("Badge").c_str();
+        EXPECT_EQ(Count(kRow), 2u);
+    }
+
+    TEST_F(InspectorOverridesTest, TheRowOfAComponentAPersonAddedWritesItIntoTheFileAndTheRowGoes) {
+        SceneNode& leaf = Node("Leaf");
+        ASSERT_TRUE(History().AddComponent(ActiveScene(), leaf, New<ClickableComponent>()));
+        Select(leaf);
+        ASSERT_EQ(Count(kRow), 1u);
+        EXPECT_NE(TextWhileHovering("##apply_override0").find("Insert the component into nodes/Leaf"), String::npos) << _text.c_str();
+
+        Click("##apply_override0");
+
+        EXPECT_NE(NodeFileText("Leaf").find("ClickableComponent"), String::npos) << NodeFileText("Leaf").c_str();
+        EXPECT_NE(Node("Spare").GetComponent<ClickableComponent>(), nullptr) << "the other instance follows";
+        EXPECT_EQ(Count(kRow), 0u);
+        EXPECT_TRUE(Shows("No overrides")) << _text.c_str();
+    }
+
+    TEST_F(InspectorOverridesTest, TheTooltipOfARemovalNamesTheFile) {
+        SceneNode& leaf = Node("Leaf");
+        ASSERT_TRUE(History().RemoveComponent(ActiveScene(), leaf, "TransformComponent"));
+        Select(leaf);
+
+        EXPECT_NE(TextWhileHovering("##apply_override0").find("Remove the component from nodes/Leaf"), String::npos) << _text.c_str();
+    }
+
+    TEST_F(InspectorOverridesTest, TheRowOfAComponentCodeAddedIsDisabledWithTheByCodeTooltipAndWritesNothing) {
+        SceneNode& leaf = Node("Leaf");
+        leaf.AddComponent(New<ClickableComponent>());
+        Select(leaf);
+        ASSERT_EQ(Count(kRow), 1u);
+        const String before = NodeFileText("Leaf");
+        EXPECT_NE(TextWhileHovering("##apply_override0").find("Written by code, not edited"), String::npos) << _text.c_str();
+
+        Click("##apply_override0");
+
+        EXPECT_EQ(NodeFileText("Leaf"), before);
+        EXPECT_EQ(Count(kRow), 1u);
+    }
+
+    TEST_F(InspectorOverridesTest, ApplyAllCountsAComponentAdded) {
+        SceneNode& leaf = Node("Leaf");
+        ASSERT_TRUE(History().AddComponent(ActiveScene(), leaf, New<ClickableComponent>()));
+        Select(leaf);
+        const ToastRecorder toasts;
+
+        Click(kApplyAll);
+
+        ASSERT_EQ(toasts.texts.size(), 1u);
+        EXPECT_NE(toasts.texts[0].find("Applied 1 to nodes/Leaf"), String::npos) << toasts.texts[0].c_str();
+        EXPECT_NE(NodeFileText("Leaf").find("ClickableComponent"), String::npos);
+    }
+
+    TEST_F(InspectorOverridesTest, TheCardOfAComponentTheFileLacksOffersTheApplyAndIsEnabledByItsEdit) {
+        PrefabOverridesInspector inspector(_images, _documents, _sync);
+        SceneNode& leaf = Node("Leaf");
+        ASSERT_TRUE(History().AddComponent(ActiveScene(), leaf, New<ClickableComponent>()));
+        TransformComponent& transform = Require(leaf.GetComponent<TransformComponent>());
+        ClickableComponent& clickable = Require(leaf.GetComponent<ClickableComponent>());
+        inspector.Inspect(leaf);
+
+        EXPECT_TRUE(inspector.OffersApply(clickable));
+        EXPECT_FALSE(inspector.IsOfPrefab(clickable)) << "it is no baseline of fields";
+        EXPECT_TRUE(inspector.CanApplyComponent(clickable));
+        EXPECT_TRUE(inspector.OffersApply(transform));
+        EXPECT_FALSE(inspector.CanApplyComponent(transform));
+
+        inspector.RequestApplyComponent(clickable);
+        inspector.Apply(ActiveScene(), leaf);
+
+        EXPECT_NE(NodeFileText("Leaf").find("ClickableComponent"), String::npos);
+    }
+
+    TEST_F(InspectorOverridesTest, UndoLastApplyIsDisabledWithNothingToTakeBackAndTakesTheApplyBackAfterOne) {
+        SceneNode& leaf = Node("Leaf");
+        const uint64_t id = leaf.GetRuntimeId();
+        Select(leaf);
+        ASSERT_NE(Find(kUndoApply), nullptr) << "the section shows it with no overrides too";
+        EXPECT_NE(TextWhileHovering(kUndoApply).find("Nothing to take back"), String::npos) << _text.c_str();
+        const String before = NodeFileText("Leaf");
+        {
+            const ToastRecorder toasts;
+            Click(kUndoApply);
+            EXPECT_TRUE(toasts.texts.empty());
+        }
+        ASSERT_TRUE(History().AddComponent(ActiveScene(), Node("Leaf"), New<ClickableComponent>()));
+        Settle();
+        Click("##apply_override0");
+        ASSERT_NE(NodeFileText("Leaf"), before);
+        EXPECT_NE(TextWhileHovering(kUndoApply).find("Take back the last apply: 1 written into nodes/Leaf"), String::npos) << _text.c_str();
+        const SelectionRecorder told;
+        const ToastRecorder toasts;
+
+        Click(kUndoApply);
+
+        EXPECT_EQ(NodeFileText("Leaf"), before);
+        EXPECT_EQ(Node("Spare").GetComponent<ClickableComponent>(), nullptr);
+        EXPECT_NE(Node("Leaf").GetComponent<ClickableComponent>(), nullptr) << "the person's component is back";
+        EXPECT_EQ(Count(kRow), 1u) << "and listed as an override";
+        ASSERT_EQ(told.nodes.size(), 1u);
+        EXPECT_EQ(told.nodes[0]->GetRuntimeId(), id);
+        ASSERT_EQ(toasts.texts.size(), 1u);
+        EXPECT_NE(toasts.texts[0].find("Took back the apply to nodes/Leaf"), String::npos) << toasts.texts[0].c_str();
+        EXPECT_NE(TextWhileHovering(kUndoApply).find("Nothing to take back"), String::npos) << "the record is used up";
+
+        Click("##apply_override0");
+
+        EXPECT_NE(NodeFileText("Leaf").find("ClickableComponent"), String::npos) << "its journal key is back, so it can be applied again";
+    }
+
+    TEST_F(InspectorOverridesTest, UndoLastApplyAfterTheDocumentChangedIsRefusedWithAToastAndDropsTheRecord) {
+        SceneNode& leaf = Node("Leaf");
+        EditX(leaf, 40.0f);
+        Select(leaf);
+        Click(kApplyAll);
+        const String applied = NodeFileText("Leaf");
+        ASSERT_TRUE(DocumentOf("Leaf").Undo().has_value());
+        const ToastRecorder toasts;
+
+        Click(kUndoApply);
+
+        ASSERT_EQ(toasts.texts.size(), 1u);
+        EXPECT_NE(toasts.texts[0].find("changed since"), String::npos) << toasts.texts[0].c_str();
+        EXPECT_EQ(NodeFileText("Leaf"), applied) << "nothing was changed";
+        EXPECT_NE(TextWhileHovering(kUndoApply).find("Nothing to take back"), String::npos);
+    }
+
+    TEST_F(InspectorOverridesTest, TheInspectorKeepsTheLastEightAppliesToTakeBack) {
+        PrefabOverridesInspector inspector(_images, _documents, _sync);
+        constexpr size_t kKept = 8;
+        for (size_t i = 0; i < kKept + 1; ++i) {
+            SceneNode& leaf = Node("Leaf");
+            EditX(leaf, 40.0f + static_cast<float>(i));
+            inspector.Inspect(leaf);
+            inspector.RequestApplyComponent(Require(leaf.GetComponent<TransformComponent>()));
+            inspector.Apply(ActiveScene(), leaf);
+            ASSERT_TRUE(inspector.TakeApplyReport().has_value());
+        }
+
+        EXPECT_EQ(inspector.GetUndoCount(), kKept);
     }
 
     TEST_F(InspectorOverridesTest, TheToastNamesTheCountTheFilesTwoSkippedLinesAndHowManyMore) {

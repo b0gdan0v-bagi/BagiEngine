@@ -181,6 +181,21 @@ namespace BECore {
         return kind == InstanceOverrideKind::NodeField || kind == InstanceOverrideKind::ComponentField || kind == InstanceOverrideKind::ElementField;
     }
 
+    const char* InstanceOverride::ApplyRefusal() const {
+        if (refusal.empty()) {
+            return nullptr;
+        }
+        switch (kind) {
+            case InstanceOverrideKind::ChildRemoved:
+            case InstanceOverrideKind::ElementRemoved:
+                return nullptr;
+            case InstanceOverrideKind::ComponentRemoved:
+                return componentOrdinal > 0 ? refusal.c_str() : nullptr;
+            default:
+                return refusal.c_str();
+        }
+    }
+
     EditKey InstanceOverride::MakeEditKey() const {
         switch (kind) {
             case InstanceOverrideKind::ComponentAdded:

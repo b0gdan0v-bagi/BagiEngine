@@ -23,8 +23,45 @@ namespace BECore {
         constexpr const char* kRevertAllTooltip = "Revert every override of this node and below; the name of this node stays";
         constexpr const char* kApplyAllTooltip = "Write the fields of this node and below that were edited here into the node file, so every instance follows. A value the code wrote is left out";
         constexpr const char* kByCodeTooltip = "Written by code, not edited: only what was edited here is applied";
-        constexpr const char* kStructuralTooltip = "Adding or removing a component, a child or an element cannot be applied to the node file yet";
+        constexpr const char* kNoUndoTooltip = "Nothing to take back: an apply to a prefab made in this editor can be taken back here";
         constexpr size_t kToastLines = 2;
+        constexpr size_t kUndoLimit = 8;
+        constexpr StringView kNameField = "name";
+
+        /// What an apply of @p kind does to the node file, as the start of a sentence
+        const char* ApplyVerb(InstanceOverrideKind kind) {
+            switch (kind) {
+                case InstanceOverrideKind::ComponentAdded:
+                    return "Insert the component into";
+                case InstanceOverrideKind::ComponentRemoved:
+                    return "Remove the component from";
+                case InstanceOverrideKind::WholeComponent:
+                    return "Write the whole component into";
+                case InstanceOverrideKind::ChildAdded:
+                    return "Insert the child node into";
+                case InstanceOverrideKind::ChildRemoved:
+                    return "Remove the child node from";
+                case InstanceOverrideKind::ElementAdded:
+                    return "Insert the canvas element into";
+                case InstanceOverrideKind::ElementRemoved:
+                    return "Remove the canvas element from";
+                case InstanceOverrideKind::PartAdded:
+                    return "Insert the UI component into";
+                case InstanceOverrideKind::PartRemoved:
+                    return "Remove the UI component from";
+                default:
+                    return "Write the edited value into";
+            }
+        }
+
+        String JoinFiles(const Vector<String>& files) {
+            String joined;
+            for (const String& file : files) {
+                joined += joined.empty() ? "" : ", ";
+                joined += file;
+            }
+            return joined;
+        }
 
         /// Whether @p item is about @p component: its node, its class and its place among those of the class
         bool IsAbout(const InstanceOverride& item, const IComponent& component) {
@@ -38,9 +75,20 @@ namespace BECore {
 
     }  // namespace
 
-    PrefabOverridesInspector::PrefabOverridesInspector(NodeFileImages& images, ContentDocuments& documents, NodeFileSync& sync) : _overrides(images), _documents(documents), _sync(sync) {}
+    PrefabOverridesInspector::PrefabOverridesInspector(NodeFileImages& images, ContentDocuments& documents, NodeFileSync& sync) : _overrides(images), _documents(documents), _sync(sync) {
+        ComposeUndoTooltip();
+    }
 
     void PrefabOverridesInspector::Inspect(SceneNode& node) {
+        _undoRequested = false;
+        if (Scene* const scene = node.TryGetScene()) {
+            const uint64_t root = scene->GetRootNode().GetRuntimeId();
+            const size_t before = _undos.size();
+            _undos.erase(eastl::remove_if(_undos.begin(), _undos.end(), [root](const PrefabApplyUndo& record) { return record.GetScene() != root; }), _undos.end());
+            if (_undos.size() != before) {
+                ComposeUndoTooltip();
+            }
+        }
         _requested.reset();
         _allRequested = false;
         _applyRequested.reset();
@@ -86,16 +134,15 @@ namespace BECore {
             if (item.field != nullptr && saved.load_buffer(item.prefab.data(), item.prefab.size())) {
                 row.value = DescribeSavedValue(*item.field->type, item.field->name, saved.document_element());
             }
-            const bool isName = item.kind == InstanceOverrideKind::NodeField && item.field->name == "name";
-            row.canApply = IsFieldKind(item.kind) && item.refusal.empty() && !isName;
-            if (!IsFieldKind(item.kind)) {
-                row.applyTooltip = kStructuralTooltip;
-            } else if (isName) {
+            const bool isName = item.kind == InstanceOverrideKind::NodeField && item.field->name == kNameField;
+            const char* const applyRefusal = item.ApplyRefusal();
+            row.canApply = applyRefusal == nullptr && !isName;
+            if (isName) {
                 row.applyTooltip = "The name of an instance stays its own";
-            } else if (!item.refusal.empty()) {
-                row.applyTooltip = "Cannot be applied: {}"_format(item.refusal);
+            } else if (applyRefusal != nullptr) {
+                row.applyTooltip = "Cannot be applied: {}"_format(applyRefusal);
             } else {
-                row.applyTooltip = "Write the edited value into {}, so every instance follows"_format(_ref.CStr());
+                row.applyTooltip = "{} {}, so every instance follows"_format(ApplyVerb(item.kind), _ref.CStr());
             }
             if (!item.IsRevertible()) {
                 row.tooltip = "Cannot be reverted: {}"_format(item.refusal);
@@ -111,6 +158,23 @@ namespace BECore {
         const SceneNode* const node = component.TryGetNode();
         return _place == InstancePlaceKind::Paired && node != nullptr && node->GetRuntimeId() == _node &&
                eastl::none_of(_items.begin(), _items.end(), [&component](const InstanceOverride& item) { return item.kind == InstanceOverrideKind::ComponentAdded && IsAbout(item, component); });
+    }
+
+    void PrefabOverridesInspector::ComposeUndoTooltip() {
+        if (_undos.empty()) {
+            _undoTooltip = kNoUndoTooltip;
+            return;
+        }
+        const PrefabApplyUndo& last = _undos.back();
+        _undoTooltip = "Take back the last apply: {} written into {}"_format(last.GetItemCount(), JoinFiles(last.GetFiles()));
+    }
+
+    void PrefabOverridesInspector::DrawUndoButton() {
+        ImGui::BeginDisabled(_undos.empty());
+        if (IconTextButton(ICON_LC_HISTORY, "Undo last apply##undo_apply_override", _undoTooltip.c_str())) {
+            _undoRequested = true;
+        }
+        ImGui::EndDisabled();
     }
 
     void PrefabOverridesInspector::DrawSection() {
@@ -135,24 +199,18 @@ namespace BECore {
                     _requested = i;
                 }
                 ImGui::EndDisabled();
-                const bool isField = IsFieldKind(_items[i].kind);
-                if (isField) {
-                    ImGui::SameLine();
-                    snprintf(id, sizeof(id), "apply_override%zu", i);
-                    const bool edited = i < _edited.size() && _edited[i] != 0;
-                    ImGui::BeginDisabled(!edited);
-                    if (IconButton(ICON_LC_UPLOAD, edited || !_rows[i].canApply ? _rows[i].applyTooltip.c_str() : kByCodeTooltip, id)) {
-                        _applyRequested = PrefabApplyRequest::OfItem(_items[i]);
-                    }
-                    ImGui::EndDisabled();
+                ImGui::SameLine();
+                snprintf(id, sizeof(id), "apply_override%zu", i);
+                const bool edited = i < _edited.size() && _edited[i] != 0;
+                ImGui::BeginDisabled(!edited);
+                if (IconButton(ICON_LC_UPLOAD, edited || !_rows[i].canApply ? _rows[i].applyTooltip.c_str() : kByCodeTooltip, id)) {
+                    _applyRequested = PrefabApplyRequest::OfItem(_items[i]);
                 }
+                ImGui::EndDisabled();
                 ImGui::SameLine();
                 ImGui::PushTextWrapPos(0.0f);
                 ImGui::TextUnformatted(_items[i].label.c_str());
                 ImGui::PopTextWrapPos();
-                if (!isField) {
-                    ItemTooltip(_rows[i].applyTooltip.c_str());
-                }
             }
             ImGui::BeginDisabled(!_canRevertAll);
             if (IconTextButton(ICON_LC_UNDO_2, "Revert all##revert_all_overrides", kRevertAllTooltip)) {
@@ -165,13 +223,22 @@ namespace BECore {
                 _applyAllRequested = true;
             }
             ImGui::EndDisabled();
+            ImGui::SameLine();
+        }
+        if (_place != InstancePlaceKind::Unreadable) {
+            DrawUndoButton();
         }
         ImGui::Unindent();
         ImGui::Spacing();
     }
 
     bool PrefabOverridesInspector::RequestChangesTree() const {
-        return _allRequested || _applyRequested.has_value() || _applyAllRequested || (_requested && !IsFieldKind(_items[*_requested].kind));
+        return _allRequested || _applyRequested.has_value() || _applyAllRequested || _undoRequested || (_requested && !IsFieldKind(_items[*_requested].kind));
+    }
+
+    bool PrefabOverridesInspector::OffersApply(const IComponent& component) const {
+        const SceneNode* const node = component.TryGetNode();
+        return _place == InstancePlaceKind::Paired && node != nullptr && node->GetRuntimeId() == _node;
     }
 
     bool PrefabOverridesInspector::CanApplyComponent(const IComponent& component) const {
@@ -201,13 +268,34 @@ namespace BECore {
             _overrides.Revert(scene, item);
         } else if (_applyAllRequested || _applyRequested) {
             const PrefabApplyRequest request = _applyAllRequested ? PrefabApplyRequest::OfNode(node) : *_applyRequested;
-            _report = DescribeApply(_overrides.ApplyToPrefab(scene, request, CoreManager::GetSceneEditHistory().GetJournal(), _documents, _sync));
+            PrefabApplyResult result = _overrides.ApplyToPrefab(scene, request, CoreManager::GetSceneEditHistory().GetJournal(), _documents, _sync);
+            if (!result.undo.Empty()) {
+                if (_undos.size() == kUndoLimit) {
+                    _undos.erase(_undos.begin());
+                }
+                _undos.push_back(eastl::move(result.undo));
+                ComposeUndoTooltip();
+            }
+            _report = DescribeApply(result);
+        } else if (_undoRequested) {
+            UndoLast(scene);
         }
         _requested.reset();
         _allRequested = false;
         _applyRequested.reset();
         _applyAllRequested = false;
+        _undoRequested = false;
         _items = {};
+    }
+
+    void PrefabOverridesInspector::UndoLast(Scene& scene) {
+        if (_undos.empty()) {
+            return;
+        }
+        _report = DescribeUndo(InstanceOverrides::UndoApplyToPrefab(scene, _undos.back(), CoreManager::GetSceneEditHistory().GetJournal(), _documents, _sync));
+        // A record that was used is empty, one that was refused no longer holds: neither can be tried again
+        _undos.pop_back();
+        ComposeUndoTooltip();
     }
 
     Optional<PrefabApplyToast> PrefabOverridesInspector::TakeApplyReport() {
@@ -218,13 +306,8 @@ namespace BECore {
 
     PrefabApplyToast PrefabOverridesInspector::DescribeApply(const PrefabApplyResult& result) {
         PrefabApplyToast toast;
-        String files;
-        for (const String& file : result.files) {
-            files += files.empty() ? "" : ", ";
-            files += file;
-        }
         if (result.applied > 0) {
-            toast.text = "Applied {} to {}"_format(result.applied, files);
+            toast.text = "Applied {} to {}"_format(result.applied, JoinFiles(result.files));
             toast.level = result.skipped.empty() && result.error.empty() ? ToastLevel::Success : ToastLevel::Warning;
         } else {
             toast.text = "Nothing was applied";
@@ -243,6 +326,21 @@ namespace BECore {
                 toast.text += "; and {} more"_format(result.skipped.size() - kToastLines);
             }
         }
+        for (const String& note : result.notes) {
+            toast.text += ". {}"_format(note);
+        }
+        return toast;
+    }
+
+    PrefabApplyToast PrefabOverridesInspector::DescribeUndo(const PrefabUndoResult& result) {
+        PrefabApplyToast toast;
+        if (!result.error.empty()) {
+            toast.level = ToastLevel::Error;
+            toast.text = "The apply was not taken back: {}"_format(result.error);
+            return toast;
+        }
+        toast.level = result.notes.empty() ? ToastLevel::Success : ToastLevel::Warning;
+        toast.text = "Took back the apply to {}"_format(JoinFiles(result.files));
         for (const String& note : result.notes) {
             toast.text += ". {}"_format(note);
         }

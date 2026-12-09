@@ -91,22 +91,6 @@ namespace BECore {
             return element;
         }
 
-        /// The refusal of @p item that holds for an Apply. A removal that something of its name stands in the way of is refused for a revert only: the node file is written, the node is not
-        const char* ApplyRefusal(const InstanceOverride& item) {
-            if (item.refusal.empty()) {
-                return nullptr;
-            }
-            switch (item.kind) {
-                case InstanceOverrideKind::ChildRemoved:
-                case InstanceOverrideKind::ElementRemoved:
-                    return nullptr;
-                case InstanceOverrideKind::ComponentRemoved:
-                    return item.componentOrdinal > 0 ? item.refusal.c_str() : nullptr;
-                default:
-                    return item.refusal.c_str();
-            }
-        }
-
         /// The children of @p node that carry the name @p name in the node file
         size_t CountNamedIn(pugi::xml_node node, StringView name) {
             size_t count = 0;
@@ -290,7 +274,7 @@ namespace BECore {
             if (item.kind == InstanceOverrideKind::NodeField && item.field->name == kNameField) {
                 return kOwnName;
             }
-            if (const char* const refusal = ApplyRefusal(item)) {
+            if (const char* const refusal = item.ApplyRefusal()) {
                 return refusal;
             }
             if (!InstanceOverrides::IsEdited(item, _journal)) {

@@ -65,6 +65,10 @@ namespace BECore {
             return refusal.empty();
         }
 
+        /// Why an apply to the prefab leaves the item out whatever the journal says; null when it does not. `refusal` less what is refused for a revert only: a removal that
+        /// something of its name stands in the way of writes the node file all the same
+        [[nodiscard]] const char* ApplyRefusal() const;
+
         /// Whether both are the same difference of the same thing, whatever the values and the labels say
         [[nodiscard]] bool SameTarget(const InstanceOverride& other) const;
 
@@ -119,6 +123,11 @@ namespace BECore {
         PrefabApplyUndo& operator=(PrefabApplyUndo&&) noexcept = default;
         PrefabApplyUndo(const PrefabApplyUndo&) = delete;
         PrefabApplyUndo& operator=(const PrefabApplyUndo&) = delete;
+
+        /// The runtime id of the root of the scene the apply was made in
+        [[nodiscard]] uint64_t GetScene() const {
+            return _scene;
+        }
 
         /// Nothing was applied, or the record was used
         [[nodiscard]] bool Empty() const {

@@ -963,7 +963,7 @@ namespace BECore {
 
             _edits.BeginCard(*_lastScene, i, *component);
             ComponentApplyOffer applyOffer;
-            if (prefab != nullptr && prefab->IsOfPrefab(*component)) {
+            if (prefab != nullptr && prefab->OffersApply(*component)) {
                 applyOffer = {true, prefab->CanApplyComponent(*component)};
             }
             const ComponentCardAnswer answer = DrawComponentCard(static_cast<int>(i), *component, card, applyOffer, [&]() -> bool {
