@@ -166,14 +166,25 @@ namespace BECore {
     }
 
     std::expected<void, ControlError> NodeFileDocument::Set(const ContentAddress& address, const PropertyValue& value) {
-        const auto loaded = Load(address);
+        const ContentWrite write{address.path, value};
+        return WriteLeaves(address, Span<const ContentWrite>(&write, 1), Format("Set {}", address.path));
+    }
+
+    std::expected<void, ControlError> NodeFileDocument::SetMany(const ContentAddress& where, Span<const ContentWrite> writes) {
+        return WriteLeaves(where, writes, Format("Set {} values", writes.size()));
+    }
+
+    std::expected<void, ControlError> NodeFileDocument::WriteLeaves(const ContentAddress& where, Span<const ContentWrite> writes, StringView label) {
+        const auto loaded = Load(where);
         if (!loaded) {
             return std::unexpected(loaded.error());
         }
         const auto setLayer = [](SceneNode& node, int32_t layer) { node.SetLayer(layer); };
-        // No OnPropertyWritten: the component is attached to nothing. The documents are the editor's, so a new name is content
-        if (auto written = WriteDocumentValue(loaded->at, address.path, value, /*authoring=*/true, setLayer); !written) {
-            return written;
+        for (const ContentWrite& write : writes) {
+            // No OnPropertyWritten: the component is attached to nothing. The documents are the editor's, so a new name is content
+            if (auto written = WriteDocumentValue(loaded->at, write.path, write.value, /*authoring=*/true, setLayer); !written) {
+                return written;
+            }
         }
         const NodeFileLoader files = MakeFileSystemNodeLoader(GetFileSystem());
         Vector<LostNodeLink> lost;
@@ -186,8 +197,17 @@ namespace BECore {
         // Loaded once more: what is kept is what a load of it gives, so that a save finds the file to load as the document does
         pugi::xml_document form;
         ParseForm(form, changed);
-        Commit(FormOfElement(form.document_element()), Format("Set {}", address.path));
+        Commit(FormOfElement(form.document_element()), label);
         return {};
+    }
+
+    IntrusivePtr<SceneNode> NodeFileDocument::MakeView() const {
+        if (GetForm().empty()) {
+            return {};
+        }
+        pugi::xml_document form;
+        ParseForm(form, GetForm());
+        return LoadFileNode(form.document_element(), MakeFileSystemNodeLoader(GetFileSystem()), _chain, LogName());
     }
 
     std::expected<void, ControlError> NodeFileDocument::Validate(const ContentCheckSources& sources, ContentFindings& findings) {

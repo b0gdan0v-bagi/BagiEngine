@@ -53,6 +53,8 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 
 `NodeFileDocument`: a node file edited as data, for the `doc_*` methods (`.claude/rules/control-document-api.md`), over `XmlFileDocument` (`BECore/Widgets/`). Nested instances are expanded for a request and kept as `<node ref>` in what it saves (the chain is the file). A save patches the file as "Saving" does, and a change on disk of it or of a file it nests is read with the unsaved fields moved onto it (`PatchNodeElement`). A save reaches edited scenes (`Edit/CLAUDE.md`, "A changed node file").
 
+For a window over it: `GetRevision()` moves exactly when the current form does (no I/O), `PeekHistory()` is the history with no read of the file, `MakeView()` a detached node made from the current form (null before the first read) and `SetMany(where, writes)` writes several leaves of one node or component as one step, or none when one is refused (`Set` is its case of one).
+
 ## Editing the tree
 
 `Scene::MoveNode` reparents and reorders (components and their local values stay), `DuplicateNode` deep-copies a subtree after the original, `InsertNode` wires a node never in a scene (`DeserializeNode`); what each refuses: `Scene.h`. Who keeps something made from the shape of the tree reads `GetMoveCount()`. `SceneNode::InsertComponent(component, index)` attaches an initialized component (`DeserializeComponent`) without `Initialize()`, replacing nothing (undo: `Edit/CLAUDE.md`).

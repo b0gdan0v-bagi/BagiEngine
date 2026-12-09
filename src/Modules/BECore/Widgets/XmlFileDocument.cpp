@@ -64,7 +64,7 @@ namespace BECore {
         if (!loaded) {
             return refuse(loaded.error());
         }
-        _current = HasUnsavedEdits() ? TakeInChange(root, _current, _base, *loaded) : *loaded;
+        SetCurrent(HasUnsavedEdits() ? TakeInChange(root, _current, _base, *loaded) : *loaded);
         _base = std::move(*loaded);
         _fileText = std::move(*text);
         _dependencies = std::move(*dependencies);
@@ -81,7 +81,14 @@ namespace BECore {
         step.label = String(label);
         step.commands.push_back(MakeUnique<XmlFormCommand>(_current, form));
         _history.Push(std::move(step));
-        _current = std::move(form);
+        SetCurrent(std::move(form));
+    }
+
+    void XmlFileDocument::SetCurrent(String form) {
+        if (form != _current) {
+            _current = std::move(form);
+            ++_revision;
+        }
     }
 
     void XmlFileDocument::NoteForNextSave(StringView note) {
@@ -198,7 +205,7 @@ namespace BECore {
 
     bool XmlFileDocument::Apply(IEditCommand& command, EditSide side) {
         const XmlFormCommand& forms = static_cast<const XmlFormCommand&>(command);
-        _current = side == EditSide::Before ? forms.before : forms.after;
+        SetCurrent(side == EditSide::Before ? forms.before : forms.after);
         return true;
     }
 

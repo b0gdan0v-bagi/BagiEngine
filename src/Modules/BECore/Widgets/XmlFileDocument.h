@@ -4,6 +4,7 @@
 #include <BECore/File/Path.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/ContentDocuments.h>
+#include <cstdint>
 #include <expected>
 #include <pugixml.hpp>
 
@@ -39,6 +40,20 @@ namespace BECore {
 
         /// The history of the writes, after a Refresh(): a change of the file has dropped its steps
         [[nodiscard]] std::expected<CommandHistory*, ControlError> GetHistory() final;
+
+        /// The history as it is, with no Refresh() and so no read of the file: for a window that asks every frame. Empty for a document never read
+        [[nodiscard]] const CommandHistory& PeekHistory() const {
+            return _history;
+        }
+
+        /**
+         * @brief A number that moves exactly when the current form does: a write, an undo, a redo, a jump, a Refresh() that took in a change of the file
+         *
+         * Never moves for a read, a write that changes nothing or a Refresh() of a file that did not change. No I/O.
+         */
+        [[nodiscard]] uint64_t GetRevision() const {
+            return _revision;
+        }
         [[nodiscard]] std::expected<EditResult, ControlError> JumpTo(size_t position) final;
 
         /// Takes back the newest write that is applied; `NothingToDo` also after a change of the file, which drops the steps
@@ -132,6 +147,8 @@ namespace BECore {
         /// be rewritten, and `save_failed` when no such text can be made
         [[nodiscard]] std::expected<Optional<String>, ControlError> PatchCopy(XmlDocument& document);
         bool Apply(IEditCommand& command, EditSide side);
+        /// Makes @p form the current one, and moves the revision when that changes it
+        void SetCurrent(String form);
 
         const FileSystem& _fileSystem;
         // The state is data: two normal forms
@@ -141,6 +158,7 @@ namespace BECore {
         String _dependencies;  ///< What ReadDependencies() answered for _fileText when _base was read
         Vector<String> _pendingNotes;
         CommandHistory _history;
+        uint64_t _revision = 0;
     };
 
 }  // namespace BECore
