@@ -7,6 +7,8 @@
   <elements>
     <element type="PanelMenu" id="file" title="File">
       <elements>
+        <element type="PanelMenuItem" id="exportEdits" text="Export Changes" command="editLayer.export"/>
+        <element type="PanelMenuItem" id="discardEdits" text="Discard My Edits..." command="editLayer.discard"/>
         <element type="PanelMenuItem" id="quit" text="Quit" command="file.quit"/>
       </elements>
     </element>

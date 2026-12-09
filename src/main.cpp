@@ -19,6 +19,7 @@
 #include <emscripten/emscripten.h>
 #if BE_WITH_EDITOR
 #include <BECore/Application/RunMode.h>
+#include <BECore/FileSystem/EditLayer.h>
 #endif
 #endif
 
@@ -82,6 +83,13 @@ int RunApplication(int argc, const char* const* argv) {
     // A page passes no arguments, and the web overlay's mode="Game" (the release page's) wins over the game's config
     BECore::Vector<const char*> arguments(argv, argv + argc);
     arguments.push_back(BECore::RunModeArguments::kEditor.data());
+    // The page's edit layer is the content overlay, so every editor write lands in the folder the page keeps. The text must outlive SetArguments, which copies it
+    const BECore::Path editLayer = BECore::WebEditLayerDirectory();
+    BECore::ReportEditLayerContentVersion();
+    const BECore::String overlayArgument = editLayer.Empty() ? BECore::String() : BECore::MakeContentOverlayArgument(editLayer);
+    if (!editLayer.Empty()) {
+        arguments.push_back(overlayArgument.c_str());
+    }
     BECore::Application::GetInstance().SetArguments(static_cast<int>(arguments.size()), arguments.data());
 #else
     BECore::Application::GetInstance().SetArguments(argc, argv);

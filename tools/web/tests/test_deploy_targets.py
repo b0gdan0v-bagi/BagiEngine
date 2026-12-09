@@ -51,11 +51,20 @@ class SmokeTest(TargetsFileTestCase):
     def test_without_the_key_the_smoke_has_no_patterns_and_clicks(self):
         self.write(site_document())
         self.assertEqual(deploy_targets.load(self.project)["engine-demo"].smoke, deploy_targets.Smoke((), (), True))
+        self.assertFalse(deploy_targets.load(self.project)["engine-demo"].smoke.edits)
 
     def test_the_options_of_the_smoke_are_read(self):
         self.write(site_document(smoke={"expect": ["Run mode: Editor"], "allow": ["Blocking .* dangerous"], "click": False}))
         self.assertEqual(deploy_targets.load(self.project)["engine-demo"].smoke,
                          deploy_targets.Smoke(("Run mode: Editor",), ("Blocking .* dangerous",), False))
+
+    def test_the_edits_option_is_read_and_only_a_boolean_is_taken(self):
+        self.write(site_document(smoke={"edits": True}))
+        self.assertTrue(deploy_targets.load(self.project)["engine-demo"].smoke.edits)
+        self.write(site_document(smoke={"edits": "yes"}))
+        with self.assertRaises(deploy_targets.TargetsError) as caught:
+            deploy_targets.load(self.project)
+        self.assertIn("'smoke' 'edits' must be true or false, not 'yes'", str(caught.exception))
 
     def test_a_wrong_smoke_is_refused(self):
         for smoke, word in (("x", "must be an object"), ({"clicks": False}, "unknown key 'clicks'"), ({"click": "no"}, "true or false"),
@@ -68,7 +77,9 @@ class SmokeTest(TargetsFileTestCase):
     def test_the_engine_demo_page_is_judged_without_a_click(self):
         smoke = deploy_targets.load(ENGINE_DIR)["engine-demo"].smoke
         self.assertFalse(smoke.click)
+        self.assertTrue(smoke.edits)
         self.assertIn("Run mode: Editor", smoke.expect)
+        self.assertIn("Blocking on the main thread is very dangerous", smoke.allow[0])
 
 
 class LoadTest(TargetsFileTestCase):

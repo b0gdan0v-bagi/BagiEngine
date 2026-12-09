@@ -16,6 +16,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+import xml.etree.ElementTree
 import zlib
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,6 +26,8 @@ import web_fixtures  # puts tools/web on sys.path
 
 import package
 import web_smoke
+import apply_edits  # on sys.path since web_smoke is imported
+import edits_package
 from web_smoke import BrowserRun, ConsoleEntry, PageInfo
 
 NODE = shutil.which("node")
@@ -1023,6 +1026,681 @@ class SavesRunTest(unittest.TestCase):
             code = web_smoke.run_smoke(options(), SimpleNamespace(sync_playwright=fake.sync_playwright))
         self.assertEqual(code, 0, out.getvalue())
         self.assertIn("skip: (8)", out.getvalue())
+
+
+PAGE_COMMITS = {"engine": "a1b2c3d", "game": "0123456789abcdef"}
+RECORD_VERSION = 8  # the content version of the fake page's record: never the one the smoke passes to exportChanges
+
+
+def page_record(commits=None, version=RECORD_VERSION):
+    return {"commits": dict(PAGE_COMMITS if commits is None else commits), "contentVersion": version}
+
+
+def read_package_of(game="Demo", files=None, content_version=RECORD_VERSION, commits=None, deleted=()):
+    """A package as the page's download, written by the reference writer and read back by the one the smoke uses."""
+    with tempfile.TemporaryDirectory() as folder:
+        target = Path(folder) / "export.zip"
+        edits_package.write_package(target, game, files or {}, deleted, PAGE_COMMITS if commits is None else commits, content_version)
+        return edits_package.read_package(target)
+
+
+def good_empty_export(**changes):
+    values = dict(state="failed", message="nothing was changed or saved: the edit layer has no file")
+    values.update(changes)
+    return web_smoke.EditsExport(**values)
+
+
+def good_apply(written, **changes):
+    values = dict(first_code=0, first_report=f"new       {web_smoke.EDITS_FILE_NAME}\napplied: 1 new\n", file_bytes=list(written), second_code=0,
+                  second_report=f"unchanged {web_smoke.EDITS_FILE_NAME}\napplied: 1 unchanged\n")
+    values.update(changes)
+    return web_smoke.EditsApply(**values)
+
+
+def good_export(written, **changes):
+    values = dict(state="done", message="Exported 1 file", base=page_record(), page_game="Demo", page_commits=dict(PAGE_COMMITS),
+                  downloaded=True, package=read_package_of(files={web_smoke.EDITS_FILE_NAME: bytes(written)}))
+    values.update(changes)
+    return web_smoke.EditsExport(**values)
+
+
+class EditsCheckTest(unittest.TestCase):
+    """Check 11 on what the three browser runs showed (no browser)."""
+
+    def good_persist(self, **changes):
+        written = list(range(48))
+        values = dict(written=written, state="persistent", flush=None, restarted=True, state_after="persistent",
+                      read_back=list(written), restarted_after_discard=True, file_after_discard=False,
+                      empty_export=good_empty_export(), export=good_export(written), apply=good_apply(written),
+                      base=web_smoke.EditsBaseView(page_record(), "same", "text"),
+                      base_after=web_smoke.EditsBaseView(page_record(), "same", "text"))
+        values.update(changes)
+        return web_smoke.EditsPersistRun(**values)
+
+    def good_refused(self):
+        return [web_smoke.EditsRefusedRun(mode, started=True, state="memory") for mode in web_smoke.SAVES_REFUSED_MODES]
+
+    def test_a_file_that_came_back_and_went_with_the_discard_and_pages_that_started_in_memory_pass(self):
+        self.assertEqual(web_smoke.check_edits(self.good_persist(), self.good_refused()), [])
+
+    def test_each_step_that_can_go_wrong_is_one_reason_of_check_11a(self):
+        cases = {
+            "error": (dict(error="the page has no Module.bagiEdits"), "no Module.bagiEdits"),
+            "state": (dict(state="memory"), "'memory', not 'persistent'"),
+            "flush": (dict(flush="quota"), "flush did not succeed: quota"),
+            "restart": (dict(restarted=False), "did not draw a frame after the reload"),
+            "state after": (dict(state_after="memory"), "'memory' after the reload"),
+            "gone": (dict(read_back=None), "is not there after it"),
+            "changed": (dict(read_back=[1, 2, 3]), "differs from the one written (3 bytes, 48 written)"),
+            "failed discard": (dict(discard_error="the empty folder could not be written to IndexedDB: quota"), "discard() failed: the empty folder"),
+            "failed discard without a text": (dict(discard_error=""), "discard() failed: no reason given"),
+            "no reload": (dict(restarted_after_discard=False, file_after_discard=None), "did not reload and draw a frame"),
+            "still there": (dict(file_after_discard=True), "still there after Module.bagiEdits.discard()"),
+        }
+        for name, (changes, text) in cases.items():
+            with self.subTest(name):
+                problems = web_smoke.check_edits(self.good_persist(**changes), self.good_refused())
+                self.assertEqual(len(problems), 1, problems)
+                self.assertTrue(problems[0].startswith("(11a) "), problems)
+                self.assertIn(text, problems[0])
+
+    def test_each_way_the_export_can_go_wrong_is_one_reason_of_check_11a(self):
+        written = list(range(48))
+        wrong_bytes = {web_smoke.EDITS_FILE_NAME: b"other"}
+        cases = {
+            "not tried": (dict(export=None), "it was not tried"),
+            "failed": (dict(export=good_export(written, state="failed", message="no file", downloaded=False, package=None)),
+                       "exportState is 'failed', not 'done': no file"),
+            "no download": (dict(export=good_export(written, downloaded=False, package=None)), "downloaded nothing"),
+            "not a package": (dict(export=good_export(written, package=None, unreadable="a hash differs")),
+                              "not a package that read_package accepts: a hash differs"),
+            "another game": (dict(export=good_export(written, page_game="Other")), "game is 'Demo', the page's manifest.json says 'Other'"),
+            "no page game": (dict(export=good_export(written, page_game="")), "manifest.json has no game"),
+            "content version": (dict(export=good_export(written, package=read_package_of(files={web_smoke.EDITS_FILE_NAME: bytes(written)},
+                                                                                         content_version=3))),
+                                "contentVersion is 3, the record's is 8"),
+            "the version the call was given": (dict(export=good_export(written, package=read_package_of(
+                files={web_smoke.EDITS_FILE_NAME: bytes(written)}, content_version=web_smoke.EDITS_EXPORT_CONTENT_VERSION))),
+                                               "contentVersion is 2000000017, the record's is 8"),
+            "a sentinel the record shares": (dict(export=good_export(written, base=page_record(version=web_smoke.EDITS_EXPORT_CONTENT_VERSION))),
+                                             "change EDITS_EXPORT_CONTENT_VERSION"),
+            "no record": (dict(export=good_export(written, base=None)), "Module.bagiEdits.base is null"),
+            "commits": (dict(export=good_export(written, package=read_package_of(
+                files={web_smoke.EDITS_FILE_NAME: bytes(written)}, commits={"engine": "ffffffff"}))), "the record's are"),
+            "the file is missing": (dict(export=good_export(written, package=read_package_of(files={"config/Other.xml": b"<a/>"}))),
+                                    "is not in the package"),
+            "other bytes": (dict(export=good_export(written, package=read_package_of(files=wrong_bytes))), "5 bytes that differ from the 48 written"),
+            "a deleted file": (dict(export=good_export(written, package=read_package_of(files={web_smoke.EDITS_FILE_NAME: bytes(written)},
+                                                                                       deleted=["config/Gone.xml"]))), "lists deleted files"),
+        }
+        for name, (changes, text) in cases.items():
+            with self.subTest(name):
+                problems = web_smoke.check_edits(self.good_persist(**changes), self.good_refused())
+                self.assertEqual(len(problems), 1, problems)
+                self.assertTrue(problems[0].startswith("(11a) export: "), problems)
+                self.assertIn(text, problems[0])
+
+    def test_a_commit_the_page_would_drop_is_not_expected_in_the_record(self):
+        hostile = {"engine": "a1b2c3d", "game": "x; rm -rf /", "extra": "0123456789abcdef"}
+        self.assertEqual(web_smoke.expected_commits(hostile), {"engine": "a1b2c3d"})
+        self.assertEqual(web_smoke.expected_commits("nothing"), {})
+        written = list(range(48))
+        record = page_record(commits={"engine": "a1b2c3d"})
+        package_of = read_package_of(files={web_smoke.EDITS_FILE_NAME: bytes(written)}, commits={"engine": "a1b2c3d"})
+        persist = self.good_persist(export=good_export(written, page_commits=hostile, package=package_of, base=record),
+                                    base=web_smoke.EditsBaseView(record, "same"), base_after=web_smoke.EditsBaseView(record, "same"))
+        self.assertEqual(web_smoke.check_edits(persist, self.good_refused()), [])
+
+    def test_a_page_without_commits_expects_a_record_and_a_package_without_commits(self):
+        written = list(range(48))
+        bare = read_package_of(files={web_smoke.EDITS_FILE_NAME: bytes(written)}, commits={})
+        record = page_record(commits={})
+        persist = self.good_persist(export=good_export(written, page_commits={}, package=bare, base=record),
+                                    base=web_smoke.EditsBaseView(record, "same"), base_after=web_smoke.EditsBaseView(record, "same"))
+        self.assertEqual(web_smoke.check_edits(persist, self.good_refused()), [])
+
+    def test_each_way_the_record_can_go_wrong_is_one_reason_of_check_11a(self):
+        view = web_smoke.EditsBaseView
+        cases = {
+            "no record after the flush": (dict(base=view(None, "none")), "(11a) record: Module.bagiEdits.base is null after the flush"),
+            "other commits": (dict(base=view(page_record(commits={"engine": "ffffffff"}), "same")), "the record's commits are"),
+            "a text for a version": (dict(base=view(page_record(version="8"), "same")), "contentVersion is '8'"),
+            "a negative version": (dict(base=view(page_record(version=-1), "same")), "contentVersion is -1"),
+            "a boolean version": (dict(base=view(page_record(version=True), "same")), "contentVersion is True"),
+            "not stored": (dict(base_after=view(None, "none")), "(11a) record after the reload: Module.bagiEdits.base is None"),
+            "another record after the reload": (dict(base_after=view(page_record(version=9), "same")),
+                                                "(11a) record after the reload: Module.bagiEdits.base is"),
+            "not the same after the reload": (dict(base_after=view(page_record(), "changed")), "baseState is 'changed', not 'same'"),
+        }
+        for name, (changes, text) in cases.items():
+            with self.subTest(name):
+                problems = web_smoke.check_edits(self.good_persist(**changes), self.good_refused())
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(text, problems[0])
+
+    def test_each_way_the_apply_can_go_wrong_is_one_reason_of_check_11a(self):
+        written = list(range(48))
+        cases = {
+            "not tried": (None, "(11a) apply: it was not tried"),
+            "the tool failed": (good_apply(written, first_code=1, first_report="conflict config/SmokeEdit.xml"),
+                                "exited 1 on the package the page downloaded: conflict"),
+            "the checkout could not be made": (web_smoke.EditsApply(error="the checkout could not be made: git: no"), "could not be made"),
+            "no file": (good_apply(written, file_bytes=None), "is not in the checkout"),
+            "other bytes": (good_apply(written, file_bytes=[1, 2]), "2 bytes that differ from the 48 written"),
+            "not new": (good_apply(written, first_report=f"update    {web_smoke.EDITS_FILE_NAME}\n"), "does not say 'new config/SmokeEdit.xml'"),
+            "the second run failed": (good_apply(written, second_code=1, second_report="boom"), "second run exited 1: boom"),
+            "the second run wrote again": (good_apply(written, second_report=f"update    {web_smoke.EDITS_FILE_NAME}\n"),
+                                           "did not report the file as 'unchanged'"),
+        }
+        for name, (apply, text) in cases.items():
+            with self.subTest(name):
+                problems = web_smoke.check_edits(self.good_persist(apply=apply), self.good_refused())
+                self.assertEqual(len(problems), 1, problems)
+                self.assertTrue(problems[0].startswith("(11a) apply: "), problems)
+                self.assertIn(text, problems[0])
+
+    def test_a_machine_without_git_is_a_note_not_a_reason(self):
+        written = list(range(48))
+        persist = self.good_persist(apply=web_smoke.EditsApply(note="git is not on PATH"))
+        self.assertEqual(web_smoke.check_edits(persist, self.good_refused()), [])
+        newer = web_smoke.EditsNewerRun(skipped="page.route cannot be installed (old)")
+        self.assertEqual(web_smoke.edits_notes(persist, newer),
+                         ["(11a) apply: git is not on PATH", "(11d) newer deploy: not run: page.route cannot be installed (old)"])
+        self.assertEqual(web_smoke.edits_notes(self.good_persist(apply=good_apply(written)), web_smoke.EditsNewerRun()), [])
+        self.assertEqual(web_smoke.check_edits(persist, self.good_refused(), newer=newer), [])
+
+    def test_the_export_of_an_empty_layer_must_fail_with_a_message_and_download_nothing(self):
+        cases = {
+            "not tried": (None, "it was not tried"),
+            "made a package": (good_empty_export(state="done"), "exportState is 'done', not 'failed'"),
+            "no message": (good_empty_export(message=""), "no exportMessage"),
+            "downloaded": (good_empty_export(downloaded=True), "a file was downloaded"),
+            "no state": (good_empty_export(state="none", message="the page has no Module.bagiEdits.exportChanges"), "'none', not 'failed'"),
+        }
+        for name, (export, text) in cases.items():
+            with self.subTest(name):
+                problems = web_smoke.check_edits(self.good_persist(empty_export=export), self.good_refused())
+                self.assertEqual(len(problems), 1, problems)
+                self.assertTrue(problems[0].startswith("(11a) export of an empty layer: "), problems)
+                self.assertIn(text, problems[0])
+
+    def test_a_page_that_could_not_be_driven_is_one_reason_not_one_per_step(self):
+        persist = self.good_persist(error="the page has no Module.bagiEdits", empty_export=None, export=None)
+        self.assertEqual(len(web_smoke.check_edits(persist, self.good_refused())), 1)
+
+    def test_a_flush_that_failed_asks_no_export_of_the_run(self):
+        problems = web_smoke.check_edits(self.good_persist(flush="quota", export=None), self.good_refused())
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("flush did not succeed", problems[0])
+
+    def test_a_refused_indexeddb_must_not_stop_the_page_and_the_state_must_be_memory_with_a_folder(self):
+        for changes, text in ((dict(started=False, state=None), "did not start"), (dict(state="persistent"), "not 'memory'"),
+                              (dict(error="the edit layer folder '' does not exist"), "does not exist")):
+            with self.subTest(text):
+                refused = self.good_refused()
+                refused[1] = web_smoke.EditsRefusedRun("silent", **{"started": True, "state": "memory", **changes})
+                problems = web_smoke.check_edits(self.good_persist(), refused)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertTrue(problems[0].startswith("(11, IndexedDB silent): "), problems)
+                self.assertIn(text, problems[0])
+
+    def test_console_errors_and_page_errors_count_in_every_run_and_the_allow_list_applies(self):
+        error = ConsoleEntry("error", "storage exploded")
+        persist = self.good_persist(console=[error, ConsoleEntry("warning", "[edits] x")], page_errors=["boom"])
+        refused = self.good_refused()
+        refused[0].console.append(error)
+        self.assertEqual(len(web_smoke.check_edits(persist, refused)), 3)
+        self.assertEqual(web_smoke.check_edits(persist, refused, ["storage exploded"]), ["(11a): uncaught error in the page: boom"])
+
+    def test_the_problems_reach_the_verdict_of_a_run_and_a_run_without_the_check_passes(self):
+        self.assertEqual(web_smoke.evaluate(good_run(edits_problems=["(11a) boom"])), ["(11a) boom"])
+        self.assertEqual(web_smoke.evaluate(good_run(edits_problems=[])), [])
+        self.assertEqual(web_smoke.evaluate(good_run()), [])
+
+    def test_the_edit_is_a_well_formed_xml_file_of_its_own_in_every_run(self):
+        first, second = web_smoke.edits_file_bytes(), web_smoke.edits_file_bytes()
+        self.assertNotEqual(first, second)
+        root = xml.etree.ElementTree.fromstring(bytes(first))
+        self.assertEqual(root.tag, "SmokeEdit")
+
+    def test_the_check_is_opt_in_and_the_selftest_page_refuses_it(self):
+        self.assertFalse(web_smoke.parse_options(["--dist", "d"]).edits)
+        self.assertTrue(web_smoke.parse_options(["--dist", "d", "--edits"]).edits)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:
+            web_smoke.parse_options(["--selftest", "--edits"])
+        self.assertEqual(caught.exception.code, 2)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_the_page_scripts_are_valid_javascript(self):
+        for name in ("EDITS_WRITE_SCRIPT", "EDITS_READ_SCRIPT", "EDITS_DISCARD_SCRIPT", "EDITS_DISCARD_STATUS_SCRIPT",
+                     "EDITS_EXPORT_SCRIPT"):
+            with self.subTest(name), tempfile.TemporaryDirectory() as scratch:
+                path = Path(scratch) / "script.js"
+                path.write_text(f"const f = {getattr(web_smoke, name)};\n", encoding="utf-8")
+                result = subprocess.run([NODE, "--check", str(path)], capture_output=True, text=True, check=False)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+
+BUILD_FIRST = web_smoke.EDITS_BUILD_FIRST
+BUILD_NEXT = web_smoke.EDITS_BUILD_NEXT
+
+
+class NewerDeployCheckTest(unittest.TestCase):
+    """Check 11 (d) on what the browser run showed (no browser)."""
+
+    @staticmethod
+    def good_newer(**changes):
+        written = list(range(48))
+        view = web_smoke.EditsBaseView
+        text = "Your edits were made on engine aaaaaaa, game bbbbbbb; this page is engine ccccccc, game ddddddd."
+        values = dict(written=written, state="persistent", flush=None, first=view(page_record(BUILD_FIRST), "same"), restarted=True,
+                      next=view(page_record(BUILD_FIRST), "changed", text),
+                      export=good_export(written, base=page_record(BUILD_FIRST), page_commits=dict(BUILD_NEXT),
+                                         package=read_package_of(files={web_smoke.EDITS_FILE_NAME: bytes(written)}, commits=BUILD_FIRST)),
+                      restarted_after_discard=True, file_after_discard=False, after_discard=view(page_record(BUILD_NEXT), "same"))
+        values.update(changes)
+        return web_smoke.EditsNewerRun(**values)
+
+    def test_a_record_that_stays_on_the_first_build_and_an_export_of_it_pass(self):
+        self.assertEqual(web_smoke.check_newer_deploy(self.good_newer(), []), [])
+
+    def test_a_run_that_could_not_be_made_has_no_reason(self):
+        self.assertEqual(web_smoke.check_newer_deploy(web_smoke.EditsNewerRun(skipped="no page.route"), []), [])
+
+    def test_each_step_that_can_go_wrong_is_one_reason_of_check_11d(self):
+        view = web_smoke.EditsBaseView
+        written = list(range(48))
+        newer_package = read_package_of(files={web_smoke.EDITS_FILE_NAME: bytes(written)}, commits=BUILD_NEXT)
+        renewed = good_export(written, base=page_record(BUILD_FIRST), page_commits=dict(BUILD_NEXT), package=newer_package)
+        cases = {
+            "error": (dict(error="the page has no Module.bagiEdits"), "(11d): the page has no Module.bagiEdits"),
+            "memory": (dict(state="memory"), "state is 'memory'"),
+            "flush": (dict(flush="quota"), "flush did not succeed: quota"),
+            "the first record": (dict(first=view(page_record(BUILD_NEXT), "same")), "the record after the first flush names"),
+            "restart": (dict(restarted=False), "did not draw a frame after the reload on the newer build"),
+            "the state": (dict(next=view(page_record(BUILD_FIRST), "same", "t")), "baseState is 'same' on the newer build, not 'changed'"),
+            "the text": (dict(next=view(page_record(BUILD_FIRST), "changed", "Your edits were made on engine aaaaaaa")),
+                         "baseText does not name both builds"),
+            "a renewed record": (dict(next=view(page_record(BUILD_NEXT), "changed", "aaaaaaa bbbbbbb ccccccc ddddddd")),
+                                 "not the build the edits were made on"),
+            "an export of the newer build": (dict(export=renewed), "(11d) export: the package's commits are"),
+            "a record that moved before the export": (dict(export=good_export(written, base=page_record(BUILD_NEXT), package=newer_package)),
+                                                      "the page's record at the export names"),
+            "failed discard": (dict(discard_error="quota"), "discard() failed: quota"),
+            "no reload": (dict(restarted_after_discard=False, file_after_discard=None), "did not reload and draw a frame"),
+            "the file stays": (dict(file_after_discard=True), "the file is still there"),
+            "the old record stays": (dict(after_discard=view(page_record(BUILD_FIRST), "same")), "after the discard, not the newer build"),
+            "a changed layer": (dict(after_discard=view(page_record(BUILD_NEXT), "changed")), "on an empty layer"),
+        }
+        for name, (changes, text) in cases.items():
+            with self.subTest(name):
+                problems = web_smoke.check_newer_deploy(self.good_newer(**changes), [])
+                self.assertEqual(len(problems), 1, problems)
+                self.assertTrue(problems[0].startswith("(11d"), problems)
+                self.assertIn(text, problems[0])
+
+    def test_the_two_builds_have_different_short_digits_so_the_text_cannot_name_one_for_both(self):
+        self.assertEqual(len(set(web_smoke.short_commits(BUILD_FIRST) + web_smoke.short_commits(BUILD_NEXT))), 4)
+
+    def test_console_errors_of_the_run_count(self):
+        problems = web_smoke.check_newer_deploy(self.good_newer(console=[ConsoleEntry("error", "storage exploded")]), [])
+        self.assertEqual(len(problems), 1, problems)
+        self.assertTrue(problems[0].startswith("(11d):"), problems)
+
+
+class ManifestRouteTest(unittest.TestCase):
+    def test_the_commits_are_replaced_and_the_rest_of_the_manifest_stays(self):
+        body = json.dumps({"game": "Demo", "threads": True, "commits": dict(PAGE_COMMITS), "files": {"a": 1}}).encode()
+        changed = json.loads(web_smoke.manifest_with_commits(body, BUILD_NEXT))
+        self.assertEqual(changed, {"game": "Demo", "threads": True, "commits": BUILD_NEXT, "files": {"a": 1}})
+        self.assertEqual(json.loads(web_smoke.manifest_with_commits(b'{"game": "Demo"}', BUILD_NEXT))["commits"], BUILD_NEXT)
+
+    def test_a_body_that_is_no_json_object_is_served_as_it_was(self):
+        for body in (b"not json", b"[1, 2]", b""):
+            self.assertEqual(web_smoke.manifest_with_commits(body, BUILD_NEXT), body)
+
+    def test_the_handler_answers_with_the_commits_of_the_build_it_is_asked_for_now(self):
+        builds = {"now": BUILD_FIRST}
+        handler = web_smoke.serve_commits_of(builds)
+        for now in (BUILD_FIRST, BUILD_NEXT):
+            builds["now"] = now
+            route = FakeRoute(json.dumps({"game": "Demo"}).encode())
+            handler(route)
+            self.assertEqual(json.loads(route.answered)["commits"], now)
+
+
+@unittest.skipUnless(shutil.which("git"), "git is not on PATH")
+class ApplyPackageTest(unittest.TestCase):
+    """The step of check 11 (a) that runs apply_edits.main on a real temporary checkout."""
+
+    def make_zip(self, folder, data, content_version=None):
+        version = apply_edits.engine_content_version(apply_edits.ENGINE_ROOT) if content_version is None else content_version
+        target = Path(folder) / "export.zip"
+        edits_package.write_package(target, "Demo", {web_smoke.EDITS_FILE_NAME: data}, (), PAGE_COMMITS, version)
+        return target
+
+    def test_a_package_of_a_new_file_is_applied_once_and_found_unchanged_the_second_time(self):
+        data = b'<SmokeEdit token="x"/>\n'
+        with tempfile.TemporaryDirectory() as folder:
+            result = web_smoke.apply_package(self.make_zip(folder, data))
+        self.assertEqual(web_smoke.check_apply(result, list(data)), [])
+        self.assertEqual((result.first_code, result.second_code), (0, 0))
+
+    def test_a_package_whose_content_version_is_newer_than_the_engines_is_refused_and_says_why(self):
+        with tempfile.TemporaryDirectory() as folder:
+            zip_path = self.make_zip(folder, b"<a/>", content_version=apply_edits.engine_content_version(apply_edits.ENGINE_ROOT) + 1)
+            result = web_smoke.apply_package(zip_path)
+        problems = web_smoke.check_apply(result, list(b"<a/>"))
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("exited 1", problems[0])
+        self.assertIn("content version", problems[0])
+
+    def test_no_git_is_a_note(self):
+        with mock.patch.object(web_smoke.shutil, "which", return_value=None):
+            result = web_smoke.apply_package(Path("missing.zip"))
+        self.assertIn("git is not on PATH", result.note)
+        self.assertEqual(web_smoke.check_apply(result, []), [])
+
+
+class FakeDownload:
+    def __init__(self, data):
+        self.data = data
+
+    def save_as(self, path):
+        Path(path).write_bytes(self.data)
+
+
+class FakeRoute:
+    """The route of Playwright for the page's manifest.json: what the server sent, and what the handler answered in its place."""
+
+    def __init__(self, body):
+        self.body = body
+        self.answered = None
+
+    def fetch(self):
+        return SimpleNamespace(body=lambda: self.body)
+
+    def fulfill(self, response, body):
+        self.answered = body
+
+
+class FakeEditsPage:
+    """A page for check 11: the edit layer as the world of the test says. `discard_polls` is how many status asks the old document
+    answers before the reload; a world with `discard_fails` never reloads and says "failed". Export Changes makes a package of the
+    file when there is one: `export_game` is the game of the page's manifest, `package_game` the game written into the package,
+    `no_download` makes none, `export_takes_argument` makes a package of the page's own build and the version given (a page without
+    the record), `no_route` a Playwright without page.route. The record of the build is made at each load of an empty layer (the
+    commits of the manifest the route serves) and replaced by the discard."""
+
+    def __init__(self, world, init_script):
+        self.world = world
+        self.persistent = not init_script and world.get("state", "persistent") == "persistent"
+        self.canvas = FakeCanvas([STRIPES])
+        self.file = None
+        self.reloads = 0
+        self.marker_set = False
+        self.polls_left = 0
+        self.handlers = {}
+        self.downloads_made = []
+        self.route_handler = None
+        self.record = None
+
+    def route(self, pattern, handler):
+        if self.world.get("no_route"):
+            raise TypeError("Page.route() is not there")
+        self.route_handler = handler
+
+    def page_commits(self):
+        """The commits of the manifest.json this load gets: the server's, or what the route handler makes of them."""
+        route = FakeRoute(json.dumps({"game": "Demo", "commits": PAGE_COMMITS}).encode())
+        if self.route_handler is None:
+            return dict(PAGE_COMMITS)
+        self.route_handler(route)
+        return json.loads(route.answered)["commits"]
+
+    def arm(self):
+        """edits.js writes the record of the running page into a layer that holds no file."""
+        if self.persistent and self.file is None:
+            self.record = {"commits": self.page_commits(), "contentVersion": RECORD_VERSION}
+
+    def base_answer(self):
+        record = self.record
+        page = {"commits": self.page_commits(), "contentVersion": RECORD_VERSION}
+        state = "none" if record is None else "same" if record == page else "changed"
+
+        def describe(build):
+            return ", ".join(f"{name} {commit[:7]}" for name, commit in build["commits"].items())
+
+        text = "" if record is None else f"Your edits were made on {describe(record)}; this page is {describe(page)}."
+        return {"base": None if record is None else {"commits": dict(record["commits"]), "contentVersion": record["contentVersion"]},
+                "baseState": state, "baseText": text}
+
+    def on(self, name, handler):
+        handler.__dict__  # Playwright sets an attribute on the handler: a bound builtin such as `list.append` has no room for it
+        self.handlers[name] = handler
+
+    def export_changes(self, content_version):
+        """What edits.js does: a refusal for a layer without a file, else a download of the package."""
+        game = self.world.get("export_game", "Demo")
+        answer = {"state": "failed", "message": "nothing was changed or saved: the edit layer has no file", "game": game,
+                  "commits": self.page_commits(), "base": self.base_answer()["base"]}
+        if self.file is None or self.world.get("export_fails"):
+            return answer
+        answer.update(state="done", message="Exported 1 file")
+        if self.world.get("no_download"):
+            return answer
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "package.zip"
+            named = self.record if self.record is not None and not self.world.get("export_takes_argument") else \
+                {"commits": self.page_commits(), "contentVersion": content_version}
+            edits_package.write_package(target, self.world.get("package_game", game), {web_smoke.EDITS_FILE_NAME: bytes(self.file)},
+                                        commits=named["commits"], content_version=named["contentVersion"])
+            download = FakeDownload(target.read_bytes())
+        self.downloads_made.append(download)
+        if "download" in self.handlers:
+            self.handlers["download"](download)
+        return answer
+
+    def goto(self, url, wait_until, timeout):
+        self.arm()
+
+    def reload(self, wait_until, timeout):
+        self.reloads += 1
+        if not (self.world.get("keeps", True) and self.persistent):
+            self.file = None
+        self.arm()
+
+    def locator(self, selector):
+        return self.canvas
+
+    def wait_for_timeout(self, milliseconds):
+        pass
+
+    def evaluate(self, script, arg=None):
+        if script == web_smoke.GAME_SHOWN_SCRIPT:
+            return True
+        state = "persistent" if self.persistent else "memory"
+        if script == web_smoke.EDITS_WRITE_SCRIPT:
+            if "error" in self.world:
+                return {"error": self.world["error"]}
+            _, written, _ = arg
+            self.file = list(written)
+            return {"state": state, "flush": self.world.get("flush") if self.persistent else None, **self.base_answer()}
+        if script == web_smoke.EDITS_EXPORT_SCRIPT:
+            return self.export_changes(arg)
+        if script == web_smoke.EDITS_READ_SCRIPT:
+            found = {"state": state, **self.base_answer()}
+            return {**found, "bytes": self.file} if self.file is not None else {**found, "error": "the file is not there"}
+        if script == web_smoke.EDITS_DISCARD_SCRIPT:
+            assert arg == web_smoke.EDITS_RELOAD_MARKER
+            self.marker_set = True
+            self.polls_left = self.world.get("discard_polls", 2)
+            return None
+        assert script == web_smoke.EDITS_DISCARD_STATUS_SCRIPT
+        if self.world.get("discard_fails"):
+            return {"oldDocument": True, "state": "failed", "error": "quota"}
+        if self.marker_set and self.polls_left > 0:
+            self.polls_left -= 1
+            if self.polls_left == 0 and self.world.get("discard_throws"):
+                raise RuntimeError("Execution context was destroyed")
+            return {"oldDocument": True, "state": "running", "error": ""}
+        if self.marker_set:  # the reload happened
+            self.marker_set = False
+            self.reloads += 1
+            if not self.world.get("discard_works", True):
+                return {"oldDocument": False, "state": "idle", "error": ""}
+            self.file = None
+            self.arm()
+        return {"oldDocument": False, "state": "idle", "error": ""}
+
+
+class FakeEditsBrowser(FakeSavesBrowser):
+    def new_context(self, viewport, **kwargs):
+        browser = self
+        context = SimpleNamespace(scripts=[], kwargs=kwargs)
+        self.contexts.append(context)
+        context.add_init_script = context.scripts.append
+
+        def new_page():
+            page = FakeEditsPage(browser.world, context.scripts[0] if context.scripts else None)
+            browser.pages.append(page)
+            return page
+
+        context.new_page = new_page
+        return context
+
+
+class EditsRunTest(unittest.TestCase):
+    """run_edits_persistence and run_edits_refused against a fake browser: the order of the calls and what is judged."""
+
+    def setUp(self):
+        for patcher in (mock.patch.object(web_smoke, "POLL_INTERVAL_SECONDS", 0.01),
+                        mock.patch.object(web_smoke, "apply_package", side_effect=self.stub_apply)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    @staticmethod
+    def stub_apply(zip_path):
+        """The real tool is tested by ApplyPackageTest; here it only has to report what the zip holds."""
+        return good_apply(edits_package.read_package(zip_path).files[web_smoke.EDITS_FILE_NAME])
+
+    def run_checks(self, timeout=1.0, notes=None, newer=False, **world):
+        """The reasons of the persistence and refused runs; the world is shared by every run, so the newer-deploy run (reasons that
+        start with "(11d") is left out unless `newer`."""
+        browser = FakeEditsBrowser(world)
+        playwright = SimpleNamespace(chromium=SimpleNamespace(launch=lambda headless, args, **kwargs: browser,
+                                                              executable_path=str(Path(__file__))))
+        api = SimpleNamespace(sync_playwright=lambda: contextlib.nullcontext(playwright))
+        problems, found = web_smoke.run_edits_checks(api, "http://h/", options(timeout=timeout))
+        if notes is not None:
+            notes.extend(found)
+        return [problem for problem in problems if newer or not problem.startswith("(11d")], browser
+
+    def test_a_layer_that_keeps_the_file_and_empties_at_the_discard_passes_in_three_fresh_contexts(self):
+        problems, browser = self.run_checks()
+        self.assertEqual(problems, [])
+        self.assertEqual(len(browser.contexts), 2 + len(web_smoke.SAVES_REFUSED_MODES))
+        self.assertEqual([page.reloads for page in browser.pages], [2, 0, 0, 2])
+        self.assertEqual([bool(context.scripts) for context in browser.contexts], [False, True, True, False])
+        self.assertTrue(browser.closed)
+
+    def test_a_reload_that_the_polling_does_not_see_as_an_answer_is_waited_for(self):
+        problems, _ = self.run_checks(discard_polls=4, discard_throws=True)
+        self.assertEqual(problems, [])
+
+    def test_a_layer_that_loses_the_file_at_the_reload_fails_11a_before_any_discard(self):
+        problems, browser = self.run_checks(keeps=False)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("is not there after it", problems[0])
+        self.assertEqual(browser.pages[0].reloads, 1)
+
+    def test_a_discard_that_reloads_and_leaves_the_file_is_found(self):
+        problems, _ = self.run_checks(discard_works=False)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("still there after", problems[0])
+
+    def test_a_discard_that_says_failed_is_reported_with_its_text_and_nothing_waits_for_a_reload(self):
+        problems, browser = self.run_checks(discard_fails=True)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("discard() failed: quota", problems[0])
+        self.assertEqual(browser.pages[0].reloads, 1)
+
+    def test_a_discard_that_never_reloads_is_a_reason_when_the_time_is_gone(self):
+        problems, _ = self.run_checks(timeout=0.05, discard_polls=10**6)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("did not reload and draw a frame", problems[0])
+
+    def test_the_export_is_asked_of_the_empty_layer_then_after_the_flush_and_the_package_it_downloads_is_judged(self):
+        problems, browser = self.run_checks()
+        self.assertEqual(problems, [])
+        self.assertEqual(len(browser.pages[0].downloads_made), 1)
+
+    def test_a_package_of_another_game_than_the_pages_is_found(self):
+        problems, _ = self.run_checks(package_game="Other")
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("package's game is 'Other'", problems[0])
+
+    def test_an_export_that_says_done_and_downloads_nothing_is_found_by_the_time_limit_of_the_download(self):
+        problems, _ = self.run_checks(no_download=True)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("exportState is 'none', not 'done': Timeout", problems[0])
+
+    def test_an_export_that_fails_with_a_file_in_the_layer_is_reported_with_its_message(self):
+        problems, _ = self.run_checks(export_fails=True)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("exportState is 'failed', not 'done': nothing was changed", problems[0])
+
+    def test_a_page_whose_state_is_memory_never_reloads_and_fails_11a(self):
+        problems, browser = self.run_checks(state="memory")
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("'memory', not 'persistent'", problems[0])
+        self.assertEqual(browser.pages[0].reloads, 0)
+
+    def test_a_page_without_the_module_is_reported_in_every_run(self):
+        problems, _ = self.run_checks(error="the page has no Module.bagiEdits", newer=True)
+        self.assertEqual(len(problems), 2 + len(web_smoke.SAVES_REFUSED_MODES), problems)
+
+    def test_a_newer_build_shows_the_older_record_exports_it_and_the_discard_starts_again_on_the_new_one(self):
+        notes = []
+        problems, browser = self.run_checks(newer=True, notes=notes)
+        self.assertEqual(problems, [])
+        self.assertEqual(notes, [])
+        page = browser.pages[-1]
+        self.assertIsNotNone(page.route_handler)
+        self.assertEqual(page.record["commits"], web_smoke.EDITS_BUILD_NEXT)
+        self.assertEqual(len(page.downloads_made), 1)
+
+    def test_a_page_that_names_the_argument_of_the_call_and_not_the_record_is_found_in_every_run(self):
+        problems, _ = self.run_checks(newer=True, export_takes_argument=True)
+        versions = [problem for problem in problems if "contentVersion is 2000000017, the record's is 8" in problem]
+        self.assertEqual([problem[:5] for problem in versions], ["(11a)", "(11d)"], problems)
+
+    def test_a_playwright_without_page_route_is_a_note_and_the_other_runs_still_judge(self):
+        notes = []
+        problems, _ = self.run_checks(newer=True, notes=notes, no_route=True)
+        self.assertEqual(problems, [])
+        self.assertEqual(len(notes), 1, notes)
+        self.assertIn("(11d) newer deploy: not run: page.route cannot be installed (Page.route() is not there)", notes[0])
+
+    def test_run_smoke_runs_check_11_for_a_dist_and_prints_its_line(self):
+        with tempfile.TemporaryDirectory() as folder:
+            dist = package_fake_dist(Path(folder))
+            browser = FakeEditsBrowser({})
+            fake = FakePlaywright(FakePage(FakeCanvas([STRIPES], after_click=[OTHER_STRIPES])))
+            launched = []  # the first browser is the one of the checks 1 to 7, the next one is that of check 11
+
+            def launch(headless, args, **kwargs):
+                launched.append(1)
+                return fake._launch(headless, args, **kwargs) if len(launched) == 1 else browser
+
+            fake.chromium.launch = launch
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), mock.patch.object(web_smoke, "CLICK_TIMEOUT_SECONDS", 0.05):
+                code = web_smoke.run_smoke(options(selftest=False, dist=dist, upload_check=False, edits=True),
+                                           SimpleNamespace(sync_playwright=fake.sync_playwright))
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn("ok: (11)", out.getvalue())
+        self.assertEqual(len(browser.pages), 2 + len(web_smoke.SAVES_REFUSED_MODES))
 
 
 class GameShownScriptTest(unittest.TestCase):

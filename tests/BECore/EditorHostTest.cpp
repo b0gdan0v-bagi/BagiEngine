@@ -1,4 +1,5 @@
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/FileSystem/EditLayer.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/PanelHotReloadProbe.h>
@@ -55,11 +56,62 @@ namespace BECore::Tests {
         }
     }
 
-    TEST(EditorHostTest, ADesktopOffersEveryCommandOfTheTable) {
+    TEST(EditorHostTest, ADesktopOffersEveryCommandOfTheTableButTheOnesOfTheBrowserAlone) {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         for (const EditorCommand& command : GetEditorCommands()) {
-            EXPECT_TRUE(IsEditorCommandAvailable(command.id.ToStringView())) << command.id.ToStringView().data();
+            EXPECT_EQ(IsEditorCommandAvailable(command.id.ToStringView()), command.id != EditorCommandIds::kEditLayerDiscard && command.id != EditorCommandIds::kEditLayerExport)
+                << command.id.ToStringView().data();
         }
+    }
+
+    TEST(EditorHostTest, TheEditLayerCommandIsInTheTableAndOnlyABrowserOffersIt) {
+        ASSERT_NE(FindEditorCommand(EditorCommandIds::kEditLayerDiscard), nullptr);
+        ASSERT_NE(FindEditorCommand(EditorCommandIds::kEditLayerExport), nullptr);
+        {
+            const ScopedEditorHost host(EditorHostKind::Browser);
+            EXPECT_TRUE(IsEditorCommandAvailable("editLayer.discard"));
+            EXPECT_TRUE(IsEditorCommandAvailable("editLayer.export"));
+            EXPECT_TRUE(Offers(FilterCommands("discard", GetEditorCommands()), "editLayer.discard"));
+            EXPECT_TRUE(Offers(FilterCommands("export changes", GetEditorCommands()), "editLayer.export"));
+        }
+        const ScopedEditorHost host(EditorHostKind::Desktop);
+        EXPECT_FALSE(IsEditorCommandAvailable("editLayer.discard"));
+        EXPECT_FALSE(IsEditorCommandAvailable("editLayer.export"));
+        EXPECT_FALSE(Offers(FilterCommands("discard", GetEditorCommands()), "editLayer.discard"));
+        EXPECT_FALSE(Offers(FilterCommands("export changes", GetEditorCommands()), "editLayer.export"));
+    }
+
+    TEST(EditorHostTest, TheNoticeSaysWhatIsKeptOnlyWhenTheEditsAreKept) {
+        const ReloadNoticeContent kept = ReloadNoticeText(EditLayerState::Persistent);
+        const ReloadNoticeContent lost = ReloadNoticeText(EditLayerState::NotRemembered);
+
+        EXPECT_NE(kept.text, lost.text);
+        EXPECT_NE(kept.title, lost.title);
+        EXPECT_EQ(kept.text.find("Nothing"), StringView::npos) << "the edits are kept, the notice must not say they are not";
+        EXPECT_NE(kept.text.find("Discard My Edits"), StringView::npos);
+        EXPECT_NE(kept.text.find("Export Changes"), StringView::npos);
+        EXPECT_NE(lost.text.find("Nothing you change here is kept"), StringView::npos);
+        EXPECT_EQ(lost.text.find("Export Changes"), StringView::npos) << "a page that could not be named refuses the export";
+        // A desktop test with the browser host has no page layer: it reads like a page that keeps nothing
+        EXPECT_EQ(ReloadNoticeText(EditLayerState::NotApplicable).text, lost.text);
+    }
+
+    TEST(EditorHostTest, TheWindowOfTwoBuildsSaysWhatToDoAndNeverClaimsTwoBuildsWhenItCannotTell) {
+        const ReloadNoticeContent changed = BaseNoticeText(EditLayerBaseState::Changed);
+        const ReloadNoticeContent unknown = BaseNoticeText(EditLayerBaseState::Unknown);
+        const ReloadNoticeContent plain = ReloadNoticeText(EditLayerState::Persistent);
+
+        EXPECT_NE(changed.title, unknown.title);
+        EXPECT_NE(changed.text, unknown.text);
+        EXPECT_NE(changed.title, plain.title);
+        EXPECT_NE(unknown.title, plain.title);
+        EXPECT_NE(changed.text.find("Export Changes"), StringView::npos);
+        EXPECT_NE(changed.text.find("Discard My Edits"), StringView::npos);
+        EXPECT_NE(unknown.text.find("cannot tell"), StringView::npos);
+        EXPECT_EQ(unknown.text.find("other commits"), StringView::npos) << "an unknown base is not known to be another build";
+        // Nothing to warn about: the states that never open the window read as the plain notice
+        EXPECT_EQ(BaseNoticeText(EditLayerBaseState::None).text, plain.text);
+        EXPECT_EQ(BaseNoticeText(EditLayerBaseState::Same).text, plain.text);
     }
 
     TEST(EditorHostTest, ThePaletteAndTheHotkeyRowsSkipWhatTheHostDoesNotOffer) {

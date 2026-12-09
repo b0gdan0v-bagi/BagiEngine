@@ -147,6 +147,8 @@ def smoke_command(python: Path, engine: Path, target: deploy_targets.Target, dis
         command += ["--allow-console", pattern]
     if not target.smoke.click:
         command.append("--no-click-check")
+    if target.smoke.edits:
+        command.append("--edits")
     return command
 
 

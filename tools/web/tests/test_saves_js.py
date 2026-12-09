@@ -1,5 +1,6 @@
-"""web/saves.js, the page half of the browser save folder (IndexedDB through Emscripten's IDBFS), run under node with a fake FS, fake
-timers and a fake window. Whether IndexedDB really keeps the files across a reload is the browser smoke (web_smoke.py check (8)).
+"""web/saves.js on top of web/kept_folder.js, the page half of the browser save folder (IndexedDB through Emscripten's IDBFS), run
+under node with a fake FS, fake timers and a fake window. The two files are one script here, as emcc links them (--pre-js, in that
+order); the rules of the folder machinery are the cases below, test_edits_js.py runs the same file with the other user. Whether IndexedDB really keeps the files across a reload is the browser smoke (web_smoke.py check (8)).
 
     python -m unittest discover tools/web/tests -p test_saves_js.py
 
@@ -15,17 +16,18 @@ from pathlib import Path
 
 ENGINE_DIR = Path(__file__).resolve().parents[3]
 SAVES_FILE = ENGINE_DIR / "web" / "saves.js"
+KEPT_FOLDER_FILE = ENGINE_DIR / "web" / "kept_folder.js"
 STORAGE_HEADER = ENGINE_DIR / "src" / "Modules" / "BECore" / "Save" / "SaveStorage.h"
 NODE = shutil.which("node")
 
 
 def read_saves() -> str:
-    return SAVES_FILE.read_text(encoding="utf-8")
+    return KEPT_FOLDER_FILE.read_text(encoding="utf-8") + "\n" + SAVES_FILE.read_text(encoding="utf-8")
 
 
 def named_number(source: str, name: str) -> int:
     found = re.search(rf"\bvar {name} = (\d+);", source)
-    assert found, f"{name} is a numeric var of saves.js"
+    assert found, f"{name} is a numeric var of kept_folder.js"
     return int(found.group(1))
 
 
@@ -122,17 +124,18 @@ class SavesJsTest(unittest.TestCase):
     # (g), (h): the file itself
 
     @unittest.skipUnless(NODE, "node is not on PATH")
-    def test_the_file_is_valid_javascript(self):
-        result = subprocess.run([NODE, "--check", str(SAVES_FILE)], capture_output=True, text=True, check=False)
-        self.assertEqual(result.returncode, 0, result.stderr)
+    def test_the_files_are_valid_javascript(self):
+        for path in (KEPT_FOLDER_FILE, SAVES_FILE):
+            result = subprocess.run([NODE, "--check", str(path)], capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 0, f"{path.name}: {result.stderr}")
 
-    def test_it_names_no_game_and_logs_only_warnings(self):
+    def test_they_name_no_game_and_log_only_warnings(self):
         self.assertNotRegex(self.script, r"(?i)mahjong|match3")
         self.assertEqual(set(re.findall(r"console\.(\w+)", self.script)), {"warn"})
 
     def test_the_folder_is_the_one_of_the_cpp_constant(self):
         cpp = re.search(r'kWebSaveDirectory\s*=\s*"([^"]+)"', STORAGE_HEADER.read_text(encoding="utf-8"))
-        js = re.search(r'\bvar kSaveDirectory = "([^"]+)";', self.script)
+        js = re.search(r'\bvar kSaveDirectory = "([^"]+)";', SAVES_FILE.read_text(encoding="utf-8"))
         self.assertIsNotNone(cpp)
         self.assertIsNotNone(js)
         self.assertEqual(js.group(1), cpp.group(1))
@@ -309,6 +312,48 @@ class SavesJsTest(unittest.TestCase):
             w.writes()[1].callback(null);
             w.advance(MAX_WAIT * 2);
             assert.strictEqual(w.writes().length, 2, "exactly one more");
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_d_the_folders_of_a_page_never_sync_together_loads_and_writes(self):
+        self.script += "\nModule.kept = bagiKeptFolder;\n"
+        self.run_node(r"""
+            const w = load();
+            w.boot();
+            const other = w.Module.kept.create({label: "other", runDependencyId: "other-dep", folderName: "other folder"});
+            other.begin("/other");
+            assert.strictEqual(w.syncs.length, 1, "the second load waits for the first");
+            w.syncs[0].callback(null);
+            assert.strictEqual(w.syncs.length, 2);
+            assert.strictEqual(w.syncs[1].populate, true);
+            w.syncs[1].callback(null);
+            assert.strictEqual(w.saves().state, "persistent");
+            assert.strictEqual(other.state, "persistent");
+            w.syncs.length = 0;
+            w.saves().markDirty();
+            other.markDirty();
+            w.advance(DELAY);
+            assert.strictEqual(w.writes().length, 1, "one write of the two at a time");
+            w.writes()[0].callback(null);
+            assert.strictEqual(w.writes().length, 2);
+            w.writes()[1].callback(null);
+            w.advance(MAX_WAIT * 2);
+            assert.strictEqual(w.writes().length, 2, "nothing more");
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_d_a_load_that_timed_out_while_it_waited_for_the_other_folder_is_never_started(self):
+        self.script += "\nModule.kept = bagiKeptFolder;\n"
+        self.run_node(r"""
+            const w = load();
+            w.boot();
+            const other = w.Module.kept.create({label: "other", runDependencyId: "other-dep", folderName: "other folder"});
+            other.begin("/other");
+            w.advance(TIMEOUT);
+            assert.strictEqual(other.state, "memory");
+            w.syncs[0].callback(null);
+            assert.strictEqual(w.syncs.length, 1, "no load for a folder that gave up");
+            assert.strictEqual(w.deps.size, 0);
         """)
 
     @unittest.skipUnless(NODE, "node is not on PATH")

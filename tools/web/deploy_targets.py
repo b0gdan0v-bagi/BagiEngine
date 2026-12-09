@@ -10,9 +10,9 @@ the other. A Railway service may also name where it lives: `project` (the Railwa
 Required in both: `game` (the CMake target), `preset` (a web preset). Optional: `base` (the branch the checkout is cut from,
 default main), `area` (the todo area `alltests.py --area` gets, default engine), and for a page of a site `access` (`open`, the default,
 `approved` or `owner`: who the site serves the page to; the upload sends it and the site refuses a page whose rule differs, `DEPLOY.md`),
-and `smoke`, how `web_target.py --smoke` judges the page in the browser: `{"expect": [regex, ...], "allow": [regex, ...], "click": false}`
-(console messages that must appear, error-level ones that are allowed, and whether check 3 clicks; `tests/web_smoke.py`), every key
-optional. Unknown keys are refused so that a typo cannot pass. Every value ends up as one argument of a command or a part of a URL,
+and `smoke`, how `web_target.py --smoke` judges the page in the browser: `{"expect": [regex, ...], "allow": [regex, ...], "click": false, "edits": true}`
+(console messages that must appear, error-level ones that are allowed, whether check 3 clicks, and whether check 11 judges the edit
+layer of an editor page; `tests/web_smoke.py`), every key optional. Unknown keys are refused so that a typo cannot pass. Every value ends up as one argument of a command or a part of a URL,
 never in a shell, and none can start with `-`, so the patterns below are strict on purpose. Standard library only.
 """
 
@@ -47,7 +47,7 @@ SITE_KEYS = ("site", "page")
 # Optional keys of a Railway service that only make sense together
 PLACE_KEYS = ("project", "environment")
 OPTIONAL_KEYS = ("base", "area", "access", "smoke")
-SMOKE_KEYS = ("expect", "allow", "click")
+SMOKE_KEYS = ("expect", "allow", "click", "edits")
 SMOKE_PATTERN_MAX = 200
 ACCESS_OPEN = "open"
 ACCESS_APPROVED = "approved"
@@ -68,10 +68,11 @@ class TargetsError(Exception):
 
 
 class Smoke(NamedTuple):
-    """The options of the browser smoke of a target's page (`--expect-console`, `--allow-console`, `--no-click-check`)."""
+    """The options of the browser smoke of a target's page (`--expect-console`, `--allow-console`, `--no-click-check`, `--edits`)."""
     expect: tuple[str, ...] = ()
     allow: tuple[str, ...] = ()
     click: bool = True
+    edits: bool = False
 
 
 class Target(NamedTuple):
@@ -165,8 +166,11 @@ def _parse_smoke(path: Path, where: str, value: object) -> Smoke:
     click = value.get("click", True)
     if not isinstance(click, bool):
         raise TargetsError(f"{path}: {where}: 'smoke' 'click' must be true or false, not {click!r}")
+    edits = value.get("edits", False)
+    if not isinstance(edits, bool):
+        raise TargetsError(f"{path}: {where}: 'smoke' 'edits' must be true or false, not {edits!r}")
     return Smoke(_parse_patterns(path, where, "expect", value.get("expect", [])), _parse_patterns(path, where, "allow", value.get("allow", [])),
-                 click)
+                 click, edits)
 
 
 def _parse_target(path: Path, name: str, entry: object) -> Target:

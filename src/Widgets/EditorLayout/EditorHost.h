@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/FileSystem/EditLayer.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <cstdint>
@@ -19,11 +20,24 @@ namespace BECore {
      * @brief Whether the host can do what @p commandId asks for; an unavailable command is not offered and its panel is not hosted.
      *
      * The command table stays whole in every host, because the shipped panel assets name these ids and their validator has to know them.
-     * An empty or unknown id counts as available.
+     * An empty or unknown id counts as available. A command of the browser alone (the page's edit layer) is unavailable on a desktop.
      */
     [[nodiscard]] bool IsEditorCommandAvailable(StringView commandId);
 
-    /// Whether the notice that a browser editor keeps nothing is still due
+    /// The notice of a browser editor: what is kept and what is not, as a window title and one paragraph
+    struct ReloadNoticeContent {
+        StringView title;
+        StringView text;
+    };
+
+    /// What the notice says for @p state: Persistent says what is kept, every other state (NotRemembered, and NotApplicable of a desktop test) that nothing is
+    [[nodiscard]] ReloadNoticeContent ReloadNoticeText(EditLayerState state);
+
+    /// The window of a page whose kept edits were made on another build, or on one it cannot name: Changed and Unknown have a text each; None and Same (the page keeps its
+    /// edits, nothing to warn about) give the plain notice of a Persistent layer
+    [[nodiscard]] ReloadNoticeContent BaseNoticeText(EditLayerBaseState state);
+
+    /// Whether the notice of a browser editor is still due
     class ReloadNotice {
     public:
         /// True for the first call with the browser host; false on every later one, and on a desktop (which leaves it due)

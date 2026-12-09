@@ -1,0 +1,147 @@
+#include <BECore/Application/CommandLine.h>
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/ConfigNames.h>
+#include <BECore/Config/ContentVersion.h>
+#include <BECore/FileSystem/EditLayer.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr StringView kShippedScene = "<SceneConfig value=\"shipped\"/>\n";
+        constexpr StringView kEditedScene = "<SceneConfig value=\"edited in an earlier page load\"/>\n";
+
+        /// The shipped content root and the folder that holds the edits of an earlier page load, as the page's layer does
+        class EditLayerTest : public ::testing::Test {
+        protected:
+            static void SetUpTestSuite() {
+                EngineEnvironment::EnsureCoreServices();
+            }
+
+            void SetUp() override {
+                _base = TestTempDirectory("BagiEditLayerTest");
+                MakeEmptyDirectory(_base);
+                _root = _base / "root";
+                _layer = _base / "layer";
+                _sceneSource = _root / "config" / "SceneConfig.xml";
+                WriteFile(_sceneSource, kShippedScene);
+                MakeDirectory(_root / "assets");
+                WriteFile(_layer / "config" / "SceneConfig.xml", kEditedScene);
+            }
+
+            void TearDown() override {
+                RemoveDirectory(_base);
+            }
+
+            Path _base;
+            Path _root;
+            Path _layer;
+            Path _sceneSource;
+        };
+
+    }  // namespace
+
+    TEST_F(EditLayerTest, TheArgumentGivesTheFolderBackThroughTheCommandLine) {
+        // A mount point of a page holds "-" and "_" and never a space, but the rule is the flag's, so a hard folder is the better case
+        for (const StringView folder : {"/bagi/edits/Game-_2fdemo_2f", "/tmp/a folder/with=equals", "relative/folder"}) {
+            const String argument = MakeContentOverlayArgument(Path(folder));
+            CommandLine line;
+            line.Set(Vector<String>{String("--editor"), argument});
+
+            const Optional<StringView> found = line.FindValue(kContentOverlayFlag);
+            ASSERT_TRUE(found.has_value()) << argument.c_str();
+            EXPECT_EQ(*found, folder);
+        }
+    }
+
+    TEST_F(EditLayerTest, OffTheWebThereIsNoPageLayer) {
+        EXPECT_EQ(GetEditLayerState(), EditLayerState::NotApplicable);
+        EXPECT_TRUE(WebEditLayerDirectory().Empty());
+        EXPECT_EQ(ReadEditLayerDiscardState(), EditLayerDiscardState::Idle);
+        EXPECT_TRUE(ReadEditLayerDiscardError().empty());
+    }
+
+    TEST_F(EditLayerTest, TheDiscardRequestGoesToTheHandlerAndTheDefaultIsRestoredByAnEmptyOne) {
+        int asked = 0;
+        SetEditLayerDiscardHandler([&asked] { ++asked; });
+
+        RequestEditLayerDiscard();
+        RequestEditLayerDiscard();
+        EXPECT_EQ(asked, 2);
+
+        SetEditLayerDiscardHandler({});
+        RequestEditLayerDiscard();  // the default on a desktop asks nobody
+        EXPECT_EQ(asked, 2);
+    }
+
+    TEST_F(EditLayerTest, TheExportRequestGoesToTheHandlerWithTheContentVersionAndItsResultComesBack) {
+        Vector<uint32_t> versions;
+        SetEditLayerExportHandler([&versions](uint32_t contentVersion) {
+            versions.push_back(contentVersion);
+            return EditLayerExportResult{true, "Exported 1 file"};
+        });
+
+        const EditLayerExportResult done = ExportEditLayer();
+        SetEditLayerExportHandler([](uint32_t) { return EditLayerExportResult{false, "nothing was changed or saved"}; });
+        const EditLayerExportResult refused = ExportEditLayer();
+        SetEditLayerExportHandler({});
+
+        ASSERT_EQ(versions.size(), 1u);
+        EXPECT_EQ(versions.front(), kContentVersion);
+        EXPECT_TRUE(done.ok);
+        EXPECT_EQ(done.message, "Exported 1 file");
+        EXPECT_FALSE(refused.ok);
+        EXPECT_EQ(refused.message, "nothing was changed or saved");
+    }
+
+    TEST_F(EditLayerTest, WithoutAHandlerAnExportOffTheWebFailsAndSaysWhy) {
+        SetEditLayerExportHandler([](uint32_t) { return EditLayerExportResult{true, "from a handler"}; });
+        SetEditLayerExportHandler({});
+
+        const EditLayerExportResult result = ExportEditLayer();
+
+        EXPECT_FALSE(result.ok);
+        EXPECT_FALSE(result.message.empty());
+    }
+
+    TEST_F(EditLayerTest, WithoutAPageTheBaseIsNoneWithNoText) {
+        ReportEditLayerContentVersion();  // a desktop has no page to tell
+        const EditLayerBase base = ReadEditLayerBase();
+
+        EXPECT_EQ(base.state, EditLayerBaseState::None);
+        EXPECT_TRUE(base.text.empty());
+    }
+
+    TEST_F(EditLayerTest, TheBaseHandlerAnswersAndAnEmptyOneRestoresTheDefault) {
+        SetEditLayerBaseHandler([] { return EditLayerBase{EditLayerBaseState::Changed, "built from other commits"}; });
+
+        const EditLayerBase answered = ReadEditLayerBase();
+        SetEditLayerBaseHandler({});
+        const EditLayerBase restored = ReadEditLayerBase();
+
+        EXPECT_EQ(answered.state, EditLayerBaseState::Changed);
+        EXPECT_EQ(answered.text, "built from other commits");
+        EXPECT_EQ(restored.state, EditLayerBaseState::None);
+    }
+
+    TEST_F(EditLayerTest, ASaveWritesOnlyIntoTheLayerAndTheShippedFileStaysByteForByte) {
+        FileSystem fileSystem;
+        fileSystem.AddContentRoot(_root);
+        ASSERT_TRUE(fileSystem.SetContentOverlay(_layer));
+        fileSystem.Initialize();
+        ConfigManager manager(fileSystem);
+        manager.Initialize();
+        manager.GetConfig(ConfigNames::scene).GetPugiNode().attribute("value") = "edited now";
+
+        ASSERT_TRUE(manager.SaveConfig(ConfigNames::scene));
+
+        EXPECT_EQ(ReadFile(_sceneSource), String(kShippedScene));
+        EXPECT_NE(ReadFile(_layer / "config" / "SceneConfig.xml").find("edited now"), String::npos);
+    }
+
+}  // namespace BECore::Tests

@@ -15,7 +15,7 @@ Python tools for the browser build (entry `web-build` of the todo store; the CMa
 | `Dockerfile` | `python:3.12-slim`, `COPY serve.py` and `dist/`, `CMD ["python", "serve.py", "--root", "dist"]` with no isolation switch (the default does it), user `nobody` (the volume of the match store: "Match logs"). The Railway settings of a service are not in this folder (`DEPLOY.md`) |
 | `tests/web_smoke.py` | The browser smoke: serves a `dist/` with `serve.py` (the real isolation decision, `serve.decide_cross_origin_isolation(None, None, root)`), opens it headless in Chromium or Edge through Playwright and checks that the game starts and answers. The checks, options and exit codes are in its docstring, the venv and what each check proves in `tests/CLAUDE.md` |
 | `tests/web_gl_tests.py` | Runs the page of the WebGL renderer's gtest cases in that browser (`tests/CLAUDE.md`) |
-| `tests/` | `unittest` ("Tests"): a `test_<script>.py` per tool above and per deploy script (`test_match_upload.py` the match endpoint, `test_ticket.py` `ACCESS.md`, `test_site_upload.py` a local server on port 0, `test_web_target.py` and `test_setup_emsdk.py` a fake runner), `test_cmake_web.py` (+ `check_bagi_web.cmake` under `cmake -P`; skipped without cmake), `test_shell.py`, `test_saves_js.py` (`web/saves.js` under node; skipped without it), `test_web_smoke.py` (the browser-free parts; its `RealBrowserTest` cases skip without Playwright or the browser), `web_fixtures.py` |
+| `tests/` | `unittest` ("Tests"): a `test_<script>.py` per tool above and per deploy script (`test_match_upload.py` the match endpoint, `test_ticket.py` `ACCESS.md`, `test_site_upload.py` a local server on port 0, `test_web_target.py` and `test_setup_emsdk.py` a fake runner), `test_cmake_web.py` (+ `check_bagi_web.cmake` under `cmake -P`; skipped without cmake), `test_shell.py`, `test_saves_js.py` (`web/kept_folder.js` and `web/saves.js` under node; skipped without it), `test_edits_js.py` (`web/edits.js` the same way), `test_web_smoke.py` (the browser-free parts; its `RealBrowserTest` cases skip without Playwright or the browser), `web_fixtures.py` |
 
 ## The package
 
@@ -82,7 +82,7 @@ The other messages of the shell: "WebGL 2 is not available" (after `kWebGLReload
 
 ## Saves
 
-`/bagi/saves` is kept in the site's IndexedDB by `web/saves.js` (`--pre-js`, `-lidbfs.js`, `-sEXPORTED_RUNTIME_METHODS=FS`: `be_web_link_options`); the contract and limits are in `web/CLAUDE.md`.
+`/bagi/saves` is kept in the site's IndexedDB by `web/saves.js` on `web/kept_folder.js` (`--pre-js`, `-lidbfs.js`, `-sEXPORTED_RUNTIME_METHODS=FS`: `be_web_link_options`); the contract and limits are in `web/CLAUDE.md`.
 
 ## Deploying
 
