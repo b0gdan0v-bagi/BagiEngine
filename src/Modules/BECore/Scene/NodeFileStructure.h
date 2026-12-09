@@ -1,5 +1,7 @@
 #pragma once
 
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Types/Types.h>
 #include <cstddef>
@@ -10,6 +12,8 @@ namespace BECore {
 
     class IComponent;
     class SceneNode;
+    class UIComponent;
+    class UIElement;
 
     /// What a change of the form of a node file works with (NodeFileDocument::ChangeForm)
     struct NodeFormEdit {
@@ -56,5 +60,28 @@ namespace BECore {
 
     /// The same for a child @p live of @p liveParent among the `<children>` of @p node (by name, the n-th of a name with the n-th of the file); a generated child is no partner
     [[nodiscard]] size_t PlaceAfterPartner(pugi::xml_node node, const SceneNode& liveParent, const SceneNode& live);
+
+    /// The `<component>` of the class @p type of @p node, the @p ordinal-th (from 0) of that class; null when there is none
+    [[nodiscard]] pugi::xml_node FindComponentElement(pugi::xml_node node, StringView type, size_t ordinal);
+
+    // The same for the lists of a canvas, on the `<component type="UICanvasComponent">` element @p canvas. The elements of the file are found by their names
+    // down from `<elements>` (the first of a name at each step), not by the places of the live list, which may differ. @p ownerNames names the element
+    // that holds the one meant, none: the canvas itself. What is written is what the canvas writes for an element of its list.
+
+    /// Inserts the element @p live at @p at among the elements of the owner @p ownerNames names
+    [[nodiscard]] StructureEdit InsertElement(pugi::xml_node canvas, Span<const PoolString> ownerNames, const IntrusivePtr<UIElement>& live, size_t at);
+
+    /// Removes the element that @p names leads to, with its subtree; refused when there is none
+    [[nodiscard]] StructureEdit RemoveElement(pugi::xml_node canvas, Span<const PoolString> names);
+
+    /// Appends @p live to the components of the element that @p names leads to; refused when it holds one of its class (a UI component is one of each)
+    [[nodiscard]] StructureEdit InsertPart(pugi::xml_node canvas, Span<const PoolString> names, const IntrusivePtr<UIComponent>& live);
+
+    /// Removes the component of the class @p type of the element that @p names leads to; refused when there is none
+    [[nodiscard]] StructureEdit RemovePart(pugi::xml_node canvas, Span<const PoolString> names, StringView type);
+
+    /// The place of @p live, an element of @p liveSiblings, among the elements of the owner @p ownerNames names: behind the partner (by name, the n-th of a name with the n-th of the file) of the
+    /// nearest earlier one that has one, else 0
+    [[nodiscard]] size_t PlaceAfterPartner(pugi::xml_node canvas, Span<const PoolString> ownerNames, const Vector<IntrusivePtr<UIElement>>& liveSiblings, const UIElement& live);
 
 }  // namespace BECore

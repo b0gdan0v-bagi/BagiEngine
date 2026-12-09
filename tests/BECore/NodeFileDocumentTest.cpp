@@ -7,8 +7,12 @@
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeFileDocument.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/SceneNodeInstance.h>
+#include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIElement.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <gtest/gtest.h>
@@ -312,6 +316,33 @@ namespace BECore::Tests {
         EXPECT_EQ(saved.find("x=\"1\" y=\"2\""), String::npos) << saved.c_str();
         EXPECT_NE(saved.find("<node name=\"Lid\""), String::npos);
         EXPECT_NE(saved.find("<!-- where it is -->"), String::npos);
+    }
+
+    TEST_F(NodeFileDocumentTest, ACanvasElementIsAddedAndRemovedThroughOneFormChangeEach) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(Read(At("x", kTransform)), "10.0");
+        const IntrusivePtr<SceneNode> fresh = [] {
+            pugi::xml_document source;
+            source.load_string(
+                R"(<node name="Fresh"><components><component type="UICanvasComponent"><elements><element type="UIElement" name="Lives" width="9" height="9"/></elements></component></components></node>)");
+            return DeserializeNode(source.document_element(), "test");
+        }();
+        const IntrusivePtr<UIElement> lives = Require(fresh->GetComponent<UICanvasComponent>())._elements.front();
+
+        const auto add = [&](NodeFormEdit& edit) { return InsertElement(FindComponentElement(edit.node, "UICanvasComponent", 0), {}, lives, 1); };
+        ASSERT_TRUE(_document->ChangeForm({}, add, "Add an element"));
+        const auto remove = [](NodeFormEdit& edit) {
+            const PoolString score = "Score"_intern;
+            return RemoveElement(FindComponentElement(edit.node, "UICanvasComponent", 0), Span<const PoolString>(&score, 1));
+        };
+        ASSERT_TRUE(_document->ChangeForm({}, remove, "Remove an element"));
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), 2U);
+
+        EXPECT_TRUE(Save().empty());
+        const String saved = ReadFile(File());
+        EXPECT_NE(saved.find(R"(name="Lives")"), String::npos) << saved.c_str();
+        EXPECT_EQ(saved.find(R"(name="Score")"), String::npos);
+        EXPECT_EQ(Read(At("elements[0].name", "UICanvasComponent")), R"("Lives")");
     }
 
     TEST_F(NodeFileDocumentTest, AChangeThatIsRefusedOrDoesNotLoadRecordsNothing) {

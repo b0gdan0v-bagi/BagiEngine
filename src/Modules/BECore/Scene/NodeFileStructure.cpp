@@ -3,12 +3,17 @@
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeInstance.h>
+#include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIComponent.h>
+#include <BECore/UI/UIElement.h>
 
 namespace BECore {
 
     namespace {
 
         constexpr StringView kNameAttribute = "name";
+        constexpr StringView kElementsList = "elements";
+        constexpr StringView kElementName = "element";
 
         /// The list @p name of @p node; one that is missing is made where a save writes it: `<components>` ahead of `<children>`, which is last
         pugi::xml_node EnsureList(pugi::xml_node node, StringView name) {
@@ -72,6 +77,53 @@ namespace BECore {
             pugi::xml_document holder;
             AppendComponentElement(holder, component, NodeWriteOptions{.skipDefaults = true});
             return holder;
+        }
+
+        /// The `<element>` that @p names leads to from `<elements>` of @p canvas, the first of its name at each step
+        pugi::xml_node ElementByNames(pugi::xml_node canvas, Span<const PoolString> names) {
+            pugi::xml_node element;
+            pugi::xml_node list = canvas.child(kElementsList.data());
+            for (const PoolString name : names) {
+                element = FindByAttribute(list, kElementName, kNameAttribute, name.ToStringView(), 0).element;
+                if (!element) {
+                    return {};
+                }
+                list = element.child(kChildrenElementName.data());
+            }
+            return element;
+        }
+
+        /// The `<component type="UICanvasComponent">` that a canvas holding @p element writes: the form of the element in a file is the canvas's own, never
+        /// made here (the serializer of a list is picked by the traits that the compiling file sees)
+        pugi::xml_document WrittenByCanvas(const IntrusivePtr<UIElement>& element) {
+            const IntrusivePtr<UICanvasComponent> canvas = New<UICanvasComponent>();
+            canvas->_elements.push_back(element);
+            pugi::xml_document written;
+            AppendComponentElement(written, *canvas, NodeWriteOptions{.skipDefaults = true});
+            return written;
+        }
+
+        /// The list the owner @p ownerNames names holds its elements in: `<elements>` of @p canvas or `<children>` of an element; null when there is no owner
+        pugi::xml_node ElementListOf(pugi::xml_node canvas, Span<const PoolString> ownerNames, bool make) {
+            if (ownerNames.empty()) {
+                const pugi::xml_node list = canvas.child(kElementsList.data());
+                return list || !make ? list : canvas.append_child(kElementsList.data());
+            }
+            pugi::xml_node owner = ElementByNames(canvas, ownerNames);
+            if (!owner) {
+                return {};
+            }
+            const pugi::xml_node list = owner.child(kChildrenElementName.data());
+            return list || !make ? list : owner.append_child(kChildrenElementName.data());
+        }
+
+        String PathText(Span<const PoolString> names) {
+            String path;
+            for (const PoolString name : names) {
+                path += path.empty() ? "" : "/";
+                path.append(name.ToStringView().data(), name.ToStringView().size());
+            }
+            return path;
         }
 
     }  // namespace
@@ -172,6 +224,86 @@ namespace BECore {
                 ordinal += !children[earlier]->IsGenerated() && children[earlier]->GetName().ToStringView() == name ? 1 : 0;
             }
             if (const Found found = FindByAttribute(list, kNodeElementName, kNameAttribute, name, ordinal); found.element) {
+                return found.place + 1;
+            }
+        }
+        return 0;
+    }
+
+    pugi::xml_node FindComponentElement(pugi::xml_node node, StringView type, size_t ordinal) {
+        return FindByAttribute(node.child(kComponentsElementName.data()), kComponentElementName, kComponentTypeAttribute, type, ordinal).element;
+    }
+
+    StructureEdit InsertElement(pugi::xml_node canvas, Span<const PoolString> ownerNames, const IntrusivePtr<UIElement>& live, size_t at) {
+        const pugi::xml_node list = ElementListOf(canvas, ownerNames, true);
+        if (!list) {
+            return std::unexpected(Format("there is no element '{}' in the canvas", PathText(ownerNames)));
+        }
+        const pugi::xml_document written = WrittenByCanvas(live);
+        InsertAt(list, kElementName, at, written.first_child().child(kElementsList.data()).first_child());
+        return {};
+    }
+
+    StructureEdit RemoveElement(pugi::xml_node canvas, Span<const PoolString> names) {
+        const pugi::xml_node element = ElementByNames(canvas, names);
+        if (!element) {
+            return std::unexpected(Format("there is no element '{}' in the canvas", PathText(names)));
+        }
+        pugi::xml_node list = element.parent();
+        list.remove_child(element);
+        if (!list.first_child() && list.parent() == canvas) {
+            canvas.remove_child(list);
+        }
+        return {};
+    }
+
+    StructureEdit InsertPart(pugi::xml_node canvas, Span<const PoolString> names, const IntrusivePtr<UIComponent>& live) {
+        pugi::xml_node element = ElementByNames(canvas, names);
+        if (!element) {
+            return std::unexpected(Format("there is no element '{}' in the canvas", PathText(names)));
+        }
+        const StringView type = live->GetTypeMeta().typeName;
+        pugi::xml_node list = element.child(kComponentsElementName.data());
+        if (FindByAttribute(list, kComponentElementName, kComponentTypeAttribute, type, 0).element) {
+            return std::unexpected(Format("the element '{}' holds a component of the class '{}' already", PathText(names), type));
+        }
+        if (!list) {
+            list = element.append_child(kComponentsElementName.data());
+        }
+        const IntrusivePtr<UIElement> holder = New<UIElement>();
+        holder->components.push_back(live);
+        const pugi::xml_document written = WrittenByCanvas(holder);
+        list.append_copy(written.first_child().child(kElementsList.data()).first_child().child(kComponentsElementName.data()).first_child());
+        return {};
+    }
+
+    StructureEdit RemovePart(pugi::xml_node canvas, Span<const PoolString> names, StringView type) {
+        const pugi::xml_node element = ElementByNames(canvas, names);
+        if (!element) {
+            return std::unexpected(Format("there is no element '{}' in the canvas", PathText(names)));
+        }
+        pugi::xml_node list = element.child(kComponentsElementName.data());
+        const Found found = FindByAttribute(list, kComponentElementName, kComponentTypeAttribute, type, 0);
+        if (!found.element) {
+            return std::unexpected(Format("the element '{}' holds no component of the class '{}'", PathText(names), type));
+        }
+        list.remove_child(found.element);
+        return {};
+    }
+
+    size_t PlaceAfterPartner(pugi::xml_node canvas, Span<const PoolString> ownerNames, const Vector<IntrusivePtr<UIElement>>& liveSiblings, const UIElement& live) {
+        const pugi::xml_node list = ElementListOf(canvas, ownerNames, false);
+        size_t position = 0;
+        while (position < liveSiblings.size() && liveSiblings[position].Get() != &live) {
+            ++position;
+        }
+        for (size_t before = position; before-- > 0;) {
+            const StringView name = liveSiblings[before]->name.ToStringView();
+            size_t ordinal = 0;
+            for (size_t earlier = 0; earlier < before; ++earlier) {
+                ordinal += liveSiblings[earlier]->name.ToStringView() == name ? 1 : 0;
+            }
+            if (const Found found = FindByAttribute(list, kElementName, kNameAttribute, name, ordinal); found.element) {
                 return found.place + 1;
             }
         }
