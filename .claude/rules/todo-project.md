@@ -31,6 +31,7 @@ Read by the skills `todo-loop`, `todo-merge`, `todo-dispatch`, `todo-loop-parall
 - The reviewer: the full build with the targets above and `ctest --preset <p>`; its second round builds and runs `ctest --preset <p>` again. After a merge whose base moved (`todo-merge`): build with the preset of `build` and `ctest --preset <p>`.
 - The report of a run: build with the `build` skill (after the switch a rebuild is expected) and how to start the game.
 - LSP is clangd: its diagnostics are a hint (headers that rely on the PCH can show errors the build does not have); the build and the tests decide.
+- A preset made for the entry besides the default one is removed as the last step of the task: `build-project.md`, "Build folders of a worker".
 - The build, format and include commands in full: `build-project.md`.
 
 ## Checks of a change

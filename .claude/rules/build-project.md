@@ -233,6 +233,10 @@ Read by the skills `build`, `qa` and `perf` when a request names what the build 
 | threads | data races | "under the thread sanitizer", a race | `macos-tsan` | none |
 | coverage | which code the tests or a session ran | "coverage" | `macos-coverage` | none |
 
+## Build folders of a worker
+
+A worker folder keeps only the default preset of its OS (`macos-debug`, `windows-msvc-debug`, `windows-clang-debug`; the script's list): every other `build/<preset>` (fuzz, profile, rmlui, release, web, tsan, ...) is about 10 GB and, left behind, piles up per worker. ccache is shared between the checkouts (`Local overrides`), so a rebuild after the removal is cheap. Whoever configured another preset for an entry (a developer, a reviewer) runs `python3 CI/scripts/prune_build_presets.py --root <R>` (and `--root engine` in a game) as the last step of its task, after its last build and test and never in the middle of one; the conductor does the same when the entry leaves the worker (review, park). The script touches only direct children of `build/` that hold a `CMakeCache.txt`, skips a folder Ninja is using and any symlink, and has `--dry-run`. Never run it in the owner's own checkout: its folders are for `stale-build-sweeper`.
+
 ## Format
 
 Fields the `clang-format` skill reads (the `strip-pch-includes` skill uses `Python` and `Format scope` too). A game fills every row.
