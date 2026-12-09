@@ -181,7 +181,7 @@ namespace BECore {
         Subscribe<RenderEvents::ImGuiNewFrameEvent, &SDLRendererBackend::OnImGuiNewFrame>(this);
         Subscribe<RenderEvents::ImGuiRenderEvent, &SDLRendererBackend::OnImGuiRender>(this);
         Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &SDLRendererBackend::Destroy>(this);
-        Subscribe<RenderEvents::DeviceResetEvent, &SDLRendererBackend::OnDeviceReset>(this);
+        Subscribe<SDLEvents::RenderDeviceResetEvent, &SDLRendererBackend::OnRenderDeviceReset>(this);
 
         return true;
     }
@@ -202,19 +202,26 @@ namespace BECore {
         _targets.clear();
     }
 
-    void SDLRendererBackend::OnDeviceReset(const RenderEvents::DeviceResetEvent& event) {
+    void SDLRendererBackend::OnRenderDeviceReset(const SDLEvents::RenderDeviceResetEvent& event) {
         if (!_renderer) {
             return;
         }
+        // A listener may free a texture the batch still names
+        DiscardBatch();
+        UnsetRenderTarget();
+        // Phase 1: every holder drops its handle before any new texture is made, because the new context reuses the names and a late
+        // SDL_DestroyTexture of a dead texture would free a live one. Listeners run in no set order, the backend is not one of them
+        RenderEvents::DeviceResetEvent::Emit(event.targetsOnly);
         if (event.targetsOnly) {
             // Only the pictures are gone: every target the engine keeps is drawn again each frame
             LOG_INFO("SDLRendererBackend: the render targets were reset");
-            return;
+        } else {
+            RemakeTextures();
         }
-        // Every old handle goes before a new one is made: the new context reuses the names, and a late SDL_DestroyTexture of a dead
-        // texture would free a live one
-        DiscardBatch();
-        UnsetRenderTarget();
+        RenderEvents::DeviceRestoredEvent::Emit(event.targetsOnly);
+    }
+
+    void SDLRendererBackend::RemakeTextures() {
         CoreManager::GetFontAtlasLibrary().Clear();
         CoreManager::GetUIBoxTextureCache().Clear();
         const bool imgui = ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().BackendRendererUserData != nullptr;
@@ -253,7 +260,7 @@ namespace BECore {
             ImGui_ImplSDLRenderer3_CreateDeviceObjects();
         }
         // A texture made from pixels (IRenderer::CreateTexture) has no source to read again: the atlases and box textures above are made
-        // again at their next draw, anything else is its owner's (RenderEvents::DeviceResetEvent)
+        // again at their next draw, anything else is its owner's (RenderEvents::DeviceRestoredEvent)
         LOG_WARNING("SDLRendererBackend: device reset, made {} file textures and {} render targets again ({} failed)", files.size() - failed, _targets.size(), failed);
     }
 
