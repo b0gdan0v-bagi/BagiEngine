@@ -177,6 +177,14 @@ if(Python3_FOUND)
     set_tests_properties(BagiHeadersStandalone PROPERTIES
         SKIP_RETURN_CODE 77
         TIMEOUT 1800)  # it compiles every header beside the other tests: only a hang may end it
+    # tools/tables: the generated configs of the tool's own fixtures are the files their generator wrote; it also runs be_add_game_tables_check
+    # (cmake/BagiEngine.cmake), the entry point a game's CI calls
+    be_add_game_tables_check(NAME BagiTablesCheckHeroes
+        MANIFEST ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/manifest.json
+        OUT_DIR ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/expected)
+    be_add_game_tables_check(NAME BagiTablesCheckRoster
+        MANIFEST ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/roster/manifest.json
+        OUT_DIR ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/roster/expected)
     # The hygiene checks read the whole tree and none of them tests behaviour: the full run (<preset>-all) has them, the everyday one does not
     set_tests_properties(BagiThirdPartyNotices BagiIncludeStyle BagiPoolStrings BagiTypesCheck BagiLogCalls BagiHeadersStandalone PROPERTIES LABELS extended)
 endif()

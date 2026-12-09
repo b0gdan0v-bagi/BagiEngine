@@ -10,7 +10,7 @@
 # and output directories set here must apply to the game's targets as well.
 #
 # Public API (defined below): be_add_module, be_add_game_reflection, be_add_game_executable, be_add_headless_executable, be_deploy_vulkan_loader,
-# be_add_game_tests, be_add_game_control_tests, be_add_game_scenario_tests, be_link_engine, be_force_include_pch.
+# be_add_game_tests, be_add_game_control_tests, be_add_game_tables_check, be_add_game_scenario_tests, be_link_engine, be_force_include_pch.
 # =============================================================================
 include_guard(GLOBAL)
 
@@ -1124,6 +1124,31 @@ if(ENGINE_BUILD_TESTS)
             TIMEOUT 120
             LABELS smoke
         )
+    endfunction()
+
+    # be_add_game_tables_check(NAME <ctest name> MANIFEST <file> OUT_DIR <dir>)
+    # ctest entry <NAME>: tools/tables/tables.py check, which holds that every config the manifest names is the file its generator
+    # wrote (tools/tables/CLAUDE.md), so a hand edit of a generated config fails here and names the file. It reads files only and
+    # starts no process of the game: no RESOURCE_LOCK, no label (cheap, so in the everyday run). A relative MANIFEST or OUT_DIR is
+    # taken from the calling CMakeLists. Call it from the game's CMakeLists, as the control tests.
+    function(be_add_game_tables_check)
+        cmake_parse_arguments(ARG "" "NAME;MANIFEST;OUT_DIR" "" ${ARGN})
+        foreach(required NAME MANIFEST OUT_DIR)
+            if(NOT ARG_${required})
+                message(FATAL_ERROR "be_add_game_tables_check: ${required} is required")
+            endif()
+        endforeach()
+        if(NOT Python3_FOUND)
+            message(WARNING "be_add_game_tables_check(${ARG_NAME}): Python3 not found, the tables check is not registered")
+            return()
+        endif()
+
+        cmake_path(ABSOLUTE_PATH ARG_MANIFEST BASE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} NORMALIZE OUTPUT_VARIABLE TABLES_MANIFEST)
+        cmake_path(ABSOLUTE_PATH ARG_OUT_DIR BASE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} NORMALIZE OUTPUT_VARIABLE TABLES_OUT_DIR)
+        add_test(NAME ${ARG_NAME}
+            COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/tables/tables.py check
+                --manifest ${TABLES_MANIFEST} --out-dir ${TABLES_OUT_DIR})
+        set_tests_properties(${ARG_NAME} PROPERTIES TIMEOUT 60)
     endfunction()
 
     # be_add_game_scenario_tests(<ExeTarget> DIR <folder> [INVARIANTS <module>])
