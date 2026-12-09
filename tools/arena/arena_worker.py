@@ -439,15 +439,19 @@ def _await_end(folder: Path) -> dict:
         time.sleep(LOOK_SECONDS)
 
 
-def start(catalog: arena_tasks.Catalog, name: str, scale: float = 1.0) -> str:
-    """Makes a run of the task and starts its worker, which plays it or waits for its turn; returns the run's id."""
+def start(catalog: arena_tasks.Catalog, task: str | arena_tasks.Task, scale: float = 1.0) -> str:
+    """Makes a run of the task, the name of a task of the folder or one read by `arena_tasks.read_task_file`, and starts its
+    worker, which plays it or waits for its turn; returns the run's id."""
     home = catalog.project.home
+    name = task if isinstance(task, str) else task.name
     with _locked(home / START_LOCK):
-        found = arena_tasks.problems(catalog, name)
+        from_folder = isinstance(task, str) or (task.source is not None and task.source.kind == "folder")
+        outside = None if from_folder else task
+        found = arena_tasks.problems(catalog, name, outside)
         if found:
             raise Refused("; ".join(found))
         _refuse_second_run(home, name)
-        folder = arena_run.create(catalog, name, scale)
+        folder = arena_run.create(catalog, task, scale)
         with _locked(folder / COMMAND_LOCK):
             _launch(folder, {**_blank(folder), "task": name}, arena_host.default_threads())
     return folder.name

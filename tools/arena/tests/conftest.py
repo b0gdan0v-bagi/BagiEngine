@@ -140,6 +140,7 @@ def results_of(folder: Path) -> tuple:
 def isolation(tmp_path, monkeypatch):
     """No test reaches the runs of this PC, and what loading an adapter adds to the interpreter is taken back."""
     monkeypatch.setenv(arena_project.HOME_ENV, str(tmp_path / "home"))
+    monkeypatch.setattr(arena_run, "ENGINE_DIR", tmp_path / "no-engine")  # the state of the real checkout is not the test's
     monkeypatch.setattr(sys, "path", list(sys.path))
     yield
     for name, module in list(sys.modules.items()):
