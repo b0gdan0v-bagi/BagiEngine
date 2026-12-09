@@ -67,6 +67,7 @@ class GitUnavailable(Exception):
 
 
 GitRunner = Callable[..., GitResult]
+BaseMigrator = Callable[[dict[str, bytes]], dict[str, bytes]]
 
 
 def run_git(repo: Path, *args: str) -> GitResult:
@@ -142,7 +143,7 @@ def find_game(root: str | os.PathLike, game: str, content_root: str | os.PathLik
     `be_add_game_executable(<game>` (GAME_ROOT left out or `${CMAKE_CURRENT_SOURCE_DIR}`). `content_root` overrides it and is
     required when the call names another GAME_ROOT. ApplyError when the game is not in the checkout."""
     root = Path(root).resolve()
-    pattern = re.compile(rf"\b{GAME_CALL}\s*\(\s*{re.escape(game)}(?![A-Za-z0-9_])", re.IGNORECASE)
+    pattern = re.compile(rf"\b(?i:{GAME_CALL})\s*\(\s*{re.escape(game)}(?![A-Za-z0-9_])")
     found: list[tuple[Path, list[str]]] = []
     for folder, names, files in os.walk(root):
         parent = Path(folder)
@@ -186,6 +187,7 @@ class Base:
         self._root = content_root
         self._commit = commit
         self._prefix = ""
+        self._migrated: dict[str, bytes] = {}
         self.problem: str | None = None
         self._open(warnings)
 
@@ -235,6 +237,21 @@ class Base:
         done = self._run("cat-file", "--filters", f"{self._commit}:{self._prefix}{path}")
         return done.stdout if done is not None and done.returncode == 0 else None
 
+    def migrate(self, paths: Sequence[str], migrate_xml: BaseMigrator) -> None:
+        """Remembers the `*.xml` files among `paths` as `migrate_xml` brings them to the engine's format: the checkout of a game that
+        updated its engine holds them migrated, and the base would otherwise never equal it."""
+        old = {path: data for path in paths if path.endswith(".xml") and (data := self.read(path)) is not None}
+        if old:
+            migrated = migrate_xml(old)
+            self._migrated = {path: data for path, data in migrated.items() if data != old[path]}
+
+    def versions(self, path: str) -> list[bytes]:
+        """The base file as the checkout may hold it: as committed, and migrated when that differs. Empty when there is no base file."""
+        was = self.read(path)
+        if was is None:
+            return []
+        return [was, self._migrated[path]] if path in self._migrated else [was]
+
 
 # ---- the plan -----------------------------------------------------------------------------------------------------------------
 
@@ -249,7 +266,7 @@ def _blocked(root: Path, target: Path) -> str | None:
     real_root = root.resolve()
     if not _inside(target.resolve(), real_root):
         return "leaves the content root through a link"
-    if target.is_dir() and not target.is_symlink():
+    if target.is_dir():
         return "is a folder in the checkout"
     for parent in target.parents:
         if parent == root:
@@ -288,10 +305,10 @@ def _classify_write(path: str, data: bytes, target: Path, base: Base, root: Path
         return Change(path, UNCHANGED)
     if base.problem is not None:
         return Change(path, CONFLICT, f"differs from the checkout's file and the base is unknown: {base.problem}")
-    was = base.read(path)
-    if was is None:
+    was = base.versions(path)
+    if not was:
         return Change(path, CONFLICT, "the checkout has a file the page's commit did not have")
-    if was == current:
+    if current in was:
         return Change(path, UPDATE, data=data, old=current)
     return Change(path, CONFLICT, "changed in the checkout (committed or not) and in the package")
 
@@ -305,19 +322,22 @@ def _classify_delete(path: str, target: Path, base: Base, root: Path) -> Change:
     current = target.read_bytes()
     if base.problem is not None:
         return Change(path, CONFLICT, f"the package deletes it and the base is unknown: {base.problem}")
-    was = base.read(path)
-    if was is not None and was == current:
+    if current in base.versions(path):
         return Change(path, DELETE, old=current)
     return Change(path, CONFLICT, "changed in the checkout and deleted in the package")
 
 
-def plan_changes(package: Package, game_root: GameRoot, git: GitRunner = run_git, engine_root: Path = ENGINE_ROOT) -> Plan:
+def plan_changes(package: Package, game_root: GameRoot, git: GitRunner = run_git, engine_root: Path = ENGINE_ROOT,
+                 migrate_base: BaseMigrator | None = None) -> Plan:
     """What applying `package` to the content root would do, file by file; nothing is written. The comparison is of bytes: an
-    uncommitted edit of the checkout counts as a change on its side."""
+    uncommitted edit of the checkout counts as a change on its side. `migrate_base` brings the base's xml files to the format the
+    package's were migrated to (the checkout may have been migrated since the page's commit)."""
     root = game_root.content_root
     plan = Plan(game_root)
     commits = package.manifest.commits
     base = Base(git, root, commits.get("game"), plan.warnings)
+    if migrate_base is not None:
+        base.migrate([*package.files, *package.manifest.deleted], migrate_base)
     warning = _engine_warning(git, engine_root, commits.get("engine"))
     if warning:
         plan.warnings.append(warning)
@@ -486,9 +506,13 @@ def main(argv: Sequence[str] | None = None, engine_root: Path = ENGINE_ROOT, git
             return EXIT_REFUSED
         game_root = find_game(args.root, package.manifest.game, args.content_root)
         migrated, notes = migrate_files(package.files, engine_root)
-        plan = plan_changes(replace(package, files=migrated), game_root, git, engine_root)
+        plan = plan_changes(replace(package, files=migrated), game_root, git, engine_root,
+                            migrate_base=lambda files: migrate_files(files, engine_root)[0])
     except ApplyError as error:
         print(error, file=sys.stderr)
+        return EXIT_ERROR
+    except OSError as error:  # a file of the checkout that cannot be read
+        print(f"cannot access {error.filename}: {error.strerror or error}", file=sys.stderr)
         return EXIT_ERROR
     if plan.conflicts:
         _report(plan, notes, package, engine_version, args.diff, args.dry_run, sys.stdout)

@@ -78,6 +78,45 @@ class MigrationTest(CommandTest):
         self.assertIn(f"update    {NODE}", out)
         self.assertIn("the xml files are migrated", out)
 
+    def migrate_the_checkout(self) -> None:
+        """What the owner's `Update engine` does to the game: migrate.py on the checkout, committed after the page's commit."""
+        subprocess.run([sys.executable, str(ENGINE / "tools" / "migrate" / "migrate.py"), "--root", str(self.repo)], check=True, capture_output=True)
+        commit_all(self.repo, "migrate")
+        self.assertEqual(self.read(NODE), migrated_by_the_tool(OTHER_OLD_NODE))
+
+    def test_an_older_page_lands_on_a_checkout_that_migrated_its_content(self):
+        self.migrate_the_checkout()
+        self.package({NODE: OLD_NODE})
+        code, out, err = self.run_command()
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn(f"update    {NODE}", out)
+        self.assertEqual(self.read(NODE), migrated_by_the_tool(OLD_NODE))
+
+    def test_an_older_page_deletes_a_file_of_a_checkout_that_migrated_its_content(self):
+        self.migrate_the_checkout()
+        self.package({}, deleted=[NODE])
+        code, out, err = self.run_command()
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn(f"delete    {NODE}", out)
+        self.assertFalse((self.repo / NODE).exists())
+
+    def test_a_migrated_checkout_that_also_changed_the_file_is_still_a_conflict(self):
+        self.migrate_the_checkout()
+        write_files(self.repo, {NODE: self.read(NODE) + b"<!-- mine -->\n"})
+        self.package({NODE: OLD_NODE})
+        code, out, _ = self.run_command()
+        self.assertEqual(code, 1)
+        self.assertIn(f"conflict  {NODE}", out)
+
+    def test_a_checkout_that_cannot_be_read_is_an_error_naming_the_path(self):
+        self.package({"config/notes.txt": NOTES_V2})
+        denied = PermissionError(13, "Permission denied", str(self.repo / "config/notes.txt"))
+        with mock.patch.object(apply_edits, "plan_changes", side_effect=denied):
+            code, _, err = self.run_command()
+        self.assertEqual(code, 2)
+        self.assertIn("config/notes.txt", err)
+        self.assertIn("Permission denied", err)
+
     def test_the_same_package_twice_changes_nothing_the_second_time(self):
         self.package({NODE: OLD_NODE, "config/notes.txt": NOTES_V2}, deleted=["config/other.txt"])
         self.assertEqual(self.run_command()[0], 0)

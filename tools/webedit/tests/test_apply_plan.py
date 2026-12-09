@@ -200,6 +200,14 @@ class DryRunAndLinksTest(CheckoutTest):
         self.assertEqual(list(outside.iterdir()), [])
 
     @unittest.skipIf(os.name == "nt", "symbolic links need a privilege on Windows")
+    def test_a_link_to_a_folder_where_a_file_goes_is_a_conflict_not_a_crash(self):
+        (self.content / "assets" / "real").mkdir(parents=True)
+        (self.content / "assets" / "linked").symlink_to(self.content / "assets" / "real", target_is_directory=True)
+        plan = self.plan({"assets/linked": b"x"}, deleted=["assets/real"])
+        self.assertEqual(self.verdicts(plan), {"assets/linked": "conflict", "assets/real": "conflict"})
+        self.assertIn("folder", plan.conflicts[0].reason)
+
+    @unittest.skipIf(os.name == "nt", "symbolic links need a privilege on Windows")
     def test_apply_plan_checks_the_targets_itself(self):
         outside = self.temp / "outside"
         outside.mkdir()
@@ -229,6 +237,13 @@ class FindGameTest(unittest.TestCase):
         with self.assertRaises(ApplyError) as raised:
             find_game(self.root, GAME)
         self.assertIn(GAME, str(raised.exception))
+
+    def test_the_game_name_is_case_sensitive_the_command_is_not(self):
+        write_files(self.root, {"CMakeLists.txt": GAME_CMAKE.format(game=GAME.lower()).encode()})
+        with self.assertRaises(ApplyError):
+            find_game(self.root, GAME)
+        write_files(self.root, {"CMakeLists.txt": GAME_CMAKE.format(game=GAME).replace("be_add_game_executable", "BE_Add_Game_Executable").encode()})
+        self.assertEqual(find_game(self.root, GAME).content_root, self.root.resolve())
 
     def test_a_name_that_only_starts_like_the_game_is_not_the_game(self):
         write_files(self.root, {"CMakeLists.txt": GAME_CMAKE.format(game=GAME + "Two").encode()})
