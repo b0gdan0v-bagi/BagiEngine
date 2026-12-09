@@ -106,7 +106,7 @@ namespace BECore {
             IComponent* const components[] = {&component};
             history.BeginEdit(scene, capture, components);
             const bool applied = ComponentEditCommand(AddressOf(component), eastl::move(edit)).Apply(component, EditSide::After);
-            return history.CommitEdit(scene, capture, label) && applied;
+            return history.CommitEdit(scene, capture, label, {}, false) && applied;
         }
 
         bool InsertComponentOf(Scene& scene, SceneNode& node, const IComponent& prefab, size_t at, StringView what) {
@@ -142,10 +142,8 @@ namespace BECore {
 
         /// A reverted field is the prefab's value again, so the journal must not call it an edit: an undo of the revert brings back the value that was there, edited or written
         /// by code, and "Apply" must not take it for the person's
-        void ForgetEdit(SceneEditHistory& history, const InstanceOverride& item, bool reverted) {
-            if (reverted) {
-                history.GetJournal().Forget(item.MakeEditKey());
-            }
+        void ForgetEdit(SceneEditHistory& history, const InstanceOverride& item) {
+            history.ForgetEdit(item.MakeEditKey());
         }
 
     }  // namespace
@@ -159,7 +157,9 @@ namespace BECore {
         switch (item.kind) {
             case InstanceOverrideKind::NodeField: {
                 const bool reverted = item.field->name == kNameField ? history.RenameNode(scene, *node, item._prefabNode->GetName()) : history.SetNodeLayer(scene, *node, item._prefabNode->GetLayer());
-                ForgetEdit(history, item, reverted);
+                if (reverted) {
+                    ForgetEdit(history, item);
+                }
                 return reverted;
             }
             case InstanceOverrideKind::ChildAdded: {
@@ -184,13 +184,17 @@ namespace BECore {
         switch (item.kind) {
             case InstanceOverrideKind::ComponentField: {
                 const bool reverted = RevertField(scene, *component, nullptr, {}, *item.field, item.prefab, item.label);
-                ForgetEdit(history, item, reverted);
+                if (reverted) {
+                    ForgetEdit(history, item);
+                }
                 return reverted;
             }
             case InstanceOverrideKind::ElementField: {
                 UIElement* const element = canvas != nullptr ? FindAuthoredElement(*canvas, item._indices) : nullptr;
                 const bool reverted = element != nullptr && RevertField(scene, *component, element, item.part, *item.field, item.prefab, item.label);
-                ForgetEdit(history, item, reverted);
+                if (reverted) {
+                    ForgetEdit(history, item);
+                }
                 return reverted;
             }
             case InstanceOverrideKind::ElementAdded:

@@ -73,11 +73,23 @@ namespace BECore::Tests {
 
         /// The change @p edit makes to @p component, as an inspector commits it
         template <typename TEdit>
-        bool EditComponent(IComponent& component, TEdit&& edit) {
+        bool EditComponent(IComponent& component, TEdit&& edit, StringView mergeTarget = {}) {
             IComponent* const components[] = {&component};
             _history.BeginEdit(*_scene, _capture, components);
             edit();
-            return _history.CommitEdit(*_scene, _capture, "Edit");
+            return _history.CommitEdit(*_scene, _capture, "Edit", mergeTarget);
+        }
+
+        bool EditWidth(float width, StringView mergeTarget = {}) {
+            return EditComponent(Component<RectComponent>("A"), [&] { Component<RectComponent>("A").SetSize({width, 4.0f}); }, mergeTarget);
+        }
+
+        bool EditPivot(StringView mergeTarget = {}) {
+            return EditComponent(Component<RectComponent>("A"), [&] { Component<RectComponent>("A").SetPivot({0.25f, 0.5f}); }, mergeTarget);
+        }
+
+        bool Has(const EditKey& key) const {
+            return _history.GetJournal().Has(key);
         }
 
         EditKey KeyOf(const char* node, StringView type, StringView field, uint32_t ordinal = 0) {
@@ -184,19 +196,103 @@ namespace BECore::Tests {
         EXPECT_TRUE(journal.Has(ElementKeyOf({"Renamed"}, "blocksInput")));
     }
 
-    TEST_F(EditJournalTest, UndoAndRedoLeaveTheJournalAndForgetTakesAKeyOut) {
-        ASSERT_TRUE(EditComponent(Component<RectComponent>("A"), [&] { Component<RectComponent>("A").SetSize({30.0f, 4.0f}); }));
+    TEST_F(EditJournalTest, UndoTakesTheKeysOfTheStepOutAndRedoPutsThemBack) {
+        ASSERT_TRUE(EditWidth(30.0f));
         const EditKey key = KeyOf("A", "RectComponent", "width");
 
         ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
-        EXPECT_TRUE(_history.GetJournal().Has(key));
+        EXPECT_FALSE(Has(key)) << "the field is the base's again: nothing may apply it";
         ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
-        EXPECT_TRUE(_history.GetJournal().Has(key));
+        EXPECT_TRUE(Has(key));
+        EXPECT_EQ(_history.GetJournal().Count(), 1u);
+    }
 
-        EXPECT_TRUE(_history.GetJournal().Has(key));
+    TEST_F(EditJournalTest, AKeyAnEarlierStepAddedStaysWhenALaterEditOfTheFieldIsUndone) {
+        ASSERT_TRUE(EditWidth(30.0f));
+        ASSERT_TRUE(EditWidth(40.0f));
+        const EditKey key = KeyOf("A", "RectComponent", "width");
+
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_TRUE(Has(key)) << "the first edit is still there";
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_FALSE(Has(key));
+        ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
+        EXPECT_TRUE(Has(key));
+        ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
+        EXPECT_TRUE(Has(key));
+    }
+
+    TEST_F(EditJournalTest, ANewEditAfterAnUndoForgetsTheStepItReplacesAndKeepsItsOwnKeys) {
+        ASSERT_TRUE(EditWidth(30.0f));
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        ASSERT_TRUE(EditPivot());
+
+        EXPECT_FALSE(Has(KeyOf("A", "RectComponent", "width")));
+        EXPECT_TRUE(Has(KeyOf("A", "RectComponent", "pivotX")));
+        EXPECT_EQ(_history.Redo(*_scene), EditResult::NothingToDo);
+    }
+
+    TEST_F(EditJournalTest, AMergedGestureIsOneStepWhoseUndoTakesEveryKeyOfItOut) {
+        ASSERT_TRUE(EditWidth(30.0f, "drag"));
+        ASSERT_TRUE(EditPivot("drag"));
+        ASSERT_TRUE(_history.SetNodeLayer(*_scene, Node("A"), 4, "drag"));
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        const EditKey layer{Node("A").GetRuntimeId(), {}, 0, {}, {}, "layer"};
+
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(_history.GetJournal().Count(), 0u);
+        ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
+        EXPECT_TRUE(Has(KeyOf("A", "RectComponent", "width")));
+        EXPECT_TRUE(Has(KeyOf("A", "RectComponent", "pivotX")));
+        EXPECT_TRUE(Has(layer));
+    }
+
+    TEST_F(EditJournalTest, AGroupUndoesAsOneAndTheJournalCommandsAreNoEditsOfIt) {
+        _history.BeginGroup(*_scene, "Several");
+        ASSERT_TRUE(EditWidth(30.0f));
+        ASSERT_TRUE(_history.SetNodeLayer(*_scene, Node("A"), 2));
+        ASSERT_NE(_history.GetOpenGroup(), nullptr);
+        EXPECT_EQ(_history.GetOpenGroup()->GetEditCount(), 2u);
+        ASSERT_TRUE(_history.EndGroup());
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 1u);
+
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(_history.GetJournal().Count(), 0u);
+        ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
+        EXPECT_EQ(_history.GetJournal().Count(), 2u);
+    }
+
+    TEST_F(EditJournalTest, ARolledBackGroupTakesItsKeysOutToo) {
+        _history.BeginGroup(*_scene, "Several");
+        ASSERT_TRUE(EditWidth(30.0f));
+        ASSERT_TRUE(_history.SetNodeLayer(*_scene, Node("A"), 2));
+
+        ASSERT_EQ(_history.RollbackGroup(*_scene), EditResult::Applied);
+
+        EXPECT_EQ(_history.GetJournal().Count(), 0u);
+    }
+
+    TEST_F(EditJournalTest, AStepTheHistoryDroppedAtItsCapLeavesTheJournalAsItIs) {
+        ASSERT_TRUE(_history.SetNodeLayer(*_scene, Node("A"), 1));
+        for (size_t i = 0; i < CommandHistory::kMaxSteps; ++i) {
+            ASSERT_TRUE(_history.SetNodeLayer(*_scene, Node("B"), static_cast<int32_t>(i) + 1));
+        }
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), CommandHistory::kMaxSteps) << "the oldest step, the layer of A, is gone";
+
+        EXPECT_TRUE(Has({Node("A").GetRuntimeId(), {}, 0, {}, {}, "layer"})) << "nothing leads back to it, so nothing takes its key out";
+        EXPECT_TRUE(Has({Node("B").GetRuntimeId(), {}, 0, {}, {}, "layer"}));
+    }
+
+    TEST_F(EditJournalTest, ForgetTakesAKeyOutAndTheStepOfAnEditStillPutsItBackAtRedo) {
+        ASSERT_TRUE(EditWidth(30.0f));
+        const EditKey key = KeyOf("A", "RectComponent", "width");
+
         EXPECT_TRUE(_history.GetJournal().Forget(key));
-        EXPECT_FALSE(_history.GetJournal().Has(key));
+        EXPECT_FALSE(Has(key));
         EXPECT_FALSE(_history.GetJournal().Forget(key));
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
+        EXPECT_TRUE(Has(key));
     }
 
     TEST_F(EditJournalTest, DroppingTheStepsKeepsTheJournalAndBindingToAnotherSceneClearsIt) {

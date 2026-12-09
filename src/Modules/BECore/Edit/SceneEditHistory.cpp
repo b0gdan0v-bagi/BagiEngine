@@ -95,8 +95,8 @@ namespace BECore {
             }
         }
 
-        /// The keys of the fields @p edit changed in @p component
-        void JournalEdit(EditJournal& journal, IComponent& component, const ComponentEdit& edit) {
+        /// Adds to @p keys those of the fields @p edit changed in @p component
+        void KeysOfEdit(Vector<EditKey>& keys, IComponent& component, const ComponentEdit& edit) {
             const SceneNode& node = component.GetNode();
             const StringView type = component.GetTypeMeta().typeName;
             uint32_t ordinal = 0;
@@ -125,7 +125,7 @@ namespace BECore {
                         continue;
                     }
                 }
-                journal.Add(eastl::move(key));
+                keys.push_back(eastl::move(key));
             }
         }
 
@@ -145,10 +145,30 @@ namespace BECore {
         _scene = root;
     }
 
-    void SceneEditHistory::Record(String label, UniquePtr<IEditCommand> command, StringView mergeTarget) {
+    void SceneEditHistory::Record(String label, UniquePtr<IEditCommand> command, StringView mergeTarget, Vector<EditKey> keys) {
         EditStep step{eastl::move(label), String(mergeTarget.data(), mergeTarget.size()), {}};
         step.commands.push_back(eastl::move(command));
+        JournalInto(step, eastl::move(keys));
         PushStep(eastl::move(step));
+    }
+
+    void SceneEditHistory::JournalInto(EditStep& step, Vector<EditKey> keys) {
+        Vector<EditKey> added;
+        for (EditKey& key : keys) {
+            if (_journal.Add(key)) {
+                added.push_back(eastl::move(key));
+            }
+        }
+        if (!added.empty()) {
+            step.commands.push_back(MakeUnique<EditJournalCommand>(eastl::move(added), Vector<EditKey>{}));
+        }
+    }
+
+    void SceneEditHistory::ForgetEdit(const EditKey& key) {
+        if (_journal.Forget(key) && _group) {
+            // Outside a group the step would hold no edit, which the history does not keep
+            _group->commands.push_back(MakeUnique<EditJournalCommand>(Vector<EditKey>{}, Vector<EditKey>{key}));
+        }
     }
 
     void SceneEditHistory::PushStep(EditStep step) {
@@ -435,8 +455,9 @@ namespace BECore {
             return false;
         }
         node.SetLayer(layer);
-        Record("Set the layer of {}"_format(node.GetName().CStr()), MakeUnique<SceneNodeLayerCommand>(node.GetRuntimeId(), before, layer), mergeTarget);
-        _journal.Add({node.GetRuntimeId(), {}, 0, {}, {}, kLayerField});
+        Vector<EditKey> keys;
+        keys.push_back({node.GetRuntimeId(), {}, 0, {}, {}, kLayerField});
+        Record("Set the layer of {}"_format(node.GetName().CStr()), MakeUnique<SceneNodeLayerCommand>(node.GetRuntimeId(), before, layer), mergeTarget, eastl::move(keys));
         return true;
     }
 
@@ -451,12 +472,13 @@ namespace BECore {
         capture._scene = _scene;
     }
 
-    bool SceneEditHistory::CommitEdit(Scene& scene, SceneEditCapture& capture, StringView label, StringView mergeTarget) {
+    bool SceneEditHistory::CommitEdit(Scene& scene, SceneEditCapture& capture, StringView label, StringView mergeTarget, bool journal) {
         Bind(scene);
         if (eastl::exchange(capture._scene, uint64_t{0}) != _scene) {
             return false;
         }
         EditStep step{String(label.data(), label.size()), String(mergeTarget.data(), mergeTarget.size()), {}};
+        Vector<EditKey> keys;
         for (const SceneEditCapture::Target& target : capture._targets) {
             IComponent& component = *target.component;
             const SceneNode* const node = component.TryGetNode();
@@ -468,13 +490,16 @@ namespace BECore {
                 MarkChangedOutside();
             }
             if (!edit.fields.empty()) {
-                JournalEdit(_journal, component, edit);
+                if (journal) {
+                    KeysOfEdit(keys, component, edit);
+                }
                 step.commands.push_back(MakeUnique<ComponentEditCommand>(AddressOf(component), eastl::move(edit)));
             }
         }
         if (step.commands.empty()) {
             return false;
         }
+        JournalInto(step, eastl::move(keys));
         PushStep(eastl::move(step));
         return true;
     }
@@ -501,7 +526,13 @@ namespace BECore {
         SceneEditEffect effect;
         DrawWriteLedger& drawn = CoreManager::GetDrawWriteLedger();
         drawn.Observe(scene);  // ahead of the steps, so that it can tell a drawn value they bring back from one that was there
-        const EditResult result = run([&](IEditCommand& command, EditSide side) { return ApplySceneEditCommand(scene, command, side, effect); });
+        const EditResult result = run([&](IEditCommand& command, EditSide side) {
+            if (const auto* const keys = dynamic_cast<const EditJournalCommand*>(&command)) {
+                keys->Apply(_journal, side);
+                return true;
+            }
+            return ApplySceneEditCommand(scene, command, side, effect);
+        });
         if (result != EditResult::NothingToDo) {
             drawn.StepsApplied(scene);
             SceneEditAppliedEvent::Emit(&scene, effect.node, effect.treeChanged);

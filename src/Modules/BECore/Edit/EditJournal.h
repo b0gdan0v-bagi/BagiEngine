@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Edit/CommandHistory.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <cstddef>
@@ -38,13 +39,17 @@ namespace BECore {
      *
      * A write that is no step (a draw, the code of a component in `Update`, a Play) is never in it: that tells an edit from a value the game wrote, which a
      * save of the scene would carry all the same. `SceneEditHistory` records into it where an edit becomes a command; it is no scan of the steps, which go at
-     * their cap and at a node file swap. Undo and redo leave it: a field that was undone no longer differs, so nothing asks for its key. It is cleared when the
-     * history is bound to another scene, and not by a node file swap, which keeps the runtime ids of the nodes it pairs. Main thread only.
+     * their cap and at a node file swap. The keys a step added travel in the step (EditJournalCommand), so its undo takes them out and its redo puts them
+     * back. It is cleared when the history is bound to another scene, and not by a node file swap, which keeps the runtime ids of the nodes it pairs. Main
+     * thread only.
      */
     class EditJournal {
     public:
-        void Add(EditKey key) {
-            _version += _keys.insert(eastl::move(key)).second ? 1u : 0u;
+        /// False when the key was there already
+        bool Add(EditKey key) {
+            const bool added = _keys.insert(eastl::move(key)).second;
+            _version += added ? 1u : 0u;
+            return added;
         }
 
         [[nodiscard]] bool Has(const EditKey& key) const {
@@ -75,6 +80,31 @@ namespace BECore {
     private:
         HashSet<EditKey, EditKeyHash> _keys;
         uint64_t _version = 0;
+    };
+
+    /**
+     * @brief The keys one step put into the edit journal or took out of it, kept in the step so that undo and redo follow
+     *
+     * `added` are the keys that were new to the journal when the step was made: an undo forgets them, a redo adds them again, so a key an earlier step put
+     * there stays when a later one is undone. `forgotten` are the keys a revert took out: a redo forgets them again, and an undo does not bring them back
+     * (the value it restores may be one the code wrote). It changes no scene, so it never counts as an edit: `HasNoChange()` is true.
+     */
+    class EditJournalCommand : public IEditCommand {
+    public:
+        EditJournalCommand(Vector<EditKey> added, Vector<EditKey> forgotten) : _added(eastl::move(added)), _forgotten(eastl::move(forgotten)) {}
+
+        /// Joins the keys of a newer one of the same step
+        [[nodiscard]] bool Absorb(IEditCommand& newer) override;
+
+        [[nodiscard]] bool HasNoChange() const override {
+            return true;
+        }
+
+        void Apply(EditJournal& journal, EditSide side) const;
+
+    private:
+        Vector<EditKey> _added;
+        Vector<EditKey> _forgotten;
     };
 
 }  // namespace BECore

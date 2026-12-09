@@ -20,4 +20,29 @@ namespace BECore {
         return seed;
     }
 
+    bool EditJournalCommand::Absorb(IEditCommand& newer) {
+        auto* const other = dynamic_cast<EditJournalCommand*>(&newer);
+        if (other == nullptr) {
+            return false;
+        }
+        _added.insert(_added.end(), eastl::make_move_iterator(other->_added.begin()), eastl::make_move_iterator(other->_added.end()));
+        _forgotten.insert(_forgotten.end(), eastl::make_move_iterator(other->_forgotten.begin()), eastl::make_move_iterator(other->_forgotten.end()));
+        return true;
+    }
+
+    void EditJournalCommand::Apply(EditJournal& journal, EditSide side) const {
+        for (const EditKey& key : _added) {
+            if (side == EditSide::Before) {
+                journal.Forget(key);
+            } else {
+                journal.Add(key);
+            }
+        }
+        if (side == EditSide::After) {
+            for (const EditKey& key : _forgotten) {
+                journal.Forget(key);
+            }
+        }
+    }
+
 }  // namespace BECore

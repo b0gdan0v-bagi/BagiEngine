@@ -309,6 +309,52 @@ namespace BECore::Tests {
             EXPECT_EQ(XOf(Node("Two")), kBadgeX);
         }
 
+        TEST_F(PrefabApplyTest, AnEditThatWasUndoneIsNotAnEditToApplyWhenCodeWritesTheFieldAfterwards) {
+            WriteXInCode(Node("One"), kCodeX);
+            EditX(Node("One"), kNewX);
+            ASSERT_EQ(CoreManager::GetSceneEditHistory().Undo(*_scene), EditResult::Applied);
+            ASSERT_EQ(XOf(Node("One")), kCodeX);
+            const String before = Text("Badge");
+
+            for (const PrefabApplyRequest& request : {PrefabApplyRequest::OfNode(Node("One")), PrefabApplyRequest::OfItem(ItemOf(Node("One"), "TransformComponent.x"))}) {
+                const PrefabApplyResult result = Apply(request);
+                EXPECT_EQ(result.applied, 0u);
+                EXPECT_TRUE(Mentions(result.skipped, "written by code"));
+            }
+            EXPECT_EQ(Text("Badge"), before);
+            EXPECT_EQ(XOf(Node("Two")), kBadgeX);
+        }
+
+        TEST_F(PrefabApplyTest, ARedoneEditIsAnEditToApplyAgain) {
+            EditX(Node("One"), kNewX);
+            ASSERT_EQ(CoreManager::GetSceneEditHistory().Undo(*_scene), EditResult::Applied);
+            ASSERT_EQ(CoreManager::GetSceneEditHistory().Redo(*_scene), EditResult::Applied);
+
+            const PrefabApplyResult result = Apply(PrefabApplyRequest::OfItem(ItemOf(Node("One"), "TransformComponent.x")));
+
+            EXPECT_EQ(result.applied, 1u);
+            EXPECT_EQ(XOf(Node("Two")), kNewX);
+        }
+
+        TEST_F(PrefabApplyTest, ARevertThatWasUndoneAndRedoneLeavesNoEditToApplyWhateverCodeWritesNext) {
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            EditX(Node("One"), kNewX);
+            ASSERT_TRUE(_overrides.Revert(*_scene, ItemOf(Node("One"), "TransformComponent.x")));
+            // Back through the edit itself and forward again: the revert comes last, and its redo forgets the key the edit's redo put back
+            ASSERT_EQ(history.JumpTo(*_scene, 0), EditResult::Applied);
+            ASSERT_EQ(history.JumpTo(*_scene, history.GetSteps().GetStepCount()), EditResult::Applied);
+            ASSERT_EQ(XOf(Node("One")), kBadgeX);
+            WriteXInCode(Node("One"), kCodeX);
+            const String before = Text("Badge");
+
+            for (const PrefabApplyRequest& request : {PrefabApplyRequest::OfNode(Node("One")), PrefabApplyRequest::OfItem(ItemOf(Node("One"), "TransformComponent.x"))}) {
+                const PrefabApplyResult result = Apply(request);
+                EXPECT_EQ(result.applied, 0u);
+                EXPECT_TRUE(result.files.empty());
+            }
+            EXPECT_EQ(Text("Badge"), before);
+        }
+
         TEST_F(PrefabApplyTest, ARevertAllLeavesNoKeyInTheJournalEither) {
             EditX(Node("One"), kNewX);
             ASSERT_TRUE(_overrides.RevertAll(*_scene, Node("One")));

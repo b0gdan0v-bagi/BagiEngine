@@ -11,6 +11,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
+#include <EASTL/algorithm.h>
 #include <cstddef>
 #include <cstdint>
 
@@ -43,8 +44,9 @@ namespace BECore {
             Vector<size_t> nestedMarks;   ///< the command count at each inner BeginGroup
             bool savedWhileOpen = false;  ///< MarkSaved() ran while the group held a command
 
+            /// The edits, not the journal commands that go with them
             [[nodiscard]] size_t GetEditCount() const {
-                return commands.size();
+                return eastl::count_if(commands.begin(), commands.end(), [](const UniquePtr<IEditCommand>& command) { return dynamic_cast<const EditJournalCommand*>(command.get()) == nullptr; });
             }
         };
 
@@ -113,9 +115,14 @@ namespace BECore {
          *
          * A component that left its node meanwhile is passed over. An element or a UI component of a canvas that was added, removed or moved meanwhile is
          * no field change: it counts as a change outside the history (InsertListElement and RemoveListElement make such a change a step). False when no step was recorded: nothing changed, or the edit
-         * was open on another scene or not at all.
+         * was open on another scene or not at all. The fields go into the edit journal (their new keys with the step), unless @p journal is false: a revert
+         * writes the prefab's values, which no person edited.
          */
-        bool CommitEdit(Scene& scene, SceneEditCapture& capture, StringView label, StringView mergeTarget = {});
+        bool CommitEdit(Scene& scene, SceneEditCapture& capture, StringView label, StringView mergeTarget = {}, bool journal = true);
+
+        /// Takes @p key out of the edit journal, as a revert says a field is the prefab's again. In a group its redo takes the key out again and its undo does not bring it back: that value may be
+        /// code's
+        void ForgetEdit(const EditKey& key);
 
         /**
          * @brief Makes one step, labelled @p label, of every edit of @p scene from here to EndGroup(): one undo takes all of them back
@@ -229,7 +236,10 @@ namespace BECore {
         /// Inserts at @p at (the end when empty) a new element of @p type, or the one @p element holds when given; or removes there, which needs @p at
         std::expected<ListEditResult, PropertyError> EditList(Scene& scene, IComponent& component, StringView path, bool insert, Optional<size_t> at, StringView type,
                                                               IDeserializer* element = nullptr);
-        void Record(String label, UniquePtr<IEditCommand> command, StringView mergeTarget = {});
+        /// A step of one command; @p keys go into the edit journal with it
+        void Record(String label, UniquePtr<IEditCommand> command, StringView mergeTarget = {}, Vector<EditKey> keys = {});
+        /// Puts @p keys into the edit journal, and those that were new into @p step as a command, so that undo and redo follow
+        void JournalInto(EditStep& step, Vector<EditKey> keys);
         /// Every step goes through here: into the open group, or onto the history
         void PushStep(EditStep step);
         /// Ends the group whatever its nesting, as EndGroup() ends the outermost one
