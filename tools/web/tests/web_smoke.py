@@ -67,9 +67,12 @@ The checks, in this order:
      browser of their own, each in a fresh profile. (a) `Module.bagiEdits.state` is "persistent"; `<directory>/config/SmokeEdit.xml` is
      written through `Module.FS`, `Module.bagiEdits.flush` answers with no error, the page is reloaded and the file is read back byte
      for byte; then `Module.bagiEdits.discard()` makes the page reload again and the file is gone (a `discardState` "failed" is the
-     reason, with its text). (b) and (c): the page with IndexedDB made to throw on `open`, and with `open` that never answers: the page
-     still starts, the state is "memory" and the folder exists. The console has no error outside the allow-list in each run. The
-     --selftest page has no module: --edits is refused with it.
+     reason, with its text). Also in (a): `Module.bagiEdits.exportChanges` on the empty layer is "failed" with a message and downloads
+     nothing; after the flush it downloads a package that tools/webedit/edits_package.py reads, whose game is the page's manifest.json
+     game, whose content version is the one given, whose commits are the manifest's, which holds the file as written and no deleted
+     file, and `exportState` is "done". (b) and (c): the page with IndexedDB made to throw on `open`, and with `open` that never
+     answers: the page still starts, the state is "memory" and the folder exists. The console has no error outside the allow-list in
+     each run. The --selftest page has no module: --edits is refused with it.
 
 The page is opened with `?fullscreen=0` (the switch of the shell, web/shell.html): without it the first tap of --touch would ask for
 fullscreen and resize the canvas under checks 3 and 5. So the smoke does not exercise the first-tap request, the toggle button or the
@@ -123,7 +126,9 @@ SHELL_PATH = TOOLS_DIR.parent / "web" / "shell.html"
 # serve.py is in tools/web, png_reader.py in tools/control/tests
 sys.path.insert(0, str(TOOLS_DIR / "web"))
 sys.path.insert(0, str(TOOLS_DIR / "control" / "tests"))
+sys.path.insert(0, str(TOOLS_DIR / "webedit"))
 
+import edits_package  # noqa: E402  (read_package: what the page's Export Changes downloaded)
 import package  # noqa: E402  (flat_color_png: the icon of the selftest site)
 import serve  # noqa: E402
 from png_reader import PngError, PngImage, read_png  # noqa: E402
@@ -167,6 +172,12 @@ SAVES_REFUSED_SCRIPTS = {
 EDITS_FILE_NAME = "config/SmokeEdit.xml"
 EDITS_FLUSH_TIMEOUT_SECONDS = 15.0
 EDITS_RELOAD_MARKER = "__bagiSmokeBeforeDiscard"
+# The content version the export is asked for (the page cannot know it: the C++ side passes kContentVersion), how long the page is
+# watched for a download that must not come, and the commit names of the page's manifest.json that edits.js keeps
+EDITS_EXPORT_CONTENT_VERSION = 17
+EDITS_NO_DOWNLOAD_WAIT_SECONDS = 0.5
+EDITS_COMMIT_NAMES = ("engine", "game")
+EDITS_COMMIT_PATTERN = re.compile(r"[0-9a-f]{7,64}")
 # Check 9: the console line of Application.cpp, the two chords of ProfilerToggle.h, the file the overlay saves, and what a good trace
 # holds. The export is tried again while the ring (which runs only while the overlay is open) has too few frames
 STATS_CONSOLE_PATTERN = r"Profiler: stats build"
@@ -340,6 +351,27 @@ EDITS_READ_SCRIPT = """(name) => {
         return {state: edits.state, error: "the file is not there: " + error};
     }
 }"""
+# Module.bagiEdits.exportChanges is synchronous: its outcome is in exportState and exportMessage when it returns. The page's own
+# manifest.json (the game and the commits that the package must carry) is read the way edits.js reads it
+EDITS_EXPORT_SCRIPT = """async (contentVersion) => {
+    const edits = window.Module && window.Module.bagiEdits;
+    if (!edits || typeof edits.exportChanges !== "function") {
+        return {error: "the page has no Module.bagiEdits.exportChanges"};
+    }
+    let manifest = {};
+    try {
+        manifest = await (await fetch("manifest.json", {cache: "no-store"})).json();
+    } catch (error) {
+        manifest = {};
+    }
+    edits.exportChanges(contentVersion);
+    return {
+        state: edits.exportState,
+        message: edits.exportMessage,
+        game: typeof manifest.game === "string" ? manifest.game : "",
+        commits: manifest.commits && typeof manifest.commits === "object" ? manifest.commits : {}
+    };
+}"""
 # discard() reloads the page when the empty folder is stored; the marker lives only in the old document
 EDITS_DISCARD_SCRIPT = """(marker) => {
     window[marker] = true;
@@ -449,6 +481,19 @@ class SavesRefusedRun:
 
 
 @dataclass
+class EditsExport:
+    """What one call of Module.bagiEdits.exportChanges showed: its outcome, the manifest.json of the page and the download."""
+
+    state: str | None = None  # Module.bagiEdits.exportState
+    message: str = ""  # exportMessage
+    page_game: str = ""  # the "game" of the page's manifest.json ("" when it has none)
+    page_commits: dict = field(default_factory=dict)  # its "commits", as the server sent them
+    downloaded: bool = False  # a download came during the call
+    package: edits_package.Package | None = None  # the download, read by edits_package.read_package
+    unreadable: str | None = None  # why the download is no package (also: why it could not be read)
+
+
+@dataclass
 class EditsPersistRun:
     """Check 11 (a): what the page showed across a write, a flush, a reload, a discard and the reload after it."""
 
@@ -462,6 +507,8 @@ class EditsPersistRun:
     restarted_after_discard: bool = False  # the page reloaded and the game drew a frame
     file_after_discard: bool | None = None  # the file is still there after the discard (None: not looked at)
     error: str | None = None  # the page could not be driven (no Module.bagiEdits, Module.FS, folder, file)
+    empty_export: EditsExport | None = None  # Export Changes asked of the empty layer (None: not asked)
+    export: EditsExport | None = None  # Export Changes asked after the flush (None: not asked)
     console: list[ConsoleEntry] = field(default_factory=list)
     page_errors: list[str] = field(default_factory=list)
 
@@ -803,11 +850,14 @@ def check_saves(persist: SavesPersistRun, refused: list[SavesRefusedRun], allow_
 
 
 def check_edits(persist: EditsPersistRun, refused: list[EditsRefusedRun], allow_console: list[str] | None = None) -> list[str]:
-    """Check 11 on what the three browser runs showed: the reasons, empty when the file written below the layer's folder is there after
-    a reload and gone after the discard, and the page starts, in state "memory" with its folder, when IndexedDB is refused."""
+    """Check 11 on what the three browser runs showed: the reasons, empty when Export Changes refuses an empty layer and downloads a
+    package of the file written below the layer's folder, that file is there after a reload and gone after the discard, and the page
+    starts, in state "memory" with its folder, when IndexedDB is refused."""
     allow = allow_console or []
     problems = []
     label = "(11a) reload"
+    if not persist.error:
+        problems.extend(check_empty_export(persist.empty_export))
     if persist.error:
         problems.append(f"{label}: {persist.error}")
     elif persist.state != "persistent":
@@ -815,6 +865,8 @@ def check_edits(persist: EditsPersistRun, refused: list[EditsRefusedRun], allow_
                         "did not answer in time, or the page could not be named (its manifest.json)")
     elif persist.flush is not None:
         problems.append(f"{label}: Module.bagiEdits.flush did not succeed: {persist.flush}")
+    elif export_problems := check_export(persist.export, persist.written):
+        problems.extend(export_problems)
     elif not persist.restarted:
         problems.append(f"{label}: the game did not draw a frame after the reload (the module may not have run)")
     elif persist.state_after != "persistent":
@@ -841,6 +893,62 @@ def check_edits(persist: EditsPersistRun, refused: list[EditsRefusedRun], allow_
         elif run.state != "memory":
             problems.append(f"{label}: Module.bagiEdits.state is {run.state!r}, not 'memory'")
         problems.extend(console_error_problems(label + ":", run.console, run.page_errors, allow))
+    return problems
+
+
+def check_empty_export(export: EditsExport | None) -> list[str]:
+    """Check 11 (a), Export Changes of a layer with no file: the reasons, empty when it said "failed" with a message and nothing was
+    downloaded."""
+    label = "(11a) export of an empty layer"
+    if export is None:
+        return [f"{label}: it was not tried"]
+    problems = []
+    if export.state != "failed":
+        problems.append(f"{label}: exportState is {export.state!r}, not 'failed': a package of nothing was made")
+    elif not export.message:
+        problems.append(f"{label}: exportState is 'failed' with no exportMessage")
+    if export.downloaded:
+        problems.append(f"{label}: a file was downloaded")
+    return problems
+
+
+def expected_commits(page_commits: object) -> dict[str, str]:
+    """The commits of the page's manifest.json that edits.js keeps (a hostile or odd value is dropped there)."""
+    given = page_commits if isinstance(page_commits, dict) else {}
+    return {name: given[name] for name in EDITS_COMMIT_NAMES
+            if isinstance(given.get(name), str) and EDITS_COMMIT_PATTERN.fullmatch(given[name])}
+
+
+def check_export(export: EditsExport | None, written: list[int]) -> list[str]:
+    """Check 11 (a), Export Changes after the flush: the reasons, empty when the download is a package of this page (its game, the
+    content version asked for, its commits) that holds the file as written and no deleted file, and exportState is "done"."""
+    label = "(11a) export"
+    if export is None:
+        return [f"{label}: it was not tried"]
+    if export.state != "done":
+        return [f"{label}: exportState is {export.state!r}, not 'done': {export.message or 'no message'}"]
+    if not export.downloaded:
+        return [f"{label}: exportState is 'done' but the page downloaded nothing"]
+    if export.package is None:
+        return [f"{label}: the download is not a package that read_package accepts: {export.unreadable or 'no reason given'}"]
+    manifest = export.package.manifest
+    problems = []
+    if not export.page_game:
+        problems.append(f"{label}: the page's manifest.json has no game, so the package's cannot be compared")
+    elif manifest.game != export.page_game:
+        problems.append(f"{label}: the package's game is {manifest.game!r}, the page's manifest.json says {export.page_game!r}")
+    if manifest.content_version != EDITS_EXPORT_CONTENT_VERSION:
+        problems.append(f"{label}: the package's contentVersion is {manifest.content_version}, {EDITS_EXPORT_CONTENT_VERSION} was given")
+    commits = expected_commits(export.page_commits)
+    if manifest.commits != commits:
+        problems.append(f"{label}: the package's commits are {manifest.commits}, the page's manifest.json has {commits}")
+    exported = export.package.files.get(EDITS_FILE_NAME)
+    if exported is None:
+        problems.append(f"{label}: the file {EDITS_FILE_NAME} that was written is not in the package")
+    elif list(exported) != written:
+        problems.append(f"{label}: {EDITS_FILE_NAME} in the package has {len(exported)} bytes that differ from the {len(written)} written")
+    if manifest.deleted:
+        problems.append(f"{label}: the package lists deleted files {list(manifest.deleted)}, and a page cannot delete one")
     return problems
 
 
@@ -1571,6 +1679,9 @@ def run_edits_persistence(browser, url: str, options: Options) -> EditsPersistRu
     if not game_draws(page, canvas, options.timeout):
         run.error = "the game did not draw a frame (the module may not have run), so the edit layer was not tried"
         return run
+    downloads = []
+    page.on("download", lambda download: downloads.append(download))  # Playwright marks the handler: a bound builtin cannot be
+    run.empty_export = ask_export(page, None, downloads)
     answer = page.evaluate(EDITS_WRITE_SCRIPT, [EDITS_FILE_NAME, run.written, EDITS_FLUSH_TIMEOUT_SECONDS * 1000])
     run.state = answer.get("state")
     if "error" in answer:
@@ -1579,6 +1690,8 @@ def run_edits_persistence(browser, url: str, options: Options) -> EditsPersistRu
     run.flush = answer.get("flush")
     if run.state != "persistent" or run.flush is not None:
         return run
+    with tempfile.TemporaryDirectory() as folder:
+        run.export = ask_export(page, Path(folder), downloads)
     page.reload(wait_until="load", timeout=options.timeout * 1000)
     run.restarted = game_draws(page, canvas, options.timeout)
     if not run.restarted:
@@ -1603,6 +1716,44 @@ def run_edits_persistence(browser, url: str, options: Options) -> EditsPersistRu
         answer = page.evaluate(EDITS_READ_SCRIPT, EDITS_FILE_NAME)
         run.file_after_discard = "bytes" in answer
     return run
+
+
+def ask_export(page, folder: Path | None, downloads: list) -> EditsExport:
+    """Calls Module.bagiEdits.exportChanges(EDITS_EXPORT_CONTENT_VERSION) and tells what came of it. With a `folder` the call is
+    made inside the page's expect_download, and the file is saved there and read as a package when the call says "done"; without,
+    the page is watched for EDITS_NO_DOWNLOAD_WAIT_SECONDS and `downloads` (every download of the page) says whether one came."""
+    export = EditsExport()
+    saved = None
+    try:
+        if folder is not None:
+            with page.expect_download(timeout=EDITS_FLUSH_TIMEOUT_SECONDS * 1000) as download_info:
+                answer = page.evaluate(EDITS_EXPORT_SCRIPT, EDITS_EXPORT_CONTENT_VERSION)
+            if answer.get("state") == "done":  # a refusal makes no download: waiting for one would hide its message
+                saved = folder / "export.zip"
+                download_info.value.save_as(str(saved))
+        else:
+            answer = page.evaluate(EDITS_EXPORT_SCRIPT, EDITS_EXPORT_CONTENT_VERSION)
+            page.wait_for_timeout(EDITS_NO_DOWNLOAD_WAIT_SECONDS * 1000)
+    except Exception as error:  # no download within the time-out, or one that could not be saved
+        text = str(error).strip()
+        export.state = "none"
+        export.message = text.splitlines()[0] if text else type(error).__name__
+        return export
+    if "error" in answer:
+        export.state = "none"
+        export.message = answer["error"]
+        return export
+    export.state = answer.get("state")
+    export.message = answer.get("message") or ""
+    export.page_game = answer.get("game") or ""
+    export.page_commits = answer.get("commits") or {}
+    export.downloaded = saved is not None or bool(downloads)
+    if saved is not None:
+        try:
+            export.package = edits_package.read_package(saved)
+        except (edits_package.PackageError, OSError) as error:
+            export.unreadable = str(error)
+    return export
 
 
 def wait_for_discard(page, timeout: float) -> dict:
@@ -1879,8 +2030,9 @@ def run_smoke(options: Options, playwright_api) -> int:
         print(f"ok: (10) the page rests with no draw call, wakes on the {'tap' if run.touch else 'click'}, on a resize and on a tab that comes back, "
               "and nothing stood half way")
     if options.edits:
-        print("ok: (11) a file written below the edit layer's folder is read back after a reload and gone after Discard My Edits; "
-              "with IndexedDB refused the page still starts, in state memory, with its folder")
+        print("ok: (11) a file written below the edit layer's folder is exported as a package that read_package accepts (an empty layer is "
+              "refused), read back after a reload and gone after Discard My Edits; with IndexedDB refused the page still starts, in state "
+              "memory, with its folder")
     print("PASS")
     return EXIT_PASSED
 
