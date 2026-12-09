@@ -1,5 +1,6 @@
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Reflection/Diff/ReflectedCompare.h>
+#include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UISliderComponent.h>
 #include <BECore/UI/UIStrings.h>
@@ -229,6 +230,15 @@ namespace BECore::Demo::Tests {
         ASSERT_NO_FATAL_FAILURE(Show(Stress::StressNames::entities));
         EXPECT_EQ(Built(), entities);
         EXPECT_EQ(CoreManager::GetTweens().GetActiveCount(), before + entities);
+    }
+
+    TEST_F(DemoStressScenesTest, TheEntityNodesOfTheDemoCarryAQuadEach) {
+        ASSERT_NO_FATAL_FAILURE(Show(Stress::StressNames::entities));
+        const SceneNode& field = *BECore::Tests::FindNodeBelow(GetScene().GetRootNode(), kFieldNode);
+        ASSERT_GT(field.GetChildren().size(), 0u);
+        for (const auto& node : field.GetChildren()) {
+            EXPECT_TRUE(node->GetComponent<QuadRendererComponent>());
+        }
     }
 
     TEST_F(DemoStressScenesTest, TheOtherStressScenesAreStillWhileAnotherSceneShows) {

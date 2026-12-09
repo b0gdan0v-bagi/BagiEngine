@@ -18,6 +18,11 @@ namespace BECore::Demo::Tests {
         constexpr const char* kRefAttribute = "ref";
         constexpr const char* kPanelRef = "nodes/StressPanel";
         constexpr const char* kSwitcherRef = "nodes/SceneSwitcher";
+        // The one attribute the demo's copy has and BagiStress's has not: it makes the entity nodes of `StressEntities` draw a marker, which BagiStress leaves
+        // undrawn so that its benchmarks measure the update alone
+        constexpr const char* kMarkersComponent = "StressEntitiesComponent";
+        constexpr const char* kMarkersAttribute = "markers";
+        constexpr const char* kMarkersValue = "true";
         constexpr const char* kStressSource = "tools/stress/config/SceneConfig.xml";
         // Files that BagiStress and BagiDemo both ship, relative to the `assets` folder of each
         constexpr const char* kCopiedAssets[] = {"models/crowd_figure.glb", "ui/stress_rmlui.rml", "ui/stress_rmlui.rcss"};
@@ -46,6 +51,11 @@ namespace BECore::Demo::Tests {
             const StringView name = element.attribute(kNameAttribute).value();
             const StringView ref = element.attribute(kRefAttribute).value();
             return name == DemoStressNames::stateNode.View() || ref == kPanelRef || ref == kSwitcherRef;
+        }
+
+        /// The attribute `markers="true"` of a StressEntitiesComponent: only that pair, on no other component and with no other name or value
+        bool IsMarkersOfTheDemo(pugi::xml_node element, pugi::xml_attribute attribute) {
+            return StringView(element.attribute(kTypeAttribute).value()) == kMarkersComponent && StringView(attribute.name()) == kMarkersAttribute && StringView(attribute.value()) == kMarkersValue;
         }
 
         /// The children of @p element that are elements, and for the `nodes` of a scene (when @p skipAdded) without the three nodes the demo adds
@@ -97,7 +107,7 @@ namespace BECore::Demo::Tests {
                 }
             }
             for (pugi::xml_attribute attribute : copy.attributes()) {
-                if (!stress.attribute(attribute.name())) {
+                if (!stress.attribute(attribute.name()) && !IsMarkersOfTheDemo(copy, attribute)) {
                     return Format("{}@{}: no such attribute in {}, \"{}\" in the demo's copy", path, attribute.name(), kStressSource, attribute.value());
                 }
             }
@@ -163,7 +173,7 @@ namespace BECore::Demo::Tests {
      * The stress scenes of BagiDemo's `config/SceneConfig.xml` and the asset files they use are copies of those of BagiStress (a game has one scene
      * file and each program mounts its own `assets`, so neither can refer to the other). BagiStress's `config/SceneConfig.xml` and `assets/` are the
      * source: this fails until the demo's copy equals them again. The demo adds only the node `StressState` and the references to `nodes/StressPanel`
-     * and `nodes/SceneSwitcher` to each scene.
+     * and `nodes/SceneSwitcher` to each scene, and `markers="true"` on the `StressEntitiesComponent`.
      */
     class DemoStressDriftTest : public ::testing::Test {
     protected:
@@ -195,7 +205,8 @@ namespace BECore::Demo::Tests {
             ASSERT_TRUE(source) << String(row.scene).c_str() << " is in DemoStressNames but " << kStressSource << " has no such scene";
             const String difference = SceneDifference(source, copy);
             EXPECT_TRUE(difference.empty()) << "Scene " << String(row.scene).c_str() << " of tools/demo/config/SceneConfig.xml differs from its source at " << difference.c_str() << "\n"
-                                            << kStressSource << " is the source: change the demo's copy to match (the demo adds only StressState, " << kPanelRef << " and " << kSwitcherRef << ")";
+                                            << kStressSource << " is the source: change the demo's copy to match (the demo adds only StressState, " << kPanelRef << ", " << kSwitcherRef << " and "
+                                            << kMarkersAttribute << " of " << kMarkersComponent << ")";
         }
     }
 
@@ -245,6 +256,28 @@ namespace BECore::Demo::Tests {
         const String difference = SceneDifference(source.Scene(), copy.Scene());
         EXPECT_TRUE(difference.find("Field/StressSpritesComponent@count") != String::npos) << difference.c_str();
         EXPECT_TRUE(difference.find(kStressSource) != String::npos) << difference.c_str();
+    }
+
+    TEST_F(DemoStressDriftTest, TheMarkersOfTheEntitiesComponentAreAllowedAndNothingElseLikeThem) {
+        const SceneOfText source("<scene name=\"S\"><nodes><node name=\"Field\"><components>"
+                                 "<component type=\"StressEntitiesComponent\" />"
+                                 "</components></node></nodes></scene>");
+        const auto sceneWith = [](const char* component) { return Format("<scene name=\"S\"><nodes><node name=\"Field\"><components>{}</components></node></nodes></scene>", component); };
+
+        const SceneOfText allowed(sceneWith("<component type=\"StressEntitiesComponent\" markers=\"true\" />"));
+        EXPECT_EQ(SceneDifference(source.Scene(), allowed.Scene()), String());
+
+        const SceneOfText otherAttribute(sceneWith("<component type=\"StressEntitiesComponent\" speed=\"true\" />"));
+        EXPECT_TRUE(SceneDifference(source.Scene(), otherAttribute.Scene()).find("Field/StressEntitiesComponent@speed") != String::npos);
+
+        const SceneOfText otherValue(sceneWith("<component type=\"StressEntitiesComponent\" markers=\"false\" />"));
+        EXPECT_TRUE(SceneDifference(source.Scene(), otherValue.Scene()).find("@markers") != String::npos);
+
+        const SceneOfText sourceOfOther("<scene name=\"S\"><nodes><node name=\"Field\"><components>"
+                                        "<component type=\"StressSpritesComponent\" />"
+                                        "</components></node></nodes></scene>");
+        const SceneOfText otherComponent(sceneWith("<component type=\"StressSpritesComponent\" markers=\"true\" />"));
+        EXPECT_TRUE(SceneDifference(sourceOfOther.Scene(), otherComponent.Scene()).find("Field/StressSpritesComponent@markers") != String::npos);
     }
 
     TEST_F(DemoStressDriftTest, ASceneAttributeCountsToo) {
