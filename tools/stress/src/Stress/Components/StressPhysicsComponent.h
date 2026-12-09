@@ -66,7 +66,7 @@ namespace BECore::Stress {
 
         /// Lays the box anew when the state moved
         void RebuildIfStale(const StressContext& context);
-        /// Tells @p game that the state is the one to measure, once it is
+        /// Tells @p context that the state is the one to measure, once it is
         void MarkWhenReady(StressContext& context) const;
         /// Replaces the `settings.load.churn` oldest balls, or all when there are fewer, with new ones at rest where they were
         void Churn(const StressSettings& settings);

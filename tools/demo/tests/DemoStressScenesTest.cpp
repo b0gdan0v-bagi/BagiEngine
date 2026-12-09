@@ -237,14 +237,15 @@ namespace BECore::Demo::Tests {
     TEST_F(DemoStressScenesTest, TheSlidersActionPastTheCapOrNoNumberKeepsTheCapOrTheCount) {
         ASSERT_NO_FATAL_FAILURE(Show(Stress::StressNames::ui));
         const DemoStressScene& row = *DemoStressNames::Find(Stress::StressNames::ui);
-        InputEvents::ActionEvent::Emit(DemoStressNames::countAction, PoolString::Intern(StringView("100000")));
+        InputEvents::ActionEvent::Emit(DemoStressNames::countAction, "100000"_intern);
         Frames(kFramesToBuild);
         EXPECT_EQ(StateCount(), row.cap);
         EXPECT_EQ(Built(), row.cap);
 
-        InputEvents::ActionEvent::Emit(DemoStressNames::countAction, PoolString::Intern(StringView("many")));
-        InputEvents::ActionEvent::Emit(DemoStressNames::countAction, PoolString::Intern(StringView("-5")));
-        EXPECT_EQ(StateCount(), 1u) << "a number below the range is the minimum; a text that is no number changes nothing";
+        InputEvents::ActionEvent::Emit(DemoStressNames::countAction, "many"_intern);
+        EXPECT_EQ(StateCount(), row.cap) << "a text that is no number changes nothing";
+        InputEvents::ActionEvent::Emit(DemoStressNames::countAction, "-5"_intern);
+        EXPECT_EQ(StateCount(), 1u) << "a number below the range is the minimum";
     }
 
     TEST_F(DemoStressScenesTest, TheControlStateAndActionsFollowTheShownStressScene) {
