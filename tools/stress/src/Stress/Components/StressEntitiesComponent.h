@@ -24,7 +24,7 @@ namespace BECore::Stress {
      * The nodes are made like `StressSpritesComponent`'s, when `StressState::Version()` moved. The tween is a `TweenManager::Loop`, so a frame
      * with an unchanged count starts no tween and allocates nothing.
      * A shrink resets the tail's tweens first (rule 8 of `Animation/CLAUDE.md`: the setter must not outlive what it writes). Every `kSpinEvery`th
-     * node also gets a rotation from `SceneUpdateEvent`. Does nothing while the game is not the active `StressGame`.
+     * node also gets a rotation from `SceneUpdateEvent`. Does nothing without a stress context (`FindStressContext`).
      */
     class StressEntitiesComponent : public IComponent {
         BE_CLASS(StressEntitiesComponent, CATEGORY = logic)

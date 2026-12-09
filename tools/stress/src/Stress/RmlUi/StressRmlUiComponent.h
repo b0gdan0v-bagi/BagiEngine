@@ -40,11 +40,11 @@ namespace BECore::Stress {
      * The documents are `RmlUiDocumentComponent` children of the node `Docs` (a child of this node), made when `StressState::Version()` moved: a bigger count
      * appends at the tail, a smaller one removes from it, and a change of the count or the language gives every document its markup again (the cell
      * depends on the count). The panel node comes after `Docs`, so it is drawn and takes input on top; a wheel over a generated document reaches it
-     * because their body says `pointer-events: none`. `StressGame::GetRmlUiReloadRequests()` against the number served here makes the panel `Reload()`
+     * because their body says `pointer-events: none`. `StressContext::GetRmlUiReloadRequests()` against the number served here makes the panel `Reload()`
      * and the documents `SetMarkup()` again, once per request. `RmlUiCounters` are set every frame.
      *
      * Only with `STRESS_WITH_RMLUI`; without it the scene file still loads and the component does nothing. The header names no RmlUi header, so a
-     * build without the host compiles it unchanged. Does nothing while the game is not the active `StressGame`.
+     * build without the host compiles it unchanged. Does nothing without a stress context (`FindStressContext`).
      */
     class StressRmlUiComponent : public IComponent {
         BE_CLASS(StressRmlUiComponent, CATEGORY = logic)

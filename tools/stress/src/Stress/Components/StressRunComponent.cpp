@@ -11,6 +11,7 @@
 #include <Physics/PhysicsSimulation.h>
 #include <Physics/PhysicsWorld2D.h>
 #include <SDL3/SDL_platform.h>
+#include <Stress/StressContext.h>
 #include <Stress/StressGame.h>
 #include <Stress/StressPage.h>
 
@@ -21,23 +22,26 @@ namespace BECore::Stress {
     }
 
     void StressRunComponent::OnUpdate(const SceneEvents::SceneUpdateEvent&) {
-        StressGame* game = StressGame::GetActive();
-        if (game == nullptr) {
+        StressContext* const context = FindStressContext(GetScene());
+        if (context == nullptr) {
             return;
         }
-        game->SyncStateVersion();
-        ApplyBatchingChoice(game->GetSettings());
+        // The reflected `stateVersion` is the game's: a scene of another game has none to feed
+        if (StressGame* const game = StressGame::GetActive()) {
+            game->SyncStateVersion();
+        }
+        ApplyBatchingChoice(context->GetSettings());
         FrameStatsCollector& frameStats = CoreManager::GetFrameStats();
-        frameStats.SetCounter(_counterName, game->GetState().GetCount());
+        frameStats.SetCounter(_counterName, context->GetState().GetCount());
 
-        const StressSettings& settings = game->GetSettings();
-        if (_done || !settings.IsMeasuring() || RefuseWithout3D(*game)) {
+        const StressSettings& settings = context->GetSettings();
+        if (_done || !settings.IsMeasuring() || RefuseWithout3D(*context)) {
             return;
         }
         if (settings.ramp) {
-            UpdateRamp(*game);
+            UpdateRamp(*context);
         } else {
-            UpdateFixed(*game);
+            UpdateFixed(*context);
         }
     }
 
@@ -52,9 +56,9 @@ namespace BECore::Stress {
         }
     }
 
-    bool StressRunComponent::RefuseWithout3D(const StressGame& game) {
+    bool StressRunComponent::RefuseWithout3D(const StressContext& stress) {
         const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
-        if (!IsLoadIn3D(game.GetState().GetScene()) || !renderer) {
+        if (!IsLoadIn3D(stress.GetState().GetScene()) || !renderer) {
             return false;
         }
         const std::expected<IGpuDevice*, String> device = RequireGpuDevice(*renderer);
@@ -97,9 +101,9 @@ namespace BECore::Stress {
         return sample;
     }
 
-    void StressRunComponent::UpdateFixed(const StressGame& game) {
-        const StressSettings& settings = game.GetSettings();
-        const StressState& state = game.GetState();
+    void StressRunComponent::UpdateFixed(const StressContext& stress) {
+        const StressSettings& settings = stress.GetSettings();
+        const StressState& state = stress.GetState();
         const bool changed = state.Version() != _seenVersion;
         if (changed) {
             // The samples taken so far were of another scene or count: they go, and the buffer is made once (a Reserve that has the room
@@ -107,7 +111,7 @@ namespace BECore::Stress {
             _seenVersion = state.Version();
             _recorder.Reserve(settings.frames);
         }
-        if (changed || !game.IsReadyToMeasure()) {
+        if (changed || !stress.IsReadyToMeasure()) {
             // The frame that notices a change is the one that builds what it changed (this update runs inside the frame after the last finished
             // one); the warm-up runs after it, and after the last frame of a scene that is not ready yet
             _firstMeasured = CoreManager::GetFrameStats().GetOpenFrameNumber() + settings.warmup + 1;
@@ -117,19 +121,19 @@ namespace BECore::Stress {
             _recorder.Add(*sample);
         }
         if (_recorder.Size() >= settings.frames) {
-            FinishFixed(game);
+            FinishFixed(stress);
         }
     }
 
-    void StressRunComponent::UpdateRamp(StressGame& game) {
-        const StressSettings& settings = game.GetSettings();
+    void StressRunComponent::UpdateRamp(StressContext& stress) {
+        const StressSettings& settings = stress.GetSettings();
         if (!_ramp) {
             if (settings.measure == StressMeasure::Frame && IsManualClock()) {
                 LOG_WARNING("StressRunComponent: the measure frame on a manual clock holds the idle between steps");
             }
             _ramp.emplace(settings.measure, settings.budgetMs);  // the state already shows kRampStart (StressGame)
         }
-        if (!game.IsReadyToMeasure()) {
+        if (!stress.IsReadyToMeasure()) {
             _firstMeasured = CoreManager::GetFrameStats().GetOpenFrameNumber() + 1;
         }
         const Optional<StressSample> sample = TakeNewSample();
@@ -138,9 +142,9 @@ namespace BECore::Stress {
         }
         const RampNext next = _ramp->OnFrame(*sample);
         if (next.done) {
-            FinishRamp(game);
+            FinishRamp(stress);
         } else {
-            game.GetState().SetCount(next.count);  // the scene builds it in this frame or the next; the settle frames cover that
+            stress.GetState().SetCount(next.count);  // the scene builds it in this frame or the next; the settle frames cover that
         }
     }
 
@@ -153,22 +157,22 @@ namespace BECore::Stress {
         return CoreManager::GetControlService().IsManualClock();
     }
 
-    RunTarget StressRunComponent::TargetOf(const StressGame& game) {
+    RunTarget StressRunComponent::TargetOf(const StressContext& stress) {
         RunTarget target;
         if (const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer()) {
             target.backend = BackendNameOf(renderer->GetTypeMeta().typeName, renderer->GetGeometryDetail());
         }
         target.platform = SDL_GetPlatform();
-        target.shadow = IsLoadIn3D(game.GetState().GetScene()) && !game.GetSettings().noShadow;
+        target.shadow = IsLoadIn3D(stress.GetState().GetScene()) && !stress.GetSettings().noShadow;
         return target;
     }
 
-    void StressRunComponent::FinishFixed(const StressGame& game) {
+    void StressRunComponent::FinishFixed(const StressContext& stress) {
         _done = true;
-        const StressSettings& settings = game.GetSettings();
+        const StressSettings& settings = stress.GetSettings();
         StressRunContext context;
-        context.scene = game.GetState().GetScene();
-        context.count = game.GetState().GetCount();
+        context.scene = stress.GetState().GetScene();
+        context.count = stress.GetState().GetCount();
         context.warmup = settings.warmup;
         context.interleave = settings.interleave;
         context.atlases = settings.atlases;
@@ -178,17 +182,17 @@ namespace BECore::Stress {
         context.allocTracking = AllocTracker::kEnabled;
         context.physicsThreads = GetPhysicsThreads();
         context.load = settings.load;
-        context.target = TargetOf(game);
+        context.target = TargetOf(stress);
         const String line = FormatJsonLine(_recorder.Summarize(), context);
         Print(line);
         EndRun(line);
     }
 
-    void StressRunComponent::FinishRamp(const StressGame& game) {
+    void StressRunComponent::FinishRamp(const StressContext& stress) {
         _done = true;
-        const StressSettings& settings = game.GetSettings();
+        const StressSettings& settings = stress.GetSettings();
         RampRunContext context;
-        context.scene = game.GetState().GetScene();
+        context.scene = stress.GetState().GetScene();
         context.interleave = settings.interleave;
         context.atlases = settings.atlases;
         context.manualClock = IsManualClock();
@@ -196,7 +200,7 @@ namespace BECore::Stress {
         context.budgetMs = settings.budgetMs;
         context.physicsThreads = GetPhysicsThreads();
         context.load = settings.load;
-        context.target = TargetOf(game);
+        context.target = TargetOf(stress);
         const String line = FormatRampLine(_ramp->GetResult(), settings.measure, context);
         Print(line);
         EndRun(line);

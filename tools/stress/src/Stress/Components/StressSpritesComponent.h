@@ -31,7 +31,7 @@ namespace BECore::Stress {
      * child node that holds a StressLifeComponent. The atlases are made once with `IRenderer::CreateTexture` (the renderer may be missing at `OnAttached`, so at the
      * first update) from `SpriteField`'s pixels and shared by the sprites. A steady frame only turns each node by its spin through cached
      * pointers, and in a world larger than the view also moves it against the emulated camera (`SpriteField`'s CameraOffset): no lookup, no
-     * allocation. The nodes a churn makes come from pools, so it allocates nothing either once the lists have their size. Does nothing while the game is not the active `StressGame`.
+     * allocation. The nodes a churn makes come from pools, so it allocates nothing either once the lists have their size. Does nothing without a stress context (`FindStressContext`).
      */
     class StressSpritesComponent : public IComponent {
         BE_CLASS(StressSpritesComponent, CATEGORY = logic)

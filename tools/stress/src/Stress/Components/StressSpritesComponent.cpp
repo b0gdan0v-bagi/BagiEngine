@@ -12,7 +12,7 @@
 #include <Generated/StressSpritesComponent.gen.hpp>
 #include <Stress/Components/StressLifeComponent.h>
 #include <Stress/Components/StressShapeComponent.h>
-#include <Stress/StressGame.h>
+#include <Stress/StressContext.h>
 
 namespace BECore::Stress {
 
@@ -91,21 +91,22 @@ namespace BECore::Stress {
     }
 
     void StressSpritesComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& event) {
-        StressGame* game = StressGame::GetActive();
-        if (game == nullptr || _cleanedUp || !EnsureAtlases(game->GetSettings().atlases)) {
+        const StressContext* const context = FindStressContext(GetScene());
+        if (context == nullptr || _cleanedUp || !EnsureAtlases(context->GetSettings().atlases)) {
             return;
         }
-        const StressState& state = game->GetState();
+        const StressState& state = context->GetState();
+        const StressSettings& settings = context->GetSettings();
         if (state.Version() != _builtVersion) {
             _builtVersion = state.Version();
-            Rebuild(state.GetCount(), game->GetSettings());
+            Rebuild(state.GetCount(), settings);
         }
-        if (game->GetSettings().load.churn > 0) {
-            Churn(state.GetCount(), game->GetSettings());
+        if (settings.load.churn > 0) {
+            Churn(state.GetCount(), settings);
         }
 
         // After the rebuild and the churn, so that a new sprite is shifted before it is first drawn. A world of one view has no camera and writes no position
-        const uint32_t world = game->GetSettings().load.world;
+        const uint32_t world = settings.load.world;
         const bool cameraMoves = world > 1;
         Vec2 camera;
         if (cameraMoves) {

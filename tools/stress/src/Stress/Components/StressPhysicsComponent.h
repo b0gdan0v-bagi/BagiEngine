@@ -21,7 +21,7 @@ namespace BECore::SceneEvents {
 
 namespace BECore::Stress {
 
-    class StressGame;
+    class StressContext;
 
     /// The fixed steps of the shaken mode before it is the state to measure: the pile has left the places it was laid at
     inline constexpr uint64_t kShakenReadySteps = 2 * kShakePeriodSteps;
@@ -34,8 +34,8 @@ namespace BECore::Stress {
      * A change of `StressState::Version()` removes every ball and lays all anew, since their size follows the count (BallField), and sets the
      * scale of the physics world on this node to it. That happens ahead of the step of the world, so the threads the flag asks for are those
      * the world is built with. In the shaken mode the balls never sleep and each fixed step moves the box; in the settled one they rest on
-     * shelves of the static body of this node. Once the state is the one to measure it tells StressGame, and from then on `--stress-churn`
-     * replaces the oldest balls every fixed step, each where it was. Does nothing while the game is not the active `StressGame`.
+     * shelves of the static body of this node. Once the state is the one to measure it tells the StressContext, and from then on `--stress-churn`
+     * replaces the oldest balls every fixed step, each where it was. Does nothing without a stress context (`FindStressContext`).
      */
     class StressPhysicsComponent : public IComponent {
         BE_CLASS(StressPhysicsComponent, CATEGORY = logic)
@@ -65,9 +65,9 @@ namespace BECore::Stress {
         void OnApplicationCleanUp();
 
         /// Lays the box anew when the state moved
-        void RebuildIfStale(const StressGame& game);
+        void RebuildIfStale(const StressContext& context);
         /// Tells @p game that the state is the one to measure, once it is
-        void MarkWhenReady(StressGame& game) const;
+        void MarkWhenReady(StressContext& context) const;
         /// Replaces the `settings.load.churn` oldest balls, or all when there are fewer, with new ones at rest where they were
         void Churn(const StressSettings& settings);
         void Rebuild(uint32_t count, const StressSettings& settings);

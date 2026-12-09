@@ -17,12 +17,8 @@ namespace BECore::Stress::Tests {
 
     class StressContextTest : public StressSceneFixture {
     protected:
-        /// Puts a StressStateComponent of @p count on a node of the shipped scene @p sceneName
         IntrusivePtr<StressStateComponent> AddStateTo(const char* sceneName, uint32_t count = kCount) {
-            IntrusivePtr<StressStateComponent> component = New<StressStateComponent>();
-            component->_count = count;
-            GetScene(sceneName).GetRootNode().AddChild("State"_intern)->AddComponent(component);
-            return component;
+            return AddStateComponent(sceneName, count);
         }
 
         const Scene& SpritesScene() const {
