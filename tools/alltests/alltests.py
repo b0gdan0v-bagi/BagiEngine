@@ -18,7 +18,7 @@ The steps, in order (each command is printed before it runs; its output goes to 
      more with --rerun-failed: a test that passes the second time is reported as flaky and is not a failure;
   3. the result of the commit goes to <work>/results.json (alltests_results.py), which the deploy scripts read; a suite's result
      is kept apart from the full run's and passes no gate that asks for the full run;
-  4. each failure adds or updates the todo entry alltests-<test> (actor alltests): the range of commits since the last green run
+  4. each failure adds or updates the todo entry alltests-<test> (alltests-<area>-<test> for an area other than engine; actor alltests): the range of commits since the last green run
      and the failure text. A failing build is alltests-build. An entry the store does not take (it cannot be used, or it refuses the
      write) is left as <work>/logs/entries/<id>.md (entries-<suite>/ in a suite run), and the result is recorded all the same. A green run calls no store.
 <work> is ~/.cache/bagi-alltests/<repository> (BAGI_ALLTESTS_HOME moves the parent; --work-dir names another).
@@ -143,11 +143,20 @@ def ctest_preset(preset: str, suite: str = "") -> str:
     return f"{preset}-{suite or FULL_RUN_PRESET}"
 
 
-def entry_id(test: str) -> str:
+def entry_prefix(area: str) -> str:
+    """The ids of the store are global, so an area other than the engine's is part of the id: a game's failure never lands in the
+    entry of another repository. The engine's ids stay `alltests-<test>`, so its open entries keep working."""
+    if area == DEFAULT_AREA:
+        return ENTRY_PREFIX
+    return ENTRY_PREFIX + re.sub(r"[^A-Za-z0-9_-]+", "-", area).strip("-") + "-"
+
+
+def entry_id(test: str, area: str = DEFAULT_AREA) -> str:
+    prefix = entry_prefix(area)
     if test in SPECIAL_IDS:
-        return ENTRY_PREFIX + SPECIAL_IDS[test]
+        return prefix + SPECIAL_IDS[test]
     slug = re.sub(r"[^A-Za-z0-9_-]+", "-", test).strip("-") or "unnamed"
-    name = ENTRY_PREFIX + slug
+    name = prefix + slug
     if len(name) > MAX_ID_LENGTH:
         digest = hashlib.sha1(test.encode("utf-8")).hexdigest()[:ID_HASH_LENGTH]
         name = name[: MAX_ID_LENGTH - ID_HASH_LENGTH - 1].rstrip("-") + "-" + digest
@@ -414,7 +423,7 @@ def todo(context: Context, *args: str, body: str | None = None) -> subprocess.Co
 
 def file_entry(context: Context, test: str, title: str, body: str) -> str:
     """Adds the entry, or updates the one of an earlier failure (reopened when it was closed). Returns what was done."""
-    entry = entry_id(test)
+    entry = entry_id(test, context.area)
     shown = todo(context, "show", entry, "--json")
     if shown.returncode == STORE_REFUSED_EXIT:
         args = ["add", entry, "--area", context.area, "--title", title, "--body-file", "-"]
@@ -425,6 +434,9 @@ def file_entry(context: Context, test: str, title: str, body: str) -> str:
         except ValueError:
             raise StoreUnavailable(f"todo show {entry} printed no JSON: {last_line(shown)}") from None
         data = data.get("entry", data)
+        if data.get("area", context.area) != context.area:
+            # Not ours to write (a name that two areas' ids reach, or an entry filed by hand): the run keeps a draft
+            raise StoreRefused(f"{entry} belongs to the area {data['area']}, not {context.area}; it is left as it is")
         args = ["edit", entry, "--body-file", "-"]
         if str(data.get("version", "")):
             args += ["--expected-version", str(data["version"])]
@@ -463,7 +475,7 @@ def file_entries(context: Context, data: dict, outcome: Outcome, max_entries: in
         since = failing.get(test, {}).get("since", context.commit)
         text = outcome.texts.get(test, "\n".join(outcome.failed) if test == MANY_FAILURES else "")
         title, body = entry_text(context, test, since, text, range_text, outcome.failed)
-        entry = entry_id(test)
+        entry = entry_id(test, context.area)
         what = ""
         if not unavailable:
             try:
