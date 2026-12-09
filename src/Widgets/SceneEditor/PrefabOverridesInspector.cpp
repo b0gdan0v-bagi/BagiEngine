@@ -1,5 +1,8 @@
 #include "PrefabOverridesInspector.h"
 
+#include <BECore/Edit/EditJournal.h>
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Scene/IComponent.h>
@@ -17,6 +20,10 @@ namespace BECore {
 
         constexpr size_t kButtonIdSize = 32;
         constexpr const char* kRevertAllTooltip = "Revert every override of this node and below; the name of this node stays";
+        constexpr const char* kApplyAllTooltip =
+            "Write the fields of this node and below that were edited here into the node file, so every instance follows. A value the code wrote is left out: its own row applies it";
+        constexpr const char* kStructuralTooltip = "Adding or removing a component, a child or an element cannot be applied to the node file yet";
+        constexpr size_t kToastLines = 2;
 
         /// Whether @p item is about @p component: its node, its class and its place among those of the class
         bool IsAbout(const InstanceOverride& item, const IComponent& component) {
@@ -41,11 +48,13 @@ namespace BECore {
 
     }  // namespace
 
-    PrefabOverridesInspector::PrefabOverridesInspector(NodeFileImages& images) : _overrides(images) {}
+    PrefabOverridesInspector::PrefabOverridesInspector(NodeFileImages& images, ContentDocuments& documents, NodeFileSync& sync) : _overrides(images), _documents(documents), _sync(sync) {}
 
     void PrefabOverridesInspector::Inspect(SceneNode& node) {
         _requested.reset();
         _allRequested = false;
+        _applyRequested.reset();
+        _applyAllRequested = false;
         _items = {};
         _node = node.GetRuntimeId();
         _place = _overrides.PlaceOf(node);
@@ -57,6 +66,22 @@ namespace BECore {
         if (_version != _overrides.GetListVersion()) {
             _version = _overrides.GetListVersion();
             ComposeRows();
+        }
+        FollowJournal();
+    }
+
+    void PrefabOverridesInspector::FollowJournal() {
+        const EditJournal& journal = CoreManager::GetSceneEditHistory().GetJournal();
+        if (_editedList == _version && _editedJournal == journal.GetVersion() && _edited.size() == _items.size()) {
+            return;
+        }
+        _editedList = _version;
+        _editedJournal = journal.GetVersion();
+        _edited.resize(_items.size());
+        _canApplyAll = false;
+        for (size_t i = 0; i < _items.size(); ++i) {
+            _edited[i] = _rows[i].canApply && InstanceOverrides::IsEdited(_items[i], journal) ? 1 : 0;
+            _canApplyAll = _canApplyAll || _edited[i] != 0;
         }
     }
 
@@ -71,12 +96,23 @@ namespace BECore {
             if (item.field != nullptr && saved.load_buffer(item.prefab.data(), item.prefab.size())) {
                 row.value = DescribeSavedValue(*item.field->type, item.field->name, saved.document_element());
             }
+            const bool isName = item.kind == InstanceOverrideKind::NodeField && item.field->name == "name";
+            row.canApply = IsFieldRevert(item.kind) && item.refusal.empty() && !isName;
+            if (!IsFieldRevert(item.kind)) {
+                row.applyTooltip = kStructuralTooltip;
+            } else if (isName) {
+                row.applyTooltip = "The name of an instance stays its own";
+            } else if (!item.refusal.empty()) {
+                row.applyTooltip = "Cannot be applied: {}"_format(item.refusal);
+            } else {
+                row.applyTooltip = "Write the current value into {}, so every instance follows"_format(_ref.CStr());
+            }
             if (!item.IsRevertible()) {
                 row.tooltip = "Cannot be reverted: {}"_format(item.refusal);
                 continue;
             }
             row.tooltip = item.field != nullptr ? "Revert to the prefab: {}"_format(row.value) : String("Revert to the prefab");
-            const bool ownName = item.kind == InstanceOverrideKind::NodeField && item.node == _node && item.field->name == "name";
+            const bool ownName = isName && item.node == _node;
             _canRevertAll = _canRevertAll || !ownName;
         }
     }
@@ -109,14 +145,33 @@ namespace BECore {
                     _requested = i;
                 }
                 ImGui::EndDisabled();
+                const bool isField = IsFieldRevert(_items[i].kind);
+                if (isField) {
+                    ImGui::SameLine();
+                    snprintf(id, sizeof(id), "apply_override%zu", i);
+                    ImGui::BeginDisabled(!_rows[i].canApply);
+                    if (IconButton(ICON_LC_UPLOAD, _rows[i].applyTooltip.c_str(), id)) {
+                        _applyRequested = PrefabApplyRequest::OfItem(_items[i]);
+                    }
+                    ImGui::EndDisabled();
+                }
                 ImGui::SameLine();
                 ImGui::PushTextWrapPos(0.0f);
                 ImGui::TextUnformatted(_items[i].label.c_str());
                 ImGui::PopTextWrapPos();
+                if (!isField) {
+                    ItemTooltip(_rows[i].applyTooltip.c_str());
+                }
             }
             ImGui::BeginDisabled(!_canRevertAll);
             if (IconTextButton(ICON_LC_UNDO_2, "Revert all##revert_all_overrides", kRevertAllTooltip)) {
                 _allRequested = true;
+            }
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            ImGui::BeginDisabled(!_canApplyAll);
+            if (IconTextButton(ICON_LC_UPLOAD, "Apply all##apply_all_overrides", kApplyAllTooltip)) {
+                _applyAllRequested = true;
             }
             ImGui::EndDisabled();
         }
@@ -125,7 +180,22 @@ namespace BECore {
     }
 
     bool PrefabOverridesInspector::RequestChangesTree() const {
-        return _allRequested || (_requested && !IsFieldRevert(_items[*_requested].kind));
+        return _allRequested || _applyRequested.has_value() || _applyAllRequested || (_requested && !IsFieldRevert(_items[*_requested].kind));
+    }
+
+    bool PrefabOverridesInspector::CanApplyComponent(const IComponent& component) const {
+        for (size_t i = 0; i < _items.size() && i < _edited.size(); ++i) {
+            if (_edited[i] != 0 && IsAbout(_items[i], component)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void PrefabOverridesInspector::RequestApplyComponent(const IComponent& component) {
+        if (const SceneNode* const node = component.TryGetNode()) {
+            _applyRequested = PrefabApplyRequest::OfComponent(*node, component);
+        }
     }
 
     void PrefabOverridesInspector::Apply(Scene& scene, SceneNode& node) {
@@ -138,10 +208,54 @@ namespace BECore {
                 TouchHighlights::GetInstance().Dismiss(item.node, item.componentType, item.field->name);
             }
             _overrides.Revert(scene, item);
+        } else if (_applyAllRequested || _applyRequested) {
+            const PrefabApplyRequest request = _applyAllRequested ? PrefabApplyRequest::OfNode(node) : *_applyRequested;
+            _report = DescribeApply(_overrides.ApplyToPrefab(scene, request, CoreManager::GetSceneEditHistory().GetJournal(), _documents, _sync));
         }
         _requested.reset();
         _allRequested = false;
+        _applyRequested.reset();
+        _applyAllRequested = false;
         _items = {};
+    }
+
+    Optional<PrefabApplyToast> PrefabOverridesInspector::TakeApplyReport() {
+        Optional<PrefabApplyToast> report = eastl::move(_report);
+        _report.reset();
+        return report;
+    }
+
+    PrefabApplyToast PrefabOverridesInspector::DescribeApply(const PrefabApplyResult& result) {
+        PrefabApplyToast toast;
+        String files;
+        for (const String& file : result.files) {
+            files += files.empty() ? "" : ", ";
+            files += file;
+        }
+        if (result.applied > 0) {
+            toast.text = "Applied {} to {}"_format(result.applied, files);
+            toast.level = result.skipped.empty() && result.error.empty() ? ToastLevel::Success : ToastLevel::Warning;
+        } else {
+            toast.text = "Nothing was applied";
+            toast.level = result.error.empty() ? ToastLevel::Info : ToastLevel::Error;
+        }
+        if (!result.error.empty()) {
+            toast.text += ": {}"_format(result.error);
+        }
+        if (!result.skipped.empty()) {
+            toast.text += ". Skipped {}: "_format(result.skipped.size());
+            for (size_t i = 0; i < result.skipped.size() && i < kToastLines; ++i) {
+                toast.text += i == 0 ? "" : "; ";
+                toast.text += result.skipped[i];
+            }
+            if (result.skipped.size() > kToastLines) {
+                toast.text += "; and {} more"_format(result.skipped.size() - kToastLines);
+            }
+        }
+        for (const String& note : result.notes) {
+            toast.text += ". {}"_format(note);
+        }
+        return toast;
     }
 
     Span<const ComponentFieldDifference> PrefabOverridesInspector::Compare(IComponent& component) {

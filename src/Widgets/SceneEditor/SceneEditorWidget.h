@@ -33,7 +33,9 @@ namespace pugi {
 namespace BECore {
 
     class ConfigManager;
+    class ContentDocuments;
     class NodeFileImages;
+    class NodeFileSync;
     class PrefabOverridesInspector;
     class UICanvasComponent;
     struct FieldHelpSavedEvent;
@@ -78,6 +80,13 @@ namespace BECore {
         /// The overrides of the instances are read against @p images in place of the program's, for a test whose scene was made from them; before Initialize, and they outlive the widget
         void SetNodeFileImages(NodeFileImages& images) {
             _nodeFileImages = &images;
+        }
+
+        /// An apply to a prefab writes the node files of @p documents and makes the instances follow through @p sync in place of the program's, for a test whose node files lie
+        /// elsewhere; before Initialize, and they outlive the widget
+        void SetNodeFileTargets(ContentDocuments& documents, NodeFileSync& sync) {
+            _contentDocuments = &documents;
+            _nodeFileSync = &sync;
         }
 
         /// The scene and the node files with unsaved changes, for `editor_state` (`.claude/rules/control-editor-api.md`); nothing without an active scene
@@ -267,6 +276,8 @@ namespace BECore {
         FieldHelp _fieldHelp;
         FieldTooltips _fieldTooltips{_fieldHelp, _componentDefaults};
         UniquePtr<PrefabOverridesInspector> _prefabOverrides;  // made by Initialize
+        ContentDocuments* _contentDocuments = nullptr;         // null: the program's
+        NodeFileSync* _nodeFileSync = nullptr;                 // null: the program's
         NodeFileImages* _nodeFileImages = nullptr;             // null: the program's
         Vector<SceneNode*> _boxHits;                           // the nodes of a rubber band, kept for its capacity
         Vector<SceneNode*> _pathAncestors;                     // the same for the breadcrumbs

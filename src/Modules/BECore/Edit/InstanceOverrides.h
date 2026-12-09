@@ -165,6 +165,9 @@ namespace BECore {
          */
         [[nodiscard]] PrefabApplyResult ApplyToPrefab(Scene& scene, const PrefabApplyRequest& request, EditJournal& journal, ContentDocuments& documents, NodeFileSync& sync);
 
+        /// Whether @p journal says the field of @p item was edited: what the component and node scopes of ApplyToPrefab() take. False for an item that is no field
+        [[nodiscard]] static bool IsEdited(const InstanceOverride& item, const EditJournal& journal);
+
     private:
         class Comparison;
         class PrefabApplication;

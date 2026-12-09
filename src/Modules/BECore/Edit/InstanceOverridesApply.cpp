@@ -484,6 +484,10 @@ namespace BECore {
         Vector<Group> _groups;
     };
 
+    bool InstanceOverrides::IsEdited(const InstanceOverride& item, const EditJournal& journal) {
+        return item.field != nullptr && IsFieldKind(item.kind) && journal.Has(KeyOf(item));
+    }
+
     PrefabApplyResult InstanceOverrides::ApplyToPrefab(Scene& scene, const PrefabApplyRequest& request, EditJournal& journal, ContentDocuments& documents, NodeFileSync& sync) {
         return PrefabApplication(*this, scene, journal, documents, sync).Run(request);
     }

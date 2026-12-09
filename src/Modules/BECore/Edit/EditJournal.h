@@ -44,7 +44,7 @@ namespace BECore {
     class EditJournal {
     public:
         void Add(EditKey key) {
-            _keys.insert(eastl::move(key));
+            _version += _keys.insert(eastl::move(key)).second ? 1u : 0u;
         }
 
         [[nodiscard]] bool Has(const EditKey& key) const {
@@ -53,11 +53,19 @@ namespace BECore {
 
         /// False when the key was not there
         bool Forget(const EditKey& key) {
-            return _keys.erase(key) != 0;
+            const bool erased = _keys.erase(key) != 0;
+            _version += erased ? 1u : 0u;
+            return erased;
         }
 
         void Clear() {
+            ++_version;
             _keys.clear();
+        }
+
+        /// Moves whenever the set changes, for a reader that keeps what it made of Has()
+        [[nodiscard]] uint64_t GetVersion() const {
+            return _version;
         }
 
         [[nodiscard]] size_t Count() const {
@@ -66,6 +74,7 @@ namespace BECore {
 
     private:
         HashSet<EditKey, EditKeyHash> _keys;
+        uint64_t _version = 0;
     };
 
 }  // namespace BECore
