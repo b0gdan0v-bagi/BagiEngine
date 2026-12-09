@@ -5,7 +5,10 @@
 #include <BECore/PoolString/StaticPoolString.h>
 #include <BECore/Types/Types.h>
 #include <Widgets/AssetInspector/AssetInspector.h>
+#include <Widgets/AssetInspector/NodeFileHierarchySource.h>
+#include <Widgets/AssetInspector/NodeFileView.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
+#include <Widgets/SceneEditor/HierarchyPanel.h>
 #include <cstddef>
 #include <cstdint>
 
@@ -15,10 +18,12 @@ namespace BECore {
     class NodeFileDocument;
 
     /**
-     * @brief The window of a node file: a toolbar over the one `NodeFileDocument` of the `ContentDocuments` that the `doc_*` methods edit
+     * @brief The window of a node file: a toolbar, the tree of the file's nodes and the components of the selected one, over the one `NodeFileDocument`
+     * of the `ContentDocuments` that the `doc_*` methods edit
      *
      * It owns no edit: the document is the source's, so the window, `doc_set` and the control API's undo share one document with one history, closing the
-     * window drops nothing, and `editor_state` lists what it left unsaved. The rules: `Widgets/AssetInspector/CLAUDE.md`, "The node file window".
+     * window drops nothing, and `editor_state` lists what it left unsaved. What the widgets change stays in a tree made from the document until their
+     * gesture ends, and is then written as one step. The rules: `Widgets/AssetInspector/CLAUDE.md`, "The node file window".
      */
     class NodeAssetInspector final : public IAssetInspector, public IUndoTarget {
     public:
@@ -58,6 +63,16 @@ namespace BECore {
             return _problem;
         }
 
+        /// The trees and the selection the window shows
+        [[nodiscard]] const NodeFileView& GetView() const {
+            return _view;
+        }
+
+        /// Why the last edit of a widget was not written (an element added to a list, a change the document cannot take); empty until the next edit
+        [[nodiscard]] StringView GetEditLine() const {
+            return _editLine;
+        }
+
         /// Why the file takes no edit here, as the window says it; empty while it does
         [[nodiscard]] StringView GetRefusal() const {
             return _refusal;
@@ -74,6 +89,14 @@ namespace BECore {
         void GiveBackUndoTarget();
         /// The Save button, the unsaved mark and the lines under them; true when Save was clicked
         [[nodiscard]] bool DrawToolbar();
+        /// The tree and the selected node, side by side
+        void DrawBody();
+        /// The name, the origin, the layer and the components of the selected node
+        void DrawNode();
+        /// Writes what the widgets changed once no item is held, and then takes the click the tree waits with
+        void FinishGesture();
+        /// Makes the labels of the headers of the selected node's components again when the view or the selection moved
+        void UpdateLabels();
 
         ContentDocuments& _documents;
         PoolString _path;
@@ -85,6 +108,14 @@ namespace BECore {
         String _line;                // the failure of the last save or step
         Vector<String> _notes;       // what the last save could not keep as it was
         uint64_t _lineRevision = 0;  // of the document when `_line` and `_notes` were set: they go with its next change
+        NodeFileView _view;
+        NodeFileHierarchySource _tree{_view};
+        HierarchyState _hierarchy;
+        Vector<String> _labels;  // of the headers of the components of `_labelsNode`
+        const SceneNode* _labelsNode = nullptr;
+        uint64_t _labelsGeneration = 0;
+        String _editLine;       // why the last edit was not written; goes with the next one
+        bool _editing = false;  // a widget changed the view, and the document does not hold it yet
         bool _written = false;
     };
 

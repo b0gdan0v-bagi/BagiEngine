@@ -1,13 +1,19 @@
 #include "NodeAssetInspector.h"
 
+#include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/NodeFileDocument.h>
+#include <BECore/Scene/SceneNode.h>
 #include <BECore/Widgets/ContentDocuments.h>
+#include <EASTL/algorithm.h>
 #include <Widgets/AssetInspector/AssetInspectorText.h>
+#include <Widgets/AssetInspector/NodeFileEdits.h>
 #include <Widgets/ConfigEditor/ConfigDocumentStore.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
+#include <Widgets/SceneEditor/ComponentInspectors.h>
+#include <Widgets/SceneEditor/ComponentListView.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -15,6 +21,51 @@ namespace BECore {
     namespace {
 
         constexpr StringView kNoDocument = "Read only: the editor has no document for this file";
+        /// A body is at least this tall, in the font size, so a window whose common part is long still shows a tree
+        constexpr float kBodyMinHeightEm = 20.0f;
+
+        /// The components of a node, as headers whose body is the Scene Editor's inspector of the component: over a node that no scene holds, so no touches,
+        /// no baseline and nothing to remove. @p changed is set by the first edit
+        class NodeComponentList final : public IComponentListSource {
+        public:
+            NodeComponentList(const SceneNode& node, const Vector<String>& labels, bool readOnly, bool& changed) : _node(node), _labels(labels), _readOnly(readOnly), _changed(changed) {}
+
+            [[nodiscard]] size_t GetCount() const override {
+                return _node.GetComponents().size();
+            }
+
+            [[nodiscard]] const char* GetTypeName(size_t index) const override {
+                return _labels[index].c_str();
+            }
+
+            [[nodiscard]] bool IsReadOnly() const override {
+                return _readOnly;
+            }
+
+            [[nodiscard]] bool IsRemovable() const override {
+                return false;
+            }
+
+            void DrawFields(size_t index) override {
+                IComponent& component = *_node.GetComponents()[index];
+                if (component.CanBeDisabled()) {
+                    bool enabled = component.IsEnabled();
+                    if (ImGui::Checkbox("Enabled", &enabled)) {
+                        component.SetEnabled(enabled);
+                        _changed = true;
+                    }
+                }
+                if (RenderComponentInspector(&component)) {
+                    _changed = true;
+                }
+            }
+
+        private:
+            const SceneNode& _node;
+            const Vector<String>& _labels;
+            bool _readOnly;
+            bool& _changed;
+        };
 
     }  // namespace
 
@@ -171,6 +222,9 @@ namespace BECore {
         if (!_line.empty()) {
             DrawAssetWarning(_line);
         }
+        if (!_editLine.empty()) {
+            DrawAssetWarning(_editLine);
+        }
         for (const String& note : _notes) {
             DrawAssetLine(ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), note);
         }
@@ -188,12 +242,105 @@ namespace BECore {
         if (EditorUndoRegistry::GetInstance().IsTarget(*this)) {
             ClaimSave();
         }
+        if (_view.Sync(*_document)) {
+            // The pointers of the panel's state and of an edit in flight were into the old trees
+            _hierarchy.Reset();
+            _editing = false;
+        }
+        _tree.Update();
         ImGui::PushID("nodeAsset");
         const bool save = DrawToolbar();
+        DrawBody();
         ImGui::PopID();
         // After the walk of the body: a gesture that ends in the frame of the click is written first
+        FinishGesture();
         if (save) {
             Save();
+        }
+    }
+
+    void NodeAssetInspector::DrawBody() {
+        if (_view.GetRoot() == nullptr) {
+            return;
+        }
+        const float em = ImGui::GetFontSize();
+        const float height = eastl::max(ImGui::GetContentRegionAvail().y, em * kBodyMinHeightEm);
+        ImGui::BeginChild("##tree", ImVec2(em * HierarchyPanel::kColumnWidthInEm, height), true);
+        HierarchyPanel::Draw(_tree, _hierarchy);
+        ImGui::EndChild();
+        ImGui::SameLine();
+        ImGui::BeginChild("##node", ImVec2(0.0f, height), true);
+        DrawNode();
+        ImGui::EndChild();
+    }
+
+    void NodeAssetInspector::UpdateLabels() {
+        const SceneNode* const node = _view.GetSelected();
+        if (_labelsNode == node && _labelsGeneration == _view.GetGeneration()) {
+            return;
+        }
+        _labelsNode = node;
+        _labelsGeneration = _view.GetGeneration();
+        _labels.clear();
+        for (const IntrusivePtr<IComponent>& component : node->GetComponents()) {
+            const StringView type = component->GetTypeMeta().typeName;
+            _labels.emplace_back(type.data(), type.size());
+        }
+    }
+
+    void NodeAssetInspector::DrawNode() {
+        SceneNode* const node = _view.GetSelected();
+        if (node == nullptr) {
+            return;
+        }
+        UpdateLabels();
+        ImGui::TextDisabled("Name");
+        ImGui::SameLine();
+        ImGui::TextUnformatted(node->GetName().CStr());
+        if (NodeFileView::IsInstance(*node)) {
+            const SceneNode* origin = node;
+            while (origin->GetSourceRef().Empty() && origin->GetParent() != nullptr) {
+                origin = origin->GetParent();
+            }
+            ImGui::TextDisabled("%s", origin == node ? "From the node file" : "Inside an instance of the node file");
+            ImGui::SameLine();
+            ImGui::TextUnformatted(origin->GetSourceRef().CStr());
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextDisabled("A change here is an override that this file keeps in the node that names that file");
+            ImGui::PopTextWrapPos();
+        }
+        bool changed = false;
+        int32_t layer = node->GetLayer();
+        if (ImGui::InputInt("Layer", &layer)) {
+            node->SetLayer(layer);
+            changed = true;
+        }
+        ImGui::Separator();
+        NodeComponentList list(*node, _labels, !TakesSteps(), changed);
+        // Nothing is removable, so no removal is asked for
+        static_cast<void>(DrawComponentList(list));
+        if (changed) {
+            _editing = true;
+            _editLine.clear();
+        }
+    }
+
+    void NodeAssetInspector::FinishGesture() {
+        if (ImGui::IsAnyItemActive()) {
+            return;
+        }
+        if (_editing) {
+            _editing = false;
+            if (const std::expected<void, String> applied = NodeFileEdits::Apply(*_document, _view); !applied) {
+                // What the document does not hold goes off the screen: the trees are made again from it
+                _editLine = applied.error();
+                _view.Invalidate();
+                return;
+            }
+        }
+        // The edit is written, so the selection may move
+        if (SceneNode* const clicked = _tree.TakeClicked()) {
+            _view.Select(clicked);
         }
     }
 

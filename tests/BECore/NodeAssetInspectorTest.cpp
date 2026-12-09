@@ -1,4 +1,5 @@
-// The window of a node file: the view of the document and the translation of an edit of the view into writes of the document, with no ImGui.
+// The window of a node file: the view of the document and the translation of an edit of the view into writes of the document (no ImGui), then the window
+// itself over the documents of a temp content root, in an ImGui context with no backend.
 
 #include <BECore/ComponentEditStateTest.h>
 #include <BECore/Config/ConfigManager.h>
@@ -8,6 +9,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Reflection/Diff/ReflectedPatch.h>
+#include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
@@ -18,6 +20,7 @@
 #include <BECore/Scene/SceneNodePath.h>
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
+#include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -34,6 +37,7 @@
 #include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
+#include <Widgets/SceneEditor/ComponentInspectors.h>
 #include <Widgets/SceneEditor/InspectorNumbers.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -74,6 +78,7 @@ namespace BECore::Tests {
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr int kSettleFrames = 4;
         constexpr int kPauseFrames = 30;  // longer than ImGui's double click time
+        constexpr int kSteadyFrames = 8;
         constexpr const char* kBoxFile = "config/nodes/Box.xml";
         constexpr const char* kCrateFile = "config/nodes/Crate.xml";
         constexpr StringView kBoxId = "nodeFile:nodes/Box";
@@ -258,7 +263,7 @@ namespace BECore::Tests {
                 return nullptr;
             }
             for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && item.MatchesWindow(window->title) && item.label.find(part.data(), 0, part.size()) != String::npos) {
+                if (item.visible && StringView(item.window).starts_with(StringView(window->title)) && item.label.find(part.data(), 0, part.size()) != String::npos) {
                     return &item;
                 }
             }
@@ -286,8 +291,65 @@ namespace BECore::Tests {
             Settle();
         }
 
+        /// Makes the window as large as the display, so no item of it is out of view
+        void Enlarge(StringView path) {
+            const String title = Require(Window(path)).title;
+            Frame([&title] {
+                ImGui::SetWindowPos(title.c_str(), ImVec2(0.0f, 0.0f));
+                ImGui::SetWindowSize(title.c_str(), kDisplaySize);
+            });
+            Settle();
+        }
+
         ControlReply Call(StringView method, StringView params = {}) {
             return CallControlText(_service, 1, method, params);
+        }
+
+        /// Opens the header of every component of the selected node of the window of @p path
+        void OpenHeaders(StringView path, const Vector<StringView>& types) {
+            for (const StringView type : types) {
+                Click(path, type);
+            }
+        }
+
+        /// The raw value of @p property of @p component (of @p node below the root, the root for none) of the document @p id as a client reads it
+        String ReadValue(StringView component, StringView property, StringView node = {}, StringView id = kBoxId) {
+            const String where = node.empty() ? String() : Format(R"(,"node":"{}")", node);
+            const ControlReply reply = Call("doc_get", Format(R"({{"document":"{}"{},"component":"{}","path":"{}"}})", id, where, component, property));
+            return reply.IsOk() ? RawOf(reply.Result(), "value") : String(reply.ErrorCode());
+        }
+
+        /// Presses on @p item, moves @p pixels to the right over a few frames and leaves the button down; Release() lets go
+        void Press(const ImGuiItemRecord* item, float pixels) {
+            ASSERT_NE(item, nullptr);
+            const ImVec2 start(item->CenterX(), item->CenterY());
+            ImGuiIO& io = ImGui::GetIO();
+            io.AddMousePosEvent(start.x, start.y);
+            Frame();
+            io.AddMouseButtonEvent(0, true);
+            Frame();
+            io.AddMousePosEvent(start.x + pixels, start.y);
+            Settle();
+        }
+
+        void Release() {
+            ImGui::GetIO().AddMouseButtonEvent(0, false);
+            Settle(kPauseFrames);
+        }
+
+        /// Clicks into the text field @p part of the window of @p path, types @p text after what it shows and confirms with Enter
+        void Type(StringView path, StringView part, const char* text) {
+            Click(path, part);
+            ImGuiIO& io = ImGui::GetIO();
+            io.AddKeyEvent(ImGuiKey_End, true);
+            Frame();
+            io.AddKeyEvent(ImGuiKey_End, false);
+            io.AddInputCharactersUTF8(text);
+            Settle();
+            io.AddKeyEvent(ImGuiKey_Enter, true);
+            Frame();
+            io.AddKeyEvent(ImGuiKey_Enter, false);
+            Settle(kPauseFrames);
         }
 
         /// The ids of the rows of `editor_state` that are unsaved
@@ -803,6 +865,243 @@ namespace BECore::Tests {
         Click(kBoxFile, "Save");
         EXPECT_NE(ReadFile(NodePath("Box")).find(R"(x="77")"), String::npos);
         EXPECT_EQ(ReadFile(NodePath("Crate")), Format(kNode, kContentVersion));
+    }
+
+    TEST_F(NodeAssetInspectorTest, SelectingANodeInTheTreeShowsItsComponentsAndTheRootStartsSelected) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        Open(kBoxFile);
+        Enlarge(kBoxFile);
+        const NodeAssetInspector& inspector = Inspector(kBoxFile);
+        ASSERT_NE(inspector.GetView().GetSelected(), nullptr);
+        EXPECT_EQ(inspector.GetView().GetSelected(), inspector.GetView().GetRoot());
+        EXPECT_NE(Find(kBoxFile, "TransformComponent"), nullptr);
+        EXPECT_NE(Find(kBoxFile, "Lid"), nullptr) << "the root is open, so the nodes of the file show";
+
+        Click(kBoxFile, "Tag");
+
+        ASSERT_NE(inspector.GetView().GetSelected(), nullptr);
+        EXPECT_EQ(inspector.GetView().GetSelected()->GetName(), "Tag"_intern);
+        EXPECT_EQ(Find(kBoxFile, "TransformComponent"), nullptr) << "Tag has no components";
+        EXPECT_FALSE(inspector.HasUnsavedEdits());
+    }
+
+    TEST_F(NodeAssetInspectorTest, TypingAValueAndLeavingTheFieldIsOneStepAndTheFileHoldsItAfterSave) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        EditorUndoRegistry::GetInstance().FocusScene();
+        Open(kBoxFile);
+        Enlarge(kBoxFile);
+        ASSERT_NO_FATAL_FAILURE(OpenHeaders(kBoxFile, {kProbe}));
+        ASSERT_EQ(ReadValue(kProbe, "title"), "\"hello\"");
+
+        Click(kBoxFile, "title##");
+        ImGui::GetIO().AddInputCharactersUTF8("!");
+        Settle();
+        EXPECT_FALSE(Inspector(kBoxFile).HasUnsavedEdits()) << "nothing is written while the field is held";
+        EXPECT_EQ(Inspector(kBoxFile).GetHistory().GetStepCount(), 0u);
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true);
+        Frame();
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false);
+        Settle(kPauseFrames);
+
+        EXPECT_TRUE(Inspector(kBoxFile).HasUnsavedEdits());
+        EXPECT_EQ(Inspector(kBoxFile).GetHistory().GetStepCount(), 1u);
+        const String typed = ReadValue(kProbe, "title");
+        EXPECT_NE(typed, "\"hello\"");
+        EXPECT_NE(typed.find('!'), String::npos) << typed.c_str();
+
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(ReadValue(kProbe, "title"), "\"hello\"");
+        EXPECT_FALSE(Inspector(kBoxFile).HasUnsavedEdits());
+        Run(EditorCommandIds::kEditRedo);
+        EXPECT_EQ(ReadValue(kProbe, "title"), typed);
+
+        Click(kBoxFile, "Save");
+        EXPECT_NE(ReadFile(NodePath("Box")).find("hello!"), String::npos);
+    }
+
+    TEST_F(NodeAssetInspectorTest, ADragOverSeveralFramesIsOneStepAndNothingIsWrittenBeforeItsRelease) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        Open(kBoxFile);
+        Enlarge(kBoxFile);
+        ASSERT_NO_FATAL_FAILURE(OpenHeaders(kBoxFile, {kProbe}));
+        const String before = ReadValue(kProbe, "number");
+
+        ASSERT_NO_FATAL_FAILURE(Press(Find(kBoxFile, "number##label_"), 40.0f));
+
+        EXPECT_FALSE(Inspector(kBoxFile).HasUnsavedEdits());
+        EXPECT_EQ(ReadValue(kProbe, "number"), before) << "the document holds the value from before the drag";
+        EXPECT_EQ(Inspector(kBoxFile).GetHistory().GetStepCount(), 0u);
+
+        Release();
+
+        EXPECT_TRUE(Inspector(kBoxFile).HasUnsavedEdits());
+        EXPECT_EQ(Inspector(kBoxFile).GetHistory().GetStepCount(), 1u);
+        EXPECT_NE(ReadValue(kProbe, "number"), before);
+        // What the window shows is what the document holds
+        const EditProbeComponent* const shown = Inspector(kBoxFile).GetView().GetRoot()->GetComponent<EditProbeComponent>().Get();
+        ASSERT_NE(shown, nullptr);
+        EXPECT_GT(shown->number, 5);
+    }
+
+    TEST_F(NodeAssetInspectorTest, TheEnabledBoxAndTheLayerWriteTheirLeaves) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        Open(kBoxFile);
+        Enlarge(kBoxFile);
+        ASSERT_NO_FATAL_FAILURE(OpenHeaders(kBoxFile, {kProbe}));
+
+        Click(kBoxFile, "Enabled");
+        Click(kBoxFile, "+");
+
+        EXPECT_EQ(Inspector(kBoxFile).GetHistory().GetStepCount(), 2u);
+        Click(kBoxFile, "Save");
+        const String saved = ReadFile(NodePath("Box"));
+        EXPECT_NE(saved.find(R"(enabled="false")"), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find(R"(layer="2")"), String::npos) << saved.c_str();
+        EXPECT_FALSE(Inspector(kBoxFile).GetView().GetRoot()->GetComponent<EditProbeComponent>()->IsEnabled());
+        EXPECT_EQ(Inspector(kBoxFile).GetView().GetRoot()->GetLayer(), 2);
+    }
+
+    TEST_F(NodeAssetInspectorTest, ATransformShownInThreeDimensionsIsEditedAsTheSceneEditorEditsItAndSaves) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        WriteFile(NodePath("Crate"), Replaced(Format(kNode, kContentVersion), R"(x="10" y="20")", R"(x="10" y="20" z="5")"));
+        Open(kCrateFile);
+        Enlarge(kCrateFile);
+        ASSERT_NO_FATAL_FAILURE(OpenHeaders(kCrateFile, {kTransform}));
+        ASSERT_NE(Find(kCrateFile, "z##label_"), nullptr) << "the depth is shown";
+        ASSERT_NE(Find(kCrateFile, "rotationX##label_"), nullptr) << "and the three angles";
+
+        ASSERT_NO_FATAL_FAILURE(Press(Find(kCrateFile, "z##label_"), 30.0f));
+        Release();
+        ASSERT_NO_FATAL_FAILURE(Press(Find(kCrateFile, "rotationX##label_"), 30.0f));
+        Release();
+
+        EXPECT_EQ(Inspector(kCrateFile).GetHistory().GetStepCount(), 2u);
+        const TransformComponent& shown = *Inspector(kCrateFile).GetView().GetRoot()->GetComponent<TransformComponent>();
+        EXPECT_NE(shown.GetPosition().z, 5.0f);
+        const Quat turned = shown.GetRotation();
+        EXPECT_NE(turned.x, 0.0f);
+        Click(kCrateFile, "Save");
+        NodeFileDocument reloaded(_fileSystem, "nodes/Crate"_intern);
+        ASSERT_TRUE(reloaded.Refresh().has_value());
+        const IntrusivePtr<SceneNode> held = reloaded.MakeView();
+        const TransformComponent& back = *held->GetComponent<TransformComponent>();
+        EXPECT_EQ(back.GetPosition().z, shown.GetPosition().z);
+        EXPECT_NEAR(back.GetRotation().x, turned.x, 1e-5f);
+        EXPECT_NEAR(back.GetRotation().w, turned.w, 1e-5f);
+    }
+
+    TEST_F(NodeAssetInspectorTest, AListButtonIsRefusedWithALineAndTheDocumentIsUnchanged) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        Open(kBoxFile);
+        Enlarge(kBoxFile);
+        ASSERT_NO_FATAL_FAILURE(OpenHeaders(kBoxFile, {kProbe, "values"}));
+        ASSERT_EQ(Inspector(kBoxFile).GetView().GetRoot()->GetComponent<EditProbeComponent>()->values.size(), 2u);
+
+        Click(kBoxFile, "##add");
+
+        EXPECT_FALSE(Inspector(kBoxFile).GetEditLine().empty());
+        EXPECT_FALSE(Inspector(kBoxFile).HasUnsavedEdits());
+        EXPECT_EQ(Inspector(kBoxFile).GetHistory().GetStepCount(), 0u);
+        EXPECT_EQ(Inspector(kBoxFile).GetView().GetRoot()->GetComponent<EditProbeComponent>()->values.size(), 2u) << "the view returned to the document's state";
+    }
+
+    TEST_F(NodeAssetInspectorTest, ANodeOfANestedInstanceShowsItsFileAndAnEditBelowItIsAnOverride) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        WriteFile(NodePath("Box"), Format(kNesting, kContentVersion));
+        WriteFile(NodePath("Badge"), Format(kBadge, kContentVersion));
+        WriteFile(NodePath("Twins"), Format(kTwins, kContentVersion));
+        Open(kBoxFile);
+        Enlarge(kBoxFile);
+        Click(kBoxFile, "Badge");
+        ASSERT_NO_FATAL_FAILURE(OpenHeaders(kBoxFile, {kTransform}));
+        const SceneNode* const selected = Inspector(kBoxFile).GetView().GetSelected();
+        ASSERT_NE(selected, nullptr);
+        ASSERT_EQ(selected->GetName(), "Badge"_intern);
+        EXPECT_TRUE(NodeFileView::IsInstance(*selected));
+        EXPECT_EQ(selected->GetSourceRef(), "nodes/Badge"_intern);
+
+        ASSERT_NO_FATAL_FAILURE(Press(Find(kBoxFile, "x##label_"), 30.0f));
+        Release();
+
+        EXPECT_NE(ReadValue(kTransform, "x", "Badge"), "1.0");
+        Click(kBoxFile, "Save");
+        const String saved = ReadFile(NodePath("Box"));
+        EXPECT_NE(saved.find(R"(<node ref="nodes/Badge")"), String::npos) << saved.c_str();
+        EXPECT_EQ(ReadFile(NodePath("Badge")), Format(kBadge, kContentVersion)) << "the instance's own file is not touched";
+    }
+
+    TEST_F(NodeAssetInspectorTest, ADocSetWhileTheWindowShowsIsSeenAtOnce) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        Open(kBoxFile);
+        Enlarge(kBoxFile);
+        const NodeAssetInspector& inspector = Inspector(kBoxFile);
+        ASSERT_EQ(inspector.GetView().GetRoot()->GetComponent<TransformComponent>()->GetPosition2D().x, 10.0f);
+
+        ASSERT_TRUE(Call("doc_set", kSetX).IsOk());
+        Frame();
+
+        EXPECT_EQ(inspector.GetView().GetRoot()->GetComponent<TransformComponent>()->GetPosition2D().x, 77.0f);
+        EXPECT_EQ(inspector.GetView().GetReferenceRoot()->GetComponent<TransformComponent>()->GetPosition2D().x, 77.0f);
+    }
+
+    TEST_F(NodeAssetInspectorTest, EveryComponentOfTheFileDrawsAndADrawWithNoEditWritesNothing) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        Open(kBoxFile);
+        Enlarge(kBoxFile);
+
+        ASSERT_NO_FATAL_FAILURE(OpenHeaders(kBoxFile, {kTransform, kProbe, "QuadRendererComponent"}));
+        Settle(kPauseFrames);
+
+        EXPECT_NE(Find(kBoxFile, "x##label_"), nullptr);
+        EXPECT_NE(Find(kBoxFile, "title##"), nullptr);
+        size_t enabledBoxes = 0;
+        for (const ImGuiItemRecord& item : _index.Items()) {
+            enabledBoxes += item.visible && item.label == "Enabled" ? 1u : 0u;
+        }
+        EXPECT_EQ(enabledBoxes, 2u) << "the probe and the quad can be disabled, the transform cannot";
+        EXPECT_FALSE(Inspector(kBoxFile).HasUnsavedEdits());
+        EXPECT_EQ(Inspector(kBoxFile).GetHistory().GetStepCount(), 0u);
+        EXPECT_TRUE(Inspector(kBoxFile).GetEditLine().empty());
+    }
+
+    TEST_F(NodeAssetInspectorTest, SteadyFramesWithTheWindowOpenAllocateNothing) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        Open(kBoxFile);
+        Enlarge(kBoxFile);
+        ASSERT_NO_FATAL_FAILURE(OpenHeaders(kBoxFile, {kTransform, kProbe, "QuadRendererComponent"}));
+        Settle(kSteadyFrames);
+
+        ExpectNoAllocations([this] { Settle(kSteadyFrames); });
+
+        // And with an edit that is not saved
+        ASSERT_TRUE(Call("doc_set", kSetX).IsOk());
+        Settle(kSteadyFrames);
+        ASSERT_TRUE(Inspector(kBoxFile).HasUnsavedEdits());
+        ExpectNoAllocations([this] { Settle(kSteadyFrames); });
+    }
+    TEST_F(NodeAssetInspectorTest, EveryRegisteredComponentDrawsOverANodeThatNoSceneHolds) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        const TypeInfo* const base = TypeRegistry::GetInstance().Find("IComponent");
+        ASSERT_NE(base, nullptr);
+        size_t drawn = 0;
+        for (const TypeInfo* const type : TypeRegistry::GetInstance().Derived(*base, true)) {
+            const String name(type->meta.typeName.data(), type->meta.typeName.size());
+            SCOPED_TRACE(name.c_str());
+            WriteFile(NodePath("Tmp"), Format(R"(<node name="N" contentVersion="{}"><components><component type="{}"/></components></node>)", kContentVersion, name));
+            NodeFileDocument document(_fileSystem, "nodes/Tmp"_intern);
+            ASSERT_TRUE(document.Refresh().has_value());
+            // The component of a node file's view has no node and no scene: its inspector must not need them
+            const IntrusivePtr<SceneNode> view = document.MakeView();
+            ASSERT_TRUE(view && view->GetComponents().size() == 1u);
+            Frame([&view] {
+                ImGui::SetNextWindowSize(kDisplaySize);
+                ImGui::Begin("component");
+                EXPECT_FALSE(RenderComponentInspector(view->GetComponents()[0].Get())) << "a draw with no input changes nothing";
+                ImGui::End();
+            });
+            ++drawn;
+        }
+        EXPECT_GT(drawn, 0u);
     }
 
 }  // namespace BECore::Tests
