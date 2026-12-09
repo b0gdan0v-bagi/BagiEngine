@@ -3,6 +3,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
+#include <Widgets/AssetInspector/AssetInspectorText.h>
 #include <Widgets/ConfigEditor/ConfigDocumentStore.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
@@ -17,15 +18,6 @@ namespace BECore {
         constexpr StringView kNoPanel = "Read only: this editor has no Config Editor panel, which keeps the edits of the configs";
         constexpr StringView kSpriteLibrary = "Read only: the sprites are edited in the Sprite Library panel";
         constexpr StringView kNotLoaded = "Read only: this file is not the loaded config of its name (another file of that name wins, or it was made after the start)";
-
-        /// A wrapped line in @p color
-        void DrawLine(const ImVec4& color, StringView text) {
-            ImGui::PushStyleColor(ImGuiCol_Text, color);
-            ImGui::PushTextWrapPos(0.0f);
-            ImGui::TextUnformatted(text.data(), text.data() + text.size());
-            ImGui::PopTextWrapPos();
-            ImGui::PopStyleColor();
-        }
 
     }  // namespace
 
@@ -180,10 +172,10 @@ namespace BECore {
             ImGui::TextColored(GetImGuiPalette().warning, "(unsaved changes)");
         }
         if (session.ShowsChangedOnDiskNotice()) {
-            DrawLine(GetImGuiPalette().warning, "changed on disk, unsaved edits dropped");
+            DrawAssetLine(GetImGuiPalette().warning, "changed on disk, unsaved edits dropped");
         }
         if (!session.GetTextModeNote().empty()) {
-            DrawLine(ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), session.GetTextModeNote());
+            DrawAssetLine(ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), session.GetTextModeNote());
         }
         ImGui::Separator();
     }
@@ -210,7 +202,7 @@ namespace BECore {
         ConfigDocumentStore* const store = FindStore();
         if (store == nullptr) {
             GiveBackUndoTarget();
-            DrawLine(GetImGuiPalette().warning, _refusal);
+            DrawAssetLine(GetImGuiPalette().warning, _refusal);
             return;
         }
         // Every frame: a store that is new since the window opened has to hear of it

@@ -5,6 +5,7 @@
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/AssetBrowser/AssetKindIcon.h>
 #include <Widgets/AssetInspector/AssetInspectorControl.h>
+#include <Widgets/AssetInspector/AssetInspectorText.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
@@ -170,9 +171,7 @@ namespace BECore {
 
     void AssetInspectorWidget::DrawCommonPart(AssetInspectorWindow& window) const {
         if (window.missing) {
-            ImGui::PushStyleColor(ImGuiCol_Text, GetImGuiPalette().warning);
-            ImGui::TextWrapped("The file is gone. The window stays because it holds unsaved edits");
-            ImGui::PopStyleColor();
+            DrawAssetWarning("The file is gone. The window stays because it holds unsaved edits");
         }
         DrawProperty("Path", window.path.ToStringView());
         const StringView kind = EnumUtils<AssetKind>::ToString(window.kind);
