@@ -1,6 +1,7 @@
 """`tables.py import`: the golden file, and every kind of error with the exact text a designer reads."""
 
 import json
+from pathlib import Path
 
 import pytest
 from conftest import FIXTURES, Workspace
@@ -25,6 +26,24 @@ def test_a_second_import_writes_the_same_bytes(workspace: Workspace) -> None:
     first = workspace.heroes_xml.read_bytes()
     assert main(workspace.import_args()) == 0
     assert workspace.heroes_xml.read_bytes() == first
+
+
+def test_the_roster_set_becomes_its_golden_file_byte_for_byte(roster: Workspace, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(roster.import_args()) == 0
+    assert roster.roster_xml.read_bytes() == (FIXTURES / "roster" / "expected" / "Roster.xml").read_bytes()
+    assert capsys.readouterr().out.splitlines() == [f"wrote {roster.roster_xml}"]
+
+
+def test_the_check_passes_on_what_the_roster_import_wrote(roster: Workspace) -> None:
+    main(roster.import_args())
+    assert main(roster.check_args()) == 0
+
+
+def test_a_second_roster_import_writes_the_same_bytes(roster: Workspace) -> None:
+    main(roster.import_args())
+    first = roster.roster_xml.read_bytes()
+    assert main(roster.import_args()) == 0
+    assert roster.roster_xml.read_bytes() == first
 
 
 @pytest.mark.parametrize(("line_end", "bom"), [("\n", ""), ("\r\n", "\ufeff"), ("\n", "\ufeff")])
@@ -143,6 +162,30 @@ def test_a_second_config_of_the_manifest_is_written_too(workspace: Workspace) ->
     boss = (workspace.out_dir / "Boss.xml").read_text(encoding="utf-8")
     assert "from the sheets: Boss." in boss and '<item id="b1" name="Big" />' in boss
     assert workspace.heroes_xml.exists()
+
+
+def test_a_failure_while_writing_the_second_config_leaves_the_first_as_it_was(workspace: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
+    manifest = json.loads(workspace.manifest.read_text(encoding="utf-8"))
+    manifest["configs"].append({"file": "Boss", "type": "HeroConfig", "tables": [{"field": "heroes", "sheet": "Boss", "id": "id"}]})
+    workspace.write_manifest(manifest)
+    workspace.write_sheet("Boss", "id,name\nb1,Big\n")
+    main(workspace.import_args())
+    before = workspace.heroes_xml.read_bytes()
+    workspace.write_sheet("Heroes", HEADER + GOOD_ROW)
+    real_write = Path.write_bytes
+    writes: list[Path] = []
+
+    def failing_write(path: Path, data: bytes) -> int:
+        writes.append(path)
+        if len(writes) == 2:
+            raise OSError("disk full")
+        return real_write(path, data)
+
+    monkeypatch.setattr(Path, "write_bytes", failing_write)
+    with pytest.raises(OSError):
+        main(workspace.import_args())
+    assert workspace.heroes_xml.read_bytes() == before
+    assert sorted(path.name for path in workspace.out_dir.iterdir()) == ["Boss.xml", "Heroes.xml"]
 
 
 def test_strings_are_escaped_for_an_attribute(workspace: Workspace) -> None:

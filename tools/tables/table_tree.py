@@ -29,6 +29,11 @@ class Table:
     def sheet(self) -> str:
         return self.spec.sheet
 
+    @property
+    def sheet_columns(self) -> list[Column]:
+        """What a header of the sheet may name: the columns, then the parent's id and the map key of a child table."""
+        return [*self.columns, *(column for column in (self.parent_column, self.key_column) if column is not None)]
+
 
 @dataclass(frozen=True)
 class ConfigTree:

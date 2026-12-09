@@ -11,103 +11,18 @@ hand-edited config, 2 a bad command line, manifest, schema or sheet file. Standa
 """
 
 import argparse
-import difflib
 import json
 import os
 import sys
-from dataclasses import dataclass
 from pathlib import Path
 
-from cells import CellError, CellValue, parse_cell
-from csv_table import Sheet, SheetError, column_letters, read_sheet
+from csv_table import SheetError, read_sheet
 from manifest import ManifestError, load_manifest
-from schema_model import Column, Schema, SchemaError
-from table_tree import Table, resolve_tables
+from schema_model import Schema, SchemaError
+from table_import import DataError, TableRows, link_rows, read_table
+from table_tree import ConfigTree, resolve_tables
 from tables_common import CONFIG_EXTENSION, CSV_EXTENSION, EXIT_BAD_USAGE, EXIT_FAILED, EXIT_PASSED, MAX_ERRORS, TEMP_SUFFIX
-from xml_out import Element, body_hash, item_element, read_header, render_document
-
-NEAR_MATCHES = 1
-
-
-@dataclass(frozen=True)
-class DataError:
-    sheet: str
-    address: str  # the cell as a spreadsheet names it; empty for an error of the sheet as a whole
-    column: str
-    message: str
-
-    def __str__(self) -> str:
-        where = f"{self.sheet}!{self.address}" if self.address else self.sheet
-        return f"{where} ({self.column}): {self.message}" if self.column else f"{where}: {self.message}"
-
-
-# ---- the rows of a sheet
-
-
-def import_table(table: Table, sheet: Sheet, errors: list[DataError]) -> list[Element]:
-    """The `<item>` of every row; every problem of the sheet goes to `errors`."""
-    positions = _match_headers(table, sheet, errors)
-    if not sheet.headers:
-        errors.append(DataError(sheet.name, "", "", "the sheet is empty, it needs a header row"))
-        return []
-    for column in table.columns:
-        if column.required and column.name not in positions:
-            errors.append(DataError(sheet.name, "", column.name, "the sheet has no column for this required field"))
-    if table.id_column is not None and not table.id_column.required and table.id_column.name not in positions:
-        errors.append(DataError(sheet.name, "", table.id_column.name, "the sheet has no column for the id"))
-    for row_number, position in sheet.extra:
-        errors.append(DataError(sheet.name, f"{column_letters(position)}{row_number}", "", "a value in a column that has no header"))
-    elements = []
-    first_id_cell: dict[str, str] = {}
-    for row in sheet.rows:
-        values: list[tuple[Column, CellValue]] = []
-        for column in table.columns:
-            if column.name not in positions:
-                continue
-            position = positions[column.name]
-            address = row.address(position)
-            try:
-                value = parse_cell(column, row.cells[position])
-            except CellError as error:
-                errors.append(DataError(sheet.name, address, column.name, str(error)))
-                continue
-            if column is table.id_column:
-                _check_id(table, sheet.name, address, value, first_id_cell, errors)
-            if value is not None:
-                values.append((column, value))
-        elements.append(item_element(values))
-    return elements
-
-
-def _match_headers(table: Table, sheet: Sheet, errors: list[DataError]) -> dict[str, int]:
-    by_name = {column.name: column for column in table.columns}
-    positions: dict[str, int] = {}
-    first_header: dict[str, str] = {}
-    for header in sheet.headers:
-        if header.name in first_header:
-            errors.append(DataError(sheet.name, header.address, header.name, f"duplicate column, the first is {first_header[header.name]}"))
-            continue
-        first_header[header.name] = header.address
-        column = by_name.get(header.name)
-        if column is None:
-            near = difflib.get_close_matches(header.name, by_name, n=NEAR_MATCHES)
-            hint = f" (did you mean '{near[0]}'?)" if near else f", the columns are: {', '.join(by_name)}"
-            errors.append(DataError(sheet.name, header.address, header.name, f"unknown column{hint}"))
-        elif column.unsupported:
-            errors.append(DataError(sheet.name, header.address, header.name, column.unsupported))
-        else:
-            positions[header.name] = header.index
-    return positions
-
-
-def _check_id(table: Table, sheet: str, address: str, value: CellValue | None, first: dict[str, str], errors: list[DataError]) -> None:
-    name = table.spec.id or ""
-    if value is None:
-        errors.append(DataError(sheet, address, name, "the id is empty"))
-    elif isinstance(value, str) and value in first:
-        errors.append(DataError(sheet, address, name, f"duplicate id '{value}', first used at {sheet}!{first[value]}"))
-    elif isinstance(value, str):
-        first[value] = address
+from xml_out import body_hash, read_header, render_document
 
 
 # ---- the commands
@@ -118,24 +33,26 @@ def run_import(manifest: Path, schema_path: Path, csv_dir: Path, out_dir: Path) 
         configs = load_manifest(manifest)
         schema = _load_schema(schema_path)
         trees = resolve_tables(schema, configs)
-        sheets = {table.sheet: read_sheet(table.sheet, csv_dir / f"{table.sheet}{CSV_EXTENSION}") for tree in trees for table in tree.tables}
+        tables = [table for tree in trees for table in tree.all_tables()]
+        sheets = {table.sheet: read_sheet(table.sheet, csv_dir / f"{table.sheet}{CSV_EXTENSION}") for table in tables}
     except (ManifestError, SchemaError, SheetError) as error:
         print(f"tables: {error}", file=sys.stderr)
         return EXIT_BAD_USAGE
-    errors: list[DataError] = []
-    documents: list[tuple[Path, bytes]] = []
-    for tree in trees:
-        rendered = [(table.spec.field, import_table(table, sheets[table.sheet], errors)) for table in tree.tables]
-        document = render_document(tree.spec.type, [table.sheet for table in tree.tables], rendered)
-        documents.append((out_dir / f"{tree.spec.file}{CONFIG_EXTENSION}", document))
+    rows = {table.sheet: read_table(table, sheets[table.sheet]) for table in tables}
+    link_rows(trees, rows)
+    errors = [error for table in tables for error in rows[table.sheet].errors]
     if errors:
         _print_errors(errors)
         return EXIT_FAILED
+    documents = [(out_dir / f"{tree.spec.file}{CONFIG_EXTENSION}", _render(tree, rows)) for tree in trees]
     out_dir.mkdir(parents=True, exist_ok=True)
-    for path, document in documents:
-        _write_atomically(path, document)
-        print(f"wrote {path}")
+    _write_all(documents)
     return EXIT_PASSED
+
+
+def _render(tree: ConfigTree, rows: dict[str, TableRows]) -> bytes:
+    lists = [(table.spec.field, [row.element for row in rows[table.sheet].rows]) for table in tree.tables]
+    return render_document(tree.spec.type, [table.sheet for table in tree.all_tables()], lists)
 
 
 def run_check(manifest: Path, out_dir: Path) -> int:
@@ -181,13 +98,18 @@ def _print_errors(errors: list[DataError]) -> None:
     print(f"{len(errors)} error(s), nothing written", file=sys.stderr)
 
 
-def _write_atomically(path: Path, data: bytes) -> None:
-    temp = path.with_name(path.name + TEMP_SUFFIX)
+def _write_all(documents: list[tuple[Path, bytes]]) -> None:
+    """Every file is written under a temp name first, so a failure while writing leaves all of them as they were; only then they are renamed."""
+    temps = [(path.with_name(path.name + TEMP_SUFFIX), path) for path, _ in documents]
     try:
-        temp.write_bytes(data)
-        os.replace(temp, path)
+        for (temp, _), (_, data) in zip(temps, documents):
+            temp.write_bytes(data)
+        for temp, path in temps:
+            os.replace(temp, path)
+            print(f"wrote {path}")
     finally:
-        temp.unlink(missing_ok=True)
+        for temp, _ in temps:
+            temp.unlink(missing_ok=True)
 
 
 def main(argv: list[str] | None = None) -> int:

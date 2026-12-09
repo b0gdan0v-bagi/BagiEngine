@@ -33,19 +33,29 @@ def workspace(tmp_path: Path) -> "Workspace":
     return Workspace(tmp_path)
 
 
+@pytest.fixture
+def roster(tmp_path: Path) -> "Workspace":
+    """The same, for the roster set: references, child tables, a map of objects, a map cell and a pair."""
+    return Workspace(tmp_path, FIXTURES / "roster")
+
+
 class Workspace:
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, source: Path = FIXTURES) -> None:
         self.manifest = root / "tables.json"
         self.schema = root / "schema.json"
         self.csv_dir = root / "csv"
         self.out_dir = root / "out"
-        shutil.copy(FIXTURES / "manifest.json", self.manifest)
+        shutil.copy(source / "manifest.json", self.manifest)
         shutil.copy(FIXTURES / "schema.json", self.schema)
-        shutil.copytree(FIXTURES / "csv", self.csv_dir)
+        shutil.copytree(source / "csv", self.csv_dir)
 
     @property
     def heroes_xml(self) -> Path:
         return self.out_dir / "Heroes.xml"
+
+    @property
+    def roster_xml(self) -> Path:
+        return self.out_dir / "Roster.xml"
 
     def write_sheet(self, name: str, text: str) -> None:
         (self.csv_dir / f"{name}.csv").write_text(text, encoding="utf-8", newline="")
