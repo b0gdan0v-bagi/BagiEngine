@@ -5,8 +5,8 @@ Takes the edits made in a browser editor (a page of a web build) to a checkout o
 | File | Purpose |
 |------|---------|
 | `edits_package.py` | the format: `read_package` (checks everything, returns `Package`), `write_package` (deterministic), `check_path`, `PackageError` |
-| `apply_edits.py` | the tool: `find_game`, `plan_changes`, `apply_plan` (the command line comes with `main`) |
-| `tests/` | `edits_fixtures.py` builds zips by hand with `zipfile` for the shapes the writer refuses, and temporary git repositories; `test_apply_plan.py` runs the plan on real repositories |
+| `apply_edits.py` | the tool: `find_game`, `plan_changes`, `apply_plan` and `main`, the command |
+| `tests/` | `edits_fixtures.py` builds zips by hand with `zipfile` for the shapes the writer refuses, and temporary git repositories; `test_apply_plan.py` runs the plan on real repositories, `test_apply_edits.py` the command (migration, report, exit codes) |
 
 ## The package
 
@@ -46,3 +46,21 @@ The page's edits are made on a build of some commit of the game (`commits.game`)
 - **Bytes are compared**, not times or git's idea of a change: an uncommitted edit counts as the checkout's change. The package holds no base hash (the page hashes nothing it ships), so the base is read with `git cat-file --filters <commit>:<path from the repository top>`, which gives the file as a checkout would write it (line endings and filters of the repository). No `commits.game`, a commit the checkout does not know, no git or git that cannot run is a warning, and every existing file that differs from the package is a conflict, never a guess; `new`, `unchanged` and `gone` need no base. Git is run as `git -C <content root>` with a list of arguments (`run_git`, the one runner a test replaces), never a shell, with `GIT_DIR` and the like removed from the environment.
 - **Warnings** (the plan lists them, no refusal): the checkout's `HEAD` is N commits past `commits.game` (or the commit is not its ancestor), the engine commit of the page is not the engine checkout's `HEAD`.
 - **Where the files go.** `find_game` takes the content root from the CMake file that calls `be_add_game_executable(<game>` (comments, `build*`, `.git`, `external`, `node_modules`, `.venv`, `dist` and an `engine/` that has a `.git` are not searched, so the engine itself and a game carrying it both work): the folder of its `CMakeLists.txt`, with `GAME_ROOT` left out or `${CMAKE_CURRENT_SOURCE_DIR}`. Any other `GAME_ROOT`, a `.cmake` file or a game defined twice needs `--content-root`, which overrides the folder. An edit of an engine default made on a page therefore becomes a file of the game that overrides it (the layer rule of `FileSystem/CLAUDE.md`), never an edit of `engine/`.
+
+## The command
+
+```
+python3 tools/webedit/apply_edits.py <zip> [--root <checkout>] [--content-root <dir>] [--dry-run] [--diff]
+```
+
+`--root` is the checkout (default: the current folder; in a game, the game's root, which holds `engine/`). The report: a line with the game and the `page`, the warnings, a line when the page is older than the engine, the notes of the migration, a line per file (`new`, `update`, `unchanged`, `delete`, `gone`, `conflict` with its reason), one summary line; `--diff` adds the unified diff of every `update`; `--dry-run` prints the same and writes nothing. Applying the same zip twice changes nothing the second time.
+
+| Exit | |
+|------|---|
+| 0 | applied, or a dry run with no conflict |
+| 1 | refused, nothing written: a conflict, or a page whose `contentVersion` is newer than the engine's `kContentVersion` (update the engine of the checkout first) |
+| 2 | wrong package, game not in the checkout, `migrate.py` failed, a wrong argument (`tools/migrate/migrate.py`'s convention) |
+
+**Migration.** A page built from an older engine writes files in the format of that engine. The `*.xml` files of the package are copied into a temporary folder that keeps their paths, `tools/migrate/migrate.py --root <that folder>` of the engine this tool lives in runs there (`sys.executable`), and the migrated bytes are what the plan compares and writes: the checkout gets the current format and the stamp, and a second run finds them `unchanged`. It is not run on the checkout, where it would rewrite files the package does not bring. migrate.py only treats content files (`config` in the path, root `SceneManager` or `node`), and skips folders it skips everywhere (`build*`, `external`, ...). The engine's number is read from `BECore/Config/ContentVersion.h` with a regular expression on `kContentVersion = <n>;`; no such line is an error, not a guess.
+
+**What stages 2 to 4 write.** The manifest of "The package" and nothing else: `game` and `commits` copied from the page's `manifest.json`, `contentVersion` the `kContentVersion` the page was built with, `files/<path>` relative to the content root (what the overlay folder holds under its mount name), the paths of deleted files in `deleted`. The page writes no base hash and no migrated file: the base is the game commit, the migration is the tool's.

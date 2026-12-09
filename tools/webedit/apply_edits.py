@@ -1,20 +1,26 @@
 """Applies the edits package of a browser editor (edits_package.py) to a checkout of the game. Standard library only.
 
-The library part: `find_game` says where the game's content is, `plan_changes` says what each file of the package would do
-(new, update, unchanged, delete, gone, conflict) and `apply_plan` does it, all or nothing. The rules and the reasons are in
-tools/webedit/CLAUDE.md.
+    python3 tools/webedit/apply_edits.py <zip> [--root <checkout>] [--content-root <dir>] [--dry-run] [--diff]
+
+`find_game` says where the game's content is, `plan_changes` says what each file of the package would do (new, update, unchanged,
+delete, gone, conflict), `apply_plan` does it, all or nothing, and `main` is the command around them. The rules, the reasons and the
+exit codes are in tools/webedit/CLAUDE.md.
 """
 
+import argparse
+import difflib
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections import Counter
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from edits_package import Package
+from edits_package import Package, PackageError, read_package
 
 # A game's CMake file is found by this call; the other files of a checkout are not looked at
 GAME_CALL = "be_add_game_executable"
@@ -30,6 +36,11 @@ GIT_TIMEOUT_SECONDS = 60
 GIT_ENVIRONMENT_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR", "GIT_PREFIX")
 NEW_FILE_MODE = 0o644
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
+CONTENT_VERSION_HEADER = Path("src/Modules/BECore/Config/ContentVersion.h")
+CONTENT_VERSION_PATTERN = re.compile(r"\bkContentVersion\s*=\s*(\d+)\s*;")
+MIGRATE_TOOL = Path("tools/migrate/migrate.py")
+MIGRATE_TIMEOUT_SECONDS = 300
+EXIT_OK, EXIT_REFUSED, EXIT_ERROR = 0, 1, 2
 
 NEW, UPDATE, UNCHANGED, DELETE, GONE, CONFLICT = "new", "update", "unchanged", "delete", "gone", "conflict"
 
@@ -362,3 +373,137 @@ def apply_plan(plan: Plan, dry_run: bool = False) -> list[Change]:
                 assert change.data is not None
                 write_atomically(target, change.data)
     return todo
+
+
+# ---- the command --------------------------------------------------------------------------------------------------------------
+
+
+def engine_content_version(engine_root: Path) -> int:
+    """`kContentVersion` of the engine this tool lives in; ApplyError when the header or the number is not there."""
+    header = engine_root / CONTENT_VERSION_HEADER
+    try:
+        text = header.read_text(encoding="utf-8")
+    except OSError as error:
+        raise ApplyError(f"cannot read the engine's content version from {header}: {error.strerror or error}") from None
+    match = CONTENT_VERSION_PATTERN.search(text)
+    if not match:
+        raise ApplyError(f"{header} has no `kContentVersion = <number>;`: the tool cannot tell the engine's content format")
+    return int(match.group(1))
+
+
+def migrate_files(files: dict[str, bytes], engine_root: Path) -> tuple[dict[str, bytes], list[str]]:
+    """`files` with the `*.xml` ones brought to the engine's content version, and the lines migrate.py printed about it. The files are
+    migrated in a temporary folder that keeps their paths (migrate.py finds content files by their place under a root), never in the
+    checkout, which `migrate.py --root` would rewrite beyond what the package brings. ApplyError when migrate.py fails."""
+    xml = {path: data for path, data in files.items() if path.endswith(".xml")}
+    if not xml:
+        return files, []
+    tool = engine_root / MIGRATE_TOOL
+    if not tool.is_file():
+        raise ApplyError(f"{tool} is not there: the tool needs the engine's migrate.py beside it")
+    with tempfile.TemporaryDirectory(prefix="webedit-migrate-") as folder:
+        stage = Path(folder)
+        for path, data in xml.items():
+            target = stage / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        try:
+            done = subprocess.run([sys.executable, str(tool), "--root", str(stage)], capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", timeout=MIGRATE_TIMEOUT_SECONDS)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise ApplyError(f"migrate.py cannot be run: {error}") from None
+        if done.returncode != 0:
+            raise ApplyError(f"migrate.py failed on the files of the package (exit {done.returncode}), nothing is written:\n"
+                             f"{(done.stderr + done.stdout).strip()}")
+        migrated = {**files, **{path: (stage / path).read_bytes() for path in xml}}
+    # The closing line only counts files; the report has its own summary
+    lines = [line for line in done.stdout.splitlines() if line.strip() and not line.startswith("migrate:")]
+    return migrated, lines
+
+
+def _diff_lines(change: Change) -> list[str]:
+    assert change.old is not None and change.data is not None
+    if b"\0" in change.old or b"\0" in change.data:
+        return [f"Binary file {change.path} differs"]
+    before = change.old.decode("utf-8", errors="replace").splitlines(keepends=True)
+    after = change.data.decode("utf-8", errors="replace").splitlines(keepends=True)
+    lines = []
+    for line in difflib.unified_diff(before, after, fromfile=f"a/{change.path}", tofile=f"b/{change.path}"):
+        lines.append(line.rstrip("\n") if line.endswith("\n") else line + "\n\\ No newline at end of file")
+    return lines
+
+
+def _summary(plan: Plan, dry_run: bool) -> str:
+    counts = Counter(change.verdict for change in plan.changes)
+    parts = [f"{counts[verdict]} {verdict}" for verdict in (NEW, UPDATE, DELETE, UNCHANGED, GONE, CONFLICT) if counts[verdict]]
+    text = ", ".join(parts) or "no files"
+    if plan.conflicts:
+        return f"refused: {text}; nothing is written"
+    return f"{'dry run, nothing is written' if dry_run else 'applied'}: {text}"
+
+
+def _report(plan: Plan, notes: list[str], package: Package, engine_version: int, show_diff: bool, dry_run: bool, out) -> None:
+    manifest = package.manifest
+    page = f", made on {manifest.page}" if manifest.page else ""
+    print(f"package of {manifest.game}{page}; content root {plan.game_root.content_root}", file=out)
+    for warning in plan.warnings:
+        print(f"warning: {warning}", file=out)
+    if manifest.content_version < engine_version:
+        print(f"the page's content version is {manifest.content_version}, the engine's is {engine_version}: the xml files are migrated", file=out)
+    for note in notes:
+        print(f"migrate: {note}", file=out)
+    for change in plan.changes:
+        print(f"{change.verdict:<9} {change.path}{': ' + change.reason if change.reason else ''}", file=out)
+    if show_diff:
+        for change in plan.changes:
+            if change.verdict == UPDATE:
+                for line in _diff_lines(change):
+                    print(line, file=out)
+    print(_summary(plan, dry_run), file=out)
+
+
+def main(argv: Sequence[str] | None = None, engine_root: Path = ENGINE_ROOT, git: GitRunner = run_git) -> int:
+    """The command. 0: applied (or a dry run with no conflict); 1: refused, nothing written (conflicts, a page newer than the engine);
+    2: the package, the game or an argument is wrong."""
+    parser = argparse.ArgumentParser(description="Apply the edits package of a browser editor to a checkout of the game.")
+    parser.add_argument("package", help="the zip the editor exported")
+    parser.add_argument("--root", default=".", help="the checkout (default: the current folder)")
+    parser.add_argument("--content-root", help="the game's content folder, where `config/` and `assets/` are (default: the folder of the "
+                                               "CMakeLists.txt that calls be_add_game_executable for the game)")
+    parser.add_argument("--dry-run", action="store_true", help="print what would happen and write nothing")
+    parser.add_argument("--diff", action="store_true", help="also print the unified diff of every update")
+    args = parser.parse_args(argv)  # exit 2 on a wrong argument
+    try:
+        package = read_package(args.package)
+    except PackageError as error:
+        print(f"{args.package}: {error}", file=sys.stderr)
+        return EXIT_ERROR
+    try:
+        engine_version = engine_content_version(engine_root)
+        if package.manifest.content_version > engine_version:
+            print(f"refused: the page's content version is {package.manifest.content_version}, this engine reads {engine_version}: "
+                  f"update the engine of this checkout first; nothing is written", file=sys.stderr)
+            return EXIT_REFUSED
+        game_root = find_game(args.root, package.manifest.game, args.content_root)
+        migrated, notes = migrate_files(package.files, engine_root)
+        plan = plan_changes(replace(package, files=migrated), game_root, git, engine_root)
+    except ApplyError as error:
+        print(error, file=sys.stderr)
+        return EXIT_ERROR
+    if plan.conflicts:
+        _report(plan, notes, package, engine_version, args.diff, args.dry_run, sys.stdout)
+        return EXIT_REFUSED
+    try:
+        apply_plan(plan, args.dry_run)
+    except ApplyError as error:  # a target that leaves the content root since the plan was made
+        print(error, file=sys.stderr)
+        return EXIT_REFUSED
+    except OSError as error:
+        print(f"cannot write {error.filename}: {error.strerror or error}", file=sys.stderr)
+        return EXIT_ERROR
+    _report(plan, notes, package, engine_version, args.diff, args.dry_run, sys.stdout)
+    return EXIT_OK
+
+
+if __name__ == "__main__":
+    sys.exit(main())
