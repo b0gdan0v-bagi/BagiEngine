@@ -174,8 +174,10 @@ namespace BECore::Tests {
 
         EXPECT_FLOAT_EQ(resolved.scale, fit.scale);
         EXPECT_FLOAT_EQ(resolved.transform.scale, fit.scale);
-        EXPECT_FLOAT_EQ(resolved.transform.offsetX, fit.offsetX);
-        EXPECT_FLOAT_EQ(resolved.transform.offsetY, fit.offsetY);
+        // Near, not FLOAT_EQ: an offset that is 0 in exact arithmetic can come out a few ulps of 1080 away from it, and
+        // ulps of 0 are far smaller (a Windows Release build gives 2e-5 against a constant-folded 0)
+        EXPECT_NEAR(resolved.transform.offsetX, fit.offsetX, kTolerance);
+        EXPECT_NEAR(resolved.transform.offsetY, fit.offsetY, kTolerance);
         ExpectRect(resolved.bounds, 0.0f, 0.0f, 840.0f, 760.0f);
     }
 
