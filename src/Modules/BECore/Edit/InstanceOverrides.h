@@ -30,6 +30,9 @@ namespace BECore {
     /// child its prefab lacks, below such a child, or under an instance whose node file does not load
     CORE_ENUM(InstancePlaceKind, uint8_t, Outside, Generated, Paired, Added, BelowAdded, Unreadable)
 
+    /// Whether @p kind is the difference of one saved field, which the items of that kind name in `field`
+    [[nodiscard]] bool IsFieldKind(InstanceOverrideKind kind);
+
     /// One difference of an instance to its node file. It names what differs and holds no object of the scene
     class InstanceOverride {
     public:
@@ -64,7 +67,8 @@ namespace BECore {
         /// Whether both are the same difference of the same thing, whatever the values and the labels say
         [[nodiscard]] bool SameTarget(const InstanceOverride& other) const;
 
-        /// The key of the field of the item in the edit journal; only for a field kind
+        /// The key of the item in the edit journal: of its field for a field kind, of its component, its element lists or its child for the others. For a `WholeComponent` the key
+        /// of the component only (InstanceOverrides::IsEdited() also asks for that of its element lists)
         [[nodiscard]] EditKey MakeEditKey() const;
 
     private:
@@ -169,7 +173,7 @@ namespace BECore {
          */
         [[nodiscard]] PrefabApplyResult ApplyToPrefab(Scene& scene, const PrefabApplyRequest& request, EditJournal& journal, ContentDocuments& documents, NodeFileSync& sync);
 
-        /// Whether @p journal says the field of @p item was edited: what ApplyToPrefab() takes. False for an item that is no field
+        /// Whether @p journal says @p item was edited: what ApplyToPrefab() takes. Of every kind
         [[nodiscard]] static bool IsEdited(const InstanceOverride& item, const EditJournal& journal);
 
     private:

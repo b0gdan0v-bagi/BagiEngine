@@ -4,13 +4,48 @@
 
 namespace BECore {
 
+    EditKey EditKey::OfComponent(uint64_t node, StringView type, uint32_t ordinal) {
+        EditKey key;
+        key.kind = EditKeyKind::Component;
+        key.node = node;
+        key.componentType = type;
+        key.componentOrdinal = ordinal;
+        return key;
+    }
+
+    EditKey EditKey::OfElementList(uint64_t node, StringView type, uint32_t ordinal) {
+        EditKey key = OfComponent(node, type, ordinal);
+        key.kind = EditKeyKind::ElementList;
+        return key;
+    }
+
+    EditKey EditKey::OfChildAdded(uint64_t parent, uint64_t child) {
+        EditKey key;
+        key.kind = EditKeyKind::ChildAdded;
+        key.node = parent;
+        key.child = child;
+        return key;
+    }
+
+    EditKey EditKey::OfChildRemoved(uint64_t parent, PoolString name) {
+        EditKey key;
+        key.kind = EditKeyKind::ChildRemoved;
+        key.node = parent;
+        key.name = name;
+        return key;
+    }
+
     bool EditKey::operator==(const EditKey& other) const {
-        return node == other.node && componentOrdinal == other.componentOrdinal && componentType == other.componentType && part == other.part && field == other.field && elements == other.elements;
+        return kind == other.kind && node == other.node && child == other.child && name == other.name && componentOrdinal == other.componentOrdinal && componentType == other.componentType &&
+               part == other.part && field == other.field && elements == other.elements;
     }
 
     size_t EditKeyHash::operator()(const EditKey& key) const {
         size_t seed = static_cast<size_t>(StringUtils::GetHash(key.field));
         HashCombine(seed, key.node);
+        HashCombine(seed, static_cast<uint8_t>(key.kind));
+        HashCombine(seed, key.child);
+        HashCombine(seed, key.name.HashValue());
         HashCombine(seed, key.componentOrdinal);
         HashCombine(seed, StringUtils::GetHash(key.componentType));
         HashCombine(seed, StringUtils::GetHash(key.part));

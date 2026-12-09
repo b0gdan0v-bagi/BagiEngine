@@ -2,6 +2,7 @@
 
 #include <BECore/Edit/EditJournal.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/TypeRegistry.h>
@@ -32,18 +33,7 @@ namespace BECore {
             if (node == nullptr || item.node != node->GetRuntimeId() || item.componentType != type) {
                 return false;
             }
-            uint32_t ordinal = 0;
-            for (const IntrusivePtr<IComponent>& earlier : node->GetComponents()) {
-                if (earlier.Get() == &component) {
-                    break;
-                }
-                ordinal += earlier->GetTypeMeta().typeName == type ? 1u : 0u;
-            }
-            return item.componentOrdinal == ordinal;
-        }
-
-        bool IsFieldRevert(InstanceOverrideKind kind) {
-            return kind == InstanceOverrideKind::NodeField || kind == InstanceOverrideKind::ComponentField || kind == InstanceOverrideKind::ElementField;
+            return item.componentOrdinal == ComponentOrdinalOf(*node, component);
         }
 
     }  // namespace
@@ -97,8 +87,8 @@ namespace BECore {
                 row.value = DescribeSavedValue(*item.field->type, item.field->name, saved.document_element());
             }
             const bool isName = item.kind == InstanceOverrideKind::NodeField && item.field->name == "name";
-            row.canApply = IsFieldRevert(item.kind) && item.refusal.empty() && !isName;
-            if (!IsFieldRevert(item.kind)) {
+            row.canApply = IsFieldKind(item.kind) && item.refusal.empty() && !isName;
+            if (!IsFieldKind(item.kind)) {
                 row.applyTooltip = kStructuralTooltip;
             } else if (isName) {
                 row.applyTooltip = "The name of an instance stays its own";
@@ -145,7 +135,7 @@ namespace BECore {
                     _requested = i;
                 }
                 ImGui::EndDisabled();
-                const bool isField = IsFieldRevert(_items[i].kind);
+                const bool isField = IsFieldKind(_items[i].kind);
                 if (isField) {
                     ImGui::SameLine();
                     snprintf(id, sizeof(id), "apply_override%zu", i);
@@ -181,7 +171,7 @@ namespace BECore {
     }
 
     bool PrefabOverridesInspector::RequestChangesTree() const {
-        return _allRequested || _applyRequested.has_value() || _applyAllRequested || (_requested && !IsFieldRevert(_items[*_requested].kind));
+        return _allRequested || _applyRequested.has_value() || _applyAllRequested || (_requested && !IsFieldKind(_items[*_requested].kind));
     }
 
     bool PrefabOverridesInspector::CanApplyComponent(const IComponent& component) const {

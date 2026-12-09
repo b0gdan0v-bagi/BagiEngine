@@ -177,12 +177,46 @@ namespace BECore {
                part == other.part && field == other.field && name == other.name && ordinal == other.ordinal;
     }
 
+    bool IsFieldKind(InstanceOverrideKind kind) {
+        return kind == InstanceOverrideKind::NodeField || kind == InstanceOverrideKind::ComponentField || kind == InstanceOverrideKind::ElementField;
+    }
+
     EditKey InstanceOverride::MakeEditKey() const {
-        EditKey key{node, componentType, componentOrdinal, {}, part, field->name};
-        for (const PoolString name : elements) {
-            key.elements.push_back(name);
+        switch (kind) {
+            case InstanceOverrideKind::ComponentAdded:
+            case InstanceOverrideKind::ComponentRemoved:
+            case InstanceOverrideKind::WholeComponent:
+                return EditKey::OfComponent(node, componentType, componentOrdinal);
+            case InstanceOverrideKind::ElementAdded:
+            case InstanceOverrideKind::ElementRemoved:
+            case InstanceOverrideKind::PartAdded:
+            case InstanceOverrideKind::PartRemoved:
+                return EditKey::OfElementList(node, componentType, componentOrdinal);
+            case InstanceOverrideKind::ChildAdded:
+                return EditKey::OfChildAdded(node, child);
+            case InstanceOverrideKind::ChildRemoved:
+                return EditKey::OfChildRemoved(node, name);
+            default:
+                break;
+        }
+        EditKey key;
+        key.node = node;
+        key.componentType = componentType;
+        key.componentOrdinal = componentOrdinal;
+        key.part = part;
+        key.field = field != nullptr ? field->name : StringView{};
+        for (const PoolString element : elements) {
+            key.elements.push_back(element);
         }
         return key;
+    }
+
+    bool InstanceOverrides::IsEdited(const InstanceOverride& item, const EditJournal& journal) {
+        if (journal.Has(item.MakeEditKey())) {
+            return true;
+        }
+        // A component whose element lists changed is one item, whichever of the two the person edited
+        return item.kind == InstanceOverrideKind::WholeComponent && journal.Has(EditKey::OfElementList(item.node, item.componentType, item.componentOrdinal));
     }
 
     /// One making of the list: walks the live nodes beside their prefabs

@@ -3,22 +3,30 @@
 #include <BECore/Edit/CommandHistory.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <cstddef>
 #include <cstdint>
 
 namespace BECore {
 
+    /// What an EditKey is the key of
+    CORE_ENUM(EditKeyKind, uint8_t, Field, Component, ElementList, ChildAdded, ChildRemoved)
+
     /**
-     * @brief The place of one edited field in a scene, as the items of `InstanceOverrides` name it
+     * @brief What a person or a control client edited through the history of a scene, named as the items of `InstanceOverrides` name it
      *
-     * A node, a component by its class and its place among those of the class, the names of the canvas elements down to the one with the field, the UI
-     * component of that element and the serialized field. A node's own field (`layer`) has no component. The names are those the elements had at the edit:
-     * a later rename makes another element of it to a node file, so the keys of the old name are never asked for again.
+     * - `Field`: a node, a component by its class and its place among those of the class, the names of the canvas elements down to the one with the field,
+     *   the UI component of that element and the serialized field. A node's own field (`layer`) has no component. The names are those the elements had at
+     *   the edit: a later rename makes another element of it to a node file, so the keys of the old name are never asked for again.
+     * - `Component`: a component added, removed or replaced on a node, by its class (the history can address the first of a class only: ordinal 0).
+     * - `ElementList`: an element or a UI component of an element added or removed in a canvas component. By the component, not by element name: an element is
+     *   renamed after it is added, and a key by name would miss it.
+     * - `ChildAdded`: the node is the parent, `child` the runtime id of the new child. `ChildRemoved`: the node is the parent, `name` the name of what went.
      */
     struct EditKey {
-        /// `SceneNode::GetRuntimeId()`
+        /// `SceneNode::GetRuntimeId()`; of the parent for a child kind
         uint64_t node = 0;
-        /// The class of the component (static storage); empty for a field of the node
+        /// The class of the component (static storage); empty for a field of the node and for a child kind
         StringView componentType;
         uint32_t componentOrdinal = 0;
         SmallVector<PoolString, 4> elements;
@@ -26,6 +34,16 @@ namespace BECore {
         StringView part;
         /// The serialized name of the field (static storage)
         StringView field;
+        EditKeyKind kind = EditKeyKind::Field;
+        /// ChildAdded: the runtime id of the child
+        uint64_t child = 0;
+        /// ChildRemoved: the name of the child
+        PoolString name;
+
+        [[nodiscard]] static EditKey OfComponent(uint64_t node, StringView type, uint32_t ordinal = 0);
+        [[nodiscard]] static EditKey OfElementList(uint64_t node, StringView type, uint32_t ordinal);
+        [[nodiscard]] static EditKey OfChildAdded(uint64_t parent, uint64_t child);
+        [[nodiscard]] static EditKey OfChildRemoved(uint64_t parent, PoolString name);
 
         [[nodiscard]] bool operator==(const EditKey& other) const;
     };
@@ -35,7 +53,7 @@ namespace BECore {
     };
 
     /**
-     * @brief Which fields a person or a control client edited through the history of the scene
+     * @brief What a person or a control client edited through the history of the scene
      *
      * A write that is no step (a draw, the code of a component in `Update`, a Play) is never in it: that tells an edit from a value the game wrote, which a
      * save of the scene would carry all the same. `SceneEditHistory` records into it where an edit becomes a command; it is no scan of the steps, which go at

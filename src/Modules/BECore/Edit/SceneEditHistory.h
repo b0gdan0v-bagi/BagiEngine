@@ -115,10 +115,24 @@ namespace BECore {
          *
          * A component that left its node meanwhile is passed over. An element or a UI component of a canvas that was added, removed or moved meanwhile is
          * no field change: it counts as a change outside the history (InsertListElement and RemoveListElement make such a change a step). False when no step was recorded: nothing changed, or the edit
-         * was open on another scene or not at all. The fields go into the edit journal (their new keys with the step), unless @p journal is false: a revert
-         * writes the prefab's values, which no person edited.
+         * was open on another scene or not at all. The fields go into the edit journal (their new keys with the step), unless a JournalPause is alive.
          */
-        bool CommitEdit(Scene& scene, SceneEditCapture& capture, StringView label, StringView mergeTarget = {}, bool journal = true);
+        bool CommitEdit(Scene& scene, SceneEditCapture& capture, StringView label, StringView mergeTarget = {});
+
+        /// While one is alive nothing the history records goes into the edit journal: a revert writes the prefab's values, which no person edited
+        class JournalPause {
+        public:
+            explicit JournalPause(SceneEditHistory& history) : _history(history), _was(eastl::exchange(history._journalPaused, true)) {}
+            ~JournalPause() {
+                _history._journalPaused = _was;
+            }
+            JournalPause(const JournalPause&) = delete;
+            JournalPause& operator=(const JournalPause&) = delete;
+
+        private:
+            SceneEditHistory& _history;
+            bool _was;
+        };
 
         /// Takes @p key out of the edit journal, as a revert says a field is the prefab's again. In a group its redo takes the key out again and its undo does not bring it back: that value may be
         /// code's
@@ -263,6 +277,7 @@ namespace BECore {
         uint64_t _scene = 0;           // the runtime id of the root of the bound scene; 0 while bound to none
         uint64_t _versionOffset = 0;   // what Version() adds to the version of the steps
         bool _changedOutside = false;
+        bool _journalPaused = false;  // a JournalPause is alive
     };
 
 }  // namespace BECore

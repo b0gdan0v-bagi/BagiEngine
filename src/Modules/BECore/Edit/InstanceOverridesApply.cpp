@@ -5,6 +5,7 @@
 #include <BECore/Edit/InstanceOverrides.h>
 #include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/NodeFileDocument.h>
@@ -32,10 +33,6 @@ namespace BECore {
         constexpr const char* kByCode = "written by code, not edited";
         constexpr const char* kNoNodeFile = "its node file cannot be read";
         constexpr const char* kNotInFile = "the node file has no such node";
-
-        bool IsFieldKind(InstanceOverrideKind kind) {
-            return kind == InstanceOverrideKind::NodeField || kind == InstanceOverrideKind::ComponentField || kind == InstanceOverrideKind::ElementField;
-        }
 
         IComponent* FindComponentOf(const SceneNode& node, StringView type, uint32_t ordinal) {
             for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
@@ -127,12 +124,7 @@ namespace BECore {
         request._scope = PrefabApplyScope::Component;
         request._target.node = node.GetRuntimeId();
         request._target.componentType = component.GetTypeMeta().typeName;
-        for (const IntrusivePtr<IComponent>& other : node.GetComponents()) {
-            if (other.Get() == &component) {
-                break;
-            }
-            request._target.componentOrdinal += other->GetTypeMeta().typeName == request._target.componentType ? 1u : 0u;
-        }
+        request._target.componentOrdinal = ComponentOrdinalOf(node, component);
         return request;
     }
 
@@ -475,10 +467,6 @@ namespace BECore {
         Vector<Target> _targets;
         Vector<Group> _groups;
     };
-
-    bool InstanceOverrides::IsEdited(const InstanceOverride& item, const EditJournal& journal) {
-        return item.field != nullptr && IsFieldKind(item.kind) && journal.Has(item.MakeEditKey());
-    }
 
     PrefabApplyResult InstanceOverrides::ApplyToPrefab(Scene& scene, const PrefabApplyRequest& request, EditJournal& journal, ContentDocuments& documents, NodeFileSync& sync) {
         return PrefabApplication(*this, scene, journal, documents, sync).Run(request);
