@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlClient.h>
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/CommandHistory.h>
 #include <BECore/Edit/SceneEditHistory.h>
@@ -9,6 +10,9 @@
 #include <BECore/Scene/SceneControlNode.h>
 #include <BECore/Scene/SceneControlTarget.h>
 #include <BECore/Scene/SceneControlUndoAnswers.h>
+#include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/DocumentUndoControl.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
 #include <Generated/SceneControlUndoAnswers.gen.hpp>
 
 namespace BECore {
@@ -20,11 +24,34 @@ namespace BECore {
 
         /// What the handlers of one registration share
         struct UndoSource : RefCounted {
-            UndoSource(SceneProvider provider, SceneEditHistory& edits) : find(std::move(provider)), history(edits) {}
+            UndoSource(SceneProvider provider, SceneEditHistory& edits, DocumentUndoSources openDocuments) : find(std::move(provider)), history(edits), documents(std::move(openDocuments)) {}
 
             SceneProvider find;
             SceneEditHistory& history;
+            DocumentUndoSources documents;
         };
+
+        /// The id of the open document the call's `document` names when it is no scene: nothing when the call is about the active scene, which the id of a scene
+        /// document names only by its name
+        std::expected<Optional<String>, ControlError> ReadOtherDocument(JsonView params, UndoSource& source) {
+            std::expected<Optional<String>, ControlError> id = ReadDocumentParam(params);
+            if (!id || !*id) {
+                return id;
+            }
+            const Optional<StringView> sceneName = DocumentIdName(EditorDocumentKind::Scene, **id);
+            if (!sceneName) {
+                return id;
+            }
+            const auto scene = RequireActiveScene(source.find);
+            if (!scene) {
+                return std::unexpected(scene.error());
+            }
+            if (*sceneName != (*scene)->GetName().ToStringView()) {
+                return std::unexpected(
+                    MakeControlError(ContentDocumentErrors::kUnknownDocument, Format("'{}' is not the active scene: undo, redo and history keep the steps of the active one", ShownClientText(**id))));
+            }
+            return Optional<String>{};
+        }
 
         String AuthorOfCurrentCall(const ControlService& service) {
             const ControlClient* const client = service.GetCurrentClient();
@@ -51,6 +78,15 @@ namespace BECore {
             const auto steps = ReadParamCount(call.Params(), "steps", 1, 1, CommandHistory::kMaxSteps);
             if (!steps) {
                 call.Fail(steps.error());
+                return;
+            }
+            const auto other = ReadOtherDocument(call.Params(), source);
+            if (!other) {
+                call.Fail(other.error());
+                return;
+            }
+            if (*other) {
+                StepDocumentHistory(call, source.documents, StringView(**other), *steps, undo);
                 return;
             }
             const auto scene = RequireActiveScene(source.find);
@@ -80,6 +116,15 @@ namespace BECore {
             const auto limit = ReadParamCount(call.Params(), "limit", kDefaultHistorySteps, 1, CommandHistory::kMaxSteps);
             if (!limit) {
                 call.Fail(limit.error());
+                return;
+            }
+            const auto other = ReadOtherDocument(call.Params(), source);
+            if (!other) {
+                call.Fail(other.error());
+                return;
+            }
+            if (*other) {
+                ListDocumentHistory(call, source.documents, StringView(**other), *limit);
                 return;
             }
             const auto scene = RequireActiveScene(source.find);
@@ -136,19 +181,24 @@ namespace BECore {
 
     }  // namespace
 
-    void RegisterSceneUndoControl(ControlService& service, SceneProvider activeScene, SceneEditHistory& history) {
+    void RegisterSceneUndoControl(ControlService& service, SceneProvider activeScene, SceneEditHistory& history, DocumentUndoSources documents) {
         history.SetAuthorSource([&service] { return AuthorOfCurrentCall(service); });
 
-        const IntrusivePtr<UndoSource> source = New<UndoSource>(std::move(activeScene), history);
+        const IntrusivePtr<UndoSource> source = New<UndoSource>(std::move(activeScene), history, std::move(documents));
         service.RegisterHandler("undo", [source](ControlCall& call) { HandleStepping(call, *source, true); });
         service.RegisterHandler("redo", [source](ControlCall& call) { HandleStepping(call, *source, false); });
         service.RegisterHandler("history", [source](ControlCall& call) { HandleHistory(call, *source); });
 
-        const Vector<ControlParamInfo> stepsParam{{"steps", "integer", false, Format("How many steps, 1 to {}, 1 by default", CommandHistory::kMaxSteps)}};
-        service.DescribeMethod("undo", {"Takes back the newest steps of the edit history of the active scene, as Ctrl+Z of the editor does; nothing to take back is applied 0", stepsParam});
-        service.DescribeMethod("redo", {"Makes again the steps that an undo took back; nothing to make again is applied 0", stepsParam});
-        service.DescribeMethod("history", {"The newest steps of the edit history of the active scene, oldest first, with who made each",
-                                           {{"limit", "integer", false, Format("The most steps to list, 1 to {}, {} by default", CommandHistory::kMaxSteps, kDefaultHistorySteps)}},
+        const ControlParamInfo document{"document", "string", false,
+                                        "The id of an open document (Editor run mode), as doc_open answers it; without it, or with the id of the active scene's document, the scene"};
+        const Vector<ControlParamInfo> stepsParam{{"steps", "integer", false, Format("How many steps, 1 to {}, 1 by default", CommandHistory::kMaxSteps)}, document};
+        service.DescribeMethod("undo",
+                               {"Takes back the newest steps of the edit history of the active scene, or of the open document the param names (a config, the sprite library, a screen, a node file), "
+                                "as Ctrl+Z of the editor does; nothing to take back is applied 0",
+                                stepsParam});
+        service.DescribeMethod("redo", {"Makes again the steps that an undo took back, in the scene or in the open document the param names; nothing to make again is applied 0", stepsParam});
+        service.DescribeMethod("history", {"The newest steps of the edit history of the active scene, or of the open document the param names, oldest first, with who made each",
+                                           {{"limit", "integer", false, Format("The most steps to list, 1 to {}, {} by default", CommandHistory::kMaxSteps, kDefaultHistorySteps)}, document},
                                            /*quiet=*/true});
     }
 

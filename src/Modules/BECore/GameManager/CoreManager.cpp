@@ -217,7 +217,8 @@ namespace BECore {
         RegisterSceneStructureControl(*_controlService, activeScene, authoring, *_sceneEditHistory);
         RegisterSceneComponentsControl(*_controlService, activeScene, *_sceneEditHistory);
         RegisterSceneListsControl(*_controlService, activeScene, *_sceneEditHistory);
-        RegisterSceneUndoControl(*_controlService, activeScene, *_sceneEditHistory);
+        const auto editorRuns = [] { return GetWidgetManager().GetMode() == RunMode::Editor; };
+        RegisterSceneUndoControl(*_controlService, activeScene, *_sceneEditHistory, {_contentDocuments.get(), _editorDocuments.get(), editorRuns});
         RegisterSceneGroupControl(*_controlService, activeScene, *_sceneEditHistory);
         // The editor draws the scene into the viewport's target, so only the Game mode shows it on the screen
         RegisterScenePickControl(*_controlService, activeScene, [] { return GetWidgetManager().GetMode() == RunMode::Game; });
@@ -230,7 +231,6 @@ namespace BECore {
             }
             return Vec2{renderer->GetOutputWidth(), renderer->GetOutputHeight()};
         };
-        const auto editorRuns = [] { return GetWidgetManager().GetMode() == RunMode::Editor; };
         RegisterContentValidateControl(
             *_controlService, {activeScene, [] { return &GetConfigManager(); }, [] { return &GetTextureLibrary(); }, rendererOutput, _contentDocuments.get(), _editorDocuments.get(), editorRuns});
         RegisterInputControl(*_controlService);

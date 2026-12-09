@@ -353,4 +353,29 @@ namespace BECore::Tests {
         EXPECT_EQ(_history.GetSteps().GetStep(1).author, "renamed");
     }
 
+    TEST_F(SceneControlUndoTest, TheIdOfTheActiveScenesDocumentIsTheSceneAsWithNoDocument) {
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":3})");
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":4})");
+        const String listed = String(Call("history").Result().Raw());
+
+        EXPECT_EQ(String(Call("history", R"({"document":"scene:Main"})").Result().Raw()), listed);
+        const ControlReply undone = Call("undo", R"({"document":"scene:Main"})");
+        ASSERT_TRUE(undone.IsOk()) << undone.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(undone.Result(), "applied"), Optional<int64_t>(1));
+        EXPECT_EQ(StringOf(undone.Result(), "scene"), "Main");
+        EXPECT_EQ(IntOf(Call("redo", R"({"document":"scene:Main","steps":5})").Result(), "applied"), Optional<int64_t>(1));
+    }
+
+    TEST_F(SceneControlUndoTest, AnotherScenesDocumentIsUnknownAndANonStringIsInvalid) {
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":3})");
+
+        for (const StringView method : {"undo", "redo", "history"}) {
+            EXPECT_EQ(Call(method, R"({"document":"scene:Second"})").ErrorCode(), "unknown_document") << method.data();
+            EXPECT_EQ(Call(method, R"({"document":3})").ErrorCode(), "invalid_params") << method.data();
+            // No documents are registered here: any other kind is refused as the doc methods refuse it outside the editor
+            EXPECT_EQ(Call(method, R"({"document":"config:App"})").ErrorCode(), "not_editor") << method.data();
+        }
+        EXPECT_EQ(_history.GetSteps().GetPosition(), 1u);
+    }
+
 }  // namespace BECore::Tests

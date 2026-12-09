@@ -4,6 +4,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/CommandHistory.h>
 #include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControlTarget.h>
@@ -202,6 +203,32 @@ namespace BECore {
             });
         }
 
+        /// What the history of @p document held before a write: the version to tell a new step by; nothing for a document with no history or one that cannot say
+        Optional<uint64_t> HistoryVersion(ContentDocument& document) {
+            const std::expected<CommandHistory*, ControlError> history = document.GetHistory();
+            if (!history || *history == nullptr) {
+                return std::nullopt;
+            }
+            return (*history)->Version();
+        }
+
+        /// Names the client of @p call as the author of the step the write made, when it made one and the document did not name who: a step of the editor's
+        /// own panel keeps none
+        void StampAuthor(const ControlCall& call, ContentDocument& document, Optional<uint64_t> versionBefore) {
+            const ControlClient* const client = call.GetClient();
+            if (!versionBefore || client == nullptr) {
+                return;
+            }
+            const std::expected<CommandHistory*, ControlError> history = document.GetHistory();
+            if (!history || *history == nullptr || (*history)->Version() == *versionBefore) {
+                return;
+            }
+            const size_t applied = (*history)->GetPosition();
+            if (applied > 0 && (*history)->GetStep(applied - 1).author.empty()) {
+                (*history)->SetStepAuthor(applied - 1, client->GetAuthorName());
+            }
+        }
+
         void HandleSet(ControlCall& call, DocumentContext& context) {
             const auto address = ReadAddress(call.Params(), /*needsPath=*/true);
             if (!address) {
@@ -218,10 +245,12 @@ namespace BECore {
                 call.Fail(target.error());
                 return;
             }
+            const Optional<uint64_t> versionBefore = HistoryVersion(*target->document);
             if (const auto written = target->document->Set(*address, *value); !written) {
                 call.Fail(written.error());
                 return;
             }
+            StampAuthor(call, *target->document, versionBefore);
             // The answer is what the document holds now, which need not be the text of the request
             const std::expected<PropertyValue, ControlError> readBack = target->document->Get(*address);
             if (!readBack) {
