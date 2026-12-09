@@ -44,6 +44,7 @@ namespace BECore::Tests {
   <node ref="nodes/Screen" name="Hud"/>
   <node ref="nodes/Screen" name="HudTwo"/>
   <node ref="nodes/Panel" name="Panel"/>
+  <node ref="nodes/Twin" name="Twin"/>
 </nodes></scene></scenes></SceneManager>)";
 
         // By hand: comments, an attribute order of its own and an explicit default, in the form the document's writer lays a file out in
@@ -63,6 +64,7 @@ namespace BECore::Tests {
 </node>
 )";
 
+        constexpr const char* kTwinBody = R"(<components><component type="ClickableComponent" actionName="a"/><component type="ClickableComponent" actionName="b"/></components>)";
         constexpr const char* kLeafBody = R"(<components><component type="TransformComponent" x="7"/></components>)";
         constexpr const char* kPanelBody = R"(<children><node ref="nodes/Leaf" name="Inner"/></children>)";
         constexpr const char* kScreenBody = R"(<components><component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize"><elements>
@@ -94,6 +96,7 @@ namespace BECore::Tests {
                 RemoveDirectory(_folder);
                 WriteBadge(Format(kBadge, kContentVersion));
                 WriteNodeFile("Leaf", kLeafBody);
+                WriteNodeFile("Twin", kTwinBody);
                 WriteNodeFile("Panel", kPanelBody);
                 WriteNodeFile("Screen", kScreenBody);
                 _fileSystem.AddContentRoot(_folder / "root");
@@ -405,13 +408,15 @@ namespace BECore::Tests {
                 PictureOf(picture).stretch = true;
             });
 
-            const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Hud")));
+            // The added element is another item: only the two fields are asked for, so the file keeps its own order
+            const PrefabApplyResult first = Apply(PrefabApplyRequest::OfItem(ItemOf(Node("Hud"), "UICanvasComponent Plate/Seat.opacity")));
+            const PrefabApplyResult second = Apply(PrefabApplyRequest::OfItem(ItemOf(Node("Hud"), "UICanvasComponent Plate/Picture UIImageComponent.stretch")));
 
-            EXPECT_TRUE(result.error.empty()) << result.error.c_str();
-            EXPECT_EQ(result.applied, 2u);
-            EXPECT_TRUE(Mentions(result.skipped, "element added"));
+            EXPECT_TRUE(first.error.empty() && second.error.empty()) << first.error.c_str() << second.error.c_str();
+            EXPECT_EQ(first.applied + second.applied, 2u);
             EXPECT_NE(Text("Screen").find(R"(opacity="0.5")"), String::npos) << Text("Screen").c_str();
             EXPECT_NE(Text("Screen").find(R"(stretch="true")"), String::npos);
+            EXPECT_EQ(Text("Screen").find("New"), String::npos);
             EXPECT_EQ(ElementOf(Node("HudTwo"), 0).opacity, kHalf);
             EXPECT_TRUE(PictureOf(ElementOf(Node("HudTwo"), 1)).stretch);
         }
@@ -483,18 +488,41 @@ namespace BECore::Tests {
             EXPECT_EQ(Require(Node("Two").GetComponent<EditProbeComponent>()).title, "hello");
         }
 
-        TEST_F(PrefabApplyTest, AStructuralItemIsSkippedWithItsReasonInThisSlice) {
-            Node("One").AddComponent(New<ClickableComponent>());
-            const String before = Text("Badge");
+        TEST_F(PrefabApplyTest, AnItemTheHistoryCannotAddressIsSkippedWithItsRefusalAtEveryScope) {
+            SceneNode& twin = Node("Twin");
+            ASSERT_EQ(twin.GetComponents().size(), 2u) << "the file holds two components of one class";
+            ASSERT_TRUE(CoreManager::GetSceneEditHistory().RemoveComponent(*_scene, twin, "ClickableComponent"));
+            const String before = Text("Twin");
 
-            const PrefabApplyResult all = Apply(PrefabApplyRequest::OfNode(Node("One")));
-            const PrefabApplyResult row = Apply(PrefabApplyRequest::OfItem(ItemOf(Node("One"), "ClickableComponent added")));
+            const PrefabApplyResult all = Apply(PrefabApplyRequest::OfNode(twin));
+            const PrefabApplyResult row = Apply(PrefabApplyRequest::OfItem(ItemOf(twin, "ClickableComponent removed")));
 
             EXPECT_EQ(all.applied, 0u);
-            EXPECT_TRUE(Mentions(all.skipped, "cannot be applied"));
+            EXPECT_TRUE(Mentions(all.skipped, "second component of one type"));
             EXPECT_EQ(row.applied, 0u);
-            EXPECT_TRUE(Mentions(row.skipped, "cannot be applied"));
+            EXPECT_TRUE(Mentions(row.skipped, "second component of one type"));
+            EXPECT_EQ(Text("Twin"), before);
+        }
+
+        TEST_F(PrefabApplyTest, AFailedSaveTakesWhatTheApplyWroteOutOfTheSharedDocument) {
+            EditX(Node("One"), kNewX);
+            const String before = Text("Badge");
+            ASSERT_TRUE(_fileSystem.SetContentOverlay(_folder / "overlay").has_value());
+            MakeDirectory(_folder / "overlay" / "config" / "nodes" / "Badge.xml");  // where the save would write
+            NodeFileDocument* const document = DocumentOf("Badge");
+            ASSERT_NE(document, nullptr);
+            const size_t position = document->PeekHistory().GetPosition();
+
+            const PrefabApplyResult result = Apply(PrefabApplyRequest::OfItem(ItemOf(Node("One"), "TransformComponent.x")));
+
+            EXPECT_EQ(result.applied, 0u);
+            EXPECT_TRUE(result.files.empty());
+            EXPECT_TRUE(Mentions({result.error}, "could not be saved")) << result.error.c_str();
+            EXPECT_FALSE(document->HasUnsavedEdits());
+            EXPECT_EQ(document->PeekHistory().GetPosition(), position);
             EXPECT_EQ(Text("Badge"), before);
+            EXPECT_EQ(XOf(Node("Two")), kBadgeX);
+            EXPECT_EQ(XOf(Node("One")), kNewX);
         }
 
         TEST_F(PrefabApplyTest, UnsavedEditsOfTheNodeFileWindowAreSavedWithTheApplyAndTheResultSaysSo) {

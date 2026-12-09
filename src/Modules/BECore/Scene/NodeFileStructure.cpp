@@ -234,6 +234,10 @@ namespace BECore {
         return FindByAttribute(node.child(kComponentsElementName.data()), kComponentElementName, kComponentTypeAttribute, type, ordinal).element;
     }
 
+    pugi::xml_node FindCanvasElement(pugi::xml_node canvas, Span<const PoolString> names) {
+        return ElementByNames(canvas, names);
+    }
+
     StructureEdit InsertElement(pugi::xml_node canvas, Span<const PoolString> ownerNames, const IntrusivePtr<UIElement>& live, size_t at) {
         const pugi::xml_node list = ElementListOf(canvas, ownerNames, true);
         if (!list) {

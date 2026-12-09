@@ -68,6 +68,9 @@ namespace BECore {
     // down from `<elements>` (the first of a name at each step), not by the places of the live list, which may differ. @p ownerNames names the element
     // that holds the one meant, none: the canvas itself. What is written is what the canvas writes for an element of its list.
 
+    /// The `<element>` that @p names leads to, with the first of a name taken at each step; null when there is none
+    [[nodiscard]] pugi::xml_node FindCanvasElement(pugi::xml_node canvas, Span<const PoolString> names);
+
     /// Inserts the element @p live at @p at among the elements of the owner @p ownerNames names
     [[nodiscard]] StructureEdit InsertElement(pugi::xml_node canvas, Span<const PoolString> ownerNames, const IntrusivePtr<UIElement>& live, size_t at);
 
