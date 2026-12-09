@@ -14,6 +14,11 @@
  *   mount point; empty until it exists), game (empty when unknown), commits (the engine and game commits of the page's manifest),
  *   markDirty(), flush(callback), discard() with discardState and discardError, exportChanges(contentVersion) with exportState and
  *   exportMessage, and mountPointFor(game, pathname), the pure key.
+ * - The layer records the build its edits were made on: <directory>/base.json, {format, commits, contentVersion}, written once the
+ *   layer is known to be empty and C++ has told the content version (noteContentVersion(n), before main()). It is written into the
+ *   folder without marking it dirty, so it reaches IndexedDB with the first flush something else causes; a layer that has files and
+ *   no valid record is never given one. base is a copy of the record (or null), baseState ("none", "same", "changed", "unknown")
+ *   and baseText compare it with this page, and the export names the recorded build.
  * - exportChanges reads every file of the folder, writes the package (web/edits_package.js) and downloads it. It is synchronous:
  *   exportState ("idle", "done", "failed") and exportMessage (one line) are the outcome when it returns.
  * - The writers are not asked: the script looks at the folder itself, a signature of the names, sizes and times of the files, every
@@ -49,6 +54,11 @@
     var kCommitSha = /^[0-9a-f]{7,64}$/;
     var kCommitNames = ["engine", "game"];
     var kMaxContentVersion = 2147483647;
+    // Beside config/ and assets/, so the overlay never sees it and the walk of the layer skips it
+    var kBaseFileName = "base.json";
+    var kBaseFormat = 1;
+    // The digits of a commit a message shows
+    var kShownCommitChars = 7;
     // The longest `page` of a package (tools/webedit/edits_package.py)
     var kMaxPageChars = 1000;
     var kBytesPerKilobyte = 1024;
@@ -57,6 +67,18 @@
     var kStateRunning = "running";
     var kStateFailed = "failed";
     var kStateDone = "done";
+
+    // What the layer knows about its record: "off" until a persistent load is over; then "empty" (no file at load or after a discard:
+    // the running page's record may be written), "recorded" (a valid record is in hand) or "unknown" (files, and no valid record)
+    var kLayerOff = "off";
+    var kLayerEmpty = "empty";
+    var kLayerRecorded = "recorded";
+    var kLayerUnknown = "unknown";
+
+    var kBaseNone = "none";
+    var kBaseSame = "same";
+    var kBaseChanged = "changed";
+    var kBaseUnknown = "unknown";
 
     var folder = bagiKeptFolder.create({
         label: "edits", runDependencyId: kLayerRunDependencyId, folderName: "edit layer folder"
@@ -70,6 +92,11 @@
     // Taken from the page's manifest.json at start, only what looks like a commit
     var commits = {};
     var signature = null;
+    // The content version of the running build, told by C++ (JS cannot know it); null until then
+    var pageVersion = null;
+    var layerBase = kLayerOff;
+    // The valid record of the build the edits were made on, {commits, contentVersion}, or null
+    var record = null;
 
     function describe(error) {
         return error && error.message ? error.message : String(error);
@@ -166,10 +193,161 @@
         setTimeout(watch, kWatchIntervalMs);
     }
 
+    function recordPath() {
+        return folder.directory + "/" + kBaseFileName;
+    }
+
+    function isVersion(value) {
+        return typeof value === "number" && Math.floor(value) === value && value >= 0 && value <= kMaxContentVersion;
+    }
+
+    // Only what looks like a commit of the names the package knows, in a fixed order
+    function pickCommits(given) {
+        var picked = {};
+        if (given === null || typeof given !== "object") {
+            return picked;
+        }
+        for (var i = 0; i < kCommitNames.length; ++i) {
+            var sha = given[kCommitNames[i]];
+            if (typeof sha === "string" && kCommitSha.test(sha)) {
+                picked[kCommitNames[i]] = sha;
+            }
+        }
+        return picked;
+    }
+
+    // The record of the file, or null for a file that is missing, not JSON or not of this format: it counts as absent
+    function readRecord() {
+        try {
+            var parsed = JSON.parse(FS.readFile(recordPath(), {encoding: "utf8"}));
+            if (parsed === null || typeof parsed !== "object" || parsed.format !== kBaseFormat || !isVersion(parsed.contentVersion) ||
+                parsed.commits === null || typeof parsed.commits !== "object" || Array.isArray(parsed.commits)) {
+                return null;
+            }
+            return {commits: pickCommits(parsed.commits), contentVersion: parsed.contentVersion};
+        } catch (error) {
+            return null;
+        }
+    }
+
+    // A layer whose files cannot be listed counts as having some: a record is never written over a doubt
+    function layerHasFiles() {
+        var found = false;
+        try {
+            walkLayer(function (path, info) {
+                found = found || !FS.isDir(info.mode);
+            });
+        } catch (error) {
+            return true;
+        }
+        return found;
+    }
+
+    // At the end of a persistent load: what the folder brought back says what the record may be
+    function classifyLayer() {
+        var read = readRecord();
+        if (!layerHasFiles()) {
+            layerBase = kLayerEmpty;  // any record left is the base of nothing
+            record = null;
+        } else if (read !== null) {
+            layerBase = kLayerRecorded;
+            record = read;
+        } else {
+            layerBase = kLayerUnknown;
+            record = null;
+        }
+    }
+
+    // Writes the running page's record into an empty layer, once the version is told. Not markDirty(): a page nobody edits never
+    // writes to IndexedDB, and the first flush that something else causes carries it, the whole mount going at once
+    function armRecord() {
+        if (layerBase !== kLayerEmpty || pageVersion === null) {
+            return;
+        }
+        var written = {commits: pickCommits(commits), contentVersion: pageVersion};
+        try {
+            FS.writeFile(recordPath(), JSON.stringify({format: kBaseFormat, commits: written.commits, contentVersion: written.contentVersion}));
+        } catch (error) {
+            warn("the record of the build could not be written: " + describe(error));
+            return;
+        }
+        record = written;
+        layerBase = kLayerRecorded;
+    }
+
+    function noteContentVersion(version) {
+        if (!isVersion(version)) {
+            warn("the content version is not an integer from 0 to " + kMaxContentVersion + ": ignored");
+            return;
+        }
+        if (pageVersion !== null) {
+            if (pageVersion !== version) {
+                warn("the content version was told as " + pageVersion + " already: " + version + " is ignored");
+            }
+            return;
+        }
+        pageVersion = version;
+        armRecord();
+    }
+
+    // "engine abc1234, game def5678", the names a build has
+    function describeCommits(given) {
+        var parts = [];
+        for (var i = 0; i < kCommitNames.length; ++i) {
+            var sha = given[kCommitNames[i]];
+            if (sha !== undefined) {
+                parts.push(kCommitNames[i] + " " + sha.slice(0, kShownCommitChars));
+            }
+        }
+        return parts.length > 0 ? parts.join(", ") : "no commit recorded";
+    }
+
+    function describeBuild(given, version) {
+        return describeCommits(given) + (version === null ? "" : " (content version " + version + ")");
+    }
+
+    function baseState() {
+        if (layerBase === kLayerUnknown) {
+            return kBaseUnknown;
+        }
+        if (record === null || pageVersion === null) {
+            return kBaseNone;
+        }
+        var changed = record.contentVersion !== pageVersion;
+        var lopsided = false;
+        for (var i = 0; i < kCommitNames.length; ++i) {
+            var recorded = record.commits[kCommitNames[i]];
+            var running = commits[kCommitNames[i]];
+            if (recorded !== undefined && running !== undefined) {
+                changed = changed || recorded !== running;
+            } else if (recorded !== undefined || running !== undefined) {
+                lopsided = true;
+            }
+        }
+        if (changed) {
+            return kBaseChanged;
+        }
+        return lopsided ? kBaseUnknown : kBaseSame;
+    }
+
+    function baseText() {
+        if (layerBase === kLayerOff || (layerBase !== kLayerUnknown && record === null)) {
+            return "";
+        }
+        var made = record === null ? "a build that was not recorded" : describeBuild(record.commits, record.contentVersion);
+        return "Your edits were made on " + made + "; this page is " + describeBuild(pickCommits(commits), pageVersion) + ".";
+    }
+
+    function copyBase() {
+        return record === null ? null : {commits: pickCommits(record.commits), contentVersion: record.contentVersion};
+    }
+
     folder.whenSettled(function (state) {
         if (state !== "persistent") {
             return;  // nothing is stored, so there is nothing to mark
         }
+        classifyLayer();
+        armRecord();
         // The load itself changed the folder: the first signature is taken after it and is never compared with an earlier one
         signature = takeSignature();
         setTimeout(watch, kWatchIntervalMs);
@@ -226,6 +404,10 @@
             location.reload();
             return;
         }
+        // The layer starts again from this build: the flush stores the new record with the emptied folders
+        layerBase = kLayerEmpty;
+        record = null;
+        armRecord();
         folder.flush(function (error) {
             if (error) {
                 // The folder is empty in memory already and kept_folder.js leaves it dirty: the next write stores it empty
@@ -303,6 +485,17 @@
         }
     }
 
+    // A sentence for when the package's base is not the page's own build
+    function describeBaseOfPackage() {
+        if (record === null && layerBase === kLayerUnknown) {
+            return ". The build your edits were made on is not recorded, so the package names this page's commit";
+        }
+        if (record !== null && baseState() === kBaseChanged) {
+            return ". It names the build your edits were made on (" + describeCommits(record.commits) + "), not this page's";
+        }
+        return "";
+    }
+
     // Reads every file of the layer, writes the package and downloads it. Synchronous: the outcome is in exportState and
     // exportMessage when it returns. Only what was saved to the folder is in it, and a deleted file cannot be (the page cannot make one)
     function exportChanges(contentVersion) {
@@ -344,8 +537,9 @@
             failExport("nothing was changed or saved: the edit layer has no file");
             return;
         }
+        var named = record !== null ? record : {commits: pickCommits(commits), contentVersion: contentVersion};
         var result = bagiEditsPackage.build({
-            game: game, page: pageAddress(), commits: commits, contentVersion: contentVersion, files: files
+            game: game, page: pageAddress(), commits: named.commits, contentVersion: named.contentVersion, files: files
         });
         if (result.error !== undefined) {
             failExport("the package cannot be written: " + result.error);
@@ -361,7 +555,7 @@
         exportState = kStateDone;
         exportMessage = "Exported " + files.length + (files.length === 1 ? " file" : " files") + " (" +
                         describeSize(result.bytes.length) + ") as " + name +
-                        ". Only saved changes are in it; a deleted file cannot be exported yet";
+                        ". Only saved changes are in it; a deleted file cannot be exported yet" + describeBaseOfPackage();
     }
 
     Module.bagiEdits = {
@@ -383,6 +577,15 @@
             }
             return copy;
         },
+        get base() {
+            return copyBase();
+        },
+        get baseState() {
+            return baseState();
+        },
+        get baseText() {
+            return baseText();
+        },
         get discardState() {
             return discardState;
         },
@@ -395,6 +598,7 @@
         get exportMessage() {
             return exportMessage;
         },
+        noteContentVersion: noteContentVersion,
         markDirty: folder.markDirty,
         flush: folder.flush,
         discard: discard,
@@ -409,13 +613,7 @@
     // The commits the page was built from: what a package says about the base of its edits. Anything that is not a plain hash is
     // dropped, the manifest being a file of the server
     function keepCommits(manifest) {
-        var given = manifest && typeof manifest.commits === "object" && manifest.commits ? manifest.commits : {};
-        for (var i = 0; i < kCommitNames.length; ++i) {
-            var sha = given[kCommitNames[i]];
-            if (typeof sha === "string" && kCommitSha.test(sha)) {
-                commits[kCommitNames[i]] = sha;
-            }
-        }
+        commits = pickCommits(manifest && typeof manifest.commits === "object" ? manifest.commits : null);
     }
 
     // The manifest decides the key, and the key has to be known before main(): the start waits for the answer

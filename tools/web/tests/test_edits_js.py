@@ -91,10 +91,17 @@ function load(options) {
         },
         isDir(mode) { return mode === 1; },
         analyzePath(path) { return {exists: world.entries.has(path)}; },
-        readFile(path) {
+        readFile(path, request) {
             if (options.readThrows) { throw new Error("EIO"); }
             const entry = need(path);
-            return entry.data ? Uint8Array.from(entry.data) : new Uint8Array(entry.size).fill(7);
+            const bytes = entry.data ? Uint8Array.from(entry.data) : new Uint8Array(entry.size).fill(7);
+            return request && request.encoding === "utf8" ? Buffer.from(bytes).toString("utf8") : bytes;
+        },
+        writeFile(path, data) {
+            if (options.writeThrows) { throw new Error("EROFS"); }
+            const bytes = typeof data === "string" ? Buffer.from(data, "utf8") : Uint8Array.from(data);
+            world.mkdir(parentOf(path));
+            world.entries.set(path, {dir: false, size: bytes.length, data: bytes, mtime: world.stamp++});
         },
         unlink(path) {
             if (options.unlinkThrows) { throw new Error("EBUSY"); }
@@ -181,6 +188,22 @@ function load(options) {
         world.dir = world.edits().directory;
     };
     world.writes = () => world.syncs.filter((call) => !call.populate);
+    // base.json as a page of an earlier visit left it
+    world.putRecord = (value) => world.put(world.edits().directory + "/base.json", Buffer.from(typeof value === "string" ? value : JSON.stringify(value)));
+    world.recordFile = () => {
+        const entry = world.entries.get(world.edits().directory + "/base.json");
+        return entry ? JSON.parse(Buffer.from(entry.data).toString("utf8")) : null;
+    };
+    // The page with a layer as the load restored it, the manifest's commits and the version C++ tells
+    world.bootWith = async (commits, restore) => {
+        world.boot();
+        world.answer(0, "Demo", commits);
+        await flushPromises();
+        if (restore) { restore(); }
+        world.syncs[0].callback(null);
+        world.syncs.length = 0;
+        world.dir = world.edits().directory;
+    };
     world.fire = (table, type) => (table[type] || []).forEach((fn) => fn());
     return world;
 }
@@ -709,6 +732,353 @@ class EditsJsTest(unittest.TestCase):
             w.saveDownload(0, "export.zip");
         """, after=lambda scratch: self.assertEqual(
             read_package(scratch / "export.zip").manifest.page, ("https://example.org/ab/" + "x" * 2000)[:1000]))
+
+    # the record of the build
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_the_record_is_written_into_the_folder_in_either_order_and_never_flushed_by_itself(self):
+        self.run_node(r"""
+            const page = {engine: "0123abc", game: "f".repeat(40)};
+            const expected = {format: 1, commits: page, contentVersion: 12};
+            // the version told after the load
+            let w = load();
+            await w.bootWith(page);
+            assert.strictEqual(w.edits().base, null, "nothing before the version");
+            assert.strictEqual(w.edits().baseState, "none");
+            w.edits().noteContentVersion(12);
+            assert.deepStrictEqual(w.recordFile(), expected);
+            assert.deepStrictEqual(w.edits().base, {commits: page, contentVersion: 12});
+            assert.strictEqual(w.edits().baseState, "same");
+            // the version told before the load is answered
+            w = load();
+            w.boot();
+            w.edits().noteContentVersion(12);
+            w.answer(0, "Demo", page);
+            await flushPromises();
+            assert.strictEqual(w.recordFile(), null, "the folder is not settled yet");
+            w.syncs[0].callback(null);
+            assert.deepStrictEqual(w.recordFile(), expected);
+            assert.strictEqual(w.edits().baseState, "same");
+            // not a write by itself: neither the record, nor the watch of the folder, nor time
+            w.syncs.length = 0;
+            w.advance(WATCH * 20 + MAX_WAIT * 2);
+            assert.strictEqual(w.syncs.length, 0, "a page nobody edits never writes to IndexedDB");
+            // the first edit's flush carries it
+            const dir = w.edits().directory;
+            w.put(dir + "/config/A.xml", Buffer.from("<a/>"));
+            w.advance(WATCH + DELAY);
+            assert.strictEqual(w.writes().length, 1);
+            assert.ok(w.exists(dir + "/base.json"), "it is in the mount the write takes");
+            assert.deepStrictEqual(w.warnings, []);
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_a_flush_asked_at_once_carries_the_record(self):
+        self.run_node(r"""
+            const w = load();
+            await w.bootWith({game: "0123abc"});
+            w.edits().noteContentVersion(3);
+            w.put(w.dir + "/config/A.xml", Buffer.from("<a/>"));
+            w.edits().flush(() => {});
+            assert.strictEqual(w.writes().length, 1);
+            assert.ok(w.recordFile() !== null, "the record was in the folder before the flush started");
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_a_valid_record_with_files_is_read_and_kept_and_the_four_states_follow_the_manifest(self):
+        self.run_node(r"""
+            const sha = (letter) => letter.repeat(7), version = 12;
+            const record = {format: 1, commits: {engine: sha("a"), game: sha("b")}, contentVersion: version};
+            async function state(pageCommits, pageVersion, stored) {
+                const w = load();
+                await w.bootWith(pageCommits, () => {
+                    w.put(w.edits().directory + "/config/A.xml", Buffer.from("<a/>"));
+                    w.putRecord(stored || record);
+                });
+                w.edits().noteContentVersion(pageVersion);
+                assert.deepStrictEqual(w.edits().base, {commits: (stored || record).commits, contentVersion: (stored || record).contentVersion},
+                                       "kept as read");
+                assert.deepStrictEqual(w.recordFile(), stored || record, "the file is not rewritten");
+                return w;
+            }
+            let w = await state({engine: sha("a"), game: sha("b")}, version);
+            assert.strictEqual(w.edits().baseState, "same");
+            w = await state({engine: sha("a"), game: sha("c")}, version);
+            assert.strictEqual(w.edits().baseState, "changed", "a commit both name differs");
+            w = await state({engine: sha("a"), game: sha("b")}, version + 1);
+            assert.strictEqual(w.edits().baseState, "changed", "the version alone");
+            w = await state({engine: sha("a")}, version);
+            assert.strictEqual(w.edits().baseState, "unknown", "only one side names the game");
+            w = await state({engine: sha("a"), game: sha("c")}, version + 1, {format: 1, commits: {engine: sha("a")}, contentVersion: version});
+            assert.strictEqual(w.edits().baseState, "changed", "a difference wins over a name one side lacks");
+            w = await state({}, version, {format: 1, commits: {}, contentVersion: version});
+            assert.strictEqual(w.edits().baseState, "same", "two sides without a name agree");
+            assert.deepStrictEqual(w.warnings, []);
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_a_stale_record_with_no_file_is_replaced_and_a_valid_record_is_not_the_base_of_nothing(self):
+        self.run_node(r"""
+            const w = load();
+            await w.bootWith({engine: "0123abc"}, () => w.putRecord({format: 1, commits: {engine: "aaaaaaa"}, contentVersion: 9}));
+            assert.strictEqual(w.edits().base, null, "not the base of an empty layer");
+            w.edits().noteContentVersion(10);
+            assert.deepStrictEqual(w.recordFile(), {format: 1, commits: {engine: "0123abc"}, contentVersion: 10});
+            assert.strictEqual(w.edits().baseState, "same");
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_a_bad_record_with_files_is_unknown_and_is_never_replaced(self):
+        self.run_node(r"""
+            const good = {format: 1, commits: {engine: "0123abc"}, contentVersion: 5};
+            const bad = [
+                "not json", "", "[]", "null", "5",
+                {...good, format: 2}, {...good, format: undefined}, {...good, commits: "0123abc"}, {...good, commits: null},
+                {...good, commits: []}, {...good, contentVersion: -1}, {...good, contentVersion: 2147483648},
+                {...good, contentVersion: 1.5}, {...good, contentVersion: "5"}, {format: 1, commits: {}},
+            ];
+            for (const stored of bad) {
+                const w = load();
+                await w.bootWith({engine: "0123abc"}, () => {
+                    w.put(w.edits().directory + "/assets/a.png", Buffer.from([1]));
+                    w.putRecord(stored);
+                });
+                w.edits().noteContentVersion(5);
+                const label = JSON.stringify(stored);
+                assert.strictEqual(w.edits().baseState, "unknown", label);
+                assert.strictEqual(w.edits().base, null, label);
+                const kept = Buffer.from(w.entries.get(w.dir + "/base.json").data).toString("utf8");
+                assert.strictEqual(kept, typeof stored === "string" ? stored : JSON.stringify(stored), "never rewritten: " + label);
+                assert.ok(w.edits().baseText.includes("a build that was not recorded"), w.edits().baseText);
+            }
+            // a bad commit of an otherwise valid record is dropped, the rest is kept
+            const w = load();
+            await w.bootWith({engine: "0123abc"}, () => {
+                w.put(w.edits().directory + "/assets/a.png", Buffer.from([1]));
+                w.putRecord({format: 1, commits: {engine: "0123abc", game: "../x"}, contentVersion: 5});
+            });
+            w.edits().noteContentVersion(5);
+            assert.deepStrictEqual(w.edits().base, {commits: {engine: "0123abc"}, contentVersion: 5});
+            assert.strictEqual(w.edits().baseState, "same");
+            // no file at all: a bad record is replaced
+            const empty = load();
+            await empty.bootWith({engine: "0123abc"}, () => empty.putRecord("not json"));
+            empty.edits().noteContentVersion(5);
+            assert.deepStrictEqual(empty.recordFile(), {format: 1, commits: {engine: "0123abc"}, contentVersion: 5});
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_a_layer_whose_files_cannot_be_listed_is_never_given_a_record(self):
+        self.run_node(r"""
+            const w = load();
+            w.boot();
+            w.answer(0, "Demo", {engine: "0123abc"});
+            await flushPromises();
+            w.mkdir(w.edits().directory + "/config");
+            w.FS.readdir = () => { throw new Error("EIO"); };
+            w.syncs[0].callback(null);
+            w.edits().noteContentVersion(5);
+            assert.strictEqual(w.edits().baseState, "unknown");
+            assert.strictEqual(w.entries.has(w.edits().directory + "/base.json"), false);
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_a_folder_in_memory_writes_no_record_and_says_none(self):
+        self.run_node(r"""
+            for (const options of [{noIndexedDB: true}, {noFetch: true}]) {
+                const w = load(options);
+                w.boot();
+                if (!options.noFetch) {
+                    w.answer(0, "Demo", {engine: "0123abc"});
+                    await flushPromises();
+                }
+                w.edits().noteContentVersion(5);
+                w.advance(WATCH * 5);
+                assert.strictEqual(w.edits().state, "memory");
+                assert.strictEqual(w.edits().baseState, "none");
+                assert.strictEqual(w.edits().base, null);
+                assert.strictEqual(w.edits().baseText, "");
+                assert.strictEqual(w.entries.has(w.edits().directory + "/base.json"), false);
+            }
+            // a load that failed to read: also memory
+            const w = load();
+            w.boot();
+            w.answer(0, "Demo", {});
+            await flushPromises();
+            w.syncs[0].callback(new Error("denied"));
+            w.edits().noteContentVersion(5);
+            assert.strictEqual(w.edits().baseState, "none");
+            assert.strictEqual(w.entries.has(w.edits().directory + "/base.json"), false);
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_a_bad_content_version_is_ignored_with_a_warning_and_the_first_good_one_stands(self):
+        self.run_node(r"""
+            const w = load();
+            await w.bootWith({engine: "0123abc"});
+            for (const value of [-1, 1.5, 2147483648, "5", null, undefined, NaN, Infinity, {}]) {
+                const before = w.warnings.length;
+                w.edits().noteContentVersion(value);
+                assert.strictEqual(w.warnings.length, before + 1, String(value));
+                assert.strictEqual(w.edits().base, null, String(value));
+            }
+            w.edits().noteContentVersion(0);
+            assert.strictEqual(w.recordFile().contentVersion, 0, "zero is a version");
+            const warned = w.warnings.length;
+            w.edits().noteContentVersion(0);
+            assert.strictEqual(w.warnings.length, warned, "the same value again changes nothing");
+            w.edits().noteContentVersion(7);
+            assert.strictEqual(w.recordFile().contentVersion, 0, "another value is ignored");
+            assert.strictEqual(w.edits().baseState, "same");
+            w.edits().noteContentVersion(2147483647);
+            assert.strictEqual(w.recordFile().contentVersion, 0);
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_a_record_that_cannot_be_written_leaves_no_record_and_one_warning(self):
+        self.run_node(r"""
+            const w = load({writeThrows: true});
+            await w.bootWith({});
+            w.edits().noteContentVersion(5);
+            assert.strictEqual(w.edits().base, null);
+            assert.strictEqual(w.edits().baseState, "none");
+            assert.strictEqual(w.warnings.length, 1);
+            assert.ok(w.warnings[0].includes("EROFS"), w.warnings[0]);
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_the_text_says_where_the_edits_were_made_and_where_the_page_is(self):
+        self.run_node(r"""
+            const w = load();
+            await w.bootWith({engine: "fedcba9876543210", game: "1234567"}, () => {
+                w.put(w.edits().directory + "/config/A.xml", Buffer.from("<a/>"));
+                w.putRecord({format: 1, commits: {engine: "abc1234def", game: "def5678"}, contentVersion: 12});
+            });
+            assert.strictEqual(w.edits().baseText, "Your edits were made on engine abc1234, game def5678 (content version 12); this page is " +
+                                                  "engine fedcba9, game 1234567.", "the version of the page is not told yet");
+            w.edits().noteContentVersion(13);
+            assert.strictEqual(w.edits().baseText, "Your edits were made on engine abc1234, game def5678 (content version 12); this page is " +
+                                                  "engine fedcba9, game 1234567 (content version 13).");
+            const bare = load();
+            await bare.bootWith({}, () => {
+                bare.put(bare.edits().directory + "/config/A.xml", Buffer.from("<a/>"));
+                bare.putRecord({format: 1, commits: {game: "def5678"}, contentVersion: 1});
+            });
+            bare.edits().noteContentVersion(2);
+            assert.strictEqual(bare.edits().baseText, "Your edits were made on game def5678 (content version 1); this page is " +
+                                                     "no commit recorded (content version 2).");
+            const lost = load();
+            await lost.bootWith({engine: "0123abc"}, () => lost.put(lost.edits().directory + "/config/A.xml", Buffer.from("<a/>")));
+            lost.edits().noteContentVersion(2);
+            assert.strictEqual(lost.edits().baseText, "Your edits were made on a build that was not recorded; this page is " +
+                                                     "engine 0123abc (content version 2).");
+            assert.ok(!lost.edits().baseText.includes("\n"));
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_the_export_names_the_recorded_build_while_the_manifest_says_others(self):
+        self.run_node(r"""
+            const w = load();
+            await w.bootWith({engine: "fedcba9", game: "1234567"}, () => {
+                w.put(w.edits().directory + "/config/A.xml", Buffer.from("<a/>"));
+                w.putRecord({format: 1, commits: {engine: "abc1234", game: "def5678"}, contentVersion: 12});
+            });
+            w.edits().noteContentVersion(13);
+            w.edits().exportChanges(13);
+            assert.strictEqual(w.edits().exportState, "done", w.edits().exportMessage);
+            const message = w.edits().exportMessage;
+            assert.ok(message.includes("It names the build your edits were made on (engine abc1234, game def5678), not this page's"), message);
+            assert.ok(!message.includes("\n"));
+            w.saveDownload(0, "export.zip");
+            w.edits().exportChanges(1.5);
+            assert.strictEqual(w.edits().exportState, "failed", "the argument is still checked");
+        """, after=lambda scratch: self.check_the_recorded_zip(scratch, {"engine": "abc1234", "game": "def5678"}, 12))
+
+    def check_the_recorded_zip(self, scratch: Path, commits, version):
+        package = read_package(scratch / "export.zip")
+        self.assertEqual(package.manifest.commits, commits)
+        self.assertEqual(package.manifest.content_version, version)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_an_armed_record_of_the_running_page_adds_no_sentence_and_says_the_pages_own_build(self):
+        self.run_node(r"""
+            const w = load();
+            await w.bootWith({engine: "0123abc"});
+            w.edits().noteContentVersion(21);
+            w.put(w.dir + "/config/A.xml", Buffer.from("<a/>"));
+            w.edits().exportChanges(99);
+            assert.strictEqual(w.edits().exportState, "done");
+            assert.ok(!w.edits().exportMessage.includes("It names") && !w.edits().exportMessage.includes("not recorded"), w.edits().exportMessage);
+            w.saveDownload(0, "export.zip");
+        """, after=lambda scratch: self.check_the_recorded_zip(scratch, {"engine": "0123abc"}, 21))
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_the_export_without_a_record_names_the_page_and_says_so(self):
+        self.run_node(r"""
+            const w = load();
+            await w.bootWith({engine: "0123abc"}, () => w.put(w.edits().directory + "/config/A.xml", Buffer.from("<a/>")));
+            w.edits().noteContentVersion(21);
+            assert.strictEqual(w.edits().baseState, "unknown");
+            w.edits().exportChanges(21);
+            assert.strictEqual(w.edits().exportState, "done", w.edits().exportMessage);
+            assert.ok(w.edits().exportMessage.includes("The build your edits were made on is not recorded, so the package names this page's commit"),
+                      w.edits().exportMessage);
+            w.saveDownload(0, "export.zip");
+        """, after=lambda scratch: self.check_the_recorded_zip(scratch, {"engine": "0123abc"}, 21))
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_base_json_is_neither_in_the_export_nor_in_the_signature(self):
+        self.run_node(r"""
+            const w = load();
+            await w.bootWith({}, () => w.put(w.edits().directory + "/config/A.xml", Buffer.from("<a/>")));
+            w.putRecord({format: 1, commits: {}, contentVersion: 1});
+            w.advance(WATCH * 10 + MAX_WAIT);
+            assert.strictEqual(w.writes().length, 0, "a write of the record does not mark the folder dirty");
+            w.edits().exportChanges(1);
+            assert.strictEqual(w.edits().exportState, "done");
+            w.saveDownload(0, "export.zip");
+        """, after=lambda scratch: self.assertEqual(list(read_package(scratch / "export.zip").files), ["config/A.xml"]))
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_a_discard_replaces_the_record_by_the_running_page_and_stores_it_with_the_empty_folders(self):
+        self.run_node(r"""
+            const w = load();
+            await w.bootWith({engine: "fedcba9"}, () => {
+                w.put(w.edits().directory + "/config/A.xml", Buffer.from("<a/>"));
+                w.putRecord({format: 1, commits: {engine: "abc1234"}, contentVersion: 1});
+            });
+            w.edits().noteContentVersion(2);
+            assert.strictEqual(w.edits().baseState, "changed");
+            w.edits().discard();
+            assert.deepStrictEqual(w.recordFile(), {format: 1, commits: {engine: "fedcba9"}, contentVersion: 2});
+            assert.strictEqual(w.edits().baseState, "same");
+            assert.strictEqual(w.writes().length, 1, "one write, the record in it");
+            w.writes()[0].callback(null);
+            assert.strictEqual(w.reloads, 1);
+            // a layer that had no record at all starts from this build too
+            const lost = load();
+            await lost.bootWith({engine: "fedcba9"}, () => lost.put(lost.edits().directory + "/config/A.xml", Buffer.from("<a/>")));
+            lost.edits().noteContentVersion(2);
+            assert.strictEqual(lost.edits().baseState, "unknown");
+            lost.edits().discard();
+            assert.strictEqual(lost.edits().baseState, "same");
+            assert.strictEqual(lost.recordFile().contentVersion, 2);
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_a_discard_before_the_version_is_told_records_it_when_it_comes_and_a_failed_flush_keeps_the_text(self):
+        self.run_node(r"""
+            const w = load();
+            await w.bootWith({engine: "fedcba9"}, () => w.put(w.edits().directory + "/config/A.xml", Buffer.from("<a/>")));
+            w.edits().discard();
+            assert.strictEqual(w.recordFile(), null);
+            w.writes()[0].callback(new Error("quota exceeded"));
+            assert.strictEqual(w.edits().discardState, "failed");
+            assert.ok(w.edits().discardError.includes("quota exceeded") && w.edits().discardError.includes("try Discard again"));
+            assert.strictEqual(w.reloads, 0);
+            w.edits().noteContentVersion(4);
+            assert.deepStrictEqual(w.recordFile(), {format: 1, commits: {engine: "fedcba9"}, contentVersion: 4});
+        """)
 
     # discard
 
