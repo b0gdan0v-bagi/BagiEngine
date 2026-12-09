@@ -544,4 +544,189 @@ namespace BECore::Tests {
         EXPECT_EQ(MergedNode(file, loaded, inlined, reference), Text(R"(<node name="F"><children><!-- kept --><node name="Box"/></children></node>)"));
     }
 
+    namespace {
+
+        /**
+         * The text of the node @p file after PatchNodeElement from @p loaded to @p current. The file loads as @p loaded: the n-th node of the file, counted
+         * with the nested ones, has the normal form of the n-th node of @p loaded, but for the root when @p rootLoadsAs is given.
+         */
+        String ExactNode(const char* file, const char* loaded, const char* current, const char* rootLoadsAs = nullptr) {
+            pugi::xml_document target;
+            pugi::xml_document base;
+            pugi::xml_document wanted;
+            Parse(target, file);
+            Parse(base, loaded);
+            Parse(wanted, current);
+            pugi::xml_document rootForm;
+            if (rootLoadsAs) {
+                Parse(rootForm, rootLoadsAs);
+            }
+            const auto collect = [](pugi::xml_node root) {
+                Vector<pugi::xml_node> nodes{root};
+                CollectNodes(root.child("children"), nodes);
+                return nodes;
+            };
+            const Vector<pugi::xml_node> fileNodes = collect(target.document_element());
+            const Vector<pugi::xml_node> loadedNodes = collect(base.document_element());
+            EXPECT_EQ(fileNodes.size(), loadedNodes.size());
+
+            PatchNodeElement(target.document_element(), wanted.document_element(), base.document_element(), [&](pugi::xml_node fileNode, pugi::xml_node out) {
+                const auto found = eastl::find(fileNodes.begin(), fileNodes.end(), fileNode);
+                if (found == fileNodes.end()) {
+                    ADD_FAILURE() << "asked for a node that is not one of the file";
+                    return false;
+                }
+                out.append_copy(rootLoadsAs && found == fileNodes.begin() ? rootForm.document_element() : loadedNodes[static_cast<size_t>(found - fileNodes.begin())]);
+                return true;
+            });
+            return XmlFieldDiff::CompactText(target.document_element());
+        }
+
+        constexpr const char* kShapeFile = R"(<node name="F" layer="2">
+  <components>
+    <!-- where it is -->
+    <component type="Transform" y="0" x="1"/>
+    <!-- how it looks -->
+    <component type="Quad" blend="Alpha"/>
+    <component type="Text"/>
+  </components>
+  <children>
+    <!-- the first -->
+    <node name="A"><components><component type="Quad"/></components></node>
+    <node ref="nodes/Box" name="B"/>
+    <!-- the last -->
+    <node name="C"/>
+  </children>
+</node>)";
+
+        constexpr const char* kShapeLoaded = R"(<node name="F" layer="2"><components>
+  <component type="Transform" x="1"/><component type="Quad" blend="Alpha"/><component type="Text"/>
+</components><children>
+  <node name="A"><components><component type="Quad"/></components></node><node ref="nodes/Box" name="B"/><node name="C"/>
+</children></node>)";
+
+    }  // namespace
+
+    TEST(SceneElementPatchTest, ANodeThatLoadsAsItsBaseTakesARemovedComponentWithTheCommentAboveIt) {
+        const char* current = R"(<node name="F" layer="2"><components>
+  <component type="Transform" x="1"/><component type="Text"/>
+</components><children>
+  <node name="A"><components><component type="Quad"/></components></node><node ref="nodes/Box" name="B"/><node name="C"/>
+</children></node>)";
+
+        EXPECT_EQ(ExactNode(kShapeFile, kShapeLoaded, current), Text(R"(<node name="F" layer="2">
+  <components>
+    <!-- where it is -->
+    <component type="Transform" y="0" x="1"/>
+    <component type="Text"/>
+  </components>
+  <children>
+    <!-- the first -->
+    <node name="A"><components><component type="Quad"/></components></node>
+    <node ref="nodes/Box" name="B"/>
+    <!-- the last -->
+    <node name="C"/>
+  </children>
+</node>)"));
+    }
+
+    TEST(SceneElementPatchTest, ANodeThatLoadsAsItsBaseTakesAComponentInsertedBeforeAnotherAtItsPlace) {
+        const char* current = R"(<node name="F" layer="2"><components>
+  <component type="Transform" x="1"/><component type="Clip"/><component type="Quad" blend="Alpha"/><component type="Text"/>
+</components><children>
+  <node name="A"><components><component type="Quad"/></components></node><node ref="nodes/Box" name="B"/><node name="C"/>
+</children></node>)";
+
+        EXPECT_EQ(ExactNode(kShapeFile, kShapeLoaded, current), Text(R"(<node name="F" layer="2">
+  <components>
+    <!-- where it is -->
+    <component type="Transform" y="0" x="1"/>
+    <component type="Clip"/>
+    <!-- how it looks -->
+    <component type="Quad" blend="Alpha"/>
+    <component type="Text"/>
+  </components>
+  <children>
+    <!-- the first -->
+    <node name="A"><components><component type="Quad"/></components></node>
+    <node ref="nodes/Box" name="B"/>
+    <!-- the last -->
+    <node name="C"/>
+  </children>
+</node>)"));
+    }
+
+    TEST(SceneElementPatchTest, ANodeThatLoadsAsItsBaseTakesARemovedChildAndAnInstanceAmongThemWithTheirComments) {
+        const char* current = R"(<node name="F" layer="2"><components>
+  <component type="Transform" x="1"/><component type="Quad" blend="Alpha"/><component type="Text"/>
+</components><children><node ref="nodes/Box" name="B"/></children></node>)";
+
+        EXPECT_EQ(ExactNode(kShapeFile, kShapeLoaded, current), Text(R"(<node name="F" layer="2">
+  <components>
+    <!-- where it is -->
+    <component type="Transform" y="0" x="1"/>
+    <!-- how it looks -->
+    <component type="Quad" blend="Alpha"/>
+    <component type="Text"/>
+  </components>
+  <children>
+    <node ref="nodes/Box" name="B"/>
+  </children>
+</node>)"));
+
+        // A reference below goes the same way
+        const char* withoutInstance = R"(<node name="F" layer="2"><components>
+  <component type="Transform" x="1"/><component type="Quad" blend="Alpha"/><component type="Text"/>
+</components><children><node name="A"><components><component type="Quad"/></components></node><node name="C"/></children></node>)";
+        EXPECT_EQ(ExactNode(kShapeFile, kShapeLoaded, withoutInstance), Text(R"(<node name="F" layer="2">
+  <components>
+    <!-- where it is -->
+    <component type="Transform" y="0" x="1"/>
+    <!-- how it looks -->
+    <component type="Quad" blend="Alpha"/>
+    <component type="Text"/>
+  </components>
+  <children>
+    <!-- the first -->
+    <node name="A"><components><component type="Quad"/></components></node>
+    <!-- the last -->
+    <node name="C"/>
+  </children>
+</node>)"));
+    }
+
+    TEST(SceneElementPatchTest, ANodeThatLoadsAsItsBaseTakesAMovedChildAndKeepsTheComments) {
+        const char* current = R"(<node name="F" layer="2"><components>
+  <component type="Transform" x="1"/><component type="Quad" blend="Alpha"/><component type="Text"/>
+</components><children>
+  <node name="C"/><node name="A"><components><component type="Quad"/></components></node><node ref="nodes/Box" name="B"/>
+</children></node>)";
+
+        EXPECT_EQ(ExactNode(kShapeFile, kShapeLoaded, current), Text(R"(<node name="F" layer="2">
+  <components>
+    <!-- where it is -->
+    <component type="Transform" y="0" x="1"/>
+    <!-- how it looks -->
+    <component type="Quad" blend="Alpha"/>
+    <component type="Text"/>
+  </components>
+  <children>
+    <!-- the last -->
+    <node name="C"/>
+    <!-- the first -->
+    <node name="A"><components><component type="Quad"/></components></node>
+    <node ref="nodes/Box" name="B"/>
+  </children>
+</node>)"));
+    }
+
+    TEST(SceneElementPatchTest, ANodeThatChangedUnderTheEditsIsMergedAndNothingOfItIsRemoved) {
+        // The file holds a component that the base does not: the file is not what the base was read from
+        const char* changedFile = R"(<node name="F"><components><component type="Transform" x="1"/><component type="Extra"/></components></node>)";
+        const char* loaded = R"(<node name="F"><components><component type="Transform" x="1"/></components></node>)";
+        const char* current = R"(<node name="F"><components><component type="Transform" x="2"/></components></node>)";
+
+        EXPECT_EQ(ExactNode(changedFile, loaded, current, changedFile), Text(R"(<node name="F"><components><component type="Transform" x="2"/><component type="Extra"/></components></node>)"));
+    }
+
 }  // namespace BECore::Tests

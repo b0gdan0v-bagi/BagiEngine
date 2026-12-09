@@ -80,6 +80,28 @@ namespace BECore {
         CoreManager::GetFrameDemand().Request();  // the update of this frame may be over
     }
 
+    void ParticleEmitterComponent::BurstAtCenter(int32_t count, Color tint) {
+        const Rect rect = NodeRect();
+        Burst(rect.x + rect.w * kHalf, rect.y + rect.h * kHalf, count, tint);
+    }
+
+    void ParticleEmitterComponent::AdvancePreview(float dt) {
+        if (!IsEnabled()) {
+            return;
+        }
+        PrepareToStep();
+        _simulation.Update(_effect, NodeRect(), dt);
+    }
+
+    void ParticleEmitterComponent::ResetPreview() {
+        Clear();
+        if (_playOnStart) {
+            Play();
+        } else {
+            Stop();
+        }
+    }
+
     void ParticleEmitterComponent::OnEnabledChanged() {
         if (IsEnabled()) {
             CoreManager::GetFrameDemand().Request();  // no update has run to ask while it slept
@@ -141,13 +163,17 @@ namespace BECore {
         ParticleSimulation::ReserveGeometry(wanted, _vertices, _indices);
     }
 
-    void ParticleEmitterComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& e) {
+    void ParticleEmitterComponent::PrepareToStep() {
         // The lookup of a loaded texture in the cache is a shared lock per update, no allocation: the price of noticing an evict
         const bool evicted = _texture && !_loadedPath.Empty() && !CoreManager::GetResourceManager().GetCache().Holds(_loadedPath, _texture.Get());
         if (evicted || _effect.spriteId != _resolvedSpriteId || _effect.texturePath != _resolvedTexturePath) {
             ResolveSprite();
         }
         ReservePools();
+    }
+
+    void ParticleEmitterComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& e) {
+        PrepareToStep();
         FrameDemand& demand = CoreManager::GetFrameDemand();
         const AnimationFrameClass frameClass = FrameClassOf(_effect.frameClass);
         // A held decorative effect keeps its picture, also in a frame that runs for another reason
@@ -164,8 +190,7 @@ namespace BECore {
         if (_burstAction.Empty() || e.action != _burstAction) {
             return;
         }
-        const Rect rect = NodeRect();
-        Burst(rect.x + rect.w * kHalf, rect.y + rect.h * kHalf);
+        BurstAtCenter();
     }
 
     void ParticleEmitterComponent::OnDraw() {

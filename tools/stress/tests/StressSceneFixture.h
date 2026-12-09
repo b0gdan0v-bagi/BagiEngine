@@ -10,6 +10,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
 #include <Games/GameManager.h>
+#include <Stress/Components/StressStateComponent.h>
 #include <Stress/StressGame.h>
 #include <gtest/gtest.h>
 
@@ -61,6 +62,14 @@ namespace BECore::Stress::Tests {
 
         void SetCount(uint32_t count) {
             StressGame::GetActive()->GetState().SetCount(count);
+        }
+
+        /// Puts a StressStateComponent of @p count on a new node of the scene @p sceneName, as a game that is not BagiStress does in its scene file
+        IntrusivePtr<StressStateComponent> AddStateComponent(const char* sceneName, uint32_t count) {
+            IntrusivePtr<StressStateComponent> component = New<StressStateComponent>();
+            component->_count = count;
+            GetScene(sceneName).GetRootNode().AddChild("State"_intern)->AddComponent(component);
+            return component;
         }
 
         /// One frame of the scene: the clock, the update (the tweens are advanced by the test when it wants them)

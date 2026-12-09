@@ -2,6 +2,7 @@
 
 #include <BECore/Edit/ComponentEditCommand.h>
 #include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/EditJournal.h>
 #include <BECore/Edit/InstanceOverrides.h>
 #include <BECore/Edit/SceneEditCommands.h>
 #include <BECore/Edit/SceneEditHistory.h>
@@ -28,11 +29,6 @@ namespace BECore {
 
         /// What a revert writes into a node as it was read: the fields a component does not save too, and the instances as instances
         constexpr NodeWriteOptions kAsRead{.keepUnsavedFields = true, .keepSourceRefs = true};
-
-        /// Whether the revert of an item of @p kind moves what other items say of places and objects
-        bool ChangesList(InstanceOverrideKind kind) {
-            return kind != InstanceOverrideKind::NodeField && kind != InstanceOverrideKind::ComponentField && kind != InstanceOverrideKind::ElementField;
-        }
 
         IComponent* FindComponentOf(const SceneNode& node, StringView type, uint32_t ordinal) {
             for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
@@ -139,6 +135,18 @@ namespace BECore {
             return inserted;
         }
 
+        /// What @p item was is the prefab's again, so the journal must not call it an edit: an undo of the revert brings back what was there, edited or written by code,
+        /// and "Apply" must not take it for the person's. Answers @p reverted
+        bool Reverted(SceneEditHistory& history, const InstanceOverride& item, bool reverted) {
+            if (reverted) {
+                history.ForgetEdit(item.MakeEditKey());
+                if (item.kind == InstanceOverrideKind::WholeComponent) {
+                    history.ForgetEdit(EditKey::OfElementList(item.node, item.componentType, item.componentOrdinal));
+                }
+            }
+            return reverted;
+        }
+
     }  // namespace
 
     bool InstanceOverrides::Apply(Scene& scene, const InstanceOverride& item) {
@@ -147,17 +155,19 @@ namespace BECore {
         if (node == nullptr) {
             return false;
         }
+        const SceneEditHistory::JournalPause pause(history);
         switch (item.kind) {
             case InstanceOverrideKind::NodeField:
-                return item.field->name == kNameField ? history.RenameNode(scene, *node, item._prefabNode->GetName()) : history.SetNodeLayer(scene, *node, item._prefabNode->GetLayer());
+                return Reverted(history, item,
+                                item.field->name == kNameField ? history.RenameNode(scene, *node, item._prefabNode->GetName()) : history.SetNodeLayer(scene, *node, item._prefabNode->GetLayer()));
             case InstanceOverrideKind::ChildAdded: {
                 SceneNode* const child = FindNodeByRuntimeId(*node, item.child);
-                return child != nullptr && history.RemoveNode(scene, *child);
+                return Reverted(history, item, child != nullptr && history.RemoveNode(scene, *child));
             }
             case InstanceOverrideKind::ChildRemoved:
-                return InsertNodeOf(scene, *node, *item._prefabNode, item._at, item.label);
+                return Reverted(history, item, InsertNodeOf(scene, *node, *item._prefabNode, item._at, item.label));
             case InstanceOverrideKind::ComponentRemoved:
-                return InsertComponentOf(scene, *node, *item._prefabComponent, item._at, item.label);
+                return Reverted(history, item, InsertComponentOf(scene, *node, *item._prefabComponent, item._at, item.label));
             default:
                 break;
         }
@@ -171,23 +181,23 @@ namespace BECore {
         UICanvasComponent* const canvas = component->Cast<UICanvasComponent>();
         switch (item.kind) {
             case InstanceOverrideKind::ComponentField:
-                return RevertField(scene, *component, nullptr, {}, *item.field, item.prefab, item.label);
+                return Reverted(history, item, RevertField(scene, *component, nullptr, {}, *item.field, item.prefab, item.label));
             case InstanceOverrideKind::ElementField: {
                 UIElement* const element = canvas != nullptr ? FindAuthoredElement(*canvas, item._indices) : nullptr;
-                return element != nullptr && RevertField(scene, *component, element, item.part, *item.field, item.prefab, item.label);
+                return Reverted(history, item, element != nullptr && RevertField(scene, *component, element, item.part, *item.field, item.prefab, item.label));
             }
             case InstanceOverrideKind::ElementAdded:
-                return history.RemoveListElement(scene, *component, ListPath(item._indices, kChildrenElementName), item._at).has_value();
+                return Reverted(history, item, history.RemoveListElement(scene, *component, ListPath(item._indices, kChildrenElementName), item._at).has_value());
             case InstanceOverrideKind::PartAdded:
-                return history.RemoveListElement(scene, *component, ListPath(item._indices, kPartsField), item._at).has_value();
+                return Reverted(history, item, history.RemoveListElement(scene, *component, ListPath(item._indices, kPartsField), item._at).has_value());
             case InstanceOverrideKind::ElementRemoved:
-                return InsertListItemOf(scene, *component, item._indices, kChildrenElementName, item._at, item._prefabOwner, item._prefabAt, item.label);
+                return Reverted(history, item, InsertListItemOf(scene, *component, item._indices, kChildrenElementName, item._at, item._prefabOwner, item._prefabAt, item.label));
             case InstanceOverrideKind::PartRemoved:
-                return InsertListItemOf(scene, *component, item._indices, kPartsField, item._at, item._prefabOwner, item._prefabAt, item.label);
+                return Reverted(history, item, InsertListItemOf(scene, *component, item._indices, kPartsField, item._at, item._prefabOwner, item._prefabAt, item.label));
             case InstanceOverrideKind::ComponentAdded:
-                return history.RemoveComponent(scene, *node, item.componentType);
+                return Reverted(history, item, history.RemoveComponent(scene, *node, item.componentType));
             case InstanceOverrideKind::WholeComponent:
-                return history.RemoveComponent(scene, *node, item.componentType) && InsertComponentOf(scene, *node, *item._prefabComponent, item._at, item.label);
+                return Reverted(history, item, history.RemoveComponent(scene, *node, item.componentType) && InsertComponentOf(scene, *node, *item._prefabComponent, item._at, item.label));
             default:
                 return false;
         }
@@ -232,7 +242,7 @@ namespace BECore {
             }
             // A change of a list moves what the other items say, so they are asked again after one
             for (const InstanceOverride& item : Of(*current)) {
-                if (isWanted(item) && Apply(scene, item) && ChangesList(item.kind)) {
+                if (isWanted(item) && Apply(scene, item) && !IsFieldKind(item.kind)) {
                     listChanged = true;
                     break;
                 }

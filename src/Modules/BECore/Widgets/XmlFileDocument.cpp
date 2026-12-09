@@ -3,6 +3,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Widgets/ContentFindings.h>
 #include <EASTL/algorithm.h>
@@ -131,6 +132,29 @@ namespace BECore {
         _pendingNotes.clear();
         AppendSaveNotes(notes);
         return notes;
+    }
+
+    std::expected<void, ControlError> XmlFileDocument::RestoreFileText(StringView text) {
+        const std::expected<Path, ControlError> file = ReadFile();
+        if (!file) {
+            return std::unexpected(file.error());
+        }
+        XmlDocument document;
+        if (!document.LoadFromString(String(text))) {
+            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{}: {}", ClientName(), DescribeParseError(text))));
+        }
+        const std::expected<String, String> form = LoadForm(document.GetRoot().GetPugiNode(), text);
+        if (!form || *form != _current) {
+            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} does not load as the document does", ClientName())));
+        }
+        const Path target = PrepareConfigWrite(_fileSystem, *file);
+        if (const auto written = WriteFileAtomically(target.View(), text); !written) {
+            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} cannot be written", ClientName())));
+        }
+        _fileText = String(text);
+        _base = _current;
+        LOG_INFO("{}: restored to the bytes it had, in {}", LogName(), target.View());
+        return {};
     }
 
     std::expected<Optional<String>, ControlError> XmlFileDocument::PatchCopy(XmlDocument& document) {

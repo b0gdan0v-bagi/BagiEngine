@@ -57,7 +57,7 @@ namespace BECore {
     // While the scenes are edited (PlaySession) the input mode is Edit whatever the toolbar's choice; a mark says that a Play's changes are discarded at its Stop,
     // and before a Stop replaces the nodes (ScenesWillRestoreEvent) the drags end and every node, canvas and element kept of the scene is let go.
     // While the scenes are edited the item boards of the active scene stand in their preview (SyncBoardPreviews, synced before the scene pass and ended with the
-    // editing or with the widget), and a selected board or zone node has its zones and slots outlined (ViewportZoneGizmos).
+    // editing or with the widget), and a selected board or zone node has its zones and slots outlined (ViewportZoneGizmos), a selected emitter its area, cone and reach (DrawEmitterOutlines).
     // In remote mode (RemoteSessionRegistry::GetRemote) the window is RemoteViewportView's: the attached program's picture, on which a click selects; no scene pass, no input to a game, no drag.
     // viewport.capture saves the target of the next scene pass (SaveViewportCapture), which holds what the game draws and nothing of the editor's drawing over the image. An Update without a
     // scene pass refuses the request with a toast: a request kept would save a picture later, when nobody expects it.

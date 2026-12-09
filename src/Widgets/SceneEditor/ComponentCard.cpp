@@ -29,6 +29,7 @@ namespace BECore {
         /// The serialized name of the flag the checkbox writes: what OnPropertyWritten() and the touch marks know it by
         constexpr StringView kEnabledField = "enabled";
         constexpr StringView kCopiedText = "Component copied";
+        constexpr const char* kApplyDisabledTooltip = "No field of this component was edited here; a row of the Prefab overrides section applies one written by code";
         constexpr StringView kCopyFailedText = "The component was not copied: the clipboard refused it";
 
         void CopyToClipboard(const IComponent& component) {
@@ -66,7 +67,7 @@ namespace BECore {
             ItemTooltip(kEnabledTooltip);
         }
 
-        void DrawMenu(IComponent& component, const ComponentCardContext& context, ComponentCardAnswer& answer) {
+        void DrawMenu(IComponent& component, const ComponentCardContext& context, const ComponentApplyOffer& apply, ComponentCardAnswer& answer) {
             if (!ImGui::BeginPopup(kMenuPopup)) {
                 return;
             }
@@ -77,6 +78,14 @@ namespace BECore {
             if (ImGui::MenuItem(ICON_LC_COPY " Copy")) {
                 CopyToClipboard(component);
             }
+            if (apply.shown) {
+                if (ImGui::MenuItem(ICON_LC_UPLOAD " Apply to prefab##card_apply_prefab", nullptr, false, apply.enabled)) {
+                    answer.applyToPrefab = true;
+                }
+                if (!apply.enabled) {
+                    ItemTooltip(kApplyDisabledTooltip);
+                }
+            }
             if (ImGui::MenuItem(ICON_LC_TRASH_2 " Remove")) {
                 answer.remove = true;
             }
@@ -85,7 +94,7 @@ namespace BECore {
 
     }  // namespace
 
-    ComponentCardAnswer DrawComponentCard(int index, IComponent& component, const ComponentCardContext& context, FunctionRef<bool()> body) {
+    ComponentCardAnswer DrawComponentCard(int index, IComponent& component, const ComponentCardContext& context, const ComponentApplyOffer& apply, FunctionRef<bool()> body) {
         ComponentCardAnswer answer;
         const ClassMeta& meta = component.GetTypeMeta();
         const ImGuiPalette& palette = GetImGuiPalette();
@@ -127,7 +136,7 @@ namespace BECore {
         }
         ImGui::PopStyleColor();
         // Before the body, so the fields of this frame show what the menu did
-        DrawMenu(component, context, answer);
+        DrawMenu(component, context, apply, answer);
 
         float bottom = headerMax.y;
         if (open) {

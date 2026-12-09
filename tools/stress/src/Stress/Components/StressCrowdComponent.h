@@ -21,7 +21,7 @@ namespace BECore::Stress {
      * TransformComponent, a ModelRendererComponent and an AnimatorComponent, so the load is what a game would pay for them.
      *
      * Nodes are made and removed only when `StressState::Version()` moved. Camera, light and floor are the scene file's; the light loses its
-     * shadow under `--stress-no-shadow`. Does nothing while the game is not the active `StressGame`.
+     * shadow under `--stress-no-shadow`. Does nothing without a stress context (`FindStressContext`).
      */
     class StressCrowdComponent : public IComponent {
         BE_CLASS(StressCrowdComponent, CATEGORY = animation)

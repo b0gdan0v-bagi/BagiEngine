@@ -215,11 +215,39 @@ On a component the node file has, the bar means "differs from the node file". On
 
 ## Take an override back
 
-Press the arrow. `Three` turns blue, the colour of the file, and the row leaves the list. The button of a row in the section does the same, and it also takes back what has no field to stand beside, such as an added component. This is a change of the scene like any other: undo (`Ctrl+Z`, `Cmd+Z` on a Mac) brings the orange back.
+Press the arrow. `Three` turns blue, the colour of the file, and the row leaves the list. The button of a row in the section does the same, and it also takes back what has no field to stand beside, such as an added component. This is a change of the scene like any other: undo (`Ctrl+Z`, `Cmd+Z` on a Mac) brings the orange back. It comes back as a difference only, not as an edit of yours, so to write it into the file you change the value once more.
 
 `Revert all`, under the rows, takes back everything the node overrides at once. `Three` jumps to the corner of the scene, turns blue and says `Badge`. Only its name stays, because that is what the scene calls it. One undo brings it all back.
 
 A locked node shows the section greyed out. While the game plays there is no section: what the nodes hold then is the game's, and `Stop` throws it away.
+
+## Make an override the prefab's own
+
+Sometimes the override is what you wanted all along: the colour of `Three` should be the colour of every badge. Reverting would throw it away. Apply writes it into the node file instead. Only what you edited can be applied, and the orange of `Three` comes from the scene file, so its button is grey as it stands. Change the colour of the quad in its card a little, so that the edit is yours. Then press the second button of the row `QuadRendererComponent.color`, the one with the arrow that points up. A toast says what was written:
+
+<!-- illustration: the toast of an apply; the file is the one the instance comes from -->
+```text
+Applied 1 to nodes/Badge
+```
+
+`Badge.xml` now holds the colour you set, `One` and `Two` take it, and `Three` has no row for the colour any more, because it no longer differs from its file. Everything else `Three` overrides stays as it was. The file keeps its look: the editor changes the one value and leaves your comments and the order of the lines alone. Like a change of the file by hand, an apply makes the other instances anew and may make the editor forget the undo steps of the scene. The file is written at once and is not a step of the scene, so `Ctrl+Z` does not take it back; [Take an apply back](#take-an-apply-back) does.
+
+Two more places apply more than one row:
+
+- The menu of a card (the three dots) has `Apply to prefab`. It writes what you edited on that component, also a component you added, which goes into the file as a new component.
+- `Apply all`, beside `Revert all`, writes what you edited on this node and on everything below it.
+
+The button of a row and these two take only what you edited, in the inspector, with the gizmo or through the control API. A value the scene file gave `Three` is not an edit: the button of a row stays grey until you edit that field, and `Apply all` until you edit any field of `Three` or below it. The reason is that a component may write its own fields while the editor is open, as a chess piece sets its position, and a click must not copy that into the prefab. A field you took back with the arrow is not an edit any more either, even after an undo, and neither is one you changed and then undid. What was left out is in the toast, with the first two reasons and how many more there are.
+
+### Add and remove things
+
+The same buttons write what you added or removed. Add a `ClickableComponent` to `BadgeOne` with `Add Component`, and its row, `ClickableComponent added`, gets a button of its own; rest the pointer on it to read what it writes: `Insert the component into nodes/Badge`. Press it and the component is in `Badge.xml`, so all three badges have it. The same holds for a component you removed, a child node you added or removed, and the elements and parts of a UI canvas. A thing you removed is taken out of the file and out of every instance that did not override it. Something that a component or a script added in code, not you in the editor, stays grey: its tooltip says `Written by code, not edited`.
+
+Two things cannot be applied yet, and the toast says so: what lies below an instance that the node file itself nests (that is an override of the nested `<node ref>`, so apply it in the nested file), and the elements of a canvas that loads its `source` from a file (they belong to that file). If you changed the node file in its own window and did not save, the apply saves those changes too, and the toast says so. While the game plays there is no section and nothing to apply.
+
+### Take an apply back
+
+An apply is not a step of the scene, so `Ctrl+Z` does not take it back. The section has `Undo last apply` for it, beside `Apply all`, also when the node has no overrides left. Rest the pointer on it to see the file and the count it will take back. Press it: the node file is what it was before, the instances follow it again, and the badge you applied from has its override back, with the value you gave it, so you can apply it again or revert it. The editor keeps the last eight applies, and each press takes back the latest one. If someone changed the node file since (a save of its window, an undo in it, an edit on disk), the undo refuses with a toast and changes nothing; take the file back by hand then.
 
 ## Change the node file while the editor is open
 

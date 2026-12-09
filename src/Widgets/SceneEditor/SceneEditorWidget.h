@@ -33,7 +33,9 @@ namespace pugi {
 namespace BECore {
 
     class ConfigManager;
+    class ContentDocuments;
     class NodeFileImages;
+    class NodeFileSync;
     class PrefabOverridesInspector;
     class UICanvasComponent;
     struct FieldHelpSavedEvent;
@@ -78,6 +80,13 @@ namespace BECore {
         /// The overrides of the instances are read against @p images in place of the program's, for a test whose scene was made from them; before Initialize, and they outlive the widget
         void SetNodeFileImages(NodeFileImages& images) {
             _nodeFileImages = &images;
+        }
+
+        /// An apply to a prefab writes the node files of @p documents and makes the instances follow through @p sync in place of the program's, for a test whose node files lie
+        /// elsewhere; before Initialize, and they outlive the widget
+        void SetNodeFileTargets(ContentDocuments& documents, NodeFileSync& sync) {
+            _contentDocuments = &documents;
+            _nodeFileSync = &sync;
         }
 
         /// The scene and the node files with unsaved changes, for `editor_state` (`.claude/rules/control-editor-api.md`); nothing without an active scene
@@ -239,9 +248,10 @@ namespace BECore {
         /// without its asset line keeps the component list. What a card changes and its "Remove" are steps of the edit history (SceneEditorEdits)
         void DrawComponents();
 
-        /// Takes back what was clicked in the overrides section or on a reset arrow of a prefab field of @p node, the inspected one, and lets go of what a change
-        /// of the tree removed: the nodes that are left stay selected, and the selection and the UI element are announced anew
-        void ApplyPrefabRevert(SceneNode& node);
+        /// Does what was clicked in the overrides section, on a reset arrow of a prefab field or in a card's menu of @p node, the inspected one (a revert, or an apply to
+        /// the prefab with a toast of what it did), and lets go of what a change of the tree removed or made anew: the nodes that are left stay selected, and the
+        /// selection and the UI element are announced anew
+        void ApplyPrefabRequest(SceneNode& node);
 
         /**
          * @brief Writes the pending canvas rects into their node files (UINodeFileSession), then saves the active scene with SaveSceneToConfig; the unsaved mark stays when that fails. Not to be
@@ -267,6 +277,8 @@ namespace BECore {
         FieldHelp _fieldHelp;
         FieldTooltips _fieldTooltips{_fieldHelp, _componentDefaults};
         UniquePtr<PrefabOverridesInspector> _prefabOverrides;  // made by Initialize
+        ContentDocuments* _contentDocuments = nullptr;         // null: the program's
+        NodeFileSync* _nodeFileSync = nullptr;                 // null: the program's
         NodeFileImages* _nodeFileImages = nullptr;             // null: the program's
         Vector<SceneNode*> _boxHits;                           // the nodes of a rubber band, kept for its capacity
         Vector<SceneNode*> _pathAncestors;                     // the same for the breadcrumbs

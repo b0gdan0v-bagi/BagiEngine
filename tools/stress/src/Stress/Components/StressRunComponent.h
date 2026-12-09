@@ -19,7 +19,7 @@ namespace BECore::SceneEvents {
 
 namespace BECore::Stress {
 
-    class StressGame;
+    class StressContext;
 
     /**
      * @brief The measurement of a run: sits on the node `Run` of every scene, counts frames and, when the command line asks for a measuring run,
@@ -30,7 +30,7 @@ namespace BECore::Stress {
      *
      * **Fixed mode.** A sample is the `FrameStats` of the last finished frame, which this update (inside the next frame) reads once per new frame
      * id, with the physics this component read in the update of that frame. The frame that notices a change of `StressState::Version()` builds the
-     * new nodes, so it and the next `warmup` frames are skipped; while `StressGame::IsReadyToMeasure()` is false the warm-up stays ahead. After
+     * new nodes, so it and the next `warmup` frames are skipped; while `StressContext::IsReadyToMeasure()` is false the warm-up stays ahead. After
      * `frames` samples the line (`FormatJsonLine`) goes to the sink and `ApplicationEvents::QuitEvent` is emitted, once.
      *
      * **Ramp mode** (`--stress-ramp`, which wins over `--stress-frames`). Each new frame's sample goes to the `RampController`, and the count it
@@ -78,7 +78,7 @@ namespace BECore::Stress {
         void ApplyBatchingChoice(const StressSettings& settings);
 
         /// Ends a run that would measure a 3D scene which draws nothing; true when it did
-        bool RefuseWithout3D(const StressGame& game);
+        bool RefuseWithout3D(const StressContext& stress);
 
         /// The sample of the last finished frame when it is one to measure and this component has not looked at it yet; every update calls it once
         Optional<StressSample> TakeNewSample();
@@ -86,16 +86,16 @@ namespace BECore::Stress {
         PhysicsNumbers ReadPhysics();
         /// The threads of the physics world of this scene, 0 without one
         uint32_t GetPhysicsThreads() const;
-        void UpdateFixed(const StressGame& game);
-        void UpdateRamp(StressGame& game);
+        void UpdateFixed(const StressContext& stress);
+        void UpdateRamp(StressContext& stress);
         /// Prints the line of the run and ends it
-        void FinishFixed(const StressGame& game);
-        void FinishRamp(const StressGame& game);
+        void FinishFixed(const StressContext& stress);
+        void FinishRamp(const StressContext& stress);
         void Print(const String& line) const;
         /// Asks the application to quit; a page shows @p result instead
         static void EndRun(StringView result);
         static bool IsManualClock();
-        static RunTarget TargetOf(const StressGame& game);
+        static RunTarget TargetOf(const StressContext& stress);
 
         PoolString _counterName = StressNames::objectsCounter;
         StressRecorder _recorder;

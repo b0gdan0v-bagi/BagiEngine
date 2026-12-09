@@ -96,5 +96,8 @@
     <widget
       type="AssetPanelWidget"
       asset="PhysicsPanel" />
+    <widget
+      type="AssetPanelWidget"
+      asset="ParticleEditorPanel" />
   </widgets>
 </root>

@@ -5,9 +5,12 @@
 #include <BECore/Cook/ContentCooker.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/UI/UIValueText.h>
 #include <Demo/DemoNames.h>
 #include <Events/InputEvents.h>
 #include <Generated/DemoGame.gen.hpp>
+#include <Stress/Components/StressStateComponent.h>
+#include <Stress/StressContext.h>
 
 namespace BECore::Demo {
 
@@ -44,17 +47,54 @@ namespace BECore::Demo {
     }
 
     void DemoGame::SwitchScene(PoolString name) {
+        if (!DemoStressNames::IsOffered(name)) {
+            return;
+        }
         SceneManager& scenes = CoreManager::GetSceneManager();
-        const Scene* shown = scenes.GetActiveScene();
+        Scene* const shown = scenes.GetActiveScene();
         scenes.SetActiveScene(name);
         if (scenes.GetActiveScene() != shown) {
+            if (shown) {
+                Stress::ReleaseStressScene(*shown);
+            }
             _control.NoteChange();
         }
+    }
+
+    Optional<uint32_t> DemoGame::GetStressCount() const {
+        const Scene* const shown = CoreManager::GetSceneManager().GetActiveScene();
+        const DemoStressScene* const row = shown ? DemoStressNames::Find(shown->GetName()) : nullptr;
+        const Stress::StressContext* const context = row && row->counted ? Stress::FindStressContext(*shown) : nullptr;
+        if (context == nullptr) {
+            return {};
+        }
+        return context->GetState().GetCount();
+    }
+
+    bool DemoGame::SetStressCount(uint32_t count) {
+        const Scene* const shown = CoreManager::GetSceneManager().GetActiveScene();
+        const DemoStressScene* const row = shown ? DemoStressNames::Find(shown->GetName()) : nullptr;
+        const Stress::StressSceneSystem* const system = shown ? shown->FindSystem<Stress::StressSceneSystem>() : nullptr;
+        Stress::StressStateComponent* const owner = system ? system->GetOwner() : nullptr;
+        if (row == nullptr || !row->counted || owner == nullptr) {
+            return false;
+        }
+        const uint32_t before = system->GetContext()->GetState().GetCount();
+        owner->SetCount(std::min(count, row->cap));
+        if (system->GetContext()->GetState().GetCount() != before) {
+            _control.NoteChange();
+        }
+        return true;
     }
 
     void DemoGame::OnAction(const InputEvents::ActionEvent& e) {
         if (e.action == DemoSwitcherNames::action) {
             SwitchScene(e.value);
+        } else if (e.action == DemoStressNames::countAction) {
+            // The slider's text is a number of its own step; a value that is no number changes nothing
+            if (const Optional<float> count = UIText::ParseFiniteFloat(e.value.ToStringView())) {
+                SetStressCount(static_cast<uint32_t>(std::clamp(*count, 0.0f, static_cast<float>(Stress::kMaxCount))));
+            }
         }
     }
 

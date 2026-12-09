@@ -15,6 +15,7 @@
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeFileDocument.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
+#include <BECore/Scene/NodeFileWrites.h>
 #include <BECore/Scene/SceneControlUndo.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
@@ -489,7 +490,7 @@ namespace BECore::Tests {
         SceneNode& box = SelectNode({});
 
         for (size_t i = 0; i < box.GetComponents().size(); ++i) {
-            const auto writes = NodeFileEdits::CollectWrites(*_view.GetSelectedReference()->GetComponents()[i], *box.GetComponents()[i]);
+            const auto writes = NodeFileWrites::CollectWrites(*_view.GetSelectedReference()->GetComponents()[i], *box.GetComponents()[i]);
             ASSERT_TRUE(writes.has_value());
             EXPECT_TRUE(writes->empty());
         }
@@ -508,7 +509,7 @@ namespace BECore::Tests {
         probe.inner.count = 9;
         Component<QuadRendererComponent>(box)._color = Color{9, 8, 7, 6};
 
-        const auto writes = NodeFileEdits::CollectWrites(Component<EditProbeComponent>(*_view.GetSelectedReference()), probe);
+        const auto writes = NodeFileWrites::CollectWrites(Component<EditProbeComponent>(*_view.GetSelectedReference()), probe);
         ASSERT_TRUE(writes.has_value()) << writes.error().c_str();
         EXPECT_EQ(PathsOf(*writes), (Vector<String>{"speed", "title", "mode", "inner.count"}));
 
@@ -521,6 +522,34 @@ namespace BECore::Tests {
         const IntrusivePtr<SceneNode> held = Held();
         EXPECT_EQ(held->GetComponent<EditProbeComponent>()->speed, 2.5f);
         EXPECT_EQ(held->GetComponent<EditProbeComponent>()->inner.count, 9);
+    }
+
+    TEST_F(NodeAssetInspectorTest, TheFieldFilterWritesOnlyTheNamedFieldsAndIgnoresWhatElseDiffers) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        SceneNode& box = SelectNode({});
+        EditProbeComponent& probe = Component<EditProbeComponent>(box);
+        probe.speed = 2.5f;
+        probe.title = "changed";
+        probe.inner.count = 9;
+        probe.values.push_back(9);  // a difference no leaf write says
+        const EditProbeComponent& reference = Component<EditProbeComponent>(*_view.GetSelectedReference());
+
+        const Vector<StringView> speed{"speed"};
+        const auto one = NodeFileWrites::CollectWrites(reference, probe, Span<const StringView>(speed.data(), speed.size()));
+        ASSERT_TRUE(one.has_value()) << one.error().c_str();
+        EXPECT_EQ(PathsOf(*one), (Vector<String>{"speed"}));
+
+        const Vector<StringView> two{"title", "inner"};
+        const auto both = NodeFileWrites::CollectWrites(reference, probe, Span<const StringView>(two.data(), two.size()));
+        ASSERT_TRUE(both.has_value()) << both.error().c_str();
+        EXPECT_EQ(PathsOf(*both), (Vector<String>{"title", "inner.count"}));
+
+        const Vector<StringView> list{"values"};
+        const auto refused = NodeFileWrites::CollectWrites(reference, probe, Span<const StringView>(list.data(), list.size()));
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_NE(refused.error().find("values"), String::npos) << refused.error().c_str();
+
+        EXPECT_FALSE(NodeFileWrites::CollectWrites(reference, probe).has_value()) << "with no filter the list is still a refusal";
     }
 
     TEST_F(NodeAssetInspectorTest, EditsOfTheLayerAndOfTheEnabledFlagAreWrites) {

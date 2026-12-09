@@ -25,6 +25,7 @@ At the top of the window, next to the menus, four buttons switch **workspaces**:
 | **Sprite Library** | right | the sprites of the game: name, texture, the rectangle of the texture each one uses | the game's sprite library, on Save |
 | **Asset Browser** | hidden; docked in the `UI` and `Animation` workspaces | the content files as folders and a grid of pictures, with a search and a filter by kind | nothing; it can also rename and delete a file |
 | **Asset window** | opens on a double click in the Asset Browser, floating; one for each file | the path, the kind and the real file, the content files that name it, and below them what the kind of file has: a config's fields, a picture, a sound, a font, a UI screen, a 3D model | nothing; a config's window writes that config's file, on Save |
+| **Particle Editor** | hidden; `View` menu | the effect of the picked node's `ParticleEmitterComponent` as rows, with a live preview in the viewport and a list of presets | the scene's effect on Save of the Scene Editor; a preset of your own goes into the game's file `GameParticlePresets.xml` |
 | **Console** | hidden; `Ctrl+Shift+L` | the log, with filters, and a command line | nothing |
 | **Game** | hidden; `Ctrl+Shift+G` | the state, the actions and the fields that the running game offers | nothing |
 
@@ -86,6 +87,18 @@ The demo's fountain of sparks makes 40 sparks a second. You will raise it, look 
 9. **Check the file.** `$HOME/bagi-scratch/config/SceneConfig.xml` has `rate="120"` on the fountain's effect, and `git status` shows nothing. Delete the folder to start from the demo again.
 
 When it is done: the Hierarchy, the Inspector, the Sprite Library and the Console each showed one thing of the same node, and only the Scene Editor wrote a file.
+
+### A particle effect with presets
+
+The inspector shows an effect as a long list of rows. The **Particle Editor** shows the same effect of the picked node next to a preview, and keeps a few ready effects to start from.
+
+1. **Open it.** Pick `Fountain` as in the task above, then choose `View > Particle Editor`. The panel names the node and shows the buttons **Pause**, **Restart** and **Burst**. The fountain sprays in the viewport at once, though no game is running: the panel steps the emitter itself, and the viewport outlines where the sparks are born, the cone they fly in and how far they can reach at most.
+2. **Apply a preset.** In **Presets** press the button of the row `Sparks`. The whole effect is replaced by a burst of 30 sparks, and the preview starts over. It is one step of the undo history, named `Apply particle preset Sparks`. The seed is replaced too, because a preset is a complete effect and half of one would be a mix nobody named.
+3. **Change a field.** Under **Emission** drag `burstCount` to 60. Sparks is a one-shot burst, so the viewport shows the new count only after **Restart** or **Burst** (a looping effect shows a change at once). A drag of several frames is one undo step.
+4. **Undo.** Press `Ctrl+Z` twice: the count goes back to 30, then the fountain is as it was.
+5. **Save your own.** Redo twice, type `My sparks` in the box above **Save as preset** and press the button. The preset is listed with `Game` in the origin column. It is written into the file `GameParticlePresets.xml` in the game's `config` folder (in the overlay, when the editor runs with one), never into the engine's file; a game preset of the engine's name wins over it. Names are 1 to 48 letters, digits, spaces, `_` or `-`; the button stays disabled for any other text.
+
+The effect itself is saved with the scene, as before (`Ctrl+S`): a preset is only a copy to start from. (Not observed: this was written from the code and its tests, not from a window.)
 
 ## 4. Commands and hotkeys
 

@@ -17,17 +17,19 @@ namespace BECore::Demo {
 
     namespace {
 
-        /// Whether the options of @p dropdown are those of @p scenes, in their order
+        /// Whether the options of @p dropdown are the offered ones of @p scenes (DemoStressNames::IsOffered), in their order
         bool Lists(const UIDropdown& dropdown, Span<const IntrusivePtr<Scene>> scenes) {
-            if (dropdown.children.size() != scenes.size()) {
-                return false;
-            }
-            for (size_t i = 0; i < scenes.size(); ++i) {
-                if (dropdown.children[i]->name != scenes[i]->GetName()) {
+            size_t listed = 0;
+            for (const auto& scene : scenes) {
+                if (!DemoStressNames::IsOffered(scene->GetName())) {
+                    continue;
+                }
+                if (listed == dropdown.children.size() || dropdown.children[listed]->name != scene->GetName()) {
                     return false;
                 }
+                ++listed;
             }
-            return true;
+            return listed == dropdown.children.size();
         }
 
         void MakeOptions(UIDropdown& dropdown, Span<const IntrusivePtr<Scene>> scenes) {
@@ -35,6 +37,9 @@ namespace BECore::Demo {
             dropdown.children.clear();
             for (const auto& scene : scenes) {
                 const PoolString name = scene->GetName();
+                if (!DemoStressNames::IsOffered(name)) {
+                    continue;
+                }
                 const IntrusivePtr<UIElement> option = dropdown.AddChild(name);
                 option->color = dropdown.color;
                 option->box = dropdown.box;

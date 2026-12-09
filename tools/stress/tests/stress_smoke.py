@@ -102,7 +102,7 @@ ENGINE_CONFIG_BINDINGS = {
     "SDLWindowConfig": Binding("SDLWindowConfig", "window"),
     "AudioConfig": Binding("AudioSettings"),
 }
-ENGINE_CONFIG_BY_HAND = {"TextConfig", "UIConfig"}  # read by hand: no reflected type, so no XSD
+ENGINE_CONFIG_BY_HAND = {"ParticlePresets", "TextConfig", "UIConfig"}  # read by hand: no reflected type named like the file, so no XSD
 EDITOR_WIDGETS_CONFIG = "WidgetsConfig"  # the widgets of the Editor run mode
 EDITOR_WIDGET_TYPE = "EditorLayoutWidget"  # in the live schema only when the build has the editor
 

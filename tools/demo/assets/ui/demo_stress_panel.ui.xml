@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!--
+  The count of the stress scenes of BagiDemo (nodes/StressPanel). DemoStressPanelComponent publishes demoStressCount, answers the slider's action
+  and sets the slider's range to the cap of the scene that shows, so one document serves the four scenes. A screen document and not inline elements,
+  so that a Save writes none of the range it sets.
+-->
+<ui>
+  <elements>
+    <element type="UIPanel" name="StressPlate" anchor="TopLeft" x="212" y="16" width="560" height="44" layout="Stack" direction="Horizontal" padding="12,4,12,4" spacing="14" crossAlign="Center" color="44,56,92,255" cornerRadius="10">
+      <children>
+        <element type="UIElement" name="StressLabel" width="190" height="100%" fontSize="22">
+          <components>
+            <component type="UITextComponent" text="{#demo.stress.objects}: {demoStressCount}" verticalAlign="Center" wrap="false" overflow="AutoFit" />
+          </components>
+        </element>
+        <element type="UIElement" name="StressCount" flex="1" height="100%">
+          <components>
+            <component type="UIInputClicker" stateLook="false" />
+            <component type="UISliderComponent" bind="demoStressCount" action="DemoStressCount" minValue="1" maxValue="3000" step="1" partShape="Round" />
+          </components>
+        </element>
+      </children>
+    </element>
+  </elements>
+</ui>
