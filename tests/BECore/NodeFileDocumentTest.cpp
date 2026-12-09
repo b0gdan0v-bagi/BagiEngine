@@ -7,8 +7,12 @@
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeFileDocument.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/SceneNodeInstance.h>
+#include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIElement.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <gtest/gtest.h>
@@ -115,6 +119,20 @@ namespace BECore::Tests {
 
         private:
             void PatchRoot(pugi::xml_node /*root*/, StringView /*current*/, StringView /*base*/) override {}
+        };
+
+        /// Makes the edits of a shape that no leaf write says: the test gives the form
+        class FormEditedNodeFileDocument final : public NodeFileDocument {
+        public:
+            using NodeFileDocument::NodeFileDocument;
+
+            [[nodiscard]] String Form() const {
+                return String(GetForm());
+            }
+
+            void Change(String form) {
+                Commit(std::move(form), "Change the shape");
+            }
         };
 
     }  // namespace
@@ -248,6 +266,117 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(Save().empty());
         EXPECT_EQ(ChangedLines(_original, ReadFile(File())), (Vector<String>{R"(    <component type="TransformComponent" y="20" x="77" z="0" />)"}));
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+    }
+
+    TEST_F(NodeFileDocumentTest, ASaveOfAChangedShapeRemovesWhatWentAndKeepsTheLayoutOfTheRest) {
+        _fileSystem.Initialize();
+        FormEditedNodeFileDocument document(_fileSystem, "nodes/Box"_intern);
+        ASSERT_TRUE(document.Get(At("x", kTransform)));
+        String form = document.Form();
+        form = Replaced(form, R"(<component type="RectComponent" width="30" height="40"/>)", "");
+        form = Replaced(form, R"(<node name="Tag" layer="2"/>)", "");
+        document.Change(form);
+
+        const std::expected<Vector<String>, ControlError> saved = document.Save();
+        ASSERT_TRUE(saved) << saved.error().message.c_str();
+        EXPECT_TRUE(saved->empty()) << "a note: " << (saved->empty() ? "" : saved->front().c_str());
+
+        String expected = Replaced(_original, "    <component type=\"RectComponent\" width=\"30\" height=\"40\" />\n", "");
+        expected = Replaced(expected, "    <node name=\"Tag\" layer=\"2\" />\n", "");
+        EXPECT_EQ(ReadFile(File()), expected);
+    }
+
+    TEST_F(NodeFileDocumentTest, AChangedFormIsOneStepThatAnUndoTakesBackAndASaveKeepsTheLayoutOf) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(Read(At("x", kTransform)), "10.0");  // the first read
+
+        const auto removeRect = [](NodeFormEdit& edit) { return RemoveComponent(edit.node, "RectComponent"); };
+        const size_t steps = _document->PeekHistory().GetStepCount();
+        ASSERT_TRUE(_document->ChangeForm({}, removeRect, "Remove the rect"));
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), steps + 1);
+        EXPECT_EQ(Read(At("width", "RectComponent")), "component_not_found");
+        EXPECT_TRUE(_document->HasUnsavedEdits());
+
+        EXPECT_EQ(Undo(), EditResult::Applied);
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        EXPECT_EQ(Read(At("width", "RectComponent")), "30.0");
+
+        ASSERT_TRUE(_document->Redo());
+        EXPECT_TRUE(Save().empty());
+        EXPECT_EQ(ReadFile(File()), Replaced(_original, "    <component type=\"RectComponent\" width=\"30\" height=\"40\" />\n", ""));
+    }
+
+    TEST_F(NodeFileDocumentTest, AChangedFormBelowTheNodeIsFoundByItsPathAndANodeThatHoldsNothingAnyMoreLosesItsList) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        ASSERT_TRUE(_document->ChangeForm(At("", {}, "Lid"), [](NodeFormEdit& edit) { return RemoveComponent(edit.node, "TransformComponent"); }, "Strip the lid"));
+        EXPECT_TRUE(Save().empty());
+        const String saved = ReadFile(File());
+        EXPECT_EQ(saved.find("x=\"1\" y=\"2\""), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find("<node name=\"Lid\""), String::npos);
+        EXPECT_NE(saved.find("<!-- where it is -->"), String::npos);
+    }
+
+    TEST_F(NodeFileDocumentTest, ACanvasElementIsAddedAndRemovedThroughOneFormChangeEach) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(Read(At("x", kTransform)), "10.0");
+        const IntrusivePtr<SceneNode> fresh = [] {
+            pugi::xml_document source;
+            source.load_string(
+                R"(<node name="Fresh"><components><component type="UICanvasComponent"><elements><element type="UIElement" name="Lives" width="9" height="9"/></elements></component></components></node>)");
+            return DeserializeNode(source.document_element(), "test");
+        }();
+        const IntrusivePtr<UIElement> lives = Require(fresh->GetComponent<UICanvasComponent>())._elements.front();
+
+        const auto add = [&](NodeFormEdit& edit) { return InsertElement(FindComponentElement(edit.node, "UICanvasComponent", 0), {}, lives, 1); };
+        ASSERT_TRUE(_document->ChangeForm({}, add, "Add an element"));
+        const auto remove = [](NodeFormEdit& edit) {
+            const PoolString score = "Score"_intern;
+            return RemoveElement(FindComponentElement(edit.node, "UICanvasComponent", 0), Span<const PoolString>(&score, 1));
+        };
+        ASSERT_TRUE(_document->ChangeForm({}, remove, "Remove an element"));
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), 2U);
+
+        EXPECT_TRUE(Save().empty());
+        const String saved = ReadFile(File());
+        EXPECT_NE(saved.find(R"(name="Lives")"), String::npos) << saved.c_str();
+        EXPECT_EQ(saved.find(R"(name="Score")"), String::npos);
+        EXPECT_EQ(Read(At("elements[0].name", "UICanvasComponent")), R"("Lives")");
+    }
+
+    TEST_F(NodeFileDocumentTest, AChangeThatIsRefusedOrDoesNotLoadRecordsNothing) {
+        ASSERT_NO_FATAL_FAILURE(StartNesting());
+        ASSERT_EQ(Read(At("x", kTransform)), "10.0");
+        const size_t steps = _document->PeekHistory().GetStepCount();
+        const auto nothing = [](NodeFormEdit& /*edit*/) { return StructureEdit{}; };
+
+        // An instance of another node file cannot be spliced: its changes are overrides of its reference
+        const auto instance = _document->ChangeForm(At("", {}, "Badge"), nothing, "Change the badge");
+        ASSERT_FALSE(instance);
+        EXPECT_EQ(instance.error().code, ControlErrors::kNotEditable);
+        const auto missing = _document->ChangeForm(At("", {}, "Nobody"), nothing, "Change nobody");
+        ASSERT_FALSE(missing);
+
+        // A splice that says no
+        const auto refused = _document->ChangeForm({}, [](NodeFormEdit& edit) { return RemoveComponent(edit.node, "RectComponent"); }, "Remove the rect");
+        ASSERT_FALSE(refused);
+        EXPECT_NE(refused.error().message.find("RectComponent"), String::npos);
+
+        // A component of a class that does not exist loads as another one
+        const auto unloadable = _document->ChangeForm(
+            {},
+            [](NodeFormEdit& edit) {
+                edit.node.child("components").append_child("component").append_attribute("type").set_value("NoSuchComponent");
+                return StructureEdit{};
+            },
+            "Add nothing known");
+        ASSERT_FALSE(unloadable);
+
+        // A splice that changes nothing
+        ASSERT_TRUE(_document->ChangeForm({}, nothing, "Change nothing"));
+
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), steps);
         EXPECT_FALSE(_document->HasUnsavedEdits());
     }
 

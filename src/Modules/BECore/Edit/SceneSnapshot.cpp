@@ -33,6 +33,18 @@ namespace BECore {
         return static_cast<size_t>(at - components.begin());
     }
 
+    uint32_t ComponentOrdinalOf(const SceneNode& node, const IComponent& component) {
+        const StringView type = component.GetTypeMeta().typeName;
+        uint32_t ordinal = 0;
+        for (const IntrusivePtr<IComponent>& other : node.GetComponents()) {
+            if (other.Get() == &component) {
+                break;
+            }
+            ordinal += other->GetTypeMeta().typeName == type ? 1u : 0u;
+        }
+        return ordinal;
+    }
+
     NodeSnapshot NodeSnapshot::Of(const SceneNode& node) {
         NodeSnapshot snapshot;
         snapshot._place = PlaceOf(node);

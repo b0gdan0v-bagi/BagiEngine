@@ -24,6 +24,9 @@ namespace BECore {
     /// The place of @p component among the components of @p node, which holds it
     [[nodiscard]] size_t ComponentIndexOf(const SceneNode& node, const IComponent& component);
 
+    /// The place of @p component among the components of its class on @p node, which holds it: what the edit journal and the items of `InstanceOverrides` call the ordinal
+    [[nodiscard]] uint32_t ComponentOrdinalOf(const SceneNode& node, const IComponent& component);
+
     /**
      * @brief What a removed node comes back from, with its subtree
      *

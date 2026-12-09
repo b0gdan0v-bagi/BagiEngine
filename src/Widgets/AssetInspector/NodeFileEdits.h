@@ -6,24 +6,12 @@
 
 namespace BECore {
 
-    class IComponent;
     class NodeFileView;
-    class SceneNode;
 
     /**
-     * @brief Turns what the widgets of the node file window changed in the view into the writes the document takes
-     *
-     * The document has leaf writes only, so an edit that is none (an element inserted into or removed from a list, an `Optional` engaged or emptied,
-     * a list or a pointer replaced whole) is refused with the path, and then nothing is written.
+     * @brief Turns what the widgets of the node file window changed in the view into the writes the document takes (collected by `NodeFileWrites`)
      */
     namespace NodeFileEdits {
-
-        /// The leaf writes that turn @p reference into @p edited, `enabled` included, or the text of the refusal; no write for two equal components. Runs a diff: call it when a draw said something
-        /// changed
-        [[nodiscard]] std::expected<Vector<ContentWrite>, String> CollectWrites(const IComponent& reference, const IComponent& edited);
-
-        /// The writes of the node's own fields (`layer`)
-        [[nodiscard]] Vector<ContentWrite> CollectNodeWrites(const SceneNode& reference, const SceneNode& edited);
 
         /**
          * @brief Writes what differs between the selected node of @p view and its reference into @p document: one `SetMany` per node or component, so one step for an edit of one thing

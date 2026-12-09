@@ -184,10 +184,10 @@ namespace BECore {
             return normals;
         }
 
-        void PatchNode(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, NodeNormalFormRef normalFormOf);
+        void PatchNode(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, NodeNormalFormRef normalFormOf, bool keepUnloaded);
 
-        /// Patches a `<nodes>` or `<children>` element; true when a node of it was removed
-        bool PatchNodeList(pugi::xml_node target, pugi::xml_node current, NodeNormalFormRef normalFormOf) {
+        /// Patches a `<nodes>` or `<children>` element; true when a node of it was removed. A node of the file that loads as nothing goes, or stays when @p keepUnloaded
+        bool PatchNodeList(pugi::xml_node target, pugi::xml_node current, NodeNormalFormRef normalFormOf, bool keepUnloaded) {
             const Vector<pugi::xml_node> file = ElementsNamed(target, kNodeElementName);
             const Vector<pugi::xml_node> wanted = ElementsNamed(current, kNodeElementName);
 
@@ -216,7 +216,7 @@ namespace BECore {
             for (size_t i = 0; i < file.size(); ++i) {
                 if (kept[i]) {
                     waiting.push_back(blocks[i]);
-                } else {
+                } else if (!(keepUnloaded && !normals[i])) {
                     RemoveBlock(target, blocks[i]);
                     removed = true;
                 }
@@ -225,7 +225,7 @@ namespace BECore {
 
             for (size_t i = 0; i < wanted.size(); ++i) {
                 if (pairs[i] != kUnpaired && !SameText(wanted[i], normals[pairs[i]])) {
-                    PatchNode(file[pairs[i]], wanted[i], normals[pairs[i]], normalFormOf);
+                    PatchNode(file[pairs[i]], wanted[i], normals[pairs[i]], normalFormOf, keepUnloaded);
                 }
             }
             return removed;
@@ -254,6 +254,8 @@ namespace BECore {
             const Vector<pugi::xml_node> wanted = ElementsNamed(current, kComponentElementName);
 
             Vector<Slot> slots(wanted.size());
+            // A component of a type this build does not know loads as a plain one, which no element of the file has by type: it stands for the next such element
+            size_t unloaded = 0;
             for (size_t i = 0; i < wanted.size(); ++i) {
                 const StringView type = wanted[i].attribute(kComponentTypeAttribute.data()).value();
                 const size_t ordinal = OrdinalOfType(wanted, i);
@@ -262,7 +264,17 @@ namespace BECore {
                 if (was && element) {
                     XmlFieldDiff::PatchChangedFields(wanted[i], was, element);
                     slots[i].kept = element;
-                } else {
+                    continue;
+                }
+                if (was && SameText(wanted[i], was)) {
+                    for (; unloaded < file.size(); ++unloaded) {
+                        if (!NthOfType(loaded, file[unloaded].attribute(kComponentTypeAttribute.data()).value(), OrdinalOfType(file, unloaded))) {
+                            slots[i].kept = file[unloaded++];
+                            break;
+                        }
+                    }
+                }
+                if (!slots[i].kept) {
                     slots[i].added = wanted[i];
                 }
             }
@@ -271,12 +283,12 @@ namespace BECore {
             Vector<Block> waiting;
             for (size_t i = 0; i < file.size(); ++i) {
                 if (eastl::any_of(slots.begin(), slots.end(), [&](const Slot& slot) { return slot.kept == file[i]; })) {
-                    waiting.push_back({file[i], file[i]});
+                    waiting.push_back(WithCommentsAbove(file[i]));
                     continue;
                 }
                 // One that does not load is not in the base: it is nothing the current scene could have removed
                 if (NthOfType(loaded, file[i].attribute(kComponentTypeAttribute.data()).value(), OrdinalOfType(file, i))) {
-                    target.remove_child(file[i]);
+                    RemoveBlock(target, WithCommentsAbove(file[i]));
                     removed = true;
                 }
             }
@@ -499,7 +511,7 @@ namespace BECore {
             const Span<const StringView> identity = isNode ? Span<const StringView>{kFileNodeIdentity} : Span<const StringView>{kValueItemIdentity};
             if (was && into.empty() && SameItemIdentity(item, oldItem, identity) && SameItemIdentity(item, fileItem, identity)) {
                 if (isNode) {
-                    PatchNode(fileItem, item, oldItem, normalFormOf);
+                    PatchNode(fileItem, item, oldItem, normalFormOf, /*keepUnloaded=*/false);
                 } else {
                     XmlFieldDiff::PatchChangedFields(item, oldItem, fileItem);
                 }
@@ -724,7 +736,7 @@ namespace BECore {
         }
 
         /// Edits @p target, the element of a node paired with @p current, whose normal form was @p base
-        void PatchNode(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, NodeNormalFormRef normalFormOf) {
+        void PatchNode(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, NodeNormalFormRef normalFormOf, bool keepUnloaded) {
             PatchFieldsBesides(target, current, base, kNodeLists);
             if (IsReference(current)) {
                 PatchReference(target, current, base, normalFormOf);
@@ -732,7 +744,7 @@ namespace BECore {
             }
             PatchListOf(target, current, base, kComponentsElementName, &PatchComponentList);
             PatchListOf(target, current, base, kChildrenElementName,
-                        [&](pugi::xml_node list, pugi::xml_node currentList, pugi::xml_node /*baseList*/) { return PatchNodeList(list, currentList, normalFormOf); });
+                        [&](pugi::xml_node list, pugi::xml_node currentList, pugi::xml_node /*baseList*/) { return PatchNodeList(list, currentList, normalFormOf, keepUnloaded); });
         }
 
         /// PatchComponentList for a file that may differ from @p base: only a component that differs between the normal forms is touched, and none is removed
@@ -787,6 +799,13 @@ namespace BECore {
     }  // namespace
 
     void PatchNodeElement(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, NodeNormalFormRef normalFormOf) {
+        // What the file loads as is the base: a save, which takes exactly what the current form removed, moved or inserted
+        pugi::xml_document loads;
+        const pugi::xml_node holder = loads.append_child(kNodeElementName.data());
+        if (normalFormOf(target, holder) && SameText(holder.first_child(), base)) {
+            PatchNode(target, current, base, normalFormOf, /*keepUnloaded=*/true);
+            return;
+        }
         PatchFieldsBesides(target, current, base, kNodeLists);
         if (IsReference(current)) {
             PatchReference(target, current, base, normalFormOf);
@@ -808,7 +827,7 @@ namespace BECore {
             }
             nodes = target.append_child(kNodesElementName.data());
         }
-        PatchNodeList(nodes, currentNodes, normalFormOf);
+        PatchNodeList(nodes, currentNodes, normalFormOf, /*keepUnloaded=*/false);
     }
 
 }  // namespace BECore
