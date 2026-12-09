@@ -23,6 +23,7 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | `dev` | `dev.py`: a game's products from its `dev.json` |
 | `artgen` | AI art and sounds: ComfyUI, presets (skill `artgen`) |
 | `ccache` | shared cache hits |
+| `sweep` | `build_sweep.py`: old and stale `build/<preset>` folders of the checkouts, workers and games: dry run, then `--apply` |
 | `export` | a package of a game that runs by itself, desktop or web |
 | `web` | the browser build |
 | `webedit` | the edits package of a browser editor and the tool that applies it to a game's checkout |

@@ -6,7 +6,7 @@
 # The same rule as cmake/BagiCcacheLauncher.sh (its header says why): a compile that is not a PCH goes through ccache with the
 # settings the PCH needs; the compile of a PCH (-emit-pch) bypasses ccache and writes <pch>.sum with a constant, which ccache
 # (pch_external_checksum) hashes instead of the PCH. Keep the two files in step: the sloppiness, the environment variables, the way
-# the -o of the PCH is found (the argument after the last "-o") and the exit code (the child's).
+# the -o of the PCH is found (the last "-o <file>" or "-o<file>"; emcc joins them) and the exit code (the child's).
 import os
 import subprocess
 import sys
@@ -18,9 +18,13 @@ NO_BASE_DIR = "-"
 
 def pch_output(arguments):
     output = None
-    for previous, argument in zip(arguments, arguments[1:]):
+    previous = None
+    for argument in arguments:
         if previous == "-o":
             output = argument
+        elif argument.startswith("-o") and len(argument) > 2:
+            output = argument[2:]
+        previous = argument
     return output
 
 
