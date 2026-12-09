@@ -14,6 +14,7 @@
 namespace BECore {
 
     class AssetInspectorRegistry;
+    class ContentDocuments;
     class FileSystem;
 
     /// The open window of one asset: what the host keeps and the widget draws
@@ -58,6 +59,8 @@ namespace BECore {
 
         /// Opens over @p fileSystem instead of CoreManager's (a test); before the first `Open`, and it must outlive the host
         void SetFileSystem(const FileSystem& fileSystem);
+        /// Gives the inspectors @p documents instead of CoreManager's (a test); before the first `Open`, and it must outlive the host
+        void SetDocuments(ContentDocuments& documents);
         /// Picks inspectors from @p registry instead of the editor's; it must outlive the host
         void SetRegistry(AssetInspectorRegistry& registry);
         /// Watches through @p watcher instead of CoreManager's (a test); before `Watch`, and it must outlive the host
@@ -112,6 +115,7 @@ namespace BECore {
 
     private:
         [[nodiscard]] const FileSystem& Files() const;
+        [[nodiscard]] ContentDocuments& Documents() const;
         [[nodiscard]] AssetInspectorRegistry& Registry() const;
         [[nodiscard]] FileWatcher& Watcher() const;
         void ReadCommonPart(AssetInspectorWindow& window) const;
@@ -120,6 +124,7 @@ namespace BECore {
         void Evict(StringView virtualPath);
 
         const FileSystem* _fileSystem = nullptr;
+        ContentDocuments* _documents = nullptr;
         AssetInspectorRegistry* _registry = nullptr;
         FileWatcher* _watcher = nullptr;
         Eviction _eviction;

@@ -6,6 +6,7 @@
 
 namespace BECore {
 
+    class ContentDocuments;
     class FileSystem;
 
     /// What the host hands the factory of every inspector
@@ -13,6 +14,7 @@ namespace BECore {
         PoolString path;  ///< the virtual path of the asset, a listed one
         AssetKind kind = AssetKind::None;
         const FileSystem& fileSystem;  ///< the content the host lists; it outlives the inspector
+        ContentDocuments& documents;   ///< the documents of the `doc_*` methods, which an inspector that edits shares; it outlives the inspector
     };
 
     /**

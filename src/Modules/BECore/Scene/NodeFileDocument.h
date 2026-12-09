@@ -13,6 +13,12 @@ namespace BECore {
 
     class SceneNode;
 
+    /// One leaf of SetMany(): @p path is a property path of the node or component the address names
+    struct ContentWrite {
+        String path;
+        PropertyValue value;
+    };
+
     /**
      * @brief A node file edited as data, as a document of the `doc_*` methods: no scene and no live node holds it
      *
@@ -37,6 +43,16 @@ namespace BECore {
         [[nodiscard]] EditorDocumentState GetInfo() const override;
         [[nodiscard]] std::expected<PropertyValue, ControlError> Get(const ContentAddress& address) override;
         [[nodiscard]] std::expected<void, ControlError> Set(const ContentAddress& address, const PropertyValue& value) override;
+
+        /**
+         * @brief Writes every leaf of @p writes of the node or component @p where names (its `path` is not used) as one step of the history, without merging
+         *
+         * A refused write, with the error of the first one, changes nothing and records no step. Set() is the case of one.
+         */
+        [[nodiscard]] std::expected<void, ControlError> SetMany(const ContentAddress& where, Span<const ContentWrite> writes);
+
+        /// A node made from the current form as a request makes one, the nested instances expanded; null before the first read. Changing it changes no document
+        [[nodiscard]] IntrusivePtr<SceneNode> MakeView() const;
         [[nodiscard]] std::expected<void, ControlError> WriteSnapshot(const ContentAddress& address, JsonWriter& writer) override;
         [[nodiscard]] std::expected<void, ControlError> Validate(const ContentCheckSources& sources, ContentFindings& findings) override;
 
@@ -62,6 +78,8 @@ namespace BECore {
         void AppendSaveNotes(Vector<String>& notes) override;
 
         [[nodiscard]] std::expected<Loaded, ControlError> Load(const ContentAddress& address);
+        /// Writes @p writes into one loaded tree and commits it once under @p label
+        [[nodiscard]] std::expected<void, ControlError> WriteLeaves(const ContentAddress& where, Span<const ContentWrite> writes, StringView label);
         /// The normal form of what @p element, the `<node>` of the file or of a form, loads as
         [[nodiscard]] String FormOfElement(pugi::xml_node element) const;
 
