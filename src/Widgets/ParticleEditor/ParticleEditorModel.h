@@ -24,8 +24,10 @@ namespace BECore {
 
         BE_REFLECT_FIELD bool hasEmitter = false;  ///< the primary selected node has a `ParticleEmitterComponent`
         BE_REFLECT_FIELD bool noEmitter = true;
-        BE_REFLECT_FIELD String nodeName;      ///< the name of that node; empty with no emitter
-        BE_REFLECT_FIELD bool paused = false;  ///< the preview is held: the particles stay drawn and frozen
+        BE_REFLECT_FIELD bool locked = false;   ///< the node has `EditorFlags::Locked`: the inspector edits nothing of it, so this panel's rows are not drawn
+        BE_REFLECT_FIELD bool canEdit = false;  ///< `hasEmitter` and not `locked`: what the effect's rows and every write of the panel ask for
+        BE_REFLECT_FIELD String nodeName;       ///< the name of that node; empty with no emitter
+        BE_REFLECT_FIELD bool paused = false;   ///< the preview is held: the particles stay drawn and frozen
     };
 
     /**

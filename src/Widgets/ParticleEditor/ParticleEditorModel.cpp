@@ -129,6 +129,8 @@ namespace BECore {
         const bool has = node != nullptr;
         _view.hasEmitter = has;
         _view.noEmitter = !has;
+        _view.locked = has && node->HasEditorFlag(EditorFlags::Locked);
+        _view.canEdit = has && !_view.locked;
         const PoolString name = has ? node->GetName() : PoolString();
         if (name != _shownName) {
             _shownName = name;

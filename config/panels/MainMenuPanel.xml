@@ -45,6 +45,7 @@
         <element type="PanelMenuItem" id="export" text="Export" command="view.export"/>
         <element type="PanelMenuItem" id="activity" text="Activity" command="view.activity"/>
         <element type="PanelMenuItem" id="physics" text="Physics" command="view.physics"/>
+        <element type="PanelMenuItem" id="particleEditor" text="Particle Editor" command="view.particleEditor"/>
         <element type="PanelMenuItem" id="fieldHelp" text="Field Help" command="view.fieldHelp"/>
         <element type="PanelMenuItem" id="stringTable" text="String Table" command="view.stringTable"/>
         <element type="PanelSeparator" id="layoutsLine"/>
