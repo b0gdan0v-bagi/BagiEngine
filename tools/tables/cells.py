@@ -1,0 +1,142 @@
+"""One cell of a sheet, checked against its column and turned into the text the XML serializers write.
+
+The checks are no more lenient than the engine's strict values (`XmlDeserializer::SetStrictValues`, tests/BECore/XmlStrictValuesTest.cpp): an integer is
+digits with an optional sign and fits its width (`3.0`, `1e3` and `1,000` are errors), a float is a finite number, a bool is `true`, `false`, `1` or `0`
+in any case (so a spreadsheet's `TRUE` works), an enum is one of its names exactly. The `range` of the field is checked on the number, on every item of
+a list. A cell is trimmed first, strings too. An empty cell is no value: an error for a `required` column, else None, and the field keeps its default.
+Standard library only.
+"""
+
+import math
+import re
+
+from schema_model import Column
+from tables_common import INTEGER_KINDS, LIST_SEPARATOR
+
+INTEGER_LIMITS = {
+    "int8": (-(2**7), 2**7 - 1),
+    "int16": (-(2**15), 2**15 - 1),
+    "int32": (-(2**31), 2**31 - 1),
+    "int64": (-(2**63), 2**63 - 1),
+    "uint8": (0, 2**8 - 1),
+    "uint16": (0, 2**16 - 1),
+    "uint32": (0, 2**32 - 1),
+    "uint64": (0, 2**64 - 1),
+}
+FLOAT_MAX = 3.4028234663852886e38  # the largest finite float; the XML reader refuses what overflows it
+INTEGER_PATTERN = re.compile(r"[+-]?[0-9]+")
+THOUSANDS_PATTERN = re.compile(r"[+-]?[0-9]{1,3}([ ,'][0-9]{3})+")
+NUMBER_PATTERN = re.compile(r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?")
+DECIMAL_COMMA_PATTERN = re.compile(r"[+-]?[0-9]*,[0-9]+")
+BOOL_SPELLINGS = {"true": "true", "1": "true", "false": "false", "0": "false"}
+INTEGRAL_FLOAT_LIMIT = 1e15  # below this a float with no fraction is written without ".0"
+XML_FORBIDDEN = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")  # what XML 1.0 cannot hold, even escaped
+
+
+class CellError(Exception):
+    """A cell the column does not accept; the message says what was wrong and what was expected."""
+
+
+def parse_cell(column: Column, text: str) -> str | list[str] | None:
+    """The value of `text` in `column` as XML text (a list column: one text per item), or None when the cell is empty; CellError otherwise."""
+    if column.unsupported:
+        raise CellError(column.unsupported)
+    text = text.strip()
+    if not text:
+        if column.required:
+            raise CellError("a value is required")
+        return None
+    if not column.list_of:
+        return _parse_value(column, text)
+    items: list[str] = []
+    for position, item in enumerate(text.split(LIST_SEPARATOR), start=1):
+        item = item.strip()
+        if not item:
+            raise CellError(f"item {position} is empty (items are separated by '{LIST_SEPARATOR}', no empty item and no trailing '{LIST_SEPARATOR}')")
+        try:
+            items.append(_parse_value(column, item))
+        except CellError as error:
+            raise CellError(f"item {position}: {error}") from error
+    return items
+
+
+def _parse_value(column: Column, text: str) -> str:
+    kind = column.kind
+    if kind == "string":
+        return _parse_string(text)
+    if kind == "bool":
+        return _parse_bool(text)
+    if kind == "enum":
+        return _parse_enum(column, text)
+    if kind in INTEGER_KINDS:
+        number: int | float = _parse_integer(kind, text)
+        written = str(number)
+    else:
+        number = _parse_float(kind, text)
+        written = _write_float(number)
+    _check_range(column, number)
+    return written
+
+
+def _parse_string(text: str) -> str:
+    forbidden = XML_FORBIDDEN.search(text)
+    if forbidden:
+        raise CellError(f"the text holds the control character U+{ord(forbidden.group()):04X}, which XML cannot hold")
+    return text
+
+
+def _parse_bool(text: str) -> str:
+    spelling = BOOL_SPELLINGS.get(text.lower())
+    if spelling is None:
+        raise CellError(f"'{text}' is not a bool, expected true, false, 1 or 0")
+    return spelling
+
+
+def _parse_enum(column: Column, text: str) -> str:
+    if text not in column.values:
+        raise CellError(f"'{text}' is not a value of the enum, expected one of: {', '.join(column.values)}")
+    return text
+
+
+def _parse_integer(kind: str, text: str) -> int:
+    if not INTEGER_PATTERN.fullmatch(text):
+        if THOUSANDS_PATTERN.fullmatch(text):
+            raise CellError(f"'{text}' has a thousands separator, write the digits only")
+        raise CellError(f"'{text}' is not an integer, expected {kind} digits with an optional sign (no decimals, no exponent)")
+    value = int(text)
+    low, high = INTEGER_LIMITS[kind]
+    if not low <= value <= high:
+        raise CellError(f"{value} does not fit {kind}, which holds {low} to {high}")
+    return value
+
+
+def _parse_float(kind: str, text: str) -> float:
+    if DECIMAL_COMMA_PATTERN.fullmatch(text):
+        raise CellError(f"'{text}' has a decimal comma, write it with a point (a sheet in a locale with a decimal point exports so)")
+    if not NUMBER_PATTERN.fullmatch(text):
+        raise CellError(f"'{text}' is not a number, expected a finite decimal such as 1.5 or 2e-3 (no nan, no inf)")
+    value = float(text)
+    limit = FLOAT_MAX if kind == "float" else math.inf
+    if not math.isfinite(value) or abs(value) > limit:
+        raise CellError(f"'{text}' is too large for {kind}")
+    return value
+
+
+def _write_float(value: float) -> str:
+    if value == int(value) and abs(value) < INTEGRAL_FLOAT_LIMIT:
+        return str(int(value))
+    return repr(value)
+
+
+def _check_range(column: Column, number: int | float) -> None:
+    if column.range is None:
+        return
+    low, high = column.range
+    if number < low:
+        raise CellError(f"{_write_bound(number)} is below the range [{_write_bound(low)}, {_write_bound(high)}]")
+    if number > high:
+        raise CellError(f"{_write_bound(number)} is above the range [{_write_bound(low)}, {_write_bound(high)}]")
+
+
+def _write_bound(number: int | float) -> str:
+    return str(number) if isinstance(number, int) else _write_float(number)
