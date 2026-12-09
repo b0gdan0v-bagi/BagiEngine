@@ -8,6 +8,7 @@ site's `docs/builds.md`). `build_and_deploy.py` calls it for a target that names
     file_sha256(path) -> str
     upload(site, page, tar_path, sha256, token) -> dict    the site's answer on 200; UploadError on anything else
     upload(..., kind=APP) sends an APK to `/api/v1/apps/<page>` instead (`tools/mobile/apk_target.py`)
+    upload(..., retry_waits=(), sleep=time.sleep) a 502, 503 or 504 and a broken or refused connection are tried again after each wait
 
 The token is a parameter of `upload` and goes into one header, never into a message, a `repr` or a printed command: every error text is
 built here from fixed words, the status, the site's one-line `detail` (cleaned, with the token cut out of it) and the type and `strerror`
@@ -22,6 +23,7 @@ import re
 import shutil
 import subprocess
 import tarfile
+import time
 from pathlib import Path
 
 ENV_VARIABLE = "ENGINE_SITE_UPLOAD_TOKEN"
@@ -61,10 +63,19 @@ MAX_MANIFEST_BYTES = 1024 * 1024
 # A backslash separates folders on Windows, and a colon there names a drive
 REFUSED_NAME_CHARS = ("\\", ":")
 HIDDEN_TOKEN = "***"
+# The site restarts the service when it is deployed, and what arrives then is a 502 (or 503, 504) or a refused connection. The tries last
+# 2 minutes in all, a restart's length; a second upload of the same package is safe, since the site switches the page only when all of it
+# arrived. Any other status says what is wrong with the request and stays an error at once.
+RETRY_WAIT_SECONDS = (5, 10, 20, 40, 45)
+RETRY_STATUSES = (502, 503, 504)
 
 
 class UploadError(Exception):
     """The upload cannot be made or the site refused it; the message holds no token."""
+
+
+class RetryableUploadError(UploadError):
+    """An UploadError that a later try may not repeat: the site is restarting or the connection broke."""
 
 
 def _clean_line(text: str, token: str | None = None) -> str:
@@ -274,17 +285,26 @@ def _answer(connection: http.client.HTTPConnection, site: str, token: str, timeo
     except TimeoutError:
         raise UploadError(f"{site} did not answer within {timeout:g} s") from None
     except (OSError, http.client.HTTPException) as error:
-        raise UploadError(f"no answer from {site}: {_error_text(error)}") from None
+        raise RetryableUploadError(f"no answer from {site}: {_error_text(error)}") from None
+
+
+def _refused(status: int, body: bytes, token: str) -> UploadError:
+    text = f"the site refused the upload ({status}): {_detail(body, token)}"
+    return RetryableUploadError(text) if status in RETRY_STATUSES else UploadError(text)
 
 
 def upload(site: str, page: str, tar_path: Path, sha256: str, token: str, *, connect=http.client.HTTPSConnection,
-           timeout: float = UPLOAD_TIMEOUT_SECONDS, kind: Kind = WEB, access: str | None = None) -> dict:
+           timeout: float = UPLOAD_TIMEOUT_SECONDS, kind: Kind = WEB, access: str | None = None,
+           retry_waits: tuple[float, ...] = RETRY_WAIT_SECONDS, sleep=time.sleep) -> dict:
     """Sends `tar_path` to `<site>/api/v1/builds/<page>` (an APK, `kind=APP`, to `/api/v1/apps/<page>`) and returns the site's JSON
     answer of a 200. `connect(site, timeout=timeout)`
     makes the connection (a test hands a plain one to a local server). The body is streamed from the file with a known Content-Length,
     never chunked; a redirect is not followed, so the token goes only to `site`. Any other status is an UploadError with the status and
     the site's `detail`. `access` (`open`, `approved` or `owner`) goes as `X-Expected-Access`: the site refuses (422) a page whose rule differs, so a
-    closed game never lands on an open page by a mistake of either side."""
+    closed game never lands on an open page by a mistake of either side.
+    A 502, 503 or 504 and a connection that cannot be made or broke are tried again, each time from the first byte on a new connection,
+    after each of `retry_waits` seconds (`sleep(seconds)` waits; `()` means one try only); the error of the last try is raised, with the
+    number of tries. A timeout, any other status and every local error end the upload at once."""
     if access is not None and access not in ACCESS_VALUES:
         raise UploadError(f"{access!r} is not an access rule ({', '.join(ACCESS_VALUES)})")
     if not PAGE_PATTERN.fullmatch(page):
@@ -299,6 +319,24 @@ def upload(site: str, page: str, tar_path: Path, sha256: str, token: str, *, con
     except OSError as error:
         raise UploadError(f"cannot read {tar_path}: {type(error).__name__}") from None
 
+    tries = len(retry_waits) + 1
+    for number, wait in enumerate((*retry_waits, None), start=1):
+        try:
+            return _try_upload(site, page, tar_path, size, sha256, token, connect, timeout, kind, access)
+        except RetryableUploadError as error:
+            if wait is None:
+                if tries == 1:
+                    raise
+                raise UploadError(f"{error} (after {tries} tries)") from None
+            # The text is built here from fixed words, so it holds no token
+            print(f"{error}; trying again in {wait:g} s (try {number + 1} of {tries})", flush=True)
+            sleep(wait)
+    raise AssertionError("the loop ends in a return or a raise")
+
+
+def _try_upload(site: str, page: str, tar_path: Path, size: int, sha256: str, token: str, connect, timeout: float, kind: Kind,
+                access: str | None) -> dict:
+    """One try of `upload` on its own connection."""
     connection = connect(site, timeout=timeout)
     try:
         sent_all = False
@@ -326,16 +364,16 @@ def upload(site: str, page: str, tar_path: Path, sha256: str, token: str, *, con
             # The site may have answered before the body ended (401, 409 and 413 do) and closed: that answer says why, a broken pipe
             # does not. Socket readability is no sign of an answer: TLS 1.3 sends session tickets after the handshake.
             if connection.sock is None:
-                raise UploadError(f"cannot connect to {site}: {_error_text(error)}") from None
+                raise RetryableUploadError(f"cannot connect to {site}: {_error_text(error)}") from None
             try:
                 status, body = _answer(connection, site, token, timeout)
             except UploadError:
-                raise UploadError(f"the connection to {site} broke while sending: {_error_text(error)}") from None
-            raise UploadError(f"the site refused the upload ({status}): {_detail(body, token)}") from None
+                raise RetryableUploadError(f"the connection to {site} broke while sending: {_error_text(error)}") from None
+            raise _refused(status, body, token) from None
 
         status, body = _answer(connection, site, token, timeout)
         if status != 200:
-            raise UploadError(f"the site refused the upload ({status}): {_detail(body, token)}")
+            raise _refused(status, body, token)
         if not sent_all:
             raise UploadError(f"the site answered 200 before the whole {kind.what} was sent: {_detail(body, token)}")
         try:

@@ -34,23 +34,25 @@ TLS_DATA = Path(__file__).resolve().parents[3] / "tests" / "BECore" / "Tls" / "d
 
 class SiteHandler(http.server.BaseHTTPRequestHandler):
     """Records the request and answers as `server.script` says: `mode` is `read` (read the body, then answer), `early` (answer at once and
-    close with the body unread), `drop` (close without an answer) or `hang` (read the body and never answer until `server.release` is set)."""
+    close with the body unread), `drop` (close without an answer) or `hang` (read the body and never answer until `server.release` is set).
+    Each `(mode, status)` of `server.script` serves one request, in order; after them `server.mode` and `server.status` do."""
 
     def do_PUT(self) -> None:
         server = self.server
         length = int(self.headers.get("Content-Length", "0"))
         record = {"method": self.command, "path": self.path, "headers": {key.lower(): value for key, value in self.headers.items()}}
         server.requests.append(record)
-        if server.mode == "read":
+        mode, status = server.script.pop(0) if server.script else (server.mode, server.status)
+        if mode == "read":
             record["body"] = self.rfile.read(length)
-        elif server.mode == "drop":
+        elif mode == "drop":
             return
-        elif server.mode == "hang":
+        elif mode == "hang":
             record["body"] = self.rfile.read(length)
             server.release.wait(10)
             return
         body = server.answer
-        self.send_response(server.status)
+        self.send_response(status)
         for name, value in server.extra_headers.items():
             self.send_header(name, value)
         self.send_header("Content-Length", str(len(body)))
@@ -73,6 +75,7 @@ class RecordingServer(http.server.ThreadingHTTPServer):
         self.requests: list[dict] = []
         self.mode = "read"
         self.status = 200
+        self.script: list[tuple[str, int]] = []
         self.answer = b"{}"
         self.extra_headers: dict[str, str] = {}
         self.release = threading.Event()
@@ -279,7 +282,12 @@ class ReadTarTest(SiteUploadTestCase):
 
 class UploadTest(SiteUploadTestCase):
     def upload(self, server: RecordingServer, tar_path: Path, sha: str, **kwargs):
+        kwargs.setdefault("sleep", self.slept.append)
         return site_upload.upload(SITE, PAGE, tar_path, sha, TOKEN, connect=self.connector(server, kwargs.pop("hosts", None)), **kwargs)
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.slept: list[float] = []
 
     def test_the_request_carries_the_contract_and_the_tar_unchanged(self) -> None:
         server = self.start_server()
@@ -431,8 +439,102 @@ class UploadTest(SiteUploadTestCase):
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
         connect = lambda host, timeout: http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)  # noqa: E731
-        error = self.refused(site_upload.upload, SITE, PAGE, tar_path, sha, TOKEN, connect=connect)
+        error = self.refused(site_upload.upload, SITE, PAGE, tar_path, sha, TOKEN, connect=connect, sleep=self.slept.append)
         self.assertIn("connect", str(error))
+        self.assertEqual(self.slept, list(site_upload.RETRY_WAIT_SECONDS), "a refused connection is tried again")
+
+    def test_a_site_being_deployed_is_tried_again_with_the_whole_file_each_time(self) -> None:
+        tar_path, sha = self.tar_of(self.make_package(), size_hint=2 * site_upload.PIECE_BYTES + 5)
+        for status in (502, 503, 504):
+            with self.subTest(status=status):
+                self.slept.clear()
+                server = self.start_server()
+                server.script = [("read", status)]
+                server.answers(200, {"page": PAGE})
+                hosts: list[str] = []
+                self.assertEqual(self.upload(server, tar_path, sha, hosts=hosts), {"page": PAGE})
+                self.assertEqual(len(server.requests), 2)
+                self.assertEqual(hosts, [SITE, SITE], "each try is a new connection")
+                for request in server.requests:
+                    self.assertEqual(request["body"], tar_path.read_bytes())
+                    self.assertEqual(request["headers"]["x-content-sha256"], sha)
+                self.assertEqual(self.slept, [site_upload.RETRY_WAIT_SECONDS[0]])
+
+    def test_a_502_before_the_body_is_read_is_tried_again(self) -> None:
+        tar_path, sha = self.tar_of(self.make_package(), size_hint=24 * site_upload.PIECE_BYTES)
+        server = self.start_server()
+        server.script = [("early", 502)]
+        server.answers(200, {"page": PAGE})
+        self.assertEqual(self.upload(server, tar_path, sha), {"page": PAGE})
+        self.assertEqual(len(server.requests), 2)
+        self.assertEqual(server.requests[1]["body"], tar_path.read_bytes())
+
+    def test_a_connection_that_broke_or_was_refused_is_tried_again(self) -> None:
+        tar_path, sha = self.tar_of(self.make_package(), size_hint=24 * site_upload.PIECE_BYTES)
+        server = self.start_server()
+        server.script = [("drop", 200), ("drop", 200)]
+        server.answers(200, {"page": PAGE})
+        self.assertEqual(self.upload(server, tar_path, sha), {"page": PAGE})
+        self.assertEqual(len(server.requests), 3)
+        self.assertEqual(server.requests[2]["body"], tar_path.read_bytes())
+        self.assertEqual(self.slept, list(site_upload.RETRY_WAIT_SECONDS[:2]))
+
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            closed = probe.getsockname()[1]
+        self.slept.clear()
+        ports = [closed, server.port]
+        connect = lambda host, timeout: http.client.HTTPConnection("127.0.0.1", ports.pop(0), timeout=timeout)  # noqa: E731
+        server.requests.clear()
+        answer = site_upload.upload(SITE, PAGE, tar_path, sha, TOKEN, connect=connect, sleep=self.slept.append)
+        self.assertEqual(answer, {"page": PAGE})
+        self.assertEqual(len(server.requests), 1)
+        self.assertEqual(self.slept, [site_upload.RETRY_WAIT_SECONDS[0]])
+
+    def test_a_site_that_stays_down_gives_the_last_error_after_the_tries(self) -> None:
+        tar_path, sha = self.tar_of(self.make_package())
+        server = self.start_server()
+        server.answers(502, {"detail": f"bad gateway {TOKEN}"})
+        error = self.refused(self.upload, server, tar_path, sha)
+        tries = len(site_upload.RETRY_WAIT_SECONDS) + 1
+        self.assertEqual(len(server.requests), tries)
+        self.assertIn("(502): bad gateway", str(error))
+        self.assertIn(f"after {tries} tries", str(error))
+        self.assertNotIn(TOKEN, str(error))
+        self.assertEqual(self.slept, list(site_upload.RETRY_WAIT_SECONDS))
+        self.assertNotIn(TOKEN, self.printed.getvalue(), "the line of each try holds no token")
+        self.assertIn("trying again in 5 s", self.printed.getvalue())
+
+    def test_the_waits_add_up_to_about_two_minutes(self) -> None:
+        self.assertTrue(110 <= sum(site_upload.RETRY_WAIT_SECONDS) <= 130, site_upload.RETRY_WAIT_SECONDS)
+
+    def test_no_waits_means_one_try(self) -> None:
+        tar_path, sha = self.tar_of(self.make_package())
+        server = self.start_server()
+        server.answers(502)
+        error = self.refused(self.upload, server, tar_path, sha, retry_waits=())
+        self.assertEqual(len(server.requests), 1)
+        self.assertEqual(self.slept, [])
+        self.assertNotIn("tries", str(error))
+
+    def test_a_refusal_that_a_new_try_cannot_change_is_not_tried_again(self) -> None:
+        tar_path, sha = self.tar_of(self.make_package())
+        for status in (400, 401, 404, 408, 409, 413, 422, 500, 507):
+            with self.subTest(status=status):
+                server = self.start_server()
+                server.answers(status, {"detail": f"detail of {status}"})
+                error = self.refused(self.upload, server, tar_path, sha)
+                self.assertEqual(len(server.requests), 1)
+                self.assertIn(f"detail of {status}", str(error))
+        self.assertEqual(self.slept, [])
+
+    def test_a_timeout_is_not_tried_again(self) -> None:
+        tar_path, sha = self.tar_of(self.make_package())
+        server = self.start_server()
+        server.mode = "hang"
+        self.refused(self.upload, server, tar_path, sha, timeout=0.3)
+        self.assertEqual(len(server.requests), 1)
+        self.assertEqual(self.slept, [])
 
     def test_bad_arguments_are_refused_before_a_connection_is_made(self) -> None:
         tar_path, sha = self.tar_of(self.make_package())
