@@ -23,3 +23,10 @@ The editor's view of `config/UIThemes.xml` (the format and what the game makes o
 - **Save** is refused when the bytes on disk are no longer those read (the patch is of those bytes), and while `editor_state` lists the file as another editor's unsaved one (its own row is left out of that question). It writes through `ConfigManager::SaveConfigText`, then reads the file again.
 - **Someone else changes the file** (a `ConfigChangedEvent` with other bytes on disk): the edits are dropped, the file is read again, every colour of it is put into the table (nothing else reloads `UIThemes`) and the view says so. With no file watch the change is found by Save, Revert or the next opening.
 - **Commands** run only while the panel is open: `themeEditor.save`, `themeEditor.revert`, `themeEditor.duplicate` (the name is `newThemeName`; the copy becomes the shown theme) and `themeEditor.setColor` (the argument is a token and a colour in any text form of `UIText::ParseColor`, `panel #223344`).
+
+## The slot and the asset
+
+`config/panels/ThemeEditorPanel.xml` (window `Theme Editor###ThemeEditor`, hidden until `view.themeEditor`, an item of the View menu) binds the view of the model: the theme combo, Save, Revert, the name field with Duplicate, the slot `themeTokens` and the contrast `PanelTable`. A cell of a table has no colour of its own, so a failing pair says `Fail` in its Result column; a file with no pairs gets a line that says so.
+
+- **`ThemeEditorSlot`** draws a row per token of the file (`GetAllTokens()` order) of the shown theme with the editor's own `Color` field drawer (`FindFieldDrawer`, `src/Widgets/FieldDrawers/CLAUDE.md`), so the swatch, the picker and the channels are those of the inspector; the model gets `SetColor` once per changed colour. A token the theme does not define itself is marked and shows the default theme's colour. The rows are made again only when `GetRevision()` or the shown theme moved, so a settled frame allocates nothing.
+- The tests of the widget (`ThemeEditorPanelAssetTest.cpp`) make the model through `ThemeEditorPanelTestModel.h`, which the widget cannot hand out otherwise. Not covered: the look.

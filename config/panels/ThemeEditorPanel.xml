@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<PanelAsset id="ThemeEditor" title="Theme Editor" command="view.themeEditor" open="false" width="560" height="620">
+  <sources>
+    <item name="themes" model="ThemeEditorPanelModel"/>
+  </sources>
+  <elements>
+    <element type="PanelText" id="noThemes" bind="themes.message" wrap="true" style="Disabled" visible="!themes.loaded"/>
+    <element type="PanelRow" id="view" visible="themes.loaded">
+      <elements>
+        <element type="PanelCombo" id="theme" bind="themes.themeIndex" items="themes.themes" width="12" text="Theme" tooltip="The theme of the running game: choosing one switches it, leaving the editor puts back the one it had"/>
+      </elements>
+    </element>
+    <element type="PanelRow" id="actions" visible="themes.loaded">
+      <elements>
+        <element type="PanelButton" id="save" icon="save" text="Save" command="themeEditor.save" enableWhen="themes.canSave" tooltip="Write the edits into config/UIThemes.xml; the rest of the file stays as it is"/>
+        <element type="PanelButton" id="revert" icon="undo-2" text="Revert" command="themeEditor.revert" enableWhen="themes.canSave" tooltip="Drop the edits and read the file again"/>
+        <element type="PanelText" id="unsaved" text="(unsaved changes)" style="Warning" visible="themes.dirty"/>
+        <element type="PanelText" id="changedOnDisk" text="changed on disk, read again" style="Warning" visible="themes.changedOnDisk"/>
+      </elements>
+    </element>
+    <element type="PanelRow" id="duplicate" visible="themes.loaded">
+      <elements>
+        <element type="PanelInput" id="newName" bind="themes.newThemeName" width="14" hint="Name of the copy" submitCommand="themeEditor.duplicate"/>
+        <element type="PanelButton" id="duplicateButton" icon="copy" text="Duplicate" command="themeEditor.duplicate" tooltip="Add a theme of this name with the colours of the shown one"/>
+      </elements>
+    </element>
+    <element type="PanelSlot" id="tokens" name="themeTokens" visible="themes.loaded"/>
+    <element type="PanelSeparator" id="pairsLine" visible="themes.loaded and themes.hasPairs"/>
+    <element type="PanelText" id="pairsTitle" text="Contrast of the pairs this file declares" visible="themes.loaded and themes.hasPairs"/>
+    <element type="PanelText" id="failing" text="Some pairs miss their minimum" style="Warning" visible="themes.loaded and themes.failingCount &gt; 0"/>
+    <element type="PanelTable" id="pairs" source="themes.pairs" borders="true" scrollRows="6" visible="themes.loaded and themes.hasPairs">
+      <columns>
+        <item type="Text" id="text" title="Text" field="text"/>
+        <item type="Text" id="on" title="On" field="on"/>
+        <item type="Text" id="ratio" title="Ratio" field="ratio"/>
+        <item type="Text" id="min" title="Min" field="min"/>
+        <item type="Text" id="result" title="Result" field="result"/>
+      </columns>
+    </element>
+    <element type="PanelText" id="noPairs" text="This file declares no contrast pairs: add &lt;contrast text=&quot;text&quot; on=&quot;plate&quot;/&gt; rows to config/UIThemes.xml" wrap="true" style="Disabled" visible="themes.loaded and !themes.hasPairs"/>
+  </elements>
+</PanelAsset>

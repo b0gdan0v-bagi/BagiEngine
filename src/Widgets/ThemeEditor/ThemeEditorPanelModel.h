@@ -9,6 +9,7 @@
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/ThemeEditor/ThemeDocument.h>
+#include <Widgets/ThemeEditor/ThemeEditorSlot.h>
 #include <cstdint>
 
 namespace BECore {
@@ -163,6 +164,7 @@ namespace BECore {
         bool _saving = false;
         bool _open = false;
         EditorDocumentsHandle _documents;  // the source of `editor_state`, ends with the model
+        ThemeEditorSlot _slot{*this};
     };
 
 }  // namespace BECore

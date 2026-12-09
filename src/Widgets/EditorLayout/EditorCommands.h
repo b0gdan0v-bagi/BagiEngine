@@ -187,6 +187,8 @@ namespace BECore {
         inline constexpr auto kStringTableDeleteKey = "stringTable.deleteKey"_intern;
         inline constexpr auto kStringTableDeleteConfirm = "stringTable.deleteConfirm"_intern;
         inline constexpr auto kStringTableDeleteCancel = "stringTable.deleteCancel"_intern;
+        /// Show and hide the Theme Editor panel (the `command` of its asset); hidden at start, no default chord
+        inline constexpr auto kViewThemeEditor = "view.themeEditor"_intern;
         /// The Theme Editor panel's buttons. ThemeEditorPanelModel owns them and runs them only while its panel is open; duplicate takes the name from the panel's field,
         /// setColor takes a token and a colour in any text form of `UIText::ParseColor` ("panel #223344") as the argument
         inline constexpr auto kThemeEditorSave = "themeEditor.save"_intern;
