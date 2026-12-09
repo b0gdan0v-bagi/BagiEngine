@@ -1,0 +1,353 @@
+// The control methods `undo`, `redo` and `history` over the edit history of the active scene, and the author a client's step carries.
+// The scene row of `editor_state` reads SceneEditHistory::IsDirty() (SceneDocumentSource), which the `dirty` of these answers is too, so it follows an
+// undo and a redo without a case of its own.
+
+#include <BECore/Control/ControlActivity.h>
+#include <BECore/Control/ControlClient.h>
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneControl.h>
+#include <BECore/Scene/SceneControlComponents.h>
+#include <BECore/Scene/SceneControlLists.h>
+#include <BECore/Scene/SceneControlPut.h>
+#include <BECore/Scene/SceneControlSnapshot.h>
+#include <BECore/Scene/SceneControlStructure.h>
+#include <BECore/Scene/SceneControlUndo.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/SceneNodeControl.h>
+#include <Common/ControlTestSupport.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr const char* kUndoScenes = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Thing"><components>
+      <component type="TransformComponent" x="1" y="2"/>
+      <component type="RectComponent" width="3" height="4"/>
+    </components></node>
+    <node name="Hud"><components><component type="UICanvasComponent"><elements><element type="UIElement" name="Panel"/></elements></component></components></node>
+    <node name="Group"><children>
+      <node name="Cell" layer="1"/>
+      <node name="Other"/>
+    </children></node>
+  </nodes></scene>
+  <scene type="Scene" name="Second"><nodes><node name="Foreign"/></nodes></scene>
+</scenes></SceneManager>)";
+
+        class SceneControlUndoTest : public ::testing::Test {
+        protected:
+            static void SetUpTestSuite() {
+                EngineEnvironment::EnsureCoreServices();
+            }
+
+            void SetUp() override {
+                XmlDeserializer deserializer;
+                ASSERT_TRUE(deserializer.LoadFromString(kUndoScenes));
+                _manager = New<SceneManager>();
+                _manager->Deserialize(deserializer);
+                ASSERT_FALSE(deserializer.HasErrors());
+                _manager->Initialize();
+                _scene = _manager->GetSceneByName("Main"_intern);
+                _second = _manager->GetSceneByName("Second"_intern);
+                ASSERT_NE(_scene, nullptr);
+                ASSERT_NE(_second, nullptr);
+                _active = _scene;
+                // Outside the authoring mode a client may only name what the pool holds
+                const PoolString fresh = "Fresh"_intern;
+                ASSERT_FALSE(fresh.Empty());
+                const auto provider = [this] { return _active; };
+                RegisterSceneControl(_service, provider, {}, &_history);
+                RegisterSceneNodeControl(_service, provider, &_history);
+                RegisterSceneSnapshotControl(_service, provider);
+                RegisterScenePutControl(_service, provider, [] { return false; }, _history);
+                RegisterSceneStructureControl(_service, provider, [] { return false; }, _history);
+                RegisterSceneComponentsControl(_service, provider, _history);
+                RegisterSceneListsControl(_service, provider, _history);
+                RegisterSceneUndoControl(_service, provider, _history);
+                _client = _service.OpenLocalClient("tool");
+            }
+
+            void TearDown() override {
+                _history.Clear();
+                _manager.Reset();
+            }
+
+            ControlReply CallAs(const IntrusivePtr<ControlClient>& client, StringView method, StringView params = {}) {
+                ControlReply reply;
+                _service.Post(MakeRequestText(1, method, params), [&reply](const String& text) { reply = ControlReply(StringView(text)); }, client);
+                _service.Drain();
+                return reply;
+            }
+
+            ControlReply Call(StringView method, StringView params = {}) {
+                return CallAs(_client, method, params);
+            }
+
+            void ExpectOk(StringView method, StringView params) {
+                const ControlReply reply = Call(method, params);
+                EXPECT_TRUE(reply.IsOk()) << String(method).c_str() << ": " << reply.ErrorMessage().c_str();
+            }
+
+            /// The whole scene as `scene_snapshot` writes it, runtime ids included
+            String Snapshot() {
+                const ControlReply reply = Call("scene_snapshot");
+                EXPECT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+                return RawOf(reply.Result(), "snapshot");
+            }
+
+            SceneNode& Node(StringView name) {
+                return Require(FindNodeBelow(_scene->GetRootNode(), name));
+            }
+
+            /// One write of the API of each family: fields, the layer, the tree, a component, a list element and a put. Seven steps
+            void WriteSeveralThings() {
+                ExpectOk("scene_set", R"({"node":"Thing","component":"TransformComponent","path":"x","value":7})");
+                ExpectOk("scene_set_node", R"({"node":"Thing","layer":3})");
+                ExpectOk("scene_add_node", R"({"name":"Fresh"})");
+                ExpectOk("scene_add_component", R"({"node":"Thing","type":"TextComponent"})");
+                ExpectOk("scene_list_insert", R"({"node":"Hud","component":"UICanvasComponent","path":"elements","type":"UIElement"})");
+                ExpectOk("scene_remove_node", R"({"node":"Group/Other"})");
+                const ControlReply snapshot = Call("scene_snapshot", R"({"node":"Group"})");
+                String group = RawOf(snapshot.Result(), "snapshot");
+                const size_t at = group.find(String(R"("layer":1)"));
+                ASSERT_NE(at, String::npos);
+                group.replace(at, 9, R"("layer":-7)");
+                ExpectOk("scene_put", Format(R"({{"node":"Group","snapshot":{}}})", group));
+            }
+
+            ControlService _service;
+            IntrusivePtr<SceneManager> _manager;
+            Scene* _scene = nullptr;
+            Scene* _second = nullptr;
+            Scene* _active = nullptr;  // what the provider gives
+            SceneEditHistory _history;
+            IntrusivePtr<ControlClient> _client;
+        };
+
+    }  // namespace
+
+    TEST_F(SceneControlUndoTest, UndoTakesBackWhatTheWritesOfTheApiDidAndRedoMakesItAgain) {
+        _history.MarkSaved();
+        const String before = Snapshot();
+
+        WriteSeveralThings();
+        const String after = Snapshot();
+        ASSERT_NE(after, before);
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 7u);
+
+        const ControlReply undone = Call("undo", R"({"steps":7})");
+        ASSERT_TRUE(undone.IsOk()) << undone.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(undone.Result(), "applied"), "7");
+        EXPECT_EQ(Snapshot(), before) << "the runtime ids are back too";
+        EXPECT_EQ(BoolOf(undone.Result(), "dirty"), false) << "the saved point";
+
+        const ControlReply redone = Call("redo", R"({"steps":7})");
+        ASSERT_TRUE(redone.IsOk()) << redone.ErrorMessage().c_str();
+        EXPECT_EQ(Snapshot(), after);
+        EXPECT_EQ(BoolOf(redone.Result(), "dirty"), true);
+
+        // One at a time, from the newest
+        for (size_t step = 0; step < 7; ++step) {
+            ASSERT_EQ(RawOf(Call("undo").Result(), "applied"), "1");
+        }
+        EXPECT_EQ(Snapshot(), before);
+    }
+
+    TEST_F(SceneControlUndoTest, TheAnswerSaysWhatTheHistoryHoldsAfterTheCall) {
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":3})");
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":4})");
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":5})");
+
+        EXPECT_EQ(Call("undo", R"({"steps":2})").Result().Raw(), R"({"applied":2,"canRedo":true,"canUndo":true,"count":3,"dirty":true,"dropped":false,"position":1,"scene":"Main"})");
+        EXPECT_EQ(Call("redo").Result().Raw(), R"({"applied":1,"canRedo":true,"canUndo":true,"count":3,"dirty":true,"dropped":false,"position":2,"scene":"Main"})");
+        EXPECT_EQ(Call("redo").Result().Raw(), R"({"applied":1,"canRedo":false,"canUndo":true,"count":3,"dirty":true,"dropped":false,"position":3,"scene":"Main"})");
+    }
+
+    TEST_F(SceneControlUndoTest, MoreStepsThanTheStackHoldsApplyWhatIsThereAndNothingToDoIsNoError) {
+        for (const StringView method : {"undo", "redo"}) {
+            const ControlReply none = Call(method, R"({"steps":256})");
+            ASSERT_TRUE(none.IsOk()) << none.ErrorMessage().c_str();
+            EXPECT_EQ(RawOf(none.Result(), "applied"), "0");
+            EXPECT_EQ(BoolOf(none.Result(), "canUndo"), false);
+            EXPECT_EQ(BoolOf(none.Result(), "dirty"), false);
+        }
+        const uint64_t before = Node("Thing").GetRuntimeId();
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":3})");
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":4})");
+
+        EXPECT_EQ(RawOf(Call("undo", R"({"steps":256})").Result(), "applied"), "2");
+        EXPECT_EQ(RawOf(Call("undo").Result(), "applied"), "0");
+        EXPECT_EQ(Node("Thing").GetRuntimeId(), before);
+        EXPECT_EQ(Node("Thing").GetLayer(), 0);
+        EXPECT_EQ(RawOf(Call("redo", R"({"steps":256})").Result(), "applied"), "2");
+        EXPECT_EQ(Node("Thing").GetLayer(), 4);
+    }
+
+    TEST_F(SceneControlUndoTest, AStepsParamOutOfRangeOrOfTheWrongTypeIsInvalid) {
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":3})");
+        for (const StringView method : {"undo", "redo"}) {
+            for (const StringView params : {R"({"steps":0})", R"({"steps":-1})", R"({"steps":257})", R"({"steps":1.5})", R"({"steps":"2"})", R"({"steps":null})", R"({"steps":true})"}) {
+                EXPECT_EQ(Call(method, params).ErrorCode(), "invalid_params") << String(method).c_str() << " " << String(params).c_str();
+            }
+        }
+        for (const StringView params : {R"({"limit":0})", R"({"limit":257})", R"({"limit":"3"})"}) {
+            EXPECT_EQ(Call("history", params).ErrorCode(), "invalid_params") << String(params).c_str();
+        }
+        EXPECT_EQ(_history.GetSteps().GetPosition(), 1u) << "a refused call moved nothing";
+    }
+
+    TEST_F(SceneControlUndoTest, HistoryListsTheNewestStepsOldestFirstWithTheirAuthors) {
+        const IntrusivePtr<ControlClient> unnamed = _service.OpenLocalClient("");
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":3})");
+        ASSERT_TRUE(CallAs(unnamed, "scene_add_node", R"({"name":"Fresh"})").IsOk());
+        // What an inspector does: no call runs
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("Cell"), "Renamed"_intern));
+
+        const ControlReply reply = Call("history");
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(reply.Result().Raw(), Format(R"({{"canRedo":false,"canUndo":true,"count":3,"dirty":true,"position":3,"saved":0,"scene":"Main","steps":[)"
+                                               R"({{"applied":true,"author":"tool","index":0,"label":"Set the layer of Thing"}},)"
+                                               R"({{"applied":true,"author":"client {}","index":1,"label":"Add Fresh"}},)"
+                                               R"({{"applied":true,"author":"editor","index":2,"label":"Rename to Renamed"}}],"truncated":false}})",
+                                               unnamed->GetId()));
+    }
+
+    TEST_F(SceneControlUndoTest, TheLimitKeepsTheNewestStepsAndSaysSoAndTheAppliedFlagFollowsThePosition) {
+        for (int32_t layer = 1; layer <= 5; ++layer) {
+            ExpectOk("scene_set_node", Format(R"({{"node":"Thing","layer":{}}})", layer));
+        }
+        _history.MarkSaved();
+        ASSERT_EQ(RawOf(Call("undo", R"({"steps":2})").Result(), "applied"), "2");
+
+        const ControlReply reply = Call("history", R"({"limit":3})");
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        const JsonView result = reply.Result();
+        EXPECT_EQ(RawOf(result, "truncated"), "true");
+        EXPECT_EQ(RawOf(result, "count"), "5");
+        EXPECT_EQ(RawOf(result, "position"), "3");
+        EXPECT_EQ(RawOf(result, "saved"), "5");
+        EXPECT_EQ(BoolOf(result, "dirty"), true);
+        Vector<String> shown;
+        for (const JsonView step : MemberOf(result, "steps").Items()) {
+            shown.push_back(Format("{}{}", RawOf(step, "index"), BoolOf(step, "applied").value_or(false) ? "+" : "-"));
+        }
+        EXPECT_EQ(shown, (Vector<String>{"2+", "3-", "4-"}));
+
+        EXPECT_EQ(RawOf(Call("history", R"({"limit":256})").Result(), "truncated"), "false");
+        EXPECT_EQ(BoolOf(Call("redo", R"({"steps":2})").Result(), "dirty"), false) << "back at the saved point";
+    }
+
+    TEST_F(SceneControlUndoTest, TheSavedPositionIsNullOnceNoStepLeadsBackToIt) {
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":3})");
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":4})");
+        _history.MarkSaved();
+        EXPECT_EQ(RawOf(Call("history").Result(), "saved"), "2");
+
+        ASSERT_EQ(RawOf(Call("undo").Result(), "applied"), "1");
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":9})");
+
+        const ControlReply reply = Call("history");
+        EXPECT_EQ(RawOf(reply.Result(), "saved"), "null") << "the redo tail that led to it is gone";
+        EXPECT_EQ(BoolOf(reply.Result(), "dirty"), true);
+    }
+
+    TEST_F(SceneControlUndoTest, HistoryIsReadOnlyAndQuietWhileUndoAndRedoAreInTheJournal) {
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":3})");
+        const uint64_t version = _history.Version();
+        const size_t entries = _service.Activity().Size();
+
+        ASSERT_TRUE(Call("history").IsOk());
+        EXPECT_EQ(_service.Activity().Size(), entries);
+        EXPECT_EQ(_history.Version(), version);
+
+        ASSERT_TRUE(Call("undo").IsOk());
+        ASSERT_TRUE(Call("redo").IsOk());
+        ASSERT_EQ(_service.Activity().Size(), entries + 2);
+        EXPECT_EQ(_service.Activity().At(entries).method, "undo");
+    }
+
+    TEST_F(SceneControlUndoTest, AHistoryBoundToAnotherSceneIsNotTouched) {
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":3})");
+        _active = _second;
+        const uint64_t version = _history.Version();
+
+        const ControlReply undone = Call("undo");
+        ASSERT_TRUE(undone.IsOk()) << undone.ErrorMessage().c_str();
+        EXPECT_EQ(undone.Result().Raw(), R"({"applied":0,"canRedo":false,"canUndo":false,"count":0,"dirty":false,"dropped":false,"position":0,"scene":"Second"})");
+        EXPECT_EQ(Call("redo").Result().Raw(), undone.Result().Raw());
+        EXPECT_EQ(Call("history").Result().Raw(), R"({"canRedo":false,"canUndo":false,"count":0,"dirty":false,"position":0,"saved":null,"scene":"Second","steps":[],"truncated":false})");
+
+        EXPECT_TRUE(_history.IsBoundTo(*_scene)) << "no call bound it to the other scene";
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        EXPECT_EQ(_history.GetSteps().GetPosition(), 1u);
+        EXPECT_EQ(_history.Version(), version);
+        EXPECT_EQ(Node("Thing").GetLayer(), 3);
+    }
+
+    TEST_F(SceneControlUndoTest, WithNoSceneEveryMethodAnswersNoScene) {
+        _active = nullptr;
+        for (const StringView method : {"undo", "redo", "history"}) {
+            EXPECT_EQ(Call(method).ErrorCode(), "no_scene") << String(method).c_str();
+        }
+    }
+
+    TEST_F(SceneControlUndoTest, AStepThatAnOutsideChangeMadeImpossibleIsDropped) {
+        ExpectOk("scene_set", R"({"node":"Thing","component":"TransformComponent","path":"x","value":7})");
+        ExpectOk("scene_set_node", R"({"node":"Group/Cell","layer":4})");
+        _scene->GetRootNode().RemoveChild(&Node("Thing"));
+
+        const ControlReply reply = Call("undo", R"({"steps":2})");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(BoolOf(reply.Result(), "dropped"), true);
+        EXPECT_EQ(RawOf(reply.Result(), "applied"), "2");
+        EXPECT_EQ(Node("Cell").GetLayer(), 1);
+        EXPECT_EQ(RawOf(Call("history").Result(), "count"), "1");
+    }
+
+    TEST_F(SceneControlUndoTest, AnOpenGroupMakesUndoDoNothing) {
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":3})");
+        _history.BeginGroup(*_scene, "Open");
+
+        const ControlReply reply = Call("undo");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(reply.Result(), "applied"), "0");
+        EXPECT_EQ(Node("Thing").GetLayer(), 3);
+        _history.EndGroup();
+    }
+
+    TEST_F(SceneControlUndoTest, ATrialAnswersItsOwnHistory) {
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":3})");
+        _history.OpenTrial();
+        EXPECT_EQ(RawOf(Call("history").Result(), "count"), "0");
+
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":8})");
+        EXPECT_EQ(RawOf(Call("history").Result(), "count"), "1");
+        ASSERT_EQ(RawOf(Call("undo", R"({"steps":9})").Result(), "applied"), "1");
+        EXPECT_EQ(Node("Thing").GetLayer(), 3) << "only the step of the trial";
+
+        _history.DropTrial();
+        EXPECT_EQ(RawOf(Call("history").Result(), "count"), "1");
+    }
+
+    TEST_F(SceneControlUndoTest, TheAuthorOfAStepIsTheNameTheClientHadAtItsTime) {
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":3})");
+        _service.RenameClient(*_client, "renamed");
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":4})");
+
+        EXPECT_EQ(_history.GetSteps().GetStep(0).author, "tool");
+        EXPECT_EQ(_history.GetSteps().GetStep(1).author, "renamed");
+    }
+
+}  // namespace BECore::Tests
