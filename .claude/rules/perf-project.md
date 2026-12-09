@@ -13,8 +13,8 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
 ```json
 {
   "area": "engine",
-  "preset": "macos-release",
-  "profilePreset": "macos-profile",
+  "preset": {"macos": "macos-release", "windows": "windows-clang-release"},
+  "profilePreset": {"macos": "macos-profile", "windows": "windows-clang-profile-editor"},
   "targets": ["BagiStress", "BagiEngineTests", "StressTests"],
   "repetitions": 5,
   "thresholdPercent": 3,
@@ -518,10 +518,10 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
     },
     {
       "name": "editor-frame",
-      "about": "The frame of a headless editor (tools/perf/editor_frames.py): the stress scene `sprites` at 500 sprites with the Viewport, the Scene Editor (the node Run selected, TransformComponent open) and the Game panel open, 300 frames after 120 of warm-up, on the manual clock and the software renderer, so the present (ImGui's draw data included) is outside work_ms. It needs the editor build and is skipped, never failed, where the executable has none. The numbers of its first run on this machine are not recorded here (a baseline is the owner's word); a hand run measured work_ms_p50 about 1.9 ms of a cpu_ms_p50 of about 8.6 ms. allocs_per_frame is 0 in this Release build (no ENGINE_PROFILER_ALLOC): read the allocations of the editor frame with `perf.py --trace editor-frame` (a macos-profile-editor build)",
+      "about": "The frame of a headless editor (tools/perf/editor_frames.py): the stress scene `sprites` at 500 sprites with the Viewport, the Scene Editor (the node Run selected, TransformComponent open) and the Game panel open, 300 frames after 120 of warm-up, on the manual clock and the software renderer, so the present (ImGui's draw data included) is outside work_ms. It needs the editor build and is skipped, never failed, where the executable has none. The numbers of its first run on this machine are not recorded here (a baseline is the owner's word); a hand run measured work_ms_p50 about 1.9 ms of a cpu_ms_p50 of about 8.6 ms. allocs_per_frame is 0 in this Release build (no ENGINE_PROFILER_ALLOC): read the allocations of the editor frame with `perf.py --trace editor-frame` (a macos-profile-editor or windows-clang-profile-editor build)",
       "fast": false,
-      "preset": "macos-release-editor",
-      "profilePreset": "macos-profile-editor",
+      "preset": {"macos": "macos-release-editor", "windows": "windows-msvc-release-editor"},
+      "profilePreset": {"macos": "macos-profile-editor", "windows": "windows-clang-profile-editor"},
       "targets": ["BagiStress"],
       "timeoutSeconds": 300,
       "command": ["{python}", "{engine}/tools/perf/editor_frames.py", "--exe", "{bin}/BagiStress", "--frames", "300", "--warmup", "120"],
@@ -821,5 +821,6 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
 - The `stress-physics*` benchmarks (the scene `physics`) inform only until a baseline shows their noise: read `-1t` against `stress-physics` for what the threads of the step gain, `-settled` for a world asleep and `-churn` for bodies made and removed.
 - **Exact counts gate at 0 %:** `draw_calls`, `primitives`, `texture_switches` and `texture_upload_bytes` of the benchmarks of the `sprites`, `ui`, `entities`, `cubes` and `crowd` scenes (the ramps and `editor-frame` aside) are what the renderer was asked to do on the manual clock, so any change of one is a change of the scene, of the engine's draws or of the batcher: no repeat with more runs makes it noise, and a change on purpose becomes the baseline on the owner's word. `batch_break_<reason>` and `geometry_upload_bytes` of the GPU benchmarks inform: they say why a gated count moved (`.claude/skills/perf-render/SKILL.md`).
 - `value-get` has a line per case and type (`ValueBench <type> <case> ns_per_get=<x>`: `plain`, `const`, `slot`, `tree_field`, `tree_slot`, then `formula_plain`, `formula_tree`, `formula_program`, `formula_native`, `formula_run` (printed, not in the set: `Run` without the look for a bound function), `formula_unfused`, `formula_cached` and `madd_plain`, `madd_program`, `madd_native`, `madd_unfused`; the `Vec3` `madd` program is fused like the numbers), then `ValueBench mask_<case>` with no type (`mask_plain`, `mask_program`, `mask_run` (printed, not in the set), `mask_native`), then `ValueBench derived_hit_1`, `derived_hit_2`, `derived_hit_sources` and `derived_hand` (a `Derived` hit over one level, two levels and one source counter against the hand-kept compare, no type), then `ValueBench trigger_plain` and `trigger_script` (a script of a cell over `RunEffects` against C++, no type), then `ValueBench int32_t list_<op>_<case>` and `ValueBench bool list_<op>_<case>` (`list_count`, `list_any`, `list_any_early`, `list_sum` and `list_nested`, each as `_plain`, `_program` and `_native`: a formula with a loop over a hand's lists against a C++ loop). Nothing in it gates. Only the ratios of one run mean anything, and a loaded machine (other worker loops) moves every one: take the lowest of several runs.
-- `editor-frame` names its own `preset` (`macos-release-editor`), so a run that selects it builds the editor too (a full editor build the first time), which is why it is not `fast`; its baseline is the owner's word like every other.
+- The set's presets are per platform, from the rows "release measure" and "profile" of `.claude/rules/build-project.md`, "Presets by purpose"; a baseline is per machine, so the two OSes never compare.
+- `editor-frame` names its own `preset` (`macos-release-editor`; on Windows `windows-msvc-release-editor`, the only Release build with the editor there), so a run that selects it builds the editor too (a full editor build the first time), which is why it is not `fast`; its baseline is the owner's word like every other.
 - The sentinel (`todo-merge`): `ask`. Its commands: the fast run `python3 <engine>/tools/perf/perf.py --fast --json <scratchpad>/sentinel-<branch-id>.json` after the preflight of `.claude/skills/perf/SKILL.md` step 1; the repeat of the regressed ones `--only <names> --repetitions 10 --no-build`; the investigate command an entry ends with: `/perf-investigate <benchmark>`. A report whose baseline is unavailable (`baselineError`: no store) compared nothing: say that, never "no regression".
