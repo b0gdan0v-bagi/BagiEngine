@@ -46,7 +46,7 @@ namespace BECore {
         return Luminance({static_cast<float>(color.r), static_cast<float>(color.g), static_cast<float>(color.b)});
     }
 
-    float ContrastRatio(const Color& text, const Color& plate) {
+    float WcagContrastRatio(const Color& text, const Color& plate) {
         const Rgb plateOnBlack = Composite(plate, Rgb{0.0f, 0.0f, 0.0f});
         const float first = Luminance(Composite(text, plateOnBlack));
         const float second = Luminance(plateOnBlack);

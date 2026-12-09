@@ -12,7 +12,7 @@
     </element>
     <element type="PanelRow" id="actions" visible="themes.loaded">
       <elements>
-        <element type="PanelButton" id="save" icon="save" text="Save" command="themeEditor.save" enableWhen="themes.canSave" tooltip="Write the edits into config/UIThemes.xml; the rest of the file stays as it is"/>
+        <element type="PanelButton" id="save" icon="save" text="Save" command="themeEditor.save" enableWhen="themes.canSave" tooltip="Write the edits into the theme file; the rest of the file stays as it is"/>
         <element type="PanelButton" id="revert" icon="undo-2" text="Revert" command="themeEditor.revert" enableWhen="themes.canSave" tooltip="Drop the edits and read the file again"/>
         <element type="PanelText" id="unsaved" text="(unsaved changes)" style="Warning" visible="themes.dirty"/>
         <element type="PanelText" id="changedOnDisk" text="changed on disk, read again" style="Warning" visible="themes.changedOnDisk"/>
@@ -37,6 +37,6 @@
         <item type="Text" id="result" title="Result" field="result"/>
       </columns>
     </element>
-    <element type="PanelText" id="noPairs" text="This file declares no contrast pairs: add &lt;contrast text=&quot;text&quot; on=&quot;plate&quot;/&gt; rows to config/UIThemes.xml" wrap="true" style="Disabled" visible="themes.loaded and !themes.hasPairs"/>
+    <element type="PanelText" id="noPairs" text="This file declares no contrast pairs: add &lt;contrast text=&quot;text&quot; on=&quot;plate&quot;/&gt; rows to the theme file" wrap="true" style="Disabled" visible="themes.loaded and !themes.hasPairs"/>
   </elements>
 </PanelAsset>

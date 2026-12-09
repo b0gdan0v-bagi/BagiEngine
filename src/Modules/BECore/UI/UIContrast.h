@@ -8,7 +8,7 @@ namespace BECore {
     inline constexpr float kWcagAa = 4.5f;
     inline constexpr float kWcagAaLarge = 3.0f;
 
-    /// The WCAG 2.x relative luminance of the channels of @p color, 0 (black) to 1 (white). The alpha is not read: a translucent colour is composited by ContrastRatio()
+    /// The WCAG 2.x relative luminance of the channels of @p color, 0 (black) to 1 (white). The alpha is not read: a translucent colour is composited by WcagContrastRatio()
     [[nodiscard]] float RelativeLuminance(const Color& color);
 
     /**
@@ -16,7 +16,9 @@ namespace BECore {
      *
      * WCAG has no rule for a translucent colour, so this one is fixed here: a @p plate with alpha under 255 is composited on black (a theme file does not know what is behind a
      * plate), then a @p text with alpha under 255 is composited on that plate, in the 0..255 channel values.
+     *
+     * The name carries `Wcag` because a game's own `ContrastRatio(Color, Color)` helper would otherwise be ambiguous with this one through argument-dependent lookup.
      */
-    [[nodiscard]] float ContrastRatio(const Color& text, const Color& plate);
+    [[nodiscard]] float WcagContrastRatio(const Color& text, const Color& plate);
 
 }  // namespace BECore

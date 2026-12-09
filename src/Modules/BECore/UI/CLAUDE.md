@@ -39,7 +39,7 @@ Each file below loads by itself when a file of its area is read; read it by path
 | `UICanvasLayout` | the pure pipeline with a cache, `HitTest`, `Validate` |
 | `UIDrawList` | what a canvas draws: the flat pre-order list of its visible elements (scope ends, owner-state slots, popup sections), made again when `GetLayoutRuns()` moved (`GetDrawListBuilds()` counts); opacity, transition progress, state and theme stamp are read at draw time, so they are no key |
 | `UIThemes` (`CoreManager::GetUIThemes()`) | the colour themes: tokens per theme from `config/UIThemes.xml`, a current theme switched at run time with a version, fallback to the default theme (the model is `UIStrings`); declared `<contrast>` pairs (`GetContrastPairs()`, no input of drawing), `Remove` and `RemoveTheme` undo a colour or a theme; `LoadFromXml` problems are one short line each |
-| `UIContrast` | pure WCAG 2.x `ContrastRatio` (1..21; a translucent plate is composited on black) |
+| `UIContrast` | pure WCAG 2.x `WcagContrastRatio` (1..21; a translucent plate is composited on black) |
 | `UIColor`, `UIText` / `UIAttr` | colors (a literal or a theme token `@name`: `token` is the reference, the channels the resolved value) and the state shifts; text forms of lengths, edges, colors, numbers |
 | `UIDocument`, `UIDocumentLoader` | a `.ui.xml` file, `Instantiate` per canvas |
 | `UIFileDocument` | a `.ui.xml` edited as data and saved back ("Screen documents") |

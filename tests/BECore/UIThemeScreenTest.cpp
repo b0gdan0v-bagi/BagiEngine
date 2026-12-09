@@ -268,7 +268,7 @@ namespace BECore::Tests {
                          {"Note on its plate", noteText ? Color(noteText->textColor) : Color{}, Find("Note").color}};
             String problems;
             for (const auto& pair : pairs) {
-                const float ratio = ContrastRatio(pair.text, pair.plate);
+                const float ratio = WcagContrastRatio(pair.text, pair.plate);
                 if (ratio < kMinContrast) {
                     problems += Format("{}: contrast {:.2f}, under {:.1f}\n", pair.what, ratio, kMinContrast);
                 }

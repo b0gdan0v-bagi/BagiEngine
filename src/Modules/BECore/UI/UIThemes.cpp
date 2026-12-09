@@ -164,7 +164,7 @@ namespace BECore {
         if (!text || !plate) {
             return std::nullopt;
         }
-        return ContrastRatio(*text, *plate);
+        return WcagContrastRatio(*text, *plate);
     }
 
     void UIThemes::Clear() {

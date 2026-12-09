@@ -17,7 +17,7 @@ namespace BECore {
     struct UIContrastPair {
         PoolString text;
         PoolString on;
-        float minRatio = kWcagAa;  ///< the ratio ContrastRatio() has to reach; the file may leave `min` out
+        float minRatio = kWcagAa;  ///< the ratio WcagContrastRatio() has to reach; the file may leave `min` out
     };
 
     /**
@@ -105,7 +105,7 @@ namespace BECore {
             return _pairs;
         }
 
-        /// The ContrastRatio() of @p pair in @p theme: each colour is the theme's own, else the default theme's. Nothing when a token has no colour in either
+        /// The WcagContrastRatio() of @p pair in @p theme: each colour is the theme's own, else the default theme's. Nothing when a token has no colour in either
         [[nodiscard]] Optional<float> GetContrast(PoolString theme, const UIContrastPair& pair) const;
 
         /// Drops every theme, the default and the current theme, the contrast pairs and the record of missing tokens. The version grows

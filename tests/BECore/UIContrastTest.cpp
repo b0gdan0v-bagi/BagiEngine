@@ -12,9 +12,9 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST(UIContrastTest, BlackOnWhiteIsTheWidestRatioAndTheSameColourTheNarrowest) {
-        EXPECT_NEAR(ContrastRatio(Black, White), 21.0f, kTolerance);
-        EXPECT_NEAR(ContrastRatio(White, White), 1.0f, kTolerance);
-        EXPECT_NEAR(ContrastRatio(Color{40, 90, 160, 255}, Color{40, 90, 160, 255}), 1.0f, kTolerance);
+        EXPECT_NEAR(WcagContrastRatio(Black, White), 21.0f, kTolerance);
+        EXPECT_NEAR(WcagContrastRatio(White, White), 1.0f, kTolerance);
+        EXPECT_NEAR(WcagContrastRatio(Color{40, 90, 160, 255}, Color{40, 90, 160, 255}), 1.0f, kTolerance);
     }
 
     TEST(UIContrastTest, TheLuminanceOfBlackAndWhiteAreTheEnds) {
@@ -24,17 +24,17 @@ namespace BECore::Tests {
     }
 
     TEST(UIContrastTest, TheWellKnownBoundaryOfTheAaRatio) {
-        EXPECT_NEAR(ContrastRatio(White, Color{0x76, 0x76, 0x76, 255}), 4.54f, kTolerance);
-        EXPECT_NEAR(ContrastRatio(White, Color{0x77, 0x77, 0x77, 255}), 4.48f, kTolerance);
-        EXPECT_GE(ContrastRatio(White, Color{0x76, 0x76, 0x76, 255}), kWcagAa);
-        EXPECT_LT(ContrastRatio(White, Color{0x77, 0x77, 0x77, 255}), kWcagAa);
+        EXPECT_NEAR(WcagContrastRatio(White, Color{0x76, 0x76, 0x76, 255}), 4.54f, kTolerance);
+        EXPECT_NEAR(WcagContrastRatio(White, Color{0x77, 0x77, 0x77, 255}), 4.48f, kTolerance);
+        EXPECT_GE(WcagContrastRatio(White, Color{0x76, 0x76, 0x76, 255}), kWcagAa);
+        EXPECT_LT(WcagContrastRatio(White, Color{0x77, 0x77, 0x77, 255}), kWcagAa);
     }
 
     TEST(UIContrastTest, TheOrderOfTheTwoColoursDoesNotMatter) {
         const Color text{200, 220, 255, 255};
         const Color plate{30, 36, 60, 255};
 
-        EXPECT_FLOAT_EQ(ContrastRatio(text, plate), ContrastRatio(plate, text));
+        EXPECT_FLOAT_EQ(WcagContrastRatio(text, plate), WcagContrastRatio(plate, text));
     }
 
     TEST(UIContrastTest, ATextWithAlphaIsCompositedOnItsPlate) {
@@ -42,18 +42,18 @@ namespace BECore::Tests {
         const Color halfWhite{255, 255, 255, 128};
 
         // White at 128/255 on black is a gray of 128
-        EXPECT_NEAR(ContrastRatio(halfWhite, Black), ContrastRatio(gray, Black), kTolerance);
+        EXPECT_NEAR(WcagContrastRatio(halfWhite, Black), WcagContrastRatio(gray, Black), kTolerance);
         // and on white it stays white
-        EXPECT_NEAR(ContrastRatio(halfWhite, White), 1.0f, kTolerance);
-        EXPECT_NEAR(ContrastRatio(Color{255, 255, 255, 0}, Black), 1.0f, kTolerance);
+        EXPECT_NEAR(WcagContrastRatio(halfWhite, White), 1.0f, kTolerance);
+        EXPECT_NEAR(WcagContrastRatio(Color{255, 255, 255, 0}, Black), 1.0f, kTolerance);
     }
 
     TEST(UIContrastTest, APlateWithAlphaIsCompositedOnBlack) {
         const Color halfWhitePlate{255, 255, 255, 128};
         const Color gray{128, 128, 128, 255};
 
-        EXPECT_NEAR(ContrastRatio(White, halfWhitePlate), ContrastRatio(White, gray), kTolerance);
-        EXPECT_NEAR(ContrastRatio(White, Color{255, 255, 255, 0}), 21.0f, kTolerance);
+        EXPECT_NEAR(WcagContrastRatio(White, halfWhitePlate), WcagContrastRatio(White, gray), kTolerance);
+        EXPECT_NEAR(WcagContrastRatio(White, Color{255, 255, 255, 0}), 21.0f, kTolerance);
     }
 
 }  // namespace BECore::Tests

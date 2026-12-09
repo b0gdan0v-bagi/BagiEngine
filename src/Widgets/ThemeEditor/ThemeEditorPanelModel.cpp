@@ -365,7 +365,7 @@ namespace BECore {
                 row.result = "No colour: {}"_format(text ? pair.on.ToStringView() : pair.text.ToStringView());
                 continue;
             }
-            const float ratio = ContrastRatio(*text, *plate);
+            const float ratio = WcagContrastRatio(*text, *plate);
             row.ratio = "{:.2f}"_format(ratio);
             row.passes = ratio >= pair.minRatio;
             row.result = row.passes ? kPass : kFail;
