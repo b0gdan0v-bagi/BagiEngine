@@ -136,6 +136,13 @@ namespace BECore {
          */
         EditResult RollbackGroup(Scene& scene);
 
+        /**
+         * @brief Drops the open group with its commands, which may name what is gone: one warning, and the scene counts as changed outside when it held a command
+         *
+         * For a group that cannot be rolled back (its scene is no longer the bound one); Bind() and DropSteps() do it themselves.
+         */
+        void DiscardGroup();
+
         /// The open group, null when none; the pointer is good until the group ends
         [[nodiscard]] const OpenGroup* GetOpenGroup() const {
             return _group ? &*_group : nullptr;
@@ -217,8 +224,6 @@ namespace BECore {
         void PushStep(EditStep step);
         /// Ends the group whatever its nesting, as EndGroup() ends the outermost one
         bool EndWholeGroup();
-        /// Drops the open group with its commands, which may name what is gone: one warning, and the scene counts as changed outside when it held a command
-        void DiscardGroup();
         /// Runs @p run over the steps with the apply function of a scene edit, and announces what it did; the common part of JumpTo and RollbackGroup
         EditResult ApplySteps(Scene& scene, FunctionRef<EditResult(CommandHistory::ApplyCommand)> run);
         /// Makes Version() answer more than @p previous, whichever steps are held now

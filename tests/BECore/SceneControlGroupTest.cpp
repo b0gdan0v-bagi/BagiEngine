@@ -1,10 +1,14 @@
 // The control methods `edit_begin`, `edit_commit` and `edit_rollback` and the gate that keeps an open group to its owner, over the history of a scene of
-// the test, with two local clients. The history's own rules of a group (nesting, a Play, a bind) are in SceneEditHistoryTest.cpp.
+// the test, with two local clients and connection clients that end. The history's own rules of a group (nesting, a Play, a bind) are in
+// SceneEditHistoryTest.cpp; here they are pinned through the control methods and the real PlaySession.
 
 #include <BECore/Control/ControlActivity.h>
+#include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlClient.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControl.h>
@@ -150,6 +154,50 @@ namespace BECore::Tests {
             IntrusivePtr<ControlClient> _alpha;
             IntrusivePtr<ControlClient> _beta;
             int _stubCalls = 0;
+        };
+
+        /// The group control over the program's own history, for what only the real PlaySession reaches (it opens the trial of that one)
+        class SceneControlGroupPlayTest : public ::testing::Test {
+        protected:
+            static void SetUpTestSuite() {
+                EngineEnvironment::EnsureCoreServices();
+            }
+
+            void SetUp() override {
+                XmlDeserializer deserializer;
+                ASSERT_TRUE(deserializer.LoadFromString(kGroupScenes));
+                _manager = New<SceneManager>();
+                _manager->Deserialize(deserializer);
+                _manager->Initialize();
+                EngineEnvironment::UseSceneManager(_manager);
+                CoreManager::GetSceneEditHistory().Clear();
+                _scene = _manager->GetSceneByName("Main"_intern);
+                ASSERT_NE(_scene, nullptr);
+                const auto provider = [this] { return _scene; };
+                RegisterSceneNodeControl(_service, provider, &CoreManager::GetSceneEditHistory());
+                RegisterSceneGroupControl(_service, provider, CoreManager::GetSceneEditHistory());
+                _alpha = _service.OpenLocalClient("alpha");
+            }
+
+            void TearDown() override {
+                _session.Reset();
+                CoreManager::GetSceneEditHistory().Clear();
+                EngineEnvironment::UseSceneManager({});
+                _manager.Reset();
+            }
+
+            ControlReply Alpha(StringView method, StringView params = {}) {
+                ControlReply reply;
+                _service.Post(MakeRequestText(1, method, params), [&reply](const String& text) { reply = ControlReply(StringView(text)); }, _alpha);
+                _service.Drain();
+                return reply;
+            }
+
+            ControlService _service;
+            PlaySession _session;
+            IntrusivePtr<SceneManager> _manager;
+            Scene* _scene = nullptr;
+            IntrusivePtr<ControlClient> _alpha;
         };
 
     }  // namespace
@@ -421,6 +469,148 @@ namespace BECore::Tests {
         }
         EXPECT_EQ(_service.Activity().At(first + 1).error, "edit_open");
         EXPECT_TRUE(_service.Activity().At(first).error.empty());
+    }
+
+    TEST_F(SceneControlGroupTest, AConnectionThatEndedInsideItsGroupRollsItBackAndTheRequestsBehindTheNoticeAreOrdinaryWrites) {
+        const IntrusivePtr<ControlClient> connection = _service.OpenConnectionClient();
+        _service.Drain();
+        _history.MarkSaved();
+        const String before = Snapshot();
+        ExpectOk(connection, "edit_begin", R"({"label":"Dropped link"})");
+        WriteSeveralThings(connection);
+        ASSERT_NE(Snapshot(), before);
+        EXPECT_EQ(Beta("scene_set_node", R"({"node":"Thing","layer":9})").ErrorCode(), "edit_open");
+
+        ControlReply behind;
+        _service.CloseConnectionClient(connection);
+        _service.Post(MakeRequestText(1, "scene_set_node", R"({"node":"Thing","layer":5})"), [&behind](const String& text) { behind = ControlReply(StringView(text)); }, connection);
+        _service.Drain();
+
+        EXPECT_EQ(_history.GetOpenGroup(), nullptr);
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 1u) << "no step of the group, only the write that came after";
+        EXPECT_TRUE(behind.IsOk()) << behind.ErrorMessage().c_str();
+        EXPECT_EQ(Node("Thing").GetLayer(), 5);
+        EXPECT_NE(FindNodeBelow(_scene->GetRootNode(), "Other"), nullptr) << "the removal of the group is taken back";
+        ASSERT_TRUE(Beta("undo").IsOk());
+        EXPECT_EQ(Snapshot(), before);
+        EXPECT_FALSE(_history.IsDirty());
+        EXPECT_TRUE(Beta("scene_set_node", R"({"node":"Thing","layer":6})").IsOk()) << "another client writes at once";
+    }
+
+    TEST_F(SceneControlGroupTest, ConnectionsThatOwnNoGroupChangeNothingWhenTheyEndAndALocalOwnerKeepsItsGroup) {
+        const IntrusivePtr<ControlClient> bystander = _service.OpenConnectionClient();
+        _service.Drain();
+        ExpectOk(_alpha, "edit_begin", R"({"label":"Mine"})");
+        ExpectOk(_alpha, "scene_set_node", R"({"node":"Thing","layer":3})");
+
+        _service.CloseConnectionClient(bystander);
+        _service.Drain();
+
+        ASSERT_NE(_history.GetOpenGroup(), nullptr);
+        EXPECT_EQ(_history.GetOpenGroup()->GetEditCount(), 1u);
+        EXPECT_EQ(Node("Thing").GetLayer(), 3);
+        EXPECT_TRUE(Alpha("edit_commit").IsOk());
+    }
+
+    TEST_F(SceneControlGroupTest, AConnectionEndedInsideAGroupOfASceneThatIsNoLongerActiveDropsItAndMarksTheSceneChanged) {
+        const IntrusivePtr<ControlClient> connection = _service.OpenConnectionClient();
+        _service.Drain();
+        _history.MarkSaved();
+        ExpectOk(connection, "edit_begin", R"({"label":"Left behind"})");
+        ExpectOk(connection, "scene_set_node", R"({"node":"Thing","layer":3})");
+        _active = _second;
+
+        _service.CloseConnectionClient(connection);
+        _service.Drain();
+
+        EXPECT_EQ(_history.GetOpenGroup(), nullptr);
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_EQ(Node("Thing").GetLayer(), 3) << "a group of a scene that is not active is dropped, not taken back";
+        EXPECT_TRUE(_history.IsDirty());
+        EXPECT_TRUE(Alpha("scene_set_node", R"({"node":"Foreign","layer":2})").IsOk());
+    }
+
+    TEST_F(SceneControlGroupTest, ABatchMayOpenAndCommitAGroupAsOneStep) {
+        RegisterControlBuiltins(_service);
+
+        const ControlReply reply = Alpha("batch", R"({"calls":[{"method":"edit_begin","params":{"label":"In one"}},
+            {"method":"scene_set_node","params":{"node":"Thing","layer":3}},
+            {"method":"scene_set_node","params":{"node":"Thing","layer":4}},
+            {"method":"edit_commit"}]})");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(reply.Result(), "stopped"), "") << "no call failed";
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        EXPECT_EQ(_history.GetSteps().GetStep(0).label, "In one");
+        EXPECT_EQ(_history.GetOpenGroup(), nullptr);
+    }
+
+    TEST_F(SceneControlGroupTest, AFailingBatchLeavesTheGroupOpenAndALaterRollbackRestoresTheScene) {
+        RegisterControlBuiltins(_service);
+        const String before = Snapshot();
+
+        const ControlReply reply = Alpha("batch", R"({"calls":[{"method":"edit_begin","params":{"label":"Half"}},
+            {"method":"scene_set_node","params":{"node":"Thing","layer":3}},
+            {"method":"scene_set_node","params":{"node":"Missing","layer":4}},
+            {"method":"edit_commit"}]})");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(reply.Result(), "stopped"), "2");
+        ASSERT_NE(_history.GetOpenGroup(), nullptr) << "the batch stops, it does not roll back by itself";
+        EXPECT_EQ(_history.GetOpenGroup()->GetEditCount(), 1u);
+
+        ASSERT_TRUE(Alpha("edit_rollback").IsOk());
+        EXPECT_EQ(Snapshot(), before);
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+    }
+
+    TEST_F(SceneControlGroupTest, AWriteOfAnotherClientInsideABatchIsThatEntrysError) {
+        RegisterControlBuiltins(_service);
+        ExpectOk(_alpha, "edit_begin", R"({"label":"Mine"})");
+
+        const ControlReply reply = Beta("batch", R"({"calls":[{"method":"scene_snapshot"},{"method":"scene_set_node","params":{"node":"Thing","layer":3}}],"continueOnError":true})");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        const String results = RawOf(reply.Result(), "results");
+        EXPECT_NE(results.find(R"("code":"edit_open")"), String::npos) << results.c_str();
+        EXPECT_EQ(Node("Thing").GetLayer(), 0);
+        EXPECT_EQ(_history.GetOpenGroup()->GetEditCount(), 0u);
+    }
+
+    TEST_F(SceneControlGroupTest, ANodeFileSwapDropsTheGroupAndTheOwnerIsToldWhy) {
+        _history.MarkSaved();
+        ExpectOk(_alpha, "edit_begin", R"({"label":"Mine"})");
+        ExpectOk(_alpha, "scene_set_node", R"({"node":"Thing","layer":3})");
+
+        _history.DropSteps();  // what NodeFileSync does when it replaces the objects of an instance
+
+        EXPECT_EQ(_history.GetOpenGroup(), nullptr);
+        EXPECT_TRUE(_history.IsDirty());
+        const ControlReply commit = Alpha("edit_commit");
+        EXPECT_EQ(commit.ErrorCode(), "no_edit");
+        EXPECT_NE(commit.ErrorMessage().find("node file"), String::npos) << commit.ErrorMessage().c_str();
+        EXPECT_EQ(Alpha("edit_rollback").ErrorCode(), "no_edit");
+    }
+
+    TEST_F(SceneControlGroupPlayTest, APlayEndsTheOpenGroupAsAStepAndTheOwnersCommitIsNoEditAfterIt) {
+        _session.BeginEditing();
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        ASSERT_TRUE(Alpha("edit_begin", R"({"label":"Before the Play"})").IsOk());
+        ASSERT_TRUE(Alpha("scene_set_node", R"({"node":"Thing","layer":3})").IsOk());
+
+        _session.Play(true);
+
+        EXPECT_EQ(history.GetOpenGroup(), nullptr);
+        EXPECT_EQ(Alpha("edit_commit").ErrorCode(), "no_edit");
+        ASSERT_TRUE(Alpha("edit_begin", R"({"label":"In the trial"})").IsOk()) << "a group may open in a Play";
+        ASSERT_TRUE(Alpha("scene_set_node", R"({"node":"Thing","layer":8})").IsOk());
+
+        _session.Stop();
+
+        EXPECT_EQ(history.GetOpenGroup(), nullptr) << "the trial's group ended with it";
+        ASSERT_EQ(history.GetSteps().GetStepCount(), 1u);
+        EXPECT_EQ(history.GetSteps().GetStep(0).label, "Before the Play");
+        EXPECT_EQ(Require(FindNodeBelow(_scene->GetRootNode(), "Thing")).GetLayer(), 3) << "the scene is what it was at the Play";
     }
 
 }  // namespace BECore::Tests

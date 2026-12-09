@@ -220,11 +220,32 @@ namespace BECore {
             call.ReplyObject(answer);
         }
 
+        /// A connection that ended inside its group takes the edits back: nobody is left to commit or roll them back, and every other client is locked out meanwhile.
+        /// A group of a scene that is no longer the active one cannot be rolled back (its commands may name what is gone), so it is dropped.
+        void RollBackClientGroup(GroupSource& source, const ControlClient& client) {
+            const SceneEditHistory::OpenGroup* const group = source.history.GetOpenGroup();
+            if (group == nullptr || group->owner != client.GetId()) {
+                return;
+            }
+            const size_t edits = group->GetEditCount();
+            Scene* const scene = source.find();
+            if (scene != nullptr && source.history.IsBoundTo(*scene)) {
+                source.history.RollbackGroup(*scene);
+            } else {
+                source.history.DiscardGroup();
+            }
+            if (edits > 0) {
+                // The name is client text: an argument, never the format
+                LOG_WARNING("The control client '{}' (id {}) ended inside its edit group of {} edits, which is closed", client.GetName(), client.GetId(), edits);
+            }
+        }
+
     }  // namespace
 
     void RegisterSceneGroupControl(ControlService& service, SceneProvider activeScene, SceneEditHistory& history) {
         const IntrusivePtr<GroupSource> source = New<GroupSource>(std::move(activeScene), history);
         service.SetCallGate("scene_group", [source](const ControlCall& call) { return AskGate(*source, call); });
+        service.SetClientEndHook("scene_group", [source](ControlClient& client) { RollBackClientGroup(*source, client); });
         service.RegisterHandler("edit_begin", [source](ControlCall& call) { HandleBegin(call, *source); });
         service.RegisterHandler("edit_commit", [source](ControlCall& call) { HandleCommit(call, *source); });
         service.RegisterHandler("edit_rollback", [source](ControlCall& call) { HandleRollback(call, *source); });

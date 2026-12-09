@@ -27,6 +27,8 @@ namespace BECore {
      * `scene_save` and `doc_save` of all, the owner included, with `edit_open`. A group of another scene than the active one is stale: the next write drops it
      * (SceneEditHistory::Bind), so the gate lets everything through. Code that is no control call (the inspector) is never refused and joins the group.
      *
+     * A connection that ends inside its group rolls it back (a client end hook of @p service), a group of a scene that is no longer active is dropped instead.
+     *
      * @p service must outlive any use of @p history, and so must @p history the handlers. Shapes and codes: `.claude/rules/control-scene-api.md`.
      * Registering twice replaces the handlers and the gate.
      */
