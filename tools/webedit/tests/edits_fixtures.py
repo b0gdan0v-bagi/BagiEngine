@@ -55,3 +55,38 @@ def write_valid_zip(path: Path, contents: dict[str, bytes], more_entries=(), man
     data = document if isinstance(document, bytes) else json.dumps(document).encode("utf-8")
     entries = [("manifest.json", data), *((f"files/{name}", content) for name, content in contents.items()), *more_entries]
     return write_raw_zip(path, entries)
+
+
+# ---- git ----------------------------------------------------------------------------------------------------------------------
+
+GAME_CMAKE = "be_add_game_executable({game}\n    GAME_ROOT ${{CMAKE_CURRENT_SOURCE_DIR}}\n    MODULES FakeModule\n)\n"
+
+
+def git(folder: Path, *args: str) -> str:
+    """`git -C folder args` with an identity on the command line, so no global configuration is read; the output stripped."""
+    import subprocess
+    command = ["git", "-C", str(folder), "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false",
+               "-c", "core.autocrlf=false", *args]
+    done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
+    if done.returncode != 0:
+        raise AssertionError(f"{' '.join(command)}: {done.stderr}")
+    return done.stdout.strip()
+
+
+def init_repository(folder: Path) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    git(folder, "init", "-q")
+    return folder
+
+
+def write_files(folder: Path, files: dict[str, bytes]) -> None:
+    for name, data in files.items():
+        target = folder / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+
+
+def commit_all(folder: Path, message: str = "commit") -> str:
+    git(folder, "add", "-A")
+    git(folder, "commit", "-q", "--allow-empty", "-m", message)
+    return git(folder, "rev-parse", "HEAD")

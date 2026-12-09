@@ -5,7 +5,8 @@ Takes the edits made in a browser editor (a page of a web build) to a checkout o
 | File | Purpose |
 |------|---------|
 | `edits_package.py` | the format: `read_package` (checks everything, returns `Package`), `write_package` (deterministic), `check_path`, `PackageError` |
-| `tests/` | `edits_fixtures.py` builds zips by hand with `zipfile` for the shapes the writer refuses |
+| `apply_edits.py` | the tool: `find_game`, `plan_changes`, `apply_plan` (the command line comes with `main`) |
+| `tests/` | `edits_fixtures.py` builds zips by hand with `zipfile` for the shapes the writer refuses, and temporary git repositories; `test_apply_plan.py` runs the plan on real repositories |
 
 ## The package
 
@@ -28,3 +29,20 @@ A zip with the entries `manifest.json` and one `files/<path>` per file of the ma
 Limits (module constants of `edits_package.py`): 5000 files, 64 MiB a file, 256 MiB together. They are checked from the declared sizes (the manifest's and the zip's, which must agree) before any entry is read, and again while it is read: an entry is read at most as far as the manifest says, so a header that lies about its size is stopped by the read, not by the header. The zip is input nobody trusts: nothing is written by anyone until `read_package` has returned.
 
 `write_package` runs the reader's checks on the manifest it makes, so it never produces what `read_package` refuses.
+
+## Apply: the rules
+
+The page's edits are made on a build of some commit of the game (`commits.game`), and the checkout has moved since. So the tool tells three states of a path apart: the **package** (the page's new file), the **base** (the file at `commits.game`, what the page started from) and the **checkout** (the file now, committed or not). `plan_changes` gives each path one verdict and writes nothing:
+
+| Verdict | When |
+|---------|------|
+| `unchanged` | the checkout's file equals the package's, whatever the base |
+| `update` | the checkout's file equals the base: only the page changed it |
+| `new` | no such file in the checkout and none in the base |
+| `delete` / `gone` | a deleted path: the file equals the base / is already missing |
+| `conflict` | anything else: changed on both sides, deleted in the checkout but changed by the package, a folder or a file in the way, a path that leaves the content root through a link, or **no base** |
+
+- **Nothing is overwritten silently.** `apply_plan` writes nothing at all when the plan has one conflict (a half-applied zip is harder to clean than a refused one); every target is checked against the content root's real path before the first write. Each file goes through a temporary file renamed over the target, so a file is whole or absent, and a run that stops midway is repeated: what it wrote is `unchanged` the second time.
+- **Bytes are compared**, not times or git's idea of a change: an uncommitted edit counts as the checkout's change. The package holds no base hash (the page hashes nothing it ships), so the base is read with `git cat-file --filters <commit>:<path from the repository top>`, which gives the file as a checkout would write it (line endings and filters of the repository). No `commits.game`, a commit the checkout does not know, no git or git that cannot run is a warning, and every existing file that differs from the package is a conflict, never a guess; `new`, `unchanged` and `gone` need no base. Git is run as `git -C <content root>` with a list of arguments (`run_git`, the one runner a test replaces), never a shell, with `GIT_DIR` and the like removed from the environment.
+- **Warnings** (the plan lists them, no refusal): the checkout's `HEAD` is N commits past `commits.game` (or the commit is not its ancestor), the engine commit of the page is not the engine checkout's `HEAD`.
+- **Where the files go.** `find_game` takes the content root from the CMake file that calls `be_add_game_executable(<game>` (comments, `build*`, `.git`, `external`, `node_modules`, `.venv`, `dist` and an `engine/` that has a `.git` are not searched, so the engine itself and a game carrying it both work): the folder of its `CMakeLists.txt`, with `GAME_ROOT` left out or `${CMAKE_CURRENT_SOURCE_DIR}`. Any other `GAME_ROOT`, a `.cmake` file or a game defined twice needs `--content-root`, which overrides the folder. An edit of an engine default made on a page therefore becomes a file of the game that overrides it (the layer rule of `FileSystem/CLAUDE.md`), never an edit of `engine/`.
