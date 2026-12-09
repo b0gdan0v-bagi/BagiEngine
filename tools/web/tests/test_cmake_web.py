@@ -277,9 +277,10 @@ class WebThreadsTextTest(unittest.TestCase):
     def cmake_text(self, name: str) -> str:
         return (ENGINE_DIR / "cmake" / name).read_text(encoding="utf-8")
 
-    def test_an_edit_of_the_saves_script_relinks(self):
+    def test_an_edit_of_a_pre_js_script_relinks(self):
         text = self.cmake_text("BagiWeb.cmake")
-        self.assertRegex(text, r'LINK_DEPENDS "\$\{BE_WEB_SAVES_JS\}"')
+        for name in ("BE_WEB_KEPT_FOLDER_JS", "BE_WEB_SAVES_JS"):
+            self.assertRegex(text, r'LINK_DEPENDS[^\n]*"\$\{' + name + r'\}"')
 
     def test_threads_are_not_forced_on_the_web(self):
         text = self.cmake_text("BagiPlatformOptions.cmake")

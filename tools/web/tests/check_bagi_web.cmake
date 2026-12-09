@@ -235,18 +235,28 @@ if(index EQUAL -1)
     message(FATAL_ERROR "link options lack --shell-file: ${options}")
 endif()
 
-# --- the save folder: IDBFS linked, FS exported, web/saves.js as --pre-js, in the threaded and in the single-thread list
+# --- the save folder: IDBFS linked, FS exported, web/kept_folder.js and then web/saves.js as --pre-js, in the threaded and in the
+# single-thread list (the second script reads the name the first one defines, so the order is part of the contract)
+check_equal("kept folder script" "${BE_WEB_KEPT_FOLDER_JS}" "${BAGI_ENGINE_DIR}/web/kept_folder.js")
 check_equal("saves script" "${BE_WEB_SAVES_JS}" "${BAGI_ENGINE_DIR}/web/saves.js")
-if(NOT EXISTS "${BE_WEB_SAVES_JS}")
-    message(FATAL_ERROR "the saves script does not exist: ${BE_WEB_SAVES_JS}")
-endif()
+foreach(script "${BE_WEB_KEPT_FOLDER_JS}" "${BE_WEB_SAVES_JS}")
+    if(NOT EXISTS "${script}")
+        message(FATAL_ERROR "a pre-js script does not exist: ${script}")
+    endif()
+endforeach()
 foreach(list_name options single_options)
-    foreach(required -lidbfs.js -sEXPORTED_RUNTIME_METHODS=FS "SHELL:--pre-js \"${BE_WEB_SAVES_JS}\"")
+    foreach(required -lidbfs.js -sEXPORTED_RUNTIME_METHODS=FS "SHELL:--pre-js \"${BE_WEB_KEPT_FOLDER_JS}\""
+                     "SHELL:--pre-js \"${BE_WEB_SAVES_JS}\"")
         list(FIND ${list_name} "${required}" index)
         if(index EQUAL -1)
             message(FATAL_ERROR "${list_name} lacks ${required}: ${${list_name}}")
         endif()
     endforeach()
+    list(FIND ${list_name} "SHELL:--pre-js \"${BE_WEB_KEPT_FOLDER_JS}\"" kept_index)
+    list(FIND ${list_name} "SHELL:--pre-js \"${BE_WEB_SAVES_JS}\"" saves_index)
+    if(NOT kept_index LESS saves_index)
+        message(FATAL_ERROR "${list_name}: kept_folder.js has to be linked before saves.js: ${${list_name}}")
+    endif()
 endforeach()
 
 # --- be_web_generate_shell: a copy of the shell with the placeholder replaced, 1 for a threaded build and 0 for a single-thread one
