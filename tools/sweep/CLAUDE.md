@@ -22,12 +22,12 @@ python3 tools/sweep/build_sweep.py --apply                                # the 
 2. **Kept** in this order: the default desktop preset of the checkout (`dev.default_preset`), `in use` (a process other than the sweeper and its ancestors has its command line or working folder under the build folder), `session` (such a process works in a worker folder: every folder of that worker stays), `recent` (younger than `--days`, default 14).
 3. Anything else is `remove: unused <n> days`.
 
-The process table is `ps` for command lines and `lsof` for working folders, best effort and read through one function (`read_processes`) that tests replace. There is neither on Windows: a folder in use then fails to delete and is reported as `not removed`.
+The process table is `ps` for command lines and `lsof` for working folders, best effort and read through one function (`read_processes`) that tests replace. There is neither on Windows: `in use` and `session` cannot be judged, and a folder in use may be left half deleted (`rmtree` removes the unlocked files first) and reported as `not removed`.
 
 ## What `--apply` does
 
 - The process table and the last use are read again right before the first removal and every folder is judged again: what started after the scan stays.
-- Every target passes `guard`: a direct child of `<checkout>/build/` after resolving the parent, no `..`, and a `build/` that is neither the checkout nor above it. A symlink named like a build folder is unlinked, never followed. Nothing outside `build/` is deleted.
+- Every target passes `guard`: a direct child of `<checkout>/build/` after resolving the parent, no `..`, and a `build/` that is neither the checkout nor above it nor a symlink out of the checkout (such a checkout is listed as `keep`, its `build/` is not scanned). A symlink named like a build folder is unlinked, never followed. Nothing outside `build/` is deleted.
 - `shutil.rmtree`, after one retry that clears read-only bits. A folder that still fails is named (`=> not removed: <error>`), the others go on, and the exit code is 2. `freed <X>` sums the sizes measured before the removal.
 - **Worktrees:** the tool never removes a worktree folder (that is `tools/todo/worker.py`'s) and never deletes a `.git` file. For each main checkout (its `.git` is a folder) it runs `git worktree prune -v` (with `--dry-run` in a dry run), which drops only registrations whose folder is gone, and shows the output as is.
 

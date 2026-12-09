@@ -46,6 +46,7 @@ KIND_ALLTESTS = "alltests"
 
 TYPE_BUILD = "build"
 TYPE_OTHER = "other"
+TYPE_LINKED = "linked"
 TYPE_PSEUDO = "pseudo"
 PSEUDO_NAME = "."
 
@@ -433,11 +434,22 @@ def pseudo_size(build: Path) -> int:
     return sum(disk_usage(build / name) for name in PSEUDO_NAMES if (build / name).exists() or (build / name).is_symlink())
 
 
+def build_leaves_checkout(checkout: Path) -> bool:
+    """True when `<checkout>/build` is a symlink or resolves to a folder that is not directly in the checkout.
+
+    Its children would then belong to another checkout (A/build -> B/build) and pass `guard` as A's.
+    """
+    build = checkout / BUILD_DIR
+    return build.is_symlink() or build.resolve().parent != checkout.resolve()
+
+
 def scan_checkout(checkout: Checkout) -> list[Entry]:
     """The build folders of one checkout, measured; nothing is judged here."""
     build = checkout.path / BUILD_DIR
     if not build.is_dir():
         return []
+    if build_leaves_checkout(checkout.path):
+        return [Entry(checkout, BUILD_DIR, build, TYPE_LINKED, 0, build.lstat().st_mtime, None)]
     entries: list[Entry] = []
     if (build / CACHE_FILE).is_file():
         entries.append(
@@ -466,6 +478,8 @@ def default_for(checkout: Checkout) -> str | None:
 
 def classify(entry: Entry, now: float, days: int, default: str | None, busy: Busy) -> Verdict:
     """Stale first (whatever the age), then the default preset, a process in the folder, a session in the worker, recent."""
+    if entry.type == TYPE_LINKED:
+        return Verdict(KEEP, "build/ is a symlink or leaves the checkout")
     if entry.type == TYPE_OTHER:
         return Verdict(KEEP, "not a CMake build folder")
     if entry.stale:
@@ -501,13 +515,16 @@ def guard(path: Path, checkout: Path) -> None:
     """Raise Refused unless `path` is a direct child of `<checkout>/build/`.
 
     The parent is resolved, the name is not: a symlink `build/<x>` is a legal target and is unlinked, never followed. A `build`
-    that is (or contains) the checkout itself would make its children other checkouts, so it is refused as well.
+    that is (or contains) the checkout itself, or is a symlink out of the checkout, would make its children those of another
+    checkout, so it is refused as well.
     """
     if path.name in ("", ".", "..") or ".." in path.parts:
         raise Refused(f"{path} is not a plain name")
     build = (checkout / BUILD_DIR).resolve()
     if checkout.resolve().is_relative_to(build):
         raise Refused(f"{build} is the checkout or holds it")
+    if build_leaves_checkout(checkout):
+        raise Refused(f"{checkout / BUILD_DIR} is a symlink or leaves the checkout")
     if path.parent.resolve() != build:
         raise Refused(f"{path} is not a direct child of {build}")
 

@@ -323,10 +323,7 @@ def test_apply_with_dry_run_is_refused(tmp_path: Path, capsys):
 
 def test_a_linked_worktree_outside_the_scanned_folders_is_found_and_the_alltests_one_is_named(tmp_path: Path):
     main = make_checkout(tmp_path / "Develop" / "BagiEngine")
-    git = ["git", "-C", str(main), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
-    subprocess.run([*git, "init", "-q"], check=True)
-    subprocess.run([*git, "add", "."], check=True)
-    subprocess.run([*git, "commit", "-q", "-m", "x"], check=True)
+    git = git_repo(main)
     elsewhere = tmp_path / "elsewhere" / "wt"
     in_alltests = tmp_path / "alltests" / "BagiEngine" / "worktree"
     subprocess.run([*git, "worktree", "add", "-q", "--detach", str(elsewhere)], check=True)
@@ -442,6 +439,21 @@ def test_the_guard_refuses_a_build_folder_that_is_the_checkout_or_holds_it(tmp_p
     (checkout / "build").symlink_to(tmp_path, target_is_directory=True)
     with pytest.raises(bs.Refused):
         bs.guard(tmp_path / "Other", checkout)
+
+
+def test_a_build_folder_symlinked_into_another_checkout_is_kept_and_never_removed(tmp_path: Path, capsys):
+    first = make_checkout(tmp_path / "Develop" / "A")
+    second = make_checkout(tmp_path / "Develop" / "B")
+    default = make_build(second, "macos-debug", age_days=90)
+    make_build(second, "macos-asan", age_days=90)
+    (first / "build").symlink_to(second / "build", target_is_directory=True)
+    with pytest.raises(bs.Refused):
+        bs.guard(second / "build" / "macos-debug", first)
+    code, out = run_main(tmp_path, capsys, "--json")
+    rows = {item["path"]: item for plan in json.loads(out)["checkouts"] if plan["path"] == str(first.resolve()) for item in plan["folders"]}
+    assert code == 0 and [row["action"] for row in rows.values()] == ["keep"]
+    code, _ = run_main(tmp_path, capsys, "--apply")
+    assert default.is_dir() and remaining(second) == {"macos-debug"}
 
 
 def test_a_read_only_file_inside_a_build_folder_does_not_stop_the_removal(tmp_path: Path, capsys):
