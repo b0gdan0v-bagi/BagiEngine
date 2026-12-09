@@ -1637,6 +1637,186 @@ namespace BECore::Tests {
         RemoveDirectory(file.Parent());
     }
 
+    namespace {
+
+        enum class ResetPhase { Drop, Make };
+
+        struct ResetNote {
+            ResetPhase phase;
+            String listener;
+            bool targetsOnly;
+        };
+
+        /// A game's side of a device reset: notes both phases in a shared list and runs a hook per phase
+        class ResetListener : public SubscriptionHolder {
+        public:
+            ResetListener(String name, Vector<ResetNote>& notes) : _name(std::move(name)), _notes(notes) {
+                Subscribe<RenderEvents::DeviceResetEvent, &ResetListener::OnDrop>(this);
+                Subscribe<RenderEvents::DeviceRestoredEvent, &ResetListener::OnMake>(this);
+            }
+
+            MoveOnlyFunction<void()> onDrop;
+            MoveOnlyFunction<void()> onMake;
+
+        private:
+            void OnDrop(const RenderEvents::DeviceResetEvent& event) {
+                _notes.push_back({ResetPhase::Drop, _name, event.targetsOnly});
+                if (onDrop) {
+                    onDrop();
+                }
+            }
+
+            void OnMake(const RenderEvents::DeviceRestoredEvent& event) {
+                _notes.push_back({ResetPhase::Make, _name, event.targetsOnly});
+                if (onMake) {
+                    onMake();
+                }
+            }
+
+            String _name;
+            Vector<ResetNote>& _notes;
+        };
+
+        const Color kBlue{0, 0, 255, 255};
+
+    }  // namespace
+
+    /// The `early` listener is made with the fixture, before SDLCaptureTest::SetUp() makes the backend: it is the one that used to be called after the backend's remake
+    class SDLDeviceResetOrderTest : public SDLCaptureTest {
+    protected:
+        void SetUp() override {
+            SDLCaptureTest::SetUp();
+            if (IsSkipped()) {
+                return;
+            }
+            previousRenderer = CoreManager::GetRenderer();
+            CoreManager::GetRendererManager().SetRenderer(renderer);
+        }
+
+        void TearDown() override {
+            if (!_file.Empty()) {
+                CoreManager::GetResourceManager().Evict(_file.CStr());
+                RemoveDirectory(_file.Parent());
+            }
+            CoreManager::GetRendererManager().SetRenderer(previousRenderer);
+            SDLCaptureTest::TearDown();
+        }
+
+        /// A file texture of the resource cache, one color, whose holders keep one handle through a reset
+        ResourceHandle<ITexture> LoadFileTexture(const Color& color) {
+            _file = TestTempPath("device_reset_order") / "texture.png";
+            const std::expected<PngImage, String> png = EncodePng(MakeImage(8, 8, color), 0);
+            if (!png) {
+                ADD_FAILURE() << png.error().c_str();
+                return {};
+            }
+            WriteFile(_file, StringView(reinterpret_cast<const char*>(png->bytes.data()), png->bytes.size()));
+            return CoreManager::GetResourceManager().Load<ITexture>(_file.CStr());
+        }
+
+        Vector<ResetNote> notes;
+        ResetListener early{"early", notes};
+        IntrusivePtr<IRenderer> previousRenderer;
+
+    private:
+        Path _file;
+    };
+
+    TEST_F(SDLDeviceResetOrderTest, EveryListenerDropsBeforeAnyMakes) {
+        ResetListener late("late", notes);
+
+        SDLEvents::RenderDeviceResetEvent::Emit(false);
+
+        ASSERT_EQ(notes.size(), 4u);
+        for (const char* name : {"early", "late"}) {
+            size_t drops = 0;
+            size_t makes = 0;
+            for (const ResetNote& note : notes) {
+                if (note.listener == name) {
+                    (note.phase == ResetPhase::Drop ? drops : makes) += 1;
+                }
+            }
+            EXPECT_EQ(drops, 1u) << name;
+            EXPECT_EQ(makes, 1u) << name;
+        }
+        for (size_t i = 0; i < 2; ++i) {
+            EXPECT_EQ(notes[i].phase, ResetPhase::Drop) << "note " << i;
+            EXPECT_EQ(notes[i + 2].phase, ResetPhase::Make) << "note " << i + 2;
+            EXPECT_FALSE(notes[i].targetsOnly);
+            EXPECT_FALSE(notes[i + 2].targetsOnly);
+        }
+    }
+
+    TEST_F(SDLDeviceResetOrderTest, ADroppedHandleDoesNotFreeALiveTexture) {
+        const ResourceHandle<ITexture> file = LoadFileTexture(kBlue);
+        ASSERT_TRUE(file);
+        IntrusivePtr<ITexture> held = MakeSolidTexture(8, 8, kRed);
+        ASSERT_TRUE(held);
+        early.onDrop = [&held] { held.Reset(); };
+        early.onMake = [this, &held] { held = MakeSolidTexture(8, 8, kRed); };
+        ResetListener late("late", notes);
+
+        SDLEvents::RenderDeviceResetEvent::Emit(false);
+
+        ASSERT_TRUE(held);
+        renderer->Clear(kBackground);
+        renderer->DrawTexture(*file, nullptr, 100.0f, 50.0f, 64.0f, 64.0f);
+        renderer->DrawTexture(*held, nullptr, 200.0f, 50.0f, 64.0f, 64.0f);
+        const PixelBuffer image = PresentAndRead();
+        EXPECT_EQ(PixelAt(image, 130, 80), AsPixel(kBlue)) << "the file texture survived the drop of another handle";
+        EXPECT_EQ(PixelAt(image, 230, 80), AsPixel(kRed)) << "the texture made in the second phase draws";
+        early.onDrop = nullptr;
+        early.onMake = nullptr;
+    }
+
+    TEST_F(SDLDeviceResetOrderTest, TheRendererIsWholeWhenTheSecondPhaseRuns) {
+        const ResourceHandle<ITexture> file = LoadFileTexture(kBlue);
+        ASSERT_TRUE(file);
+        const IntrusivePtr<IRenderTarget> target = renderer->CreateRenderTarget(16, 16);
+        ASSERT_TRUE(target);
+        size_t checked = 0;
+        ResetListener late("late", notes);
+        late.onMake = [&] {
+            EXPECT_NE(file->GetNativeHandle(), nullptr);
+            EXPECT_NE(target->GetImGuiTextureId(), nullptr);
+            EXPECT_TRUE(MakeSolidTexture(4, 4, kRed));
+            ++checked;
+        };
+
+        SDLEvents::RenderDeviceResetEvent::Emit(false);
+
+        EXPECT_EQ(checked, 1u);
+    }
+
+    TEST_F(SDLDeviceResetOrderTest, ATargetsOnlyResetReachesBothPhasesAndKeepsTheFileTextures) {
+        const ResourceHandle<ITexture> file = LoadFileTexture(kBlue);
+        ASSERT_TRUE(file);
+        const void* before = file->GetNativeHandle();
+        ASSERT_NE(before, nullptr);
+        ResetListener late("late", notes);
+
+        SDLEvents::RenderDeviceResetEvent::Emit(true);
+
+        ASSERT_EQ(notes.size(), 4u);
+        for (const ResetNote& note : notes) {
+            EXPECT_TRUE(note.targetsOnly) << note.listener;
+        }
+        EXPECT_EQ(notes[0].phase, ResetPhase::Drop);
+        EXPECT_EQ(notes[1].phase, ResetPhase::Drop);
+        EXPECT_EQ(notes[2].phase, ResetPhase::Make);
+        EXPECT_EQ(notes[3].phase, ResetPhase::Make);
+        EXPECT_EQ(file->GetNativeHandle(), before);
+    }
+
+    TEST_F(SDLDeviceResetOrderTest, WithNoRendererNothingIsReset) {
+        ResetListener late("late", notes);
+        renderer->Destroy();
+
+        SDLEvents::RenderDeviceResetEvent::Emit(false);
+
+        EXPECT_TRUE(notes.empty());
+    }
+
     TEST_F(SDLCaptureTest, ATextureHasItsWholeMipChainUnlessItAsksForNone) {
         const PixelBuffer pattern = MakeBlockPattern();
         renderer->TakeRenderCounters();
