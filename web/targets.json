@@ -9,7 +9,8 @@
       "smoke": {
         "expect": ["Run mode: Editor"],
         "allow": ["Blocking on the main thread is very dangerous"],
-        "click": false
+        "click": false,
+        "edits": true
       }
     },
     "engine-demo-preview": {

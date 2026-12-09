@@ -21,6 +21,7 @@ from types import SimpleNamespace
 
 import web_fixtures  # noqa: F401  (puts tools/web on sys.path)
 
+import deploy_targets
 import web_target
 from test_site_upload import RecordingServer
 
@@ -259,6 +260,14 @@ class SmokeTest(WebTargetTestCase):
                                  "--expect-console", "Run mode: Editor", "--allow-console", "Blocking", "--no-click-check"])
         self.assertTrue(self.tar_path(self.main).is_file())
         self.assertLess(out.index("web_smoke.py"), out.index("tar: "))
+
+    def test_the_edits_option_adds_the_switch_of_check_11_and_nothing_else_changes(self):
+        target = deploy_targets.load(self.main)[TARGET]
+        without = web_target.smoke_command(self.python, self.main / "engine", target, Path("dist"))
+        self.assertNotIn("--edits", without)
+        asked = web_target.smoke_command(self.python, self.main / "engine", target._replace(smoke=target.smoke._replace(edits=True)),
+                                         Path("dist"))
+        self.assertEqual(asked, [*without, "--edits"])
 
     def test_a_failed_smoke_leaves_no_tar(self):
         write(self.python)
