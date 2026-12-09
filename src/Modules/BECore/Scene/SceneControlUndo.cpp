@@ -65,7 +65,7 @@ namespace BECore {
                 const CommandHistory& stack = source.history.GetSteps();
                 const size_t from = stack.GetPosition();
                 const size_t target = undo ? from - eastl::min(*steps, from) : eastl::min(from + *steps, stack.GetStepCount());
-                // An open group makes the history answer NothingToDo, which leaves the position where it is
+                // A group opened by code that is no control call (the gate refuses a call while one is open) makes the history answer NothingToDo, which leaves the position where it is
                 const EditResult result = target == from ? EditResult::NothingToDo : source.history.JumpTo(**scene, target);
                 if (result != EditResult::NothingToDo) {
                     answer.applied = target > from ? target - from : from - target;
@@ -98,6 +98,17 @@ namespace BECore {
                 writer.Member("canUndo", bound && steps.CanUndo());
                 writer.Member("count", count);
                 writer.Member("dirty", bound && source.history.IsDirty());
+                writer.Key("group");
+                if (const SceneEditHistory::OpenGroup* const group = bound ? source.history.GetOpenGroup() : nullptr) {
+                    writer.BeginObject();
+                    writer.Member("author", group->author);
+                    writer.Member("edits", group->GetEditCount());
+                    writer.Member("label", group->label);
+                    writer.Member("owner", group->owner);
+                    writer.EndObject();
+                } else {
+                    writer.Null();
+                }
                 writer.Member("position", bound ? steps.GetPosition() : size_t{0});
                 writer.Key("saved");
                 if (const Optional<size_t> saved = bound ? steps.GetSavedPosition() : Optional<size_t>{}) {

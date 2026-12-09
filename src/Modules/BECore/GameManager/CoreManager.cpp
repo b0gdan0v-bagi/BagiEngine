@@ -46,6 +46,7 @@
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
+#include <BECore/Scene/SceneControlGroup.h>
 #include <BECore/Scene/SceneControlLists.h>
 #include <BECore/Scene/SceneControlPut.h>
 #include <BECore/Scene/SceneControlSnapshot.h>
@@ -217,6 +218,7 @@ namespace BECore {
         RegisterSceneComponentsControl(*_controlService, activeScene, *_sceneEditHistory);
         RegisterSceneListsControl(*_controlService, activeScene, *_sceneEditHistory);
         RegisterSceneUndoControl(*_controlService, activeScene, *_sceneEditHistory);
+        RegisterSceneGroupControl(*_controlService, activeScene, *_sceneEditHistory);
         // The editor draws the scene into the viewport's target, so only the Game mode shows it on the screen
         RegisterScenePickControl(*_controlService, activeScene, [] { return GetWidgetManager().GetMode() == RunMode::Game; });
         RegisterSceneSaveControl(*_controlService, activeScene, [] { return &GetConfigManager(); });

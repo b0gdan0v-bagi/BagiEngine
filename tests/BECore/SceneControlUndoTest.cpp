@@ -9,6 +9,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
+#include <BECore/Scene/SceneControlGroup.h>
 #include <BECore/Scene/SceneControlLists.h>
 #include <BECore/Scene/SceneControlPut.h>
 #include <BECore/Scene/SceneControlSnapshot.h>
@@ -74,6 +75,7 @@ namespace BECore::Tests {
                 RegisterSceneComponentsControl(_service, provider, _history);
                 RegisterSceneListsControl(_service, provider, _history);
                 RegisterSceneUndoControl(_service, provider, _history);
+                RegisterSceneGroupControl(_service, provider, _history);
                 _client = _service.OpenLocalClient("tool");
             }
 
@@ -215,7 +217,7 @@ namespace BECore::Tests {
 
         const ControlReply reply = Call("history");
         ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
-        EXPECT_EQ(reply.Result().Raw(), Format(R"({{"canRedo":false,"canUndo":true,"count":3,"dirty":true,"position":3,"saved":0,"scene":"Main","steps":[)"
+        EXPECT_EQ(reply.Result().Raw(), Format(R"({{"canRedo":false,"canUndo":true,"count":3,"dirty":true,"group":null,"position":3,"saved":0,"scene":"Main","steps":[)"
                                                R"({{"applied":true,"author":"tool","index":0,"label":"Set the layer of Thing"}},)"
                                                R"({{"applied":true,"author":"client {}","index":1,"label":"Add Fresh"}},)"
                                                R"({{"applied":true,"author":"editor","index":2,"label":"Rename to Renamed"}}],"truncated":false}})",
@@ -285,7 +287,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(undone.IsOk()) << undone.ErrorMessage().c_str();
         EXPECT_EQ(undone.Result().Raw(), R"({"applied":0,"canRedo":false,"canUndo":false,"count":0,"dirty":false,"dropped":false,"position":0,"scene":"Second"})");
         EXPECT_EQ(Call("redo").Result().Raw(), undone.Result().Raw());
-        EXPECT_EQ(Call("history").Result().Raw(), R"({"canRedo":false,"canUndo":false,"count":0,"dirty":false,"position":0,"saved":null,"scene":"Second","steps":[],"truncated":false})");
+        EXPECT_EQ(Call("history").Result().Raw(), R"({"canRedo":false,"canUndo":false,"count":0,"dirty":false,"group":null,"position":0,"saved":null,"scene":"Second","steps":[],"truncated":false})");
 
         EXPECT_TRUE(_history.IsBoundTo(*_scene)) << "no call bound it to the other scene";
         EXPECT_EQ(_history.GetSteps().GetStepCount(), 1u);
@@ -315,16 +317,17 @@ namespace BECore::Tests {
         EXPECT_EQ(RawOf(Call("history").Result(), "count"), "1");
     }
 
-    TEST_F(SceneControlUndoTest, AnOpenGroupMakesUndoDoNothing) {
+    TEST_F(SceneControlUndoTest, UndoAndRedoAreRefusedWhileAGroupIsOpenAndTheHistoryNamesIt) {
         ExpectOk("scene_set_node", R"({"node":"Thing","layer":3})");
-        _history.BeginGroup(*_scene, "Open");
+        ExpectOk("edit_begin", R"({"label":"Open"})");
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":4})");
 
-        const ControlReply reply = Call("undo");
-
-        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
-        EXPECT_EQ(RawOf(reply.Result(), "applied"), "0");
-        EXPECT_EQ(Node("Thing").GetLayer(), 3);
-        _history.EndGroup();
+        for (const StringView method : {"undo", "redo"}) {
+            EXPECT_EQ(Call(method).ErrorCode(), "edit_open") << String(method).c_str();
+        }
+        EXPECT_EQ(Node("Thing").GetLayer(), 4);
+        EXPECT_EQ(RawOf(Call("history").Result(), "group"), Format(R"({{"author":"tool","edits":1,"label":"Open","owner":{}}})", _client->GetId()));
+        ExpectOk("edit_commit", "");
     }
 
     TEST_F(SceneControlUndoTest, ATrialAnswersItsOwnHistory) {

@@ -10,6 +10,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
+#include <BECore/Scene/SceneControlGroup.h>
 #include <BECore/Scene/SceneControlLists.h>
 #include <BECore/Scene/SceneControlPut.h>
 #include <BECore/Scene/SceneControlSnapshot.h>
@@ -149,6 +150,7 @@ namespace BECore::Fuzz {
         RegisterSceneComponentsControl(service, activeScene, history);
         RegisterSceneListsControl(service, activeScene, history);
         RegisterScenePutControl(service, activeScene, [] { return false; }, history);
+        RegisterSceneGroupControl(service, activeScene, history);
         RegisterScenePickControl(service, activeScene, [] { return true; });
         // No config manager: a request must never write a file
         RegisterSceneSaveControl(service, activeScene, []() -> ConfigManager* { return nullptr; });
