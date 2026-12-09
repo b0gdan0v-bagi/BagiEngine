@@ -215,7 +215,7 @@ On a component the node file has, the bar means "differs from the node file". On
 
 ## Take an override back
 
-Press the arrow. `Three` turns blue, the colour of the file, and the row leaves the list. The button of a row in the section does the same, and it also takes back what has no field to stand beside, such as an added component. This is a change of the scene like any other: undo (`Ctrl+Z`, `Cmd+Z` on a Mac) brings the orange back.
+Press the arrow. `Three` turns blue, the colour of the file, and the row leaves the list. The button of a row in the section does the same, and it also takes back what has no field to stand beside, such as an added component. This is a change of the scene like any other: undo (`Ctrl+Z`, `Cmd+Z` on a Mac) brings the orange back. It comes back as a difference only, not as an edit of yours, so to write it into the file you change the value once more.
 
 `Revert all`, under the rows, takes back everything the node overrides at once. `Three` jumps to the corner of the scene, turns blue and says `Badge`. Only its name stays, because that is what the scene calls it. One undo brings it all back.
 
@@ -223,21 +223,21 @@ A locked node shows the section greyed out. While the game plays there is no sec
 
 ## Make an override the prefab's own
 
-Sometimes the override is what you wanted all along: the orange of `Three` should be the colour of every badge. Reverting would throw it away. Apply writes it into the node file instead. Press the second button of the row `QuadRendererComponent.color`, the one with the arrow that points up. A toast says what was written:
+Sometimes the override is what you wanted all along: the colour of `Three` should be the colour of every badge. Reverting would throw it away. Apply writes it into the node file instead. Only what you edited can be applied, and the orange of `Three` comes from the scene file, so its button is grey as it stands. Change the colour of the quad in its card a little, so that the edit is yours. Then press the second button of the row `QuadRendererComponent.color`, the one with the arrow that points up. A toast says what was written:
 
 <!-- illustration: the toast of an apply; the file is the one the instance comes from -->
 ```text
 Applied 1 to nodes/Badge
 ```
 
-`Badge.xml` now holds the orange, `One` and `Two` turn orange, and `Three` has no row for the colour any more, because it no longer differs from its file. Everything else `Three` overrides stays as it was. The file keeps its look: the editor changes the one value and leaves your comments and the order of the lines alone. Like a change of the file by hand, an apply makes the other instances anew and may make the editor forget the undo steps of the scene. The file is written at once and is not a step of the scene, so undo does not take it back. To go back, change the colour again and apply it, or edit the file.
+`Badge.xml` now holds the colour you set, `One` and `Two` take it, and `Three` has no row for the colour any more, because it no longer differs from its file. Everything else `Three` overrides stays as it was. The file keeps its look: the editor changes the one value and leaves your comments and the order of the lines alone. Like a change of the file by hand, an apply makes the other instances anew and may make the editor forget the undo steps of the scene. The file is written at once and is not a step of the scene, so undo does not take it back. To go back, change the colour again and apply it, or edit the file.
 
 Two more places apply more than one field:
 
 - The menu of a card (the three dots) has `Apply to prefab` for a component that the node file has. It writes the fields of that component you edited.
 - `Apply all`, beside `Revert all`, writes the fields you edited on this node and on everything below it.
 
-Both take only what you edited, in the inspector, with the gizmo or through the control API. A value the scene file gave `Three` is not an edit, so in the example `Apply all` stays grey until you change a field of `Three` yourself. The reason is that a component may write its own fields while the editor is open, as a chess piece sets its position, and a click on `Apply all` must not copy that into the prefab. The button of a row has no such filter: you chose that field, so it is written. What the others left out is in the toast, with the first two reasons and how many more there are.
+The button of a row and these two take only what you edited, in the inspector, with the gizmo or through the control API. A value the scene file gave `Three` is not an edit, so until you change a field of `Three` yourself `Apply all` and the buttons of its rows stay grey. The reason is that a component may write its own fields while the editor is open, as a chess piece sets its position, and a click must not copy that into the prefab. A field you took back with the arrow is not an edit any more either, even after an undo. What was left out is in the toast, with the first two reasons and how many more there are.
 
 A row of something that is no field, such as an added component or child, has no apply button yet. Rest the pointer on the row to read why. If you changed the node file in its own window and did not save, the apply saves those changes too, and the toast says so. While the game plays there is no section and nothing to apply.
 

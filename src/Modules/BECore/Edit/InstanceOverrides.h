@@ -15,6 +15,7 @@ namespace BECore {
 
     class ContentDocuments;
     class EditJournal;
+    struct EditKey;
     class HashSerializer;
     class IComponent;
     class NodeFileImages;
@@ -63,6 +64,9 @@ namespace BECore {
         /// Whether both are the same difference of the same thing, whatever the values and the labels say
         [[nodiscard]] bool SameTarget(const InstanceOverride& other) const;
 
+        /// The key of the field of the item in the edit journal; only for a field kind
+        [[nodiscard]] EditKey MakeEditKey() const;
+
     private:
         friend class InstanceOverrides;
 
@@ -81,7 +85,7 @@ namespace BECore {
     /// What to apply to a prefab. Made by the three functions, which say what each scope needs
     class PrefabApplyRequest {
     public:
-        /// @p item is one of Of(); a row of the section takes it whatever the journal says
+        /// @p item is one of Of(); like the other scopes it takes the item only when the journal says it was edited
         [[nodiscard]] static PrefabApplyRequest OfItem(const InstanceOverride& item);
         /// The fields of @p component, one of @p node, that were edited
         [[nodiscard]] static PrefabApplyRequest OfComponent(const SceneNode& node, const IComponent& component);
@@ -159,13 +163,13 @@ namespace BECore {
          * @brief Writes the live values of the field items of @p request into the node files of the instances they belong to, and makes every instance of them follow
          *
          * Per file one write for each node and component, one save and, once the files are saved, one NodeFileSync::Apply(); each instance keeps the overrides it has besides, and
-         * the applied item is none after it. The component and node scopes take only what @p journal says was edited; the rest is a line of `skipped`. @p documents give the open
+         * the applied item is none after it. Every scope takes only what @p journal says was edited; the rest is a line of `skipped`. @p documents give the open
          * documents of the node files, so unsaved edits of a node file window go into the save. Nothing is recorded in the scene's history. The contract: `CLAUDE.md` of this folder,
          * "What an instance overrides".
          */
         [[nodiscard]] PrefabApplyResult ApplyToPrefab(Scene& scene, const PrefabApplyRequest& request, EditJournal& journal, ContentDocuments& documents, NodeFileSync& sync);
 
-        /// Whether @p journal says the field of @p item was edited: what the component and node scopes of ApplyToPrefab() take. False for an item that is no field
+        /// Whether @p journal says the field of @p item was edited: what ApplyToPrefab() takes. False for an item that is no field
         [[nodiscard]] static bool IsEdited(const InstanceOverride& item, const EditJournal& journal);
 
     private:

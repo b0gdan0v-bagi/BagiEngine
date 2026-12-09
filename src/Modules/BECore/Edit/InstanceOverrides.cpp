@@ -2,6 +2,7 @@
 
 #include <BECore/Edit/ComponentEditState.h>
 #include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/EditJournal.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/HashSerializer.h>
 #include <BECore/Scene/IComponent.h>
@@ -174,6 +175,14 @@ namespace BECore {
     bool InstanceOverride::SameTarget(const InstanceOverride& other) const {
         return kind == other.kind && node == other.node && child == other.child && componentType == other.componentType && componentOrdinal == other.componentOrdinal && elements == other.elements &&
                part == other.part && field == other.field && name == other.name && ordinal == other.ordinal;
+    }
+
+    EditKey InstanceOverride::MakeEditKey() const {
+        EditKey key{node, componentType, componentOrdinal, {}, part, field->name};
+        for (const PoolString name : elements) {
+            key.elements.push_back(name);
+        }
+        return key;
     }
 
     /// One making of the list: walks the live nodes beside their prefabs

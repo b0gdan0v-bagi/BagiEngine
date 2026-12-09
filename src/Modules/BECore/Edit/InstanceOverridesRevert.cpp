@@ -2,6 +2,7 @@
 
 #include <BECore/Edit/ComponentEditCommand.h>
 #include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/EditJournal.h>
 #include <BECore/Edit/InstanceOverrides.h>
 #include <BECore/Edit/SceneEditCommands.h>
 #include <BECore/Edit/SceneEditHistory.h>
@@ -139,6 +140,14 @@ namespace BECore {
             return inserted;
         }
 
+        /// A reverted field is the prefab's value again, so the journal must not call it an edit: an undo of the revert brings back the value that was there, edited or written
+        /// by code, and "Apply" must not take it for the person's
+        void ForgetEdit(SceneEditHistory& history, const InstanceOverride& item, bool reverted) {
+            if (reverted) {
+                history.GetJournal().Forget(item.MakeEditKey());
+            }
+        }
+
     }  // namespace
 
     bool InstanceOverrides::Apply(Scene& scene, const InstanceOverride& item) {
@@ -148,8 +157,11 @@ namespace BECore {
             return false;
         }
         switch (item.kind) {
-            case InstanceOverrideKind::NodeField:
-                return item.field->name == kNameField ? history.RenameNode(scene, *node, item._prefabNode->GetName()) : history.SetNodeLayer(scene, *node, item._prefabNode->GetLayer());
+            case InstanceOverrideKind::NodeField: {
+                const bool reverted = item.field->name == kNameField ? history.RenameNode(scene, *node, item._prefabNode->GetName()) : history.SetNodeLayer(scene, *node, item._prefabNode->GetLayer());
+                ForgetEdit(history, item, reverted);
+                return reverted;
+            }
             case InstanceOverrideKind::ChildAdded: {
                 SceneNode* const child = FindNodeByRuntimeId(*node, item.child);
                 return child != nullptr && history.RemoveNode(scene, *child);
@@ -170,11 +182,16 @@ namespace BECore {
         CoreManager::GetDrawWriteLedger().Release(*component);
         UICanvasComponent* const canvas = component->Cast<UICanvasComponent>();
         switch (item.kind) {
-            case InstanceOverrideKind::ComponentField:
-                return RevertField(scene, *component, nullptr, {}, *item.field, item.prefab, item.label);
+            case InstanceOverrideKind::ComponentField: {
+                const bool reverted = RevertField(scene, *component, nullptr, {}, *item.field, item.prefab, item.label);
+                ForgetEdit(history, item, reverted);
+                return reverted;
+            }
             case InstanceOverrideKind::ElementField: {
                 UIElement* const element = canvas != nullptr ? FindAuthoredElement(*canvas, item._indices) : nullptr;
-                return element != nullptr && RevertField(scene, *component, element, item.part, *item.field, item.prefab, item.label);
+                const bool reverted = element != nullptr && RevertField(scene, *component, element, item.part, *item.field, item.prefab, item.label);
+                ForgetEdit(history, item, reverted);
+                return reverted;
             }
             case InstanceOverrideKind::ElementAdded:
                 return history.RemoveListElement(scene, *component, ListPath(item._indices, kChildrenElementName), item._at).has_value();

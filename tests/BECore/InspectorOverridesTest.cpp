@@ -478,16 +478,25 @@ namespace BECore::Tests {
         EXPECT_EQ(FindNodeBelow(ActiveScene().GetRootNode(), "Dot"), nullptr);
     }
 
-    TEST_F(InspectorOverridesTest, TheApplyButtonOfARowWritesItsFieldIntoTheNodeFileWhateverTheJournalSaysAndTheRowGoes) {
+    TEST_F(InspectorOverridesTest, TheApplyButtonOfARowIsDisabledForAValueNoEditMadeAndAfterAnEditWritesItsFieldAndTheRowGoes) {
         Select(Node("Badge"));
         ASSERT_EQ(Count(kApplyRow), 2u);
-        EXPECT_NE(TextWhileHovering("##apply_override0").find("Write the current value into nodes/Badge"), String::npos) << _text.c_str();
         ASSERT_EQ(History().GetJournal().Count(), 0u);
+        const String before = NodeFileText("Badge");
+        EXPECT_NE(TextWhileHovering("##apply_override0").find("Written by code, not edited"), String::npos) << _text.c_str();
 
         Click("##apply_override0");
 
-        EXPECT_NE(NodeFileText("Badge").find(R"(x="33")"), String::npos) << NodeFileText("Badge").c_str();
-        EXPECT_FLOAT_EQ(X("Badge"), kPersonX);
+        EXPECT_EQ(NodeFileText("Badge"), before) << "the scene file gave x, no edit of a person";
+        EXPECT_EQ(Count(kRow), 2u);
+
+        EditX(Node("Badge"), 40.0f);
+        Settle();
+        EXPECT_NE(TextWhileHovering("##apply_override0").find("Write the edited value into nodes/Badge"), String::npos) << _text.c_str();
+        Click("##apply_override0");
+
+        EXPECT_NE(NodeFileText("Badge").find(R"(x="40")"), String::npos) << NodeFileText("Badge").c_str();
+        EXPECT_FLOAT_EQ(X("Badge"), 40.0f);
         EXPECT_EQ(Count(kRow), 1u);
         EXPECT_TRUE(Shows("ClickableComponent.blocksInput")) << _text.c_str();
         EXPECT_EQ(NodeFileText("Badge").find("blocksInput"), String::npos) << "the other override is not in the file";

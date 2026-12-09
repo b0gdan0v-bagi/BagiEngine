@@ -29,7 +29,7 @@ namespace BECore {
         constexpr const char* kNodeIsGone = "the node is no longer in the scene";
         constexpr const char* kStructural = "adding or removing a component, a child or an element cannot be applied to a node file yet";
         constexpr const char* kOwnName = "the name of an instance stays its own";
-        constexpr const char* kByCode = "written by code, not edited: its own row applies it";
+        constexpr const char* kByCode = "written by code, not edited";
         constexpr const char* kNoNodeFile = "its node file cannot be read";
         constexpr const char* kNotInFile = "the node file has no such node";
 
@@ -71,14 +71,6 @@ namespace BECore {
                 path.resize(start);
             }
             return false;
-        }
-
-        EditKey KeyOf(const InstanceOverride& item) {
-            EditKey key{item.node, item.componentType, item.componentOrdinal, {}, item.part, item.field->name};
-            for (const PoolString name : item.elements) {
-                key.elements.push_back(name);
-            }
-            return key;
         }
 
         /// The UI component of @p element that has the class @p type, and its place in `components`
@@ -226,7 +218,7 @@ namespace BECore {
                 if (ownName && request._scope != PrefabApplyScope::Item) {
                     continue;  // an instance has a name of its own: that is no edit worth a line
                 }
-                if (const char* const why = WhyNot(item, request._scope)) {
+                if (const char* const why = WhyNot(item)) {
                     Skip(item, why);
                     continue;
                 }
@@ -236,7 +228,7 @@ namespace BECore {
         }
 
         /// Why @p item is left out, or null
-        const char* WhyNot(const InstanceOverride& item, PrefabApplyScope scope) const {
+        const char* WhyNot(const InstanceOverride& item) const {
             if (!IsFieldKind(item.kind)) {
                 return kStructural;
             }
@@ -246,7 +238,7 @@ namespace BECore {
             if (!item.refusal.empty()) {
                 return item.refusal.c_str();
             }
-            if (scope != PrefabApplyScope::Item && !_journal.Has(KeyOf(item))) {
+            if (!_journal.Has(item.MakeEditKey())) {
                 return kByCode;
             }
             return nullptr;
@@ -312,7 +304,7 @@ namespace BECore {
             for (const Target& target : _targets) {
                 if (target.done) {
                     ++applied;
-                    _journal.Forget(KeyOf(target.item));
+                    _journal.Forget(target.item.MakeEditKey());
                 }
             }
             _result.applied = applied;
@@ -485,7 +477,7 @@ namespace BECore {
     };
 
     bool InstanceOverrides::IsEdited(const InstanceOverride& item, const EditJournal& journal) {
-        return item.field != nullptr && IsFieldKind(item.kind) && journal.Has(KeyOf(item));
+        return item.field != nullptr && IsFieldKind(item.kind) && journal.Has(item.MakeEditKey());
     }
 
     PrefabApplyResult InstanceOverrides::ApplyToPrefab(Scene& scene, const PrefabApplyRequest& request, EditJournal& journal, ContentDocuments& documents, NodeFileSync& sync) {

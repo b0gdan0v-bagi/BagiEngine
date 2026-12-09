@@ -20,8 +20,8 @@ namespace BECore {
 
         constexpr size_t kButtonIdSize = 32;
         constexpr const char* kRevertAllTooltip = "Revert every override of this node and below; the name of this node stays";
-        constexpr const char* kApplyAllTooltip =
-            "Write the fields of this node and below that were edited here into the node file, so every instance follows. A value the code wrote is left out: its own row applies it";
+        constexpr const char* kApplyAllTooltip = "Write the fields of this node and below that were edited here into the node file, so every instance follows. A value the code wrote is left out";
+        constexpr const char* kByCodeTooltip = "Written by code, not edited: only what was edited here is applied";
         constexpr const char* kStructuralTooltip = "Adding or removing a component, a child or an element cannot be applied to the node file yet";
         constexpr size_t kToastLines = 2;
 
@@ -105,7 +105,7 @@ namespace BECore {
             } else if (!item.refusal.empty()) {
                 row.applyTooltip = "Cannot be applied: {}"_format(item.refusal);
             } else {
-                row.applyTooltip = "Write the current value into {}, so every instance follows"_format(_ref.CStr());
+                row.applyTooltip = "Write the edited value into {}, so every instance follows"_format(_ref.CStr());
             }
             if (!item.IsRevertible()) {
                 row.tooltip = "Cannot be reverted: {}"_format(item.refusal);
@@ -149,8 +149,9 @@ namespace BECore {
                 if (isField) {
                     ImGui::SameLine();
                     snprintf(id, sizeof(id), "apply_override%zu", i);
-                    ImGui::BeginDisabled(!_rows[i].canApply);
-                    if (IconButton(ICON_LC_UPLOAD, _rows[i].applyTooltip.c_str(), id)) {
+                    const bool edited = i < _edited.size() && _edited[i] != 0;
+                    ImGui::BeginDisabled(!edited);
+                    if (IconButton(ICON_LC_UPLOAD, edited || !_rows[i].canApply ? _rows[i].applyTooltip.c_str() : kByCodeTooltip, id)) {
                         _applyRequested = PrefabApplyRequest::OfItem(_items[i]);
                     }
                     ImGui::EndDisabled();

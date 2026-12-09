@@ -266,7 +266,7 @@ namespace BECore::Tests {
             EXPECT_EQ(ChangedLines(before, Text("Badge")), (Vector<String>{R"(    <component type="TransformComponent" y="0" x="50" />)"}));
         }
 
-        TEST_F(PrefabApplyTest, WhatCodeWroteIsNotTakenByTheComponentOrNodeScopeButItsRowTakesIt) {
+        TEST_F(PrefabApplyTest, WhatCodeWroteIsTakenByNoScopeAndSaidInSkipped) {
             WriteXInCode(Node("One"), kCodeX);
             ASSERT_TRUE(CoreManager::GetSceneEditHistory().SetNodeLayer(*_scene, Node("One"), kLayer));
 
@@ -280,11 +280,45 @@ namespace BECore::Tests {
             EXPECT_EQ(component.applied, 0u);
             EXPECT_TRUE(component.files.empty());
             EXPECT_TRUE(Mentions(component.skipped, "written by code"));
-            EXPECT_NE(Text("Badge").find(R"(x="10")"), String::npos);
 
+            const String afterNode = Text("Badge");
             const PrefabApplyResult row = Apply(PrefabApplyRequest::OfItem(ItemOf(Node("One"), "TransformComponent.x")));
-            EXPECT_EQ(row.applied, 1u);
-            EXPECT_EQ(XOf(Node("Two")), kCodeX);
+            EXPECT_EQ(row.applied, 0u);
+            EXPECT_TRUE(row.files.empty());
+            ASSERT_EQ(row.skipped.size(), 1u);
+            EXPECT_TRUE(Mentions(row.skipped, "written by code, not edited")) << row.skipped[0].c_str();
+            EXPECT_EQ(Text("Badge"), afterNode);
+            EXPECT_EQ(XOf(Node("Two")), kBadgeX);
+        }
+
+        TEST_F(PrefabApplyTest, ARevertLeavesNoKeyInTheJournalSoItsUndoBringsBackNoEditToApply) {
+            WriteXInCode(Node("One"), kCodeX);
+            ASSERT_TRUE(_overrides.Revert(*_scene, ItemOf(Node("One"), "TransformComponent.x")));
+            ASSERT_EQ(XOf(Node("One")), kBadgeX);
+            ASSERT_EQ(CoreManager::GetSceneEditHistory().Undo(*_scene), EditResult::Applied);
+            ASSERT_EQ(XOf(Node("One")), kCodeX);
+            const String before = Text("Badge");
+
+            for (const PrefabApplyRequest& request : {PrefabApplyRequest::OfNode(Node("One")), PrefabApplyRequest::OfItem(ItemOf(Node("One"), "TransformComponent.x"))}) {
+                const PrefabApplyResult result = Apply(request);
+                EXPECT_EQ(result.applied, 0u);
+                EXPECT_TRUE(result.files.empty());
+                EXPECT_TRUE(Mentions(result.skipped, "written by code"));
+            }
+            EXPECT_EQ(Text("Badge"), before);
+            EXPECT_EQ(XOf(Node("Two")), kBadgeX);
+        }
+
+        TEST_F(PrefabApplyTest, ARevertAllLeavesNoKeyInTheJournalEither) {
+            EditX(Node("One"), kNewX);
+            ASSERT_TRUE(_overrides.RevertAll(*_scene, Node("One")));
+            ASSERT_EQ(CoreManager::GetSceneEditHistory().Undo(*_scene), EditResult::Applied);
+            ASSERT_EQ(XOf(Node("One")), kNewX);
+
+            const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+            EXPECT_EQ(result.applied, 0u);
+            EXPECT_EQ(XOf(Node("Two")), kBadgeX);
         }
 
         TEST_F(PrefabApplyTest, TwoComponentsAndTheLayerAreOneWritePerComponentAndOneSave) {
