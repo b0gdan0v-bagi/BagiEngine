@@ -4,19 +4,21 @@
     tables.py fetch  --manifest tables.json --csv-dir sheets [--spreadsheet ID] [--base-url URL] [--timeout SECONDS]
     tables.py import --manifest tables.json --csv-dir sheets --out-dir config  (--schema schema.json | --exe BUILT_GAME | --preset P --game G [--root R])
     tables.py export --manifest tables.json --out-dir config --csv-dir sheets  (the schema source of `import`) [--force]
-    tables.py check  --manifest tables.json --out-dir config
+    tables.py check  --manifest tables.json --out-dir config  [--csv-dir sheets  (the schema source of `import`)]
 
 `fetch` downloads every sheet of the manifest from the Google spreadsheet it names (shared as "Anyone with the link: Viewer") into the CSV folder, all or
 none, so the folder is the offline copy `import` reads; `import` never touches the network. `import` checks every cell against the schema of the
 game, a JSON file or the built game asked for it (`tools/schema/export_schema.py`, `--startup-timeout SECONDS`; this tool never knows a game type),
 lists every error as `<sheet>!<cell> (<column>): <message>` (up to MAX_ERRORS) and writes nothing when there is one. `check` reads the generated
 header of each config of the manifest, prints `ok <path>` for a good one and reports a missing file, a missing header or a body that no longer
-matches its hash. `export` is the way back: it reads the config files of the manifest and writes one CSV sheet per table, in the cell forms `import`
-reads, and only what `import` reads back as the same value (every other value, and every attribute or element no column claims, is an error named
-`<file>.xml: <place in the XML>: <message>`); a sheet that already exists is replaced only with `--force`, since the designer's notes and column order
-are not in the config. Exit code: 0 ok, 1 errors in the data (a config `export` cannot write as sheets, a sheet in the way), a hand-edited config or a
-sheet that could not be fetched, 2 a bad command line, manifest, schema (also a game that cannot give it), sheet file or config file that is missing
-or not XML. Standard library only.
+matches its hash; with `--csv-dir` and a schema source it also imports the sheets in memory and reports a config that is not what they give now
+("stale": a sheet changed without a re-import), so a CI that holds the sheets and a schema file catches it. `export` is the way back: it reads the
+config files of the manifest and writes one CSV sheet per table, in the cell forms `import` reads, and only what `import` reads back as the same
+value (every other value, and every attribute or element no column claims, is an error named `<file>.xml: <place in the XML>: <message>`); a sheet
+that already exists is replaced only with `--force`, since the designer's notes and column order are not in the config. Exit code: 0 ok, 1 errors in
+the data (a config `export` cannot write as sheets, a sheet in the way), a hand-edited or stale config or a sheet that could not be fetched, 2 a bad
+command line (`--csv-dir` without a schema source or the reverse is one), manifest, schema (also a game that cannot give it), sheet file or config
+file that is missing or not XML. Standard library only.
 """
 
 import argparse
@@ -51,7 +53,13 @@ from xml_out import body_hash, read_header, render_document
 # ---- the commands
 
 
-def run_import(manifest: Path, load_schema: Callable[[], Schema], csv_dir: Path, out_dir: Path) -> int:
+def build_documents(
+    manifest: Path, load_schema: Callable[[], Schema], csv_dir: Path, out_dir: Path, outcome: str
+) -> tuple[int, list[tuple[Path, bytes]]]:
+    """What `import` writes for the sheets in `csv_dir`: an exit code and, when it is 0, one (path, bytes) per config of the manifest.
+
+    The one pipeline of `import` and of the stale check of `check`, so the two cannot disagree about what a sheet gives. The problems are printed
+    here, the count line ending with `outcome`."""
     try:
         configs = load_manifest(manifest)
         schema = load_schema()
@@ -60,14 +68,20 @@ def run_import(manifest: Path, load_schema: Callable[[], Schema], csv_dir: Path,
         sheets = {table.sheet: read_sheet(table.sheet, csv_dir / f"{table.sheet}{CSV_EXTENSION}") for table in tables}
     except (ManifestError, SchemaError, SheetError) as error:
         print(f"tables: {error}", file=sys.stderr)
-        return EXIT_BAD_USAGE
+        return EXIT_BAD_USAGE, []
     rows = {table.sheet: read_table(table, sheets[table.sheet]) for table in tables}
     link_rows(trees, rows)
     errors = [error for table in tables for error in rows[table.sheet].errors]
     if errors:
-        _print_errors(errors)
-        return EXIT_FAILED
-    documents = [(out_dir / f"{tree.spec.file}{CONFIG_EXTENSION}", _render(tree, rows)) for tree in trees]
+        _print_errors(errors, outcome)
+        return EXIT_FAILED, []
+    return EXIT_PASSED, [(out_dir / f"{tree.spec.file}{CONFIG_EXTENSION}", _render(tree, rows)) for tree in trees]
+
+
+def run_import(manifest: Path, load_schema: Callable[[], Schema], csv_dir: Path, out_dir: Path) -> int:
+    code, documents = build_documents(manifest, load_schema, csv_dir, out_dir, "nothing written")
+    if code != EXIT_PASSED:
+        return code
     out_dir.mkdir(parents=True, exist_ok=True)
     write_all(documents)
     return EXIT_PASSED
@@ -119,7 +133,14 @@ def _render(tree: ConfigTree, rows: dict[str, TableRows]) -> bytes:
     return render_document(tree.spec.type, [table.sheet for table in tree.all_tables()], lists)
 
 
-def run_check(manifest: Path, out_dir: Path) -> int:
+def run_check(manifest: Path, out_dir: Path, sheets: tuple[Path, Callable[[], Schema]] | None = None) -> int:
+    """`sheets` is the CSV folder and the schema source of the stale check; without it only the hash of each config is checked."""
+    expected: dict[Path, bytes] = {}
+    if sheets is not None:
+        code, documents = build_documents(manifest, sheets[1], sheets[0], out_dir, "nothing to compare the configs with")
+        if code != EXIT_PASSED:
+            return code
+        expected = dict(documents)
     try:
         configs = load_manifest(manifest)
     except ManifestError as error:
@@ -138,6 +159,8 @@ def run_check(manifest: Path, out_dir: Path) -> int:
             problems.append(f"{path}: no generated header, the file was not made by tools/tables")
         elif body_hash(header.body) != header.sha256:
             problems.append(f"{path}: edited by hand, its body no longer matches the hash of the header; change the table and import again")
+        elif sheets is not None and data != expected[path]:
+            problems.append(f"{path}: stale, the sheets in {sheets[0]} give another config; run `tables.py import`")
         else:
             print(f"ok {path}")
     for problem in problems:
@@ -174,7 +197,7 @@ def run_export(manifest: Path, load_schema: Callable[[], Schema], out_dir: Path,
         print("\n".join(files), file=sys.stderr)
         return EXIT_BAD_USAGE
     if errors:
-        _print_errors(errors)
+        _print_errors(errors, "nothing written")
         return EXIT_FAILED
     in_the_way = [path for path, _ in sheets if path.exists()]
     if in_the_way and not force:
@@ -187,12 +210,12 @@ def run_export(manifest: Path, load_schema: Callable[[], Schema], out_dir: Path,
     return EXIT_PASSED
 
 
-def _print_errors(errors: Sequence[object]) -> None:
+def _print_errors(errors: Sequence[object], outcome: str) -> None:
     for error in errors[:MAX_ERRORS]:
         print(error, file=sys.stderr)
     if len(errors) > MAX_ERRORS:
         print(f"... {len(errors) - MAX_ERRORS} more", file=sys.stderr)
-    print(f"{len(errors)} error(s), nothing written", file=sys.stderr)
+    print(f"{len(errors)} error(s), {outcome}", file=sys.stderr)
 
 
 def _add_schema_arguments(parser: argparse.ArgumentParser) -> None:
@@ -203,6 +226,10 @@ def _add_schema_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--game", help="the executable name for --preset, e.g. BagiMahjong")
     parser.add_argument("--root", type=Path, help="the repository whose build folder --preset means (default: the engine's)")
     parser.add_argument("--startup-timeout", type=float, default=DEFAULT_STARTUP_TIMEOUT, help="seconds to wait for the game's control API (ignored with --schema)")
+
+
+def _names_schema(args: argparse.Namespace) -> bool:
+    return any(value is not None for value in (args.schema, args.exe, args.preset, args.game, args.root))
 
 
 def _schema_loader(args: argparse.Namespace, parser: argparse.ArgumentParser) -> Callable[[], Schema]:
@@ -217,6 +244,11 @@ def _schema_loader(args: argparse.Namespace, parser: argparse.ArgumentParser) ->
     if args.exe is not None:
         return lambda: schema_from_game(args.exe, args.startup_timeout)
     return lambda: load_schema_file(args.schema)
+
+
+def _needs_schema(args: argparse.Namespace) -> bool:
+    """`import` and `export` always read the schema, `check` only for the stale check, which `--csv-dir` asks for."""
+    return args.command in ("import", "export") or (args.command == "check" and args.csv_dir is not None)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -239,21 +271,25 @@ def main(argv: list[str] | None = None) -> int:
     exporting.add_argument("--out-dir", type=Path, required=True, help="the folder of the config files that are read")
     exporting.add_argument("--csv-dir", type=Path, required=True, help="the folder the sheets are written to")
     exporting.add_argument("--force", action="store_true", help="replace a sheet that exists")
-    checking = commands.add_parser("check", help="report a generated config that is missing or was edited by hand")
+    checking = commands.add_parser("check", help="report a generated config that is missing, edited by hand or (with --csv-dir) stale")
     checking.add_argument("--manifest", type=Path, required=True)
     checking.add_argument("--out-dir", type=Path, required=True)
+    checking.add_argument("--csv-dir", type=Path, help="the sheets: also report a config that is not what `import` writes from them now (needs a schema source)")
+    _add_schema_arguments(checking)
     try:
         args = parser.parse_args(argv)
-        loader = _schema_loader(args, {"import": importing, "export": exporting}[args.command]) if args.command in ("import", "export") else None
+        loader = _schema_loader(args, {"import": importing, "export": exporting, "check": checking}[args.command]) if _needs_schema(args) else None
+        if args.command == "check" and loader is None and _names_schema(args):
+            checking.error("a schema source is for the stale check: add --csv-dir")
     except SystemExit as stop:
         return int(stop.code or EXIT_PASSED)
     if args.command == "fetch":
         return run_fetch(args.manifest, args.csv_dir, args.spreadsheet, args.base_url, args.timeout)
-    if loader is not None and args.command == "export":
+    if args.command == "export":
         return run_export(args.manifest, loader, args.out_dir, args.csv_dir, args.force)
-    if loader is not None:
+    if args.command == "import":
         return run_import(args.manifest, loader, args.csv_dir, args.out_dir)
-    return run_check(args.manifest, args.out_dir)
+    return run_check(args.manifest, args.out_dir, (args.csv_dir, loader) if loader is not None else None)
 
 
 if __name__ == "__main__":

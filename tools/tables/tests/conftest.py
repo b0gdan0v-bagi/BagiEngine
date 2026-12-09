@@ -111,6 +111,10 @@ class Workspace:
     def check_args(self) -> list[str]:
         return ["check", "--manifest", str(self.manifest), "--out-dir", str(self.out_dir)]
 
+    def stale_check_args(self) -> list[str]:
+        """`check` that also compares the configs with what the sheets give now."""
+        return [*self.check_args(), "--csv-dir", str(self.csv_dir), "--schema", str(self.schema)]
+
 
 def run_import(workspace: Workspace, capsys: pytest.CaptureFixture[str]) -> tuple[int, list[str]]:
     """The exit code of `import` and the lines it printed to stderr."""
