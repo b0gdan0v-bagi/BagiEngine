@@ -1,7 +1,8 @@
 """Control smoke test of BagiDemo (the ctest entry BagiDemoControlSmoke, `be_add_game_control_tests`).
 
 The scenarios of tools/control/tests/smoke.py and one of the demo's own on the manual clock: the dropdown switches to the board scene, `perform_action`
-switches back, the physics debug draw goes on and off, the physics is paused and resumed, and none of it leaves a Warning or Error in the log. Exit codes as smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
+switches back, the physics debug draw goes on and off, the physics is paused and resumed, and none of it leaves a Warning or Error in the log. A second
+scenario shows each 2D stress scene (the dropdown and `switch_scene`), sets its object count and reads it back. Exit codes as smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 """
 
 import os
@@ -21,6 +22,8 @@ SWITCHER = "SceneSwitcher"
 SWITCH_ACTION = "DemoSwitchScene"
 BOARD_BUTTON = "BoardStep"  # an element only the board scene has
 DEMO_BUTTON = "Burst"  # and one only the demo scene has
+STRESS_SCENES = ["StressSprites", "StressEntities", "StressUi", "StressPhysics"]
+STRESS_PANEL = "StressCount"  # the slider of the count every stress scene has
 
 
 def check_shown(client: BagiControlClient, scene: str, element: str) -> None:
@@ -75,5 +78,38 @@ def check_scene_switch(client: BagiControlClient, headless: bool) -> None:
     check(not log["lines"] and not log["dropped"], f"the switch of scenes logged: {log['lines']}")
 
 
+def check_stress_scenes(client: BagiControlClient, headless: bool) -> None:
+    """Each 2D stress scene is shown by the dropdown and by `switch_scene`, takes a count and reads it back; nothing is logged (the 3D scenes are not here)."""
+    mark = client.call("log_mark")["mark"]
+    client.call("step", {"frames": 2})
+    for scene in STRESS_SCENES:
+        for by_dropdown in (True, False):
+            if by_dropdown:
+                client.call("ui_click", {"name": SWITCHER})
+                client.call("step")
+                chosen = client.call("ui_click", {"name": scene})
+                check(chosen["action"] == SWITCH_ACTION and chosen["value"] == scene, f"the option {scene} answered {chosen}")
+            else:
+                client.call("perform_action", {"type": "switch_scene", "scene": DEMO_SCENE})
+                client.call("step")
+                client.call("perform_action", {"type": "switch_scene", "scene": scene})
+            client.call("step", {"frames": 2})
+            check_shown(client, scene, STRESS_PANEL)
+        state = client.call("get_state")["state"]
+        check(state["maxCount"] >= 2 and state["count"] >= 1, f"the state of {scene} has no count: {state}")
+        wanted = state["count"] // 2 or 1
+        answer = client.call("perform_action", {"type": "set_count", "count": wanted})
+        client.call("step", {"frames": 2})
+        check(answer["outcome"]["count"] == wanted, f"set_count answered {answer} to {wanted}")
+        check(client.call("get_state")["state"]["count"] == wanted, f"{scene} did not keep the count {wanted}")
+        client.call("perform_action", {"type": "switch_scene", "scene": DEMO_SCENE})
+        client.call("step", {"frames": 2})
+        check_shown(client, DEMO_SCENE, DEMO_BUTTON)
+
+    log = client.call("log_since", {"mark": mark})
+    check(not log["lines"] and not log["dropped"], f"the stress scenes logged: {log['lines']}")
+
+
 if __name__ == "__main__":
-    sys.exit(run_smoke(__doc__, [*SCENARIOS, ("scene switch", ["--manual-clock"], check_scene_switch)]))
+    sys.exit(run_smoke(__doc__, [*SCENARIOS, ("scene switch", ["--manual-clock"], check_scene_switch),
+                                     ("stress scenes", ["--manual-clock"], check_stress_scenes)]))
