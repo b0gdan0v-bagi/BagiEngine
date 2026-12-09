@@ -48,6 +48,10 @@ namespace BECore {
         using Handler = MoveOnlyFunction<void(ControlCall&)>;
         using EventSink = MoveOnlyFunction<void(const String&)>;
         using FrameEndHook = MoveOnlyFunction<void()>;
+        /// Asked before a handler runs; an error refuses the call. See SetCallGate()
+        using CallGate = MoveOnlyFunction<Optional<ControlError>(const ControlCall&)>;
+        /// Told that the connection of a client ended. See SetClientEndHook()
+        using ClientEndHook = MoveOnlyFunction<void(ControlClient&)>;
         using PublishObserver = MoveOnlyFunction<void(StringView event, JsonView data)>;
         using PublishObserverId = uint64_t;
 
@@ -193,6 +197,22 @@ namespace BECore {
         /// Runs @p hook at the end of every frame, before a deferred call is completed. A hook of the same @p name is replaced, so registering a module again adds nothing
         void SetFrameEndHook(StringView name, FrameEndHook hook);
 
+        /**
+         * @brief Asks @p gate before the handler of every call, posted or nested in a `batch` (RunNested), in the order the gates were set; a gate of the same @p name is replaced.
+         *
+         * An error of a gate answers the call (`call.Fail`, so the journal records it) and the handler does not run. The gate reads the call's method and client, not its answer,
+         * and must not post or run calls. For a module that refuses a whole list of methods in one place. Main thread
+         */
+        void SetCallGate(StringView name, CallGate gate);
+
+        /**
+         * @brief Calls @p hook for each connection client whose end the main thread learns of, as the notice is delivered at the start of Drain(): after the client is marked
+         * closed and the activity has recorded it, before the requests behind it. Replaced by @p name.
+         *
+         * For a module that holds state of a client (an open edit group). Never called for a local client, which sends no notice, nor after Shutdown(). A hook may set hooks. Main thread
+         */
+        void SetClientEndHook(StringView name, ClientEndHook hook);
+
         /// What RunNested() calls when a nested call that deferred has its answer, with the outer call (which may defer or answer it) and the answer
         using NestedContinuation = MoveOnlyFunction<void(ControlCall& outer, ControlAnswer answer)>;
 
@@ -301,6 +321,16 @@ namespace BECore {
             FrameEndHook hook;
             uint64_t generation = 0;
         };
+        struct GateEntry {
+            String name;
+            CallGate gate;
+            uint64_t generation = 0;
+        };
+        struct ClientEndEntry {
+            String name;
+            ClientEndHook hook;
+            uint64_t generation = 0;
+        };
 
         void ParseRequest(StringView text, Request& request);
 
@@ -325,6 +355,9 @@ namespace BECore {
         [[nodiscard]] bool BypassesBarrier(const Request& request) const;
         void Process(Request& request);
         void InvokeHandler(HandlerEntry& entry, ControlCall& call);
+
+        /// The first error a call gate gives for @p call, none when every gate lets it run
+        [[nodiscard]] Optional<ControlError> AskCallGates(const ControlCall& call);
         Optional<ControlAnswer> AwaitNested(ControlCall& outer, UniquePtr<ControlCall>& nested, NestedContinuation& onAnswer);
         void Settle(UniquePtr<ControlCall> call);
         void PrunePublishObservers();
@@ -370,8 +403,10 @@ namespace BECore {
         String _publishScratch;  // the text of the event being published, apart from the replies: a sink may answer a request
         bool _publishScratchBusy = false;
         Vector<HookEntry> _frameEndHooks;
+        Vector<GateEntry> _callGates;
+        Vector<ClientEndEntry> _clientEndHooks;
         bool _inFrameEnd = false;     // EndFrame is running the done function of a deferred call
-        uint64_t _registrations = 0;  // counts RegisterHandler, SetFrameEndHook and SetEventSink calls; the source of the generations
+        uint64_t _registrations = 0;  // counts RegisterHandler, SetFrameEndHook, SetCallGate, SetClientEndHook and SetEventSink calls; the source of the generations
     };
 
 }  // namespace BECore

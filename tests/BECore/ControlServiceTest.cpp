@@ -1,4 +1,5 @@
 #include <BECore/Clipboard/ClipboardControl.h>
+#include <BECore/Control/ControlActivity.h>
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlParams.h>
@@ -2235,6 +2236,185 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(late->IsConnected());
         EXPECT_FALSE(early->IsConnected());
+    }
+
+    namespace {
+
+        /// A gate that refuses the method `refused` with the code `gate_closed` and lets every other one run
+        ControlService::CallGate RefuseMethod(String refused) {
+            return [refused = std::move(refused)](const ControlCall& call) -> Optional<ControlError> {
+                if (call.GetMethod() == refused) {
+                    return MakeControlError("gate_closed", "the gate is closed");
+                }
+                return std::nullopt;
+            };
+        }
+
+    }  // namespace
+
+    TEST_F(ControlServiceTest, ACallGateThatRefusesStopsTheHandlerAndAnswersWithItsError) {
+        RegisterRecording("blocked");
+        RegisterRecording("open");
+        service.SetCallGate("gate", RefuseMethod("blocked"));
+
+        Post(MakeRequestText(1, "blocked"));
+        Post(MakeRequestText(2, "open"));
+        service.Drain();
+
+        ASSERT_EQ(responses.size(), 2u);
+        EXPECT_EQ(responses[0].ErrorCode(), "gate_closed");
+        EXPECT_EQ(responses[0].ErrorMessage(), "the gate is closed");
+        EXPECT_TRUE(responses[1].IsOk());
+        ASSERT_EQ(order.size(), 1u);
+        EXPECT_EQ(order[0], "open");
+    }
+
+    TEST_F(ControlServiceTest, ARefusedHandlerIsKeptForTheNextCallWhenTheGateOpens) {
+        RegisterRecording("method");
+        bool open = false;
+        service.SetCallGate("gate", [&open](const ControlCall&) -> Optional<ControlError> {
+            if (open) {
+                return std::nullopt;
+            }
+            return MakeControlError("closed", "closed");
+        });
+
+        Post(MakeRequestText(1, "method"));
+        service.Drain();
+        open = true;
+        Post(MakeRequestText(2, "method"));
+        service.Drain();
+
+        ASSERT_EQ(responses.size(), 2u);
+        EXPECT_EQ(responses[0].ErrorCode(), "closed");
+        EXPECT_TRUE(responses[1].IsOk());
+        EXPECT_EQ(order.size(), 1u);
+    }
+
+    TEST_F(ControlServiceTest, ACallGateSeesTheMethodAndTheClient) {
+        RegisterRecording("method");
+        const IntrusivePtr<ControlClient> client = service.OpenLocalClient("asker");
+        String method;
+        uint64_t clientId = 0;
+        service.SetCallGate("gate", [&](const ControlCall& call) -> Optional<ControlError> {
+            method = String(call.GetMethod());
+            clientId = call.GetClient() != nullptr ? call.GetClient()->GetId() : 0;
+            return std::nullopt;
+        });
+
+        service.Post(MakeRequestText(1, "method"), Collect(), client);
+        service.Drain();
+
+        EXPECT_EQ(method, "method");
+        EXPECT_EQ(clientId, client->GetId());
+        EXPECT_EQ(order.size(), 1u);
+    }
+
+    TEST_F(ControlServiceTest, ACallGateRunsForTheCallsOfABatchAndARefusalIsThatEntrysError) {
+        RegisterControlBuiltins(service);
+        RegisterRecording("allowed");
+        RegisterRecording("blocked");
+        service.SetCallGate("gate", RefuseMethod("blocked"));
+
+        Post(MakeRequestText(1, "batch", R"({"calls":[{"method":"allowed"},{"method":"blocked"},{"method":"allowed"}],"continueOnError":true})"));
+        service.Drain();
+
+        ASSERT_EQ(responses.size(), 1u);
+        ASSERT_TRUE(responses[0].IsOk());
+        const StringView text = responses[0].Text();
+        EXPECT_NE(text.find("gate_closed"), StringView::npos);
+        EXPECT_EQ(order.size(), 2u);
+    }
+
+    TEST_F(ControlServiceTest, ACallGateOfTheSameNameIsReplacedAndOthersAreAskedInTheOrderTheyWereSet) {
+        RegisterRecording("method");
+        Vector<String> asked;
+        service.SetCallGate("a", [&asked](const ControlCall&) -> Optional<ControlError> {
+            asked.emplace_back("a-first");
+            return std::nullopt;
+        });
+        service.SetCallGate("b", [&asked](const ControlCall&) -> Optional<ControlError> {
+            asked.emplace_back("b");
+            return std::nullopt;
+        });
+        service.SetCallGate("a", [&asked](const ControlCall&) -> Optional<ControlError> {
+            asked.emplace_back("a-second");
+            return MakeControlError("no", "no");
+        });
+
+        Post(MakeRequestText(1, "method"));
+        service.Drain();
+
+        ASSERT_EQ(asked.size(), 1u);  // the replaced one keeps its place and refuses before "b" is asked
+        EXPECT_EQ(asked[0], "a-second");
+        ASSERT_EQ(responses.size(), 1u);
+        EXPECT_EQ(responses[0].ErrorCode(), "no");
+    }
+
+    TEST_F(ControlServiceTest, ARefusedCallIsInTheJournalWithTheCodeOfTheGate) {
+        RegisterRecording("blocked");
+        service.SetCallGate("gate", RefuseMethod("blocked"));
+        const IntrusivePtr<ControlClient> client = service.OpenLocalClient("asker");
+
+        service.Post(MakeRequestText(1, "blocked"), Collect(), client);
+        service.Drain();
+
+        ASSERT_EQ(service.Activity().Size(), 1u);
+        EXPECT_EQ(service.Activity().At(0).method, "blocked");
+        EXPECT_EQ(service.Activity().At(0).error, "gate_closed");
+    }
+
+    TEST_F(ControlServiceTest, AClientEndHookIsCalledOnceForAConnectionThatEndedBeforeTheRequestsBehindIt) {
+        RegisterRecording("after");
+        const IntrusivePtr<ControlClient> client = service.OpenConnectionClient();
+        service.Drain();
+        service.SetClientEndHook("end", [this, &client](ControlClient& closed) {
+            EXPECT_EQ(closed.GetId(), client->GetId());
+            EXPECT_FALSE(closed.IsConnected());
+            order.push_back("end");
+        });
+
+        service.CloseConnectionClient(client);
+        service.Post(MakeRequestText(1, "after"), Collect(), client);
+        service.Drain();
+        service.Drain();
+
+        ASSERT_EQ(order.size(), 2u);
+        EXPECT_EQ(order[0], "end");
+        EXPECT_EQ(order[1], "after");
+    }
+
+    TEST_F(ControlServiceTest, AClientEndHookIsNeverCalledForALocalClientNorForAConnectionStillOpenNorAfterShutdown) {
+        int ended = 0;
+        service.SetClientEndHook("end", [&ended](ControlClient&) { ++ended; });
+
+        const IntrusivePtr<ControlClient> local = service.OpenLocalClient("tool");
+        const IntrusivePtr<ControlClient> open = service.OpenConnectionClient();
+        service.Drain();
+        EXPECT_EQ(ended, 0);
+
+        const IntrusivePtr<ControlClient> closing = service.OpenConnectionClient();
+        service.Shutdown();
+        service.CloseConnectionClient(closing);
+        service.Drain();
+        EXPECT_EQ(ended, 0);
+    }
+
+    TEST_F(ControlServiceTest, AClientEndHookOfTheSameNameIsReplacedAndAHookMayAddAnother) {
+        Vector<String> called;
+        service.SetClientEndHook("first", [&called](ControlClient&) { called.emplace_back("first-old"); });
+        service.SetClientEndHook("first", [this, &called](ControlClient&) {
+            called.emplace_back("first");
+            service.SetClientEndHook("added", [&called](ControlClient&) { called.emplace_back("added"); });
+        });
+
+        const IntrusivePtr<ControlClient> client = service.OpenConnectionClient();
+        service.CloseConnectionClient(client);
+        service.Drain();
+
+        ASSERT_EQ(called.size(), 2u);  // the added hook runs for the same notice
+        EXPECT_EQ(called[0], "first");
+        EXPECT_EQ(called[1], "added");
     }
 
 }  // namespace BECore::Tests
