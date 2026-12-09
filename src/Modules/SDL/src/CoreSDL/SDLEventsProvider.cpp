@@ -12,7 +12,6 @@
 #include <CoreSDL/SDLEvents.h>
 #include <CoreSDL/SDLWebTextInput.h>
 #include <Events/ApplicationEvents.h>
-#include <Events/RenderEvents.h>
 #include <chrono>
 #include <imgui.h>
 
@@ -347,11 +346,11 @@ namespace BECore {
 
             // From the queue, not the watch: SDL sends them on the thread that renders, after the new context is current
             case SDL_EVENT_RENDER_TARGETS_RESET:
-                RenderEvents::DeviceResetEvent::Emit(true);
+                SDLEvents::RenderDeviceResetEvent::Emit(true);
                 break;
 
             case SDL_EVENT_RENDER_DEVICE_RESET:
-                RenderEvents::DeviceResetEvent::Emit(false);
+                SDLEvents::RenderDeviceResetEvent::Emit(false);
                 break;
 
             case SDL_EVENT_RENDER_DEVICE_LOST:

@@ -1623,7 +1623,7 @@ namespace BECore::Tests {
         const IntrusivePtr<IRenderTarget> target = renderer->CreateRenderTarget(16, 16);
         ASSERT_TRUE(target);
 
-        RenderEvents::DeviceResetEvent::Emit(false);
+        SDLEvents::RenderDeviceResetEvent::Emit(false);
         EXPECT_NE(texture->GetNativeHandle(), nullptr);
         EXPECT_NE(target->GetImGuiTextureId(), nullptr) << "a target keeps its size and gets a new texture";
 
@@ -1792,7 +1792,7 @@ namespace BECore::Tests {
         const ResourceHandle<ITexture> texture = resources.Load<ITexture>(file.CStr());
         ASSERT_TRUE(texture);
 
-        RenderEvents::DeviceResetEvent::Emit(false);
+        SDLEvents::RenderDeviceResetEvent::Emit(false);
 
         EXPECT_EQ(texture->GetMipLevelCount(), kLargeLevels);
         renderer->Clear(kBackground);
@@ -1820,7 +1820,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(texture);
 
         EXPECT_EQ(texture->GetMipLevelCount(), 1u);
-        RenderEvents::DeviceResetEvent::Emit(false);
+        SDLEvents::RenderDeviceResetEvent::Emit(false);
         EXPECT_EQ(texture->GetMipLevelCount(), 1u);
 
         CoreManager::GetTextureLibrary().Remove(sprite.name);
