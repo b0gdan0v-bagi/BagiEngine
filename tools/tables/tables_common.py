@@ -4,6 +4,7 @@ The names of the XML the serializers write and the exit codes are those of `tool
 Standard library only.
 """
 
+import re
 import sys
 from pathlib import Path
 
@@ -26,6 +27,8 @@ from schema_common import (  # noqa: E402,F401
 )
 
 MANIFEST_VERSION = 1  # `version` of tables.json
+SPREADSHEET_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]+")  # the id in the link of a sheet; it goes into a URL, so nothing else is let through
+GID_PATTERN = re.compile(r"[0-9]+")  # the `gid` of a tab, the number after `#gid=` in the address bar
 
 LIST_SEPARATOR = ";"  # between the items of a list or of a map kept in one cell
 MAP_ASSIGN = "="  # between the key and the value of an item of a map cell; the first one splits, so a value may hold more

@@ -3,7 +3,8 @@
 A config names a file and a reflected root type; a table names a list field of it, a sheet, an optional `id` column, `refs` (a column to the sheet of
 the table whose id it holds) and `children` (the tables of a list or a map of objects inside each row). A child also names the column of its sheet
 that holds its parent's id (`parent`) and, for a map, the column that holds the map key (`key`). Everything that needs the schema is checked in
-table_tree.py. Standard library only.
+table_tree.py. The manifest may also name the Google spreadsheet (`spreadsheet`, the id of its link, no secret) and the tab of each table (`gid`) for
+`tables.py fetch`; `import` and `check` never look at them. Standard library only.
 """
 
 import json
@@ -11,11 +12,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from tables_common import CONFIG_EXTENSION, CSV_EXTENSION, MANIFEST_VERSION
+from tables_common import CONFIG_EXTENSION, CSV_EXTENSION, GID_PATTERN, MANIFEST_VERSION, SPREADSHEET_ID_PATTERN
 
-MANIFEST_KEYS = {"version", "configs"}
+MANIFEST_KEYS = {"version", "configs", "spreadsheet"}
 CONFIG_KEYS = {"file", "type", "tables"}
-TABLE_KEYS = {"field", "sheet", "id", "refs", "children"}
+TABLE_KEYS = {"field", "sheet", "id", "refs", "children", "gid"}
 CHILD_KEYS = TABLE_KEYS | {"parent", "key"}
 
 
@@ -32,6 +33,7 @@ class TableSpec:
     children: tuple["TableSpec", ...] = ()
     parent: str | None = None  # a child: the column of its sheet that holds the id of the parent row
     key: str | None = None  # a child that is a map: the column that holds the key
+    gid: str | None = None  # the tab of the spreadsheet that holds the sheet, digits; without it the tab is found by the name of the sheet
 
 
 @dataclass(frozen=True)
@@ -50,7 +52,17 @@ def walk_specs(tables: tuple[TableSpec, ...]) -> list[TableSpec]:
     return found
 
 
+@dataclass(frozen=True)
+class Manifest:
+    configs: list[ConfigSpec]
+    spreadsheet: str | None = None  # the id of the Google spreadsheet the sheets are fetched from
+
+
 def load_manifest(path: Path) -> list[ConfigSpec]:
+    return read_manifest(path).configs
+
+
+def read_manifest(path: Path) -> Manifest:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except OSError as error:
@@ -70,7 +82,32 @@ def load_manifest(path: Path) -> list[ConfigSpec]:
     sheets = _repeated([table.sheet for spec in specs for table in walk_specs(spec.tables)])
     if sheets:
         raise ManifestError(f"the sheet {_quoted(sheets)} is used by two tables of the manifest, a sheet is one table")
-    return specs
+    gids = [table for spec in specs for table in walk_specs(spec.tables) if table.gid is not None]
+    for table in gids:
+        twin = next(other for other in gids if other.gid == table.gid)
+        if twin is not table:
+            raise ManifestError(f"the gid '{table.gid}' is used by the tables '{twin.sheet}' and '{table.sheet}', a tab is one table")
+    return Manifest(specs, _spreadsheet(data))
+
+
+def _spreadsheet(data: dict[str, Any]) -> str | None:
+    spreadsheet = data.get("spreadsheet")
+    if spreadsheet is None:
+        return None
+    if not isinstance(spreadsheet, str) or not SPREADSHEET_ID_PATTERN.fullmatch(spreadsheet):
+        raise ManifestError(f"'spreadsheet' of the manifest must be the id of the spreadsheet's link (letters, digits, '-' and '_'), not {spreadsheet!r}")
+    return spreadsheet
+
+
+def _gid(entry: dict[str, Any], sheet: str) -> str | None:
+    gid = entry.get("gid")
+    if gid is None:
+        return None
+    if isinstance(gid, int) and not isinstance(gid, bool) and gid >= 0:
+        return str(gid)
+    if not isinstance(gid, str) or not GID_PATTERN.fullmatch(gid):
+        raise ManifestError(f"'gid' of the table '{sheet}' must be the number of the tab (digits, as text or a number), not {gid!r}")
+    return gid
 
 
 def _config_spec(entry: Any) -> ConfigSpec:
@@ -106,7 +143,7 @@ def _table_spec(entry: Any, where: str, child: bool = False) -> TableSpec:
     twice = _repeated([table.field for table in children])
     if twice:
         raise ManifestError(f"table '{sheet}' has two children for the field {_quoted(twice)}")
-    return TableSpec(_text(entry, "field", where), sheet, id_name, _refs(entry, sheet), children, parent, key)
+    return TableSpec(_text(entry, "field", where), sheet, id_name, _refs(entry, sheet), children, parent, key, _gid(entry, sheet))
 
 
 def _refs(entry: dict[str, Any], sheet: str) -> dict[str, str]:
