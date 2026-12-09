@@ -35,6 +35,12 @@ MAP_ASSIGN = "="  # between the key and the value of an item of a map cell; the 
 PATH_SEPARATOR = "."  # between the fields of a nested object in a column name: `stats.hp`
 COMMENT_PREFIX = "#"  # a column whose header starts with it is a note for the designer, never imported
 
+SHEETS_BASE_URL = "https://docs.google.com"
+EXPORT_URL_TEMPLATE = "{base}/spreadsheets/d/{spreadsheet}/export?format=csv&gid={gid}"  # a tab by its gid
+NAME_URL_TEMPLATE = "{base}/spreadsheets/d/{spreadsheet}/gviz/tq?tqx=out:csv&sheet={sheet}"  # a tab by its name, which is quoted for a URL
+USER_AGENT = "tools/tables"
+DEFAULT_FETCH_TIMEOUT = 20.0  # seconds for one request; there is no retry, a slow sheet is rerun by the designer
+
 MAX_ERRORS = 50  # a run lists this many errors, then "... N more"
 
 CSV_EXTENSION = ".csv"

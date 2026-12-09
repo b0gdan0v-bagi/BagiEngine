@@ -3,7 +3,7 @@
 import json
 import shutil
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -16,7 +16,16 @@ if str(TOOL_DIR) not in sys.path:
     sys.path.insert(0, str(TOOL_DIR))
 
 from schema_model import Schema  # noqa: E402
+from sheet_server import SheetServer  # noqa: E402
 from tables import main  # noqa: E402
+
+
+@pytest.fixture
+def sheet_server() -> Iterator[SheetServer]:
+    server = SheetServer()
+    server.start()
+    yield server
+    server.stop()
 
 
 @pytest.fixture
