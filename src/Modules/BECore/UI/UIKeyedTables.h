@@ -7,6 +7,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UITidyMessage.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <EASTL/algorithm.h>
 #include <cstdint>
 
 namespace BECore {
@@ -72,6 +73,27 @@ namespace BECore {
                 if (table.id == id) {
                     return table.values.erase(*pooledKey) != 0;
                 }
+            }
+            return false;
+        }
+
+        /// Drops the table @p id with its values, as the editor's undo of a table it added. Refused (false) for the default table and for an id with no table. Where the table was
+        /// the current one, the default is current again, which moves the version. Interns nothing
+        bool RemoveTable(PoolString id) {
+            if (id == _default) {
+                return false;
+            }
+            for (auto it = _tables.begin(); it != _tables.end(); ++it) {
+                if (it->id != id) {
+                    continue;
+                }
+                _tables.erase(it);
+                _ids.erase(eastl::find(_ids.begin(), _ids.end(), id));
+                if (_current == id) {
+                    _current = PoolString{};
+                    ++_version;
+                }
+                return true;
             }
             return false;
         }

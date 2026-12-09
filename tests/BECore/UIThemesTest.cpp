@@ -400,6 +400,52 @@ namespace BECore::Tests {
         EXPECT_GT(themes.GetVersion(), version);
     }
 
+    TEST(UIThemesTest, RemoveThemeTakesTheThemeAndTheTokensOnlyItHadOut) {
+        UIThemes themes = MakeTable();
+        themes.Set("sepia"_intern, "accent", DarkPrimary);
+        themes.Set("sepia"_intern, "primary", DarkPrimary);
+
+        EXPECT_TRUE(themes.RemoveTheme("sepia"_intern));
+
+        EXPECT_FALSE(themes.HasTheme("sepia"_intern));
+        ASSERT_EQ(themes.GetThemes().size(), 2u);
+        EXPECT_EQ(themes.GetThemes()[1], "dark"_intern);
+        ASSERT_EQ(themes.GetTokens().size(), 2u);
+        EXPECT_EQ(themes.GetTokens()[0], "primary"_intern);
+        EXPECT_FALSE(themes.SetTheme("sepia"_intern));
+    }
+
+    TEST(UIThemesTest, RemoveThemeOfTheCurrentThemeGivesTheDefaultBackAndMovesTheVersion) {
+        UIThemes themes = MakeTable();
+        themes.SetTheme("dark"_intern);
+        const uint64_t version = themes.GetVersion();
+
+        EXPECT_TRUE(themes.RemoveTheme("dark"_intern));
+
+        EXPECT_EQ(themes.GetTheme(), "light"_intern);
+        EXPECT_GT(themes.GetVersion(), version);
+    }
+
+    TEST(UIThemesTest, RemoveThemeRefusesTheDefaultAndAThemeItDoesNotHave) {
+        UIThemes themes = MakeTable();
+        const uint64_t version = themes.GetVersion();
+
+        EXPECT_FALSE(themes.RemoveTheme("light"_intern));
+        EXPECT_FALSE(themes.RemoveTheme("sepia"_intern));
+
+        EXPECT_EQ(themes.GetVersion(), version);
+        EXPECT_EQ(themes.GetThemes().size(), 2u);
+    }
+
+    TEST(UIThemesTest, RemoveThemeOfAThemeThatIsNotDrawnKeepsTheVersion) {
+        UIThemes themes = MakeTable();
+        const uint64_t version = themes.GetVersion();
+
+        EXPECT_TRUE(themes.RemoveTheme("dark"_intern));
+
+        EXPECT_EQ(themes.GetVersion(), version);
+    }
+
     class UIThemesServiceTest : public ::testing::Test {
     protected:
         void TearDown() override {

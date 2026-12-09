@@ -96,6 +96,10 @@ namespace BECore {
         /// more leaves GetTokens(); a theme left with no colours stays in GetThemes(). The version grows when the colour Find() gives changed
         bool Remove(PoolString theme, StringView token);
 
+        /// Takes @p theme out of the table with its colours, as the editor's undo of a theme it added. @return false for the default theme and for one with no table. A token no
+        /// theme defines any more leaves GetTokens(); the default theme is current again when @p theme was; the version grows when the colours Find() gives changed
+        bool RemoveTheme(PoolString theme);
+
         /// The pairs of the file's `<contrast>` elements, in file order
         [[nodiscard]] const Vector<UIContrastPair>& GetContrastPairs() const {
             return _pairs;
@@ -123,6 +127,9 @@ namespace BECore {
         Vector<String> LoadFromXml(const XmlNode& node);
 
     private:
+        /// Takes the tokens no theme defines any more out of _tokens
+        void DropUndefinedTokens();
+
         /// Reads one `<contrast>`; the problem when it is skipped
         Optional<String> LoadContrastPair(const XmlNode& entry);
 

@@ -3,6 +3,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/UI/UIColor.h>
+#include <EASTL/algorithm.h>
 
 namespace BECore {
 
@@ -125,23 +126,32 @@ namespace BECore {
         if (!_tables.Remove(theme, token)) {
             return false;
         }
-        bool defined = false;
-        for (const PoolString id : _tables.GetIds()) {
-            defined = defined || HasToken(id, token);
-        }
-        if (!defined) {
-            for (auto it = _tokens.begin(); it != _tokens.end(); ++it) {
-                if (it->ToStringView() == token) {
-                    _tokens.erase(it);
-                    break;
-                }
-            }
-        }
+        DropUndefinedTokens();
         const Optional<Color> after = Find(token);
         if (before.has_value() != after.has_value() || (before && !ColorsEqual(*before, *after))) {
             _tables.Touch();
         }
         return true;
+    }
+
+    bool UIThemes::RemoveTheme(PoolString theme) {
+        if (!_tables.RemoveTable(theme)) {
+            return false;
+        }
+        DropUndefinedTokens();
+        return true;
+    }
+
+    void UIThemes::DropUndefinedTokens() {
+        const auto isDefined = [this](PoolString token) {
+            for (const PoolString id : _tables.GetIds()) {
+                if (HasToken(id, token.ToStringView())) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        _tokens.erase(eastl::remove_if(_tokens.begin(), _tokens.end(), [&isDefined](PoolString token) { return !isDefined(token); }), _tokens.end());
     }
 
     Optional<float> UIThemes::GetContrast(PoolString theme, const UIContrastPair& pair) const {
