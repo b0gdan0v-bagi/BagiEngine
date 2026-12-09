@@ -6,7 +6,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <Events/SceneEvents.h>
 #include <Generated/StressEntitiesComponent.gen.hpp>
-#include <Stress/StressGame.h>
+#include <Stress/StressContext.h>
 
 namespace BECore::Stress {
 
@@ -25,12 +25,17 @@ namespace BECore::Stress {
         SubscribeInScene<SceneEvents::SceneUpdateEvent, &StressEntitiesComponent::OnUpdate>(this);
     }
 
+    void StressEntitiesComponent::Release() {
+        Rebuild(0);
+        _builtVersion = 0;
+    }
+
     void StressEntitiesComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& event) {
-        const StressGame* game = StressGame::GetActive();
-        if (game == nullptr) {
+        const StressContext* const context = FindStressContext(GetScene());
+        if (context == nullptr) {
             return;
         }
-        const StressState& state = game->GetState();
+        const StressState& state = context->GetState();
         if (state.Version() != _builtVersion) {
             _builtVersion = state.Version();
             Rebuild(state.GetCount());

@@ -7,7 +7,7 @@
 #include <BECore/Time/Time.h>
 #include <Events/SceneEvents.h>
 #include <Generated/StressCubeComponent.gen.hpp>
-#include <Stress/StressGame.h>
+#include <Stress/StressContext.h>
 #include <cmath>
 #include <numbers>
 
@@ -33,7 +33,7 @@ namespace BECore::Stress {
     }
 
     void StressCubeComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& /*event*/) {
-        if (StressGame::GetActive() == nullptr) {
+        if (FindStressContext(GetScene()) == nullptr) {
             return;
         }
         if (TransformComponent* const transform = GetNode().FindTransform()) {

@@ -22,7 +22,7 @@ A test is for pinning a contract or reproducing a bug. It does not retell the im
     # WHOLE_ARCHIVE: the tests that load the shipped SceneConfig.xml name components no test references
     be_add_game_tests(DemoTests
         SOURCES ${DEMO_TEST_SOURCES}
-        WHOLE_ARCHIVE DemoModule
+        WHOLE_ARCHIVE DemoModule StressModule
     )
     be_add_game_control_tests(BagiDemo SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/demo_smoke.py)
 ...

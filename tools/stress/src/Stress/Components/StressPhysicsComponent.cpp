@@ -15,7 +15,7 @@
 #include <Physics/Components/SphereColliderComponent.h>
 #include <Physics/PhysicsSimulation.h>
 #include <Physics/PhysicsWorld2D.h>
-#include <Stress/StressGame.h>
+#include <Stress/StressContext.h>
 
 namespace BECore::Stress {
 
@@ -42,15 +42,15 @@ namespace BECore::Stress {
     }
 
     void StressPhysicsComponent::OnFixedUpdate(const SceneEvents::SceneFixedUpdateEvent& event) {
-        StressGame* game = StressGame::GetActive();
-        if (game == nullptr || _cleanedUp) {
+        StressContext* const context = FindStressContext(GetScene());
+        if (context == nullptr || _cleanedUp) {
             return;
         }
-        RebuildIfStale(*game);
-        MarkWhenReady(*game);
-        const StressSettings& settings = game->GetSettings();
+        RebuildIfStale(*context);
+        MarkWhenReady(*context);
+        const StressSettings& settings = context->GetSettings();
         // Not before: balls that come and go would keep the pile from settling
-        if (settings.load.churn > 0 && game->IsReadyToMeasure()) {
+        if (settings.load.churn > 0 && context->IsReadyToMeasure()) {
             Churn(settings);
         }
         if (settings.load.physicsMode == StressPhysicsMode::Shaken) {
@@ -60,16 +60,16 @@ namespace BECore::Stress {
 
     void StressPhysicsComponent::OnUpdate(const SceneEvents::SceneUpdateEvent&) {
         // A frame without a fixed step shows a changed count too
-        if (const StressGame* game = StressGame::GetActive(); game != nullptr && !_cleanedUp) {
-            RebuildIfStale(*game);
+        if (const StressContext* const context = FindStressContext(GetScene()); context != nullptr && !_cleanedUp) {
+            RebuildIfStale(*context);
         }
     }
 
-    void StressPhysicsComponent::RebuildIfStale(const StressGame& game) {
-        const StressState& state = game.GetState();
+    void StressPhysicsComponent::RebuildIfStale(const StressContext& context) {
+        const StressState& state = context.GetState();
         if (state.Version() != _builtVersion) {
             _builtVersion = state.Version();
-            Rebuild(state.GetCount(), game.GetSettings());
+            Rebuild(state.GetCount(), context.GetSettings());
         }
     }
 
@@ -125,18 +125,18 @@ namespace BECore::Stress {
         }
     }
 
-    void StressPhysicsComponent::MarkWhenReady(StressGame& game) const {
+    void StressPhysicsComponent::MarkWhenReady(StressContext& context) const {
         const PhysicsWorld2D* const physics = GetScene().FindSystem<PhysicsWorld2D>();
-        if (game.IsReadyToMeasure() || physics == nullptr) {
+        if (context.IsReadyToMeasure() || physics == nullptr) {
             return;
         }
         const uint64_t stepped = physics->GetStepCount() - _builtAtStep;
         // Without a step since the balls were laid, the world does not hold them yet
-        const bool ready = game.GetSettings().load.physicsMode == StressPhysicsMode::Shaken
+        const bool ready = context.GetSettings().load.physicsMode == StressPhysicsMode::Shaken
                                ? stepped >= kShakenReadySteps
                                : stepped >= kSettledReadySteps || (stepped > 0 && PhysicsSimulation::GetInstance().MakeReport().awakeBodies == 0);
         if (ready) {
-            game.SetReadyToMeasure(_builtVersion);
+            context.SetReadyToMeasure(_builtVersion);
         }
     }
 

@@ -7,7 +7,7 @@
 #include <Events/SceneEvents.h>
 #include <Generated/StressRmlUiComponent.gen.hpp>
 #include <Stress/RmlUi/RmlUiField.h>
-#include <Stress/StressGame.h>
+#include <Stress/StressContext.h>
 #include <cmath>
 
 #ifdef STRESS_WITH_RMLUI
@@ -60,23 +60,39 @@ namespace BECore::Stress {
     }
 
     void StressRmlUiComponent::OnUpdate(const SceneEvents::SceneUpdateEvent&) {
-        StressGame* game = StressGame::GetActive();
-        if (game == nullptr) {
+        const StressContext* const context = FindStressContext(GetScene());
+        if (context == nullptr) {
             return;
         }
         EnsureNodes();
-        const StressState& state = game->GetState();
+        const StressState& state = context->GetState();
         if (state.Version() != _builtVersion) {
             _builtVersion = state.Version();
             if (state.GetCount() != _builtCount || state.GetLanguage() != _builtLanguage) {
                 Rebuild(state.GetCount(), state.GetLanguage());
             }
         }
-        if (game->GetRmlUiReloadRequests() != _reloadsServed) {
-            ServeReloads(game->GetRmlUiReloadRequests(), state.GetCount(), state.GetLanguage());
+        if (context->GetRmlUiReloadRequests() != _reloadsServed) {
+            ServeReloads(context->GetRmlUiReloadRequests(), state.GetCount(), state.GetLanguage());
         }
         TrackScroller();
         SetCounters();
+    }
+
+    void StressRmlUiComponent::Release() {
+        if (!_panelNode) {
+            return;
+        }
+        // The documents are children of `Docs`: removing it detaches every document and lets go of its context
+        GetNode().RemoveChild(_docsNode.Get());
+        GetNode().RemoveChild(_panelNode.Get());
+        _documents.clear();
+        _docsNode.Reset();
+        _panelNode.Reset();
+        _trackedDocument = nullptr;
+        _scroller = nullptr;
+        _builtVersion = 0;
+        _builtCount = kNothingBuilt;
     }
 
     void StressRmlUiComponent::EnsureNodes() {
@@ -151,6 +167,7 @@ namespace BECore::Stress {
 #else
 
     void StressRmlUiComponent::OnAttached() {}
+    void StressRmlUiComponent::Release() {}
 
 #endif
 

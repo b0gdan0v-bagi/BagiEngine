@@ -191,6 +191,23 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(Tweens().GetActiveCount(), 0u);
     }
 
+    TEST_F(StressEntitiesTest, AStateComponentBuildsTheFieldWithoutTheStressGame) {
+        StartEntities();
+        GameManager::GetInstance().Shutdown();
+        const IntrusivePtr<StressStateComponent> state = AddStateComponent("StressEntities", 40);
+        Update();
+
+        EXPECT_EQ(Field().GetChildren().size(), 40u);
+        EXPECT_EQ(Tweens().GetActiveCount(), 40u);
+
+        state->_count = 25;
+        state->OnPropertyWritten("count");
+        Update();
+
+        EXPECT_EQ(Field().GetChildren().size(), 25u);
+        EXPECT_EQ(Tweens().GetActiveCount(), 25u);
+    }
+
     TEST_F(StressEntitiesTest, AnotherActiveSceneDoesNotBuildTheField) {
         StartEntities();
         _manager->SetActiveScene(StressNames::sprites);

@@ -4,7 +4,7 @@
 #include <BECore/Time/Time.h>
 #include <Events/SceneEvents.h>
 #include <Generated/StressCubesComponent.gen.hpp>
-#include <Stress/StressGame.h>
+#include <Stress/StressContext.h>
 #include <Stress/StressNames.h>
 #include <numbers>
 
@@ -45,8 +45,8 @@ namespace BECore::Stress {
     }
 
     IRenderer* StressCubesComponent::Refresh() {
-        const StressGame* game = StressGame::GetActive();
-        if (game == nullptr) {
+        const StressContext* const context = FindStressContext(GetScene());
+        if (context == nullptr) {
             return nullptr;
         }
         IRenderer* const renderer = _stage.Prepare();
@@ -54,9 +54,9 @@ namespace BECore::Stress {
             return nullptr;
         }
         // No instance: nothing was built yet, or the stage let go of what it had for another renderer
-        if (_stage.GetScene().instances.empty() || game->GetState().Version() != _builtVersion) {
-            _builtVersion = game->GetState().Version();
-            Build(game->GetState().GetCount(), !game->GetSettings().noShadow);
+        if (_stage.GetScene().instances.empty() || context->GetState().Version() != _builtVersion) {
+            _builtVersion = context->GetState().Version();
+            Build(context->GetState().GetCount(), !context->GetSettings().noShadow);
         }
         return renderer;
     }

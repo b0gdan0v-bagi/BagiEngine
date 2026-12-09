@@ -1,9 +1,12 @@
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Text/TextComponent.h>
+#include <BECore/UI/UIStrings.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Demo/DemoGame.h>
 #include <Events/InputEvents.h>
+#include <Stress/Components/StressStateComponent.h>
 #include <tests/DemoSceneFixture.h>
 
 namespace BECore::Demo::Tests {
@@ -13,6 +16,8 @@ namespace BECore::Demo::Tests {
         constexpr const char* kTitle = "Title";
         constexpr const char* kTypedText = "Hello, scene";
         constexpr int kSomeFrames = 24;
+        constexpr float kStressViewWidth = 1920.0f;  // the view of every stress scene, which the RmlUi documents are laid out for
+        constexpr float kStressViewHeight = 1080.0f;
 
     }  // namespace
 
@@ -31,6 +36,8 @@ namespace BECore::Demo::Tests {
 
         void TearDown() override {
             DemoSceneFixture::TearDown();
+            // The panels of the scenes were drawn with no string table, and the keys they missed are recorded for the whole process
+            CoreManager::GetUIStrings().Clear();
             BECore::Tests::RemoveDirectory(_dir);
         }
 
@@ -59,6 +66,58 @@ namespace BECore::Demo::Tests {
             EXPECT_EQ(BECore::Tests::ReadFile(SavedPath()), expected);
         }
 
+        /// Shows the stress scene of @p row, builds its field, types a count into its state and saves: the file may differ in that attribute alone
+        /// (what the field generates is not written). Use through ASSERT_NO_FATAL_FAILURE.
+        void ExpectOnlyTheCountOfAStressSceneChanges(const DemoStressScene& row) {
+            const PoolString scene = PoolString::Intern(row.scene);
+            _renderer->width = kStressViewWidth;
+            _renderer->height = kStressViewHeight;
+            GiveDevice();
+            BECore::Tests::Require(GameManager::GetInstance().GetActive()->Cast<DemoGame>()).SwitchScene(scene);
+            ASSERT_EQ(GetScene().GetName(), scene);
+            for (int i = 0; i < kSomeFrames; ++i) {
+                Update();
+                Draw();
+            }
+            Component<Stress::StressStateComponent>(DemoStressNames::stateNode.View())._count = row.count + 1;
+
+            XmlDocument document;
+            ASSERT_TRUE(document.LoadFromFile(SavedPath()));
+            Vector<String> notes;
+            const NodeFileLoader loader = MakeDirectoryNodeLoader(DemoRoot() / "config");
+            ASSERT_TRUE(WriteSceneToConfig(document.GetRoot().GetPugiNode(), GetScene(), &loader, &notes));
+            ASSERT_TRUE(document.SaveToFile(SavedPath()));
+            EXPECT_TRUE(notes.empty()) << notes.front().c_str();
+
+            // The first `count` after the scene's own element is the one of its state: no other node of the copies has such an attribute
+            String expected = _shipped;
+            const size_t sceneAt = expected.find(Format("<scene type=\"Scene\" name=\"{}\"", row.scene));
+            ASSERT_NE(sceneAt, String::npos) << row.scene.data();
+            const String oldAttribute = Format("count=\"{}\"", row.count);
+            const size_t at = expected.find(oldAttribute, sceneAt);
+            ASSERT_NE(at, String::npos) << oldAttribute.c_str();
+            expected.replace(at, oldAttribute.size(), Format("count=\"{}\"", row.count + 1));
+            const String saved = BECore::Tests::ReadFile(SavedPath());
+            if (scene == Stress::StressNames::physics || scene == Stress::StressNames::cube) {
+                // The scene sets what depends on its count while it runs (the physics' world scale and the pose and speed of the shaken box; the cube's
+                // turn, which it writes into the Field transform): a Save of a run takes them, as with a running tween, and the editor refuses a Save
+                // during Play. The balls are what must not be written
+                EXPECT_EQ(CountOf(saved, "<node "), CountOf(expected, "<node ")) << "generated nodes were saved";
+                EXPECT_NE(saved.find(Format("count=\"{}\"", row.count + 1)), String::npos);
+            } else {
+                EXPECT_EQ(saved, expected) << row.scene.data();
+            }
+        }
+
+        static size_t CountOf(const String& text, const char* part) {
+            const size_t length = std::strlen(part);
+            size_t count = 0;
+            for (size_t at = text.find(part); at != String::npos; at = text.find(part, at + length)) {
+                ++count;
+            }
+            return count;
+        }
+
         Path _dir;
         String _shipped;
     };
@@ -80,6 +139,18 @@ namespace BECore::Demo::Tests {
             Draw();
         }
         ASSERT_NO_FATAL_FAILURE(ExpectOnlyTheTitleLineChanges());
+    }
+
+    TEST_F(DemoSaveTest, ASaveOfAStressSceneAfterItsFieldIsBuiltChangesOnlyTheEditedCount) {
+        for (const DemoStressScene& row : DemoStressNames::scenes) {
+            if (!IsOffered(row)) {
+                continue;
+            }
+            LoadScene();
+            ASSERT_NO_FATAL_FAILURE(ExpectOnlyTheCountOfAStressSceneChanges(row));
+            BECore::Tests::WriteFile(SavedPath(), _shipped);
+            DemoSceneFixture::TearDown();
+        }
     }
 
 }  // namespace BECore::Demo::Tests

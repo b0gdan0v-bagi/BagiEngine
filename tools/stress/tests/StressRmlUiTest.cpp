@@ -19,6 +19,7 @@
 #include <Games/GameText.h>
 #include <Stress/RmlUi/RmlUiField.h>
 #include <Stress/RmlUi/StressRmlUiComponent.h>
+#include <Stress/StressContext.h>
 #include <Stress/StressGame.h>
 #include <Stress/StressGameControl.h>
 #include <Stress/StressNames.h>
@@ -88,7 +89,7 @@ namespace BECore::Stress::Tests {
         const auto listed = StateText(control);
         ASSERT_TRUE(listed.has_value());
         const BECore::Tests::JsonDoc listedState(*listed);
-        EXPECT_TRUE(JsonEquals(BECore::Tests::MemberOf(listedState.Root(), "scenes"), BECore::Tests::JsonDoc(R"(["sprites","entities","ui","cube","cubes","rmlui"])").Root()));
+        EXPECT_TRUE(JsonEquals(BECore::Tests::MemberOf(listedState.Root(), "scenes"), BECore::Tests::JsonDoc(R"(["sprites","entities","ui","cube","physics","cubes","crowd","rmlui"])").Root()));
 
         ASSERT_TRUE(PerformActionText(control, R"({"scene":"rmlui","type":"set_scene"})").has_value());
         EXPECT_EQ(state.GetScene(), StressScene::RmlUi);
@@ -308,6 +309,27 @@ namespace BECore::Stress::Tests {
 
         EXPECT_EQ(Documents().size(), 6u);
         EXPECT_EQ(Textures(), textures);
+    }
+
+    // The documents are contexts of a runtime that is global to the process: a game that stops showing the scene lets them go through ReleaseStressScene
+    TEST_F(StressRmlUiRunTest, ReleasingTheSceneRemovesTheDocumentsAndThePanelAndTheNextFramesMakeThemAgain) {
+        StartRmlUi(6);
+        Frames(2);
+        ASSERT_EQ(Documents().size(), 6u);
+        ASSERT_GT(RmlUiRuntime::GetInstance().GetHolderCount(), 0);
+
+        ReleaseStressScene(*_manager->GetActiveScene());
+
+        EXPECT_EQ(Component().GetDocumentCount(), 0u);
+        EXPECT_TRUE(Field("StressRmlUi").GetChildren().empty()) << "neither `Docs` nor `Panel` is left";
+        EXPECT_EQ(RmlUiRuntime::GetInstance().GetHolderCount(), 0);
+
+        Frames(2);
+        EXPECT_EQ(Documents().size(), 6u);
+        EXPECT_EQ(Component().GetDocumentCount(), 6u);
+        EXPECT_DOUBLE_EQ(Counter(RmlUiCounters::documents), 6.0);
+        EXPECT_GT(RmlUiRuntime::GetInstance().GetHolderCount(), 0);
+        EXPECT_NE(Panel().GetDocument(), nullptr) << "the panel is loaded again";
     }
 
     TEST_F(StressRmlUiRunTest, TheWheelScrollsThePanelTheWayItsDocumentedSignsSay) {

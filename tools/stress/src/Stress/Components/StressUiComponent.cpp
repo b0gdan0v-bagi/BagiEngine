@@ -7,7 +7,7 @@
 #include <BECore/UI/UIVars.h>
 #include <Events/SceneEvents.h>
 #include <Generated/StressUiComponent.gen.hpp>
-#include <Stress/StressGame.h>
+#include <Stress/StressContext.h>
 
 namespace BECore::Stress {
 
@@ -27,11 +27,11 @@ namespace BECore::Stress {
     }
 
     void StressUiComponent::OnUpdate(const SceneEvents::SceneUpdateEvent&) {
-        const StressGame* game = StressGame::GetActive();
-        if (game == nullptr) {
+        const StressContext* const context = FindStressContext(GetScene());
+        if (context == nullptr) {
             return;
         }
-        const StressState& state = game->GetState();
+        const StressState& state = context->GetState();
         if (state.Version() == _builtVersion) {
             return;
         }
