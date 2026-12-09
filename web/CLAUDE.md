@@ -14,6 +14,7 @@ The files the browser build links or packs in (`cmake/BagiWeb.cmake`), and `lice
 | `licenses/` | Copies of the licence texts of the Emscripten SDK for a page's third-party notices (`README.md` inside); not packed into a page |
 | `kept_folder.js` | The machinery that keeps a folder of the page in IndexedDB (`--pre-js`, first of the scripts that use it): "`kept_folder.js`" |
 | `saves.js` | The persistent save folder (`--pre-js`, with `-lidbfs.js`): `/bagi/saves` kept in the site's IndexedDB. The C++ side is `src/Modules/BECore/Save/SaveStorage.*` (`Save/CLAUDE.md`, "In the browser") |
+| `edits_package.js` | The writer of the edits package of an editor page (`--pre-js`, only in a build with the editor, before `edits.js`): the files of the layer in, the bytes of the zip out; byte for byte `tools/webedit/edits_package.py`'s. "`edits_package.js`" |
 | `edits.js` | The edit layer of an editor page (`--pre-js`, only in a build with the editor): a folder of the page kept in IndexedDB that the editors write into above the shipped content. The C++ side is `src/Modules/BECore/FileSystem/EditLayer.*` (`FileSystem/CLAUDE.md`, "Content overlay") |
 
 ## `kept_folder.js`
@@ -47,5 +48,11 @@ An editor page has no command line, so the engine's `--content-overlay=<dir>` (e
 - **How it learns that the layer changed.** The writers have no hook (`WriteFileAtomically`, and the sprite atlas goes round `WriteTarget`), so every `kWatchIntervalMs` the script takes a signature of the names, sizes and times below the two folders (a few `stat`s for a few edited files; nothing in the C++ frame) and calls `markDirty()` when it moved. The first signature is taken after the load, which itself changes the folder. Only a persistent folder is watched.
 - **Discard** removes every file and folder below `config` and `assets` (the two stay), flushes, and reloads the page **only when the flush succeeded**: after a failed one the old edits would come back at the reload as if nothing had happened, so the page stays and `discardState` says `"failed"` with the reason. A memory folder has nothing stored, so it reloads at once.
 - **Limits:** a deleted or renamed asset is refused while an overlay is on (`AssetFileOps`: the layer cannot express a removal); the editor's own settings, layouts and `imgui.ini` are not in the layer and stay in memory; two tabs of one page share one database (the last flush wins, a tab sees the other's writes after a reload); a stale tab can write over a newer one's edits.
+
+## `edits_package.js`
+
+Plain top-level code like `kept_folder.js`: the one name `bagiEditsPackage` (`null` in a pthread worker and without a `window`), read by `edits.js`. `build({game, page, commits, contentVersion, files})` takes `{path, data: Uint8Array}` and returns `{bytes}` or `{error}`; `checkPath`, `checkDistinct`, `sha256Hex`, `crc32` and `limits` are its parts. The rules are those of `tools/webedit/edits_package.py` (`tools/webedit/CLAUDE.md`, "The package"), every check runs before a byte is hashed, and `tools/webedit/tests/test_js_writer.py` compares its zip with `write_package`'s byte for byte, so a change of the format changes both.
+
+**What it does not do:** no deflate (the zip is stored, which makes it deterministic), no zip64 (the limits keep every size and offset far below 4 GiB), no asynchronous hash (`crypto.subtle` is missing in an insecure context, where a page over plain http on a LAN runs), no deleted files (a page cannot make one).
 
 `tools/web/tests/test_edits_js.py` runs it under node with a fake `FS`, `fetch` and timers; the reload round trip is check (11) of the browser smoke.
