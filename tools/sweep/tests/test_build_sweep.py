@@ -3,6 +3,8 @@
 import json
 import os
 import platform
+import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -314,9 +316,7 @@ def test_a_dry_run_changes_nothing(tmp_path: Path, capsys):
     assert code == 0 and snapshot(tmp_path / "Develop") == before
 
 
-def test_apply_is_refused_for_now_and_with_dry_run(tmp_path: Path, capsys):
-    assert bs.main(["--scan", str(tmp_path), "--apply"]) == bs.EXIT_REFUSED
-    assert "not implemented" in capsys.readouterr().err
+def test_apply_with_dry_run_is_refused(tmp_path: Path, capsys):
     assert bs.main(["--scan", str(tmp_path), "--apply", "--dry-run"]) == bs.EXIT_REFUSED
     assert "exclude each other" in capsys.readouterr().err
 
@@ -334,3 +334,186 @@ def test_a_linked_worktree_outside_the_scanned_folders_is_found_and_the_alltests
     found = {checkout.path: checkout.kind for checkout in bs.find_checkouts([tmp_path / "Develop"], tmp_path / "alltests")}
     assert found[elsewhere.resolve()] == bs.KIND_WORKER
     assert found[in_alltests.resolve()] == bs.KIND_ALLTESTS
+
+
+def remaining(checkout: Path) -> set[str]:
+    return {child.name for child in (checkout / "build").iterdir()}
+
+
+def test_apply_removes_the_stale_and_the_old_and_keeps_the_default_the_recent_and_the_busy(tmp_path: Path, monkeypatch, capsys):
+    checkout = make_checkout(tmp_path / "Develop" / "BagiEngine")
+    make_build(checkout, "macos-debug", age_days=90)
+    make_build(checkout, "macos-asan", age_days=40)
+    make_build(checkout, "web-release", age_days=1)
+    make_build(checkout, "linux-tsan", age_days=80)
+    make_build(checkout, "android-arm", age_days=1, home=tmp_path / "gone")
+    (checkout / "build" / "web-venv").mkdir()
+    (checkout / "build" / "macos-asan" / "big").write_bytes(b"x" * 100000)
+    age(checkout / "build" / "macos-asan", 40)
+    busy = bs.Process(90001, 1, f"{(checkout / 'build' / 'linux-tsan').resolve()}/bin/Tests")
+    monkeypatch.setattr(bs, "read_processes", lambda: [busy])
+    code, out = run_main(tmp_path, capsys, "--apply")
+    assert code == 0
+    assert remaining(checkout) == {"macos-debug", "web-release", "linux-tsan", "web-venv"}
+    lines = out.splitlines()
+    assert any(line.startswith("  macos-asan") and line.endswith("=> removed") for line in lines)
+    assert any(line.startswith("freed ") and line.endswith("in 2 folders") for line in lines)
+
+
+def test_apply_reads_the_process_table_again_before_it_removes(tmp_path: Path, monkeypatch, capsys):
+    checkout = make_checkout(tmp_path / "Develop" / "BagiEngine")
+    folder = make_build(checkout, "macos-asan", age_days=40)
+    tables = [[], [bs.Process(90002, 1, "zsh", str(folder.resolve()))]]
+    monkeypatch.setattr(bs, "read_processes", lambda: tables.pop(0))
+    code, out = run_main(tmp_path, capsys, "--apply", "--json")
+    report = json.loads(out)
+    (row,) = report["checkouts"][0]["folders"]
+    assert code == 0 and folder.is_dir() and row["action"] == bs.KEEP and row["result"] is None
+    assert report["freed_folders"] == 0 and report["failed"] == 0
+
+
+def test_apply_json_reports_what_was_freed_from_the_sizes_measured_before(tmp_path: Path, capsys):
+    checkout = make_checkout(tmp_path / "Develop" / "BagiEngine")
+    folder = make_build(checkout, "macos-asan", age_days=40)
+    (folder / "big").write_bytes(b"x" * 200000)
+    age(folder, 40)
+    before = bs.disk_usage(folder)
+    code, out = run_main(tmp_path, capsys, "--apply", "--json")
+    report = json.loads(out)
+    assert code == 0 and report["mode"] == "apply" and not folder.exists()
+    assert report["freed"] == before >= 200000 and report["freed_folders"] == 1
+    assert report["checkouts"][0]["folders"][0]["result"] == bs.RESULT_REMOVED
+
+
+def test_apply_on_the_pseudo_entry_removes_only_the_listed_names(tmp_path: Path, capsys):
+    checkout = make_checkout(tmp_path / "Develop" / "BagiEngine")
+    build = checkout / "build"
+    (build / "CMakeFiles" / "3.31").mkdir(parents=True)
+    (build / "CMakeCache.txt").write_text(f"CMAKE_HOME_DIRECTORY:INTERNAL={checkout}\n")
+    (build / "build.ninja").write_text("rule")
+    (build / "compile_commands.json").write_text("[]")
+    (build / "web-venv").mkdir()
+    (build / "web-venv" / "pyvenv.cfg").write_text("home")
+    (build / "notes.txt").write_text("keep me")
+    age(build, 30)
+    code, _ = run_main(tmp_path, capsys, "--apply")
+    assert code == 0
+    assert remaining(checkout) == {"web-venv", "notes.txt"}
+    assert (build / "web-venv" / "pyvenv.cfg").read_text() == "home"
+
+
+def test_a_symlink_named_like_a_build_folder_is_unlinked_and_its_target_kept(tmp_path: Path, capsys):
+    checkout = make_checkout(tmp_path / "Develop" / "BagiEngine")
+    target = tmp_path / "outside" / "real"
+    target.mkdir(parents=True)
+    (target / "CMakeCache.txt").write_text(f"CMAKE_HOME_DIRECTORY:INTERNAL={checkout}\n")
+    (target / "precious").write_text("data")
+    age(target, 60)
+    (checkout / "build").mkdir()
+    (checkout / "build" / "macos-asan").symlink_to(target, target_is_directory=True)
+    code, out = run_main(tmp_path, capsys, "--apply")
+    assert code == 0 and "macos-asan" in out
+    assert not (checkout / "build" / "macos-asan").is_symlink()
+    assert (target / "precious").read_text() == "data" and (target / "CMakeCache.txt").is_file()
+
+
+def test_the_guard_accepts_only_a_direct_child_of_the_build_folder_of_that_checkout(tmp_path: Path):
+    checkout = make_checkout(tmp_path / "Engine")
+    other = make_checkout(tmp_path / "Other")
+    (checkout / "build" / "macos-asan").mkdir(parents=True)
+    (other / "build" / "macos-asan").mkdir(parents=True)
+    bs.guard(checkout / "build" / "macos-asan", checkout)
+    for bad in (
+        checkout / "build",
+        checkout,
+        checkout / "build" / ".." / "src",
+        checkout / "build" / "macos-asan" / "bin",
+        checkout / "src",
+        tmp_path,
+        other / "build" / "macos-asan",
+        Path("/"),
+    ):
+        with pytest.raises(bs.Refused):
+            bs.guard(bad, checkout)
+
+
+def test_the_guard_refuses_a_build_folder_that_is_the_checkout_or_holds_it(tmp_path: Path):
+    checkout = make_checkout(tmp_path / "Engine")
+    (checkout / "build").symlink_to(tmp_path, target_is_directory=True)
+    with pytest.raises(bs.Refused):
+        bs.guard(tmp_path / "Other", checkout)
+
+
+def test_a_read_only_file_inside_a_build_folder_does_not_stop_the_removal(tmp_path: Path, capsys):
+    if os.name == "nt":
+        pytest.skip("permission bits differ on Windows")
+    checkout = make_checkout(tmp_path / "Develop" / "BagiEngine")
+    folder = make_build(checkout, "macos-asan", age_days=40)
+    (folder / "sub").mkdir()
+    (folder / "sub" / "locked").write_text("x")
+    (folder / "sub" / "locked").chmod(stat.S_IRUSR)
+    (folder / "sub").chmod(stat.S_IRUSR | stat.S_IXUSR)
+    age(folder, 40)
+    code, _ = run_main(tmp_path, capsys, "--apply")
+    assert code == 0 and not folder.exists()
+
+
+def test_a_folder_that_cannot_be_removed_is_named_gives_exit_2_and_the_others_still_go(tmp_path: Path, capsys):
+    if os.name == "nt" or os.geteuid() == 0:
+        pytest.skip("needs a user that permission bits bind")
+    locked = make_checkout(tmp_path / "Develop" / "A")
+    free = make_checkout(tmp_path / "Develop" / "B")
+    make_build(locked, "macos-asan", age_days=40)
+    make_build(free, "macos-asan", age_days=40)
+    (locked / "build").chmod(stat.S_IRUSR | stat.S_IXUSR)
+    try:
+        code, out = run_main(tmp_path, capsys, "--apply")
+    finally:
+        (locked / "build").chmod(stat.S_IRWXU)
+    assert code == bs.EXIT_REFUSED
+    assert (locked / "build" / "macos-asan").is_dir() and not (free / "build" / "macos-asan").exists()
+    assert any("=> not removed:" in line for line in out.splitlines())
+    assert "not removed: 1 folders" in out and "freed " in out
+
+
+def git_repo(folder: Path) -> list[str]:
+    git = ["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", "."], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "x"], check=True)
+    return git
+
+
+def registered(git: list[str]) -> list[str]:
+    result = subprocess.run([*git, "worktree", "list", "--porcelain"], check=True, capture_output=True, text=True)
+    return [line.split(" ", 1)[1] for line in result.stdout.splitlines() if line.startswith("worktree ")]
+
+
+def test_a_dangling_worktree_registration_is_listed_by_the_dry_run_and_pruned_by_apply(tmp_path: Path, capsys):
+    main = make_checkout(tmp_path / "Develop" / "BagiEngine")
+    git = git_repo(main)
+    gone = tmp_path / "elsewhere" / "gone"
+    live = tmp_path / "elsewhere" / "live"
+    subprocess.run([*git, "worktree", "add", "-q", "--detach", str(gone)], check=True)
+    subprocess.run([*git, "worktree", "add", "-q", "--detach", str(live)], check=True)
+    shutil.rmtree(gone)
+    code, out = run_main(tmp_path, capsys, "--dry-run", "--json")
+    (prune,) = json.loads(out)["worktrees"]
+    assert code == 0 and "gone" in prune["output"] and "live" not in prune["output"]
+    assert len(registered(git)) == 3
+    code, out = run_main(tmp_path, capsys, "--apply")
+    assert code == 0 and "git worktree prune:" in out
+    assert [Path(path).name for path in registered(git)] == ["BagiEngine", "live"]
+    assert live.is_dir()
+
+
+def test_a_worktree_folder_is_never_removed_even_with_old_builds(tmp_path: Path, capsys):
+    main = make_checkout(tmp_path / "Develop" / "BagiEngine")
+    git = git_repo(main)
+    worker = tmp_path / "Develop" / "BagiEngine.workers" / "w1"
+    subprocess.run([*git, "worktree", "add", "-q", "--detach", str(worker)], check=True)
+    make_build(worker, "macos-asan", age_days=60)
+    code, _ = run_main(tmp_path, capsys, "--apply")
+    assert code == 0 and not (worker / "build" / "macos-asan").exists()
+    assert (worker / ".git").is_file() and (worker / "CMakePresets.json").is_file()
+    assert len(registered(git)) == 2

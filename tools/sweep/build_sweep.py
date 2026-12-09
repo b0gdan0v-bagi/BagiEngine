@@ -3,11 +3,11 @@
 Find the `build/<preset>` folders of every checkout on this machine (the engine's main checkout, its worker folders and
 linked worktrees, the games and their `engine/`, the alltests worktree) and say which are old or stale (tools/sweep/CLAUDE.md).
 
-    python3 tools/sweep/build_sweep.py [--scan DIR ...] [--days N] [--dry-run] [--json]
+    python3 tools/sweep/build_sweep.py [--scan DIR ...] [--days N] [--apply | --dry-run] [--json]
 
 Each folder gets its size, the age of its last use and a verdict, `keep: <why>` or `remove: <why>`; the report ends with the
 sum that would be freed and, read only, the size of the CI and cache folders this tool never touches. The default run is a dry
-run: nothing on the disk changes. `--apply` is parsed and refused until the removal exists.
+run: nothing on the disk changes; `--apply` removes what the dry run marks `remove` and prunes dangling worktree registrations.
 Standard library only.
 """
 
@@ -17,6 +17,8 @@ import argparse
 import json
 import os
 import re
+import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -92,6 +94,9 @@ PS_LINE_RE = re.compile(r"\s*(\d+)\s+(\d+)\s+(.*)")
 CI_HOME = ".bagi-ci"
 ALLTESTS_CACHE = Path(".cache") / "bagi-alltests"
 WEB_DEPLOY_CACHE = Path(".cache") / "bagi-web-deploy"
+
+RESULT_REMOVED = "removed"
+RESULT_FAILED = "not removed"
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -311,6 +316,22 @@ class Verdict:
     reason: str
 
 
+@dataclass
+class Item:
+    """A build folder with its verdict; `result` is filled by --apply."""
+
+    entry: Entry
+    verdict: Verdict
+    result: str | None = None
+
+
+@dataclass
+class Plan:
+    checkout: Checkout
+    default: str | None
+    items: list[Item]
+
+
 def read_cache(path: Path) -> dict[str, str]:
     """`KEY:TYPE=VALUE` lines of a CMakeCache.txt as {KEY: VALUE}."""
     values: dict[str, str] = {}
@@ -469,6 +490,129 @@ def age_days(entry: Entry, now: float) -> int:
     return max(0, int((now - entry.last_use) // SECONDS_PER_DAY))
 
 
+# --- removal ------------------------------------------------------------------------------------------------
+
+
+class Refused(ValueError):
+    """A path the sweeper will not delete."""
+
+
+def guard(path: Path, checkout: Path) -> None:
+    """Raise Refused unless `path` is a direct child of `<checkout>/build/`.
+
+    The parent is resolved, the name is not: a symlink `build/<x>` is a legal target and is unlinked, never followed. A `build`
+    that is (or contains) the checkout itself would make its children other checkouts, so it is refused as well.
+    """
+    if path.name in ("", ".", "..") or ".." in path.parts:
+        raise Refused(f"{path} is not a plain name")
+    build = (checkout / BUILD_DIR).resolve()
+    if checkout.resolve().is_relative_to(build):
+        raise Refused(f"{build} is the checkout or holds it")
+    if path.parent.resolve() != build:
+        raise Refused(f"{path} is not a direct child of {build}")
+
+
+def make_writable(path: Path) -> None:
+    """Give the owner write (and for folders read and search) access to a tree, so a read-only file can be deleted."""
+    stack = [path]
+    while stack:
+        current = stack.pop()
+        try:
+            if current.is_symlink():
+                continue
+            mode = current.stat().st_mode
+            if current.is_dir():
+                current.chmod(mode | stat.S_IRWXU)
+                stack += list(current.iterdir())
+            else:
+                current.chmod(mode | stat.S_IWUSR)
+        except OSError:
+            pass
+
+
+def remove_tree(path: Path) -> str | None:
+    """Delete a folder, a file or a symlink (the link only); one retry after clearing read-only bits. None, or the error."""
+    for attempt in range(2):
+        try:
+            if path.is_symlink() or not path.is_dir():
+                path.unlink()
+            else:
+                shutil.rmtree(path)
+            return None
+        except OSError as error:
+            if not os.path.lexists(path):
+                return None
+            if attempt == 0 and isinstance(error, PermissionError):
+                make_writable(path)
+                continue
+            return str(error)
+    return None
+
+
+def removal_targets(entry: Entry) -> list[Path]:
+    """The pseudo-entry `.` is `build/` itself: only the fixed CMake names go, never the other children."""
+    if entry.type != TYPE_PSEUDO:
+        return [entry.path]
+    return [entry.path / name for name in PSEUDO_NAMES if os.path.lexists(entry.path / name)]
+
+
+def remove_entry(entry: Entry) -> str | None:
+    """Delete one judged entry; None, or why it stayed."""
+    checkout = entry.checkout.path
+    try:
+        targets = removal_targets(entry)
+        for target in targets:
+            guard(target, checkout)
+    except Refused as error:
+        return f"refused: {error}"
+    errors = [error for error in (remove_tree(target) for target in targets) if error]
+    return "; ".join(errors) if errors else None
+
+
+def apply_plans(plans: list[Plan], now: float, days: int, busy: Busy) -> None:
+    """Judge again with a fresh process table and a fresh last use, then remove what is still `remove`.
+
+    `busy` is read by the caller right before this call: a build or a session that started since the scan keeps its folder.
+    """
+    for plan in plans:
+        for item in plan.items:
+            entry = item.entry
+            entry.last_use = max(entry.last_use, last_use(entry.path, pseudo=entry.type == TYPE_PSEUDO))
+            item.verdict = classify(entry, now, days, plan.default, busy)
+            if item.verdict.action != REMOVE:
+                continue
+            error = remove_entry(entry)
+            item.result = RESULT_REMOVED if error is None else f"{RESULT_FAILED}: {error}"
+
+
+@dataclass
+class Prune:
+    main: Path
+    ok: bool
+    output: str
+
+
+def prune_worktrees(checkouts: list[Checkout], apply: bool) -> list[Prune]:
+    """`git worktree prune` for each main checkout (its `.git` is a folder): drops only registrations whose folder is gone.
+
+    A worktree folder itself is never removed here; `tools/todo/worker.py` does that.
+    """
+    command = ["worktree", "prune", "-v"] + ([] if apply else ["--dry-run"])
+    prunes = []
+    for checkout in checkouts:
+        if checkout.kind != KIND_MAIN or not (checkout.path / ".git").is_dir():
+            continue
+        try:
+            result = subprocess.run(
+                ["git", "-C", str(checkout.path), *command], capture_output=True, text=True, timeout=GIT_TIMEOUT_SECONDS
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            prunes.append(Prune(checkout.path, False, str(error)))
+            continue
+        prunes.append(Prune(checkout.path, result.returncode == 0, (result.stdout + result.stderr).strip()))
+    return prunes
+
+
 # --- the report ---------------------------------------------------------------------------------------------
 
 
@@ -485,42 +629,55 @@ def read_only_sizes(alltests_dir: Path) -> list[dict]:
     return [{"path": str(folder), "size": disk_usage(folder)} for folder in folders if folder.exists()]
 
 
-def build_report(checkouts: list[Checkout], alltests_dir: Path, now: float, days: int, busy: Busy) -> dict:
-    report_checkouts = []
-    would_free = 0
-    would_free_folders = 0
+def plan_checkouts(checkouts: list[Checkout], now: float, days: int, busy: Busy) -> list[Plan]:
+    plans = []
     for checkout in checkouts:
         entries = scan_checkout(checkout)
-        if not entries:
-            continue
-        default = default_for(checkout)
-        folders = []
-        for entry in entries:
-            verdict = classify(entry, now, days, default, busy)
-            if verdict.action == REMOVE:
-                would_free += entry.size
-                would_free_folders += 1
-            folders.append(
-                {
-                    "name": entry.name,
-                    "path": str(entry.path),
-                    "type": entry.type,
-                    "size": entry.size,
-                    "last_use": entry.last_use,
-                    "age_days": age_days(entry, now),
-                    "action": verdict.action,
-                    "reason": verdict.reason,
-                }
-            )
-        report_checkouts.append({"kind": checkout.kind, "path": str(checkout.path), "default_preset": default, "folders": folders})
-    return {
-        "mode": "dry-run",
+        if entries:
+            default = default_for(checkout)
+            plans.append(Plan(checkout, default, [Item(entry, classify(entry, now, days, default, busy)) for entry in entries]))
+    return plans
+
+
+def build_report(plans: list[Plan], prunes: list[Prune], alltests_dir: Path, now: float, days: int, apply: bool) -> dict:
+    items = [item for plan in plans for item in plan.items]
+    removable = [item for item in items if item.verdict.action == REMOVE]
+    freed = [item for item in removable if item.result == RESULT_REMOVED]
+    report = {
+        "mode": "apply" if apply else "dry-run",
         "days": days,
-        "checkouts": report_checkouts,
-        "would_free": would_free,
-        "would_free_folders": would_free_folders,
+        "checkouts": [
+            {
+                "kind": plan.checkout.kind,
+                "path": str(plan.checkout.path),
+                "default_preset": plan.default,
+                "folders": [
+                    {
+                        "name": item.entry.name,
+                        "path": str(item.entry.path),
+                        "type": item.entry.type,
+                        "size": item.entry.size,
+                        "last_use": item.entry.last_use,
+                        "age_days": age_days(item.entry, now),
+                        "action": item.verdict.action,
+                        "reason": item.verdict.reason,
+                        "result": item.result,
+                    }
+                    for item in plan.items
+                ],
+            }
+            for plan in plans
+        ],
+        "would_free": sum(item.entry.size for item in removable),
+        "would_free_folders": len(removable),
+        "worktrees": [{"path": str(prune.main), "ok": prune.ok, "output": prune.output} for prune in prunes],
         "read_only": read_only_sizes(alltests_dir),
     }
+    if apply:
+        report["freed"] = sum(item.entry.size for item in freed)
+        report["freed_folders"] = len(freed)
+        report["failed"] = len(removable) - len(freed)
+    return report
 
 
 def human(size: int) -> str:
@@ -544,10 +701,22 @@ def format_report(report: dict) -> str:
         lines.append(f"{checkout['kind']}: {tilde(checkout['path'])}" + (f" (default preset {default})" if default else ""))
         width = max(len(folder["name"]) for folder in checkout["folders"])
         for folder in checkout["folders"]:
+            result = f"  => {folder['result']}" if folder["result"] else ""
             lines.append(
-                f"  {folder['name']:<{width}}  {human(folder['size']):>9}  {folder['age_days']:>4} d  {folder['action']}: {folder['reason']}"
+                f"  {folder['name']:<{width}}  {human(folder['size']):>9}  {folder['age_days']:>4} d  {folder['action']}: {folder['reason']}{result}"
             )
-    lines.append(f"would free {human(report['would_free'])} in {report['would_free_folders']} folders")
+    pruned = [prune for prune in report["worktrees"] if prune["output"]]
+    if pruned:
+        lines.append("git worktree prune:")
+        for prune in pruned:
+            lines.append(f"  {tilde(prune['path'])}")
+            lines += [f"    {line}" for line in prune["output"].splitlines()]
+    if report["mode"] == "apply":
+        lines.append(f"freed {human(report['freed'])} in {report['freed_folders']} folders")
+        if report["failed"]:
+            lines.append(f"not removed: {report['failed']} folders")
+    else:
+        lines.append(f"would free {human(report['would_free'])} in {report['would_free_folders']} folders")
     if report["read_only"]:
         lines.append("not touched (size only):")
         lines += [f"  {tilde(item['path'])}  {human(item['size'])}" for item in report["read_only"]]
@@ -572,18 +741,22 @@ def main(argv: list[str] | None = None) -> int:
     if args.apply and args.dry_run:
         print("refused: --apply and --dry-run exclude each other", file=sys.stderr)
         return EXIT_REFUSED
-    if args.apply:
-        print("refused: --apply is not implemented yet", file=sys.stderr)
-        return EXIT_REFUSED
     if args.days < 0:
         print("refused: --days must not be negative", file=sys.stderr)
         return EXIT_REFUSED
     scan_parents = [path.expanduser() for path in args.scan] if args.scan else [default_scan_parent()]
     alltests_dir = alltests_home()
     checkouts = find_checkouts(scan_parents, alltests_dir)
-    report = build_report(checkouts, alltests_dir, time.time(), args.days, Busy(read_processes()))
+    now = time.time()
+    plans = plan_checkouts(checkouts, now, args.days, Busy(read_processes()))
+    if args.apply:
+        apply_plans(plans, now, args.days, Busy(read_processes()))
+    prunes = prune_worktrees(checkouts, args.apply)
+    report = build_report(plans, prunes, alltests_dir, now, args.days, args.apply)
     print(json.dumps(report, indent=2) if args.json else format_report(report))
-    return EXIT_OK
+    if args.apply and report["failed"]:
+        return EXIT_REFUSED
+    return EXIT_OK if all(prune.ok for prune in prunes) else EXIT_ERROR
 
 
 if __name__ == "__main__":
