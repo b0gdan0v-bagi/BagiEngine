@@ -50,6 +50,8 @@ namespace BECore {
         /// What the step changes, as a key of its owner's choice: a step with the same non-empty target as the open top step joins it. Empty never merges
         String mergeTarget;
         Vector<UniquePtr<IEditCommand>> commands;
+        /// Who made the step, as its owner names them (a control client); empty for none. A merge keeps the author of the step it joins
+        String author;
     };
 
     /**

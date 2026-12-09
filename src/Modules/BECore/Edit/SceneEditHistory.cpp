@@ -115,8 +115,12 @@ namespace BECore {
 
     void SceneEditHistory::PushStep(EditStep step) {
         if (!_group) {
+            step.author = AskAuthor();
             _steps.Push(eastl::move(step));
             return;
+        }
+        if (_group->commands.empty()) {
+            _group->author = AskAuthor();
         }
         for (UniquePtr<IEditCommand>& command : step.commands) {
             _group->commands.push_back(eastl::move(command));

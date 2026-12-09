@@ -8,6 +8,7 @@
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
 #include <cstddef>
 #include <cstdint>
 
@@ -29,6 +30,21 @@ namespace BECore {
     public:
         /// Binds to @p scene: the steps of another one are dropped, and unsaved changes of it stay as a change outside the history
         void Bind(Scene& scene);
+
+        /// Whether the history is bound to @p scene, so that a call about it would not drop the steps of another one (Bind)
+        [[nodiscard]] bool IsBoundTo(Scene& scene) const {
+            return scene.GetRootNode().GetRuntimeId() == _scene;
+        }
+
+        /**
+         * @brief Sets who an edit is made by: @p source is asked once for every step that is recorded, and its answer is the step's author
+         *
+         * A step pushed into an open group has the author of the group's first edit. The source stays through Clear(), OpenTrial() and DropTrial(); an empty
+         * function (the default) leaves every author empty. The callable must outlive the history's use.
+         */
+        void SetAuthorSource(MoveOnlyFunction<String()> source) {
+            _authorSource = eastl::move(source);
+        }
 
         /// A new authored node under @p parent (the root when null), at @p index among its children as Scene::MoveNode counts it
         IntrusivePtr<SceneNode> AddNode(Scene& scene, PoolString name, SceneNode* parent = nullptr, size_t index = Scene::kAppend);
@@ -170,7 +186,12 @@ namespace BECore {
             _versionOffset = previous + 1 - _steps.Version();
         }
 
+        String AskAuthor() const {
+            return _authorSource ? _authorSource() : String{};
+        }
+
         CommandHistory _steps;
+        MoveOnlyFunction<String()> _authorSource;
         Optional<SetAside> _setAside;  // holds a value while a trial is open
         Optional<EditStep> _group;     // holds a value while a group is open
         uint64_t _scene = 0;           // the runtime id of the root of the bound scene; 0 while bound to none

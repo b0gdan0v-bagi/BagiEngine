@@ -633,6 +633,63 @@ namespace BECore::Tests {
         EXPECT_EQ(_history.GetSteps().GetStepCount(), 2u);
     }
 
+    TEST_F(SceneEditHistoryTest, AStepHasTheAuthorTheSourceGaveWhenItWasPushed) {
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("B2"), "B3"_intern));
+        EXPECT_EQ(_history.GetSteps().GetStep(0).author, "") << "no source, no author";
+
+        String author = "tool";
+        _history.SetAuthorSource([&author] { return author; });
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("B"), "Bb"_intern));
+        author = "other";
+        ASSERT_TRUE(EditComponent(Transform("A"), [&] { MoveToX(Transform("A"), kMovedX); }));
+        EXPECT_EQ(_history.GetSteps().GetStep(1).author, "tool");
+        EXPECT_EQ(_history.GetSteps().GetStep(2).author, "other");
+
+        author = "first";
+        _history.BeginGroup(*_scene, "Several");
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("C"), "Cc"_intern));
+        author = "second";
+        ASSERT_TRUE(_history.AddComponent(*_scene, Node("A"), New<QuadRendererComponent>()));
+        ASSERT_TRUE(_history.EndGroup());
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 4u);
+        EXPECT_EQ(_history.GetSteps().GetStep(3).author, "first");
+
+        author = "merged";
+        _history.SealStep();
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("Cc"), "C1"_intern, "name"));
+        author = "later";
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("C1"), "C2"_intern, "name"));
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 5u);
+        EXPECT_EQ(_history.GetSteps().GetStep(4).author, "merged") << "a joined step keeps the older author";
+    }
+
+    TEST_F(SceneEditHistoryTest, TheAuthorSourceSurvivesATrialAndAClear) {
+        _history.SetAuthorSource([] { return String("tool"); });
+        _history.OpenTrial();
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "Ab"_intern));
+        EXPECT_EQ(_history.GetSteps().GetStep(0).author, "tool");
+        _history.DropTrial();
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("B"), "Bb"_intern));
+        EXPECT_EQ(_history.GetSteps().GetStep(0).author, "tool");
+
+        _history.Clear();
+        _history.Bind(*_scene);
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("C"), "Cc"_intern));
+        EXPECT_EQ(_history.GetSteps().GetStep(0).author, "tool");
+    }
+
+    TEST_F(SceneEditHistoryTest, ItIsBoundToTheSceneItWasLastGivenOnly) {
+        Scene* const other = _manager->GetSceneByName("Other"_intern);
+        ASSERT_NE(other, nullptr);
+        EXPECT_TRUE(_history.IsBoundTo(*_scene));
+        EXPECT_FALSE(_history.IsBoundTo(*other));
+        _history.Bind(*other);
+        EXPECT_TRUE(_history.IsBoundTo(*other));
+        EXPECT_FALSE(_history.IsBoundTo(*_scene));
+        _history.Clear();
+        EXPECT_FALSE(_history.IsBoundTo(*_scene));
+    }
+
     TEST_F(SceneEditHistoryTest, AGroupWithNothingInItRecordsNothingAndKeepsTheRedoTail) {
         ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "Ab"_intern));
         _history.MarkSaved();
