@@ -19,9 +19,10 @@ namespace BECore {
     /**
      * @brief Register a custom inspector for a component type (by type hash)
      *
-     * Overrides the default reflection-based fallback for the given type.
+     * @p ownedFields are the serialized names of the fields @p func draws, in static storage: the generic inspector draws every other reflected field
+     * under it. With none, @p func stands for the whole component.
      */
-    void RegisterComponentInspector(uint64_t typeHash, InspectorFunc func);
+    void RegisterComponentInspector(uint64_t typeHash, InspectorFunc func, Span<const StringView> ownedFields = {});
 
     /**
      * @brief Register a typed custom inspector for component type T
@@ -30,15 +31,15 @@ namespace BECore {
      * bigger than the default buffer, so it takes one allocation, once per registration at start-up.
      */
     template <typename T>
-    void RegisterComponentInspector(MoveOnlyFunction<bool(T&)> func) {
-        RegisterComponentInspector(T::GetStaticTypeMeta().typeHash, [f = std::move(func)](IComponent* comp) -> bool { return f(static_cast<T&>(*comp)); });
+    void RegisterComponentInspector(MoveOnlyFunction<bool(T&)> func, Span<const StringView> ownedFields = {}) {
+        RegisterComponentInspector(T::GetStaticTypeMeta().typeHash, [f = std::move(func)](IComponent* comp) -> bool { return f(static_cast<T&>(*comp)); }, ownedFields);
     }
 
     /**
      * @brief Render ImGui controls for editing a component's fields
      *
      * Dispatch order:
-     *   1. Custom inspector registered via RegisterComponentInspector(), if any
+     *   1. Custom inspector registered via RegisterComponentInspector(), if any, then the generic visitor over the fields it does not own, when it has a list
      *   2. The numbers of InspectorNumbersOf() (a rect, a transform), drawn as the generic inspector draws the fields they stand for and written
      *      through the component's setters. A transform shown in three dimensions stays so until no item is held
      *   3. Generic ImGuiPropertyVisitor via component->AcceptPropertyVisitor()
@@ -46,10 +47,11 @@ namespace BECore {
      * Changes are applied directly to the component (live editing).
      *
      * With @p touches the fields a client of the control API changed are marked, and an edit removes the mark: the generic inspector marks each field where
-     * it stands, a custom one gets a line per mark at its top and an edit of anything removes them all. With no mark and no flash nothing differs.
+     * it stands, a custom one gets a line per mark of its fields at its top and an edit there removes all of those (every mark for one with no list). With
+     * no mark and no flash nothing differs.
      *
      * With @p baseline (the defaults of a ComponentDefaults, or the node file of an instance) the fields that differ from it are marked and have a reset
-     * arrow (DrawDefaultMark): the generic inspector beside each field, a custom one in a line per field at its top. A click asks the baseline for the
+     * arrow (DrawDefaultMark): the generic inspector beside each field, a custom one in a line per field of its own at its top. A click asks the baseline for the
      * reset once the inspector has run and removes the field's touch mark; the answer is true then. A field that does not differ draws nothing more.
      *
      * With @p tooltips a top-level field of the generic inspector shows its help tooltip in place of the attribute's one, and a custom inspector gets the same

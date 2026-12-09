@@ -55,7 +55,8 @@ namespace BECore {
             LOG_ERROR("RmlUiRuntime: cannot load the font '{}'", settings.defaultFont.ToStringView());
         }
 
-        // Subscribed once, after the renderer is up (its own cleanup handler is older, and EnTT calls the newest handler first, so this one runs before the renderer is destroyed)
+        // Subscribed once, after the renderer is up (its own cleanup handler is older, and the event channel calls the handlers in the reverse order of the subscription, so this one runs before the
+        // renderer is destroyed)
         if (!_subscribed) {
             _subscribed = true;
             Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &RmlUiRuntime::Shutdown>(this);

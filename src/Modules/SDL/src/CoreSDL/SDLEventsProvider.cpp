@@ -1,6 +1,5 @@
 #include "SDLEventsProvider.h"
 
-#include <Application/Application.h>
 #include <BECore/Clipboard/Clipboard.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -9,10 +8,10 @@
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Time/FrameDemand.h>
 #include <CoreSDL/SDLClipboard.h>
-#include <CoreSDL/SDLEvents.h>
 #include <CoreSDL/SDLWebTextInput.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
+#include <Events/SDLEvents.h>
 #include <chrono>
 #include <imgui.h>
 

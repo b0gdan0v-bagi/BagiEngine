@@ -126,14 +126,16 @@ namespace BECore::Tests {
         EXPECT_EQ(View().nodeName, "NewNode");
     }
 
-    TEST_F(SceneDialogsModelTest, AnEmptyNameCannotBeAddedAndOkAddsNothingThen) {
+    TEST_F(SceneDialogsModelTest, ANameTheHierarchyRefusesCannotBeAddedAndOkAddsNothingThen) {
         RequestAddNode(&Node("Branch"));
-        View().nodeName.clear();
-        _model->Update();
-        EXPECT_FALSE(View().canAdd);
+        for (const StringView refused : {StringView(""), StringView("  \t ")}) {
+            View().nodeName.assign(refused.data(), refused.size());
+            _model->Update();
+            EXPECT_FALSE(View().canAdd);
 
-        EXPECT_TRUE(Command(EditorCommandIds::kSceneDialogsAddNode));
-        EXPECT_TRUE(View().addNodeOpen);
+            EXPECT_TRUE(Command(EditorCommandIds::kSceneDialogsAddNode));
+            EXPECT_TRUE(View().addNodeOpen);
+        }
         EXPECT_EQ(_events.nodesAdded, 0);
     }
 

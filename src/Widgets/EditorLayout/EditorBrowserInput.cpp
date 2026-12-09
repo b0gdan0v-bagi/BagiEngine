@@ -1,6 +1,6 @@
 #include "EditorBrowserInput.h"
 
-#include <CoreSDL/SDLEvents.h>
+#include <Events/SDLEvents.h>
 #include <SDL3/SDL_keyboard.h>
 #include <imgui_internal.h>
 

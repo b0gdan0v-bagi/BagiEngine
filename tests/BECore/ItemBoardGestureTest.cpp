@@ -1,6 +1,7 @@
 #include <BECore/Board/ItemBoardComponent.h>
 #include <BECore/Board/ItemGesturesComponent.h>
 #include <BECore/Format/Format.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ActionsLibrary.h>
 #include <BECore/Input/PointerId.h>
 #include <BECore/ItemBoardTestSupport.h>
@@ -156,7 +157,7 @@ namespace BECore::Tests {
 
     TEST_F(ItemBoardGestureTest, ATapOnAnItemOrAnEmptySlotIsReportedAndEmitsTheActionOfItsRule) {
         const ActionLog actions;
-        EXPECT_TRUE(ActionsLibrary::GetInstance().Contains("gesture.play"_intern));
+        EXPECT_TRUE(CoreManager::GetActionsLibrary().Contains("gesture.play"_intern));
 
         Click(105.0f, 55.0f);
         Click(305.0f, 110.0f);
@@ -338,7 +339,7 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(_board->IsGrabbed(1));
         EXPECT_EQ(Entries().back(), "cancelled 1@Hand:0>0@:-1 gesture.play");
-        EXPECT_TRUE(ActionsLibrary::GetInstance().Contains("gesture.other"_intern));
+        EXPECT_TRUE(CoreManager::GetActionsLibrary().Contains("gesture.other"_intern));
         _board->FinishMoves();
         ExpectCentre(2, 115.0f, 50.0f);
     }

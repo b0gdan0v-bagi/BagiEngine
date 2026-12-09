@@ -108,7 +108,7 @@ namespace BECore {
             Close();
             return;
         }
-        _view.canAdd = !_view.nodeName.empty();
+        _view.canAdd = HierarchyModel::ValidateName(StringView(_view.nodeName.data(), _view.nodeName.size()));
     }
 
     bool SceneDialogsModel::RunCommand(StringView id, StringView argument) {
@@ -126,7 +126,7 @@ namespace BECore {
     }
 
     void SceneDialogsModel::AddNode() {
-        if (!_view.addNodeOpen || _view.nodeName.empty()) {
+        if (!_view.addNodeOpen || !HierarchyModel::ValidateName(StringView(_view.nodeName.data(), _view.nodeName.size()))) {
             return;
         }
         Scene* const scene = ResolveTarget();

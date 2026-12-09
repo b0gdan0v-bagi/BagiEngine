@@ -27,6 +27,8 @@ namespace BECore {
     /**
      * @brief Writes @p content atomically. A file the caller found @p unreadable is first moved to `<name>.bad` and the flag cleared, so the user's old text is not lost
      *
+     * When that move fails, nothing is written, @p unreadable stays set and the error says why.
+     *
      * With @p copyDue given and set, the text this write replaces is kept (KeepReplacedText), and the first write that changes the file clears the flag.
      */
     [[nodiscard]] std::expected<void, String> WriteEditorJsonFile(const Path& path, const JsonMemberMap& content, bool& unreadable, bool* copyDue = nullptr);

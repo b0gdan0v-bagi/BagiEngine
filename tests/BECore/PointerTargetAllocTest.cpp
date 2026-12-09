@@ -9,7 +9,7 @@
 #include <BECore/UI/UICanvasComponent.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
-#include <CoreSDL/SDLEvents.h>
+#include <Events/SDLEvents.h>
 #include <Generated/PointerTargetAllocTest.gen.hpp>
 #include <gtest/gtest.h>
 

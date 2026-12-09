@@ -1,6 +1,7 @@
 #include <BECore/SceneEditorHostProbe.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/SceneEditor/SceneEditorPanelModel.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <gtest/gtest.h>
@@ -38,6 +39,11 @@ namespace BECore::Tests {
             return _model->GetView();
         }
 
+        /// What the name field's `commitCommand` does
+        bool Commit() {
+            return _model->RunCommand(EditorCommandIds::kSceneEditorRenameNode.View(), {});
+        }
+
         ProbeSceneEditorHost _host;
         SceneEditorHostHandle _handle;
         IntrusivePtr<SceneEditorPanelModel> _model;
@@ -65,7 +71,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(view.dirty);
 
         _model->GetView().name = String(kTypedName);
-        _model->Update();
+        Commit();
         EXPECT_TRUE(_host.renames.empty()) << "a name typed with no node shown is no edit";
     }
 
@@ -171,24 +177,36 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->GetView().instanceText.empty());
     }
 
-    TEST_F(SceneEditorPanelModelTest, ATypedNameReachesTheHostOncePerChange) {
+    TEST_F(SceneEditorPanelModelTest, ATypedNameReachesTheHostWhenItIsCommitted) {
         _host.SelectOne(kFirstNode);
         Updated();
 
         _model->GetView().name = String(kTypedName);
-        const SceneEditorPanelView& view = Updated();
+        Updated();
+        EXPECT_TRUE(_host.renames.empty()) << "typing is no edit";
+
+        _model->GetView().name = String(kTypedName);
+        ASSERT_TRUE(Commit());
         ASSERT_EQ(_host.renames.size(), 1u);
         EXPECT_EQ(StringView(_host.renames[0]), kTypedName);
-        EXPECT_EQ(StringView(view.name), kTypedName);
-        EXPECT_TRUE(view.dirty);
+        EXPECT_EQ(StringView(_model->GetView().name), kTypedName);
+        EXPECT_TRUE(_model->GetView().dirty);
 
-        Updated();
-        EXPECT_EQ(_host.renames.size(), 1u) << "a steady frame sends nothing";
-
-        _model->GetView().name = String(kSecondNode);
-        Updated();
-        EXPECT_EQ(_host.renames.size(), 2u);
+        Commit();
+        EXPECT_EQ(_host.renames.size(), 1u) << "the name the node has is no edit";
         EXPECT_TRUE(_host.layers.empty());
+    }
+
+    TEST_F(SceneEditorPanelModelTest, ACommittedNameTheHierarchyRefusesChangesNothingAndTheViewShowsTheNodesName) {
+        _host.SelectOne(kFirstNode);
+        Updated();
+
+        for (const StringView refused : {StringView(""), StringView("   ")}) {
+            _model->GetView().name = String(refused);
+            Commit();
+            EXPECT_EQ(StringView(_model->GetView().name), kFirstNode);
+        }
+        EXPECT_TRUE(_host.renames.empty());
     }
 
     TEST_F(SceneEditorPanelModelTest, ALayerEditReachesTheHostOnce) {
@@ -215,6 +233,7 @@ namespace BECore::Tests {
         SceneNodeSelectedEvent::Emit(nullptr, nullptr);
         EXPECT_EQ(StringView(_model->GetView().name), kSecondNode) << "shown before the next Update";
 
+        Commit();
         Updated();
         EXPECT_TRUE(_host.renames.empty());
         EXPECT_TRUE(_host.layers.empty());

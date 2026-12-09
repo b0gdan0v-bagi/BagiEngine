@@ -21,9 +21,9 @@ namespace BECore {
      * @brief A sound of a scene node: holds one clip, loaded when the component is attached, and plays it on CoreManager::GetAudio().
      *
      * Plays when asked (Play()), when an InputEvents::ActionEvent of `_playAction` comes while its scene is active, and with `_playOnStart`
-     * at the first update of its scene as the active one (every loaded scene attaches its components, so not at attach). One sound at a
-     * time: Play() while it plays starts it again on a new voice and Stop() stops the latest. Disabling the component stops its sound
-     * and enabling does not start it again.
+     * at the first update of its scene as the active one (every loaded scene attaches its components, so not at attach). Play() while it
+     * plays starts another voice and the earlier one keeps playing; Stop() and IsPlaying() are about the latest. Disabling the component
+     * calls Stop() and enabling does not start it again.
      */
     class AudioSourceComponent : public IComponent {
         BE_CLASS(AudioSourceComponent, ICON = volume - 2, CATEGORY = audio)

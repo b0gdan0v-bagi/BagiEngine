@@ -15,7 +15,8 @@ namespace BECore {
     /**
      * @brief What the Scene Editor's toolbar and inspector bars bind to (`scene.<field>`)
      *
-     * The name input and the layer stepper write `name` and `layer`; the model takes them in its next `Update`. Every other field is the model's.
+     * The name input and the layer stepper write `name` and `layer`: the model takes the name on `sceneEditor.renameNode` (the input's `commitCommand`)
+     * and the layer in its next `Update`. Every other field is the model's.
      */
     struct SceneEditorPanelView {
         BE_CLASS(SceneEditorPanelView)
@@ -46,9 +47,11 @@ namespace BECore {
     /**
      * @brief The model of the Scene Editor's two bars (toolbar and inspector frame): the inspected node through `ISceneEditorHost`
      *
-     * `Update` **applies before it refreshes**: a `name` or `layer` that differs from what the model last showed is the user's edit and goes to the host
-     * (the name at every change, as a live field), then the view is copied from the host. `SceneNodeSelectedEvent` refreshes the view at once and drops an
-     * edit not yet applied, so a new selection never shows, or receives, the old node's fields. With no host the view is every default (no selection).
+     * `Update` **applies before it refreshes**: a `layer` that differs from what the model last showed is the user's edit and goes to the host, then the
+     * view is copied from the host. A `name` goes to the host only when it is committed, and only a name the hierarchy takes
+     * (`HierarchyModel::ValidateName`); until then `Update` overwrites it, and the text field keeps what is typed. `SceneNodeSelectedEvent` refreshes the
+     * view at once and drops an edit not yet applied, so a new selection never shows, or receives, the old node's fields. With no host the view is every
+     * default (no selection).
      * The texts are made again only when the selection count, the node file or the refusal changed, so a steady `Update` allocates nothing.
      */
     class SceneEditorPanelModel : public IPanelModel, public SubscriptionHolder {
@@ -68,13 +71,15 @@ namespace BECore {
 
     private:
         void OnNodeSelected(const SceneNodeSelectedEvent& event);
-        /// Sends the fields the user changed since the last refresh to @p host
+        /// Sends the layer the user changed since the last refresh to @p host
         void ApplyEdits(ISceneEditorHost& host);
+        /// Renames the host's node with the typed name, then shows the node's name again
+        void CommitName();
         /// Copies the host's inspected node into the view, or the defaults without a host
         void Refresh(const ISceneEditorHost* host);
 
         SceneEditorPanelView _view;
-        String _shownName;           // the name the view last got from the host: a `name` that differs is the user's
+        String _shownName;           // the name the view last got from the host: a committed `name` that differs is the user's
         int32_t _shownLayer = 0;     // the same for `layer`
         size_t _shownCount = 0;      // the selection count `multiText` was made for
         PoolString _shownSourceRef;  // the node file `instanceText` was made for

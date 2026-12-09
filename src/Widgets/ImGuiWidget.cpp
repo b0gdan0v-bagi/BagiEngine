@@ -9,10 +9,10 @@
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Time/Time.h>
-#include <CoreSDL/SDLEvents.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
+#include <Events/SDLEvents.h>
 #include <Generated/ImGuiWidget.gen.hpp>
 #if BE_WITH_EDITOR
 #include <Widgets/EditorLayout/EditorSettings.h>

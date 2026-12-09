@@ -36,6 +36,8 @@ namespace BECore {
         /// system and the task manager only: no window, GPU or control server, and no `Initialize()`. Returns the exit code of the process
         int RunCook(const CookRequest& request);
 
+        /// False when the start failed (the reason is in the log) or something asked to quit during it. What was started has been shut down by then:
+        /// do not call Run(), RunFrame() or Finish()
         bool Initialize();
         /// The whole run: RunFrame() until it returns false, then Finish(). What a desktop executable calls
         void Run();
@@ -55,6 +57,9 @@ namespace BECore {
         }
 
     private:
+        /// The start itself. A step that fails returns false and cleans nothing up: Initialize() does
+        bool Start();
+
         void StopApplication();
 
         /// Posts the control method `replay` for @p path; the answer sets the exit code and, with @p quitWhenDone, stops the application
@@ -82,7 +87,8 @@ namespace BECore {
 #endif
 
         bool _isRunning = false;
-        bool _finished = false;  // Finish() has run: it must run once
+        bool _coreStarted = false;  // the core services are up: a shutdown is the whole Cleanup()
+        bool _finished = false;     // the shutdown has run (Finish(), or a failed Initialize()): it must run once
         int _exitCode = 0;
         bool _headless = false;               // a headless window gets no keys: the switch chord is ignored
         ControlIdleExit _idleExit;            // `--idle-exit`, with the default of an unseen run

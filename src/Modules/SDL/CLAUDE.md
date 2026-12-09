@@ -13,7 +13,7 @@ The web (Emscripten) has no Vulkan: the window config and the renderer come from
 | `SDL3ApplicationFabric` | `IApplicationFabric`: takes the reflected `ApplicationConfig` (`Create(const ApplicationConfig&, const ApplicationOptions&)`) and creates the window from the config file named by `path` (an empty `path` is a logged error), the renderer named by `renderer` (default `SDLRendererBackend`, also when `renderer` is empty or the run is headless) and the events provider; `options.backend` overrides the renderer name (see "Headless and screenshots") |
 | `SDLMainWindow` | `IMainWindow` implementation; window only, the renderer is separate. `SetHeadless(true)` before `Initialize()` makes it a headless window, which answers size, density and safe area from its simulation (see "Headless and screenshots"). A real window's size, density, display scale and safe area are read live and fall back to the config's size or the neutral values of `IMainWindow` when SDL cannot tell; see "Input and window metrics" |
 | `SDLRendererBackend` | `IRenderer` implementation on the SDL renderer; owns the ImGui SDL backends. `GetOutputWidth/Height()` is `SDL_GetCurrentRenderOutputSize`; draws arrive ready-made (`.claude/rules/rendering-module.md`, "The minimum of a backend"), tint and blend mode set on each; a turned texture made at once is `SDL_RenderTextureRotated`; the clip stack goes to `SDL_SetRenderClipRect` (grown to whole pixels); `CreateTexture()` makes static `RGBA32` textures ("Mip levels"); geometry is `SDL_RenderGeometryRaw` over scratch arrays kept between calls; SDL only queues it, the software renderer rasterizes at the present (`.claude/rules/ui-shapes.md`); `GetGeometryDetail()` is `Reduced` on the software renderer; capture: "Headless and screenshots"; batching: "Batching"; `CreateRenderTarget()`: "Render targets" |
-| `SDLEventsProvider` / `SDLEvents.h` | SDL event polling and conversion to engine events; see "Input and window metrics" |
+| `SDLEventsProvider` | SDL event polling and conversion to engine events; see "Input and window metrics" |
 | `SDLFrameWaiter` | the main loop's `IFrameWaiter` (`BECore/Time/CLAUDE.md`, "The loop"), attached by `SDLEventsProvider`. It flushes the poll sentinel an SDL wait leaves, at which the next `SDL_PollEvent` loop would stop before the input |
 | `SDLScreenshot` | `EncodePng()` (scale down, PNG in memory) and `RegisterScreenshotControl()`: the `screenshot` method of the control API |
 | `SDLRenderTarget` | `IRenderTarget` over a `SDL_TEXTUREACCESS_TARGET` texture (the ImGui texture id is the `SDL_Texture*`); the renderer lists the live ones and releases their texture in `Destroy()`, so a target may outlive it |
@@ -72,7 +72,7 @@ The `screenshot` method (`RegisterScreenshotControl`, registered by `SDL3Applica
 
 ## Input and window metrics
 
-`SDLEventsProvider::ConvertSDLEvent` turns SDL events into `SDLEvents` (`SDLEvents.h`) after emitting each raw as `SDLEventWrapper` (ImGui reads those):
+`SDLEventsProvider::ConvertSDLEvent` turns SDL events into `SDLEvents` (`Events/SDLEvents.h`) after emitting each raw as `SDLEventWrapper` (ImGui reads those):
 
 | SDL event | Engine event | Kept back while |
 |-----------|--------------|-----------------|

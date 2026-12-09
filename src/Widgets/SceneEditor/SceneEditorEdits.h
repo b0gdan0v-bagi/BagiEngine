@@ -49,6 +49,7 @@ namespace BECore {
         Vector<SceneEditCapture> _cards;
         uint64_t _node = 0;  // the runtime id of the node the cards are of; 0 while they hold nothing
         EditGesture _gesture;
+        uint64_t _textCommits = 0;  // GetTextCommitCount() ahead of the draw of the card
     };
 
 }  // namespace BECore

@@ -3,7 +3,7 @@
 #include <BECore/RefCounted/New.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
-#include <CoreSDL/SDLEvents.h>
+#include <Events/SDLEvents.h>
 #include <Widgets/EditorLayout/BrowserClipboardBridge.h>
 #include <Widgets/EditorLayout/EditorBrowserInput.h>
 #include <Widgets/EditorLayout/EditorCommands.h>

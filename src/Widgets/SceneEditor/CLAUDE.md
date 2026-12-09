@@ -25,6 +25,13 @@ What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src
 - **A control client's `doc_set`** of the scene is a step as well, with no event: the cards read the live values (`.claude/rules/control-document-api.md`).
 - **The History panel** (`Widgets/EditorLayout/CLAUDE.md`, "Undo targets") jumps among the scene's steps through the history alone; what is selected after a jump comes from `SceneEditorWidget`'s answer to `SceneEditAppliedEvent`, as after an undo.
 
+## Typed names
+
+A name typed in the editor is applied when it is committed (Enter, or the field is left), never per key, so the pool takes no prefixes and a commit is one undo step: the inspector's Name field (the `commitCommand` of its `PanelInput`) and every `PoolString` text field of the generic visitor and of a drawer's name field (`InputCommittedText`, `Widgets/ImGuiTextInput.h`). `String` fields stay live. The hierarchy rename, the Name field and the Add Node dialog take what `HierarchyModel::ValidateName` takes. A Save while a name is still typed writes the old one.
+
+- **What is typed belongs to the node it was typed for** and is dropped by another selection. The component cards keep their ids from node to node (so their open state stays), which is why a draft is tied to the value's address; the inspector bar is drawn under the node's ImGui id.
+- **A commit ends its undo step** (`GetTextCommitCount`): after Tab, or a press on a field above, another item is held by then.
+
 ## Play and Stop
 
 A Stop of the play session makes every node of the loaded scenes anew (`src/Modules/BECore/Edit/CLAUDE.md`, "Play session"), while the `Scene` objects stay, so no panel notices by comparing scenes.
@@ -43,7 +50,7 @@ A Stop of the play session makes every node of the loaded scenes anew (`src/Modu
 `RenderComponentInspector` with a `ComponentBaseline` (`ComponentBaseline.h`: `ComponentDefaults`, or the node file as `PrefabOverridesInspector`) marks each differing top-level field (`DrawDefaultMark`): a bar and the reset arrow stand in the indent left of the field and take no room, so a field that does not differ draws exactly as without a baseline and no field id moves. The colour of the bar and the arrow's tooltip say which baseline it is.
 
 - A `readonly` field and a disabled scope (a locked node) have the bar and no arrow. A field whose visitor draws nothing has neither; the card's "Reset" still covers it.
-- A custom inspector cannot mark its own controls, so the card lists one line per differing field above it; its signature does not change, so a game's inspector gets the arrows too.
+- A custom inspector cannot mark its own controls, so the card lists one line per differing field of its own above it; a game's inspector gets the arrows with no code.
 - A click is applied after the inspector has run and removes that field's touch mark only.
 
 ## Prefab overrides
@@ -61,7 +68,7 @@ For a node at or below an instance of a node file the component list starts with
 Hovering a top-level field of a component (its control or its name) shows one tooltip composed by `FieldTooltips` (`FieldTooltips.h`): the description `FieldHelp` answers (the two help files and their precedence: `src/Modules/BECore/Config/CLAUDE.md`, "Field help"), the type in words, the range, and the default for every field `ComponentDefaults` compares, whether it differs or not. It stands in place of the field's `tooltip` attribute, whose text is the description when no file has one. Nested fields keep their attribute tooltips: the table is keyed by component class and field.
 
 - `SceneEditorWidget` owns the table and reads it again on a `ConfigChangedEvent` of either help file and on a `FieldHelpSavedEvent`.
-- `RenderComponentInspector` shows them only when it gets the `FieldTooltips`. A custom inspector draws its own controls, so it calls `ShowFieldHelp(field)` after each one; the call answers for the component being inspected.
+- `RenderComponentInspector` shows them only when it gets the `FieldTooltips`. A custom inspector calls `ShowFieldHelp(field)` after each control it draws itself; the call answers for the component being inspected.
 - A text is composed once per field and table version, so a settled frame allocates nothing.
 
 ## Field Help panel
@@ -93,13 +100,17 @@ A number of the generic inspector and of the sprite's source rect is drawn by `D
 - The name is an item of its own, `<name>##label_<id>`, over the text and without room in the layout. The field keeps `##<id>`, which the QA helpers match, so the name's label never holds it.
 - A field named exactly `x`, `y` or `z`, at any depth (a transform, a `Vec2`, a `Rect`), has its frame mixed with the axis colour of the palette.
 
+## Custom inspectors
+
+A custom inspector should name the fields it draws (`RegisterComponentInspector`, `ComponentInspectors.h`): the generic visitor then draws every other reflected field under it, so a new field of the component shows by itself. One registered with no names stands for the whole component, and a new field is not shown until it draws it.
+
 ## Field drawers
 
 A field of the generic inspector may be drawn by a drawer registered for its type or named by its `drawer` attribute (`src/Widgets/FieldDrawers/CLAUDE.md`).
 
 ## The sprite renderer's pickers
 
-Its sprite and its texture are the shared pickers (`src/Widgets/FieldDrawers/CLAUDE.md`, "Pickers"), each with the value as read-only text: `ReloadTexture` loads at every change of the value, so a typed name would load at every key. The texture also takes a drop; its picker and the drop are off while a sprite id gives the texture.
+Its custom inspector draws the sprite, the texture and the source rect; the other fields are the generic ones. Its sprite and its texture are the shared pickers (`src/Widgets/FieldDrawers/CLAUDE.md`, "Pickers"), each with the value as read-only text: `ReloadTexture` loads at every change of the value, so a typed name would load at every key. The texture also takes a drop; its picker and the drop are off while a sprite id gives the texture.
 
 ## Selection history
 

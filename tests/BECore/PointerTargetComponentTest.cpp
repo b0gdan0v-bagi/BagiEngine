@@ -13,7 +13,7 @@
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
-#include <CoreSDL/SDLEvents.h>
+#include <Events/SDLEvents.h>
 #include <Generated/PointerTargetComponentTest.gen.hpp>
 #include <gtest/gtest.h>
 

@@ -326,11 +326,14 @@ namespace BECore::Tests {
         EXPECT_TRUE(Shows("nodes/Leaf")) << _text.c_str();
     }
 
-    TEST_F(InspectorOverridesTest, ACustomInspectorListsTheFieldsThatDifferFromThePrefab) {
+    TEST_F(InspectorOverridesTest, ACustomInspectorListsItsFieldsThatDifferFromThePrefabAndTheOthersAreMarkedInPlace) {
+        Require(Node("Badge").GetComponent<ClickableComponent>())._actionName = "open"_intern;
         Select(Node("Badge"));
         Click(kClickableCard);
 
-        EXPECT_TRUE(Shows("blocksInput differs from the prefab")) << _text.c_str();
+        EXPECT_TRUE(Shows("actionName differs from the prefab")) << _text.c_str();
+        EXPECT_FALSE(Shows("blocksInput differs")) << _text.c_str();
+        EXPECT_NE(TextWhileHovering("##reset_blocksInput").find("Revert to the prefab"), String::npos) << _text.c_str();
 
         Click("##reset_blocksInput");
 

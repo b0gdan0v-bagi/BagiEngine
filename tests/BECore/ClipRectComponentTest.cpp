@@ -16,8 +16,8 @@
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/UIInputEvents.h>
-#include <CoreSDL/SDLEvents.h>
 #include <Events/InputEvents.h>
+#include <Events/SDLEvents.h>
 #include <Generated/ClipRectComponentTest.gen.hpp>
 #include <gtest/gtest.h>
 

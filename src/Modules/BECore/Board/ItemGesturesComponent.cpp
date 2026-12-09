@@ -279,7 +279,7 @@ namespace BECore {
 
     void ItemGesturesComponent::RegisterActions() const {
         for (const ItemGestureRule& rule : _rules) {
-            ActionsLibrary::GetInstance().Add(rule.action);
+            CoreManager::GetActionsLibrary().Add(rule.action);
         }
     }
 
