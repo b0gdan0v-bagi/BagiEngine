@@ -2,7 +2,8 @@
 IndexedDB, named by the page's game and folder), run under node with a fake FS, fetch, timers and location. The rules of the folder
 machinery itself (the debounce, the time-out of the load, the flush on pagehide) are the cases of test_saves_js.py; here are the
 key, the manifest, the signature of the folder and discard. Whether IndexedDB really keeps the layer across a reload is the browser
-smoke (web_smoke.py check (11)).
+smoke (web_smoke.py check (11)). The export is the writer of web/edits_package.js on the files of the fake FS, and the zip it hands to
+the fake download is read back by tools/webedit/edits_package.py.
 
     python -m unittest discover tools/web/tests -p test_edits_js.py
 
@@ -12,12 +13,18 @@ The cases skip without node on PATH.
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 ENGINE_DIR = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ENGINE_DIR / "tools" / "webedit"))
+
+from edits_package import read_package  # noqa: E402  (the reader of the package the page writes)
+
 EDITS_FILE = ENGINE_DIR / "web" / "edits.js"
+EDITS_PACKAGE_FILE = ENGINE_DIR / "web" / "edits_package.js"
 KEPT_FOLDER_FILE = ENGINE_DIR / "web" / "kept_folder.js"
 NODE = shutil.which("node")
 
@@ -36,7 +43,7 @@ const assert = require("assert");
 const fs = require("fs");
 const source = fs.readFileSync(process.argv[2], "utf8");
 const DELAY = %(delay)d, MAX_WAIT = %(max_wait)d, LOAD_TIMEOUT = %(load_timeout)d;
-const MANIFEST_TIMEOUT = %(manifest_timeout)d, WATCH = %(watch)d;
+const MANIFEST_TIMEOUT = %(manifest_timeout)d, WATCH = %(watch)d, REVOKE = %(revoke)d;
 const ROOT = "/bagi/edits/";
 const flushPromises = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -45,7 +52,7 @@ function load(options) {
     const world = {
         now: 0, timers: [], nextTimer: 1, deps: new Set(), removed: 0, warnings: [], mkdirs: [], mounts: [], syncs: [], fetches: [],
         reloads: 0, windowListeners: {}, documentListeners: {}, document: {visibilityState: "visible"},
-        entries: new Map(), stamp: 1,
+        entries: new Map(), stamp: 1, downloads: [], urls: new Map(), revoked: [], attached: [],
     };
     world.Module = {};
     const parentOf = (path) => path.slice(0, path.lastIndexOf("/"));
@@ -57,6 +64,11 @@ function load(options) {
     world.write = (path, size) => {
         world.mkdir(parentOf(path));
         world.entries.set(path, {dir: false, size: size === undefined ? 1 : size, mtime: world.stamp++});
+    };
+    // a file with the bytes the export reads
+    world.put = (path, bytes) => {
+        world.mkdir(parentOf(path));
+        world.entries.set(path, {dir: false, size: bytes.length, data: Uint8Array.from(bytes), mtime: world.stamp++});
     };
     world.exists = (path) => world.entries.has(path);
     world.children = (path) => [...world.entries.keys()].filter((key) => parentOf(key) === path);
@@ -79,6 +91,11 @@ function load(options) {
         },
         isDir(mode) { return mode === 1; },
         analyzePath(path) { return {exists: world.entries.has(path)}; },
+        readFile(path) {
+            if (options.readThrows) { throw new Error("EIO"); }
+            const entry = need(path);
+            return entry.data ? Uint8Array.from(entry.data) : new Uint8Array(entry.size).fill(7);
+        },
         unlink(path) {
             if (options.unlinkThrows) { throw new Error("EBUSY"); }
             assert.ok(!need(path).dir);
@@ -111,22 +128,40 @@ function load(options) {
     const listen = (table) => (type, fn) => { (table[type] = table[type] || []).push(fn); };
     world.window = options.noWindow ? undefined : {addEventListener: listen(world.windowListeners)};
     world.document.addEventListener = listen(world.documentListeners);
-    world.location = {pathname: options.pathname || "/play/demo/index.html", reload() { world.reloads++; }};
+    world.location = {origin: "https://example.org", pathname: options.pathname || "/play/demo/index.html", reload() { world.reloads++; }};
+    // the download: a Blob keeps its parts, an object URL names it, a link records its click
+    class FakeBlob {
+        constructor(parts, init) { this.parts = parts; this.type = init && init.type; }
+    }
+    world.Blob = options.noBlob ? undefined : FakeBlob;
+    world.URL = {
+        createObjectURL(blob) { const url = "blob:fake/" + world.urls.size; world.urls.set(url, blob); return url; },
+        revokeObjectURL(url) { world.revoked.push(url); },
+    };
+    if (!options.noCreateElement) {
+        world.document.createElement = (tag) => ({tag, click() { world.downloads.push({name: this.download, href: this.href, blob: world.urls.get(this.href)}); }});
+    }
+    if (options.body) {
+        world.document.body = {appendChild(link) { world.attached.push(link); }, removeChild(link) { world.attached.push("removed"); }};
+    }
+    // the zip of a download, as the file the case hands to Python
+    world.saveDownload = (index, name) => fs.writeFileSync(process.argv[4] + "/" + name, world.downloads[index].blob.parts[0]);
     world.fetch = options.noFetch ? undefined : (url, request) => new Promise((resolve, reject) => {
         world.fetches.push({url, request, resolve, reject});
     });
-    world.answer = (index, game) => world.fetches[index].resolve(
-        {ok: true, status: 200, json: async () => (game === undefined ? {} : {game})});
+    world.answer = (index, game, commits) => world.fetches[index].resolve(
+        {ok: true, status: 200, json: async () => (game === undefined ? {} : {game, commits})});
     const console_ = {warn: (text) => world.warnings.push(String(text))};
-    const script = options.editsOnly ? "" : fs.readFileSync(process.argv[3], "utf8") + "\n";
+    const script = options.editsOnly ? "" : fs.readFileSync(process.argv[3], "utf8") + "\n" +
+        (options.noPackage ? "" : fs.readFileSync(process.argv[5], "utf8") + "\n");
     new Function("Module", "window", "document", "FS", "IDBFS", "indexedDB", "addRunDependency", "removeRunDependency",
                  "setTimeout", "clearTimeout", "ENVIRONMENT_IS_PTHREAD", "console", "fetch", "location", "AbortController",
-                 script + source)(
+                 "Blob", "URL", script + source)(
         world.Module, world.window, world.document, world.FS, world.IDBFS,
         options.noIndexedDB ? undefined : {}, (id) => { world.deps.add(id); },
         (id) => { world.removed++; world.deps.delete(id); }, world.setTimeout, world.clearTimeout,
         options.pthread ? true : undefined, console_, world.fetch, world.location,
-        class { constructor() { this.signal = {}; } abort() { world.aborted = true; } });
+        class { constructor() { this.signal = {}; } abort() { world.aborted = true; } }, world.Blob, world.URL);
     world.boot = () => {
         const list = world.Module.preRun;
         while (list && list.length) { list.shift()(); }
@@ -164,15 +199,19 @@ class EditsJsTest(unittest.TestCase):
             "load_timeout": named_number(kept, "kLoadTimeoutMs"),
             "manifest_timeout": named_number(self.edits_source, "kManifestTimeoutMs"),
             "watch": named_number(self.edits_source, "kWatchIntervalMs"),
+            "revoke": named_number(self.edits_source, "kRevokeDelayMs"),
         }
 
-    def run_node(self, cases: str):
+    def run_node(self, cases: str, after=None):
+        """Runs the cases; `after(folder)` sees the files the case wrote (the zips of a download) before the folder goes."""
         with tempfile.TemporaryDirectory(prefix="bagi_edits_") as scratch:
             driver = Path(scratch) / "driver.js"
             driver.write_text(self.prelude + cases + NODE_EPILOGUE, encoding="utf-8")
-            result = subprocess.run([NODE, str(driver), str(EDITS_FILE), str(KEPT_FOLDER_FILE)],
+            result = subprocess.run([NODE, str(driver), str(EDITS_FILE), str(KEPT_FOLDER_FILE), scratch, str(EDITS_PACKAGE_FILE)],
                                     capture_output=True, text=True, check=False)
-        self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            if after:
+                after(Path(scratch))
 
     # the file itself
 
@@ -437,6 +476,240 @@ class EditsJsTest(unittest.TestCase):
             assert.strictEqual(w.warnings.length, 0);
         """)
 
+    # the page's commits
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_the_commits_of_the_manifest_are_kept_and_only_when_they_look_like_commits(self):
+        self.run_node(r"""
+            const sha = "0123abc", long = "f".repeat(64);
+            const cases = [
+                [{engine: sha, game: long}, {engine: sha, game: long}],
+                [{engine: "ABCDEF0", game: sha}, {game: sha}],
+                [{engine: "abc12", game: "g".repeat(7)}, {}],
+                [{engine: "a".repeat(65), game: "../../etc/passwd"}, {}],
+                [{engine: 5, game: null, other: sha, "__proto__": sha}, {}],
+                [{game: sha + "\n"}, {}],
+                [null, {}], ["0123abc", {}], [[sha, sha], {}], [undefined, {}],
+            ];
+            for (const [given, kept] of cases) {
+                const w = load();
+                assert.deepStrictEqual(w.edits().commits, {}, "none before the manifest");
+                w.boot();
+                w.answer(0, "Demo", given);
+                await flushPromises();
+                assert.deepStrictEqual(w.edits().commits, kept, JSON.stringify(given));
+                const copy = w.edits().commits;
+                copy.game = "tampered";
+                assert.deepStrictEqual(w.edits().commits, kept, "a copy: the kept object is not reachable");
+            }
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_a_page_whose_manifest_failed_has_no_commits_and_no_game(self):
+        self.run_node(r"""
+            const w = load();
+            w.boot();
+            w.fetches[0].reject(new Error("down"));
+            await flushPromises();
+            assert.deepStrictEqual(w.edits().commits, {});
+            assert.strictEqual(w.edits().game, "");
+        """)
+
+    def test_the_limits_of_the_page_are_those_of_the_package_module(self):
+        import edits_package
+        self.assertEqual(named_number(self.edits_source, "kMaxPageChars"), edits_package.MAX_PAGE_CHARS)
+        self.assertEqual(named_number(self.edits_source, "kMaxContentVersion"), edits_package.MAX_CONTENT_VERSION)
+
+    # the export
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_the_export_downloads_the_package_of_every_file_below_both_folders(self):
+        every_byte = bytes(range(256))
+        self.run_node(r"""
+            const w = load();
+            w.boot();
+            w.answer(0, "Demo", {engine: "0123abc", game: "f".repeat(40)});
+            await flushPromises();
+            w.syncs[0].callback(null);
+            const dir = w.edits().directory;
+            w.put(dir + "/config/SceneConfig.xml", Buffer.from("<Scene/>\n"));
+            w.put(dir + "/config/sub dir/café.txt", Buffer.alloc(0));
+            w.put(dir + "/assets/sprites/deep/all.bin", Buffer.from(Array.from({length: 256}, (_, i) => i)));
+            w.put(dir + "/imgui.ini", Buffer.from("not in the layer"));
+            assert.strictEqual(w.edits().exportState, "idle");
+            const stamp = (date) => date.toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
+            const before = new Date();
+            w.edits().exportChanges(7);
+            const after = new Date();
+            assert.strictEqual(w.edits().exportState, "done", w.edits().exportMessage);
+            assert.strictEqual(w.downloads.length, 1);
+            const download = w.downloads[0];
+            assert.ok([stamp(before), stamp(after)].map((time) => "Demo-edits-" + time + ".zip").includes(download.name), download.name);
+            assert.strictEqual(download.blob.type, "application/zip");
+            assert.strictEqual(download.blob.parts.length, 1);
+            const message = w.edits().exportMessage;
+            assert.ok(message.startsWith("Exported 3 files ("), message);
+            assert.ok(message.includes(" as " + download.name), message);
+            assert.ok(message.includes("Only saved changes") && message.includes("a deleted file cannot be exported yet"), message);
+            assert.ok(!message.includes("\n"), "one line");
+            assert.deepStrictEqual(w.warnings, []);
+            assert.deepStrictEqual(w.revoked, [], "the address lives while the browser takes the bytes");
+            w.advance(REVOKE - 1);
+            assert.deepStrictEqual(w.revoked, []);
+            w.advance(1);
+            assert.deepStrictEqual(w.revoked, [download.href]);
+            w.saveDownload(0, "export.zip");
+        """, after=self.check_the_zip)
+
+    def check_the_zip(self, scratch: Path):
+        package = read_package(scratch / "export.zip")
+        self.assertEqual(package.manifest.game, "Demo")
+        self.assertEqual(package.manifest.content_version, 7)
+        self.assertEqual(package.manifest.commits, {"engine": "0123abc", "game": "f" * 40})
+        self.assertEqual(package.manifest.page, "https://example.org/play/demo/index.html")
+        self.assertEqual(package.manifest.deleted, ())
+        self.assertEqual(package.files, {
+            "config/SceneConfig.xml": b"<Scene/>\n",
+            "config/sub dir/café.txt": b"",
+            "assets/sprites/deep/all.bin": bytes(range(256)),
+        })
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_a_page_without_commits_exports_without_them_and_an_attached_link_is_removed_again(self):
+        self.run_node(r"""
+            const w = load({body: true});
+            await w.bootPersistent();
+            w.put(w.dir + "/config/a.xml", Buffer.from("<a/>"));
+            w.edits().exportChanges(1);
+            assert.strictEqual(w.edits().exportState, "done");
+            assert.strictEqual(w.attached.length, 2, "the link was in the page for the click");
+            assert.strictEqual(w.attached[1], "removed");
+            w.saveDownload(0, "export.zip");
+        """, after=lambda scratch: self.assertEqual(read_package(scratch / "export.zip").manifest.commits, {}))
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_it_refuses_with_a_message_and_no_download(self):
+        self.run_node(r"""
+            function refused(w, version, pattern, what) {
+                const before = w.downloads.length;
+                w.edits().exportChanges(version);
+                assert.strictEqual(w.edits().exportState, "failed", what);
+                assert.ok(pattern.test(w.edits().exportMessage), what + ": " + w.edits().exportMessage);
+                assert.ok(!w.edits().exportMessage.includes("\n"), what);
+                assert.strictEqual(w.downloads.length, before, what + ": no download");
+                assert.ok(w.warnings.some((text) => text.includes("export failed")), what);
+            }
+            // the game is not known: a package is never made under an invented name
+            let w = load();
+            w.boot();
+            w.fetches[0].reject(new Error("down"));
+            await flushPromises();
+            w.warnings.length = 0;
+            w.put(w.edits().directory + "/config/a.xml", Buffer.from("<a/>"));
+            refused(w, 1, /game is not known/, "no game");
+            w = load();
+            refused(w, 1, /game is not known/, "before the manifest");
+
+            // nothing saved
+            w = load();
+            await w.bootPersistent();
+            refused(w, 1, /nothing was changed or saved/, "an empty layer");
+            w.mkdir(w.dir + "/config/emptyfolder");
+            refused(w, 1, /nothing was changed or saved/, "folders only");
+
+            // a path or a file the writer refuses is named
+            w.put(w.dir + "/config/bad:name.xml", Buffer.from("<a/>"));
+            refused(w, 1, /bad:name\.xml/, "a path with a colon");
+            w.entries.delete(w.dir + "/config/bad:name.xml");
+            w.put(w.dir + "/config/Same.xml", Buffer.from("1"));
+            w.put(w.dir + "/config/same.xml", Buffer.from("2"));
+            refused(w, 1, /the same as/, "two paths that meet when case is folded");
+
+            // a version that is not an integer in range
+            w = load();
+            await w.bootPersistent();
+            w.put(w.dir + "/config/a.xml", Buffer.from("<a/>"));
+            for (const version of [undefined, null, -1, 2147483648, 1.5, "7", NaN, Infinity]) {
+                refused(w, version, /content version/, "version " + String(version));
+            }
+
+            // a file that cannot be read
+            w = load({readThrows: true});
+            await w.bootPersistent();
+            w.put(w.dir + "/config/a.xml", Buffer.from("<a/>"));
+            refused(w, 1, /could not be read.*EIO/, "an unreadable file");
+
+            // no way to download, no writer
+            for (const [options, pattern] of [[{noBlob: true}, /cannot download/], [{noCreateElement: true}, /cannot download/],
+                                              [{noPackage: true}, /no writer/]]) {
+                w = load(options);
+                await w.bootPersistent();
+                w.put(w.dir + "/config/a.xml", Buffer.from("<a/>"));
+                refused(w, 1, pattern, JSON.stringify(options));
+                assert.strictEqual(w.edits().state, "persistent", "the rest of the layer works");
+            }
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_a_failed_export_does_not_stop_a_later_one_and_two_exports_are_two_downloads(self):
+        self.run_node(r"""
+            const w = load();
+            await w.bootPersistent();
+            w.edits().exportChanges(1);
+            assert.strictEqual(w.edits().exportState, "failed");
+            w.put(w.dir + "/config/a.xml", Buffer.from("<a/>"));
+            w.edits().exportChanges(1);
+            assert.strictEqual(w.edits().exportState, "done");
+            assert.ok(w.edits().exportMessage.startsWith("Exported 1 file ("), "a single file: " + w.edits().exportMessage);
+            w.put(w.dir + "/assets/b.bin", Buffer.from([1, 2, 3]));
+            w.edits().exportChanges(2);
+            assert.strictEqual(w.edits().exportState, "done");
+            assert.ok(w.edits().exportMessage.startsWith("Exported 2 files ("));
+            assert.strictEqual(w.downloads.length, 2);
+            assert.notStrictEqual(w.downloads[0].href, w.downloads[1].href);
+            w.saveDownload(0, "first.zip");
+            w.saveDownload(1, "second.zip");
+        """, after=self.check_two_zips)
+
+    def check_two_zips(self, scratch: Path):
+        first, second = read_package(scratch / "first.zip"), read_package(scratch / "second.zip")
+        self.assertEqual(list(first.files), ["config/a.xml"])
+        self.assertEqual(list(second.files), ["assets/b.bin", "config/a.xml"])
+        self.assertEqual((first.manifest.content_version, second.manifest.content_version), (1, 2))
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_a_folder_in_memory_exports_the_same_package_as_a_stored_one(self):
+        self.run_node(r"""
+            async function exported(options) {
+                const w = load(options);
+                w.boot();
+                w.answer(0, "Demo", {game: "0123abc"});
+                await flushPromises();
+                if (!options.noIndexedDB) { w.syncs[0].callback(null); }
+                const dir = w.edits().directory;
+                w.put(dir + "/config/a.xml", Buffer.from("<a/>"));
+                w.put(dir + "/assets/b.bin", Buffer.from([0, 255]));
+                w.edits().exportChanges(3);
+                assert.strictEqual(w.edits().exportState, "done", w.edits().exportMessage);
+                return Buffer.from(w.downloads[0].blob.parts[0]);
+            }
+            const stored = await exported({});
+            const memory = await exported({noIndexedDB: true});
+            assert.ok(stored.equals(memory), "the same files, the same bytes");
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_the_address_of_the_page_goes_into_the_package_without_control_characters_and_cut_to_the_limit(self):
+        self.run_node(r"""
+            const w = load({pathname: "/a\u0001b/" + "x".repeat(2000) + "/index.html"});
+            await w.bootPersistent();
+            w.put(w.dir + "/config/a.xml", Buffer.from("<a/>"));
+            w.edits().exportChanges(1);
+            assert.strictEqual(w.edits().exportState, "done", w.edits().exportMessage);
+            w.saveDownload(0, "export.zip");
+        """, after=lambda scratch: self.assertEqual(
+            read_package(scratch / "export.zip").manifest.page, ("https://example.org/ab/" + "x" * 2000)[:1000]))
+
     # discard
 
     @unittest.skipUnless(NODE, "node is not on PATH")
@@ -469,7 +742,7 @@ class EditsJsTest(unittest.TestCase):
         """)
 
     @unittest.skipUnless(NODE, "node is not on PATH")
-    def test_a_failed_write_leaves_the_page_as_it_is_says_why_and_can_be_tried_again(self):
+    def test_a_failed_write_prevents_the_reload_says_what_is_true_and_can_be_tried_again(self):
         self.run_node(r"""
             const w = load();
             await w.bootPersistent();
@@ -478,8 +751,11 @@ class EditsJsTest(unittest.TestCase):
             w.writes()[0].callback(new Error("quota exceeded"));
             assert.strictEqual(w.reloads, 0, "a reload would bring the old edits back");
             assert.strictEqual(w.edits().discardState, "failed");
-            assert.ok(w.edits().discardError.includes("quota exceeded"), w.edits().discardError);
-            assert.ok(w.warnings.some((text) => text.includes("quota exceeded")));
+            const text = w.edits().discardError;
+            assert.ok(text.includes("quota exceeded"), text);
+            assert.ok(text.includes("taken out of this page") && text.includes("back at a reload") && text.includes("try Discard again"), text);
+            assert.ok(!text.includes("stays as it is"), "the folder is empty in memory already: " + text);
+            assert.ok(w.warnings.some((line) => line.includes("quota exceeded")));
             w.edits().discard();
             assert.strictEqual(w.edits().discardState, "running");
             assert.strictEqual(w.edits().discardError, "", "a new try clears the old text");
@@ -497,6 +773,7 @@ class EditsJsTest(unittest.TestCase):
             w.edits().discard();
             assert.strictEqual(w.edits().discardState, "failed");
             assert.ok(w.edits().discardError.includes("EBUSY"));
+            assert.ok(w.edits().discardError.includes("try Discard again"));
             assert.strictEqual(w.reloads, 0);
         """)
 

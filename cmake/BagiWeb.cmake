@@ -36,7 +36,7 @@
 #   be_web_link_options(OUT <var> [SINGLE_THREAD] [EDITOR] [SHELL_FILE <file>])
 #       The Emscripten link options: the "-s..." settings, the HTML shell (web/shell.html, or SHELL_FILE: the copy of
 #       be_web_generate_shell), the persistent save folder (web/kept_folder.js, then web/saves.js, as --pre-js, -lidbfs.js and FS
-#       exported: web/CLAUDE.md; with EDITOR also web/edits.js, the edit layer of an editor page, after them), and the assertions in Debug only (as a generator expression, so the list is the same for every
+#       exported: web/CLAUDE.md; with EDITOR also web/edits_package.js, the writer of the edits package, and web/edits.js, the edit layer of an editor page, after them), and the assertions in Debug only (as a generator expression, so the list is the same for every
 #       configuration). Without SINGLE_THREAD it also has -pthread and the Web Worker pool (BE_WEB_THREAD_POOL_SIZE); with
 #       SINGLE_THREAD it has neither (no thread, no shared memory).
 #   be_web_editor_marker_command(OUT <var> MARKER <file> EDITOR <bool>)
@@ -87,7 +87,9 @@ set(BE_WEB_SHELL_FILE "${BE_WEB_DIR}/shell.html")
 # it) and the script of the save folder (web/saves.js, linked with --pre-js)
 set(BE_WEB_KEPT_FOLDER_JS "${BE_WEB_DIR}/kept_folder.js")
 set(BE_WEB_SAVES_JS "${BE_WEB_DIR}/saves.js")
-# The edit layer of an editor page (web/edits.js, --pre-js after the two above, only in a build with the editor)
+# The edit layer of an editor page (web/edits.js, --pre-js after the two above, only in a build with the editor) and the writer of
+# its package (web/edits_package.js, --pre-js before edits.js, which reads the name it defines)
+set(BE_WEB_EDITS_PACKAGE_JS "${BE_WEB_DIR}/edits_package.js")
 set(BE_WEB_EDITS_JS "${BE_WEB_DIR}/edits.js")
 
 function(be_web_preload_args)
@@ -221,7 +223,7 @@ function(be_web_link_options)
     )
     if(ARG_EDITOR)
         # A release page must not fetch its manifest or open a second database: the edit layer is the editor's (web/CLAUDE.md, "edits.js")
-        list(APPEND _options "SHELL:--pre-js \"${BE_WEB_EDITS_JS}\"")
+        list(APPEND _options "SHELL:--pre-js \"${BE_WEB_EDITS_PACKAGE_JS}\"" "SHELL:--pre-js \"${BE_WEB_EDITS_JS}\"")
     endif()
     # The optimisation level is not set here: CMake passes CMAKE_CXX_FLAGS_<CONFIG> to the link line as well, and emcc needs the
     # same -O level at link time to run wasm-opt. The end of this file sets Release to -O2 on the web (smaller code than -O3 for
@@ -300,7 +302,7 @@ function(be_web_configure_target TARGET_NAME)
     # The pre-js scripts are part of the output .js: an edit relinks
     set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS "${BE_WEB_KEPT_FOLDER_JS}" "${BE_WEB_SAVES_JS}")
     if(BE_EDITOR_ENABLED)
-        set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS "${BE_WEB_EDITS_JS}")
+        set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS "${BE_WEB_EDITS_PACKAGE_JS}" "${BE_WEB_EDITS_JS}")
     endif()
 
     set(_cooked "")

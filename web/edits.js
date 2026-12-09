@@ -2,17 +2,20 @@
  * The edit layer of an editor page of a BagiEngine game in the browser: a folder of the page's virtual file system, kept in the
  * site's IndexedDB, that the editors' writes land in above the content the page shipped with, so a reload shows the edited content.
  *
- * Linked with --pre-js after web/kept_folder.js (cmake/BagiWeb.cmake, only into a build with the editor), which holds the IDBFS
- * machinery; the C++ side hands the folder to the engine as --content-overlay (src/Modules/BECore/FileSystem/EditLayer.*). The
- * contract, the limits and the reasons are in web/CLAUDE.md.
+ * Linked with --pre-js after web/kept_folder.js and web/edits_package.js (cmake/BagiWeb.cmake, only into a build with the editor),
+ * which hold the IDBFS machinery and the writer of the package; the C++ side hands the folder to the engine as --content-overlay
+ * (src/Modules/BECore/FileSystem/EditLayer.*). The contract, the limits and the reasons are in web/CLAUDE.md.
  *
  * - Before main(): the start is held, the page's manifest.json is fetched for the game's name, the folder
  *   /bagi/edits/<game>-<the page's folder> is made and loaded (kept_folder.js begin()), and the start goes on. Any failure (no fetch,
  *   a refused or slow manifest, a game name that is not [A-Za-z0-9_]+) gives the plain folder /bagi/edits/page in memory: the layer
  *   still keeps the edits apart from the shipped content, but nothing is stored. The start is never stopped.
  * - Module.bagiEdits is the contract with C++, the export and the smoke: state ("persistent" or "memory"), directory (the folder's
- *   mount point; empty until it exists), game (empty when unknown), markDirty(), flush(callback), discard() with discardState and
- *   discardError, and mountPointFor(game, pathname), the pure key.
+ *   mount point; empty until it exists), game (empty when unknown), commits (the engine and game commits of the page's manifest),
+ *   markDirty(), flush(callback), discard() with discardState and discardError, exportChanges(contentVersion) with exportState and
+ *   exportMessage, and mountPointFor(game, pathname), the pure key.
+ * - exportChanges reads every file of the folder, writes the package (web/edits_package.js) and downloads it. It is synchronous:
+ *   exportState ("idle", "done", "failed") and exportMessage (one line) are the outcome when it returns.
  * - The writers are not asked: the script looks at the folder itself, a signature of the names, sizes and times of the files, every
  *   kWatchIntervalMs, and marks it dirty when the signature moved. A writer that goes round the file layer is caught too, and the
  *   C++ frame pays nothing.
@@ -38,13 +41,22 @@
     var kManifestTimeoutMs = 3000;
     // How often the folder is looked at for a change
     var kWatchIntervalMs = 2000;
+    // The download's address is given back this long after the click: the browser has taken the bytes by then
+    var kRevokeDelayMs = 30000;
     var kLayerRunDependencyId = "bagi-edits";
     var kManifestRunDependencyId = "bagi-edits-manifest";
     var kGameName = /^[A-Za-z0-9_]+$/;
+    var kCommitSha = /^[0-9a-f]{7,64}$/;
+    var kCommitNames = ["engine", "game"];
+    var kMaxContentVersion = 2147483647;
+    // The longest `page` of a package (tools/webedit/edits_package.py)
+    var kMaxPageChars = 1000;
+    var kBytesPerKilobyte = 1024;
 
     var kStateIdle = "idle";
     var kStateRunning = "running";
     var kStateFailed = "failed";
+    var kStateDone = "done";
 
     var folder = bagiKeptFolder.create({
         label: "edits", runDependencyId: kLayerRunDependencyId, folderName: "edit layer folder"
@@ -53,6 +65,10 @@
     var game = "";
     var discardState = kStateIdle;
     var discardError = "";
+    var exportState = kStateIdle;
+    var exportMessage = "";
+    // Taken from the page's manifest.json at start, only what looks like a commit
+    var commits = {};
     var signature = null;
 
     function describe(error) {
@@ -100,9 +116,9 @@
         }
     }
 
-    // The names, sizes and times of everything below the two folders. null when it cannot be read this time
-    function takeSignature() {
-        var parts = [];
+    // Calls visit(path, info) for everything below the two folders, a folder before what is in it. FS throws when something cannot
+    // be read: the caller decides what that means
+    function walkLayer(visit) {
         function walk(path) {
             var names = FS.readdir(path);
             for (var i = 0; i < names.length; ++i) {
@@ -111,20 +127,28 @@
                 }
                 var child = path + "/" + names[i];
                 var info = FS.stat(child);
-                var time = info.mtime && info.mtime.getTime ? info.mtime.getTime() : info.mtime;
-                parts.push(child + ":" + info.size + ":" + time);
+                visit(child, info);
                 if (FS.isDir(info.mode)) {
                     walk(child);
                 }
             }
         }
-        try {
-            for (var i = 0; i < kLayerFolders.length; ++i) {
-                var top = folder.directory + "/" + kLayerFolders[i];
-                if (FS.analyzePath(top).exists) {
-                    walk(top);
-                }
+        for (var i = 0; i < kLayerFolders.length; ++i) {
+            var top = folder.directory + "/" + kLayerFolders[i];
+            if (FS.analyzePath(top).exists) {
+                walk(top);
             }
+        }
+    }
+
+    // The names, sizes and times of everything below the two folders. null when it cannot be read this time
+    function takeSignature() {
+        var parts = [];
+        try {
+            walkLayer(function (path, info) {
+                var time = info.mtime && info.mtime.getTime ? info.mtime.getTime() : info.mtime;
+                parts.push(path + ":" + info.size + ":" + time);
+            });
         } catch (error) {
             return null;
         }
@@ -170,7 +194,7 @@
     function failDiscard(text) {
         discardState = kStateFailed;
         discardError = text;
-        warn("the edits were not discarded: " + text);
+        warn("discard failed: " + text);
     }
 
     // Empties both folders, writes that to IndexedDB, and only then reloads: a reload after a failed write would bring the old
@@ -193,7 +217,7 @@
                 }
             }
         } catch (error) {
-            failDiscard("a file could not be removed: " + describe(error));
+            failDiscard("a file could not be removed (" + describe(error) + "): some edits are already gone from this page; try Discard again");
             folder.markDirty();
             return;
         }
@@ -204,13 +228,140 @@
         }
         folder.flush(function (error) {
             if (error) {
-                failDiscard("the empty folder could not be written to IndexedDB: " + error);
+                // The folder is empty in memory already and kept_folder.js leaves it dirty: the next write stores it empty
+                failDiscard("the edits were taken out of this page and could not be removed from the browser's storage (" + error +
+                            "): they are back at a reload unless the next try writes; try Discard again");
                 signature = takeSignature();
                 return;
             }
             discardState = kStateIdle;
             location.reload();
         });
+    }
+
+    function pad(number, width) {
+        return ("0000" + number).slice(-width);
+    }
+
+    // <game>-edits-<UTC yyyymmdd-hhmmss>.zip: sorts by time
+    function exportFileName(now) {
+        return game + "-edits-" + pad(now.getUTCFullYear(), 4) + pad(now.getUTCMonth() + 1, 2) + pad(now.getUTCDate(), 2) + "-" +
+               pad(now.getUTCHours(), 2) + pad(now.getUTCMinutes(), 2) + pad(now.getUTCSeconds(), 2) + ".zip";
+    }
+
+    function describeSize(bytes) {
+        if (bytes < kBytesPerKilobyte) {
+            return bytes + " bytes";
+        }
+        if (bytes < kBytesPerKilobyte * kBytesPerKilobyte) {
+            return Math.round(bytes / kBytesPerKilobyte) + " KB";
+        }
+        return (bytes / (kBytesPerKilobyte * kBytesPerKilobyte)).toFixed(1) + " MB";
+    }
+
+    // Where the edits were made, for the report of apply_edits.py: no control character, short enough for the package
+    function pageAddress() {
+        if (typeof location === "undefined") {
+            return undefined;
+        }
+        var text = (String(location.origin) + String(location.pathname)).replace(/[\u0000-\u001f\u007f]/g, "");
+        if (text.length > kMaxPageChars) {
+            text = text.slice(0, kMaxPageChars);
+            var last = text.charCodeAt(text.length - 1);
+            if (last >= 0xD800 && last <= 0xDBFF) {
+                text = text.slice(0, -1);  // half of a pair
+            }
+        }
+        return text;
+    }
+
+    function failExport(text) {
+        exportState = kStateFailed;
+        exportMessage = text;
+        warn("export failed: " + text);
+    }
+
+    function download(bytes, name) {
+        var url = URL.createObjectURL(new Blob([bytes], {type: "application/zip"}));
+        var link = document.createElement("a");
+        link.href = url;
+        link.download = name;
+        // Older browsers click a link only when it is in the page
+        var attached = !!(document.body && document.body.appendChild && document.body.removeChild);
+        if (attached) {
+            document.body.appendChild(link);
+        }
+        try {
+            link.click();
+        } finally {
+            if (attached) {
+                document.body.removeChild(link);
+            }
+            setTimeout(function () {
+                URL.revokeObjectURL(url);
+            }, kRevokeDelayMs);
+        }
+    }
+
+    // Reads every file of the layer, writes the package and downloads it. Synchronous: the outcome is in exportState and
+    // exportMessage when it returns. Only what was saved to the folder is in it, and a deleted file cannot be (the page cannot make one)
+    function exportChanges(contentVersion) {
+        if (typeof bagiEditsPackage === "undefined" || !bagiEditsPackage) {
+            failExport("this page has no writer of the edits package");
+            return;
+        }
+        if (game === "") {
+            failExport("the page's game is not known (its manifest could not be read), so a package cannot be made");
+            return;
+        }
+        if (!folder.directory) {
+            failExport("there is no edit layer folder");
+            return;
+        }
+        if (typeof contentVersion !== "number" || Math.floor(contentVersion) !== contentVersion ||
+            contentVersion < 0 || contentVersion > kMaxContentVersion) {
+            failExport("the content version is not an integer from 0 to " + kMaxContentVersion);
+            return;
+        }
+        if (typeof Blob === "undefined" || typeof document === "undefined" || typeof URL === "undefined" ||
+            !URL.createObjectURL || !document.createElement) {
+            failExport("this browser cannot download a file from the page");
+            return;
+        }
+        var files = [];
+        var root = folder.directory + "/";
+        try {
+            walkLayer(function (path, info) {
+                if (!FS.isDir(info.mode)) {
+                    files.push({path: path.slice(root.length), data: FS.readFile(path)});
+                }
+            });
+        } catch (error) {
+            failExport("the files of the edit layer could not be read: " + describe(error));
+            return;
+        }
+        if (files.length === 0) {
+            failExport("nothing was changed or saved: the edit layer has no file");
+            return;
+        }
+        var result = bagiEditsPackage.build({
+            game: game, page: pageAddress(), commits: commits, contentVersion: contentVersion, files: files
+        });
+        if (result.error !== undefined) {
+            failExport("the package cannot be written: " + result.error);
+            return;
+        }
+        var name = exportFileName(new Date());
+        try {
+            download(result.bytes, name);
+        } catch (error) {
+            failExport("the download could not be started: " + describe(error));
+            return;
+        }
+        exportState = kStateDone;
+        exportMessage = "Exported " + files.length + (files.length === 1 ? " file" : " files") + " (" +
+                        describeSize(result.bytes.length) + ") as " + name +
+                        ". Only saved changes are in it; a deleted file cannot be exported yet";
     }
 
     Module.bagiEdits = {
@@ -223,20 +374,48 @@
         get game() {
             return game;
         },
+        get commits() {
+            var copy = {};
+            for (var i = 0; i < kCommitNames.length; ++i) {
+                if (commits[kCommitNames[i]] !== undefined) {
+                    copy[kCommitNames[i]] = commits[kCommitNames[i]];
+                }
+            }
+            return copy;
+        },
         get discardState() {
             return discardState;
         },
         get discardError() {
             return discardError;
         },
+        get exportState() {
+            return exportState;
+        },
+        get exportMessage() {
+            return exportMessage;
+        },
         markDirty: folder.markDirty,
         flush: folder.flush,
         discard: discard,
+        exportChanges: exportChanges,
         mountPointFor: mountPointFor
     };
 
     function beginInMemory(reason) {
         folder.beginInMemory(kPlainFolder, reason);
+    }
+
+    // The commits the page was built from: what a package says about the base of its edits. Anything that is not a plain hash is
+    // dropped, the manifest being a file of the server
+    function keepCommits(manifest) {
+        var given = manifest && typeof manifest.commits === "object" && manifest.commits ? manifest.commits : {};
+        for (var i = 0; i < kCommitNames.length; ++i) {
+            var sha = given[kCommitNames[i]];
+            if (typeof sha === "string" && kCommitSha.test(sha)) {
+                commits[kCommitNames[i]] = sha;
+            }
+        }
     }
 
     // The manifest decides the key, and the key has to be known before main(): the start waits for the answer
@@ -295,6 +474,7 @@
                 }
                 return response.json();
             }).then(function (manifest) {
+                keepCommits(manifest);
                 var name = manifest && manifest.game;
                 finish(typeof name === "string" && kGameName.test(name) ? name : null,
                        "the page's manifest has no usable game name");
