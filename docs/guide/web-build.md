@@ -132,7 +132,14 @@ Give it a loopback address and it starts:
 python3 tools/web/serve.py --root build/web-editor-dist --host 127.0.0.1
 ```
 
-It says `access: open`. The page is slow to start: the Debug `.wasm` is about 138 MB, and it took about half a minute here before the editor was drawn. It then asks you to confirm that nothing you change in it is kept.
+It says `access: open`. The page is slow to start: the Debug `.wasm` is about 138 MB, and it took about half a minute here before the editor was drawn. It then opens a notice: what you change in the page is kept in this browser for this page, and a reload brings it back (it says `Nothing is kept` when the browser refuses to store it). To bring the edits back to the game, use File > Export Changes, which downloads a zip, and run the tool on it in the game's checkout (`--dry-run` shows the plan first; in a game the engine's folder is `engine/`, so the path is `engine/tools/webedit/apply_edits.py`):
+
+<!-- command -->
+```bash
+python3 tools/webedit/apply_edits.py <zip> --dry-run
+```
+
+The zip names the build the edits were made on, so the tool can tell your change from what the game's files did since. After a new deploy of the page, the editor shows a window that says the edits are from another build and offers Export Changes, Discard My Edits and Keep Editing; [the editor page](editor.md) tells what each does.
 
 ## 7. Saves in the browser
 
