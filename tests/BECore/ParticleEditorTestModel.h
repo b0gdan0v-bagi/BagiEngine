@@ -2,6 +2,7 @@
 
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Scene/Components/ParticleEmitterComponent.h>
 #include <Widgets/ParticleEditor/ParticleEditorModel.h>
 
 namespace BECore::Tests {
