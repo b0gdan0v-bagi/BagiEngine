@@ -7,4 +7,5 @@
     <color name="plate" value="62,92,140,255"/>
     <color name="ok" value="46,125,80,255"/>
   </theme>
+  <contrast text="ok" on="plate" min="1.2"/>
 </UIThemes>

@@ -248,10 +248,11 @@ The plate and the OK button take their colours by name, `var(--plate)` and `var(
     <color name="plate" value="62,92,140,255"/>
     <color name="ok" value="46,125,80,255"/>
   </theme>
+  <contrast text="ok" on="plate" min="1.2"/>
 </UIThemes>
 ```
 
-From `docs/guide/examples/ui-screen/config/UIThemes.xml`. Change `default="night"` to `default="day"` and run: the plate is a blue (it was dark grey) and the OK button a brighter green. The sky behind them does not change, because it is a quad of the scene and not a colour of the theme. A game switches themes while it runs, as it switches languages.
+From `docs/guide/examples/ui-screen/config/UIThemes.xml`. The `<contrast>` line says that `ok` has to stand out from `plate` by a ratio of 1.2 in every theme; nothing draws from it, the tools and a game's checks read it. Change `default="night"` to `default="day"` and run: the plate is a blue (it was dark grey) and the OK button a brighter green. The sky behind them does not change, because it is a quad of the scene and not a colour of the theme. A game switches themes while it runs, as it switches languages.
 
 ## Is it right on a phone
 

@@ -18,6 +18,7 @@ namespace BECore {
         StringView entries;                         ///< what the problems call the entries of a table
         StringView missingId;                       ///< the whole problem of a table with no id
         String (*unknownElement)(StringView name);  ///< the problem of a child of the root that is not a table
+        StringView ignored{};                       ///< a child of the root the owner reads itself, no table and no problem; empty for none
     };
 
     /**
@@ -162,6 +163,9 @@ namespace BECore {
                 const StringView name = child.Name();
                 if (name.empty()) {
                     continue;  // a comment or text
+                }
+                if (!schema.ignored.empty() && name == schema.ignored) {
+                    continue;
                 }
                 if (name != schema.table) {
                     problems.push_back(schema.unknownElement(name));

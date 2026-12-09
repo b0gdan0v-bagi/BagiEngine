@@ -5,6 +5,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIContrast.h>
 #include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UIInputClicker.h>
 #include <BECore/UI/UISwitchComponent.h>
@@ -124,22 +125,6 @@ namespace BECore::Tests {
             themes.Set(soft, "buttonHover", Color{175, 90, 55, 255});
             themes.Set(soft, "buttonText", Color{255, 255, 255, 255});
             themes.Set(soft, "note", Color{235, 225, 205, 255});
-        }
-
-        /// The WCAG relative luminance of an opaque colour
-        float Luminance(const Color& color) {
-            const auto linear = [](uint8_t channel) {
-                const float value = static_cast<float>(channel) / 255.0f;
-                return value <= 0.03928f ? value / 12.92f : std::pow((value + 0.055f) / 1.055f, 2.4f);
-            };
-            return 0.2126f * linear(color.r) + 0.7152f * linear(color.g) + 0.0722f * linear(color.b);
-        }
-
-        /// The WCAG contrast ratio of two colours, 1 (the same) to 21 (black on white)
-        float ContrastRatio(const Color& a, const Color& b) {
-            const float first = Luminance(a);
-            const float second = Luminance(b);
-            return (std::max(first, second) + 0.05f) / (std::min(first, second) + 0.05f);
         }
 
         /// kThemeSceneXml with @p note in place of its marker

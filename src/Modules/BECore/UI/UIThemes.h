@@ -4,6 +4,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UIColor.h>
+#include <BECore/UI/UIContrast.h>
 #include <BECore/UI/UIKeyedTables.h>
 #include <cstdint>
 
@@ -11,6 +12,13 @@ namespace BECore {
 
     /// What a token that no theme defines is drawn in, so a typo shows in the window and never as an invisible element
     inline constexpr Color kMissingTokenColor{255, 0, 255, 255};
+
+    /// A text token that has to stand out on a plate token, declared by a `<contrast>` element of the theme file: the roles are the same in every theme, the colours are not
+    struct UIContrastPair {
+        PoolString text;
+        PoolString on;
+        float minRatio = kWcagAa;  ///< the ratio ContrastRatio() has to reach; the file may leave `min` out
+    };
 
     /**
      * @brief The colour themes of the in-game UI: themes, tokens and their colours. `CoreManager::GetUIThemes()`.
@@ -28,9 +36,10 @@ namespace BECore {
      * <UIThemes default="light">
      *   <theme id="light"><color name="primary" value="#33aa66"/></theme>
      *   <theme id="dark"><color name="primary" value="0,90,40,255"/></theme>
+     *   <contrast text="text" on="primary" min="4.5"/>
      * </UIThemes>
      * ```
-     * `value` is any text form of `UIText::ParseColor`.
+     * `value` is any text form of `UIText::ParseColor`. A `<contrast>` child of the root declares a pair for the checks and the editor (GetContrastPairs()); drawing never reads it.
      */
     class UIThemes {
     public:
@@ -83,7 +92,19 @@ namespace BECore {
         /// Whether @p theme itself (not its fallback to the default) defines @p token
         [[nodiscard]] bool HasToken(PoolString theme, StringView token) const;
 
-        /// Drops every theme, the default and the current theme, and the record of missing tokens. The version grows
+        /// Takes the colour of @p token out of @p theme, as the editor's undo of an added colour. @return false when the theme has no such colour. A token no theme defines any
+        /// more leaves GetTokens(); a theme left with no colours stays in GetThemes(). The version grows when the colour Find() gives changed
+        bool Remove(PoolString theme, StringView token);
+
+        /// The pairs of the file's `<contrast>` elements, in file order
+        [[nodiscard]] const Vector<UIContrastPair>& GetContrastPairs() const {
+            return _pairs;
+        }
+
+        /// The ContrastRatio() of @p pair in @p theme: each colour is the theme's own, else the default theme's. Nothing when a token has no colour in either
+        [[nodiscard]] Optional<float> GetContrast(PoolString theme, const UIContrastPair& pair) const;
+
+        /// Drops every theme, the default and the current theme, the contrast pairs and the record of missing tokens. The version grows
         void Clear();
 
         /// Starts at 1, grows when a colour changes, the effective theme or the default theme changes, and on Clear(); never goes back. A colour that resolved at an older
@@ -95,15 +116,20 @@ namespace BECore {
         /**
          * @brief Adds the themes of a `<UIThemes>` node on top of what the table holds
          * @return the problems it found, as text for the log: a theme without an id, a colour without a name, with an illegal name or without a `value`, a `value` that is not a
-         *         colour, a duplicate token in one theme (the first stays), a theme with no colours, a `default` that names no theme, an unknown element. The rest is loaded. Each problem is one line
-         * of at most `UIText::kMaxMessageBytes` (it repeats text of the file, which is cut). An empty node adds nothing
+         *         colour, a duplicate token in one theme (the first stays), a theme with no colours, a `default` that names no theme, an unknown element; a `<contrast>` without
+         *         `text` or `on`, with an illegal token name, with a `min` that is not a number from 1 to 21, or one that repeats a pair (the pair is skipped, the first stays). The
+         *         rest is loaded. Each problem is one line of at most `UIText::kMaxMessageBytes` (it repeats text of the file, which is cut). An empty node adds nothing
          */
         Vector<String> LoadFromXml(const XmlNode& node);
 
     private:
+        /// Reads one `<contrast>`; the problem when it is skipped
+        Optional<String> LoadContrastPair(const XmlNode& entry);
+
         UIKeyedTables<Color> _tables{1};
         Vector<PoolString> _tokens;
         Vector<PoolString> _missing;
+        Vector<UIContrastPair> _pairs;
     };
 
 }  // namespace BECore
