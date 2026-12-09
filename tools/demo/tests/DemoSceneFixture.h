@@ -9,6 +9,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/SceneLoader.h>
@@ -19,10 +20,12 @@
 #include <BECore/UI/UIVars.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/EvictProbe.h>
+#include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/UIInputEvents.h>
+#include <CoreSDL/ImageFile.h>
 #include <Demo/DemoNames.h>
 #include <Games/GameManager.h>
 #include <gtest/gtest.h>
@@ -85,6 +88,23 @@ namespace BECore::Demo::Tests {
             ASSERT_EQ(GameManager::GetInstance().GetActive()->GetName(), DemoNames::game);
         }
 
+        /// The `scenes` of the control state: the demo's own three, then the stress rows in the order of the table, which is the order of the file
+        static String ScenesText() {
+            String text = R"("DemoScene","BoardScene","DemoPhysics")";
+            for (const DemoStressScene& row : DemoStressNames::scenes) {
+                text += Format(R"(,"{}")", row.scene);
+            }
+            return text;
+        }
+
+        /// Gives the renderer a GPU device that records and the image decoder, so a 3D scene builds and draws; a case that wants a renderer with no 3D does not call it.
+        /// The renderer is a new one at every LoadScene, so call it after that
+        void GiveDevice() {
+            _device = New<BECore::Tests::RecordingGpuDevice>();
+            _renderer->SetGpuDevice(_device);
+            _renderer->SetImageDecoder(&DecodePngOrJpegImage);
+        }
+
         /// The bindings of the scene's nodes that have some, from the source folder: the test environment mounts no config of the demo
         void UseBindings() {
             UseBindingsOf(DemoNames::scene, kBindingsNode, DemoNames::bindingsConfig);
@@ -137,6 +157,8 @@ namespace BECore::Demo::Tests {
             }
             CoreManager::GetTime().Reset();
             _sprites.clear();
+            _device.Reset();
+            CoreManager::GetResourceManager().ClearCache();
         }
 
         /// One frame of the scene: the clock, the tweens, the update (the order of CoreManager::OnGameCycle)
@@ -210,6 +232,7 @@ namespace BECore::Demo::Tests {
         }
 
         IntrusivePtr<BECore::Tests::RecordingRenderer> _renderer;
+        IntrusivePtr<BECore::Tests::RecordingGpuDevice> _device;
         IntrusivePtr<SceneManager> _manager;
         Vector<UniquePtr<BECore::Tests::EvictProbeSprite>> _sprites;
     };

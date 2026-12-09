@@ -60,7 +60,8 @@ namespace BECore::Demo {
 
     Optional<uint32_t> DemoGame::GetStressCount() const {
         const Scene* const shown = CoreManager::GetSceneManager().GetActiveScene();
-        const Stress::StressContext* const context = shown && DemoStressNames::Find(shown->GetName()) ? Stress::FindStressContext(*shown) : nullptr;
+        const DemoStressScene* const row = shown ? DemoStressNames::Find(shown->GetName()) : nullptr;
+        const Stress::StressContext* const context = row && row->counted ? Stress::FindStressContext(*shown) : nullptr;
         if (context == nullptr) {
             return {};
         }
@@ -72,7 +73,7 @@ namespace BECore::Demo {
         const DemoStressScene* const row = shown ? DemoStressNames::Find(shown->GetName()) : nullptr;
         const Stress::StressSceneSystem* const system = shown ? shown->FindSystem<Stress::StressSceneSystem>() : nullptr;
         Stress::StressStateComponent* const owner = system ? system->GetOwner() : nullptr;
-        if (row == nullptr || owner == nullptr) {
+        if (row == nullptr || !row->counted || owner == nullptr) {
             return false;
         }
         const uint32_t before = system->GetContext()->GetState().GetCount();

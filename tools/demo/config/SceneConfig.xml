@@ -1224,5 +1224,172 @@
         <node ref="nodes/SceneSwitcher" />
       </nodes>
     </scene>
+    <scene type="Scene" name="StressCube" viewWidth="1920" viewHeight="1080">
+      <nodes>
+        <!-- Above and in front of the cube, pitched down to a point under it -->
+        <node name="Camera">
+          <components>
+            <component type="TransformComponent" y="4" z="4.5">
+              <rotation x="-0.40683858" y="0" z="0" w="0.91350006" />
+            </component>
+            <component type="Camera3DComponent" />
+          </components>
+        </node>
+        <!-- From the upper left, so the shadow falls to the right of the cube, where the camera sees it. The box sits between the cube and its shadow -->
+        <node name="Sun">
+          <components>
+            <component type="TransformComponent" x="0.6" y="-1" z="-0.2">
+              <rotation x="-0.36210106" y="-0.53669136" z="-0.27313334" w="0.71150783" />
+            </component>
+            <component type="DirectionalLightComponent" castShadow="true" shadowRadius="3.5" shadowResolution="1024" shadowBias="0.03" />
+          </components>
+        </node>
+        <!-- The cube: StressCubeComponent writes the rotation, the one here is its pose at the start -->
+        <node name="Field">
+          <components>
+            <component type="TransformComponent">
+              <rotation x="0.24740396" y="0" z="0" w="0.96891242" />
+            </component>
+            <component type="MeshRendererComponent" shape="RoundedBox" radius="0.2">
+              <size x="1.8" y="1.8" z="1.8" />
+              <material>
+                <tint r="220" g="130" b="40" a="255" />
+              </material>
+              <faceMaterial>
+                <tint r="235" g="235" b="225" a="255" />
+              </faceMaterial>
+            </component>
+            <component type="StressCubeComponent" />
+            <component type="Clickable3DComponent" actionName="StressCubeClick" />
+          </components>
+        </node>
+        <!-- Below every corner of the cube, however it is turned -->
+        <node name="Floor">
+          <components>
+            <component type="TransformComponent" y="-1.7" />
+            <component type="MeshRendererComponent" shape="Plane">
+              <size x="8" y="0" z="8" />
+              <material>
+                <tint r="150" g="175" b="205" a="255" />
+              </material>
+            </component>
+          </components>
+        </node>
+        <node name="Banner">
+          <components>
+            <component type="TransformComponent" x="560" y="660" />
+            <component type="RectComponent" width="800" height="110" />
+            <component type="QuadRendererComponent">
+              <color r="24" g="32" b="52" a="200" />
+            </component>
+          </components>
+        </node>
+        <node name="Caption">
+          <components>
+            <component type="TransformComponent" x="560" y="686" />
+            <component type="RectComponent" width="800" height="60" />
+            <component type="TextComponent" text="3D first, the 2D scene over it" fontSize="44" align="Center" wrap="false" overflow="AutoFit">
+              <color r="236" g="240" b="250" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="Run">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
+            <component type="StressRunComponent" />
+          </components>
+        </node>
+        <node name="StressState">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="StressStateComponent" count="1" />
+          </components>
+        </node>
+        <node ref="nodes/StressPanel" />
+        <node ref="nodes/SceneSwitcher" />
+      </nodes>
+    </scene>
+    <!-- Many lit cubes in 3D, instances of one mesh; no 2D nodes, so the draw counters of a run are the 3D ones alone -->
+    <scene type="Scene" name="StressCubes" viewWidth="1920" viewHeight="1080">
+      <nodes>
+        <node name="Field">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
+            <component type="StressCubesComponent" />
+          </components>
+        </node>
+        <node name="Run">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
+            <component type="StressRunComponent" />
+          </components>
+        </node>
+        <node name="StressState">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="StressStateComponent" count="200" />
+          </components>
+        </node>
+        <node ref="nodes/StressPanel" />
+        <node ref="nodes/SceneSwitcher" />
+      </nodes>
+    </scene>
+    <!-- A lit cube in 3D with 2D over it. The 3D is drawn before every 2D node. A camera looks and a light travels along the -Z of its node; the shadow box is centred on the light's node -->
+    <scene type="Scene" name="StressCrowd" viewWidth="1920" viewHeight="1080">
+      <nodes>
+        <!-- The camera, the light and the shadow hold the whole field, whatever the count -->
+        <node name="Camera">
+          <components>
+            <component type="TransformComponent" y="9.5" z="10.5">
+              <rotation x="-0.37139068" y="0" z="0" w="0.92847669" />
+            </component>
+            <component type="Camera3DComponent" />
+          </components>
+        </node>
+        <node name="Sun">
+          <components>
+            <component type="TransformComponent">
+              <rotation x="-0.54436733" y="-0.27218366" z="0" w="0.79346094" />
+            </component>
+            <component type="DirectionalLightComponent" castShadow="true" shadowRadius="9" shadowResolution="2048" shadowBias="0.03" />
+          </components>
+        </node>
+        <node name="Floor">
+          <components>
+            <component type="TransformComponent" />
+            <component type="MeshRendererComponent" shape="Plane">
+              <size x="14" y="0" z="14" />
+              <material>
+                <tint r="150" g="175" b="205" a="255" />
+              </material>
+            </component>
+          </components>
+        </node>
+        <node name="Field">
+          <components>
+            <component type="TransformComponent" />
+            <component type="StressCrowdComponent" />
+          </components>
+        </node>
+        <node name="Run">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
+            <component type="StressRunComponent" />
+          </components>
+        </node>
+        <node name="StressState">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="StressStateComponent" count="12" />
+          </components>
+        </node>
+        <node ref="nodes/StressPanel" />
+        <node ref="nodes/SceneSwitcher" />
+      </nodes>
+    </scene>
   </scenes>
 </SceneManager>

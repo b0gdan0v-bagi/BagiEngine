@@ -74,20 +74,25 @@ namespace BECore::Demo {
         static constexpr auto action = "DemoSwitchScene"_intern;
     };
 
-    /// A stress scene of config/SceneConfig.xml (a copy of the one of BagiStress): the count its StressStateComponent starts with and the most the panel's slider and the control API allow
+    /// A stress scene of config/SceneConfig.xml (a copy of the one of BagiStress): the count its StressStateComponent starts with and the most the panel's slider and the control API allow.
+    /// A scene that is not `counted` (it shows one object) has no count anywhere: no panel plate, no `count` or `set_count` in the control API, and DemoGame answers none
     struct DemoStressScene {
         StringView scene;
         uint32_t count;
         uint32_t cap;
+        bool counted = true;
     };
 
     /// The stress scenes of the demo; `count` is the `count` of the StressStateComponent in each (a test holds the two together). Small, so a Debug frame stays fast
     struct DemoStressNames {
         static constexpr DemoStressScene scenes[] = {
-            {Stress::StressNames::sprites.View(), 300, 3000},
-            {Stress::StressNames::entities.View(), 300, 3000},
-            {Stress::StressNames::ui.View(), 60, 600},
-            {Stress::StressNames::physics.View(), 100, 600},
+            {Stress::StressNames::sprites.View(), 300, 3000},   // sprites
+            {Stress::StressNames::entities.View(), 300, 3000},  // nodes and tweens
+            {Stress::StressNames::ui.View(), 60, 600},          // labels
+            {Stress::StressNames::physics.View(), 100, 600},    // balls
+            {Stress::StressNames::cube.View(), 1, 1, false},    // one cube: no count
+            {Stress::StressNames::cubes.View(), 200, 2000},     // instances of one mesh
+            {Stress::StressNames::crowd.View(), 12, 100},       // animated characters
         };
         static constexpr auto countVar = "demoStressCount"_intern;
         static constexpr auto countAction = "DemoStressCount"_intern;

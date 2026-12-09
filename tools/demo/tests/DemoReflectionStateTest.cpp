@@ -109,13 +109,16 @@ namespace BECore::Demo::Tests {
                 DemoSceneFixture::TearDown();
             }
             ASSERT_NO_FATAL_FAILURE(LoadScene());
+            GiveDevice();
             for (const DemoStressScene& row : DemoStressNames::scenes) {
                 InputEvents::ActionEvent::Emit(DemoSwitcherNames::action, PoolString::Intern(row.scene));
                 for (int i = 0; i < kStepFrames; ++i) {
                     Update();
                     hashes.push_back(ReflectedHash(GetScene()));
                 }
-                InputEvents::ActionEvent::Emit(DemoStressNames::countAction, PoolString::Intern(Format("{}", row.count / 2)));
+                if (row.counted) {
+                    InputEvents::ActionEvent::Emit(DemoStressNames::countAction, PoolString::Intern(Format("{}", row.count / 2)));
+                }
                 for (int i = 0; i < kStepFrames; ++i) {
                     Update();
                     hashes.push_back(ReflectedHash(GetScene()));

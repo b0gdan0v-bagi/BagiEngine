@@ -1,14 +1,17 @@
+#include <BECore/Logger/LogEvent.h>
 #include <BECore/Reflection/Diff/ReflectedCompare.h>
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UISliderComponent.h>
 #include <BECore/UI/UIStrings.h>
 #include <BECore/UI/UITextComponent.h>
+#include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Demo/DemoGame.h>
 #include <Events/InputEvents.h>
 #include <Games/GameText.h>
 #include <Games/IControllableGame.h>
 #include <Physics/PhysicsSimulation.h>
+#include <Stress/Components/StressCrowdComponent.h>
 #include <Stress/Components/StressEntitiesComponent.h>
 #include <Stress/Components/StressPhysicsComponent.h>
 #include <Stress/Components/StressSpritesComponent.h>
@@ -24,13 +27,14 @@ namespace BECore::Demo::Tests {
         constexpr const char* kSwitcherNode = "SceneSwitcher";
         constexpr const char* kPanelNode = "StressPanel";
         constexpr const char* kFieldNode = "Field";
+        constexpr const char* kPlateElement = "StressPlate";
         constexpr int kFramesToBuild = 6;
         constexpr int kFramesAway = 12;
 
     }  // namespace
 
     /// The stress scenes of the shipped scene file: each has its state, the dropdown and the panel, builds its field with the small count when it shows
-    /// and lets go of what runs outside it when another scene shows
+    /// and lets go of what runs outside it when another scene shows. The renderer has a GPU device, so the 3D scenes build
     class DemoStressScenesTest : public DemoSceneFixture {
     protected:
         void SetUp() override {
@@ -39,6 +43,14 @@ namespace BECore::Demo::Tests {
             ASSERT_TRUE(strings.LoadFromFile(file)) << file.CStr();
             ASSERT_TRUE(CoreManager::GetUIStrings().LoadFromXml(strings.GetRoot()).empty());
             ASSERT_NO_FATAL_FAILURE(LoadScene());
+            if (WithDevice()) {
+                GiveDevice();
+            }
+        }
+
+        /// False in the cases that want the renderer of a build with no 3D
+        virtual bool WithDevice() const {
+            return true;
         }
 
         void TearDown() override {
@@ -67,10 +79,20 @@ namespace BECore::Demo::Tests {
             Frames(kFramesToBuild);
         }
 
-        /// What the field of the shown stress scene holds: sprites, nodes, labels or balls
-        size_t Built() const {
+        /// What the shown stress scene with a count holds: sprites, nodes, labels, balls, the cubes (the instances of a frame drawn now, less the floor) or the
+        /// characters under `Field`
+        size_t Built() {
             const SceneNode& field = *BECore::Tests::FindNodeBelow(GetScene().GetRootNode(), kFieldNode);
             const PoolString name = GetScene().GetName();
+            if (name == Stress::StressNames::cubes) {
+                // The first draw of a frame is every instance into the shadow map: the cubes and the floor
+                const size_t first = _device->draws.size();
+                Draw();
+                return _device->draws.size() > first ? _device->draws[first].instanceCount - 1 : 0;
+            }
+            if (name == Stress::StressNames::crowd) {
+                return field.GetChildren().size();
+            }
             if (name == Stress::StressNames::sprites) {
                 return field.GetComponent<Stress::StressSpritesComponent>()->GetObjectCount();
             }
@@ -141,12 +163,18 @@ namespace BECore::Demo::Tests {
     }
 
     TEST_F(DemoStressScenesTest, TheGameShowsEachStressSceneWithItsSmallCountAndBackToTheDemo) {
+        const BECore::Tests::LogRecorder log;
         for (const DemoStressScene& row : DemoStressNames::scenes) {
             SCOPED_TRACE(row.scene.data());
             ASSERT_NO_FATAL_FAILURE(Show(PoolString::Intern(row.scene)));
-            EXPECT_EQ(Built(), row.count);
+            if (row.counted) {
+                EXPECT_EQ(Built(), row.count);
+            }
             ASSERT_NO_FATAL_FAILURE(Show(DemoNames::scene));
         }
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u) << "a renderer that draws 3D makes no error";
+        EXPECT_EQ(log.Count(LogLevel::Warning, {}), 0u);
+        EXPECT_TRUE(_device->errors.empty());
     }
 
     TEST_F(DemoStressScenesTest, TheDropdownShowsEachStressSceneWithItsSmallCountAndBack) {
@@ -157,7 +185,9 @@ namespace BECore::Demo::Tests {
             ASSERT_NO_FATAL_FAILURE(Choose(scene));
             ASSERT_EQ(GetScene().GetName(), scene);
             Frames(kFramesToBuild);
-            EXPECT_EQ(Built(), row.count);
+            if (row.counted) {
+                EXPECT_EQ(Built(), row.count);
+            }
             ASSERT_NO_FATAL_FAILURE(Choose(DemoNames::scene));
             ASSERT_EQ(GetScene().GetName(), DemoNames::scene);
         }
@@ -212,6 +242,9 @@ namespace BECore::Demo::Tests {
 
     TEST_F(DemoStressScenesTest, ThePanelShowsTheCountAndItsSliderChangesTheBuiltCount) {
         for (const DemoStressScene& row : DemoStressNames::scenes) {
+            if (!row.counted) {
+                continue;
+            }
             SCOPED_TRACE(row.scene.data());
             ASSERT_NO_FATAL_FAILURE(Show(PoolString::Intern(row.scene)));
             EXPECT_EQ(VariableOf(DemoStressNames::countVar), Format("{}", row.count).c_str());
@@ -250,7 +283,7 @@ namespace BECore::Demo::Tests {
 
     TEST_F(DemoStressScenesTest, TheControlStateAndActionsFollowTheShownStressScene) {
         ASSERT_NO_FATAL_FAILURE(Show(Stress::StressNames::ui));
-        EXPECT_EQ(State(), R"({"count":60,"maxCount":600,"scene":"StressUi","scenes":["DemoScene","BoardScene","DemoPhysics","StressSprites","StressEntities","StressUi","StressPhysics"]})");
+        EXPECT_EQ(State(), Format(R"({{"count":60,"maxCount":600,"scene":"StressUi","scenes":[{}]}})", ScenesText()));
         const String actions = BECore::Tests::Require(ActionsText(Control()));
         EXPECT_NE(actions.find(R"({"count":30,"type":"set_count"},{"count":120,"type":"set_count"})"), String::npos) << actions.c_str();
 
@@ -297,6 +330,72 @@ namespace BECore::Demo::Tests {
         expectRefused(R"({"type":"set_count"})", ControlErrors::kInvalidParams);
         EXPECT_EQ(StateCount(), DemoStressNames::Find(Stress::StressNames::physics)->count);
         EXPECT_EQ(Control().GetStateVersion(), before);
+    }
+
+    TEST_F(DemoStressScenesTest, TheSliderAndSetCountChangeTheBuiltCountOfTheCubesAndTheCrowd) {
+        for (const PoolString scene : Vector<PoolString>{Stress::StressNames::cubes, Stress::StressNames::crowd}) {
+            SCOPED_TRACE(scene.CStr());
+            ASSERT_NO_FATAL_FAILURE(Show(scene));
+            const DemoStressScene& row = *DemoStressNames::Find(scene);
+
+            EXPECT_EQ(BECore::Tests::Require(PerformActionText(Control(), R"({"count":7,"type":"set_count"})")), R"({"count":7})");
+            Frames(kFramesToBuild);
+            EXPECT_EQ(Built(), 7u);
+
+            InputEvents::ActionEvent::Emit(DemoStressNames::countAction, "100000"_intern);
+            Frames(kFramesToBuild);
+            EXPECT_EQ(Built(), row.cap) << "the cap of the row, not the stress app's";
+            ASSERT_NO_FATAL_FAILURE(Show(DemoNames::scene));
+        }
+    }
+
+    TEST_F(DemoStressScenesTest, TheSceneOfOneCubeHasNoCountAnywhere) {
+        ASSERT_NO_FATAL_FAILURE(Show(Stress::StressNames::ui));
+        EXPECT_TRUE(ElementOf(PanelCanvas(), kPlateElement).style.visible);
+
+        ASSERT_NO_FATAL_FAILURE(Show(Stress::StressNames::cube));
+        EXPECT_FALSE(ElementOf(PanelCanvas(), kPlateElement).style.visible) << "no slider for a count that cannot change";
+        EXPECT_FALSE(Game().GetStressCount().has_value());
+        EXPECT_EQ(State(), Format(R"({{"scene":"StressCube","scenes":[{}]}})", ScenesText()));
+        EXPECT_EQ(BECore::Tests::Require(ActionsText(Control())).find("set_count"), String::npos);
+        const auto refused = PerformActionText(Control(), R"({"count":1,"type":"set_count"})");
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_EQ(StringView(refused.error().code), GameControlErrors::kIllegalAction);
+
+        const uint64_t version = Control().GetStateVersion();
+        EXPECT_FALSE(Game().SetStressCount(50));
+        InputEvents::ActionEvent::Emit(DemoStressNames::countAction, "50"_intern);
+        Frames(kFramesToBuild);
+        EXPECT_EQ(StateCount(), 1u);
+        EXPECT_EQ(Control().GetStateVersion(), version);
+    }
+
+    /// The renderer of a build with no 3D (the web page's software path, a headless run): the engine says so once, and the 2D of the scene stays
+    class DemoStressNoThreeDTest : public DemoStressScenesTest {
+    protected:
+        bool WithDevice() const override {
+            return false;
+        }
+    };
+
+    TEST_F(DemoStressNoThreeDTest, EachThreeDSceneIsNamedOnceHoweverOftenItShowsAndNothingElseIsLogged) {
+        const BECore::Tests::LogRecorder log;
+        for (int visit = 0; visit < 2; ++visit) {
+            for (const PoolString scene : Vector<PoolString>{Stress::StressNames::cube, Stress::StressNames::cubes, Stress::StressNames::crowd}) {
+                SCOPED_TRACE(scene.CStr());
+                ASSERT_NO_FATAL_FAILURE(Show(scene));
+                Draw();
+                ASSERT_NO_FATAL_FAILURE(Show(DemoNames::scene));
+            }
+        }
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Error, {"cannot draw in 3D"}), 3u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Scene 'StressCube': cannot draw in 3D"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"StressCubesComponent: cannot draw in 3D"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Scene 'StressCrowd': cannot draw in 3D"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 3u) << "no other error";
+        EXPECT_EQ(log.Count(LogLevel::Warning, {}), 0u);
     }
 
 }  // namespace BECore::Demo::Tests

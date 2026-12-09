@@ -16,6 +16,7 @@ namespace BECore::Demo {
     namespace {
 
         constexpr float kSliderMin = 1.0f;
+        constexpr auto kPlate = "StressPlate"_intern;
 
     }  // namespace
 
@@ -29,9 +30,19 @@ namespace BECore::Demo {
         if (row == nullptr || context == nullptr) {
             return;
         }
+        const auto canvas = GetNode().GetComponent<UICanvasComponent>();
+        if (canvas) {
+            // Only a change invalidates the canvas, so a steady frame lays nothing out
+            const UIElement* const plate = canvas->GetRoot().FindByName(kPlate);
+            if (plate != nullptr && plate->style.visible != row->counted) {
+                canvas->SetElementVisible(kPlate, row->counted);
+            }
+        }
+        if (!row->counted) {
+            return;
+        }
         CoreManager::GetUIVars().Set(DemoStressNames::countVar, context->GetState().GetCount());
 
-        const auto canvas = GetNode().GetComponent<UICanvasComponent>();
         UIElement* const element = canvas ? canvas->GetRoot().FindByName(DemoStressNames::countElement) : nullptr;
         UISliderComponent* const slider = element ? element->GetComponent<UISliderComponent>() : nullptr;
         const auto cap = static_cast<float>(row->cap);

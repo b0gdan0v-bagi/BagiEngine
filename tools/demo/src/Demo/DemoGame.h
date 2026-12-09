@@ -33,11 +33,11 @@ namespace BECore::Demo {
         /// (Stress::ReleaseStressScene); a call of SceneManager::SetActiveScene past this function does not
         void SwitchScene(PoolString name);
 
-        /// The object count of the stress scene that shows, null while another scene shows
+        /// The object count of the stress scene that shows, null while another scene shows and in one that has no count (a row of DemoStressNames that is not `counted`)
         [[nodiscard]] Optional<uint32_t> GetStressCount() const;
 
         /// Sets the count of the stress scene that shows to @p count, which is the row's cap (DemoStressNames) at most. False, and nothing changed, while no
-        /// stress scene shows. The count moves the state version of the control API when it differs from the one shown. The slider and `set_count` both come here
+        /// stress scene with a count shows. The count moves the state version of the control API when it differs from the one shown. The slider and `set_count` both come here
         bool SetStressCount(uint32_t count);
 
     private:

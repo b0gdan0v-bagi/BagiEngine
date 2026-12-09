@@ -68,6 +68,7 @@ namespace BECore::Demo::Tests {
         /// (what the field generates is not written). Use through ASSERT_NO_FATAL_FAILURE.
         void ExpectOnlyTheCountOfAStressSceneChanges(const DemoStressScene& row) {
             const PoolString scene = PoolString::Intern(row.scene);
+            GiveDevice();
             BECore::Tests::Require(GameManager::GetInstance().GetActive()->Cast<DemoGame>()).SwitchScene(scene);
             ASSERT_EQ(GetScene().GetName(), scene);
             for (int i = 0; i < kSomeFrames; ++i) {
@@ -93,9 +94,10 @@ namespace BECore::Demo::Tests {
             ASSERT_NE(at, String::npos) << oldAttribute.c_str();
             expected.replace(at, oldAttribute.size(), Format("count=\"{}\"", row.count + 1));
             const String saved = BECore::Tests::ReadFile(SavedPath());
-            if (scene == Stress::StressNames::physics) {
-                // The scene sets what depends on its count while it runs (the world's scale, the pose and speed of the shaken box): a Save of a run takes
-                // them, as with a running tween, and the editor refuses a Save during Play. The balls are what must not be written
+            if (scene == Stress::StressNames::physics || scene == Stress::StressNames::cube) {
+                // The scene sets what depends on its count while it runs (the physics' world scale and the pose and speed of the shaken box; the cube's
+                // turn, which it writes into the Field transform): a Save of a run takes them, as with a running tween, and the editor refuses a Save
+                // during Play. The balls are what must not be written
                 EXPECT_EQ(CountOf(saved, "<node "), CountOf(expected, "<node ")) << "generated nodes were saved";
                 EXPECT_NE(saved.find(Format("count=\"{}\"", row.count + 1)), String::npos);
             } else {
