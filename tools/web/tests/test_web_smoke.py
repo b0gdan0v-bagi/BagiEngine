@@ -1212,26 +1212,6 @@ class FakeDownload:
         Path(path).write_bytes(self.data)
 
 
-class FakeDownloadWait:
-    """page.expect_download(): the value is the download the page made inside the block (a timeout error when it made none)."""
-
-    def __init__(self, page):
-        self.page = page
-
-    def __enter__(self):
-        self.page.downloads_made = []
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    @property
-    def value(self):
-        if not self.page.downloads_made:
-            raise TimeoutError("Timeout 15000ms exceeded while waiting for event \"download\"")
-        return self.page.downloads_made[0]
-
-
 class FakeEditsPage:
     """A page for check 11: the edit layer as the world of the test says. `discard_polls` is how many status asks the old document
     answers before the reload; a world with `discard_fails` never reloads and says "failed". Export Changes makes a package of the
@@ -1252,9 +1232,6 @@ class FakeEditsPage:
     def on(self, name, handler):
         handler.__dict__  # Playwright sets an attribute on the handler: a bound builtin such as `list.append` has no room for it
         self.handlers[name] = handler
-
-    def expect_download(self, timeout):
-        return FakeDownloadWait(self)
 
     def export_changes(self, content_version):
         """What edits.js does: a refusal for a layer without a file, else a download of the package."""

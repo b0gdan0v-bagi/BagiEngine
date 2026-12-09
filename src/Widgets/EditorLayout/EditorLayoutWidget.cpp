@@ -329,8 +329,7 @@ namespace BECore {
         if (_discardRunning) {
             ImGui::TextUnformatted("Discarding...");
         } else if (!_discardError.empty()) {
-            ImGui::Text("The edits were taken out of this page, but the browser's storage could not be cleared: they come back at a reload unless a later try works. Discard again to retry. (%s)",
-                        _discardError.c_str());
+            ImGui::Text("The discard failed: %s", _discardError.c_str());
         } else {
             ImGui::TextUnformatted(kDiscardEditsText);
         }

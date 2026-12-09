@@ -52,7 +52,7 @@ namespace BECore {
                                                            "a zip for tools/webedit/apply_edits.py. File > Discard My Edits drops it and brings back the content the page came with. "
                                                            "Deleting or renaming an asset is not possible yet, and the editor's own settings and layouts are not kept."};
         }
-        return {"Nothing is kept", "Nothing you change here is kept: a reload brings back the content the page came with. File > Export Changes still downloads what you saved in this page. "
+        return {"Nothing is kept", "Nothing you change here is kept: a reload brings back the content the page came with. "
                                    "This browser refused to store the edits of the page, or the page could not be named."};
     }
 

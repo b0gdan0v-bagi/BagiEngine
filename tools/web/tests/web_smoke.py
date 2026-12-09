@@ -176,6 +176,7 @@ EDITS_RELOAD_MARKER = "__bagiSmokeBeforeDiscard"
 # watched for a download that must not come, and the commit names of the page's manifest.json that edits.js keeps
 EDITS_EXPORT_CONTENT_VERSION = 17
 EDITS_NO_DOWNLOAD_WAIT_SECONDS = 0.5
+EDITS_DOWNLOAD_POLL_MILLISECONDS = 100
 EDITS_COMMIT_NAMES = ("engine", "game")
 EDITS_COMMIT_PATTERN = re.compile(r"[0-9a-f]{7,64}")
 # Check 9: the console line of Application.cpp, the two chords of ProfilerToggle.h, the file the overlay saves, and what a good trace
@@ -1680,7 +1681,7 @@ def run_edits_persistence(browser, url: str, options: Options) -> EditsPersistRu
         run.error = "the game did not draw a frame (the module may not have run), so the edit layer was not tried"
         return run
     downloads = []
-    page.on("download", lambda download: downloads.append(download))  # Playwright marks the handler: a bound builtin cannot be
+    page.on("download", lambda download: downloads.append(download))  # a lambda: Playwright sets an attribute on the handler
     run.empty_export = ask_export(page, None, downloads)
     answer = page.evaluate(EDITS_WRITE_SCRIPT, [EDITS_FILE_NAME, run.written, EDITS_FLUSH_TIMEOUT_SECONDS * 1000])
     run.state = answer.get("state")
@@ -1719,21 +1720,26 @@ def run_edits_persistence(browser, url: str, options: Options) -> EditsPersistRu
 
 
 def ask_export(page, folder: Path | None, downloads: list) -> EditsExport:
-    """Calls Module.bagiEdits.exportChanges(EDITS_EXPORT_CONTENT_VERSION) and tells what came of it. With a `folder` the call is
-    made inside the page's expect_download, and the file is saved there and read as a package when the call says "done"; without,
-    the page is watched for EDITS_NO_DOWNLOAD_WAIT_SECONDS and `downloads` (every download of the page) says whether one came."""
+    """Calls Module.bagiEdits.exportChanges(EDITS_EXPORT_CONTENT_VERSION) and tells what came of it. `downloads` is every download
+    of the page (the page's own handler fills it). With a `folder` a "done" answer is waited for up to EDITS_FLUSH_TIMEOUT_SECONDS,
+    the file is saved there and read as a package; a refusal waits for nothing, so its message is not hidden by a time-out. Without
+    a folder the page is watched for EDITS_NO_DOWNLOAD_WAIT_SECONDS and `downloads` says whether one came."""
     export = EditsExport()
     saved = None
+    before = len(downloads)
     try:
-        if folder is not None:
-            with page.expect_download(timeout=EDITS_FLUSH_TIMEOUT_SECONDS * 1000) as download_info:
-                answer = page.evaluate(EDITS_EXPORT_SCRIPT, EDITS_EXPORT_CONTENT_VERSION)
-            if answer.get("state") == "done":  # a refusal makes no download: waiting for one would hide its message
-                saved = folder / "export.zip"
-                download_info.value.save_as(str(saved))
-        else:
-            answer = page.evaluate(EDITS_EXPORT_SCRIPT, EDITS_EXPORT_CONTENT_VERSION)
+        answer = page.evaluate(EDITS_EXPORT_SCRIPT, EDITS_EXPORT_CONTENT_VERSION)
+        if folder is None:
             page.wait_for_timeout(EDITS_NO_DOWNLOAD_WAIT_SECONDS * 1000)
+        elif answer.get("state") == "done":
+            for _ in range(int(EDITS_FLUSH_TIMEOUT_SECONDS * 1000 / EDITS_DOWNLOAD_POLL_MILLISECONDS)):
+                if len(downloads) > before:
+                    break
+                page.wait_for_timeout(EDITS_DOWNLOAD_POLL_MILLISECONDS)
+            if len(downloads) == before:
+                raise TimeoutError(f"Timeout {EDITS_FLUSH_TIMEOUT_SECONDS * 1000:.0f}ms exceeded while waiting for event \"download\"")
+            saved = folder / "export.zip"
+            downloads[before].save_as(str(saved))
     except Exception as error:  # no download within the time-out, or one that could not be saved
         text = str(error).strip()
         export.state = "none"
