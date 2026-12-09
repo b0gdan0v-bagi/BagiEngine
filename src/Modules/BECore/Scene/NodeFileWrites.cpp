@@ -27,13 +27,18 @@ namespace BECore {
             return root.attribute(kPatchValueKey.data()) ? root : root.child(kPatchValueKey.data());
         }
 
+        /// @p path of an object that stands at @p prefix of a component
+        String PlaceBelow(StringView prefix, StringView path) {
+            return prefix.empty() ? String(path) : Format("{}.{}", prefix, path);
+        }
+
         /**
          * @brief Appends the leaves a whole replacement of the compound at @p path stands for: `rotation` of a `Quat` is `rotation.x`, `rotation.y`, ...
          *
          * A struct that writes itself as a few attributes (`Quat`, `Color`) is a leaf to the diff, but its members are leaves to the writes. A value that
          * is anything else, or whose members the document cannot name, is not appended and the answer is false.
          */
-        bool AppendMembers(const IComponent& reference, const IComponent& edited, const ReflectedPatchOp& op, Vector<ContentWrite>& writes) {
+        bool AppendMembers(const TypedRef& reference, const TypedRef& edited, StringView prefix, const ReflectedPatchOp& op, Vector<ContentWrite>& writes) {
             pugi::xml_document beforeText;
             pugi::xml_document afterText;
             const pugi::xml_node before = FindValue(beforeText, op.before);
@@ -52,11 +57,11 @@ namespace BECore {
                     continue;
                 }
                 const String member = Format("{}.{}", op.path, now.name());
-                const std::expected<PropertyValue, PropertyError> value = GetProperty(TypedRef::Of(edited), member);
-                if (!value || !GetProperty(TypedRef::Of(reference), member)) {
+                const std::expected<PropertyValue, PropertyError> value = GetProperty(edited, member);
+                if (!value || !GetProperty(reference, member)) {
                     return false;
                 }
-                writes.push_back({member, *value});
+                writes.push_back({PlaceBelow(prefix, member), *value});
             }
             size_t beforeMembers = 0;
             for (const pugi::xml_attribute ignored : before.attributes()) {
@@ -88,10 +93,13 @@ namespace BECore {
 
     namespace NodeFileWrites {
 
-        std::expected<Vector<ContentWrite>, String> CollectWrites(const IComponent& reference, const IComponent& edited, Span<const StringView> onlyFields) {
+        std::expected<Vector<ContentWrite>, String> CollectObjectWrites(const TypedRef& reference, const TypedRef& edited, StringView prefix, Span<const StringView> onlyFields) {
             Vector<ContentWrite> writes;
-            const StringView type = edited.GetTypeMeta().typeName;
-            const std::expected<ReflectedPatch, PatchError> patch = ReflectedDiff(TypedRef::Of(reference), TypedRef::Of(edited));
+            if (!reference || !edited) {
+                return std::unexpected(String("an object that is not reflected cannot be compared"));
+            }
+            const StringView type = edited.type->Name();
+            const std::expected<ReflectedPatch, PatchError> patch = ReflectedDiff(reference, edited);
             if (!patch) {
                 return std::unexpected(Format("{} cannot be compared: {}", type, patch.error().message));
             }
@@ -107,16 +115,21 @@ namespace BECore {
                 if (!FindValue(beforeText, op.before) || !FindValue(afterText, op.after)) {
                     return RefusePlace(type, op.path, "an optional was engaged or emptied or a pointer was set or cleared");
                 }
-                const std::expected<PropertyValue, PropertyError> before = GetProperty(TypedRef::Of(reference), op.path);
-                const std::expected<PropertyValue, PropertyError> after = GetProperty(TypedRef::Of(edited), op.path);
+                const std::expected<PropertyValue, PropertyError> before = GetProperty(reference, op.path);
+                const std::expected<PropertyValue, PropertyError> after = GetProperty(edited, op.path);
                 if (before && after) {
-                    writes.push_back({op.path, *after});
-                } else if (!AppendMembers(reference, edited, op, writes)) {
+                    writes.push_back({PlaceBelow(prefix, op.path), *after});
+                } else if (!AppendMembers(reference, edited, prefix, op, writes)) {
                     return RefusePlace(type, op.path, "a whole list, a pointer, a variant or a value without members was replaced");
                 }
             }
-            if (reference.IsEnabled() != edited.IsEnabled() && IsWanted(onlyFields, kEnabledPath)) {
-                writes.push_back({String(kEnabledPath), PropertyValue(std::in_place_type<bool>, edited.IsEnabled())});
+            return writes;
+        }
+
+        std::expected<Vector<ContentWrite>, String> CollectWrites(const IComponent& reference, const IComponent& edited, Span<const StringView> onlyFields) {
+            auto writes = CollectObjectWrites(TypedRef::Of(reference), TypedRef::Of(edited), {}, onlyFields);
+            if (writes && reference.IsEnabled() != edited.IsEnabled() && IsWanted(onlyFields, kEnabledPath)) {
+                writes->push_back({String(kEnabledPath), PropertyValue(std::in_place_type<bool>, edited.IsEnabled())});
             }
             return writes;
         }

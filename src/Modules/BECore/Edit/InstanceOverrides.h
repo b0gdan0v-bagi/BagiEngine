@@ -13,9 +13,12 @@
 
 namespace BECore {
 
+    class ContentDocuments;
+    class EditJournal;
     class HashSerializer;
     class IComponent;
     class NodeFileImages;
+    class NodeFileSync;
     class Scene;
 
     /// What kind of difference to its node file an InstanceOverride is. `Part` is a UI component of a canvas element
@@ -72,6 +75,42 @@ namespace BECore {
         size_t _prefabAt = 0;                          // and its place there
     };
 
+    /// How much of what an instance overrides one ApplyToPrefab() takes: one item, the journaled fields of one component, or those of a node and everything below it
+    CORE_ENUM(PrefabApplyScope, uint8_t, Item, Component, Node)
+
+    /// What to apply to a prefab. Made by the three functions, which say what each scope needs
+    class PrefabApplyRequest {
+    public:
+        /// @p item is one of Of(); a row of the section takes it whatever the journal says
+        [[nodiscard]] static PrefabApplyRequest OfItem(const InstanceOverride& item);
+        /// The fields of @p component, one of @p node, that were edited
+        [[nodiscard]] static PrefabApplyRequest OfComponent(const SceneNode& node, const IComponent& component);
+        /// The fields of @p node and of everything below it that were edited
+        [[nodiscard]] static PrefabApplyRequest OfNode(const SceneNode& node);
+
+    private:
+        friend class InstanceOverrides;
+
+        PrefabApplyScope _scope = PrefabApplyScope::Item;
+        /// Item: the item. Component: the node, the class of the component and its place among those of the class. Node: the node
+        InstanceOverride _target;
+    };
+
+    /// What ApplyToPrefab() did. A line of `skipped` is one item that was left out, with the reason
+    struct PrefabApplyResult {
+        /// The items now in a node file
+        size_t applied = 0;
+        /// The references of the node files that were written
+        Vector<String> files;
+        Vector<String> skipped;
+        /// What a save had to say beside the write: unsaved edits of the document that went into the file, what the writer could not keep as it was
+        Vector<String> notes;
+        /// Why nothing was done for some or all files: not editable, would not load, not saved, a Play runs. Empty when none failed
+        String error;
+        /// The instances of the scenes that were made anew from the changed files
+        size_t replaced = 0;
+    };
+
     /**
      * @brief What a node of a scene and everything below it overrides of the node files, item by item. Main thread only
      *
@@ -116,8 +155,19 @@ namespace BECore {
         /// Reverts, as one step, every revertible item of @p node and below; the name of @p node itself stays. False when nothing was recorded
         bool RevertAll(Scene& scene, SceneNode& node);
 
+        /**
+         * @brief Writes the live values of the field items of @p request into the node files of the instances they belong to, and makes every instance of them follow
+         *
+         * Per file one write for each node and component, one save and, once the files are saved, one NodeFileSync::Apply(); each instance keeps the overrides it has besides, and
+         * the applied item is none after it. The component and node scopes take only what @p journal says was edited; the rest is a line of `skipped`. @p documents give the open
+         * documents of the node files, so unsaved edits of a node file window go into the save. Nothing is recorded in the scene's history. The contract: `CLAUDE.md` of this folder,
+         * "What an instance overrides".
+         */
+        [[nodiscard]] PrefabApplyResult ApplyToPrefab(Scene& scene, const PrefabApplyRequest& request, EditJournal& journal, ContentDocuments& documents, NodeFileSync& sync);
+
     private:
         class Comparison;
+        class PrefabApplication;
 
         struct Place {
             InstancePlaceKind kind = InstancePlaceKind::Outside;
