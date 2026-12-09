@@ -51,13 +51,13 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 
 ## Node file documents
 
-`NodeFileDocument`: a node file edited as data, for the `doc_*` methods (`.claude/rules/control-document-api.md`), over `XmlFileDocument`. Nested instances are expanded for a request and kept as `<node ref>` in what it saves. A save patches the file as "Saving" does, and a change on disk of it or of a file it nests is read with the unsaved fields moved onto it (`PatchNodeElement`). A save reaches edited scenes (`Edit/CLAUDE.md`, "A changed node file").
+`NodeFileDocument`: a node file edited as data, for the `doc_*` methods (`.claude/rules/control-document-api.md`), over `XmlFileDocument`. Nested instances are expanded for a request and kept as `<node ref>` in what it saves. A save patches the file as "Saving" does (`PatchNodeElement`, removals too); a change on disk of it or of a file it nests is read with the unsaved fields moved onto it. A save reaches edited scenes (`Edit/CLAUDE.md`, "A changed node file").
 
 For a window over it: `GetRevision()` moves exactly when the current form does (no I/O), `PeekHistory()` reads no file, `MakeView()` is a detached node of the current form (null before the first read), and `SetMany(where, writes)` writes several leaves as one step, or none when one is refused (`Set` is its case of one). `NodeFileWrites` turns the difference of a live component or node and the file's into those writes (what no leaf says is refused with the path; `onlyFields` limits it to some fields).
 
 ## Editing the tree
 
-`Scene::MoveNode` reparents and reorders (components stay), `DuplicateNode` deep-copies a subtree after the original, `InsertNode` wires a node never in a scene (`DeserializeNode`); what each refuses: `Scene.h`. Shape-derived data reads `GetMoveCount()`. `SceneNode::InsertComponent(component, index)` attaches an initialized component (`DeserializeComponent`) without `Initialize()`, replacing nothing (undo: `Edit/CLAUDE.md`).
+`Scene::MoveNode` reparents and reorders (components stay), `DuplicateNode` deep-copies a subtree after the original, `InsertNode` wires a node never in a scene; what each refuses: `Scene.h`. Shape-derived data reads `GetMoveCount()`. `SceneNode::InsertComponent(component, index)` attaches an initialized component (`DeserializeComponent`) without `Initialize()`, replacing nothing (undo: `Edit/CLAUDE.md`).
 
 ## Component lifecycle
 

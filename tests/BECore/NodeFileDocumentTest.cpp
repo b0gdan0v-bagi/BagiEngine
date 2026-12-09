@@ -117,6 +117,20 @@ namespace BECore::Tests {
             void PatchRoot(pugi::xml_node /*root*/, StringView /*current*/, StringView /*base*/) override {}
         };
 
+        /// Makes the edits of a shape that no leaf write says: the test gives the form
+        class FormEditedNodeFileDocument final : public NodeFileDocument {
+        public:
+            using NodeFileDocument::NodeFileDocument;
+
+            [[nodiscard]] String Form() const {
+                return String(GetForm());
+            }
+
+            void Change(String form) {
+                Commit(std::move(form), "Change the shape");
+            }
+        };
+
     }  // namespace
 
     class NodeFileDocumentTest : public ::testing::Test {
@@ -249,6 +263,24 @@ namespace BECore::Tests {
         EXPECT_TRUE(Save().empty());
         EXPECT_EQ(ChangedLines(_original, ReadFile(File())), (Vector<String>{R"(    <component type="TransformComponent" y="20" x="77" z="0" />)"}));
         EXPECT_FALSE(_document->HasUnsavedEdits());
+    }
+
+    TEST_F(NodeFileDocumentTest, ASaveOfAChangedShapeRemovesWhatWentAndKeepsTheLayoutOfTheRest) {
+        _fileSystem.Initialize();
+        FormEditedNodeFileDocument document(_fileSystem, "nodes/Box"_intern);
+        ASSERT_TRUE(document.Get(At("x", kTransform)));
+        String form = document.Form();
+        form = Replaced(form, R"(<component type="RectComponent" width="30" height="40"/>)", "");
+        form = Replaced(form, R"(<node name="Tag" layer="2"/>)", "");
+        document.Change(form);
+
+        const std::expected<Vector<String>, ControlError> saved = document.Save();
+        ASSERT_TRUE(saved) << saved.error().message.c_str();
+        EXPECT_TRUE(saved->empty()) << "a note: " << (saved->empty() ? "" : saved->front().c_str());
+
+        String expected = Replaced(_original, "    <component type=\"RectComponent\" width=\"30\" height=\"40\" />\n", "");
+        expected = Replaced(expected, "    <node name=\"Tag\" layer=\"2\" />\n", "");
+        EXPECT_EQ(ReadFile(File()), expected);
     }
 
     TEST_F(NodeFileDocumentTest, ADefaultWrittenBackTakesTheAttributeOutOfTheElement) {
