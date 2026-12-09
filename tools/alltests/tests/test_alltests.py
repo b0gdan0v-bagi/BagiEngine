@@ -398,6 +398,46 @@ def test_two_long_names_that_share_a_prefix_get_two_ids():
     assert len(alltests.entry_id(first)) <= alltests.MAX_ID_LENGTH
 
 
+@pytest.mark.parametrize("test, expected", [
+    ("Core.Adds", "alltests-mahjong-Core-Adds"),
+    ("<build>", "alltests-mahjong-build"),
+    ("<many>", "alltests-mahjong-many-failures"),
+])
+def test_an_id_of_another_area_than_the_engines_carries_the_area(test, expected):
+    assert alltests.entry_id(test, "mahjong") == expected
+    assert alltests.entry_id(test) == alltests.entry_id(test, "engine") != expected
+
+
+def test_long_names_of_a_game_area_keep_the_limit_and_stay_apart():
+    first, second = "A" * 100 + ".One", "A" * 100 + ".Two"
+    ids = [alltests.entry_id(name, "mahjong") for name in (first, second)]
+    assert ids[0] != ids[1] and all(entry.startswith("alltests-mahjong-") and len(entry) <= alltests.MAX_ID_LENGTH for entry in ids)
+
+
+def test_a_game_failure_files_its_own_entry_and_leaves_the_engines_of_the_same_test(rig, monkeypatch):
+    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
+    rig.run()
+    commit(rig.repo, "second")
+    assert rig.run("--area", "mahjong") == alltests.EXIT_RED
+    store = rig.store()
+    assert sorted(store) == ["alltests-Core-Sorts", "alltests-mahjong-Core-Sorts"]
+    assert (store["alltests-Core-Sorts"]["area"], store["alltests-Core-Sorts"]["version"]) == ("engine", 1)
+    assert store["alltests-mahjong-Core-Sorts"]["area"] == "mahjong"
+
+
+def test_an_entry_of_another_area_is_not_edited_and_becomes_a_draft(rig, monkeypatch, capsys):
+    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
+    (rig.tmp / "store.json").write_text(json.dumps({"alltests-mahjong-Core-Sorts": {
+        "area": "engine", "title": "t", "status": "closed", "version": 4, "body": "engine's"}}), encoding="utf-8")
+    assert rig.run("--area", "mahjong") == alltests.EXIT_RED
+    entry = rig.store()["alltests-mahjong-Core-Sorts"]
+    assert (entry["status"], entry["version"], entry["body"]) == ("closed", 4, "engine's")
+    assert [call[3] for call in rig.calls("todo")] == ["show"]
+    assert rig.drafts() == ["alltests-mahjong-Core-Sorts.md"]
+    assert "belongs to the area engine, not mahjong" in capsys.readouterr().out
+    assert rig.results()["results"][rig.first]["entries"] == ["alltests-mahjong-Core-Sorts (not filed)"]
+
+
 def test_a_suite_runs_its_test_preset_and_is_recorded_apart_from_the_full_run(rig, monkeypatch, capsys):
     monkeypatch.setenv("FAKE_FLAKY", "Core.Adds")
     assert rig.run("--suite", "apk") == alltests.EXIT_GREEN

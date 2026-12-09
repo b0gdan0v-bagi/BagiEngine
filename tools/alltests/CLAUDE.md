@@ -49,7 +49,8 @@ Exit code 0 green, 3 red, 1 an error (nothing recorded), 2 a wrong argument. `--
 
 Through the todo CLI (`tools/todo/todo.py --actor alltests`, run in the repository, so its `.env` holds the token; `--area` is the area, `engine` by default):
 
-- One entry `alltests-<test>` per test that failed twice (characters outside `[A-Za-z0-9_-]` become `-`; a long name keeps a hash). A failing configure or build is `alltests-build`; more failing tests than `--max-entries` are one entry `alltests-many-failures` that lists them.
+- One entry `alltests-<test>` per test that failed twice (characters outside `[A-Za-z0-9_-]` become `-`; a long name keeps a hash). A failing configure or build is `alltests-build`; more failing tests than `--max-entries` are one entry `alltests-many-failures` that lists them. The store's ids are global, so a run with an `--area` other than `engine` puts the area into every id (`alltests-<area>-<test>`, `alltests-<area>-build`; the same hash rule inside `MAX_ID_LENGTH`): a game's failure never lands in an entry of another repository. The engine's ids stay as they are.
+- **An entry of another area is never edited.** When the entry of the id exists in an area other than the run's (a name that two areas' ids reach, or an entry filed by hand), the store counts as refusing that entry: the failure is a draft below and one `alltests:` line says whose the entry is.
 - One entry serves the full run and every suite: its body names the preset of the last failing run.
 - The body: the commit, the first commit seen failing, the commits since the newest green ancestor (`git log`; for a suite the newest of its own greens and the full ones), the command that reproduces it and the tail of the second run's output.
 - A failure of a test that has an entry updates its body (`edit --expected-version`); a closed one is reopened. A green run never closes an entry: the fix's merge does, and it calls no store.
