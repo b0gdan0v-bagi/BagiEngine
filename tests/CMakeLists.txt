@@ -181,10 +181,14 @@ if(Python3_FOUND)
     # (cmake/BagiEngine.cmake), the entry point a game's CI calls
     be_add_game_tables_check(NAME BagiTablesCheckHeroes
         MANIFEST ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/manifest.json
-        OUT_DIR ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/expected)
+        OUT_DIR ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/expected
+        CSV_DIR ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/csv
+        SCHEMA ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/schema.json)
     be_add_game_tables_check(NAME BagiTablesCheckRoster
         MANIFEST ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/roster/manifest.json
-        OUT_DIR ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/roster/expected)
+        OUT_DIR ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/roster/expected
+        CSV_DIR ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/roster/csv
+        SCHEMA ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/schema.json)
     # The hygiene checks read the whole tree and none of them tests behaviour: the full run (<preset>-all) has them, the everyday one does not
     set_tests_properties(BagiThirdPartyNotices BagiIncludeStyle BagiPoolStrings BagiTypesCheck BagiLogCalls BagiHeadersStandalone PROPERTIES LABELS extended)
 endif()
