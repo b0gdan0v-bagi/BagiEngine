@@ -20,6 +20,7 @@ namespace BECore {
         inline constexpr auto kFileChanges = "FileChanges"_intern;
         inline constexpr auto kFieldHelp = "FieldHelp"_intern;
         inline constexpr auto kStringTable = "StringTable"_intern;
+        inline constexpr auto kThemeEditor = "ThemeEditor"_intern;
         inline constexpr auto kActivity = "Activity"_intern;
         inline constexpr auto kParticleEditor = "ParticleEditor"_intern;
     }  // namespace EditorPanelIds

@@ -48,6 +48,7 @@
         <element type="PanelMenuItem" id="particleEditor" text="Particle Editor" command="view.particleEditor"/>
         <element type="PanelMenuItem" id="fieldHelp" text="Field Help" command="view.fieldHelp"/>
         <element type="PanelMenuItem" id="stringTable" text="String Table" command="view.stringTable"/>
+        <element type="PanelMenuItem" id="themeEditor" text="Theme Editor" command="view.themeEditor"/>
         <element type="PanelSeparator" id="layoutsLine"/>
         <element type="PanelMenu" id="layouts" title="Layouts" enableWhen="menu.hasStore" openCommand="layouts.menuOpened">
           <elements>

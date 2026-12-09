@@ -42,6 +42,9 @@
       asset="StringTablePanel" />
     <widget
       type="AssetPanelWidget"
+      asset="ThemeEditorPanel" />
+    <widget
+      type="AssetPanelWidget"
       asset="ConfigEditorPanel" />
     <widget
       type="AssetPanelWidget"
