@@ -3,6 +3,7 @@
 import json
 import shutil
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,7 @@ if str(TOOL_DIR) not in sys.path:
     sys.path.insert(0, str(TOOL_DIR))
 
 from schema_model import Schema  # noqa: E402
+from tables import main  # noqa: E402
 
 
 @pytest.fixture
@@ -60,6 +62,28 @@ class Workspace:
     def write_sheet(self, name: str, text: str) -> None:
         (self.csv_dir / f"{name}.csv").write_text(text, encoding="utf-8", newline="")
 
+    def edit_sheet(self, name: str, old: str, new: str) -> None:
+        """Replaces `old` in the sheet's file; `old` must be there, so a changed fixture fails the test that edits it."""
+        path = self.csv_dir / f"{name}.csv"
+        text = path.read_text(encoding="utf-8")
+        assert old in text, f"{old!r} is not in {name}.csv"
+        path.write_text(text.replace(old, new, 1), encoding="utf-8", newline="")
+
+    def append_rows(self, name: str, rows: str) -> None:
+        path = self.csv_dir / f"{name}.csv"
+        path.write_text(path.read_text(encoding="utf-8") + rows, encoding="utf-8", newline="")
+
+    def edit_schema(self, change: Callable[[dict[str, dict]], None]) -> None:
+        """Applies `change` to the types of the schema by name."""
+        data = json.loads(self.schema.read_text(encoding="utf-8"))
+        change({entry["name"]: entry for entry in data["types"]})
+        self.schema.write_text(json.dumps(data), encoding="utf-8")
+
+    def edit_manifest(self, change: Callable[[dict], None]) -> None:
+        data = json.loads(self.manifest.read_text(encoding="utf-8"))
+        change(data)
+        self.write_manifest(data)
+
     def write_manifest(self, data: dict) -> None:
         self.manifest.write_text(json.dumps(data), encoding="utf-8")
 
@@ -68,3 +92,9 @@ class Workspace:
 
     def check_args(self) -> list[str]:
         return ["check", "--manifest", str(self.manifest), "--out-dir", str(self.out_dir)]
+
+
+def run_import(workspace: Workspace, capsys: pytest.CaptureFixture[str]) -> tuple[int, list[str]]:
+    """The exit code of `import` and the lines it printed to stderr."""
+    code = main(workspace.import_args())
+    return code, capsys.readouterr().err.splitlines()
