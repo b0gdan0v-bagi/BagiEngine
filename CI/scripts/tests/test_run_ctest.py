@@ -1,0 +1,122 @@
+"""run_ctest.py with a fake `ctest` script and a stub for the scan: no real hang is made."""
+
+import os
+import signal
+import stat
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import run_ctest  # noqa: E402
+import stuck_processes  # noqa: E402
+
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the fake ctest is a sh script")
+
+FAKE_EXIT_0 = '#!/bin/sh\necho "args: $*"\necho "folder: $(pwd -P)"\nexit 0\n'
+FAKE_EXIT_3 = '#!/bin/sh\necho "1 test failed" >&2\nexit 3\n'
+FAKE_SLEEP = '#!/bin/sh\necho started\nsleep 30\nexit 0\n'
+STUCK = stuck_processes.Stuck(4242, 1, "UE", 3725, "build/macos-debug/bin/DemoTests --gtest_filter=A.*")
+
+
+def fake_ctest(tmp_path: Path, body: str) -> str:
+    path = tmp_path / "ctest"
+    path.write_text(body, encoding="utf-8", newline="\n")
+    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+    return str(path)
+
+
+def never_scan(_root):
+    raise AssertionError("the scan runs only after a deadline")
+
+
+def test_the_exit_code_of_ctest_and_its_arguments_and_folder_pass_through(tmp_path, capfd):
+    ctest = fake_ctest(tmp_path, FAKE_EXIT_0)
+    assert run_ctest.main(["--ctest", ctest, "--root", str(tmp_path), "--", "--preset", "macos-debug", "-R", "A B"],
+                          scan=never_scan) == 0
+    out = capfd.readouterr().out
+    assert "args: --preset macos-debug -R A B" in out
+    assert f"folder: {tmp_path.resolve()}" in out
+
+
+def test_a_failing_ctest_keeps_its_code(tmp_path, capfd):
+    ctest = fake_ctest(tmp_path, FAKE_EXIT_3)
+    assert run_ctest.main(["--ctest", ctest, "--root", str(tmp_path), "--"], scan=never_scan) == 3
+    assert "1 test failed" in capfd.readouterr().err
+
+
+def test_a_deadline_kills_the_group_and_exits_124_when_nothing_is_stuck(tmp_path, capfd):
+    ctest = fake_ctest(tmp_path, FAKE_SLEEP)
+    scanned = []
+    began = time.monotonic()
+    code = run_ctest.main(["--ctest", ctest, "--root", str(tmp_path), "--deadline", "1", "--"],
+                          scan=lambda root: scanned.append(root) or [])
+    assert code == run_ctest.EXIT_DEADLINE
+    assert time.monotonic() - began < 10
+    assert scanned == [tmp_path.resolve()]
+    assert "the deadline of 1 s passed" in capfd.readouterr().err
+
+
+def test_a_deadline_with_stuck_children_names_them_and_exits_125(tmp_path, capfd):
+    ctest = fake_ctest(tmp_path, FAKE_SLEEP)
+    code = run_ctest.main(["--ctest", ctest, "--root", str(tmp_path), "--deadline", "1", "--"], scan=lambda root: [STUCK])
+    assert code == run_ctest.EXIT_STUCK
+    err = capfd.readouterr().err
+    assert "stuck: 4242 01:02:05 build/macos-debug/bin/DemoTests --gtest_filter=A.*" in err
+    assert "only a reboot" in err
+
+
+def test_the_killed_ctest_leaves_no_child_of_its_group(tmp_path):
+    marker = tmp_path / "child-alive"
+    body = f'#!/bin/sh\n(sleep 2; touch "{marker}") &\nsleep 30\n'
+    ctest = fake_ctest(tmp_path, body)
+    run_ctest.main(["--ctest", ctest, "--root", str(tmp_path), "--deadline", "0.5", "--"], scan=lambda root: [])
+    time.sleep(2.5)
+    assert not marker.exists()
+
+
+def test_a_missing_ctest_and_a_bad_deadline_are_errors(tmp_path):
+    assert run_ctest.main(["--ctest", str(tmp_path / "nope"), "--root", str(tmp_path), "--"], scan=never_scan) == run_ctest.EXIT_ERROR
+    assert run_ctest.main(["--ctest", "ctest", "--deadline", "0", "--"], scan=never_scan) == run_ctest.EXIT_ERROR
+
+
+def test_a_ctest_killed_by_a_signal_gives_128_plus_the_signal(tmp_path):
+    ctest = fake_ctest(tmp_path, "#!/bin/sh\nkill -9 $$\n")
+    assert run_ctest.main(["--ctest", ctest, "--root", str(tmp_path), "--"], scan=never_scan) == 128 + signal.SIGKILL
+
+
+def pid_is_gone(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
+@pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGHUP])
+def test_a_signal_to_the_script_kills_ctest_and_its_group(tmp_path, signum):
+    pid_file = tmp_path / "ctest.pid"
+    ctest = fake_ctest(tmp_path, f'#!/bin/sh\necho $$ > "{pid_file}"\nsleep 60\n')
+    script = Path(run_ctest.__file__)
+    wrapper = subprocess.Popen([sys.executable, str(script), "--ctest", ctest, "--root", str(tmp_path), "--"])
+    fake_pid = None
+    try:
+        until = time.monotonic() + 10
+        while time.monotonic() < until and not (pid_file.exists() and pid_file.read_text().strip()):
+            time.sleep(0.05)
+        fake_pid = int(pid_file.read_text().strip())
+        wrapper.send_signal(signum)
+        assert wrapper.wait(timeout=20) == 128 + signum
+        until = time.monotonic() + 5
+        while time.monotonic() < until and not pid_is_gone(fake_pid):
+            time.sleep(0.05)
+        assert pid_is_gone(fake_pid)
+    finally:
+        if wrapper.poll() is None:
+            wrapper.kill()
+        if fake_pid is not None and not pid_is_gone(fake_pid):
+            os.kill(fake_pid, signal.SIGKILL)
