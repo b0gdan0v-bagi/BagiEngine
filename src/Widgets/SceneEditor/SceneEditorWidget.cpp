@@ -962,7 +962,11 @@ namespace BECore {
             const auto& typeMeta = component->GetTypeMeta();
 
             _edits.BeginCard(*_lastScene, i, *component);
-            const ComponentCardAnswer answer = DrawComponentCard(static_cast<int>(i), *component, card, [&]() -> bool {
+            ComponentApplyOffer applyOffer;
+            if (prefab != nullptr && prefab->IsOfPrefab(*component)) {
+                applyOffer = {true, prefab->CanApplyComponent(*component)};
+            }
+            const ComponentCardAnswer answer = DrawComponentCard(static_cast<int>(i), *component, card, applyOffer, [&]() -> bool {
                 bool changed = false;
                 if (typeMeta.typeHash == UICanvasComponent::GetStaticTypeMeta().typeHash && RenderUIElements(static_cast<UICanvasComponent&>(*component.Get()))) {
                     changed = true;
@@ -980,6 +984,9 @@ namespace BECore {
                 _edits.CommitCard(*_lastScene, i, *component);
             }
 
+            if (answer.applyToPrefab) {
+                prefab->RequestApplyComponent(*component);
+            }
             if (answer.remove) {
                 componentToRemove = PoolString::Intern(typeMeta.typeName);
                 break;
@@ -991,13 +998,13 @@ namespace BECore {
             _edits.Release();
         } else if (prefab != nullptr && prefab->HasRequest()) {
             // After the cards, which read the fields and hold what a revert may remove
-            ApplyPrefabRevert(*selected);
+            ApplyPrefabRequest(*selected);
         }
 
         ImGui::EndDisabled();
     }
 
-    void SceneEditorWidget::ApplyPrefabRevert(SceneNode& node) {
+    void SceneEditorWidget::ApplyPrefabRequest(SceneNode& node) {
         if (!_prefabOverrides->RequestChangesTree()) {
             _prefabOverrides->Apply(*_lastScene, node);
             _inexactUIElement = nullptr;
@@ -1017,6 +1024,9 @@ namespace BECore {
         _hierarchy.selected = _selection.Primary();
         AnnounceSelection(_lastScene);
         AnnounceUIElement(_lastScene);
+        if (const Optional<PrefabApplyToast> report = _prefabOverrides->TakeApplyReport()) {
+            EditorToastEvent::Emit(report->level, report->text);
+        }
     }
 
     void SceneEditorWidget::SaveScene() {

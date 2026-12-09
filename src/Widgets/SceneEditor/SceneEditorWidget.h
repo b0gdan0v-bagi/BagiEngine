@@ -248,9 +248,10 @@ namespace BECore {
         /// without its asset line keeps the component list. What a card changes and its "Remove" are steps of the edit history (SceneEditorEdits)
         void DrawComponents();
 
-        /// Takes back what was clicked in the overrides section or on a reset arrow of a prefab field of @p node, the inspected one, and lets go of what a change
-        /// of the tree removed: the nodes that are left stay selected, and the selection and the UI element are announced anew
-        void ApplyPrefabRevert(SceneNode& node);
+        /// Does what was clicked in the overrides section, on a reset arrow of a prefab field or in a card's menu of @p node, the inspected one (a revert, or an apply to
+        /// the prefab with a toast of what it did), and lets go of what a change of the tree removed or made anew: the nodes that are left stay selected, and the
+        /// selection and the UI element are announced anew
+        void ApplyPrefabRequest(SceneNode& node);
 
         /**
          * @brief Writes the pending canvas rects into their node files (UINodeFileSession), then saves the active scene with SaveSceneToConfig; the unsaved mark stays when that fails. Not to be

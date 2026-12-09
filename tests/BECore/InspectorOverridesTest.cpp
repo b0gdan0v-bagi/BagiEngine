@@ -32,6 +32,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
@@ -84,6 +85,7 @@ namespace BECore::Tests {
         constexpr StringView kNodes =
             R"(<node ref="nodes/Badge"><components><component type="TransformComponent" x="33"/><component type="ClickableComponent" blocksInput="true"/></components></node>)"
             R"(<node ref="nodes/Leaf"/>)"
+            R"(<node ref="nodes/Leaf" name="Spare"/>)"
             R"(<node ref="nodes/Lamp"><components><component type="QuadRendererComponent"><color r="200" g="2" b="3" a="255"/></component></components></node>)"
             R"(<node name="Plain"><components><component type="TransformComponent" x="5"/></components></node>)";
 
@@ -101,6 +103,21 @@ namespace BECore::Tests {
             void OnSelection(const SceneSelectionChangedEvent& event) {
                 nodes.assign(event.nodes.begin(), event.nodes.end());
                 ++count;
+            }
+        };
+
+        /// The toasts the editor was asked for
+        class ToastRecorder : public SubscriptionHolder {
+        public:
+            ToastRecorder() {
+                Subscribe<EditorToastEvent, &ToastRecorder::OnToast>(this);
+            }
+
+            Vector<String> texts;
+
+        private:
+            void OnToast(const EditorToastEvent& event) {
+                texts.push_back(event.text);
             }
         };
 
@@ -519,6 +536,50 @@ namespace BECore::Tests {
         EXPECT_FALSE(inspector.TakeApplyReport().has_value());
         EXPECT_NE(NodeFileText("Badge").find(R"(x="40")"), String::npos) << NodeFileText("Badge").c_str();
         EXPECT_EQ(NodeFileText("Badge").find("blocksInput"), String::npos);
+    }
+
+    TEST_F(InspectorOverridesTest, ApplyToPrefabOfACardWritesTheEditedFieldsTellsItAndTheSelectionSurvivesTheInstancesMadeAnew) {
+        SceneNode& leaf = Node("Leaf");
+        const uint64_t id = leaf.GetRuntimeId();
+        EditX(leaf, 40.0f);
+        Select(leaf);
+        Click(kTransformCard);
+        const SelectionRecorder told;
+        const ToastRecorder toasts;
+
+        Click("##card_menu");
+        Click("##card_apply_prefab");
+
+        EXPECT_NE(NodeFileText("Leaf").find(R"(x="40")"), String::npos) << NodeFileText("Leaf").c_str();
+        EXPECT_FLOAT_EQ(X("Spare"), 40.0f) << "the other instance follows";
+        ASSERT_EQ(told.nodes.size(), 1u);
+        EXPECT_EQ(told.nodes[0]->GetRuntimeId(), id);
+        EXPECT_EQ(&Node("Leaf"), told.nodes[0]);
+        ASSERT_EQ(toasts.texts.size(), 1u);
+        EXPECT_NE(toasts.texts[0].find("Applied 1 to nodes/Leaf"), String::npos) << toasts.texts[0].c_str();
+        EXPECT_TRUE(Shows("No overrides")) << _text.c_str();
+    }
+
+    TEST_F(InspectorOverridesTest, ApplyToPrefabOfACardIsDisabledUntilAFieldOfItWasEdited) {
+        Select(Node("Badge"));
+        Click(kTransformCard);
+        const ToastRecorder toasts;
+
+        Click("##card_menu");
+        Click("##card_apply_prefab");
+
+        EXPECT_TRUE(toasts.texts.empty());
+        EXPECT_EQ(NodeFileText("Badge").find(R"(x="33")"), String::npos) << "x was written by the scene file, no edit";
+    }
+
+    TEST_F(InspectorOverridesTest, ACardOfANodeUnderNoInstanceHasNoApplyToPrefab) {
+        Select(Node("Plain"));
+        Click(kTransformCard);
+
+        Click("##card_menu");
+
+        EXPECT_NE(Find("Remove"), nullptr);
+        EXPECT_EQ(Find("##card_apply_prefab"), nullptr);
     }
 
     TEST_F(InspectorOverridesTest, AnItemThatIsNoFieldHasNoApplyButton) {
