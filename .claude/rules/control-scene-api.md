@@ -85,14 +85,15 @@ While the program is authored, a client's new names may go into the `PoolString`
 - `enabled` is the one hidden field it writes: `true` or `false` (else `type_mismatch`), through `IComponent::SetEnabled`, then as any successful write; `scene_get` reads it (`Scene/CLAUDE.md`, "Component lifecycle").
 - A name field (`PoolString`) takes a text the pool already holds (a known sprite, action or path, or `""`); a new one only in the authoring mode ("Authoring mode"), else `interning`, whose message says why.
 - The editor's Locked and Hidden flags do not stop a write: they are the human editor's own state, and the method also works in the Game mode.
-- A successful write calls `IComponent::OnPropertyWritten(<top-level field>)`, reports a touch of the node with the component and that field (`control-activity.md`) and sends `SceneEvents::SceneNodeEditedEvent`. For it the Scene Editor marks the active scene unsaved, unless the node or one above it is generated (Save leaves it out).
+- A successful write calls `IComponent::OnPropertyWritten(<top-level field>)` and reports a touch of the node with the component and that field (`control-activity.md`). It is **one step** of the scene edit history (`CoreManager::GetSceneEditHistory()`, `Edit/CLAUDE.md`) that joins no other, labelled `Set <field> of <Type>`: an undo takes it back, with the unsaved mark. The value held already is no step; a change the history cannot capture marks the scene unsaved until a save. Like `doc_set` of the scene it sends no `SceneEvents::SceneNodeEditedEvent` for an authored node: the Scene Editor would mark a change no undo clears.
+- A node that is generated, or below a generated one (Save leaves it out), is written with no step and no mark, and sends `SceneNodeEditedEvent`, which the Scene Editor ignores for it.
 - A component rebuilds what it keeps from a field there: the sprite renderer its texture (`spriteId`, `texturePath`; a `texturePath` written while `spriteId` is set is replaced by the sprite's, which the answer shows), the audio source its clip (`clip`), a canvas its layout (`elements`). A component of a game overrides it for what it caches.
 - **Only at the next load** (after a save): a canvas's `source` and `variants` (a list edit of `variants` too), and anything a component reads in `Initialize()` or `OnAttached()` alone.
 
 ## Writing what a node holds (`scene_set_node`)
 
 - `layer` is the node's draw layer, an `int32`. It goes through `SceneNode::SetLayer()`, which a write of the reflected field would bypass, leaving the draw order stale.
-- The event, the unsaved mark and the editor's flags are as for `scene_set`; it reports a touch of the node as a whole.
+- The step (labelled `Set the layer of <name>`; an undo puts the draw order right too), the event, the unsaved mark, the generated node and the editor's flags are as for `scene_set`; a layer the node holds already is no step. It reports a touch of the node as a whole.
 - A node's name is `scene_rename_node`'s ("Editing the node tree").
 
 ## Editing the node tree (`scene_add_node`, `scene_remove_node`, `scene_move_node`, `scene_rename_node`)

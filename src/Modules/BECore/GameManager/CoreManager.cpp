@@ -208,8 +208,8 @@ namespace BECore {
         };
         // A client's new names are content only in the editor; a game keeps the pool closed to it
         const auto authoring = [] { return GetWidgetManager().GetMode() == RunMode::Editor; };
-        RegisterSceneControl(*_controlService, activeScene, authoring);
-        RegisterSceneNodeControl(*_controlService, activeScene);
+        RegisterSceneControl(*_controlService, activeScene, authoring, _sceneEditHistory.get());
+        RegisterSceneNodeControl(*_controlService, activeScene, _sceneEditHistory.get());
         RegisterSceneSnapshotControl(*_controlService, activeScene);
         RegisterScenePutControl(*_controlService, activeScene, authoring, *_sceneEditHistory);
         RegisterSceneStructureControl(*_controlService, activeScene, authoring, *_sceneEditHistory);

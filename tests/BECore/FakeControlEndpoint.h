@@ -4,6 +4,7 @@
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -151,8 +152,8 @@ namespace BECore::Tests {
             _active = _scene;
             RegisterControlBuiltins(_service);
             if (methods == Methods::All) {
-                RegisterSceneControl(_service, [this] { return _active; });
-                RegisterSceneNodeControl(_service, [this] { return _active; });
+                RegisterSceneControl(_service, [this] { return _active; }, {}, &_history);
+                RegisterSceneNodeControl(_service, [this] { return _active; }, &_history);
                 RegisterScenePickControl(_service, [this] { return _active; }, [this] { return _sceneOnScreen; });
                 SetScreen(4, 3, 0);
                 _service.RegisterHandler("screenshot", [this](ControlCall& call) { HandleScreenshot(call); });
@@ -280,6 +281,7 @@ namespace BECore::Tests {
         UniquePtr<FileSystem> _fileSystem;
         UniquePtr<ConfigManager> _configs;
         ControlService _service;
+        SceneEditHistory _history;  // the attached program's own, apart from the history of the editor that attaches to it
         IntrusivePtr<SceneManager> _manager;
         Scene* _scene = nullptr;
         Scene* _active = nullptr;  // what the scene methods see

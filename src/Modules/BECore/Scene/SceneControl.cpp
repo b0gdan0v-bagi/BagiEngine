@@ -4,6 +4,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Scene/Scene.h>
@@ -20,10 +21,17 @@ namespace BECore {
 
         /// What the handlers of one registration share
         struct SceneSource : RefCounted {
-            SceneSource(SceneProvider provider, SceneAuthoringProvider authoringProvider) : find(std::move(provider)), authoring(std::move(authoringProvider)) {}
+            SceneSource(SceneProvider provider, SceneAuthoringProvider authoringProvider, SceneEditHistory* editHistory)
+                : find(std::move(provider)), authoring(std::move(authoringProvider)), history(editHistory) {}
+
+            /// The history the registration was given, else the one of CoreManager, asked at each call
+            [[nodiscard]] SceneEditHistory& GetHistory() const {
+                return history != nullptr ? *history : CoreManager::GetSceneEditHistory();
+            }
 
             SceneProvider find;
             SceneAuthoringProvider authoring;
+            SceneEditHistory* history = nullptr;
         };
 
         /// The nodes of a subtree as `scene_tree` lists them
@@ -192,28 +200,51 @@ namespace BECore {
                 return;
             }
             const bool authoring = source.authoring && source.authoring();
-            if (const auto written = WriteComponentField(*target->component, *path, *value, authoring); !written) {
+            // What a save leaves out is no edit of the scene: written with no step and no unsaved mark
+            const bool authored = RequireAuthoredNode(target->node).has_value();
+            SceneEditHistory& history = source.GetHistory();
+            Scene& scene = *target->scene;
+            IComponent& component = *target->component;
+            const std::expected<PropertyValue, PropertyError> before = GetProperty(TypedRef::Of(component), *path);
+            SceneEditCapture capture;
+            IComponent* const edited[] = {&component};
+            if (authored) {
+                history.BeginEdit(scene, capture, edited);
+            }
+            if (const auto written = WriteComponentField(component, *path, *value, authoring); !written) {
                 call.Fail(MakePropertyControlError(written.error()));
                 return;
             }
             // A path starts with the name of a field of the component: what a write succeeded through
             const StringView field = StringView(*path).substr(0, StringView(*path).find_first_of(".["));
-            target->component->OnPropertyWritten(field);
+            component.OnPropertyWritten(field);
+            const StringView type = component.GetTypeMeta().typeName;
+            if (authored) {
+                // No merge target: one write is one step, and no gesture joins it
+                if (!history.CommitEdit(scene, capture, Format("Set {} of {}", field, type))) {
+                    const std::expected<PropertyValue, PropertyError> after = GetProperty(TypedRef::Of(component), *path);
+                    if (!before || !after || *before != *after) {
+                        history.MarkChangedOutside();  // a field the history cannot capture
+                    }
+                }
+            }
             // The answer is what the field holds now, which the component may have changed
             const auto readBack = GetProperty(TypedRef::Of(*target->component), *path);
             if (!readBack) {
                 call.Fail(ControlErrors::kInternalError, Format("the value was written but cannot be read back: {}", readBack.error().message));
                 return;
             }
-            ReportNodeTouched(service, *target->node.node, target->component->GetTypeMeta().typeName, field);
-            SceneEvents::SceneNodeEditedEvent::Emit(target->scene, target->node.node);
+            ReportNodeTouched(service, *target->node.node, type, field);
+            if (!authored) {
+                SceneEvents::SceneNodeEditedEvent::Emit(target->scene, target->node.node);
+            }
             call.Reply([&](JsonWriter& writer) { WriteFieldAnswer(writer, request->component, target->node, *path, *readBack); });
         }
 
     }  // namespace
 
-    void RegisterSceneControl(ControlService& service, SceneProvider activeScene, SceneAuthoringProvider authoring) {
-        const IntrusivePtr<SceneSource> source = New<SceneSource>(std::move(activeScene), std::move(authoring));
+    void RegisterSceneControl(ControlService& service, SceneProvider activeScene, SceneAuthoringProvider authoring, SceneEditHistory* history) {
+        const IntrusivePtr<SceneSource> source = New<SceneSource>(std::move(activeScene), std::move(authoring), history);
         service.RegisterHandler("scene_tree", [source](ControlCall& call) { HandleSceneTree(call, *source); });
         service.RegisterHandler("scene_get", [source](ControlCall& call) { HandleSceneGet(call, *source); });
         service.RegisterHandler("scene_set", [&service, source](ControlCall& call) { HandleSceneSet(call, service, *source); });

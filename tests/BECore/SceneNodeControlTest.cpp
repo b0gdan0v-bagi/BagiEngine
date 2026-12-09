@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlClient.h>
 #include <BECore/Control/ControlTouches.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
@@ -44,7 +45,7 @@ namespace BECore::Tests {
                 _manager->Initialize();
                 _scene = _manager->GetSceneByName("Main"_intern);
                 ASSERT_NE(_scene, nullptr);
-                RegisterSceneNodeControl(_service, [this] { return _active; });
+                RegisterSceneNodeControl(_service, [this] { return _active; }, &_history);
                 _active = _scene;
                 Subscribe<SceneEvents::SceneNodeEditedEvent, &SceneNodeControlTest::OnEdited>(this);
             }
@@ -67,6 +68,7 @@ namespace BECore::Tests {
             IntrusivePtr<SceneManager> _manager;
             Scene* _scene = nullptr;
             Scene* _active = nullptr;  // what the provider gives
+            SceneEditHistory _history;
             Vector<Pair<const Scene*, const SceneNode*>> _edits;
 
         private:
@@ -91,9 +93,55 @@ namespace BECore::Tests {
         EXPECT_EQ(back.GetLayer(), 5);
         EXPECT_EQ(_scene->GetDrawRank(front), backRank);
         EXPECT_GT(_scene->GetDrawRank(back), backRank);
+        EXPECT_TRUE(_edits.empty());
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        EXPECT_EQ(_history.GetSteps().GetLabel(0), "Set the layer of Back");
+        EXPECT_TRUE(_history.IsDirty());
+    }
+
+    TEST_F(SceneNodeControlTest, AnUndoBringsTheLayerAndTheDrawOrderBack) {
+        SceneNode& back = Node("Back");
+        SceneNode& front = Node("Front");
+        _scene->Draw();
+        const int32_t backRank = _scene->GetDrawRank(back);
+        const int32_t frontRank = _scene->GetDrawRank(front);
+        ASSERT_TRUE(Call(R"({"node":"Back","layer":5})").IsOk());
+        _scene->Draw();
+        ASSERT_GT(_scene->GetDrawRank(back), _scene->GetDrawRank(front));
+
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        _scene->Draw();
+
+        EXPECT_EQ(back.GetLayer(), 0);
+        EXPECT_EQ(_scene->GetDrawRank(back), backRank);
+        EXPECT_EQ(_scene->GetDrawRank(front), frontRank);
+        EXPECT_FALSE(_history.IsDirty());
+        ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
+        EXPECT_EQ(back.GetLayer(), 5);
+        EXPECT_TRUE(_history.IsDirty());
+    }
+
+    TEST_F(SceneNodeControlTest, TheLayerHeldAlreadyIsNoStep) {
+        ASSERT_TRUE(Call(R"({"node":"Back","layer":0})").IsOk());
+
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_FALSE(_history.IsDirty());
+        EXPECT_TRUE(_edits.empty());
+    }
+
+    TEST_F(SceneNodeControlTest, AGeneratedNodeIsWrittenWithNoStepAndNoMark) {
+        _scene->GetRootNode().AddChild("Made"_intern);
+        SceneNode& made = Node("Made");
+        ASSERT_TRUE(made.IsGenerated());
+
+        ASSERT_TRUE(Call(R"({"node":"Made","layer":3})").IsOk());
+
+        EXPECT_EQ(made.GetLayer(), 3);
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_FALSE(_history.IsDirty());
         ASSERT_EQ(_edits.size(), 1u);
         EXPECT_EQ(_edits[0].first, _scene);
-        EXPECT_EQ(_edits[0].second, &back);
+        EXPECT_EQ(_edits[0].second, &made);
     }
 
     TEST_F(SceneNodeControlTest, ANodeNamedByItsIdIsWrittenAndAnsweredWithItsPath) {
@@ -141,6 +189,8 @@ namespace BECore::Tests {
         EXPECT_EQ(Node("Back").GetLayer(), 0);
         EXPECT_EQ(_scene->GetRootNode().GetLayer(), 0);
         EXPECT_TRUE(_edits.empty());
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_FALSE(_history.IsDirty());
     }
 
 }  // namespace BECore::Tests
