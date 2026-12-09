@@ -8,6 +8,7 @@ namespace BECore {
 
     class ControlService;
     class Scene;
+    class SceneEditHistory;
     class SceneNode;
 
     /// Error codes of the scene methods (the common ones are in ControlErrors, the ones of a field access in PropertyErrorCode)
@@ -39,9 +40,10 @@ namespace BECore {
      * @brief Registers the control API methods that reach the nodes of a scene: `scene_tree`, `scene_get` and `scene_set`. They take a node by its
      * path (a string, SceneNodePath.h) or by its id (an integer, SceneNode::GetRuntimeId()). Without @p authoring it is never the authoring mode.
      *
+     * A write of an authored node is a step of @p history, `CoreManager::GetSceneEditHistory()` when it is null (asked at each call).
      * Shapes and codes: `.claude/rules/control-scene-api.md`. Registering twice replaces the handlers.
      */
-    void RegisterSceneControl(ControlService& service, SceneProvider activeScene, SceneAuthoringProvider authoring = {});
+    void RegisterSceneControl(ControlService& service, SceneProvider activeScene, SceneAuthoringProvider authoring = {}, SceneEditHistory* history = nullptr);
 
     /**
      * @brief Says that the control call of @p service running now touched @p node, or a component (its type name) and a field of it.

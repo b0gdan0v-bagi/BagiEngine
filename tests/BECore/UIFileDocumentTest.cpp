@@ -351,6 +351,46 @@ namespace BECore::Tests {
         EXPECT_TRUE(_document->HasUnsavedEdits());
     }
 
+    TEST_F(UIFileDocumentTest, TheHistoryIsMovedAlongByJumpToAndRowDirtyFollows) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ContentDocument& document = *_document;
+        ASSERT_EQ(Write(kHudX, Number(40)), "");
+        ASSERT_EQ(Write(kScoreText, Text("Points")), "");
+
+        const auto history = document.GetHistory();
+        ASSERT_TRUE(history.has_value());
+        ASSERT_NE(*history, nullptr);
+        EXPECT_EQ((*history)->GetStepCount(), 2u);
+
+        EXPECT_EQ(document.JumpTo(0).value(), EditResult::Applied);
+        EXPECT_EQ(Read(kHudX), "16.0");
+        EXPECT_EQ(Read(kScoreText), "\"Score\"");
+        EXPECT_FALSE(document.GetInfo().dirty);
+
+        EXPECT_EQ(document.JumpTo(2).value(), EditResult::Applied);
+        EXPECT_EQ(Read(kHudX), "40.0");
+        EXPECT_EQ(Read(kScoreText), "\"Points\"");
+        EXPECT_TRUE(document.GetInfo().dirty);
+    }
+
+    TEST_F(UIFileDocumentTest, AChangedFileLeavesNoStepsToJumpToAndAGoneFileRefusesTheHistory) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ContentDocument& document = *_document;
+        ASSERT_EQ(Write(kHudX, Number(40)), "");
+        EXPECT_TRUE(Save().empty());
+
+        WriteFile(File(), Replaced(ReadFile(File()), R"(height="120")", R"(height="121")"));
+        const auto history = document.GetHistory();
+        ASSERT_TRUE(history.has_value());
+        EXPECT_EQ((*history)->GetStepCount(), 0u);
+        EXPECT_EQ(document.JumpTo(0).value(), EditResult::NothingToDo);
+
+        RemoveFileIfPresent(File());
+        const auto gone = document.GetHistory();
+        ASSERT_FALSE(gone.has_value());
+        EXPECT_EQ(gone.error().code, "not_editable");
+    }
+
     TEST_F(UIFileDocumentTest, AFileThatCannotBeWrittenStaysUnsaved) {
         ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
         ASSERT_EQ(Write(kHudX, Number(40)), "");

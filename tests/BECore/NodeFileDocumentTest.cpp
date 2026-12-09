@@ -428,6 +428,53 @@ namespace BECore::Tests {
         EXPECT_TRUE(_document->HasUnsavedEdits());
     }
 
+    TEST_F(NodeFileDocumentTest, TheHistoryIsMovedAlongByJumpToAndRowDirtyFollows) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ContentDocument& document = *_document;
+        ASSERT_EQ(Write(At("x", kTransform), Number(77)), "");
+        ASSERT_EQ(Write(At("layer"), Number(3)), "");
+
+        const auto history = document.GetHistory();
+        ASSERT_TRUE(history.has_value());
+        ASSERT_NE(*history, nullptr);
+        EXPECT_EQ((*history)->GetStepCount(), 2u);
+        EXPECT_EQ((*history)->GetPosition(), 2u);
+
+        EXPECT_EQ(document.JumpTo(0).value(), EditResult::Applied);
+        EXPECT_EQ(Read(At("x", kTransform)), "10.0");
+        EXPECT_EQ(Read(At("layer")), "1");
+        EXPECT_FALSE(document.GetInfo().dirty);
+        EXPECT_EQ(document.JumpTo(0).value(), EditResult::NothingToDo);
+
+        EXPECT_EQ(document.JumpTo(2).value(), EditResult::Applied);
+        EXPECT_EQ(Read(At("x", kTransform)), "77.0");
+        EXPECT_EQ(Read(At("layer")), "3");
+        EXPECT_TRUE(document.GetInfo().dirty);
+        EXPECT_EQ(document.JumpTo(3).value(), EditResult::NothingToDo);
+    }
+
+    TEST_F(NodeFileDocumentTest, AChangedFileLeavesNoStepsToJumpToAndAGoneFileRefusesTheHistory) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ContentDocument& document = *_document;
+        ASSERT_EQ(Write(At("x", kTransform), Number(77)), "");
+        EXPECT_TRUE(Save().empty());
+
+        WriteFile(File(), Replaced(ReadFile(File()), R"(y="20")", R"(y="21")"));
+        const auto history = document.GetHistory();
+        ASSERT_TRUE(history.has_value());
+        EXPECT_EQ((*history)->GetStepCount(), 0u);
+        EXPECT_EQ(document.JumpTo(1).value(), EditResult::NothingToDo);
+        EXPECT_EQ(document.JumpTo(0).value(), EditResult::NothingToDo);
+
+        RemoveFileIfPresent(File());
+        const auto gone = document.GetHistory();
+        ASSERT_FALSE(gone.has_value());
+        EXPECT_EQ(gone.error().code, "not_editable");
+        const auto jump = document.JumpTo(0);
+        ASSERT_FALSE(jump.has_value());
+        EXPECT_EQ(jump.error().code, "not_editable");
+    }
+
     TEST_F(NodeFileDocumentTest, AnEmptyFileIsRefusedAtTheFirstRead) {
         WriteFile(File(), "");
         ASSERT_NO_FATAL_FAILURE(Start());

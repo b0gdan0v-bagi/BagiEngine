@@ -2,11 +2,22 @@
 
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/JsonStreamSerializer.h>
+#include <BECore/Edit/CommandHistory.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <EASTL/algorithm.h>
 
 namespace BECore::Fuzz {
+
+    /// A write of a leaf of a MemoryDocument that changed it: both values, by the path
+    class MemoryEdit final : public IEditCommand {
+    public:
+        MemoryEdit(String path, PropertyValue before, PropertyValue after) : path(std::move(path)), before(std::move(before)), after(std::move(after)) {}
+
+        String path;
+        PropertyValue before;
+        PropertyValue after;
+    };
 
     /// A content document with no file behind it: a reflected object that the caller keeps. The public members are what a caller sets up and looks at
     class MemoryDocument final : public ContentDocument {
@@ -24,6 +35,11 @@ namespace BECore::Fuzz {
         Vector<String> saveNotes;
         /// The address of the last `Get`, `Set` or `WriteSnapshot`, whether it was taken or refused
         Optional<ContentAddress> asked;
+        /// The steps of the writes that changed a value; a kind with none leaves `keepsHistory` false
+        CommandHistory history;
+        bool keepsHistory = true;
+        /// Whether a step is applied again, or dropped as one that no longer fits
+        bool refuseSteps = false;
 
         [[nodiscard]] EditorDocumentState GetInfo() const override {
             return info;
@@ -46,12 +62,33 @@ namespace BECore::Fuzz {
             if (auto taken = RequirePathAddress(address); !taken) {
                 return taken;
             }
+            const std::expected<PropertyValue, PropertyError> before = GetProperty(root, StringView(address.path));
             // Never authoring: the fuzz target writes through this, and its requests must not grow the pool
             if (const auto written = SetClientProperty(root, StringView(address.path), value, /*authoring=*/false); !written) {
                 return std::unexpected(MakePropertyControlError(written.error()));
             }
             info.dirty = true;
+            const std::expected<PropertyValue, PropertyError> after = GetProperty(root, StringView(address.path));
+            if (keepsHistory && before && after && *before != *after) {
+                EditStep step;
+                step.label = address.path;
+                step.commands.push_back(MakeUnique<MemoryEdit>(address.path, *before, *after));
+                history.Push(std::move(step));
+            }
             return {};
+        }
+
+        [[nodiscard]] std::expected<CommandHistory*, ControlError> GetHistory() override {
+            return keepsHistory ? &history : nullptr;
+        }
+
+        [[nodiscard]] std::expected<EditResult, ControlError> JumpTo(size_t position) override {
+            const EditResult result = history.JumpTo(position, [this](IEditCommand& command, EditSide side) {
+                const auto& edit = static_cast<MemoryEdit&>(command);
+                return !refuseSteps && SetClientProperty(root, StringView(edit.path), side == EditSide::Before ? edit.before : edit.after, /*authoring=*/false).has_value();
+            });
+            info.dirty = !history.IsAtSavedPoint();
+            return result;
         }
 
         [[nodiscard]] std::expected<void, ControlError> WriteSnapshot(const ContentAddress& address, JsonWriter& writer) override {
@@ -78,6 +115,7 @@ namespace BECore::Fuzz {
                 return std::unexpected(*saveRefusal);
             }
             info.dirty = false;
+            history.MarkSaved();
             if (!savedFile.empty()) {
                 info.file = savedFile;
             }

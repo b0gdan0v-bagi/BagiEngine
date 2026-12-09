@@ -77,6 +77,20 @@ namespace BECore {
             return Vector<String>();
         }
 
+        /// The history of the session: the one the Config Editor's Ctrl+Z and History panel use
+        [[nodiscard]] std::expected<CommandHistory*, ControlError> GetHistory() override {
+            return &Session().GetHistory();
+        }
+
+        [[nodiscard]] std::expected<EditResult, ControlError> JumpTo(size_t position) override {
+            // The session's view follows the version of the history; `written` makes the panel's own view again as after its undo
+            const EditResult result = Session().JumpTo(position, [](StringView) {});
+            if (result != EditResult::NothingToDo) {
+                _written();
+            }
+            return result;
+        }
+
     private:
         /// A document is handed out for a held session only, which the store keeps while it keeps its manager
         [[nodiscard]] ConfigDocumentSession& Session() const {

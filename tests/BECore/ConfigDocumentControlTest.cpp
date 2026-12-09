@@ -2,9 +2,12 @@
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ContentVersion.h>
+#include <BECore/Control/ControlClient.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
+#include <BECore/Scene/SceneControlUndo.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
@@ -72,10 +75,16 @@ namespace BECore::Tests {
             _sourceHandle = _documents.Add(_model->GetDocumentSource());
             _panelHandle = _panels.Add([this](Vector<EditorDocumentState>& out) { _model->AppendDocuments(out); });
             RegisterDocumentControl(_service, _documents, _panels, [] { return true; });
+            RegisterSceneUndoControl(_service, [] { return nullptr; }, _history, {&_documents, &_panels, [] { return true; }});
+            _client = _service.OpenLocalClient("tool");
         }
 
+        /// As the named client of the fixture, whose name the steps it makes carry
         ControlReply Call(StringView method, StringView params = {}) {
-            return CallControlText(_service, 1, method, params);
+            ControlReply reply;
+            _service.Post(MakeRequestText(1, method, params), [&reply](const String& text) { reply = ControlReply(StringView(text)); }, _client);
+            _service.Drain();
+            return reply;
         }
 
         /// `value` of `doc_get` as it stands in the answer, or the code of the refusal
@@ -109,7 +118,9 @@ namespace BECore::Tests {
         ContentDocumentsHandle _sourceHandle;
         EditorDocuments _panels;
         EditorDocumentsHandle _panelHandle;
+        SceneEditHistory _history;
         ControlService _service;
+        IntrusivePtr<ControlClient> _client;
     };
 
     TEST_F(ConfigDocumentControlTest, TheListHoldsEveryXmlConfigThatIsNoContentFile) {
@@ -227,6 +238,38 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->GetView().hasStaged);
     }
 
+    TEST_F(ConfigDocumentControlTest, TheDocumentMovesTheOneHistoryThePanelUses) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        _model->SelectConfig(kLoggerConfig);
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+        ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
+        _model->Update();
+        ContentDocument* const document = _documents.Find("config:LoggerConfig");
+        ASSERT_NE(document, nullptr);
+        const auto history = document->GetHistory();
+        ASSERT_TRUE(history.has_value());
+        EXPECT_EQ(*history, &_model->GetHistory()) << "one history per config";
+        EXPECT_EQ((*history)->GetPosition(), 1u);
+
+        EXPECT_EQ(document->JumpTo(0).value(), EditResult::Applied);
+
+        EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
+        EXPECT_EQ(_model->GetHistory().GetPosition(), 0u);
+        EXPECT_TRUE(DirtyRows().empty());
+        _model->Update();
+        EXPECT_FALSE(_model->GetView().hasStaged) << "the panel's view is made again after a step of a client";
+
+        EXPECT_EQ(document->JumpTo(1).value(), EditResult::Applied);
+        EXPECT_EQ(Get(kGetLevel), "\"Warning\"");
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"config:LoggerConfig"}));
+        EXPECT_EQ(document->JumpTo(1).value(), EditResult::NothingToDo);
+
+        // The panel's own undo takes back the step a client's JumpTo made again
+        ASSERT_EQ(_model->Undo(), EditResult::Applied);
+        EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
+        EXPECT_EQ((*history)->GetPosition(), 0u);
+    }
+
     TEST_F(ConfigDocumentControlTest, AnOpenDocumentKeepsItsEditsWhateverThePanelShows) {
         ASSERT_NO_FATAL_FAILURE(Start());
         _model->SelectConfig(kLoggerConfig);
@@ -297,6 +340,50 @@ namespace BECore::Tests {
         EXPECT_EQ(Call("doc_open", R"({"path":"config/NoSuchConfig.xml"})").ErrorCode(), "unknown_document");
         EXPECT_EQ(Call("doc_open", R"({"path":"LoggerConfig"})").ErrorCode(), "unknown_document");
         EXPECT_EQ(Get(R"({"document":"config:a name no pool holds yet","path":"x"})"), "unknown_document");
+    }
+
+    TEST_F(ConfigDocumentControlTest, UndoOfTheDocumentAndTheHistoryOfThePanelAreOne) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        _model->SelectConfig(kLoggerConfig);
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+        ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
+        _model->Update();
+        ASSERT_EQ(DirtyRows(), (Vector<String>{"config:LoggerConfig"}));
+
+        const ControlReply listed = Call("history", kSaveLogger);
+        ASSERT_TRUE(listed.IsOk()) << listed.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(listed.Result(), "count"), Optional<int64_t>(1));
+        EXPECT_EQ(StringOf(*MemberOf(listed.Result(), "steps").Items().begin(), "author"), "tool");
+        const ControlReply undone = Call("undo", kSaveLogger);
+
+        ASSERT_TRUE(undone.IsOk()) << undone.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(undone.Result(), "applied"), Optional<int64_t>(1));
+        EXPECT_EQ(BoolOf(undone.Result(), "dirty"), Optional<bool>(false));
+        EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
+        EXPECT_EQ(_model->GetHistory().GetPosition(), 0u);
+        EXPECT_TRUE(DirtyRows().empty());
+        const ControlReply redone = Call("redo", kSaveLogger);
+        EXPECT_EQ(IntOf(redone.Result(), "applied"), Optional<int64_t>(1));
+        EXPECT_EQ(Get(kGetLevel), "\"Warning\"");
+        EXPECT_EQ(_model->GetHistory().GetPosition(), 1u);
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"config:LoggerConfig"}));
+    }
+
+    TEST_F(ConfigDocumentControlTest, ThePanelsUndoTakesBackAClientsStepAndAClientsRedoMakesItAgain) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        _model->SelectConfig(kLoggerConfig);
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+        ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
+        _model->Update();
+
+        ASSERT_EQ(_model->Undo(), EditResult::Applied);
+        const ControlReply listed = Call("history", kSaveLogger);
+        EXPECT_EQ(IntOf(listed.Result(), "position"), Optional<int64_t>(0));
+        EXPECT_EQ(IntOf(listed.Result(), "count"), Optional<int64_t>(1));
+        const ControlReply redone = Call("redo", kSaveLogger);
+
+        EXPECT_EQ(IntOf(redone.Result(), "applied"), Optional<int64_t>(1));
+        EXPECT_EQ(Get(kGetLevel), "\"Warning\"");
     }
 
 }  // namespace BECore::Tests

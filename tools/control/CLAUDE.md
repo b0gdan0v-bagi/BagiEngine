@@ -69,7 +69,7 @@ A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broke
 
 ## By-name methods and naming the game
 
-`get_property`, `set_property`, `call_method`, `list_types`, `describe_type`, `schema` (`Reflection/CLAUDE.md`, "Reflection methods") have no MCP tool: use `client.call(...)`. A game is a path or a preset and a name: `preset_executable(preset, game, root)` is `<root>/build/<preset>/bin/<game>[.exe]` (newest `bin/<Config>/` for a multi-config preset); every entry point takes exactly one of the two forms.
+`get_property`, `set_property`, `call_method`, `list_types`, `describe_type`, `schema` (`Reflection/CLAUDE.md`, "Reflection methods") have no MCP tool: use `client.call(...)`. So do `undo`, `redo`, `history`, `edit_begin`, `edit_commit`, `edit_rollback` and the `doc_*` methods (`client.call` or `batch`). A game is a path or a preset and a name: `preset_executable(preset, game, root)` is `<root>/build/<preset>/bin/<game>[.exe]` (newest `bin/<Config>/` for a multi-config preset); every entry point takes exactly one of the two forms.
 
 ## The smoke test and the free port
 

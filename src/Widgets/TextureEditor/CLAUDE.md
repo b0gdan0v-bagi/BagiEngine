@@ -53,7 +53,7 @@ The list takes a variant dragged out of the Generate panel (`ArtGen/ArtGenDrag.h
 
 The library is also the document `library:sprites` of the `doc_*` methods (what a client sees: `.claude/rules/control-document-api.md`, "The sprite library"): `SpriteLibraryDocument` and its source, owned by the model, over `SpriteLibraryDocumentAccess` (the paths and write rules over any `TextureLibrary`, with no ImGui and no `CoreManager`).
 
-- **One library, two writers.** The panel writes the library directly and has no history; a client's writes are steps of the document's `CommandHistory`. So every change by the panel calls `MarkDirty`, which sets the panel's flag and drops the steps, the unsaved flag is that or the history away from its saved point, and every save is `SaveLibrary`.
+- **One library, two writers.** The panel writes the library directly and has no history; a client's writes are steps of the document's `CommandHistory`. So every change by the panel calls `MarkDirty`, which sets the panel's flag and drops the steps, the unsaved flag is that or the history away from its saved point, and every save is `SaveLibrary`. A client's steps are reached by `undo {document: "library:sprites"}`, not by the panel.
 - **A step holds the sprite before and after** and applies only to a sprite still as the step left it, because a writer may pass both (the accept of the Generate panel).
 - **A rule of the panel's fields** (what is read only, how a name is checked) holds for a client too: change the access with it.
 

@@ -124,6 +124,14 @@ namespace BECore {
         return _steps[index];
     }
 
+    void CommandHistory::SetStepAuthor(size_t index, String author) {
+        if (index >= _steps.size()) {
+            return;
+        }
+        _steps[index].author = eastl::move(author);
+        ++_version;
+    }
+
     void CommandHistory::MarkSaved() {
         if (!IsAtSavedPoint()) {
             _savedPosition = _position;

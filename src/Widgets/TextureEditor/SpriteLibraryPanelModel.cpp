@@ -90,7 +90,7 @@ namespace BECore {
     }
 
     bool SpriteLibraryPanelModel::IsDirty() const {
-        return _panelDirty || !_documentSource.GetDocument().GetHistory().IsAtSavedPoint();
+        return _panelDirty || !_documentSource.GetDocument().GetSteps().IsAtSavedPoint();
     }
 
     void SpriteLibraryPanelModel::OnCommand(const EditorCommandEvent& event) {

@@ -37,6 +37,10 @@ namespace BECore {
 
         [[nodiscard]] std::expected<Vector<String>, ControlError> Save() final;
 
+        /// The history of the writes, after a Refresh(): a change of the file has dropped its steps
+        [[nodiscard]] std::expected<CommandHistory*, ControlError> GetHistory() final;
+        [[nodiscard]] std::expected<EditResult, ControlError> JumpTo(size_t position) final;
+
         /// Takes back the newest write that is applied; `NothingToDo` also after a change of the file, which drops the steps
         [[nodiscard]] std::expected<EditResult, ControlError> Undo();
 
