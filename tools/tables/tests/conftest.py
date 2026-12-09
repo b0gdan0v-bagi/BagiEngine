@@ -12,8 +12,9 @@ TESTS_DIR = Path(__file__).resolve().parent
 TOOL_DIR = TESTS_DIR.parent
 FIXTURES = TESTS_DIR / "fixtures"
 
-if str(TOOL_DIR) not in sys.path:
-    sys.path.insert(0, str(TOOL_DIR))
+for folder in (TOOL_DIR, TOOL_DIR.parent / "control" / "tests"):  # the second one holds `fake_executable`, which makes the fake game a program
+    if str(folder) not in sys.path:
+        sys.path.insert(0, str(folder))
 
 from schema_model import Schema  # noqa: E402
 from sheet_server import SheetServer  # noqa: E402
