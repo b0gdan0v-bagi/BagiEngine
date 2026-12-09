@@ -1099,7 +1099,7 @@
           <components>
             <component type="TransformComponent" x="0" y="0" />
             <component type="RectComponent" width="0" height="0" />
-            <component type="StressEntitiesComponent" />
+            <component type="StressEntitiesComponent" markers="true" />
           </components>
         </node>
         <node name="Run">
