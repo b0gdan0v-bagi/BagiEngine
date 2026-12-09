@@ -165,7 +165,7 @@ def test_a_cell_with_a_newline_is_one_row(workspace: Workspace, capsys: pytest.C
         (lambda m: m["configs"][0]["tables"][0].update(field="nope"), "config 'Heroes': type 'HeroConfig' has no field 'nope'"),
         (lambda m: m["configs"][0]["tables"][0].update(id="nope"), "table 'Heroes': id 'nope' is not a column of HeroConfig.heroes, which has: id, name, role,"),
         (lambda m: m["configs"][0]["tables"][0].update(sheet="Missing"), "cannot read"),
-        (lambda m: m["configs"][0]["tables"][0].update(idd="id"), "a table of config 'Heroes' has an unknown key 'idd', it takes: field, id, sheet"),
+        (lambda m: m["configs"][0]["tables"][0].update(idd="id"), "a table of config 'Heroes' has an unknown key 'idd', it takes: children, field, id, refs, sheet"),
         (lambda m: m["configs"][0].update(file="../Heroes"), "config file '../Heroes' must be a name without a folder"),
         (lambda m: m["configs"].append(dict(m["configs"][0])), "the manifest writes the file 'Heroes' twice"),
     ],

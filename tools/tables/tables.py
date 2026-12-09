@@ -17,36 +17,16 @@ import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 from cells import CellError, CellValue, parse_cell
 from csv_table import Sheet, SheetError, column_letters, read_sheet
-from schema_model import Column, Schema, SchemaError, columns_of
-from tables_common import CONFIG_EXTENSION, CSV_EXTENSION, EXIT_BAD_USAGE, EXIT_FAILED, EXIT_PASSED, MANIFEST_VERSION, MAX_ERRORS, TEMP_SUFFIX
+from manifest import ManifestError, load_manifest
+from schema_model import Column, Schema, SchemaError
+from table_tree import Table, resolve_tables
+from tables_common import CONFIG_EXTENSION, CSV_EXTENSION, EXIT_BAD_USAGE, EXIT_FAILED, EXIT_PASSED, MAX_ERRORS, TEMP_SUFFIX
 from xml_out import Element, body_hash, item_element, read_header, render_document
 
-MANIFEST_KEYS = {"version", "configs"}
-CONFIG_KEYS = {"file", "type", "tables"}
-TABLE_KEYS = {"field", "sheet", "id"}
 NEAR_MATCHES = 1
-
-
-class ManifestError(Exception):
-    """The manifest, or what it asks of the schema or the sheets, is unusable; the message says why."""
-
-
-@dataclass(frozen=True)
-class TableSpec:
-    field: str
-    sheet: str
-    id: str | None
-
-
-@dataclass(frozen=True)
-class ConfigSpec:
-    file: str
-    type: str
-    tables: tuple[TableSpec, ...]
 
 
 @dataclass(frozen=True)
@@ -59,99 +39,6 @@ class DataError:
     def __str__(self) -> str:
         where = f"{self.sheet}!{self.address}" if self.address else self.sheet
         return f"{where} ({self.column}): {self.message}" if self.column else f"{where}: {self.message}"
-
-
-@dataclass(frozen=True)
-class Table:
-    spec: TableSpec
-    columns: list[Column]
-    id_column: Column | None
-
-
-# ---- the manifest
-
-
-def load_manifest(path: Path) -> list[ConfigSpec]:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except OSError as error:
-        raise ManifestError(f"cannot read the manifest {path}: {error.strerror or error}") from error
-    except ValueError as error:
-        raise ManifestError(f"the manifest {path} is not JSON: {error}") from error
-    _expect_keys(data, MANIFEST_KEYS, "the manifest")
-    if data.get("version") != MANIFEST_VERSION:
-        raise ManifestError(f"the manifest has version {data.get('version')!r}, this tool reads {MANIFEST_VERSION}")
-    configs = data.get("configs")
-    if not isinstance(configs, list) or not configs:
-        raise ManifestError("the manifest needs a non-empty list 'configs'")
-    specs = [_config_spec(entry) for entry in configs]
-    files = [spec.file for spec in specs]
-    for name in sorted({name for name in files if files.count(name) > 1}):
-        raise ManifestError(f"the manifest writes the file '{name}' twice")
-    return specs
-
-
-def _config_spec(entry: Any) -> ConfigSpec:
-    _expect_keys(entry, CONFIG_KEYS, "a config of the manifest")
-    file = _text(entry, "file", "a config")
-    if Path(file).name != file or file.startswith("."):
-        raise ManifestError(f"config file '{file}' must be a name without a folder (the file is <out-dir>/{file}{CONFIG_EXTENSION})")
-    tables = entry.get("tables")
-    if not isinstance(tables, list) or not tables:
-        raise ManifestError(f"config '{file}' needs a non-empty list 'tables'")
-    specs = tuple(_table_spec(table, file) for table in tables)
-    fields = [spec.field for spec in specs]
-    for name in sorted({name for name in fields if fields.count(name) > 1}):
-        raise ManifestError(f"config '{file}' has two tables for the field '{name}'")
-    return ConfigSpec(file, _text(entry, "type", f"config '{file}'"), specs)
-
-
-def _table_spec(entry: Any, file: str) -> TableSpec:
-    where = f"a table of config '{file}'"
-    _expect_keys(entry, TABLE_KEYS, where)
-    sheet = _text(entry, "sheet", where)
-    if Path(sheet).name != sheet:
-        raise ManifestError(f"sheet '{sheet}' must be a name without a folder (the file is <csv-dir>/{sheet}{CSV_EXTENSION})")
-    id_name = entry.get("id")
-    if id_name is not None and (not isinstance(id_name, str) or not id_name):
-        raise ManifestError(f"'id' of the table '{sheet}' must be a column name")
-    return TableSpec(_text(entry, "field", where), sheet, id_name)
-
-
-def _expect_keys(value: Any, allowed: set[str], where: str) -> None:
-    if not isinstance(value, dict):
-        raise ManifestError(f"{where} must be a JSON object")
-    unknown = sorted(set(value) - allowed)
-    if unknown:
-        raise ManifestError(f"{where} has an unknown key '{unknown[0]}', it takes: {', '.join(sorted(allowed))}")
-
-
-def _text(entry: dict[str, Any], key: str, where: str) -> str:
-    value = entry.get(key)
-    if not isinstance(value, str) or not value:
-        raise ManifestError(f"{where} needs a text '{key}'")
-    return value
-
-
-# ---- the tables of a config against the schema
-
-
-def resolve_tables(schema: Schema, config: ConfigSpec) -> list[Table]:
-    tables = []
-    for spec in config.tables:
-        try:
-            columns = columns_of(schema, config.type, spec.field)
-        except SchemaError as error:
-            raise ManifestError(f"config '{config.file}': {error}") from error
-        id_column = None
-        if spec.id is not None:
-            id_column = next((column for column in columns if column.name == spec.id), None)
-            if id_column is None:
-                raise ManifestError(f"table '{spec.sheet}': id '{spec.id}' is not a column of {config.type}.{spec.field}, which has: {', '.join(c.name for c in columns)}")
-            if id_column.list_of or id_column.unsupported:
-                raise ManifestError(f"table '{spec.sheet}': id '{spec.id}' must be a scalar column")
-        tables.append(Table(spec, columns, id_column))
-    return tables
 
 
 # ---- the rows of a sheet
@@ -230,17 +117,17 @@ def run_import(manifest: Path, schema_path: Path, csv_dir: Path, out_dir: Path) 
     try:
         configs = load_manifest(manifest)
         schema = _load_schema(schema_path)
-        resolved = [(config, resolve_tables(schema, config)) for config in configs]
-        sheets = {table.spec.sheet: read_sheet(table.spec.sheet, csv_dir / f"{table.spec.sheet}{CSV_EXTENSION}") for _, tables in resolved for table in tables}
+        trees = resolve_tables(schema, configs)
+        sheets = {table.sheet: read_sheet(table.sheet, csv_dir / f"{table.sheet}{CSV_EXTENSION}") for tree in trees for table in tree.tables}
     except (ManifestError, SchemaError, SheetError) as error:
         print(f"tables: {error}", file=sys.stderr)
         return EXIT_BAD_USAGE
     errors: list[DataError] = []
     documents: list[tuple[Path, bytes]] = []
-    for config, tables in resolved:
-        rendered = [(table.spec.field, import_table(table, sheets[table.spec.sheet], errors)) for table in tables]
-        document = render_document(config.type, [table.spec.sheet for table in tables], rendered)
-        documents.append((out_dir / f"{config.file}{CONFIG_EXTENSION}", document))
+    for tree in trees:
+        rendered = [(table.spec.field, import_table(table, sheets[table.sheet], errors)) for table in tree.tables]
+        document = render_document(tree.spec.type, [table.sheet for table in tree.tables], rendered)
+        documents.append((out_dir / f"{tree.spec.file}{CONFIG_EXTENSION}", document))
     if errors:
         _print_errors(errors)
         return EXIT_FAILED
