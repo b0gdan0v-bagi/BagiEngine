@@ -43,6 +43,7 @@
 #include <Widgets/SceneEditor/UIEditEvents.h>
 #include <Widgets/SceneEditor/UIRectInspector.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 namespace BECore {
 
@@ -157,7 +158,12 @@ namespace BECore {
         _prefabOverrides = MakeUnique<PrefabOverridesInspector>(_nodeFileImages != nullptr ? *_nodeFileImages : CoreManager::GetNodeFileImages());
         _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); });
         _hostHandle = SceneEditorHostRegistry::GetInstance().Register(*this);
-        _componentsSlot = PanelSlots::GetInstance().Register(kComponentsSlot, [this] { DrawComponents(); });
+        _componentsSlot = PanelSlots::GetInstance().Register(kComponentsSlot, [this] {
+            // Not under the node's id the bar is drawn with: which cards are open stays from node to node
+            ImGui::PushOverrideID(ImGui::GetCurrentWindow()->GetID("##sceneComponents"));
+            DrawComponents();
+            ImGui::PopID();
+        });
         _panelHandle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kSceneEditor, *this);
         return true;
     }
@@ -831,7 +837,13 @@ namespace BECore {
             ResetUISelection();
             _uiSelectionNode = _hierarchy.selected;
         }
-        if (!PanelBarsRegistry::Draw(kInspectorAsset)) {
+        // The bar's fields are items of the inspected node: ImGui itself drops what is typed and not yet applied when another node is inspected
+        const uint64_t inspected = _hierarchy.selected != nullptr ? _hierarchy.selected->GetRuntimeId() : 0;
+        // The bytes of the whole id: PushID(int) would cut it
+        ImGui::PushID(reinterpret_cast<const char*>(&inspected), reinterpret_cast<const char*>(&inspected + 1));
+        const bool barDrawn = PanelBarsRegistry::Draw(kInspectorAsset);
+        ImGui::PopID();
+        if (!barDrawn) {
             DrawComponents();
         }
 

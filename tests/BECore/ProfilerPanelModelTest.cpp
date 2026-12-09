@@ -9,7 +9,7 @@
 #include <Common/ProfilerTestSupport.h>
 #include <Common/RegistryEntries.h>
 #include <Common/TempPath.h>
-#include <CoreSDL/SDLEvents.h>
+#include <Events/SDLEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Profiler/ProfilerPanelModel.h>

@@ -16,6 +16,7 @@
 #include <BECore/FileSystem/FileWatchSetting.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
+#include <BECore/Logger/ConsoleSink.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/MainWindow/WindowTitle.h>
@@ -34,9 +35,9 @@
 #include <BECore/UI/UIBoxTextureCache.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <BECore/Widgets/WidgetManager.h>
-#include <CoreSDL/SDLEvents.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
+#include <Events/SDLEvents.h>
 #include <Games/GameManager.h>
 #include <Games/ReplayControl.h>
 #include <Physics/PhysicsDebugControl.h>
@@ -79,6 +80,14 @@ namespace BECore {
             LOG_INFO("Content overlay: editor writes go to {}", CoreManager::GetFileSystem().GetContentOverlay().View());
             return true;
         }
+
+        /// The last step of every shutdown: writes the trace and delivers the log
+        void FinishProfilerAndLog() {
+            if (const auto finished = Profiler::Finish(); !finished) {
+                LOG_ERROR("Profiler: {}", finished.error());
+            }
+            LogEvent::Flush();
+        }
     }  // namespace
 
     Application::Application() = default;
@@ -103,18 +112,32 @@ namespace BECore {
     }
 
     bool Application::Initialize() {
+        if (Start()) {
+            return true;
+        }
+        if (_coreStarted) {
+            LogEvent::Flush();  // nothing has flushed yet, and the shutdown's lines must not push the reason out of the buffer
+            Finish();
+        } else {
+            _finished = true;
+            // No logger yet: a flush with no sink drops what it drains
+            const IntrusivePtr<ConsoleSink> console = New<ConsoleSink>();
+            console->Initialize();
+            FinishProfilerAndLog();
+        }
+        return false;
+    }
 
+    bool Application::Start() {
         // First: a trace covers the start-up, and a profiler flag that cannot be honoured stops the start before anything is built
         BE_PROFILE_THREAD_ORDER("Main", 0);
         const auto profilerSettings = ResolveProfilerSettings(_arguments);
         if (!profilerSettings) {
             LOG_ERROR("Profiler: {}", profilerSettings.error());
-            LogEvent::Flush();
             return false;
         }
         if (const auto started = Profiler::Start(*profilerSettings); !started) {
             LOG_ERROR("Profiler: {}", started.error());
-            LogEvent::Flush();
             return false;
         }
         if constexpr (kProfilerStatsBuild) {
@@ -132,29 +155,26 @@ namespace BECore {
 #endif
 
         if (!ApplyContentOverlayFlag()) {
-            LogEvent::Flush();
             return false;
         }
 
+        _coreStarted = true;
         CoreManager::GetInstance().OnApplicationPreInit({});
 
         LOG_INFO("Game started");
         LOG_INFO("Engine version {}", kEngineVersion);
 
-        // Before the window exists: a flag that cannot be read should not cost a window and a loaded scene.
-        // Nothing flushes the log before the first frame, so an error that stops the start-up flushes it itself.
+        // Before the window exists: a flag that cannot be read should not cost a window and a loaded scene
         const ApplicationConfigLoad load = LoadApplicationConfig();
         const auto controlSettings = ResolveControlSettings(_arguments, load);
         if (!controlSettings) {
             LOG_ERROR("Control API: {}", controlSettings.error().message);
-            LogEvent::Flush();
             return false;
         }
 
 #if !BE_WITH_REMOTE_CONTROL
         if (controlSettings->enabled) {
             LOG_ERROR("Control API: not available in this build");
-            LogEvent::Flush();
             return false;
         }
 #endif
@@ -163,13 +183,11 @@ namespace BECore {
         const auto requestedMode = RequestedRunMode(load.config._mode, _arguments);
         if (!requestedMode) {
             LOG_ERROR("Run mode: {}", requestedMode.error());
-            LogEvent::Flush();
             return false;
         }
         const auto requestedPacing = RequestedFramePacing(load.config._framePacing._mode, _arguments);
         if (!requestedPacing) {
             LOG_ERROR("Frame pacing: {}", requestedPacing.error());
-            LogEvent::Flush();
             return false;
         }
         ApplicationConfig config = load.config;
@@ -212,8 +230,6 @@ namespace BECore {
         options.backend = controlSettings->backend;
         options.hiddenWindow = controlSettings->hiddenWindow;
         if (!ApplicationFabric::GetInstance().Create(config, options)) {
-            // The reason is in the log buffer; there is no frame to deliver it to the sinks
-            LogEvent::Flush();
             return false;
         }
 
@@ -433,7 +449,6 @@ namespace BECore {
         const auto started = _controlServer->Start(port);
         if (!started) {
             LOG_ERROR("Control API: {}", started.error().message);
-            LogEvent::Flush();
             _controlServer.reset();
             return false;
         }
@@ -466,8 +481,8 @@ namespace BECore {
 #endif
         GameManager::GetInstance().Shutdown();
         // The glyph pages, the box textures and the widgets own GPU objects (a texture, the viewport's target, ImGui's descriptors): they go before
-        // the renderer's own cleanup destroys the device. Direct calls, not handlers of ApplicationCleanUpEvent: EnTT calls the
-        // handlers in the reverse order of the subscription, so the renderer's Destroy would run first
+        // the renderer's own cleanup destroys the device. Direct calls, not handlers of ApplicationCleanUpEvent: the event channel
+        // calls the handlers in the reverse order of the subscription, so the renderer's Destroy would run first
         CoreManager::GetFontAtlasLibrary().Clear();
         CoreManager::GetUIBoxTextureCache().Clear();
         CoreManager::GetWidgetManager().DestroyAll();
@@ -478,10 +493,7 @@ namespace BECore {
         ApplicationEvents::ApplicationCleanUpEvent::Emit();
         CoreManager::GetInstance().OnApplicationDeinit({});
         // After the deinit: the worker threads have been joined, so every zone is complete in the trace
-        if (const auto finished = Profiler::Finish(); !finished) {
-            LOG_ERROR("Profiler: {}", finished.error());
-        }
-        LogEvent::Flush();
+        FinishProfilerAndLog();
     }
 
     void Application::StopApplication() {

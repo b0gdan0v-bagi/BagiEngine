@@ -10,7 +10,7 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/UIInputEvents.h>
 #include <Common/UILayoutMatrix.h>
-#include <CoreSDL/SDLEvents.h>
+#include <Events/SDLEvents.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {

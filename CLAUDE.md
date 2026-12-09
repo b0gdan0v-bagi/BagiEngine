@@ -26,6 +26,7 @@ ctest --preset macos-debug-all       # every test (build-project.md, "Tests")
 ```
 BECore → Events → TaskSystem → Physics → RemoteControl → SDL → Vulkan / SdlGpu / WebGl → Games → Rooms → RoomClient → RoomStore → RoomServer → Runtime (src/Application, src/Widgets) → game → executable
 ```
+`BECore` includes headers of Events, TaskSystem and the SDL3 **library** (input types, files), never of the SDL module or of any module above it.
 
 **Stack:** CMake 3.31+ / Ninja, SDL3, ImGui, EASTL, pugixml, stb, dr_flac, fmt, Box2D, GoogleTest.
 

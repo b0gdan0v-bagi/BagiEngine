@@ -1,5 +1,7 @@
 #include "SDLUtils.h"
 
+#include <BECore/Reflection/StrictText.h>
+
 namespace BECore {
 
     namespace {
@@ -44,15 +46,16 @@ namespace BECore {
     }  // namespace
 
     SDL_WindowFlags SDLUtils::ParseWindowFlags(StringView flagsString) {
-        if (flagsString.empty()) {
-            return 0;
-        }
-
-        const auto& flagNames = BECore::StringUtils::Split(flagsString, '|');
-
         SDL_WindowFlags result = 0;
-        for (const auto& flagName : flagNames) {
-            SDL_WindowFlags flagValue = GetWindowFlagValue(flagName);
+        for (const StringView part : StringUtils::Split(flagsString, '|')) {
+            const StringView flagName = StrictText::TrimAsciiSpaces(part);
+            if (flagName.empty()) {
+                continue;
+            }
+            const SDL_WindowFlags flagValue = GetWindowFlagValue(flagName);
+            if (flagValue == 0) {
+                LOG_WARNING("[SDLUtils] unknown window flag '{}' is ignored", flagName);
+            }
             result |= flagValue;
         }
 

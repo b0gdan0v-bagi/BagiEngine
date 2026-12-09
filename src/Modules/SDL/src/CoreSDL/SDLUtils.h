@@ -15,7 +15,10 @@ namespace BECore {
 
     class SDLUtils {
     public:
+        /// The flags of a `|` separated list, spaces around a name allowed; a name that is not known is a warning in the log and adds nothing.
         static SDL_WindowFlags ParseWindowFlags(StringView flagsString);
+
+        /// 0 only for a name that is not known.
         static SDL_WindowFlags GetWindowFlagValue(StringView flagName);
 
         /**

@@ -19,7 +19,7 @@
 #include <Common/UIInputEvents.h>
 #include <Common/UILayoutMatrix.h>
 #include <Common/UITestSupport.h>
-#include <CoreSDL/SDLEvents.h>
+#include <Events/SDLEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <gtest/gtest.h>
 

@@ -1,3 +1,4 @@
+#include <Common/LogRecorder.h>
 #include <CoreSDL/SDLUtils.h>
 #include <gtest/gtest.h>
 
@@ -13,6 +14,21 @@ namespace BECore::Tests {
         }
 
     }  // namespace
+
+    TEST(SDLWindowFlagsTest, SpacesAroundANameAndEmptyPartsAreNotPartOfTheList) {
+        LogRecorder log;
+        EXPECT_EQ(SDLUtils::ParseWindowFlags(" SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN || "), SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"window flag"}), 0u);
+    }
+
+    TEST(SDLWindowFlagsTest, AnUnknownNameIsNamedInAWarningAndTheKnownOnesStay) {
+        LogRecorder log;
+        EXPECT_EQ(SDLUtils::ParseWindowFlags("SDL_WINDOW_RESIZEABLE|SDL_WINDOW_VULKAN"), SDL_WINDOW_VULKAN);
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"window flag", "'SDL_WINDOW_RESIZEABLE'"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"window flag"}), 1u);
+    }
 
     TEST(SDLWindowFlagsTest, AutoLeavesTheFlagsOfTheConfig) {
         EXPECT_EQ(SDLUtils::ApplyStartOptions(kShippedFlags, {}), kShippedFlags);

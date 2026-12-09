@@ -22,8 +22,8 @@
 #include <Common/UIInputEvents.h>
 #include <Common/UIScreenTestSupport.h>
 #include <Common/UITestSupport.h>
-#include <CoreSDL/SDLEvents.h>
 #include <Events/InputEvents.h>
+#include <Events/SDLEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <gtest/gtest.h>
 

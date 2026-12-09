@@ -203,6 +203,30 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(SingleFieldVisitorTest, AllButASetGivesExactlyTheCallsOfAFullVisitWithoutThoseFields) {
+        SingleProbe probe = MakeProbe(true);
+        RecordingVisitor full;
+        probe.AcceptPropertyVisitor(full);
+        const FullVisit whole = Split(full.calls);
+
+        // A field of the parent, a plain one, a compound and a list; the last name is no field
+        constexpr Array<StringView, 5> kExcluded{"baseValue", "title", "nested", "items", "nope"};
+        Vector<String> expected;
+        for (size_t i = 0; i < whole.names.size(); ++i) {
+            if (eastl::find(kExcluded.begin(), kExcluded.end(), StringView(whole.names[i])) == kExcluded.end()) {
+                expected.insert(expected.end(), whole.calls[i].begin(), whole.calls[i].end());
+            }
+        }
+        ASSERT_LT(expected.size(), full.calls.size());
+
+        RecordingVisitor inner;
+        SingleFieldVisitor rest(inner, SingleFieldVisitor::AllBut{kExcluded});
+        probe.AcceptPropertyVisitor(rest);
+
+        EXPECT_EQ(inner.calls, expected);
+        EXPECT_TRUE(inner.Balanced());
+    }
+
     TEST(SingleFieldVisitorTest, AFieldOfTheParentCounts) {
         SingleProbe probe = MakeProbe(false);
         const Vector<String> calls = ShownCalls(probe, "baseValue");

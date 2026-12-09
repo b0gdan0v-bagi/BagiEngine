@@ -1,6 +1,7 @@
 // Undo and redo in the Scene Editor, and what a Play and its Stop do to the editor panels: the widget and its two shipped bars over a scene of this process, drawn
 // in an ImGui context with no backend.
 
+#include <BECore/Audio/AudioSourceComponent.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Control/ControlService.h>
@@ -750,6 +751,139 @@ namespace BECore::Tests {
         EXPECT_EQ(ComponentTexts(Node("Board")), loaded);
     }
 
+    TEST_F(SceneEditorUndoTest, ANameTypedInTheInspectorIsAppliedWhenTheFieldIsLeftAndIsOneStep) {
+        Select(Node("Board"));
+        SceneNode& board = Node("Board");
+
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("##node_name")));
+        Type("Zq");
+        EXPECT_EQ(board.GetName(), "Board"_intern);
+        EXPECT_FALSE(PoolString::Find(StringView("BoardZ"))) << "a key typed reached the pool";
+        EXPECT_FALSE(PoolString::Find(StringView("BoardZq")));
+        // A press on a row selects at once; a press on the empty part of the window only leaves the field
+        PressMouse(kTitleBarPoint);
+        ReleaseMouse();
+
+        EXPECT_EQ(board.GetName(), "BoardZq"_intern);
+        EXPECT_EQ(StepCount(), 1u);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(board.GetName(), "Board"_intern);
+    }
+
+    TEST_F(SceneEditorUndoTest, ABlankNameChangesNothingAndTheFieldShowsTheNodesNameAgain) {
+        Select(Node("Board"));
+
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("##node_name")));
+        PressKey(ImGuiKey_A, true);
+        Type("  ");
+        PressEnter();
+
+        EXPECT_EQ(Node("Board").GetName(), "Board"_intern);
+        EXPECT_EQ(StepCount(), 0u);
+        // Typed behind what the field shows now
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("##node_name")));
+        PressKey(ImGuiKey_End);
+        Type("2");
+        PressEnter();
+        EXPECT_TRUE(Exists("Board2"));
+    }
+
+    TEST_F(SceneEditorUndoTest, ASelectionChangeWhileANameIsTypedRenamesNothing) {
+        Select(Node("Board"));
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("##node_name")));
+        Type("x");
+        Select(Node("Token"));
+        PressEnter();
+        EXPECT_TRUE(Exists("Board"));
+        EXPECT_TRUE(Exists("Token"));
+
+        // The same through a press on another row, which selects while the field is still held
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("##node_name")));
+        Type("y");
+        ASSERT_NO_FATAL_FAILURE(Click(FindRow("Board")));
+        PressEnter();
+        EXPECT_TRUE(Exists("Board"));
+        EXPECT_TRUE(Exists("Token"));
+        EXPECT_EQ(StepCount(), 0u);
+
+        // A field taken up and not typed into takes nothing along either
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("##node_name")));
+        Select(Node("Token"));
+        PressEnter();
+        EXPECT_TRUE(Exists("Token"));
+        EXPECT_EQ(StepCount(), 0u);
+    }
+
+    TEST_F(SceneEditorUndoTest, APoolStringFieldTakesItsTextWhenItIsLeftAndTwoFieldsAreTwoSteps) {
+        Node("Token").AddComponent(New<AudioSourceComponent>());
+        Select(Node("Token"));
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("AudioSourceComponent##card")));
+        const Vector<String> loaded = ComponentTexts(Node("Token"));
+
+        ASSERT_NO_FATAL_FAILURE(Click(Find("playAction")));
+        Type("jp");
+        EXPECT_EQ(ComponentTexts(Node("Token")), loaded);
+        EXPECT_FALSE(PoolString::Find(StringView("jp")));
+        // The field above: it takes the keyboard before the one that is left is drawn
+        ASSERT_NO_FATAL_FAILURE(Click(Find("clip")));
+        const Vector<String> first = ComponentTexts(Node("Token"));
+        EXPECT_NE(first, loaded);
+        Type("kv");
+        EXPECT_EQ(ComponentTexts(Node("Token")), first);
+        PressEnter();
+
+        EXPECT_NE(ComponentTexts(Node("Token")), first);
+        EXPECT_EQ(StepCount(), 2u);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(ComponentTexts(Node("Token")), first);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(ComponentTexts(Node("Token")), loaded);
+    }
+
+    TEST_F(SceneEditorUndoTest, ATextLeftByTabAndTheNextFieldsEditAreTwoSteps) {
+        Node("Token").AddComponent(New<AudioSourceComponent>());
+        Select(Node("Token"));
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("AudioSourceComponent##card")));
+        const Vector<String> loaded = ComponentTexts(Node("Token"));
+
+        ASSERT_NO_FATAL_FAILURE(Click(Find("clip")));
+        Type("kv");
+        // To the volume, which is a number field then: its step must not take the committed text along
+        PressKey(ImGuiKey_Tab);
+        const Vector<String> first = ComponentTexts(Node("Token"));
+        ASSERT_NE(first, loaded);
+        Type("0");
+        PressEnter();
+
+        ASSERT_NE(ComponentTexts(Node("Token")), first);
+        EXPECT_EQ(StepCount(), 2u);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(ComponentTexts(Node("Token")), first);
+    }
+
+    TEST_F(SceneEditorUndoTest, ATextTypedForOneNodeNeverReachesTheSameFieldOfAnother) {
+        Node("Token").AddComponent(New<AudioSourceComponent>());
+        Node("Board").AddComponent(New<AudioSourceComponent>());
+        Select(Node("Token"));
+        // The cards stay open from node to node, by their place in the list
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("AudioSourceComponent##card")));
+        const Vector<String> token = ComponentTexts(Node("Token"));
+
+        // The field has the same id and the same empty value at both nodes only when the component is at the same place
+        Node("Board").RemoveComponent("TextComponent"_intern);
+        Settle();
+        const Vector<String> board = ComponentTexts(Node("Board"));
+
+        ASSERT_NO_FATAL_FAILURE(Click(Find("playAction")));
+        Type("jp");
+        Select(Node("Board"));
+        PressEnter();
+
+        EXPECT_EQ(ComponentTexts(Node("Token")), token);
+        EXPECT_EQ(ComponentTexts(Node("Board")), board);
+        EXPECT_EQ(StepCount(), 0u);
+    }
+
     TEST_F(SceneEditorUndoTest, TheResetArrowAndTheResetAndRemoveOfACardAreAStepEach) {
         Select(Node("Board"));
         ASSERT_NO_FATAL_FAILURE(Click(FindText("TransformComponent##card")));
@@ -785,7 +919,7 @@ namespace BECore::Tests {
         ASSERT_FALSE(Require(Node("Cell").GetComponent<ClickableComponent>()).IsEnabled());
         const Vector<String> disabled = ComponentTexts(Node("Cell"));
         ASSERT_NO_FATAL_FAILURE(Click(FindText("ClickableComponent##card")));
-        ASSERT_NO_FATAL_FAILURE(Click(Find("Blocks input")));
+        ASSERT_NO_FATAL_FAILURE(Click(Find("blocksInput")));
         ASSERT_NE(ComponentTexts(Node("Cell")), disabled);
         EXPECT_EQ(StepCount(), 2u);
 

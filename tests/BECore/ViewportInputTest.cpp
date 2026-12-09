@@ -11,8 +11,8 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/UITestSupport.h>
-#include <CoreSDL/SDLEvents.h>
 #include <Events/InputEvents.h>
+#include <Events/SDLEvents.h>
 #include <Widgets/SceneEditor/SceneSelection.h>
 #include <Widgets/Viewport/ViewportInput.h>
 #include <gtest/gtest.h>

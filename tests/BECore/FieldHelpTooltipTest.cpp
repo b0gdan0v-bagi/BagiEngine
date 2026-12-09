@@ -196,7 +196,7 @@ namespace BECore::Tests {
         Describe("SpriteRendererComponent", "flipY", "Mirrored upside down");
         Describe("SpriteRendererComponent", "srcRect", "The part drawn");
 
-        const String checkbox = TextOver("Flip X##");
+        const String checkbox = TextOver("flipX##");
         EXPECT_TRUE(Contains(checkbox, "Mirrored sideways")) << checkbox.c_str();
         for (const StringView item : {StringView("##srcRect_w"), StringView("w##label_srcRect_w")}) {
             const String text = TextOver(item);
@@ -206,21 +206,21 @@ namespace BECore::Tests {
         const IntrusivePtr<ClickableComponent> clickable = New<ClickableComponent>();
         _component = clickable.Get();
         Describe("ClickableComponent", "blocksInput", "A shield");
-        const String blocks = TextOver("Blocks input##");
+        const String blocks = TextOver("blocksInput##");
         EXPECT_TRUE(Contains(blocks, "A shield")) << blocks.c_str();
     }
 
     TEST_F(FieldHelpTooltipTest, TheLineOfADifferingFieldOfACustomInspectorShowsItsHelp) {
         const IntrusivePtr<SpriteRendererComponent> sprite = New<SpriteRendererComponent>();
         _component = sprite.Get();
-        sprite->_flipY = true;
-        Describe("SpriteRendererComponent", "flipY", "Mirrored upside down");
+        sprite->_srcRect.w = 8.0f;
+        Describe("SpriteRendererComponent", "srcRect", "The part drawn");
         Settle();
-        const ImGuiItemRecord& arrow = Require(Find("##reset_flipY"));
+        const ImGuiItemRecord& arrow = Require(Find("##reset_srcRect"));
 
         const String text = TextAt(arrow.maxX + kIntoTheLine, arrow.CenterY());
 
-        EXPECT_TRUE(Contains(text, "Mirrored upside down")) << text.c_str();
+        EXPECT_TRUE(Contains(text, "The part drawn")) << text.c_str();
     }
 
     TEST_F(FieldHelpTooltipTest, ShowFieldHelpDoesNothingOutsideTheInspector) {

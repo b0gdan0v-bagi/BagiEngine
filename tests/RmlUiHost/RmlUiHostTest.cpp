@@ -14,8 +14,8 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <CoreSDL/SDLEvents.h>
 #include <Events/InputEvents.h>
+#include <Events/SDLEvents.h>
 #include <RmlUi/Core.h>
 #include <RmlUiHost/RmlUiDocumentComponent.h>
 #include <RmlUiHost/RmlUiFileInterface.h>

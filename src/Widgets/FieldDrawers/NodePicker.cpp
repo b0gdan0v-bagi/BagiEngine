@@ -112,14 +112,14 @@ namespace BECore {
         }
 
         /// The picker over the active scene and the name as free text: a node may be made at run time only. With no active scene, the text alone
-        Optional<PoolString> DrawNodeName(const FieldDrawerContext& context, StringView current) {
+        Optional<PoolString> DrawNodeName(const FieldDrawerContext& context, const void* value, StringView current) {
             const SceneNode* const root = ActiveSceneRoot();
             const bool withPicker = root != nullptr && !context.attributes.readOnly;
-            return DrawPickedNameField(context, current, withPicker, [root, current](const char* id) { return DrawNodePicker(id, *root, current); });
+            return DrawPickedNameField(context, value, current, withPicker, [root, current](const char* id) { return DrawNodePicker(id, *root, current); });
         }
 
         bool EditPoolStringNode(const FieldDrawerContext& context, PoolString& value) {
-            const Optional<PoolString> name = DrawNodeName(context, value.ToStringView());
+            const Optional<PoolString> name = DrawNodeName(context, &value, value.ToStringView());
             if (!name) {
                 return false;
             }
@@ -128,7 +128,7 @@ namespace BECore {
         }
 
         bool EditStringNode(const FieldDrawerContext& context, String& value) {
-            const Optional<PoolString> name = DrawNodeName(context, StringView(value));
+            const Optional<PoolString> name = DrawNodeName(context, &value, StringView(value));
             if (!name) {
                 return false;
             }

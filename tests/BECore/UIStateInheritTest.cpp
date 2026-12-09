@@ -21,7 +21,7 @@
 #include <Common/Require.h>
 #include <Common/UIInputEvents.h>
 #include <Common/UITestSupport.h>
-#include <CoreSDL/SDLEvents.h>
+#include <Events/SDLEvents.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {

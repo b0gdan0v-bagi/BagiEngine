@@ -4,6 +4,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNode.h>
+#include <Widgets/ImGuiTextInput.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -34,6 +35,7 @@ namespace BECore {
     void SceneEditorEdits::BeginCard(Scene& scene, size_t card, IComponent& component) {
         IComponent* const edited[] = {&component};
         History().BeginEdit(scene, _cards[card], edited);
+        _textCommits = GetTextCommitCount();
     }
 
     void SceneEditorEdits::CommitCard(Scene& scene, size_t card, const IComponent& component) {
@@ -45,6 +47,10 @@ namespace BECore {
         const String label = "Edit {} of {}"_format(type, node->GetName().CStr());
         const String mergeTarget = "component:{}:{}"_format(_node, type);
         History().CommitEdit(scene, _cards[card], label, mergeTarget);
+        // A committed text is a whole edit; what the item held by now changes is not of it
+        if (GetTextCommitCount() != _textCommits) {
+            History().SealStep();
+        }
     }
 
     void SceneEditorEdits::RenameNode(Scene& scene, SceneNode& node, PoolString name) {

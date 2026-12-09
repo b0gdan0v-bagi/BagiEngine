@@ -59,6 +59,8 @@ namespace BECore {
         inline constexpr auto kSceneSave = "scene.save"_intern;
         /// The inspector's Add Component button: `SceneEditorWidget` asks for the Add Component dialog of the selected node (a locked one gets none)
         inline constexpr auto kSceneEditorAddComponent = "sceneEditor.addComponent"_intern;
+        /// The `commitCommand` of the inspector's name field: `SceneEditorPanelModel` renames the node with what was typed
+        inline constexpr auto kSceneEditorRenameNode = "sceneEditor.renameNode"_intern;
         /// Steps through the primary selections of the Scene Editor: `SceneEditorWidget` selects and reveals the node (SelectionHistory)
         inline constexpr auto kSceneEditorSelectionBack = "sceneEditor.selectionBack"_intern;
         inline constexpr auto kSceneEditorSelectionForward = "sceneEditor.selectionForward"_intern;

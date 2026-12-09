@@ -113,6 +113,15 @@ namespace BECore::Tests {
                 return nullptr;
             }
 
+            /// The visible items whose label starts with @p start
+            [[nodiscard]] size_t Labelled(StringView start) const {
+                size_t count = 0;
+                for (const ImGuiItemRecord& item : _index.Items()) {
+                    count += item.visible && StringView(item.label).starts_with(start) ? 1 : 0;
+                }
+                return count;
+            }
+
             [[nodiscard]] size_t Arrows() const {
                 size_t count = 0;
                 for (const ImGuiItemRecord& item : _index.Items()) {
@@ -281,25 +290,41 @@ namespace BECore::Tests {
         EXPECT_FALSE(_changed);
     }
 
-    TEST_F(InspectorDefaultsTest, ACustomInspectorListsItsDifferencesWithAnArrowEach) {
+    TEST_F(InspectorDefaultsTest, ACustomInspectorListsTheDifferencesOfItsFieldsAndTheOtherFieldsShowOnceWithTheirOwnArrows) {
         const IntrusivePtr<SpriteRendererComponent> sprite = New<SpriteRendererComponent>();
         _component = sprite.Get();
+        sprite->_srcRect.w = 8.0f;
         sprite->_flipX = true;
-        sprite->_flipY = true;
         Settle();
         Frame(true);
 
-        EXPECT_NE(_text.find("flipX differs from the default"), String::npos) << _text.c_str();
-        EXPECT_NE(_text.find("flipY differs from the default"), String::npos) << _text.c_str();
+        EXPECT_NE(_text.find("srcRect differs from the default"), String::npos) << _text.c_str();
+        EXPECT_EQ(_text.find("flipX differs from the default"), String::npos) << _text.c_str();
         EXPECT_EQ(Arrows(), 2u);
-        EXPECT_LT(Require(Find("##reset_flipX")).minY, Require(Find("Flip X##")).minY);
+        EXPECT_LT(Require(Find("##reset_srcRect")).minY, Require(Find("##srcRect_x")).minY);
+        EXPECT_GT(Require(Find("##reset_flipX")).minY, Require(Find("##srcRect_h")).minY);
+        EXPECT_EQ(Labelled("flipX##"), 1u);
+        EXPECT_EQ(Labelled("flipY##"), 1u);
+        // A combo's name is drawn but is no item of the index
+        for (const StringView combo : {StringView("fit"), StringView("blend")}) {
+            const size_t first = _text.find(combo.data(), 0, combo.size());
+            ASSERT_NE(first, String::npos) << _text.c_str();
+            EXPECT_EQ(_text.find(combo.data(), first + 1, combo.size()), String::npos) << _text.c_str();
+        }
+        for (const StringView owned : {StringView("spriteId##"), StringView("texturePath##"), StringView("srcRect##")}) {
+            EXPECT_EQ(Labelled(owned), 0u) << String(owned).c_str();
+        }
 
         Click("##reset_flipX");
 
         EXPECT_FALSE(sprite->_flipX);
-        EXPECT_TRUE(sprite->_flipY);
         EXPECT_TRUE(_changed);
-        EXPECT_EQ(Arrows(), 1u);
+        EXPECT_FLOAT_EQ(sprite->_srcRect.w, 8.0f);
+
+        Click("##reset_srcRect");
+
+        EXPECT_FLOAT_EQ(sprite->_srcRect.w, 0.0f);
+        EXPECT_EQ(Arrows(), 0u);
     }
 
     TEST_F(InspectorDefaultsTest, AReadOnlyFieldIsMarkedAndHasNoArrow) {

@@ -74,7 +74,7 @@ For a caller with no event type at compile time (the control API, a script). `BE
 | `SceneEvents.h` | Scene (`SceneUpdateEvent` and `SceneFixedUpdateEvent` carry `deltaTime`), declared with `BE_EVENT`. Global, not per scene: components subscribe with `IComponent::SubscribeInScene`. For the two update events that registers in the scene's `SceneUpdateList`, run by `Scene::Update()` (a hand `Emit()` reaches plain `Subscribe`rs only); for the others only the active scene's react (`BECore/Scene/CLAUDE.md`). Drawing is not an event: `Scene::Draw()` runs the draw system in sorted order: it draws the quad and the sprite itself and calls `IComponent::OnDraw()` of the other components |
 | `AnimationEvents.h` | `AnimationClipEvent` (`event`, `clip`, `layer`, and the node as a plain member): an `AnimatorComponent` played past an authored moment of a clip (`BECore/Scene/Spatial/CLAUDE.md`, "The animator"). Subscribed to by name, never made by name |
 | `ConfigEvents.h` | `ConfigChangedEvent{name, cause}`: a cached config document changed (file edited on disk, `SaveConfig`, `ReloadConfig`, `NotifyConfigChanged`); `ConfigReloadFailedEvent{name, reason}`: the changed file could not be read, the old document is kept; `BECore/Config/CLAUDE.md`, "Hot reload" |
-| `SDL/CoreSDL/SDLEvents.h` | Raw SDL input, defined in the SDL module |
+| `SDLEvents.h` | Raw SDL input and window events (`BECore::SDLEvents`), emitted by the SDL module (`SDL/CLAUDE.md`, "Input and window metrics"). Here so that `BECore` reads them without including that module |
 
 Other modules define their own events next to their code (for example `LogEvent` in `BECore/Logger`, `AssertEvent` in `BECore/Assert`).
 

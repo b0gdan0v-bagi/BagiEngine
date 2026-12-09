@@ -2,6 +2,7 @@
 
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/FieldDrawers/AssetPicker.h>
+#include <Widgets/ImGuiTextInput.h>
 #include <cstdio>
 
 namespace BECore {
@@ -14,8 +15,6 @@ namespace BECore {
         constexpr float kListWidthEm = 30.0f;
         constexpr float kListHeightEm = 20.0f;
         constexpr size_t kLabelSize = 128;
-        /// A longer name is cut in the field, and cut for good only by typing into it
-        constexpr size_t kNameSize = 256;
 
     }  // namespace
 
@@ -66,7 +65,7 @@ namespace BECore {
         return ImGui::BeginChild("##picker_list", ImVec2(em * kListWidthEm, em * kListHeightEm), ImGuiChildFlags_Borders);
     }
 
-    Optional<PoolString> DrawPickedNameField(const FieldDrawerContext& context, StringView current, bool withPicker, FunctionRef<Optional<PoolString>(const char* id)> pick) {
+    Optional<PoolString> DrawPickedNameField(const FieldDrawerContext& context, const void* value, StringView current, bool withPicker, FunctionRef<Optional<PoolString>(const char* id)> pick) {
         Optional<PoolString> name;
         if (withPicker) {
             char id[kLabelSize];
@@ -78,10 +77,8 @@ namespace BECore {
         char label[kLabelSize];
         snprintf(label, sizeof(label), "%.*s##%d", static_cast<int>(context.name.size()), context.name.data(), context.id);
         const StringView shown = name ? name->ToStringView() : current;
-        char text[kNameSize];
-        snprintf(text, sizeof(text), "%.*s", static_cast<int>(shown.size()), shown.data());
-        if (ImGui::InputText(label, text, sizeof(text))) {
-            name = PoolString::Intern(StringView(text));
+        if (const Optional<StringView> typed = InputCommittedText(label, value, shown)) {
+            name = PoolString::Intern(*typed);
         }
         return name;
     }

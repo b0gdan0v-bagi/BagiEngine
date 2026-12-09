@@ -4,8 +4,8 @@
 #include <BECore/Input/UIInput.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
-#include <CoreSDL/SDLEvents.h>
 #include <Events/InputEvents.h>
+#include <Events/SDLEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <algorithm>
 #include <cstddef>

@@ -6,8 +6,8 @@
 #include <BECore/Profiler/ProfilerToggle.h>
 #include <BECore/Profiler/Ring/FrozenTrace.h>
 #include <BECore/Profiler/Ring/TimelineView.h>
-#include <CoreSDL/SDLEvents.h>
 #include <EASTL/algorithm.h>
+#include <Events/SDLEvents.h>
 #include <Generated/ProfilerPanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>

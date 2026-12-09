@@ -1,6 +1,8 @@
 #include "SceneEditorPanelModel.h"
 
 #include <Generated/SceneEditorPanelModel.gen.hpp>
+#include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/SceneEditor/HierarchyModel.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
 
 namespace BECore {
@@ -21,8 +23,24 @@ namespace BECore {
         Refresh(host);
     }
 
-    bool SceneEditorPanelModel::RunCommand(StringView /*id*/, StringView /*argument*/) {
-        return false;
+    bool SceneEditorPanelModel::RunCommand(StringView id, StringView /*argument*/) {
+        if (id != EditorCommandIds::kSceneEditorRenameNode.View()) {
+            return false;
+        }
+        CommitName();
+        return true;
+    }
+
+    void SceneEditorPanelModel::CommitName() {
+        ISceneEditorHost* const host = SceneEditorHostRegistry::GetInstance().Get();
+        if (host == nullptr) {
+            return;
+        }
+        const StringView typed(_view.name.data(), _view.name.size());
+        if (_view.hasSelection && typed != StringView(_shownName) && HierarchyModel::ValidateName(typed)) {
+            host->RenameInspected(typed);
+        }
+        Refresh(host);
     }
 
     void SceneEditorPanelModel::OnNodeSelected(const SceneNodeSelectedEvent& /*event*/) {
@@ -33,10 +51,6 @@ namespace BECore {
     void SceneEditorPanelModel::ApplyEdits(ISceneEditorHost& host) {
         if (!_view.hasSelection) {
             return;
-        }
-        const StringView typedName(_view.name.data(), _view.name.size());
-        if (typedName != StringView(_shownName)) {
-            host.RenameInspected(typedName);
         }
         if (_view.layer != _shownLayer) {
             host.SetInspectedLayer(_view.layer);

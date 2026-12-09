@@ -17,11 +17,11 @@
 #include <Common/Printers.h>
 #include <Common/RecordingTextHandler.h>
 #include <Common/Wait.h>
-#include <CoreSDL/SDLEvents.h>
 #include <CoreSDL/SDLEventsProvider.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/ClipboardEvents.h>
 #include <Events/InputEvents.h>
+#include <Events/SDLEvents.h>
 #include <imgui.h>
 
 namespace BECore::Tests {

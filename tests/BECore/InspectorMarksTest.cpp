@@ -217,24 +217,35 @@ namespace BECore::Tests {
         EXPECT_EQ(CountOf(Drawn(), kMarkText), 0u) << _text.c_str();
     }
 
-    TEST_F(InspectorMarksTest, ACustomInspectorListsItsMarksAndAnEditDropsThemAll) {
+    TEST_F(InspectorMarksTest, ACustomInspectorListsTheMarksOfItsFieldsAndAnEditOfEitherPartLeavesTheOthers) {
         const IntrusivePtr<SpriteRendererComponent> sprite = New<SpriteRendererComponent>();
         const IntrusivePtr<AudioSourceComponent> audio = New<AudioSourceComponent>();
         _component = sprite.Get();
         Touch(*sprite, "spriteId");
         Touch(*sprite, "fit");
+        Touch(*sprite, "flipX");
         Touch(*audio, "volume");
 
         const StringView drawn = Drawn();
         EXPECT_NE(drawn.find("spriteId changed: agent"), StringView::npos) << String(drawn).c_str();
-        EXPECT_NE(drawn.find("fit changed: agent"), StringView::npos) << String(drawn).c_str();
-        EXPECT_EQ(CountOf(drawn, kMarkText), 2u) << String(drawn).c_str();
+        EXPECT_EQ(drawn.find("fit changed: agent"), StringView::npos) << "a line at the top for a field the generic part marks";
+        EXPECT_EQ(CountOf(drawn, kMarkText), 3u) << String(drawn).c_str();
 
-        Click("Flip X##");
+        // A field of the generic part drops its own mark alone
+        Click("flipX##");
 
         EXPECT_TRUE(sprite->_flipX);
+        EXPECT_EQ(Mark(*sprite, "flipX"), nullptr);
+        EXPECT_EQ(Mark(*sprite, "spriteId"), _agent.Get());
+        EXPECT_EQ(Mark(*sprite, "fit"), _agent.Get());
+
+        // The inspector's own part drops the marks of its fields alone
+        Settle();
+        Drag(CenterOf(IndexOf("##srcRect_w")), kDragDistance);
+
+        EXPECT_GT(sprite->_srcRect.w, 0.0f);
         EXPECT_EQ(Mark(*sprite, "spriteId"), nullptr);
-        EXPECT_EQ(Mark(*sprite, "fit"), nullptr);
+        EXPECT_EQ(Mark(*sprite, "fit"), _agent.Get());
         EXPECT_EQ(Mark(*audio, "volume"), _agent.Get());
     }
 

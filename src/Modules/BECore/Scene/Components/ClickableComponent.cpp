@@ -1,5 +1,6 @@
 #include "ClickableComponent.h"
 
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ActionsLibrary.h>
 #include <Events/InputEvents.h>
 #include <Generated/ClickableComponent.gen.hpp>
@@ -8,7 +9,7 @@ namespace BECore {
 
     void ClickableComponent::OnTargetAttached() {
         if (!_actionName.Empty()) {
-            ActionsLibrary::GetInstance().Add(_actionName);
+            CoreManager::GetActionsLibrary().Add(_actionName);
         }
     }
 

@@ -26,7 +26,7 @@
 #include <Common/UICanvasRoundTrip.h>
 #include <Common/UIInputEvents.h>
 #include <Common/UITestSupport.h>
-#include <CoreSDL/SDLEvents.h>
+#include <Events/SDLEvents.h>
 #include <Generated/UIComponentTest.gen.hpp>
 #include <gtest/gtest.h>
 
