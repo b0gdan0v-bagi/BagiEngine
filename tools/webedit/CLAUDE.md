@@ -22,7 +22,7 @@ A zip with the entries `manifest.json` and one `files/<path>` per file of the ma
 | `game` | `[A-Za-z0-9_]+`, the `game` of the page's `manifest.json` (`tools/web/package.py`); the tool refuses a zip of another game |
 | `page` | optional text for the report (where the edits were made), at most 1000 characters, no control character: it is printed |
 | `commits` | optional `{"engine": sha, "game": sha}`, each 7 to 64 lower-case hex digits, those of the build the edits were made on (the page's `manifest.json` when the layer was started, kept in the page's record; the page's own when it has none); the game commit is the base |
-| `contentVersion` | the page's `kContentVersion`, an integer |
+| `contentVersion` | the `kContentVersion` (an integer) of the build the edits were made on (kept in the page's record; the page's own when it has none) |
 | `files` | `{path: {"size": n, "sha256": hex}}` |
 | `deleted` | list of paths; none of them is in `files` |
 
