@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """A stand-in for a game that serves `schema` over the control API: `--control-port=N`, and the answer comes from the file FAKE_SCHEMA_FILE.
 
-FAKE_SCHEMA_VERSION replaces the `version` of the answer; FAKE_SCHEMA_REFUSE makes `schema` an unknown method (a game of an older engine).
+FAKE_SCHEMA_VERSION replaces the `version` of the answer; FAKE_SCHEMA_REFUSE makes `schema` an unknown method (a game of an older engine);
+FAKE_SCHEMA_ERROR=<code> makes it fail with that protocol code instead.
 `quit` ends the process. Ends by itself after WATCHDOG_SECONDS when nobody quits it.
 """
 
@@ -26,6 +27,8 @@ def main() -> int:
         schema["version"] = int(os.environ["FAKE_SCHEMA_VERSION"])
 
     def handle(method: str, params: dict | None):
+        if method == "schema" and os.environ.get("FAKE_SCHEMA_ERROR"):
+            raise FakeError(os.environ["FAKE_SCHEMA_ERROR"], "the schema could not be made")
         if method == "schema" and not os.environ.get("FAKE_SCHEMA_REFUSE"):
             return schema
         if method == "quit":

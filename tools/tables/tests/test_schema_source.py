@@ -40,6 +40,7 @@ def test_the_game_found_by_its_preset_gives_the_same_config(workspace: Workspace
     [
         ("FAKE_SCHEMA_VERSION=2", "the schema has version 2"),
         ("FAKE_SCHEMA_REFUSE=1", "the game refused 'schema'"),
+        ("FAKE_SCHEMA_REFUSE=1", "without the control method `schema`: update the engine and build the game again"),
     ],
 )
 def test_a_game_that_cannot_give_the_schema_is_exit_2_and_writes_nothing(
@@ -51,12 +52,14 @@ def test_a_game_that_cannot_give_the_schema_is_exit_2_and_writes_nothing(
     assert not workspace.out_dir.exists()
 
 
-def test_a_game_of_an_engine_without_the_schema_method_says_what_to_do(
+def test_a_game_that_fails_the_schema_for_another_reason_gets_no_hint_about_the_engine(
     workspace: Workspace, fake_game: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("FAKE_SCHEMA_REFUSE", "1")
-    main(import_args(workspace, "--exe", str(fake_game)))
-    assert "without the control method `schema`" in capsys.readouterr().err
+    monkeypatch.setenv("FAKE_SCHEMA_ERROR", "illegal_action")
+    assert main(import_args(workspace, "--exe", str(fake_game))) == 2
+    error = capsys.readouterr().err
+    assert "the game refused 'schema': illegal_action" in error
+    assert "control method" not in error
 
 
 def test_a_game_that_is_not_built_is_exit_2_and_names_the_build_command(workspace: Workspace, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

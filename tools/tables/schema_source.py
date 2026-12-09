@@ -9,10 +9,10 @@ from pathlib import Path
 
 import tables_common  # noqa: F401  (puts tools/schema, and through it tools/control, on sys.path)
 from export_schema import ExportError, export_schema
-from game_process import DEFAULT_STARTUP_TIMEOUT, preset_executable  # noqa: F401  (the default is the caller's)
+from game_process import DEFAULT_STARTUP_TIMEOUT, preset_executable
 from schema_model import Schema, SchemaError
 
-from bagi_control_client import ControlError
+from bagi_control_client import UNKNOWN_METHOD, ControlError
 
 
 def load_schema_file(path: Path) -> Schema:
@@ -31,7 +31,7 @@ def schema_from_game(exe: Path, startup_timeout: float = DEFAULT_STARTUP_TIMEOUT
         return Schema(export_schema(exe.resolve(), startup_timeout))
     except ExportError as error:
         hint = ""
-        if isinstance(error.__cause__, ControlError):
+        if isinstance(error.__cause__, ControlError) and error.__cause__.code == UNKNOWN_METHOD:
             hint = "\nthe game is built from an engine without the control method `schema`: update the engine and build the game again"
         raise SchemaError(f"cannot get the schema from the game {exe}: {error}{hint}") from error
 

@@ -14,7 +14,7 @@ Balance data lives in a spreadsheet; the engine reads XML. This tool turns the C
 | `cells.py` | One cell and its column to the XML text the serializers write, or one `CellError` (`parse_cell`); `parse_key` holds the key rules of a map cell, and a child's key column goes through `parse_cell`, both ending in the same helpers |
 | `csv_table.py` | The sheet file, the A1 address of a cell |
 | `xml_out.py` | The document text, the body hash, the generated header |
-| `tables_common.py` | The cell separators, the error cap, the header text, the exit codes (the names of the XML and the codes come from `tools/schema/schema_common.py`) |
+| `tables_common.py` | The manifest version, the id and gid patterns, the cell separators, the Sheets URL templates and the fetch timeout, the error cap, the header text, `write_all` (all or nothing), the exit codes (the names of the XML and the codes come from `tools/schema/schema_common.py`) |
 
 ```bash
 python3 engine/tools/tables/tables.py fetch  --manifest tables.json --csv-dir sheets [--spreadsheet ID] [--base-url URL] [--timeout SECONDS]
