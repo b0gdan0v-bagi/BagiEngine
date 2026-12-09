@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<root>
+  <presets>
+    <preset name="Confetti">
+      <effect looping="false" burstCount="80" maxParticles="128" seed="51" lifetimeMin="1.4" lifetimeMax="2.4" shape="Point" speedMin="150" speedMax="380" direction="270" spread="70" gravityY="360" sizeJitter="0.4" rotationJitter="180" blend="Alpha" frameClass="FiniteEffect">
+        <size from="8" to="8" ease="Linear"/>
+        <rotation from="0" to="360" ease="Linear"/>
+        <color ease="Linear">
+          <from r="255" g="90" b="140" a="255"/>
+          <to r="90" g="170" b="255" a="0"/>
+        </color>
+      </effect>
+    </preset>
+    <preset name="Fire">
+      <effect looping="true" rate="60" maxParticles="128" seed="11" lifetimeMin="0.5" lifetimeMax="0.9" shape="Circle" shapeRadius="8" speedMin="20" speedMax="60" direction="270" spread="30" gravityY="-40" sizeJitter="0.25" blend="Add" frameClass="DecorativeLoop">
+        <size from="14" to="2" ease="QuadOut"/>
+        <color ease="Linear">
+          <from r="255" g="160" b="40" a="255"/>
+          <to r="160" g="20" b="10" a="0"/>
+        </color>
+      </effect>
+    </preset>
+    <preset name="Smoke">
+      <effect looping="true" rate="12" maxParticles="64" seed="23" lifetimeMin="2" lifetimeMax="3.2" shape="Circle" shapeRadius="6" speedMin="10" speedMax="25" direction="270" spread="40" gravityY="-8" sizeJitter="0.2" blend="Alpha" frameClass="DecorativeLoop">
+        <size from="10" to="40" ease="Linear"/>
+        <color ease="Linear">
+          <from r="150" g="150" b="150" a="200"/>
+          <to r="110" g="110" b="110" a="0"/>
+        </color>
+      </effect>
+    </preset>
+    <preset name="Sparks">
+      <effect looping="false" burstCount="30" maxParticles="64" seed="37" lifetimeMin="0.4" lifetimeMax="0.9" shape="Point" speedMin="120" speedMax="320" direction="0" spread="360" gravityY="400" blend="Add" frameClass="FiniteEffect">
+        <size from="6" to="1" ease="Linear"/>
+        <color ease="Linear">
+          <from r="255" g="230" b="80" a="255"/>
+          <to r="230" g="40" b="10" a="0"/>
+        </color>
+      </effect>
+    </preset>
+  </presets>
+</root>

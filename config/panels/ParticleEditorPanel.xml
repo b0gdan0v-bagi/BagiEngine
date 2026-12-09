@@ -1,0 +1,81 @@
+<?xml version="1.0"?>
+<PanelAsset id="ParticleEditor" title="Particle Editor" command="view.particleEditor" open="false" window="Docked" width="380" height="620">
+  <sources>
+    <item name="panel" model="ParticleEditorModel"/>
+  </sources>
+  <elements>
+    <element type="PanelEmptyState" id="noEmitter" icon="sparkles" text="Select a node with a ParticleEmitterComponent" visible="panel.noEmitter"/>
+    <element type="PanelRow" id="header" visible="panel.hasEmitter">
+      <elements>
+        <element type="PanelText" id="nodeName" icon="sparkles" bind="panel.nodeName"/>
+        <element type="PanelButton" id="pause" icon="pause" text="Pause" command="particles.pause" fill="Accent" fillWhen="panel.paused" tooltip="Hold the preview: the particles stay drawn and frozen; click again to resume"/>
+        <element type="PanelButton" id="restart" icon="rotate-ccw" text="Restart" command="particles.restart" tooltip="Clear the particles and play the effect from its start"/>
+        <element type="PanelButton" id="burst" icon="sparkles" text="Burst" command="particles.burst" tooltip="Fire the effect's burst count at the center of the node"/>
+      </elements>
+    </element>
+    <element type="PanelText" id="locked" icon="lock" text="Locked in the editor: unlock the node to edit its effect" style="Disabled" visible="panel.locked"/>
+    <element type="PanelSection" id="presets" title="Presets" icon="list" visible="panel.canEdit">
+      <elements>
+        <element type="PanelTable" id="presetList" source="panel.presets" header="false" borders="true" scrollRows="6">
+          <columns>
+            <item type="Text" id="name" field="name"/>
+            <item type="Text" id="origin" field="origin" tooltip="The file the preset comes from: the engine's or the game's"/>
+            <item type="Button" id="apply" icon="check" tooltip="Replace the effect of the selected node with this preset (one undo step)" command="particles.applyPreset" argument="name"/>
+          </columns>
+        </element>
+        <element type="PanelRow" id="saveRow">
+          <elements>
+            <element type="PanelInput" id="presetName" bind="panel.presetName" hint="Name for the effect as a preset" width="14" tooltip="1 to 48 letters, digits, spaces, _ or -; a game preset of the same name is replaced"/>
+            <element type="PanelButton" id="savePreset" icon="save" text="Save as preset" command="particles.savePreset" enableWhen="panel.saveAsValid" tooltip="Save the selected node's effect into the game's preset file"/>
+          </elements>
+        </element>
+        <element type="PanelText" id="presetStatus" bind="panel.presetStatus" wrap="true"/>
+      </elements>
+    </element>
+    <element type="PanelSection" id="emission" title="Emission" visible="panel.canEdit">
+      <elements>
+        <element type="PanelField" id="looping" bind="particleEffect.looping" tooltip="Emit the rate per second while it plays; off fires the burst count once at Play"/>
+        <element type="PanelField" id="rate" bind="particleEffect.rate" tooltip="Particles per second, when looping"/>
+        <element type="PanelField" id="burstCount" bind="particleEffect.burstCount" tooltip="Particles fired at Play when not looping, and by Burst"/>
+        <element type="PanelField" id="maxParticles" bind="particleEffect.maxParticles" tooltip="The size of the pool: a full pool drops new particles"/>
+        <element type="PanelField" id="seed" bind="particleEffect.seed" tooltip="The same seed and the same game time give the same picture"/>
+      </elements>
+    </element>
+    <element type="PanelSection" id="lifeAndBirth" title="Life and birth" visible="panel.canEdit">
+      <elements>
+        <element type="PanelField" id="lifetimeMin" bind="particleEffect.lifetimeMin" tooltip="Shortest life of a particle, in seconds"/>
+        <element type="PanelField" id="lifetimeMax" bind="particleEffect.lifetimeMax" tooltip="Longest life of a particle, in seconds"/>
+        <element type="PanelField" id="shape" bind="particleEffect.shape" tooltip="Where particles are born: the center of the node, its box or a circle of the radius"/>
+        <element type="PanelField" id="shapeRadius" bind="particleEffect.shapeRadius" tooltip="Radius of the Circle shape, in scene units"/>
+      </elements>
+    </element>
+    <element type="PanelSection" id="motion" title="Motion" visible="panel.canEdit">
+      <elements>
+        <element type="PanelField" id="speedMin" bind="particleEffect.speedMin" tooltip="Slowest start speed, in scene units per second"/>
+        <element type="PanelField" id="speedMax" bind="particleEffect.speedMax" tooltip="Fastest start speed, in scene units per second"/>
+        <element type="PanelField" id="direction" bind="particleEffect.direction" tooltip="Degrees: 0 is right and positive is clockwise"/>
+        <element type="PanelField" id="spread" bind="particleEffect.spread" tooltip="Degrees, the full width of the cone around the direction; 360 is all around"/>
+        <element type="PanelField" id="gravityX" bind="particleEffect.gravityX" tooltip="Acceleration to the right, in scene units per second squared"/>
+        <element type="PanelField" id="gravityY" bind="particleEffect.gravityY" tooltip="Acceleration down, in scene units per second squared"/>
+      </elements>
+    </element>
+    <element type="PanelSection" id="lookOverLife" title="Look over life" visible="panel.canEdit">
+      <elements>
+        <element type="PanelField" id="size" bind="particleEffect.size" tooltip="A side of the square over the life of a particle, in scene units"/>
+        <element type="PanelField" id="sizeJitter" bind="particleEffect.sizeJitter" tooltip="0 to 1: the size of a particle is scaled by 1 plus or minus this, drawn at birth"/>
+        <element type="PanelField" id="rotation" bind="particleEffect.rotation" tooltip="Degrees over the life of a particle, clockwise"/>
+        <element type="PanelField" id="rotationJitter" bind="particleEffect.rotationJitter" tooltip="Degrees: the start angle of a particle is shifted by plus or minus this, drawn at birth"/>
+        <element type="PanelField" id="color" bind="particleEffect.color" tooltip="The color of a particle over its life"/>
+      </elements>
+    </element>
+    <element type="PanelSection" id="drawing" title="Drawing" visible="panel.canEdit">
+      <elements>
+        <element type="PanelField" id="flipbook" bind="particleEffect.flipbook" tooltip="Cells of the sprite shown as frames over the life of a particle"/>
+        <element type="PanelField" id="spriteId" bind="particleEffect.spriteId" tooltip="A sprite of the library; empty and no texture draws plain squares"/>
+        <element type="PanelField" id="texturePath" bind="particleEffect.texturePath" tooltip="A texture file, used when no sprite is set"/>
+        <element type="PanelField" id="blend" bind="particleEffect.blend" tooltip="How the particles are blended with what is behind them"/>
+        <element type="PanelField" id="frameClass" bind="particleEffect.frameClass" tooltip="How often the frame loop runs for this effect: finite effects run at the full rate, decorative loops are paced"/>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>

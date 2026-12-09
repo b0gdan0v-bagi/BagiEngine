@@ -168,6 +168,16 @@ namespace BECore {
         /// The buttons of the Physics panel: PhysicsPanelModel pauses and resumes the physics, and asks for one step of it, only while its panel is open
         inline constexpr auto kPhysicsPause = "physics.pause"_intern;
         inline constexpr auto kPhysicsStep = "physics.step"_intern;
+        /// Show and hide the Particle Editor panel (the `command` of its asset); hidden at start, no default chord
+        inline constexpr auto kViewParticleEditor = "view.particleEditor"_intern;
+        /// The buttons of the Particle Editor: ParticleEditorModel pauses or resumes the preview of the selected emitter, restarts it and bursts it, only
+        /// while its panel is open
+        inline constexpr auto kParticlesPause = "particles.pause"_intern;
+        inline constexpr auto kParticlesRestart = "particles.restart"_intern;
+        inline constexpr auto kParticlesBurst = "particles.burst"_intern;
+        /// The Presets section: apply the preset the argument names to the selected emitter as one step of the history, and save its effect under the panel's name
+        inline constexpr auto kParticlesApplyPreset = "particles.applyPreset"_intern;
+        inline constexpr auto kParticlesSavePreset = "particles.savePreset"_intern;
         /// Show and hide the Field Help panel (the `command` of its asset); hidden at start, no default chord
         inline constexpr auto kViewFieldHelp = "view.fieldHelp"_intern;
         /// The Field Help panel's rows and buttons. FieldHelpPanelModel owns them and runs them only while its panel is open; select takes the name of a

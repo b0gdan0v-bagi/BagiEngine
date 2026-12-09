@@ -515,6 +515,100 @@ namespace BECore::Tests {
         EXPECT_FALSE(emitter->NeedsFrames());
     }
 
+    TEST_F(ParticleEmitterComponentTest, APreviewAdvanceFiresAOneShotAndMovesTheParticlesByTheDtGivenWithNoSceneUpdate) {
+        auto emitter = Emitter("Manual");
+        ParticleEffect& effect = emitter->_effect;
+        effect.speedMin = 100.0f;
+        effect.speedMax = 100.0f;
+        effect.direction = 0.0f;
+        effect.spread = 0.0f;
+        emitter->Play();
+        EXPECT_EQ(emitter->GetLiveCount(), 0u) << "the schedule fires at an update";
+
+        emitter->AdvancePreview(0.25f);
+        ASSERT_EQ(emitter->GetLiveCount(), 5u);
+        EXPECT_FALSE(emitter->IsEmitting());
+        EXPECT_DOUBLE_EQ(emitter->GetSimulation().GetTime(), 0.25);
+        Vector<Vec2> before;
+        for (const Particle& particle : emitter->GetSimulation().GetParticles()) {
+            before.push_back(emitter->GetSimulation().PositionOf(particle, effect));
+        }
+
+        emitter->AdvancePreview(0.25f);
+        EXPECT_DOUBLE_EQ(emitter->GetSimulation().GetTime(), 0.5);
+        const auto& particles = emitter->GetSimulation().GetParticles();
+        ASSERT_EQ(particles.size(), before.size());
+        for (size_t i = 0; i < particles.size(); ++i) {
+            const Vec2 now = emitter->GetSimulation().PositionOf(particles[i], effect);
+            EXPECT_NEAR(now.x - before[i].x, 25.0f, kTolerance) << "100 a second for a quarter of a second";
+            EXPECT_NEAR(now.y, before[i].y, kTolerance);
+        }
+    }
+
+    TEST_F(ParticleEmitterComponentTest, APreviewAdvanceOfADisabledEmitterDoesNothing) {
+        auto emitter = Emitter("Loop");
+        emitter->Play();
+        emitter->SetEnabled(false);
+        emitter->AdvancePreview(0.5f);
+        EXPECT_EQ(emitter->GetLiveCount(), 0u);
+        EXPECT_DOUBLE_EQ(emitter->GetSimulation().GetTime(), 0.0);
+
+        emitter->SetEnabled(true);
+        emitter->AdvancePreview(0.5f);
+        EXPECT_EQ(emitter->GetLiveCount(), 16u) << "the schedule was waiting";
+    }
+
+    TEST_F(ParticleEmitterComponentTest, AnEditBetweenTwoPreviewAdvancesTakesEffectAtTheSecond) {
+        auto emitter = Emitter("Loop");
+        emitter->Play();
+        emitter->AdvancePreview(0.25f);
+        EXPECT_EQ(emitter->GetLiveCount(), 8u);
+
+        const size_t capacity = emitter->GetSimulation().GetCapacity();
+        emitter->_effect.maxParticles = 256;
+        emitter->_effect.rate = 64.0f;
+        emitter->AdvancePreview(0.25f);
+        EXPECT_GE(emitter->GetSimulation().GetCapacity(), 256u) << "the pool follows the field";
+        EXPECT_GT(emitter->GetSimulation().GetCapacity(), capacity);
+        EXPECT_GT(emitter->GetLiveCount(), 16u) << "32 a second would have given 16 by now";
+    }
+
+    TEST_F(ParticleEmitterComponentTest, ABurstAtTheCenterMakesTheBurstCountAtTheCenterOfTheBox) {
+        auto emitter = Emitter("Manual");
+        emitter->BurstAtCenter();
+        EXPECT_EQ(emitter->GetLiveCount(), 5u);
+        const auto calls = Draw();
+        ASSERT_EQ(calls.size(), 1u);
+        EXPECT_NEAR(calls[0].rect.x + calls[0].rect.w * 0.5f, 100.0f, kTolerance) << "the center of the rect (96, 48, 8, 4)";
+        EXPECT_NEAR(calls[0].rect.y + calls[0].rect.h * 0.5f, 50.0f, kTolerance);
+
+        emitter->BurstAtCenter(3, Color(255, 0, 0, 255));
+        EXPECT_EQ(emitter->GetLiveCount(), 8u);
+    }
+
+    TEST_F(ParticleEmitterComponentTest, AResetPreviewLeavesTheStateOfAnAttachedEmitter) {
+        // playOnStart: a one-shot that fired is armed again and fires at the next update
+        auto oneShot = Emitter("OneShot");
+        Frame();
+        ASSERT_EQ(oneShot->GetLiveCount(), 8u);
+        oneShot->ResetPreview();
+        EXPECT_EQ(oneShot->GetLiveCount(), 0u);
+        EXPECT_TRUE(oneShot->IsEmitting());
+        Frame();
+        EXPECT_EQ(oneShot->GetLiveCount(), 8u);
+
+        // no playOnStart: nothing emits, also a looping one that was playing
+        auto loop = Emitter("Loop");
+        loop->Play();
+        Frames(4);
+        ASSERT_GT(loop->GetLiveCount(), 0u);
+        loop->ResetPreview();
+        EXPECT_EQ(loop->GetLiveCount(), 0u);
+        EXPECT_FALSE(loop->IsEmitting());
+        Frames(2);
+        EXPECT_EQ(loop->GetLiveCount(), 0u);
+    }
+
     TEST_F(ParticleEmitterComponentTest, ThePropertyVisitorSeesTheEffectsFieldsNestedHelpersIncluded) {
         auto emitter = Emitter("Manual");
         NameRecorder recorder;

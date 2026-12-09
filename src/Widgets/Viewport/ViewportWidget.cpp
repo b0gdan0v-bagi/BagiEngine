@@ -33,6 +33,7 @@
 #include <Widgets/SceneEditor/SceneAssetDrop.h>
 #include <Widgets/Viewport/ViewportCapture.h>
 #include <Widgets/Viewport/ViewportGizmos.h>
+#include <Widgets/Viewport/ViewportParticleGizmos.h>
 #include <Widgets/Viewport/ViewportUIDebug.h>
 #include <Widgets/Viewport/ViewportUIGizmos.h>
 #include <imgui.h>
@@ -408,6 +409,7 @@ namespace BECore {
             DrawSelectionOutlines(activeScene, frame);
             if (activeScene) {
                 _zoneGizmos.Draw(*activeScene, {_liveSelection.data(), _liveSelection.size()}, frame);
+                DrawEmitterOutlines(*activeScene, {_liveSelection.data(), _liveSelection.size()}, frame);
             }
             DrawTouchOutlines(activeScene, frame);
 
