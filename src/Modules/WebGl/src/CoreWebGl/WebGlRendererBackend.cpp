@@ -11,7 +11,6 @@
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/UI/UIBoxTextureCache.h>
-#include <BECore/Utils/StringUtils.h>
 #include <CoreSDL/ImageFile.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreWebGl/WebGlProgram.h>
