@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Animation/Easing.h>
 #include <BECore/Animation/Tween.h>
 #include <BECore/Clips/AnimationClip.h>
 #include <BECore/Clips/ClipPlayer.h>
@@ -78,6 +79,7 @@ namespace BECore {
         uint64_t _order = 0;
         bool _alive = true;
         IntrusivePtr<TweenHandle> _handle;
+        IntrusivePtr<TweenHandle> _fade;  ///< the running `Fade` of the weight, if any
         ClipMixer* _mixer = nullptr;
         Vector<ClipChannel*> _channels;  ///< the channels this layer feeds; the mixer owns them
     };
@@ -116,6 +118,9 @@ namespace BECore {
      */
     class ClipMixer : public RefCountedNonAtomic {
     public:
+        /// The most layers a mixer holds: a call from content or a binding in a loop cannot grow it without end
+        static constexpr size_t kMaxLayers = 8;
+
         ClipMixer() = default;
         ClipMixer(const ClipMixer&) = delete;
         ClipMixer& operator=(const ClipMixer&) = delete;
@@ -126,13 +131,38 @@ namespace BECore {
          *
          * Tracks are bound as `PlayClip` binds them (one `LOG_ERROR` per track that does not resolve, counted in @p report); a layer with
          * no resolved track is a timeline of no length that completes at once and never counts. Null, with nothing started, for a
-         * @p weight that is not finite or is outside 0..1.
+         * @p weight that is not finite or is outside 0..1, and for a mixer that holds `kMaxLayers` layers already (one `LOG_ERROR` that says so).
          */
         [[nodiscard]] IntrusivePtr<ClipLayer> Play(TweenManager& tweens, SceneNode& root, const AnimationClip& clip, ClipPlayOptions options, float weight, ClipBindReport* report = nullptr);
 
-        /// Sets the weight and rewrites the fields the layer feeds at once from the stored values. False, nothing changed, for a weight that is not
-        /// finite or outside 0..1, and for a layer that is removed or belongs to another mixer
+        /// Sets the weight and rewrites the fields the layer feeds at once from the stored values; a running `Fade` of the layer is cancelled. False,
+        /// nothing changed, for a weight that is not finite or outside 0..1, and for a layer that is removed or belongs to another mixer
         bool SetWeight(ClipLayer& layer, float weight);
+
+        /**
+         * @brief Moves the weight of @p layer from where it is to @p weight in @p seconds, eased by @p ease
+         *
+         * An ordinary `TweenManager::Start<float>` of @p tweens, so `CancelAll`, `Clear` and a paused game act on it as on any tween; its setter
+         * is what `SetWeight` does, so the channels are rewritten at every frame of it and its last call is exactly @p weight. Its seconds are game
+         * time: the `SetSpeed` of the layer's clip does not scale them. A `Fade` or a `SetWeight` of the same layer cancels the running one
+         * (a cancelled fade completes nothing, so its @p removeAtEnd does not happen); `Remove` and `Clear` cancel it too.
+         *
+         * @p removeAtEnd removes the layer when the fade completes and needs @p weight to be 0. @p seconds that is 0, negative or not finite is
+         * `SetWeight` at once (and the removal at once). False, nothing changed, for a @p weight that is not finite or outside 0..1, a
+         * @p removeAtEnd with another target, and a layer that is removed or belongs to another mixer.
+         */
+        bool Fade(TweenManager& tweens, ClipLayer& layer, float weight, float seconds, EaseType ease = EaseType::Linear, bool removeAtEnd = false);
+
+        /**
+         * @brief Fades @p incoming to 1 and every other layer to 0 over @p seconds with one ease, and removes the others when they get there
+         *
+         * With @p incoming started at 0 and one other layer at 1 the two weights add up to 1 at every frame of a linear cross-fade, so the field
+         * goes from one clip to the other without a jump. Start @p incoming with weight 0: it has no sample before its first frame, so its first
+         * key is never written ahead of its weight. @p seconds that is 0, negative or not finite removes the others at once and sets @p incoming to 1.
+         * A cross-fade that starts while another runs takes over every layer from the weight it has (see `Fade`). False for a layer that is
+         * removed or belongs to another mixer.
+         */
+        bool CrossFade(TweenManager& tweens, ClipLayer& incoming, float seconds, EaseType ease = EaseType::Linear);
 
         /// Cancels the clip of @p layer and drops its values: each field it fed takes the blend of the other layers, or keeps its value when none is left
         void Remove(ClipLayer& layer);
@@ -150,8 +180,10 @@ namespace BECore {
 
         /// Frees what removed layers left: their slots, their channels that nobody feeds, the layers. Only outside every walk
         void Compact();
-        /// Marks @p layer removed and cancels its clip; the channels it fed are not rewritten
+        /// Marks @p layer removed and cancels its clip and its fade; the channels it fed are not rewritten
         void Kill(ClipLayer& layer);
+        /// Stores @p weight on @p layer and rewrites the channels it feeds; no check, no cancel of a fade
+        void ApplyWeight(ClipLayer& layer, float weight);
 
         Vector<IntrusivePtr<ClipLayer>> _layers;
         Vector<IntrusivePtr<ClipChannel>> _channels;

@@ -286,6 +286,10 @@ namespace BECore {
         if (!IsValidWeight(weight)) {
             return {};
         }
+        if (_aliveLayers >= kMaxLayers) {
+            LOG_ERROR("Clip '{}': a mixer holds at most {} layers", options.name.empty() ? ClipBinding::kUnnamedClip : options.name, kMaxLayers);
+            return {};
+        }
         IntrusivePtr<ClipLayer> layer = New<ClipLayer>();
         layer->_weight = weight;
         layer->_order = _nextOrder++;
@@ -307,12 +311,65 @@ namespace BECore {
         if (!IsValidWeight(weight) || layer._mixer != this || !layer._alive) {
             return false;
         }
+        if (layer._fade) {
+            layer._fade->Cancel();
+        }
+        ApplyWeight(layer, weight);
+        return true;
+    }
+
+    void ClipMixer::ApplyWeight(ClipLayer& layer, float weight) {
         layer._weight = weight;
         const WalkScope walk(*this);
         // By index: a write may start a layer, which adds to the lists of other layers, never to this one's
         for (size_t index = 0; index < layer._channels.size(); ++index) {
             layer._channels[index]->Recompute();
         }
+    }
+
+    bool ClipMixer::Fade(TweenManager& tweens, ClipLayer& layer, float weight, float seconds, EaseType ease, bool removeAtEnd) {
+        if (!IsValidWeight(weight) || (removeAtEnd && weight != 0.0f) || layer._mixer != this || !layer._alive) {
+            return false;
+        }
+        if (!std::isfinite(seconds) || seconds <= 0.0f) {
+            SetWeight(layer, weight);
+            if (removeAtEnd) {
+                Remove(layer);
+            }
+            return true;
+        }
+        if (layer._fade) {
+            layer._fade->Cancel();
+        }
+        // The setter points at the mixer and the layer: both outlive the tween, because Kill cancels it before a layer is dropped and the
+        // destructor of the mixer kills every layer
+        ClipLayer* const target = &layer;
+        layer._fade = tweens.Start<float>(
+            layer._weight, weight, {.duration = seconds, .ease = ease},
+            // An easing that overshoots (Back, Elastic) must not make a weight the validation would refuse
+            [this, target](const float& value) { ApplyWeight(*target, std::clamp(value, 0.0f, 1.0f)); },
+            [this, target, removeAtEnd] {
+                if (removeAtEnd) {
+                    Remove(*target);
+                }
+            });
+        return true;
+    }
+
+    bool ClipMixer::CrossFade(TweenManager& tweens, ClipLayer& incoming, float seconds, EaseType ease) {
+        if (incoming._mixer != this || !incoming._alive) {
+            return false;
+        }
+        // Inside a walk, so that a removal at once (no seconds) leaves the list alone until the loop is over
+        const WalkScope walk(*this);
+        const size_t count = _layers.size();
+        for (size_t index = 0; index < count; ++index) {
+            const IntrusivePtr<ClipLayer> other = _layers[index];
+            if (other.Get() != &incoming && other->_alive) {
+                Fade(tweens, *other, 0.0f, seconds, ease, true);
+            }
+        }
+        Fade(tweens, incoming, 1.0f, seconds, ease);
         return true;
     }
 
@@ -343,6 +400,9 @@ namespace BECore {
         layer._alive = false;
         --_aliveLayers;
         _compactPending = true;
+        if (layer._fade) {
+            layer._fade->Cancel();
+        }
         if (layer._handle) {
             layer._handle->Cancel();
         }
