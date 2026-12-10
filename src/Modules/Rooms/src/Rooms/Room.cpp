@@ -53,7 +53,7 @@ namespace BECore {
         ++_lobbyRevision;
     }
 
-    std::expected<RoomMemberJoined, ControlError> Room::AddMember(StringView name, RoomTime /*now*/, StringView account) {
+    std::expected<RoomMemberJoined, ControlError> Room::AddMember(StringView name, StringView account) {
         Optional<String> cleanName = SanitizePlayerName(name);
         if (!cleanName) {
             return std::unexpected(MakeError(RoomErrors::kBadName, Format("The name must be {} to {} bytes of printable text", RoomLimits::kMinNameBytes, RoomLimits::kMaxNameBytes)));

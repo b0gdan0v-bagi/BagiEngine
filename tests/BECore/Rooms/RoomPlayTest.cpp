@@ -41,7 +41,7 @@ namespace BECore::Tests {
             };
             TestRoom test{Room("ABCDE", SeatedGameInfo{"fake", FakeSeatedGame::kSeatCount}, MakeSequence(3), std::move(factory), timings), game, {}};
             for (int i = 0; i < humans; ++i) {
-                auto joined = test.room.AddMember(Format("P{}", i), kNow);
+                auto joined = test.room.AddMember(Format("P{}", i));
                 EXPECT_TRUE(joined.has_value());
                 test.members.push_back(joined ? *joined : RoomMemberJoined{});
             }
@@ -87,7 +87,7 @@ namespace BECore::Tests {
         EXPECT_EQ(test.room.GetPhase(), RoomPhase::Playing);
         EXPECT_GT(test.room.GetLobbyRevision(), revision);
         EXPECT_EQ(CodeOf(test.room.Start(host, kNow)), RoomErrors::kGameStarted);
-        EXPECT_EQ(test.room.AddMember("Late", kNow).error().code, RoomErrors::kGameStarted);
+        EXPECT_EQ(test.room.AddMember("Late").error().code, RoomErrors::kGameStarted);
         EXPECT_EQ(CodeOf(test.room.ChooseSeat(guest, 3)), RoomErrors::kGameStarted);
         EXPECT_FALSE(test.room.RemoveMember(guest));
     }
@@ -126,20 +126,20 @@ namespace BECore::Tests {
     TEST(RoomPlayTest, StartFailuresLeaveTheRoomInTheLobby) {
         // No factory
         Room bare("ABCDE", SeatedGameInfo{"fake", 4}, MakeSequence(1));
-        const auto joined = bare.AddMember("Ann", kNow);
+        const auto joined = bare.AddMember("Ann");
         ASSERT_TRUE(joined.has_value());
         EXPECT_EQ(CodeOf(bare.Start(joined->player, kNow)), RoomErrors::kInternalError);
         EXPECT_EQ(bare.GetPhase(), RoomPhase::Lobby);
 
         // A factory that gives nothing, and one whose game has another seat count than the registry said
         Room empty("ABCDE", SeatedGameInfo{"fake", 4}, MakeSequence(1), []() -> UniquePtr<ISeatedGame> { return nullptr; });
-        const auto emptyHost = empty.AddMember("Ann", kNow);
+        const auto emptyHost = empty.AddMember("Ann");
         ASSERT_TRUE(emptyHost.has_value());
         EXPECT_EQ(CodeOf(empty.Start(emptyHost->player, kNow)), RoomErrors::kInternalError);
         EXPECT_EQ(empty.GetPhase(), RoomPhase::Lobby);
 
         Room mismatch("ABCDE", SeatedGameInfo{"fake", 3}, MakeSequence(1), []() -> UniquePtr<ISeatedGame> { return MakeUnique<FakeSeatedGame>(); });
-        const auto mismatchHost = mismatch.AddMember("Ann", kNow);
+        const auto mismatchHost = mismatch.AddMember("Ann");
         ASSERT_TRUE(mismatchHost.has_value());
         EXPECT_EQ(CodeOf(mismatch.Start(mismatchHost->player, kNow)), RoomErrors::kInternalError);
         EXPECT_EQ(mismatch.GetPhase(), RoomPhase::Lobby);
@@ -361,8 +361,8 @@ namespace BECore::Tests {
     TEST(RoomPlayTest, AnExhaustedRandomGivesInternalErrorNotAHang) {
         auto constant = []() -> uint64_t { return 42; };
         Room room("ABCDE", SeatedGameInfo{"fake", 4}, constant);
-        ASSERT_TRUE(room.AddMember("Ann", kNow).has_value());
-        const auto second = room.AddMember("Bob", kNow);
+        ASSERT_TRUE(room.AddMember("Ann").has_value());
+        const auto second = room.AddMember("Bob");
         ASSERT_FALSE(second.has_value());
         EXPECT_EQ(second.error().code, RoomErrors::kInternalError);
         EXPECT_EQ(room.GetMemberCount(), 1u);
@@ -413,7 +413,7 @@ namespace BECore::Tests {
             return made;
         };
         Room room("ABCDE", SeatedGameInfo{"fake", 4}, MakeSequence(5), std::move(factory), NoComputerDelayTimings());
-        const auto joined = room.AddMember("Ann", kNow);
+        const auto joined = room.AddMember("Ann");
         ASSERT_TRUE(joined.has_value());
         // An escape and a nested array arrive as they were written
         const JsonDoc options(R"({"firstSeat":0,"note":"a\"b\u00e9","list":[1,[2,{"k":null}]]})");
@@ -432,7 +432,7 @@ namespace BECore::Tests {
             return made;
         };
         Room room("ABCDE", SeatedGameInfo{"fake", 4}, MakeSequence(5), std::move(factory), NoComputerDelayTimings());
-        const auto joined = room.AddMember("Ann", kNow);
+        const auto joined = room.AddMember("Ann");
         ASSERT_TRUE(joined.has_value());
         ASSERT_TRUE(room.Start(joined->player, kNow, FirstSeatOptions(1)).has_value());
         const uint64_t version = room.GetGameVersion();
@@ -488,7 +488,7 @@ namespace BECore::Tests {
                 return made;
             };
             Room room("ABCDE", SeatedGameInfo{"fake", 4}, MakeSequence(5), std::move(factory), NoComputerDelayTimings());
-            const auto joined = room.AddMember("Ann", kNow);
+            const auto joined = room.AddMember("Ann");
             ASSERT_TRUE(joined.has_value());
             ASSERT_TRUE(room.Start(joined->player, kNow, FirstSeatOptions(1)).has_value());
             const uint64_t version = room.GetGameVersion();
@@ -511,7 +511,7 @@ namespace BECore::Tests {
             return made;
         };
         Room room("ABCDE", SeatedGameInfo{"fake", 4}, MakeSequence(5), std::move(factory), NoComputerDelayTimings());
-        const auto joined = room.AddMember("Ann", kNow);
+        const auto joined = room.AddMember("Ann");
         ASSERT_TRUE(joined.has_value());
         ASSERT_TRUE(room.Start(joined->player, kNow, FirstSeatOptions(1)).has_value());
         const Optional<String> chosen = ChooseComputerText(**game, 1);
