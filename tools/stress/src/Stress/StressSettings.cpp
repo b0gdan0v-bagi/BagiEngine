@@ -1,6 +1,7 @@
 #include "StressSettings.h"
 
 #include <BECore/UI/UIValueText.h>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore::Stress {
 
@@ -33,23 +34,11 @@ namespace BECore::Stress {
             return joined;
         }
 
-        bool EqualsIgnoreCase(StringView a, StringView b) {
-            if (a.size() != b.size()) {
-                return false;
-            }
-            for (size_t i = 0; i < a.size(); ++i) {
-                if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i]))) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         /// The index of @p text in @p names (any case), or nullopt
         template <size_t N>
         Optional<size_t> IndexOf(const StringView (&names)[N], StringView text) {
             for (size_t i = 0; i < N; ++i) {
-                if (EqualsIgnoreCase(names[i], text)) {
+                if (AsciiText::EqualsIgnoreCase(names[i], text)) {
                     return i;
                 }
             }

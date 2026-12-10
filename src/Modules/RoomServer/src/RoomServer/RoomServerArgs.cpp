@@ -1,5 +1,6 @@
 #include "RoomServerArgs.h"
 
+#include <BECore/Utils/AsciiText.h>
 #include <RoomStore/MakeRoomStore.h>
 #include <Rooms/RoomCode.h>
 
@@ -59,15 +60,6 @@ namespace BECore {
                 }
             }
             return nullptr;
-        }
-
-        StringView Trim(StringView text) {
-            constexpr StringView kBlanks = " \t\r\n";
-            const size_t first = text.find_first_not_of(kBlanks);
-            if (first == StringView::npos) {
-                return {};
-            }
-            return text.substr(first, text.find_last_not_of(kBlanks) - first + 1);
         }
 
         std::expected<int64_t, String> ParseNumber(StringView name, StringView text, int64_t min, int64_t max) {
@@ -270,7 +262,7 @@ namespace BECore {
                 StringView rest = value;
                 while (!rest.empty()) {
                     const size_t comma = rest.find(',');
-                    const StringView item = Trim(rest.substr(0, comma));
+                    const StringView item = AsciiText::TrimWhitespace(rest.substr(0, comma));
                     rest = comma == StringView::npos ? StringView() : rest.substr(comma + 1);
                     if (item.empty()) {
                         continue;

@@ -13,7 +13,7 @@ Built only with `ENGINE_WITH_REMOTE_CONTROL` (default ON, OFF on the web); witho
 | File | Purpose |
 |------|---------|
 | `Sha1` | only for the handshake |
-| `WebSocketHandshake` | server side of the handshake under a `HandshakePolicy`, health check, responses, header helpers both sides share |
+| `WebSocketHandshake` | server side of the handshake under a `HandshakePolicy`, health check, responses, `HeaderHasToken`; the case, trim and port helpers of both sides are `BECore/Utils/AsciiText.h` (the old names stay one merge as deprecated forwarders) |
 | `WebSocketUrl` | `ParseWebSocketUrl()` (IPv6 refused), `GetHostHeader()` |
 | `WebSocketClientHandshake` | client side of the handshake |
 | `WebSocketHttpHead` | `ReadHttpHead()`: reads an HTTP head under one deadline, for both sides of the handshake |

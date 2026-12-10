@@ -3,7 +3,7 @@
 #if PLATFORM_WEB
 
 #include <BECore/Time/FrameWake.h>
-#include <cctype>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
 
@@ -21,22 +21,10 @@ namespace BECore {
         constexpr uint16_t kUnsupportedData = 1003;
         constexpr uint16_t kMessageTooBig = 1009;
 
-        [[nodiscard]] bool StartsWithNoCase(StringView text, StringView prefix) {
-            if (text.size() < prefix.size()) {
-                return false;
-            }
-            for (size_t i = 0; i < prefix.size(); ++i) {
-                if (std::tolower(static_cast<unsigned char>(text[i])) != prefix[i]) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         /// The browser throws (and the page dies) on a malformed address, so the plain mistakes are refused here: the scheme, spaces and
         /// control characters. Everything else is the browser's to judge
         [[nodiscard]] std::expected<void, String> CheckUrl(StringView url) {
-            if (!StartsWithNoCase(url, "ws://") && !StartsWithNoCase(url, "wss://")) {
+            if (!AsciiText::StartsWithIgnoreCase(url, "ws://") && !AsciiText::StartsWithIgnoreCase(url, "wss://")) {
                 return std::unexpected(String("the address must start with ws:// or wss://"));
             }
             if (url.size() > kMaxUrlBytes) {
