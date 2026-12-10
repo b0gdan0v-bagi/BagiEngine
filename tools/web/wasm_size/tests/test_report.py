@@ -2,11 +2,12 @@
 
 import json
 import re
-from html.parser import HTMLParser
 
 import pytest
 
 import report
+import wasm_diff
+from page_fixtures import embedded_document, embedded_tree, read_page, sample_tree
 from wasm_reader import WasmError
 from wasm_tree import Node
 
@@ -20,68 +21,9 @@ NASTY_NAMES = [
 ]
 
 
-class ScriptReader(HTMLParser):
-    """The page as a browser's parser sees it: the text of each `<script>` by id (or by order when it has none), and the ids."""
-
-    def __init__(self):
-        super().__init__(convert_charrefs=False)
-        self.scripts = []
-        self.ids = set()
-        self.titles = []
-        self._script = None
-        self._in_title = False
-
-    def handle_starttag(self, tag, attrs):
-        attributes = dict(attrs)
-        if "id" in attributes:
-            self.ids.add(attributes["id"])
-        if tag == "script":
-            self._script = [attributes.get("id"), ""]
-            self.scripts.append(self._script)
-        elif tag == "title":
-            self._in_title = True
-            self.titles.append("")
-
-    def handle_endtag(self, tag):
-        if tag == "script":
-            self._script = None
-        elif tag == "title":
-            self._in_title = False
-
-    def handle_data(self, data):
-        if self._script is not None:
-            self._script[1] += data
-        elif self._in_title:
-            self.titles[-1] += data
-
-
-def read_page(page):
-    reader = ScriptReader()
-    reader.feed(page)
-    reader.close()
-    return reader
-
-
-def sample_tree(names=()):
-    tree = Node("game.wasm")
-    tree.add(["code", "ns", "Foo"], 300, 1)
-    tree.add(["code", "ns", "Foo"], 20, 1)
-    tree.add(["code", "ns"], 5, 1)
-    tree.add(["data"], 700)
-    tree.add(["(headers)"], 12)
-    for index, name in enumerate(names):
-        tree.add(["code", name], 10 + index, 1)
-    return tree
-
-
 def tree_dict(node):
     return {"name": node.name, "total": node.total, "count": node.count, "self": node.self_bytes,
             "children": [tree_dict(child) for child in node.sorted_children()]}
-
-
-def embedded_tree(page):
-    data = dict((id_, text) for id_, text in read_page(page).scripts)["report-data"]
-    return Node.from_json(json.loads(data))
 
 
 def test_the_data_round_trips_through_the_page():
@@ -231,7 +173,7 @@ def test_min_bytes_makes_the_page_smaller():
 def test_page_note_only_for_a_large_page():
     assert report.page_note("x" * report.LARGE_PAGE_BYTES) is None
     note = report.page_note("x" * 38_200_000)
-    assert note == "the page is 38.2 MB; --min-bytes 64 folds the small functions"
+    assert note == f"the page is 38.2 MB; --min-bytes {report.FOLD_HINT_BYTES} folds the small functions"
 
 
 def test_write_report_writes_a_readable_utf8_file_with_unix_line_ends(tmp_path):
@@ -248,3 +190,45 @@ def test_write_report_into_a_missing_folder_is_a_wasm_error_with_the_path(tmp_pa
     path = tmp_path / "missing" / "size.html"
     with pytest.raises(WasmError, match="missing"):
         report.write_report(path, sample_tree())
+
+
+def sample_diff(names=()):
+    old = sample_tree()
+    new = sample_tree(names)
+    new.add(["data"], 100)
+    return wasm_diff.diff_trees(old, new)
+
+
+def test_the_diff_data_round_trips_through_the_page():
+    diff = sample_diff()
+    page = report.build_diff_report(diff, "old.wasm", "game.wasm")
+    assert embedded_document(page) == wasm_diff.to_json(diff, "old.wasm", "game.wasm")
+
+
+def test_hostile_names_in_a_diff_come_back_byte_for_byte():
+    diff = sample_diff(NASTY_NAMES)
+    page = report.build_diff_report(diff, "o<ld>.wasm", "n</script>.wasm")
+    document = embedded_document(page)
+    assert document == wasm_diff.to_json(diff, "o<ld>.wasm", "n</script>.wasm")
+    code = next(child for child in document["root"]["children"] if child["name"] == "code")
+    assert {child["name"] for child in code["children"]} >= set(NASTY_NAMES)
+    assert [id_ for id_, _ in read_page(page).scripts] == ["report-data", None, None]
+
+
+def test_the_diff_page_needs_no_network_and_has_no_marker_left():
+    page = report.build_diff_report(sample_diff(NASTY_NAMES), "old.wasm", "new.wasm")
+    assert "://" not in page and report.MARKER.search(page) is None
+    for pattern in (r"""["'(=]//""", r"\bsrc\s*=", r"\bhref\s*=", r"\burl\s*\("):
+        assert not re.search(pattern, page), pattern
+
+
+def test_the_diff_title_has_both_names_and_the_signed_delta_escaped():
+    page = report.build_diff_report(sample_diff(), "a<b>.wasm", "c.wasm")
+    assert "<title>a&lt;b&gt;.wasm to c.wasm, +100 bytes</title>" in page
+
+
+def test_a_diff_min_bytes_folds_the_small_changes_and_keeps_the_delta():
+    diff = sample_diff(["x", "y"])
+    folded = embedded_document(report.build_diff_report(diff, "o", "n", 10_000))
+    assert folded["root"]["delta"] == diff.delta
+    assert len(json.dumps(folded)) < len(json.dumps(wasm_diff.to_json(diff, "o", "n")))

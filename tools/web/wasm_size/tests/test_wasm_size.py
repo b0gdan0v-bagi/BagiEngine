@@ -7,7 +7,7 @@ from conftest import one_line_failure, run, write_game
 
 import wasm_names
 import wasm_size
-from test_report import embedded_tree
+from page_fixtures import embedded_tree
 from wasm_tree import Node
 
 def test_the_tree_is_printed_with_bytes_and_shares(tmp_path, capsys, table_demangler):

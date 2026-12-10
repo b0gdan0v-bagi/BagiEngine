@@ -4,6 +4,7 @@ import json
 
 import pytest
 from conftest import BODIES, one_line_failure, run, write_game
+from page_fixtures import embedded_document
 
 from wasm_tree import Node
 
@@ -155,3 +156,30 @@ def test_an_input_with_no_names_warns_once_and_names_itself(tmp_path, capsys, ta
     both = write_game(tmp_path, name="Both", symbols=None)
     _, _, err = run(capsys, "compare", str(nameless), str(both))
     assert [line.split(": ")[2] for line in err.splitlines()] == ["New.wasm", "Both.wasm"]
+
+
+def test_html_of_two_wasm_and_of_two_saved_trees_hold_the_same_data(tmp_path, capsys, table_demangler):
+    old, new = write_pair(tmp_path)
+    for wasm in (old, new):
+        run(capsys, "tree", str(wasm), "--depth", "0", "--json", str(tmp_path / f"{wasm.stem}.json"))
+    from_wasm = tmp_path / "wasm.html"
+    from_json = tmp_path / "json.html"
+    code, out, err = run(capsys, "compare", str(old), str(new), "--html", str(from_wasm))
+    assert (code, err) == (0, "") and out.startswith(f"wrote {from_wasm} (")
+    assert run(capsys, "compare", str(tmp_path / "Old.json"), str(tmp_path / "New.json"), "--html", str(from_json))[0] == 0
+    document = embedded_document(from_wasm.read_text(encoding="utf-8"))
+    assert document == embedded_document(from_json.read_text(encoding="utf-8"))
+    assert document["diffFormat"] == 1 and document["root"]["delta"] == new.stat().st_size - old.stat().st_size
+
+
+def test_html_into_an_unwritable_place_is_one_line_and_exit_1(tmp_path, capsys, table_demangler):
+    old, new = write_pair(tmp_path)
+    err = one_line_failure(capsys, "compare", str(old), str(new), "--html", str(tmp_path / "no" / "such" / "diff.html"))
+    assert "diff.html" in err
+
+
+def test_html_writes_only_the_page(tmp_path, capsys, table_demangler):
+    old, new = write_pair(tmp_path)
+    before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+    run(capsys, "compare", str(old), str(new), "--html", str(tmp_path / "diff.html"))
+    assert {path.name: path.read_bytes() for path in tmp_path.iterdir() if path.name != "diff.html"} == before

@@ -19,8 +19,8 @@ import pytest
 import report
 import wasm_diff
 import wasm_size
-from conftest import write_game
-from test_report import read_page, sample_tree
+from conftest import BODIES, write_game
+from page_fixtures import read_page, sample_tree
 from wasm_tree import Node
 
 PAGE_FILE = Path(__file__).resolve().parents[1] / "report_page.js"
@@ -535,6 +535,19 @@ def test_the_page_of_a_built_module_passes_the_browser_smoke(tmp_path, capsys, t
     wasm = write_game(tmp_path)
     page = tmp_path / "size.html"
     assert wasm_size.main(["report", str(wasm), "--html", str(page)]) == 0
+    capsys.readouterr()
+    result = subprocess.run([python, str(SMOKE), str(page), "--search", "run"], capture_output=True, text=True, timeout=120)
+    assert (result.returncode, result.stdout.strip()) == (0, "ok"), result.stdout + result.stderr
+
+
+def test_the_diff_page_of_two_built_modules_passes_the_browser_smoke(tmp_path, capsys, table_demangler):
+    python = playwright_python()
+    if python is None:
+        pytest.skip("the Playwright venv is not installed (python3 CI/scripts/setup_web_venv.py)")
+    old = write_game(tmp_path, name="Old")
+    new = write_game(tmp_path, name="New", bodies=(b"\x00" * 20 + b"\x0b", *BODIES[1:]))
+    page = tmp_path / "diff.html"
+    assert wasm_size.main(["compare", str(old), str(new), "--html", str(page)]) == 0
     capsys.readouterr()
     result = subprocess.run([python, str(SMOKE), str(page), "--search", "run"], capture_output=True, text=True, timeout=120)
     assert (result.returncode, result.stdout.strip()) == (0, "ok"), result.stdout + result.stderr

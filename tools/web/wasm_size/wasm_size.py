@@ -3,7 +3,7 @@
     python3 tools/web/wasm_size/wasm_size.py tree <file.wasm> [--symbols FILE] [--depth 3] [--top 15] [--min-bytes N] [--json FILE]
     python3 tools/web/wasm_size/wasm_size.py report <file.wasm | tree.json> --html FILE [--symbols FILE] [--min-bytes N]
     python3 tools/web/wasm_size/wasm_size.py compare <old> <new> [--symbols-old FILE] [--symbols-new FILE] [--depth 3] [--top 15] [--leaves 10]
-        [--min-bytes N] [--json FILE]
+        [--min-bytes N] [--json FILE] [--html FILE]
 
 `tree` prints the tree to `--depth` levels, at most `--top` children per node (a line says how many are left out), with the bytes, the
 share of the parent and the share of the file; `--json` writes the whole tree, not cut by depth (`wasm_tree.Node.to_json`). The names
@@ -19,7 +19,9 @@ at most `--top` children per node, then the `--leaves` biggest changes of single
 as for `tree`, the map by `--symbols-old` / `--symbols-new`) or a saved tree (a path that ends in `.json`, which takes no map).
 `--min-bytes` drops the changes below it from the text and folds them in the JSON; `--json` writes the whole diff (diff format 1).
 Nodes are matched by name, so two files without names (`func[<index>]`) give noise, and each such input is warned about by name.
-It exits 0 whatever grew: there is no size limit. Only the `--json` file is written.
+`--html` writes the diff as the page of `report` in its diff mode (`report.build_diff_report`: tiles sized by the size change, coloured
+by its sign); `--min-bytes` folds there too. It exits 0 whatever grew: there is no size limit. Only the `--json` and `--html` files are
+written.
 """
 
 from __future__ import annotations
@@ -159,6 +161,13 @@ def run_compare(args: argparse.Namespace) -> int:
     if args.json is not None:
         shown = wasm_diff.fold_small_changes(diff, args.min_bytes) if args.min_bytes > 0 else diff
         write_json(args.json, wasm_diff.to_json(shown, old.name, new.name))
+    if args.html is not None:
+        page = report.build_diff_report(diff, old.name, new.name, args.min_bytes)
+        size = report.write_page(args.html, page)
+        print(f"wrote {args.html} ({size / report.MEGABYTE:.1f} MB) for {old.name} to {new.name}: {diff.delta:+,} bytes")
+        note = report.page_note(page)
+        if note is not None:
+            print(note)
     print("\n".join(wasm_diff.format_diff(diff, args.depth, args.top, args.min_bytes, args.leaves)))
     return 0
 
@@ -199,6 +208,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--min-bytes", type=non_negative, default=0, help="drop the changes whose size change (not whose size) is below this from the text, fold them in the JSON"
     )
     compare.add_argument("--json", type=Path, help="write the whole diff (diff format 1) to this file")
+    compare.add_argument("--html", type=Path, help="write the diff as one HTML page (the page of `report` in its diff mode)")
     compare.set_defaults(run=run_compare)
     return parser
 

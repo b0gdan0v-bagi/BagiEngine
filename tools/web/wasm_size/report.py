@@ -9,8 +9,12 @@ ends the element at the first `</script` and a `<!--` changes how the next `<scr
 which the JavaScript of older engines would take for a line end inside a string. A script file that holds `</script` or `<!--`, or a
 template that lacks a marker, is a `WasmError`, not a broken page.
 
-`min_bytes` folds the small leaves (`fold_small_leaves`) for a Debug file whose page would be hundreds of MB; the totals do not
-change.
+The page holds one of two kinds of data, and `report_page.js` picks its mode by the key: the size tree of `build_report`
+(`format: 1`) or the diff of two trees of `build_diff_report` (`diffFormat: 1`, `wasm_diff.to_json`). Both go through the same marker
+pass and the same escaping.
+
+`min_bytes` folds the small leaves (`fold_small_leaves`; for a diff `wasm_diff.fold_small_changes`) for a Debug file whose page would
+be hundreds of MB; the totals do not change.
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ import re
 from html import escape
 from pathlib import Path
 
+import wasm_diff
 from wasm_reader import WasmError
 from wasm_tree import Node
 
@@ -36,6 +41,8 @@ SCRIPT_HAZARDS = ("</script", "<!--")
 # A page above this is slow to open: `page_note` suggests `--min-bytes`
 LARGE_PAGE_BYTES = 20_000_000
 MEGABYTE = 1_000_000
+# The `--min-bytes` that `page_note` suggests
+FOLD_HINT_BYTES = 64
 
 
 def _read_part(path: Path) -> str:
@@ -79,22 +86,26 @@ def fold_small_leaves(node: Node, min_bytes: int) -> Node:
     return copy
 
 
-def data_json(tree: Node, min_bytes: int = 0) -> str:
-    """The tree as JSON that is safe inside a script element (see the module docstring)."""
-    shown = fold_small_leaves(tree, min_bytes) if min_bytes > 0 else tree
-    text = json.dumps(shown.to_json(), separators=(",", ":"), ensure_ascii=True)
+def json_in_script(document: dict) -> str:
+    """`document` as compact JSON that is safe inside a script element (see the module docstring)."""
+    text = json.dumps(document, separators=(",", ":"), ensure_ascii=True)
     return text.replace("<", "\\u003c")
 
 
-def build_report(tree: Node, min_bytes: int = 0) -> str:
-    """The page for `tree` (the whole file, as `build_tree` makes it)."""
+def data_json(tree: Node, min_bytes: int = 0) -> str:
+    """The tree as JSON that is safe inside a script element."""
+    shown = fold_small_leaves(tree, min_bytes) if min_bytes > 0 else tree
+    return json_in_script(shown.to_json())
+
+
+def _fill_template(title: str, data: str) -> str:
     template = _read_part(TEMPLATE_FILE)
     for name in MARKER_NAMES:
         if len(re.findall(rf"/\*@{name}@\*/", template)) != 1:
             raise WasmError(f"{TEMPLATE_FILE.name} must hold the marker /*@{name}@*/ exactly once")
     parts = {
-        "TITLE": escape(f"{tree.name}, {tree.total:,} bytes"),
-        "DATA_JSON": data_json(tree, min_bytes),
+        "TITLE": escape(title),
+        "DATA_JSON": data,
         "LAYOUT_JS": _script_text(LAYOUT_FILE),
         "PAGE_JS": _script_text(PAGE_FILE),
     }
@@ -105,6 +116,19 @@ def build_report(tree: Node, min_bytes: int = 0) -> str:
         return parts[found.group(1)]
 
     return MARKER.sub(put, template)
+
+
+def build_report(tree: Node, min_bytes: int = 0) -> str:
+    """The page for `tree` (the whole file, as `build_tree` makes it)."""
+    return _fill_template(f"{tree.name}, {tree.total:,} bytes", data_json(tree, min_bytes))
+
+
+def build_diff_report(diff: wasm_diff.DiffNode, old_name: str, new_name: str, min_bytes: int = 0) -> str:
+    """The page for the diff of two files, `diff` as `wasm_diff.diff_trees` makes it; `min_bytes` folds the changes below it."""
+    shown = wasm_diff.fold_small_changes(diff, min_bytes) if min_bytes > 0 else diff
+    document = wasm_diff.to_json(shown, old_name, new_name)
+    title = f"{old_name} to {new_name}, {wasm_diff.format_delta(diff.delta)} bytes"
+    return _fill_template(title, json_in_script(document))
 
 
 def write_page(path: str | Path, page: str) -> int:
@@ -128,4 +152,4 @@ def page_note(page: str) -> str | None:
     size = len(page.encode("utf-8"))
     if size <= LARGE_PAGE_BYTES:
         return None
-    return f"the page is {size / MEGABYTE:.1f} MB; --min-bytes 64 folds the small functions"
+    return f"the page is {size / MEGABYTE:.1f} MB; --min-bytes {FOLD_HINT_BYTES} folds the small functions"
