@@ -72,6 +72,16 @@ namespace BECore {
             return _resolved;
         }
 
+        /// How many different sprites the data names, resolved or not; an index below it is one `GetName` and `GetSprite` take
+        [[nodiscard]] uint32_t GetSpriteCount() const {
+            return static_cast<uint32_t>(_names.size());
+        }
+
+        /// The name of the sprite at @p index in the library, for a message about one that did not resolve
+        [[nodiscard]] PoolString GetName(uint32_t index) const {
+            return _names[index];
+        }
+
     private:
         Vector<PoolString> _names;
         UnorderedPoolMap<uint32_t> _indices;
