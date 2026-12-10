@@ -9,6 +9,7 @@
 #include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <RemoteControl/WebSocketConnection.h>
+#include <RemoteControl/WebSocketFrame.h>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -40,7 +41,7 @@ namespace BECore {
         size_t maxConnectionsPerAddress = 0;
 
         /// A longer message closes the connection with 1009, at the frame header, before it is buffered
-        size_t maxMessageBytes = ControlService::kMaxRequestBytes;
+        size_t maxMessageBytes = kWebSocketDefaultMaxMessageBytes;
 
         /// What a connection may hold in its send queue before it is dropped
         size_t maxOutboxBytes = 1024 * 1024;

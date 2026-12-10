@@ -333,6 +333,10 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    TEST(WebSocketClientTest, MessageLimitDefaultsToTheTransportDefault) {
+        EXPECT_EQ(WebSocketClientSettings{}.maxMessageBytes, kWebSocketDefaultMaxMessageBytes);
+    }
+
     TEST(WebSocketClientTest, ExchangesTextWithARealServerInOrder) {
         EchoServer server;
         Session session;

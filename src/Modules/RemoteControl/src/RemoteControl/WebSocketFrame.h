@@ -1,6 +1,5 @@
 #pragma once
 
-#include <BECore/Control/ControlService.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <cstddef>
@@ -35,6 +34,9 @@ namespace BECore {
 
     /// Longest payload of a control frame (close, ping, pong), RFC 6455 section 5.5
     inline constexpr size_t kMaxControlPayload = 125;
+
+    /// The message limit of a transport that is given none; the control API and the rooms pass their own
+    inline constexpr size_t kWebSocketDefaultMaxMessageBytes = 1024 * 1024;
 
     /// Masking key of a client frame
     using WebSocketMask = Array<uint8_t, 4>;
@@ -121,8 +123,7 @@ namespace BECore {
     class WebSocketFrameParser {
     public:
         /// @p sender is who sent the bytes that are fed
-        // The default is the control API's limit; a caller with another protocol passes its own
-        explicit WebSocketFrameParser(size_t maxMessageBytes = ControlService::kMaxRequestBytes, WebSocketPeer sender = WebSocketPeer::Client) : _maxMessageBytes(maxMessageBytes), _sender(sender) {}
+        explicit WebSocketFrameParser(size_t maxMessageBytes = kWebSocketDefaultMaxMessageBytes, WebSocketPeer sender = WebSocketPeer::Client) : _maxMessageBytes(maxMessageBytes), _sender(sender) {}
 
         void Feed(Span<const uint8_t> bytes);
 

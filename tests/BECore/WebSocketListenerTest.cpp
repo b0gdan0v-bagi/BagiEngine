@@ -323,6 +323,10 @@ namespace BECore::Tests {
         EXPECT_TRUE(client->WaitForEndOfStream());
     }
 
+    TEST(WebSocketListenerSettingsTest, MessageLimitDefaultsToTheTransportDefault) {
+        EXPECT_EQ(WebSocketListenerSettings{}.maxMessageBytes, kWebSocketDefaultMaxMessageBytes);
+    }
+
     TEST_F(WebSocketListenerTest, PingIsAnsweredByTheListenerAndBinaryIsRefused) {
         const uint16_t port = Start();
         auto client = Connect(port);
