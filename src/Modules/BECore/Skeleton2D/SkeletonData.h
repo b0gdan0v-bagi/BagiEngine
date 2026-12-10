@@ -82,8 +82,8 @@ namespace BECore {
     /**
      * @brief The picture a slot shows: a region or a mesh over a sprite of the `TextureLibrary`.
      *
-     * `sprite` is a name, not a path: the sprite is resolved at draw time, so the data holds no file and a game may repack its atlas.
-     * A mesh has `uvs` (2 per vertex, 0..1 over the sprite's own rect) and `triangles`; its vertices are `positions` (2 per vertex, in the
+     * `sprite` is a name, not a path: the sprite is resolved when the skeleton is bound for drawing (`SkeletonSpriteSet`), so the data holds no
+     * file and a game may repack its atlas. A mesh has `uvs` (2 per vertex, 0..1 over the sprite's own rect) and `triangles`; its vertices are `positions` (2 per vertex, in the
      * slot bone's space) or, when `influenceCounts` is not empty, are weighted: `influenceCounts[v]` consecutive entries of `influences`
      * belong to vertex `v`, and their weights add up to 1.
      */

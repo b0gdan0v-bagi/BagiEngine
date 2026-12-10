@@ -11,6 +11,7 @@ The engine's own 2D skeletal animation: reflected data, a validator for untruste
 | `SkeletonCurve.h/.cpp` | `EvaluateCurve`, `SampleKeys`: the curve of a segment and the values of a channel at a time |
 | `SkeletonSampler.h/.cpp` | `SampleClip`, `BlendPoseInto`, `CollectClipEvents`: a clip at a time into a pose, and the events of a time interval |
 | `SkeletonAnimator.h/.cpp` | `SkeletonAnimator`: tracks, cross-fades, masks and passed events over a pose |
+| `SkeletonSprites.h/.cpp` | `SkeletonSpriteSet`: the sprites the attachments name, resolved once at bind; `ResolveLibrarySprite` |
 | `SkeletonResource.h/.cpp`, `SkeletonLoader.h/.cpp` | the validated data as an `IResource`, its loader and `ReadSkeletonData` |
 
 ## Conventions
@@ -27,7 +28,7 @@ The engine's own 2D skeletal animation: reflected data, a validator for untruste
 
 - **Bones** are in one array, a parent before its children (`parent` -1 is a root). The setup pose is the bone's own fields (`x`, `y`, `rotation`, `scaleX`, `scaleY`, `shearX`, `shearY`, `inherit`).
 - **Slots** are the draw order, first is behind; a slot sits on a bone, has a colour (straight alpha), a blend mode and the name of its setup attachment.
-- **Attachments** are `Region` (a box in the slot bone's space) or `Mesh` (`uvs`, `triangles`, and `positions` or weighted `influences`). `sprite` names a `TextureLibrary` entry, so the data holds no path and the picture is resolved at draw time. A mesh's `uvs` are 0..1 over the sprite's own rect.
+- **Attachments** are `Region` (a box in the slot bone's space) or `Mesh` (`uvs`, `triangles`, and `positions` or weighted `influences`). `sprite` names a `TextureLibrary` entry, so the data holds no path and the picture is resolved once when the skeleton is bound for drawing (see "Drawing"). A mesh's `uvs` are 0..1 over the sprite's own rect.
 - **Skins:** skin 0 is the default skin; the others hold entries for some slots only and win over it for those.
 - **Clips hold offsets from the setup pose:** rotate, translate and shear ADD to the setup value, scale MULTIPLIES it, so a bone with no timeline stays at rest and an importer copies values without a rebase.
 - **Keys:** a `SkeletonKey` holds up to four values (`v0` to `v3`: a rotation uses one, a translate, scale or shear two, a colour four as 0..255 floats), and ONE `curve` for all of them. The bezier controls belong to the segment that STARTS at the key, normalised to it (x over time, y over value). The values are not named `a` to `d` because the generated `Deserialize` has a parameter `d`, which a field of that name would hide.
@@ -78,5 +79,11 @@ The twin of `ModelAnimator` (`Model/CLAUDE.md`, "Playing"): the same rules unles
 ## Loading (`SkeletonLoader.h`)
 
 `.skeleton.xml` and `.skeleton.bin` are read through `OpenDeserializer` (the plain binary of an asset, not the content `.bin` of the cook), the root object is named `skeleton` (`kSkeletonRootName`). `ReadSkeletonData` reads it and runs `ValidateSkeleton`; a value the deserializer could not read is a refusal as well (the default it would leave is a wrong skeleton, not a missing one). A refused file is a `Failed` `SkeletonResource` with no data and one log line, so a resource that is `Loaded` is whole. The loader is CPU only and may run on a pool thread.
+
+## Drawing (`SkeletonSprites.h`)
+
+- **The sprite set** is one per `SkeletonData`, shared by every instance of the skeleton: the data holds no path, so the pictures are found at `Bind` (the default resolver is `ResolveLibrarySprite`, the two calls of `SpriteRendererComponent::ReloadTexture`), never per frame. It holds the textures and the uv rectangle of each sprite over the whole texture.
+- **Indices are stable:** a sprite's index is its first occurrence in the data and never changes over a rebind, so code that keeps indices stays right after the `TextureLibrary` changed. `FindSprite` answers `kNoSprite` for a sprite that did not resolve, so what was kept as "missing" is stale after a rebind: `GetBindCount()` says when to ask again.
+- **A sprite that does not resolve** (unknown name, no texture, a texture without size) is one `LOG_WARNING` per bind, never per frame; the attachments that name it draw nothing.
 
 Tests: `tests/BECore/Skeleton*Test.cpp`; `tests/BECore/SkeletonTest/SkeletonTestData.h` builds the skeleton every test uses.
