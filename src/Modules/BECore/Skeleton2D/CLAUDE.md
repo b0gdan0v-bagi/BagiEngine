@@ -5,6 +5,7 @@ The engine's own 2D skeletal animation: reflected data, a validator for untruste
 | File | Does |
 |------|------|
 | `SkeletonData.h/.cpp` | the format (reflected plain structs, `SkeletonLimits`) and the lookups by name |
+| `SkeletonValidate.h/.cpp` | `ValidateSkeleton`: the gate every file passes |
 
 ## Conventions
 
@@ -27,4 +28,13 @@ The engine's own 2D skeletal animation: reflected data, a validator for untruste
 - **`SkeletonLimits`** are named constants (bones 256, slots 512, skins 64, clips 256, keys per file 2^20, vertices per mesh 4096, influences per vertex 4, a name 64 bytes, a duration 3600 s). The validator refuses over them, so they bound what a loader allocates.
 - `FindBone`, `FindSlot`, `FindSkin` and `FindClip` are linear lookups for tools and set-up code; frame code keeps indices.
 
-Tests: `tests/BECore/SkeletonDataTest.cpp`; `tests/BECore/SkeletonTest/SkeletonTestData.h` builds the skeleton every later test uses.
+## The validator (`ValidateSkeleton`)
+
+Returns `std::expected<void, String>`: the first fault as one short sentence with its place (`clip 0 'wave': bone timeline 1: rotate: key 2: ...`), text of the file cut by `UIText::Excerpt`. **A skeleton that passes is whole**: every later function indexes without a check, so a fault is never "fixed" or skipped, and nothing else in this folder validates.
+
+- **Limits come first**, before any loop over the contents: the counts of bones, slots, skins and clips, and the keys over the whole file (rotate, translate, scale, shear, colour, attachment and draw order keys).
+- **What "whole" means:** a default skin exists; names are not empty, at most 64 bytes, and unique per kind (bones, slots, skins, clips, and the attachments of one slot in one skin; event names may repeat); a bone's parent comes before it; every bone, slot and skin-entry index is in range; every enum is one of its names (a binary file can hold any number); every float is finite; an attachment fits its kind (a region has no mesh data; a weighted mesh has no `positions`; `uvs` give the vertex count; the weights of a vertex add up to 1 within `kWeightSumTolerance`); a clip's duration is 0..3600, key times rise strictly and stay inside it, colour keys are 0..255, the bezier time controls of a Bezier key are 0..1 (so the curve is a function of time; the controls of other keys only have to be finite), a draw order key is empty (the setup order) or a permutation of the slots.
+- **Not required:** events in time order (code that reads them must not assume it), a setup attachment that exists in a skin (a name that is nowhere draws nothing), a weight between 0 and 1.
+- **Not guaranteed:** that a result is finite. A finite scale of 1e30 on a deep chain overflows; the limits are about size, not magnitude.
+
+Tests: `tests/BECore/SkeletonValidateTest.cpp`, `tests/BECore/SkeletonDataTest.cpp`; `tests/BECore/SkeletonTest/SkeletonTestData.h` builds the skeleton every later test uses.
