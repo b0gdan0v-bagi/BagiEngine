@@ -239,7 +239,7 @@ namespace BECore {
             return addresses;
         }
 
-        enum class ConnectOutcome : uint8_t { Connected, Failed, TimedOut, Cancelled };
+        CORE_ENUM(ConnectOutcome, uint8_t, Connected, Failed, TimedOut, Cancelled)
 
         /// One connect() on the non-blocking @p handle, waited for in slices until @p deadline; @p error gets the system error of a failure
         ConnectOutcome ConnectNative(NativeSocket handle, const sockaddr_in& address, std::chrono::steady_clock::time_point deadline, const std::atomic<bool>* cancel, int& error) {

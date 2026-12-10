@@ -19,24 +19,8 @@ namespace BECore {
         constexpr const char* kDeleteAccountFlag = "--delete-account";
 
         /// The settings that take a value, by the flag and the environment variable that set them
-        enum class Option : uint8_t {
-            Port,
-            Bind,
-            Origin,
-            MaxConnections,
-            MaxPerAddress,
-            MaxRoomsPerAddress,
-            LobbyTimeout,
-            TrustedProxyHops,
-            ComputerDelay,
-            ReconnectGrace,
-            PingInterval,
-            StatsInterval,
-            TurnLimit,
-            MinHostTurnLimit,
-            MaxHostTurnLimit,
-            ShutdownGrace
-        };
+        CORE_ENUM(Option, uint8_t, Port, Bind, Origin, MaxConnections, MaxPerAddress, MaxRoomsPerAddress, LobbyTimeout, TrustedProxyHops, ComputerDelay, ReconnectGrace, PingInterval, StatsInterval,
+                  TurnLimit, MinHostTurnLimit, MaxHostTurnLimit, ShutdownGrace)
 
         struct OptionInfo {
             Option option;
@@ -44,7 +28,7 @@ namespace BECore {
             const char* variable;
         };
 
-        constexpr size_t kOptionCount = static_cast<size_t>(Option::ShutdownGrace) + 1;  // ShutdownGrace stays the last Option
+        constexpr size_t kOptionCount = EnumUtils<Option>::Count();
 
         constexpr Array<OptionInfo, kOptionCount> kOptions{
             OptionInfo{Option::Port, "--port", "PORT"},
