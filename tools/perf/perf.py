@@ -237,9 +237,18 @@ def run_command(bench: dict, root: Path, command: list[str], what: str) -> subpr
             stdout, stderr = "", ""
             for pipe in (process.stdout, process.stderr):
                 pipe.close()
-            ended = f"pid {process.pid} is stuck: it ignores SIGKILL and is left behind (in the kernel? `ps -o pid,stat -p {process.pid}`)"
+            if process.poll() is None:
+                ended = f"pid {process.pid} is stuck: it ignores SIGKILL and is left behind (in the kernel? `ps -o pid,stat -p {process.pid}`)"
+            else:  # the direct child is gone: a process of its group holds the pipes
+                ended = f"a process of the group {process.pid} ignores SIGKILL and is left behind (`ps -o pid,stat -g {process.pid}`)"
+        except BaseException:
+            kill_group(process)
+            raise
         done = subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
         raise failed_run(bench, root, f"{what} timed out after {timeout} s, {ended}", command, done) from None
+    except BaseException:  # Ctrl+C: the group must not outlive the runner
+        kill_group(process)
+        raise
     return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
@@ -500,7 +509,8 @@ def main() -> int:
                 data["baselineError"] = unavailable
             Path(args.json).write_text(json.dumps(data, indent=2), encoding="utf-8")
         if args.update_baseline and failed:
-            print(f"perf: not written to the baseline: {', '.join(failed)} failed (the measured ones are in --json: --update-baseline --from-report)", file=sys.stderr)
+            kept = f"the measured ones are in {args.json}" if args.json else "measure again with --json to keep the measured ones"
+            print(f"perf: not written to the baseline: {', '.join(failed)} failed ({kept}: --update-baseline --from-report)", file=sys.stderr)
         elif args.update_baseline and results:
             write_baseline(content, baseline, results, preset, fingerprint, bench_set, name, args)
         regressed = [name for name, bench in report.items() if bench["verdict"] == perf_stats.REGRESSION]

@@ -446,7 +446,16 @@ def test_a_failed_benchmark_is_its_own_failure_and_the_others_keep_their_results
 def test_a_run_with_a_failure_never_writes_the_baseline(tmp_path):
     done, report = run_with_failures(tmp_path, {"name": "broken", "command": ["{python}", "-c", "import sys; sys.exit(2)"]}, "--update-baseline", "--allow-dirty")
     assert done.returncode == 1 and "not written to the baseline: broken" in done.stderr
+    assert f"the measured ones are in {tmp_path / 'report.json'}" in done.stderr
     assert not (tmp_path / "baseline.md").exists() and set(report["results"]) == {"here"}
+
+
+def test_the_baseline_hint_asks_for_json_when_the_run_wrote_none(tmp_path):
+    broken = {"name": "broken", "warmup": 0, "command": ["{python}", "-c", "import sys; sys.exit(2)"], "metrics": {"s": {"source": "wall"}}}
+    rules = write_rules(tmp_path / "perf-project.md", {"area": "test", "preset": "none", "repetitions": 1, "benchmarks": [broken]})
+    done = subprocess.run([sys.executable, str(PERF_DIR / "perf.py"), "--rules", str(rules), "--no-build", "--baseline-file", str(tmp_path / "baseline.md"),
+                           "--update-baseline", "--allow-dirty"], cwd=tmp_path, capture_output=True, text=True, timeout=60)
+    assert "measure again with --json" in done.stderr and "in None" not in done.stderr
 
 
 def test_a_failure_wins_over_a_regression_in_the_exit_code(tmp_path):
@@ -496,6 +505,39 @@ def test_a_child_that_cannot_be_killed_is_named_as_stuck_and_never_waited_for(tm
         perf.run_once(bench, tmp_path, "any")
     os.killpg(int(re.search(r"pid (\d+) is stuck", str(error.value)).group(1)), signal.SIGKILL)  # the test's own cleanup
     assert time.monotonic() - started < 10
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="process groups are POSIX")
+def test_a_group_that_holds_the_pipes_after_its_leader_died_is_named_as_such(tmp_path, monkeypatch):
+    monkeypatch.setattr(perf, "kill_group", lambda process: None)
+    monkeypatch.setattr(perf, "KILL_WAIT_SECONDS", 0.3)
+    spawn = "import subprocess, sys; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])"
+    bench = {"name": "orphan", "timeoutSeconds": 0.5, "command": ["{python}", "-c", spawn], "metrics": {}}
+    with pytest.raises(perf.PerfError, match=r"a process of the group \d+ ignores SIGKILL") as error:
+        perf.run_once(bench, tmp_path, "any")
+    message = str(error.value)
+    os.killpg(int(re.search(r"the group (\d+)", message).group(1)), signal.SIGKILL)  # the test's own cleanup
+    assert "ps -o pid,stat -g" in message and "is stuck" not in message
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="process groups are POSIX")
+def test_an_interrupt_kills_the_group_of_the_benchmark_and_propagates(tmp_path, monkeypatch):
+    killed = []
+    real_kill = perf.kill_group
+
+    def record_and_kill(process):
+        killed.append(process.pid)
+        real_kill(process)
+
+    def interrupted(self, *args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(perf, "kill_group", record_and_kill)
+    monkeypatch.setattr(subprocess.Popen, "communicate", interrupted)
+    bench = {"name": "interrupted", "command": ["{python}", "-c", "import time; time.sleep(60)"], "metrics": {}}
+    with pytest.raises(KeyboardInterrupt):
+        perf.run_once(bench, tmp_path, "any")
+    assert len(killed) == 1
 
 
 def test_an_exit_code_77_without_a_skip_line_is_a_failed_run(tmp_path):
