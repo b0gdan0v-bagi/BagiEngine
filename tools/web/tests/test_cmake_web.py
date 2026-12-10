@@ -338,6 +338,12 @@ class WebFlagsTextTest(unittest.TestCase):
         self.assertIn('set(CMAKE_CXX_FLAGS_RELEASE "${BE_WEB_OPTIMIZATION} -DNDEBUG")', text)
         self.assertIn('set(CMAKE_C_FLAGS_RELEASE "${BE_WEB_OPTIMIZATION} -DNDEBUG")', text)
 
+    def test_the_symbol_map_is_a_link_option_of_every_configuration_but_debug(self):
+        # A Release .wasm has no names; the map is what tools/web/wasm_size reads. Debug has the name section from -g.
+        text = (ENGINE_DIR / "cmake" / "BagiWeb.cmake").read_text(encoding="utf-8")
+        options = [line.strip() for line in text.splitlines() if line.strip().startswith("$<") and "--emit-symbol-map" in line]
+        self.assertEqual(options, ["$<$<NOT:$<CONFIG:Debug>>:--emit-symbol-map>"])
+
     def test_the_web_build_has_no_editor_and_no_warning_about_it_in_debug(self):
         # web-debug sets BE_WITH_EDITOR=OFF; the "ignored in a Debug build" warning must not fire there
         text = (ENGINE_DIR / "cmake" / "BagiEngine.cmake").read_text(encoding="utf-8")
