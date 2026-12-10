@@ -32,6 +32,13 @@ def game(method: str, params: dict | None):
         raise FakeError("node_not_found", "no node at 'Nothing'")
     if method == "edit_begin" and (params or {}).get("label") == "refused":
         raise FakeError("edit_open", "an edit group is open")
+    if method == "artgen_state":
+        return {
+            "service": {"connected": True, "state": "ready", "reason": "", "presets": [{"name": "icons", "kind": "image", "provider": "comfyui"}], "providers": [{"name": "comfyui"}]},
+            "run": {},
+        }
+    if method == "artgen_generate":
+        return {"id": 1, "serviceConnected": True}
     return {}
 
 
@@ -57,11 +64,10 @@ def listed_tools():
     return asyncio.run(server.list_tools())
 
 
-def test_the_served_tools_are_the_content_allowlist_and_each_is_a_tool_of_bagi_mcp():
+def test_the_served_tools_are_the_allowlist_and_each_content_tool_is_a_tool_of_bagi_mcp():
     served = [tool.name for tool in listed_tools()]
 
-    assert sorted(served) == sorted(CONTENT_TOOLS)
-    assert not set(ARTGEN_TOOLS) & set(served)
+    assert sorted(served) == sorted(CONTENT_TOOLS + ARTGEN_TOOLS)
     for name in CONTENT_TOOLS:
         assert callable(getattr(bagi_mcp, name, None)), name
 
@@ -73,7 +79,7 @@ def test_the_schema_of_a_tool_is_the_one_of_bagi_mcp():
     assert schema["required"] == ["name"]
 
 
-def test_a_tool_reaches_the_editor_as_the_agent_and_a_refusal_comes_back_as_code_and_message():
+def test_tools_reach_the_editor_as_the_agent_a_refusal_comes_back_as_code_and_message_and_an_art_tool_reaches_the_art_session():
     fake = FakeControlServer(game)
     port = fake.start()
 
@@ -84,10 +90,11 @@ def test_a_tool_reaches_the_editor_as_the_agent_and_a_refusal_comes_back_as_code
             await client.call_tool("edit_commit", {}),
             await client.call_tool("edit_begin", {"label": "refused"}),
             await client.call_tool("scene_remove_node", {"node": "Nothing"}),
+            await client.call_tool("generate_image", {"preset": "icons", "subject": "a key", "count": 2}),
         ]
 
     try:
-        snapshot, begin, commit, refused, missing = drive(port, steps)
+        snapshot, begin, commit, refused, missing, generated = drive(port, steps)
     finally:
         fake.stop()
 
@@ -98,6 +105,8 @@ def test_a_tool_reaches_the_editor_as_the_agent_and_a_refusal_comes_back_as_code
     assert refused.content[0].text.endswith("edit_open: an edit group is open")
     assert missing.is_error
     assert "node_not_found" in missing.content[0].text
+    assert not generated.is_error
+    assert ("artgen_generate", {"preset": "icons", "subject": "a key", "count": 2}) in after_connect(fake)
 
 
 def test_the_connection_follows_the_editor_in_and_out():
