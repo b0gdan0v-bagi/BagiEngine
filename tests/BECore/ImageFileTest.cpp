@@ -68,6 +68,15 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    TEST(ImageFile, OnlyTheLowerCaseExtensionsWithADotAreImageFiles) {
+        for (const char* extension : {".bmp", ".png", ".jpg", ".jpeg"}) {
+            EXPECT_TRUE(IsImageFileExtension(extension)) << extension;
+        }
+        for (const char* extension : {".gif", ".PNG", "png", ".", "", ".jpe", ".pngx"}) {
+            EXPECT_FALSE(IsImageFileExtension(extension)) << extension;
+        }
+    }
+
     TEST(ImageFile, APartlyTransparentPixelOfAPngKeepsItsColour) {
         Vector<uint8_t> pixels = {200, 100, 50, 255, 200, 100, 50, 128, 200, 100, 50, 1, 200, 100, 50, 254};
         const TempPng file(4, 1, pixels);

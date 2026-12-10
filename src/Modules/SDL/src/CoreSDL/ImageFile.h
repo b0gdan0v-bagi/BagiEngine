@@ -23,6 +23,9 @@ namespace BECore {
         bool hasAlpha = true;  // false: the file has no alpha channel, so every pixel is opaque
     };
 
+    /// Whether @p extension (with its dot, lower case, as IResourceLoader::CanLoad gets it) is a file type the texture loaders read: `.bmp .png .jpg .jpeg`
+    [[nodiscard]] bool IsImageFileExtension(StringView extension);
+
     /**
      * @brief Reads an image file (any format SDL_image decodes) as straight RGBA.
      *
