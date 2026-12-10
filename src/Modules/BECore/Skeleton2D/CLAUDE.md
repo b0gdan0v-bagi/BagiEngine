@@ -6,6 +6,7 @@ The engine's own 2D skeletal animation: reflected data, a validator for untruste
 |------|------|
 | `SkeletonData.h/.cpp` | the format (reflected plain structs, `SkeletonLimits`) and the lookups by name |
 | `SkeletonValidate.h/.cpp` | `ValidateSkeleton`: the gate every file passes |
+| `SkeletonPose.h/.cpp` | `SkeletonPose`: local values, world maps, slot colours and attachments, draw order |
 
 ## Conventions
 
@@ -36,5 +37,13 @@ Returns `std::expected<void, String>`: the first fault as one short sentence wit
 - **What "whole" means:** a default skin exists; names are not empty, at most 64 bytes, and unique per kind (bones, slots, skins, clips, and the attachments of one slot in one skin; event names may repeat); a bone's parent comes before it; every bone, slot and skin-entry index is in range; every enum is one of its names (a binary file can hold any number); every float is finite; an attachment fits its kind (a region has no mesh data; a weighted mesh has no `positions`; `uvs` give the vertex count; the weights of a vertex add up to 1 within `kWeightSumTolerance`); a clip's duration is 0..3600, key times rise strictly and stay inside it, colour keys are 0..255, the bezier time controls of a Bezier key are 0..1 (so the curve is a function of time; the controls of other keys only have to be finite), a draw order key is empty (the setup order) or a permutation of the slots.
 - **Not required:** events in time order (code that reads them must not assume it), a setup attachment that exists in a skin (a name that is nowhere draws nothing), a weight between 0 and 1.
 - **Not guaranteed:** that a result is finite. A finite scale of 1e30 on a deep chain overflows; the limits are about size, not magnitude.
+
+## The pose (`SkeletonPose`)
+
+Made over a validated `SkeletonData` (it keeps a pointer: the data outlives it) with every array sized once, so `ResetToSetup()` and `ComputeWorld()` allocate nothing. Whoever writes the local values calls `ComputeWorld()` after. The world maps are in the skeleton's own space: a root's parent is the identity, and the placement of the owner (the scene node) is put in front by the caller and never stored.
+
+- **The local map** of a bone is written from its axes, not through `Affine2D::Compose` (its shear is one x offset): x axis `(cos(r + shearX), sin(r + shearX)) * scaleX`, y axis `(-sin(r + shearY), cos(r + shearY)) * scaleY`, origin `(x, y)`. So `shearX` and `shearY` each turn their own axis, and a rotation of 90 takes +X to +Y (down).
+- **World map** = the parent's map applied to the local one, in one pass, parents first. `inherit` only changes which part of the parent's map reaches the child's **axes**; the child's **place** always goes through the parent's whole map. `Normal`: all of it. `OnlyTranslation`: none (the child's axes are its own). `NoRotation`: the parent's map turned back by the heading of its x axis, so its scale and shear stay and the child's world rotation is its own (exactly when the parent's scale is uniform; an uneven scale keeps acting along the parent's own axes). `NoScale`: each parent axis cut to unit length, so its rotation and the angle between its axes stay.
+- A parent axis of zero length has no heading to remove or length to cut: for `NoRotation` and `NoScale` the child gets its local axes (no NaN). `Normal` stays the plain product, so a flattened parent flattens the child.
 
 Tests: `tests/BECore/SkeletonValidateTest.cpp`, `tests/BECore/SkeletonDataTest.cpp`; `tests/BECore/SkeletonTest/SkeletonTestData.h` builds the skeleton every later test uses.
