@@ -18,6 +18,7 @@
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Events/ApplicationEvents.h>
+#include <Events/RenderEvents.h>
 #include <gtest/gtest.h>
 #include <numbers>
 
@@ -374,6 +375,26 @@ namespace BECore::Tests {
         EXPECT_GT(_renderer->waitIdleCalls, waited);
         Draw();
         EXPECT_EQ(second->draws.size(), drawn);
+    }
+
+    TEST_F(SceneSpatialTest, AResetDeviceDropsEverythingAndTheNextDrawMakesItOnTheNewOne) {
+        const auto lost = GiveADevice();
+        const int32_t heldByTheRenderer = lost->GetRefCount();
+        Draw();
+        ASSERT_GT(lost->GetRefCount(), heldByTheRenderer);
+
+        RenderEvents::DeviceResetEvent::Emit(true);
+        EXPECT_GT(lost->GetRefCount(), heldByTheRenderer) << "the pictures of the targets alone leave the meshes and pipelines";
+
+        RenderEvents::DeviceResetEvent::Emit(false);
+        EXPECT_EQ(lost->GetRefCount(), heldByTheRenderer) << "nothing made on the device is held";
+
+        // The renderer is the same one, with a device of the new context
+        const auto made = GiveADevice();
+        Draw();
+        EXPECT_EQ(lost->GetRefCount(), 1) << "only the test holds it";
+        EXPECT_EQ(made->draws.size(), lost->draws.size());
+        EXPECT_TRUE(made->errors.empty());
     }
 
 }  // namespace BECore::Tests

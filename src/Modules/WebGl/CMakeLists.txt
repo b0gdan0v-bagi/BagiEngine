@@ -1,5 +1,10 @@
-# WebGlModule: IRenderer on WebGL 2 (CLAUDE.md of this folder). Added by cmake/BagiEngine.cmake with ENGINE_WITH_WEBGL, in a web build.
+# WebGlModule: IRenderer on WebGL 2 / OpenGL ES 3.0 (CLAUDE.md of this folder). Added by cmake/BagiEngine.cmake with ENGINE_WITH_WEBGL, in a web
+# or an Android build.
 be_add_module(WebGl LINK BECoreModule EventsModule SDLModule)
+# Emscripten links GL by itself; the NDK's libGLESv3 exports the ES 3.0 functions the module calls directly
+if(ANDROID)
+    target_link_libraries(WebGlModule PUBLIC GLESv3)
+endif()
 
 # The texels of a row of the texture that stands in for the storage buffer, one number for the shader and for who fills the texture. A WebGL 2
 # context takes a texture at least this wide

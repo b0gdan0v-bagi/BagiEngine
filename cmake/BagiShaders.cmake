@@ -4,7 +4,7 @@ include_guard(GLOBAL)
 
 # be_find_shader_tool(<out var> <name>)
 # <name> (slangc, spirv-cross) of VULKAN_SDK, else of PATH. A configure error without either. The tool runs on the build machine, so a cross
-# toolchain (Emscripten), which searches its sysroot alone, is told not to.
+# toolchain (Emscripten, the NDK), which searches its sysroot alone, is told not to.
 function(be_find_shader_tool OUT_VAR NAME)
     if(CMAKE_HOST_WIN32 AND VULKAN_SDK AND EXISTS "${VULKAN_SDK}/Bin/${NAME}.exe")
         set(_TOOL "${VULKAN_SDK}/Bin/${NAME}.exe")

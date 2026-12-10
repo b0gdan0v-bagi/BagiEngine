@@ -11,6 +11,7 @@
 #include <CoreWebGl/WebGlImGuiRenderer.h>
 #include <CoreWebGl/WebGlObjects.h>
 #include <CoreWebGl/WebGlRenderTarget.h>
+#include <Events/SDLEvents.h>
 #include <cstdint>
 
 struct SDL_GLContextState;
@@ -19,9 +20,14 @@ struct SDL_Window;
 namespace BECore {
 
     /**
-     * IRenderer on WebGL 2 (OpenGL ES 3.0), in the browser. In a window or without one it draws into a back buffer of its own, which
-     * RequestCapture() reads back; with a window Present() also draws it into the canvas. A frame is BeginFrame() .. Present(). One backend
-     * at a time: a page has one canvas and so one context. Main thread only.
+     * IRenderer on WebGL 2 in the browser and on OpenGL ES 3.0 on Android, the GPU backend of a phone. In a window or without one it draws
+     * into a back buffer of its own, which RequestCapture() reads back; with a window Present() also draws it into the window (the canvas
+     * of a page). A frame is BeginFrame() .. Present(). One backend at a time: a page has one canvas and so one context. Main thread only.
+     *
+     * A context SDL had to make again (Android, SDLEvents::RenderDeviceResetEvent) has none of the backend's objects: the backend puts a
+     * context of its own in its place and makes them again in two phases, as SDLRendererBackend does (RenderEvents::DeviceResetEvent,
+     * DeviceRestoredEvent). The textures of files and the render targets keep their objects; a texture made from pixels is refused from
+     * then on. `--webgl-lose-context=N` loses the context after N presented frames, to check it.
      *
      * The passes of GetGpuDevice() and the 2D draws, which GpuPainter2D records through that device, are GL calls made as they come.
      *
@@ -138,6 +144,17 @@ namespace BECore {
         [[nodiscard]] bool FollowWindow();
         // Draws the back buffer into the canvas
         void DrawToCanvas();
+        void SetSwapInterval();
+        void OnRenderDeviceReset(const SDLEvents::RenderDeviceResetEvent& event);
+        struct RemadeCounts {
+            size_t textures = 0;
+            size_t targets = 0;
+            size_t failed = 0;
+        };
+        // Pixels again for the textures of files the cache holds, storage again for the render targets, in the context of now
+        RemadeCounts RemakeResources();
+        // Destroys the context and queues SDL's reset, as Android does with a context it did not keep (--webgl-lose-context)
+        void LoseContextForCheck();
         // The RenderEvents::ImGui*Event (WebGlRendererBackendImGui.cpp)
         void OnImGuiInit();
         void OnImGuiNewFrame();
@@ -184,6 +201,11 @@ namespace BECore {
         bool _holdsVideo = false;
         bool _uncapped = false;
         bool _loggedBoundAtPresent = false;
+        // The context was lost and none could be set up in its place: no frame is recorded
+        bool _contextLost = false;
+        // Of --webgl-lose-context, 0 for none
+        uint64_t _loseContextAtFrame = 0;
+        uint64_t _presentedFrames = 0;
         // The capture request not yet served
         CaptureCallback _captureCallback;
     };

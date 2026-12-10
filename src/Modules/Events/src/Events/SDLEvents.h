@@ -71,7 +71,8 @@ namespace BECore {
         };
 
         /// SDL_EVENT_RENDER_DEVICE_RESET (every GPU texture is gone) or, with @c targetsOnly, SDL_EVENT_RENDER_TARGETS_RESET. A raw signal
-        /// that only SDLRendererBackend handles; a game listens to RenderEvents::DeviceResetEvent and DeviceRestoredEvent, which it sends
+        /// for the renderer backends, which make their objects again; a game listens to RenderEvents::DeviceResetEvent and
+        /// DeviceRestoredEvent, which they send
         struct RenderDeviceResetEvent : public EventBase<RenderDeviceResetEvent> {
             bool targetsOnly = false;
 

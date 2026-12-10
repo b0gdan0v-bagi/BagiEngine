@@ -7,7 +7,9 @@ three-line scripts (todo.py, worker.py) at the paths its skills, rules and tools
 
 Each run asks the service which version it hands out (GET /api/v1/cli?layout=tree: the relative paths and sha256 of
 the files), downloads a version it has not seen into the cache (each file from /api/v1/cli/<path>?layout=tree, into
-subfolders where the path has them), checks every hash, and runs it with the same arguments; the answer is trusted
+subfolders where the path has them, FETCH_THREADS at a time, into `.<version>-partial`: a run cut short by a caller's
+timeout leaves it, and the next run keeps the files whose hash matches; the time of the check is renewed before such a
+download, so the calls of the next CHECK_S run the last copy instead of starting it again), checks every hash, and runs it with the same arguments (the downloads ask for gzip: the service's egress is paid); the answer is trusted
 for CHECK_S seconds, so a burst of calls asks once. A path is `[A-Za-z0-9_]+` segments joined by `/`, at most three,
 then `.py`: anything else (`..`, an absolute path, a backslash) is refused before a byte is downloaded or written. An
 answer without `"layout": "tree"` (an old service, a rollback) is taken as flat as it always was: plain names only, the
@@ -56,6 +58,7 @@ is named in the reason of the warning or error (its path and the class of the fa
 Python 3.10+, standard library only; nothing of the service's address or token is in this file.
 """
 
+import gzip
 import hashlib
 import json
 import os
@@ -66,6 +69,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+from concurrent.futures import ThreadPoolExecutor
 import urllib.request
 from pathlib import Path
 
@@ -79,6 +83,10 @@ TIMEOUT_S = 10
 CHECK_S = 60
 SMOKE_S = 15
 KEEP_DAYS = 14
+FETCH_THREADS = 8  # the files of a version are downloaded this many at a time
+STAGING = "partial"  # `.<version>-partial`: the download in progress, kept when a run is cut short and resumed by the next
+STAGING_RE = re.compile(r"\.[0-9a-f]{8,64}-.+")  # this loader's and the older loaders' (`.<version>-<random>`) staging
+STAGING_KEEP_S = 3600  # a staging folder untouched this long is abandoned: the prune removes it
 CURRENT = "current-tree"  # the file with the version that ran last (this loader's own)
 LEGACY_CURRENT = "current"  # the same for the loaders that ask no layout: never written here
 FAILED = "smoke-failed"  # the version whose check failed and was already told about
@@ -320,18 +328,27 @@ def smoke(folder: Path, names) -> str | None:
 def prune(root: Path, keep: str, now: float) -> None:
     kept = {keep, named_version(root, CURRENT), named_version(root, LEGACY_CURRENT)}
     for folder in root.iterdir():
-        if folder.is_dir() and VERSION_RE.fullmatch(folder.name) and folder.name not in kept:
-            if now - folder.stat().st_mtime > KEEP_DAYS * 86400:
+        try:
+            if not folder.is_dir():
+                continue
+            if VERSION_RE.fullmatch(folder.name) and folder.name not in kept and now - folder.stat().st_mtime > KEEP_DAYS * 86400:
                 shutil.rmtree(folder, ignore_errors=True)
+            elif STAGING_RE.fullmatch(folder.name) and now - folder.stat().st_mtime > STAGING_KEEP_S:
+                shutil.rmtree(folder, ignore_errors=True)  # a download abandoned long ago (entry `loader-redownload-loop`)
+        except OSError:
+            continue
 
 
 # --- the service --------------------------------------------------------------------------------
 
 
 def get(url: str, token: str, path: str) -> bytes:
-    request = urllib.request.Request(url + path, headers={"Authorization": f"Bearer {token}", "X-Todo-Actor": "loader"})
+    # gzip: the files of a new version are about 1 MB raw and the service's egress is paid (entry `todo-gzip-responses`)
+    request = urllib.request.Request(url + path, headers={"Authorization": f"Bearer {token}", "X-Todo-Actor": "loader",
+                                                         "Accept-Encoding": "gzip"})
     with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
-        return response.read()
+        data = response.read()
+        return gzip.decompress(data) if (response.headers.get("Content-Encoding") or "").lower() == "gzip" else data
 
 
 def manifest(url: str, token: str) -> tuple[str, dict[str, str], bool]:
@@ -348,28 +365,53 @@ def manifest(url: str, token: str) -> tuple[str, dict[str, str], bool]:
     return version, hashes, tree
 
 
+def fetch_file(url: str, token: str, staging: Path, version: str, name: str, digest: str, tree: bool) -> None:
+    """One file of a version into the staging folder: kept when a run cut short already put it there with the right
+    hash, else downloaded, checked and renamed into place (never half written)."""
+    target_file = place(staging, name)
+    if target_file.is_file() and hashlib.sha256(target_file.read_bytes()).hexdigest() == digest:
+        return
+    data = get(url, token, f"/api/v1/cli/{name}" + (f"?layout={TREE}" if tree else ""))
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise LoaderError(f"{name} of version {version} does not match its hash: not used")
+    target_file.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(dir=staging, prefix=".part-")
+    with os.fdopen(fd, "wb") as out:
+        out.write(data)
+    os.replace(temporary, target_file)
+
+
 def download(url: str, token: str, root: Path, version: str, hashes: dict[str, str], tree: bool = False) -> Path:
-    """The version's files into a temporary folder, each hash checked, then renamed into place in one step."""
+    """The version's files into its staging folder `.<version>-partial`, FETCH_THREADS at a time, each hash checked, then
+    renamed into place in one step. A run cut short (a caller's timeout kills it) leaves the staging folder: the next run
+    keeps the files in it whose hash matches and downloads only the rest (entry `loader-redownload-loop`)."""
     target = root / version
     if complete(target, hashes):
         return target
-    staging = Path(tempfile.mkdtemp(dir=root, prefix=f".{version}-"))
-    try:
-        for name, digest in hashes.items():
-            data = get(url, token, f"/api/v1/cli/{name}" + (f"?layout={TREE}" if tree else ""))
-            if hashlib.sha256(data).hexdigest() != digest:
-                raise LoaderError(f"{name} of version {version} does not match its hash: not used")
-            target_file = place(staging, name)
-            target_file.parent.mkdir(parents=True, exist_ok=True)
-            target_file.write_bytes(data)
-        if target.exists():  # an incomplete copy (a run cut short): replaced
-            shutil.rmtree(target, ignore_errors=True)
+    staging = root / f".{version}-{STAGING}"
+    staging.mkdir(exist_ok=True)
+    os.utime(staging)  # in use: the prune of another run leaves it alone
+    with ThreadPoolExecutor(max_workers=FETCH_THREADS) as pool:
+        futures = [pool.submit(fetch_file, url, token, staging, version, name, digest, tree) for name, digest in hashes.items()]
         try:
-            os.replace(staging, target)
-        except OSError:  # another run put it there first
-            if not complete(target, hashes):
-                raise
-    finally:
+            for future in futures:
+                future.result()
+        except BaseException:
+            for future in futures:
+                future.cancel()
+            raise
+    if complete(target, hashes):  # another run finished first
+        shutil.rmtree(staging, ignore_errors=True)
+        return target
+    for leftover in staging.glob(".part-*"):  # of a run killed between a write and its rename
+        leftover.unlink(missing_ok=True)
+    if target.exists():  # an incomplete copy (a run cut short): replaced
+        shutil.rmtree(target, ignore_errors=True)
+    try:
+        os.replace(staging, target)
+    except OSError:  # another run put it there first
+        if not complete(target, hashes):
+            raise
         shutil.rmtree(staging, ignore_errors=True)
     return target
 
@@ -422,6 +464,10 @@ def resolve(argv: list[str], cwd: Path, now: float | None = None, warn=None) -> 
             raise LoaderError(f"{ENV_URL} and {ENV_TOKEN} are not both set (environment, --env-file or .env)"
                               + "".join(f"; {problem}" for problem in problems))
         version, hashes, tree = manifest(url, token)
+        if last and version != last and not complete(root / version, hashes):
+            # the check counts as made before the download: a caller whose timeout cuts it short (a CI runner's 15 s)
+            # and the calls of the next CHECK_S run the last copy, the next check resumes the download
+            os.utime(root / CURRENT)
         folder = download(url, token, root, version, hashes, tree)
     except (LoaderError, urllib.error.URLError, OSError, ValueError) as error:
         reason = f"HTTP {error.code}" if isinstance(error, urllib.error.HTTPError) else str(error)

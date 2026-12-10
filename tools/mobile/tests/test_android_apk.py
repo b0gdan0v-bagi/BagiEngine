@@ -160,3 +160,11 @@ def test_lifecycle_verdict_wants_every_step_and_no_failure():
 def test_pull_refuses_a_path_outside_the_storage(tmp_path):
     with pytest.raises(android_apk.ApkError):
         android_apk.pull_file(None, "dev.bagi.demo", "../databases/x", tmp_path / "x", None)
+
+
+def test_start_command_hands_engine_arguments_only_when_given():
+    adb = ["adb", "-s", "emulator-5554"]
+    plain = android_apk.start_command(adb, "dev.bagi.demo")
+    assert plain == [*adb, "shell", "am", "start", "-n", "dev.bagi.demo/dev.bagi.engine.BagiActivity"]
+    with_args = android_apk.start_command(adb, "dev.bagi.demo", ["--webgl-lose-context=120", "--x"])
+    assert with_args == [*plain, "--esa", android_apk.ARGUMENTS_EXTRA, "--webgl-lose-context=120,--x"]

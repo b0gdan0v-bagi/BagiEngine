@@ -99,8 +99,23 @@ namespace BECore {
         if (!renderer->Initialize(*window)) {
             if (explicitBackend) {
                 LogBackendUnavailable(options.backend, "the renderer cannot be created, the error above says why");
+                return false;
             }
-            return false;
+            // A backend the command line asked for is a measurement of that backend: only the config's choice falls back
+            const StringView fallbackName = options.headless ? StringView() : StringView(config._fallbackRenderer);
+            if (fallbackName.empty() || fallbackName == rendererTypeName) {
+                return false;
+            }
+            LOG_WARNING("ApplicationConfig: renderer '{}' cannot start on this machine, drawing with the fallback '{}'", rendererTypeName, fallbackName);
+            renderer = AbstractFactory<IRenderer>::GetInstance().Create(fallbackName);
+            if (!renderer) {
+                LOG_ERROR("ApplicationConfig: fallback renderer '{}' is not available in this build", fallbackName);
+                return false;
+            }
+            renderer->SetUncapped(options.hiddenWindow);
+            if (!renderer->Initialize(*window)) {
+                return false;
+            }
         }
         CoreManager::GetRendererManager().SetRenderer(std::move(renderer));
         RegisterScreenshotControl(CoreManager::GetControlService());

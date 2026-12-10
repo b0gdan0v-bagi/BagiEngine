@@ -11,6 +11,7 @@
 #include <BECore/Scene/Spatial/SpatialMeshKey.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/PassKey.h>
+#include <Events/RenderEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <cstdint>
 
@@ -138,6 +139,7 @@ namespace BECore {
         /// Waits for the GPU and lets go of everything made on a renderer
         void Release();
         void OnApplicationCleanUp();
+        void OnDeviceReset(const RenderEvents::DeviceResetEvent& event);
 
         Scene& _scene;
         // In the order they registered: the first camera and light that count are the ones used, and the instances are drawn in this order
