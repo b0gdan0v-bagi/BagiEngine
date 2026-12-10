@@ -1439,6 +1439,28 @@ def allow_from(text: str, error) -> tuple[str, ...] | None:
     return tuple(emails) or None
 
 
+HOST_LABEL = re.compile(r"[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
+
+
+def public_host_is_valid(netloc: str) -> bool:
+    """Whether the authority of a public address is a host and an optional port: a DNS name, an IPv4 address or a bracketed IPv6
+    literal, no user info. Checked here because urlsplit rejects a malformed bracket only on newer Pythons."""
+    if netloc.startswith("["):
+        literal, closing, rest = netloc[1:].partition("]")
+        try:
+            ipaddress.IPv6Address(literal)
+        except ValueError:
+            return False
+        host_ok, port = bool(closing), rest
+    else:
+        host, _, port = netloc.partition(":")
+        host_ok = bool(host) and len(host) <= 253 and all(HOST_LABEL.fullmatch(label) for label in host.split("."))
+        port = f":{port}" if ":" in netloc else ""
+    if not host_ok:
+        return False
+    return not port or (port.startswith(":") and port[1:].isascii() and port[1:].isdecimal() and int(port[1:]) < 65536)
+
+
 def sign_in_from(environ, host: str, port: int, basic_auth, error) -> dict | None:
     """The settings of the sign-in from the environment, None when no provider and no fake is set: {"providers": [(id, title, client
     id, secret)], "fake_email", "public_url", "secret", "session_seconds", "guests", "allow"} (`allow`: a tuple of lower-case emails, None
@@ -1466,9 +1488,13 @@ def sign_in_from(environ, host: str, port: int, basic_auth, error) -> dict | Non
     public_url = environ.get(PUBLIC_URL_VARIABLE, "").strip().rstrip("/")
     if not public_url and fake_email and not providers:
         public_url = f"http://{'[::1]' if host == '::1' else host}:{port}"
-    parts = urlsplit(public_url)
+    try:
+        parts = urlsplit(public_url)
+    except ValueError:
+        error(f"{PUBLIC_URL_VARIABLE} must be the https:// address of the service")
     local = parts.hostname in LOOPBACK_HOSTS
-    if parts.scheme not in ("https", "http") or (parts.scheme == "http" and not local) or not parts.netloc or parts.path or parts.query:
+    if (parts.scheme not in ("https", "http") or (parts.scheme == "http" and not local) or not public_host_is_valid(parts.netloc)
+            or parts.path or parts.query or parts.fragment):
         error(f"{PUBLIC_URL_VARIABLE} must be the https:// address of the service with no path (http:// only for localhost), "
               f"not {public_url!r}")
     secret = environ.get(SESSION_SECRET_VARIABLE, "")
