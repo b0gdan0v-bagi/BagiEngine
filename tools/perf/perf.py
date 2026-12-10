@@ -9,7 +9,8 @@ its warm-up runs, reads the metrics each run prints, and compares the means with
 (`perf-baseline-<area>-<machine>.md`). A store that cannot be read leaves a plain run with no baseline (said on stderr, in the header and
 as `baselineError` of `--json`): every metric is new. Exit code: 0 no regression (also when nothing was compared), 3 a regression, 1 an error
 (a failed build, a bad set, any failed or timed-out benchmark; with --update-baseline, a store that cannot be read or written). A benchmark whose command exits with
-77 and prints a `skip: <reason>` line (a backend this machine lacks) is skipped: reported, never measured, compared or recorded.
+77 and prints a `skip: <reason>` line (a backend this machine lacks) is skipped: reported, never measured, compared or recorded. So is a benchmark
+whose `requires` command (run before the build, for what a build needs: an SDK) exits non-zero.
 """
 
 import argparse
@@ -39,6 +40,7 @@ DEFAULT_REPETITIONS = 5
 DEFAULT_WARMUP = 1
 DEFAULT_THRESHOLD_PERCENT = 3.0
 DEFAULT_TIMEOUT_SECONDS = 600
+REQUIRES_TIMEOUT_SECONDS = 60
 # How long a killed benchmark may take to end before its pid is named as stuck and the run goes on: a process in uninterruptible kernel
 # sleep (state `UE` on macOS) survives SIGKILL and a wait for it never returns
 KILL_WAIT_SECONDS = 10
@@ -118,6 +120,9 @@ def load_set(rules: Path) -> dict:
         targets = bench.get("targets", [])
         if not isinstance(targets, list) or not all(isinstance(target, str) for target in targets):
             raise PerfError(f"{rules}: benchmark '{name}': 'targets' must be a list of strings")
+        requires = bench.get("requires", [])
+        if not isinstance(requires, list) or not all(isinstance(part, str) for part in requires):
+            raise PerfError(f"{rules}: benchmark '{name}': 'requires' must be a list of strings")
     return bench_set
 
 
@@ -155,6 +160,54 @@ def expand(command: list[str], root: Path, preset: str, trace: str = "") -> list
             part = part.replace("{" + key + "}", value)
         expanded.append(part)
     return expanded
+
+
+def requirement_failure(command: list[str], root: Path) -> str | None:
+    """Runs a `requires` command: None when it exits 0, else why the benchmark cannot run here (the first line of its output, the OS error or the timeout)."""
+    try:
+        process = subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace", start_new_session=True)
+    except OSError as error:
+        return f"requires cannot start: {error}"
+    try:
+        stdout, stderr = process.communicate(timeout=REQUIRES_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        kill_group(process)
+        try:
+            process.communicate(timeout=KILL_WAIT_SECONDS)
+        except subprocess.TimeoutExpired:  # a process of the group that ignores SIGKILL holds the pipes: not waited for
+            for pipe in (process.stdout, process.stderr):
+                pipe.close()
+        return f"requires timed out after {REQUIRES_TIMEOUT_SECONDS} s"
+    except BaseException:  # Ctrl+C
+        kill_group(process)
+        raise
+    if process.returncode == 0:
+        return None
+    for output in (stdout, stderr):
+        for line in output.splitlines():
+            if line.strip():
+                return line.strip()
+    return f"requires exited {process.returncode}"
+
+
+def check_requirements(benches: list[dict], bench_set: dict, root: Path) -> tuple[list[dict], dict[str, str]]:
+    """Splits the selected benchmarks by their `requires` command (what the machine needs before a build can make sense: an SDK): the benchmarks
+    that can run, and name -> reason of the ones that cannot, which are skipped like a command's exit 77 and never built. Each distinct command
+    runs once. Not a failure: the command only says whether the benchmark can run here."""
+    outcomes: dict[tuple[str, ...], str | None] = {}
+    runnable, skipped = [], {}
+    for bench in benches:
+        if not bench.get("requires"):
+            runnable.append(bench)
+            continue
+        command = tuple(expand(bench["requires"], root, preset_of(bench, bench_set)))
+        if command not in outcomes:
+            outcomes[command] = requirement_failure(list(command), root)
+        if outcomes[command] is None:
+            runnable.append(bench)
+        else:
+            skipped[bench["name"]] = outcomes[command]
+    return runnable, skipped
 
 
 def git(root: Path, *args: str) -> str:
@@ -472,11 +525,14 @@ def main() -> int:
             name, content, baseline, unavailable = plan_name(bench_set, fingerprint), None, None, str(error)
             print(f"perf: baseline unavailable, nothing is compared: {unavailable}", file=sys.stderr)
 
+        benches, skipped = check_requirements(benches, bench_set, root)
+        for skipped_name, reason in skipped.items():
+            print(f"skipped: {skipped_name}: {reason}", file=sys.stderr)
         if not args.no_build:
             for built, targets in build_plan(benches, bench_set).items():
                 print(f"build {built}: {', '.join(targets) or 'all'}", file=sys.stderr)
                 build(root, built, targets)
-        results, skipped, failed = {}, {}, {}
+        results, failed = {}, {}
         for bench in benches:
             runs = args.repetitions or bench.get("repetitions", repetitions)
             try:

@@ -220,6 +220,10 @@ function(be_web_link_options)
         -sEXPORTED_RUNTIME_METHODS=FS
         # Runtime checks of the glue code (memory growth, stack, wrong calls); they cost speed and size, so Debug only
         $<$<CONFIG:Debug>:-sASSERTIONS=1>
+        # A Release .wasm carries no names (emcc strips the name section at the end of the link; Debug keeps it with -g). The map
+        # <Game>.html.symbols (the output name plus .symbols, one index:name per line) lets tools/web/wasm_size read a size per
+        # function. It sits beside the page and tools/web/package.py never ships it, so the download does not change.
+        $<$<NOT:$<CONFIG:Debug>>:--emit-symbol-map>
     )
     if(ARG_EDITOR)
         # A release page must not fetch its manifest or open a second database: the edit layer is the editor's (web/CLAUDE.md, "edits.js")

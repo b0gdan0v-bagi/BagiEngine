@@ -12,6 +12,7 @@ Python tools for the browser build (CMake side: `cmake/BagiWeb.cmake`, presets `
 | `web_target.py` | The commands of the jobs `web`, `preview`, `publish-web` of pipeline `demo` (`pipelines.toml`), or a hand run: builds this folder as it is into `build/web-target/<name>.tar`; `--publish-file` sends exactly that tar behind the test gate: `DEPLOY.md` |
 | `site_upload.py` | The upload of a package to a site page, or of an APK to an app page (`DEPLOY.md`). The token goes into one header and into no message; a 502/503/504 or a broken connection is retried for about 2 minutes |
 | `web_game.py` | A packaged web Debug page started like a game executable (`BAGI_WEB_DIST`): control bridge plus headless Chromium or WebKit, so the control tools drive a browser game (`.claude/rules/control-web-link.md`) |
+| `wasm_size/` | What takes the size of a `.wasm` by section, namespace, class and function: `wasm_size/wasm_size.py tree`, `report`, `compare`, `size`. Own `CLAUDE.md`; its tests are pytest |
 | `Dockerfile` | `python:3.12-slim` with `serve.py` and `dist/`, no isolation switch (the default decides), user `nobody`. Railway settings are not here (`DEPLOY.md`) |
 | `tests/web_smoke.py`, `tests/web_gl_tests.py` | The browser smoke and the WebGL renderer's gtest page in a headless browser (`tests/CLAUDE.md`) |
 

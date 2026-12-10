@@ -85,6 +85,13 @@ class PackageTest(unittest.TestCase):
             if path.suffix in (".html", ".js", ".wasm", ".data", ".gz", ".br"):
                 self.assertIn(path.name.removesuffix(".gz").removesuffix(".br"), listed, path.name)
 
+    def test_a_symbols_file_of_the_build_folder_is_not_packaged(self):
+        # A Release link writes <Game>.html.symbols beside the page for tools/web/wasm_size; the download must not carry it
+        (self.build / f"{GAME}.html.symbols").write_text("0:main\n", encoding="utf-8")
+        manifest = self.run_package(brotli_module=FakeBrotli)
+        self.assertEqual([path.name for path in self.out.rglob("*") if "symbols" in path.name], [])
+        self.assertEqual([name for name in manifest["files"] if "symbols" in name], [])
+
     def test_the_real_brotli_module_round_trips_when_it_is_installed(self):
         brotli = package.load_brotli()
         if brotli is None:

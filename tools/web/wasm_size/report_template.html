@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>/*@TITLE@*/</title>
+<style>
+:root {
+    color-scheme: light dark;
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --text: #1d2229;
+    --muted: #5f6b7a;
+    --line: #d5d9e0;
+    --accent: #1f6feb;
+    --outline: #111111;
+    --tile-saturation: 55%;
+    --tile-lightness: 78%;
+    --tile-text: #14181d;
+    --bar: rgba(31, 111, 235, 0.16);
+    --selected: rgba(31, 111, 235, 0.18);
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #14181d;
+        --panel: #1d2229;
+        --text: #e6e9ee;
+        --muted: #9aa5b4;
+        --line: #333b46;
+        --accent: #6aa5ff;
+        --outline: #ffffff;
+        --tile-saturation: 45%;
+        --tile-lightness: 32%;
+        --tile-text: #f2f4f7;
+        --bar: rgba(106, 165, 255, 0.2);
+        --selected: rgba(106, 165, 255, 0.25);
+    }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    padding: 8px 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+}
+header h1 { margin: 0; font-size: 15px; }
+#totals { color: var(--muted); }
+.search-box { position: relative; margin-left: auto; }
+#search {
+    width: 280px;
+    max-width: 100%;
+    padding: 4px 8px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+}
+#search-results {
+    position: absolute;
+    right: 0;
+    top: 100%;
+    z-index: 10;
+    width: min(640px, 90vw);
+    max-height: 60vh;
+    overflow: auto;
+    margin-top: 4px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+#search-results[hidden] { display: none; }
+#breadcrumb {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--line);
+}
+#breadcrumb button {
+    padding: 1px 6px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--accent);
+    font: inherit;
+    cursor: pointer;
+}
+#breadcrumb button:hover { background: var(--selected); }
+#breadcrumb .current { color: var(--text); font-weight: 600; }
+#breadcrumb .separator { color: var(--muted); }
+header, #breadcrumb, #status { flex: none; }
+main { flex: 1 1 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+#treemap {
+    position: relative;
+    flex: 0 0 auto;
+    height: max(300px, 60vh);
+    margin: 8px 12px;
+    overflow: hidden;
+    background: var(--panel);
+    border: 1px solid var(--line);
+}
+.tile {
+    position: absolute;
+    overflow: hidden;
+    border: 1px solid rgba(0, 0, 0, 0.35);
+    color: var(--tile-text);
+}
+.tile.grew { background: hsl(8, var(--tile-saturation), var(--tile-lightness)); }
+.tile.shrank { background: hsl(140, var(--tile-saturation), var(--tile-lightness)); }
+.tile.same { background: hsl(215, 8%, var(--tile-lightness)); }
+.tile.has-children { cursor: zoom-in; }
+.tile.nested { filter: brightness(1.12); }
+.tile.selected { outline: 2px solid var(--outline); outline-offset: -3px; z-index: 5; }
+.tile .label {
+    padding: 0 3px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 11px;
+    line-height: 14px;
+    pointer-events: none;
+}
+.tile .label.wrap { white-space: normal; overflow-wrap: anywhere; }
+#tree { flex: 1 1 auto; min-height: 200px; margin: 0 12px 8px; overflow: auto; background: var(--panel); border: 1px solid var(--line); }
+.row, .result {
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding-right: 8px;
+    white-space: nowrap;
+}
+.row:hover, .result:hover { background: var(--selected); }
+.row.selected { background: var(--selected); outline: 1px solid var(--accent); outline-offset: -1px; }
+.row > *, .result > * { position: relative; }
+.row > .bar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--bar); pointer-events: none; }
+.toggle {
+    flex: 0 0 18px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+    font: inherit;
+    cursor: pointer;
+}
+span.toggle { cursor: default; }
+.row .name, .result .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.num { flex: 0 0 auto; min-width: 56px; text-align: right; font-variant-numeric: tabular-nums; }
+.row .name + .num { min-width: 84px; }
+.num.wide { min-width: 84px; }
+.tag { flex: 0 0 auto; padding: 0 5px; border: 1px solid var(--line); border-radius: 3px; color: var(--muted); font-size: 11px; }
+.result { padding: 2px 8px; cursor: pointer; }
+.summary { padding: 4px 8px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.more {
+    display: block;
+    margin: 2px 0 2px 24px;
+    padding: 1px 8px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: transparent;
+    color: var(--accent);
+    font: inherit;
+    cursor: pointer;
+}
+.more[hidden] { display: none; }
+@media (min-width: 1000px) {
+    main { flex-direction: row; }
+    #treemap { flex: 1.2 1 0; height: auto; min-height: 300px; margin-right: 0; }
+    #tree { flex: 1 1 0; min-width: 0; margin-top: 8px; }
+}
+#status {
+    padding: 4px 12px;
+    border-top: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+</style>
+</head>
+<body>
+<header>
+    <h1 id="file-name"></h1>
+    <span id="totals"></span>
+    <div class="search-box">
+        <input id="search" type="search" placeholder="Search names (all words)" autocomplete="off" spellcheck="false">
+        <div id="search-results" hidden></div>
+    </div>
+</header>
+<nav id="breadcrumb"></nav>
+<main>
+    <div id="treemap"></div>
+    <div id="tree"></div>
+</main>
+<div id="status"></div>
+<script type="application/json" id="report-data">/*@DATA_JSON@*/</script>
+<script>/*@LAYOUT_JS@*/</script>
+<script>/*@PAGE_JS@*/</script>
+</body>
+</html>
