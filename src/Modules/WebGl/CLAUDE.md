@@ -1,6 +1,6 @@
 # WebGl Module
 
-`WebGlModule` (`src/CoreWebGl/`, included as `<CoreWebGl/...>`) is the renderer backend of the browser, on **WebGL 2** (OpenGL ES 3.0). It exists in a web build only (`ENGINE_WITH_WEBGL`), so a desktop build and `ctest` compile none of it. Why WebGL 2 and not WebGPU: `.claude/rules/rendering-module.md`, "Generic GPU interface and 3D".
+`WebGlModule` (`src/CoreWebGl/`, included as `<CoreWebGl/...>`) is the renderer backend of the browser, on **WebGL 2**, and of a phone, on **OpenGL ES 3.0** (the same API). It exists in a web and an Android build only (`ENGINE_WITH_WEBGL`), so a desktop build and `ctest` compile none of it. Why WebGL 2 and not WebGPU: `.claude/rules/rendering-module.md`, "Generic GPU interface and 3D".
 
 ## `WebGlRendererBackend`
 
@@ -12,6 +12,10 @@ An `IRenderer` named by `renderer="WebGlRendererBackend"`. Its contract is the o
 - **Swap interval 1** keeps Emscripten's loop on `requestAnimationFrame`; 0 (`--uncapped`) moves it to a timer.
 - The back buffer follows the window at `BeginFrame()`. Nothing sleeps for a hidden window: the thread is the page's.
 - **A lost context** (the browser takes it from a page, as under memory pressure) is not recovered from: no object is made again, and a capture answers an error. The page's shell tells the user to load it anew (`web/shell.html`).
+
+## Android
+
+The same code over the NDK's `libGLESv3` (the module links it; only the lost-context check of a capture is Emscripten's, under `__EMSCRIPTEN__`), named by `mobile/config/ApplicationConfig.xml` with `SDLRendererBackend` as its `fallbackRenderer` for a phone without ES 3.0. The window needs `SDL_WINDOW_OPENGL`: SDL on Android makes the EGL surface only for a GL window. The window's surface, like the canvas, is not sRGB and has its row 0 at the bottom, so `Present()` is the same pass. **The EGL config:** the context takes the config of the window's surface (chosen by SDL's GL attributes at the window's creation), and after a pause SDL makes the surface again by the attributes of that time; a config that differs leaves every GL call without effect while EGL reports success (seen on the emulator: no texture name, a black screen), so `CreateContext()` resets the attributes after the context is made. SDL keeps the context over a pause (it unbinds it and binds it again); when it has to make a new one it sends `SDL_EVENT_RENDER_DEVICE_RESET`, and the backend (`SDLEvents::RenderDeviceResetEvent`) logs it and records no frame from then on: nothing is made again (`mobile/CLAUDE.md`, "A lost GL context").
 
 ## 2D draws
 
