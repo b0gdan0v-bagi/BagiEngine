@@ -4,7 +4,7 @@
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Skeleton2D/SkeletonResource.h>
-#include <BECore/SkeletonTest/SkeletonTestData.h>
+#include <BECore/SkeletonTest/SkeletonHeroData.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/EvictProbe.h>
@@ -33,67 +33,6 @@ namespace BECore::Tests {
         /// The target's side and what the fit leaves free on each side of the larger side of the bounds
         constexpr float kSide = static_cast<float>(SkeletonPreview::kSide);
         constexpr float kMargin = kSide * 0.05f;
-
-        SkeletonAttachment Box(const char* name, const char* sprite, float y, float width, float height) {
-            SkeletonAttachment box;
-            box.name = PoolString::Intern(name);
-            box.sprite = PoolString::Intern(sprite);
-            box.y = y;
-            box.width = width;
-            box.height = height;
-            return box;
-        }
-
-        /**
-         * @brief `root` with a 10 x 20 body standing on it (x -5 to 5, y -20 to 0) and `tip` 20 along +X of it with a 10 x 10 hand.
-         *
-         * `slide` moves the root 40 along +X in a second; `ping` moves nothing and has the events `hit` at 0.5 and `late` at 0.75. Skin `gold` shows
-         * the body with a sprite of another picture.
-         */
-        SkeletonData MakeHero() {
-            SkeletonData data;
-            data.name = "hero"_intern;
-            data.bones.resize(2);
-            data.bones[0].name = "root"_intern;
-            data.bones[1].name = "tip"_intern;
-            data.bones[1].parent = 0;
-            data.bones[1].x = 20.0f;
-            data.slots.resize(2);
-            data.slots[0].name = "body"_intern;
-            data.slots[0].bone = 0;
-            data.slots[0].attachment = "body"_intern;
-            data.slots[1].name = "hand"_intern;
-            data.slots[1].bone = 1;
-            data.slots[1].attachment = "hand"_intern;
-
-            data.skins.resize(2);
-            data.skins[0].name = "default"_intern;
-            data.skins[0].entries.resize(2);
-            data.skins[0].entries[0].slot = 0;
-            data.skins[0].entries[0].attachment = Box("body", kBody, -10.0f, 10.0f, 20.0f);
-            data.skins[0].entries[1].slot = 1;
-            data.skins[0].entries[1].attachment = Box("hand", kHand, 0.0f, 10.0f, 10.0f);
-            data.skins[1].name = "gold"_intern;
-            data.skins[1].entries.resize(1);
-            data.skins[1].entries[0].slot = 0;
-            data.skins[1].entries[0].attachment = Box("body", kGold, -10.0f, 10.0f, 20.0f);
-
-            SkeletonBoneTimeline slide;
-            slide.bone = 0;
-            slide.translate = {MakeKey(0.0f, 0.0f), MakeKey(1.0f, 40.0f)};
-            data.clips.resize(2);
-            data.clips[0].name = "slide"_intern;
-            data.clips[0].duration = 1.0f;
-            data.clips[0].boneTimelines = {slide};
-            data.clips[1].name = "ping"_intern;
-            data.clips[1].duration = 1.0f;
-            data.clips[1].events.resize(2);
-            data.clips[1].events[0].name = "hit"_intern;
-            data.clips[1].events[0].time = 0.5f;
-            data.clips[1].events[1].name = "late"_intern;
-            data.clips[1].events[1].time = 0.75f;
-            return data;
-        }
 
         void ExpectPointNear(const Vec2& actual, const Vec2& expected) {
             EXPECT_NEAR(actual.x, expected.x, kTolerance);
@@ -145,7 +84,7 @@ namespace BECore::Tests {
                 AddSprite(sprite, kAtlas);
             }
             AddSprite(kGold, kOther);
-            Put(MakeHero());
+            Put(MakeHeroSkeleton(kBody, kHand, kGold));
             _renderer = MakeRenderer();
             CoreManager::GetRendererManager().SetRenderer(_renderer);
         }
@@ -306,7 +245,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(SkeletonPreviewTest, AReloadKeepsTheClipAndTheSkinsByName) {
-        SkeletonData data = MakeHero();
+        SkeletonData data = MakeHeroSkeleton(kBody, kHand, kGold);
         SkeletonPreview preview(PoolString::Intern(kMade));
         Put(data);
         preview.Reload();

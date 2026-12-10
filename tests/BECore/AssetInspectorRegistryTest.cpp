@@ -4,6 +4,7 @@
 #include <Common/Require.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/AssetInspector/AssetInspectorRegistry.h>
+#include <Widgets/AssetInspector/SkeletonAssetInspector.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -66,6 +67,19 @@ namespace BECore::Tests {
 
         EXPECT_EQ(AssetKindOfName(file), AssetKind::Other);
         EXPECT_EQ(TypeOf(file, AssetKind::Other), "deck"_intern);
+    }
+
+    TEST_F(AssetInspectorRegistryTest, TheBuiltInSkeletonWindowTakesTheSuffixAndNotEveryXmlFile) {
+        EXPECT_EQ(TypeOf("assets/hero.skeleton.xml", AssetKind::Other), SkeletonAssetInspector::kId);
+        EXPECT_EQ(TypeOf("config/hero.skeleton.xml", AssetKind::Config), SkeletonAssetInspector::kId);
+        EXPECT_TRUE(TypeOf("assets/hero.xml", AssetKind::Other).Empty());
+        // A binary skeleton is not registered: its extension would list every binary file
+        EXPECT_TRUE(TypeOf("assets/hero.skeleton.bin", AssetKind::None).Empty());
+        EXPECT_EQ(AssetKindOfName("assets/hero.skeleton.bin"), AssetKind::None);
+
+        // A game's registration of the same suffix replaces the engine's
+        ForSuffix("mine"_intern, ".skeleton.xml");
+        EXPECT_EQ(TypeOf("assets/hero.skeleton.xml", AssetKind::Other), "mine"_intern);
     }
 
 }  // namespace BECore::Tests

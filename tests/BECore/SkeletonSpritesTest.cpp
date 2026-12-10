@@ -63,6 +63,8 @@ namespace BECore::Tests {
         EXPECT_EQ(sprites.FindSprite("ArmGold"_intern), 3u);
         EXPECT_EQ(_calls, 4u);
         EXPECT_EQ(sprites.GetResolved(), 3u);
+        EXPECT_EQ(sprites.GetSpriteCount(), 4u);
+        EXPECT_EQ(sprites.GetName(3), "ArmGold"_intern);
     }
 
     TEST_F(SkeletonSpritesTest, TheUvsAreTheRectOverTheWholeTexture) {
