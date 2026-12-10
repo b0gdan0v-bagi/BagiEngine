@@ -12,6 +12,7 @@ The engine's own 2D skeletal animation: reflected data, a validator for untruste
 | `SkeletonSampler.h/.cpp` | `SampleClip`, `BlendPoseInto`, `CollectClipEvents`: a clip at a time into a pose, and the events of a time interval |
 | `SkeletonAnimator.h/.cpp` | `SkeletonAnimator`: tracks, cross-fades, masks and passed events over a pose |
 | `SkeletonSprites.h/.cpp` | `SkeletonSpriteSet`: the sprites the attachments name, resolved once at bind; `ResolveLibrarySprite` |
+| `SkeletonBatch.h/.cpp` | `SkeletonBatchBuilder`: a pose into vertices, indices and runs of one texture and blend |
 | `SkeletonResource.h/.cpp`, `SkeletonLoader.h/.cpp` | the validated data as an `IResource`, its loader and `ReadSkeletonData` |
 
 ## Conventions
@@ -85,5 +86,11 @@ The twin of `ModelAnimator` (`Model/CLAUDE.md`, "Playing"): the same rules unles
 - **The sprite set** is one per `SkeletonData`, shared by every instance of the skeleton: the data holds no path, so the pictures are found at `Bind` (the default resolver is `ResolveLibrarySprite`, the two calls of `SpriteRendererComponent::ReloadTexture`), never per frame. It holds the textures and the uv rectangle of each sprite over the whole texture.
 - **Indices are stable:** a sprite's index is its first occurrence in the data and never changes over a rebind, so code that keeps indices stays right after the `TextureLibrary` changed. `FindSprite` answers `kNoSprite` for a sprite that did not resolve, so what was kept as "missing" is stale after a rebind: `GetBindCount()` says when to ask again.
 - **A sprite that does not resolve** (unknown name, no texture, a texture without size) is one `LOG_WARNING` per bind, never per frame; the attachments that name it draw nothing.
+- **The batch builder** (`SkeletonBatch.h`) turns a pose into `Vertices()`, `Indices()` and `Runs()`. It knows no node: `Build(pose, placement)` takes an `Affine2D` from skeleton space to scene space (+Y down on both, so nothing is flipped); the node and its `GetWorld2D()` belong to the scene component of a later stage. Positions are scene units for `DrawGeometry`; the view, clip and opacity are the renderer's.
+- **Order and skips:** slots go in the pose's draw order, first is behind. A slot with no attachment, a name no active skin has, or a sprite that did not resolve is skipped and does not break a run, so a hidden slot between two runs of one texture and blend leaves them one.
+- **Runs:** a new run starts when the texture or the slot's blend differs from the open one. **Indices count from the run's first vertex**, which is what `DrawGeometry` takes (the span passed starts there). A mirrored placement keeps the index lists: the renderers cull no faces.
+- **Colour** is straight alpha: slot colour times attachment colour per channel, rounded; nothing else touches it. Uvs map the attachment's 0..1 into the sprite's rectangle.
+- **A non-finite result is skipped whole:** the data is validated finite, the result of a hostile scale or placement is not (see "The validator"), and no NaN reaches a GPU. Nothing of that attachment is written.
+- **Memory:** the buffers and the scratch are sized at construction to the worst case of the data (the largest attachment of each slot over every skin, summed), so `Build` never grows them, a skin swap included. The attachment and sprite found for a slot are cached and looked up again only when its attachment name, the skins or the set's `GetBindCount()` changed, so a steady frame scans no skin. `SetSkins` copies into storage sized to the skin count (a longer list is cut).
 
 Tests: `tests/BECore/Skeleton*Test.cpp`; `tests/BECore/SkeletonTest/SkeletonTestData.h` builds the skeleton every test uses.
