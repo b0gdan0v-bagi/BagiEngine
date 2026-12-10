@@ -1,3 +1,6 @@
+#include <BECore/Bindings/BindingsComponent.h>
+#include <BECore/Bindings/BindingsLibrary.h>
+#include <BECore/BindingsComponentTest.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
@@ -12,6 +15,7 @@
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/Time.h>
 #include <Common/AllocCheck.h>
+#include <Common/EngineEnvironment.h>
 #include <Common/EvictProbe.h>
 #include <Common/LogRecorder.h>
 #include <Common/MountedFolderTest.h>
@@ -20,6 +24,7 @@
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Events/ApplicationEvents.h>
+#include <Events/EventsByName.h>
 #include <cmath>
 #include <gtest/gtest.h>
 
@@ -74,10 +79,24 @@ namespace BECore::Tests {
             SkeletonBoneTimeline slide;
             slide.bone = 0;
             slide.translate = {MakeKey(0.0f, 0.0f), MakeKey(1.0f, 40.0f)};
-            data.clips.resize(1);
+            // `hold` keeps the root 100 along +X; `ping` moves nothing and has two events at 0.25 s
+            SkeletonBoneTimeline hold;
+            hold.bone = 0;
+            hold.translate = {MakeKey(0.0f, 100.0f), MakeKey(1.0f, 100.0f)};
+            data.clips.resize(3);
             data.clips[0].name = "slide"_intern;
             data.clips[0].duration = 1.0f;
             data.clips[0].boneTimelines = {slide};
+            data.clips[1].name = "hold"_intern;
+            data.clips[1].duration = 1.0f;
+            data.clips[1].boneTimelines = {hold};
+            data.clips[2].name = "ping"_intern;
+            data.clips[2].duration = 1.0f;
+            data.clips[2].events.resize(2);
+            data.clips[2].events[0].name = "first"_intern;
+            data.clips[2].events[0].time = 0.25f;
+            data.clips[2].events[1].name = "second"_intern;
+            data.clips[2].events[1].time = 0.25f;
             return data;
         }
 
@@ -117,6 +136,42 @@ namespace BECore::Tests {
             return geometry;
         }
 
+        struct Received {
+            SceneNode* node = nullptr;
+            PoolString event;
+            PoolString clip;
+            PoolString track;
+            int32_t intValue = 0;
+            float floatValue = 0.0f;
+            String stringValue;
+        };
+
+        class FiredRecorder : public SubscriptionHolder {
+        public:
+            FiredRecorder() {
+                Subscribe<SkeletonEvents::SkeletonClipEventFired, &FiredRecorder::OnFired>(this);
+            }
+
+            [[nodiscard]] size_t Count(PoolString event) const {
+                size_t count = 0;
+                for (const Received& received : events) {
+                    count += received.event == event ? 1 : 0;
+                }
+                return count;
+            }
+
+            Vector<Received> events;
+            MoveOnlyFunction<void(const SkeletonEvents::SkeletonClipEventFired&)> then;
+
+        private:
+            void OnFired(const SkeletonEvents::SkeletonClipEventFired& e) {
+                events.push_back({e.node, e.event, e.clip, e.track, e.intValue, e.floatValue, e.stringValue});
+                if (then) {
+                    then(e);
+                }
+            }
+        };
+
     }  // namespace
 
     class SkeletonComponentTest : public MountedFolderTest {
@@ -143,6 +198,7 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
+            EngineEnvironment::UseSceneManager({});
             _manager.Reset();
             for (const char* sprite : {kBody, kPlate, kArm, kHand, kArmGold, kLate}) {
                 CoreManager::GetTextureLibrary().Remove(PoolString::Intern(sprite));
@@ -495,12 +551,236 @@ namespace BECore::Tests {
         EXPECT_EQ(framesAsked(), FramePlanKind::Frame);
     }
 
+    TEST_F(SkeletonComponentTest, EventsAreSentOncePerLoopWithTheClipTheTrackAndTheValuesOfTheFile) {
+        ASSERT_NO_FATAL_FAILURE(Load(Hero("Hero", Format(R"(skeleton="{}/arm.skeleton.xml" clip="wave")", kMount).c_str())));
+        FiredRecorder recorder;
+        // A script or a client of the control API has the name of the event only
+        EventSubscriptions byName;
+        size_t heardByName = 0;
+        ASSERT_TRUE(byName.Subscribe("SkeletonClipEventFired", [&heardByName](const EventView&) { ++heardByName; }));
+
+        Step(8);
+
+        // The one-second loop passed its end twice: `land` at 1.0 comes at the end of each loop
+        EXPECT_EQ(recorder.Count("step"_intern), 2u);
+        EXPECT_EQ(recorder.Count("land"_intern), 2u);
+        EXPECT_EQ(heardByName, 4u);
+        ASSERT_FALSE(recorder.events.empty());
+        const Received& first = recorder.events[0];
+        EXPECT_EQ(first.event, "step"_intern);
+        EXPECT_EQ(first.clip, "wave"_intern);
+        EXPECT_TRUE(first.track.Empty());
+        EXPECT_EQ(first.node, &Node("Hero"));
+        EXPECT_EQ(first.intValue, 7);
+        EXPECT_FLOAT_EQ(first.floatValue, 1.5f);
+        EXPECT_EQ(first.stringValue, "left");
+    }
+
+    TEST_F(SkeletonComponentTest, AOneShotSendsItsEventsOnceAndSetTimeSendsNone) {
+        ASSERT_NO_FATAL_FAILURE(Load(Hero("Hero", Format(R"(skeleton="{}/arm.skeleton.xml" clip="wave" loop="false")", kMount).c_str())));
+        FiredRecorder recorder;
+
+        Step(8);
+        EXPECT_EQ(recorder.Count("step"_intern), 1u);
+        EXPECT_EQ(recorder.Count("land"_intern), 1u);
+
+        SkeletonComponent& hero = Skeleton("Hero");
+        ASSERT_TRUE(hero.Play("wave"_intern, {.loop = true, .restart = true}));
+        Step();
+        ASSERT_EQ(recorder.Count("step"_intern), 2u);
+        ASSERT_TRUE(hero.SetTime(0.0f));
+        EXPECT_EQ(recorder.events.size(), 3u) << "a seek reports nothing";
+        EXPECT_FLOAT_EQ(hero.GetTime(), 0.0f);
+        Step();
+        EXPECT_EQ(recorder.Count("step"_intern), 3u) << "the clip plays past it again";
+    }
+
+    TEST_F(SkeletonComponentTest, ALayersEventsCarryItsNameAndTheBasesTrackIsEmpty) {
+        const String attributes = Format(R"(skeleton="{}/arm.skeleton.xml" clip="idle"><layers><item name="upper" clip="wave"/></layers>)", kMount);
+        ASSERT_NO_FATAL_FAILURE(Load(Format(R"(<node name="Hero"><components>{}<component type="SkeletonComponent" {}</component></components></node>)", kSlideTransform, attributes)));
+        FiredRecorder recorder;
+
+        Step();
+
+        ASSERT_EQ(recorder.events.size(), 1u);
+        EXPECT_EQ(recorder.events[0].event, "step"_intern);
+        EXPECT_EQ(recorder.events[0].track, "upper"_intern);
+        ASSERT_EQ(Skeleton("Hero")._state.size(), 2u);
+        EXPECT_EQ(Skeleton("Hero")._state[1].track, "upper"_intern);
+        EXPECT_EQ(Skeleton("Hero")._state[1].clip, "wave"_intern);
+        EXPECT_EQ(Skeleton("Hero")._state[0].clip, "idle"_intern);
+    }
+
+    TEST_F(SkeletonComponentTest, PlayAndStopWriteTheFieldsAndRefuseWhatTheSkeletonLacks) {
+        const String attributes = Format(R"(skeleton="{}/arm.skeleton.xml" clip="idle"><layers><item name="upper" clip="wave"/></layers>)", kMount);
+        ASSERT_NO_FATAL_FAILURE(Load(Format(R"(<node name="Hero"><components>{}<component type="SkeletonComponent" {}</component></components></node>)", kSlideTransform, attributes)));
+        Step();
+        SkeletonComponent& hero = Skeleton("Hero");
+
+        ASSERT_TRUE(hero.Play("wave"_intern, {.loop = false, .speed = 2.0f}));
+        EXPECT_EQ(hero._clip, "wave"_intern);
+        EXPECT_FALSE(hero._loop);
+        EXPECT_FLOAT_EQ(hero._speed, 2.0f);
+
+        EXPECT_FALSE(hero.Play("NoClip"_intern));
+        EXPECT_EQ(hero._clip, "wave"_intern) << "a refused call changes nothing";
+        EXPECT_FALSE(hero.Play("idle"_intern, {}, "NoLayer"_intern));
+        EXPECT_FALSE(hero.Stop("NoLayer"_intern));
+
+        ASSERT_TRUE(hero.Play("idle"_intern, {.loop = false, .speed = 0.5f}, "upper"_intern));
+        EXPECT_EQ(hero._layers[0].clip, "idle"_intern);
+        EXPECT_FALSE(hero._layers[0].loop);
+        EXPECT_FLOAT_EQ(hero._layers[0].speed, 0.5f);
+        Step();
+        EXPECT_EQ(hero._state[1].clip, "idle"_intern);
+
+        ASSERT_TRUE(hero.Stop("upper"_intern));
+        EXPECT_TRUE(hero._layers[0].clip.Empty());
+        ASSERT_TRUE(hero.Stop());
+        EXPECT_TRUE(hero._clip.Empty());
+
+        EXPECT_FALSE(hero.SetLayerWeight(PoolString{}, 0.5f)) << "the base has no weight";
+        ASSERT_TRUE(hero.SetLayerWeight("upper"_intern, 3.0f));
+        EXPECT_FLOAT_EQ(hero._layers[0].weight, 1.0f);
+        ASSERT_TRUE(hero.SetLayerWeight("upper"_intern, -1.0f));
+        EXPECT_FLOAT_EQ(hero._layers[0].weight, 0.0f);
+        EXPECT_FALSE(hero.SetTime(0.5f, "upper"_intern)) << "nothing plays there";
+    }
+
+    TEST_F(SkeletonComponentTest, ALayerAddedByCodeMakesThePlayerAgainAndPlaysOnIt) {
+        ASSERT_NO_FATAL_FAILURE(Load(Hero("Hero", Format(R"(skeleton="{}/arm.skeleton.xml" clip="idle")", kMount).c_str())));
+        Step();
+        SkeletonComponent& hero = Skeleton("Hero");
+        ASSERT_EQ(hero._state.size(), 1u);
+        SkeletonLayer extra;
+        extra.name = "extra"_intern;
+        hero._layers.push_back(extra);
+
+        ASSERT_TRUE(hero.Play("wave"_intern, {}, "extra"_intern));
+        Step();
+
+        ASSERT_EQ(hero._state.size(), 2u);
+        EXPECT_EQ(hero._state[1].clip, "wave"_intern);
+        EXPECT_FALSE(hero.IsFinished("extra"_intern));
+        EXPECT_FLOAT_EQ(hero.GetTime("extra"_intern), kStep);
+    }
+
+    TEST_F(SkeletonComponentTest, AnUnknownClipLayerSkinOrBoneIsOneErrorEachNotOnePerFrame) {
+        LogRecorder log;
+        const String attributes = Format(R"(skeleton="{}/arm.skeleton.xml" clip="NoClip"><skins><item value="NoSkin"/></skins>
+            <layers><item name="upper" clip="wave"><bones><item value="NoBone"/></bones></item></layers>)",
+                                         kMount);
+        ASSERT_NO_FATAL_FAILURE(Load(Format(R"(<node name="Hero"><components>{}<component type="SkeletonComponent" {}</component></components></node>)", kSlideTransform, attributes)));
+        SkeletonComponent& hero = Skeleton("Hero");
+
+        Step(3);
+        EXPECT_FALSE(hero.Play("NoClip2"_intern));
+        EXPECT_FALSE(hero.Play("NoClip2"_intern));
+        EXPECT_FALSE(hero.Stop("NoLayer"_intern));
+        EXPECT_FALSE(hero.Stop("NoLayer"_intern));
+        Step(3);
+
+        LogEvent::Flush();
+        for (const char* name : {"NoClip", "NoClip2", "NoSkin", "NoBone", "NoLayer"}) {
+            EXPECT_EQ(log.Count(LogLevel::Error, {Format("named '{}'", name).c_str()}), 1u) << name;
+        }
+    }
+
+    TEST_F(SkeletonComponentTest, ACallCrossFadesTheTrackFromWhatItShowed) {
+        ASSERT_NO_FATAL_FAILURE(Load(Hero("Hero", SlideAttributes().c_str())));
+        Step();
+        ASSERT_TRUE(Skeleton("Hero").Play("hold"_intern, {.fade = 0.5f}));
+
+        Step();
+
+        // Half the fade: `slide` is at 0.5 s (20 along +X) and `hold` at 100, so 60; the origin is at 60 and the region's left edge 5 before the root
+        EXPECT_NEAR(TopLeft().x, 115.0f, kTolerance);
+    }
+
+    TEST_F(SkeletonComponentTest, ALayerWithABoneMaskMovesOnlyItsBones) {
+        const String arm = Format(R"(skeleton="{}/arm.skeleton.xml" clip="idle")", kMount);
+        const String masked = Format(R"({}><layers><item name="upper" clip="wave"><bones><item value="hand"/></bones></item></layers>)", arm);
+        ASSERT_NO_FATAL_FAILURE(Load(Format(R"(<node name="Plain"><components>{}<component type="SkeletonComponent" {}/></components></node>
+            <node name="Masked"><components>{}<component type="SkeletonComponent" {}</component></components></node>)",
+                                            kSlideTransform, arm, kSlideTransform, masked)));
+        Step();
+
+        const Vector<const DrawCall*> geometry = GeometryOf(Draw());
+
+        // Each draws the plate and the arm on the atlas, then the additive hand: the shoulder and the elbow are the same, the hand is not
+        ASSERT_EQ(geometry.size(), 4u);
+        ASSERT_EQ(geometry[0]->vertices.size(), geometry[2]->vertices.size());
+        for (size_t i = 0; i < geometry[0]->vertices.size(); ++i) {
+            EXPECT_EQ(geometry[0]->vertices[i].x, geometry[2]->vertices[i].x) << i;
+            EXPECT_EQ(geometry[0]->vertices[i].y, geometry[2]->vertices[i].y) << i;
+        }
+        ASSERT_EQ(geometry[1]->vertices.size(), geometry[3]->vertices.size());
+        bool isHandMoved = false;
+        for (size_t i = 0; i < geometry[1]->vertices.size(); ++i) {
+            isHandMoved = isHandMoved || geometry[1]->vertices[i].x != geometry[3]->vertices[i].x || geometry[1]->vertices[i].y != geometry[3]->vertices[i].y;
+        }
+        EXPECT_TRUE(isHandMoved);
+    }
+
+    TEST_F(SkeletonComponentTest, AHandlerThatRemovesTheComponentStopsTheRestOfTheStep) {
+        ASSERT_NO_FATAL_FAILURE(Load(Hero("Hero", Format(R"(skeleton="{}/slider.skeleton.xml" clip="ping")", kMount).c_str())));
+        FiredRecorder recorder;
+        recorder.then = [this](const SkeletonEvents::SkeletonClipEventFired& e) {
+            if (e.event == "first"_intern) {
+                SceneNode& node = *e.node;
+                node.GetParent()->RemoveChild(&node);
+            }
+        };
+
+        Step();
+
+        ASSERT_EQ(recorder.events.size(), 1u);
+        EXPECT_EQ(recorder.events[0].event, "first"_intern);
+    }
+
+    TEST_F(SkeletonComponentTest, ABindingsDocumentReactsToTheEventWithItsPayload) {
+        const String logic = R"(<node name="Logic"><components><component type="BndSpyComponent"/><component type="BindingsComponent"/></components></node>)";
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", logic, Hero("Hero", Format(R"(skeleton="{}/arm.skeleton.xml" clip="wave")", kMount).c_str()))));
+        _manager->SetActiveScene("Stage"_intern);
+        EngineEnvironment::UseSceneManager(_manager);
+        XmlDeserializer reader;
+        ASSERT_TRUE(reader.LoadFromString(R"(<Bindings><context spy="BndSpyComponent"/><bindings>
+            <binding on="SkeletonClipEventFired" when="event.event == 'step' &amp;&amp; event.intValue == 7" call="spy.Note" args="event.clip"/>
+            <binding on="SkeletonClipEventFired" when="event.intValue == 5" call="spy.Note" args="event.event"/>
+        </bindings></Bindings>)"));
+        const auto linked = ReadBindings(reader, "skeleton.xml");
+        ASSERT_TRUE(linked.has_value());
+        BindingsComponent& bindings = Require(Node("Logic").GetComponent<BindingsComponent>().Get());
+        bindings.Use(*linked);
+
+        Step(5);
+
+        const BindingsData::BndSpyComponent& spy = Require(Node("Logic").GetComponent<BindingsData::BndSpyComponent>().Get());
+        EXPECT_FALSE(spy.notes.empty());
+        for (const PoolString note : spy.notes) {
+            EXPECT_EQ(note, "wave"_intern) << "only `step` carries 7, and no event carries 5";
+        }
+    }
+
     TEST_F(SkeletonComponentTest, ASteadyFrameOfTenSkeletonsAllocatesNothing) {
         String nodes;
-        for (uint32_t i = 0; i < kTenHeroes; ++i) {
+        for (uint32_t i = 0; i < kTenHeroes - 1; ++i) {
             nodes += Hero(Format("Hero{}", i).c_str(), SlideAttributes().c_str());
         }
+        // The tenth sends an event of the clip with a short text at every fourth frame, the measured one among them
+        const String arm = Format(R"(skeleton="{}/arm.skeleton.xml" clip="idle"><layers><item name="upper" clip="wave"/></layers>)", kMount);
+        nodes += Format(R"(<node name="Waving"><components>{}<component type="SkeletonComponent" {}</component></components></node>)", kSlideTransform, arm);
         ASSERT_NO_FATAL_FAILURE(Load(nodes));
+        // Counts and keeps nothing, so the measure is the component's own
+        struct Counter : SubscriptionHolder {
+            Counter() {
+                Subscribe<SkeletonEvents::SkeletonClipEventFired, &Counter::OnFired>(this);
+            }
+            void OnFired(const SkeletonEvents::SkeletonClipEventFired&) {
+                ++count;
+            }
+            size_t count = 0;
+        } counter;
         const auto frame = [&] {
             Step();
             _manager->DrawAll();
@@ -512,7 +792,9 @@ namespace BECore::Tests {
         }
         _renderer->ClearCalls();
 
+        const size_t heard = counter.count;
         ExpectNoAllocations(frame);
+        EXPECT_GT(counter.count, heard) << "the measured frame sent an event";
     }
 
 }  // namespace BECore::Tests

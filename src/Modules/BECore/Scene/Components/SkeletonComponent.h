@@ -12,6 +12,7 @@
 #include <BECore/Skeleton2D/SkeletonResource.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <Events/SkeletonEvents.h>
 #include <cstdint>
 
 namespace BECore {
@@ -23,16 +24,37 @@ namespace BECore {
         struct SceneUpdateEvent;
     }  // namespace SceneEvents
 
+    /// A layer of a `SkeletonComponent` over its base clip: a track over the others, which covers only its bones (`Skeleton2D/CLAUDE.md`, "Playing")
+    struct SkeletonLayer {
+        BE_CLASS(SkeletonLayer)
+
+        BE_REFLECT_FIELD PoolString name;           ///< what code and events call the layer
+        BE_REFLECT_FIELD Vector<PoolString> bones;  ///< the layer moves these bones and all below them; empty is every bone
+        BE_REFLECT_FIELD PoolString clip;           ///< empty plays nothing
+        BE_REFLECT_FIELD bool loop = true;
+        BE_REFLECT_FIELD float speed = 1.0f;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float weight = 1.0f;  ///< how much of the layer covers what is below
+    };
+
+    /// How `SkeletonComponent::Play()` starts a clip
+    struct SkeletonPlay {
+        bool loop = true;
+        float speed = 1.0f;
+        Optional<float> fade;  ///< seconds of the cross-fade; none takes the component's `fade`
+        bool restart = false;  ///< from the start even when the layer plays the clip already
+    };
+
     /// What one track of a `SkeletonComponent` plays, as its field `state` shows it
     struct SkeletonTrackState {
         BE_CLASS(SkeletonTrackState)
 
-        BE_REFLECT_FIELD PoolString clip;  ///< empty while nothing plays
+        BE_REFLECT_FIELD PoolString track;  ///< the name of the layer; empty is the base
+        BE_REFLECT_FIELD PoolString clip;   ///< empty while nothing plays
         BE_REFLECT_FIELD float time = 0.0f;
         BE_REFLECT_FIELD bool finished = false;
     };
 
-    CORE_ENUM(SkeletonNameKind, uint8_t, Clip, Skin)
+    CORE_ENUM(SkeletonNameKind, uint8_t, Clip, Skin, Layer, Bone)
 
     /**
      * @brief Plays a `.skeleton.xml` at its node by game time and draws it in `OnDraw()` (`Skeleton2D/CLAUDE.md`, "The component")
@@ -59,6 +81,24 @@ namespace BECore {
             return field != "state";
         }
 
+        /// Cross-fades the layer to @p clip. False, with nothing changed, for a layer there is none of and for a clip the skeleton lacks
+        bool Play(PoolString clip, const SkeletonPlay& options = {}, PoolString layer = {});
+
+        /// Leaves the layer without a clip, fading to what is below over @p fade seconds (none: the component's `fade`)
+        bool Stop(PoolString layer = {}, Optional<float> fade = {});
+
+        /// The weight of a layer over the base, which has none: false for the base too
+        bool SetLayerWeight(PoolString layer, float weight);
+
+        /// Seeks the layer's clip, with no events; false without a skeleton or a clip on the layer
+        bool SetTime(float seconds, PoolString layer = {});
+
+        /// Seconds into the layer's clip; 0 while nothing plays there
+        [[nodiscard]] float GetTime(PoolString layer = {}) const;
+
+        /// The layer's clip does not loop and stands at its end
+        [[nodiscard]] bool IsFinished(PoolString layer = {}) const;
+
         /// The skeleton that plays: null before the first update, without a path and when it failed to load
         [[nodiscard]] const IntrusivePtr<SkeletonResource>& GetResource() const {
             return _resource;
@@ -70,6 +110,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool _loop = true;
         BE_REFLECT_FIELD float _speed = 1.0f;
         BE_REFLECT_FIELD float _fade = kDefaultFade;  ///< seconds of a cross-fade that names none
+        BE_REFLECT_FIELD Vector<SkeletonLayer> _layers;
         BE_REFLECT_FIELD AnimationFrameClass _frameClass = AnimationFrameClass::Interactive;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) Vector<SkeletonTrackState> _state;  ///< one per track, written while something plays; never saved
 
@@ -84,9 +125,23 @@ namespace BECore {
         bool Bind();
         void Unbind();
 
-        /// Plays or stops what the fields say for the base track; what plays it already goes on
-        void ApplyClip(float fade, bool restart);
+        /// The player over the pose with a track per layer, set up from the fields; made again when the list of layers changed (a player only gains tracks)
+        void MakePlayer();
+
+        /// The masks and the weights of the layers
+        void Configure();
+
+        /// Plays or stops what the fields say for @p track (0 is the base, layer i is track i + 1); what plays it already goes on
+        void ApplyClip(uint32_t track, float fade, bool restart);
+        void ApplyClips(float fade, bool restart);
         void ApplySkins();
+
+        /// The player's index of the layer called @p name
+        [[nodiscard]] Optional<uint32_t> FindLayer(PoolString name) const;
+        [[nodiscard]] Optional<uint32_t> RequireLayer(PoolString name);
+
+        /// The passed events of a step as `SkeletonClipEventFired`s
+        void EmitPassed(Span<const SkeletonPassedEvent> passed);
         void WriteState();
 
         /// One error per name, until the skeleton changes
@@ -107,6 +162,7 @@ namespace BECore {
         Optional<SkeletonAnimator> _player;
         Optional<SkeletonBatchBuilder> _builder;
         Vector<uint32_t> _skinIndices;
+        Vector<SkeletonEvents::SkeletonClipEventFired> _emitting;
         Vector<Unknown> _reported;
         bool _isPoseStale = false;
         bool _hasFailed = false;  // the skeleton did not load: not tried again before a write of `skeleton`

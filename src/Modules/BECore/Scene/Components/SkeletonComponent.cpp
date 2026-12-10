@@ -52,9 +52,89 @@ namespace BECore {
         if (field.empty() || field == "skins") {
             ApplySkins();
         }
-        if (field != "skins") {
-            ApplyClip(_fade, false);
+        if (field == "skins") {
+            return;
         }
+        if (_player->GetTrackCount() != _layers.size() + 1) {
+            MakePlayer();
+            return;
+        }
+        Configure();
+        ApplyClips(_fade, false);
+    }
+
+    bool SkeletonComponent::Play(PoolString clip, const SkeletonPlay& options, PoolString layer) {
+        const Optional<uint32_t> track = RequireLayer(layer);
+        if (!track) {
+            return false;
+        }
+        if (!clip.Empty() && _resource && !_resource->GetData().FindClip(clip)) {
+            ReportUnknown(SkeletonNameKind::Clip, clip);
+            return false;
+        }
+        if (*track == 0) {
+            _clip = clip;
+            _loop = options.loop;
+            _speed = options.speed;
+        } else {
+            SkeletonLayer& played = _layers[*track - 1];
+            played.clip = clip;
+            played.loop = options.loop;
+            played.speed = options.speed;
+        }
+        MarkChanged();
+        if (_player && Bind()) {
+            ApplyClip(*track, options.fade.value_or(_fade), options.restart);
+        }
+        return true;
+    }
+
+    bool SkeletonComponent::Stop(PoolString layer, Optional<float> fade) {
+        const Optional<uint32_t> track = RequireLayer(layer);
+        if (!track) {
+            return false;
+        }
+        (*track == 0 ? _clip : _layers[*track - 1].clip) = {};
+        MarkChanged();
+        if (_player && Bind()) {
+            ApplyClip(*track, fade.value_or(_fade), false);
+        }
+        return true;
+    }
+
+    bool SkeletonComponent::SetLayerWeight(PoolString layer, float weight) {
+        const Optional<uint32_t> track = RequireLayer(layer);
+        if (!track || *track == 0) {
+            return false;
+        }
+        // Kept inside the range of the field, so a save of the scene loads again without a finding
+        float& stored = _layers[*track - 1].weight;
+        stored = weight > 0.0f ? eastl::min(weight, 1.0f) : 0.0f;
+        MarkChanged();
+        if (_player && Bind()) {
+            _player->SetTrackWeight(*track, stored);
+        }
+        return true;
+    }
+
+    bool SkeletonComponent::SetTime(float seconds, PoolString layer) {
+        const Optional<uint32_t> track = RequireLayer(layer);
+        if (!track || !_player || !Bind() || !_player->GetClip(*track)) {
+            return false;
+        }
+        _player->SetTime(*track, seconds);
+        MarkChanged();
+        return true;
+    }
+
+    float SkeletonComponent::GetTime(PoolString layer) const {
+        const Optional<uint32_t> track = FindLayer(layer);
+        return track && _player && *track < _player->GetTrackCount() ? _player->GetTime(*track) : 0.0f;
+    }
+
+    bool SkeletonComponent::IsFinished(PoolString layer) const {
+        const Optional<uint32_t> track = FindLayer(layer);
+        return track && _player && *track < _player->GetTrackCount() && _player->IsFinished(*track);
     }
 
     void SkeletonComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& e) {
@@ -70,10 +150,11 @@ namespace BECore {
         // A held decorative loop keeps its picture, also in a frame that runs for another reason
         const bool isHeld = _frameClass == AnimationFrameClass::DecorativeLoop && demand.IsDecorativeHeld();
         bool isChanged = _isPoseStale;
+        Span<const SkeletonPassedEvent> passed;
         if (e.deltaTime > 0.0f && !isHeld) {
             // Asked before the step: the one that ends a clip or a fade still moves the pose
             isChanged = isChanged || _player->IsMoving();
-            _player->Advance(e.deltaTime);
+            passed = _player->Advance(e.deltaTime);
         }
         if (isChanged) {
             _isPoseStale = false;
@@ -83,6 +164,10 @@ namespace BECore {
         // A need of one frame and no token: a skeleton of a scene that stops being active is not updated and must not keep the loop awake
         if (_player->IsMoving()) {
             demand.Need(_frameClass);
+        }
+        // Last: a handler may remove this component
+        if (!passed.empty()) {
+            EmitPassed(passed);
         }
     }
 
@@ -103,6 +188,10 @@ namespace BECore {
 
     bool SkeletonComponent::Bind() {
         if (_player) {
+            // Code may change the list of layers past OnPropertyWritten(), and a player only gains tracks
+            if (_player->GetTrackCount() != _layers.size() + 1) {
+                MakePlayer();
+            }
             return true;
         }
         if (_hasFailed || _skeleton.Empty()) {
@@ -119,13 +208,35 @@ namespace BECore {
         _system = &GetScene().GetOrMakeSystem<SkeletonSpriteSystem>();
         SkeletonSpriteSet& sprites = _system->Acquire(_resource);
         _pose.emplace(data);
-        _player.emplace(*_pose);
         _builder.emplace(data, sprites);
-        _state.resize(_player->GetTrackCount());
         ApplySkins();
-        ApplyClip(0.0f, false);
-        MarkChanged();
+        MakePlayer();
         return true;
+    }
+
+    void SkeletonComponent::MakePlayer() {
+        _player.emplace(*_pose);
+        for (size_t i = 0; i < _layers.size(); ++i) {
+            _player->AddTrack();
+        }
+        _state.resize(_player->GetTrackCount());
+        Configure();
+        ApplyClips(0.0f, false);
+        MarkChanged();
+    }
+
+    void SkeletonComponent::Configure() {
+        const SkeletonData& data = _resource->GetData();
+        for (uint32_t i = 0; i < _layers.size(); ++i) {
+            const SkeletonLayer& layer = _layers[i];
+            for (const PoolString bone : layer.bones) {
+                if (!data.FindBone(bone)) {
+                    ReportUnknown(SkeletonNameKind::Bone, bone);
+                }
+            }
+            _player->SetTrackMask(i + 1, {layer.bones.data(), layer.bones.size()});
+            _player->SetTrackWeight(i + 1, layer.weight);
+        }
     }
 
     void SkeletonComponent::Unbind() {
@@ -139,17 +250,45 @@ namespace BECore {
         _resource.Reset();
     }
 
-    void SkeletonComponent::ApplyClip(float fade, bool restart) {
-        if (_clip.Empty()) {
-            _player->Stop(0, fade);
+    void SkeletonComponent::ApplyClip(uint32_t track, float fade, bool restart) {
+        const SkeletonLayer* const authored = track > 0 ? &_layers[track - 1] : nullptr;
+        const PoolString name = authored != nullptr ? authored->clip : _clip;
+        if (name.Empty()) {
+            _player->Stop(track, fade);
             return;
         }
-        const Optional<uint32_t> clip = _resource->GetData().FindClip(_clip);
+        const Optional<uint32_t> clip = _resource->GetData().FindClip(name);
         if (!clip) {
-            ReportUnknown(SkeletonNameKind::Clip, _clip);
+            ReportUnknown(SkeletonNameKind::Clip, name);
             return;
         }
-        _player->Play(0, {.clip = *clip, .loop = _loop, .speed = _speed, .fade = fade, .restart = restart});
+        _player->Play(track, {.clip = *clip, .loop = authored != nullptr ? authored->loop : _loop, .speed = authored != nullptr ? authored->speed : _speed, .fade = fade, .restart = restart});
+    }
+
+    void SkeletonComponent::ApplyClips(float fade, bool restart) {
+        for (uint32_t track = 0; track < _player->GetTrackCount(); ++track) {
+            ApplyClip(track, fade, restart);
+        }
+    }
+
+    Optional<uint32_t> SkeletonComponent::FindLayer(PoolString name) const {
+        if (name.Empty()) {
+            return 0u;
+        }
+        for (uint32_t i = 0; i < _layers.size(); ++i) {
+            if (_layers[i].name == name) {
+                return i + 1;
+            }
+        }
+        return std::nullopt;
+    }
+
+    Optional<uint32_t> SkeletonComponent::RequireLayer(PoolString name) {
+        const Optional<uint32_t> layer = FindLayer(name);
+        if (!layer) {
+            ReportUnknown(SkeletonNameKind::Layer, name);
+        }
+        return layer;
     }
 
     void SkeletonComponent::ApplySkins() {
@@ -168,9 +307,30 @@ namespace BECore {
         for (uint32_t track = 0; track < _state.size(); ++track) {
             SkeletonTrackState& state = _state[track];
             const Optional<uint32_t> clip = _player->GetClip(track);
+            state.track = track > 0 ? _layers[track - 1].name : PoolString{};
             state.clip = clip ? _resource->GetData().clips[*clip].name : PoolString{};
             state.time = _player->GetTime(track);
             state.finished = _player->IsFinished(track);
+        }
+    }
+
+    void SkeletonComponent::EmitPassed(Span<const SkeletonPassedEvent> passed) {
+        const IntrusivePtr<SkeletonComponent> self(this);
+        const IntrusivePtr<SceneNode> node(&GetNode());
+        const SkeletonData& data = _resource->GetData();
+        // All of them first: a handler may swap the skeleton or edit the layers the names come from
+        _emitting.clear();
+        for (const SkeletonPassedEvent& event : passed) {
+            const SkeletonClip& clip = data.clips[event.clip];
+            const SkeletonClipEvent& authored = clip.events[event.eventIndex];
+            _emitting.emplace_back(*node, event.name, clip.name, event.track > 0 ? _layers[event.track - 1].name : PoolString{}, authored.intValue, authored.floatValue, authored.stringValue);
+        }
+        for (const SkeletonEvents::SkeletonClipEventFired& event : _emitting) {
+            // A handler took the component or its node out of the scene: what is left of the step is nobody's
+            if (TryGetNode() != node.Get() || node->TryGetScene() == nullptr) {
+                break;
+            }
+            SkeletonEvents::SkeletonClipEventFired::Emit(event);
         }
     }
 

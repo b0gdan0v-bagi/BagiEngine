@@ -1,6 +1,6 @@
 # Skeleton2D
 
-The engine's own 2D skeletal animation: reflected data, a validator for untrusted files and a pure runtime (no scene, renderer, GPU or clock; one thread). Later stages draw it and put it in the scene; this folder only computes.
+The engine's own 2D skeletal animation: reflected data, a validator for untrusted files and a pure runtime (no scene, renderer, GPU or clock; one thread) and its drawing; the scene component is "The component".
 
 | File | Does |
 |------|------|
@@ -42,8 +42,7 @@ Returns `std::expected<void, String>`: the first fault as one short sentence wit
 
 - **Limits come first**, before any loop over the contents: the counts of bones, slots, skins and clips, the keys over the whole file (rotate, translate, scale, shear, colour, attachment and draw order keys) and the events of one clip (apart from the keys, since the animator reserves a pass of them per track).
 - **What "whole" means:** a default skin exists; names are not empty, within the name limit, and unique per kind (bones, slots, skins, clips, and the attachments of one slot in one skin; event names may repeat); a bone's parent comes before it; every bone, slot and skin-entry index is in range; every enum is one of its names (a binary file can hold any number); every float is finite; an attachment fits its kind (a region has no mesh data; a weighted mesh has no `positions`; `uvs` give the vertex count; the weights of a vertex add up to 1 within `kWeightSumTolerance`); a clip's duration is 0 to the duration limit, key times rise strictly and stay inside it, colour keys are 0..255, the bezier time controls of a Bezier key are 0..1 (so the curve is a function of time; the controls of other keys only have to be finite), a draw order key is empty (the setup order) or a permutation of the slots.
-- **Not required:** events in time order (code that reads them must not assume it), a setup attachment that exists in a skin (a name that is nowhere draws nothing), a weight between 0 and 1.
-- **Not guaranteed:** that a result is finite. A finite scale of 1e30 on a deep chain overflows; the limits are about size, not magnitude.
+- **Not required:** events in time order, a setup attachment that exists in a skin (a name that is nowhere draws nothing), a weight between 0 and 1. **Not guaranteed:** a finite result (a scale of 1e30 on a deep chain overflows; the limits are about size).
 
 ## The pose (`SkeletonPose`)
 
@@ -70,7 +69,7 @@ Made over a validated `SkeletonData` (it keeps a pointer: the data outlives it) 
 
 ## Playing (`SkeletonAnimator.h`)
 
-The twin of `ModelAnimator` (`Model/CLAUDE.md`, "Playing"): the same rules unless stated here. It needs a `SkeletonPose` and no scene or clock; the caller gives `dt` (the scene component of a later stage calls `Advance` from the update and emits the events). A steady `Advance` and `Evaluate` allocate nothing: `AddTrack` sizes the scratch contents and reserves the passed-event buffer.
+The twin of `ModelAnimator` (`Model/CLAUDE.md`, "Playing"): the same rules unless stated here. It needs a `SkeletonPose` and no scene or clock; the caller gives `dt`. A steady `Advance` and `Evaluate` allocate nothing: `AddTrack` sizes the scratch contents and reserves the passed-event buffer.
 
 - **Tracks** are put over the setup pose in order. A track covers what is below only where its clip has a timeline, by its weight and inside its mask; the rest shows through and goes on moving. Track 0 is the base and takes no mask. A mask is baked per bone at `SetTrackMask` (the bones named and everything below them).
 - **Cross-fade:** `Play` or `Stop` with a `fade` mixes what the track showed into what comes, linearly in time, the outgoing clip playing on; to or from no clip it is a fade against what is below, by the shares. An interrupted fade starts from the track as it was, kept still (a content with its shares), so nothing jumps. `Play` of the clip the track plays (loop and speed only, unless `restart`) and `Stop` of a track that fades out leave the fade running, so code may call them every frame.
@@ -88,13 +87,13 @@ The twin of `ModelAnimator` (`Model/CLAUDE.md`, "Playing"): the same rules unles
 - **Indices are stable:** a sprite's index is its first occurrence in the data and never changes over a rebind, so code that keeps indices stays right after the `TextureLibrary` changed. `FindSprite` answers `kNoSprite` for a sprite that did not resolve, so what was kept as "missing" is stale after a rebind: `GetBindCount()` says when to ask again.
 - **`Release()`** lets go of the textures and keeps the indices (`GetResolved()` is 0, `GetBindCount()` moves, so a builder draws nothing); it is for the clean-up of the renderer and says nothing.
 - **A sprite that does not resolve** (unknown name, no texture, a texture without size) is one `LOG_WARNING` per bind, never per frame; the attachments that name it draw nothing.
-- **The batch builder** (`SkeletonBatch.h`) turns a pose into `Vertices()`, `Indices()` and `Runs()`. It knows no node: `Build(pose, placement)` takes an `Affine2D` from skeleton space to scene space (+Y down on both, so nothing is flipped); the node and its `GetWorld2D()` belong to the scene component of a later stage. Positions are scene units for `DrawGeometry`; the view, clip and opacity are the renderer's.
+- **The batch builder** (`SkeletonBatch.h`) turns a pose into `Vertices()`, `Indices()` and `Runs()`. It knows no node: `Build(pose, placement)` takes an `Affine2D` from skeleton space to scene space (+Y down on both, so nothing is flipped). Positions are scene units for `DrawGeometry`; the view, clip and opacity are the renderer's.
 - **Order and skips:** slots go in the pose's draw order, first is behind. A slot with no attachment, a name no active skin has, or a sprite that did not resolve is skipped and does not break a run, so a hidden slot between two runs of one texture and blend leaves them one.
 - **Runs:** a new run starts when the texture or the slot's blend differs from the open one. **Indices count from the run's first vertex**, which is what `DrawGeometry` takes (the span passed starts there). A mirrored placement keeps the index lists: the renderers cull no faces.
-- **`Draw(IRenderer&)`** is one `DrawGeometry` per run, each under a `ScopedBlendMode` of its run (the renderer's mode is the same after), so a skeleton of one texture and blend is one call and, with batching on, the skeletons that share them are one batch of the renderer. It is `const`: a later stage may `Build` in an update and `Draw` in `OnDraw()`.
+- **`Draw(IRenderer&)`** is one `DrawGeometry` per run, each under a `ScopedBlendMode` of its run (the renderer's mode is the same after), so a skeleton of one texture and blend is one call and, with batching on, the skeletons that share them are one batch of the renderer.
 - **Colour** is straight alpha: slot colour times attachment colour per channel, rounded; nothing else touches it. Uvs map the attachment's 0..1 into the sprite's rectangle.
 - **A non-finite result is skipped whole:** the data is validated finite, the result of a hostile scale or placement is not (see "The validator"), and no NaN reaches a GPU. Nothing of that attachment is written.
-- **Memory:** the buffers and the scratch are sized at construction to the worst case of the data (the largest attachment of each slot over every skin, summed), so `Build` never grows them, a skin swap included. The attachment and sprite found for a slot are cached and looked up again only when its attachment name, the skins or the set's `GetBindCount()` changed, so a steady frame scans no skin. `SetSkins` copies into storage sized to the skin count (a longer list is cut).
+- **Memory:** the buffers and the scratch are sized at construction to the worst case of the data (every skin, summed), so `Build` never grows them. The attachment and sprite of a slot are looked up again only when its attachment name, the skins or the set's `GetBindCount()` changed. `SetSkins` copies into storage sized to the skin count (a longer list is cut).
 
 ## The component (`Scene/Components/SkeletonComponent.h`)
 
@@ -102,7 +101,8 @@ The twin of `ModelAnimator` (`Model/CLAUDE.md`, "Playing"): the same rules unles
 - **Made at the first update**, not at attach: the node's transform and rect may attach later, and a missing file must not fail the attach. A file that fails to load is not tried again before a write of `skeleton`; the loader already said why. `OnDetached` gives back the builder, the player, then the set. A scene that is never updated (the editor's Edit state) draws nothing.
 - **Origin and placement:** the origin is the bottom centre of the node's unturned box (`FindNodeBox`), because figures stand on their feet; the box map is the whole transform, so a turned, scaled or mirrored node carries the skeleton. A node with no rect has a box of no size: the origin is its position. No transform draws nothing (one warning); a flat box too.
 - **Built and drawn together** in `OnDraw()`: the textures of the runs are valid until the set is bound again, which only an update does. Names (`clip`, `skins`) are resolved to indices when bound or written, never per frame.
-- **`state`** (readonly, never saved) is one `SkeletonTrackState` per track, written while something plays.
+- **Layers and calls:** the base clip is track 0 and `_layers[i]` is track i + 1 (a bone mask, a weight); `Play` / `Stop` / `SetLayerWeight` write the fields, so a reloaded skeleton goes on with them, and refuse with nothing changed an unknown layer or clip (one error per name until the skeleton changes). A longer or shorter list written by code makes the player again. `state` (readonly, never saved) is one `SkeletonTrackState` per track.
+- **Events:** every event `Advance` passes is sent as `SkeletonEvents::SkeletonClipEventFired` (the file's three values, the clip, the layer's name, the node), by name too, so `<binding on="SkeletonClipEventFired">` reacts. All are built before the first is sent (a handler may edit what the names come from) and the rest of the step is dropped when a handler took the component out of the scene. Never made by name.
 - Not covered: culling (an `OnDraw()` is never culled), a skeleton file that changes on disk.
 
 Tests: `tests/BECore/Skeleton*Test.cpp`; `tests/BECore/SkeletonTest/SkeletonTestData.h` builds the skeleton every test uses.
