@@ -39,7 +39,7 @@ namespace BECore {
     struct ClipTrack {
         BE_CLASS(ClipTrack)
 
-        /// `[child/<name>/]*component/<Type>/<property path>` (`Clips/CLAUDE.md`, "Paths")
+        /// `[child/<name>/]*component/<Type>/<property path>` (`Clips/CLAUDE.md`, "Playing")
         BE_REFLECT_FIELD String path;
         BE_REFLECT_FIELD ClipTrackKind kind = ClipTrackKind::Float;
         BE_REFLECT_FIELD Vector<ClipKey> keys;

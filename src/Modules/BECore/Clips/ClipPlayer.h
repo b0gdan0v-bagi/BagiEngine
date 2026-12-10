@@ -35,7 +35,7 @@ namespace BECore {
     };
 
     /**
-     * @brief Splits `[child/<name>/]*component/<Type>/<property path>` (`Clips/CLAUDE.md`, "Paths")
+     * @brief Splits `[child/<name>/]*component/<Type>/<property path>` (`Clips/CLAUDE.md`, "Playing")
      *
      * A name has no `/` and no escape; the property path is all that follows the type, so it may hold a `/` inside a quoted key. The
      * error says what is wrong, without the path. Pure: no node, nothing interned.
