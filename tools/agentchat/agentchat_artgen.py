@@ -17,7 +17,7 @@ Call = Callable[[str, dict[str, Any]], Any]
 MIN_COUNT = 1
 MAX_COUNT = 4
 MAX_SUBJECT_CHARS = 500
-# The longest `generate_status` blocks the tool server (and so the model's turn), and how often it looks again
+# The longest `generate_status` holds the tool server's one control connection (every other tool waits, so the model's turn), and how often it looks again
 MAX_WAIT_SECONDS = 20
 POLL_SECONDS = 1.0
 SPRITE_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")

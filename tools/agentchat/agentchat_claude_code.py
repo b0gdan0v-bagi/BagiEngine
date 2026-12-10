@@ -25,7 +25,7 @@ from agentchat_tools import ALLOWED_TOOLS, DENIED_BUILT_INS, SERVER_NAME
 
 # The keys that would turn the subscription into API billing; the child never gets them
 SECRET_VARIABLES = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
-# Empty and fixed: no CLAUDE.md and no .claude/ of any repository, so nothing of the owner's setup joins the agent
+# Fixed, and no settings source is loaded (`--setting-sources ""`): a CLAUDE.md or .claude/ put in the folder does not join a run either
 WORK_FOLDER_NAME = "bagi-agentchat"
 CHECK_CANCEL_S = 0.1
 # After a terminate the child gets this long to end before it is killed
@@ -67,7 +67,7 @@ def build_command(settings: ClaudeCodeSettings, server_command: list[str], syste
         "--disallowedTools", ",".join(DENIED_BUILT_INS),
         "--permission-mode", "dontAsk",
         "--system-prompt", system_prompt,
-        "--setting-sources", "project",
+        "--setting-sources", "",
         "--disable-slash-commands",
     ]
     if settings.model:

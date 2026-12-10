@@ -45,7 +45,7 @@ def test_the_command_pins_every_restriction():
     assert option(command, "--disallowedTools").split(",") == list(DENIED_BUILT_INS)
     assert option(command, "--permission-mode") == "dontAsk", "what is not allowed is denied, never asked"
     assert option(command, "--system-prompt") == "THE PROMPT"
-    assert option(command, "--setting-sources") == "project"
+    assert option(command, "--setting-sources") == "", "no settings, CLAUDE.md or hooks of any folder"
     assert "--disable-slash-commands" in command
     assert json.loads(option(command, "--mcp-config")) == {
         "mcpServers": {"bagi": {"type": "stdio", "command": "/venv/python", "args": SERVER_COMMAND[1:]}}

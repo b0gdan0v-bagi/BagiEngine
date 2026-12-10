@@ -40,17 +40,20 @@ NOT_REACHABLE = "the editor is not reachable at {host}:{port} ({reason}); start 
 
 
 class EditorLink:
-    """The control connection of the tool server, made when a tool first needs it."""
+    """The control connection of the tool server, made when a tool first needs it.
+
+    The model's program may send tool calls together and the SDK runs a tool on a worker thread, but the control connection is one request and
+    one answer at a time (BagiControlClient is not thread-safe): every tool holds `lock` for the whole call, so calls queue instead of mixing up ids."""
 
     def __init__(self, host: str, port: int) -> None:
         self.host = host
         self.port = port
         self.session = GameSession(client_name=CLIENT_NAME)
-        self._lock = threading.Lock()
+        self.lock = threading.RLock()
 
     def ensure_connected(self) -> None:
         """Connects when there is no connection (never made, or dropped by a loss); an editor that is not there is a ToolError that says what to do."""
-        with self._lock:
+        with self.lock:
             if self.session.is_connected:
                 return
             try:
@@ -63,8 +66,9 @@ class EditorLink:
 
         @functools.wraps(tool)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
-            self.ensure_connected()
-            return tool(*args, **kwargs)
+            with self.lock:
+                self.ensure_connected()
+                return tool(*args, **kwargs)
 
         return wrapper
 
@@ -75,11 +79,12 @@ def make_artgen_tools(link: EditorLink) -> dict[str, Callable[..., Any]]:
     def reports_refusals(tool: Callable[..., Any]) -> Callable[..., Any]:
         @functools.wraps(tool)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
-            link.ensure_connected()
-            try:
-                return tool(*args, **kwargs)
-            except (agentchat_artgen.ToolRefused, ControlError, SessionError) as error:
-                raise ToolError(str(error)) from error
+            with link.lock:
+                link.ensure_connected()
+                try:
+                    return tool(*args, **kwargs)
+                except (agentchat_artgen.ToolRefused, ControlError, SessionError) as error:
+                    raise ToolError(str(error)) from error
 
         return wrapper
 
@@ -98,7 +103,7 @@ def make_artgen_tools(link: EditorLink) -> dict[str, Callable[..., Any]]:
         """The art service, the presets (name, kind, `free`) and the run in work or the last one: {service, presets, run}.
 
         run: {id, state (Idle, Queued, Running, Done, Failed, Cancelled), preset, subject, count, image, step, steps, error, variants: [{seed, path, kind}]},
-        or null when there was none. wait_seconds (at most 20) waits for a queued or running run to end, looking once a second; this call blocks until then.
+        or null when there was none. wait_seconds (at most 20) waits for a queued or running run to end, looking once a second; this call blocks until then, and every other tool waits for it.
         """
         return agentchat_artgen.generate_status(link.session.call, wait_seconds)
 

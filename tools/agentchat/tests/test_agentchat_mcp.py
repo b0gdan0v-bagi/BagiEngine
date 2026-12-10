@@ -6,6 +6,7 @@ Importing `mcp` takes tens of seconds on some machines, and every stdio case sta
 import asyncio
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -59,6 +60,12 @@ def drive(port: int, steps):
     return result[0]
 
 
+@pytest.fixture(autouse=True)
+def keep_the_session_of_bagi_mcp(monkeypatch):
+    """make_server rebinds `bagi_mcp.session`; other tests of the process (tools/control/tests) use the module's own."""
+    monkeypatch.setattr(bagi_mcp, "session", bagi_mcp.session)
+
+
 def listed_tools():
     server, _ = agentchat_mcp.make_server("127.0.0.1", 1)
     return asyncio.run(server.list_tools())
@@ -107,6 +114,30 @@ def test_tools_reach_the_editor_as_the_agent_a_refusal_comes_back_as_code_and_me
     assert "node_not_found" in missing.content[0].text
     assert not generated.is_error
     assert ("artgen_generate", {"preset": "icons", "subject": "a key", "count": 2}) in after_connect(fake)
+
+
+def test_tool_calls_that_arrive_together_share_the_one_connection_one_after_the_other():
+    started = []
+
+    def slow(method: str, params: dict | None):
+        if method in ("scene_tree", "history"):
+            started.append(method)
+            time.sleep(0.2)
+        return game(method, params)
+
+    fake = FakeControlServer(slow)
+    port = fake.start()
+
+    async def steps(client):
+        return await asyncio.gather(client.call_tool("scene_tree", {}), client.call_tool("history", {}), client.call_tool("generate_status", {}))
+
+    try:
+        outcomes = drive(port, steps)
+    finally:
+        fake.stop()
+
+    assert [outcome.is_error for outcome in outcomes] == [False, False, False], [outcome.content for outcome in outcomes]
+    assert sorted(started) == ["history", "scene_tree"]
 
 
 def test_the_connection_follows_the_editor_in_and_out():
