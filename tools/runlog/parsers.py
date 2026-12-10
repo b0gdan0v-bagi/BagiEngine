@@ -1,11 +1,14 @@
 """
-Parsers of the files a build and a test run leave behind: the `.ninja_log` of a build folder and `ccache --print-log-stats`
-(tools/runlog/CLAUDE.md). Pure functions over text, so the tests need no build. Standard library only.
+Parsers of the files a build and a test run leave behind: the `.ninja_log` of a build folder, `ccache --print-log-stats`, the
+JUnit file of `ctest --output-junit` and the output of a gtest shard (tools/runlog/CLAUDE.md). Pure functions over text, so the
+tests need no build. Standard library only.
 """
 
 from __future__ import annotations
 
+import html
 import json
+import re
 from collections import namedtuple
 from pathlib import PurePath, PureWindowsPath
 
@@ -101,3 +104,96 @@ def ccache_counts(json_text):
         return hits, int(stats["cache_miss"])
     except (ValueError, TypeError):
         return None
+
+
+# ctest writes a fixed form, so patterns do the work: the XML parser needs pyexpat, which a Homebrew Python can lack
+# (`tools/alltests/alltests.py` reads the file the same way).
+JUNIT_CASE = re.compile(r"<testcase\b(?P<attributes>[^>]*?)(?:/>|>(?P<content>.*?)</testcase>)", re.S)
+JUNIT_ATTRIBUTE = re.compile(r'(\w+)="([^"]*)"')
+JUNIT_OUTPUT = re.compile(r"<system-out>(.*?)</system-out>", re.S)
+JUNIT_NOT_RUN = {"notrun", "disabled"}
+# ctest cuts a test's output in the middle past `--test-output-size-*` and says so; the cut hides the end of a shard.
+OUTPUT_CUT_MARK = "This part of the test output was removed"
+
+GTEST_RUN = re.compile(r"^\[ RUN      \] (\S+?)(?:,.*)?$")
+GTEST_RESULT = re.compile(r"^\[ +(OK|FAILED|SKIPPED) +\] (\S+?)(?:,.*?)? \((\d+) ms\)$")
+GTEST_SHARD_ENTRY = re.compile(r"^(?P<exe>[A-Za-z0-9_\-]+)\.Shard\d+$")
+GTEST_RESULTS = {"OK": "passed", "FAILED": "failed", "SKIPPED": "skipped"}
+
+
+def parse_junit(text):
+    """The entries of a ctest JUnit file: `{name, seconds, status, output}`, `status` one of `passed`, `failed`, `skipped`.
+
+    ctest's `fail` (or a `<failure>` / `<error>` element) is `failed`; `notrun`, `disabled` and a `<skipped>` element, which is
+    what exit code 77 gives, are `skipped`; the rest ran and passed.
+    """
+    entries = []
+    for match in JUNIT_CASE.finditer(text):
+        attributes = {key: html.unescape(value) for key, value in JUNIT_ATTRIBUTE.findall(match["attributes"])}
+        content = match["content"] or ""
+        output = JUNIT_OUTPUT.search(content)
+        if attributes.get("status") == "fail" or "<failure" in content or "<error" in content:
+            status = "failed"
+        elif attributes.get("status") in JUNIT_NOT_RUN or "<skipped" in content:
+            status = "skipped"
+        else:
+            status = "passed"
+        try:
+            seconds = float(attributes.get("time", "0"))
+        except ValueError:
+            seconds = 0.0
+        entries.append(
+            {
+                "name": attributes.get("name", ""),
+                "seconds": seconds,
+                "status": status,
+                "output": html.unescape(output[1]) if output else "",
+            }
+        )
+    return entries
+
+
+def gtest_cases(output):
+    """`[(name, ms, result)]` of a gtest run's output, `result` one of `passed`, `failed`, `skipped`.
+
+    A parameterised case prints `Suite/Case.Name/0, where GetParam() = ...`: the name stops at the comma. The summary at the
+    end repeats the failed and skipped names without a time, and those lines are not cases. A `[ RUN      ]` line with no
+    result after it is a crash or a timeout and is a `failed` case with no time, except in an output ctest cut, where the end
+    is missing for another reason.
+    """
+    cases = []
+    running = None
+    for line in output.splitlines():
+        started = GTEST_RUN.match(line)
+        if started:
+            running = started[1]
+            continue
+        done = GTEST_RESULT.match(line)
+        if done:
+            cases.append((done[2], int(done[3]), GTEST_RESULTS[done[1]]))
+            running = None
+    if running is not None and OUTPUT_CUT_MARK not in output:
+        cases.append((running, 0, "failed"))
+    return cases
+
+
+def test_items(preset, entries):
+    """The run's items from `parse_junit` entries: `(items, entry count, case count)`.
+
+    A gtest shard entry (`<Exe>.Shard<k>`) is its cases, `<preset>:<Exe>:<Suite.Case>`, because the time and the flakiness of
+    a case is what a history can use and a shard name says nothing. Another ctest entry is `<preset>:<name>` with its own
+    time. A shard with no case in its output, or one that failed with no failed case (a non-zero exit of its own), is an item
+    itself so that a failure never goes unrecorded.
+    """
+    items = []
+    cases = 0
+    for entry in entries:
+        shard = GTEST_SHARD_ENTRY.match(entry["name"])
+        found = gtest_cases(entry["output"]) if shard else []
+        if found:
+            cases += len(found)
+            items += [{"name": f"{preset}:{shard['exe']}:{name}", "durationMs": ms, "result": result} for name, ms, result in found]
+            if entry["status"] != "failed" or any(result == "failed" for _, _, result in found):
+                continue
+        items.append({"name": f"{preset}:{entry['name']}", "durationMs": round(entry["seconds"] * 1000), "result": entry["status"]})
+    return items, len(entries), cases

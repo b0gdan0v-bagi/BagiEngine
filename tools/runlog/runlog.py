@@ -3,9 +3,10 @@
 Run a build or ctest as usual and record how it went, for the history of the todo store (tools/runlog/CLAUDE.md).
 
     python3 tools/runlog/runlog.py build --preset P [--configure] [--fresh] [--clean-first] [--target T ...] [--verbose] [-- cmake build args]
+    python3 tools/runlog/runlog.py test (--preset P | --test-dir D) [--deadline S] [-- ctest args]
     python3 tools/runlog/runlog.py build --preset P --save-json FILE        # write the record there, send nothing
 
-The output of cmake passes through and the exit code is cmake's. One `runlog:` line on stderr says what was recorded. A
+The output of cmake or ctest passes through and the exit code is theirs. One `runlog:` line on stderr says what was recorded. A
 recording problem (no store settings, no service, a parser that fails) never changes the exit code and never waits.
 Standard library only.
 """
@@ -32,6 +33,11 @@ SLOWEST_STEPS = 200
 LINK_STEPS = 100
 INTERRUPTED_EXIT = 130
 CCACHE_STATS_TIMEOUT_S = 30
+# ctest cuts a passing test's output at 1 KB by default, which leaves a gtest shard with a few of its cases.
+CTEST_OUTPUT_LIMIT_BYTES = 100_000_000
+CTEST_OUTPUT_OPTIONS = ("--test-output-size-passed", "--test-output-size-failed")
+JUNIT_OPTION = "--output-junit"
+RUN_CTEST = Path(__file__).resolve().parents[2] / "CI" / "scripts" / "run_ctest.py"
 STATSLOG_VARIABLE = "CCACHE_STATSLOG"
 
 
@@ -211,6 +217,87 @@ def record_build(options, cwd, environ, context, build_dir, started, seconds, ou
     report(run, finish(run, options, cwd, environ))
 
 
+def has_option(args, option):
+    return any(arg == option or arg.startswith(option + "=") for arg in args)
+
+
+def option_value(args, option):
+    for index, arg in enumerate(args):
+        if arg == option and index + 1 < len(args):
+            return args[index + 1]
+        if arg.startswith(option + "="):
+            return arg[len(option) + 1 :]
+    return None
+
+
+def test_command(options, extra, junit):
+    """The ctest command, behind `run_ctest.py` with `--deadline`; an option the caller gave is not added again."""
+    ctest = ["--preset", options.preset] if options.preset else ["--test-dir", options.test_dir]
+    if not has_option(extra, JUNIT_OPTION):
+        ctest += [JUNIT_OPTION, str(junit)]
+    for option in CTEST_OUTPUT_OPTIONS:
+        if not has_option(extra, option):
+            ctest += [option, str(CTEST_OUTPUT_LIMIT_BYTES)]
+    ctest += extra
+    if options.deadline is not None:
+        return [sys.executable, str(RUN_CTEST), "--deadline", str(options.deadline), "--", *ctest]
+    return ["ctest", *ctest]
+
+
+def read_junit(options, extra, junit, cwd):
+    """The ctest entries, or None when the file is missing or unreadable."""
+    given = option_value(extra, JUNIT_OPTION)
+    path = Path(given) if given else junit
+    if not path.is_absolute():
+        path = (Path(options.test_dir) if options.test_dir else cwd / "build" / options.preset) / path
+    try:
+        return parsers.parse_junit(path.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return None
+
+
+def do_test(options, extra, cwd, environ):
+    started = time.time()
+    clock = time.monotonic()
+    context = None
+    try:
+        context = record.context(cwd, environ)
+    except Exception as error:  # the recorder never changes the exit code
+        print(f"runlog: not recorded ({type(error).__name__}: {error})", file=sys.stderr)
+    scratch = Path(tempfile.mkdtemp(prefix="runlog-"))
+    entries = None
+    try:
+        exit_code, interrupted = run_child(test_command(options, extra, scratch / "ctest.xml"), environ)
+        try:
+            entries = read_junit(options, extra, scratch / "ctest.xml", cwd)
+        except Exception as error:
+            print(f"runlog: junit not read ({type(error).__name__}: {error})", file=sys.stderr)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    try:
+        if context is not None:
+            record_test(options, cwd, environ, context, (started, time.monotonic() - clock), (exit_code, interrupted), entries)
+    except Exception as error:
+        print(f"runlog: not recorded ({type(error).__name__}: {error})", file=sys.stderr)
+    return exit_code
+
+
+def record_test(options, cwd, environ, context, timing, outcome, entries):
+    started, seconds = timing
+    exit_code, interrupted = outcome
+    name = options.preset or Path(options.test_dir).name
+    if entries is None:
+        items = []
+        command = f"test {name} junit=missing"
+    else:
+        items, entry_count, case_count = parsers.test_items(name, entries)
+        command = f"test {name} entries={entry_count} cases={case_count}"
+    result = "interrupted" if interrupted else ("passed" if exit_code == 0 else "failed")
+    counts = {key: sum(1 for item in items if item["result"] == key) for key in ("passed", "failed", "skipped")}
+    run = record.make_run("test", command, started, seconds, result, counts, items, context)
+    report(run, finish(run, options, cwd, environ))
+
+
 def make_parser():
     parser = argparse.ArgumentParser(description="Run a build or ctest and record how it went (tools/runlog/CLAUDE.md).")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -222,6 +309,12 @@ def make_parser():
     build.add_argument("--target", nargs="+", metavar="T")
     build.add_argument("--verbose", action="store_true")
     build.add_argument("--save-json", metavar="FILE", help="write the run record there and send nothing")
+    test = commands.add_parser("test", help="ctest with a JUnit file; arguments after -- go to ctest")
+    where = test.add_mutually_exclusive_group(required=True)
+    where.add_argument("--preset", help="ctest --preset")
+    where.add_argument("--test-dir", metavar="D", help="ctest --test-dir")
+    test.add_argument("--deadline", type=int, metavar="S", help="run through CI/scripts/run_ctest.py with this deadline in seconds")
+    test.add_argument("--save-json", metavar="FILE", help="write the run record there and send nothing")
     return parser
 
 
@@ -231,6 +324,8 @@ def main(argv=None, environ=None, cwd=None):
     environ = dict(os.environ if environ is None else environ)
     cwd = Path.cwd() if cwd is None else Path(cwd)
     try:
+        if options.command == "test":
+            return do_test(options, extra, cwd, environ)
         return do_build(options, extra, cwd, environ)
     except KeyboardInterrupt:
         return INTERRUPTED_EXIT
