@@ -1,7 +1,7 @@
 #pragma once
 
-#include <BECore/Animation/ScopedTween.h>
 #include <BECore/Clips/AnimationClip.h>
+#include <BECore/Clips/ClipMixer.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Scene/IComponent.h>
 
@@ -11,9 +11,12 @@ namespace BECore {
      * @brief Owns the playing of an `AnimationClip` on its node (`Clips/CLAUDE.md`, "The component")
      *
      * The clip is a config named by `clipName` or an `AnimationClip` written in the component's own `clip`; the name wins when it is not
-     * empty. It plays on the node of the component and the nodes below it, as `PlayClip` plays it, through the tweens of `CoreManager`: the
-     * component subscribes to no update. The handle is held by a `ScopedTween`, and `OnDetached` cancels it: the setters of the handle hold
-     * the components a track names, which may include this one.
+     * empty. It plays on the node of the component and the nodes below it through the tweens of `CoreManager`: the component subscribes to
+     * no update.
+     *
+     * Every clip is a **layer** of one `ClipMixer` the component holds for its whole life. Its own clip is the layer with the empty name; the
+     * layer methods start other clips (a config stem) next to it at a weight. `OnDetached` and a disable call `Clear()` on the mixer and keep
+     * the pointer: the setters of a layer hold the components a track names, which may include this one, and `Clear()` is what frees them.
      */
     class AnimationPlayerComponent : public IComponent {
         BE_CLASS(AnimationPlayerComponent, ICON = play, CATEGORY = animation)
@@ -39,32 +42,69 @@ namespace BECore {
             return true;
         }
 
-        /// Starts the clip from its beginning, ending one that plays. False, with one logged error and nothing started, when there is no clip to play
+        /// Starts the component's own clip (the layer "") at weight 1 from its beginning, replacing one that plays; the other layers are left alone.
+        /// It becomes the primary layer. False, with one logged error and nothing started, when there is no clip to play
         BE_FUNCTION bool Play();
 
-        /// Cancels the clip; the fields keep the value they had
+        /// Removes every layer; the fields keep the value they had
         BE_FUNCTION void Stop();
 
-        /// Moves the playing clip to @p seconds of its run (`TweenHandle::Seek`), writing at once; false when no clip plays
+        /// Moves the primary layer's clip to @p seconds of its run (`TweenHandle::Seek`), writing at once; false when it does not play
         BE_FUNCTION bool Seek(float seconds);
 
-        /// Sets `speed` and the pace of the clip that plays; false, with nothing changed, for a value outside `kMinSpeed` to `kMaxSpeed` (NaN too)
+        /// Sets `speed` and the pace of every clip that plays (and of those started later); false, with nothing changed, for a value outside
+        /// `kMinSpeed` to `kMaxSpeed` (NaN too)
         BE_FUNCTION bool SetSpeed(float speed);
 
-        /// Seconds into the run (`TweenHandle::GetTime`): the duration once the clip has finished, 0 when none was played or it was stopped
+        /// Seconds into the run of the primary layer (`TweenHandle::GetTime`): the duration once its clip has finished, 0 without one
         BE_FUNCTION float GetTime() const;
 
-        /// True while a clip runs: played, not finished and not stopped
+        /// True while the clip of any layer runs: played, not finished and not removed
         BE_FUNCTION bool IsPlaying() const;
+
+        /// Starts the clip @p name (a config stem; empty is the component's own clip) as a layer at @p weight, replacing the layer of that name
+        /// and leaving the weights of the others. It makes no primary layer. False, with one logged error naming the node and nothing started,
+        /// when the clip cannot be had, @p weight is not in 0..1, or the mixer holds `ClipMixer::kMaxLayers` layers
+        BE_FUNCTION bool PlayLayer(PoolString name, float weight);
+
+        /// `ClipMixer::SetWeight` of the layer @p name; false for a name that has no layer or a weight outside 0..1
+        BE_FUNCTION bool SetLayerWeight(PoolString name, float weight);
+
+        /// Moves the weight of the layer @p name to @p weight in @p seconds of game time, linear (`ClipMixer::Fade`); false as `SetLayerWeight`
+        BE_FUNCTION bool FadeLayer(PoolString name, float weight, float seconds);
+
+        /// Removes the layer @p name at once: its fields take the blend of the others, or keep their value when none is left; false without one
+        BE_FUNCTION bool StopLayer(PoolString name);
+
+        /// The weight of the layer @p name, 0 for a layer that is not there
+        BE_FUNCTION float GetLayerWeight(PoolString name) const;
+
+        /// Starts the clip @p name as a layer at weight 0 (as `PlayLayer`) and cross-fades to it over @p seconds, linear (`ClipMixer::CrossFade`):
+        /// every other layer fades out and is removed at the end. It becomes the primary layer. False as `PlayLayer`
+        BE_FUNCTION bool CrossFade(PoolString name, float seconds);
 
     protected:
         void OnEnabledChanged() override;
 
     private:
-        /// The clip to play, made once and kept: the config read, or the embedded clip sanitized. Null, with one logged error, when there is none
-        const AnimationClip* ResolveClip();
+        struct NamedLayer {
+            PoolString name;
+            IntrusivePtr<ClipLayer> layer;
+        };
 
-        ScopedTween _play;
+        /// The component's own clip, made once and kept: the config read, or the embedded clip sanitized. Null, with one logged error, when there is none
+        const AnimationClip* ResolveClip();
+        /// Starts @p name as a layer at @p weight in place of the one of that name; null, with one logged error and nothing changed, when it cannot
+        IntrusivePtr<ClipLayer> StartLayer(PoolString name, float weight);
+        [[nodiscard]] ClipLayer* FindLayer(PoolString name) const;
+        /// The handle of the primary layer, null when it is gone
+        [[nodiscard]] TweenHandle* PrimaryHandle() const;
+        /// Drops the entries of layers that the mixer removed (a cross-fade does it at its end)
+        void ForgetRemovedLayers();
+
+        IntrusivePtr<ClipMixer> _mixer;  ///< made at the first layer and never reset: see the class comment
+        Vector<NamedLayer> _layers;
+        IntrusivePtr<ClipLayer> _primary;
         Optional<AnimationClip> _resolved;
     };
 

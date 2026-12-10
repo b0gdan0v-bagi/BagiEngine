@@ -8,6 +8,7 @@
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Generated/AnimationPlayerComponent.gen.hpp>
+#include <cmath>
 
 namespace BECore {
 
@@ -20,6 +21,10 @@ namespace BECore {
 
         bool IsValidSpeed(float speed) {
             return speed >= AnimationPlayerComponent::kMinSpeed && speed <= AnimationPlayerComponent::kMaxSpeed;
+        }
+
+        bool IsValidWeight(float weight) {
+            return std::isfinite(weight) && weight >= 0.0f && weight <= 1.0f;
         }
 
         String Joined(const Vector<String>& messages) {
@@ -50,7 +55,7 @@ namespace BECore {
     }
 
     void AnimationPlayerComponent::OnDetached() {
-        _play.Reset();
+        Stop();
     }
 
     void AnimationPlayerComponent::OnEnabledChanged() {
@@ -65,9 +70,13 @@ namespace BECore {
             _resolved.reset();
         }
         if (any || field == kSpeedField) {
-            if (const IntrusivePtr<TweenHandle>& handle = _play.Get(); handle && !handle->IsFinished()) {
-                // A value the field's range refused never gets here; one that a write without the check left is not applied
-                handle->SetSpeed(_speed);
+            // A value the field's range refused never gets here; one that a write without the check left is not applied
+            if (IsValidSpeed(_speed)) {
+                for (const NamedLayer& entry : _layers) {
+                    if (const IntrusivePtr<TweenHandle>& handle = entry.layer->GetHandle(); entry.layer->IsAlive() && handle && !handle->IsFinished()) {
+                        handle->SetSpeed(_speed);
+                    }
+                }
             }
         }
     }
@@ -114,27 +123,105 @@ namespace BECore {
         return &*_resolved;
     }
 
-    bool AnimationPlayerComponent::Play() {
+    ClipLayer* AnimationPlayerComponent::FindLayer(PoolString name) const {
+        for (const NamedLayer& entry : _layers) {
+            if (entry.name == name && entry.layer->IsAlive()) {
+                return entry.layer.Get();
+            }
+        }
+        return nullptr;
+    }
+
+    TweenHandle* AnimationPlayerComponent::PrimaryHandle() const {
+        return _primary && _primary->IsAlive() ? _primary->GetHandle().Get() : nullptr;
+    }
+
+    void AnimationPlayerComponent::ForgetRemovedLayers() {
+        for (size_t index = 0; index < _layers.size();) {
+            if (_layers[index].layer->IsAlive()) {
+                ++index;
+            } else {
+                _layers.erase(_layers.begin() + index);
+            }
+        }
+    }
+
+    IntrusivePtr<ClipLayer> AnimationPlayerComponent::StartLayer(PoolString name, float weight) {
         if (TryGetNode() == nullptr) {
-            return false;
+            return {};
         }
-        const AnimationClip* clip = ResolveClip();
+        if (!IsValidWeight(weight)) {
+            LOG_ERROR("AnimationPlayerComponent of node '{}': the weight {} of the layer '{}' is not in 0..1", GetNode().GetName().ToStringView(), weight, name.ToStringView());
+            return {};
+        }
+        // A named clip is read at each call (the config manager keeps the document, so it is cheap and a file changed on disk is seen);
+        // the component's own clip is the cached one
+        Optional<AnimationClip> named;
+        const AnimationClip* clip = nullptr;
+        if (name.Empty()) {
+            clip = ResolveClip();
+        } else {
+            auto loaded = ReadClipConfig(CoreManager::GetConfigManager(), name.ToStringView());
+            if (loaded.has_value()) {
+                named = std::move(*loaded);
+                clip = &*named;
+            } else {
+                LOG_ERROR("AnimationPlayerComponent of node '{}': the clip '{}' cannot be read: {}", GetNode().GetName().ToStringView(), name.ToStringView(), Joined(loaded.error()));
+            }
+        }
         if (clip == nullptr) {
-            return false;
+            return {};
         }
-        _play.Reset(PlayClip(CoreManager::GetTweens(), GetNode(), *clip, {.name = _clipName.Empty() ? kEmbeddedName : _clipName.ToStringView()}));
-        if (const IntrusivePtr<TweenHandle>& handle = _play.Get(); handle && IsValidSpeed(_speed)) {
+
+        if (!_mixer) {
+            _mixer = New<ClipMixer>();
+            _layers.reserve(ClipMixer::kMaxLayers);
+        }
+        ForgetRemovedLayers();
+        ClipLayer* replaced = FindLayer(name);
+        if (_mixer->GetLayerCount() - (replaced != nullptr ? 1 : 0) >= ClipMixer::kMaxLayers) {
+            LOG_ERROR("AnimationPlayerComponent of node '{}': the layer '{}' is refused, the mixer holds {} layers already", GetNode().GetName().ToStringView(), name.ToStringView(),
+                      ClipMixer::kMaxLayers);
+            return {};
+        }
+        if (replaced != nullptr) {
+            _mixer->Remove(*replaced);
+            ForgetRemovedLayers();
+        }
+
+        const StringView clipName = !name.Empty() ? name.ToStringView() : _clipName.Empty() ? kEmbeddedName : _clipName.ToStringView();
+        IntrusivePtr<ClipLayer> layer = _mixer->Play(CoreManager::GetTweens(), GetNode(), *clip, {.name = clipName}, weight);
+        if (!layer) {
+            return {};
+        }
+        if (const IntrusivePtr<TweenHandle>& handle = layer->GetHandle(); handle && IsValidSpeed(_speed)) {
             handle->SetSpeed(_speed);
         }
+        _layers.push_back({name, layer});
+        return layer;
+    }
+
+    bool AnimationPlayerComponent::Play() {
+        IntrusivePtr<ClipLayer> layer = StartLayer(PoolString(), 1.0f);
+        if (!layer) {
+            return false;
+        }
+        _primary = std::move(layer);
         return true;
     }
 
     void AnimationPlayerComponent::Stop() {
-        _play.Reset();
+        if (_mixer) {
+            // The pointer stays: the layers' setters hold components that may hold this one, and only `Clear()` frees them
+            _mixer->Clear();
+        }
+        _layers.clear();
+        _primary.Reset();
     }
 
     bool AnimationPlayerComponent::Seek(float seconds) {
-        return IsPlaying() && _play.Get()->Seek(seconds);
+        TweenHandle* handle = PrimaryHandle();
+        return handle != nullptr && !handle->IsFinished() && handle->Seek(seconds);
     }
 
     bool AnimationPlayerComponent::SetSpeed(float speed) {
@@ -147,13 +234,56 @@ namespace BECore {
     }
 
     float AnimationPlayerComponent::GetTime() const {
-        const IntrusivePtr<TweenHandle>& handle = _play.Get();
-        return handle ? handle->GetTime() : 0.0f;
+        const TweenHandle* handle = PrimaryHandle();
+        return handle != nullptr ? handle->GetTime() : 0.0f;
     }
 
     bool AnimationPlayerComponent::IsPlaying() const {
-        const IntrusivePtr<TweenHandle>& handle = _play.Get();
-        return handle && !handle->IsFinished();
+        for (const NamedLayer& entry : _layers) {
+            const IntrusivePtr<TweenHandle>& handle = entry.layer->GetHandle();
+            if (entry.layer->IsAlive() && handle && !handle->IsFinished()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool AnimationPlayerComponent::PlayLayer(PoolString name, float weight) {
+        return StartLayer(name, weight) != nullptr;
+    }
+
+    bool AnimationPlayerComponent::SetLayerWeight(PoolString name, float weight) {
+        ClipLayer* layer = FindLayer(name);
+        return layer != nullptr && _mixer->SetWeight(*layer, weight);
+    }
+
+    bool AnimationPlayerComponent::FadeLayer(PoolString name, float weight, float seconds) {
+        ClipLayer* layer = FindLayer(name);
+        return layer != nullptr && _mixer->Fade(CoreManager::GetTweens(), *layer, weight, seconds);
+    }
+
+    bool AnimationPlayerComponent::StopLayer(PoolString name) {
+        ClipLayer* layer = FindLayer(name);
+        if (layer == nullptr) {
+            return false;
+        }
+        _mixer->Remove(*layer);
+        ForgetRemovedLayers();
+        return true;
+    }
+
+    float AnimationPlayerComponent::GetLayerWeight(PoolString name) const {
+        const ClipLayer* layer = FindLayer(name);
+        return layer != nullptr ? layer->GetWeight() : 0.0f;
+    }
+
+    bool AnimationPlayerComponent::CrossFade(PoolString name, float seconds) {
+        IntrusivePtr<ClipLayer> incoming = StartLayer(name, 0.0f);
+        if (!incoming) {
+            return false;
+        }
+        _primary = incoming;
+        return _mixer->CrossFade(CoreManager::GetTweens(), *incoming, seconds);
     }
 
 }  // namespace BECore

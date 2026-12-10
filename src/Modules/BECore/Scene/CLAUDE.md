@@ -12,7 +12,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 | `SceneNode` | `FACTORY_BASE`, XML element `node`: `_name`, `_layer` (attribute `layer`, default 0), `_components`, children. No deserializing into a node that has a scene (`FindTransform()`). **`IsGenerated()`** (never in a file): true for a node made at run time; Save and `DuplicateNode` skip it with its subtree, since its maker makes it again (`SceneNode.h`) |
 | `NodeBox` | `NodeBox.h`: a node's box in scene space (position in the parent's space when written); code reaches a node's size, pivot and corners through it. The size and pivot are the `RectComponent`'s (without one: none), and a write of them never adds a component, so loaded content keeps its form |
 | `ScenePick` | Picks by a point or a box, selection outlines: the viewport and `scene_pick` |
-| `IComponent` | `FACTORY_BASE` and `SubscriptionHolder` (`Events/CLAUDE.md`); `GetNode()`, and `GetScene()`, which is the node's scene ("Component lifecycle") |
+| `IComponent` | `FACTORY_BASE` and `SubscriptionHolder` (`Events/CLAUDE.md`); `GetNode()`, `GetScene()` (the node's scene; "Component lifecycle") |
 | `SceneNodeFiles` | The expansion of `<node ref>` and the node loaders. `SceneNodeInstance`: one node to and from XML |
 
 ## XML shape
@@ -142,7 +142,7 @@ A scene says how big its picture is in scene units: `<scene type="Scene" name="G
 | `TextComponent` | `_text`, `_fontPath`, `_fontSize`, `_color`, `_align`, ... | Draws text in the node's box in `OnDraw()` (`Text/CLAUDE.md`) |
 | `UICanvasComponent` | `_space`, `_visible`, `_elements`, ... | A canvas of in-game UI (`UI/CLAUDE.md`) |
 | `ParticleEmitterComponent` | `_effect`, `_playOnStart`, `_burstAction` | Plays a `ParticleEffect` at the node, one `DrawGeometry` batch (`Particles/CLAUDE.md`) |
-| `AnimationPlayerComponent` | `_clipName`, `_clip`, `_playOnStart`, `_speed` | A clip by name or in the file, on its node (`Clips/CLAUDE.md`) |
+| `AnimationPlayerComponent` | `_clipName`, `_clip`, `_playOnStart`, `_speed` | A clip by name or in the file, and layers, on its node (`Clips/CLAUDE.md`) |
 
 ## Adding a component
 
