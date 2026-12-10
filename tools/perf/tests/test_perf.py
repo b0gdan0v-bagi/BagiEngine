@@ -425,6 +425,114 @@ def test_a_skipped_benchmark_is_reported_and_leaves_the_verdicts_and_the_results
     assert "gone" not in (tmp_path / "baseline.md").read_text(encoding="utf-8")
 
 
+PASSING = ["{python}", "-c", "pass"]
+
+
+def failing(line: str, code: int = 1, stream: str = "stdout") -> list[str]:
+    return ["{python}", "-c", f"import sys; print({line!r}, file=sys.{stream}); sys.exit({code})"]
+
+
+def requires_run(tmp_path, requires: list[str] | None, *extra: str, others: list[dict] | None = None) -> tuple[subprocess.CompletedProcess, dict]:
+    """A whole `--no-build` run of the benchmark `gated` (with `requires`, when given) beside `others`; returns the process and the `--json` report."""
+    def bench(name: str, **keys) -> dict:
+        return {"name": name, "warmup": 0, "command": ["{python}", "-c", "print('{\"ms\": 5}')"], "metrics": {"ms": {"source": "json", "key": "ms"}}, **keys}
+
+    benches = [bench("gated", **({"requires": requires} if requires is not None else {})), *(bench(**other) for other in others or [])]
+    rules = write_rules(tmp_path / "perf-project.md", {"area": "test", "preset": "none", "repetitions": 2, "benchmarks": benches})
+    done = subprocess.run([sys.executable, str(PERF_DIR / "perf.py"), "--rules", str(rules), "--no-build", "--baseline-file", str(tmp_path / "baseline.md"),
+                           "--json", str(tmp_path / "report.json"), *extra], cwd=tmp_path, capture_output=True, text=True)
+    return done, json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+
+
+def test_a_passing_requires_runs_the_benchmark_as_before(tmp_path):
+    done, report = requires_run(tmp_path, PASSING, others=[{"name": "plain"}])
+    assert done.returncode == 0, done.stderr
+    assert set(report["results"]) == {"gated", "plain"} and report["skipped"] == {}
+
+
+def test_a_failing_requires_skips_the_benchmark_with_the_first_line_of_its_output(tmp_path):
+    done, report = requires_run(tmp_path, failing("no SDK here"), "--update-baseline", "--allow-dirty", others=[{"name": "plain"}])
+    assert done.returncode == 0, done.stderr
+    assert "skipped: gated: no SDK here" in done.stderr and "gated: SKIPPED (no SDK here)" in done.stdout
+    assert report["skipped"] == {"gated": "no SDK here"}
+    assert set(report["results"]) == {"plain"} and set(report["report"]) == {"plain"}
+    assert "gated" not in (tmp_path / "baseline.md").read_text(encoding="utf-8")
+
+
+def test_an_update_with_every_benchmark_skipped_by_requires_writes_nothing(tmp_path):
+    done, report = requires_run(tmp_path, failing("no SDK"), "--update-baseline", "--allow-dirty")
+    assert done.returncode == 0, done.stderr
+    assert report["results"] == {} and not (tmp_path / "baseline.md").exists()
+
+
+def test_a_requires_that_says_nothing_on_stdout_gives_its_stderr_else_its_exit_code(tmp_path):
+    assert requires_run(tmp_path, failing("why", stream="stderr"))[1]["skipped"] == {"gated": "why"}
+    assert requires_run(tmp_path, failing("", code=3))[1]["skipped"] == {"gated": "requires exited 3"}
+    done, report = requires_run(tmp_path, ["{python}", "-c", "import sys; print('\\n  \\nfirst', file=sys.stdout); sys.exit(1)"])
+    assert done.returncode == 0 and report["skipped"] == {"gated": "first"}
+
+
+def test_a_requires_that_cannot_start_is_a_skip_with_the_os_error(tmp_path):
+    done, report = requires_run(tmp_path, [str(tmp_path / "no-such-program")])
+    assert done.returncode == 0, done.stderr
+    assert "requires cannot start" in report["skipped"]["gated"] and "no-such-program" in report["skipped"]["gated"]
+
+
+def test_a_requires_that_takes_too_long_is_a_skip_and_its_children_are_killed(tmp_path, monkeypatch):
+    marker = tmp_path / "survivor.txt"
+    child = f"import time; time.sleep(1.5); open({str(marker)!r}, 'w').close()"
+    sleeper = f"import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', {child!r}]); time.sleep(30)"
+    monkeypatch.setattr(perf, "REQUIRES_TIMEOUT_SECONDS", 0.5)
+    runnable, skipped = perf.check_requirements(
+        [{"name": "slow", "requires": ["{python}", "-c", sleeper], "preset": "p"}], {"preset": "set"}, tmp_path)
+    assert runnable == [] and skipped == {"slow": "requires timed out after 0.5 s"}
+    time.sleep(2)
+    assert not marker.exists()
+
+
+def test_the_preset_of_a_skipped_benchmark_is_never_built(tmp_path, monkeypatch):
+    benches = [{"preset": "web", "targets": ["Stress"], "requires": failing("no SDK")}, {"preset": "editor", "targets": ["Stress"], "requires": PASSING}, {}]
+    assert built_by(tmp_path, monkeypatch, {"targets": ["SetTarget"]}, benches) == [("editor", ["Stress"]), ("set", ["SetTarget"])]
+
+
+def test_every_selected_benchmark_skipped_by_requires_is_a_run_with_no_build_at_all(tmp_path, monkeypatch, capsys):
+    benches = [{"preset": "web", "requires": failing("no SDK")}, {"requires": failing("no SDK either")}]
+    assert built_by(tmp_path, monkeypatch, {}, benches) == []
+    assert "b0: SKIPPED (no SDK)" in capsys.readouterr().out
+
+
+def test_an_empty_selection_is_still_an_error_when_requires_exist(tmp_path):
+    requires_run(tmp_path, PASSING)
+    done = subprocess.run([sys.executable, str(PERF_DIR / "perf.py"), "--rules", str(tmp_path / "perf-project.md"), "--no-build", "--fast"],
+                          cwd=tmp_path, capture_output=True, text=True)
+    assert done.returncode == 1 and "no benchmark to run" in done.stderr
+
+
+def test_one_requires_command_runs_once_for_every_benchmark_that_names_it(tmp_path, monkeypatch):
+    counter = tmp_path / "count.txt"
+    command = ["{python}", "-c", f"open({str(counter)!r}, 'a').write('x')"]
+    built_by(tmp_path, monkeypatch, {}, [{"requires": command}, {"requires": command, "preset": "other"}], "--no-build")
+    assert counter.read_text(encoding="utf-8") == "x"
+
+
+def test_requires_expands_the_placeholders_of_a_command(tmp_path):
+    seen = tmp_path / "seen.txt"
+    command = ["{python}", "-c", "import sys; open(sys.argv[1], 'w').write(sys.argv[2] + '|' + sys.argv[3])", str(seen), "{bin}", "{engine}"]
+    runnable, skipped = perf.check_requirements([{"name": "a", "requires": command, "preset": "web"}], {"preset": "set"}, tmp_path)
+    assert [bench["name"] for bench in runnable] == ["a"] and skipped == {}
+    assert seen.read_text(encoding="utf-8") == f"{tmp_path / 'build' / 'web' / 'bin'}|{perf.ENGINE_DIR}"
+
+
+def test_a_bad_requires_is_a_set_error(tmp_path):
+    good = {"area": "x", "preset": "p", "benchmarks": [{"name": "a", "command": ["c"], "metrics": {"m": {"source": "wall"}}}]}
+    for bad in ("python3 check.py", ["python3", 3], 7):
+        broken = {**good, "benchmarks": [{**good["benchmarks"][0], "requires": bad}]}
+        with pytest.raises(perf.PerfError, match="benchmark 'a': 'requires' must be a list of strings"):
+            perf.load_set(write_rules(tmp_path / "r.md", broken))
+    ok = {**good, "benchmarks": [{**good["benchmarks"][0], "requires": ["c", "--check"]}]}
+    assert perf.load_set(write_rules(tmp_path / "r.md", ok))["benchmarks"][0]["requires"] == ["c", "--check"]
+
+
 def run_with_failures(tmp_path, bad: dict, *extra: str) -> tuple[subprocess.CompletedProcess, dict]:
     """A whole run of the benchmark `bad` beside a good one, `here`; returns the process and the `--json` report."""
     good = {"name": "here", "warmup": 0, "command": ["{python}", "-c", "print('{\"ms\": 5}')"], "metrics": {"ms": {"source": "json", "key": "ms"}}}
