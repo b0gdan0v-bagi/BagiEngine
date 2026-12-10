@@ -1,7 +1,8 @@
 # What the owner's CI may build of this repository: graphs of jobs on the owner's Mac and Windows PC. The format and the program
 # that runs it are outside this repository (tools/CLAUDE.md, "pipelines.toml").
-# A step is one command without a shell. A job runs in a clean worktree at the commit; the key and the tokens stay in the .env of
-# the main checkout, which the scripts find through git.
+# A step is one command without a shell. A job runs in a worktree cleaned at the commit, except the `keep` folders of the jobs that
+# build, which hold the build between runs; the key and the tokens stay in the .env of the main checkout, which the scripts find
+# through git.
 version = 1
 
 # The demo for the browser and Android: built, tried by the owner while the tests run, and then the same files go to the engine's site.
@@ -13,6 +14,7 @@ title = "BagiDemo: web and APK, to the site after the tests"
 title = "The demo with the editor for the browser"
 runs-on = ["macos"]
 timeout-minutes = 120
+keep = ["build/"]
 # --smoke: the page passes the browser smoke (the machine's Playwright venv, installed when missing) before its tar is handed on
 steps = ["${python} tools/web/web_target.py --target engine-demo --no-tests --smoke"]
 artifacts = { package = "build/web-target/engine-demo.tar" }
@@ -21,6 +23,7 @@ artifacts = { package = "build/web-target/engine-demo.tar" }
 title = "The signed APK"
 runs-on = ["macos"]
 timeout-minutes = 120
+keep = ["build/"]
 steps = ["${python} tools/mobile/apk_target.py --target BagiDemo --no-tests"]
 artifacts = { apk = "build/android-release/apk/BagiDemo.apk" }
 
@@ -76,6 +79,7 @@ options = ["debug", "release"]
 [pipelines.desktop.jobs.macos]
 runs-on = ["macos"]
 timeout-minutes = 90
+keep = ["build/", ".venv/"]
 steps = [
     "${python} -m venv .venv",
     "${python} -m pip --python .venv --quiet --disable-pip-version-check install -r requirements.txt",
@@ -86,6 +90,7 @@ artifacts = { package = "dist/BagiDemo-macos" }
 [pipelines.desktop.jobs.windows]
 runs-on = ["windows"]
 timeout-minutes = 90
+keep = ["build/", ".venv/"]
 steps = [
     "${python} -m venv .venv",
     "${python} -m pip --python .venv --quiet --disable-pip-version-check install -r requirements.txt",
@@ -100,6 +105,7 @@ title = "Every test on Windows"
 [pipelines.windows-tests.jobs.tests]
 runs-on = ["windows"]
 timeout-minutes = 180
+keep = ["build/", ".venv/"]
 steps = [
     "${python} -m venv .venv",
     "${python} -m pip --python .venv --quiet --disable-pip-version-check install -r requirements.txt -r tools/control/requirements.txt",
