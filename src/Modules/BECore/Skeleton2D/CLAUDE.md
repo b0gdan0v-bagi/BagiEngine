@@ -11,6 +11,7 @@ The engine's own 2D skeletal animation: reflected data, a validator for untruste
 | `SkeletonCurve.h/.cpp` | `EvaluateCurve`, `SampleKeys`: the curve of a segment and the values of a channel at a time |
 | `SkeletonSampler.h/.cpp` | `SampleClip`, `BlendPoseInto`, `CollectClipEvents`: a clip at a time into a pose, and the events of a time interval |
 | `SkeletonAnimator.h/.cpp` | `SkeletonAnimator`: tracks, cross-fades, masks and passed events over a pose |
+| `SkeletonResource.h/.cpp`, `SkeletonLoader.h/.cpp` | the validated data as an `IResource`, its loader and `ReadSkeletonData` |
 
 ## Conventions
 
@@ -74,4 +75,8 @@ The twin of `ModelAnimator` (`Model/CLAUDE.md`, "Playing"): the same rules unles
 - **Time:** a looping clip wraps, a one-shot holds its end and is `IsFinished`. A speed below 0 or not finite is 0; a step that is not above 0 or not finite does nothing; a clip of no duration shows its pose at 0.
 - **Events** (`Advance` returns the ones passed, valid until the next call): after the old time up to and including the new one; the start too in the first step of a play; across a wrap `(old, duration]` then `[0, new]`, so an event at the end of the clip comes at the end of the loop and one at 0 at the wrap; a step as long as the clip passes each event once. Only a track's current clip reports, never one that fades out, was stopped or sits on a track of weight 0. `SetTime` is a seek and reports nothing. A clip of no duration reports its events at 0 once.
 
-Tests: `tests/BECore/SkeletonValidateTest.cpp`, `tests/BECore/SkeletonDataTest.cpp`; `tests/BECore/SkeletonTest/SkeletonTestData.h` builds the skeleton every later test uses.
+## Loading (`SkeletonLoader.h`)
+
+`.skeleton.xml` and `.skeleton.bin` are read through `OpenDeserializer` (the plain binary of an asset, not the content `.bin` of the cook), the root object is named `skeleton` (`kSkeletonRootName`). `ReadSkeletonData` reads it and runs `ValidateSkeleton`; a value the deserializer could not read is a refusal as well (the default it would leave is a wrong skeleton, not a missing one). A refused file is a `Failed` `SkeletonResource` with no data and one log line, so a resource that is `Loaded` is whole. The loader is CPU only and may run on a pool thread.
+
+Tests: `tests/BECore/Skeleton*Test.cpp`; `tests/BECore/SkeletonTest/SkeletonTestData.h` builds the skeleton every test uses.
