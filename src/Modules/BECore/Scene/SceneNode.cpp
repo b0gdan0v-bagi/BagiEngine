@@ -155,7 +155,7 @@ namespace BECore {
     }
 
     void SceneNode::RemoveComponent(PoolString typeName) {
-        auto it = eastl::find_if(_components.begin(), _components.end(), [&typeName](const IntrusivePtr<IComponent>& comp) { return PoolString::Intern(comp->GetTypeMeta().typeName) == typeName; });
+        auto it = eastl::find_if(_components.begin(), _components.end(), [name = typeName.ToStringView()](const IntrusivePtr<IComponent>& comp) { return comp->GetTypeMeta().typeName == name; });
 
         if (it != _components.end()) {
             // The component may die with the list's reference, and its destructor must find the node as it is after the removal
