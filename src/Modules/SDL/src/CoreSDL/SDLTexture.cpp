@@ -2,6 +2,7 @@
 
 #include <BECore/Renderer/MipChain.h>
 #include <CoreSDL/SDLRendererBackend.h>
+#include <CoreSDL/SDLUtils.h>
 #include <Generated/SDLTexture.gen.hpp>
 #include <SDL3/SDL.h>
 
@@ -11,13 +12,14 @@ namespace BECore {
         Destroy();
     }
 
-    SDLMipTextures::SDLMipTextures(SDLMipTextures&& other) noexcept : _handles(std::exchange(other._handles, {})), _count(std::exchange(other._count, 0)) {}
+    SDLMipTextures::SDLMipTextures(SDLMipTextures&& other) noexcept : _handles(std::exchange(other._handles, {})), _count(std::exchange(other._count, 0)), _applied(other._applied) {}
 
     SDLMipTextures& SDLMipTextures::operator=(SDLMipTextures&& other) noexcept {
         if (this != &other) {
             Destroy();
             _handles = std::exchange(other._handles, {});
             _count = std::exchange(other._count, 0);
+            _applied = other._applied;
         }
         return *this;
     }
@@ -44,6 +46,36 @@ namespace BECore {
             backend.CountTextureUpload(chain.GetWidth(level), chain.GetHeight(level));
         }
         return textures;
+    }
+
+    void SDLMipTextures::ApplyState(uint32_t level, BlendMode blend, const Color& tint) const {
+        SDL_Texture* handle = Get(level);
+        ASSERT(handle);
+        AppliedState& applied = _applied[level];
+        if (applied.blend != blend) {
+            SDL_SetTextureBlendMode(handle, SDLUtils::ToSDLBlendMode(blend));
+            applied.blend = blend;
+        }
+        if (applied.tint.r != tint.r || applied.tint.g != tint.g || applied.tint.b != tint.b) {
+            SDL_SetTextureColorMod(handle, tint.r, tint.g, tint.b);
+            applied.tint.r = tint.r;
+            applied.tint.g = tint.g;
+            applied.tint.b = tint.b;
+        }
+        if (applied.tint.a != tint.a) {
+            SDL_SetTextureAlphaMod(handle, tint.a);
+            applied.tint.a = tint.a;
+        }
+    }
+
+    void SDLMipTextures::ApplyBlend(uint32_t level, BlendMode blend) const {
+        SDL_Texture* handle = Get(level);
+        ASSERT(handle);
+        AppliedState& applied = _applied[level];
+        if (applied.blend != blend) {
+            SDL_SetTextureBlendMode(handle, SDLUtils::ToSDLBlendMode(blend));
+            applied.blend = blend;
+        }
     }
 
     void SDLMipTextures::Destroy() {

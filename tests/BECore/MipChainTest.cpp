@@ -1,4 +1,6 @@
+#include <BECore/Math/Vec2.h>
 #include <BECore/Renderer/MipChain.h>
+#include <cmath>
 #include <gtest/gtest.h>
 #include <limits>
 
@@ -42,6 +44,22 @@ namespace BECore::Tests {
             const GeometryVertex topRight{side, 0.0f, kWhite, texelsAcross / kPicture, 0.0f};
             const GeometryVertex bottomLeft{0.0f, side, kWhite, 0.0f, texelsDown / kPicture};
             return MipChain::TexelsPerPixel(topLeft, topRight, bottomLeft, kPicture, kPicture);
+        }
+
+        // The corners of a picture of @p side texels shown as a quad of @p scale pixels per texel turned by @p degrees, as the batcher lays its two
+        // triangles out (top-left, top-right, bottom-left and bottom-left, top-right, bottom-right)
+        Array<GeometryVertex, 4> TurnedQuad(float side, float scale, float degrees, bool flip) {
+            const float radians = degrees * 3.14159265f / 180.0f;
+            const float cosine = std::cos(radians);
+            const float sine = std::sin(radians);
+            const float extent = side * scale;
+            const Array<Vec2, 4> corners{Vec2{0.0f, 0.0f}, Vec2{extent, 0.0f}, Vec2{0.0f, extent}, Vec2{extent, extent}};
+            Array<GeometryVertex, 4> quad{};
+            for (size_t i = 0; i < quad.size(); ++i) {
+                const float u = i % 2 == 0 ? 0.0f : 1.0f;
+                quad[i] = {50.0f + corners[i].x * cosine - corners[i].y * sine, 20.0f + corners[i].x * sine + corners[i].y * cosine, kWhite, flip ? 1.0f - u : u, i < 2 ? 0.0f : 1.0f};
+            }
+            return quad;
         }
 
     }  // namespace
@@ -184,6 +202,42 @@ namespace BECore::Tests {
 
         EXPECT_EQ(MipChain::TexelsPerPixel(a, b, c, 64.0f, 64.0f), 0.0f);
         EXPECT_EQ(MipChain::TexelsPerPixel(a, a, a, 64.0f, 64.0f), 0.0f);
+    }
+
+    TEST(MipChainTest, TheLevelOfATriangleIsThatOfItsTexelsPerPixel) {
+        constexpr uint32_t kLevels = 9;
+        constexpr float kSides[] = {1.0f, 3.0f, 32.0f, 64.0f, 100.0f, 257.0f};
+        // Around each power of two, where the slack of ChooseLevel() decides, and far from them
+        constexpr float kScales[] = {0.01f, 0.1f, 0.24f, 0.2499f, 0.25f, 0.2501f, 0.4999f, 0.5f, 0.5001f, 0.7f, 0.9999f, 1.0f, 1.0001f, 1.3f, 2.0f, 7.5f, 64.0f};
+        size_t checked = 0;
+        for (const float side : kSides) {
+            for (const float scale : kScales) {
+                for (float degrees = 0.0f; degrees < 360.0f; degrees += 7.5f) {
+                    for (const bool flip : {false, true}) {
+                        const Array<GeometryVertex, 4> quad = TurnedQuad(side, scale, degrees, flip);
+                        const GeometryVertex* const triangles[2][3] = {{&quad[0], &quad[1], &quad[2]}, {&quad[2], &quad[1], &quad[3]}};
+                        for (const auto& triangle : triangles) {
+                            const float rate = MipChain::TexelsPerPixel(*triangle[0], *triangle[1], *triangle[2], side, side);
+                            EXPECT_EQ(MipChain::ChooseTriangleLevel(*triangle[0], *triangle[1], *triangle[2], side, side, kLevels), MipChain::ChooseLevel(rate, kLevels))
+                                << "side " << side << " scale " << scale << " turn " << degrees << " flip " << flip;
+                            ++checked;
+                        }
+                    }
+                }
+            }
+        }
+        EXPECT_GT(checked, 10000u);
+    }
+
+    TEST(MipChainTest, TheLevelOfATriangleStaysWithinTheLevelsAndOnZeroWithoutArea) {
+        const Array<GeometryVertex, 4> quad = TurnedQuad(64.0f, 0.01f, 0.0f, false);
+        EXPECT_EQ(MipChain::ChooseTriangleLevel(quad[0], quad[1], quad[2], 64.0f, 64.0f, 4), 3u);
+        EXPECT_EQ(MipChain::ChooseTriangleLevel(quad[0], quad[1], quad[2], 64.0f, 64.0f, 1), 0u);
+
+        const GeometryVertex a{0.0f, 0.0f, kWhite, 0.0f, 0.0f};
+        const GeometryVertex b{4.0f, 4.0f, kWhite, 1.0f, 0.0f};
+        const GeometryVertex c{8.0f, 8.0f, kWhite, 0.0f, 1.0f};
+        EXPECT_EQ(MipChain::ChooseTriangleLevel(a, b, c, 64.0f, 64.0f, 7), 0u);
     }
 
 }  // namespace BECore::Tests

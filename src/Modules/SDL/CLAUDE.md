@@ -42,7 +42,7 @@ The web (Emscripten) has no Vulkan: the window config and the renderer come from
 `--headless` (`ApplicationOptions::headless`, set by `Application` from `ControlSettings`; `Control/CLAUDE.md`) runs a game with no window at all:
 
 - `SDLMainWindow` sets the hint `SDL_HINT_VIDEO_DRIVER` to `dummy` before `SDL_Init` (reset on `Destroy()`) and takes `SDL_WINDOW_VULKAN` out of the flags. The window has the configured size, or the one of `--window` / `--density` / `set_window` (`.claude/rules/control-window-api.md`).
-- `SDL3ApplicationFabric` ignores the `renderer` attribute and creates `SDLRendererBackend`, which asks SDL for the `software` renderer when its window is headless (Vulkan runs windowless in GPU tests only). The texture loader follows the renderer (`SDLTextureLoader::CanLoad`).
+- `SDL3ApplicationFabric` ignores the `renderer` attribute and creates `SDLRendererBackend`, which asks SDL for the `software` renderer when its window is headless. The texture loader follows the renderer (`SDLTextureLoader::CanLoad`).
 - The `dummy` driver with the software renderer works on macOS and Windows 11, and the Editor run mode too (`--headless --editor`: ImGui and the viewport target run on it); a hidden `cocoa` window with it does not (`software not available`), and `offscreen` needs OpenGL.
 - A headless game has no vsync: on the real clock it draws as fast as it can, so use `--manual-clock`.
 
@@ -60,7 +60,7 @@ The `screenshot` method (`RegisterScreenshotControl`, registered by `SDL3Applica
 
 ## Mip levels
 
-`SDL_Renderer` has no mipmaps, so `SDLTexture` keeps each level of its `MipChain` as a texture of its own (level 0 is the handle ImGui gets). A draw takes the nearest level (`MipChain::ChooseLevel`) with bilinear filtering and no blend between levels. A quad chooses by its more shrunk axis and scales its source rect to the level; `DrawGeometry` and a batch choose per triangle, one `SDL_RenderGeometryRaw` per run of equal level, in order, still one submission to `RenderCounters`. The software renderer cuts a level's source rect to whole texels: an edge between texels of the level moves, and a part that would span less than one is drawn from a larger level. Render targets have no levels.
+`SDL_Renderer` has no mipmaps, so `SDLTexture` keeps each level of its `MipChain` as a texture of its own (level 0 is the handle ImGui gets). A draw takes the nearest level (`MipChain::ChooseLevel`) with bilinear filtering and no blend between levels. A quad chooses by its more shrunk axis and scales its source rect to the level; `DrawGeometry` and a batch choose per triangle, one `SDL_RenderGeometryRaw` per run of equal level, in order, still one submission to `RenderCounters`. The software renderer cuts a level's source rect to whole texels: an edge between texels of the level moves, and a part that would span less than one is drawn from a larger level. Render targets have no levels. **Every set of a blend mode or a modulation on a level goes through `SDLMipTextures::ApplyState()` / `ApplyBlend()`**, which call SDL only on a change (each setter is a locked lookup of the texture); a setter elsewhere makes the record lie.
 
 ## Render targets
 
@@ -109,8 +109,8 @@ The browser build (`ENGINE_TARGET_WEB`, presets `web-release` / `web-debug` and 
 - **Text input.** SDL types a hardware keyboard and opens no on-screen one. Where the pointer is coarse `SDLWebTextInput` focuses a hidden `<input>` over the field, keeps what it types from SDL's window handlers and queues it for the provider (`RouteWebTextEvent`, pure); its listeners wake the loop. Platforms and limits: `.claude/rules/ui-text-field.md`.
 - **Clipboard.** SDL has none on the web: `SDLClipboard.cpp` has `EM_ASM` glue over `navigator.clipboard` and the `paste` event (`BECore/Clipboard/CLAUDE.md`, "Browser").
 - **Posting data.** `SDLWebPost` calls `window.bagiWebPost` (`web/shell.html`): `start` returns an id (0 = refused), `poll` -1 pending, 0 failed, else the HTTP status once; main thread only, the body read from a `HEAPU8.slice` (a view of shared memory is refused). Limits: `SDLWebPost.h`; server end: `serve.py` (`tools/web/CLAUDE.md`).
-- **Tests.** `FitWindowSize` and `SafeAreaFromInsets` run on the desktop (`WebCanvasTest`). EM_ASM code is stringized as written: keep it between `// clang-format off/on`.
-- **Checked** in headless Chromium and Edge (emulated touch and pixel ratio): the canvas fills the window and follows `set_viewport_size`. **Not checked:** the fullscreen, safe area and posting glue (compiled, not run), a real phone and its keyboard, a real GPU, Firefox and Safari.
+- **EM_ASM** code is stringized as written: keep it between `// clang-format off/on`.
+- **Not checked:** the fullscreen, safe area and posting glue (compiled, not run), a real phone and its keyboard, a real GPU, Firefox and Safari.
 
 ## ImGui + SDL3
 
