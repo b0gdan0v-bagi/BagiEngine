@@ -92,7 +92,7 @@ namespace BECore {
          * @brief Adds @p root; a root that breaks one of the rules is a programming error (`ASSERT`) and the first one stays
          *
          * The rules: a name and a mount and a folder, each not empty; a name and a type folder of one root unique; a type folder is a single
-         * folder name; the mount is not `config`; the suffix ends in `.xml` and has a name before it.
+         * folder name; the mount is not `config`; the part is not `Common`; the suffix ends in `.xml` and has a name before it.
          */
         void Register(const ContentRoot& root);
 

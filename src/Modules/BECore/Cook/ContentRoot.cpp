@@ -35,6 +35,9 @@ namespace BECore {
             if (root.mount == MountPoints::config.View()) {
                 return "the mount point config belongs to the config cook";
             }
+            if (root.part == AssetPurpose::Common) {
+                return "the part of a content root is sim, visual or editor";
+            }
             if (BinarySuffixOf(root.suffix).empty()) {
                 return "the suffix of a content root ends in .xml after a name";
             }
