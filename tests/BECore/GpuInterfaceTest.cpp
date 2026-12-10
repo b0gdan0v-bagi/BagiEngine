@@ -7,6 +7,7 @@
 #include <Common/Require.h>
 #include <CoreSDL/SDLRendererBackend.h>
 #include <gtest/gtest.h>
+#include <limits>
 
 namespace BECore::Tests {
 
@@ -285,6 +286,21 @@ namespace BECore::Tests {
         EXPECT_FALSE(device.CreatePipeline(twice).has_value());
     }
 
+    TEST(GpuInterfacePipelineTest, AnAttributeOffsetThatWrapsTheSumIsRefused) {
+        RecordingGpuDevice device;
+        PipelineDesc exact = MakeLitDesc();
+        exact.instanceLayout.stride = 16;
+        exact.instanceLayout.AddAttribute(3, VertexFormat::Float4, 0);
+        PipelineDesc wrapping = exact;
+        wrapping.instanceLayout.attributes[0].offset = 0xFFFFFFFCu;
+        PipelineDesc oneByteOver = exact;
+        oneByteOver.instanceLayout.attributes[0].offset = 1;
+
+        EXPECT_TRUE(device.CreatePipeline(exact).has_value()) << "offset + size == stride fits";
+        EXPECT_FALSE(device.CreatePipeline(wrapping).has_value()) << "0xFFFFFFFC + 16 wraps to 12";
+        EXPECT_FALSE(device.CreatePipeline(oneByteOver).has_value());
+    }
+
     TEST(GpuInterfacePipelineTest, AnInstanceLayoutFitsItsStrideAndSharesNoLocation) {
         RecordingGpuDevice device;
         PipelineDesc instanced = MakeLitDesc();
@@ -396,6 +412,24 @@ namespace BECore::Tests {
         f.device.BeginPass(pass);
 
         EXPECT_FALSE(f.device.IsPassOpen());
+        EXPECT_EQ(f.device.errors.size(), 1u);
+    }
+
+    TEST(GpuInterfacePassTest, ANanDepthClearValueIsRefusedAndTheEndsAreAccepted) {
+        Fixture f;
+        PassDesc nan = f.MakeDepthPass();
+        nan.depth->clearValue = std::numeric_limits<float>::quiet_NaN();
+        f.device.BeginPass(nan);
+        EXPECT_FALSE(f.device.IsPassOpen());
+        EXPECT_EQ(f.device.errors.size(), 1u);
+
+        for (const float value : {0.0f, 1.0f}) {
+            PassDesc pass = f.MakeDepthPass();
+            pass.depth->clearValue = value;
+            f.device.BeginPass(pass);
+            EXPECT_TRUE(f.device.IsPassOpen()) << value;
+            f.device.EndPass();
+        }
         EXPECT_EQ(f.device.errors.size(), 1u);
     }
 
