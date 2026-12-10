@@ -258,9 +258,9 @@ namespace BECore {
         RegisterPlayControl(*_controlService, *_playSession, *_time, [] { return GetWidgetManager().GetMode(); });
     }
 
-    void CoreManager::OnApplicationInit(PassKey<Application>) {
+    void CoreManager::OnApplicationInit(PassKey<Application>, RunMode requested) {
         BE_PROFILE_SCOPE("CoreManager::OnApplicationInit");
-        _widgetManager->CreateWidgets();
+        _widgetManager->CreateRequestedWidgets(requested);
         // SceneConfig with its node files. A build that edits reads them through the images, which then hold what the scenes were made from
         _sceneManager = kEditorBuilt ? LoadSceneManagerFromConfig(*_configManager, *_nodeFileImages) : LoadSceneManagerFromConfig();
         _sceneManager->Initialize();
