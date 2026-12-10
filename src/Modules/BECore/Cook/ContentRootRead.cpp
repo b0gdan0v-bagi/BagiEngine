@@ -101,7 +101,7 @@ namespace BECore {
                 return;
             }
             String listError;
-            const Vector<Path> files = ListContentFiles(folder, listError);
+            const Vector<ContentRootFile> files = ListContentRootFiles(root, folder, listError);
             if (!listError.empty()) {
                 listing.errors.push_back(eastl::move(listError));
                 return;
@@ -109,8 +109,9 @@ namespace BECore {
 
             HashMap<String, LayerFiles> inLayer;
             Vector<String> order;
-            for (const Path& relative : files) {
-                const ContentPathClass kind = ClassifyContentPath(root, relative.View());
+            for (const ContentRootFile& file : files) {
+                const Path& relative = file.relative;
+                const ContentPathClass& kind = file.kind;
                 if (kind.kind == ContentPathKind::Misplaced) {
                     listing.errors.push_back(Format("{}: {}", (folder / relative).View(), kind.reason));
                     continue;
