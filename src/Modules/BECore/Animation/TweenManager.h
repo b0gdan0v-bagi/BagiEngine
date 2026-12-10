@@ -92,6 +92,9 @@ namespace BECore {
         /// `handle->Seek(seconds)` for a handle of this manager; false for a null or foreign handle too
         bool Seek(const IntrusivePtr<TweenHandle>& handle, float seconds);
 
+        /// `handle->SetSpeed(speed)` for a handle of this manager; false for a null or foreign handle too
+        bool SetSpeed(const IntrusivePtr<TweenHandle>& handle, float speed);
+
         /// Advances every tween by @p dt seconds (the frame time). A @p dt of zero, negative or NaN does nothing, and so does a call from a callback
         /// that runs during `Advance` or `CancelAll` (the walk is on)
         void Advance(float dt);
@@ -125,6 +128,7 @@ namespace BECore {
             EaseType ease = EaseType::Linear;
             TweenState state = TweenState::Waiting;
             AnimationFrameClass frameClass = AnimationFrameClass::FiniteEffect;
+            float speed = 1.0f;  // clip seconds per second of frame time after the delay; changed only for a played timeline (`timeline` set)
             TweenRunMode mode = TweenRunMode::Once;
             TweenApply apply;
             Timeline* timeline = nullptr;  // `Play` only: the timeline the setter owns, which `Seek` puts in place (the heap object does not move with the slot)
@@ -152,6 +156,9 @@ namespace BECore {
         IntrusivePtr<TweenHandle> LoopErased(const TweenSettings& settings, TweenApply apply, MoveOnlyFunction<void()> onCancel);
         void CancelTween(uint32_t id);
         bool SeekTween(uint32_t id, float seconds);
+        bool SetSpeedOfTween(uint32_t id, float speed);
+        [[nodiscard]] static float TimeOf(const Slot& slot);
+        static void AddElapsed(Slot& slot, float dt);
         void Step(Slot& slot, float dt);
         [[nodiscard]] static bool IsRunDone(const Slot& slot);
         void StepLoop(Slot& slot, float dt);

@@ -97,6 +97,11 @@ namespace BECore {
         /// Of a `TweenManager::Loop`, the progress of the current turn. Always 0 for the handle of an endless timeline (`TweenManager::Play`): it has no end to measure against
         [[nodiscard]] float GetProgress() const;
 
+        /// Seconds into the run, in the units `Seek` takes: the `delay` is not counted, repeats are (the clip seconds of a played timeline, whatever
+        /// its `SetSpeed`). 0 while waiting, the duration once completed, where it stopped when cancelled. Of an endless run the seconds of its
+        /// clock, of a `TweenManager::Loop` the time into the current turn. A cheap read, no allocation
+        [[nodiscard]] float GetTime() const;
+
         /// The frame class of the tween: `FiniteEffect` for `Start` and `Delay`, `DecorativeLoop` for `Loop` (both unless `TweenSettings::frameClass` names
         /// another), the class of the timeline for `Play`
         [[nodiscard]] AnimationFrameClass GetFrameClass() const {
@@ -121,6 +126,17 @@ namespace BECore {
          * is the duration, a negative one zero. Safe from a callback or a setter of a walk (`Animation/CLAUDE.md`, rule 18).
          */
         bool Seek(float seconds);
+
+        /**
+         * @brief Sets how many clip seconds of a played timeline (`TweenManager::Play`, finite or endless) pass per second of frame time; 1 is
+         * the default. It takes effect from the next `Advance`, never moves the time reached, and does not touch the `delay` of `Play` (game
+         * time), a `Seek` (clip seconds) or `GetTime`.
+         *
+         * Returns false, and changes nothing, for a speed that is not finite or not above 0 (no tween stands still: there is no pause), and for a
+         * finished tween or one that is not a played timeline (`Start`, `Loop`, `Delay`). No allocation; safe from a callback or a setter
+         * (`Animation/CLAUDE.md`, rule 19).
+         */
+        bool SetSpeed(float speed);
 
         /**
          * @brief Registers @p continuation to be resumed when the tween finishes. @p owner identifies the waiter for `RemoveWaiter`
@@ -157,6 +173,7 @@ namespace BECore {
         TweenState _state = TweenState::Cancelled;  // terminal: valid while `_manager` is null
         AnimationFrameClass _frameClass = AnimationFrameClass::FiniteEffect;
         float _progress = 0.0f;  // terminal, like `_state`
+        float _time = 0.0f;      // terminal, like `_state`: what `GetTime` answers once finished
         MoveOnlyFunction<void()> _onComplete;
         MoveOnlyFunction<void()> _onCancel;
         // In registration order; resumed (and removed one by one) by the manager when the tween finishes. One inline: the usual waiter is

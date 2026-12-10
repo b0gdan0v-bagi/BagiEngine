@@ -172,6 +172,10 @@ namespace BECore {
         }
     }
 
+    float Timeline::GetTime() const {
+        return static_cast<float>(static_cast<double>(_iteration) * static_cast<double>(_end) + _clock);
+    }
+
     void Timeline::Reset() {
         ++_epoch;
         _clock = 0.0;

@@ -13,6 +13,10 @@ namespace BECore {
         return _manager != nullptr ? _manager->SlotOf(_id).progress : _progress;
     }
 
+    float TweenHandle::GetTime() const {
+        return _manager != nullptr ? TweenManager::TimeOf(_manager->SlotOf(_id)) : _time;
+    }
+
     void TweenHandle::Cancel() {
         if (_manager != nullptr) {
             _manager->CancelTween(_id);
@@ -21,6 +25,10 @@ namespace BECore {
 
     bool TweenHandle::Seek(float seconds) {
         return _manager != nullptr && _manager->SeekTween(_id, seconds);
+    }
+
+    bool TweenHandle::SetSpeed(float speed) {
+        return _manager != nullptr && _manager->SetSpeedOfTween(_id, speed);
     }
 
     TweenManager::~TweenManager() {
@@ -166,6 +174,7 @@ namespace BECore {
         // The state first, the callables after: their destructors may reach this tween or the manager again and must see it finished
         handle._state = terminal;
         handle._progress = slot.progress;
+        handle._time = TimeOf(slot);  // before the setter, which owns the timeline of an endless run, can go
         handle._manager = nullptr;
         slot.state = terminal;
         --_liveCounts[+slot.frameClass];
@@ -250,6 +259,50 @@ namespace BECore {
         return true;
     }
 
+    bool TweenManager::SetSpeed(const IntrusivePtr<TweenHandle>& handle, float speed) {
+        return handle != nullptr && handle->_manager == this && SetSpeedOfTween(handle->_id, speed);
+    }
+
+    bool TweenManager::SetSpeedOfTween(uint32_t id, float speed) {
+        if (!std::isfinite(speed) || !(speed > 0.0f)) {
+            return false;
+        }
+        Slot& slot = SlotOf(id);
+        if (slot.timeline == nullptr || !IsLive(slot.state)) {
+            return false;
+        }
+        slot.speed = speed;
+        return true;
+    }
+
+    float TweenManager::TimeOf(const Slot& slot) {
+        switch (slot.mode) {
+            case TweenRunMode::Endless:
+                return slot.state == TweenState::Waiting || slot.timeline == nullptr ? 0.0f : slot.timeline->GetTime();
+            case TweenRunMode::Loop:
+                return slot.state == TweenState::Waiting ? 0.0f : slot.elapsed;
+            case TweenRunMode::Once:
+                break;
+        }
+        return std::clamp(slot.elapsed - slot.delay, 0.0f, std::max(slot.duration, 0.0f));
+    }
+
+    void TweenManager::AddElapsed(Slot& slot, float dt) {
+        if (slot.speed == 1.0f) {
+            slot.elapsed += dt;
+            return;
+        }
+        if (slot.state != TweenState::Waiting) {
+            slot.elapsed += dt * slot.speed;
+            return;
+        }
+        // The delay is game time, the speed scales what is left of the step after it
+        slot.elapsed += dt;
+        if (slot.elapsed > slot.delay) {
+            slot.elapsed = slot.delay + (slot.elapsed - slot.delay) * slot.speed;
+        }
+    }
+
     void TweenManager::Complete(Slot& slot) {
         Retired retired = Retire(slot, TweenState::Completed);
         const uint32_t clearCount = _clearCount;
@@ -275,15 +328,15 @@ namespace BECore {
     }
 
     void TweenManager::StepEndless(Slot& slot, float dt) {
-        float seconds = dt;
+        float seconds = dt * slot.speed;
         if (slot.state == TweenState::Waiting) {
             slot.elapsed += dt;
             if (slot.elapsed < slot.delay) {
                 return;
             }
             slot.state = TweenState::Running;
-            seconds = slot.elapsed - slot.delay;  // rule 3: the time left after the delay
-            slot.elapsed = slot.delay;            // nothing grows past it: the timeline keeps the time
+            seconds = (slot.elapsed - slot.delay) * slot.speed;  // rule 3: the time left after the delay
+            slot.elapsed = slot.delay;                           // nothing grows past it: the timeline keeps the time
         }
         CallSetter(slot, seconds);
     }
@@ -318,7 +371,7 @@ namespace BECore {
             StepEndless(slot, dt);
             return;
         }
-        slot.elapsed += dt;
+        AddElapsed(slot, dt);
         if (slot.elapsed < slot.delay) {
             return;
         }
