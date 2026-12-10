@@ -453,3 +453,13 @@ def test_main_refuses_a_bad_settings_file_naming_it(tmp_path, monkeypatch, capsy
     monkeypatch.setattr(agentchat_bridge.agentchat_settings, "LOCAL_SETTINGS", path)
     assert agentchat_bridge.main([]) == 2
     assert "local.json" in capsys.readouterr().err
+
+
+def test_main_reads_the_settings_file_it_is_given_not_the_machines(tmp_path, monkeypatch, capsys):
+    machine = tmp_path / "machine.json"
+    machine.write_text("{}", encoding="utf-8")
+    given = tmp_path / "given.json"
+    given.write_text("{oops", encoding="utf-8")
+    monkeypatch.setattr(agentchat_bridge.agentchat_settings, "LOCAL_SETTINGS", machine)
+    assert agentchat_bridge.main(["--settings", str(given)]) == 2
+    assert "given.json" in capsys.readouterr().err

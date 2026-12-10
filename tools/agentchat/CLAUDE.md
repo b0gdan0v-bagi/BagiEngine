@@ -2,7 +2,7 @@
 
 ## Overview
 
-The program behind the editor's Chat panel: a Python **sidecar**, a client of the control API named `agentchat` (`tools/control/CLAUDE.md`, "Client names"), that pulls the user's messages and answers them on a **backend**. The editor holds and shows the conversation and knows no model; the contract (methods, params, stale reports, limits) is in `src/Widgets/AgentChat/CLAUDE.md`, "The contract". Python 3.10+, standard library only (the tool server below needs `mcp`, as `tools/control/bagi_mcp.py`). The scripted `fake` backend needs no login; the real ones (`claude_code`, `agent_sdk`) sit behind the same `Backend`.
+The program behind the editor's Chat panel: a Python **sidecar**, a client of the control API named `agentchat` (`tools/control/CLAUDE.md`, "Client names"), that pulls the user's messages and answers them on a **backend**. The editor holds and shows the conversation and knows no model; the contract (methods, params, stale reports, limits) is in `src/Widgets/AgentChat/CLAUDE.md`, "The contract". Python 3.10+, standard library only (the tool server below needs `mcp`, as `tools/control/bagi_mcp.py`). Three backends sit behind one `Backend`: the scripted `fake` (no login), `claude_code` (the `claude` program, a Claude subscription) and `agent_sdk` (the Claude Agent SDK, an API key); the two real ones give the model the one tool server below and nothing else.
 
 | File | Purpose |
 |------|---------|
@@ -19,17 +19,17 @@ The program behind the editor's Chat panel: a Python **sidecar**, a client of th
 | `agentchat_settings.py` | `load_settings`: `local.json` as `Settings` (the backend, the interpreter of the tool server, a block per backend) |
 | `agentchat_prompt.py`, `system_prompt.md` | The agent's system prompt and its loader |
 | `local.example.json`, `requirements.txt` | The settings to copy; what the tool server (`mcp`) and the `agent_sdk` backend (`claude-agent-sdk`) need |
-| `headless_check.py` | The chain end to end: a headless editor, the real bridge on `--backend fake`, a message, the echoed reply with its tool row, Clear, no `step`. Exit 0 / 1, 77 (no executable, a build without the editor) |
-| `tests/` | pytest over fakes: the settings, `FakeBackend`, the bridge against a fake editor that keeps the editor's side of the contract in Python (`test_agentchat_bridge.py`), the headless check when a Debug `BagiStress` is built; `conftest.py` keeps it off this machine's `local.json` |
+| `headless_check.py` | The chain end to end in a headless editor, no `step`. `--backend fake`: a message, the echoed reply with its tool row, Clear. `--backend claude_code`: the real `ClaudeCodeBackend` over `tests/fake_claude.py` (mode `mcp`) and the real tool server, one edit group that adds a node, read back with `scene_tree` and `history`, `undo`, Clear. Exit 0 / 1, 77 (no executable, a build without the editor, no `mcp`) |
+| `tests/` | pytest over fakes: the settings, `FakeBackend`, the bridge against a fake editor that keeps the editor's side of the contract in Python (`test_agentchat_bridge.py`), `test_agentchat_chain.py` (the real bridge, CLI backend and tool server over the fake `claude` and a fake control server), the headless check when a Debug `BagiStress` is built; `conftest.py` keeps it off this machine's `local.json` |
 
 ## Running it
 
 Start the editor with `--control`, open View > Agent Chat, then:
 
 ```bash
-python3 tools/agentchat/agentchat_bridge.py [--backend fake] [--host 127.0.0.1] [--port 8765] [--exit-with-editor]
+python3 tools/agentchat/agentchat_bridge.py [--backend fake] [--settings FILE] [--host 127.0.0.1] [--port 8765] [--exit-with-editor]
 python3 -m pytest tools/agentchat/tests        # .venv/bin/python on macOS
-python3 tools/agentchat/headless_check.py --exe build/macos-debug/bin/BagiStress
+python3 tools/agentchat/headless_check.py --exe build/macos-debug/bin/BagiStress [--backend claude_code]
 ```
 
 The bridge waits and reconnects while the editor is away. `--exit-with-editor` ends it with the editor (the panel will start it so). Ctrl+C or a `shutdown` from the editor cancels a run in work and exits.
@@ -38,7 +38,7 @@ The bridge waits and reconnects while the editor is away. `--exit-with-editor` e
 
 `tools/agentchat/local.json` (git-ignored; copy `local.example.json`), keys in camelCase as in `tools/artgen/local.json`:
 
-- `backend`: `fake` (the default), `claude_code` or `agent_sdk`. `--backend` of the bridge wins over the file.
+- `backend`: `fake` (the default), `claude_code` or `agent_sdk`. `--backend` of the bridge wins over the file, `--settings FILE` names another file (the checks do, so the machine's is never read).
 - `python`: the interpreter that runs the tool server. Empty: the checkout's `.venv` when it exists (it has `mcp`), else the sidecar's own.
 - `claude_code`: `command` (the program, or a list of arguments, never split by a shell; default `claude`), `model`, `maxBudgetUsd`.
 - `agent_sdk`: `apiKey`, `model`, `maxTurns`, `maxBudgetUsd`. No model name is written in code: empty is the program's default.
@@ -77,8 +77,16 @@ The model gets one MCP server, `agentchat_mcp.py`, and nothing else: no shell, f
 
 ## Behaviour that is easy to break
 
+- **The restrictions are in code, not in the prompt.** The tool list, the denied built-ins, `dontAsk`, the empty working folder and the key's place are set by `build_command` / `build_options` and pinned by tests; the system prompt only asks for good manners (open a group, commit, save on request). A new tool joins by an edit of `agentchat_tools.py` and the server.
+- **A key is never printed:** not in an argument, a log line, an error, a poll or a transcript (`local.json` may hold it; errors name keys, never values). The SDK backend scrubs it from every text, the CLI backend's child never gets one.
+- **A group left open is rolled back by the editor** when the run ends or is cancelled (see the tools above); a turn cut short leaves no half edit.
+- **Unknown stream events and block types are ignored** by both backends: the formats grow, and a new kind must not fail a turn.
 - **One thread talks to the editor.** A backend runs on a worker thread and only queues its reports; `tick()` forwards them (consecutive deltas of a turn joined into one call), so the control client is never used by two threads.
 - **A run is cancelled cooperatively.** `cancel` in a poll sets the run's event; a backend checks it between pieces and raises `Cancelled`. A `cancel` for a turn this process never ran (the bridge was restarted within the editor's timeout, so the editor still shows that turn running) is answered with `agentchat_done` `cancelled`, so Stop always ends a turn.
 - **A refused report is dropped, not fatal.** The turn's `done` is still sent and the worker released. `unknown_method` on a poll (no panel yet, Game mode) is waited out.
 - **The backend keeps the conversation**, so a reconnect to the same editor continues it; `reset` (the editor's Clear) drops it.
 - **Not detected on the editor's side:** a bridge restarted within the editor's silence timeout leaves its `Running` turn running until the user presses Stop (the poll carries no turn id the sidecar runs); the cancel rule above ends it then.
+
+## Left to the owner's live check
+
+No test uses a model, a login or the network. The flags of `claude` and the names of the SDK are written from `claude --help` and the SDK's `types.py` and tested over fakes, so a mismatch shows only in a live run: `claude_code` with a logged-in `claude`, then `agent_sdk` with `pip install -r tools/agentchat/requirements.txt` and a key; a small scene change, Undo, and a request outside the rules (a shell command) that must be refused.

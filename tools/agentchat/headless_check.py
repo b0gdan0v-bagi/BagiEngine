@@ -1,16 +1,22 @@
-"""Runs the agent chat end to end in a headless editor, with the real bridge on the fake backend, and fails when any step does not hold.
+"""Runs the agent chat end to end in a headless editor, with the real bridge, and fails when any step does not hold.
 
-    python tools/agentchat/headless_check.py build/macos-debug/bin/BagiStress
+    python tools/agentchat/headless_check.py --exe build/macos-debug/bin/BagiStress [--backend fake|claude_code]
 
 The editor starts as the skill `/artgen` starts it (`--editor --headless --manual-clock --control` on a free port, a throw-away
-BAGI_EDITOR_DIR), the bridge as `agentchat_bridge.py --backend fake --exit-with-editor`. Then: the bridge connects, a message is sent, the
-whole echoed reply, its tool row and the end of the turn are in the transcript, Clear empties it, and the editor quits and takes the bridge
-with it, with no `step` call: the frame counter stays at 0. Exit codes: 0 passed, 1 failed, 77 skipped (no executable, or a build without
-the editor).
+BAGI_EDITOR_DIR), the bridge as `agentchat_bridge.py --backend <backend> --exit-with-editor`. Then: the bridge connects, a message is sent, the
+reply and its tool rows and the end of the turn are in the transcript, Clear empties it, and the editor quits and takes the bridge with it,
+with no `step` call: the frame counter stays at 0.
+
+`--backend fake` (the default): the scripted echo. `--backend claude_code`: the real ClaudeCodeBackend over tests/fake_claude.py, which starts the
+real tool server it was given (settings through a throw-away file, never the machine's local.json) and edits the scene in one edit group; the
+check reads the scene and the history over its own connection, undoes the step and sees the node gone. It needs the `mcp` package.
+Exit codes: 0 passed, 1 failed, 77 skipped (no executable, a build without the editor, no `mcp`).
 """
 
 import argparse
 import contextlib
+import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -44,6 +50,14 @@ ROLE_ASSISTANT = "assistant"
 ROLE_USER = "user"
 # Long enough for several pieces of the fake backend
 MESSAGE = "Hello, agent: please echo this sentence back."
+BACKENDS = ("fake", "claude_code")
+FAKE_CLAUDE = AGENTCHAT_DIR / "tests" / "fake_claude.py"
+FAKE_CLAUDE_REPLY = "Done with the tools."
+EDIT_LABEL = "fake claude edit"
+NODE_NAME = "AgentChatCheckNode"
+# What the fake `claude` calls on the tool server: one edit group around one node
+EDIT_STEPS = [["edit_begin", {"label": EDIT_LABEL}], ["scene_add_node", {"name": NODE_NAME}], ["content_validate", {}], ["edit_commit", {}]]
+SKIP_NO_MCP = "the claude_code check needs the `mcp` package in this interpreter (.venv/bin/python)"
 
 
 class CheckFailed(Exception):
@@ -98,12 +112,19 @@ def start_editor(session: GameSession, exe: Path) -> dict[str, Any]:
     return description
 
 
-def start_bridge(port: int, log_path: Path) -> subprocess.Popen:
-    """The bridge as the editor's panel will start it: the fake backend, gone with the editor."""
+def write_settings(path: Path) -> Path:
+    """The settings of the claude_code check: the fake `claude` and this interpreter for the tool server; the machine's file is never read."""
+    path.write_text(json.dumps({"backend": "claude_code", "python": sys.executable, "claude_code": {"command": [sys.executable, str(FAKE_CLAUDE)]}}), encoding="utf-8")
+    return path
+
+
+def start_bridge(port: int, log_path: Path, backend: str, settings_path: Path) -> subprocess.Popen:
+    """The bridge as the editor's panel will start it: gone with the editor."""
+    environment = {**os.environ, "FAKE_CLAUDE_MODE": "mcp", "FAKE_CLAUDE_STEPS": json.dumps(EDIT_STEPS)}
     log = open(log_path, "wb")
-    command = [sys.executable, str(BRIDGE_SCRIPT), "--port", str(port), "--backend", "fake", "--exit-with-editor"]
+    command = [sys.executable, str(BRIDGE_SCRIPT), "--port", str(port), "--backend", backend, "--settings", str(settings_path), "--exit-with-editor"]
     try:
-        return subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
+        return subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=environment)
     finally:
         log.close()
 
@@ -118,7 +139,8 @@ def wait_for_service(session: GameSession, bridge: subprocess.Popen) -> None:
     say("bridge: connected, ready")
 
 
-def run_turn(session: GameSession) -> None:
+def send_and_wait(session: GameSession) -> list[dict[str, Any]]:
+    """Sends MESSAGE, waits for the end of the turn and returns the transcript, which must be the user's message and one reply."""
     sent = session.call("agentchat_send", {"text": MESSAGE})
     check(sent["serviceConnected"] is True, f"agentchat_send says the sidecar is not connected: {sent}")
 
@@ -127,19 +149,48 @@ def run_turn(session: GameSession) -> None:
         check(state["turn"]["state"] not in ("Failed", "Cancelled"), f"the turn ended {state['turn']['state']}: {state['turn'].get('error')}")
         return state if state["turn"]["state"] == TURN_DONE else None
 
-    state = wait_until(finished, TURN_TIMEOUT_S, "the turn to be Done")
-    messages = state["messages"]
+    messages = wait_until(finished, TURN_TIMEOUT_S, "the turn to be Done")["messages"]
     check([message["role"] for message in messages] == [ROLE_USER, ROLE_ASSISTANT], f"the transcript is not a user and an assistant message: {messages}")
     check(messages[0]["text"] == MESSAGE, f"the user's message is {messages[0]['text']!r}")
+    return messages
+
+
+def run_turn(session: GameSession) -> None:
+    messages = send_and_wait(session)
     check(messages[1]["text"] == MESSAGE, f"the reply is {messages[1]['text']!r}, expected the echo of the text")
     tools = messages[1]["tools"]
     check(len(tools) == 1 and tools[0]["state"] == TOOL_DONE, f"the assistant's message has the tool rows {tools}, expected one {TOOL_DONE}")
     say(f"turn: the reply of {len(MESSAGE)} characters came back with one tool call, done")
 
 
-def run_flow(session: GameSession, bridge: subprocess.Popen) -> None:
+def node_paths(session: GameSession) -> list[str]:
+    return [node["path"] for node in session.call("scene_tree")["nodes"]]
+
+
+def run_edit_turn(session: GameSession) -> None:
+    """The claude_code turn: the fake `claude` edits the scene through the real tool server, in one edit group."""
+    check(NODE_NAME not in node_paths(session), f"the scene has {NODE_NAME} before the turn")
+    messages = send_and_wait(session)
+    check(messages[1]["text"] == FAKE_CLAUDE_REPLY, f"the reply is {messages[1]['text']!r}, expected {FAKE_CLAUDE_REPLY!r}")
+    tools = messages[1]["tools"]
+    check(len(tools) == len(EDIT_STEPS) and all(tool["state"] == TOOL_DONE for tool in tools), f"the tool rows are {tools}, expected {len(EDIT_STEPS)} {TOOL_DONE}")
+    say(f"turn: {len(tools)} tool calls through the tool server, all done")
+    check(NODE_NAME in node_paths(session), f"the scene has no {NODE_NAME} after the turn: {node_paths(session)}")
+    history = session.call("history")
+    labels = [step["label"] for step in history["steps"]]
+    check(labels.count(EDIT_LABEL) == 1 and labels[-1] == EDIT_LABEL and history["group"] in (None, {}), f"the history is {history}, expected one step {EDIT_LABEL!r} last and no open group")
+    say(f"edit: {NODE_NAME} is in the scene, one history step labelled {EDIT_LABEL!r}")
+    session.call("undo")
+    check(NODE_NAME not in node_paths(session), f"undo left {NODE_NAME} in the scene")
+    say("undo: the node is gone")
+
+
+def run_flow(session: GameSession, bridge: subprocess.Popen, backend: str) -> None:
     wait_for_service(session, bridge)
-    run_turn(session)
+    if backend == "claude_code":
+        run_edit_turn(session)
+    else:
+        run_turn(session)
     session.call("agentchat_clear")
     check(session.call("agentchat_state")["messages"] == [], "Clear left messages in the transcript")
     say("clear: the transcript is empty")
@@ -165,10 +216,14 @@ def end_processes(session: GameSession, bridge: subprocess.Popen) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--exe", type=Path, required=True, help="a built game with the editor, e.g. build/macos-debug/bin/BagiStress")
+    parser.add_argument("--backend", choices=BACKENDS, default="fake", help="fake: the scripted echo; claude_code: the real backend over the fake `claude` and the real tool server")
     args = parser.parse_args(argv)
     exe = args.exe.expanduser().resolve()
     if not exe.is_file():
         say(f"SKIPPED: there is no executable at {exe}")
+        return EXIT_SKIPPED
+    if args.backend == "claude_code" and importlib.util.find_spec("mcp") is None:
+        say(f"SKIPPED: {SKIP_NO_MCP}")
         return EXIT_SKIPPED
 
     session = GameSession()
@@ -181,8 +236,9 @@ def main(argv: list[str] | None = None) -> int:
                 say("SKIPPED: this build has no editor")
                 session.close()
                 return EXIT_SKIPPED
-            bridge = start_bridge(description["port"], bridge_log)
-            run_flow(session, bridge)
+            settings_path = write_settings(Path(scratch) / "settings.json")
+            bridge = start_bridge(description["port"], bridge_log, args.backend, settings_path)
+            run_flow(session, bridge, args.backend)
             end_processes(session, bridge)
             problems = session.log_problems()
             check(not problems, "the editor's log has problem lines:\n" + "\n".join(problems[:10]))

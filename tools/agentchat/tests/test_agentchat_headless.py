@@ -1,6 +1,7 @@
 """The agent chat end to end in a headless editor (tools/agentchat/headless_check.py), against the Debug BagiStress.
 
-Skipped when that build is missing or has no editor.
+Both backends: the scripted fake, and the real ClaudeCodeBackend over the fake `claude` and the real tool server. Skipped when that build is missing, has no editor
+or (claude_code) there is no `mcp`.
 """
 
 import importlib.util
@@ -27,11 +28,12 @@ def debug_stress_executable() -> Path | None:
     return next((path for path in candidates if path.is_file()), None)
 
 
-def test_a_message_is_answered_through_the_bridge_without_a_frame(capsys):
+@pytest.mark.parametrize("backend", headless_check.BACKENDS)
+def test_a_message_is_answered_through_the_bridge_without_a_frame(backend, capsys):
     exe = debug_stress_executable()
     if exe is None:
         pytest.skip("no Debug BagiStress build")
-    code = headless_check.main(["--exe", str(exe)])
+    code = headless_check.main(["--exe", str(exe), "--backend", backend])
     output = capsys.readouterr().out
     if code == headless_check.EXIT_SKIPPED:
         pytest.skip("this build has no editor")
