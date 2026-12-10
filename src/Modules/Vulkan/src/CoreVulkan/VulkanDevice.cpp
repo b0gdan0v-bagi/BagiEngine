@@ -286,11 +286,13 @@ namespace BECore {
                 indices.graphicsFamily = i;
             }
 
-            // A failed query counts as no present support; it is logged for the first family only, not once per family
+            // A failed query counts as no present support; only the first failing family is logged, not one line per family
             VkBool32 presentSupport = VK_FALSE;
             const VkResult supportResult = vkGetPhysicalDeviceSurfaceSupportKHR(device, i, surface, &presentSupport);
-            const bool queried = queryFailed ? supportResult == VK_SUCCESS : VulkanSucceeded(supportResult, "vkGetPhysicalDeviceSurfaceSupportKHR");
-            if (!queried) {
+            if (supportResult != VK_SUCCESS) {
+                if (!queryFailed) {
+                    static_cast<void>(VulkanSucceeded(supportResult, "vkGetPhysicalDeviceSurfaceSupportKHR"));
+                }
                 queryFailed = true;
                 presentSupport = VK_FALSE;
             }
@@ -368,7 +370,7 @@ namespace BECore {
     bool VulkanDevice::EndSingleTimeCommands(VkCommandPool pool, VkCommandBuffer cmd) const {
         bool finished = false;
         if (VulkanSucceeded(vkEndCommandBuffer(cmd), "vkEndCommandBuffer")) {
-            // A fence of this one submit: the frames in flight on the queue are not waited for, as vkQueueWaitIdle would
+            // The fence of this submit signals after everything submitted earlier on the queue, so a wait on it ends when the upload has run
             VkFenceCreateInfo fenceInfo{};
             fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
             VkFence fence = VK_NULL_HANDLE;
