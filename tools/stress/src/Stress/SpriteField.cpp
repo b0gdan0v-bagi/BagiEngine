@@ -106,7 +106,7 @@ namespace BECore::Stress {
                 uint8_t blue = Channel(atlasIndex, cell, 2);
                 uint32_t alpha = kOpaque;
 
-                // Translucent corners: the quarter of a disc of kCornerSize around each corner of the cell
+                // Translucent corners: a triangle of kCornerSize at each corner of the cell
                 const uint32_t edgeX = std::min(localX, cellSize - 1 - localX);
                 const uint32_t edgeY = std::min(localY, cellSize - 1 - localY);
                 if (edgeX + edgeY < kCornerSize) {

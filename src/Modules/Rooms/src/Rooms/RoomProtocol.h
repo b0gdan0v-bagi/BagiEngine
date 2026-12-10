@@ -118,7 +118,7 @@ namespace BECore {
      * @brief Reads one text message of a client. Never throws, aborts or asserts, whatever the bytes are.
      *
      * Checks in this order: the size (@p maxBytes; `message_too_large`), no raw NUL byte (the JSON lexer takes it for the end of the
-     * text and would ignore what follows; `bad_message`), the text is a JSON object (`bad_message`), `v` is the integer
+     * text and would ignore what follows; `bad_message`), nesting not deeper than kMaxClientJsonDepth (`bad_message`), the text is a JSON object (`bad_message`), `v` is the integer
      * kRoomProtocolVersion (a missing or non-integer `v` is `bad_message`, another number `unsupported_version`), `type` is one of
      * ClientMessage (`bad_message`), then each field of that type. Members that the type does not read are ignored.
      *

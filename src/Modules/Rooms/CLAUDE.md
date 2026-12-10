@@ -59,7 +59,7 @@ JSON text, one message per WebSocket text message, `{"v":1,"type":"...", ...}` (
 
 | Code | Meaning |
 |------|---------|
-| `bad_message` | not JSON or not an object, a NUL byte, a missing, wrong-typed or out-of-range field, an unknown `type`, a bad `v`, a `join_room` with both or neither of `name` and `token` |
+| `bad_message` | not JSON or not an object, a NUL byte, nesting deeper than `kMaxClientJsonDepth`, a missing, wrong-typed or out-of-range field, an unknown `type`, a bad `v`, a `join_room` with both or neither of `name` and `token` |
 | `unsupported_version` | `v` is an integer other than 1 |
 | `message_too_large` | over the size limit |
 | `rate_limited` | the connection sent too fast (hub) |
