@@ -1,6 +1,8 @@
+#include <BECore/Skeleton2D/SkeletonAnimator.h>
 #include <BECore/Skeleton2D/SkeletonBatch.h>
 #include <BECore/Skeleton2D/SkeletonSkinning.h>
 #include <BECore/SkeletonTest/SkeletonTestData.h>
+#include <Common/AllocCheck.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
@@ -13,7 +15,13 @@ namespace BECore::Tests {
 
         constexpr float kTolerance = 1e-4f;
 
+        /// The frames of the allocation case: two turns of the one-second `wave`, so every key of it is passed before the count starts
+        constexpr float kFrameSeconds = 1.0f / 60.0f;
+        constexpr uint32_t kFramesPerTurn = 60;
+        constexpr uint32_t kWarmUpTurns = 2;
+
         constexpr uint32_t kPlateVertices = 4;
+        constexpr uint32_t kQuadVertexCount = 4;
         constexpr uint32_t kArmFirstVertex = 4;
         constexpr uint32_t kHandFirstVertex = 8;
 
@@ -377,6 +385,149 @@ namespace BECore::Tests {
             EXPECT_EQ(_builder->Vertices()[i].x, first[i].x) << i;
             EXPECT_EQ(_builder->Vertices()[i].u, first[i].u) << i;
         }
+    }
+
+    TEST_F(SkeletonBatchTest, TheArmWithItsAddHandIsTwoCallsAndTheBlendModeComesBack) {
+        Setup(MakeArmSkeleton());
+        Build();
+        _renderer.SetBlendMode(BlendMode::Multiply);
+
+        _builder->Draw(_renderer);
+
+        ASSERT_EQ(_renderer.calls.size(), 2u);
+        EXPECT_EQ(_renderer.calls[0].kind, DrawKind::Geometry);
+        EXPECT_EQ(_renderer.calls[0].blend, BlendMode::Alpha);
+        EXPECT_EQ(_renderer.calls[0].vertices.size(), 8u);
+        EXPECT_EQ(_renderer.calls[1].kind, DrawKind::Geometry);
+        EXPECT_EQ(_renderer.calls[1].blend, BlendMode::Add);
+        EXPECT_EQ(_renderer.calls[1].vertices.size(), 4u);
+        EXPECT_EQ(_renderer.GetBlendMode(), BlendMode::Multiply);
+    }
+
+    TEST_F(SkeletonBatchTest, OneTextureAndOneBlendModeIsOneCallWithTheBuiltBuffers) {
+        SkeletonData data = MakeArmSkeleton();
+        data.slots[ArmSkeleton::kHandSlot].blend = BlendMode::Alpha;
+        Setup(data);
+        Build();
+
+        _builder->Draw(_renderer);
+
+        // The view transform is the identity, so the output pixels are the scene units
+        ASSERT_EQ(_renderer.calls.size(), 1u);
+        const DrawCall& call = _renderer.calls[0];
+        EXPECT_EQ(call.texture, _atlas.Get());
+        ASSERT_EQ(call.vertices.size(), _builder->Vertices().size());
+        for (size_t i = 0; i < call.vertices.size(); ++i) {
+            const GeometryVertex& expected = _builder->Vertices()[i];
+            EXPECT_EQ(call.vertices[i].x, expected.x) << i;
+            EXPECT_EQ(call.vertices[i].y, expected.y) << i;
+            EXPECT_EQ(call.vertices[i].u, expected.u) << i;
+            EXPECT_EQ(call.vertices[i].v, expected.v) << i;
+            ExpectColor(call.vertices[i].color, expected.color);
+        }
+        ASSERT_EQ(call.indices.size(), _builder->Indices().size());
+        for (size_t i = 0; i < call.indices.size(); ++i) {
+            EXPECT_EQ(call.indices[i], _builder->Indices()[i]) << i;
+        }
+    }
+
+    TEST_F(SkeletonBatchTest, TwoHeroesOnOneAtlasAndBlendAreOneBatchOfTheRenderer) {
+        SkeletonData data = MakeArmSkeleton();
+        data.slots[ArmSkeleton::kHandSlot].blend = BlendMode::Alpha;
+        Setup(data);
+        SkeletonBatchBuilder second(_data, *_sprites);
+        _renderer.SetBatchingEnabled(true);
+
+        Build();
+        _builder->Draw(_renderer);
+        second.Build(*_pose, Affine2D{{1.0f, 0.0f}, {0.0f, 1.0f}, {100.0f, 0.0f}});
+        second.Draw(_renderer);
+        _renderer.Flush();
+
+        ASSERT_EQ(_renderer.calls.size(), 1u);
+        const DrawCall& batch = _renderer.calls[0];
+        EXPECT_EQ(batch.kind, DrawKind::Batch);
+        EXPECT_EQ(batch.texture, _atlas.Get());
+        ASSERT_EQ(batch.vertices.size(), 2u * 3u * kQuadVertexCount);
+        ASSERT_EQ(batch.indices.size(), 2u * 18u);
+        // The second hero's first quad starts after the 12 vertices of the first one
+        EXPECT_EQ(batch.vertices[12].x, _builder->Vertices()[0].x + 100.0f);
+        for (size_t i = 0; i < kQuadIndices.size(); ++i) {
+            EXPECT_EQ(batch.indices[18 + i], kQuadIndices[i] + 12) << i;
+        }
+        const RenderCounters counters = _renderer.TakeRenderCounters();
+        EXPECT_EQ(counters.primitives, 2u);
+        EXPECT_EQ(counters.drawCalls, 1u);
+    }
+
+    TEST_F(SkeletonBatchTest, TheClipInEffectIsOnTheCall) {
+        Setup(MakeArmSkeleton());
+        Build();
+        _renderer.PushClipRect(Rect{10.0f, 20.0f, 300.0f, 200.0f});
+
+        _builder->Draw(_renderer);
+        _renderer.PopClipRect();
+
+        ASSERT_EQ(_renderer.calls.size(), 2u);
+        for (const DrawCall& call : _renderer.calls) {
+            const Rect& clip = Require(call.clip);
+            EXPECT_EQ(clip.x, 10.0f);
+            EXPECT_EQ(clip.y, 20.0f);
+            EXPECT_EQ(clip.w, 300.0f);
+            EXPECT_EQ(clip.h, 200.0f);
+        }
+    }
+
+    TEST_F(SkeletonBatchTest, AMirroredPlacementDrawsTheSameTriangles) {
+        Setup(MakeArmSkeleton());
+        Build();
+        _builder->Draw(_renderer);
+        const RenderCounters upright = _renderer.TakeRenderCounters();
+        _renderer.ClearCalls();
+
+        Build(Affine2D{{-1.0f, 0.0f}, {0.0f, 1.0f}, {}});
+        _builder->Draw(_renderer);
+        const RenderCounters mirrored = _renderer.TakeRenderCounters();
+
+        EXPECT_EQ(_renderer.calls.size(), 2u);
+        EXPECT_EQ(mirrored.triangles, upright.triangles);
+        EXPECT_EQ(upright.triangles, 6u);
+    }
+
+    TEST_F(SkeletonBatchTest, APlacementThatIsNotANumberMakesNoCall) {
+        Setup(MakeArmSkeleton());
+        Build(Affine2D{{std::numeric_limits<float>::quiet_NaN(), 0.0f}, {0.0f, 1.0f}, {}});
+
+        _builder->Draw(_renderer);
+
+        EXPECT_TRUE(_renderer.calls.empty());
+    }
+
+    TEST_F(SkeletonBatchTest, ASteadyFrameOfAPlayingClipAllocatesNothing) {
+        Setup(MakeArmSkeleton());
+        SkeletonAnimator animator(*_pose);
+        SkeletonPlayback playback;
+        playback.clip = ArmSkeleton::kWaveClip;
+        animator.Play(0, playback);
+        const Affine2D placement{{1.0f, 0.0f}, {0.0f, 1.0f}, {50.0f, 25.0f}};
+
+        const auto frame = [&] {
+            animator.Advance(kFrameSeconds);
+            animator.Evaluate();
+            _builder->Build(*_pose, placement);
+            _builder->Draw(_renderer);
+            _renderer.ClearCalls();
+        };
+        for (uint32_t i = 0; i < kWarmUpTurns * kFramesPerTurn; ++i) {
+            frame();
+        }
+
+        // The wave swaps the arm's attachment and the draw order, so the runs change shape inside the turn
+        ExpectNoAllocations([&] {
+            for (uint32_t i = 0; i < kFramesPerTurn; ++i) {
+                frame();
+            }
+        });
     }
 
 }  // namespace BECore::Tests

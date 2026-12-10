@@ -106,6 +106,14 @@ namespace BECore {
         }
     }
 
+    void SkeletonBatchBuilder::Draw(IRenderer& renderer) const {
+        for (const SkeletonBatchRun& run : _runs) {
+            const ScopedBlendMode blend(renderer, run.blend);
+            renderer.DrawGeometry(run.texture, Span<const GeometryVertex>(_vertices.data() + run.firstVertex, run.vertexCount), Span<const int>(_indices.data() + run.firstIndex, run.indexCount), 0.0f,
+                                  0.0f);
+        }
+    }
+
     void SkeletonBatchBuilder::Append(uint32_t slot, const SlotCache& cache, const SkeletonPose& pose, const Affine2D& placement) {
         const SkeletonAttachment& attachment = *cache.attachment;
         const uint32_t vertexCount = GetAttachmentVertexCount(attachment);

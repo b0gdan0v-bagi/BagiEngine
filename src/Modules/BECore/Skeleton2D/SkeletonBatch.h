@@ -5,6 +5,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Renderer/BlendMode.h>
 #include <BECore/Renderer/GeometryVertex.h>
+#include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Skeleton2D/SkeletonData.h>
 #include <BECore/Skeleton2D/SkeletonPose.h>
@@ -50,6 +51,13 @@ namespace BECore {
          * An attachment with a vertex that is not finite after @p placement is skipped whole.
          */
         void Build(const SkeletonPose& pose, const Affine2D& placement);
+
+        /**
+         * @brief One `DrawGeometry` per run of the last `Build`, each under the blend mode of its run; the renderer's mode is the same after.
+         *
+         * `const`, so a later stage may `Build` in an update and `Draw` in `OnDraw()`. Draws nothing when no run was built.
+         */
+        void Draw(IRenderer& renderer) const;
 
         /// Valid until the next `Build`
         [[nodiscard]] Span<const GeometryVertex> Vertices() const {
