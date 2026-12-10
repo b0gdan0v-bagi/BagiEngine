@@ -2,6 +2,8 @@
 
     python3 tools/web/wasm_size/wasm_size.py tree <file.wasm> [--symbols FILE] [--depth 3] [--top 15] [--min-bytes N] [--json FILE]
     python3 tools/web/wasm_size/wasm_size.py report <file.wasm | tree.json> --html FILE [--symbols FILE] [--min-bytes N]
+    python3 tools/web/wasm_size/wasm_size.py compare <old> <new> [--symbols-old FILE] [--symbols-new FILE] [--depth 3] [--top 15] [--leaves 10]
+        [--min-bytes N] [--json FILE]
 
 `tree` prints the tree to `--depth` levels, at most `--top` children per node (a line says how many are left out), with the bytes, the
 share of the parent and the share of the file; `--json` writes the whole tree, not cut by depth (`wasm_tree.Node.to_json`). The names
@@ -11,6 +13,13 @@ come from the symbol map beside the file (a Release web link writes `<Game>.html
 `report` writes the tree as one self-contained HTML page (`report.py`): a treemap, an expandable tree and a search. The input is a
 `.wasm` (named as for `tree`) or a path that ends in `.json`, a tree saved by `tree --json`; `--min-bytes` folds the small leaves
 into one row so that the page of a Debug file stays small. Only FILE is written.
+
+`compare` prints what grew and shrank between two files, node by node of the tree (`wasm_diff.py`): the changes to `--depth` levels,
+at most `--top` children per node, then the `--leaves` biggest changes of single nodes. `<old>` and `<new>` are each a `.wasm` (named
+as for `tree`, the map by `--symbols-old` / `--symbols-new`) or a saved tree (a path that ends in `.json`, which takes no map).
+`--min-bytes` drops the changes below it from the text and folds them in the JSON; `--json` writes the whole diff (diff format 1).
+Nodes are matched by name, so two files without names (`func[<index>]`) give noise, and each such input is warned about by name.
+It exits 0 whatever grew: there is no size limit. Only the `--json` file is written.
 """
 
 from __future__ import annotations
@@ -21,6 +30,7 @@ import sys
 from pathlib import Path
 
 import report
+import wasm_diff
 import wasm_names
 import wasm_tree
 from wasm_reader import WasmError, read_module
@@ -28,6 +38,7 @@ from wasm_tree import Node
 
 DEFAULT_DEPTH = 3
 DEFAULT_TOP = 15
+DEFAULT_LEAVES = 10
 NAME_WIDTH = 110
 INDENT = "  "
 SAVED_TREE_SUFFIX = ".json"
@@ -53,13 +64,13 @@ def load_tree(wasm_path: Path, symbols_path: Path | None) -> Node:
         symbols_path = wasm_names.find_symbol_map(wasm_path)
     symbol_map = wasm_names.read_symbol_map(symbols_path) if symbols_path is not None else {}
     if module.bodies and not symbol_map and not module.function_names:
-        warn(NO_NAMES_WARNING)
+        warn(f"{wasm_path.name}: {NO_NAMES_WARNING}")
     names = wasm_names.function_names(module, symbol_map)
     indexes = list(names)
     mangled = [names[index] for index in indexes]
     demangler = wasm_names.find_demangler()
     if demangler is None and any(name.startswith(wasm_names.MANGLED_PREFIX) for name in mangled):
-        warn(NO_DEMANGLER_WARNING)
+        warn(f"{wasm_path.name}: {NO_DEMANGLER_WARNING}")
     demangled = wasm_names.demangle(mangled, demangler, warn)
     return wasm_tree.build_tree(module, dict(zip(indexes, demangled)), wasm_path.name)
 
@@ -72,6 +83,22 @@ def load_saved_tree(path: Path) -> Node:
     except ValueError as error:
         raise WasmError(f"{path}: not JSON: {error}") from error
     return Node.from_json(document)
+
+
+def load_input(path: Path, symbols: Path | None, symbols_option: str = "--symbols") -> Node:
+    """The tree of a `.wasm` (named by its map `symbols` or the one beside it) or of a saved tree (a `.json` path, which has no map)."""
+    if path.suffix.lower() != SAVED_TREE_SUFFIX:
+        return load_tree(path, symbols)
+    if symbols is not None:
+        raise WasmError(f"{symbols_option} names a symbol map of a .wasm; the saved tree {path} has its names already")
+    return load_saved_tree(path)
+
+
+def write_json(path: Path, document: dict) -> None:
+    try:
+        path.write_text(json.dumps(document), encoding="utf-8")
+    except OSError as error:
+        raise WasmError(f"{path}: {error.strerror or error}") from error
 
 
 def percent(part: int, whole: int) -> float:
@@ -109,27 +136,30 @@ def format_tree(root: Node, depth: int, top: int, min_bytes: int) -> list[str]:
 def run_tree(args: argparse.Namespace) -> int:
     tree = load_tree(args.wasm, args.symbols)
     if args.json is not None:
-        try:
-            args.json.write_text(json.dumps(tree.to_json()), encoding="utf-8")
-        except OSError as error:
-            raise WasmError(f"{args.json}: {error.strerror or error}") from error
+        write_json(args.json, tree.to_json())
     print("\n".join(format_tree(tree, args.depth, args.top, args.min_bytes)))
     return 0
 
 
 def run_report(args: argparse.Namespace) -> int:
-    if args.input.suffix.lower() == SAVED_TREE_SUFFIX:
-        if args.symbols is not None:
-            raise WasmError("--symbols names a symbol map of a .wasm; a saved tree has its names already")
-        tree = load_saved_tree(args.input)
-    else:
-        tree = load_tree(args.input, args.symbols)
+    tree = load_input(args.input, args.symbols)
     page = report.build_report(tree, args.min_bytes)
     size = report.write_page(args.html, page)
     print(f"wrote {args.html} ({size / report.MEGABYTE:.1f} MB) for {tree.name}: {tree.total:,} bytes, {tree.count:,} functions")
     note = report.page_note(page)
     if note is not None:
         print(note)
+    return 0
+
+
+def run_compare(args: argparse.Namespace) -> int:
+    old = load_input(args.old, args.symbols_old, "--symbols-old")
+    new = load_input(args.new, args.symbols_new, "--symbols-new")
+    diff = wasm_diff.diff_trees(old, new)
+    if args.json is not None:
+        shown = wasm_diff.fold_small_changes(diff, args.min_bytes) if args.min_bytes > 0 else diff
+        write_json(args.json, wasm_diff.to_json(shown, old.name, new.name))
+    print("\n".join(wasm_diff.format_diff(diff, args.depth, args.top, args.min_bytes, args.leaves)))
     return 0
 
 
@@ -157,6 +187,19 @@ def build_parser() -> argparse.ArgumentParser:
     page.add_argument("--symbols", type=Path, help="the symbol map of a .wasm (default: as for `tree`)")
     page.add_argument("--min-bytes", type=non_negative, default=0, help="fold the leaves smaller than this into one row (default: keep all)")
     page.set_defaults(run=run_report)
+    compare = commands.add_parser("compare", help="what grew and shrank between two files, node by node of the tree")
+    compare.add_argument("old", type=Path, help="a .wasm, or a tree saved by `tree --json` (a path that ends in .json)")
+    compare.add_argument("new", type=Path, help="as <old>")
+    compare.add_argument("--symbols-old", type=Path, help="the symbol map of <old> (default: as for `tree`)")
+    compare.add_argument("--symbols-new", type=Path, help="the symbol map of <new> (default: as for `tree`)")
+    compare.add_argument("--depth", type=non_negative, default=DEFAULT_DEPTH, help="levels of changes below the file (default %(default)s)")
+    compare.add_argument("--top", type=non_negative, default=DEFAULT_TOP, help="children shown per node (default %(default)s)")
+    compare.add_argument("--leaves", type=non_negative, default=DEFAULT_LEAVES, help="biggest single changes listed, 0 for none (default %(default)s)")
+    compare.add_argument(
+        "--min-bytes", type=non_negative, default=0, help="drop the changes whose size change (not whose size) is below this from the text, fold them in the JSON"
+    )
+    compare.add_argument("--json", type=Path, help="write the whole diff (diff format 1) to this file")
+    compare.set_defaults(run=run_compare)
     return parser
 
 

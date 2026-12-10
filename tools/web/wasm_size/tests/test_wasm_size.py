@@ -2,46 +2,13 @@
 
 import json
 
-import conftest
 import pytest
-import wasm_fixtures as fx
+from conftest import one_line_failure, run, write_game
 
 import wasm_names
 import wasm_size
 from test_report import embedded_tree
 from wasm_tree import Node
-
-NAMES = {"_ZA": "ns::Foo::run(int)", "_ZB": "ns::Foo::stop()", "_ZC": "ns::bar()", "_ZD": "memcpy"}
-TABLE_DEMANGLER = f"""\
-table = {NAMES!r}
-for line in data.split("\\n")[:-1]:
-    print(table.get(line, line))
-"""
-BODIES = tuple(b"\x00" * (3 * (i + 1)) + b"\x0b" for i in range(4))
-
-
-def write_game(folder, symbols="0:_ZA\n1:_ZB\n2:_ZC\n3:_ZD\n", name_section=None):
-    """`Game.wasm` of four functions and, when `symbols` is not None, `Game.html.symbols` beside it."""
-    customs = (fx.name_section(name_section),) if name_section else ()
-    wasm = folder / "Game.wasm"
-    wasm.write_bytes(fx.module(bodies=BODIES, data=(fx.active_segment(b"hello"),), customs_after=customs))
-    if symbols is not None:
-        (folder / "Game.html.symbols").write_text(symbols, encoding="utf-8")
-    return wasm
-
-
-@pytest.fixture
-def table_demangler(tmp_path_factory, monkeypatch):
-    exe = conftest.make_demangler(tmp_path_factory.mktemp("demangler"), TABLE_DEMANGLER)
-    monkeypatch.setattr(wasm_names, "find_demangler", lambda *args, **kwargs: exe)
-    return exe
-
-
-def run(capsys, *args):
-    code = wasm_size.main(list(args))
-    captured = capsys.readouterr()
-    return code, captured.out, captured.err
-
 
 def test_the_tree_is_printed_with_bytes_and_shares(tmp_path, capsys, table_demangler):
     wasm = write_game(tmp_path)
@@ -194,13 +161,6 @@ def test_report_symbols_option_names_a_map_that_is_not_beside_the_file(tmp_path,
     page = tmp_path / "size.html"
     code, _, err = run(capsys, "report", str(wasm), "--html", str(page), "--symbols", str(other))
     assert (code, err) == (0, "") and "run(int)" in page.read_text(encoding="utf-8")
-
-
-def one_line_failure(capsys, *args):
-    code, out, err = run(capsys, *args)
-    assert (code, out) == (1, "")
-    assert err.startswith("wasm_size: ") and err.count("\n") == 1 and "Traceback" not in err
-    return err
 
 
 def test_report_of_a_missing_input_is_one_line_and_exit_1(tmp_path, capsys):

@@ -18,8 +18,8 @@ import pytest
 
 import report
 import wasm_size
+from conftest import write_game
 from test_report import read_page, sample_tree
-from test_wasm_size import table_demangler, write_game  # noqa: F401 (a fixture)
 from wasm_tree import Node
 
 PAGE_FILE = Path(__file__).resolve().parents[1] / "report_page.js"
@@ -411,7 +411,7 @@ def playwright_python():
     return answer.stdout.strip() or None
 
 
-def test_the_page_of_a_built_module_passes_the_browser_smoke(tmp_path, capsys, table_demangler):  # noqa: F811
+def test_the_page_of_a_built_module_passes_the_browser_smoke(tmp_path, capsys, table_demangler):
     python = playwright_python()
     if python is None:
         pytest.skip("the Playwright venv is not installed (python3 CI/scripts/setup_web_venv.py)")
