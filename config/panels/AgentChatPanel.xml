@@ -16,6 +16,7 @@
     <element type="PanelButton" id="disconnect" icon="unplug" text="Disconnect" command="agentChat.service" argument="disconnect" visible="chat.canDisconnect" tooltip="Stop the agent (a turn in work fails); Start the agent runs it again"/>
     <element type="PanelEmptyState" id="nothing" icon="send" text="Type a message below and press Enter" visible="!chat.hasMessages"/>
     <element type="PanelSlot" id="transcript" name="agentChatTranscript" visible="chat.hasMessages"/>
+    <element type="PanelText" id="usage" bind="chat.usageText" style="Disabled" wrap="true" visible="chat.hasUsage"/>
     <element type="PanelInput" id="input" bind="chat.input" hint="Message" submitCommand="agentChat.send" tooltip="Enter sends the message"/>
     <element type="PanelRow" id="buttons">
       <elements>

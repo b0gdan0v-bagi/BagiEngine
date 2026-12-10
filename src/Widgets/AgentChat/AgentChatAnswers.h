@@ -70,12 +70,22 @@ namespace BECore {
         BE_REFLECT_FIELD String state;
     };
 
+    /// What the sidecar reported of the turn's cost; a member it did not report is absent
+    struct AgentChatUsageAnswer {
+        BE_CLASS(AgentChatUsageAnswer)
+
+        BE_REFLECT_FIELD Optional<double> costUsd;
+        BE_REFLECT_FIELD Optional<uint64_t> inputTokens;
+        BE_REFLECT_FIELD Optional<uint64_t> outputTokens;
+    };
+
     struct AgentChatTurnAnswer {
         BE_CLASS(AgentChatTurnAnswer)
 
         BE_REFLECT_FIELD String error;
         BE_REFLECT_FIELD uint32_t id = 0;
         BE_REFLECT_FIELD String state;
+        BE_REFLECT_FIELD Optional<AgentChatUsageAnswer> usage;
     };
 
     /// `agentchat_state`: the sidecar as the editor sees it, the turn and the whole transcript

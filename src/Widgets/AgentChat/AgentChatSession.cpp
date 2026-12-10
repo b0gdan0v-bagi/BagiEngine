@@ -117,6 +117,45 @@ namespace BECore {
             return turn;
         }
 
+        /// A member of `usage` that is a count: none when absent, an error when it is not an integer of 0 or more
+        std::expected<Optional<uint64_t>, ControlError> ReadUsageCount(JsonView usage, StringView key) {
+            if (!FindParam(usage, key)) {
+                return Optional<uint64_t>();
+            }
+            const Optional<int64_t> value = GetParamInt(usage, key);
+            if (!value || *value < 0) {
+                return std::unexpected(InvalidParams("'usage' counts must be integers of 0 or more"));
+            }
+            return Optional<uint64_t>(static_cast<uint64_t>(*value));
+        }
+
+        /// The `usage` of `agentchat_done`: empty when absent; an error when it is not an object or a member has the wrong type or is negative. An unknown
+        /// member is ignored
+        std::expected<AgentChatUsage, ControlError> ReadUsage(JsonView params) {
+            AgentChatUsage usage;
+            const Optional<JsonView> member = FindParam(params, "usage");
+            if (!member) {
+                return usage;
+            }
+            if (!member->IsObject()) {
+                return std::unexpected(InvalidParams("'usage' must be an object"));
+            }
+            const auto input = ReadUsageCount(*member, "inputTokens");
+            const auto output = ReadUsageCount(*member, "outputTokens");
+            if (!input || !output) {
+                return std::unexpected(!input ? input.error() : output.error());
+            }
+            usage.inputTokens = *input;
+            usage.outputTokens = *output;
+            if (FindParam(*member, "costUsd")) {
+                usage.costUsd = GetParamNumber(*member, "costUsd");
+                if (!usage.costUsd || *usage.costUsd < 0.0) {
+                    return std::unexpected(InvalidParams("'usage.costUsd' must be a number of 0 or more"));
+                }
+            }
+            return usage;
+        }
+
     }  // namespace
 
     AgentChatSession::AgentChatSession(Clock clock) : _clock(clock ? std::move(clock) : Clock(&SteadySeconds)) {}
@@ -456,12 +495,17 @@ namespace BECore {
         } else {
             return std::unexpected(InvalidParams("'status' must be ok, failed or cancelled"));
         }
+        const std::expected<AgentChatUsage, ControlError> usage = ReadUsage(params);
+        if (!usage) {
+            return std::unexpected(usage.error());
+        }
         Refresh();
         AgentChatStaleAnswer answer;
         answer.stale = !IsRunningTurn(*turn);
         if (answer.stale) {
             return answer;
         }
+        _turn.usage = *usage;
         EndTurn(end, end == AgentChatTurnState::Failed ? OneLine(params, "error", kMaxErrorBytes) : String());
         return answer;
     }
@@ -491,6 +535,12 @@ namespace BECore {
         state.turn.id = _turn.id;
         state.turn.state = String(EnumUtils<AgentChatTurnState>::ToString(_turn.state));
         state.turn.error = _turn.error;
+        if (!_turn.usage.IsEmpty()) {
+            AgentChatUsageAnswer& usage = state.turn.usage.emplace();
+            usage.inputTokens = _turn.usage.inputTokens;
+            usage.outputTokens = _turn.usage.outputTokens;
+            usage.costUsd = _turn.usage.costUsd;
+        }
         for (const AgentChatMessage& message : _messages) {
             AgentChatMessageAnswer item;
             item.role = String(WireName(message.role));

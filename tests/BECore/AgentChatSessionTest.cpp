@@ -337,4 +337,88 @@ namespace BECore::Tests {
         EXPECT_EQ(At(session.GetMessages(), 1).text.size(), AgentChatSession::kMaxMessageBytes);
     }
 
+    TEST_F(AgentChatSessionTest, TheUsageOfADoneReportIsKeptAndAnswered) {
+        const uint32_t turn = StartTurn();
+        EXPECT_FALSE(Stale(Report("agentchat_done", turn, R"("status":"ok","usage":{"inputTokens":120,"outputTokens":34,"costUsd":0.0123,"other":true})")));
+
+        const AgentChatUsage& usage = session.GetTurn().usage;
+        EXPECT_EQ(usage.inputTokens, Optional<uint64_t>(120));
+        EXPECT_EQ(usage.outputTokens, Optional<uint64_t>(34));
+        ASSERT_TRUE(usage.costUsd.has_value());
+        EXPECT_DOUBLE_EQ(*usage.costUsd, 0.0123);
+
+        const ControlReply state = Call("agentchat_state");
+        const JsonView answered = MemberOf(MemberOf(state.Result(), "turn"), "usage");
+        EXPECT_EQ(IntOf(answered, "inputTokens"), Optional<int64_t>(120));
+        EXPECT_EQ(IntOf(answered, "outputTokens"), Optional<int64_t>(34));
+        EXPECT_DOUBLE_EQ(NumberOf(answered, "costUsd"), 0.0123);
+    }
+
+    TEST_F(AgentChatSessionTest, AMemberOfTheUsageThatWasNotReportedIsNotAnswered) {
+        const uint32_t turn = StartTurn();
+        Report("agentchat_done", turn, R"("status":"ok","usage":{"outputTokens":5})");
+
+        const ControlReply state = Call("agentchat_state");
+        const JsonView answered = MemberOf(MemberOf(state.Result(), "turn"), "usage");
+        ASSERT_TRUE(answered.IsObject());
+        EXPECT_EQ(IntOf(answered, "outputTokens"), Optional<int64_t>(5));
+        EXPECT_FALSE(answered.Find("inputTokens").has_value());
+        EXPECT_FALSE(answered.Find("costUsd").has_value());
+    }
+
+    TEST_F(AgentChatSessionTest, ATurnThatReportedNoUsageAnswersNone) {
+        const uint32_t turn = StartTurn();
+        Report("agentchat_done", turn, R"("status":"ok")");
+        EXPECT_TRUE(session.GetTurn().usage.IsEmpty());
+        const ControlReply state = Call("agentchat_state");
+        EXPECT_FALSE(MemberOf(state.Result(), "turn").Find("usage").has_value());
+
+        const uint32_t second = StartTurn();
+        Report("agentchat_done", second, R"("status":"ok","usage":{})");
+        EXPECT_TRUE(session.GetTurn().usage.IsEmpty()) << "an empty object says nothing";
+    }
+
+    TEST_F(AgentChatSessionTest, AStaleReportKeepsNoUsage) {
+        const uint32_t turn = StartTurn();
+        Report("agentchat_done", turn, R"("status":"ok")");
+        EXPECT_TRUE(Stale(Report("agentchat_done", turn, R"("status":"ok","usage":{"inputTokens":9})")));
+        EXPECT_TRUE(session.GetTurn().usage.IsEmpty());
+    }
+
+    TEST_F(AgentChatSessionTest, AWrongUsageIsRefusedBeforeStalenessAndLeavesTheTurnRunning) {
+        const uint32_t turn = StartTurn();
+        for (const char* usage : {"7", "null", "[]", R"({"inputTokens":-1})", R"({"inputTokens":1.5})", R"({"inputTokens":"3"})", R"({"outputTokens":true})", R"({"costUsd":-0.5})",
+                                  R"({"costUsd":"1"})", R"({"costUsd":null})", R"({"outputTokens":1,"costUsd":1e999})"}) {
+            const ControlReply reply = Report("agentchat_done", turn, Format(R"("status":"ok","usage":{})", usage));
+            EXPECT_EQ(reply.ErrorCode(), "invalid_params") << usage;
+            EXPECT_EQ(session.GetTurn().state, AgentChatTurnState::Running) << usage;
+            EXPECT_TRUE(session.GetTurn().usage.IsEmpty()) << usage;
+        }
+        EXPECT_EQ(Report("agentchat_done", turn + 5, R"("status":"ok","usage":7)").ErrorCode(), "invalid_params") << "checked before staleness";
+    }
+
+    TEST_F(AgentChatSessionTest, AFailedOrCancelledTurnKeepsItsUsage) {
+        const uint32_t failed = StartTurn();
+        Report("agentchat_done", failed, R"("status":"failed","error":"x","usage":{"inputTokens":3})");
+        EXPECT_EQ(session.GetTurn().state, AgentChatTurnState::Failed);
+        EXPECT_EQ(session.GetTurn().usage.inputTokens, Optional<uint64_t>(3));
+
+        const uint32_t cancelled = StartTurn();
+        Report("agentchat_done", cancelled, R"("status":"cancelled","usage":{"outputTokens":4})");
+        EXPECT_EQ(session.GetTurn().state, AgentChatTurnState::Cancelled);
+        EXPECT_EQ(session.GetTurn().usage.outputTokens, Optional<uint64_t>(4));
+    }
+
+    TEST_F(AgentChatSessionTest, SendAndClearDropTheUsage) {
+        const uint32_t turn = StartTurn();
+        Report("agentchat_done", turn, R"("status":"ok","usage":{"inputTokens":3})");
+        ASSERT_TRUE(session.Send("again"));
+        EXPECT_TRUE(session.GetTurn().usage.IsEmpty());
+
+        Call("agentchat_poll", kReadyPoll);
+        Report("agentchat_done", session.GetTurn().id, R"("status":"ok","usage":{"inputTokens":3})");
+        ASSERT_TRUE(session.Clear());
+        EXPECT_TRUE(session.GetTurn().usage.IsEmpty());
+    }
+
 }  // namespace BECore::Tests

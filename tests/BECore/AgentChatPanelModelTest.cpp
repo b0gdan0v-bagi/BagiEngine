@@ -220,6 +220,62 @@ namespace BECore::Tests {
         });
     }
 
+    TEST_F(AgentChatPanelModelTest, TheUsageLineNamesTheMembersTheSidecarReported) {
+        Call("agentchat_poll", kReadyPoll);
+        EXPECT_FALSE(View().hasUsage);
+        EXPECT_TRUE(View().usageText.empty());
+
+        Type("hi");
+        Run(EditorCommandIds::kAgentChatSend);
+        Call("agentchat_poll", kReadyPoll);
+        const uint32_t turn = session.GetTurn().id;
+        Call("agentchat_done", Format(R"({{"turn":{},"status":"ok","usage":{{"inputTokens":120,"outputTokens":34,"costUsd":0.0123}}}})", turn));
+        model.Update();
+        EXPECT_TRUE(View().hasUsage);
+        EXPECT_EQ(View().usageText, "Last turn: 120 tokens in, 34 out, $0.0123");
+
+        Type("again");
+        Run(EditorCommandIds::kAgentChatSend);
+        EXPECT_FALSE(View().hasUsage) << "a new turn drops the last one's numbers";
+        EXPECT_TRUE(View().usageText.empty());
+    }
+
+    TEST_F(AgentChatPanelModelTest, TheUsageLineSaysOnlyWhatWasReported) {
+        const auto finishWith = [&](StringView usage) {
+            Call("agentchat_poll", kReadyPoll);
+            Type("go");
+            Run(EditorCommandIds::kAgentChatSend);
+            Call("agentchat_poll", kReadyPoll);
+            Call("agentchat_done", Format(R"({{"turn":{},"status":"ok","usage":{}}})", session.GetTurn().id, usage));
+            model.Update();
+        };
+
+        finishWith(R"({"outputTokens":5})");
+        EXPECT_EQ(View().usageText, "Last turn: 5 tokens out");
+        finishWith(R"({"inputTokens":7})");
+        EXPECT_EQ(View().usageText, "Last turn: 7 tokens in");
+        finishWith(R"({"costUsd":0.5})");
+        EXPECT_EQ(View().usageText, "Last turn: $0.5000");
+        finishWith("{}");
+        EXPECT_FALSE(View().hasUsage);
+    }
+
+    TEST_F(AgentChatPanelModelTest, AFrameWithUsageShownAllocatesNothing) {
+        Call("agentchat_poll", kReadyPoll);
+        Type("hi");
+        Run(EditorCommandIds::kAgentChatSend);
+        Call("agentchat_poll", kReadyPoll);
+        Call("agentchat_done", Format(R"({{"turn":{},"status":"ok","usage":{{"inputTokens":1,"outputTokens":2,"costUsd":0.25}}}})", session.GetTurn().id));
+        model.Update();
+        ASSERT_TRUE(View().hasUsage);
+
+        ExpectNoAllocations([&] {
+            for (int i = 0; i < kSteadyFrames; ++i) {
+                model.Update();
+            }
+        });
+    }
+
     TEST_F(AgentChatPanelModelTest, StartWithTheControlApiOffTurnsItOnAndStartsTheSidecarOnceItListens) {
         EXPECT_TRUE(View().canStart);
         EXPECT_FALSE(View().canDisconnect);

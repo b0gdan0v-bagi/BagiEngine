@@ -51,6 +51,9 @@ namespace BECore {
         BE_REFLECT_FIELD bool hasBridgeError = false;
         /// A node is selected in the Scene Editor and no turn is in work: Attach selection
         BE_REFLECT_FIELD bool canAttach = false;
+        /// What the last turn used, as the sidecar reported it ("Last turn: 120 tokens in, 34 out, $0.0123"); `hasUsage` is false when it reported nothing
+        BE_REFLECT_FIELD String usageText;
+        BE_REFLECT_FIELD bool hasUsage = false;
         /// The session's version the transcript was last seen at: it moves only when the session's did
         BE_REFLECT_FIELD uint64_t version = 0;
     };
@@ -109,6 +112,7 @@ namespace BECore {
         [[nodiscard]] ControlServerStatus ControlStatus();
         [[nodiscard]] double Now();
         void RefreshService(AgentChatServiceLine line);
+        void RefreshUsage();
         void ShowError(StringView text) const;
 
         AgentChatPanelView _view;

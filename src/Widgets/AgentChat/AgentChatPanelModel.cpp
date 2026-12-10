@@ -23,6 +23,8 @@ namespace BECore {
         constexpr StringView kReadyText = "Agent ready";
         constexpr StringView kBusyText = "Agent busy";
         constexpr StringView kNotConfiguredText = "Agent not configured";
+        constexpr StringView kUsagePrefix = "Last turn: ";
+        constexpr StringView kUsageSeparator = ", ";
         constexpr StringView kBridgeLog = "agentchat-bridge.log";
         constexpr StringView kStartControlTip = "Turn on the editor's control API and run the agent for it; it stops when the editor closes";
         constexpr StringView kStartBridgeTip = "Run tools/agentchat/agentchat_bridge.py of the engine for this editor; it stops when the editor closes";
@@ -218,6 +220,40 @@ namespace BECore {
         _view.hasBridgeError = !_bridgeError.empty() && line == AgentChatServiceLine::NotConnected;
     }
 
+    void AgentChatPanelModel::RefreshUsage() {
+        const AgentChatUsage& usage = GetSession().GetTurn().usage;
+        _view.hasUsage = !usage.IsEmpty();
+        _view.usageText.clear();
+        if (!_view.hasUsage) {
+            return;
+        }
+        _view.usageText.append(kUsagePrefix.data(), kUsagePrefix.size());
+        bool first = true;
+        const auto separate = [&] {
+            if (!first) {
+                _view.usageText.append(kUsageSeparator.data(), kUsageSeparator.size());
+            }
+            first = false;
+        };
+        if (usage.inputTokens) {
+            separate();
+            AppendFormat(_view.usageText, "{} tokens in", *usage.inputTokens);
+        }
+        if (usage.outputTokens) {
+            separate();
+            if (usage.inputTokens) {
+                AppendFormat(_view.usageText, "{} out", *usage.outputTokens);
+            } else {
+                AppendFormat(_view.usageText, "{} tokens out", *usage.outputTokens);
+            }
+        }
+        if (usage.costUsd) {
+            separate();
+            // Four decimals: a turn costs cents or less, which whole cents would show as zero
+            AppendFormat(_view.usageText, "${:.4f}", *usage.costUsd);
+        }
+    }
+
     void AgentChatPanelModel::Update() {
         AgentChatSession& session = GetSession();
         session.Refresh();
@@ -237,6 +273,7 @@ namespace BECore {
             _controlPort = control.port;
             _view.serviceLine = line;
             RefreshService(line);
+            RefreshUsage();
             _view.version = session.GetVersion();
             _lastVersion = session.GetVersion();
             _stale = false;

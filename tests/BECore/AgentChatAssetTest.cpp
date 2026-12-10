@@ -287,6 +287,23 @@ namespace BECore::Tests {
         EXPECT_NE(done.find("node 7"), String::npos) << done.c_str();
     }
 
+    TEST_F(AgentChatAssetTest, TheUsageLineIsDrawnOnlyAfterATurnThatReportedIt) {
+        Open();
+        ASSERT_NO_FATAL_FAILURE(Type("go"));
+        PressEnter();
+        Call("agentchat_poll", kReadyPoll);
+        const String turn = Format("{}", _session.GetTurn().id);
+        EXPECT_EQ(DrawnText().find("Last turn"), String::npos);
+
+        Call("agentchat_done", Format(R"({{"turn":{},"status":"ok","usage":{{"inputTokens":120,"outputTokens":34}}}})", turn));
+        const String shown = DrawnText();
+        EXPECT_NE(shown.find("Last turn: 120 tokens in, 34 out"), String::npos) << shown.c_str();
+
+        ASSERT_NO_FATAL_FAILURE(Type("more"));
+        PressEnter();
+        EXPECT_EQ(DrawnText().find("Last turn"), String::npos) << "the next turn drops it";
+    }
+
     TEST_F(AgentChatAssetTest, SendIsClickableOnlyWithTextAndStopOnlyWhileATurnIsInWork) {
         Open();
 

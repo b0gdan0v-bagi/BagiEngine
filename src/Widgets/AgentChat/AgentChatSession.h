@@ -42,13 +42,25 @@ namespace BECore {
         String reason;
     };
 
+    /// What the sidecar reported a turn used; a member it did not report is empty
+    struct AgentChatUsage {
+        Optional<uint64_t> inputTokens;
+        Optional<uint64_t> outputTokens;
+        Optional<double> costUsd;
+
+        [[nodiscard]] bool IsEmpty() const {
+            return !inputTokens && !outputTokens && !costUsd;
+        }
+    };
+
     /// One user message and the reply to it
     struct AgentChatTurn {
         uint32_t id = 0;
         AgentChatTurnState state = AgentChatTurnState::Idle;
         String error;
         bool cancelRequested = false;
-        String request;  // the user's text until a poll hands it over
+        String request;        // the user's text until a poll hands it over
+        AgentChatUsage usage;  // from `agentchat_done` of the running turn; the next Send and Clear drop it
     };
 
     /**
