@@ -94,6 +94,9 @@ namespace BECore {
      */
     class WebSocketListener {
     public:
+        /// Connections that ForEachOpenConnection() copies without a heap block; the control API has a handful of clients
+        static constexpr size_t kVisitInline = 8;
+
         WebSocketListener(WebSocketListenerSettings settings, WebSocketHandler handler);
         ~WebSocketListener();
 
@@ -115,7 +118,8 @@ namespace BECore {
             return _port;
         }
 
-        /// Calls @p visit for every connection whose handshake is done and that is still open. The list is a copy: @p visit may queue frames, but it must not call Stop()
+        /// Calls @p visit for every connection whose handshake is done and that is still open. The list is a copy of the pointers (on the stack for the usual count), taken under the listener's lock;
+        /// @p visit runs outside it and may queue frames, but it must not call Stop()
         void ForEachOpenConnection(FunctionRef<void(WebSocketConnection&)> visit);
 
         /// Sends @p text as one message to every connection whose handshake is done: it is encoded once and the same bytes are queued on
