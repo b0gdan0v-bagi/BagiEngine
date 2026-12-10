@@ -1,0 +1,393 @@
+"""agentchat_bridge.Bridge against a fake editor that keeps the editor's side of the contract (src/Widgets/AgentChat/AgentChatSession), and
+the fake backend: the request is handed over once, deltas, tools and the end come back, a cancel reaches the backend."""
+
+import threading
+import time
+
+import pytest
+
+import agentchat_bridge
+from agentchat_backend import Backend, Delta
+from agentchat_fake import FakeBackend
+from bagi_control_client import ConnectionClosed, ControlError
+
+WAIT_LIMIT_S = 20.0
+
+
+class FakeEditor:
+    """The editor's methods as AgentChatSession answers them, in Python: one turn, handed over by the first poll after the send."""
+
+    def __init__(self):
+        self.polls = []
+        self.calls = []
+        self.events = []
+        self.turn = None  # {id, state, text, deltas, tools, error}
+        self.turn_count = 0
+        self.cancel_requested = False
+        self.reset_pending = False
+        self.shutdown_pending = False
+        self.poll_error = None
+
+    def send(self, text):
+        self.turn_count += 1
+        self.turn = {"id": self.turn_count, "state": "Queued", "text": text, "deltas": [], "tools": [], "error": ""}
+        self.cancel_requested = False
+
+    def clear(self):
+        self.reset_pending = True
+
+    def message(self):
+        return "".join(self.turn["deltas"])
+
+    def call(self, method, params=None):
+        self.calls.append((method, params))
+        if method == "agentchat_poll":
+            if self.poll_error:
+                raise self.poll_error
+            self.polls.append(params)
+            answer = {}
+            if self.shutdown_pending:
+                answer["shutdown"] = True
+            if self.reset_pending:
+                self.reset_pending = False
+                answer["reset"] = True
+            if self.turn and self.turn["state"] == "Queued":
+                answer["request"] = {"turn": self.turn["id"], "text": self.turn["text"]}
+                self.turn["state"] = "Running"
+            elif self.turn and self.turn["state"] == "Running" and self.cancel_requested:
+                answer["cancel"] = self.turn["id"]
+            return answer
+        if not self.turn or params["turn"] != self.turn["id"] or self.turn["state"] != "Running":
+            return {"stale": True}
+        if method == "agentchat_delta":
+            self.turn["deltas"].append(params["text"])
+        elif method == "agentchat_tool":
+            self.turn["tools"].append((params["call"], params["state"], params.get("summary")))
+        elif method == "agentchat_done":
+            self.turn["state"] = {"ok": "Done", "failed": "Failed", "cancelled": "Cancelled"}[params["status"]]
+            self.turn["error"] = params.get("error", "")
+        return {"stale": False}
+
+
+def finished(editor):
+    return editor.turn["state"] not in ("Queued", "Running")
+
+
+def run_until(bridge, done):
+    deadline = time.monotonic() + WAIT_LIMIT_S
+    while not done() and time.monotonic() < deadline:
+        bridge.tick()
+        time.sleep(0.005)
+    assert done(), f"not done in {WAIT_LIMIT_S} s"
+
+
+def make(backend=None):
+    editor = FakeEditor()
+    return editor, agentchat_bridge.Bridge(editor, backend or FakeBackend(delay_s=0), log=lambda *a: None)
+
+
+def test_the_poll_says_the_backend_and_that_it_is_ready():
+    editor, bridge = make()
+    bridge.tick()
+    assert editor.polls == [{"state": "ready", "backend": "fake"}]
+
+
+def test_a_request_is_handed_over_once_and_the_reply_joins_into_the_text():
+    editor, bridge = make()
+    bridge.tick()
+    editor.send("hello, editor")
+    run_until(bridge, lambda: finished(editor))
+    assert editor.turn["state"] == "Done", editor.turn["error"]
+    assert editor.message() == "hello, editor"
+    assert [call for call in editor.calls if call[0] == "agentchat_done"] == [("agentchat_done", {"turn": 1, "status": "ok"})]
+    bridge.tick()
+    assert editor.turn["state"] == "Done" and editor.turn_count == 1, "a finished turn is not handed over again"
+
+
+def test_the_tool_row_runs_then_is_done():
+    editor, bridge = make()
+    editor.send("hello")
+    run_until(bridge, lambda: finished(editor))
+    assert [(call, state) for call, state, _ in editor.turn["tools"]] == [("fake-1", "running"), ("fake-1", "done")]
+    assert all(summary for _, _, summary in editor.turn["tools"])
+
+
+def test_the_pieces_of_a_tick_go_in_one_delta_in_order():
+    started = threading.Event()
+    emitted = threading.Event()
+
+    class Pieces(Backend):
+        name = "pieces"
+
+        def run(self, text, emit, cancel):
+            started.wait(WAIT_LIMIT_S)
+            for piece in ("ab", "cd", "ef"):
+                emit(Delta(piece))
+            emitted.set()
+
+        def reset(self):
+            pass
+
+    editor, bridge = make(Pieces())
+    editor.send("go")
+    bridge.tick()
+    started.set()
+    assert emitted.wait(WAIT_LIMIT_S)
+    run_until(bridge, lambda: finished(editor))
+    deltas = [params["text"] for method, params in editor.calls if method == "agentchat_delta"]
+    assert deltas == ["abcdef"]
+
+
+def test_the_poll_says_busy_while_a_turn_runs():
+    gate = threading.Event()
+
+    class Slow(Backend):
+        name = "slow"
+
+        def run(self, text, emit, cancel):
+            gate.wait(WAIT_LIMIT_S)
+
+        def reset(self):
+            pass
+
+    editor, bridge = make(Slow())
+    editor.send("hello")
+    bridge.tick()
+    bridge.tick()
+    assert editor.polls[-1]["state"] == "busy"
+    gate.set()
+    run_until(bridge, lambda: finished(editor))
+    bridge.tick()
+    assert editor.polls[-1]["state"] == "ready"
+
+
+def test_a_cancel_stops_the_backend_and_the_turn_ends_cancelled():
+    editor, bridge = make(FakeBackend(delay_s=0.05))
+    editor.send("x" * 300)
+    bridge.tick()
+    time.sleep(0.2)
+    editor.cancel_requested = True
+    run_until(bridge, lambda: finished(editor))
+    assert editor.turn["state"] == "Cancelled"
+    assert 0 < len(editor.message()) < 300, "the run stopped between pieces"
+    assert not bridge.busy
+
+
+def test_a_backend_error_ends_the_turn_failed_with_its_message():
+    editor, bridge = make()
+    editor.send("fail")
+    run_until(bridge, lambda: finished(editor))
+    assert editor.turn["state"] == "Failed" and "asked to fail" in editor.turn["error"]
+
+
+def test_a_bug_of_a_backend_still_ends_the_turn():
+    class Broken(Backend):
+        name = "broken"
+
+        def run(self, text, emit, cancel):
+            raise KeyError("oops")
+
+        def reset(self):
+            pass
+
+    editor, bridge = make(Broken())
+    editor.send("hello")
+    run_until(bridge, lambda: finished(editor))
+    assert editor.turn["state"] == "Failed" and "KeyError" in editor.turn["error"]
+
+
+def test_reset_drops_the_backends_conversation():
+    backend = FakeBackend(delay_s=0)
+    editor, bridge = make(backend)
+    editor.send("one")
+    run_until(bridge, lambda: finished(editor))
+    editor.send("two")
+    run_until(bridge, lambda: finished(editor))
+    assert backend.history == ["one", "two"]
+    editor.clear()
+    bridge.tick()
+    assert backend.history == []
+
+
+def test_a_cancel_for_a_turn_this_bridge_never_ran_ends_it():
+    editor, bridge = make()
+    editor.send("hello")
+    editor.turn["state"] = "Running"  # handed over to an earlier bridge that is gone
+    editor.cancel_requested = True
+    bridge.tick()
+    assert editor.turn["state"] == "Cancelled"
+
+
+def test_a_second_request_while_busy_is_refused_not_dropped():
+    gate = threading.Event()
+
+    class Slow(Backend):
+        name = "slow"
+
+        def run(self, text, emit, cancel):
+            gate.wait(WAIT_LIMIT_S)
+
+        def reset(self):
+            pass
+
+    editor, bridge = make(Slow())
+    editor.send("first")
+    bridge.tick()
+    editor.turn = {"id": 2, "state": "Running", "text": "second", "deltas": [], "tools": [], "error": ""}
+    original = editor.call
+
+    def again(method, params=None):
+        answer = original(method, params)
+        return {"request": {"turn": 2, "text": "second"}} if method == "agentchat_poll" else answer
+
+    editor.call = again
+    bridge.tick()
+    editor.call = original
+    assert editor.turn["state"] == "Failed" and "busy" in editor.turn["error"]
+    gate.set()
+    bridge.stop()
+
+
+def test_the_editor_refusing_a_report_does_not_strand_the_worker():
+    editor, bridge = make()
+    original = editor.call
+
+    def refusing(method, params=None):
+        if method in ("agentchat_delta", "agentchat_tool"):
+            raise ControlError("invalid_params", "no")
+        return original(method, params)
+
+    editor.call = refusing
+    editor.send("hello")
+    run_until(bridge, lambda: finished(editor))
+    assert editor.turn["state"] == "Done" and not bridge.busy
+
+
+def test_stop_cancels_the_run_in_work_and_drops_its_reports():
+    editor, bridge = make(FakeBackend(delay_s=0.05))
+    editor.send("x" * 300)
+    bridge.tick()
+    bridge.stop()
+    assert not bridge.busy
+    bridge.tick()
+    assert editor.turn["state"] == "Running", "the lost turn is not reported by a stopped bridge"
+
+
+def test_the_editor_can_tell_the_bridge_to_exit(monkeypatch):
+    editor = FakeEditor()
+    editor.connect = lambda: None
+    editor.close = lambda: setattr(editor, "closed", True)
+    names = []
+
+    def connect_to(host, port, name):
+        names.append(name)
+        return editor
+
+    monkeypatch.setattr(agentchat_bridge, "BagiControlClient", connect_to)
+    monkeypatch.setattr(agentchat_bridge.time, "sleep", lambda s: None)
+    editor.shutdown_pending = True
+    lines = []
+    agentchat_bridge.serve("127.0.0.1", 1, FakeBackend(delay_s=0), log=lines.append)  # returns: no reconnect after a shutdown
+    assert editor.closed and names == [agentchat_bridge.CLIENT_NAME]
+    assert any("asked the sidecar to stop" in line for line in lines)
+
+
+def test_an_editor_without_the_panel_is_waited_out_and_the_bridge_goes_on(monkeypatch):
+    editor = FakeEditor()
+    editor.connect = lambda: None
+    editor.close = lambda: None
+    editor.poll_error = ControlError(agentchat_bridge.UNKNOWN_METHOD, "no such method")
+    monkeypatch.setattr(agentchat_bridge, "BagiControlClient", lambda host, port, name: editor)
+    sleeps = []
+
+    def fake_sleep(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) == 3:
+            editor.poll_error = None
+            editor.shutdown_pending = True
+
+    monkeypatch.setattr(agentchat_bridge.time, "sleep", fake_sleep)
+    lines = []
+    agentchat_bridge.serve("127.0.0.1", 1, FakeBackend(delay_s=0), log=lines.append)
+    assert sum("no Agent Chat panel" in line for line in lines) == 1, "said once"
+    assert sleeps[:3] == [agentchat_bridge.RECONNECT_S] * 3
+
+
+def test_a_connection_lost_mid_turn_reconnects_and_the_bridge_stays_alive(monkeypatch):
+    editors = []
+
+    class Editor(FakeEditor):
+        def connect(self):
+            pass
+
+        def close(self):
+            pass
+
+    first = Editor()
+    first.send("x" * 300)
+    editors.append(first)
+
+    class Dying(Editor):
+        def call(self, method, params=None):
+            if method == "agentchat_poll" and len(self.polls) >= 1:
+                raise ConnectionClosed(1006, "gone")
+            return super().call(method, params)
+
+    dying = Dying()
+    dying.send("x" * 300)
+    second = Editor()
+    second.shutdown_pending = True
+    queue_of_editors = [dying, second]
+    monkeypatch.setattr(agentchat_bridge, "BagiControlClient", lambda host, port, name: queue_of_editors.pop(0))
+    monkeypatch.setattr(agentchat_bridge.time, "sleep", lambda s: None)
+    lines = []
+    backend = FakeBackend(delay_s=0.01)
+    agentchat_bridge.serve("127.0.0.1", 1, backend, log=lines.append)
+    assert any("went away" in line and "reconnecting" in line for line in lines)
+    assert any("asked the sidecar to stop" in line for line in lines), "it polled the second editor"
+    assert queue_of_editors == []
+
+
+def test_exit_with_editor_ends_when_the_editor_goes_away(monkeypatch):
+    class Dying(FakeEditor):
+        def connect(self):
+            pass
+
+        def close(self):
+            pass
+
+        def call(self, method, params=None):
+            raise ConnectionClosed(1006, "gone")
+
+    monkeypatch.setattr(agentchat_bridge, "BagiControlClient", lambda host, port, name: Dying())
+    monkeypatch.setattr(agentchat_bridge.time, "sleep", lambda s: None)
+    lines = []
+    agentchat_bridge.serve("127.0.0.1", 1, FakeBackend(delay_s=0), log=lines.append, exit_with_editor=True)
+    assert any("exiting" in line for line in lines)
+
+
+def test_no_editor_for_the_first_connect_time_ends_a_bridge_started_by_the_editor(monkeypatch):
+    class NoEditor:
+        def __init__(self, host, port, name):
+            pass
+
+        def connect(self):
+            raise ConnectionRefusedError("no editor")
+
+    now = [0.0]
+
+    def fake_sleep(seconds):
+        now[0] += seconds
+
+    monkeypatch.setattr(agentchat_bridge, "BagiControlClient", NoEditor)
+    monkeypatch.setattr(agentchat_bridge.time, "sleep", fake_sleep)
+    agentchat_bridge.serve("127.0.0.1", 1, FakeBackend(delay_s=0), log=lambda *_: None, exit_with_editor=True, clock=lambda: now[0])
+    assert now[0] >= agentchat_bridge.FIRST_CONNECT_S
+
+
+def test_main_refuses_a_bad_settings_file_naming_it(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "local.json"
+    path.write_text("{oops", encoding="utf-8")
+    monkeypatch.setattr(agentchat_bridge.agentchat_settings, "LOCAL_SETTINGS", path)
+    assert agentchat_bridge.main([]) == 2
+    assert "local.json" in capsys.readouterr().err

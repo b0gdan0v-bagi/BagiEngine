@@ -10,7 +10,8 @@ The program behind the editor's Chat panel: a Python **sidecar**, a client of th
 | `agentchat_backend.py` | `Backend` (`run(text, emit, cancel)`, `reset()`), the events a run emits (`Delta`, `ToolCall`), `BackendError`, `Cancelled` |
 | `agentchat_fake.py` | `FakeBackend`: echoes the text back in pieces, one tool call before the last piece; the text `fail` raises `BackendError` |
 | `agentchat_settings.py` | `load_backend`: the backend named by `local.json` |
-| `tests/` | pytest over fakes; `conftest.py` keeps it off this machine's `local.json` |
+| `headless_check.py` | The chain end to end: a headless editor, the real bridge on `--backend fake`, a message, the echoed reply with its tool row, Clear, no `step`. Exit 0 / 1, 77 (no executable, a build without the editor) |
+| `tests/` | pytest over fakes: the settings, `FakeBackend`, the bridge against a fake editor that keeps the editor's side of the contract in Python (`test_agentchat_bridge.py`), the headless check when a Debug `BagiStress` is built; `conftest.py` keeps it off this machine's `local.json` |
 
 ## Running it
 
@@ -19,6 +20,7 @@ Start the editor with `--control`, open View > Agent Chat, then:
 ```bash
 python3 tools/agentchat/agentchat_bridge.py [--backend fake] [--host 127.0.0.1] [--port 8765] [--exit-with-editor]
 python3 -m pytest tools/agentchat/tests        # .venv/bin/python on macOS
+python3 tools/agentchat/headless_check.py --exe build/macos-debug/bin/BagiStress
 ```
 
 The bridge waits and reconnects while the editor is away. `--exit-with-editor` ends it with the editor (the panel will start it so). Ctrl+C or a `shutdown` from the editor cancels a run in work and exits.
@@ -33,3 +35,4 @@ The bridge waits and reconnects while the editor is away. `--exit-with-editor` e
 - **A run is cancelled cooperatively.** `cancel` in a poll sets the run's event; a backend checks it between pieces and raises `Cancelled`. A `cancel` for a turn this process never ran (the bridge was restarted within the editor's timeout, so the editor still shows that turn running) is answered with `agentchat_done` `cancelled`, so Stop always ends a turn.
 - **A refused report is dropped, not fatal.** The turn's `done` is still sent and the worker released. `unknown_method` on a poll (no panel yet, Game mode) is waited out.
 - **The backend keeps the conversation**, so a reconnect to the same editor continues it; `reset` (the editor's Clear) drops it.
+- **Not detected on the editor's side:** a bridge restarted within the editor's silence timeout leaves its `Running` turn running until the user presses Stop (the poll carries no turn id the sidecar runs); the cancel rule above ends it then.
