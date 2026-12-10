@@ -542,6 +542,29 @@ namespace BECore::Tests {
         EXPECT_EQ(session.Closed().closeCode, WebSocketCloseCode::kNormal);
     }
 
+    TEST(WebSocketClientTest, TheEndOfCloseIsKeptWhenTheServerAnswersAtOnceWithAnotherCode) {
+        // A pin, not a reproduction: Close() records its end in the critical section that queues the close frame, so
+        // the answer cannot be read before the end is set. The window cannot be hit on the code as it is; moving the
+        // end after the push is what this case is for
+        ScriptedServer server;
+        Session session;
+        WebSocketClientSettings settings;
+        settings.closeTimeout = kNeverTimeout;  // the answer has to end it, not the timeout
+        ASSERT_TRUE(session.client.Open(server.Url().c_str(), std::move(settings)).has_value());
+        ASSERT_TRUE(server.AcceptAndReadRequest());
+        server.Accept();
+        ASSERT_TRUE(session.WaitForOpened());
+
+        session.client.Close(4000, "bye");
+        const auto frame = server.ReadFrame();
+        ASSERT_TRUE(frame.has_value());
+        EXPECT_EQ(CloseCodeOf(*frame), 4000);
+        server.SendClose(WebSocketCloseCode::kGoingAway, "server answer");
+        ASSERT_NO_FATAL_FAILURE(session.ExpectSingleClosed());
+        EXPECT_EQ(session.Closed().closeCode, 4000);
+        EXPECT_EQ(session.Closed().reason, "bye");
+    }
+
     TEST(WebSocketClientTest, ADroppedConnectionIsClosed1006Once) {
         ScriptedServer server;
         Session session;
