@@ -1,7 +1,9 @@
 #pragma once
 
 #include <BECore/PoolString/StaticPoolString.h>
+#include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Skeleton2D/SkeletonData.h>
+#include <BECore/Skeleton2D/SkeletonLoader.h>
 
 namespace BECore::Tests {
 
@@ -17,6 +19,22 @@ namespace BECore::Tests {
         inline constexpr uint32_t kWaveClip = 0;  ///< 1 second: rotate, translate, scale, shear, colour, attachment, draw order, events
         inline constexpr uint32_t kIdleClip = 1;  ///< 2 seconds: the elbow only
     }  // namespace ArmSkeleton
+
+    /// Writes @p data as the root object of a skeleton file (`kSkeletonRootName`) into any serializer
+    template <typename TSerializer>
+    void WriteSkeletonRoot(TSerializer& serializer, const SkeletonData& data) {
+        if (serializer.BeginObject(kSkeletonRootName)) {
+            data.Serialize(serializer);
+            serializer.EndObject();
+        }
+    }
+
+    /// The text of a `.skeleton.xml` holding @p data
+    inline String SaveSkeletonXml(const SkeletonData& data) {
+        XmlSerializer serializer;
+        WriteSkeletonRoot(serializer, data);
+        return serializer.SaveToString();
+    }
 
     inline SkeletonKey MakeKey(float time, float a, float b = 0.0f, SkeletonCurve curve = SkeletonCurve::Linear) {
         SkeletonKey key;

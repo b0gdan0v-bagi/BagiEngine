@@ -22,20 +22,6 @@ namespace BECore::Tests {
 
         constexpr const char* kMount = "test_skeletons";
 
-        template <typename TSerializer>
-        void WriteRoot(TSerializer& serializer, const SkeletonData& data) {
-            if (serializer.BeginObject(kSkeletonRootName)) {
-                data.Serialize(serializer);
-                serializer.EndObject();
-            }
-        }
-
-        String SaveXml(const SkeletonData& data) {
-            XmlSerializer serializer;
-            WriteRoot(serializer, data);
-            return serializer.SaveToString();
-        }
-
         String VirtualPath(const char* name) {
             return Format("{}/{}", kMount, name);
         }
@@ -60,12 +46,12 @@ namespace BECore::Tests {
         }
 
         void WriteXml(const char* name, const SkeletonData& data) const {
-            _folder.Write(name, SaveXml(data));
+            _folder.Write(name, SaveSkeletonXml(data));
         }
 
         void WriteBinary(const char* name, const SkeletonData& data) const {
             BinarySerializer serializer;
-            WriteRoot(serializer, data);
+            WriteSkeletonRoot(serializer, data);
             ASSERT_TRUE(serializer.SaveToFile(Path(_folder.PathOf(name))));
         }
 
@@ -91,8 +77,8 @@ namespace BECore::Tests {
         ASSERT_EQ(fromXml->GetState(), ResourceState::Loaded);
         ASSERT_EQ(fromBinary->GetState(), ResourceState::Loaded);
         EXPECT_EQ(fromXml->GetTypeName(), "SkeletonResource"_intern);
-        EXPECT_EQ(SaveXml(fromXml->GetData()), SaveXml(original));
-        EXPECT_EQ(SaveXml(fromBinary->GetData()), SaveXml(original));
+        EXPECT_EQ(SaveSkeletonXml(fromXml->GetData()), SaveSkeletonXml(original));
+        EXPECT_EQ(SaveSkeletonXml(fromBinary->GetData()), SaveSkeletonXml(original));
         EXPECT_EQ(fromBinary->GetData().clips[ArmSkeleton::kWaveClip].events.size(), 2u);
         EXPECT_GT(fromXml->GetMemoryUsage(), sizeof(SkeletonResource));
         EXPECT_EQ(CoreManager::GetResourceManager().Load<SkeletonResource>(VirtualPath("arm.skeleton.xml")).Get(), fromXml.Get());

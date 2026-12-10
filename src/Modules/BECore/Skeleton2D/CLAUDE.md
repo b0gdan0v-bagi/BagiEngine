@@ -82,10 +82,11 @@ The twin of `ModelAnimator` (`Model/CLAUDE.md`, "Playing"): the same rules unles
 
 `.skeleton.xml` and `.skeleton.bin` are read through `OpenDeserializer` (the plain binary of an asset, not the content `.bin` of the cook), the root object is named `skeleton` (`kSkeletonRootName`). `ReadSkeletonData` reads it and runs `ValidateSkeleton`; a value the deserializer could not read is a refusal as well (the default it would leave is a wrong skeleton, not a missing one). A refused file is a `Failed` `SkeletonResource` with no data and one log line, so a resource that is `Loaded` is whole. The loader is CPU only and may run on a pool thread.
 
-## Drawing (`SkeletonSprites.h`)
+## Drawing (`SkeletonSprites.h`, `SkeletonBatch.h`)
 
 - **The sprite set** is one per `SkeletonData`, shared by every instance of the skeleton: the data holds no path, so the pictures are found at `Bind` (the default resolver is `ResolveLibrarySprite`, the two calls of `SpriteRendererComponent::ReloadTexture`), never per frame. It holds the textures and the uv rectangle of each sprite over the whole texture.
 - **Indices are stable:** a sprite's index is its first occurrence in the data and never changes over a rebind, so code that keeps indices stays right after the `TextureLibrary` changed. `FindSprite` answers `kNoSprite` for a sprite that did not resolve, so what was kept as "missing" is stale after a rebind: `GetBindCount()` says when to ask again.
+- **`Release()`** lets go of the textures and keeps the indices (`GetResolved()` is 0, `GetBindCount()` moves, so a builder draws nothing); it is for the clean-up of the renderer and says nothing.
 - **A sprite that does not resolve** (unknown name, no texture, a texture without size) is one `LOG_WARNING` per bind, never per frame; the attachments that name it draw nothing.
 - **The batch builder** (`SkeletonBatch.h`) turns a pose into `Vertices()`, `Indices()` and `Runs()`. It knows no node: `Build(pose, placement)` takes an `Affine2D` from skeleton space to scene space (+Y down on both, so nothing is flipped); the node and its `GetWorld2D()` belong to the scene component of a later stage. Positions are scene units for `DrawGeometry`; the view, clip and opacity are the renderer's.
 - **Order and skips:** slots go in the pose's draw order, first is behind. A slot with no attachment, a name no active skin has, or a sprite that did not resolve is skipped and does not break a run, so a hidden slot between two runs of one texture and blend leaves them one.
@@ -94,5 +95,14 @@ The twin of `ModelAnimator` (`Model/CLAUDE.md`, "Playing"): the same rules unles
 - **Colour** is straight alpha: slot colour times attachment colour per channel, rounded; nothing else touches it. Uvs map the attachment's 0..1 into the sprite's rectangle.
 - **A non-finite result is skipped whole:** the data is validated finite, the result of a hostile scale or placement is not (see "The validator"), and no NaN reaches a GPU. Nothing of that attachment is written.
 - **Memory:** the buffers and the scratch are sized at construction to the worst case of the data (the largest attachment of each slot over every skin, summed), so `Build` never grows them, a skin swap included. The attachment and sprite found for a slot are cached and looked up again only when its attachment name, the skins or the set's `GetBindCount()` changed, so a steady frame scans no skin. `SetSkins` copies into storage sized to the skin count (a longer list is cut).
+
+## The component (`Scene/Components/SkeletonComponent.h`)
+
+- **One sprite set per resource and scene**, in `SkeletonSpriteSystem` (a `SceneSystem`): the textures are GPU objects that go on `ApplicationCleanUpEvent` (after `WaitIdle()`, as `SceneSpatialSystem` does), before the components die, so no component owns them. `Acquire` / `Release` count the components; a set keeps its address while acquired. `Refresh()` rebinds every set once when `TextureLibrary::GetRevision()` moved (an integer compare per update); after the clean-up nothing is bound again. A texture the `ResourceManager` evicts is not noticed: the set holds its handle.
+- **Made at the first update**, not at attach: the node's transform and rect may attach later, and a missing file must not fail the attach. A file that fails to load is not tried again before a write of `skeleton`; the loader already said why. `OnDetached` gives back the builder, the player, then the set. A scene that is never updated (the editor's Edit state) draws nothing.
+- **Origin and placement:** the origin is the bottom centre of the node's unturned box (`FindNodeBox`), because figures stand on their feet; the box map is the whole transform, so a turned, scaled or mirrored node carries the skeleton. A node with no rect has a box of no size: the origin is its position. No transform draws nothing (one warning); a flat box too.
+- **Built and drawn together** in `OnDraw()`: the textures of the runs are valid until the set is bound again, which only an update does. Names (`clip`, `skins`) are resolved to indices when bound or written, never per frame.
+- **`state`** (readonly, never saved) is one `SkeletonTrackState` per track, written while something plays.
+- Not covered: culling (an `OnDraw()` is never culled), a skeleton file that changes on disk.
 
 Tests: `tests/BECore/Skeleton*Test.cpp`; `tests/BECore/SkeletonTest/SkeletonTestData.h` builds the skeleton every test uses.

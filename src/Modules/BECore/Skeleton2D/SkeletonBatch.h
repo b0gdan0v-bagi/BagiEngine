@@ -69,6 +69,7 @@ namespace BECore {
             return {_indices.data(), _indices.size()};
         }
 
+        /// The texture pointers of the runs are valid only until the next `SkeletonSpriteSet::Bind` or `Release` of the set, so `Build` and `Draw` go together
         [[nodiscard]] Span<const SkeletonBatchRun> Runs() const {
             return {_runs.data(), _runs.size()};
         }

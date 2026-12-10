@@ -50,6 +50,10 @@ namespace BECore {
         /// Looks every name up again; may be called again, e.g. after the `TextureLibrary` changed
         void Bind(SkeletonSpriteResolver resolver);
 
+        /// Lets go of every texture and keeps the indices, for the clean-up of the renderer, which comes before the components die. A builder
+        /// over the set draws nothing after it (`GetResolved()` is 0 and `GetBindCount()` moved); logs nothing, as every sprite would warn
+        void Release();
+
         /// Counts the binds: a caller that keeps what `FindSprite` said redoes it when this moved (a sprite that was missing may resolve now)
         [[nodiscard]] uint32_t GetBindCount() const {
             return _bindCount;

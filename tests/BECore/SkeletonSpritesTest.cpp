@@ -1,3 +1,4 @@
+#include <BECore/Skeleton2D/SkeletonBatch.h>
 #include <BECore/Skeleton2D/SkeletonSprites.h>
 #include <BECore/SkeletonTest/SkeletonTestData.h>
 #include <Common/EngineEnvironment.h>
@@ -18,10 +19,6 @@ namespace BECore::Tests {
         /// Sprites of the arm skeleton cut from one atlas, except `Hand`, which has no entry
         class SkeletonSpritesTest : public ::testing::Test {
         protected:
-            static void SetUpTestSuite() {
-                EngineEnvironment::EnsureCoreServices();
-            }
-
             void SetUp() override {
                 _atlas = ResourceHandle<ITexture>(MakeTexture(_renderer, kAtlasWidth, kAtlasHeight));
             }
@@ -43,6 +40,14 @@ namespace BECore::Tests {
             RecordingRenderer _renderer;
             ResourceHandle<ITexture> _atlas;
             uint32_t _calls = 0;
+        };
+
+        /// The default resolver reads the `TextureLibrary` of the core services
+        class SkeletonLibrarySpriteTest : public ::testing::Test {
+        protected:
+            static void SetUpTestSuite() {
+                EngineEnvironment::EnsureCoreServices();
+            }
         };
 
     }  // namespace
@@ -130,7 +135,36 @@ namespace BECore::Tests {
         EXPECT_EQ(sprites.GetResolved(), 4u);
     }
 
-    TEST_F(SkeletonSpritesTest, TheLibraryResolverAnswersEmptyForAnUnknownName) {
+    TEST_F(SkeletonSpritesTest, AReleaseKeepsTheIndicesAndALaterBuildDrawsNothing) {
+        const SkeletonData data = MakeArmSkeleton();
+        SkeletonSpriteSet sprites(data);
+        sprites.Bind([&](PoolString name) { return Resolve(name); });
+        SkeletonPose pose(data);
+        pose.ResetToSetup();
+        pose.ComputeWorld();
+        SkeletonBatchBuilder builder(data, sprites);
+        builder.Build(pose, Affine2D{});
+        ASSERT_FALSE(builder.Runs().empty());
+        const uint32_t bindCount = sprites.GetBindCount();
+        LogRecorder log;
+
+        sprites.Release();
+        builder.Build(pose, Affine2D{});
+
+        EXPECT_EQ(sprites.GetResolved(), 0u);
+        EXPECT_NE(sprites.GetBindCount(), bindCount);
+        EXPECT_EQ(sprites.FindSprite("Arm"_intern), kNoSprite);
+        EXPECT_TRUE(builder.Runs().empty());
+        EXPECT_EQ(_atlas->GetRefCount(), 1) << "the set let go of the texture";
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"SkeletonSpriteSet"}), 0u);
+
+        // The names are the same ones: a bind brings the sprites back where they were
+        sprites.Bind([&](PoolString name) { return Resolve(name); });
+        EXPECT_EQ(sprites.FindSprite("Arm"_intern), 1u);
+    }
+
+    TEST_F(SkeletonLibrarySpriteTest, TheLibraryResolverAnswersEmptyForAnUnknownName) {
         const SkeletonSource source = ResolveLibrarySprite("NoSuchSpriteInTheLibrary"_intern);
         EXPECT_FALSE(source.texture);
     }

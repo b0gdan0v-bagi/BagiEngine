@@ -1,0 +1,116 @@
+#pragma once
+
+#include <BECore/Animation/AnimationFrameClass.h>
+#include <BECore/Math/Affine2D.h>
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Scene/IComponent.h>
+#include <BECore/Skeleton2D/SkeletonAnimator.h>
+#include <BECore/Skeleton2D/SkeletonBatch.h>
+#include <BECore/Skeleton2D/SkeletonPose.h>
+#include <BECore/Skeleton2D/SkeletonResource.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <cstdint>
+
+namespace BECore {
+
+    class SkeletonSpriteSet;
+    class SkeletonSpriteSystem;
+
+    namespace SceneEvents {
+        struct SceneUpdateEvent;
+    }  // namespace SceneEvents
+
+    /// What one track of a `SkeletonComponent` plays, as its field `state` shows it
+    struct SkeletonTrackState {
+        BE_CLASS(SkeletonTrackState)
+
+        BE_REFLECT_FIELD PoolString clip;  ///< empty while nothing plays
+        BE_REFLECT_FIELD float time = 0.0f;
+        BE_REFLECT_FIELD bool finished = false;
+    };
+
+    CORE_ENUM(SkeletonNameKind, uint8_t, Clip, Skin)
+
+    /**
+     * @brief Plays a `.skeleton.xml` at its node by game time and draws it in `OnDraw()` (`Skeleton2D/CLAUDE.md`, "The component")
+     *
+     * The skeleton's origin sits at the bottom centre of the node's unturned box, and the node's whole transform carries it. The fields are what
+     * plays, so a reloaded skeleton goes on with them.
+     */
+    class SkeletonComponent : public IComponent {
+        BE_CLASS(SkeletonComponent, ICON = bone, CATEGORY = animation)
+    public:
+        static constexpr float kDefaultFade = 0.2f;
+
+        SkeletonComponent() = default;
+        ~SkeletonComponent() override = default;
+
+        void OnAttached() override;
+        void OnDetached() override;
+        void OnDraw() override;
+        void OnPropertyWritten(StringView field) override;
+        bool WantsInspectorWrites() const override {
+            return true;
+        }
+        bool IsFieldSaved(StringView field) const override {
+            return field != "state";
+        }
+
+        /// The skeleton that plays: null before the first update, without a path and when it failed to load
+        [[nodiscard]] const IntrusivePtr<SkeletonResource>& GetResource() const {
+            return _resource;
+        }
+
+        BE_REFLECT_FIELD PoolString _skeleton;       ///< the virtual path of a `.skeleton.xml` or `.skeleton.bin`; empty shows nothing
+        BE_REFLECT_FIELD Vector<PoolString> _skins;  ///< over the default skin, which is always there; a later one wins
+        BE_REFLECT_FIELD PoolString _clip;           ///< of the base track; empty plays nothing
+        BE_REFLECT_FIELD bool _loop = true;
+        BE_REFLECT_FIELD float _speed = 1.0f;
+        BE_REFLECT_FIELD float _fade = kDefaultFade;  ///< seconds of a cross-fade that names none
+        BE_REFLECT_FIELD AnimationFrameClass _frameClass = AnimationFrameClass::Interactive;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) Vector<SkeletonTrackState> _state;  ///< one per track, written while something plays; never saved
+
+    protected:
+        void OnEnabledChanged() override;
+
+    private:
+        void OnUpdate(const SceneEvents::SceneUpdateEvent& e);
+
+        /// Loads the skeleton and makes the pose, the player and the builder, at the first update (the other components of the node may attach
+        /// after this one) and again after a write of `skeleton`. False without a skeleton, or when it failed to load, which is said once
+        bool Bind();
+        void Unbind();
+
+        /// Plays or stops what the fields say for the base track; what plays it already goes on
+        void ApplyClip(float fade, bool restart);
+        void ApplySkins();
+        void WriteState();
+
+        /// One error per name, until the skeleton changes
+        void ReportUnknown(SkeletonNameKind kind, PoolString name);
+
+        /// The pose has to be made again, and a frame has to run for it
+        void MarkChanged();
+
+        struct Unknown {
+            SkeletonNameKind kind = SkeletonNameKind::Clip;
+            PoolString name;
+        };
+
+        // Declared in the order they are made: the builder points at the set and the pose, the player at the pose, and they go in reverse
+        IntrusivePtr<SkeletonResource> _resource;
+        SkeletonSpriteSystem* _system = nullptr;  // of the scene; owns the set
+        Optional<SkeletonPose> _pose;
+        Optional<SkeletonAnimator> _player;
+        Optional<SkeletonBatchBuilder> _builder;
+        Vector<uint32_t> _skinIndices;
+        Vector<Unknown> _reported;
+        bool _isPoseStale = false;
+        bool _hasFailed = false;  // the skeleton did not load: not tried again before a write of `skeleton`
+        bool _hasWarnedNoTransform = false;
+    };
+
+}  // namespace BECore

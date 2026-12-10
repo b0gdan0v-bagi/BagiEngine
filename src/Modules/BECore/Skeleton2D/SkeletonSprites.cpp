@@ -73,6 +73,14 @@ namespace BECore {
         ++_bindCount;
     }
 
+    void SkeletonSpriteSet::Release() {
+        for (SkeletonSprite& sprite : _sprites) {
+            sprite.texture.Reset();
+        }
+        _resolved = 0;
+        ++_bindCount;
+    }
+
     uint32_t SkeletonSpriteSet::FindSprite(PoolString name) const {
         const auto found = _indices.Find(name);
         if (found == _indices.end() || !_sprites[found->second].texture) {
