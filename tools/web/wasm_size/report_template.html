@@ -112,6 +112,25 @@ main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
     background: var(--panel);
     border: 1px solid var(--line);
 }
+.tile {
+    position: absolute;
+    overflow: hidden;
+    border: 1px solid rgba(0, 0, 0, 0.35);
+    color: var(--tile-text);
+}
+.tile.has-children { cursor: zoom-in; }
+.tile.nested { filter: brightness(1.12); }
+.tile.selected { outline: 2px solid var(--outline); outline-offset: -3px; z-index: 5; }
+.tile .label {
+    padding: 0 3px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 11px;
+    line-height: 14px;
+    pointer-events: none;
+}
+.tile .label.wrap { white-space: normal; overflow-wrap: anywhere; }
 #tree { flex: 1 1 auto; min-height: 200px; margin: 0 12px 8px; overflow: auto; background: var(--panel); border: 1px solid var(--line); }
 @media (min-width: 1000px) {
     main { flex-direction: row; }

@@ -1,0 +1,290 @@
+"""report_page.js: the DOM script of the size report, syntax-checked and, with node, run to the end in a fake `document` that records
+what it makes. The script is cut out of a page that `report.build_report` made, so the text under test is what a browser gets. What
+the fake cannot say (the look, real clicks, the layout of the page) is the browser smoke.
+
+    .venv/bin/python -m pytest tools/web/wasm_size/tests/test_report_page.py
+
+The cases skip without node on PATH.
+"""
+
+import json
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+import pytest
+
+import report
+from test_report import read_page, sample_tree
+from wasm_tree import Node
+
+PAGE_FILE = Path(__file__).resolve().parents[1] / "report_page.js"
+NODE = shutil.which("node")
+
+needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed")
+
+# Reads {layout, page, data} on stdin, runs both scripts in a context whose `document` and `window` are fakes, then runs the case
+# named by argv[2] (the clicks and the typing of a user) and prints the observations as JSON.
+DRIVER = r"""
+const vm = require("vm");
+const input = JSON.parse(require("fs").readFileSync(0, "utf8"));
+
+class Fake {
+    constructor(tag) {
+        this.tagName = String(tag).toUpperCase();
+        this.children = [];
+        this.parent = null;
+        this.className = "";
+        this.style = {};
+        this.listeners = {};
+        this.title = "";
+        this.hidden = false;
+        this.value = "";
+        this.clientWidth = 800;
+        this.clientHeight = 600;
+        this.scrolled = 0;
+        this._text = "";
+    }
+    get isFragment() { return this.tagName === "#FRAGMENT"; }
+    set textContent(text) {
+        for (const child of this.children) { child.parent = null; }
+        this.children = [];
+        this._text = String(text);
+    }
+    get textContent() { return this._text + this.children.map((child) => child.textContent).join(""); }
+    appendChild(child) {
+        if (child.isFragment) {
+            for (const kid of child.children.splice(0)) { this.appendChild(kid); }
+            return child;
+        }
+        if (child.parent) { child.parent.children.splice(child.parent.children.indexOf(child), 1); }
+        child.parent = this;
+        this.children.push(child);
+        return child;
+    }
+    addEventListener(type, handler) { (this.listeners[type] = this.listeners[type] || []).push(handler); }
+    fire(type, event) {
+        const made = Object.assign({target: this, key: "", preventDefault() {}, stopPropagation() {}}, event || {});
+        for (const handler of this.listeners[type] || []) { handler(made); }
+    }
+    scrollIntoView() { ++this.scrolled; }
+    focus() {}
+    get classes() { return this.className.split(" "); }
+    find(predicate, found) {
+        found = found || [];
+        if (predicate(this)) { found.push(this); }
+        for (const child of this.children) { child.find(predicate, found); }
+        return found;
+    }
+    withClass(name) { return this.find((node) => node.classes.includes(name)); }
+}
+
+const ids = {};
+const frames = [];
+const timers = [];
+const documentFake = new Fake("document");
+documentFake.getElementById = (id) => (ids[id] = ids[id] || new Fake("div"));
+documentFake.createElement = (tag) => new Fake(tag);
+documentFake.createDocumentFragment = () => new Fake("#fragment");
+for (const id of ["search-results", "breadcrumb", "treemap", "tree", "status", "file-name", "totals"]) { ids[id] = new Fake("div"); }
+ids["report-data"] = new Fake("script");
+ids["report-data"]._text = input.data;
+ids.search = new Fake("input");
+const windowFake = new Fake("window");
+windowFake.requestAnimationFrame = (callback) => frames.push(callback);
+const sandbox = vm.createContext({
+    document: documentFake, window: windowFake,
+    setTimeout: (callback, delay) => { timers.push({callback, delay, live: true}); return timers.length; },
+    clearTimeout: (id) => { if (timers[id - 1]) { timers[id - 1].live = false; } },
+});
+function runFrames() { while (frames.length > 0) { frames.shift()(); } }
+function runTimers() { for (const timer of timers) { if (timer.live) { timer.live = false; timer.callback(); } } }
+const run = {error: null};
+try {
+    vm.runInContext(input.layout, sandbox);
+    vm.runInContext(input.page, sandbox);
+} catch (error) {
+    run.error = String(error && error.stack || error);
+}
+const world = {ids, frames, timers, documentFake, windowFake, runFrames, runTimers, Fake, run};
+const outcome = require(process.argv[2])(world, input);
+console.log(JSON.stringify(outcome === undefined ? {run: run} : Object.assign({run: run}, outcome)));
+"""
+
+SCENARIOS = {
+    "plain": r"""
+module.exports = (world) => {
+    const tiles = world.ids.treemap.withClass("tile");
+    return {
+        tiles: tiles.length,
+        titles: tiles.map((tile) => tile.title),
+        labels: world.ids.treemap.withClass("label").map((label) => label.textContent),
+        status: world.ids.status.textContent,
+        totals: world.ids.totals.textContent,
+        fileName: world.ids["file-name"].textContent,
+        crumbs: world.ids.breadcrumb.children.map((child) => child.tagName + ":" + child.textContent),
+        listeners: Object.keys(world.documentFake.listeners).concat(Object.keys(world.windowFake.listeners)),
+        timers: world.timers.length,
+    };
+};
+""",
+    "zoom": r"""
+module.exports = (world) => {
+    const zoomable = world.ids.treemap.withClass("has-children");
+    const before = world.ids.treemap.withClass("tile").length;
+    zoomable[0].fire("click");
+    const afterZoom = world.ids.breadcrumb.children.map((child) => child.tagName + ":" + child.textContent);
+    const status = world.ids.status.textContent;
+    const crumbButtons = world.ids.breadcrumb.children.filter((child) => child.tagName === "BUTTON");
+    crumbButtons[0].fire("click");
+    return {
+        before, afterZoom, status,
+        back: world.ids.breadcrumb.children.map((child) => child.tagName),
+        selected: world.ids.treemap.withClass("selected").length,
+    };
+};
+""",
+    "keys": r"""
+module.exports = (world) => {
+    const crumbs = () => world.ids.breadcrumb.children.filter((child) => child.tagName === "BUTTON").length;
+    world.ids.treemap.withClass("has-children")[0].fire("click");
+    const zoomed = crumbs();
+    world.documentFake.fire("keydown", {key: "Backspace", target: world.ids.search});
+    const typing = crumbs();
+    world.documentFake.fire("keydown", {key: "Escape", target: world.documentFake});
+    return {zoomed, typing, up: crumbs()};
+};
+""",
+    "leafclick": r"""
+module.exports = (world) => {
+    const leaves = world.ids.treemap.withClass("tile").filter((tile) => !tile.classes.includes("has-children"));
+    leaves[0].fire("click");
+    return {status: world.ids.status.textContent, selected: world.ids.treemap.withClass("selected").length,
+            crumbs: world.ids.breadcrumb.children.filter((child) => child.tagName === "BUTTON").length};
+};
+""",
+    "resize": r"""
+module.exports = (world) => {
+    const before = world.ids.treemap.withClass("tile").length;
+    world.windowFake.fire("resize");
+    world.windowFake.fire("resize");
+    world.windowFake.fire("resize");
+    const queued = world.frames.length;
+    world.ids.treemap.clientWidth = 200;
+    world.ids.treemap.clientHeight = 100;
+    world.runFrames();
+    const widest = Math.max(...world.ids.treemap.withClass("tile").map((tile) => parseFloat(tile.style.left) + parseFloat(tile.style.width)));
+    return {before, queued, widest};
+};
+""",
+}
+
+
+def page_scripts(tree: Node, min_bytes: int = 0):
+    """The text of the three scripts of a built page: the data JSON, the layout and the page script."""
+    scripts = read_page(report.build_report(tree, min_bytes)).scripts
+    return scripts[0][1], scripts[1][1], scripts[2][1]
+
+
+def run_scenario(name: str, data: str, layout: str, page: str):
+    with tempfile.TemporaryDirectory() as folder:
+        driver = Path(folder) / "driver.js"
+        driver.write_text(DRIVER, encoding="utf-8")
+        scenario = Path(folder) / "scenario.js"
+        scenario.write_text(SCENARIOS[name], encoding="utf-8")
+        done = subprocess.run([NODE, str(driver), str(scenario)], input=json.dumps({"data": data, "layout": layout, "page": page}),
+                              capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def run_on(tree: Node, name: str, min_bytes: int = 0):
+    data, layout, page = page_scripts(tree, min_bytes)
+    return run_scenario(name, data, layout, page)
+
+
+def test_the_page_script_is_valid_javascript():
+    if NODE is None:
+        pytest.skip("node is not installed")
+    done = subprocess.run([NODE, "--check", str(PAGE_FILE)], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
+def test_the_page_script_never_puts_a_name_into_html():
+    # A name is data: the script may only use textContent and properties
+    source = PAGE_FILE.read_text(encoding="utf-8")
+    for forbidden in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"):
+        assert forbidden not in source
+
+
+@needs_node
+def test_the_page_script_draws_the_root_to_the_end():
+    result = run_on(sample_tree(), "plain")
+    assert result["run"]["error"] is None
+    assert result["tiles"] >= 3
+    assert result["fileName"] == "game.wasm"
+    assert "bytes" in result["totals"] and "functions" in result["totals"]
+    assert result["crumbs"] == ["SPAN:game.wasm"]
+    assert "bytes" in result["status"] and "of the file" in result["status"]
+    # Every tile has a tooltip with the full name, bytes, shares and the function count, and a label with the share
+    assert all("bytes" in title and "of the file" in title and "functions" in title for title in result["titles"])
+    assert any(label.startswith("data ") and label.endswith("%") for label in result["labels"])
+    # The only timer of the page is the search's, so nothing runs while nothing happens
+    assert result["timers"] == 0
+    assert {"keydown", "resize"} <= set(result["listeners"])
+
+
+@needs_node
+def test_a_format_2_document_gives_a_message_and_no_exception():
+    tree = sample_tree()
+    data, layout, page = page_scripts(tree)
+    document = json.loads(data)
+    document["format"] = 2
+    result = run_scenario("plain", json.dumps(document), layout, page)
+    assert result["run"]["error"] is None
+    assert "format 2" in result["status"]
+    assert result["tiles"] == 0
+
+
+@needs_node
+def test_a_document_that_is_not_json_gives_a_message_and_no_exception():
+    _, layout, page = page_scripts(sample_tree())
+    result = run_scenario("plain", "not json", layout, page)
+    assert result["run"]["error"] is None
+    assert "cannot be read" in result["status"]
+
+
+@needs_node
+def test_a_click_on_a_tile_with_children_zooms_and_the_breadcrumb_returns():
+    result = run_on(sample_tree(), "zoom")
+    assert result["run"]["error"] is None
+    assert result["before"] > 0
+    # Two crumbs after the zoom: the root as a button, the node as the plain current one
+    assert result["afterZoom"][0] == "BUTTON:game.wasm"
+    assert result["afterZoom"][-1].startswith("SPAN:") and len(result["afterZoom"]) == 3
+    assert result["back"] == ["SPAN"]
+
+
+@needs_node
+def test_a_click_on_a_leaf_only_selects_it():
+    result = run_on(sample_tree(), "leafclick")
+    assert result["selected"] == 1
+    assert result["crumbs"] == 0
+    assert " bytes" in result["status"] and "of the file" in result["status"]
+
+
+@needs_node
+def test_backspace_and_escape_go_up_outside_the_search_box_only():
+    result = run_on(sample_tree(), "keys")
+    assert result["zoomed"] == 1
+    assert result["typing"] == 1
+    assert result["up"] == 0
+
+
+@needs_node
+def test_a_resize_is_one_redraw_per_frame():
+    result = run_on(sample_tree(), "resize")
+    assert result["queued"] == 1
+    assert result["widest"] <= 200
+    assert result["before"] > 0
