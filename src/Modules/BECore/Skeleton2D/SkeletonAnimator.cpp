@@ -135,6 +135,26 @@ namespace BECore {
         return playing.clip && !playing.loop && playing.time >= _pose->Data().clips[*playing.clip].duration;
     }
 
+    bool SkeletonAnimator::IsMoving() const {
+        for (const Track& track : _tracks) {
+            if (!(track.weight > 0.0f)) {
+                continue;
+            }
+            if (track.fadeDuration > 0.0f) {
+                return true;
+            }
+            const Playing& playing = track.current;
+            if (!playing.clip || !(playing.speed > 0.0f)) {
+                continue;
+            }
+            const float duration = _pose->Data().clips[*playing.clip].duration;
+            if (duration > 0.0f && (playing.loop || playing.time < duration)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     Span<const SkeletonPassedEvent> SkeletonAnimator::Advance(float seconds) {
         _passed.clear();
         if (!(PositiveOrZero(seconds) > 0.0f)) {

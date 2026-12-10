@@ -388,6 +388,59 @@ namespace BECore::Tests {
         EXPECT_EQ(RotationOf(rig.pose), 40.0f);
     }
 
+    TEST(SkeletonAnimatorTest, IsMovingFollowsWhatCanStillChangeThePose) {
+        Rig rig(MakeTwoClipSkeleton());
+        EXPECT_FALSE(rig.animator.IsMoving()) << "nothing was played";
+
+        rig.animator.Play(0, MakePlayback(kClipA));
+        EXPECT_TRUE(rig.animator.IsMoving());
+        rig.animator.Advance(3.0f);
+        EXPECT_TRUE(rig.animator.IsMoving()) << "a loop never ends";
+
+        rig.animator.Play(0, MakePlayback(kClipB, 0.0f, false));
+        rig.animator.Advance(kHalf);
+        EXPECT_TRUE(rig.animator.IsMoving());
+        rig.animator.Advance(kHalf);
+        EXPECT_TRUE(rig.animator.IsFinished(0));
+        EXPECT_FALSE(rig.animator.IsMoving()) << "a one-shot at its end";
+    }
+
+    TEST(SkeletonAnimatorTest, IsMovingWhileAFadeRunsAndNotAfterIt) {
+        Rig rig(MakeTwoClipSkeleton());
+        rig.animator.Play(0, MakePlayback(kClipA, 0.0f, false));
+        rig.animator.Advance(2.0f);
+        ASSERT_FALSE(rig.animator.IsMoving());
+
+        rig.animator.Stop(0, 1.0f);
+        EXPECT_TRUE(rig.animator.IsMoving()) << "a fade out to nothing";
+        rig.animator.Advance(kHalf);
+        EXPECT_TRUE(rig.animator.IsMoving());
+        rig.animator.Advance(kHalf);
+        EXPECT_FALSE(rig.animator.IsMoving());
+
+        rig.animator.Play(0, MakePlayback(kClipA, kHalf, false));
+        rig.animator.Advance(kQuarter);
+        // Over a fade that runs: the interrupting fade comes from a kept content and ends like any other
+        rig.animator.Play(0, MakePlayback(kClipB, kHalf, false));
+        rig.animator.Advance(3.0f);
+        EXPECT_FALSE(rig.animator.IsMoving());
+    }
+
+    TEST(SkeletonAnimatorTest, ATrackOfNoWeightOrNoSpeedIsNotMoving) {
+        Rig rig(MakeTwoClipSkeleton());
+        const uint32_t second = rig.animator.AddTrack();
+        rig.animator.Play(second, MakePlayback(kClipB));
+        ASSERT_TRUE(rig.animator.IsMoving());
+        rig.animator.SetTrackWeight(second, 0.0f);
+        EXPECT_FALSE(rig.animator.IsMoving());
+
+        rig.animator.SetTrackWeight(second, 1.0f);
+        SkeletonPlayback frozen = MakePlayback(kClipB);
+        frozen.speed = 0.0f;
+        rig.animator.Play(second, frozen);
+        EXPECT_FALSE(rig.animator.IsMoving());
+    }
+
     TEST(SkeletonAnimatorTest, AnEventFiresOncePerLoop) {
         Rig rig(MakeArmSkeleton());
         rig.animator.Play(0, MakePlayback(ArmSkeleton::kWaveClip));

@@ -70,6 +70,10 @@ namespace BECore {
         /// The track's clip does not loop and stands at its end
         [[nodiscard]] bool IsFinished(uint32_t track) const;
 
+        /// Another `Advance()` can change what `Evaluate()` gives: a track of a weight above 0 plays a clip that is not finished, at a speed
+        /// above 0, or fades (in or out)
+        [[nodiscard]] bool IsMoving() const;
+
         /**
          * @brief Plays on by @p seconds; a step that is not above 0, or not finite, does nothing.
          * @return the events this step passed, track by track and in time order; valid until the next call (`Skeleton2D/CLAUDE.md`, "Playing")
