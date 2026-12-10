@@ -482,6 +482,16 @@ namespace BECore {
             return total;
         }
 
+        /// The events of each clip, counted with the keys: the animator reserves a pass of them per track
+        Check CheckEventCounts(const SkeletonData& data) {
+            for (size_t i = 0; i < data.clips.size(); ++i) {
+                if (data.clips[i].events.size() > SkeletonLimits::kMaxEvents) {
+                    return Fault(Format("clip {}: {} events, the limit is {}", i, data.clips[i].events.size(), SkeletonLimits::kMaxEvents));
+                }
+            }
+            return {};
+        }
+
         Check CheckClips(const SkeletonData& data) {
             for (size_t i = 0; i < data.clips.size(); ++i) {
                 if (Check clip = CheckClip(data, data.clips[i]); !clip) {
@@ -511,6 +521,9 @@ namespace BECore {
             return limits;
         }
         if (Check limits = CheckCount(CountKeys(data), SkeletonLimits::kMaxKeys, "key"); !limits) {
+            return limits;
+        }
+        if (Check limits = CheckEventCounts(data); !limits) {
             return limits;
         }
         if (Check bones = CheckBones(data); !bones) {

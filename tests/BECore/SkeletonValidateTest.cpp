@@ -105,6 +105,17 @@ namespace BECore::Tests {
         ExpectRefused(data, "keys, the limit is");
     }
 
+    TEST(SkeletonValidateTest, AClipWithTooManyEventsIsRefusedAndTheLimitItselfIsAccepted) {
+        SkeletonData data = MakeArmSkeleton();
+        SkeletonClipEvent event;
+        event.name = "step"_intern;
+        Wave(data).events.assign(SkeletonLimits::kMaxEvents, event);
+        ExpectAccepted(data);
+
+        Wave(data).events.push_back(event);
+        ExpectRefused(data, Format("clip 0: {} events, the limit is {}", SkeletonLimits::kMaxEvents + 1, SkeletonLimits::kMaxEvents).c_str());
+    }
+
     TEST(SkeletonValidateTest, AMeshOverTheVertexLimitIsRefused) {
         SkeletonData data = MakeArmSkeleton();
         SkeletonAttachment& plate = Plate(data);

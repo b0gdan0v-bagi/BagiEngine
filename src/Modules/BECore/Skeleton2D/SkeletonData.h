@@ -28,6 +28,7 @@ namespace BECore {
         inline constexpr uint32_t kMaxSkins = 64;
         inline constexpr uint32_t kMaxClips = 256;
         inline constexpr uint32_t kMaxKeys = 1u << 20;       ///< over every timeline of the file
+        inline constexpr uint32_t kMaxEvents = 4096;         ///< events of one clip, which the animator reserves per track
         inline constexpr uint32_t kMaxMeshVertices = 4096;   ///< one mesh attachment
         inline constexpr uint32_t kMaxInfluences = 4;        ///< bones that move one vertex
         inline constexpr uint32_t kMaxNameBytes = 64;        ///< a name of a bone, slot, skin, clip, attachment or event, and the string of an event
