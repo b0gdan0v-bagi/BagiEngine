@@ -121,6 +121,17 @@ def test_a_tool_call_runs_then_is_done_by_its_id_with_the_prefix_cut():
     assert events == [ToolCall("t1", "scene_tree", TOOL_RUNNING, '{"depth":2}'), ToolCall("t1", "scene_tree", TOOL_DONE, "tree of nodes")]
 
 
+def test_a_tool_result_that_holds_a_picture_is_a_row_with_a_mark_and_no_data():
+    data = "iVBORw0KGgo" * 40
+    events = feed_all(
+        StreamParser(),
+        assistant("m2", {"type": "tool_use", "id": "t1", "name": "mcp__bagi__viewport_screenshot", "input": {}}),
+        line(type="user", message={"content": [{"type": "tool_result", "tool_use_id": "t1", "content": [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": data}}]}]}),
+    )
+    assert events[1] == ToolCall("t1", "viewport_screenshot", TOOL_DONE, "[image]")
+    assert data not in repr(events)
+
+
 def test_an_error_result_of_a_tool_is_a_failed_row():
     events = feed_all(
         StreamParser(),

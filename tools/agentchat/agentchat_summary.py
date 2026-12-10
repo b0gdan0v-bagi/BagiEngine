@@ -11,6 +11,7 @@ from agentchat_tools import TOOL_PREFIX
 
 MAX_SUMMARY_CHARS = 120
 ELLIPSIS = "…"
+IMAGE_MARK = "[image]"
 
 
 def tool_label(name: str) -> str:
@@ -34,15 +35,28 @@ def summarize_input(value: Any) -> str | None:
     return _one_line(text)
 
 
+def _block_text(block: Any) -> str:
+    """A text block's text, `[image]` for a picture (its data never reaches a row), nothing for any other block; a plain string is itself."""
+    if isinstance(block, str):
+        return block
+    if not isinstance(block, dict):
+        return ""
+    if block.get("type") == "image":
+        return IMAGE_MARK
+    text = block.get("text", "")
+    return text if isinstance(text, str) else ""
+
+
 def summarize_result(content: Any) -> str | None:
-    """What a tool answered: a string, or a list of blocks whose text parts are joined; None when there is no text."""
+    """What a tool answered: a string, or a list of blocks whose text parts are joined (a picture is `[image]`); None when there is no text."""
     if isinstance(content, str):
         text = content
     elif isinstance(content, list):
-        parts = [block.get("text", "") if isinstance(block, dict) else str(block) for block in content]
-        text = " ".join(part for part in parts if isinstance(part, str))
+        text = " ".join(_block_text(block) for block in content)
     elif content is None:
         return None
+    elif isinstance(content, dict):
+        text = _block_text(content)
     else:
         text = str(content)
     line = _one_line(text)

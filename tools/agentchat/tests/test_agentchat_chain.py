@@ -17,7 +17,7 @@ from test_agentchat_bridge import FakeEditor, finished
 import agentchat_bridge
 from agentchat_backends import make_backend
 from agentchat_settings import ClaudeCodeSettings, Settings
-from agentchat_tools import ARTGEN_TOOLS, CONTENT_TOOLS
+from agentchat_tools import ARTGEN_TOOLS, CONTENT_TOOLS, CONTEXT_TOOLS
 
 pytest.importorskip("mcp")
 
@@ -58,6 +58,6 @@ def test_a_message_goes_through_the_bridge_the_cli_and_the_tool_server_to_the_ed
     assert editor.turn["state"] == "Done", editor.turn["error"]
     assert editor.message() == "Done with the tools."
     assert [(call, state) for call, state, _ in editor.turn["tools"]] == [("toolu_1", "running"), ("toolu_1", "done")]
-    assert json.loads(record.read_text())["tools"] == sorted(CONTENT_TOOLS + ARTGEN_TOOLS), "the model gets the allowlist and nothing else"
+    assert json.loads(record.read_text())["tools"] == sorted(CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS), "the model gets the allowlist and nothing else"
     assert control.requests[0] == ("client_hello", {"name": "agentchat"})
     assert ("scene_snapshot", {}) in control.requests

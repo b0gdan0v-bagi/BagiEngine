@@ -28,8 +28,17 @@ def test_a_result_string_collapses_its_whitespace():
 
 
 def test_a_result_of_blocks_joins_their_text_and_skips_the_rest():
-    content = [{"type": "text", "text": "one"}, {"type": "image", "data": "..."}, {"type": "text", "text": "two\nlines"}]
+    content = [{"type": "text", "text": "one"}, {"type": "resource", "data": "..."}, {"type": "text", "text": "two\nlines"}]
     assert summarize_result(content) == "one two lines"
+
+
+def test_a_picture_in_a_result_is_a_mark_and_its_data_never_reaches_the_row():
+    data = "iVBORw0KGgo" * 50
+    blocks = [{"type": "text", "text": "{}"}, {"type": "image", "data": data, "mimeType": "image/png"}, {"type": "image", "source": {"type": "base64", "data": data}}]
+
+    assert summarize_result(blocks) == "{} [image] [image]"
+    assert summarize_result({"type": "image", "data": data}) == "[image]"
+    assert summarize_result([object(), 5, {"type": "text", "text": 7}]) is None
 
 
 def test_a_result_without_text_is_no_summary():

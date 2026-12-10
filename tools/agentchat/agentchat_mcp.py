@@ -10,7 +10,10 @@ ends when its input closes, and the editor rolls back an edit group left open by
 """
 
 import argparse
+import base64
+import binascii
 import functools
+import json
 import sys
 import threading
 from pathlib import Path
@@ -20,11 +23,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 
 import agentchat_artgen  # noqa: E402
+import agentchat_files  # noqa: E402
 import bagi_mcp  # noqa: E402
 from agentchat_tools import CONTENT_TOOLS, SERVER_NAME  # noqa: E402
 from bagi_control_client import DEFAULT_HOST, DEFAULT_PORT, ConnectionClosed, ControlError, HandshakeError  # noqa: E402
 from bagi_session import GameSession, SessionError  # noqa: E402
-from mcp.server.mcpserver import MCPServer  # noqa: E402
+from mcp.server.mcpserver import Image, MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
 # What the editor's activity journal calls this connection
@@ -34,6 +38,7 @@ INSTRUCTIONS = """\
 Edits the content of a running BagiEngine editor (the scene, node files, screens, configs, the sprite library) through its control API.
 Read first (scene_snapshot, doc_open, doc_snapshot), then edit_begin, the edits, content_validate, edit_commit.
 Images come from the editor's art session: generate_image starts a run of a free preset, generate_status shows it, accept_image takes a variant into the sprite library.
+Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture), view_variant (a picture of a variant of the run), game_docs (the game's markdown docs, read only).
 """
 
 NOT_REACHABLE = "the editor is not reachable at {host}:{port} ({reason}); start the editor with --control, then try again"
@@ -73,22 +78,27 @@ class EditorLink:
         return wrapper
 
 
+def reports_refusals(link: EditorLink, tool: Callable[..., Any]) -> Callable[..., Any]:
+    """The tool with the link made first and every refusal of a rule or of the editor turned into a ToolError that says `code: message`."""
+
+    @functools.wraps(tool)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        with link.lock:
+            link.ensure_connected()
+            try:
+                return tool(*args, **kwargs)
+            except (agentchat_artgen.ToolRefused, ControlError, SessionError) as error:
+                raise ToolError(str(error)) from error
+
+    return wrapper
+
+
 def make_artgen_tools(link: EditorLink) -> dict[str, Callable[..., Any]]:
     """The three art tools over the link's control calls. The logic and every refusal are in agentchat_artgen.py; these only name them for the model."""
 
-    def reports_refusals(tool: Callable[..., Any]) -> Callable[..., Any]:
-        @functools.wraps(tool)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            with link.lock:
-                link.ensure_connected()
-                try:
-                    return tool(*args, **kwargs)
-                except (agentchat_artgen.ToolRefused, ControlError, SessionError) as error:
-                    raise ToolError(str(error)) from error
+    guarded = functools.partial(reports_refusals, link)
 
-        return wrapper
-
-    @reports_refusals
+    @guarded
     def generate_image(preset: str, subject: str, count: int = agentchat_artgen.MAX_COUNT, seed: int | None = None) -> dict[str, Any]:
         """Starts a run of images of a named preset of generate_status that is free (`free: true`, kind `image`); it never spends money.
 
@@ -98,7 +108,7 @@ def make_artgen_tools(link: EditorLink) -> dict[str, Callable[..., Any]]:
         """
         return agentchat_artgen.generate_image(link.session.call, preset, subject, count, seed)
 
-    @reports_refusals
+    @guarded
     def generate_status(wait_seconds: float = 0) -> dict[str, Any]:
         """The art service, the presets (name, kind, `free`) and the run in work or the last one: {service, presets, run}.
 
@@ -107,7 +117,7 @@ def make_artgen_tools(link: EditorLink) -> dict[str, Callable[..., Any]]:
         """
         return agentchat_artgen.generate_status(link.session.call, wait_seconds)
 
-    @reports_refusals
+    @guarded
     def accept_image(seed: int, sprite: str, replace: bool = False) -> dict[str, Any]:
         """Takes the variant `seed` of the finished run into the game as the sprite `sprite` (1 to 64 of A-Z a-z 0-9 _ -); only when the person asked for it.
 
@@ -119,6 +129,52 @@ def make_artgen_tools(link: EditorLink) -> dict[str, Callable[..., Any]]:
     return {"generate_image": generate_image, "generate_status": generate_status, "accept_image": accept_image}
 
 
+def make_context_tools(link: EditorLink) -> dict[str, Callable[..., Any]]:
+    """The four context tools. The two control methods are called as they are; the files tools and their refusals are agentchat_files.py's."""
+
+    guarded = functools.partial(reports_refusals, link)
+
+    @guarded
+    def editor_selection() -> dict[str, Any]:
+        """What the person has selected in the Scene Editor: {scene, count, truncated, primary, nodes: [{id, path, name, components}], uiElement}.
+
+        `path` is an address the scene tools take; `primary` is the node the person means by "this"; `uiElement` is the element selected in UI elements. count 0 is no selection.
+        """
+        return link.session.call("editor_selection", {})
+
+    @guarded
+    def viewport_screenshot(max_size: int = 1024) -> Image:
+        """A picture of the Viewport: what the game draws in the scene being edited, without the editor's gizmos, outlines or panels.
+
+        max_size: the longer side is shrunk to at most this many pixels (16 to 4096). Refused with viewport_not_shown when the Viewport is closed or off the screen.
+        """
+        answer = link.session.call("viewport_screenshot", {"maxSize": max_size})
+        try:
+            return Image(data=base64.b64decode(answer["png_base64"], validate=True), format="png")
+        except (KeyError, TypeError, ValueError, binascii.Error) as error:
+            raise ToolError("the editor's picture of the Viewport could not be read") from error
+
+    @guarded
+    def view_variant(seed: int, max_size: int = agentchat_files.DEFAULT_VIEW_SIZE) -> list[str | Image]:
+        """Shows the picture of the variant `seed` of the art run in work or the last one (see generate_status), to judge it before accept_image.
+
+        max_size: the longer side is shrunk to at most this many pixels (64 to 1024, default 512). Answers {seed, width, height, shownWidth, shownHeight} and the image.
+        """
+        png, description = agentchat_files.view_variant(link.session.call, seed, max_size)
+        return [json.dumps(description), Image(data=png, format="png")]
+
+    @guarded
+    def game_docs(path: str = "") -> dict[str, Any]:
+        """The game's markdown docs, read only: with no path the names of the docs, with a path that doc.
+
+        path: relative, `/`-separated: README.md, CLAUDE.md, docs/<...>.md or <folder>/CLAUDE.md, also under engine/. Nothing else is served (no source, config, hidden file or link).
+        A doc over 64 KiB is cut (`truncated`).
+        """
+        return agentchat_files.game_docs(link.session.call, path)
+
+    return {"editor_selection": editor_selection, "viewport_screenshot": viewport_screenshot, "view_variant": view_variant, "game_docs": game_docs}
+
+
 def make_server(host: str, port: int) -> tuple[MCPServer, EditorLink]:
     """The server and its link. The tools of bagi_mcp read its module-level `session`, so it is replaced by the link's own."""
     link = EditorLink(host, port)
@@ -127,6 +183,8 @@ def make_server(host: str, port: int) -> tuple[MCPServer, EditorLink]:
     for name in CONTENT_TOOLS:
         server.add_tool(link.wrap(getattr(bagi_mcp, name)), name=name)
     for name, tool in make_artgen_tools(link).items():
+        server.add_tool(tool, name=name)
+    for name, tool in make_context_tools(link).items():
         server.add_tool(tool, name=name)
     return server, link
 

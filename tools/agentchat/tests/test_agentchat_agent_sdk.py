@@ -132,6 +132,19 @@ def test_a_tool_call_is_a_row_running_then_done_by_its_id():
     ]
 
 
+def test_a_tool_result_that_holds_a_picture_is_a_row_with_a_mark_and_no_data():
+    data = "iVBORw0KGgo" * 40
+    image = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": data}}
+    script = [
+        AssistantMessage([ToolUseBlock("t1", "mcp__bagi__view_variant", {"seed": 3})], message_id="m1"),
+        UserMessage([ToolResultBlock("t1", [{"type": "text", "text": "{}"}, image])]),
+        ResultMessage(),
+    ]
+    rows = [e for e in run(make(make_module(script))[0]) if isinstance(e, ToolCall)]
+    assert rows[1] == ToolCall("t1", "view_variant", TOOL_DONE, "{} [image]")
+    assert data not in repr(rows)
+
+
 def test_unknown_messages_and_blocks_are_ignored():
     script = [
         SystemMessage(), object(), StreamEvent("u", "s", {"type": "ping"}), UserMessage("plain text"),

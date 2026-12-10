@@ -3,7 +3,7 @@
 import re
 
 import agentchat_prompt
-from agentchat_tools import ALLOWED_TOOLS, SERVER_NAME, TOOL_PREFIX
+from agentchat_tools import ALLOWED_TOOLS, CONTEXT_TOOLS, SERVER_NAME, TOOL_PREFIX
 
 TOOL_NAMES = {name.removeprefix(TOOL_PREFIX) for name in ALLOWED_TOOLS}
 NAMEABLE = TOOL_NAMES | {SERVER_NAME}
@@ -25,6 +25,13 @@ def test_every_backticked_identifier_is_a_tool_the_agent_has():
     assert named, "the prompt names its tools"
     assert named <= NAMEABLE, f"not tools: {sorted(named - NAMEABLE)}"
     assert named & TOOL_NAMES
+
+
+def test_the_context_section_names_the_four_context_tools():
+    text = prompt()
+    context = text[text.index("## Context") : text.index("## Style")]
+    for name in CONTEXT_TOOLS:
+        assert f"`{name}`" in context, name
 
 
 def test_the_group_steps_come_in_the_order_the_editor_needs():

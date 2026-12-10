@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 import agentchat_tools
-from agentchat_tools import ALLOWED_TOOLS, ARTGEN_TOOLS, CONTENT_TOOLS, DENIED_BUILT_INS, TOOL_PREFIX
+from agentchat_tools import ALLOWED_TOOLS, ARTGEN_TOOLS, CONTENT_TOOLS, CONTEXT_TOOLS, DENIED_BUILT_INS, TOOL_PREFIX
 
 # Tools of bagi_mcp.py that start or quit a game, run it, record it, read the machine's files or poke its UI: none of them is for the chat
 FORBIDDEN = (
@@ -58,15 +58,24 @@ def test_the_artgen_tools_are_these():
     assert ARTGEN_TOOLS == ("generate_image", "generate_status", "accept_image")
 
 
+def test_the_context_tools_are_these():
+    assert CONTEXT_TOOLS == ("editor_selection", "viewport_screenshot", "view_variant", "game_docs")
+
+
 def test_no_tool_that_runs_or_drives_a_game_is_allowed():
     for name in FORBIDDEN:
         assert name not in CONTENT_TOOLS
         assert name not in ARTGEN_TOOLS
+        assert name not in CONTEXT_TOOLS
         assert f"{TOOL_PREFIX}{name}" not in ALLOWED_TOOLS
 
 
+def test_the_viewport_has_a_picture_of_its_own_and_the_window_screenshot_stays_out():
+    assert "viewport_screenshot" in CONTEXT_TOOLS and "screenshot" not in CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS
+
+
 def test_the_allowed_names_are_the_prefixed_tools():
-    assert ALLOWED_TOOLS == tuple(f"mcp__bagi__{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS)
+    assert ALLOWED_TOOLS == tuple(f"mcp__bagi__{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS)
 
 
 def test_the_built_in_tools_of_claude_code_are_denied():

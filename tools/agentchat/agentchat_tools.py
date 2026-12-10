@@ -9,7 +9,7 @@ SERVER_NAME = "bagi"
 TOOL_PREFIX = f"mcp__{SERVER_NAME}__"
 
 # The content editing tools of tools/control/bagi_mcp.py (tools/control/CLAUDE.md, "Content editing") and the readers a model needs before it writes.
-# No screenshot: the one of a windowed editor is the context tools' (a later stage).
+# No screenshot: it is the editor window; the Viewport's picture is `viewport_screenshot` of the context tools.
 CONTENT_TOOLS = (
     "scene_tree",
     "scene_get",
@@ -48,7 +48,11 @@ CONTENT_TOOLS = (
 # The tools of agentchat_artgen.py over the editor's art session
 ARTGEN_TOOLS = ("generate_image", "generate_status", "accept_image")
 
-ALLOWED_TOOLS = tuple(f"{TOOL_PREFIX}{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS)
+# What the agent may ask for besides editing: the editor's selection and the Viewport's picture (control methods of the same names),
+# a picture of a variant of the current art run and the game's docs (agentchat_files.py)
+CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot", "view_variant", "game_docs")
+
+ALLOWED_TOOLS = tuple(f"{TOOL_PREFIX}{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS)
 
 # Every built-in tool of Claude Code that reads or writes files, runs a program, reaches the network or starts another agent
 DENIED_BUILT_INS = (
