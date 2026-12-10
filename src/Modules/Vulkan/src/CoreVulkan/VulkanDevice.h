@@ -77,7 +77,8 @@ namespace BECore {
 
         // A recording command buffer of the pool, or VK_NULL_HANDLE (logged) when it could not be made or begun
         VkCommandBuffer BeginSingleTimeCommands(VkCommandPool pool) const;
-        // Ends, submits and waits for `cmd`, then frees it. False (logged) when it was not recorded or submitted.
+        // Ends and submits `cmd`, waits on a fence of this submit only (frames in flight keep running), then frees it. True when the work has
+        // finished on the GPU, so the caller may free what it read at once; false (logged) when it was not recorded, submitted or finished.
         [[nodiscard]] bool EndSingleTimeCommands(VkCommandPool pool, VkCommandBuffer cmd) const;
 
     private:

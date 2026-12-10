@@ -1,6 +1,7 @@
 #include "VulkanDevice.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <CoreVulkan/VulkanFramePolicy.h>
 #include <CoreVulkan/VulkanResult.h>
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
@@ -365,16 +366,35 @@ namespace BECore {
     }
 
     bool VulkanDevice::EndSingleTimeCommands(VkCommandPool pool, VkCommandBuffer cmd) const {
-        VkSubmitInfo submitInfo{};
-        submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-        submitInfo.commandBufferCount = 1;
-        submitInfo.pCommandBuffers = &cmd;
-
         bool finished = false;
-        if (VulkanSucceeded(vkEndCommandBuffer(cmd), "vkEndCommandBuffer") && VulkanSucceeded(vkQueueSubmit(_graphicsQueue, 1, &submitInfo, VK_NULL_HANDLE), "vkQueueSubmit")) {
+        if (VulkanSucceeded(vkEndCommandBuffer(cmd), "vkEndCommandBuffer")) {
+            // A fence of this one submit: the frames in flight on the queue are not waited for, as vkQueueWaitIdle would
+            VkFenceCreateInfo fenceInfo{};
+            fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+            VkFence fence = VK_NULL_HANDLE;
+            const bool hasFence = VulkanSucceeded(vkCreateFence(_device, &fenceInfo, nullptr, &fence), "vkCreateFence");
+
+            VkSubmitInfo submitInfo{};
+            submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+            submitInfo.commandBufferCount = 1;
+            submitInfo.pCommandBuffers = &cmd;
+
             // Only a submit that was accepted can be waited for
-            vkQueueWaitIdle(_graphicsQueue);
-            finished = true;
+            if (VulkanSucceeded(vkQueueSubmit(_graphicsQueue, 1, &submitInfo, hasFence ? fence : VK_NULL_HANDLE), "vkQueueSubmit")) {
+                if (hasFence) {
+                    finished = VulkanSucceeded(vkWaitForFences(_device, 1, &fence, VK_TRUE, VulkanFramePolicy::kFenceTimeoutNs), "vkWaitForFences");
+                }
+                if (!hasFence || !finished) {
+                    // The submit may still read what the caller frees right after the return (its staging buffer), so
+                    // the old queue-wide wait stands in for the fence that could not be made or waited for
+                    const bool idle = VulkanSucceeded(vkQueueWaitIdle(_graphicsQueue), "vkQueueWaitIdle");
+                    // A fence that was waited for in vain stays a failure: the work may not have run
+                    finished = !hasFence && idle;
+                }
+            }
+            if (hasFence) {
+                vkDestroyFence(_device, fence, nullptr);
+            }
         }
 
         vkFreeCommandBuffers(_device, pool, 1, &cmd);
