@@ -1,6 +1,7 @@
 """The agent chat end to end in a headless editor (tools/agentchat/headless_check.py), against the Debug BagiStress.
 
-Both backends: the scripted fake, and the real ClaudeCodeBackend over the fake `claude` and the real tool server. Skipped when that build is missing, has no editor
+Both backends: the scripted fake, and the real ClaudeCodeBackend over the fake `claude` and the real tool server. The check also plays the restart rule, reads
+`editor_selection` and takes the Viewport's picture. Skipped when that build is missing, has no editor
 or (claude_code) there is no `mcp`.
 """
 

@@ -5,19 +5,23 @@
 The editor starts as the skill `/artgen` starts it (`--editor --headless --manual-clock --control` on a free port, a throw-away
 BAGI_EDITOR_DIR), the bridge as `agentchat_bridge.py --backend <backend> --exit-with-editor`. Then: the bridge connects, a message is sent, the
 reply and its tool rows and the end of the turn are in the transcript, Clear empties it, and the editor quits and takes the bridge with it,
-with no `step` call: the frame counter stays at 0.
+with no `step` call: the frame counter stays at 0 until the picture of the Viewport is asked for (a deferred call, it takes frames). Before the bridge starts
+the check plays a sidecar by hand over its own connection and sees a restarted one end the running turn; with the bridge up it reads `editor_selection`
+(nothing selected: a node cannot be selected over the API, so the content of a selection is the C++ test's) and `viewport_screenshot`.
 
 `--backend fake` (the default): the scripted echo. `--backend claude_code`: the real ClaudeCodeBackend over tests/fake_claude.py, which starts the
-real tool server it was given (settings through a throw-away file, never the machine's local.json) and edits the scene in one edit group; the
-check reads the scene and the history over its own connection, undoes the step and sees the node gone. It needs the `mcp` package.
+real tool server it was given (settings through a throw-away file, never the machine's local.json), edits the scene in one edit group and reads
+the selection (`editor_selection`); the check reads the scene and the history over its own connection, undoes the step and sees the node gone. It needs the `mcp` package.
 Exit codes: 0 passed, 1 failed, 77 skipped (no executable, a build without the editor, no `mcp`).
 """
 
 import argparse
+import base64
 import contextlib
 import importlib.util
 import json
 import os
+import struct
 import subprocess
 import sys
 import tempfile
@@ -55,8 +59,13 @@ FAKE_CLAUDE = AGENTCHAT_DIR / "tests" / "fake_claude.py"
 FAKE_CLAUDE_REPLY = "Done with the tools."
 EDIT_LABEL = "fake claude edit"
 NODE_NAME = "AgentChatCheckNode"
-# What the fake `claude` calls on the tool server: one edit group around one node
-EDIT_STEPS = [["edit_begin", {"label": EDIT_LABEL}], ["scene_add_node", {"name": NODE_NAME}], ["content_validate", {}], ["edit_commit", {}]]
+# What the fake `claude` calls on the tool server: one edit group around one node, then a read of the selection
+EDIT_STEPS = [["edit_begin", {"label": EDIT_LABEL}], ["scene_add_node", {"name": NODE_NAME}], ["content_validate", {}], ["edit_commit", {}], ["editor_selection", {}]]
+SIDECAR_RESTARTED = "the sidecar restarted"
+TURN_FAILED = "Failed"
+PICTURE_MAX_SIZE = 256
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+PNG_HEADER_BYTES = 24  # signature, the IHDR chunk's length and name, then width and height as big-endian 32-bit numbers
 SKIP_NO_MCP = "the claude_code check needs the `mcp` package in this interpreter (.venv/bin/python)"
 
 
@@ -129,6 +138,41 @@ def start_bridge(port: int, log_path: Path, backend: str, settings_path: Path) -
         log.close()
 
 
+def run_restart_rule(session: GameSession) -> None:
+    """A sidecar that polls with another `turn` than the editor's running one ends that turn at once, not after the silence timeout.
+
+    The check is the sidecar here, over its own connection, before the bridge exists: the bridge's polls would take the message."""
+    session.call("agentchat_poll", {"state": SERVICE_STATE_READY, "backend": "check", "turn": 0})
+    sent = session.call("agentchat_send", {"text": MESSAGE})
+    handed = session.call("agentchat_poll", {"state": "busy", "backend": "check", "turn": 0})
+    check(handed.get("request", {}).get("turn") == sent["turn"], f"the poll did not hand over turn {sent['turn']}: {handed}")
+    check(session.call("agentchat_state")["turn"]["state"] == "Running", "the handed-over turn is not Running")
+    # The restarted sidecar runs nothing; it stays "busy" so that `wait_for_service` waits for the bridge's own "ready" and not for this connection's
+    session.call("agentchat_poll", {"state": "busy", "backend": "check", "turn": 0})
+    turn = session.call("agentchat_state")["turn"]
+    check(turn["state"] == TURN_FAILED and SIDECAR_RESTARTED in (turn.get("error") or ""), f"the restarted sidecar did not end the running turn: {turn}")
+    session.call("agentchat_clear")
+    say(f"restart: a poll with turn 0 ended turn {sent['turn']} {TURN_FAILED} ({SIDECAR_RESTARTED})")
+
+
+def run_selection_read(session: GameSession) -> None:
+    """Nothing is selected in a fresh editor; a node cannot be selected over the API, so the content of a selection is tested in C++."""
+    answer = session.call("editor_selection")
+    check(answer["count"] == 0 and answer["nodes"] == [], f"editor_selection with nothing selected is {answer}")
+    say("editor_selection: count 0")
+
+
+def run_viewport_picture(session: GameSession) -> None:
+    """The Viewport's render target as a PNG within `maxSize`; the headless editor draws it on the software renderer."""
+    answer = session.call("viewport_screenshot", {"maxSize": PICTURE_MAX_SIZE})
+    data = base64.b64decode(answer["png_base64"], validate=True)
+    check(data[: len(PNG_SIGNATURE)] == PNG_SIGNATURE, f"viewport_screenshot is not a PNG: starts with {data[:8]!r}")
+    width, height = struct.unpack(">II", data[PNG_HEADER_BYTES - 8 : PNG_HEADER_BYTES])
+    check((width, height) == (answer["width"], answer["height"]), f"the PNG is {width}x{height}, the answer says {answer['width']}x{answer['height']}")
+    check(0 < max(width, height) <= PICTURE_MAX_SIZE, f"the picture is {width}x{height}, over maxSize {PICTURE_MAX_SIZE}")
+    say(f"viewport_screenshot: a {width}x{height} PNG")
+
+
 def wait_for_service(session: GameSession, bridge: subprocess.Popen) -> None:
     def ready() -> bool:
         check(bridge.poll() is None, f"the bridge exited with code {bridge.returncode} before it connected")
@@ -174,6 +218,7 @@ def run_edit_turn(session: GameSession) -> None:
     check(messages[1]["text"] == FAKE_CLAUDE_REPLY, f"the reply is {messages[1]['text']!r}, expected {FAKE_CLAUDE_REPLY!r}")
     tools = messages[1]["tools"]
     check(len(tools) == len(EDIT_STEPS) and all(tool["state"] == TOOL_DONE for tool in tools), f"the tool rows are {tools}, expected {len(EDIT_STEPS)} {TOOL_DONE}")
+    check([tool["name"] for tool in tools][-1].endswith(EDIT_STEPS[-1][0]), f"the last tool row is {tools[-1]}, expected {EDIT_STEPS[-1][0]}")
     say(f"turn: {len(tools)} tool calls through the tool server, all done")
     check(NODE_NAME in node_paths(session), f"the scene has no {NODE_NAME} after the turn: {node_paths(session)}")
     history = session.call("history")
@@ -194,10 +239,13 @@ def run_flow(session: GameSession, bridge: subprocess.Popen, backend: str) -> No
     session.call("agentchat_clear")
     check(session.call("agentchat_state")["messages"] == [], "Clear left messages in the transcript")
     say("clear: the transcript is empty")
+    run_selection_read(session)
     status = session.call("status")
     check(status["frame"] == 0, f"the flow needed frames: the frame counter is {status['frame']}")
     say("frames: none needed, counter at 0")
-    check(status["log"]["errors"] == 0, f"the editor logged {status['log']['errors']} errors")
+    run_viewport_picture(session)
+    errors = session.call("status")["log"]["errors"]
+    check(errors == 0, f"the editor logged {errors} errors")
 
 
 def end_processes(session: GameSession, bridge: subprocess.Popen) -> None:
@@ -237,6 +285,7 @@ def main(argv: list[str] | None = None) -> int:
                 session.close()
                 return EXIT_SKIPPED
             settings_path = write_settings(Path(scratch) / "settings.json")
+            run_restart_rule(session)
             bridge = start_bridge(description["port"], bridge_log, args.backend, settings_path)
             run_flow(session, bridge, args.backend)
             end_processes(session, bridge)
