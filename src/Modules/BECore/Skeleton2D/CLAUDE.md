@@ -7,6 +7,7 @@ The engine's own 2D skeletal animation: reflected data, a validator for untruste
 | `SkeletonData.h/.cpp` | the format (reflected plain structs, `SkeletonLimits`) and the lookups by name |
 | `SkeletonValidate.h/.cpp` | `ValidateSkeleton`: the gate every file passes |
 | `SkeletonPose.h/.cpp` | `SkeletonPose`: local values, world maps, slot colours and attachments, draw order |
+| `SkeletonSkinning.h/.cpp` | `ResolveAttachment`, `GetAttachmentVertexCount`, `ComputeAttachmentVertices`: an attachment to world vertices |
 
 ## Conventions
 
@@ -45,5 +46,12 @@ Made over a validated `SkeletonData` (it keeps a pointer: the data outlives it) 
 - **The local map** of a bone is written from its axes, not through `Affine2D::Compose` (its shear is one x offset): x axis `(cos(r + shearX), sin(r + shearX)) * scaleX`, y axis `(-sin(r + shearY), cos(r + shearY)) * scaleY`, origin `(x, y)`. So `shearX` and `shearY` each turn their own axis, and a rotation of 90 takes +X to +Y (down).
 - **World map** = the parent's map applied to the local one, in one pass, parents first. `inherit` only changes which part of the parent's map reaches the child's **axes**; the child's **place** always goes through the parent's whole map. `Normal`: all of it. `OnlyTranslation`: none (the child's axes are its own). `NoRotation`: the parent's map turned back by the heading of its x axis, so its scale and shear stay and the child's world rotation is its own (exactly when the parent's scale is uniform; an uneven scale keeps acting along the parent's own axes). `NoScale`: each parent axis cut to unit length, so its rotation and the angle between its axes stay.
 - A parent axis of zero length has no heading to remove or length to cut: for `NoRotation` and `NoScale` the child gets its local axes (no NaN). `Normal` stays the plain product, so a flattened parent flattens the child.
+
+## Attachments to vertices (`SkeletonSkinning.h`)
+
+- **`ResolveAttachment`** finds the attachment of a slot by name in the active skins (indices, in the order they were put on): the last one with the entry wins, then the default skin 0, which is always the fallback, so equipment is one skin per item over the default. It scans the entries of a skin linearly and allocates nothing; a caller that draws many skeletons resolves when the skins or the attachment names change, not every frame.
+- **Region corners** come top-left, top-right, bottom-right, bottom-left of the box (`kRegionUvs` is the unit square in the same order); the box is scaled, then turned by `rotation`, both about its centre `(x, y)` in the slot bone's space, then goes through the slot bone's world map. A mesh's uvs come from the data.
+- **Mesh vertices:** unweighted, `positions` through the slot bone's world map; weighted, the sum over a vertex's influences of `weight` times the point `(x, y)` in the world map of the influence's own bone (the slot bone is not used, so the vertices are in skeleton space with no bind matrix to keep). A vertex's influences are the next `influenceCounts[v]` entries of `influences`.
+- `ComputeAttachmentVertices` returns false and writes nothing when `out` is smaller than the vertex count; the pose must have had `ComputeWorld()`.
 
 Tests: `tests/BECore/SkeletonValidateTest.cpp`, `tests/BECore/SkeletonDataTest.cpp`; `tests/BECore/SkeletonTest/SkeletonTestData.h` builds the skeleton every later test uses.
