@@ -60,12 +60,12 @@ namespace BECore {
     }  // namespace
 
     EmscriptenRoomTransport::~EmscriptenRoomTransport() {
-        ASSERT(_phase == Phase::Idle || Thread::CurrentId() == _owner, "EmscriptenRoomTransport is destroyed off its thread");
+        ASSERT(_phase == EmscriptenTransportPhase::Idle || Thread::CurrentId() == _owner, "EmscriptenRoomTransport is destroyed off its thread");
         DeleteSocket();
     }
 
     std::expected<void, String> EmscriptenRoomTransport::Open(StringView url) {
-        if (_phase != Phase::Idle) {
+        if (_phase != EmscriptenTransportPhase::Idle) {
             return std::unexpected(String("the transport serves one connection"));
         }
         if (!emscripten_websocket_is_supported()) {
@@ -87,7 +87,7 @@ namespace BECore {
             return std::unexpected(Format("the browser refused to create the WebSocket (code {})", socket));
         }
         _socket = socket;
-        _phase = Phase::Connecting;
+        _phase = EmscriptenTransportPhase::Connecting;
         _sawError = false;
 
         const bool registered = emscripten_websocket_set_onopen_callback(socket, this, &EmscriptenRoomTransport::OnOpen) == EMSCRIPTEN_RESULT_SUCCESS &&
@@ -97,7 +97,7 @@ namespace BECore {
         if (!registered) {
             // No Closed follows an Open that fails, so nothing of the connection stays
             DeleteSocket();
-            _phase = Phase::Idle;
+            _phase = EmscriptenTransportPhase::Idle;
             return std::unexpected(String("the browser did not accept the WebSocket callbacks"));
         }
         return {};
@@ -105,7 +105,7 @@ namespace BECore {
 
     bool EmscriptenRoomTransport::SendText(StringView text) {
         ASSERT(Thread::CurrentId() == _owner, "EmscriptenRoomTransport is used off its thread");
-        if (_phase != Phase::Open) {
+        if (_phase != EmscriptenTransportPhase::Open) {
             return false;
         }
         // The API takes a C string, so a NUL inside would cut the message; a message of a protocol over this transport is JSON, which escapes it
@@ -123,26 +123,26 @@ namespace BECore {
     void EmscriptenRoomTransport::Close(uint16_t code, StringView reason) {
         ASSERT(Thread::CurrentId() == _owner, "EmscriptenRoomTransport is used off its thread");
         switch (_phase) {
-            case Phase::Connecting:
+            case EmscriptenTransportPhase::Connecting:
                 Abort();
                 return;
-            case Phase::Open: {
+            case EmscriptenTransportPhase::Open: {
                 const String clipped = ClipReason(reason);
-                _phase = Phase::Closing;
+                _phase = EmscriptenTransportPhase::Closing;
                 // The browser's `close` follows when the server has answered; Closed carries what it reports
                 emscripten_websocket_close(_socket, ScriptCloseCode(code), clipped.c_str());
                 return;
             }
-            case Phase::Idle:
-            case Phase::Closing:
-            case Phase::Finished:
+            case EmscriptenTransportPhase::Idle:
+            case EmscriptenTransportPhase::Closing:
+            case EmscriptenTransportPhase::Finished:
                 return;
         }
     }
 
     void EmscriptenRoomTransport::Abort() {
         ASSERT(Thread::CurrentId() == _owner, "EmscriptenRoomTransport is used off its thread");
-        if (_phase == Phase::Idle || _phase == Phase::Finished) {
+        if (_phase == EmscriptenTransportPhase::Idle || _phase == EmscriptenTransportPhase::Finished) {
             return;
         }
         // A script cannot end a WebSocket without the closing handshake; it stops listening and reports the abnormal end itself
@@ -150,7 +150,7 @@ namespace BECore {
     }
 
     bool EmscriptenRoomTransport::PollEvent(RoomTransportEvent& event) {
-        ASSERT(_phase == Phase::Idle || Thread::CurrentId() == _owner, "EmscriptenRoomTransport is used off its thread");
+        ASSERT(_phase == EmscriptenTransportPhase::Idle || Thread::CurrentId() == _owner, "EmscriptenRoomTransport is used off its thread");
         if (_head == _count) {
             return false;
         }
@@ -170,8 +170,8 @@ namespace BECore {
     bool EmscriptenRoomTransport::OnOpen(int /*eventType*/, const EmscriptenWebSocketOpenEvent* /*event*/, void* userData) {
         auto* self = static_cast<EmscriptenRoomTransport*>(userData);
         ASSERT(Thread::CurrentId() == self->_owner, "a WebSocket callback ran off the thread of its transport");
-        if (self->_phase == Phase::Connecting) {
-            self->_phase = Phase::Open;
+        if (self->_phase == EmscriptenTransportPhase::Connecting) {
+            self->_phase = EmscriptenTransportPhase::Open;
             self->PushEvent(RoomTransportEventKind::Opened, {}, kRoomTransportAbnormalClosure, {});
         }
         return true;
@@ -180,7 +180,7 @@ namespace BECore {
     bool EmscriptenRoomTransport::OnMessage(int /*eventType*/, const EmscriptenWebSocketMessageEvent* event, void* userData) {
         auto* self = static_cast<EmscriptenRoomTransport*>(userData);
         ASSERT(Thread::CurrentId() == self->_owner, "a WebSocket callback ran off the thread of its transport");
-        if (self->_phase != Phase::Open && self->_phase != Phase::Closing) {
+        if (self->_phase != EmscriptenTransportPhase::Open && self->_phase != EmscriptenTransportPhase::Closing) {
             return true;
         }
         if (!event->isText) {
@@ -212,10 +212,10 @@ namespace BECore {
     bool EmscriptenRoomTransport::OnClose(int /*eventType*/, const EmscriptenWebSocketCloseEvent* event, void* userData) {
         auto* self = static_cast<EmscriptenRoomTransport*>(userData);
         ASSERT(Thread::CurrentId() == self->_owner, "a WebSocket callback ran off the thread of its transport");
-        if (self->_phase == Phase::Finished) {
+        if (self->_phase == EmscriptenTransportPhase::Finished) {
             return true;
         }
-        const bool neverOpened = self->_phase == Phase::Connecting;
+        const bool neverOpened = self->_phase == EmscriptenTransportPhase::Connecting;
         // The browser reports 1006 for a connection that failed or dropped; a close without a status is reported by the library as 1005
         const uint16_t code = event->code == 0 ? kRoomTransportAbnormalClosure : event->code;
         String reason(event->reason, strnlen(event->reason, sizeof(event->reason)));
@@ -227,10 +227,10 @@ namespace BECore {
     }
 
     void EmscriptenRoomTransport::Finish(uint16_t closeCode, StringView reason) {
-        if (_phase == Phase::Finished) {
+        if (_phase == EmscriptenTransportPhase::Finished) {
             return;
         }
-        _phase = Phase::Finished;
+        _phase = EmscriptenTransportPhase::Finished;
         DeleteSocket();
         PushEvent(RoomTransportEventKind::Closed, {}, closeCode, reason);
     }

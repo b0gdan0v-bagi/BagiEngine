@@ -6,12 +6,21 @@
 
 #include <BECore/Threading/Thread.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <cstddef>
 #include <cstdint>
 #include <emscripten/websocket.h>
 #include <expected>
 
 namespace BECore {
+
+    CORE_ENUM(EmscriptenTransportPhase, uint8_t,
+              Idle,        // Open() was not called
+              Connecting,  // the socket exists, `open` did not come
+              Open,        // texts go both ways
+              Closing,     // Close() was called: waiting for the browser's `close`
+              Finished     // Closed is queued, nothing more comes
+    )
 
     /**
      * @brief The browser transport: the page's WebSocket (`emscripten_websocket_*`) behind IRoomTransport.
@@ -40,14 +49,6 @@ namespace BECore {
         [[nodiscard]] bool PollEvent(RoomTransportEvent& event) override;
 
     private:
-        enum class Phase : uint8_t {
-            Idle,        // Open() was not called
-            Connecting,  // the socket exists, `open` did not come
-            Open,        // texts go both ways
-            Closing,     // Close() was called: waiting for the browser's `close`
-            Finished     // Closed is queued, nothing more comes
-        };
-
         static bool OnOpen(int eventType, const EmscriptenWebSocketOpenEvent* event, void* userData);
         static bool OnMessage(int eventType, const EmscriptenWebSocketMessageEvent* event, void* userData);
         static bool OnError(int eventType, const EmscriptenWebSocketErrorEvent* event, void* userData);
@@ -60,7 +61,7 @@ namespace BECore {
 
         RoomTransportLimits _limits;
         EMSCRIPTEN_WEBSOCKET_T _socket = 0;
-        Phase _phase = Phase::Idle;
+        EmscriptenTransportPhase _phase = EmscriptenTransportPhase::Idle;
         /// An `error` came: the `close` that follows reports a failed connect, and the reason says so
         bool _sawError = false;
         Thread::Id _owner;
