@@ -600,11 +600,14 @@ namespace BECore::Tests {
         auto& off = Get<UIDropdown>("Off");
         EXPECT_TRUE(Click("Off")) << "the header still takes the click";
         EXPECT_FALSE(off.IsPopupOpen());
-        off.Open();
-        EXPECT_FALSE(off.IsPopupOpen());
         off.Toggle();
         EXPECT_FALSE(off.IsPopupOpen());
+        off.Open();
+        EXPECT_FALSE(off.IsPopupOpen());
         EXPECT_EQ(log.Total(), 0u);
+
+        off.disabled = false;
+        EXPECT_FALSE(off.IsPopupOpen()) << "stays closed once enabled again";
     }
 
     TEST_F(UIDropdownTest, AnOpenDropdownThatGetsDisabledClosesItsList) {
@@ -619,6 +622,10 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(level.IsPopupOpen());
         EXPECT_TRUE(Element("Easy").rect.IsEmpty());
+
+        level.disabled = false;
+        Draw();
+        EXPECT_FALSE(level.IsPopupOpen()) << "stays closed once enabled again";
     }
 
     TEST_F(UIDropdownTest, ADisabledOptionTakesTheClickAndTheListStaysOpen) {
@@ -1006,6 +1013,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(comp.IsPopupOpen());
 
         comp.disabled = false;
+        EXPECT_FALSE(comp.IsPopupOpen()) << "the click on a disabled header left no open list behind";
         comp.Open();
         Draw();
         ASSERT_TRUE(comp.IsPopupOpen());
@@ -1013,6 +1021,10 @@ namespace BECore::Tests {
         Draw();
         EXPECT_FALSE(comp.IsPopupOpen());
         EXPECT_TRUE(Element("CompEasy").rect.IsEmpty());
+
+        comp.disabled = false;
+        Draw();
+        EXPECT_FALSE(comp.IsPopupOpen()) << "stays closed once enabled again";
     }
 
     TEST_F(UIDropdownTest, EmitsOnChoiceAsksTheDisabledStateOfAnyOption) {

@@ -75,6 +75,9 @@ namespace BECore {
         /// fit below and fits above it goes above the header; when it fits on neither side it is shifted to stay inside @p bounds (a list taller than @p bounds starts at its top edge)
         [[nodiscard]] static PopupGeometry GetPopupGeometry(const Rect& header, const Vector<OptionSize>& options, const Rect& bounds);
 
+        [[deprecated("use IsPopupOpen()")]] [[nodiscard]] bool IsOpen() const {
+            return _open;
+        }
         /// Opens the list; a `disabled` dropdown stays closed
         void Open();
         void Close();
@@ -91,6 +94,10 @@ namespace BECore {
 
         /// The option whose `value` equals the variable; null when there is none
         [[nodiscard]] UIElement* FindChosenOption() const;
+
+        [[deprecated("use GetCurrentBox().fill")]] [[nodiscard]] Color GetCurrentFill() const {
+            return GetCurrentBox().fill;
+        }
 
         /// The box, the fill and the gradient end of the header for the state now (pure): the fill and the gradient end shifted by hover and press, half alpha when `disabled`; `disabled` drops the
         /// shadow and the glow and fades the border and the highlight; hover and press leave them as authored (the dropdown has no state colors of its own)
