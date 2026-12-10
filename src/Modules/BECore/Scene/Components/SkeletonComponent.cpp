@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Components/SkeletonSpriteSystem.h>
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
@@ -10,6 +11,7 @@
 #include <BECore/Time/FrameDemand.h>
 #include <Events/SceneEvents.h>
 #include <Generated/SkeletonComponent.gen.hpp>
+#include <cmath>
 
 namespace BECore {
 
@@ -17,12 +19,57 @@ namespace BECore {
 
         constexpr float kHalf = 0.5f;
 
+        bool IsFiniteAndNotNegative(float value) {
+            return std::isfinite(value) && value >= 0.0f;
+        }
+
     }  // namespace
 
     void SkeletonComponent::OnAttached() {
         // The player is made at the first update: the transform and the rect of the node may be attached after this component
         SubscribeInScene<SceneEvents::SceneUpdateEvent, &SkeletonComponent::OnUpdate>(this);
         CoreManager::GetFrameDemand().Request();
+    }
+
+    void SkeletonComponent::ReportProblems(const SceneNode& node, ComponentProblems& problems) const {
+        if (node.FindTransform() == nullptr) {
+            problems.Add(ContentSeverity::Error, {}, "the node has no TransformComponent, so the skeleton has no box to stand in and is not drawn");
+        }
+        for (const PoolString skin : _skins) {
+            if (skin.Empty()) {
+                problems.Add(ContentSeverity::Error, "skins", "a skin without a name selects nothing");
+            }
+        }
+        if (!IsFiniteAndNotNegative(_speed)) {
+            problems.Add(ContentSeverity::Error, "speed", "the speed must be a number from 0 up");
+        }
+        if (!IsFiniteAndNotNegative(_fade)) {
+            problems.Add(ContentSeverity::Error, "fade", "the fade must be a number from 0 up");
+        }
+        for (size_t i = 0; i < _layers.size(); ++i) {
+            const SkeletonLayer& layer = _layers[i];
+            if (layer.name.Empty()) {
+                problems.Add(ContentSeverity::Error, "layers", "a layer without a name cannot be played by code or named by an event");
+            } else {
+                for (size_t earlier = 0; earlier < i; ++earlier) {
+                    if (_layers[earlier].name == layer.name) {
+                        problems.Add(ContentSeverity::Error, "layers", "the layer '{}' is named twice: only the first can be played"_format(layer.name.ToStringView()));
+                        break;
+                    }
+                }
+            }
+            if (!IsFiniteAndNotNegative(layer.weight)) {
+                problems.Add(ContentSeverity::Error, "layers", "the weight of the layer '{}' must be a number from 0 up"_format(layer.name.ToStringView()));
+            }
+            if (!IsFiniteAndNotNegative(layer.speed)) {
+                problems.Add(ContentSeverity::Error, "layers", "the speed of the layer '{}' must be a number from 0 up"_format(layer.name.ToStringView()));
+            }
+            for (const PoolString bone : layer.bones) {
+                if (bone.Empty()) {
+                    problems.Add(ContentSeverity::Error, "layers", "a bone without a name in the layer '{}' masks nothing"_format(layer.name.ToStringView()));
+                }
+            }
+        }
     }
 
     void SkeletonComponent::OnDetached() {

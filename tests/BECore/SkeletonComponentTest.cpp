@@ -1,20 +1,29 @@
 #include <BECore/Bindings/BindingsComponent.h>
 #include <BECore/Bindings/BindingsLibrary.h>
 #include <BECore/BindingsComponentTest.h>
+#include <BECore/Config/ContentVersion.h>
+#include <BECore/Control/ControlService.h>
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Components/SkeletonComponent.h>
 #include <BECore/Scene/Components/SkeletonSpriteSystem.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeFileDocument.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/SkeletonTest/SkeletonTestData.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/Time.h>
 #include <Common/AllocCheck.h>
+#include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/EvictProbe.h>
 #include <Common/LogRecorder.h>
@@ -23,6 +32,8 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/EventsByName.h>
 #include <cmath>
@@ -110,6 +121,12 @@ namespace BECore::Tests {
                 }
             }
             return data;
+        }
+
+        SkeletonLayer NamedLayer() {
+            SkeletonLayer layer;
+            layer.name = "a"_intern;
+            return layer;
         }
 
         constexpr const char* kSlideTransform = R"(<component type="TransformComponent" x="10" y="20"/>)";
@@ -795,6 +812,167 @@ namespace BECore::Tests {
         const size_t heard = counter.count;
         ExpectNoAllocations(frame);
         EXPECT_GT(counter.count, heard) << "the measured frame sent an event";
+    }
+
+    TEST_F(SkeletonComponentTest, TheControlApiReadsWhatPlaysAndRefusesAWriteOfIt) {
+        ASSERT_NO_FATAL_FAILURE(Load(Hero("Hero", Format(R"({} loop="false")", SlideAttributes()).c_str())));
+        ControlService service;
+        SceneEditHistory history;
+        RegisterSceneControl(service, [this] { return &GetScene(); }, {}, &history);
+        const auto get = [&](StringView path) { return CallControlText(service, 1, "scene_get", Format(R"({{"node":"Hero","component":"SkeletonComponent","path":"{}"}})", path)); };
+        Step();
+
+        const ControlReply first = get("state[0].time");
+        Step();
+        const ControlReply second = get("state[0].time");
+        Step(3);
+        const ControlReply endedClip = get("state[0].clip");
+        const ControlReply endedFlag = get("state[0].finished");
+
+        ASSERT_TRUE(first.IsOk()) << first.ErrorMessage().c_str();
+        EXPECT_EQ(NumberOf(first.Result(), "value"), 0.25);
+        EXPECT_EQ(NumberOf(second.Result(), "value"), 0.5);
+        EXPECT_EQ(StringOf(endedClip.Result(), "value"), "slide");
+        EXPECT_EQ(BoolOf(endedFlag.Result(), "value"), true);
+        const ControlReply written = CallControlText(service, 1, "scene_set", R"({"node":"Hero","component":"SkeletonComponent","path":"state[0].time","value":9})");
+        EXPECT_EQ(written.ErrorCode(), "read_only");
+        EXPECT_FLOAT_EQ(Skeleton("Hero")._state[0].time, 1.0f);
+    }
+
+    TEST_F(SkeletonComponentTest, WhatPlaysIsNeitherSavedNorCopiedByADuplicate) {
+        ASSERT_NO_FATAL_FAILURE(Load(Hero("Hero", SlideAttributes().c_str())));
+        Step(2);
+        ASSERT_FALSE(Skeleton("Hero")._state.empty());
+
+        pugi::xml_document document;
+        pugi::xml_node nodes = document.append_child("nodes");
+        AppendNodeElement(nodes, Node("Hero"));
+        const String saved = XmlText(nodes);
+        const IntrusivePtr<SceneNode> copy = GetScene().DuplicateNode(Node("Hero"));
+
+        EXPECT_NE(saved.find("SkeletonComponent"), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find("slide"), String::npos) << saved.c_str();
+        EXPECT_EQ(saved.find("state"), String::npos) << saved.c_str();
+        ASSERT_TRUE(copy);
+        const auto component = copy->GetComponent<SkeletonComponent>();
+        ASSERT_TRUE(component);
+        EXPECT_TRUE(component->_state.empty());
+        EXPECT_EQ(component->_clip, "slide"_intern);
+    }
+
+    TEST_F(SkeletonComponentTest, ContentChecksNameWhatThatCannotPlayWithoutLoadingTheFile) {
+        const auto problemsOf = [](SkeletonComponent& component, const SceneNode& node) {
+            ComponentProblems problems;
+            component.ReportProblems(node, problems);
+            return problems;
+        };
+        const auto withTransform = New<SceneNode>();
+        withTransform->AddComponent(New<TransformComponent>());
+        const auto bare = New<SceneNode>();
+        SkeletonComponent plain;
+        EXPECT_TRUE(problemsOf(plain, *withTransform).GetAll().empty()) << "an unconfigured component is no problem";
+        const ComponentProblems noTransform = problemsOf(plain, *bare);
+        ASSERT_EQ(noTransform.GetAll().size(), 1u);
+        EXPECT_TRUE(noTransform.GetAll()[0].field.empty());
+
+        struct Case {
+            const char* what;
+            const char* field;
+            void (*make)(SkeletonComponent&);
+        };
+        const Case cases[] = {
+            {"an empty skin", "skins", [](SkeletonComponent& c) { c._skins = {""_intern}; }},
+            {"a negative speed", "speed", [](SkeletonComponent& c) { c._speed = -1.0f; }},
+            {"a speed that is not a number", "speed", [](SkeletonComponent& c) { c._speed = std::nanf(""); }},
+            {"a negative fade", "fade", [](SkeletonComponent& c) { c._fade = -0.1f; }},
+            {"a layer without a name", "layers", [](SkeletonComponent& c) { c._layers.resize(1); }},
+            {"two layers of a name", "layers", [](SkeletonComponent& c) { c._layers = {NamedLayer(), NamedLayer()}; }},
+            {"a negative weight", "layers",
+             [](SkeletonComponent& c) {
+                 c._layers = {NamedLayer()};
+                 c._layers[0].weight = -1.0f;
+             }},
+            {"a weight that is not a number", "layers",
+             [](SkeletonComponent& c) {
+                 c._layers = {NamedLayer()};
+                 c._layers[0].weight = std::nanf("");
+             }},
+            {"a layer speed that is infinite", "layers",
+             [](SkeletonComponent& c) {
+                 c._layers = {NamedLayer()};
+                 c._layers[0].speed = INFINITY;
+             }},
+            {"an empty bone", "layers",
+             [](SkeletonComponent& c) {
+                 c._layers = {NamedLayer()};
+                 c._layers[0].bones = {""_intern};
+             }},
+        };
+        for (const Case& item : cases) {
+            SkeletonComponent component;
+            item.make(component);
+
+            const ComponentProblems problems = problemsOf(component, *withTransform);
+
+            ASSERT_EQ(problems.GetAll().size(), 1u) << item.what;
+            EXPECT_EQ(problems.GetAll()[0].field, item.field) << item.what;
+            EXPECT_EQ(problems.GetAll()[0].severity, ContentSeverity::Error) << item.what;
+        }
+    }
+
+    TEST_F(SkeletonComponentTest, ANodeFileWithTheComponentLoadsAndASaveKeepsWhatItSaid) {
+        const Path folder = TestTempDirectory("BagiEngineSkeletonComponentTest");
+        RemoveDirectory(folder);
+        const String original = Format(R"(<node name="Hero" contentVersion="{}">
+  <components>
+    <component type="SkeletonComponent" skeleton="a/b.skeleton.xml" clip="idle" speed="2">
+      <skins><item value="gold"/></skins>
+      <layers>
+        <item name="upper" clip="wave" weight="0.5"><bones><item value="arm"/></bones></item>
+      </layers>
+    </component>
+  </components>
+</node>
+)",
+                                       kContentVersion);
+        WriteFile(folder / "root" / "config" / "nodes" / "Hero.xml", original);
+        FileSystem files;
+        files.AddContentRoot(folder / "root");
+        files.Initialize();
+        NodeFileDocument document(files, "nodes/Hero"_intern);
+        ASSERT_TRUE(document.Refresh().has_value());
+
+        const IntrusivePtr<SceneNode> view = document.MakeView();
+        ASSERT_TRUE(view);
+        const auto component = view->GetComponent<SkeletonComponent>();
+        ASSERT_TRUE(component);
+        EXPECT_EQ(component->_skeleton, "a/b.skeleton.xml"_intern);
+        EXPECT_EQ(component->_skins, Vector<PoolString>{"gold"_intern});
+        EXPECT_FLOAT_EQ(component->_speed, 2.0f);
+        ASSERT_EQ(component->_layers.size(), 1u);
+        EXPECT_EQ(component->_layers[0].bones, Vector<PoolString>{"arm"_intern});
+        EXPECT_FLOAT_EQ(component->_layers[0].weight, 0.5f);
+
+        ContentAddress address;
+        address.path = "layers[0].weight";
+        address.component = "SkeletonComponent";
+        ASSERT_TRUE(document.Set(address, PropertyValue(std::in_place_type<double>, 0.75)).has_value());
+        ASSERT_TRUE(document.Save().has_value());
+
+        // The lists are written whole again: what the file said stays, the written leaf is the only change
+        NodeFileDocument reloaded(files, "nodes/Hero"_intern);
+        ASSERT_TRUE(reloaded.Refresh().has_value());
+        const IntrusivePtr<SceneNode> again = reloaded.MakeView();
+        ASSERT_TRUE(again);
+        const auto kept = again->GetComponent<SkeletonComponent>();
+        ASSERT_TRUE(kept);
+        EXPECT_EQ(kept->_skeleton, component->_skeleton);
+        EXPECT_EQ(kept->_skins, component->_skins);
+        EXPECT_FLOAT_EQ(kept->_speed, 2.0f);
+        ASSERT_EQ(kept->_layers.size(), 1u);
+        EXPECT_EQ(kept->_layers[0].bones, component->_layers[0].bones);
+        EXPECT_FLOAT_EQ(kept->_layers[0].weight, 0.75f);
+        RemoveDirectory(folder);
     }
 
 }  // namespace BECore::Tests

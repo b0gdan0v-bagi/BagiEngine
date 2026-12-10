@@ -20,8 +20,8 @@ The engine's own 2D skeletal animation: reflected data, a validator for untruste
 - **Names** carry the prefix `Skeleton` (`Slot`, `Bone` and `Skin` are nested names elsewhere); the structs of the data live together in `SkeletonData.h`, as `Particles/ParticleEffect.h` does. `BE_CLASS` gives a struct a vptr, so none is an aggregate: make one by default construction and assign the fields.
 - **Space and units:** the engine's 2D scene (`Math/CLAUDE.md`, "3D conventions"): +Y down, a positive angle turns +X toward +Y (clockwise on screen). Data angles are degrees, the maths inside is radians; a world transform is an `Affine2D`.
 - **Untrusted input:** a skeleton file is content from anywhere; a bad one is a refusal with a short sentence, never an assert (`Model/CLAUDE.md`, "Untrusted bytes"); the fuzz target `Skeleton` (`tests/Fuzz/CLAUDE.md`) holds the reader and the runtime to it.
-- **Zero allocations in a steady frame:** the runtime objects size their arrays at construction.
-- No code here is taken from, or checked against, a third-party skeleton runtime; every transform rule is pinned by numbers computed by hand.
+- **No allocation in a steady frame:** the runtime objects size their arrays at construction.
+- No code here is taken from a third-party skeleton runtime; the transform rules are pinned by hand-computed numbers.
 
 ## The format (`SkeletonData`)
 
@@ -69,7 +69,7 @@ Made over a validated `SkeletonData` (it keeps a pointer: the data outlives it) 
 
 ## Playing (`SkeletonAnimator.h`)
 
-The twin of `ModelAnimator` (`Model/CLAUDE.md`, "Playing"): the same rules unless stated here. It needs a `SkeletonPose` and no scene or clock; the caller gives `dt`. A steady `Advance` and `Evaluate` allocate nothing: `AddTrack` sizes the scratch contents and reserves the passed-event buffer.
+The twin of `ModelAnimator` (`Model/CLAUDE.md`, "Playing"): the same rules unless stated here. It needs a `SkeletonPose`, no scene or clock. A steady `Advance` and `Evaluate` allocate nothing: `AddTrack` sizes the scratch contents and reserves the passed-event buffer.
 
 - **Tracks** are put over the setup pose in order. A track covers what is below only where its clip has a timeline, by its weight and inside its mask; the rest shows through and goes on moving. Track 0 is the base and takes no mask. A mask is baked per bone at `SetTrackMask` (the bones named and everything below them).
 - **Cross-fade:** `Play` or `Stop` with a `fade` mixes what the track showed into what comes, linearly in time, the outgoing clip playing on; to or from no clip it is a fade against what is below, by the shares. An interrupted fade starts from the track as it was, kept still (a content with its shares), so nothing jumps. `Play` of the clip the track plays (loop and speed only, unless `restart`) and `Stop` of a track that fades out leave the fade running, so code may call them every frame.
@@ -79,30 +79,37 @@ The twin of `ModelAnimator` (`Model/CLAUDE.md`, "Playing"): the same rules unles
 
 ## Loading (`SkeletonLoader.h`)
 
-`.skeleton.xml` and `.skeleton.bin` are read through `OpenDeserializer` (the plain binary of an asset, not the content `.bin` of the cook), the root object is named `skeleton` (`kSkeletonRootName`). `ReadSkeletonData` reads it and runs `ValidateSkeleton`; a value the deserializer could not read is a refusal as well (the default it would leave is a wrong skeleton, not a missing one). A refused file is a `Failed` `SkeletonResource` with no data and one log line, so a resource that is `Loaded` is whole. The loader is CPU only and may run on a pool thread.
+`.skeleton.xml` and `.skeleton.bin` are read through `OpenDeserializer` (the plain binary of an asset, not the content `.bin` of the cook), the root object is named `skeleton` (`kSkeletonRootName`). `ReadSkeletonData` reads it and runs `ValidateSkeleton`; a value the deserializer could not read is a refusal as well (the default it would leave is a wrong skeleton, not a missing one). A refused file is a `Failed` `SkeletonResource` with no data and one log line, so a resource that is `Loaded` is whole.
 
 ## Drawing (`SkeletonSprites.h`, `SkeletonBatch.h`)
 
 - **The sprite set** is one per `SkeletonData`, shared by every instance of the skeleton: the data holds no path, so the pictures are found at `Bind` (the default resolver is `ResolveLibrarySprite`, the two calls of `SpriteRendererComponent::ReloadTexture`), never per frame. It holds the textures and the uv rectangle of each sprite over the whole texture.
 - **Indices are stable:** a sprite's index is its first occurrence in the data and never changes over a rebind, so code that keeps indices stays right after the `TextureLibrary` changed. `FindSprite` answers `kNoSprite` for a sprite that did not resolve, so what was kept as "missing" is stale after a rebind: `GetBindCount()` says when to ask again.
-- **`Release()`** lets go of the textures and keeps the indices (`GetResolved()` is 0, `GetBindCount()` moves, so a builder draws nothing); it is for the clean-up of the renderer and says nothing.
-- **A sprite that does not resolve** (unknown name, no texture, a texture without size) is one `LOG_WARNING` per bind, never per frame; the attachments that name it draw nothing.
+- **`Release()`** lets go of the textures and keeps the indices (`GetResolved()` is 0, `GetBindCount()` moves, so a builder draws nothing), for the clean-up of the renderer.
+- **A sprite that does not resolve** (unknown name, no texture, a texture without size) is one `LOG_WARNING` per bind; its attachments draw nothing.
 - **The batch builder** (`SkeletonBatch.h`) turns a pose into `Vertices()`, `Indices()` and `Runs()`. It knows no node: `Build(pose, placement)` takes an `Affine2D` from skeleton space to scene space (+Y down on both, so nothing is flipped). Positions are scene units for `DrawGeometry`; the view, clip and opacity are the renderer's.
-- **Order and skips:** slots go in the pose's draw order, first is behind. A slot with no attachment, a name no active skin has, or a sprite that did not resolve is skipped and does not break a run, so a hidden slot between two runs of one texture and blend leaves them one.
+- **Order and skips:** slots go in the pose's draw order, first is behind. A slot with no attachment, a name no active skin has, or a sprite that did not resolve is skipped and breaks no run.
 - **Runs:** a new run starts when the texture or the slot's blend differs from the open one. **Indices count from the run's first vertex**, which is what `DrawGeometry` takes (the span passed starts there). A mirrored placement keeps the index lists: the renderers cull no faces.
-- **`Draw(IRenderer&)`** is one `DrawGeometry` per run, each under a `ScopedBlendMode` of its run (the renderer's mode is the same after), so a skeleton of one texture and blend is one call and, with batching on, the skeletons that share them are one batch of the renderer.
-- **Colour** is straight alpha: slot colour times attachment colour per channel, rounded; nothing else touches it. Uvs map the attachment's 0..1 into the sprite's rectangle.
-- **A non-finite result is skipped whole:** the data is validated finite, the result of a hostile scale or placement is not (see "The validator"), and no NaN reaches a GPU. Nothing of that attachment is written.
+- **`Draw(IRenderer&)`** is one `DrawGeometry` per run, each under a `ScopedBlendMode` of its run (restored after), so a skeleton of one texture and blend is one call and, with batching on, skeletons that share them are one batch.
+- **Colour** is straight alpha: slot colour times attachment colour per channel, rounded. Uvs map the attachment's 0..1 into the sprite's rectangle.
+- **A non-finite result is skipped whole** (a hostile scale or placement; the data is validated finite): no NaN reaches a GPU.
 - **Memory:** the buffers and the scratch are sized at construction to the worst case of the data (every skin, summed), so `Build` never grows them. The attachment and sprite of a slot are looked up again only when its attachment name, the skins or the set's `GetBindCount()` changed. `SetSkins` copies into storage sized to the skin count (a longer list is cut).
 
 ## The component (`Scene/Components/SkeletonComponent.h`)
 
-- **One sprite set per resource and scene**, in `SkeletonSpriteSystem` (a `SceneSystem`): the textures are GPU objects that go on `ApplicationCleanUpEvent` (after `WaitIdle()`, as `SceneSpatialSystem` does), before the components die, so no component owns them. `Acquire` / `Release` count the components; a set keeps its address while acquired. `Refresh()` rebinds every set once when `TextureLibrary::GetRevision()` moved (an integer compare per update); after the clean-up nothing is bound again. A texture the `ResourceManager` evicts is not noticed: the set holds its handle.
-- **Made at the first update**, not at attach: the node's transform and rect may attach later, and a missing file must not fail the attach. A file that fails to load is not tried again before a write of `skeleton`; the loader already said why. `OnDetached` gives back the builder, the player, then the set. A scene that is never updated (the editor's Edit state) draws nothing.
+- **One sprite set per resource and scene**, in `SkeletonSpriteSystem` (a `SceneSystem`): the textures are GPU objects that go on `ApplicationCleanUpEvent` (after `WaitIdle()`, as `SceneSpatialSystem` does), before the components die, so no component owns them. `Acquire` / `Release` count the components; a set keeps its address while acquired. `Refresh()` rebinds every set once when `TextureLibrary::GetRevision()` moved (an integer compare per update); after the clean-up nothing is bound again.
+- **Made at the first update**, not at attach: the node's transform and rect may attach later, and a missing file must not fail the attach. A file that fails to load is not tried again before a write of `skeleton`; the loader already said why. A scene that is never updated (the editor's Edit state) draws nothing.
 - **Origin and placement:** the origin is the bottom centre of the node's unturned box (`FindNodeBox`), because figures stand on their feet; the box map is the whole transform, so a turned, scaled or mirrored node carries the skeleton. A node with no rect has a box of no size: the origin is its position. No transform draws nothing (one warning); a flat box too.
-- **Built and drawn together** in `OnDraw()`: the textures of the runs are valid until the set is bound again, which only an update does. Names (`clip`, `skins`) are resolved to indices when bound or written, never per frame.
+- **Built and drawn together** in `OnDraw()`: the textures of the runs are valid until the set is bound again, which only an update does.
 - **Layers and calls:** the base clip is track 0 and `_layers[i]` is track i + 1 (a bone mask, a weight); `Play` / `Stop` / `SetLayerWeight` write the fields, so a reloaded skeleton goes on with them, and refuse with nothing changed an unknown layer or clip (one error per name until the skeleton changes). A longer or shorter list written by code makes the player again. `state` (readonly, never saved) is one `SkeletonTrackState` per track.
 - **Events:** every event `Advance` passes is sent as `SkeletonEvents::SkeletonClipEventFired` (the file's three values, the clip, the layer's name, the node), by name too, so `<binding on="SkeletonClipEventFired">` reacts. All are built before the first is sent (a handler may edit what the names come from) and the rest of the step is dropped when a handler took the component out of the scene. Never made by name.
+- **Content:** a new component, so no migration step and no `kContentVersion` bump. `ReportProblems` (`content_validate`) loads no file: no transform, an empty skin or bone name, a layer with no name or a name twice, a weight, speed or fade that is negative or not finite; an unconfigured component (no `skeleton`) is none. Names that need the file (clip, bone, skin) are the runtime's one error each.
 - Not covered: culling (an `OnDraw()` is never culled), a skeleton file that changes on disk.
+
+```xml
+<component type="SkeletonComponent" skeleton="heroes/knight.skeleton.xml" clip="idle">
+  <layers><item name="upper" clip="wave" weight="0.8"><bones><item value="arm"/></bones></item></layers>
+</component>
+```
 
 Tests: `tests/BECore/Skeleton*Test.cpp`; `tests/BECore/SkeletonTest/SkeletonTestData.h` builds the skeleton every test uses.
