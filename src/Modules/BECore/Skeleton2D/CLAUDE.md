@@ -10,6 +10,7 @@ The engine's own 2D skeletal animation: reflected data, a validator for untruste
 | `SkeletonSkinning.h/.cpp` | `ResolveAttachment`, `GetAttachmentVertexCount`, `ComputeAttachmentVertices`: an attachment to world vertices |
 | `SkeletonCurve.h/.cpp` | `EvaluateCurve`, `SampleKeys`: the curve of a segment and the values of a channel at a time |
 | `SkeletonSampler.h/.cpp` | `SampleClip`, `BlendPoseInto`, `CollectClipEvents`: a clip at a time into a pose, and the events of a time interval |
+| `SkeletonAnimator.h/.cpp` | `SkeletonAnimator`: tracks, cross-fades, masks and passed events over a pose |
 
 ## Conventions
 
@@ -63,5 +64,14 @@ Made over a validated `SkeletonData` (it keeps a pointer: the data outlives it) 
 - **`alpha`** of `SampleClip` is how far from what the pose holds to the clip's value: 1 replaces, below it translate, scale, shear and colour mix linearly and rotation by the shorter turn (`BlendDegrees`); the attachment and the draw order cannot mix and switch from 0.5. Before the first key of an attachment or draw-order timeline the pose is left alone, which after `ResetToSetup()` is the setup. A bone mask also keeps out the slots on the masked-out bones and the draw order (it is no bone's).
 - **Shares** (`SkeletonChannelShares`): per channel 0 (what is below shows) or 1 (the clip's value), which `SampleClip` reports. The animator mixes them in a fade; `BlendPoseInto` applies a content over a pose by them.
 - **Events** are `CollectClipEvents`: `(from, to]`, or `[from, to]` for the first step of a play; time order, a tie in the order of the file, and the file need not be sorted. A looping clip that wrapped asks for the two parts of its step.
+
+## Playing (`SkeletonAnimator.h`)
+
+The twin of `ModelAnimator` (`Model/CLAUDE.md`, "Playing"): the same rules unless stated here. It needs a `SkeletonPose` and no scene or clock; the caller gives `dt` (the scene component of a later stage calls `Advance` from the update and emits the events). A steady `Advance` and `Evaluate` allocate nothing: `AddTrack` sizes the scratch contents and reserves the passed-event buffer.
+
+- **Tracks** are put over the setup pose in order. A track covers what is below only where its clip has a timeline, by its weight and inside its mask; the rest shows through and goes on moving. Track 0 is the base and takes no mask. A mask is baked per bone at `SetTrackMask` (the bones named and everything below them).
+- **Cross-fade:** `Play` or `Stop` with a `fade` mixes what the track showed into what comes, linearly in time, the outgoing clip playing on; to or from no clip it is a fade against what is below, by the shares. An interrupted fade starts from the track as it was, kept still (a content with its shares), so nothing jumps. `Play` of the clip the track plays (loop and speed only, unless `restart`) and `Stop` of a track that fades out leave the fade running, so code may call them every frame.
+- **Time:** a looping clip wraps, a one-shot holds its end and is `IsFinished`. A speed below 0 or not finite is 0; a step that is not above 0 or not finite does nothing; a clip of no duration shows its pose at 0.
+- **Events** (`Advance` returns the ones passed, valid until the next call): after the old time up to and including the new one; the start too in the first step of a play; across a wrap `(old, duration]` then `[0, new]`, so an event at the end of the clip comes at the end of the loop and one at 0 at the wrap; a step as long as the clip passes each event once. Only a track's current clip reports, never one that fades out, was stopped or sits on a track of weight 0. `SetTime` is a seek and reports nothing. A clip of no duration reports its events at 0 once.
 
 Tests: `tests/BECore/SkeletonValidateTest.cpp`, `tests/BECore/SkeletonDataTest.cpp`; `tests/BECore/SkeletonTest/SkeletonTestData.h` builds the skeleton every later test uses.
