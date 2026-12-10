@@ -178,6 +178,67 @@ module.exports = (world) => {
     return {before, queued, widest};
 };
 """,
+    "wide": r"""
+module.exports = (world) => {
+    const rows = () => world.ids.tree.withClass("row");
+    const rowOf = (name) => rows().find((row) => row.children[2].textContent === name);
+    const toggle = (name) => rowOf(name).children[1].fire("click");
+    const names = () => rows().map((row) => row.children[2].textContent);
+    const atStart = names();
+    toggle("code");
+    toggle("wide");
+    const opened = rows().length;
+    const wideRows = rows().filter((row) => row.children[2].textContent.startsWith("leaf")).length;
+    const more = world.ids.tree.withClass("more");
+    const moreText = more.length === 1 ? more[0].textContent : null;
+    more[0].fire("click");
+    const afterMore = rows().filter((row) => row.children[2].textContent.startsWith("leaf")).length;
+    toggle("wide");
+    const hiddenBox = rowOf("wide").parent.withClass("children")[0].hidden;
+    toggle("wide");
+    const reopened = rows().length;
+    rowOf("wide").children[2].fire("click");
+    return {atStart, opened, wideRows, moreText, afterMore, hiddenBox, reopened,
+            crumbs: world.ids.breadcrumb.children.map((child) => child.textContent),
+            selectedRows: world.ids.tree.withClass("selected").map((row) => row.children[2].textContent),
+            bar: rowOf("data").children[0].style.width};
+};
+""",
+    "search": r"""
+module.exports = (world) => {
+    const box = world.ids.search;
+    const live = () => world.timers.filter((timer) => timer.live).length;
+    const out = {timersBefore: world.timers.length, resultsHiddenAtStart: world.ids["search-results"].hidden === false ? false : true};
+    box.value = "leaf5";
+    box.fire("input");
+    box.value = "leaf50";
+    box.fire("input");
+    out.live = live();
+    out.delays = world.timers.map((timer) => timer.delay);
+    world.runTimers();
+    const results = world.ids["search-results"];
+    out.hidden = results.hidden;
+    out.summary = results.withClass("summary")[0].textContent;
+    out.results = results.withClass("result").map((row) => row.children[0].textContent);
+    results.withClass("result")[0].fire("click");
+    out.status = world.ids.status.textContent;
+    out.hiddenAfterClick = results.hidden;
+    out.selectedRows = world.ids.tree.withClass("selected").map((row) => row.children[2].textContent);
+    out.scrolled = world.ids.tree.withClass("selected").map((row) => row.scrolled);
+    out.crumbs = world.ids.breadcrumb.children.map((child) => child.textContent);
+    box.value = "";
+    box.fire("input");
+    out.liveAfterEmpty = live();
+    out.hiddenWhenEmpty = results.hidden;
+    box.value = "zzzzz";
+    box.fire("input");
+    world.runTimers();
+    out.none = results.withClass("summary")[0].textContent;
+    box.fire("keydown", {key: "Escape"});
+    out.afterEscape = {value: box.value, hidden: results.hidden};
+    return out;
+};
+""",
 }
 
 
@@ -288,3 +349,49 @@ def test_a_resize_is_one_redraw_per_frame():
     assert result["queued"] == 1
     assert result["widest"] <= 200
     assert result["before"] > 0
+
+
+def wide_tree(count=1000):
+    tree = sample_tree()
+    for index in range(count):
+        tree.add(["code", "wide", f"leaf{index}"], 10 + index, 1)
+    return tree
+
+
+@needs_node
+def test_a_node_with_1000_children_shows_200_rows_and_a_show_more_row():
+    tree = wide_tree()
+    result = run_on(tree, "wide")
+    assert result["run"]["error"] is None
+    # Only the root's first level is there at the start; the root is open
+    assert result["atStart"] == ["game.wasm", "code", "data", "(headers)"]
+    assert result["wideRows"] == 200
+    assert result["moreText"] == "show 200 more (800 left)"
+    assert result["afterMore"] == 400
+    # A closed node keeps its rows in the DOM (hidden) and reopening makes none again
+    assert result["hiddenBox"] is True
+    assert result["reopened"] == result["opened"] + 200
+    # A click on a name of a node with children zooms to it and selects it
+    assert result["crumbs"][-1] == "wide" and result["selectedRows"] == ["wide"]
+    # The bar behind a row is as wide as the node's share of the file
+    assert result["bar"] == f"{700 / tree.total * 100:.2f}%"
+
+
+@needs_node
+def test_the_search_runs_after_a_pause_and_a_result_selects_and_opens_the_tree():
+    result = run_on(wide_tree(), "search")
+    assert result["run"]["error"] is None
+    assert result["timersBefore"] == 0
+    # Two keys make one live timer of 150 ms
+    assert result["live"] == 1 and result["delays"] == [150, 150]
+    assert result["hidden"] is False
+    assert result["summary"] == "11 matches"
+    assert result["results"][0] == "code::wide::leaf509" and "code::wide::leaf50" in result["results"]
+    # A click on a result: the tree opened down to the leaf (making its row), selected and scrolled to, the treemap on its parent
+    assert result["selectedRows"] == ["leaf509"] and result["scrolled"] == [1]
+    assert result["crumbs"][-1] == "wide"
+    assert "leaf509" in result["status"] and result["hiddenAfterClick"] is True
+    # An empty box makes no timer and hides the list; nothing found says so; Escape clears the box
+    assert result["liveAfterEmpty"] == 0 and result["hiddenWhenEmpty"] is True
+    assert result["none"] == "no match"
+    assert result["afterEscape"] == {"value": "", "hidden": True}

@@ -10,6 +10,10 @@
  * Every change goes through navigate(), which redraws the breadcrumb, the treemap, the tree and the status line from the state.
  * The tiles of one redraw are made in one DocumentFragment, all as children of #treemap in absolute positions (a nested tile is a
  * sibling above its parent's tile, in the layout's coordinates), and a window resize is one redraw per animation frame.
+ *
+ * The tree makes a node's rows when it is first opened and keeps them (hidden) when it is closed; the selection opens the tree down
+ * to it, so the treemap, the tree and the search agree. The search box runs one debounced timer, and its results are hidden while
+ * the box is empty.
  */
 (function () {
     "use strict";
@@ -24,6 +28,10 @@
     var kHueCount = 360;
     var kFnvOffset = 2166136261;
     var kFnvPrime = 16777619;
+    var kRowChunk = 200;         // rows of one node shown before its "show more" row
+    var kRowIndent = 14;         // px of indent per level of the tree
+    var kSearchLimit = 200;
+    var kSearchDelay = 150;      // ms without a key before a search runs
 
     var state = {root: null, current: [], selected: null};
     var treemapSkipped = 0;
@@ -214,11 +222,205 @@
         });
     }
 
-    // The tree and the search come with the next part of this file
+    // The tree. A node's rows are made when it is first opened and stay in the DOM after it is closed (hidden), so reopening costs
+    // nothing; a long list shows kRowChunk rows and a "show more" row. A view is {node, path, row, toggle, box, open, shown, kids,
+    // more}: `kids[i]` is the view of child i once it was made.
+    var treeRoot = null;
+    var highlighted = null;
+
+    function makeView(node, parent, path) {
+        var view = {node: node, path: path, row: null, toggle: null, element: element("div", "node"), box: null, open: false,
+                    shown: 0, kids: [], more: null};
+        var depth = path.length;
+        var row = element("div", "row");
+        row.style.paddingLeft = depth * kRowIndent + "px";
+        var bar = element("div", "bar");
+        bar.style.width = (state.root.size > 0 ? (node.size / state.root.size) * 100 : 0).toFixed(2) + "%";
+        row.appendChild(bar);
+        var hasChildren = node.children && node.children.length > 0;
+        view.toggle = element(hasChildren ? "button" : "span", "toggle", hasChildren ? "+" : "");
+        if (hasChildren) {
+            view.toggle.addEventListener("click", function () {
+                setOpen(view, !view.open);
+            });
+        }
+        row.appendChild(view.toggle);
+        var name = element("span", "name", node.name);
+        name.title = node.name;
+        name.addEventListener("click", function () {
+            navigate(hasChildren ? path : path.slice(0, -1), {node: node, path: path}, false);
+        });
+        row.appendChild(name);
+        row.appendChild(element("span", "num", Layout.formatBytes(node.size)));
+        row.appendChild(element("span", "num", parent ? shareText(node, parent) : ""));
+        row.appendChild(element("span", "num", shareText(node, null)));
+        view.row = row;
+        view.element.appendChild(row);
+        return view;
+    }
+
+    function setOpen(view, open) {
+        view.open = open;
+        view.toggle.textContent = open ? "-" : "+";
+        if (open) {
+            if (!view.box) {
+                view.box = element("div", "children");
+                view.element.appendChild(view.box);
+                showMore(view);
+            }
+            view.box.hidden = false;
+        } else if (view.box) {
+            view.box.hidden = true;
+        }
+    }
+
+    function showMore(view) {
+        var children = view.node.children;
+        var end = Math.min(children.length, view.shown + kRowChunk);
+        var fragment = document.createDocumentFragment();
+        for (var i = view.shown; i < end; ++i) {
+            view.kids[i] = makeView(children[i], view.node, view.path.concat([children[i].name]));
+            fragment.appendChild(view.kids[i].element);
+        }
+        view.shown = end;
+        view.box.appendChild(fragment);
+        var left = children.length - end;
+        if (left > 0) {
+            if (!view.more) {
+                view.more = element("button", "more");
+                view.more.addEventListener("click", function () {
+                    showMore(view);
+                });
+            }
+            view.more.textContent = "show " + Math.min(kRowChunk, left) + " more (" + Layout.formatBytes(left) + " left)";
+            view.more.hidden = false;
+            view.box.appendChild(view.more);
+        } else if (view.more) {
+            view.more.hidden = true;
+        }
+    }
+
+    // Opens the tree down to the node at `path` (the node itself stays as it is), making the rows on the way; its view, or null
+    function revealView(path) {
+        var view = treeRoot;
+        for (var i = 0; i < path.length && view; ++i) {
+            if (!view.open) {
+                setOpen(view, true);
+            }
+            var children = view.node.children || [];
+            var index = -1;
+            for (var c = 0; c < children.length && index < 0; ++c) {
+                if (children[c].name === path[i]) {
+                    index = c;
+                }
+            }
+            if (index < 0) {
+                return null;
+            }
+            while (view.shown <= index) {
+                showMore(view);
+            }
+            view = view.kids[index];
+        }
+        return view;
+    }
+
     function renderTree(scroll) {
+        if (!treeRoot) {
+            treeRoot = makeView(state.root, null, []);
+            setOpen(treeRoot, true);
+            byId("tree").appendChild(treeRoot.element);
+        }
+        if (highlighted) {
+            highlighted.row.className = "row";
+            highlighted = null;
+        }
+        var view = state.selected ? revealView(state.selected.path) : null;
+        if (view) {
+            view.row.className = "row selected";
+            highlighted = view;
+            if (scroll && typeof view.row.scrollIntoView === "function") {
+                view.row.scrollIntoView({block: "nearest"});
+            }
+        }
+    }
+
+    // The search box: the biggest kSearchLimit matches, a search runs kSearchDelay ms after the last key
+    var searchTimer = 0;
+
+    function hideResults() {
+        byId("search-results").hidden = true;
+    }
+
+    function clearSearch() {
+        if (searchTimer) {
+            clearTimeout(searchTimer);
+            searchTimer = 0;
+        }
+        byId("search").value = "";
+        byId("search-results").textContent = "";
+        hideResults();
+    }
+
+    function showMatch(match) {
+        var hasChildren = match.node.children && match.node.children.length > 0;
+        hideResults();
+        navigate(hasChildren ? match.path : match.path.slice(0, -1), {node: match.node, path: match.path}, true);
+    }
+
+    function runSearch() {
+        searchTimer = 0;
+        var text = byId("search").value;
+        var results = byId("search-results");
+        var found = Layout.search(state.root, text, kSearchLimit);
+        var fragment = document.createDocumentFragment();
+        var summary = "no match";
+        if (found.total > 0) {
+            summary = Layout.formatBytes(found.total) + (found.total === 1 ? " match" : " matches");
+            if (found.matches.length < found.total) {
+                summary += ", the biggest " + found.matches.length + " shown";
+            }
+        }
+        fragment.appendChild(element("div", "summary", summary));
+        found.matches.forEach(function (match) {
+            var row = element("div", "result");
+            row.appendChild(element("span", "name", match.path.join(kPathSeparator)));
+            row.appendChild(element("span", "num", Layout.formatBytes(match.node.size)));
+            row.appendChild(element("span", "num", shareText(match.node, null)));
+            row.addEventListener("click", function () {
+                showMatch(match);
+            });
+            fragment.appendChild(row);
+        });
+        results.textContent = "";
+        results.appendChild(fragment);
+        results.hidden = false;
     }
 
     function renderSearch() {
+        var box = byId("search");
+        box.addEventListener("input", function () {
+            if (searchTimer) {
+                clearTimeout(searchTimer);
+                searchTimer = 0;
+            }
+            if (box.value.trim() === "") {
+                byId("search-results").textContent = "";
+                hideResults();
+            } else {
+                searchTimer = setTimeout(runSearch, kSearchDelay);
+            }
+        });
+        box.addEventListener("keydown", function (event) {
+            if (event.key === "Escape") {
+                clearSearch();
+            }
+        });
+        box.addEventListener("focus", function () {
+            if (box.value.trim() !== "" && byId("search-results").children.length > 0) {
+                byId("search-results").hidden = false;
+            }
+        });
     }
 
     function start() {
