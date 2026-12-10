@@ -69,6 +69,8 @@ namespace BECore {
         Vector<RoomTransportEvent> _events;
         size_t _head = 0;
         size_t _count = 0;
+        /// The bytes of text and reason of the events in [_head, _count)
+        size_t _queuedBytes = 0;
         /// The NUL-terminated copy of the text being sent (the API takes a C string); a member so it keeps its capacity
         String _sendBuffer;
     };

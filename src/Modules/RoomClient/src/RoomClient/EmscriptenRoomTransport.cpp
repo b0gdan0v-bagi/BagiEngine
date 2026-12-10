@@ -155,6 +155,7 @@ namespace BECore {
             return false;
         }
         const RoomTransportEvent& taken = _events[_head++];
+        _queuedBytes -= taken.text.size() + taken.reason.size();
         // Every field is written, with copies, so the buffers of both events keep their capacity
         event.kind = taken.kind;
         event.text = taken.text;
@@ -163,6 +164,7 @@ namespace BECore {
         if (_head == _count) {
             _head = 0;
             _count = 0;
+            ASSERT(_queuedBytes == 0, "the queued bytes of an empty queue are zero");
         }
         return true;
     }
@@ -194,6 +196,13 @@ namespace BECore {
         if (length > self->_limits.maxMessageBytes) {
             LOG_WARNING("WebSocket transport: a message over the limit closed the connection");
             self->Finish(kMessageTooBig, "message too big");
+            return true;
+        }
+        // An empty queue takes any message (as the desktop inbox): the bound is on what piles up while the game does not poll
+        const size_t queuedEvents = self->_count - self->_head;
+        if (queuedEvents > 0 && (queuedEvents >= self->_limits.maxInboxEvents || self->_queuedBytes + length > self->_limits.maxInboxBytes)) {
+            LOG_WARNING("WebSocket transport: the inbox is full, the connection is closed");
+            self->Finish(kMessageTooBig, "inbox full");
             return true;
         }
         // The buffer is freed when this callback returns, so the text is copied here
@@ -244,6 +253,7 @@ namespace BECore {
         slot.text.assign(text.data(), text.size());
         slot.closeCode = closeCode;
         slot.reason.assign(reason.data(), reason.size());
+        _queuedBytes += slot.text.size() + slot.reason.size();
         WakeMainLoop();  // most events come from a callback of the page, which no frame follows by itself
     }
 
