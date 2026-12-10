@@ -19,9 +19,9 @@ NINJA_LOG_VERSIONS = ("5", "6", "7")
 COMPILE_SUFFIXES = (".o", ".obj", ".pch", ".gch")
 
 # Ninja stores the mtime of an output in the unit of its platform and version: seconds, milliseconds, nanoseconds, or on
-# Windows 100 ns ticks since 2000-01-01 (a FILETIME minus 400 years, ninja's TimeStampFromFileTime). The magnitudes are far
-# apart, so the unit follows from the value.
-TICKS_EPOCH_S = 946684800
+# Windows 100 ns ticks. Ninja's TimeStampFromFileTime subtracts 12622770400 s from the FILETIME (seconds since 1601-01-01),
+# so tick 0 is 978296800 Unix seconds, not a round date. The magnitudes are far apart, so the unit follows from the value.
+TICKS_EPOCH_S = 12622770400 - 11644473600
 SECONDS_LIMIT = 10**11
 MILLISECONDS_LIMIT = 10**14
 TICKS_LIMIT = 10**18

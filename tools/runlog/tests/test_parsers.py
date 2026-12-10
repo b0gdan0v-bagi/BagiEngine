@@ -63,8 +63,8 @@ def test_malformed_lines_are_skipped():
 
 def test_every_mtime_unit_reads_as_the_same_time():
     seconds = NOW_S
-    # Windows ninja: 100 ns ticks since 2000-01-01 UTC (946684800 is that date in Unix seconds).
-    ticks = (seconds - 946684800) * 10**7
+    # Windows ninja: a FILETIME (seconds since 1601, 11644473600 before the Unix epoch) minus 12622770400 s, in 100 ns.
+    ticks = (seconds + 11644473600 - 12622770400) * 10**7
     for value in (seconds, seconds * 1000, ticks, seconds * 10**9):
         assert abs(parsers.mtime_seconds(value) - seconds) < 1
 
