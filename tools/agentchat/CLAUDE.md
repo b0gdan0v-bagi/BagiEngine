@@ -1,0 +1,35 @@
+# Agent Chat Sidecar
+
+## Overview
+
+The program behind the editor's Chat panel: a Python **sidecar**, a client of the control API named `agentchat` (`tools/control/CLAUDE.md`, "Client names"), that pulls the user's messages and answers them on a **backend**. The editor holds and shows the conversation and knows no model; the contract (methods, params, stale reports, limits) is in `src/Widgets/AgentChat/CLAUDE.md`, "The contract". Python 3.10+, standard library only. Only the scripted `fake` backend exists so far; the real ones come next behind the same `Backend`.
+
+| File | Purpose |
+|------|---------|
+| `agentchat_bridge.py` | `Bridge` (one editor connection: `tick()` polls, hands a request to the backend on a worker thread, forwards its reports), `serve` (connect, wait for the editor, reconnect), `main` |
+| `agentchat_backend.py` | `Backend` (`run(text, emit, cancel)`, `reset()`), the events a run emits (`Delta`, `ToolCall`), `BackendError`, `Cancelled` |
+| `agentchat_fake.py` | `FakeBackend`: echoes the text back in pieces, one tool call before the last piece; the text `fail` raises `BackendError` |
+| `agentchat_settings.py` | `load_backend`: the backend named by `local.json` |
+| `tests/` | pytest over fakes; `conftest.py` keeps it off this machine's `local.json` |
+
+## Running it
+
+Start the editor with `--control`, open View > Agent Chat, then:
+
+```bash
+python3 tools/agentchat/agentchat_bridge.py [--backend fake] [--host 127.0.0.1] [--port 8765] [--exit-with-editor]
+python3 -m pytest tools/agentchat/tests        # .venv/bin/python on macOS
+```
+
+The bridge waits and reconnects while the editor is away. `--exit-with-editor` ends it with the editor (the panel will start it so). Ctrl+C or a `shutdown` from the editor cancels a run in work and exits.
+
+## Settings
+
+`tools/agentchat/local.json` (git-ignored): `{"backend": "fake"}`. `--backend` wins over the file. No file is the fake backend with a log line; a file that does not parse, is not an object or names an unknown backend is refused (exit 2), naming the file.
+
+## Behaviour that is easy to break
+
+- **One thread talks to the editor.** A backend runs on a worker thread and only queues its reports; `tick()` forwards them (consecutive deltas of a turn joined into one call), so the control client is never used by two threads.
+- **A run is cancelled cooperatively.** `cancel` in a poll sets the run's event; a backend checks it between pieces and raises `Cancelled`. A `cancel` for a turn this process never ran (the bridge was restarted within the editor's timeout, so the editor still shows that turn running) is answered with `agentchat_done` `cancelled`, so Stop always ends a turn.
+- **A refused report is dropped, not fatal.** The turn's `done` is still sent and the worker released. `unknown_method` on a poll (no panel yet, Game mode) is waited out.
+- **The backend keeps the conversation**, so a reconnect to the same editor continues it; `reset` (the editor's Clear) drops it.

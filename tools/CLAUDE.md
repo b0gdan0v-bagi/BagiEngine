@@ -23,6 +23,7 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | `codemod` | moves `eastl::` / `std::` names to the `BECore` aliases; `log`: `LOG_X(Format(...))` to `LOG_X("...", args)` |
 | `dev` | `dev.py`: a game's products from its `dev.json` |
 | `artgen` | AI art and sounds: ComfyUI, presets (skill `artgen`) |
+| `agentchat` | the sidecar of the editor's Agent Chat panel: the bridge to the control API and the backends (`agentchat/CLAUDE.md`) |
 | `ccache` | shared cache hits |
 | `runlog` | `runlog.py build\|test`: a build or ctest as usual, recorded in the todo store (slow targets, cache misses, flaky tests) |
 | `sweep` | `build_sweep.py`: old and stale `build/<preset>` folders of the checkouts, workers and games: dry run, then `--apply` |
