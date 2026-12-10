@@ -8,14 +8,16 @@ Run from the root of a repository whose `.claude/rules/perf-project.md` holds th
 its warm-up runs, reads the metrics each run prints, and compares the means with the baseline of this machine in the todo store
 (`perf-baseline-<area>-<machine>.md`). A store that cannot be read leaves a plain run with no baseline (said on stderr, in the header and
 as `baselineError` of `--json`): every metric is new. Exit code: 0 no regression (also when nothing was compared), 3 a regression, 1 an error
-(a failed build or run, a bad set; with --update-baseline, a store that cannot be read or written). A benchmark whose command exits with
+(a failed build, a bad set, any failed or timed-out benchmark; with --update-baseline, a store that cannot be read or written). A benchmark whose command exits with
 77 and prints a `skip: <reason>` line (a backend this machine lacks) is skipped: reported, never measured, compared or recorded.
 """
 
 import argparse
 import datetime
 import json
+import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -37,6 +39,9 @@ DEFAULT_REPETITIONS = 5
 DEFAULT_WARMUP = 1
 DEFAULT_THRESHOLD_PERCENT = 3.0
 DEFAULT_TIMEOUT_SECONDS = 600
+# How long a killed benchmark may take to end before its pid is named as stuck and the run goes on: a process in uninterruptible kernel
+# sleep (state `UE` on macOS) survives SIGKILL and a wait for it never returns
+KILL_WAIT_SECONDS = 10
 # A run without --group or --only measures this group: the frames and the engine's code, run after every larger change; slower,
 # rarer groups (the time of the tests) name themselves
 DEFAULT_GROUP = "perf"
@@ -200,6 +205,44 @@ def read_metrics(bench: dict, stdout: str, wall: float) -> dict[str, float]:
     return values
 
 
+def kill_group(process: subprocess.Popen) -> None:
+    """SIGKILL to the whole process group of a benchmark started by `run_command`: the children of a script (the game a `stress_frames.py` started)
+    must not outlive it. Windows has no groups here: the process alone."""
+    if sys.platform == "win32":
+        process.kill()
+        return
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def run_command(bench: dict, root: Path, command: list[str], what: str) -> subprocess.CompletedProcess:
+    """Runs a benchmark's command in a group of its own, within its `timeoutSeconds`. On the timeout the group is killed and waited for at most
+    KILL_WAIT_SECONDS; a child that still does not end is named as stuck in the error and left behind, so one benchmark never stops the run.
+    The output is the program's own bytes (a test may print binary): a byte that is not UTF-8 is replaced, it never ends the run."""
+    timeout = bench.get("timeoutSeconds", DEFAULT_TIMEOUT_SECONDS)
+    try:
+        process = subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace", start_new_session=True)
+    except OSError as error:
+        raise PerfError(f"{bench['name']}: cannot run {' '.join(command)}: {error}") from error
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        kill_group(process)
+        try:
+            stdout, stderr = process.communicate(timeout=KILL_WAIT_SECONDS)
+            ended = f"killed the process group of pid {process.pid}"
+        except subprocess.TimeoutExpired:
+            stdout, stderr = "", ""
+            for pipe in (process.stdout, process.stderr):
+                pipe.close()
+            ended = f"pid {process.pid} is stuck: it ignores SIGKILL and is left behind (in the kernel? `ps -o pid,stat -p {process.pid}`)"
+        done = subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+        raise failed_run(bench, root, f"{what} timed out after {timeout} s, {ended}", command, done) from None
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+
 def failed_run(bench: dict, root: Path, what: str, command: list[str], done: subprocess.CompletedProcess) -> PerfError:
     """The error of a run that failed. The whole output goes to `build/perf/<name>-failed.log`: the message keeps a tail of stdout and of stderr apart,
     because a program that logs to stderr (the engine) would push the end of its stdout (gtest's `[  FAILED  ]` list) out of one shared tail."""
@@ -212,13 +255,7 @@ def failed_run(bench: dict, root: Path, what: str, command: list[str], done: sub
 def run_once(bench: dict, root: Path, preset: str) -> dict[str, float]:
     command = expand(bench["command"], root, preset)
     started = time.perf_counter()
-    # The output is the program's own bytes (a test may print binary): a byte that is not UTF-8 is replaced, it never ends the run
-    try:
-        done = subprocess.run(command, cwd=root, capture_output=True, text=True, errors="replace", timeout=bench.get("timeoutSeconds", DEFAULT_TIMEOUT_SECONDS))
-    except subprocess.TimeoutExpired as error:
-        raise PerfError(f"{bench['name']}: timed out after {error.timeout} s: {' '.join(command)}") from error
-    except OSError as error:
-        raise PerfError(f"{bench['name']}: cannot run {' '.join(command)}: {error}") from error
+    done = run_command(bench, root, command, "the run")
     wall = time.perf_counter() - started
     if done.returncode == EXIT_SKIPPED:
         reasons = [line[len(SKIP_PREFIX):].strip() for line in done.stdout.splitlines() if line.startswith(SKIP_PREFIX)]
@@ -234,7 +271,7 @@ def record_trace(bench: dict, root: Path, preset: str, trace: Path) -> list[str]
     if not bench.get("traceCommand"):
         raise PerfError(f"{bench['name']}: no 'traceCommand' (the program cannot write a trace): use a sampling profiler (perf-investigate)")
     command = expand(bench["traceCommand"], root, preset, str(trace.resolve()))
-    done = subprocess.run(command, cwd=root, capture_output=True, text=True, errors="replace", timeout=bench.get("timeoutSeconds", DEFAULT_TIMEOUT_SECONDS))
+    done = run_command(bench, root, command, "the trace run")
     if done.returncode != 0 or not trace.is_file():
         raise failed_run(bench, root, f"the trace run failed (exit {done.returncode})", command, done)
     return command
@@ -430,7 +467,7 @@ def main() -> int:
             for built, targets in build_plan(benches, bench_set).items():
                 print(f"build {built}: {', '.join(targets) or 'all'}", file=sys.stderr)
                 build(root, built, targets)
-        results, skipped = {}, {}
+        results, skipped, failed = {}, {}, {}
         for bench in benches:
             runs = args.repetitions or bench.get("repetitions", repetitions)
             try:
@@ -438,6 +475,10 @@ def main() -> int:
             except Skipped as reason:
                 skipped[bench["name"]] = str(reason)
                 print(f"skipped: {bench['name']}: {reason}", file=sys.stderr)
+                continue
+            except PerfError as error:  # this benchmark's failure: the others keep their results
+                failed[bench["name"]] = str(error)
+                print(f"failed: {bench['name']}: {error}", file=sys.stderr)
                 continue
             results[bench["name"]] = {
                 "commit": commit,
@@ -451,15 +492,19 @@ def main() -> int:
         print(format_report(report))
         for skipped_name, reason in skipped.items():
             print(f"{skipped_name}: SKIPPED ({reason})")
+        for failed_name, reason in failed.items():
+            print(f"{failed_name}: FAILED ({reason.splitlines()[0]})")
         if args.json:
-            data = {"area": bench_set["area"], "commit": commit, "preset": preset, "machine": fingerprint, "baseline": name, "report": report, "results": results, "skipped": skipped}
+            data = {"area": bench_set["area"], "commit": commit, "preset": preset, "machine": fingerprint, "baseline": name, "report": report, "results": results, "skipped": skipped, "failed": failed}
             if unavailable:
                 data["baselineError"] = unavailable
             Path(args.json).write_text(json.dumps(data, indent=2), encoding="utf-8")
-        if args.update_baseline and results:
+        if args.update_baseline and failed:
+            print(f"perf: not written to the baseline: {', '.join(failed)} failed (the measured ones are in --json: --update-baseline --from-report)", file=sys.stderr)
+        elif args.update_baseline and results:
             write_baseline(content, baseline, results, preset, fingerprint, bench_set, name, args)
         regressed = [name for name, bench in report.items() if bench["verdict"] == perf_stats.REGRESSION]
-        return EXIT_REGRESSION if regressed else 0
+        return 1 if failed else EXIT_REGRESSION if regressed else 0
     except (PerfError, perf_baseline.StoreError, subprocess.CalledProcessError) as error:
         print(f"perf: {error}", file=sys.stderr)
         return 1

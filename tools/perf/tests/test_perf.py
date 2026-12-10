@@ -2,8 +2,12 @@
 of perf.py over a fake benchmark (a Python one-liner) with a local baseline file."""
 
 import json
+import os
+import re
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -419,6 +423,79 @@ def test_a_skipped_benchmark_is_reported_and_leaves_the_verdicts_and_the_results
     assert report["skipped"] == {"gone": "no such backend"}
     assert set(report["results"]) == {"here"} and set(report["report"]) == {"here"}
     assert "gone" not in (tmp_path / "baseline.md").read_text(encoding="utf-8")
+
+
+def run_with_failures(tmp_path, bad: dict, *extra: str) -> tuple[subprocess.CompletedProcess, dict]:
+    """A whole run of the benchmark `bad` beside a good one, `here`; returns the process and the `--json` report."""
+    good = {"name": "here", "warmup": 0, "command": ["{python}", "-c", "print('{\"ms\": 5}')"], "metrics": {"ms": {"source": "json", "key": "ms"}}}
+    rules = write_rules(tmp_path / "perf-project.md", {"area": "test", "preset": "none", "repetitions": 2,
+                                                       "benchmarks": [{"warmup": 0, "metrics": {"ms": {"source": "json", "key": "ms"}}, **bad}, good]})
+    done = subprocess.run([sys.executable, str(PERF_DIR / "perf.py"), "--rules", str(rules), "--no-build", "--baseline-file", str(tmp_path / "baseline.md"),
+                           "--json", str(tmp_path / "report.json"), *extra], cwd=tmp_path, capture_output=True, text=True, timeout=60)
+    return done, json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+
+
+def test_a_failed_benchmark_is_its_own_failure_and_the_others_keep_their_results(tmp_path):
+    done, report = run_with_failures(tmp_path, {"name": "broken", "command": ["{python}", "-c", "import sys; print('boom'); sys.exit(2)"]})
+    assert done.returncode == 1
+    assert "broken: FAILED (broken: exit code 2" in done.stdout and "failed: broken:" in done.stderr
+    assert set(report["failed"]) == {"broken"} and "exit code 2" in report["failed"]["broken"]
+    assert set(report["results"]) == {"here"} and report["report"]["here"]["verdict"] == perf_stats.NEW
+
+
+def test_a_run_with_a_failure_never_writes_the_baseline(tmp_path):
+    done, report = run_with_failures(tmp_path, {"name": "broken", "command": ["{python}", "-c", "import sys; sys.exit(2)"]}, "--update-baseline", "--allow-dirty")
+    assert done.returncode == 1 and "not written to the baseline: broken" in done.stderr
+    assert not (tmp_path / "baseline.md").exists() and set(report["results"]) == {"here"}
+
+
+def test_a_failure_wins_over_a_regression_in_the_exit_code(tmp_path):
+    good = {"name": "here", "warmup": 0, "command": ["{python}", "-c", "print('{\"ms\": 5}')"], "metrics": {"ms": {"source": "json", "key": "ms", "better": "lower"}}}
+    rules = write_rules(tmp_path / "perf-project.md", {"area": "test", "preset": "none", "repetitions": 2, "benchmarks": [good]})
+    base = [sys.executable, str(PERF_DIR / "perf.py"), "--rules", str(rules), "--no-build", "--baseline-file", str(tmp_path / "baseline.md")]
+    assert subprocess.run([*base, "--update-baseline", "--allow-dirty"], cwd=tmp_path, capture_output=True, text=True).returncode == 0
+    slower = {**good, "command": ["{python}", "-c", "print('{\"ms\": 50}')"]}
+    broken = {"name": "broken", "warmup": 0, "command": ["{python}", "-c", "import sys; sys.exit(2)"], "metrics": good["metrics"]}
+    write_rules(tmp_path / "perf-project.md", {"area": "test", "preset": "none", "repetitions": 2, "benchmarks": [slower, broken]})
+    done = subprocess.run(base, cwd=tmp_path, capture_output=True, text=True)
+    assert "REGRESSION" in done.stdout and done.returncode == 1
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="process groups are POSIX")
+def test_a_timed_out_benchmark_is_killed_with_its_children_and_the_run_goes_on(tmp_path):
+    child_pid = tmp_path / "child.pid"
+    script = ("import subprocess, sys, time\n"
+              "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+              f"open({str(child_pid)!r}, 'w').write(str(child.pid))\n"
+              "time.sleep(60)\n")
+    started = time.monotonic()
+    done, report = run_with_failures(tmp_path, {"name": "hangs", "timeoutSeconds": 1, "command": ["{python}", "-c", script]})
+    assert time.monotonic() - started < 30
+    assert done.returncode == 1 and "timed out after 1 s, killed the process group" in report["failed"]["hangs"]
+    assert set(report["results"]) == {"here"}
+    pid = int(child_pid.read_text(encoding="utf-8"))
+    for _ in range(50):  # the grandchild is reaped by init a moment after its group is killed
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.1)
+    else:
+        os.kill(pid, signal.SIGKILL)
+        pytest.fail("the child of the benchmark outlived its group")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="process groups are POSIX")
+def test_a_child_that_cannot_be_killed_is_named_as_stuck_and_never_waited_for(tmp_path, monkeypatch):
+    # A process in uninterruptible kernel sleep survives SIGKILL; here the kill is swallowed, so the child lives on
+    monkeypatch.setattr(perf, "kill_group", lambda process: None)
+    monkeypatch.setattr(perf, "KILL_WAIT_SECONDS", 0.3)
+    bench = {"name": "stuck", "timeoutSeconds": 0.3, "command": ["{python}", "-c", "import time; time.sleep(60)"], "metrics": {}}
+    started = time.monotonic()
+    with pytest.raises(perf.PerfError, match=r"pid \d+ is stuck") as error:
+        perf.run_once(bench, tmp_path, "any")
+    os.killpg(int(re.search(r"pid (\d+) is stuck", str(error.value)).group(1)), signal.SIGKILL)  # the test's own cleanup
+    assert time.monotonic() - started < 10
 
 
 def test_an_exit_code_77_without_a_skip_line_is_a_failed_run(tmp_path):
