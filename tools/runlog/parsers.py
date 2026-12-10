@@ -1,0 +1,103 @@
+"""
+Parsers of the files a build and a test run leave behind: the `.ninja_log` of a build folder and `ccache --print-log-stats`
+(tools/runlog/CLAUDE.md). Pure functions over text, so the tests need no build. Standard library only.
+"""
+
+from __future__ import annotations
+
+import json
+from collections import namedtuple
+from pathlib import PurePath, PureWindowsPath
+
+# A step whose output is older than the start of the build by more than this was not run by it: the log's mtime is the
+# output's own, and a filesystem rounds it.
+MTIME_MARGIN_S = 2.0
+NINJA_LOG_VERSIONS = ("5", "6", "7")
+COMPILE_SUFFIXES = (".o", ".obj", ".pch", ".gch")
+
+# Ninja stores the mtime of an output in the unit of its platform and version: seconds, milliseconds, nanoseconds, or the
+# 100 ns ticks since 1601 of a Windows FILETIME. The magnitudes are far apart, so the unit follows from the value.
+FILETIME_EPOCH_S = 11644473600
+SECONDS_LIMIT = 10**11
+MILLISECONDS_LIMIT = 10**14
+FILETIME_LIMIT = 10**18
+
+Step = namedtuple("Step", "output duration_ms mtime_s")
+_Entry = namedtuple("_Entry", "step command")
+
+
+def mtime_seconds(value):
+    if value < SECONDS_LIMIT:
+        return float(value)
+    if value < MILLISECONDS_LIMIT:
+        return value / 1e3
+    if value < FILETIME_LIMIT:
+        return value / 1e7 - FILETIME_EPOCH_S
+    return value / 1e9
+
+
+def parse_ninja_log(text, since_epoch_s=0.0):
+    """The steps of a `.ninja_log` (v5 to v7) whose output is not older than `since_epoch_s` minus the margin.
+
+    Columns are `start_ms end_ms mtime output hash`. An output that appears twice keeps its later line; the outputs of one
+    command (same start, end and hash: a re-run of CMake writes hundreds) are one step, named by the first of them. An
+    unknown header gives nothing: a format this parser does not know is not guessed.
+    """
+    lines = text.splitlines()
+    if not lines or not lines[0].startswith("# ninja log v") or lines[0][len("# ninja log v") :].strip() not in NINJA_LOG_VERSIONS:
+        return []
+    latest = {}
+    for line in lines[1:]:
+        columns = line.split("\t")
+        if len(columns) < 4:
+            continue
+        try:
+            start, end, mtime = int(columns[0]), int(columns[1]), int(columns[2])
+        except ValueError:
+            continue
+        command = (start, end, columns[4] if len(columns) > 4 else "")
+        latest[columns[3]] = _Entry(Step(columns[3], max(end - start, 0), mtime_seconds(mtime)), command)
+    floor = since_epoch_s - MTIME_MARGIN_S
+    commands = {}
+    for entry in latest.values():
+        if entry.step.mtime_s >= floor:
+            commands.setdefault(entry.command, entry.step)
+    return list(commands.values())
+
+
+def _relative(output, build_dir):
+    if build_dir is not None:
+        try:
+            return PurePath(output).relative_to(build_dir).as_posix()
+        except ValueError:
+            pass
+    return PureWindowsPath(output).as_posix()
+
+
+def is_compile_step(output):
+    return output.lower().endswith(COMPILE_SUFFIXES)
+
+
+def slowest_steps(steps, limit, link_limit, build_dir=None):
+    """`[(path, duration_ms)]`: the `limit` slowest compile steps and the `link_limit` slowest of the others, slowest first.
+
+    The others (libraries, executables, generated files) are the link steps. Paths are relative to `build_dir` when it is
+    given and the output is under it, with `/`.
+    """
+    compiles = [step for step in steps if is_compile_step(step.output)]
+    links = [step for step in steps if not is_compile_step(step.output)]
+    chosen = sorted(compiles, key=lambda s: s.duration_ms, reverse=True)[:limit]
+    chosen += sorted(links, key=lambda s: s.duration_ms, reverse=True)[:link_limit]
+    return [(_relative(step.output, build_dir), step.duration_ms) for step in chosen]
+
+
+def ccache_counts(json_text):
+    """`(hits, misses)` from `ccache --print-log-stats --format json`, or None for a text that is not its answer."""
+    try:
+        stats = json.loads(json_text)
+        if not isinstance(stats, dict) or "cache_miss" not in stats:
+            return None
+        hits = int(stats.get("direct_cache_hit", 0)) + int(stats.get("preprocessed_cache_hit", 0))
+        return hits, int(stats["cache_miss"])
+    except (ValueError, TypeError):
+        return None

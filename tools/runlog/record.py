@@ -169,9 +169,10 @@ def _detach_options():
     return {"start_new_session": True}
 
 
-def send(run, cwd, spawn=subprocess.Popen, environ=None):
+def send(run, cwd, spawn=None, environ=None):
     """Hand the run to the detached helper and return at once; the result is one short word for the caller's line."""
     environ = os.environ if environ is None else environ
+    spawn = spawn or subprocess.Popen
     if not enabled(environ):
         return "off"
     path = None
