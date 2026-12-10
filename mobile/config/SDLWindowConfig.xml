@@ -1,11 +1,12 @@
 <?xml version="1.0"?>
 <!--
     Mobile build overlay. The window is the whole screen whatever size is asked; the size is only what SDL starts from.
-    No SDL_WINDOW_VULKAN (the renderer is the SDL one).
+    SDL_WINDOW_OPENGL: SDL on Android makes the window's EGL surface only for a GL window, and the GLES 3.0 renderer draws into it.
+    No SDL_WINDOW_VULKAN (a phone build has no Vulkan backend).
 -->
 <root>
   <window
     width="1920"
     height="1080"
-    windowFlags="SDL_WINDOW_FULLSCREEN|SDL_WINDOW_HIGH_PIXEL_DENSITY" />
+    windowFlags="SDL_WINDOW_FULLSCREEN|SDL_WINDOW_OPENGL|SDL_WINDOW_HIGH_PIXEL_DENSITY" />
 </root>

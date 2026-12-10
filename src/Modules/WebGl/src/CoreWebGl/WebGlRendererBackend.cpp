@@ -15,7 +15,9 @@
 #include <Generated/WebGlRendererBackend.gen.hpp>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_video.h>
+#ifdef __EMSCRIPTEN__
 #include <emscripten/html5_webgl.h>
+#endif
 
 namespace BECore {
 
@@ -32,7 +34,7 @@ namespace BECore {
         // The colour of a target bound without a Clear() before it, linear
         const Vec4 kOpaqueBlack{0.0f, 0.0f, 0.0f, 1.0f};
 
-        // One triangle that covers the canvas. The canvas has its row 0 at the bottom, the back buffer at the top of the picture
+        // One triangle that covers the canvas. The canvas, like an Android window, has its row 0 at the bottom, the back buffer at the top of the picture
         constexpr const char* kPresentVertexSource = R"glsl(#version 300 es
 out vec2 uv;
 void main() {
@@ -42,7 +44,8 @@ void main() {
 }
 )glsl";
 
-        // The sampler decodes the sRGB texel and the canvas stores what it is given (WebGL has no sRGB default framebuffer): encode again
+        // The sampler decodes the sRGB texel and the canvas stores what it is given (WebGL has no sRGB default framebuffer, and the Android
+        // window SDL makes is not an sRGB surface): encode again
         constexpr const char* kPresentFragmentSource = R"glsl(#version 300 es
 precision highp float;
 uniform highp sampler2D image;
@@ -118,6 +121,7 @@ void main() {
         Subscribe<RenderEvents::ImGuiShutdownEvent, &WebGlRendererBackend::ShutdownImGui>(this);
         Subscribe<RenderEvents::ImGuiNewFrameEvent, &WebGlRendererBackend::OnImGuiNewFrame>(this);
         Subscribe<RenderEvents::ImGuiRenderEvent, &WebGlRendererBackend::OnImGuiRender>(this);
+        Subscribe<SDLEvents::RenderDeviceResetEvent, &WebGlRendererBackend::OnRenderDeviceReset>(this);
 
         LOG_INFO("WebGlRendererBackend: Initialized, {} x {}", _width, _height);
         return true;
@@ -170,9 +174,15 @@ void main() {
         SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
         _context = SDL_GL_CreateContext(&window);
         if (!_context) {
-            LOG_ERROR("WebGlRendererBackend: no WebGL 2 context: {}", SDL_GetError());
+            LOG_ERROR("WebGlRendererBackend: no OpenGL ES 3.0 (WebGL 2) context: {}", SDL_GetError());
             return false;
         }
+#ifdef PLATFORM_ANDROID
+        // The context took the EGL config of the window's surface, which SDL chose by the attributes of the window's creation. After a pause
+        // SDL makes the surface again with the config the attributes choose then; one that differs from the context's leaves every GL call
+        // without effect (no texture name, a black screen) while EGL reports no error. So the attributes go back to those of the window
+        SDL_GL_ResetAttributes();
+#endif
         ResetState();
         SetBatchingEnabled(true);
         GLint maxTextureSide = 0;
@@ -271,6 +281,7 @@ void main() {
         _backBufferWritten = false;
         _loggedBoundAtPresent = false;
         _loggedDrawInGpuPass = false;
+        _contextLost = false;
 
         // Last: the callback may call the renderer
         AnswerCapture(std::unexpected(String("the renderer was destroyed before the capture was taken")));
@@ -278,7 +289,7 @@ void main() {
 
     void WebGlRendererBackend::BeginFrame(const Color& clearColor) {
         Flush();  // quads of the frame before never land in this one
-        if (!_context) {
+        if (!_context || _contextLost) {
             return;
         }
         if (!_inFrame) {
@@ -366,6 +377,16 @@ void main() {
         glBindTexture(GL_TEXTURE_2D, 0);
     }
 
+    void WebGlRendererBackend::OnRenderDeviceReset(const SDLEvents::RenderDeviceResetEvent& event) {
+        // A reset of the targets alone is Direct3D's; a GL context SDL made again is the whole device
+        if (event.targetsOnly || !_window || _contextLost) {
+            return;
+        }
+        _contextLost = true;
+        _inFrame = false;
+        LOG_ERROR("WebGlRendererBackend: the system took the GL context; the new one has none of the backend's objects, so nothing is drawn any more");
+    }
+
     void WebGlRendererBackend::RequestCapture(CaptureCallback callback) {
         if (!_context) {
             if (callback) {
@@ -383,9 +404,14 @@ void main() {
 
     CaptureResult WebGlRendererBackend::ReadCapture() const {
         BE_PROFILE_SCOPE("WebGl::ReadCapture");
+        if (_contextLost) {
+            return std::unexpected(String("the GL context is lost"));
+        }
+#ifdef __EMSCRIPTEN__
         if (emscripten_is_webgl_context_lost(emscripten_webgl_get_current_context())) {
             return std::unexpected(String("the WebGL context is lost"));
         }
+#endif
         PixelBuffer image;
         image.width = _width;
         image.height = _height;
