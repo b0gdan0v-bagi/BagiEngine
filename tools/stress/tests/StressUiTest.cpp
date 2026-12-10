@@ -237,6 +237,55 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(Root().children[299]->style.rect.x.value, CellOf(299, after).x);
     }
 
+    namespace {
+
+        /// Every label of @p root is in cell `i` of the grid of @p count labels in @p view
+        void ExpectLabelsOnGrid(const UIElement& root, uint32_t count, const FieldView& view) {
+            const UiGrid grid = MakeGrid(count, view);
+            ASSERT_EQ(root.children.size(), size_t{count});
+            for (uint32_t i = 0; i < count; ++i) {
+                const UIRectSpec& rect = root.children[i]->style.rect;
+                const UiCell cell = CellOf(i, grid);
+                EXPECT_EQ(rect.x.value, cell.x) << i;
+                EXPECT_EQ(rect.y.value, cell.y) << i;
+                EXPECT_EQ(rect.width.value, cell.width) << i;
+                EXPECT_EQ(rect.height.value, cell.height) << i;
+                EXPECT_LE(rect.x.value + rect.width.value, view.width + 0.01f) << i;
+                EXPECT_LE(rect.y.value + rect.height.value, view.height + 0.01f) << i;
+            }
+        }
+
+    }  // namespace
+
+    TEST_F(StressUiTest, TheLabelsAreInTheReferenceSizeOfTheCanvasWhateverTheSceneView) {
+        StartUi(150);
+        Canvas()._referenceWidth = 960.0f;
+        Canvas()._referenceHeight = 540.0f;
+        Update();
+
+        ExpectLabelsOnGrid(Root(), 150, FieldView{960.0f, 540.0f});
+
+        SetCount(20);
+        Update();
+        ExpectLabelsOnGrid(Root(), 20, FieldView{960.0f, 540.0f});
+
+        SetCount(300);
+        Update();
+        ExpectLabelsOnGrid(Root(), 300, FieldView{960.0f, 540.0f});
+    }
+
+    TEST_F(StressUiTest, AChangeOfTheReferenceSizeAfterTheBuildPlacesTheLabelsAgain) {
+        StartUi(80);
+        Update();
+        ExpectLabelsOnGrid(Root(), 80, FieldView{1920.0f, 1080.0f});
+
+        Canvas()._referenceWidth = 1280.0f;
+        Canvas()._referenceHeight = 720.0f;
+        Update();
+
+        ExpectLabelsOnGrid(Root(), 80, FieldView{1280.0f, 720.0f});
+    }
+
     TEST_F(StressUiTest, TheVariablesFollowTheCount) {
         StartUi(40);
         Update();

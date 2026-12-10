@@ -8,7 +8,7 @@ namespace BECore::Stress {
 
     namespace {
 
-        constexpr uint32_t kBlendCount = 3;  // Alpha, Add, Multiply
+        constexpr uint32_t kBlendCount = static_cast<uint32_t>(EnumUtils<BlendMode>::Count());
         constexpr uint32_t kChannelCount = 4;
         constexpr uint32_t kOpaque = 255;
         constexpr uint32_t kCornerAlpha = 96;

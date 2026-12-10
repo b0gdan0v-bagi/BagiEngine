@@ -15,6 +15,24 @@ namespace BECore::Stress {
         constexpr StringView kMeasureNames[] = {"work", "cpu", "frame"};
         constexpr StringView kPhysicsModeNames[] = {"settled", "shaken"};
 
+        // The tables are indexed by the enum value (ToFlagValue, Parse*): a value added to an enum without a name would read past the end
+        static_assert(std::size(kSceneNames) == EnumUtils<StressScene>::Count());
+        static_assert(std::size(kLanguageNames) == EnumUtils<StressLanguage>::Count());
+        static_assert(std::size(kMeasureNames) == EnumUtils<StressMeasure>::Count());
+        static_assert(std::size(kPhysicsModeNames) == EnumUtils<StressPhysicsMode>::Count());
+
+        /// The names as the text of an error: `a, b, c`
+        String JoinNames(Span<const StringView> names) {
+            String joined;
+            for (size_t i = 0; i < names.size(); ++i) {
+                if (i != 0) {
+                    joined.append(", ");
+                }
+                joined.append(names[i].data(), names[i].size());
+            }
+            return joined;
+        }
+
         bool EqualsIgnoreCase(StringView a, StringView b) {
             if (a.size() != b.size()) {
                 return false;
@@ -94,12 +112,7 @@ namespace BECore::Stress {
             }
             const auto index = IndexOf(names, *value);
             if (!index) {
-                String choices;
-                for (size_t i = 0; i < N; ++i) {
-                    choices += (i == 0 ? "" : ", ");
-                    choices.append(names[i].data(), names[i].size());
-                }
-                return FlagError(flag, Format("'{}' is not one of: {}", *value, choices));
+                return FlagError(flag, Format("'{}' is not one of: {}", *value, JoinNames(names)));
             }
             target = static_cast<E>(*index);
             return std::nullopt;
@@ -176,6 +189,14 @@ namespace BECore::Stress {
     Optional<StressLanguage> ParseLanguage(StringView text) {
         const auto index = IndexOf(kLanguageNames, text);
         return index ? Optional(static_cast<StressLanguage>(*index)) : std::nullopt;
+    }
+
+    String SceneChoices() {
+        return JoinNames(kSceneNames);
+    }
+
+    String LanguageChoices() {
+        return JoinNames(kLanguageNames);
     }
 
 }  // namespace BECore::Stress
