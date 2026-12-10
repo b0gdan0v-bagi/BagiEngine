@@ -17,14 +17,6 @@ namespace BECore::Stress::Tests {
         constexpr float kOutputWidth = 1920.0f;
         constexpr float kOutputHeight = 1080.0f;
 
-        /// The table the app ships, from the file next to the sources: the app's own content is not mounted in the test environment
-        void LoadShippedStrings() {
-            const Path path = Path(__FILE__).Parent().Parent() / "config" / "UIStrings.xml";
-            auto config = XmlConfig::Create();
-            ASSERT_TRUE(config.LoadFromFile(path)) << path.CStr();
-            ASSERT_TRUE(CoreManager::GetUIStrings().LoadFromXml(config.GetRoot()).empty());
-        }
-
         String Shown(const UIElement& label) {
             const UITextComponent* text = label.GetComponent<UITextComponent>();
             EXPECT_NE(text, nullptr);
@@ -44,6 +36,14 @@ namespace BECore::Stress::Tests {
 
     class StressUiTest : public StressSceneFixture {
     protected:
+        /// The table the app ships, from the source tree: the app's own content is not mounted in the test environment
+        static void LoadShippedStrings() {
+            const Path path = ShippedConfig("UIStrings.xml");
+            auto config = XmlConfig::Create();
+            ASSERT_TRUE(config.LoadFromFile(path)) << path.CStr();
+            ASSERT_TRUE(CoreManager::GetUIStrings().LoadFromXml(config.GetRoot()).empty());
+        }
+
         void SetUp() override {
             CoreManager::GetUIVars().Clear();
             CoreManager::GetUIStrings().Clear();
