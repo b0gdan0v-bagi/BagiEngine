@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""The commands of a web build target of BagiTodo's page Builds: build a target of `web/targets.json` for the browser in this folder and
-leave the package as one tar, which BagiTodo keeps on the machine; later publish exactly that tar.
+"""The commands of a web target: build a target of `web/targets.json` for the browser in this folder and leave the package as one tar;
+later publish exactly that tar. The CI runs them as the jobs `web`, `preview` and `publish-web` of pipeline `demo` of `pipelines.toml`
+(the publish jobs have `TODO_PUBLISH_FILE`, `TODO_BUILD_BRANCH` and `TODO_BUILD_SHA` in their `env`); a hand run is the same commands.
 
     python3 <engine>/tools/web/web_target.py --target mahjong-web              # build/web-target/mahjong-web.tar
     python3 <engine>/tools/web/web_target.py --target mahjong-web --dry-run    # print the plan; nothing is run or written
@@ -47,11 +48,11 @@ OUTPUT_FOLDER = Path("build") / "web-target"
 DIST_SUFFIX = "-dist"
 TAR_SUFFIX = ".tar"
 PARTIAL_SUFFIX = ".partial"
-# The variable BagiTodo sets to the target it builds or publishes
+# The target a caller may name in the environment: a publish of another target is refused. No job of pipelines.toml sets it
 BUILD_TARGET_VARIABLE = "TODO_BUILD_TARGET"
 RAILWAY = "railway"
 RAILWAY_CHECK_TIMEOUT_SECONDS = 60
-# A part of the hour BagiTodo gives a Publish, of which the test run of the gate may take most
+# A part of the time a publish has, of which the test run of the gate may take most
 RAILWAY_UP_TIMEOUT_SECONDS = 900
 SDK_PYTHONS = "python/*/bin/python3"
 SMOKE_SCRIPT = Path("tools") / "web" / "tests" / "web_smoke.py"
@@ -491,7 +492,7 @@ def run(argv: Sequence[str] | None = None, runner: Callable[..., subprocess.Comp
         if not args.no_tests:
             print(background(root, target.area, environ), flush=True)
     except (publish_gate.PublishError, alltests_results.GitError, OSError) as error:
-        # The tar is made and the run is only a head start: Publish runs the tests of a commit that has no result
+        # The tar is made and the run is only a head start: the publish runs the tests of a commit that has no result
         print(f"alltests: not started: {one_line(error)}", flush=True)
     print(f"BUILD_VERSION={version}", flush=True)
     return EXIT_OK

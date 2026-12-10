@@ -1,5 +1,6 @@
-"""What the command of a build target of BagiTodo's page Builds asks of the test run before and after a build: publishing only a
-commit that is green and no branch under review, and the run of a built commit started ahead of its Publish. The APK
+"""What a command that builds and publishes a file (a job of pipeline `demo` of `pipelines.toml`, or a hand run) asks of the test run
+before and after a build: publishing only a commit that is green and no branch under review, and the run of a built commit started
+ahead of its publish. The APK
 (`tools/mobile/apk_target.py`) and the web targets share it, so what may be published is one rule; `require_build_commit` alone
 serves only a page the owner alone opens (`web_target.is_preview`). That run is the full one, or
 for a caller that names a `suite` the one of that suite, which a green full run satisfies too. Standard library only.
@@ -22,7 +23,7 @@ import alltests  # noqa: E402
 import alltests_results  # noqa: E402
 
 PRIVATE_BRANCH_PREFIX = "todo/"
-# The variables BagiTodo sets for the command of a Publish: the ready file and the commit it was built at
+# The variables the `env` of a publish job of pipelines.toml sets (a hand run sets them itself): the ready file and the commit it was built at
 PUBLISH_FILE_VARIABLE = "TODO_PUBLISH_FILE"
 BUILD_SHA_VARIABLE = "TODO_BUILD_SHA"
 ALLTESTS_SCRIPT = Path(__file__).resolve().parent / "alltests.py"
@@ -45,7 +46,7 @@ def owner_checkout(root: Path) -> Path:
 
 
 def current_branch(root: Path, environ: Mapping[str, str] = os.environ) -> str:
-    """The branch BagiTodo built (`TODO_BUILD_BRANCH`; its worktree is detached), else the checked-out one."""
+    """The branch the job builds (`TODO_BUILD_BRANCH`; its worktree is detached), else the checked-out one."""
     return environ.get("TODO_BUILD_BRANCH") or alltests_results.git(root, "rev-parse", "--abbrev-ref", "HEAD")
 
 
@@ -89,7 +90,7 @@ def recorded_result(root: Path, commit: str, suite: str = "") -> dict | None:
 def alltests_command(root: Path, commit: str, area: str, suite: str = "") -> list[str]:
     """The test run of `commit` (the full one, or that of `suite`), with --wait: a run that holds the work folder (the build's in
     the background, a hand run) is waited for and its result taken. The repository is the main checkout, whose `.env` the run's
-    todo CLI reads and which outlives BagiTodo's worktree."""
+    todo CLI reads and which outlives the job's worktree."""
     repo = owner_checkout(root)
     options = ["--suite", suite] if suite else []
     return [sys.executable, str(ALLTESTS_SCRIPT), "--repo", str(repo), "--commit", commit, "--area", area, *options, "--wait"]
@@ -129,11 +130,11 @@ def start_background_tests(root: Path, area: str, environ: Mapping[str, str] = o
     command = alltests_command(root, head, area, suite)
     try:
         with log.open("w", encoding="utf-8") as stream:
-            # A session of its own, so it outlives this command and BagiTodo, which ends when the build is handed over
+            # A session of its own, so it outlives this command, which ends when the build is handed over
             process = spawn(command, cwd=command[command.index("--repo") + 1], stdin=subprocess.DEVNULL, stdout=stream,
                             stderr=subprocess.STDOUT, start_new_session=True)
     except OSError as error:
-        return f"alltests: could not start {alltests_results.run_words(suite)} ({error}); Publish runs it"
+        return f"alltests: could not start {alltests_results.run_words(suite)} ({error}); the publish runs it"
     return f"alltests: started {alltests_results.run_words(suite)} of {head[:12]} in the background (pid {process.pid}, log {log})"
 
 
