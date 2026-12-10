@@ -111,7 +111,7 @@ Uploads: `geometryUploadBytes` is the vertex and index data a backend wrote or h
 | 3D (`IGpuDevice`) | none | yes | yes | yes |
 | `FrameStats::gpuMs` | none | timestamps | none: the API has no timestamp queries | none |
 | The window's picture | SDL presents it | drawn into the swapchain image | drawn into a back buffer of its own, copied into the swapchain image at the present | drawn into a back buffer of its own, drawn into the canvas at the present |
-| Not there | | | D3D12 (the build has no DXIL); Linux and Windows are unchecked | recovery of a lost context; checked in headless Chromium on a software GPU alone |
+| Not there | | | D3D12 (the build has no DXIL); Linux and Windows are unchecked | recovery of a context the browser takes (Android's is made again); checked in headless Chromium on a software GPU alone |
 
 All four serve ImGui, and a config names in `renderer` any that its build has: Vulkan is the default of the engine's configs, WebGL that of its web overlay. The two desktop GPU backends give the same picture up to the rounding of their drivers (a level or two of a channel, a few pixels on the edges of triangles), so a comparison of them (`tools/control/bagi_backends.py`) allows a small share of changed pixels; a picture of `SDL_Renderer`, which blends in other values, is not one to expect of either.
 
