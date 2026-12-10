@@ -150,7 +150,7 @@ namespace BECore {
             }
         }
 
-        /// Binds track @p trackIndex into @p bound and @p timeline; the reason it cannot be, else nothing
+        /// Binds @p track into @p bound and @p timeline; the reason it cannot be, else nothing
         Optional<String> BindTrack(Timeline& timeline, const IntrusivePtr<BoundClip>& bound, const SceneNode& root, const ClipTrack& track) {
             const StringView path(track.path.data(), track.path.size());
             switch (track.kind) {
