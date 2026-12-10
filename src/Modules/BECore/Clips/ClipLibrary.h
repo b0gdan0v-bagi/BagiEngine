@@ -18,11 +18,14 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<AnimationClip, Vector<String>> ReadClip(IDeserializer& deserializer, StringView documentName);
 
-    /// `ReadClip` of the config @p configName (`config/<name>.xml`, or a cooked `.bin`), with every problem logged. A config that is not
+    /// `ReadClip` of the config @p configName of @p configs (`config/<name>.xml`, or a cooked `.bin`), nothing logged. A config that is not
     /// there is a refusal, and so is one that is no clip: an XML one whose document element is not `Clip`, a cooked one of another type
+    [[nodiscard]] std::expected<AnimationClip, Vector<String>> ReadClipConfig(const ConfigManager& configs, StringView configName);
+
+    /// `ReadClipConfig` of the config manager of the game, with every problem logged as one `LOG_ERROR`
     [[nodiscard]] std::expected<AnimationClip, Vector<String>> LoadClip(StringView configName);
 
-    /// The same of a config of @p configs
+    /// `ReadClipConfig` of @p configs, with every problem logged
     [[nodiscard]] std::expected<AnimationClip, Vector<String>> LoadClip(const ConfigManager& configs, StringView configName);
 
 }  // namespace BECore

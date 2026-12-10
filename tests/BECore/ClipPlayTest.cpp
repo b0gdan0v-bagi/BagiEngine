@@ -3,6 +3,7 @@
 #include <BECore/Animation/Easing.h>
 #include <BECore/Animation/ScopedTween.h>
 #include <BECore/Animation/TweenManager.h>
+#include <BECore/ClipTestHelpers.h>
 #include <BECore/ClipTestTypes.h>
 #include <BECore/Clips/ClipPlayer.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -34,54 +35,6 @@ namespace BECore::Tests {
 
         constexpr const char* kScenesXml = R"(<SceneManager><scenes><scene type="Scene" name="Main"/></scenes></SceneManager>)";
 
-        ClipKey Key(float time, float value, EaseType ease = EaseType::Linear) {
-            ClipKey key;
-            key.time = time;
-            key.value = value;
-            key.ease = ease;
-            return key;
-        }
-
-        ClipKey FlagKey(float time, bool on) {
-            ClipKey key;
-            key.time = time;
-            key.on = on;
-            return key;
-        }
-
-        ClipKey TintKey(float time, Color color) {
-            ClipKey key;
-            key.time = time;
-            key.color = color;
-            return key;
-        }
-
-        ClipKey OffsetKey(float time, float x, float y) {
-            ClipKey key;
-            key.time = time;
-            key.value = x;
-            key.valueY = y;
-            return key;
-        }
-
-        ClipTrack Track(StringView path, ClipTrackKind kind, std::initializer_list<ClipKey> keys) {
-            ClipTrack track;
-            track.path = String(path);
-            track.kind = kind;
-            track.keys = Vector<ClipKey>(keys);
-            return track;
-        }
-
-        ClipTrack FloatTrack(StringView path, std::initializer_list<ClipKey> keys) {
-            return Track(path, ClipTrackKind::Float, keys);
-        }
-
-        AnimationClip ClipOf(std::initializer_list<ClipTrack> tracks) {
-            AnimationClip clip;
-            clip.tracks = Vector<ClipTrack>(tracks);
-            return clip;
-        }
-
         /// A clip with a track of every kind over `ClipProbe`, one second long
         AnimationClip EveryKind() {
             return ClipOf({FloatTrack("component/ClipProbe/speed", {Key(0.0f, 0.0f), Key(1.0f, 8.0f)}),
@@ -106,23 +59,6 @@ namespace BECore::Tests {
         Snapshot SnapshotOf(const ClipProbe& probe) {
             return {probe._speed, probe._visible, probe._tint, probe._offset};
         }
-
-        /// A component that no registry holds: it answers `GetTypeMeta()` as a type of the engine does, and the generator never saw it
-        class ClipUnlisted : public IComponent {
-        public:
-            static const ClassMeta& Meta() {
-                static constexpr ClassMeta kMeta{StringUtils::GetHash("ClipUnlisted"), "ClipUnlisted"};
-                return kMeta;
-            }
-
-            const ClassMeta& GetTypeMeta() const override {
-                return Meta();
-            }
-
-            bool HasOnDraw() const override {
-                return false;
-            }
-        };
 
         Task<void> AwaitHandle(IntrusivePtr<TweenHandle> handle, Vector<TweenResult>& results) {
             results.push_back(co_await AwaitTween(std::move(handle)));
@@ -408,25 +344,9 @@ namespace BECore::Tests {
     TEST_F(ClipPlayTest, EveryReasonATrackIsSkippedIsOneLoggedErrorAndTheRestOfTheClipPlays) {
         const IntrusivePtr<SceneNode> node = ProbeNode("A");
         node->AddComponent(New<ClipUnlisted>());
-        struct Case {
-            const char* path;
-            ClipTrackKind kind;
-            const char* reason;
-        };
-        const Case cases[] = {
-            {"nonsense", ClipTrackKind::Float, "the path must be"},
-            {"child/ghost/component/ClipProbe/speed", ClipTrackKind::Float, "there is no child 'ghost'"},
-            {"component/ClipProbeOther/speed", ClipTrackKind::Float, "the node has no component 'ClipProbeOther'"},
-            {"component/ClipUnlisted/speed", ClipTrackKind::Float, "the type 'ClipUnlisted' is not registered"},
-            {"component/ClipProbe/ghost", ClipTrackKind::Float, "ghost"},
-            {"component/ClipProbe/list[0]", ClipTrackKind::Float, "not fixed"},
-            {"component/ClipProbe/count", ClipTrackKind::Float, "not of the type"},
-            {"component/ClipProbe/speed", ClipTrackKind::Bool, "not of the type"},
-            {"component/ClipProbe/locked", ClipTrackKind::Float, "readonly"},
-            {"component/ClipProbe/secret", ClipTrackKind::Float, "hidden"},
-        };
+        const auto cases = RefusedTrackCases();
         AnimationClip clip;
-        for (const Case& item : cases) {
+        for (const RefusedTrackCase& item : cases) {
             clip.tracks.push_back(Track(item.path, item.kind, {Key(0.0f, 1.0f), Key(1.0f, 2.0f)}));
         }
         clip.tracks.push_back(Track("component/ClipProbe/speed", ClipTrackKind::Float, {}));
@@ -439,14 +359,14 @@ namespace BECore::Tests {
         LogEvent::Flush();
 
         EXPECT_EQ(report.resolved, 1U);
-        EXPECT_EQ(report.skipped, std::size(cases) + 1);
-        for (size_t i = 0; i < std::size(cases); ++i) {
+        EXPECT_EQ(report.skipped, cases.size() + 1);
+        for (size_t i = 0; i < cases.size(); ++i) {
             SCOPED_TRACE(cases[i].path);
             const String track = Format("track {} ('{}')", i, cases[i].path);
             EXPECT_EQ(log.Count(LogLevel::Error, {"Clip 'PlayTestClip'", StringView(track.data(), track.size()), cases[i].reason}), 1U);
         }
         EXPECT_EQ(log.Count(LogLevel::Error, {"has no key"}), 1U);
-        EXPECT_EQ(log.Count(LogLevel::Error, {"Clip 'PlayTestClip'"}), std::size(cases) + 1);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Clip 'PlayTestClip'"}), cases.size() + 1);
 
         tweens.Advance(0.5f);
         EXPECT_EQ(Probe(node)._speed, 4.0f) << "the track that resolves plays";

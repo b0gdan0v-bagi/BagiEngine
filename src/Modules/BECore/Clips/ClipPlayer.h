@@ -27,6 +27,13 @@ namespace BECore {
         size_t skipped = 0;
     };
 
+    /// A track that `PlayClip` would skip: its index in the clip, its path and the reason `PlayClip` logs
+    struct ClipTrackFault {
+        size_t track = 0;
+        String path;
+        String reason;
+    };
+
     /// A track path split into its parts; the views point into the text that was parsed
     struct ClipPathParts {
         Vector<StringView> children;  ///< the names of `child/<name>/` segments, outermost first
@@ -54,5 +61,13 @@ namespace BECore {
      * followed by `IComponent::OnPropertyWritten` with the top-level field's name. Nothing allocates after this call returns.
      */
     [[nodiscard]] IntrusivePtr<TweenHandle> PlayClip(TweenManager& tweens, SceneNode& root, const AnimationClip& clip, ClipPlayOptions options = {}, ClipBindReport* report = nullptr);
+
+    /**
+     * @brief The tracks of @p clip that `PlayClip` would skip below @p root, in track order, with the reasons it logs
+     *
+     * The same resolution as `PlayClip` (they share one function), run without a manager, a timeline, a write or a log line; it only reads the
+     * tree, so a node that is not in a scene is as good as one that is. What `PlayClip` finds at play time, `content_validate` finds here.
+     */
+    [[nodiscard]] Vector<ClipTrackFault> CheckClip(const SceneNode& root, const AnimationClip& clip);
 
 }  // namespace BECore

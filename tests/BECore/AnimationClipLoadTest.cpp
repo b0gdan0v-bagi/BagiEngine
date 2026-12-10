@@ -13,6 +13,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <cmath>
@@ -125,6 +126,13 @@ namespace BECore::Tests {
             ConfigManager manager(_fileSystem);
             manager.Initialize();
             return LoadClip(manager, name);
+        }
+
+        std::expected<AnimationClip, Vector<String>> ReadQuietly(StringView name) {
+            EXPECT_TRUE(_fileSystem.Mount(MountPoints::config, _folder));
+            ConfigManager manager(_fileSystem);
+            manager.Initialize();
+            return ReadClipConfig(manager, name);
         }
 
         /// The problems of a read of @p xml: one for each cause, each naming the clip
@@ -291,6 +299,26 @@ namespace BECore::Tests {
         EXPECT_TRUE(Says(missing.error()[0], "Clip 'NoSuchClip': there is no such config")) << missing.error()[0].c_str();
         LogEvent::Flush();
         EXPECT_EQ(log.Count(LogLevel::Error, {"Clip 'NoSuchClip'"}), 1U);
+    }
+
+    TEST_F(AnimationClipLoadTest, ReadClipConfigRefusesWithTheMessagesOfLoadClipAndLogsNone) {
+        WriteFile(_folder / "ClipLoadTestClip.xml", R"(<Clip repat="3"><tracks><track path="a/b" kind="Float"/></tracks></Clip>)");
+        WriteFile(_folder / "ClipLoadTestGood.xml", R"(<Clip repeat="2"><tracks/></Clip>)");
+        const Vector<String> loaded = Load(kName).error();
+        ASSERT_GE(loaded.size(), 1U);
+
+        const LogRecorder log;
+        const auto quiet = ReadQuietly(kName);
+        ASSERT_FALSE(quiet.has_value());
+        EXPECT_EQ(quiet.error(), loaded);
+        const auto missing = ReadQuietly("NoSuchClip");
+        ASSERT_FALSE(missing.has_value());
+        EXPECT_TRUE(Says(At(missing.error(), 0), "Clip 'NoSuchClip': there is no such config"));
+        const auto good = ReadQuietly("ClipLoadTestGood");
+        ASSERT_TRUE(good.has_value());
+        EXPECT_EQ(good->repeat, 2);
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Clip '"}), 0U);
     }
 
     TEST_F(AnimationClipLoadTest, ACookedConfigOfAnotherTypeIsRefused) {

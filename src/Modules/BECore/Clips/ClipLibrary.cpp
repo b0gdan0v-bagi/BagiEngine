@@ -35,26 +35,6 @@ namespace BECore {
             return problems;
         }
 
-        std::expected<AnimationClip, Vector<String>> ReadConfig(const ConfigManager& configs, StringView configName) {
-            const UniquePtr<IDeserializer> deserializer = configs.CreateDeserializer(configName);
-            if (!deserializer) {
-                return Refuse(configName, "there is no such config");
-            }
-            // A cooked document has no element name: its content stamp says what it was cooked as, and read by name another type would pass for an empty clip
-            if (configs.IsBinaryConfig(configName)) {
-                const auto stamp = ReadContentStamp(*deserializer);
-                if (!stamp.has_value()) {
-                    return Refuse(configName, stamp.error());
-                }
-                if (const StringView expected = AnimationClip::GetStaticTypeName(); StringView(stamp->rootType) != expected) {
-                    return Refuse(configName, Format("the cooked config holds a '{}', not a '{}'", stamp->rootType, expected));
-                }
-            } else if (const StringView element = configs.GetConfig(configName).Name(); element != kDocumentElement) {
-                return Refuse(configName, Format("the document element is '{}', not '{}'", element, kDocumentElement));
-            }
-            return ReadClip(*deserializer, configName);
-        }
-
     }  // namespace
 
     std::expected<AnimationClip, Vector<String>> ReadClip(IDeserializer& deserializer, StringView documentName) {
@@ -78,12 +58,32 @@ namespace BECore {
         return clip;
     }
 
+    std::expected<AnimationClip, Vector<String>> ReadClipConfig(const ConfigManager& configs, StringView configName) {
+        const UniquePtr<IDeserializer> deserializer = configs.CreateDeserializer(configName);
+        if (!deserializer) {
+            return Refuse(configName, "there is no such config");
+        }
+        // A cooked document has no element name: its content stamp says what it was cooked as, and read by name another type would pass for an empty clip
+        if (configs.IsBinaryConfig(configName)) {
+            const auto stamp = ReadContentStamp(*deserializer);
+            if (!stamp.has_value()) {
+                return Refuse(configName, stamp.error());
+            }
+            if (const StringView expected = AnimationClip::GetStaticTypeName(); StringView(stamp->rootType) != expected) {
+                return Refuse(configName, Format("the cooked config holds a '{}', not a '{}'", stamp->rootType, expected));
+            }
+        } else if (const StringView element = configs.GetConfig(configName).Name(); element != kDocumentElement) {
+            return Refuse(configName, Format("the document element is '{}', not '{}'", element, kDocumentElement));
+        }
+        return ReadClip(*deserializer, configName);
+    }
+
     std::expected<AnimationClip, Vector<String>> LoadClip(StringView configName) {
         return LoadClip(CoreManager::GetConfigManager(), configName);
     }
 
     std::expected<AnimationClip, Vector<String>> LoadClip(const ConfigManager& configs, StringView configName) {
-        auto loaded = ReadConfig(configs, configName);
+        auto loaded = ReadClipConfig(configs, configName);
         if (!loaded.has_value()) {
             for (const String& problem : loaded.error()) {
                 LOG_ERROR("{}", problem);

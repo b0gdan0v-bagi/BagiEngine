@@ -16,6 +16,7 @@ namespace BECore {
         constexpr StringView kChildPrefix = "child/";
         constexpr StringView kComponentPrefix = "component/";
         constexpr StringView kUnnamedClip = "(unnamed)";
+        constexpr StringView kNoKeyReason = "the track has no key";
 
         /// One field a track writes: the component is held so the field outlives the node's membership of the scene
         template <typename T>
@@ -57,10 +58,10 @@ namespace BECore {
         };
 
         /// The node @p parts names below @p root, or why it is not there
-        std::expected<SceneNode*, String> FindNode(SceneNode& root, const ClipPathParts& parts) {
-            SceneNode* node = &root;
+        std::expected<const SceneNode*, String> FindNode(const SceneNode& root, const ClipPathParts& parts) {
+            const SceneNode* node = &root;
             for (const StringView name : parts.children) {
-                SceneNode* found = nullptr;
+                const SceneNode* found = nullptr;
                 for (const IntrusivePtr<SceneNode>& child : node->GetChildren()) {
                     if (child->GetName().ToStringView() == name) {
                         found = child.Get();
@@ -79,9 +80,10 @@ namespace BECore {
             return property.substr(0, property.find_first_of(".["));
         }
 
-        /// Binds @p path to a field of type @p T below @p root: the target is added to @p bound and its index returned, or the reason it cannot be
+        /// Resolves @p path to a field of type @p T below @p root: the one place that says what a track can write, shared by `PlayClip` and
+        /// `CheckClip` so that the two cannot drift. Reads the tree only; the target holds its component
         template <typename T>
-        std::expected<uint32_t, String> BindTarget(BoundClip& bound, SceneNode& root, StringView path) {
+        std::expected<TrackTarget<T>, String> ResolveTarget(const SceneNode& root, StringView path) {
             const auto parts = ParseClipPath(path);
             if (!parts.has_value()) {
                 return std::unexpected(parts.error());
@@ -106,8 +108,18 @@ namespace BECore {
             if (const auto compiled = CompilePath(*object.type, parts->property); compiled.has_value() && (compiled->readOnly || compiled->hidden)) {
                 return std::unexpected(Format("the field is {}", compiled->readOnly ? "readonly" : "hidden"));
             }
+            return TrackTarget<T>{std::move(component), object.Address(), *property, String(TopLevelField(parts->property))};
+        }
+
+        /// Binds @p path as `ResolveTarget` does: the target is added to @p bound and its index returned, or the reason it cannot be
+        template <typename T>
+        std::expected<uint32_t, String> BindTarget(BoundClip& bound, const SceneNode& root, StringView path) {
+            auto target = ResolveTarget<T>(root, path);
+            if (!target.has_value()) {
+                return std::unexpected(std::move(target.error()));
+            }
             Vector<TrackTarget<T>>& targets = bound.Targets<T>();
-            targets.push_back(TrackTarget<T>{std::move(component), object.Address(), *property, String(TopLevelField(parts->property))});
+            targets.push_back(std::move(*target));
             return static_cast<uint32_t>(targets.size() - 1);
         }
 
@@ -139,7 +151,7 @@ namespace BECore {
         }
 
         /// Binds track @p trackIndex into @p bound and @p timeline; the reason it cannot be, else nothing
-        Optional<String> BindTrack(Timeline& timeline, const IntrusivePtr<BoundClip>& bound, SceneNode& root, const ClipTrack& track) {
+        Optional<String> BindTrack(Timeline& timeline, const IntrusivePtr<BoundClip>& bound, const SceneNode& root, const ClipTrack& track) {
             const StringView path(track.path.data(), track.path.size());
             switch (track.kind) {
                 case ClipTrackKind::Float: {
@@ -204,6 +216,43 @@ namespace BECore {
         return parts;
     }
 
+    Vector<ClipTrackFault> CheckClip(const SceneNode& root, const AnimationClip& clip) {
+        Vector<ClipTrackFault> faults;
+        for (size_t index = 0; index < clip.tracks.size(); ++index) {
+            const ClipTrack& track = clip.tracks[index];
+            const StringView path(track.path.data(), track.path.size());
+            String reason;
+            if (track.keys.empty()) {
+                reason = String(kNoKeyReason);
+            } else {
+                // Only whether it resolves is wanted: the target, and the component it holds, are dropped at once
+                const auto failure = [&reason](const auto& target) {
+                    if (!target.has_value()) {
+                        reason = target.error();
+                    }
+                };
+                switch (track.kind) {
+                    case ClipTrackKind::Float:
+                        failure(ResolveTarget<float>(root, path));
+                        break;
+                    case ClipTrackKind::Bool:
+                        failure(ResolveTarget<bool>(root, path));
+                        break;
+                    case ClipTrackKind::Color:
+                        failure(ResolveTarget<Color>(root, path));
+                        break;
+                    case ClipTrackKind::Vec2:
+                        failure(ResolveTarget<Vec2>(root, path));
+                        break;
+                }
+            }
+            if (!reason.empty()) {
+                faults.push_back(ClipTrackFault{index, track.path, std::move(reason)});
+            }
+        }
+        return faults;
+    }
+
     IntrusivePtr<TweenHandle> PlayClip(TweenManager& tweens, SceneNode& root, const AnimationClip& clip, ClipPlayOptions options, ClipBindReport* report) {
         const IntrusivePtr<BoundClip> bound = New<BoundClip>();
         Timeline timeline;
@@ -212,7 +261,7 @@ namespace BECore {
             const ClipTrack& track = clip.tracks[index];
             if (track.keys.empty()) {
                 ++counts.skipped;
-                LOG_ERROR("Clip '{}': track {} ('{}'): the track has no key", options.name.empty() ? kUnnamedClip : options.name, index, track.path);
+                LOG_ERROR("Clip '{}': track {} ('{}'): {}", options.name.empty() ? kUnnamedClip : options.name, index, track.path, kNoKeyReason);
                 continue;
             }
             if (const Optional<String> problem = BindTrack(timeline, bound, root, track)) {
