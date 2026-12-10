@@ -31,7 +31,6 @@ Read by the skills `todo-loop`, `todo-merge`, `todo-dispatch`, `todo-loop-parall
 - The reviewer: the full build with the targets above and `ctest --preset <p>`; its second round builds and runs `ctest --preset <p>` again. After a merge whose base moved (`todo-merge`): build with the preset of `build` and `ctest --preset <p>`.
 - The report of a run: build with the `build` skill (after the switch a rebuild is expected) and how to start the game.
 - LSP is clangd: its diagnostics are a hint (headers that rely on the PCH can show errors the build does not have); the build and the tests decide.
-- A preset made for the entry besides the default one is removed as the last step of the task: `build-project.md`, "Build folders of a worker".
 - The build, format and include commands in full: `build-project.md`.
 
 ## Checks of a change
@@ -46,6 +45,10 @@ Read by the skills `todo-loop`, `todo-merge`, `todo-dispatch`, `todo-loop-parall
 - **Writing skill:** `cpp-senior-programmer`.
 - **Checklist skill** (the reviewer's flag): `kovalev-review-checklist`; the conductor passes `checklist: available` when `~/.claude/skills/kovalev-review-checklist/SKILL.md` exists, else `unavailable`. If the Skill call does not work from a subagent, read that `SKILL.md` and `patterns.md`. Apply the general points (AI-slop and stale comments, duplication, names and files, braces on every loop and condition, default parameters in virtual functions, performance); skip the MEF-specific ones. Where it disagrees with the `CLAUDE.md` files, the repository wins (`BECore` type names, `PoolString`, `CORE_ENUM`, `Format()`).
 - A finding that repeats across reviews may be proposed as a check in `CI/scripts/`.
+
+## Build folders
+
+`python3 CI/scripts/prune_build_presets.py --root <R>` (a game: once with `--root <game>` and once with `--root <game>/engine`): removes the CMake folders `build/<preset>` the entry configured, keeps the default preset of the OS and a folder Ninja is using; exit 1 names what stayed (`build-project.md`, "Build folders of a worker").
 
 ## Shots
 
