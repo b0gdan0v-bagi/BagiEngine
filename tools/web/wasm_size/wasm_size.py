@@ -1,11 +1,16 @@
 """What takes the size of a web build's `.wasm`: by section and, under `code`, by namespace, class and function. Standard library only.
 
     python3 tools/web/wasm_size/wasm_size.py tree <file.wasm> [--symbols FILE] [--depth 3] [--top 15] [--min-bytes N] [--json FILE]
+    python3 tools/web/wasm_size/wasm_size.py report <file.wasm | tree.json> --html FILE [--symbols FILE] [--min-bytes N]
 
 `tree` prints the tree to `--depth` levels, at most `--top` children per node (a line says how many are left out), with the bytes, the
 share of the parent and the share of the file; `--json` writes the whole tree, not cut by depth (`wasm_tree.Node.to_json`). The names
 come from the symbol map beside the file (a Release web link writes `<Game>.html.symbols`) or from `--symbols`, else from the file's
 `name` section (`wasm_names.py`). The `.wasm` is only read. Exit 0, or 1 with one line `wasm_size: <reason>`.
+
+`report` writes the tree as one self-contained HTML page (`report.py`): a treemap, an expandable tree and a search. The input is a
+`.wasm` (named as for `tree`) or a path that ends in `.json`, a tree saved by `tree --json`; `--min-bytes` folds the small leaves
+into one row so that the page of a Debug file stays small. Only FILE is written.
 """
 
 from __future__ import annotations
@@ -15,6 +20,7 @@ import json
 import sys
 from pathlib import Path
 
+import report
 import wasm_names
 import wasm_tree
 from wasm_reader import WasmError, read_module
@@ -24,6 +30,7 @@ DEFAULT_DEPTH = 3
 DEFAULT_TOP = 15
 NAME_WIDTH = 110
 INDENT = "  "
+SAVED_TREE_SUFFIX = ".json"
 
 NO_NAMES_WARNING = (
     "no symbol map and no name section: functions are `func[<index>]`; build a Release web preset again "
@@ -55,6 +62,16 @@ def load_tree(wasm_path: Path, symbols_path: Path | None) -> Node:
         warn(NO_DEMANGLER_WARNING)
     demangled = wasm_names.demangle(mangled, demangler, warn)
     return wasm_tree.build_tree(module, dict(zip(indexes, demangled)), wasm_path.name)
+
+
+def load_saved_tree(path: Path) -> Node:
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as error:
+        raise WasmError(f"{path}: {error.strerror or error}") from error
+    except ValueError as error:
+        raise WasmError(f"{path}: not JSON: {error}") from error
+    return Node.from_json(document)
 
 
 def percent(part: int, whole: int) -> float:
@@ -100,6 +117,22 @@ def run_tree(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_report(args: argparse.Namespace) -> int:
+    if args.input.suffix.lower() == SAVED_TREE_SUFFIX:
+        if args.symbols is not None:
+            raise WasmError("--symbols names a symbol map of a .wasm; a saved tree has its names already")
+        tree = load_saved_tree(args.input)
+    else:
+        tree = load_tree(args.input, args.symbols)
+    page = report.build_report(tree, args.min_bytes)
+    size = report.write_page(args.html, page)
+    print(f"wrote {args.html} ({size / report.MEGABYTE:.1f} MB) for {tree.name}: {tree.total:,} bytes, {tree.count:,} functions")
+    note = report.page_note(page)
+    if note is not None:
+        print(note)
+    return 0
+
+
 def non_negative(text: str) -> int:
     value = int(text)
     if value < 0:
@@ -118,6 +151,12 @@ def build_parser() -> argparse.ArgumentParser:
     tree.add_argument("--min-bytes", type=non_negative, default=0, help="hide the children smaller than this")
     tree.add_argument("--json", type=Path, help="write the whole tree to this file")
     tree.set_defaults(run=run_tree)
+    page = commands.add_parser("report", help="write the tree as one HTML page: a treemap, an expandable tree and a search")
+    page.add_argument("input", type=Path, help="a .wasm, or a tree saved by `tree --json` (a path that ends in .json)")
+    page.add_argument("--html", type=Path, required=True, help="the page to write")
+    page.add_argument("--symbols", type=Path, help="the symbol map of a .wasm (default: as for `tree`)")
+    page.add_argument("--min-bytes", type=non_negative, default=0, help="fold the leaves smaller than this into one row (default: keep all)")
+    page.set_defaults(run=run_report)
     return parser
 
 

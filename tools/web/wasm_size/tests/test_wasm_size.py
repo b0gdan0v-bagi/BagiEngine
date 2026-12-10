@@ -8,6 +8,7 @@ import wasm_fixtures as fx
 
 import wasm_names
 import wasm_size
+from test_report import embedded_tree
 from wasm_tree import Node
 
 NAMES = {"_ZA": "ns::Foo::run(int)", "_ZB": "ns::Foo::stop()", "_ZC": "ns::bar()", "_ZD": "memcpy"}
@@ -145,6 +146,97 @@ def test_a_json_that_cannot_be_written_is_exit_1(tmp_path, capsys, table_demangl
     wasm = write_game(tmp_path)
     code, _, err = run(capsys, "tree", str(wasm), "--json", str(tmp_path / "no" / "such" / "tree.json"))
     assert code == 1 and err.startswith("wasm_size: ")
+
+
+def test_report_writes_a_page_whose_data_is_the_tree(tmp_path, capsys, table_demangler):
+    wasm = write_game(tmp_path)
+    page = tmp_path / "size.html"
+    code, out, err = run(capsys, "report", str(wasm), "--html", str(page))
+    assert (code, err) == (0, "")
+    size = wasm.stat().st_size
+    assert out == f"wrote {page} ({page.stat().st_size / 1_000_000:.1f} MB) for Game.wasm: {size:,} bytes, 4 functions\n"
+    tree = embedded_tree(page.read_text(encoding="utf-8"))
+    assert tree.name == "Game.wasm" and tree.total == size
+    assert tree.children["code"].children["ns"].children["Foo"].children["run(int)"].count == 1
+
+
+def test_report_of_a_saved_tree_is_the_page_of_the_wasm(tmp_path, capsys, table_demangler):
+    wasm = write_game(tmp_path)
+    saved = tmp_path / "tree.json"
+    run(capsys, "tree", str(wasm), "--depth", "0", "--json", str(saved))
+    from_wasm, from_json = tmp_path / "a.html", tmp_path / "b.html"
+    assert run(capsys, "report", str(wasm), "--html", str(from_wasm))[0] == 0
+    code, out, err = run(capsys, "report", str(saved), "--html", str(from_json))
+    assert (code, err) == (0, "") and "for Game.wasm:" in out
+    assert from_json.read_bytes() == from_wasm.read_bytes()
+
+
+def test_report_min_bytes_folds_the_small_functions_and_keeps_the_totals(tmp_path, capsys, table_demangler):
+    wasm = write_game(tmp_path)
+    page = tmp_path / "size.html"
+    assert run(capsys, "report", str(wasm), "--html", str(page), "--min-bytes", "20")[0] == 0
+    tree = embedded_tree(page.read_text(encoding="utf-8"))
+    assert tree.total == wasm.stat().st_size and tree.count == 4
+    assert any(name.endswith("smaller than 20 bytes)") for name in tree.children["code"].children["ns"].children["Foo"].children)
+
+
+def test_report_leaves_the_wasm_and_the_symbol_map_as_they_were(tmp_path, capsys, table_demangler):
+    wasm = write_game(tmp_path)
+    before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+    run(capsys, "report", str(wasm), "--html", str(tmp_path / "out.html"))
+    assert {path.name: path.read_bytes() for path in tmp_path.iterdir() if path.name != "out.html"} == before
+
+
+def test_report_symbols_option_names_a_map_that_is_not_beside_the_file(tmp_path, capsys, table_demangler):
+    wasm = write_game(tmp_path, symbols=None)
+    other = tmp_path / "elsewhere.txt"
+    other.write_text("0:_ZA\n1:_ZB\n2:_ZC\n3:_ZD\n", encoding="utf-8")
+    page = tmp_path / "size.html"
+    code, _, err = run(capsys, "report", str(wasm), "--html", str(page), "--symbols", str(other))
+    assert (code, err) == (0, "") and "run(int)" in page.read_text(encoding="utf-8")
+
+
+def one_line_failure(capsys, *args):
+    code, out, err = run(capsys, *args)
+    assert (code, out) == (1, "")
+    assert err.startswith("wasm_size: ") and err.count("\n") == 1 and "Traceback" not in err
+    return err
+
+
+def test_report_of_a_missing_input_is_one_line_and_exit_1(tmp_path, capsys):
+    one_line_failure(capsys, "report", str(tmp_path / "nothing.wasm"), "--html", str(tmp_path / "out.html"))
+    one_line_failure(capsys, "report", str(tmp_path / "nothing.json"), "--html", str(tmp_path / "out.html"))
+    assert not (tmp_path / "out.html").exists()
+
+
+@pytest.mark.parametrize(
+    "content",
+    ["not json at all", '{"format": 2, "root": {}}', '{"format": 1}', "[1, 2]", '{"format": 1, "root": {"name": "x"}}'],
+)
+def test_report_of_a_saved_tree_that_cannot_be_read_is_one_line_and_exit_1(tmp_path, capsys, content):
+    saved = tmp_path / "tree.json"
+    saved.write_text(content, encoding="utf-8")
+    one_line_failure(capsys, "report", str(saved), "--html", str(tmp_path / "out.html"))
+    assert not (tmp_path / "out.html").exists()
+
+
+def test_report_refuses_symbols_for_a_saved_tree(tmp_path, capsys):
+    saved = tmp_path / "tree.json"
+    saved.write_text(json.dumps(Node("x.wasm").to_json()), encoding="utf-8")
+    err = one_line_failure(capsys, "report", str(saved), "--html", str(tmp_path / "out.html"), "--symbols", str(saved))
+    assert "--symbols" in err
+
+
+def test_report_into_an_unwritable_place_is_one_line_and_exit_1(tmp_path, capsys, table_demangler):
+    wasm = write_game(tmp_path)
+    err = one_line_failure(capsys, "report", str(wasm), "--html", str(tmp_path / "no" / "such" / "size.html"))
+    assert "size.html" in err
+
+
+def test_report_needs_the_html_option():
+    with pytest.raises(SystemExit) as stop:
+        wasm_size.main(["report", "x.wasm"])
+    assert stop.value.code == 2
 
 
 def test_a_command_is_required():

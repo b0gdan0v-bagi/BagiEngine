@@ -10,16 +10,22 @@ The cases skip without node on PATH.
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 import pytest
 
 import report
+import wasm_size
 from test_report import read_page, sample_tree
+from test_wasm_size import table_demangler, write_game  # noqa: F401 (a fixture)
 from wasm_tree import Node
 
 PAGE_FILE = Path(__file__).resolve().parents[1] / "report_page.js"
+ENGINE_ROOT = Path(__file__).resolve().parents[4]
+SETUP_VENV = ENGINE_ROOT / "CI" / "scripts" / "setup_web_venv.py"
+SMOKE = Path(__file__).resolve().parent / "report_smoke.py"
 NODE = shutil.which("node")
 
 needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed")
@@ -395,3 +401,23 @@ def test_the_search_runs_after_a_pause_and_a_result_selects_and_opens_the_tree()
     assert result["liveAfterEmpty"] == 0 and result["hiddenWhenEmpty"] is True
     assert result["none"] == "no match"
     assert result["afterEscape"] == {"value": "", "hidden": True}
+
+
+def playwright_python():
+    """The interpreter of the machine's Playwright venv, None when it is not installed (`tools/web/tests/CLAUDE.md`)."""
+    if subprocess.run([sys.executable, str(SETUP_VENV), "--check"], capture_output=True).returncode != 0:
+        return None
+    answer = subprocess.run([sys.executable, str(SETUP_VENV), "--python"], capture_output=True, text=True)
+    return answer.stdout.strip() or None
+
+
+def test_the_page_of_a_built_module_passes_the_browser_smoke(tmp_path, capsys, table_demangler):  # noqa: F811
+    python = playwright_python()
+    if python is None:
+        pytest.skip("the Playwright venv is not installed (python3 CI/scripts/setup_web_venv.py)")
+    wasm = write_game(tmp_path)
+    page = tmp_path / "size.html"
+    assert wasm_size.main(["report", str(wasm), "--html", str(page)]) == 0
+    capsys.readouterr()
+    result = subprocess.run([python, str(SMOKE), str(page), "--search", "run"], capture_output=True, text=True, timeout=120)
+    assert (result.returncode, result.stdout.strip()) == (0, "ok"), result.stdout + result.stderr
