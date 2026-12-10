@@ -6,11 +6,16 @@
  *
  * A node is {name, size, count, children: [...]} as in the format-1 JSON of wasm_tree.py (the file's "root"). A path is the list of
  * child names from the root; the root's own name is never in a path.
+ *
+ * A node of a diff (diffFormat 1, wasm_diff.py) is {name, old, new, delta, oldCount, newCount, status, children} and has no `size`:
+ * diffView() makes the tree of the first kind from it (`size` = the area weight, `count` = the bigger function count, the other
+ * fields kept), and every other function here then works on it as it is.
  */
 var BagiReportLayout = (function () {
     "use strict";
 
     var kPathSeparator = "::";
+    var kTinyPercent = 0.05;  // a percent below this rounds to 0.0 at one decimal
 
     // The aspect ratio of the worst tile of a row of area `sum` laid along a side of length `side`, where the row's biggest tile has
     // area `biggest` and the smallest `smallest` (Bruls, Huizing, van Wijk: squarified treemaps)
@@ -220,6 +225,64 @@ var BagiReportLayout = (function () {
         return share < 0.1 ? "<0.1%" : share.toFixed(1) + "%";
     }
 
+    // "+1,234" / "-1,234" / "0", the thousands separator of formatBytes
+    function formatDelta(delta) {
+        var value = Math.round(Number(delta));
+        if (!isFinite(value) || value === 0) {
+            return "0";
+        }
+        return (value > 0 ? "+" : "") + formatBytes(value);
+    }
+
+    // The change of a node of `old` bytes by `delta` as a percent, by the rule of wasm_diff.change_percent: "+12.3%", "-4.0%",
+    // "+<0.1%" / "-<0.1%" for a tiny change, "0.0%" for none, "-100%" when everything went, "new" for a node that grew from nothing
+    // and "-" for a loss from nothing (never NaN)
+    function formatChange(delta, old) {
+        delta = Number(delta);
+        old = Number(old);
+        if (!isFinite(delta) || !isFinite(old) || delta === 0) {
+            return "0.0%";
+        }
+        if (old === 0) {
+            return delta > 0 ? "new" : "-";
+        }
+        if (delta === -old) {
+            return "-100%";
+        }
+        var percent = (100 * delta) / old;
+        if (Math.abs(percent) < kTinyPercent) {
+            return (delta > 0 ? "+" : "-") + "<0.1%";
+        }
+        return (percent > 0 ? "+" : "") + percent.toFixed(1) + "%";
+    }
+
+    /*
+     * A copy of the diff tree `root` for the layout, the search and the walks: every field kept, `size` = max(abs(delta), the sum
+     * of the children's sizes) and `count` = max(oldCount, newCount), the children by size then name; a missing `children` is [].
+     * The weight is the churn: children that grew and shrank have a small net delta, but their tiles must still fit in the tile of
+     * their node, which keeps the bytes of its own as empty space as layoutTiles does for a size tree.
+     */
+    function diffView(root) {
+        var view = {};
+        for (var key in root) {
+            if (key !== "children") {
+                view[key] = root[key];
+            }
+        }
+        var children = root.children || [];
+        var weight = 0;
+        view.children = [];
+        for (var i = 0; i < children.length; ++i) {
+            var child = diffView(children[i]);
+            weight += child.size;
+            view.children.push(child);
+        }
+        view.children.sort(bySizeThenName);
+        view.size = Math.max(Math.abs(root.delta), weight);
+        view.count = Math.max(root.oldCount || 0, root.newCount || 0);
+        return view;
+    }
+
     // The child of `node` called `name`, or null
     function childNamed(node, name) {
         var children = node.children || [];
@@ -289,7 +352,7 @@ var BagiReportLayout = (function () {
         return cut > 0 ? name.slice(0, cut) : name;
     }
 
-    function byPathThenSize(a, b) {
+    function bySizeThenPath(a, b) {
         if (a.node.size !== b.node.size) {
             return b.node.size - a.node.size;
         }
@@ -331,7 +394,7 @@ var BagiReportLayout = (function () {
                 }
             }
         }
-        found.sort(byPathThenSize);
+        found.sort(bySizeThenPath);
         var matches = [];
         for (var m = 0; m < found.length && m < limit; ++m) {
             var names = [];
@@ -348,6 +411,9 @@ var BagiReportLayout = (function () {
         layoutTiles: layoutTiles,
         formatBytes: formatBytes,
         formatShare: formatShare,
+        formatDelta: formatDelta,
+        formatChange: formatChange,
+        diffView: diffView,
         nodeAt: nodeAt,
         pathTo: pathTo,
         crumbs: crumbs,

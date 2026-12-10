@@ -45,6 +45,10 @@ const ops = {
         const result = layout.layoutTiles(...args);
         return {tiles: result.tiles.map(plain), skipped: result.skipped};
     },
+    diffTiles: (args) => {
+        const result = layout.layoutTiles(layout.diffView(args[0]), ...args.slice(1));
+        return {tiles: result.tiles.map(plain), skipped: result.skipped};
+    },
     pathTo: ([root, path]) => layout.pathTo(root, layout.nodeAt(root, path)),
     pathToStranger: ([root]) => layout.pathTo(root, {name: "stranger", size: 1, children: []}),
     nodeAt: ([root, path]) => {
@@ -316,6 +320,123 @@ def test_format_bytes(value, text):
 )
 def test_format_share(part, whole, text):
     assert one("formatShare", part, whole) == text
+
+
+@pytest.mark.parametrize(
+    "delta, text", [(0, "0"), (5, "+5"), (-5, "-5"), (1234, "+1,234"), (-1234567, "-1,234,567"), (None, "0"), (12.6, "+13")]
+)
+def test_format_delta(delta, text):
+    assert one("formatDelta", delta) == text
+
+
+@pytest.mark.parametrize(
+    "delta, old, text",
+    [
+        (123, 1000, "+12.3%"),
+        (-40, 1000, "-4.0%"),
+        (1, 100000, "+<0.1%"),
+        (-1, 100000, "-<0.1%"),
+        (0, 1000, "0.0%"),
+        (0, 0, "0.0%"),
+        (-1000, 1000, "-100%"),
+        (50, 0, "new"),
+        (-5, 0, "-"),
+        (1000, 1000, "+100.0%"),
+        (None, 5, "0.0%"),
+    ],
+)
+def test_format_change_follows_the_text_rule_of_wasm_diff(delta, old, text):
+    assert one("formatChange", delta, old) == text
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# the diff view
+
+
+def dnode(name, old, new, children=(), status="changed", old_count=1, new_count=1):
+    return {"name": name, "old": old, "new": new, "delta": new - old, "oldCount": old_count, "newCount": new_count, "status": status,
+            "children": list(children)}
+
+
+def sample_diff():
+    return dnode(
+        "new.wasm",
+        1000,
+        1090,
+        children=[
+            dnode("grew", 100, 160),
+            dnode("shrank", 200, 120),
+            dnode("added", 0, 30, status="added", old_count=0, children=[dnode("leaf", 0, 30, status="added", old_count=0)]),
+            dnode("gone", 40, 0, status="removed", new_count=0),
+        ],
+    )
+
+
+def names(view):
+    return [child["name"] for child in view["children"]]
+
+
+def test_diff_view_weighs_by_the_size_of_the_change_and_sorts_by_it():
+    view = one("diffView", sample_diff())
+    assert names(view) == ["shrank", "grew", "gone", "added"]
+    assert [child["size"] for child in view["children"]] == [80, 60, 40, 30]
+    assert view["size"] == 80 + 60 + 40 + 30
+    assert view["count"] == 1
+    # The fields of the diff stay, so the page can read delta, old and new from the view
+    assert view["children"][1]["delta"] == 60 and view["children"][1]["old"] == 100 and view["children"][1]["status"] == "changed"
+
+
+def test_diff_view_keeps_a_whole_added_subtree_and_takes_the_bigger_count():
+    view = one("diffView", sample_diff())
+    added = view["children"][3]
+    assert added["status"] == "added" and added["size"] == 30
+    assert [(child["name"], child["size"], child["count"]) for child in added["children"]] == [("leaf", 30, 1)]
+    removed = view["children"][2]
+    assert removed["count"] == 1 and removed["children"] == []
+
+
+def test_diff_view_of_children_that_grew_and_shrank_keeps_their_tiles():
+    root = dnode("r", 100, 100, children=[dnode("up", 10, 60), dnode("down", 60, 10)])
+    view = one("diffView", root)
+    # The node's own net change is 0, the weight of its children is 100
+    assert view["size"] == 100
+    assert [child["size"] for child in view["children"]] == [50, 50]
+
+
+def test_diff_view_of_a_node_with_a_bigger_own_change_than_its_children_keeps_the_difference_empty():
+    root = dnode("r", 0, 500, children=[dnode("a", 0, 100)])
+    assert one("diffView", root)["size"] == 500
+
+
+def test_diff_view_tolerates_a_missing_children_list():
+    view = one("diffView", {"name": "x", "old": 1, "new": 3, "delta": 2, "oldCount": 1, "newCount": 2, "status": "changed"})
+    assert view["children"] == [] and view["size"] == 2 and view["count"] == 2
+
+
+def test_diff_view_does_not_change_its_input():
+    root = sample_diff()
+    one("diffView", root)
+    assert [child["name"] for child in root["children"]] == ["grew", "shrank", "added", "gone"]
+    assert "size" not in root
+
+
+def test_diff_tiles_do_not_overlap_stay_inside_and_follow_the_weights():
+    result = one("diffTiles", sample_diff(), 800, 600, {"depth": 1})
+    tiles = result["tiles"]
+    assert sorted(tile["name"] for tile in tiles) == ["added", "gone", "grew", "shrank"]
+    assert_no_overlap(tiles)
+    assert_tiles_inside(tiles, 0, 0, 800, 600)
+    area = {tile["name"]: tile["w"] * tile["h"] for tile in tiles}
+    total = 800 * 600
+    assert area["shrank"] == pytest.approx(total * 80 / 210)
+    assert area["grew"] == pytest.approx(total * 60 / 210)
+    assert area["gone"] == pytest.approx(total * 40 / 210)
+    assert area["added"] == pytest.approx(total * 30 / 210)
+
+
+def test_the_layout_functions_walk_a_diff_view():
+    view = sample_diff()
+    assert one("search", one("diffView", view), "leaf", 5)["matches"][0]["path"] == ["added", "leaf"]
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------
