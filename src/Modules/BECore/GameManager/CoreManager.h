@@ -289,6 +289,10 @@ namespace BECore {
         // empty in the gtest executable, so the test hands its manager over here (and an empty pointer back at the end)
         void SetSceneManagerForTest(IntrusivePtr<SceneManager> manager, PassKey<Tests::EngineEnvironment>);
 
+        // A test reads a config of its own (a clip by name) through CoreManager::GetConfigManager(): it hands its manager over here and gets the one
+        // it replaced, which it hands back at the end. Nothing keeps a pointer to the manager in the test executable (no file watcher)
+        UniquePtr<ConfigManager> SwapConfigManagerForTest(UniquePtr<ConfigManager> manager, PassKey<Tests::EngineEnvironment>);
+
         // The part of OnGameCycle that a pause skips (game time of the tasks, tasks, tweens, scene update), so a test can run it without a window and the widgets
         void UpdateGameForTest(FrameKind kind, PassKey<Tests::EngineEnvironment>);
 

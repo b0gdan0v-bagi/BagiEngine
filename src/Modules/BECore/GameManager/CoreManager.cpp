@@ -170,6 +170,11 @@ namespace BECore {
         _sceneManager = std::move(manager);
     }
 
+    UniquePtr<ConfigManager> CoreManager::SwapConfigManagerForTest(UniquePtr<ConfigManager> manager, PassKey<Tests::EngineEnvironment>) {
+        std::swap(_configManager, manager);
+        return manager;
+    }
+
     void CoreManager::UpdateGameForTest(FrameKind kind, PassKey<Tests::EngineEnvironment>) {
         UpdateGame(kind);
     }

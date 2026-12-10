@@ -53,7 +53,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 
 `NodeFileDocument`: a node file edited as data for the `doc_*` methods (`.claude/rules/control-document-api.md`), over `XmlFileDocument`. Nested instances are expanded for a request, kept as `<node ref>` when saved. A save patches the file as "Saving" does (`PatchNodeElement`, removals too); a change on disk of it or of a file it nests is read, the unsaved fields moved onto it. A save reaches edited scenes (`Edit/CLAUDE.md`, "A changed node file").
 
-For a window over it: `GetRevision()` moves exactly when the current form does (no I/O), `PeekHistory()` reads no file, `MakeView()` is a detached node of the current form (null before the first read), and `SetMany(where, writes)` writes several leaves as one step, or none when one is refused (`Set` is its case of one). `ChangeForm(where, change, label)` splices into the form of one node (`NodeFileStructure`: components and children, `PlaceAfterPartner`), one step; refused below a `<node ref>` and when it would not load as written. `NodeFileWrites` turns the difference of a live component or node and the file's into those writes (a leaf no path names is refused; `onlyFields` limits it). `GetFileText()` / `RestoreFileText()` give and put back the file's bytes: the layout a save drops.
+For a window over it: `GetRevision()` moves exactly when the current form does (no I/O), `PeekHistory()` reads no file, `MakeView()` is a detached node of the current form, and `SetMany(where, writes)` writes several leaves as one step, or none when one is refused. `ChangeForm(where, change, label)` splices into the form of one node, one step; refused below a `<node ref>` and when it would not load as written. `NodeFileWrites` turns the difference of a live component or node and the file's into those writes. `GetFileText()` / `RestoreFileText()` give and put back the file's bytes: the layout a save drops.
 
 ## Editing the tree
 
@@ -142,6 +142,7 @@ A scene says how big its picture is in scene units: `<scene type="Scene" name="G
 | `TextComponent` | `_text`, `_fontPath`, `_fontSize`, `_color`, `_align`, ... | Draws text in the node's box in `OnDraw()` (`Text/CLAUDE.md`) |
 | `UICanvasComponent` | `_space`, `_visible`, `_elements`, ... | A canvas of in-game UI (`UI/CLAUDE.md`) |
 | `ParticleEmitterComponent` | `_effect`, `_playOnStart`, `_burstAction` | Plays a `ParticleEffect` at the node, one `DrawGeometry` batch (`Particles/CLAUDE.md`) |
+| `AnimationPlayerComponent` | `_clipName`, `_clip`, `_playOnStart`, `_speed` | A clip by name or in the file, on its node (`Clips/CLAUDE.md`) |
 
 ## Adding a component
 
