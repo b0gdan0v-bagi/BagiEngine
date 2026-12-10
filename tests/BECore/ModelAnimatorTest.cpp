@@ -6,6 +6,7 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TestFiles.h>
+#include <cmath>
 #include <gtest/gtest.h>
 #include <limits>
 #include <numbers>
@@ -41,6 +42,11 @@ namespace BECore::Tests {
                 channel.values.push_back({toX, 0.0f, 0.0f, 0.0f});
             }
             return channel;
+        }
+
+        bool IsFinite(const ModelTransform& local) {
+            return std::isfinite(local.translation.x) && std::isfinite(local.translation.y) && std::isfinite(local.translation.z) && std::isfinite(local.scale.x) && std::isfinite(local.scale.y) &&
+                   std::isfinite(local.scale.z) && std::isfinite(local.rotation.x) && std::isfinite(local.rotation.y) && std::isfinite(local.rotation.z) && std::isfinite(local.rotation.w);
         }
 
         void AddClip(ModelData& model, PoolString name, float duration, std::initializer_list<ModelChannel> channels) {
@@ -287,6 +293,46 @@ namespace BECore::Tests {
         animator.Advance(0.5f);
         EXPECT_NEAR(XOf(animator, kLeg), 2.5f, kTolerance) << "walk at 1.25 s";
         EXPECT_NEAR(XOf(animator, kArm), 2.5f, kTolerance);
+    }
+
+    // Whatever the fades, restarts and steps a caller hands over, calls return and the pose stays finite
+    TEST(ModelAnimatorTest, AChainOfInterruptedFadesWithHostileNumbersEnds) {
+        constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
+        constexpr float kInfinity = std::numeric_limits<float>::infinity();
+        constexpr Array<float, 7> kFades = {0.0f, 1e-30f, 0.5f, 100.0f, kNaN, kInfinity, -1.0f};
+        constexpr Array<float, 7> kSteps = {0.0f, 1e-30f, 0.016f, 1000.0f, 1e30f, kNaN, kInfinity};
+        constexpr Array<uint32_t, 5> kClips = {kWalk, kLift, kWave, kReach, kStill};
+        constexpr uint32_t kRounds = 1000;
+
+        const ModelData body = Body();
+        ModelAnimator animator(body);
+        const uint32_t upper = animator.AddLayer();
+        uint32_t interruptedByPlay = 0;
+        uint32_t interruptedByStop = 0;
+        for (uint32_t round = 0; round < kRounds; ++round) {
+            const uint32_t layer = (round / 3) % 2 == 0 ? 0 : upper;
+            // The fade and the step walk their lists at strides that drift apart, so every pair of a fade and a step meets;
+            // equal strides modulo the list size would leave a fade running only in the rounds that start it
+            const float fade = kFades[(round / kFades.size() + round) % kFades.size()];
+            const bool startsFade = fade > 0.0f && std::isfinite(fade) && animator.IsFading(layer);
+            if (round % 11 == 10) {
+                interruptedByStop += startsFade && animator.GetClip(layer).has_value() ? 1 : 0;
+                animator.Stop(layer, fade);
+            } else {
+                interruptedByPlay += startsFade ? 1 : 0;
+                animator.Play(layer, {.clip = kClips[(round * 2) % kClips.size()], .loop = round % 3 != 0, .fade = fade, .restart = round % 4 < 2});
+            }
+            animator.Advance(kSteps[(round / kSteps.size() + round * 5) % kSteps.size()]);
+
+            const ModelPose pose = PoseOf(animator);
+            ASSERT_EQ(pose.locals.size(), body.nodes.size());
+            for (size_t node = 0; node < pose.locals.size(); ++node) {
+                ASSERT_TRUE(IsFinite(pose.locals[node])) << "round " << round << ", node " << node;
+            }
+        }
+        // The chain has to cut running fades short, by Play and by Stop, or it pins nothing about a frozen pose
+        EXPECT_GE(interruptedByPlay, 60u);
+        EXPECT_GE(interruptedByStop, 5u);
     }
 
     TEST(ModelAnimatorTest, ALayerMovesOnlyItsSubtreeAndWhatItsClipAnimates) {
