@@ -1,5 +1,6 @@
 #include "WebGlObjects.h"
 
+#include <CoreWebGl/WebGlRenderTarget.h>
 #include <GLES3/gl3.h>
 
 namespace BECore {
@@ -23,6 +24,11 @@ namespace BECore {
         }
     }
 
+    void WebGlOwnedHandles::Adopt(const WebGlHandles& handles) {
+        ASSERT(_objects != nullptr && _handles.IsEmpty(), "only a resource its owner holds, emptied by WebGlObjects::Lose(), takes new names");
+        _handles = handles;
+    }
+
     WebGlObjects::~WebGlObjects() {
         Destroy();
     }
@@ -33,6 +39,35 @@ namespace BECore {
             owner->_objects = nullptr;
         }
         _owners.clear();
+        _targets.clear();
+    }
+
+    void WebGlObjects::Lose() {
+        for (WebGlOwnedHandles* owner : _owners) {
+            owner->_handles = {};
+        }
+    }
+
+    void WebGlObjects::DisownEmpty() {
+        const auto empty = [](const WebGlOwnedHandles* owner) { return owner->_handles.IsEmpty(); };
+        for (WebGlOwnedHandles* owner : _owners) {
+            if (empty(owner)) {
+                owner->_objects = nullptr;
+            }
+        }
+        _owners.erase(std::remove_if(_owners.begin(), _owners.end(), empty), _owners.end());
+        _targets.erase(std::remove_if(_targets.begin(), _targets.end(), [](const WebGlRenderTarget* target) { return target->GetGlFramebuffer() == 0; }), _targets.end());
+    }
+
+    void WebGlObjects::AddTarget(WebGlRenderTarget& target) {
+        _targets.push_back(&target);
+    }
+
+    void WebGlObjects::RemoveTarget(WebGlRenderTarget& target) {
+        const auto found = std::find(_targets.begin(), _targets.end(), &target);
+        if (found != _targets.end()) {
+            _targets.erase_unsorted(found);
+        }
     }
 
     void WebGlObjects::Release(WebGlOwnedHandles& owner) {

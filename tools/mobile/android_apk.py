@@ -486,8 +486,16 @@ def _logcat(adb: Sequence[str]) -> list[str]:
     return run_tool([*adb, "logcat", "-d", "-v", "brief", "-s", "Bagi:V", "SDL:V", "AndroidRuntime:E", "linker:E", "DEBUG:V"]).stdout.splitlines()
 
 
+def start_command(adb: Sequence[str], package: str, engine_args: Sequence[str] = ()) -> list[str]:
+    """`am start` of the game's activity; a debuggable build hands @p engine_args to the engine (BagiActivity.getArguments)."""
+    command = [*adb, "shell", "am", "start", "-n", f"{package}/dev.bagi.engine.BagiActivity"]
+    if engine_args:
+        command += ["--esa", ARGUMENTS_EXTRA, ",".join(engine_args)]
+    return command
+
+
 def run_on_device(tools: Tools, apk: Path, device: str | None, seconds: float, screenshot: Path | None,
-                  log: Callable[[str], None] = print, lifecycle: bool = False) -> int:
+                  log: Callable[[str], None] = print, lifecycle: bool = False, lose_gl_context: bool = False) -> int:
     serial = pick_device(tools, device)
     adb = [tools.adb(), "-s", serial]
     package = apk_package(tools, apk)
@@ -495,7 +503,7 @@ def run_on_device(tools: Tools, apk: Path, device: str | None, seconds: float, s
     run_tool([*adb, "install", "-r", "-d", str(apk)])  # -d: a check of an older build over a newer one
     run_tool([*adb, "shell", "am", "force-stop", package])
     run_tool([*adb, "logcat", "-c"])
-    run_tool([*adb, "shell", "am", "start", "-n", f"{package}/dev.bagi.engine.BagiActivity"])
+    run_tool(start_command(adb, package, [f"{LOSE_CONTEXT_FLAG}={LOSE_CONTEXT_FRAMES}"] if lose_gl_context else []))
     deadline = time.monotonic() + seconds
     started, failures = False, []
     while time.monotonic() < deadline:
@@ -505,6 +513,13 @@ def run_on_device(tools: Tools, apk: Path, device: str | None, seconds: float, s
             break
     if started and not failures:
         time.sleep(2)  # the first frames after the start line
+        started, failures = judge_log(_logcat(adb))
+    if lose_gl_context and started and not failures:
+        missing = _wait_for(adb, [CONTEXT_REMADE_LINE], LIFECYCLE_STEP_SECONDS)
+        if missing:
+            log("lost GL context: missing or failed:\n  " + "\n  ".join(missing[:20]))
+            return EXIT_FAIL
+        time.sleep(2)  # frames in the new context
         started, failures = judge_log(_logcat(adb))
     if screenshot is not None:
         screenshot.parent.mkdir(parents=True, exist_ok=True)
@@ -524,6 +539,9 @@ def run_on_device(tools: Tools, apk: Path, device: str | None, seconds: float, s
         return EXIT_FAIL
     if lifecycle:
         return check_lifecycle(adb, package, log)
+    if lose_gl_context:
+        log("ok: the game lost its GL context, made it again and runs")
+        return EXIT_OK
     log("ok: the game started and runs")
     return EXIT_OK
 
@@ -532,6 +550,10 @@ BACKGROUND_LINE = "Lifecycle: entering the background"
 FOREGROUND_LINE = "Lifecycle: back in the foreground"
 QUIT_LINE = "Lifecycle: Back with no handler"
 ACTIVITY_END_LINE = "onDestroy()"  # SDL's activity logs it under the tag SDL
+ARGUMENTS_EXTRA = "dev.bagi.args"  # BagiActivity.java
+LOSE_CONTEXT_FLAG = "--webgl-lose-context"  # WebGlRendererBackend
+LOSE_CONTEXT_FRAMES = 120
+CONTEXT_REMADE_LINE = "the system took the GL context; made"
 
 
 def lifecycle_verdict(lines: Iterable[str], expected: Sequence[str]) -> list[str]:
@@ -560,7 +582,7 @@ def check_lifecycle(adb: Sequence[str], package: str, log: Callable[[str], None]
     if not problems and not _run([*adb, "shell", "pidof", package]).stdout.strip():
         problems = ["the app ended in the background"]
     if not problems:
-        run_tool([*adb, "shell", "am", "start", "-n", f"{package}/dev.bagi.engine.BagiActivity"])
+        run_tool(start_command(adb, package))
         problems = _wait_for(adb, [BACKGROUND_LINE, FOREGROUND_LINE], LIFECYCLE_STEP_SECONDS)
     if not problems:
         time.sleep(1)  # a frame after the return
@@ -621,6 +643,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--seconds", type=float, default=30)
     run.add_argument("--screenshot", type=Path)
     run.add_argument("--lifecycle", action="store_true", help="then Home, the app again and Back, each checked in the engine's log")
+    run.add_argument("--lose-gl-context", action="store_true",
+                     help="the GLES 3.0 backend loses its context after a few frames, as Android may (a debuggable APK); checks it is made again")
     run.add_argument("--sdk")
 
     pull = commands.add_parser("pull", help="copy a file of the app's storage (a debuggable APK)")
@@ -647,7 +671,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return EXIT_OK
         if args.command == "pull":
             return pull_file(tools, args.package, args.file, args.out, args.device)
-        return run_on_device(tools, args.apk, args.device, args.seconds, args.screenshot, lifecycle=args.lifecycle)
+        return run_on_device(tools, args.apk, args.device, args.seconds, args.screenshot, lifecycle=args.lifecycle, lose_gl_context=args.lose_gl_context)
     except MissingTool as error:
         print(f"skip: {error}", file=sys.stderr)
         return EXIT_SKIP
