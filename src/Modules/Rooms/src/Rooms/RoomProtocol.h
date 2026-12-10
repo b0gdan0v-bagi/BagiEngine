@@ -307,6 +307,7 @@ namespace BECore {
     using LobbyMessage = LobbySnapshot;
 
     /// `view`, as the client reads it. @c view and @c actions are the game's own JSON, kept as compact text of one value each (the server's blanks are dropped).
+    /// @c view is any value, unchecked; @c actions is an array.
     struct ViewMessage {
         String room;
         int seat = 0;
@@ -363,7 +364,7 @@ namespace BECore {
      * object of at most kMaxLobbyOptions booleans and integers are `bad_message` too, and so is a `timeLeftMs` of `view` or a `turnLimitMs` of
      * `lobby` or of a `rooms` entry that is not an integer from 0 to kMaxTurnLimit in milliseconds. A `number` of `record` or of a human seat that is not
      * an integer of 64 bits with a sign and a `data` of `record` that is not an object are `bad_message`. Members the type does not define are ignored. An unknown
-     * `type` is UnknownServerMessage. A string is copied, never interned into a PoolString.
+     * `type` is UnknownServerMessage. The `actions` of `view` has to be an array (its `view` is any value, unchecked). A string is copied, never interned into a PoolString.
      */
     [[nodiscard]] std::expected<ServerMessage, ControlError> ParseServerMessage(StringView text, size_t maxBytes = RoomLimits::kMaxServerMessageBytes);
 
