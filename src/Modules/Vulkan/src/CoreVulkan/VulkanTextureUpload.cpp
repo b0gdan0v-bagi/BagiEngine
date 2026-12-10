@@ -4,6 +4,7 @@
 #include <CoreVulkan/VulkanDevice.h>
 #include <CoreVulkan/VulkanMemory.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
+#include <CoreVulkan/VulkanResult.h>
 #include <CoreVulkan/VulkanTexture.h>
 #include <CoreVulkan/VulkanTexturePipeline.h>
 
@@ -126,7 +127,7 @@ namespace BECore {
             texture->SetFailed(path);
             return texture;
         }
-        if (vkBindImageMemory(vkDevice, image, imageMemory, 0) != VK_SUCCESS) {
+        if (!VulkanSucceeded(vkBindImageMemory(vkDevice, image, imageMemory, 0), "vkBindImageMemory")) {
             vkDestroyImage(vkDevice, image, nullptr);
             vkFreeMemory(vkDevice, imageMemory, nullptr);
             vkDestroyBuffer(vkDevice, staging.buffer, nullptr);

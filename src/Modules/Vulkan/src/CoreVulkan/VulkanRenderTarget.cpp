@@ -2,6 +2,7 @@
 
 #include <BECore/Logger/LogEvent.h>
 #include <CoreVulkan/Gpu/VulkanGpuRenderPasses.h>
+#include <CoreVulkan/VulkanResult.h>
 #include <backends/imgui_impl_vulkan.h>
 
 namespace BECore {
@@ -82,8 +83,7 @@ namespace BECore {
             return false;
         }
         // The destructor frees the image and the memory of a target that fails here
-        if (vkBindImageMemory(device, _image, _memory, 0) != VK_SUCCESS) {
-            LOG_ERROR("VulkanRenderTarget: vkBindImageMemory failed");
+        if (!VulkanSucceeded(vkBindImageMemory(device, _image, _memory, 0), "vkBindImageMemory")) {
             return false;
         }
 

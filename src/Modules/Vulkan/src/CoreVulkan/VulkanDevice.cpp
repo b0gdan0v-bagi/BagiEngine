@@ -1,6 +1,7 @@
 #include "VulkanDevice.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <CoreVulkan/VulkanResult.h>
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
 #include <SDL3/SDL_vulkan.h>
@@ -280,13 +281,20 @@ namespace BECore {
         Vector<VkQueueFamilyProperties> families(count);
         vkGetPhysicalDeviceQueueFamilyProperties(device, &count, families.data());
 
+        bool queryFailed = false;
         for (uint32_t i = 0; i < count; ++i) {
             if (families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) {
                 indices.graphicsFamily = i;
             }
 
+            // A failed query counts as no present support; it is logged for the first family only, not once per family
             VkBool32 presentSupport = VK_FALSE;
-            vkGetPhysicalDeviceSurfaceSupportKHR(device, i, surface, &presentSupport);
+            const VkResult supportResult = vkGetPhysicalDeviceSurfaceSupportKHR(device, i, surface, &presentSupport);
+            const bool queried = queryFailed ? supportResult == VK_SUCCESS : VulkanSucceeded(supportResult, "vkGetPhysicalDeviceSurfaceSupportKHR");
+            if (!queried) {
+                queryFailed = true;
+                presentSupport = VK_FALSE;
+            }
             if (presentSupport) {
                 indices.presentFamily = i;
             }
@@ -311,10 +319,14 @@ namespace BECore {
         }
 
         uint32_t formatCount = 0;
-        vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, &formatCount, nullptr);
+        if (!VulkanSucceeded(vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, &formatCount, nullptr), "vkGetPhysicalDeviceSurfaceFormatsKHR")) {
+            return false;
+        }
 
         uint32_t presentModeCount = 0;
-        vkGetPhysicalDeviceSurfacePresentModesKHR(device, surface, &presentModeCount, nullptr);
+        if (!VulkanSucceeded(vkGetPhysicalDeviceSurfacePresentModesKHR(device, surface, &presentModeCount, nullptr), "vkGetPhysicalDeviceSurfacePresentModesKHR")) {
+            return false;
+        }
 
         return formatCount > 0 && presentModeCount > 0;
     }

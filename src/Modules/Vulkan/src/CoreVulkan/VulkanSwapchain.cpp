@@ -4,6 +4,7 @@
 #include <BECore/Memory/MemTag.h>
 #include <CoreVulkan/Gpu/VulkanGpuRenderPasses.h>
 #include <CoreVulkan/VulkanDevice.h>
+#include <CoreVulkan/VulkanResult.h>
 #include <optional>
 
 namespace BECore {
@@ -122,7 +123,9 @@ namespace BECore {
 
     bool VulkanSwapchain::CreateSwapchain(VulkanDevice& device, VkSurfaceKHR surface, int pixelWidth, int pixelHeight, Optional<VkFormat> keepFormat, VkSwapchainKHR oldSwapchain, Chain& out) const {
         VkSurfaceCapabilitiesKHR caps{};
-        vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device.GetPhysicalDevice(), surface, &caps);
+        if (!VulkanSucceeded(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device.GetPhysicalDevice(), surface, &caps), "vkGetPhysicalDeviceSurfaceCapabilitiesKHR")) {
+            return false;
+        }
 
         const Optional<VkSurfaceFormatKHR> surfaceFormat = ChooseSurfaceFormat(device, surface, keepFormat);
         if (!surfaceFormat) {
@@ -169,18 +172,22 @@ namespace BECore {
         createInfo.clipped = VK_TRUE;
         createInfo.oldSwapchain = oldSwapchain;
 
-        const VkResult created = vkCreateSwapchainKHR(device.GetDevice(), &createInfo, nullptr, &out.swapchain);
-        if (created != VK_SUCCESS) {
-            LOG_ERROR("Vulkan: vkCreateSwapchainKHR failed (VkResult {})", static_cast<int>(created));
+        if (!VulkanSucceeded(vkCreateSwapchainKHR(device.GetDevice(), &createInfo, nullptr, &out.swapchain), "vkCreateSwapchainKHR")) {
             out.swapchain = VK_NULL_HANDLE;
             return false;
         }
 
         // Retrieve swapchain images (driver may allocate more than requested)
         uint32_t actualCount = 0;
-        vkGetSwapchainImagesKHR(device.GetDevice(), out.swapchain, &actualCount, nullptr);
+        if (!VulkanSucceeded(vkGetSwapchainImagesKHR(device.GetDevice(), out.swapchain, &actualCount, nullptr), "vkGetSwapchainImagesKHR (count)")) {
+            DestroyChain(device, out);
+            return false;
+        }
         out.images.resize(actualCount);
-        vkGetSwapchainImagesKHR(device.GetDevice(), out.swapchain, &actualCount, out.images.data());
+        if (!VulkanSucceeded(vkGetSwapchainImagesKHR(device.GetDevice(), out.swapchain, &actualCount, out.images.data()), "vkGetSwapchainImagesKHR")) {
+            DestroyChain(device, out);
+            return false;
+        }
 
         LOG_INFO("Vulkan: swapchain {}x{}, present mode {}, {} images ({} requested)", extent.width, extent.height, VulkanSwapchainPolicy::PresentModeName(presentMode), actualCount, imageCount);
 
@@ -245,21 +252,29 @@ namespace BECore {
     }
 
     Optional<VkSurfaceFormatKHR> VulkanSwapchain::ChooseSurfaceFormat(VulkanDevice& device, VkSurfaceKHR surface, Optional<VkFormat> keepFormat) const {
-
+        // A failed query leaves the list empty: the caller's "the surface offers no formats" then applies
         uint32_t count = 0;
-        vkGetPhysicalDeviceSurfaceFormatsKHR(device.GetPhysicalDevice(), surface, &count, nullptr);
-        Vector<VkSurfaceFormatKHR> formats(count);
-        vkGetPhysicalDeviceSurfaceFormatsKHR(device.GetPhysicalDevice(), surface, &count, formats.data());
+        Vector<VkSurfaceFormatKHR> formats;
+        if (VulkanSucceeded(vkGetPhysicalDeviceSurfaceFormatsKHR(device.GetPhysicalDevice(), surface, &count, nullptr), "vkGetPhysicalDeviceSurfaceFormatsKHR (count)")) {
+            formats.resize(count);
+            if (!VulkanSucceeded(vkGetPhysicalDeviceSurfaceFormatsKHR(device.GetPhysicalDevice(), surface, &count, formats.data()), "vkGetPhysicalDeviceSurfaceFormatsKHR")) {
+                formats.clear();
+            }
+        }
 
         return VulkanSwapchainPolicy::ChooseSurfaceFormat({formats.data(), formats.size()}, keepFormat);
     }
 
     VkPresentModeKHR VulkanSwapchain::ChoosePresentMode(VulkanDevice& device, VkSurfaceKHR surface) const {
-
+        // A failed query leaves the list empty: the policy then falls back to FIFO, which every surface has
         uint32_t count = 0;
-        vkGetPhysicalDeviceSurfacePresentModesKHR(device.GetPhysicalDevice(), surface, &count, nullptr);
-        Vector<VkPresentModeKHR> modes(count);
-        vkGetPhysicalDeviceSurfacePresentModesKHR(device.GetPhysicalDevice(), surface, &count, modes.data());
+        Vector<VkPresentModeKHR> modes;
+        if (VulkanSucceeded(vkGetPhysicalDeviceSurfacePresentModesKHR(device.GetPhysicalDevice(), surface, &count, nullptr), "vkGetPhysicalDeviceSurfacePresentModesKHR (count)")) {
+            modes.resize(count);
+            if (!VulkanSucceeded(vkGetPhysicalDeviceSurfacePresentModesKHR(device.GetPhysicalDevice(), surface, &count, modes.data()), "vkGetPhysicalDeviceSurfacePresentModesKHR")) {
+                modes.clear();
+            }
+        }
 
         return VulkanSwapchainPolicy::ChoosePresentMode({modes.data(), modes.size()}, _uncapped);
     }
