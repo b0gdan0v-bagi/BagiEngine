@@ -38,7 +38,16 @@ class ToolCall:
     summary: str | None = None
 
 
-Event = Delta | ToolCall
+@dataclass(frozen=True)
+class Usage:
+    """What a backend reports at the end of a run; a number it does not know is None. The bridge logs it: the editor has no member for it yet."""
+
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cost_usd: float | None = None
+
+
+Event = Delta | ToolCall | Usage
 Emit = Callable[[Event], None]
 
 
@@ -46,6 +55,11 @@ class Backend:
     """The interface; a subclass names itself and implements `run` and `reset`."""
 
     name = ""
+
+    def configuration_problem(self) -> str | None:
+        """Why this backend cannot work now (no program, no key, no SDK), or None. The bridge asks it on every poll while no turn runs, so it must
+        be cheap, and tells the editor the reason (`not_configured`) instead of dying; it never holds a secret."""
+        return None
 
     def run(self, text: str, emit: Emit, cancel: threading.Event) -> None:
         """Answers `text`. Checks `cancel` between pieces and raises Cancelled when it is set; raises BackendError on a failure."""

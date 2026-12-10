@@ -7,7 +7,7 @@ import time
 import pytest
 
 import agentchat_bridge
-from agentchat_backend import Backend, Delta
+from agentchat_backend import Backend, Delta, Usage
 from agentchat_fake import FakeBackend
 from bagi_control_client import ConnectionClosed, ControlError
 
@@ -159,6 +159,68 @@ def test_the_poll_says_busy_while_a_turn_runs():
     run_until(bridge, lambda: finished(editor))
     bridge.tick()
     assert editor.polls[-1]["state"] == "ready"
+
+
+class Unconfigured(Backend):
+    """A backend that cannot work until `problem` is cleared (no program, no key)."""
+
+    name = "unconfigured"
+
+    def __init__(self, problem):
+        self.problem = problem
+        self.texts = []
+
+    def configuration_problem(self):
+        return self.problem
+
+    def run(self, text, emit, cancel):
+        self.texts.append(text)
+        emit(Delta("ok"))
+
+    def reset(self):
+        pass
+
+
+def test_a_backend_with_a_problem_polls_not_configured_with_its_reason_then_ready_once_it_is_gone():
+    backend = Unconfigured("no claude on PATH")
+    editor, bridge = make(backend)
+    bridge.tick()
+    assert editor.polls[-1] == {"state": "not_configured", "backend": "unconfigured", "reason": "no claude on PATH"}
+    backend.problem = None
+    bridge.tick()
+    assert editor.polls[-1] == {"state": "ready", "backend": "unconfigured"}
+
+
+def test_a_request_to_a_backend_with_a_problem_fails_with_the_reason_and_starts_no_worker():
+    backend = Unconfigured("no ANTHROPIC_API_KEY")
+    editor, bridge = make(backend)
+    editor.send("hello")
+    bridge.tick()
+    assert editor.turn["state"] == "Failed" and editor.turn["error"] == "no ANTHROPIC_API_KEY"
+    assert not bridge.busy and backend.texts == []
+    backend.problem = None
+    editor.send("again")
+    run_until(bridge, lambda: finished(editor))
+    assert editor.turn["state"] == "Done" and backend.texts == ["again"]
+
+
+def test_the_usage_of_a_run_is_logged_not_sent():
+    class Counting(Backend):
+        name = "counting"
+
+        def run(self, text, emit, cancel):
+            emit(Usage(input_tokens=11, output_tokens=7, cost_usd=0.25))
+
+        def reset(self):
+            pass
+
+    lines = []
+    editor = FakeEditor()
+    bridge = agentchat_bridge.Bridge(editor, Counting(), log=lines.append)
+    editor.send("hello")
+    run_until(bridge, lambda: finished(editor))
+    assert any("11 input tokens" in line and "7 output tokens" in line and "0.25" in line for line in lines)
+    assert {method for method, _ in editor.calls} == {"agentchat_poll", "agentchat_done"}
 
 
 def test_a_cancel_stops_the_backend_and_the_turn_ends_cancelled():

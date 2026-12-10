@@ -3,7 +3,7 @@
 The agent chat's link to the editor (tools/agentchat/CLAUDE.md): a client of the editor's control API that pulls the user's messages
 of the Chat panel and runs them on a backend.
 
-    python3 tools/agentchat/agentchat_bridge.py [--backend fake] [--host 127.0.0.1] [--port 8765] [--exit-with-editor]
+    python3 tools/agentchat/agentchat_bridge.py [--backend fake|claude_code|agent_sdk] [--host 127.0.0.1] [--port 8765] [--exit-with-editor]
 
 Start the editor with --control first (or after: the bridge waits and reconnects). Every POLL_S it calls `agentchat_poll`; the answer
 hands over a request once, a cancel while the user's Stop is asked, a reset once after Clear and a shutdown once. A request runs on the
@@ -23,8 +23,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 
 import agentchat_settings  # noqa: E402
-from agentchat_backend import Backend, BackendError, Cancelled, Delta  # noqa: E402
-from agentchat_fake import FakeBackend  # noqa: E402
+from agentchat_backend import Backend, BackendError, Cancelled, Delta, Usage  # noqa: E402
+from agentchat_backends import make_backend  # noqa: E402
 from bagi_control_client import DEFAULT_HOST, DEFAULT_PORT, BagiControlClient, ConnectionClosed, ControlError  # noqa: E402
 
 POLL_S = 0.25
@@ -37,10 +37,10 @@ CLIENT_NAME = "agentchat"
 UNKNOWN_METHOD = "unknown_method"
 STATE_READY = "ready"
 STATE_BUSY = "busy"
+STATE_NOT_CONFIGURED = "not_configured"
 STATUS_OK = "ok"
 STATUS_FAILED = "failed"
 STATUS_CANCELLED = "cancelled"
-BACKENDS = {"fake": FakeBackend}
 
 
 class ShutdownRequested(Exception):
@@ -68,6 +68,10 @@ class Bridge:
         """Returns the seconds to wait before the next tick."""
         self._forward_reports()
         params = {"state": STATE_BUSY if self.busy else STATE_READY, "backend": self.backend.name}
+        problem = None if self.busy else self.backend.configuration_problem()
+        if problem:
+            params["state"] = STATE_NOT_CONFIGURED
+            params["reason"] = problem
         answer = self.client.call("agentchat_poll", params)
         self.client.events.clear()  # pushes of the game (state_changed) are not ours
         if answer.get("shutdown"):
@@ -90,6 +94,11 @@ class Bridge:
             self.log(f"turn {turn}: refused, turn {self._turn} is still running")
             self.client.call("agentchat_done", {"turn": turn, "status": STATUS_FAILED, "error": "the sidecar is busy with another turn"})
             return
+        problem = self.backend.configuration_problem()
+        if problem:
+            self.log(f"turn {turn}: refused, {problem}")
+            self.client.call("agentchat_done", {"turn": turn, "status": STATUS_FAILED, "error": problem})
+            return
         self._turn = turn
         self._cancel = threading.Event()
         self.log(f"turn {turn}: {len(request['text'])} characters")
@@ -106,7 +115,12 @@ class Bridge:
         self.client.call("agentchat_done", {"turn": turn, "status": STATUS_CANCELLED})
 
     def _run(self, turn, text, cancel):
+        usage = []
+
         def emit(event):
+            if isinstance(event, Usage):
+                usage.append(event)
+                return
             if isinstance(event, Delta):
                 if event.text:
                     self._reports.put(("agentchat_delta", {"turn": turn, "text": event.text}))
@@ -125,6 +139,8 @@ class Bridge:
             done = {"turn": turn, "status": STATUS_FAILED, "error": str(error)}
         except Exception as error:  # a bug of ours must still end the turn in the editor
             done = {"turn": turn, "status": STATUS_FAILED, "error": f"{type(error).__name__}: {error}"}
+        for numbers in usage:
+            self.log(f"turn {turn}: usage: {numbers.input_tokens} input tokens, {numbers.output_tokens} output tokens, cost {numbers.cost_usd} USD")
         self._reports.put(("agentchat_done", done))
 
     def _pending_reports(self):
@@ -215,16 +231,17 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--host", default=DEFAULT_HOST)
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"the editor's control port (default {DEFAULT_PORT})")
-    parser.add_argument("--backend", choices=sorted(BACKENDS), help=f"the backend (default: the one of {agentchat_settings.LOCAL_SETTINGS.name})")
+    parser.add_argument("--backend", choices=agentchat_settings.BACKENDS, help=f"the backend (default: the one of {agentchat_settings.LOCAL_SETTINGS.name})")
     parser.add_argument("--exit-with-editor", action="store_true", help="exit when the editor goes away")
     args = parser.parse_args(argv)
     try:
-        name = args.backend or agentchat_settings.load_backend()
+        settings = agentchat_settings.load_settings()
     except agentchat_settings.SettingsError as error:
         print(f"agentchat: {error}", file=sys.stderr)
         return 2
+    backend = make_backend(args.backend or settings.backend, settings, args.host, args.port)
     try:
-        serve(args.host, args.port, BACKENDS[name](), exit_with_editor=args.exit_with_editor)
+        serve(args.host, args.port, backend, exit_with_editor=args.exit_with_editor)
     except KeyboardInterrupt:
         return 0
     return 0

@@ -1,0 +1,40 @@
+"""The system prompt: it names only tools the agent has and states the rules the tools cannot."""
+
+import re
+
+import agentchat_prompt
+from agentchat_tools import ALLOWED_TOOLS, SERVER_NAME, TOOL_PREFIX
+
+TOOL_NAMES = {name.removeprefix(TOOL_PREFIX) for name in ALLOWED_TOOLS}
+NAMEABLE = TOOL_NAMES | {SERVER_NAME}
+BACKTICKED = re.compile(r"`([^`]+)`")
+# A backticked word that is an identifier, as a tool name is; `replace=true` or `free: true` are not
+IDENTIFIER = re.compile(r"[a-z][a-z0-9_]*")
+
+
+def prompt():
+    return agentchat_prompt.load()
+
+
+def test_the_prompt_is_not_empty():
+    assert len(prompt()) > 500
+
+
+def test_every_backticked_identifier_is_a_tool_the_agent_has():
+    named = {word for word in BACKTICKED.findall(prompt()) if IDENTIFIER.fullmatch(word)}
+    assert named, "the prompt names its tools"
+    assert named <= NAMEABLE, f"not tools: {sorted(named - NAMEABLE)}"
+    assert named & TOOL_NAMES
+
+
+def test_the_group_steps_come_in_the_order_the_editor_needs():
+    text = prompt()
+    assert text.index("`edit_begin`") < text.index("`content_validate`") < text.index("`edit_commit`")
+
+
+def test_the_prompt_names_the_rules():
+    text = prompt().lower()
+    for rule in ("code", "git", "shell", "read before you write", "do not save unless", "free", "only when the person asks", "language"):
+        assert rule in text, rule
+    assert "`edit_rollback`" in prompt()
+    assert "`scene_save`" in prompt() and "`doc_save`" in prompt()

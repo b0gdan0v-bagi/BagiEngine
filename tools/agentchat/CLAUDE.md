@@ -2,17 +2,20 @@
 
 ## Overview
 
-The program behind the editor's Chat panel: a Python **sidecar**, a client of the control API named `agentchat` (`tools/control/CLAUDE.md`, "Client names"), that pulls the user's messages and answers them on a **backend**. The editor holds and shows the conversation and knows no model; the contract (methods, params, stale reports, limits) is in `src/Widgets/AgentChat/CLAUDE.md`, "The contract". Python 3.10+, standard library only (the tool server below needs `mcp`, as `tools/control/bagi_mcp.py`). Only the scripted `fake` backend exists so far; the real ones come next behind the same `Backend`.
+The program behind the editor's Chat panel: a Python **sidecar**, a client of the control API named `agentchat` (`tools/control/CLAUDE.md`, "Client names"), that pulls the user's messages and answers them on a **backend**. The editor holds and shows the conversation and knows no model; the contract (methods, params, stale reports, limits) is in `src/Widgets/AgentChat/CLAUDE.md`, "The contract". Python 3.10+, standard library only (the tool server below needs `mcp`, as `tools/control/bagi_mcp.py`). The scripted `fake` backend needs no login; the real ones (`claude_code`, `agent_sdk`) sit behind the same `Backend`.
 
 | File | Purpose |
 |------|---------|
 | `agentchat_bridge.py` | `Bridge` (one editor connection: `tick()` polls, hands a request to the backend on a worker thread, forwards its reports), `serve` (connect, wait for the editor, reconnect), `main` |
-| `agentchat_backend.py` | `Backend` (`run(text, emit, cancel)`, `reset()`), the events a run emits (`Delta`, `ToolCall`), `BackendError`, `Cancelled` |
+| `agentchat_backend.py` | `Backend` (`run(text, emit, cancel)`, `reset()`, `configuration_problem()`), the events a run emits (`Delta`, `ToolCall`, `Usage`), `BackendError`, `Cancelled` |
+| `agentchat_backends.py` | `make_backend(name, settings, host, port, log)` (a real backend is imported only when chosen) and `tool_server_command`: the one command that starts the tool server, for both backends |
 | `agentchat_fake.py` | `FakeBackend`: echoes the text back in pieces, one tool call before the last piece; the text `fail` raises `BackendError` |
 | `agentchat_tools.py` | The allowlists: `CONTENT_TOOLS`, `ARTGEN_TOOLS`, `ALLOWED_TOOLS` (`mcp__bagi__<name>`), `DENIED_BUILT_INS`. Imports nothing |
 | `agentchat_mcp.py` | The agent's tool server (MCP, stdio) over the editor's control API: `make_server`, `EditorLink` |
 | `agentchat_artgen.py` | The art tools `generate_image`, `generate_status`, `accept_image` and their refusals over a `call(method, params)`; no `mcp` |
-| `agentchat_settings.py` | `load_backend`: the backend named by `local.json` |
+| `agentchat_settings.py` | `load_settings`: `local.json` as `Settings` (the backend, the interpreter of the tool server, a block per backend) |
+| `agentchat_prompt.py`, `system_prompt.md` | The agent's system prompt and its loader |
+| `local.example.json`, `requirements.txt` | The settings to copy; what the tool server (`mcp`) and the `agent_sdk` backend (`claude-agent-sdk`) need |
 | `headless_check.py` | The chain end to end: a headless editor, the real bridge on `--backend fake`, a message, the echoed reply with its tool row, Clear, no `step`. Exit 0 / 1, 77 (no executable, a build without the editor) |
 | `tests/` | pytest over fakes: the settings, `FakeBackend`, the bridge against a fake editor that keeps the editor's side of the contract in Python (`test_agentchat_bridge.py`), the headless check when a Debug `BagiStress` is built; `conftest.py` keeps it off this machine's `local.json` |
 
@@ -30,7 +33,18 @@ The bridge waits and reconnects while the editor is away. `--exit-with-editor` e
 
 ## Settings
 
-`tools/agentchat/local.json` (git-ignored): `{"backend": "fake"}`. `--backend` wins over the file. No file is the fake backend with a log line; a file that does not parse, is not an object or names an unknown backend is refused (exit 2), naming the file.
+`tools/agentchat/local.json` (git-ignored; copy `local.example.json`), keys in camelCase as in `tools/artgen/local.json`:
+
+- `backend`: `fake` (the default), `claude_code` or `agent_sdk`. `--backend` of the bridge wins over the file.
+- `python`: the interpreter that runs the tool server. Empty: the checkout's `.venv` when it exists (it has `mcp`), else the sidecar's own.
+- `claude_code`: `command` (the program, or a list of arguments, never split by a shell; default `claude`), `model`, `maxBudgetUsd`.
+- `agent_sdk`: `apiKey`, `model`, `maxTurns`, `maxBudgetUsd`. No model name is written in code: empty is the program's default.
+
+No file is the defaults with a log line. A file that does not parse, is not an object, names an unknown backend or key, or holds a block or a value of the wrong shape is refused (exit 2) naming the file and the key, **never the value**: the file may hold an API key, and a key never goes into an argument, a log, an error, a poll or a transcript.
+
+## Backends
+
+The bridge makes the backend with `make_backend` and runs each message on it; the tool server a real backend hands to the model is started by `tool_server_command`. A backend that cannot work (no program, no key, no SDK) is still made and says why from `configuration_problem()`: while no turn runs the bridge polls `state: not_configured` with that `reason` (the panel shows it), and a request that arrives anyway ends `failed` with the reason and starts no worker. The check runs on every poll, so it stays cheap. A backend's `Usage` (tokens, cost) is logged by the bridge at the turn's end; the editor has no member for it yet.
 
 ## The agent's tools
 
