@@ -1,5 +1,7 @@
 #pragma once
 
+#include <BECore/Math/Color.h>
+#include <BECore/Renderer/BlendMode.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Renderer/TextureMips.h>
 #include <BECore/Types/Types.h>
@@ -45,9 +47,25 @@ namespace BECore {
             return level < _count ? _handles[level] : nullptr;
         }
 
+        /// Gives level @p level the blend mode and the color and alpha modulation of a draw, setting only what differs from what it was
+        /// last given: each SDL setter is a locked lookup of the texture in SDL's table of objects, and a run of sprites of one picture
+        /// asks for the same state again and again. Every set of these on a level goes through here, so the record is what SDL holds.
+        void ApplyState(uint32_t level, BlendMode blend, const Color& tint) const;
+
+        /// The blend mode alone, as a geometry draw does (its colors come from the vertices)
+        void ApplyBlend(uint32_t level, BlendMode blend) const;
+
     private:
+        static constexpr uint8_t kOpaqueChannel = 255;
+
+        struct AppliedState {
+            BlendMode blend = BlendMode::Alpha;
+            Color tint{kOpaqueChannel, kOpaqueChannel, kOpaqueChannel, kOpaqueChannel};
+        };
+
         Array<SDL_Texture*, kMaxLevels> _handles{};
         uint32_t _count = 0;
+        mutable Array<AppliedState, kMaxLevels> _applied{};  // a new texture is blended by alpha and not modulated
     };
 
     class SDLTexture : public ITexture {
