@@ -85,7 +85,7 @@ The model gets one MCP server, `agentchat_mcp.py`, and nothing else: no shell, f
 - **A run is cancelled cooperatively.** `cancel` in a poll sets the run's event; a backend checks it between pieces and raises `Cancelled`. A `cancel` for a turn this process never ran (the bridge was restarted within the editor's timeout, so the editor still shows that turn running) is answered with `agentchat_done` `cancelled`, so Stop always ends a turn.
 - **A refused report is dropped, not fatal.** The turn's `done` is still sent and the worker released. `unknown_method` on a poll (no panel yet, Game mode) is waited out.
 - **The backend keeps the conversation**, so a reconnect to the same editor continues it; `reset` (the editor's Clear) drops it.
-- **Not detected on the editor's side:** a bridge restarted within the editor's silence timeout leaves its `Running` turn running until the user presses Stop (the poll carries no turn id the sidecar runs); the cancel rule above ends it then.
+- **A restart is detected by the editor:** every poll carries `turn`, the id this process runs (`0` none), so a bridge restarted within the editor's silence timeout gets the turn of its predecessor failed in its first poll (`src/Widgets/AgentChat/CLAUDE.md`, "A restarted sidecar"). The cancel rule above stays as the defence for an older editor, which ignores `turn`.
 
 ## Left to the owner's live check
 

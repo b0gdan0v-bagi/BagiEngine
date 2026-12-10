@@ -28,6 +28,7 @@ class FakeEditor:
         self.reset_pending = False
         self.shutdown_pending = False
         self.poll_error = None
+        self.checks_turn = True  # False: an older editor, which does not read the `turn` of a poll
 
     def send(self, text):
         self.turn_count += 1
@@ -47,6 +48,10 @@ class FakeEditor:
                 raise self.poll_error
             self.polls.append(params)
             answer = {}
+            running = self.turn and self.turn["state"] == "Running"
+            if self.checks_turn and "turn" in params and running and params["turn"] != self.turn["id"]:
+                self.turn["state"] = "Failed"
+                self.turn["error"] = "the sidecar restarted"
             if self.shutdown_pending:
                 answer["shutdown"] = True
             if self.reset_pending:
@@ -90,7 +95,7 @@ def make(backend=None):
 def test_the_poll_says_the_backend_and_that_it_is_ready():
     editor, bridge = make()
     bridge.tick()
-    assert editor.polls == [{"state": "ready", "backend": "fake"}]
+    assert editor.polls == [{"state": "ready", "backend": "fake", "turn": 0}]
 
 
 def test_a_request_is_handed_over_once_and_the_reply_joins_into_the_text():
@@ -186,10 +191,10 @@ def test_a_backend_with_a_problem_polls_not_configured_with_its_reason_then_read
     backend = Unconfigured("no claude on PATH")
     editor, bridge = make(backend)
     bridge.tick()
-    assert editor.polls[-1] == {"state": "not_configured", "backend": "unconfigured", "reason": "no claude on PATH"}
+    assert editor.polls[-1] == {"state": "not_configured", "backend": "unconfigured", "reason": "no claude on PATH", "turn": 0}
     backend.problem = None
     bridge.tick()
-    assert editor.polls[-1] == {"state": "ready", "backend": "unconfigured"}
+    assert editor.polls[-1] == {"state": "ready", "backend": "unconfigured", "turn": 0}
 
 
 def test_a_request_to_a_backend_with_a_problem_fails_with_the_reason_and_starts_no_worker():
@@ -277,8 +282,48 @@ def test_a_cancel_for_a_turn_this_bridge_never_ran_ends_it():
     editor.send("hello")
     editor.turn["state"] = "Running"  # handed over to an earlier bridge that is gone
     editor.cancel_requested = True
+    editor.checks_turn = False  # an editor that reads the poll's turn fails the turn first (the next test); this is the defence for an older one
     bridge.tick()
     assert editor.turn["state"] == "Cancelled"
+
+
+def test_the_poll_carries_the_turn_the_bridge_runs_and_zero_when_it_runs_none():
+    gate = threading.Event()
+
+    class Slow(Backend):
+        name = "slow"
+
+        def run(self, text, emit, cancel):
+            gate.wait(WAIT_LIMIT_S)
+
+        def reset(self):
+            pass
+
+    editor, bridge = make(Slow())
+    bridge.tick()
+    editor.send("hello")
+    bridge.tick()  # takes the request: this poll was made before, so it says 0
+    bridge.tick()
+    assert [poll["turn"] for poll in editor.polls] == [0, 0, 1]
+    assert editor.turn["state"] == "Running"
+    gate.set()
+    run_until(bridge, lambda: finished(editor))
+    bridge.tick()
+    assert editor.polls[-1]["turn"] == 0, "the turn's done is forwarded before the next poll"
+    assert editor.turn["state"] == "Done"
+
+
+def test_a_restarted_bridge_gets_the_turn_of_the_one_it_replaces_failed_in_its_first_poll():
+    editor, first = make(FakeBackend(delay_s=0.05))
+    editor.send("x" * 300)
+    first.tick()
+    first.stop()  # the process is gone; the editor still shows the turn running
+    assert editor.turn["state"] == "Running"
+
+    second = agentchat_bridge.Bridge(editor, FakeBackend(delay_s=0), log=lambda *a: None)
+    second.tick()
+    assert editor.turn["state"] == "Failed"
+    assert editor.turn["error"] == "the sidecar restarted"
 
 
 def test_a_second_request_while_busy_is_refused_not_dropped():
@@ -294,6 +339,7 @@ def test_a_second_request_while_busy_is_refused_not_dropped():
             pass
 
     editor, bridge = make(Slow())
+    editor.checks_turn = False  # two running turns exist only for an editor that does not check the poll's turn
     editor.send("first")
     bridge.tick()
     editor.turn = {"id": 2, "state": "Running", "text": "second", "deltas": [], "tools": [], "error": ""}
@@ -333,7 +379,8 @@ def test_stop_cancels_the_run_in_work_and_drops_its_reports():
     bridge.stop()
     assert not bridge.busy
     bridge.tick()
-    assert editor.turn["state"] == "Running", "the lost turn is not reported by a stopped bridge"
+    assert not [call for call in editor.calls if call[0] in ("agentchat_delta", "agentchat_tool", "agentchat_done")], "the lost turn is not reported by a stopped bridge"
+    assert editor.turn["error"] == "the sidecar restarted", "the editor ends it itself: this bridge runs no turn"
 
 
 def test_the_editor_can_tell_the_bridge_to_exit(monkeypatch):

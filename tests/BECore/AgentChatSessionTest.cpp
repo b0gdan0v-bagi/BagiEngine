@@ -230,6 +230,71 @@ namespace BECore::Tests {
         EXPECT_FALSE(Call("agentchat_poll", kReadyPoll).Result().Find("shutdown").has_value());
     }
 
+    TEST_F(AgentChatSessionTest, ASidecarThatRestartedEndsTheTurnItDoesNotRunAtOnce) {
+        const uint32_t turn = StartTurn();
+        Report("agentchat_delta", turn, R"("text":"half")");
+        ASSERT_EQ(session.GetTurn().state, AgentChatTurnState::Running);
+
+        // The new process polls inside the silence timeout, so Refresh has not failed the turn
+        now += 1.0;
+        EXPECT_TRUE(Call("agentchat_poll", R"({"state":"ready","turn":0})").IsOk());
+        EXPECT_EQ(session.GetTurn().state, AgentChatTurnState::Failed);
+        EXPECT_EQ(session.GetTurn().error, "the sidecar restarted");
+        const ControlReply state = Call("agentchat_state");
+        EXPECT_EQ(StringOf(MemberOf(state.Result(), "turn"), "state"), "Failed");
+        EXPECT_EQ(StringOf(MemberOf(state.Result(), "turn"), "error"), "the sidecar restarted");
+        EXPECT_TRUE(Stale(Report("agentchat_delta", turn, R"("text":"late")")));
+        EXPECT_TRUE(Stale(Report("agentchat_done", turn, R"("status":"ok")")));
+        EXPECT_EQ(session.GetTurn().state, AgentChatTurnState::Failed) << "a late report of the dropped turn changes nothing";
+    }
+
+    TEST_F(AgentChatSessionTest, APollThatNamesAnotherTurnThanTheRunningOneEndsIt) {
+        const uint32_t turn = StartTurn();
+        Call("agentchat_poll", Format(R"({{"state":"busy","turn":{}}})", turn + 5));
+        EXPECT_EQ(session.GetTurn().state, AgentChatTurnState::Failed);
+        EXPECT_EQ(session.GetTurn().error, "the sidecar restarted");
+    }
+
+    TEST_F(AgentChatSessionTest, APollThatNamesTheRunningTurnOrNoTurnAtAllChangesNothing) {
+        const uint32_t turn = StartTurn();
+        Call("agentchat_poll", Format(R"({{"state":"busy","turn":{}}})", turn));
+        EXPECT_EQ(session.GetTurn().state, AgentChatTurnState::Running);
+
+        Call("agentchat_poll", kReadyPoll);
+        EXPECT_EQ(session.GetTurn().state, AgentChatTurnState::Running) << "an older sidecar does not say which turn it runs";
+        EXPECT_FALSE(Stale(Report("agentchat_done", turn, R"("status":"ok")")));
+        EXPECT_EQ(session.GetTurn().state, AgentChatTurnState::Done);
+
+        Call("agentchat_poll", R"({"state":"ready","turn":0})");
+        EXPECT_EQ(session.GetTurn().state, AgentChatTurnState::Done) << "nothing runs on either side";
+    }
+
+    TEST_F(AgentChatSessionTest, TheTurnThatAPollHandsOverIsNotFailedByThatPoll) {
+        Call("agentchat_poll", R"({"state":"ready","turn":0})");
+        const ControlReply sent = Call("agentchat_send", R"({"text":"go"})");
+        const uint32_t turn = static_cast<uint32_t>(IntOf(sent.Result(), "turn").value_or(0));
+
+        const ControlReply poll = Call("agentchat_poll", R"({"state":"ready","turn":0})");
+        ASSERT_TRUE(poll.IsOk());
+        EXPECT_TRUE(poll.Result().Find("request").has_value());
+        EXPECT_EQ(session.GetTurn().state, AgentChatTurnState::Running);
+
+        Call("agentchat_poll", Format(R"({{"state":"busy","turn":{}}})", turn));
+        EXPECT_EQ(session.GetTurn().state, AgentChatTurnState::Running);
+    }
+
+    TEST_F(AgentChatSessionTest, AWrongTurnInAPollIsRefusedAndTheStatusIsNotStored) {
+        StartTurn();
+        const uint64_t polls = session.GetPollCount();
+        for (const StringView params : {R"({"state":"busy","turn":"7"})", R"({"state":"busy","turn":-1})", R"({"state":"busy","turn":1.5})", R"({"state":"busy","turn":null})"}) {
+            const ControlReply reply = Call("agentchat_poll", params);
+            EXPECT_EQ(reply.ErrorCode(), "invalid_params") << String(params).c_str();
+        }
+        EXPECT_EQ(session.GetPollCount(), polls);
+        EXPECT_EQ(session.GetSidecar().state, AgentChatSidecarState::Ready);
+        EXPECT_EQ(session.GetTurn().state, AgentChatTurnState::Running);
+    }
+
     TEST_F(AgentChatSessionTest, ATurnThatEndsLeavesNoToolRunning) {
         const uint32_t turn = StartTurn();
         Report("agentchat_tool", turn, R"("call":"c1","name":"scene_set","state":"running")");

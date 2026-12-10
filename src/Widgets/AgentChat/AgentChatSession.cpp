@@ -16,6 +16,7 @@ namespace BECore {
 
         constexpr StringView kSidecarGoneError = "the sidecar went away";
         constexpr StringView kSidecarStoppedError = "the sidecar was stopped";
+        constexpr StringView kSidecarRestartedError = "the sidecar restarted";
 
         constexpr char32_t kLastC0Control = 0x1F;
         constexpr char32_t kDelete = 0x7F;
@@ -163,11 +164,13 @@ namespace BECore {
             call.ReplyObject(BuildState());
         });
 
-        service.DescribeMethod("agentchat_poll", ControlMethodInfo{"Called by the agent chat sidecar: its status in, a message to answer, a cancel, a reset or a shutdown out",
-                                                                   {ControlParamInfo{"state", "string", false, "ready (default), busy or not_configured"},
-                                                                    ControlParamInfo{"backend", "string", false, "the name of the backend the sidecar runs"},
-                                                                    ControlParamInfo{"reason", "string", false, "why it is not configured"}},
-                                                                   /*quiet=*/true});
+        service.DescribeMethod(
+            "agentchat_poll",
+            ControlMethodInfo{"Called by the agent chat sidecar: its status in, a message to answer, a cancel, a reset or a shutdown out",
+                              {ControlParamInfo{"state", "string", false, "ready (default), busy or not_configured"},
+                               ControlParamInfo{"backend", "string", false, "the name of the backend the sidecar runs"}, ControlParamInfo{"reason", "string", false, "why it is not configured"},
+                               ControlParamInfo{"turn", "integer", false, "the turn the sidecar runs now, 0 for none; the turn the editor shows as running fails when it differs"}},
+                              /*quiet=*/true});
         service.DescribeMethod("agentchat_delta",
                                ControlMethodInfo{"Called by the sidecar: a piece of the assistant's reply to the turn in work",
                                                  {ControlParamInfo{"turn", "integer", true, "the turn of the request"}, ControlParamInfo{"text", "string", true, "the piece, appended to the reply"}},
@@ -311,6 +314,14 @@ namespace BECore {
         }
         status.backend = OneLine(params, "backend", kMaxNameBytes);
         status.reason = OneLine(params, "reason", kMaxReasonBytes);
+        // The turn the sidecar runs, 0 for none. A sidecar that does not say (the key is absent) is not checked, so an older one still works
+        Optional<int64_t> sidecarTurn;
+        if (FindParam(params, "turn")) {
+            sidecarTurn = GetParamInt(params, "turn");
+            if (!sidecarTurn || *sidecarTurn < 0) {
+                return std::unexpected(InvalidParams("'turn' must be 0 or the id of the turn the sidecar runs"));
+            }
+        }
 
         // A sidecar that comes back after the timeout finds the turn it dropped already failed
         Refresh();
@@ -324,6 +335,11 @@ namespace BECore {
         }
 
         AgentChatPollAnswer answer;
+        // Said before a request is handed over: the turn this poll starts is never the one that fails. A sidecar started again within the silence timeout runs
+        // nothing of the turn the editor shows as running
+        if (sidecarTurn && _turn.state == AgentChatTurnState::Running && static_cast<int64_t>(_turn.id) != *sidecarTurn) {
+            EndTurn(AgentChatTurnState::Failed, String(kSidecarRestartedError));
+        }
         if (std::exchange(_stopSidecar, false)) {
             // The sidecar exits on this answer and reports nothing more
             if (_turn.state == AgentChatTurnState::Running) {

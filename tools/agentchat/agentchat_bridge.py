@@ -5,7 +5,7 @@ of the Chat panel and runs them on a backend.
 
     python3 tools/agentchat/agentchat_bridge.py [--backend fake|claude_code|agent_sdk] [--settings FILE] [--host 127.0.0.1] [--port 8765] [--exit-with-editor] [--log FILE]
 
-Start the editor with --control first (or after: the bridge waits and reconnects). Every POLL_S it calls `agentchat_poll`; the answer
+Start the editor with --control first (or after: the bridge waits and reconnects). Every POLL_S it calls `agentchat_poll` (naming the turn it runs, so the editor notices a restart); the answer
 hands over a request once, a cancel while the user's Stop is asked, a reset once after Clear and a shutdown once. A request runs on the
 backend on a worker thread; its text, tool calls and end go back as `agentchat_delta`, `agentchat_tool` and `agentchat_done`. The
 contract is the editor's (src/Widgets/AgentChat/CLAUDE.md in the engine). Ctrl+C stops the bridge and cancels a run in work;
@@ -67,7 +67,9 @@ class Bridge:
     def tick(self):
         """Returns the seconds to wait before the next tick."""
         self._forward_reports()
-        params = {"state": STATE_BUSY if self.busy else STATE_READY, "backend": self.backend.name}
+        # The turn this process runs, so an editor that shows another one as running knows the sidecar was restarted (0: none). Said before this poll's
+        # own request is taken, so the turn it hands over is never the one that is failed
+        params = {"state": STATE_BUSY if self.busy else STATE_READY, "backend": self.backend.name, "turn": self._turn or 0}
         problem = None if self.busy else self.backend.configuration_problem()
         if problem:
             params["state"] = STATE_NOT_CONFIGURED
