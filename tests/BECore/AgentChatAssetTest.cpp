@@ -2,6 +2,7 @@
 // own; the sidecar is played by the test's calls to the service.
 
 #include <BECore/AgentChatTestModel.h>
+#include <BECore/AgentChatTestScene.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Input/ImGuiItemIndex.h>
@@ -38,6 +39,7 @@ namespace BECore::Tests {
         constexpr StringView kStartButton = "Start the agent";
         constexpr StringView kDisconnectButton = " Disconnect";
         constexpr StringView kAttachButton = " Attach selection";
+        constexpr StringView kRevertButton = " Revert turn";
 
         Path ShippedAssetFile() {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "AgentChatPanel.xml";
@@ -302,6 +304,24 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Type("more"));
         PressEnter();
         EXPECT_EQ(DrawnText().find("Last turn"), String::npos) << "the next turn drops it";
+    }
+
+    TEST_F(AgentChatAssetTest, RevertTurnIsDrawnAndUndoesTheAgentsStepOnlyWhileItIsTheNewestOne) {
+        AgentChatTestScene scene;
+        Open();
+        ASSERT_NE(Find(kRevertButton), nullptr);
+
+        scene.AddStep("Coin", "agentchat");
+        scene.AddStep("Mine", "editor");
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click(kRevertButton));
+        EXPECT_NE(scene.Find("Mine"), nullptr) << "a person's step is on top: the button is disabled";
+        EXPECT_NE(scene.Find("Coin"), nullptr);
+
+        ASSERT_EQ(AgentChatTestScene::History().Undo(scene.GetScene()), EditResult::Applied);
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click(kRevertButton));
+        EXPECT_EQ(scene.Find("Coin"), nullptr) << "the agent's step is the newest applied one";
     }
 
     TEST_F(AgentChatAssetTest, SendIsClickableOnlyWithTextAndStopOnlyWhileATurnIsInWork) {

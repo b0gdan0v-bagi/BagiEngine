@@ -11,6 +11,7 @@ namespace BECore {
 
     class AgentChatSession;
     class ControlService;
+    class Scene;
 
     /// The literal `argument`s of the `agentChat.service` button (EditorCommands.h); any other text does nothing
     namespace AgentChatPanelArgs {
@@ -51,6 +52,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool hasBridgeError = false;
         /// A node is selected in the Scene Editor and no turn is in work: Attach selection
         BE_REFLECT_FIELD bool canAttach = false;
+        /// Revert turn: no turn is in work and the newest applied step of the active scene's history is the agent's (nothing else is on top of it)
+        BE_REFLECT_FIELD bool canRevert = false;
         /// What the last turn used, as the sidecar reported it ("Last turn: 120 tokens in, 34 out, $0.0123"); `hasUsage` is false when it reported nothing
         BE_REFLECT_FIELD String usageText;
         BE_REFLECT_FIELD bool hasUsage = false;
@@ -76,11 +79,10 @@ namespace BECore {
      *
      * Commands (only while the panel is open): `agentChat.send` sends the typed text and empties the input, `agentChat.stop` stops the turn in work,
      * `agentChat.clear` forgets the conversation, `agentChat.service` with the argument `start` or `disconnect` starts the sidecar (the control API first, when it
-     * is off) and asks it to stop, `agentChat.attachSelection` appends the Scene Editor's selection to the typed text. A message with no sidecar connected is
-     * queued, not refused (`queued`). The control methods are
-     * registered in `Initialize` with the slot `agentChatTranscript` (`AgentChatSlots`), so they exist while the window is closed
-     * (src/Widgets/AgentChat/CLAUDE.md, "Lifetime and threads"). The view is made again only when the session's version or the service line moved, so a
-     * frame with nothing new allocates nothing.
+     * is off) and asks it to stop, `agentChat.attachSelection` appends the Scene Editor's selection to the typed text, `agentChat.revert` undoes the agent's turn. A message with no sidecar connected
+     * is queued, not refused (`queued`). `agentChat.revert` takes the agent's newest step back when `canRevert` says it is on top of the history. The control methods are registered in `Initialize`
+     * with the slot `agentChatTranscript` (`AgentChatSlots`), so they exist while the window is closed (src/Widgets/AgentChat/CLAUDE.md, "Lifetime and threads"). The view is made again only when the
+     * session's version or the service line moved, so a frame with nothing new allocates nothing.
      */
     class AgentChatPanelModel : public IPanelModel {
         BE_CLASS(AgentChatPanelModel)
@@ -106,6 +108,9 @@ namespace BECore {
     private:
         void SendTyped();
         void AttachSelection();
+        void RevertTurn();
+        /// The active scene when the newest applied step of its edit history is the agent's and nothing may keep an undo from taking it; else null
+        [[nodiscard]] Scene* FindRevertScene() const;
         void RunService(StringView argument);
         void StartBridge(uint16_t port);
         [[nodiscard]] bool IsStarting();

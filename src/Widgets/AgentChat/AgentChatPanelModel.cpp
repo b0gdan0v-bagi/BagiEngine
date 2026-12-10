@@ -1,9 +1,11 @@
 #include "AgentChatPanelModel.h"
 
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Scene/SceneManager.h>
 #include <Events/ApplicationEvents.h>
 #include <Generated/AgentChatPanelModel.gen.hpp>
 #include <Widgets/AgentChat/AgentChatLaunch.h>
@@ -11,6 +13,7 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/Feedback/ToastEvents.h>
+#include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <chrono>
 
@@ -28,6 +31,7 @@ namespace BECore {
         constexpr StringView kBridgeLog = "agentchat-bridge.log";
         constexpr StringView kStartControlTip = "Turn on the editor's control API and run the agent for it; it stops when the editor closes";
         constexpr StringView kStartBridgeTip = "Run tools/agentchat/agentchat_bridge.py of the engine for this editor; it stops when the editor closes";
+        constexpr StringView kNothingToRevertText = "The agent's turn is not the newest step any more: use Undo or the History panel";
         constexpr StringView kNoSelectionText = "Select a node in the Scene Editor first";
         constexpr StringView kAttachOpen = " [selected: ";
         /// Paths named in the attached line; the others are only counted, so a selection of a hundred nodes stays a line
@@ -178,6 +182,44 @@ namespace BECore {
         }
     }
 
+    Scene* AgentChatPanelModel::FindRevertScene() const {
+        if (GetSession().IsTurnInWork() || RemoteSessionRegistry::GetInstance().GetRemote() != nullptr) {
+            return nullptr;
+        }
+        const SceneManager* const scenes = CoreManager::FindSceneManager();
+        Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        if (scene == nullptr) {
+            return nullptr;
+        }
+        // An open group makes the control gate refuse undo, and its step does not exist yet
+        const SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        if (!history.IsBoundTo(*scene) || history.GetOpenGroup() != nullptr) {
+            return nullptr;
+        }
+        const CommandHistory& steps = history.GetSteps();
+        const size_t position = steps.GetPosition();
+        if (position == 0 || StringView(steps.GetStep(position - 1).author) != AgentChatSession::kClientName) {
+            return nullptr;
+        }
+        return scene;
+    }
+
+    void AgentChatPanelModel::RevertTurn() {
+        Scene* const scene = FindRevertScene();
+        if (scene == nullptr) {
+            ShowError(kNothingToRevertText);
+            return;
+        }
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        const size_t position = history.GetSteps().GetPosition();
+        const String label = history.GetSteps().GetStep(position - 1).label;
+        if (history.JumpTo(*scene, position - 1) == EditResult::NothingToDo) {
+            ShowError(kNothingToRevertText);
+            return;
+        }
+        EditorToastEvent::Emit(ToastLevel::Info, Format("Reverted the agent's turn: {}", label));
+    }
+
     void AgentChatPanelModel::RunService(StringView argument) {
         if (argument == AgentChatPanelArgs::kDisconnect) {
             GetSession().RequestSidecarStop();
@@ -287,6 +329,7 @@ namespace BECore {
         _view.canClear = !inWork && _view.hasMessages;
         const ISceneEditorHost* const host = SceneEditorHostRegistry::GetInstance().Get();
         _view.canAttach = !inWork && host != nullptr && host->GetInspected().hasSelection;
+        _view.canRevert = FindRevertScene() != nullptr;
     }
 
     void AgentChatPanelModel::ShowError(StringView text) const {
@@ -328,6 +371,7 @@ namespace BECore {
         const PoolString clear = EditorCommandIds::kAgentChatClear;
         const PoolString service = EditorCommandIds::kAgentChatService;
         const PoolString attach = EditorCommandIds::kAgentChatAttachSelection;
+        const PoolString revert = EditorCommandIds::kAgentChatRevert;
         if (id == send.ToStringView()) {
             SendTyped();
         } else if (id == stop.ToStringView()) {
@@ -340,6 +384,8 @@ namespace BECore {
             RunService(argument);
         } else if (id == attach.ToStringView()) {
             AttachSelection();
+        } else if (id == revert.ToStringView()) {
+            RevertTurn();
         } else {
             return false;
         }

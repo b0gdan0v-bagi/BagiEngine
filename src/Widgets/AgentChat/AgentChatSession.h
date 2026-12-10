@@ -86,6 +86,8 @@ namespace BECore {
         static constexpr size_t kMaxSummaryBytes = 240;
         static constexpr size_t kMaxReasonBytes = 240;
         static constexpr size_t kMaxErrorBytes = 480;
+        /// The name the sidecar's two control connections give in `client_hello`, so the edit history names it as the author of the agent's steps
+        static constexpr StringView kClientName = "agentchat";
 
         using Clock = MoveOnlyFunction<double()>;
 

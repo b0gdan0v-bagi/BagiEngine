@@ -1,9 +1,12 @@
 // The Agent Chat panel's model over a session and a control service of its own: the service line, the buttons' state, the commands.
 
+#include <BECore/AgentChatTestScene.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/FakeControlEndpoint.h>
 #include <BECore/SceneEditorHostProbe.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
+#include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/AgentChat/AgentChatLaunch.h>
@@ -11,6 +14,8 @@
 #include <Widgets/AgentChat/AgentChatSession.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ToastEvents.h>
+#include <Widgets/RemoteEditor/RemoteSession.h>
+#include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -20,6 +25,7 @@ namespace BECore::Tests {
         constexpr int kSteadyFrames = 10;
         constexpr StringView kReadyPoll = R"({"backend":"fake","state":"ready"})";
         constexpr uint16_t kPort = 8765;
+        constexpr StringView kRemoteAddress = "ws://127.0.0.1:8765";
 
         class ToastRecorder : public SubscriptionHolder {
         public:
@@ -37,6 +43,10 @@ namespace BECore::Tests {
         /// The panel's model over a session, a control service and a clock of its own; the sidecar's start and the control API's are fakes
         class AgentChatPanelModelTest : public ::testing::Test {
         protected:
+            static void SetUpTestSuite() {
+                EngineEnvironment::EnsureCoreServices();
+            }
+
             AgentChatPanelModelTest() : session([this] { return now; }) {}
 
             void SetUp() override {
@@ -200,6 +210,112 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kAgentChatSend);
         EXPECT_GT(View().version, before);
         EXPECT_EQ(View().version, session.GetVersion());
+    }
+
+    TEST_F(AgentChatPanelModelTest, RevertTurnIsOffWithNoSceneAndWithNoStep) {
+        model.Update();
+        EXPECT_FALSE(View().canRevert);
+
+        AgentChatTestScene scene;
+        model.Update();
+        EXPECT_FALSE(View().canRevert) << "an empty history";
+    }
+
+    TEST_F(AgentChatPanelModelTest, RevertTurnTakesTheAgentsNewestStepBackAndRedoBringsItBack) {
+        AgentChatTestScene scene;
+        scene.AddStep("Coin", "agentchat");
+        model.Update();
+        ASSERT_TRUE(View().canRevert);
+        ASSERT_NE(scene.Find("Coin"), nullptr);
+
+        Run(EditorCommandIds::kAgentChatRevert);
+
+        EXPECT_EQ(scene.Find("Coin"), nullptr);
+        ASSERT_EQ(toasts.texts.size(), 1u);
+        EXPECT_NE(toasts.texts[0].find("Reverted the agent's turn: Add Coin"), String::npos) << toasts.texts[0].c_str();
+        EXPECT_FALSE(View().canRevert) << "the history is at its start";
+
+        ASSERT_EQ(AgentChatTestScene::History().Redo(scene.GetScene()), EditResult::Applied);
+        EXPECT_NE(scene.Find("Coin"), nullptr);
+        model.Update();
+        EXPECT_TRUE(View().canRevert);
+    }
+
+    TEST_F(AgentChatPanelModelTest, APersonsStepOnTopOfTheAgentsLeavesBothAlone) {
+        AgentChatTestScene scene;
+        scene.AddStep("Coin", "agentchat");
+        scene.AddStep("Mine", "editor");
+        model.Update();
+        EXPECT_FALSE(View().canRevert);
+
+        Run(EditorCommandIds::kAgentChatRevert);
+
+        EXPECT_NE(scene.Find("Coin"), nullptr);
+        EXPECT_NE(scene.Find("Mine"), nullptr);
+        EXPECT_EQ(AgentChatTestScene::History().GetSteps().GetPosition(), 2u);
+        EXPECT_EQ(toasts.texts.size(), 1u) << "a warning says why nothing happened";
+    }
+
+    TEST_F(AgentChatPanelModelTest, APersonsStepThatCameSinceTheLastFrameIsNotUndone) {
+        AgentChatTestScene scene;
+        scene.AddStep("Coin", "agentchat");
+        model.Update();
+        ASSERT_TRUE(View().canRevert);
+        scene.AddStep("Mine", "editor");
+
+        Run(EditorCommandIds::kAgentChatRevert);
+
+        EXPECT_NE(scene.Find("Mine"), nullptr);
+        EXPECT_NE(scene.Find("Coin"), nullptr);
+        EXPECT_FALSE(View().canRevert);
+    }
+
+    TEST_F(AgentChatPanelModelTest, RevertTurnIsOffWhileATurnIsInWorkOrAGroupIsOpen) {
+        AgentChatTestScene scene;
+        scene.AddStep("Coin", "agentchat");
+        Type("go");
+        Run(EditorCommandIds::kAgentChatSend);
+        ASSERT_TRUE(session.IsTurnInWork());
+        EXPECT_FALSE(View().canRevert);
+        Run(EditorCommandIds::kAgentChatRevert);
+        EXPECT_NE(scene.Find("Coin"), nullptr);
+
+        Run(EditorCommandIds::kAgentChatStop);
+        EXPECT_TRUE(View().canRevert);
+
+        AgentChatTestScene::History().BeginGroup(scene.GetScene(), "group");
+        model.Update();
+        EXPECT_FALSE(View().canRevert);
+        AgentChatTestScene::History().EndGroup();
+        model.Update();
+        EXPECT_TRUE(View().canRevert);
+    }
+
+    TEST_F(AgentChatPanelModelTest, RevertTurnIsOffInRemoteMode) {
+        AgentChatTestScene scene;
+        scene.AddStep("Coin", "agentchat");
+        FakeControlEndpoint endpoint(R"(<node name="Board"/>)");
+        RemoteSession remote(endpoint.Factory());
+        const RemoteSessionHandle handle = RemoteSessionRegistry::GetInstance().Register(remote);
+        ASSERT_TRUE(remote.Attach(kRemoteAddress).has_value());
+        model.Update();
+        EXPECT_FALSE(View().canRevert);
+
+        Run(EditorCommandIds::kAgentChatRevert);
+        EXPECT_NE(scene.Find("Coin"), nullptr);
+
+        remote.Detach();
+        model.Update();
+        EXPECT_TRUE(View().canRevert);
+    }
+
+    TEST_F(AgentChatPanelModelTest, TheRevertCommandIsARowOfTheTableThatIsNotRebindable) {
+        const PoolString id = EditorCommandIds::kAgentChatRevert;
+        const Span<const EditorCommand> table = GetEditorCommands();
+        const auto row = eastl::find_if(table.begin(), table.end(), [&](const EditorCommand& command) { return command.id == id; });
+        ASSERT_NE(row, table.end());
+        EXPECT_FALSE(row->rebindable);
+        EXPECT_FALSE(row->defaultChord.has_value());
     }
 
     TEST_F(AgentChatPanelModelTest, UnknownCommandsAreNotTaken) {

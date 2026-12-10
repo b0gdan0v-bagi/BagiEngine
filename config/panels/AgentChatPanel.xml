@@ -23,6 +23,7 @@
         <element type="PanelButton" id="send" icon="send" text="Send" command="agentChat.send" enableWhen="chat.canSend" tooltip="Send the message to the agent (a message sent while the agent is not connected waits for it)"/>
         <element type="PanelButton" id="stop" icon="square" text="Stop" command="agentChat.stop" enableWhen="chat.canStop" tooltip="Stop the turn in work"/>
         <element type="PanelButton" id="attach" icon="mouse-pointer-click" text="Attach selection" command="agentChat.attachSelection" enableWhen="chat.canAttach" tooltip="Add the nodes selected in the Scene Editor to the message"/>
+        <element type="PanelButton" id="revert" icon="undo-2" text="Revert turn" command="agentChat.revert" enableWhen="chat.canRevert" tooltip="Undo the agent's last turn, when it is the newest step of the scene's history (Undo and the History panel reach the rest)"/>
         <element type="PanelButton" id="clear" icon="trash-2" text="Clear" command="agentChat.clear" enableWhen="chat.canClear" tooltip="Forget the conversation (not while a turn is in work)"/>
         <element type="PanelText" id="queued" text="Waiting for the agent to take the message" style="Disabled" visible="chat.queued"/>
       </elements>
