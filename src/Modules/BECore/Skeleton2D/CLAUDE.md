@@ -8,6 +8,8 @@ The engine's own 2D skeletal animation: reflected data, a validator for untruste
 | `SkeletonValidate.h/.cpp` | `ValidateSkeleton`: the gate every file passes |
 | `SkeletonPose.h/.cpp` | `SkeletonPose`: local values, world maps, slot colours and attachments, draw order |
 | `SkeletonSkinning.h/.cpp` | `ResolveAttachment`, `GetAttachmentVertexCount`, `ComputeAttachmentVertices`: an attachment to world vertices |
+| `SkeletonCurve.h/.cpp` | `EvaluateCurve`, `SampleKeys`: the curve of a segment and the values of a channel at a time |
+| `SkeletonSampler.h/.cpp` | `SampleClip`, `BlendPoseInto`, `CollectClipEvents`: a clip at a time into a pose, and the events of a time interval |
 
 ## Conventions
 
@@ -53,5 +55,13 @@ Made over a validated `SkeletonData` (it keeps a pointer: the data outlives it) 
 - **Region corners** come top-left, top-right, bottom-right, bottom-left of the box (`kRegionUvs` is the unit square in the same order); the box is scaled, then turned by `rotation`, both about its centre `(x, y)` in the slot bone's space, then goes through the slot bone's world map. A mesh's uvs come from the data.
 - **Mesh vertices:** unweighted, `positions` through the slot bone's world map; weighted, the sum over a vertex's influences of `weight` times the point `(x, y)` in the world map of the influence's own bone (the slot bone is not used, so the vertices are in skeleton space with no bind matrix to keep). A vertex's influences are the next `influenceCounts[v]` entries of `influences`.
 - `ComputeAttachmentVertices` returns false and writes nothing when `out` is smaller than the vertex count; the pose must have had `ComputeWorld()`.
+
+## Sampling (`SkeletonCurve.h`, `SkeletonSampler.h`)
+
+- **A segment** goes from key `i` to key `i + 1` by the curve of key `i`: `Linear`, `Stepped` (key `i`'s value until the next key) or `Bezier` (the time progress goes through x(s) of the cubic by `kBezierSteps` bisections, the eased progress is y(s); x is monotone because the validator keeps the controls' x in 0..1). Before the first key the first key's values hold, after the last the last's, and the end points are exact. The key search is binary and keeps no cache, so a seek backward gives what playing to there gives.
+- **Offsets:** the target of a channel is the setup value plus the clip's offset (times it, for a scale), so a clip with no timeline for a bone leaves it where the pose had it. Rotation between two keys is linear in degrees with no wrap: the author writes the turn they mean.
+- **`alpha`** of `SampleClip` is how far from what the pose holds to the clip's value: 1 replaces, below it translate, scale, shear and colour mix linearly and rotation by the shorter turn (`BlendDegrees`); the attachment and the draw order cannot mix and switch from 0.5. Before the first key of an attachment or draw-order timeline the pose is left alone, which after `ResetToSetup()` is the setup. A bone mask also keeps out the slots on the masked-out bones and the draw order (it is no bone's).
+- **Shares** (`SkeletonChannelShares`): per channel 0 (what is below shows) or 1 (the clip's value), which `SampleClip` reports. The animator mixes them in a fade; `BlendPoseInto` applies a content over a pose by them.
+- **Events** are `CollectClipEvents`: `(from, to]`, or `[from, to]` for the first step of a play; time order, a tie in the order of the file, and the file need not be sorted. A looping clip that wrapped asks for the two parts of its step.
 
 Tests: `tests/BECore/SkeletonValidateTest.cpp`, `tests/BECore/SkeletonDataTest.cpp`; `tests/BECore/SkeletonTest/SkeletonTestData.h` builds the skeleton every later test uses.
