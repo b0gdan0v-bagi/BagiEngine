@@ -44,6 +44,11 @@ namespace BECore::Tests {
             return channel;
         }
 
+        bool IsFinite(const ModelTransform& local) {
+            return std::isfinite(local.translation.x) && std::isfinite(local.translation.y) && std::isfinite(local.translation.z) && std::isfinite(local.scale.x) && std::isfinite(local.scale.y) &&
+                   std::isfinite(local.scale.z) && std::isfinite(local.rotation.x) && std::isfinite(local.rotation.y) && std::isfinite(local.rotation.z) && std::isfinite(local.rotation.w);
+        }
+
         void AddClip(ModelData& model, PoolString name, float duration, std::initializer_list<ModelChannel> channels) {
             ModelClip& clip = model.clips.emplace_back();
             clip.name = name;
@@ -297,30 +302,37 @@ namespace BECore::Tests {
         constexpr Array<float, 7> kFades = {0.0f, 1e-30f, 0.5f, 100.0f, kNaN, kInfinity, -1.0f};
         constexpr Array<float, 7> kSteps = {0.0f, 1e-30f, 0.016f, 1000.0f, 1e30f, kNaN, kInfinity};
         constexpr Array<uint32_t, 5> kClips = {kWalk, kLift, kWave, kReach, kStill};
-        constexpr uint32_t kRounds = 400;
+        constexpr uint32_t kRounds = 1000;
 
         const ModelData body = Body();
         ModelAnimator animator(body);
         const uint32_t upper = animator.AddLayer();
+        uint32_t interruptedByPlay = 0;
+        uint32_t interruptedByStop = 0;
         for (uint32_t round = 0; round < kRounds; ++round) {
-            const uint32_t layer = round % 2 == 0 ? 0 : upper;
+            const uint32_t layer = (round / 3) % 2 == 0 ? 0 : upper;
+            // The fade and the step walk their lists at strides that drift apart, so every pair of a fade and a step meets;
+            // equal strides modulo the list size would leave a fade running only in the rounds that start it
+            const float fade = kFades[(round / kFades.size() + round) % kFades.size()];
+            const bool startsFade = fade > 0.0f && std::isfinite(fade) && animator.IsFading(layer);
             if (round % 11 == 10) {
-                animator.Stop(layer, kFades[(round * 3) % kFades.size()]);
+                interruptedByStop += startsFade && animator.GetClip(layer).has_value() ? 1 : 0;
+                animator.Stop(layer, fade);
             } else {
-                animator.Play(layer, {.clip = kClips[(round * 2) % kClips.size()], .loop = round % 3 != 0, .fade = kFades[round % kFades.size()], .restart = round % 4 < 2});
+                interruptedByPlay += startsFade ? 1 : 0;
+                animator.Play(layer, {.clip = kClips[(round * 2) % kClips.size()], .loop = round % 3 != 0, .fade = fade, .restart = round % 4 < 2});
             }
-            animator.Advance(kSteps[(round * 5) % kSteps.size()]);
+            animator.Advance(kSteps[(round / kSteps.size() + round * 5) % kSteps.size()]);
 
             const ModelPose pose = PoseOf(animator);
             ASSERT_EQ(pose.locals.size(), body.nodes.size());
             for (size_t node = 0; node < pose.locals.size(); ++node) {
-                const ModelTransform& local = pose.locals[node];
-                const bool isFinite = std::isfinite(local.translation.x) && std::isfinite(local.translation.y) && std::isfinite(local.translation.z) && std::isfinite(local.scale.x) &&
-                                      std::isfinite(local.scale.y) && std::isfinite(local.scale.z) && std::isfinite(local.rotation.x) && std::isfinite(local.rotation.y) &&
-                                      std::isfinite(local.rotation.z) && std::isfinite(local.rotation.w);
-                ASSERT_TRUE(isFinite) << "round " << round << ", node " << node;
+                ASSERT_TRUE(IsFinite(pose.locals[node])) << "round " << round << ", node " << node;
             }
         }
+        // The chain has to cut running fades short, by Play and by Stop, or it pins nothing about a frozen pose
+        EXPECT_GE(interruptedByPlay, 60u);
+        EXPECT_GE(interruptedByStop, 5u);
     }
 
     TEST(ModelAnimatorTest, ALayerMovesOnlyItsSubtreeAndWhatItsClipAnimates) {
