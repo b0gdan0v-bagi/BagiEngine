@@ -1,8 +1,12 @@
 """The fixtures that the tests of more than one module of tools/web/wasm_size share."""
 
 import sys
+from pathlib import Path
 
 import pytest
+
+# The modules of the folder above are imported by their plain names
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 FAKE_DEMANGLER = """\
 import sys
