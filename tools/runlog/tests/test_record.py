@@ -110,6 +110,14 @@ def test_store_settings_in_the_login_file(tmp_path):
     assert record.store_configured(tmp_path, {"TODO_LOGIN_FILE": str(login)})
 
 
+def test_store_settings_in_the_login_file_under_xdg_config_home(tmp_path):
+    login = tmp_path / "bagitodo" / "login.json"
+    login.parent.mkdir()
+    login.write_text("{}")
+    assert record.store_configured(tmp_path, {"XDG_CONFIG_HOME": str(tmp_path)})
+    assert not record.store_configured(tmp_path, {"XDG_CONFIG_HOME": str(tmp_path / "other")})
+
+
 def test_make_run_fields_and_limits():
     ctx = {"repository": "R", "commit": "c", "dirty": False, "branch": "", "machine": "m", "worker": "", "entry": ""}
     items = [{"name": "n" * 900, "durationMs": 5, "result": "passed"}]

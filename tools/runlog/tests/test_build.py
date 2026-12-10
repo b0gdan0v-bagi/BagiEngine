@@ -201,6 +201,21 @@ def test_without_ccache_the_field_is_n_a(world, monkeypatch):
     assert calls(world)[-1]["statslog"] is None
 
 
+def test_a_failing_statslog_setup_still_runs_the_build_and_keeps_its_exit_code(world, monkeypatch):
+    ninja_log(world)
+
+    def broken(*args, **kwargs):
+        raise OSError("no space left")
+
+    monkeypatch.setattr(runlog.tempfile, "mkdtemp", broken)
+    monkeypatch.setenv("FAKE_BUILD_RC", "5")
+    code, run = build(world)
+    assert code == 5 and run["result"] == "failed"
+    assert calls(world)[-1]["argv"][0] == "--build"
+    assert calls(world)[-1]["statslog"] is None
+    assert "ccache=n/a" in run["command"]
+
+
 def test_the_owners_own_statslog_is_left_alone(world, monkeypatch):
     ninja_log(world)
     monkeypatch.setenv("CCACHE_STATSLOG", "/owner/log")

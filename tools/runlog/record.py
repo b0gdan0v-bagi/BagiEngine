@@ -109,6 +109,12 @@ def _env_file_has_url(folder):
     return False
 
 
+def _default_login_file(environ):
+    """Where `todo.py login` writes without `TODO_LOGIN_FILE` (bagitodo_cli.login_file): under `XDG_CONFIG_HOME` when set."""
+    config = environ.get("XDG_CONFIG_HOME")
+    return os.path.join(config, "bagitodo", "login.json") if config else DEFAULT_LOGIN_FILE
+
+
 def store_configured(cwd, environ=None):
     """The loader's own order: the environment, a `.env` from the folder upwards, the sign-in file. None: no queue grows."""
     environ = os.environ if environ is None else environ
@@ -118,7 +124,7 @@ def store_configured(cwd, environ=None):
     for candidate in (folder, *folder.parents):
         if _env_file_has_url(candidate):
             return True
-    login = Path(os.path.expanduser(environ.get("TODO_LOGIN_FILE") or DEFAULT_LOGIN_FILE))
+    login = Path(os.path.expanduser(environ.get("TODO_LOGIN_FILE") or _default_login_file(environ)))
     try:
         return login.is_file() and login.stat().st_size > 0
     except OSError:

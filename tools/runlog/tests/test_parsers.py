@@ -63,8 +63,9 @@ def test_malformed_lines_are_skipped():
 
 def test_every_mtime_unit_reads_as_the_same_time():
     seconds = NOW_S
-    filetime = int((seconds + parsers.FILETIME_EPOCH_S) * 10**7)
-    for value in (seconds, seconds * 1000, filetime, seconds * 10**9):
+    # Windows ninja: 100 ns ticks since 2000-01-01 UTC (946684800 is that date in Unix seconds).
+    ticks = (seconds - 946684800) * 10**7
+    for value in (seconds, seconds * 1000, ticks, seconds * 10**9):
         assert abs(parsers.mtime_seconds(value) - seconds) < 1
 
 

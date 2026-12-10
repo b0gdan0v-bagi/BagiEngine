@@ -18,12 +18,13 @@ MTIME_MARGIN_S = 2.0
 NINJA_LOG_VERSIONS = ("5", "6", "7")
 COMPILE_SUFFIXES = (".o", ".obj", ".pch", ".gch")
 
-# Ninja stores the mtime of an output in the unit of its platform and version: seconds, milliseconds, nanoseconds, or the
-# 100 ns ticks since 1601 of a Windows FILETIME. The magnitudes are far apart, so the unit follows from the value.
-FILETIME_EPOCH_S = 11644473600
+# Ninja stores the mtime of an output in the unit of its platform and version: seconds, milliseconds, nanoseconds, or on
+# Windows 100 ns ticks since 2000-01-01 (a FILETIME minus 400 years, ninja's TimeStampFromFileTime). The magnitudes are far
+# apart, so the unit follows from the value.
+TICKS_EPOCH_S = 946684800
 SECONDS_LIMIT = 10**11
 MILLISECONDS_LIMIT = 10**14
-FILETIME_LIMIT = 10**18
+TICKS_LIMIT = 10**18
 
 Step = namedtuple("Step", "output duration_ms mtime_s")
 _Entry = namedtuple("_Entry", "step command")
@@ -34,8 +35,8 @@ def mtime_seconds(value):
         return float(value)
     if value < MILLISECONDS_LIMIT:
         return value / 1e3
-    if value < FILETIME_LIMIT:
-        return value / 1e7 - FILETIME_EPOCH_S
+    if value < TICKS_LIMIT:
+        return value / 1e7 + TICKS_EPOCH_S
     return value / 1e9
 
 

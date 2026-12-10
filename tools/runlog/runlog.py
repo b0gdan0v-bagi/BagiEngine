@@ -161,19 +161,26 @@ def do_build(options, extra, cwd, environ):
         build_started = time.time()
         child_env = dict(environ)
         statslog = None
-        scratch = tempfile.mkdtemp(prefix="runlog-")
+        scratch = None
         try:
             if shutil.which("ccache", path=environ.get("PATH")) and STATSLOG_VARIABLE not in environ:
+                scratch = tempfile.mkdtemp(prefix="runlog-")
                 statslog = os.path.join(scratch, "ccache.log")
                 Path(statslog).touch()
                 child_env[STATSLOG_VARIABLE] = statslog
+        except Exception as error:  # the build runs without statistics
+            print(f"runlog: no ccache statistics ({type(error).__name__}: {error})", file=sys.stderr)
+            statslog = None
+            child_env = dict(environ)
+        try:
             exit_code, interrupted = run_child(build_command(options, extra), child_env)
             if statslog:
                 counts = ccache_stats(statslog, child_env)
         except Exception as error:
             print(f"runlog: no ccache statistics ({type(error).__name__}: {error})", file=sys.stderr)
         finally:
-            shutil.rmtree(scratch, ignore_errors=True)
+            if scratch:
+                shutil.rmtree(scratch, ignore_errors=True)
 
     try:
         if context is not None:
@@ -233,7 +240,7 @@ def option_value(args, option):
 def test_command(options, extra, junit):
     """The ctest command, behind `run_ctest.py` with `--deadline`; an option the caller gave is not added again."""
     ctest = ["--preset", options.preset] if options.preset else ["--test-dir", options.test_dir]
-    if not has_option(extra, JUNIT_OPTION):
+    if junit is not None and not has_option(extra, JUNIT_OPTION):
         ctest += [JUNIT_OPTION, str(junit)]
     for option in CTEST_OUTPUT_OPTIONS:
         if not has_option(extra, option):
@@ -248,6 +255,8 @@ def read_junit(options, extra, junit, cwd):
     """The ctest entries, or None when the file is missing or unreadable."""
     given = option_value(extra, JUNIT_OPTION)
     path = Path(given) if given else junit
+    if path is None:
+        return None
     if not path.is_absolute():
         path = (Path(options.test_dir) if options.test_dir else cwd / "build" / options.preset) / path
     try:
@@ -264,16 +273,22 @@ def do_test(options, extra, cwd, environ):
         context = record.context(cwd, environ)
     except Exception as error:  # the recorder never changes the exit code
         print(f"runlog: not recorded ({type(error).__name__}: {error})", file=sys.stderr)
-    scratch = Path(tempfile.mkdtemp(prefix="runlog-"))
+    scratch = None
+    try:
+        scratch = Path(tempfile.mkdtemp(prefix="runlog-"))
+    except OSError as error:  # ctest still runs, without a JUnit file
+        print(f"runlog: junit not read ({type(error).__name__}: {error})", file=sys.stderr)
+    junit = scratch / "ctest.xml" if scratch else None
     entries = None
     try:
-        exit_code, interrupted = run_child(test_command(options, extra, scratch / "ctest.xml"), environ)
+        exit_code, interrupted = run_child(test_command(options, extra, junit), environ)
         try:
-            entries = read_junit(options, extra, scratch / "ctest.xml", cwd)
+            entries = read_junit(options, extra, junit, cwd)
         except Exception as error:
             print(f"runlog: junit not read ({type(error).__name__}: {error})", file=sys.stderr)
     finally:
-        shutil.rmtree(scratch, ignore_errors=True)
+        if scratch:
+            shutil.rmtree(scratch, ignore_errors=True)
     try:
         if context is not None:
             record_test(options, cwd, environ, context, (started, time.monotonic() - clock), (exit_code, interrupted), entries)
