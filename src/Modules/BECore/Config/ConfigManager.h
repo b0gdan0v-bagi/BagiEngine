@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Cook/ContentRoot.h>
 #include <BECore/File/Path.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatcher.h>
@@ -16,6 +17,8 @@
 #include <cstdint>
 
 namespace BECore {
+
+    struct ContentRootDocument;
 
     /// The bare command-line flag that makes the findings of a config load errors (ConfigManager::GetDiagnostics) and its layout strict (IsStrictLayout)
     inline constexpr StringView kStrictConfigFlag = "--strict-config";
@@ -58,6 +61,19 @@ namespace BECore {
          * `LOG_ERROR` and the config is absent, like an XML that does not parse.
          */
         void Initialize();
+
+        /**
+         * @brief Adds the documents of the content roots of @p roots as configs named `<root name>/<type folder>/<document name>`
+         *
+         * Call it after Initialize(); a root that was added before is skipped, so a second call is a no-op. The documents are what
+         * `ListContentRootDocuments` resolves over this manager's file system: a source document is an XML config as any other
+         * (GetConfig() gives its `<asset>` element, SaveConfig() writes into the content overlay), a cooked one a read-only `.bin`
+         * config of the stamp of its folder's type. A refusal of the listing, of a cooked file or of a source that does not parse, and a
+         * name that an earlier config holds, is one `LOG_ERROR` and the document is absent. Initialize() does not call it, so a game and
+         * a release pay nothing; the Config Editor does. Not watched: StartWatching() stays on the `config` mount, and a document edited
+         * on disk is read again with ReloadConfig().
+         */
+        void LoadContentRoots(const ContentRootRegistry& roots = ContentRootRegistry::GetInstance());
 
         /// The root of a loaded XML config by name (file stem), or an invalid node when the name is unknown or the config is a `.bin`
         XmlNode GetConfig(PoolString name) const;
@@ -166,10 +182,14 @@ namespace BECore {
 
         Task<void> LoadConfigAsync(Path path, PoolString name);
 
+        /// Adds one document of @p root as the config @p name; false, one `LOG_ERROR`, when it cannot be read or the name is taken
+        bool AddContentDocument(const ContentRoot& root, const ContentRootDocument& document, PoolString name);
+
         const FileSystem* _fileSystem = nullptr;  ///< null: CoreManager's
         FileWatchHandle _watch;
         Mutex _writeMutex{BE_LOCK_SITE("Config write")};
         UnorderedPoolMap<ConfigEntry> _configs;
+        Vector<PoolString> _loadedRoots;  ///< Names of the content roots LoadContentRoots has added; under `_writeMutex`
         std::atomic<bool> _initialized{false};
     };
 
