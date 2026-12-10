@@ -311,6 +311,68 @@ def test_pushes_of_a_game_name_its_engine_branch_first(rig, capsys):
                                             f"git -C {rig.game} push origin {PC}"]
 
 
+def push_plan(rig, capsys, *repos: Path) -> dict:
+    capsys.readouterr()
+    args = ["pushes", "--json"]
+    for repo in repos:
+        args += ["--repo", str(repo)]
+    assert pc_sync.main(args) == 0
+    return json.loads(capsys.readouterr().out)
+
+
+def states(plan: dict) -> list[tuple[str, str, str, int | None]]:
+    return [(entry["repo"], entry["ref"], entry["state"], entry["ahead"]) for entry in plan["refs"]]
+
+
+def test_pushes_json_lists_every_ref_of_the_checkouts_given_with_its_state(rig, capsys):
+    rig.adopt(capsys)
+    commit(rig.game / "engine", "engine-work")
+    git(rig.game, "commit", "-q", "-am", "pointer")
+    commit(rig.engine, "pc-work")
+    git(rig.engine, "push", "-q", "origin", PC)
+    commit(rig.engine, "more-pc-work")
+    rig.rows(capsys, "fetch")
+    plan = push_plan(rig, capsys, rig.engine, rig.game)
+    assert plan["pc"] == PC
+    assert states(plan) == [("engine", "main", "ok", 0), ("engine", PC, "ahead", 1),
+                            (f"{GAME}/engine", KIT_BRANCH, "new", None), (GAME, "main", "ok", 0), (GAME, PC, "new", None)]
+    assert [entry["command"] for entry in plan["refs"] if entry["state"] in pc_sync.PUSHABLE] == \
+        rig.pushes(capsys, rig.engine) + rig.pushes(capsys, rig.game)
+    assert plan["refs"][2]["dir"] == str(rig.game / "engine")
+
+
+def test_pushes_json_names_a_diverged_or_behind_branch_and_never_its_push(rig, capsys):
+    rig.adopt(capsys)
+    git(rig.engine, "push", "-q", "origin", PC)
+    other = rig.tmp / "other"
+    git(rig.tmp, "clone", "-q", "-b", PC, str(rig.engine_origin), str(other))
+    commit(other, "from-another-clone")
+    git(other, "push", "-q", "origin", PC)
+    rig.rows(capsys, "fetch")
+    assert states(push_plan(rig, capsys, rig.engine))[-1] == ("engine", PC, "behind", 0)
+    commit(rig.engine, "local-work")
+    entry = push_plan(rig, capsys, rig.engine)["refs"][-1]
+    assert (entry["state"], entry["ahead"], entry["behind"]) == ("diverged", 1, 1) and "/sync" in entry["reason"]
+    assert rig.pushes(capsys, rig.engine) == []
+
+
+def test_pushes_json_lists_a_tag_origin_lacks_and_skips_a_folder_that_is_no_checkout(rig, capsys):
+    rig.adopt(capsys)
+    bump(rig.engine, 3)
+    rig.rows(capsys, "advance")
+    stray = rig.tmp / "playrix"
+    stray.mkdir()
+    plan = push_plan(rig, capsys, stray, rig.engine)
+    assert plan["refs"][0]["state"] == "skip" and plan["refs"][0]["command"] == ""
+    assert [(entry["ref"], entry["kind"], entry["state"]) for entry in plan["refs"][1:]] == \
+        [("main", "branch", "ahead"), ("v0.3.0", "tag", "new"), (PC, "branch", "new")]
+
+
+def test_only_pushes_takes_several_repositories(rig, capsys):
+    rig.adopt(capsys)
+    assert pc_sync.main(["status", "--repo", str(rig.engine), "--repo", str(rig.game)]) == 1
+
+
 def test_a_games_main_takes_only_a_pointer_on_a_branch_of_the_engines_origin(rig, capsys):
     rig.adopt(capsys)
     commit(rig.game / "engine", "local-engine-work")

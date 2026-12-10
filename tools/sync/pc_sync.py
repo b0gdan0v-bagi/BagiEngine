@@ -22,8 +22,10 @@ reads the state and makes only the moves that cannot lose work:
                                    engine commit it records is on the engine's origin
     pc_sync.py adopt    [--json]   the move of this PC: the PC branch from main (an existing one is taken when one of the two
                                    holds the other); from a game its engine/ onto the game branch, at the commit it stands on
-    pc_sync.py pushes              one `git -C <repo> push origin <ref>` line per branch or tag that origin lacks, in the order
-                                   to push them (a game's engine/ branch first)
+    pc_sync.py pushes   [--json]   one `git -C <repo> push origin <ref>` line per branch or tag that origin lacks, in the order
+                                   to push them (a game's engine/ branch first); `--repo` repeats for several checkouts, and
+                                   with --json every ref is an entry with its state (`ahead`, `new`, `ok`, `behind`, `diverged`,
+                                   `skip`): what the owner's push tab of the Mac app shows (BagiApp, `app-mac-push-tab`)
 
 The PC name: the environment's BAGI_USER and BAGI_PC, else `git config --global bagi.user` and `bagi.pc`, else the `.env` of the
 checkout (the rule of the BagiTodo CLI, so the loop and this helper agree). Nothing is pushed, pulled, reset or forced here.
@@ -514,27 +516,76 @@ def adopt_submodule(game: Path, branch: str) -> dict:
     return row | {"problem": f"{KIT}/'s {branch} is at {existing[:8]}, it stands on {head[:8]}: switch by hand after a look"}
 
 
-def branch_push(repo: Path, branch: str) -> str:
+PUSHABLE = ("ahead", "new")  # the states of a ref a plain push sends; any other is left alone (never --force)
+
+
+def push_entry(repo: Path, name: str, ref: str, kind: str = "branch") -> dict:
+    return {"repo": name, "dir": str(repo), "ref": ref, "kind": kind, "ahead": None, "behind": None, "state": "", "reason": "",
+            "command": f"git -C {repo} push {REMOTE} {ref}"}
+
+
+def branch_entry(repo: Path, name: str, branch: str) -> dict:
+    """One branch against origin as the last fetch saw it. `ahead` is null for a branch origin lacks; `diverged` and `behind`
+    are never pushed: origin has commits the branch lacks, which /sync merges first."""
+    entry = push_entry(repo, name, branch)
     local, remote = rev(repo, f"refs/heads/{branch}"), rev(repo, f"refs/remotes/{REMOTE}/{branch}")
-    if local and local != remote and (not remote or is_ancestor(repo, remote, local)):
-        return f"git -C {repo} push {REMOTE} {branch}"
-    return ""
+    if not local:
+        return entry | {"state": "skip", "reason": f"no branch {branch}"}
+    if not remote:
+        return entry | {"state": "new", "reason": f"{REMOTE} has no {branch}"}
+    entry |= {"ahead": count(repo, remote, local), "behind": count(repo, local, remote)}
+    if entry["behind"] and entry["ahead"]:
+        return entry | {"state": "diverged", "reason": f"{REMOTE}/{branch} has commits {branch} lacks: merge it with /sync"}
+    if entry["behind"]:
+        return entry | {"state": "behind", "reason": f"{REMOTE}/{branch} is ahead: nothing to push, /sync takes it"}
+    return entry | {"state": "ahead" if entry["ahead"] else "ok"}
+
+
+def push_plan(layout: Layout, pc: str) -> list[dict]:
+    """Every ref /sync keeps, in the order to push: a game's engine/ branch before the game (its main points into it), the
+    engine's main before its tag. A ref with nothing to push is listed too (`ok`, `behind`, `diverged`, `skip`)."""
+    path, name = layout.root, layout.name
+    entries = []
+    if layout.game_mode:
+        sub, kit_name, branch = path / KIT, f"{name}/{KIT}", layout.kit_branch(pc)
+        if not (sub / ".git").exists():
+            entries.append(push_entry(sub, kit_name, branch) | {"state": "skip", "reason": f"{name}/{KIT} is not checked out"})
+        else:
+            entry = branch_entry(sub, kit_name, branch)
+            pushurl = git(sub, "config", "--local", "--get", f"remote.{REMOTE}.pushurl", check=False)
+            if pushurl.startswith(PUSH_GUARD) and entry["state"] in PUSHABLE:
+                entry |= {"state": "skip", "reason": f"{KIT}/ still has the old push guard: run adopt from {name}"}
+            entries.append(entry)
+    entries.append(branch_entry(path, name, MAIN))
+    if not layout.game_mode:
+        main_head = rev(path, f"refs/heads/{MAIN}")
+        entries += [push_entry(path, name, tag, "tag") | {"state": "new", "reason": f"{REMOTE} has no tag {tag}"}
+                    for tag in tags(path)
+                    if main_head and not git(path, "rev-parse", "-q", "--verify", f"{ORIGIN_TAGS}{tag}", check=False)
+                    and is_ancestor(path, tag, main_head)]
+    entries.append(branch_entry(path, name, pc))
+    return entries
 
 
 def pushes(layout: Layout, pc: str) -> list[str]:
-    """In the order to push: a game's engine/ branch before the game (its main points into it), the engine's main before
-    its tag."""
-    path = layout.root
-    lines = []
-    if layout.game_mode and (path / KIT / ".git").exists():
-        lines.append(branch_push(path / KIT, layout.kit_branch(pc)))
-    lines.append(branch_push(path, MAIN))
-    if not layout.game_mode:
-        lines += [f"git -C {path} push {REMOTE} {name}" for name in tags(path)
-                  if not git(path, "rev-parse", "-q", "--verify", f"{ORIGIN_TAGS}{name}", check=False)
-                  and is_ancestor(path, name, f"refs/heads/{MAIN}")]
-    lines.append(branch_push(path, pc))
-    return [line for line in lines if line]
+    """The commands of the plan's refs that a plain push sends, in its order."""
+    return [entry["command"] for entry in push_plan(layout, pc) if entry["state"] in PUSHABLE]
+
+
+def plan_report(repos: list[Path]) -> dict:
+    """`pushes --json` over the checkouts given, in their order: the repositories the caller picked and no other. A folder
+    that is no engine or game checkout is one `skip` entry, so the others are still listed."""
+    report: dict = {"pc": "", "refs": []}
+    for repo in repos:
+        try:
+            layout = Layout(repo.resolve())
+            pc = pc_branch(layout.root)
+        except SyncError as error:
+            report["refs"].append(push_entry(repo, repo.name, "") | {"state": "skip", "reason": str(error), "command": ""})
+            continue
+        report["pc"] = report["pc"] or pc
+        report["refs"] += push_plan(layout, pc)
+    return report
 
 
 def kit_text(kit: dict) -> str:
@@ -574,20 +625,31 @@ def line(row: dict) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("command", choices=["status", "fetch", "follow", "take", "advance", "adopt", "pushes"])
-    parser.add_argument("--repo", type=Path, default=Path.cwd(), help="the engine's checkout or a game's root (default: here)")
+    parser.add_argument("--repo", type=Path, action="append",
+                        help="the engine's checkout or a game's root (default: here); pushes takes several, in their order")
     parser.add_argument("--tag", default="", help="take: the version tag (default: the newest engine/ has)")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    repos = args.repo or [Path.cwd()]
+    if args.command == "pushes" and args.json:
+        print(json.dumps(plan_report(repos), indent=2))
+        return EXIT_OK
     try:
-        layout = Layout(args.repo.resolve())
+        if len(repos) > 1 and args.command != "pushes":
+            raise SyncError(f"{args.command} works one repository: one --repo")
+        if args.command == "pushes":
+            lines = []
+            for repo in repos:
+                layout = Layout(repo.resolve())
+                lines += pushes(layout, pc_branch(layout.root))
+            print("\n".join(lines))
+            return EXIT_OK
+        layout = Layout(repos[0].resolve())
         pc = pc_branch(layout.root)
         if args.command in ("follow", "take") and not layout.game_mode:
             raise SyncError(f"{args.command} runs from a game's root: the engine's /sync moves no game")
         if args.tag and (args.command != "take" or not TAG_RE.fullmatch(args.tag)):
             raise SyncError("--tag goes with take, as v<X.Y.Z>")
-        if args.command == "pushes":
-            print("\n".join(pushes(layout, pc)))
-            return EXIT_OK
         if args.command == "take":
             report = take(layout, pc, args.tag)
         else:
