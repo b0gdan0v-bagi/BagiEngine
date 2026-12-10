@@ -73,6 +73,13 @@ namespace BECore {
      */
     [[nodiscard]] ContentPathClass ClassifyContentPath(const ContentRoot& root, StringView pathBelowFolder);
 
+    /// A document of a root named by its config name (`ContentRootRegistry::FindDocument`)
+    struct ContentDocumentRef {
+        const ContentRoot* root = nullptr;
+        size_t typeIndex = 0;  ///< Of `ContentRoot::types`
+        StringView id;         ///< `ContentPathClass::name`; a view into the name that was asked for
+    };
+
     /**
      * @brief The content roots of the program, found by name
      *
@@ -103,6 +110,14 @@ namespace BECore {
         [[nodiscard]] const Vector<ContentRoot>& All() const {
             return _roots;
         }
+
+        /**
+         * @brief The root, type folder and id of the config name @p configName (`<root>/<type folder>/<id>`, the name `ConfigManager::LoadContentRoots` gives
+         *        a document), or nothing when no root and type folder of this registry make that name
+         *
+         * Pure text: it does not look for the file. The id is not empty.
+         */
+        [[nodiscard]] Optional<ContentDocumentRef> FindDocument(StringView configName) const;
 
     private:
         Vector<ContentRoot> _roots;

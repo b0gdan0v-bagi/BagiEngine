@@ -110,6 +110,28 @@ namespace BECore::Tests {
         EXPECT_EQ(registry.Find("third"), nullptr);
     }
 
+    TEST(ContentRootTest, AConfigNameIsTakenApartIntoRootTypeFolderAndIdOrRefused) {
+        ContentRootRegistry registry;
+        registry.Register(MakeRoot("game"));
+        registry.Register(MakeRoot("game/extra"));
+
+        const Optional<ContentDocumentRef> nested = registry.FindDocument("game/levels/sub/first");
+        ASSERT_TRUE(nested.has_value());
+        EXPECT_EQ(nested->root->name, "game");
+        EXPECT_EQ(nested->typeIndex, 1U);
+        EXPECT_EQ(nested->id, "sub/first");
+        const Optional<ContentDocumentRef> longer = registry.FindDocument("game/extra/gems/ruby");
+        ASSERT_TRUE(longer.has_value());
+        EXPECT_EQ(longer->root->name, "game/extra");
+        EXPECT_EQ(longer->id, "ruby");
+        EXPECT_FALSE(registry.FindDocument("game/gems/").has_value());
+        EXPECT_FALSE(registry.FindDocument("game/gems").has_value());
+        EXPECT_FALSE(registry.FindDocument("game/typo/ruby").has_value());
+        EXPECT_FALSE(registry.FindDocument("other/gems/ruby").has_value());
+        EXPECT_FALSE(registry.FindDocument("gamegems/ruby").has_value());
+        EXPECT_FALSE(registry.FindDocument("ApplicationConfig").has_value());
+    }
+
     TEST(ContentRootTest, AFolderOfAReflectedTypeCooksItAsAStrictConfigOfThatType) {
         const ContentRootFolder gems = ContentRootFolderOf<RootGemDoc>("gems");
 

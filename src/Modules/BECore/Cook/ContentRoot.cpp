@@ -129,4 +129,24 @@ namespace BECore {
         return nullptr;
     }
 
+    Optional<ContentDocumentRef> ContentRootRegistry::FindDocument(StringView configName) const {
+        for (const ContentRoot& root : _roots) {
+            // A root name may hold a `/`, so each root is tried with its whole name
+            if (configName.size() <= root.name.size() + 1 || configName.substr(0, root.name.size()) != root.name || configName[root.name.size()] != kSeparator) {
+                continue;
+            }
+            const StringView rest = configName.substr(root.name.size() + 1);
+            const size_t folderEnd = rest.find(kSeparator);
+            if (folderEnd == StringView::npos || folderEnd + 1 >= rest.size()) {
+                continue;
+            }
+            for (size_t i = 0; i < root.types.size(); ++i) {
+                if (root.types[i].folder == rest.substr(0, folderEnd)) {
+                    return ContentDocumentRef{&root, i, rest.substr(folderEnd + 1)};
+                }
+            }
+        }
+        return std::nullopt;
+    }
+
 }  // namespace BECore
