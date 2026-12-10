@@ -93,8 +93,7 @@ namespace BECore {
         if (result == VK_ERROR_INCOMPATIBLE_DRIVER) {
             return std::unexpected(VulkanDeviceError::NoDriver);
         }
-        if (result != VK_SUCCESS) {
-            LOG_ERROR("Vulkan: vkCreateInstance failed with VkResult {}", static_cast<int>(result));
+        if (!VulkanSucceeded(result, "vkCreateInstance")) {
             return std::unexpected(VulkanDeviceError::Failed);
         }
         return {};
@@ -110,8 +109,7 @@ namespace BECore {
         if (result == VK_SUCCESS) {
             result = vkEnumeratePhysicalDevices(_instance, &count, devices.data());
         }
-        if (result != VK_SUCCESS) {
-            LOG_ERROR("Vulkan: vkEnumeratePhysicalDevices failed with VkResult {}", static_cast<int>(result));
+        if (!VulkanSucceeded(result, "vkEnumeratePhysicalDevices")) {
             return std::unexpected(VulkanDeviceError::Failed);
         }
 
@@ -351,16 +349,14 @@ namespace BECore {
         allocInfo.commandBufferCount = 1;
 
         VkCommandBuffer cmd = VK_NULL_HANDLE;
-        if (const VkResult result = vkAllocateCommandBuffers(_device, &allocInfo, &cmd); result != VK_SUCCESS) {
-            LOG_ERROR("VulkanDevice: vkAllocateCommandBuffers failed with VkResult {}", static_cast<int>(result));
+        if (!VulkanSucceeded(vkAllocateCommandBuffers(_device, &allocInfo, &cmd), "vkAllocateCommandBuffers")) {
             return VK_NULL_HANDLE;
         }
 
         VkCommandBufferBeginInfo beginInfo{};
         beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
         beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-        if (const VkResult result = vkBeginCommandBuffer(cmd, &beginInfo); result != VK_SUCCESS) {
-            LOG_ERROR("VulkanDevice: vkBeginCommandBuffer failed with VkResult {}", static_cast<int>(result));
+        if (!VulkanSucceeded(vkBeginCommandBuffer(cmd, &beginInfo), "vkBeginCommandBuffer")) {
             vkFreeCommandBuffers(_device, pool, 1, &cmd);
             return VK_NULL_HANDLE;
         }
@@ -374,21 +370,15 @@ namespace BECore {
         submitInfo.commandBufferCount = 1;
         submitInfo.pCommandBuffers = &cmd;
 
-        VkResult result = vkEndCommandBuffer(cmd);
-        if (result != VK_SUCCESS) {
-            LOG_ERROR("VulkanDevice: vkEndCommandBuffer failed with VkResult {}", static_cast<int>(result));
-        } else {
-            result = vkQueueSubmit(_graphicsQueue, 1, &submitInfo, VK_NULL_HANDLE);
-            if (result != VK_SUCCESS) {
-                LOG_ERROR("VulkanDevice: vkQueueSubmit failed with VkResult {}", static_cast<int>(result));
-            } else {
-                // Only a submit that was accepted can be waited for
-                vkQueueWaitIdle(_graphicsQueue);
-            }
+        bool finished = false;
+        if (VulkanSucceeded(vkEndCommandBuffer(cmd), "vkEndCommandBuffer") && VulkanSucceeded(vkQueueSubmit(_graphicsQueue, 1, &submitInfo, VK_NULL_HANDLE), "vkQueueSubmit")) {
+            // Only a submit that was accepted can be waited for
+            vkQueueWaitIdle(_graphicsQueue);
+            finished = true;
         }
 
         vkFreeCommandBuffers(_device, pool, 1, &cmd);
-        return result == VK_SUCCESS;
+        return finished;
     }
 
 }  // namespace BECore
