@@ -44,6 +44,11 @@ namespace BECore {
         /// pixels, or divide the result by the scale to them. A triangle without area gives 0.
         [[nodiscard]] static float TexelsPerPixel(const GeometryVertex& a, const GeometryVertex& b, const GeometryVertex& c, float textureWidth, float textureHeight);
 
+        /// What ChooseLevel(TexelsPerPixel(a, b, c, textureWidth, textureHeight), levelCount) gives, but a triangle that is clearly on level 0
+        /// is found without the square roots, and a picture of one level without any arithmetic: the choice of a backend that draws a
+        /// triangle at a time.
+        [[nodiscard]] static uint32_t ChooseTriangleLevel(const GeometryVertex& a, const GeometryVertex& b, const GeometryVertex& c, float textureWidth, float textureHeight, uint32_t levelCount);
+
         /// Builds the levels @p mips allows from @p rgba, which holds `width * height * kTexelBytes` bytes, rows from the top
         MipChain(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips, TexelContent content = TexelContent::Color);
 

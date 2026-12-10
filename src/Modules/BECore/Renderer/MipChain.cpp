@@ -19,6 +19,31 @@ namespace BECore {
         // A ratio of exactly a power of two comes out of texture coordinates a rounding error below it
         constexpr float kLevelSlack = 1.0001f;
         constexpr float kHalfSize = 2.0f;
+        // The squares of ChooseTriangleLevel() are a few ulps off the ratio they stand for; a triangle this much (in the squares) under the
+        // edge of level 1 is on level 0 whichever way the float rounding goes
+        constexpr float kSquareMargin = 1.001f;
+
+        // The derivatives of the texels (in units of the texture) along the axes of the positions of a triangle, and the determinant of its
+        // edges: the numerators and the divisor of MipChain::TexelsPerPixel()
+        struct TexelRates {
+            float alongXu = 0.0f;
+            float alongXv = 0.0f;
+            float alongYu = 0.0f;
+            float alongYv = 0.0f;
+            float determinant = 0.0f;
+        };
+
+        TexelRates MakeTexelRates(const GeometryVertex& a, const GeometryVertex& b, const GeometryVertex& c, float textureWidth, float textureHeight) {
+            const float x1 = b.x - a.x;
+            const float y1 = b.y - a.y;
+            const float x2 = c.x - a.x;
+            const float y2 = c.y - a.y;
+            const float u1 = (b.u - a.u) * textureWidth;
+            const float v1 = (b.v - a.v) * textureHeight;
+            const float u2 = (c.u - a.u) * textureWidth;
+            const float v2 = (c.v - a.v) * textureHeight;
+            return {u1 * y2 - u2 * y1, v1 * y2 - v2 * y1, u2 * x1 - u1 * x2, v2 * x1 - v1 * x2, x1 * y2 - x2 * y1};
+        }
 
         // Both ways of the sRGB curve as tables, because a pow per texel is too slow for a large file. Linear light is kept in 16 bits,
         // fine enough that every byte comes back from its own value.
@@ -183,21 +208,26 @@ namespace BECore {
     }
 
     float MipChain::TexelsPerPixel(const GeometryVertex& a, const GeometryVertex& b, const GeometryVertex& c, float textureWidth, float textureHeight) {
-        const float x1 = b.x - a.x;
-        const float y1 = b.y - a.y;
-        const float x2 = c.x - a.x;
-        const float y2 = c.y - a.y;
-        const float determinant = x1 * y2 - x2 * y1;
-        if (determinant == 0.0f) {
+        const TexelRates rates = MakeTexelRates(a, b, c, textureWidth, textureHeight);
+        if (rates.determinant == 0.0f) {
             return 0.0f;
         }
-        const float u1 = (b.u - a.u) * textureWidth;
-        const float v1 = (b.v - a.v) * textureHeight;
-        const float u2 = (c.u - a.u) * textureWidth;
-        const float v2 = (c.v - a.v) * textureHeight;
-        const float alongX = std::hypot(u1 * y2 - u2 * y1, v1 * y2 - v2 * y1);
-        const float alongY = std::hypot(u2 * x1 - u1 * x2, v2 * x1 - v1 * x2);
-        return std::max(alongX, alongY) / std::abs(determinant);
+        const float alongX = std::hypot(rates.alongXu, rates.alongXv);
+        const float alongY = std::hypot(rates.alongYu, rates.alongYv);
+        return std::max(alongX, alongY) / std::abs(rates.determinant);
+    }
+
+    uint32_t MipChain::ChooseTriangleLevel(const GeometryVertex& a, const GeometryVertex& b, const GeometryVertex& c, float textureWidth, float textureHeight, uint32_t levelCount) {
+        if (levelCount <= 1) {
+            return 0;
+        }
+        const TexelRates rates = MakeTexelRates(a, b, c, textureWidth, textureHeight);
+        const float largest = std::max(rates.alongXu * rates.alongXu + rates.alongXv * rates.alongXv, rates.alongYu * rates.alongYu + rates.alongYv * rates.alongYv);
+        // ChooseLevel() stays on level 0 below a ratio of kHalfSize / kLevelSlack, the ratio being the root of `largest` over the determinant
+        if (largest * (kLevelSlack * kLevelSlack * kSquareMargin) < kHalfSize * kHalfSize * rates.determinant * rates.determinant) {
+            return 0;
+        }
+        return ChooseLevel(TexelsPerPixel(a, b, c, textureWidth, textureHeight), levelCount);
     }
 
     MipChain::MipChain(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips, TexelContent content) : _width(width), _height(height), _levelCount(CountLevels(width, height, mips)) {
