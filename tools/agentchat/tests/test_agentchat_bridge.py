@@ -1,6 +1,7 @@
 """agentchat_bridge.Bridge against a fake editor that keeps the editor's side of the contract (src/Widgets/AgentChat/AgentChatSession), and
 the fake backend: the request is handed over once, deltas, tools and the end come back, a cancel reaches the backend."""
 
+import sys
 import threading
 import time
 
@@ -463,3 +464,19 @@ def test_main_reads_the_settings_file_it_is_given_not_the_machines(tmp_path, mon
     monkeypatch.setattr(agentchat_bridge.agentchat_settings, "LOCAL_SETTINGS", machine)
     assert agentchat_bridge.main(["--settings", str(given)]) == 2
     assert "given.json" in capsys.readouterr().err
+
+
+def test_main_with_a_log_writes_what_it_prints_there_not_to_the_console(tmp_path, monkeypatch, capsys):
+    bad = tmp_path / "bad.json"
+    bad.write_text("{oops", encoding="utf-8")
+    log = tmp_path / "logs" / "agentchat-bridge.log"
+    # main points the process's streams at the file; the test gives them back
+    monkeypatch.setattr(sys, "stdout", sys.stdout)
+    monkeypatch.setattr(sys, "stderr", sys.stderr)
+    assert agentchat_bridge.main(["--settings", str(bad), "--log", str(log), "--port", "9"]) == 2
+    sys.stdout.flush()
+    sys.stderr.flush()
+    text = log.read_text(encoding="utf-8")
+    assert "for the editor on port 9" in text
+    assert "bad.json" in text
+    assert "bad.json" not in capsys.readouterr().err

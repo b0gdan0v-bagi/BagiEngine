@@ -1,20 +1,56 @@
 #include "AgentChatPanelModel.h"
 
 #include <BECore/Control/ControlService.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <Events/ApplicationEvents.h>
 #include <Generated/AgentChatPanelModel.gen.hpp>
+#include <Widgets/AgentChat/AgentChatLaunch.h>
 #include <Widgets/AgentChat/AgentChatSession.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/Feedback/ToastEvents.h>
+#include <Widgets/SceneEditor/ISceneEditorHost.h>
+#include <chrono>
 
 namespace BECore {
 
     namespace {
 
         constexpr StringView kNotConnectedText = "Agent not connected";
+        constexpr StringView kStartingText = "Starting the agent...";
         constexpr StringView kReadyText = "Agent ready";
         constexpr StringView kBusyText = "Agent busy";
         constexpr StringView kNotConfiguredText = "Agent not configured";
+        constexpr StringView kBridgeLog = "agentchat-bridge.log";
+        constexpr StringView kStartControlTip = "Turn on the editor's control API and run the agent for it; it stops when the editor closes";
+        constexpr StringView kStartBridgeTip = "Run tools/agentchat/agentchat_bridge.py of the engine for this editor; it stops when the editor closes";
+        constexpr StringView kNoSelectionText = "Select a node in the Scene Editor first";
+        constexpr StringView kAttachOpen = " [selected: ";
+        /// Paths named in the attached line; the others are only counted, so a selection of a hundred nodes stays a line
+        constexpr size_t kMaxAttachedPaths = 8;
+        /// What follows the last path: " (+18446744073709551615 more)]" at the longest
+        constexpr size_t kAttachTailReserve = 32;
+
+        double SteadySeconds() {
+            return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        }
+
+        bool LaunchEngineBridge(uint16_t port, String& error) {
+            const Vector<Path> layers = CoreManager::GetFileSystem().GetMountLayers(MountPoints::config);
+            const auto script = FindAgentChatBridge(layers);
+            if (!script) {
+                error = Format("no {} under the content roots (a packaged build?)", kAgentChatBridgeScript);
+                return false;
+            }
+            return LaunchAgentChatBridge(*script, port, EditorUserDirectory() / kBridgeLog, error);
+        }
+
+        /// A node's name in the attached line: its `scene_tree` path, or its id when no path names it
+        String NameOfSelected(const SceneSelectedNode& node) {
+            return node.path.empty() ? Format("id {}", node.id) : node.path;
+        }
 
         /// A message of spaces and line breaks only is no message
         bool HasText(const String& text) {
@@ -26,9 +62,9 @@ namespace BECore {
             return false;
         }
 
-        AgentChatServiceLine LineOf(const AgentChatSession& session) {
+        AgentChatServiceLine LineOf(const AgentChatSession& session, bool starting) {
             if (!session.IsServiceConnected()) {
-                return AgentChatServiceLine::NotConnected;
+                return starting ? AgentChatServiceLine::Starting : AgentChatServiceLine::NotConnected;
             }
             switch (session.GetSidecar().state) {
                 case AgentChatSidecarState::Ready:
@@ -47,6 +83,9 @@ namespace BECore {
                 case AgentChatServiceLine::NotConnected:
                     text.append(kNotConnectedText.data(), kNotConnectedText.size());
                     break;
+                case AgentChatServiceLine::Starting:
+                    text.append(kStartingText.data(), kStartingText.size());
+                    break;
                 case AgentChatServiceLine::Ready:
                     text.append(kReadyText.data(), kReadyText.size());
                     break;
@@ -62,6 +101,35 @@ namespace BECore {
             }
         }
 
+        /// The line Attach selection appends, the primary first and then the others from the latest: the paths that fit @p room bytes (at most
+        /// `kMaxAttachedPaths`) and how many are left out; empty when not even one fits
+        String AttachedLine(const SceneSelectionRead& selection, size_t room) {
+            String line;
+            size_t named = 0;
+            for (size_t at = selection.nodes.size(); at > 0 && named < kMaxAttachedPaths; --at) {
+                const String name = NameOfSelected(selection.nodes[at - 1]);
+                const size_t separator = named == 0 ? 0 : 2;
+                if (kAttachOpen.size() + line.size() + separator + name.size() + kAttachTailReserve > room) {
+                    break;
+                }
+                if (named != 0) {
+                    line.append(", ");
+                }
+                line.append(name);
+                ++named;
+            }
+            if (named == 0) {
+                return String();
+            }
+            String result(kAttachOpen.data(), kAttachOpen.size());
+            result.append(line);
+            if (named < selection.count) {
+                AppendFormat(result, " (+{} more)", selection.count - named);
+            }
+            result.push_back(']');
+            return result;
+        }
+
     }  // namespace
 
     TypedRef AgentChatPanelModel::GetObject() {
@@ -69,12 +137,24 @@ namespace BECore {
     }
 
     void AgentChatPanelModel::SetServices(AgentChatPanelServices services) {
-        _services = services;
+        _services = std::move(services);
         _seen = false;
     }
 
     AgentChatSession& AgentChatPanelModel::GetSession() const {
         return _services.session != nullptr ? *_services.session : AgentChatSession::GetInstance();
+    }
+
+    ControlServerStatus AgentChatPanelModel::ControlStatus() {
+        if (_services.controlStatus) {
+            return _services.controlStatus();
+        }
+        ControlService& control = _services.control != nullptr ? *_services.control : CoreManager::GetControlService();
+        return control.GetServerStatus();
+    }
+
+    double AgentChatPanelModel::Now() {
+        return _services.clock ? _services.clock() : SteadySeconds();
     }
 
     void AgentChatPanelModel::Initialize() {
@@ -83,15 +163,83 @@ namespace BECore {
         Update();
     }
 
+    bool AgentChatPanelModel::IsStarting() {
+        return _bridgeStartedAt >= 0.0 && Now() - _bridgeStartedAt < kBridgeStartSeconds;
+    }
+
+    void AgentChatPanelModel::StartBridge(uint16_t port) {
+        _bridgeError.clear();
+        _stale = true;
+        const bool launched = _services.launchBridge ? _services.launchBridge(port, _bridgeError) : LaunchEngineBridge(port, _bridgeError);
+        if (launched) {
+            _bridgeStartedAt = Now();
+        }
+    }
+
+    void AgentChatPanelModel::RunService(StringView argument) {
+        if (argument == AgentChatPanelArgs::kDisconnect) {
+            GetSession().RequestSidecarStop();
+            return;
+        }
+        if (argument != AgentChatPanelArgs::kStart) {
+            return;
+        }
+        const ControlServerStatus control = ControlStatus();
+        if (control.listening) {
+            StartBridge(control.port);
+            return;
+        }
+        // The sidecar talks to the editor over the control API, so Start turns it on first and the next Update starts the sidecar once it listens
+        _bridgeWaitsForControl = true;
+        _stale = true;
+        if (_services.startControl) {
+            _services.startControl();
+        } else {
+            ApplicationEvents::StartControlServerRequestEvent::Emit();
+        }
+    }
+
+    void AgentChatPanelModel::RefreshService(AgentChatServiceLine line) {
+        AgentChatSession& session = GetSession();
+        const bool listening = _controlListening;
+        const bool connected = line != AgentChatServiceLine::NotConnected && line != AgentChatServiceLine::Starting;
+        SetServiceText(_view.serviceText, line, session.GetSidecar());
+        _view.canStart = line == AgentChatServiceLine::NotConnected;
+        _view.canDisconnect = connected;
+        _view.startTip = listening ? String(kStartBridgeTip) : String(kStartControlTip);
+        _view.controlFailed = !listening && _bridgeWaitsForControl;
+        // Shown while no sidecar polls and the panel's Start has given none: it failed to start one, or the one it started did not connect
+        const bool didNotConnect = _bridgeStartedAt >= 0.0 && _bridgeError.empty() && line == AgentChatServiceLine::NotConnected;
+        _view.hasByHand = line == AgentChatServiceLine::NotConnected && (didNotConnect || !_bridgeError.empty());
+        _view.byHandText = didNotConnect
+                               ? Format("It did not connect: see {} in the editor's user folder, or run it by hand: python engine/{} --port {}", kBridgeLog, kAgentChatBridgeScript, _controlPort)
+                               : Format("Run it by hand: python engine/{} --port {}", kAgentChatBridgeScript, _controlPort);
+        _view.bridgeError = _bridgeError;
+        _view.hasBridgeError = !_bridgeError.empty() && line == AgentChatServiceLine::NotConnected;
+    }
+
     void AgentChatPanelModel::Update() {
         AgentChatSession& session = GetSession();
         session.Refresh();
-        const AgentChatServiceLine line = LineOf(session);
-        if (!_seen || session.GetVersion() != _lastVersion || line != _view.serviceLine) {
+        const ControlServerStatus control = ControlStatus();
+        if (control.listening && _bridgeWaitsForControl) {
+            _bridgeWaitsForControl = false;
+            StartBridge(control.port);
+        }
+        const bool connected = session.IsServiceConnected();
+        if (connected && _bridgeStartedAt >= 0.0) {
+            _bridgeStartedAt = -1.0;
+            _stale = true;
+        }
+        const AgentChatServiceLine line = LineOf(session, !connected && IsStarting());
+        if (!_seen || _stale || session.GetVersion() != _lastVersion || line != _view.serviceLine || control.listening != _controlListening || control.port != _controlPort) {
+            _controlListening = control.listening;
+            _controlPort = control.port;
             _view.serviceLine = line;
-            SetServiceText(_view.serviceText, line, session.GetSidecar());
+            RefreshService(line);
             _view.version = session.GetVersion();
             _lastVersion = session.GetVersion();
+            _stale = false;
             _seen = true;
         }
         const bool inWork = session.IsTurnInWork();
@@ -100,6 +248,8 @@ namespace BECore {
         _view.canSend = !inWork && HasText(_view.input);
         _view.canStop = inWork;
         _view.canClear = !inWork && _view.hasMessages;
+        const ISceneEditorHost* const host = SceneEditorHostRegistry::GetInstance().Get();
+        _view.canAttach = !inWork && host != nullptr && host->GetInspected().hasSelection;
     }
 
     void AgentChatPanelModel::ShowError(StringView text) const {
@@ -118,10 +268,29 @@ namespace BECore {
         _view.input.clear();
     }
 
-    bool AgentChatPanelModel::RunCommand(StringView id, StringView /*argument*/) {
+    void AgentChatPanelModel::AttachSelection() {
+        ISceneEditorHost* const host = SceneEditorHostRegistry::GetInstance().Get();
+        const SceneSelectionRead selection = host != nullptr ? host->ReadSelection() : SceneSelectionRead{};
+        if (selection.nodes.empty()) {
+            ShowError(kNoSelectionText);
+            return;
+        }
+        const size_t used = _view.input.size();
+        const size_t room = used < AgentChatSession::kMaxMessageBytes ? AgentChatSession::kMaxMessageBytes - used : 0;
+        const String line = AttachedLine(selection, room);
+        if (line.empty()) {
+            ShowError("The message has no room for the selection");
+            return;
+        }
+        _view.input.append(line);
+    }
+
+    bool AgentChatPanelModel::RunCommand(StringView id, StringView argument) {
         const PoolString send = EditorCommandIds::kAgentChatSend;
         const PoolString stop = EditorCommandIds::kAgentChatStop;
         const PoolString clear = EditorCommandIds::kAgentChatClear;
+        const PoolString service = EditorCommandIds::kAgentChatService;
+        const PoolString attach = EditorCommandIds::kAgentChatAttachSelection;
         if (id == send.ToStringView()) {
             SendTyped();
         } else if (id == stop.ToStringView()) {
@@ -130,6 +299,10 @@ namespace BECore {
             if (!GetSession().Clear()) {
                 ShowError("Stop the turn in work before clearing the conversation");
             }
+        } else if (id == service.ToStringView()) {
+            RunService(argument);
+        } else if (id == attach.ToStringView()) {
+            AttachSelection();
         } else {
             return false;
         }

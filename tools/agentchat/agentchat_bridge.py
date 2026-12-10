@@ -3,13 +3,13 @@
 The agent chat's link to the editor (tools/agentchat/CLAUDE.md): a client of the editor's control API that pulls the user's messages
 of the Chat panel and runs them on a backend.
 
-    python3 tools/agentchat/agentchat_bridge.py [--backend fake|claude_code|agent_sdk] [--settings FILE] [--host 127.0.0.1] [--port 8765] [--exit-with-editor]
+    python3 tools/agentchat/agentchat_bridge.py [--backend fake|claude_code|agent_sdk] [--settings FILE] [--host 127.0.0.1] [--port 8765] [--exit-with-editor] [--log FILE]
 
 Start the editor with --control first (or after: the bridge waits and reconnects). Every POLL_S it calls `agentchat_poll`; the answer
 hands over a request once, a cancel while the user's Stop is asked, a reset once after Clear and a shutdown once. A request runs on the
 backend on a worker thread; its text, tool calls and end go back as `agentchat_delta`, `agentchat_tool` and `agentchat_done`. The
 contract is the editor's (src/Widgets/AgentChat/CLAUDE.md in the engine). Ctrl+C stops the bridge and cancels a run in work;
-`--exit-with-editor` also ends it when the editor goes away.
+`--exit-with-editor` also ends it when the editor goes away; the panel's Start passes it and `--log`.
 """
 
 import argparse
@@ -233,8 +233,14 @@ def main(argv=None):
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"the editor's control port (default {DEFAULT_PORT})")
     parser.add_argument("--backend", choices=agentchat_settings.BACKENDS, help=f"the backend (default: the one of {agentchat_settings.LOCAL_SETTINGS.name})")
     parser.add_argument("--settings", type=Path, help=f"the settings file (default {agentchat_settings.LOCAL_SETTINGS.name} next to this script); the checks give theirs")
-    parser.add_argument("--exit-with-editor", action="store_true", help="exit when the editor goes away")
+    parser.add_argument("--exit-with-editor", action="store_true", help="exit when the editor goes away (the panel started this bridge)")
+    parser.add_argument("--log", type=Path, help="append the bridge's lines to this file (the panel starts it without a console)")
     args = parser.parse_args(argv)
+    if args.log:
+        args.log.parent.mkdir(parents=True, exist_ok=True)
+        # pythonw has no stdout at all: everything the bridge and its errors print goes to the file
+        sys.stdout = sys.stderr = open(args.log, "a", encoding="utf-8", buffering=1)
+        print(f"--- bridge {time.strftime('%Y-%m-%d %H:%M:%S')} for the editor on port {args.port}")
     try:
         settings = agentchat_settings.load_settings(args.settings)
     except agentchat_settings.SettingsError as error:

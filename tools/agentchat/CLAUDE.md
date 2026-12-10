@@ -24,15 +24,15 @@ The program behind the editor's Chat panel: a Python **sidecar**, a client of th
 
 ## Running it
 
-Start the editor with `--control`, open View > Agent Chat, then:
+Open View > Agent Chat in the editor and press **Start the agent**: the panel turns the control API on when it is off and runs the bridge below for it (`--exit-with-editor --log <editor user folder>/agentchat-bridge.log`; Disconnect ends it). By hand, with the editor started with `--control`:
 
 ```bash
-python3 tools/agentchat/agentchat_bridge.py [--backend fake] [--settings FILE] [--host 127.0.0.1] [--port 8765] [--exit-with-editor]
+python3 tools/agentchat/agentchat_bridge.py [--backend fake] [--settings FILE] [--host 127.0.0.1] [--port 8765] [--exit-with-editor] [--log FILE]
 python3 -m pytest tools/agentchat/tests        # .venv/bin/python on macOS
 python3 tools/agentchat/headless_check.py --exe build/macos-debug/bin/BagiStress [--backend claude_code]
 ```
 
-The bridge waits and reconnects while the editor is away. `--exit-with-editor` ends it with the editor (the panel will start it so). Ctrl+C or a `shutdown` from the editor cancels a run in work and exits.
+The bridge waits and reconnects while the editor is away. `--exit-with-editor` ends it with the editor (the panel starts it so) and `--log FILE` appends its lines to a file (the panel has no console to give it). Ctrl+C or a `shutdown` from the editor cancels a run in work and exits.
 
 ## Settings
 

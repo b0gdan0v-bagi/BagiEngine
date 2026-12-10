@@ -168,10 +168,13 @@ namespace BECore {
         /// Show and hide the Agent Chat panel (the `command` of its asset); hidden at start, no default chord
         inline constexpr auto kViewAgentChat = "view.agentChat"_intern;
         /// The buttons of the Agent Chat panel (and Enter in its input): AgentChatPanelModel sends the typed message, stops the turn in work and forgets the
-        /// conversation, only while its panel is open
+        /// conversation, starts or stops the sidecar (the literal `argument`s of `AgentChatPanelArgs`) and appends the Scene Editor's selection to the typed
+        /// message, only while its panel is open
         inline constexpr auto kAgentChatSend = "agentChat.send"_intern;
         inline constexpr auto kAgentChatStop = "agentChat.stop"_intern;
         inline constexpr auto kAgentChatClear = "agentChat.clear"_intern;
+        inline constexpr auto kAgentChatService = "agentChat.service"_intern;
+        inline constexpr auto kAgentChatAttachSelection = "agentChat.attachSelection"_intern;
         /// Show and hide the History panel (the `command` of its asset; the Edit menu has the item); hidden at start, no default chord
         inline constexpr auto kViewHistory = "view.history"_intern;
         /// The button of a row of the History panel: HistoryPanelModel takes the undo target to the position the argument names, only while its panel is open

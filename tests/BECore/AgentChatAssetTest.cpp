@@ -5,6 +5,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Input/ImGuiItemIndex.h>
+#include <BECore/SceneEditorHostProbe.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
@@ -34,6 +35,9 @@ namespace BECore::Tests {
         constexpr StringView kSendButton = " Send";
         constexpr StringView kStopButton = " Stop";
         constexpr StringView kInputField = "##input";
+        constexpr StringView kStartButton = "Start the agent";
+        constexpr StringView kDisconnectButton = " Disconnect";
+        constexpr StringView kAttachButton = " Attach selection";
 
         Path ShippedAssetFile() {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "AgentChatPanel.xml";
@@ -66,6 +70,9 @@ namespace BECore::Tests {
             _manager.Initialize();
             AgentChatTestModel::session = &_session;
             AgentChatTestModel::service = &_service;
+            AgentChatTestModel::controlStatus = ControlServerStatus{};
+            AgentChatTestModel::launchedPorts.clear();
+            AgentChatTestModel::controlStarts = 0;
 
             ImGui::CreateContext();
             ImGuiIO& io = ImGui::GetIO();
@@ -193,7 +200,48 @@ namespace BECore::Tests {
         const String text = DrawnText();
         EXPECT_NE(text.find("Type a message"), String::npos) << text.c_str();
         EXPECT_NE(text.find("Agent not connected"), String::npos) << text.c_str();
-        EXPECT_NE(text.find("agentchat_bridge.py"), String::npos) << "the line that starts the sidecar by hand: " << text.c_str();
+        EXPECT_EQ(text.find("agentchat_bridge.py"), String::npos) << "no command to type: " << text.c_str();
+        EXPECT_NE(Find(kStartButton), nullptr);
+        EXPECT_EQ(Find(kDisconnectButton), nullptr);
+    }
+
+    TEST_F(AgentChatAssetTest, StartTurnsTheControlApiOnThenRunsTheSidecarAndDisconnectStopsIt) {
+        Open();
+        ASSERT_NO_FATAL_FAILURE(Click(kStartButton));
+        EXPECT_EQ(AgentChatTestModel::controlStarts, 1);
+        EXPECT_NE(DrawnText().find("control API did not start"), String::npos) << "still off";
+
+        AgentChatTestModel::controlStatus.listening = true;
+        AgentChatTestModel::controlStatus.port = 8765;
+        Settle();
+        ASSERT_EQ(AgentChatTestModel::launchedPorts.size(), 1u);
+        const String starting = DrawnText();
+        EXPECT_NE(starting.find("Starting the agent"), String::npos) << starting.c_str();
+        EXPECT_EQ(Find(kStartButton), nullptr);
+
+        Call("agentchat_poll", kReadyPoll);
+        EXPECT_NE(Find(kDisconnectButton), nullptr);
+        EXPECT_EQ(Find(kStartButton), nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click(kDisconnectButton));
+        EXPECT_TRUE(BoolOf(Call("agentchat_poll", kReadyPoll).Result(), "shutdown").value_or(false));
+    }
+
+    TEST_F(AgentChatAssetTest, AttachSelectionIsEnabledWithASelectionAndPutsItInTheInput) {
+        ProbeSceneEditorHost host;
+        const SceneEditorHostHandle handle = SceneEditorHostRegistry::GetInstance().Register(host);
+        Open();
+        ASSERT_NO_FATAL_FAILURE(Click(kAttachButton));
+        EXPECT_EQ(host.selectionReads, 0u) << "nothing is selected: the button is disabled";
+        host.SelectOne("Board");
+        host.selection.count = 1;
+        host.selection.nodes.push_back(SceneSelectedNode{4, "Board", "Board", {}});
+        Settle();
+
+        ASSERT_NO_FATAL_FAILURE(Click(kAttachButton));
+        EXPECT_EQ(host.selectionReads, 1u);
+        ASSERT_NO_FATAL_FAILURE(Click(kSendButton));
+        ASSERT_EQ(_session.GetMessages().size(), 1u);
+        EXPECT_EQ(_session.GetMessages()[0].text, " [selected: Board]");
     }
 
     TEST_F(AgentChatAssetTest, ATypedMessageIsSentByEnterAndAScriptedReplyAppearsInTheTranscript) {

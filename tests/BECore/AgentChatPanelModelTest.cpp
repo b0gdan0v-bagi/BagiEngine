@@ -1,12 +1,16 @@
 // The Agent Chat panel's model over a session and a control service of its own: the service line, the buttons' state, the commands.
 
 #include <BECore/Control/ControlService.h>
+#include <BECore/SceneEditorHostProbe.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/Printers.h>
+#include <Events/SubscriptionHolder.h>
+#include <Widgets/AgentChat/AgentChatLaunch.h>
 #include <Widgets/AgentChat/AgentChatPanelModel.h>
 #include <Widgets/AgentChat/AgentChatSession.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -15,14 +19,59 @@ namespace BECore::Tests {
 
         constexpr int kSteadyFrames = 10;
         constexpr StringView kReadyPoll = R"({"backend":"fake","state":"ready"})";
+        constexpr uint16_t kPort = 8765;
 
+        class ToastRecorder : public SubscriptionHolder {
+        public:
+            ToastRecorder() {
+                Subscribe<EditorToastEvent, &ToastRecorder::OnToast>(this);
+            }
+
+            void OnToast(const EditorToastEvent& event) {
+                texts.push_back(event.text);
+            }
+
+            Vector<String> texts;
+        };
+
+        /// The panel's model over a session, a control service and a clock of its own; the sidecar's start and the control API's are fakes
         class AgentChatPanelModelTest : public ::testing::Test {
         protected:
             AgentChatPanelModelTest() : session([this] { return now; }) {}
 
             void SetUp() override {
-                model.SetServices({&session, &service});
+                AgentChatPanelServices services;
+                services.session = &session;
+                services.control = &service;
+                services.controlStatus = [this] { return control; };
+                services.clock = [this] { return now; };
+                services.launchBridge = [this](uint16_t port, String& error) {
+                    launchedPorts.push_back(port);
+                    error = launchError;
+                    return launchError.empty();
+                };
+                services.startControl = [this] { ++controlStarts; };
+                model.SetServices(std::move(services));
                 model.Initialize();
+            }
+
+            void Listen() {
+                control.listening = true;
+                control.port = kPort;
+            }
+
+            /// A node selected in the Scene Editor, as its host reads it
+            static SceneSelectedNode Node(uint64_t id, StringView path) {
+                SceneSelectedNode node;
+                node.id = id;
+                node.path = path;
+                return node;
+            }
+
+            void Select(Vector<SceneSelectedNode> nodes, size_t count = 0) {
+                host.SelectOne("x");
+                host.selection.count = count != 0 ? count : nodes.size();
+                host.selection.nodes = std::move(nodes);
             }
 
             ControlReply Call(StringView method, StringView params = "{}") {
@@ -31,6 +80,11 @@ namespace BECore::Tests {
 
             void Run(const PoolString& command) {
                 model.RunCommand(command.ToStringView(), {});
+            }
+
+            bool RunService(StringView argument) {
+                const PoolString command = EditorCommandIds::kAgentChatService;
+                return model.RunCommand(command.ToStringView(), argument);
             }
 
             /// What the asset's input does: writes the bound field of the view
@@ -43,6 +97,13 @@ namespace BECore::Tests {
             }
 
             double now = 100.0;
+            ControlServerStatus control;
+            Vector<uint16_t> launchedPorts;
+            String launchError;
+            int controlStarts = 0;
+            ProbeSceneEditorHost host;
+            SceneEditorHostHandle hostHandle;
+            ToastRecorder toasts;
             ControlService service;
             AgentChatSession session;
             AgentChatPanelModel model;
@@ -157,6 +218,163 @@ namespace BECore::Tests {
                 model.Update();
             }
         });
+    }
+
+    TEST_F(AgentChatPanelModelTest, StartWithTheControlApiOffTurnsItOnAndStartsTheSidecarOnceItListens) {
+        EXPECT_TRUE(View().canStart);
+        EXPECT_FALSE(View().canDisconnect);
+
+        EXPECT_TRUE(RunService(AgentChatPanelArgs::kStart));
+        EXPECT_EQ(controlStarts, 1);
+        EXPECT_TRUE(launchedPorts.empty());
+        EXPECT_TRUE(View().controlFailed) << "the control API is still off: the panel says it did not start";
+
+        Listen();
+        model.Update();
+        EXPECT_EQ(View().serviceLine, AgentChatServiceLine::Starting);
+        ASSERT_EQ(launchedPorts.size(), 1u);
+        EXPECT_EQ(launchedPorts[0], kPort);
+        EXPECT_FALSE(View().canStart);
+        EXPECT_FALSE(View().controlFailed);
+        model.Update();
+        EXPECT_EQ(launchedPorts.size(), 1u) << "the sidecar starts once";
+    }
+
+    TEST_F(AgentChatPanelModelTest, StartWithTheControlApiOnStartsTheSidecarAtOnce) {
+        Listen();
+        RunService(AgentChatPanelArgs::kStart);
+        EXPECT_EQ(controlStarts, 0);
+        EXPECT_EQ(launchedPorts.size(), 1u);
+        EXPECT_EQ(View().serviceLine, AgentChatServiceLine::Starting);
+        EXPECT_FALSE(View().hasByHand);
+    }
+
+    TEST_F(AgentChatPanelModelTest, ASidecarThatPollsEndsTheStartAndOffersDisconnect) {
+        Listen();
+        RunService(AgentChatPanelArgs::kStart);
+        Call("agentchat_poll", kReadyPoll);
+        model.Update();
+        EXPECT_EQ(View().serviceLine, AgentChatServiceLine::Ready);
+        EXPECT_FALSE(View().canStart);
+        EXPECT_TRUE(View().canDisconnect);
+
+        now += AgentChatSession::kServiceTimeoutSeconds + 1.0;
+        model.Update();
+        EXPECT_EQ(View().serviceLine, AgentChatServiceLine::NotConnected) << "a sidecar that stopped polling is gone, and the start window is over";
+        EXPECT_TRUE(View().canStart);
+        EXPECT_FALSE(View().hasByHand);
+    }
+
+    TEST_F(AgentChatPanelModelTest, ASidecarThatDoesNotPollInTimeSaysWhereItsLogIs) {
+        Listen();
+        RunService(AgentChatPanelArgs::kStart);
+        now += AgentChatPanelModel::kBridgeStartSeconds;
+        model.Update();
+        EXPECT_EQ(View().serviceLine, AgentChatServiceLine::NotConnected);
+        EXPECT_TRUE(View().canStart);
+        EXPECT_TRUE(View().hasByHand);
+        EXPECT_NE(View().byHandText.find("It did not connect"), String::npos);
+        EXPECT_NE(View().byHandText.find("agentchat-bridge.log"), String::npos);
+        EXPECT_NE(View().byHandText.find(Format("--port {}", kPort)), String::npos);
+    }
+
+    TEST_F(AgentChatPanelModelTest, ASidecarThatCannotStartShowsWhyAndIsNotStarting) {
+        Listen();
+        launchError = "no python";
+        RunService(AgentChatPanelArgs::kStart);
+        EXPECT_EQ(View().serviceLine, AgentChatServiceLine::NotConnected);
+        EXPECT_TRUE(View().canStart);
+        EXPECT_TRUE(View().hasBridgeError);
+        EXPECT_EQ(View().bridgeError, "no python");
+        EXPECT_TRUE(View().hasByHand);
+        EXPECT_EQ(View().byHandText.find("It did not connect"), String::npos);
+    }
+
+    TEST_F(AgentChatPanelModelTest, DisconnectAsksTheSidecarToStopAndAFailedTurnSaysSo) {
+        Call("agentchat_poll", kReadyPoll);
+        Type("hi");
+        Run(EditorCommandIds::kAgentChatSend);
+        Call("agentchat_poll", kReadyPoll);
+        ASSERT_EQ(session.GetTurn().state, AgentChatTurnState::Running);
+
+        EXPECT_TRUE(RunService(AgentChatPanelArgs::kDisconnect));
+        EXPECT_TRUE(BoolOf(Call("agentchat_poll", kReadyPoll).Result(), "shutdown").value_or(false));
+        EXPECT_EQ(session.GetTurn().state, AgentChatTurnState::Failed);
+    }
+
+    TEST_F(AgentChatPanelModelTest, AnUnknownServiceArgumentDoesNothing) {
+        Listen();
+        EXPECT_TRUE(RunService("restart"));
+        EXPECT_TRUE(RunService({}));
+        EXPECT_TRUE(launchedPorts.empty());
+        EXPECT_EQ(controlStarts, 0);
+    }
+
+    TEST_F(AgentChatPanelModelTest, AttachAppendsTheSelectedPathsToTheTypedText) {
+        hostHandle = SceneEditorHostRegistry::GetInstance().Register(host);
+        Select({Node(4, "Board"), Node(9, "Board/Cell[1]")});
+        Type("move");
+        model.Update();
+        EXPECT_TRUE(View().canAttach);
+
+        Run(EditorCommandIds::kAgentChatAttachSelection);
+        EXPECT_EQ(View().input, "move [selected: Board/Cell[1], Board]") << "the primary, the last selected, comes first";
+    }
+
+    TEST_F(AgentChatPanelModelTest, AttachNamesAtMostEightPathsAndCountsTheRest) {
+        hostHandle = SceneEditorHostRegistry::GetInstance().Register(host);
+        Vector<SceneSelectedNode> nodes;
+        for (uint64_t id = 1; id <= 12; ++id) {
+            nodes.push_back(Node(id, Format("N{}", id)));
+        }
+        Select(std::move(nodes));
+
+        Run(EditorCommandIds::kAgentChatAttachSelection);
+        EXPECT_EQ(View().input, " [selected: N12, N11, N10, N9, N8, N7, N6, N5 (+4 more)]");
+    }
+
+    TEST_F(AgentChatPanelModelTest, AttachCountsNodesPastTheHostsListAndNamesAPathlessNodeByItsId) {
+        hostHandle = SceneEditorHostRegistry::GetInstance().Register(host);
+        Select({Node(4, ""), Node(9, "Deep")}, 40);
+
+        Run(EditorCommandIds::kAgentChatAttachSelection);
+        EXPECT_EQ(View().input, " [selected: Deep, id 4 (+38 more)]");
+    }
+
+    TEST_F(AgentChatPanelModelTest, AttachNeverMakesTheTextLongerThanAMessageMayBe) {
+        hostHandle = SceneEditorHostRegistry::GetInstance().Register(host);
+        Select({Node(9, String(200, 'p')), Node(4, "Board")});
+        Type(String(AgentChatSession::kMaxMessageBytes - 100, 'a'));
+
+        Run(EditorCommandIds::kAgentChatAttachSelection);
+        EXPECT_LE(View().input.size(), AgentChatSession::kMaxMessageBytes);
+        EXPECT_NE(View().input.find("Board"), String::npos);
+        EXPECT_EQ(View().input.find(String(200, 'p')), String::npos) << "the path that does not fit is counted, not cut";
+        EXPECT_NE(View().input.find("(+1 more)"), String::npos);
+    }
+
+    TEST_F(AgentChatPanelModelTest, AttachWithNothingSelectedOrNoHostWarnsAndLeavesTheInput) {
+        Type("hello");
+        Run(EditorCommandIds::kAgentChatAttachSelection);
+        EXPECT_EQ(View().input, "hello");
+        EXPECT_EQ(toasts.texts.size(), 1u) << "no host";
+
+        hostHandle = SceneEditorHostRegistry::GetInstance().Register(host);
+        Run(EditorCommandIds::kAgentChatAttachSelection);
+        EXPECT_EQ(View().input, "hello");
+        EXPECT_EQ(toasts.texts.size(), 2u) << "a host with nothing selected";
+        EXPECT_FALSE(View().canAttach);
+    }
+
+    TEST_F(AgentChatPanelModelTest, AttachIsOfferedOnlyWhileNoTurnIsInWork) {
+        hostHandle = SceneEditorHostRegistry::GetInstance().Register(host);
+        Select({Node(4, "Board")});
+        model.Update();
+        EXPECT_TRUE(View().canAttach);
+
+        Type("hi");
+        Run(EditorCommandIds::kAgentChatSend);
+        EXPECT_FALSE(View().canAttach);
     }
 
 }  // namespace BECore::Tests

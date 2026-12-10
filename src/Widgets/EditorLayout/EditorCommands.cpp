@@ -108,6 +108,8 @@ namespace BECore {
                 {kAgentChatSend, "Agent Chat: Send", std::nullopt, false},
                 {kAgentChatStop, "Agent Chat: Stop", std::nullopt, false},
                 {kAgentChatClear, "Agent Chat: Clear", std::nullopt, false},
+                {kAgentChatService, "Agent Chat: Service (start, disconnect)", std::nullopt, false},
+                {kAgentChatAttachSelection, "Agent Chat: Attach Selection", std::nullopt, false},
                 {kViewHistory, "History", std::nullopt, true},
                 {kHistoryJump, "History: Jump To Step", std::nullopt, false},
                 {kViewPhysics, "Physics", std::nullopt, true},
