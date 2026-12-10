@@ -2,6 +2,7 @@
 
 #include <BECore/Cook/ContentCook.h>
 #include <BECore/Cook/ContentCooker.h>
+#include <BECore/Cook/ContentRoot.h>
 #include <BECore/Cook/ContentVerify.h>
 #include <cstdio>
 
@@ -52,8 +53,9 @@ namespace BECore {
     int RunCookCommand(const CookRequest& request, const FileSystem& fs) {
         const Path outDir(request.outDir);
         const ContentCookRegistry& registry = ContentCookRegistry::GetInstance();
+        const ContentRootRegistry& roots = ContentRootRegistry::GetInstance();
 
-        const CookReport cooked = CookContent(fs, outDir, registry);
+        const CookReport cooked = CookContent(fs, outDir, registry, roots);
         PrintToConsole(cooked.ToText());
         if (!cooked.Ok()) {
             return kCookExitFailed;
@@ -62,7 +64,7 @@ namespace BECore {
             return 0;
         }
 
-        const CookReport verified = VerifyCooked(fs, outDir, registry);
+        const CookReport verified = VerifyCooked(fs, outDir, registry, roots);
         PrintToConsole("verify (cooked = read back equal to its source):\n");
         PrintToConsole(verified.ToText());
         return verified.Ok() ? 0 : kCookExitFailed;

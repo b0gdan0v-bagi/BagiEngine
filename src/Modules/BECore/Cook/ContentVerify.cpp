@@ -3,6 +3,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Cook/ContentRootRead.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Reflection/BinaryDeserializer.h>
@@ -31,6 +32,11 @@ namespace BECore {
             row.path = String(path);
             row.outcome = CookOutcome::Failed;
             row.messages.push_back(eastl::move(message));
+        }
+
+        void FailRoot(CookReport& report, size_t layer, const ContentRoot& root, StringView path, String message) {
+            Fail(report, layer, path, eastl::move(message));
+            report.rows.back().mount = String(root.mount);
         }
 
         bool IsDirectory(const Path& path) {
@@ -65,6 +71,17 @@ namespace BECore {
                 return Format("'{}'", line);
             }
             return Format("'{}{}'", line.substr(0, kMaxQuotedLineLength), kEllipsis);
+        }
+
+        /// Appends the reason when the file @p copy does not have the bytes of @p source
+        void CompareCopy(const Path& source, const Path& copy, Vector<String>& messages) {
+            const Optional<String> sourceBytes = XmlDocument::ReadFileBytes(source);
+            const Optional<String> copyBytes = XmlDocument::ReadFileBytes(copy);
+            if (!sourceBytes || !copyBytes) {
+                messages.push_back(Format("the {} file cannot be read", sourceBytes ? "cooked" : "source"));
+            } else if (*sourceBytes != *copyBytes) {
+                messages.push_back(Format("the copy differs from its source ({} bytes against {})", copyBytes->size(), sourceBytes->size()));
+            }
         }
 
         Path CookedLayerFolder(const Path& cookedDir, size_t layer) {
@@ -190,13 +207,7 @@ namespace BECore {
 
         private:
             void VerifyCopy(const Path& relative, Vector<String>& messages) const {
-                const Optional<String> source = XmlDocument::ReadFileBytes(_sourceLayer / relative);
-                const Optional<String> copy = XmlDocument::ReadFileBytes(_cookedLayer / relative);
-                if (!source || !copy) {
-                    messages.push_back(Format("the {} file cannot be read", source ? "cooked" : "source"));
-                } else if (*source != *copy) {
-                    messages.push_back(Format("the copy differs from its source ({} bytes against {})", copy->size(), source->size()));
-                }
+                CompareCopy(_sourceLayer / relative, _cookedLayer / relative, messages);
             }
 
             /// Compares the cooked form of the `.xml` @p relative with what it reads as; every difference is one message
@@ -324,6 +335,115 @@ namespace BECore {
             UniquePtr<CookedLayerView> _cooked;
         };
 
+        /// Reads the source document @p sourceFile and the cooked one @p cookedFile of @p file and appends what differs or what either refuses
+        void VerifyDocument(const ContentRoot& root, const ContentRootFile& file, const Path& sourceFile, const Path& cookedFile, Vector<String>& messages) {
+            const ContentRootFolder& folder = root.types[file.kind.typeIndex];
+            auto cooked = OpenContentRootDocument(root, {{}, cookedFile, 0, file.kind.typeIndex, file.kind.name, true});
+            if (!cooked) {
+                messages.push_back(Format("the cooked file is refused: {}", cooked.error()));
+                return;
+            }
+            auto source = OpenContentRootDocument(root, {{}, sourceFile, 0, file.kind.typeIndex, file.kind.name, false});
+            if (!source) {
+                messages.push_back(Format("the source document is refused: {}", source.error()));
+                return;
+            }
+            const String sourceText = folder.cooker.describe(folder.cooker, source->Reader());
+            const String cookedText = folder.cooker.describe(folder.cooker, cooked->Reader());
+            Vector<String> sourceFindings;
+            Vector<String> cookedFindings;
+            source->Finish(sourceFindings);
+            cooked->Finish(cookedFindings);
+            for (const String& finding : sourceFindings) {
+                messages.push_back(Format("the source document: {}", finding));
+            }
+            for (const String& finding : cookedFindings) {
+                messages.push_back(Format("the cooked file: {}", finding));
+            }
+            if (!messages.empty()) {
+                return;
+            }
+            if (const String difference = DescribeDifference(sourceText, cookedText); !difference.empty()) {
+                messages.push_back(Format("'{}' reads differently from the cooked file: {}", file.kind.name, difference));
+            }
+        }
+
+        /// One layer of one content root against its cooked folder, with the rows `LayerVerifier` gives a config layer
+        void VerifyRootLayer(const ContentRoot& root, size_t layerIndex, const Path& sourceLayer, const Path& cookedDir, CookReport& report) {
+            const Path folder = sourceLayer / root.folder;
+            const Path cookedFolder = CookedContentRootFolder(cookedDir, layerIndex, root);
+            const bool sourceThere = IsDirectory(folder);
+            const bool cookedThere = IsDirectory(cookedFolder);
+            if (!sourceThere && !cookedThere) {
+                return;
+            }
+            if (!cookedThere) {
+                FailRoot(report, layerIndex, root, root.folder, Format("the cooked folder '{}' does not exist: run the cook first", cookedFolder.View()));
+                return;
+            }
+            String error;
+            const Vector<ContentRootFile> sourceFiles = sourceThere ? ListContentRootFiles(root, folder, error) : Vector<ContentRootFile>{};
+            const Vector<Path> cookedFiles = error.empty() ? ListContentFiles(cookedFolder, error) : Vector<Path>{};
+            if (!error.empty()) {
+                FailRoot(report, layerIndex, root, root.folder, eastl::move(error));
+                return;
+            }
+            HashMap<String, bool> cookedMatched;
+            for (const Path& file : cookedFiles) {
+                cookedMatched[String(file.View())] = false;
+            }
+            const auto rowPath = [&root](const Path& relative) { return Format("{}/{}", root.folder, relative.View()); };
+
+            for (const ContentRootFile& file : sourceFiles) {
+                CookRow row;
+                row.layer = layerIndex;
+                row.mount = String(root.mount);
+                row.path = rowPath(file.relative);
+                const auto asCopy = cookedMatched.find(String(file.relative.View()));
+                const bool isDocument = file.kind.kind == ContentPathKind::Xml && !file.bothForms;
+                if (IsSkippedByCook(file.relative)) {
+                    if (asCopy != cookedMatched.end()) {
+                        asCopy->second = true;
+                        row.messages.push_back("the cook skips this file, so a release must not ship it: remove it from the cooked layer");
+                    }
+                    row.outcome = row.messages.empty() ? CookOutcome::Skipped : CookOutcome::Failed;
+                } else if (file.kind.kind == ContentPathKind::Misplaced) {
+                    row.messages.push_back(file.kind.reason);
+                } else if (file.bothForms) {
+                    row.messages.push_back("a source document and a cooked one of this name are in one layer: the loader refuses both");
+                } else if (isDocument) {
+                    const auto asBinary = cookedMatched.find(String(file.cookedForm.View()));
+                    if (asBinary == cookedMatched.end()) {
+                        row.messages.push_back("the file is not in the cooked layer");
+                    } else {
+                        asBinary->second = true;
+                        if (asCopy != cookedMatched.end()) {
+                            asCopy->second = true;
+                            row.messages.push_back("the cooked layer has both the source and the cooked form of this document: the loader refuses both");
+                        } else {
+                            VerifyDocument(root, file, folder / file.relative, cookedFolder / file.cookedForm, row.messages);
+                        }
+                    }
+                    row.outcome = CookOutcome::Cooked;
+                } else if (asCopy != cookedMatched.end()) {
+                    asCopy->second = true;
+                    CompareCopy(folder / file.relative, cookedFolder / file.relative, row.messages);
+                    row.outcome = CookOutcome::Copied;
+                } else {
+                    row.messages.push_back("the file is not in the cooked layer");
+                }
+                if (!row.messages.empty()) {
+                    row.outcome = CookOutcome::Failed;
+                }
+                report.rows.push_back(eastl::move(row));
+            }
+            for (const Path& file : cookedFiles) {
+                if (!cookedMatched[String(file.View())]) {
+                    FailRoot(report, layerIndex, root, rowPath(file), "the cooked layer has this file but the source layer has nothing it is made from: the cook did not write it");
+                }
+            }
+        }
+
     }  // namespace
 
     String DescribeDifference(StringView source, StringView cooked) {
@@ -344,7 +464,7 @@ namespace BECore {
         return Format("line {}: source {}, cooked {} ({} {} differ)", first + 1, QuoteLine(a, first), QuoteLine(b, first), count, count == 1 ? "line" : "lines");
     }
 
-    CookReport VerifyCooked(const FileSystem& sourceFs, const Path& cookedDir, const ContentCookRegistry& registry) {
+    CookReport VerifyCooked(const FileSystem& sourceFs, const Path& cookedDir, const ContentCookRegistry& registry, const ContentRootRegistry& roots) {
         CookReport report;
         const Vector<Path> layers = sourceFs.GetMountLayers(MountPoints::config);
         if (layers.empty()) {
@@ -361,6 +481,19 @@ namespace BECore {
         }
         if (const Path extra = CookedLayerFolder(cookedDir, layers.size()); IsDirectory(extra)) {
             Fail(report, layers.size(), "", Format("'{}' is a cooked layer that has no source layer: the cook was made of other content", extra.View()));
+        }
+        for (const ContentRoot& root : roots.All()) {
+            const Vector<Path> rootLayers = sourceFs.GetMountLayers(PoolString::Intern(root.mount));
+            if (rootLayers.empty()) {
+                FailRoot(report, 0, root, "", Format("the file system has no '{}' layer for the content root '{}'", root.mount, root.name));
+                continue;
+            }
+            for (size_t layerIndex = 0; layerIndex < rootLayers.size(); ++layerIndex) {
+                VerifyRootLayer(root, layerIndex, rootLayers[layerIndex], cookedDir, report);
+            }
+            if (const Path extra = CookedContentRootFolder(cookedDir, rootLayers.size(), root); IsDirectory(extra)) {
+                FailRoot(report, rootLayers.size(), root, "", Format("'{}' is a cooked layer that has no source layer: the cook was made of other content", extra.View()));
+            }
         }
         return report;
     }

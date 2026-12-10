@@ -50,6 +50,8 @@ A game whose content is many documents of a few types (`assets/content/elements/
 
 `VerifyCooked` (`ContentVerify.h`) reads each layer's cooked tree and its source through two `ConfigManager`s and compares the text each cooker's `describe` gives (scenes through `LoadSceneManagerFromConfig`, node files through the node loader, the source one expanded as the cook expands it: the file of the layer under check, what it nests from all layers). A difference is a `Failed` row with the first differing line; a `.bin` the cook did not write, or one `ConfigManager` refuses, is `Failed`. It is the guard that the path a release runs is the path developers run. Each layer is checked on its own, so a file an upper layer shadows is verified too.
 
+**Content roots** get the same guard with `OpenContentXml` and `OpenContentBinary` in place of the two `ConfigManager`s: per root and layer, each source document is read from XML and its `layer<k>/<mount>/<folder>/<name>.asset.bin` as the release's loader reads it (`OpenContentRootDocument`), and the `describe` texts are compared. The refusal of the `.bin` (stale layout hash, stamp of another type, damage) and the findings of either read are the row's messages; a document with no cooked file, a cooked file with no source, a `*.md` in the cooked folder, a copy that differs, a missing cooked folder and a cooked layer past the mount's last source layer are `Failed`, as for configs. A cook function of a root that drops or changes a field is therefore found here and nowhere else.
+
 A game runs it in `ctest` with `be_add_game_cook_test(<ExeTarget>)` in its CMakeLists (entry `<ExeTarget>CookVerify`, label `smoke`, no window or port); no test code of its own.
 
 ## Web package
@@ -58,4 +60,4 @@ The page reads the cooked files too: `cmake -DENGINE_WEB_COOKED_DIR=<dir>` (a fo
 
 ## How a game follows
 
-After `Update engine`: build the release preset, run `<Name>Cook` (or `<exe> --cook=<dir> --cook-verify`) and ship `<dir>/layer*/config` in place of the `config/` folders. A game's content files do not change. A change to any cooked type moves its hash: cook again (a stale `.bin` is refused with a message that says so).
+After `Update engine`: build the release preset, run `<Name>Cook` (or `<exe> --cook=<dir> --cook-verify`) and ship `<dir>/layer*/config` in place of the `config/` folders and, for a game with a content root, `<dir>/layer<k>/<mount>/<folder>` in place of that folder of the mount's layer `k`; the release reads it with `ListContentRootDocuments`, which prefers the upper layer whatever the extension. A game's content files do not change. A change to any cooked type moves its hash: cook again (a stale `.bin` is refused with a message that says so).

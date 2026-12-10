@@ -3,6 +3,8 @@
 #include <BECore/Cook/ContentCook.h>
 #include <BECore/Cook/ContentRoot.h>
 #include <BECore/Cook/ContentRootRead.h>
+#include <BECore/Cook/ContentVerify.h>
+#include <BECore/Reflection/SchemaHash.h>
 #include <Common/ContentBinaryFiles.h>
 #include <Common/CookTestSupport.h>
 #include <Common/Printers.h>
@@ -16,6 +18,7 @@ namespace BECore::Tests {
     namespace {
 
         constexpr StringView kMount = "assets";
+        constexpr size_t kGemsFolder = 0;
 
         ContentRoot MakeRoot(StringView mount = kMount) {
             ContentRoot root;
@@ -32,6 +35,20 @@ namespace BECore::Tests {
         }
 
         constexpr StringView kLevelXml = R"(<asset><sim><CookLevelDoc title="first" limit="30"/></sim></asset>)";
+
+        /// A cook function that loses what the type holds in `rules`, as a hand-written cooker with a mistake would
+        void CookWithoutRules(const ContentCooker& cooker, IDeserializer& reader, ISerializer& writer, Vector<String>& findings) {
+            CookGemDoc gem;
+            gem.Deserialize(reader);
+            reader.FinishLoad();
+            AppendFindings(reader, findings);
+            if (!findings.empty()) {
+                return;
+            }
+            gem.rules.clear();
+            static_cast<void>(WriteContentStamp(writer, cooker.rootType));
+            gem.Serialize(writer);
+        }
 
         /// The text of the object @p reader is positioned in, and the findings of its close, one per line
         String DescribeAndFinish(const ContentRootFolder& folder, ContentDocumentReader& reader) {
@@ -92,6 +109,10 @@ namespace BECore::Tests {
 
         CookReport Cook(const ContentRootRegistry* roots = nullptr) const {
             return CookContent(_tree.Sources(), _tree.Out(), _cookers, roots != nullptr ? *roots : _roots);
+        }
+
+        CookReport Verify(const ContentRootRegistry* roots = nullptr) const {
+            return VerifyCooked(_tree.Sources(), _tree.Out(), _cookers, roots != nullptr ? *roots : _roots);
         }
 
         /// The row of the file @p path below `content/` of the layer @p layer
@@ -256,6 +277,117 @@ namespace BECore::Tests {
 
         ASSERT_EQ(inside.rows.size(), 1U);
         EXPECT_NE(Joined(inside.rows[0]).find("inside the content folder"), String::npos) << Joined(inside.rows[0]).c_str();
+    }
+
+    TEST_F(ContentRootCook, ACleanCookVerifiesEveryFormOfFile) {
+        Source(0, "gems/ruby.asset.xml", GemXml(1));
+        Source(1, "levels/first.asset.xml", kLevelXml);
+        Source(0, "gems/notes.md", "notes");
+        Source(0, "gems/picture.png", "png-bytes");
+        WriteContentBin(SourceFile(0, "levels/ready.asset.bin"), "CookLevelDoc", CookLevelDoc{});
+        ASSERT_TRUE(Cook().Ok());
+
+        const CookReport report = Verify();
+
+        EXPECT_TRUE(report.Ok()) << report.ToText().c_str();
+        EXPECT_EQ(RowOf(report, 0, "gems/ruby.asset.xml").outcome, CookOutcome::Cooked);
+        EXPECT_EQ(RowOf(report, 1, "levels/first.asset.xml").outcome, CookOutcome::Cooked);
+        EXPECT_EQ(RowOf(report, 0, "gems/notes.md").outcome, CookOutcome::Skipped);
+        EXPECT_EQ(RowOf(report, 0, "gems/picture.png").outcome, CookOutcome::Copied);
+        EXPECT_EQ(RowOf(report, 0, "levels/ready.asset.bin").outcome, CookOutcome::Copied);
+    }
+
+    TEST_F(ContentRootCook, ACookerThatDropsAFieldIsFoundByTheVerify) {
+        Source(0, "gems/ruby.asset.xml", GemXml(1));
+        ContentRoot dropping = MakeRoot();
+        dropping.types[kGemsFolder].cooker.cook = &CookWithoutRules;
+        ContentRootRegistry roots;
+        roots.Register(dropping);
+        ASSERT_TRUE(Cook(&roots).Ok());
+
+        const CookReport report = Verify(&roots);
+
+        EXPECT_FALSE(report.Ok());
+        const String message = Joined(RowOf(report, 0, "gems/ruby.asset.xml"));
+        EXPECT_NE(message.find("reads differently from the cooked file"), String::npos) << message.c_str();
+        EXPECT_NE(message.find("line"), String::npos) << message.c_str();
+    }
+
+    TEST_F(ContentRootCook, ADamagedOrStaleCookedFileIsFailedWithTheReasonOfTheLoader) {
+        Source(0, "gems/flipped.asset.xml", GemXml(1));
+        Source(0, "gems/stale.asset.xml", GemXml(2));
+        Source(0, "gems/other.asset.xml", GemXml(3));
+        ASSERT_TRUE(Cook().Ok());
+        Vector<uint8_t> bytes = ReadFileBytes(Cooked(0, "gems/flipped.asset.bin"));
+        bytes.back() ^= 0xFF;
+        WriteContentBytes(Cooked(0, "gems/flipped.asset.bin"), bytes);
+        WriteContentBytes(Cooked(0, "gems/stale.asset.bin"), StampedContentBytesWithLayout("CookGemDoc", 12345, CookGemDoc{}));
+        WriteContentBin(Cooked(0, "gems/other.asset.bin"), "CookLevelDoc", CookLevelDoc{});
+
+        const CookReport report = Verify();
+
+        EXPECT_EQ(RowOf(report, 0, "gems/flipped.asset.xml").outcome, CookOutcome::Failed);
+        const String stale = Joined(RowOf(report, 0, "gems/stale.asset.xml"));
+        EXPECT_NE(stale.find("the cooked file is refused"), String::npos) << stale.c_str();
+        EXPECT_NE(stale.find("cook"), String::npos) << stale.c_str();
+        EXPECT_NE(Joined(RowOf(report, 0, "gems/other.asset.xml")).find("CookLevelDoc"), String::npos);
+    }
+
+    TEST_F(ContentRootCook, ASourceChangedAfterTheCookIsFailedWhetherItReadsDifferentlyOrNotAtAll) {
+        Source(0, "gems/edited.asset.xml", GemXml(1));
+        Source(0, "gems/broken.asset.xml", GemXml(2));
+        ASSERT_TRUE(Cook().Ok());
+        Source(0, "gems/edited.asset.xml", GemXml(5));
+        Source(0, "gems/broken.asset.xml", R"(<asset><sim><CookGemDoc id="2" bogus="1"/></sim></asset>)");
+
+        const CookReport report = Verify();
+
+        EXPECT_NE(Joined(RowOf(report, 0, "gems/edited.asset.xml")).find("reads differently"), String::npos);
+        const String broken = Joined(RowOf(report, 0, "gems/broken.asset.xml"));
+        EXPECT_NE(broken.find("the source document"), String::npos) << broken.c_str();
+        EXPECT_NE(broken.find("bogus"), String::npos) << broken.c_str();
+    }
+
+    TEST_F(ContentRootCook, FilesOnlyOneSideHasAndCopiesThatDifferAreFailed) {
+        Source(0, "gems/ruby.asset.xml", GemXml(1));
+        Source(0, "gems/gone.asset.xml", GemXml(2));
+        Source(0, "gems/notes.md", "notes");
+        Source(0, "gems/picture.png", "png-bytes");
+        ASSERT_TRUE(Cook().Ok());
+        Source(0, "gems/new.asset.xml", GemXml(3));
+        RemoveFileIfPresent(SourceFile(0, "gems/gone.asset.xml"));
+        WriteFile(Cooked(0, "gems/notes.md"), "notes");
+        WriteFile(Cooked(0, "gems/picture.png"), "other");
+
+        const CookReport report = Verify();
+
+        EXPECT_NE(Joined(RowOf(report, 0, "gems/new.asset.xml")).find("not in the cooked layer"), String::npos);
+        EXPECT_NE(Joined(RowOf(report, 0, "gems/notes.md")).find("must not ship"), String::npos);
+        EXPECT_NE(Joined(RowOf(report, 0, "gems/picture.png")).find("copy differs"), String::npos);
+        EXPECT_NE(Joined(RowOf(report, 0, "gems/gone.asset.bin")).find("did not write it"), String::npos);
+        EXPECT_EQ(RowOf(report, 0, "gems/ruby.asset.xml").outcome, CookOutcome::Cooked);
+    }
+
+    TEST_F(ContentRootCook, AMissingOrExtraCookedLayerIsFailedAndAnEmptyRootVerifies) {
+        Source(0, "gems/ruby.asset.xml", GemXml(1));
+        Source(1, "gems/amber.asset.xml", GemXml(2));
+        ASSERT_TRUE(Cook().Ok());
+        RemoveDirectory(_tree.Out() / "layer1" / kMount);
+        MakeDirectory(_tree.Out() / "layer2" / kMount / "content");
+
+        const CookReport report = Verify();
+
+        EXPECT_FALSE(report.Ok());
+        const String text = report.ToText();
+        EXPECT_NE(text.find("Failed: layer1/assets/content: the cooked folder"), String::npos) << text.c_str();
+        EXPECT_NE(text.find("Failed: layer2/assets: "), String::npos) << text.c_str();
+        EXPECT_NE(text.find("has no source layer"), String::npos) << text.c_str();
+
+        RemoveDirectory(_tree.Out());
+        RemoveFileIfPresent(SourceFile(0, "gems/ruby.asset.xml"));
+        RemoveFileIfPresent(SourceFile(1, "gems/amber.asset.xml"));
+        ASSERT_TRUE(Cook().Ok());
+        EXPECT_TRUE(Verify().Ok());
     }
 
 }  // namespace BECore::Tests
