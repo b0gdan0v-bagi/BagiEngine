@@ -152,10 +152,22 @@ def test_an_input_with_no_names_warns_once_and_names_itself(tmp_path, capsys, ta
     nameless = write_game(tmp_path, name="New", symbols=None, bodies=FIVE)
     code, out, err = run(capsys, "compare", str(old), str(nameless))
     assert code == 0 and out
-    assert err.count("\n") == 1 and err.startswith("wasm_size: warning: New.wasm: no symbol map and no name section")
+    assert err.count("\n") == 1 and err.startswith(f"wasm_size: warning: {nameless}: no symbol map and no name section")
     both = write_game(tmp_path, name="Both", symbols=None)
     _, _, err = run(capsys, "compare", str(nameless), str(both))
-    assert [line.split(": ")[2] for line in err.splitlines()] == ["New.wasm", "Both.wasm"]
+    assert [line.split(": ")[2] for line in err.splitlines()] == [str(nameless), str(both)]
+
+
+def test_two_inputs_of_one_file_name_in_different_folders_are_told_apart(tmp_path, capsys, table_demangler):
+    first, second = tmp_path / "first", tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    old = write_game(first, symbols=None)
+    new = write_game(second, symbols=None)
+    _, _, err = run(capsys, "compare", str(old), str(new))
+    lines = err.splitlines()
+    assert len(lines) == 2 and lines[0] != lines[1]
+    assert str(old) in lines[0] and str(new) in lines[1]
 
 
 def test_html_of_two_wasm_and_of_two_saved_trees_hold_the_same_data(tmp_path, capsys, table_demangler):

@@ -175,7 +175,7 @@ def _line(delta: int, old: int, new: int, name: str) -> str:
     return f"{format_delta(delta):>13} {change_percent(delta, old):>8} {old:>13,} {new:>13,}  {name}"
 
 
-def _shorten(name: str) -> str:
+def shorten(name: str) -> str:
     return name if len(name) <= NAME_WIDTH else name[: NAME_WIDTH - 3] + "..."
 
 
@@ -205,7 +205,7 @@ def format_diff(root: DiffNode, depth: int, top: int, min_bytes: int, leaves: in
         return bool(node.children) or abs(node.delta) >= min_bytes
 
     def add(node: DiffNode, level: int) -> None:
-        lines.append(_line(node.delta, node.old, node.new, f"{INDENT * level}{_shorten(node.name)}"))
+        lines.append(_line(node.delta, node.old, node.new, f"{INDENT * level}{shorten(node.name)}"))
         if level >= depth:
             return
         children = node.sorted_children()
@@ -232,5 +232,5 @@ def format_diff(root: DiffNode, depth: int, top: int, min_bytes: int, leaves: in
         lines.append("")
         lines.append("biggest single changes:")
         for node, path in biggest[:leaves]:
-            lines.append(_line(node.delta, node.old, node.new, _shorten(path)))
+            lines.append(_line(node.delta, node.old, node.new, shorten(path)))
     return lines

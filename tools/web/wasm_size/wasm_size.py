@@ -4,6 +4,7 @@
     python3 tools/web/wasm_size/wasm_size.py report <file.wasm | tree.json> --html FILE [--symbols FILE] [--min-bytes N]
     python3 tools/web/wasm_size/wasm_size.py compare <old> <new> [--symbols-old FILE] [--symbols-new FILE] [--depth 3] [--top 15] [--leaves 10]
         [--min-bytes N] [--json FILE] [--html FILE]
+    python3 tools/web/wasm_size/wasm_size.py size <file.wasm> [--data FILE] [--skip-missing]
 
 `tree` prints the tree to `--depth` levels, at most `--top` children per node (a line says how many are left out), with the bytes, the
 share of the parent and the share of the file; `--json` writes the whole tree, not cut by depth (`wasm_tree.Node.to_json`). The names
@@ -22,12 +23,19 @@ Nodes are matched by name, so two files without names (`func[<index>]`) give noi
 `--html` writes the diff as the page of `report` in its diff mode (`report.build_diff_report`: tiles sized by the size change, coloured
 by its sign); `--min-bytes` folds there too. It exits 0 whatever grew: there is no size limit. Only the `--json` and `--html` files are
 written.
+
+`size` prints one JSON line `{"wasmBytes": N, "dataBytes": N, "totalBytes": N}`: the sizes of the `.wasm` and of its `.data` (default:
+the `.wasm` path with the suffix `.data`) as they lie on disk, uncompressed. It reads only the 4 magic bytes of the `.wasm`, never parses
+the module. Exit 0; 1 with one line `wasm_size: <reason>` (a missing or unreadable file, a file that is not a `.wasm`); 77 with the line
+`skip: <reason>` on stdout when `--skip-missing` is given and the `.wasm` or the `.data` does not exist (a build that has not run yet; 77 is
+the benchmark runner's "skipped", `tools/perf/CLAUDE.md`). A file that exists and is broken is still exit 1.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import stat
 import sys
 from pathlib import Path
 
@@ -35,15 +43,17 @@ import report
 import wasm_diff
 import wasm_names
 import wasm_tree
-from wasm_reader import WasmError, read_module
+from wasm_diff import INDENT, shorten
+from wasm_reader import MAGIC, WasmError, read_module
 from wasm_tree import Node
 
 DEFAULT_DEPTH = 3
 DEFAULT_TOP = 15
 DEFAULT_LEAVES = 10
-NAME_WIDTH = 110
-INDENT = "  "
 SAVED_TREE_SUFFIX = ".json"
+DATA_SUFFIX = ".data"
+EXIT_SKIPPED = 77
+SKIP_PREFIX = "skip:"
 
 NO_NAMES_WARNING = (
     "no symbol map and no name section: functions are `func[<index>]`; build a Release web preset again "
@@ -66,13 +76,13 @@ def load_tree(wasm_path: Path, symbols_path: Path | None) -> Node:
         symbols_path = wasm_names.find_symbol_map(wasm_path)
     symbol_map = wasm_names.read_symbol_map(symbols_path) if symbols_path is not None else {}
     if module.bodies and not symbol_map and not module.function_names:
-        warn(f"{wasm_path.name}: {NO_NAMES_WARNING}")
+        warn(f"{wasm_path}: {NO_NAMES_WARNING}")
     names = wasm_names.function_names(module, symbol_map)
     indexes = list(names)
     mangled = [names[index] for index in indexes]
     demangler = wasm_names.find_demangler()
     if demangler is None and any(name.startswith(wasm_names.MANGLED_PREFIX) for name in mangled):
-        warn(f"{wasm_path.name}: {NO_DEMANGLER_WARNING}")
+        warn(f"{wasm_path}: {NO_DEMANGLER_WARNING}")
     demangled = wasm_names.demangle(mangled, demangler, warn)
     return wasm_tree.build_tree(module, dict(zip(indexes, demangled)), wasm_path.name)
 
@@ -111,7 +121,7 @@ def format_tree(root: Node, depth: int, top: int, min_bytes: int) -> list[str]:
     lines = [f"{'bytes':>13} {'of parent':>9} {'of file':>8}  name"]
 
     def add(node: Node, level: int, parent_total: int) -> None:
-        name = node.name if len(node.name) <= NAME_WIDTH else node.name[: NAME_WIDTH - 3] + "..."
+        name = shorten(node.name)
         functions = f"  [{node.count:,} functions]" if node.count > 1 else ""
         lines.append(
             f"{node.total:>13,} {percent(node.total, parent_total):>8.1f}% {percent(node.total, root.total):>7.1f}%  "
@@ -151,6 +161,41 @@ def run_report(args: argparse.Namespace) -> int:
     note = report.page_note(page)
     if note is not None:
         print(note)
+    return 0
+
+
+def file_size(path: Path) -> int:
+    try:
+        status = path.stat()
+    except OSError as error:
+        raise WasmError(f"{path}: {error.strerror or error}") from error
+    if not stat.S_ISREG(status.st_mode):
+        raise WasmError(f"{path}: not a file")
+    return status.st_size
+
+
+def check_magic(path: Path) -> None:
+    try:
+        with path.open("rb") as file:
+            head = file.read(len(MAGIC))
+    except OSError as error:
+        raise WasmError(f"{path}: {error.strerror or error}") from error
+    if head != MAGIC:
+        raise WasmError(f"{path}: not a .wasm file")
+
+
+def run_size(args: argparse.Namespace) -> int:
+    wasm = args.wasm
+    data = args.data if args.data is not None else wasm.with_suffix(DATA_SUFFIX)
+    if args.skip_missing:
+        for path in (wasm, data):
+            if not path.exists():
+                print(f"{SKIP_PREFIX} {path}: no such file; build the preset first")
+                return EXIT_SKIPPED
+    wasm_bytes = file_size(wasm)
+    data_bytes = file_size(data)
+    check_magic(wasm)
+    print(json.dumps({"wasmBytes": wasm_bytes, "dataBytes": data_bytes, "totalBytes": wasm_bytes + data_bytes}))
     return 0
 
 
@@ -210,6 +255,13 @@ def build_parser() -> argparse.ArgumentParser:
     compare.add_argument("--json", type=Path, help="write the whole diff (diff format 1) to this file")
     compare.add_argument("--html", type=Path, help="write the diff as one HTML page (the page of `report` in its diff mode)")
     compare.set_defaults(run=run_compare)
+    size = commands.add_parser("size", help="print the sizes of a .wasm and its .data as one JSON line (for the benchmark runner)")
+    size.add_argument("wasm", type=Path)
+    size.add_argument("--data", type=Path, help="the data file (default: the .wasm path with the suffix .data)")
+    size.add_argument(
+        "--skip-missing", action="store_true", help="a .wasm or .data that does not exist is `skip: ...` on stdout and exit 77, not an error"
+    )
+    size.set_defaults(run=run_size)
     return parser
 
 
