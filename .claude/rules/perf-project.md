@@ -804,8 +804,9 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
     },
     {
       "name": "engine-tests",
-      "about": "BagiEngineTests in one process (it waits on threads and sockets, so wall time, not CPU)",
+      "about": "BagiEngineTests in one process (it waits on threads and sockets, so wall time, not CPU); it runs in build/<preset>, as ctest runs it, because the tests find their files from __FILE__, which is relative to that folder",
       "group": "tests",
+      "cwd": "{build}",
       "command": ["{bin}/BagiEngineTests", "--gtest_brief=1"],
       "metrics": {
         "wall_s": {"source": "wall", "unit": "s", "better": "lower"}

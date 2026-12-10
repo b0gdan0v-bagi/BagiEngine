@@ -133,6 +133,8 @@ namespace BECore::Tests {
             MountedFolderTest::SetUp();
             CoreManager::GetResourceManager().ClearCache();
             const Vector<uint8_t> sample = ReadFileBytes(Path(__FILE__).Parent() / "ModelData" / "sample_rig.glb");
+            // Without the sample no model loads and every case would read through a null resource: stop before the case body
+            ASSERT_FALSE(sample.empty());
             WriteBytes("sample_rig.glb", sample);
             WriteBytes("walker.glb", MakeWalker());
         }
@@ -183,18 +185,25 @@ namespace BECore::Tests {
         }
 
         const ModelData& ModelOf(StringView name) const {
-            return Renderer(name).GetModel()->GetData();
+            const ModelResource* model = Renderer(name).GetModel().Get();
+            return Require(model != nullptr ? &model->GetData() : nullptr);
         }
 
         /// The transform the renderer of @p name shows for the node @p joint of its model
         ModelTransform Shown(StringView name, PoolString joint) const {
-            return Renderer(name).GetPose().locals[*FindNode(ModelOf(name), joint)];
+            return At(Renderer(name).GetPose().locals, Require(FindNode(ModelOf(name), joint)));
         }
 
         /// The transform of @p joint as the clip @p clip of the model of @p name has it at @p time
         ModelTransform Sampled(StringView name, PoolString clip, PoolString joint, float time) const {
             const ModelData& model = ModelOf(name);
-            return SampleNode(model, model.clips[*FindClip(model, clip)], *FindNode(model, joint), time);
+            const Optional<uint32_t> node = FindNode(model, joint);
+            const Optional<uint32_t> found = FindClip(model, clip);
+            if (!node || !found) {
+                ADD_FAILURE() << "no joint or clip in the model of " << String(name).c_str();
+                return {};
+            }
+            return SampleNode(model, At(model.clips, *found), *node, time);
         }
 
         IntrusivePtr<SceneManager> _manager;

@@ -364,6 +364,7 @@ namespace BECore::Tests {
 
     TEST(ModelAnimatorTest, RotationsOfTheSampleBlendAlongTheArc) {
         const ModelData sample = Sample();
+        ASSERT_FALSE(sample.clips.empty()) << "the sample did not load: the clips below would be read out of range";
         const uint32_t tip = Require(FindNode(sample, "tip"_intern));
         const uint32_t root = Require(FindNode(sample, "root"_intern));
         ModelAnimator animator(sample);

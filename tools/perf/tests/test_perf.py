@@ -895,3 +895,27 @@ def test_a_failed_run_keeps_the_end_of_stdout_and_writes_the_whole_output(tmp_pa
     log = tmp_path / "build" / "perf" / "fails-failed.log"
     assert str(log) in str(error.value)
     assert log.read_text(encoding="utf-8").endswith("--- stderr\n" + "log line\n" * 2000)
+
+
+def test_a_benchmark_runs_in_its_cwd_with_the_placeholders_put_in(tmp_path):
+    seen = tmp_path / "seen.txt"
+    record = ["{python}", "-c", "import os, sys; open(sys.argv[1], 'w').write(os.getcwd()); print('{\"ms\": 1}')", str(seen)]
+    (tmp_path / "build" / "none").mkdir(parents=True)
+    for cwd, expected in (("{build}", tmp_path / "build" / "none"), ("build", tmp_path / "build"), (None, tmp_path)):
+        bench = {"name": "bad", "command": record, **({"cwd": cwd} if cwd is not None else {})}
+        done, _ = run_with_failures(tmp_path, bench)
+        assert done.returncode == 0, done.stderr
+        assert Path(seen.read_text(encoding="utf-8")).resolve() == expected.resolve(), cwd
+
+
+def test_a_cwd_that_does_not_exist_fails_that_benchmark_only(tmp_path):
+    done, report = run_with_failures(tmp_path, {"name": "bad", "cwd": "{build}", "command": ["{python}", "-c", "print('{\"ms\": 1}')"]})
+    assert done.returncode == 1
+    assert "does not exist" in report["failed"]["bad"] and str(Path("build") / "none") in report["failed"]["bad"]
+    assert set(report["results"]) == {"here"}
+
+
+def test_a_cwd_that_is_not_a_string_is_a_set_error(tmp_path):
+    broken = {"area": "x", "preset": "p", "benchmarks": [{"name": "a", "command": ["c"], "metrics": {"m": {"source": "wall"}}, "cwd": ["build"]}]}
+    with pytest.raises(perf.PerfError, match="benchmark 'a': 'cwd' must be a string"):
+        perf.load_set(write_rules(tmp_path / "r.md", broken))

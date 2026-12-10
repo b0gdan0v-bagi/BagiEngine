@@ -123,6 +123,8 @@ def load_set(rules: Path) -> dict:
         requires = bench.get("requires", [])
         if not isinstance(requires, list) or not all(isinstance(part, str) for part in requires):
             raise PerfError(f"{rules}: benchmark '{name}': 'requires' must be a list of strings")
+        if not isinstance(bench.get("cwd", ""), str):
+            raise PerfError(f"{rules}: benchmark '{name}': 'cwd' must be a string")
     return bench_set
 
 
@@ -152,8 +154,10 @@ def build_plan(benches: list[dict], bench_set: dict) -> dict[str, list[str]]:
 
 
 def expand(command: list[str], root: Path, preset: str, trace: str = "") -> list[str]:
-    """The command with `{bin}` (the preset's executables), `{root}`, `{engine}`, `{python}` and `{trace}` (the trace file) put in."""
-    values = {"bin": str(root / "build" / preset / "bin"), "root": str(root), "engine": str(ENGINE_DIR), "python": sys.executable, "trace": trace}
+    """The command with `{bin}` (the preset's executables), `{build}` (the preset's build folder), `{root}`, `{engine}`, `{python}` and `{trace}`
+    (the trace file) put in."""
+    values = {"bin": str(root / "build" / preset / "bin"), "build": str(root / "build" / preset), "root": str(root), "engine": str(ENGINE_DIR),
+              "python": sys.executable, "trace": trace}
     expanded = []
     for part in command:  # not str.format: an argument may hold JSON braces (a control call's params)
         for key, value in values.items():
@@ -270,13 +274,24 @@ def kill_group(process: subprocess.Popen) -> None:
         pass
 
 
-def run_command(bench: dict, root: Path, command: list[str], what: str) -> subprocess.CompletedProcess:
+def working_folder(bench: dict, root: Path, preset: str) -> Path:
+    """Where the benchmark's command runs: its `cwd` with the placeholders put in (relative to the root), else the root. A program that finds its
+    data relative to the folder it was built in (the engine's tests take their files from `__FILE__`, relative to `build/<preset>`) names it."""
+    if not bench.get("cwd"):
+        return root
+    folder = root / expand([bench["cwd"]], root, preset)[0]
+    if not folder.is_dir():
+        raise PerfError(f"{bench['name']}: the working folder {folder} does not exist (is the preset {preset} built?)")
+    return folder
+
+
+def run_command(bench: dict, root: Path, command: list[str], what: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
     """Runs a benchmark's command in a group of its own, within its `timeoutSeconds`. On the timeout the group is killed and waited for at most
     KILL_WAIT_SECONDS; a child that still does not end is named as stuck in the error and left behind, so one benchmark never stops the run.
     The output is the program's own bytes (a test may print binary): a byte that is not UTF-8 is replaced, it never ends the run."""
     timeout = bench.get("timeoutSeconds", DEFAULT_TIMEOUT_SECONDS)
     try:
-        process = subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace", start_new_session=True)
+        process = subprocess.Popen(command, cwd=cwd or root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace", start_new_session=True)
     except OSError as error:
         raise PerfError(f"{bench['name']}: cannot run {' '.join(command)}: {error}") from error
     try:
@@ -317,7 +332,7 @@ def failed_run(bench: dict, root: Path, what: str, command: list[str], done: sub
 def run_once(bench: dict, root: Path, preset: str) -> dict[str, float]:
     command = expand(bench["command"], root, preset)
     started = time.perf_counter()
-    done = run_command(bench, root, command, "the run")
+    done = run_command(bench, root, command, "the run", working_folder(bench, root, preset))
     wall = time.perf_counter() - started
     if done.returncode == EXIT_SKIPPED:
         reasons = [line[len(SKIP_PREFIX):].strip() for line in done.stdout.splitlines() if line.startswith(SKIP_PREFIX)]
@@ -333,7 +348,7 @@ def record_trace(bench: dict, root: Path, preset: str, trace: Path) -> list[str]
     if not bench.get("traceCommand"):
         raise PerfError(f"{bench['name']}: no 'traceCommand' (the program cannot write a trace): use a sampling profiler (perf-investigate)")
     command = expand(bench["traceCommand"], root, preset, str(trace.resolve()))
-    done = run_command(bench, root, command, "the trace run")
+    done = run_command(bench, root, command, "the trace run", working_folder(bench, root, preset))
     if done.returncode != 0 or not trace.is_file():
         raise failed_run(bench, root, f"the trace run failed (exit {done.returncode})", command, done)
     return command
