@@ -50,7 +50,7 @@ namespace BECore::Demo::Tests {
         /// Opens the active scene's dropdown and clicks the option of @p scene, then runs the frame that follows. Use through ASSERT_NO_FATAL_FAILURE.
         void Choose(PoolString scene) {
             ASSERT_NO_FATAL_FAILURE(ClickOn(Switcher(), kSwitcherNode));
-            ASSERT_TRUE(Dropdown().IsOpen());
+            ASSERT_TRUE(Dropdown().IsPopupOpen());
             ASSERT_NO_FATAL_FAILURE(ClickOn(Switcher(), scene.CStr()));
             Update();
         }

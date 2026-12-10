@@ -310,7 +310,7 @@ namespace BECore::Tests {
         menu.Open();
         CoreManager::GetUIThemes().SetTheme("dark"_intern);
         Draw();
-        ASSERT_TRUE(menu.IsOpen());
+        ASSERT_TRUE(menu.IsPopupOpen());
         ExpectColor(option.color, kDarkPanel);
         ExpectColor(FillAt(option.rect.x, option.rect.y), kDarkPanel);
     }

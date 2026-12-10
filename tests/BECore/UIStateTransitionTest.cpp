@@ -280,7 +280,7 @@ namespace BECore::Tests {
         Draw();
         ASSERT_EQ(Fill(El("Pick")), 40);
         Hover(El("Pick"));
-        const int hovered = El("Pick").Cast<UIDropdown>()->GetCurrentFill().r;
+        const int hovered = El("Pick").Cast<UIDropdown>()->GetCurrentBox().fill.r;
         ASSERT_GT(hovered, 40);
         EXPECT_EQ(Fill(El("Pick")), 40);
         Wait(0.5);

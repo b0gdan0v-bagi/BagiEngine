@@ -896,7 +896,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(probe->hovered);
         EXPECT_FALSE(probe->pressed);
         EXPECT_FALSE(hud->HoldsPress());
-        EXPECT_FALSE(list->IsOpen());
+        EXPECT_FALSE(list->IsPopupOpen());
         EXPECT_FALSE(hud->TakesInput());
         input.DispatchMouseButtonUp(Button(120.0f, 120.0f, false));
         EXPECT_EQ(probe->clicks, 0);

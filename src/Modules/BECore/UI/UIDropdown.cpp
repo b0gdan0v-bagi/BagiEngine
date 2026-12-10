@@ -142,10 +142,6 @@ namespace BECore {
         return chosen ? &UIChoice::GetText(*chosen) : nullptr;
     }
 
-    Color UIDropdown::GetCurrentFill() const {
-        return GetCurrentBox().fill;
-    }
-
     UIStateLook::Look UIDropdown::GetCurrentBox() const {
         UIStateLook::State state;
         state.disabled = disabled;

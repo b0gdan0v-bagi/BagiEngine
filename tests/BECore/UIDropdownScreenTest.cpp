@@ -233,7 +233,7 @@ namespace BECore::Tests {
             ASSERT_NO_FATAL_FAILURE(Show());
             ASSERT_TRUE(Click(Get<UIDropdown>("Level")));
             Draw();
-            ASSERT_TRUE(Get<UIDropdown>("Level").IsOpen());
+            ASSERT_TRUE(Get<UIDropdown>("Level").IsPopupOpen());
             ASSERT_FALSE(El("LevelMaster").rect.IsEmpty());
         }
 
@@ -355,7 +355,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_game->CountOf("SetLevel"), 1u);
         EXPECT_EQ(_game->LastValue(), "hard"_intern);
         EXPECT_EQ(_game->CountOf("LevelsClose"), 0u) << "the option took the click, not the OK button under it";
-        EXPECT_FALSE(Get<UIDropdown>("Level").IsOpen());
+        EXPECT_FALSE(Get<UIDropdown>("Level").IsPopupOpen());
 
         Draw();
         EXPECT_EQ(ShownText(Get<UIDropdown>("Level")), String("Hard"));
@@ -367,7 +367,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(ShowAndOpen());
         const size_t before = _game->Total();
         ASSERT_TRUE(Click(El("Title")));
-        EXPECT_FALSE(Get<UIDropdown>("Level").IsOpen());
+        EXPECT_FALSE(Get<UIDropdown>("Level").IsPopupOpen());
         EXPECT_EQ(_game->Total(), before);
     }
 
@@ -482,7 +482,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_game->CountOf("SetLevel"), 1u);
         EXPECT_EQ(_game->LastValue(), "easy"_intern);
         EXPECT_EQ(_game->CountOf("LevelsClose"), 0u) << "the option took the click, not the OK button under it";
-        EXPECT_FALSE(Get<UIDropdown>("Level").IsOpen());
+        EXPECT_FALSE(Get<UIDropdown>("Level").IsPopupOpen());
 
         Draw();
         EXPECT_TRUE(El("LevelEasy").rect.IsEmpty()) << "closed again";
@@ -496,7 +496,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(ShowAndOpen());
         const size_t before = _game->Total();
         ASSERT_TRUE(Click(El("Title")));
-        EXPECT_FALSE(Get<UIDropdown>("Level").IsOpen());
+        EXPECT_FALSE(Get<UIDropdown>("Level").IsPopupOpen());
         EXPECT_EQ(_game->Total(), before);
     }
 

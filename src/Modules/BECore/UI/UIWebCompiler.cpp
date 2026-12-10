@@ -474,7 +474,7 @@ namespace BECore {
         /// A border width: one px length, not negative
         Optional<float> ParseBorderWidth(StringView value) {
             const auto width = UIWebText::ParsePixels(value);
-            if (!width || !std::isfinite(*width) || *width < 0.0f) {
+            if (!width || *width < 0.0f) {
                 return std::nullopt;
             }
             return width;
@@ -1133,7 +1133,7 @@ namespace BECore {
             if (IsIgnorable(declaration.property, declaration.value)) {
                 return ApplyResult::Ignored;
             }
-            return IsOneOf(declaration.property, {"position", "box-sizing", "cursor", "user-select"}) ? ApplyResult::BadValue : ApplyResult::UnknownProperty;
+            return declaration.property == "position" ? ApplyResult::BadValue : ApplyResult::UnknownProperty;
         }
 
         // ---- the attributes of an element --------------------------------------------------------------------------------

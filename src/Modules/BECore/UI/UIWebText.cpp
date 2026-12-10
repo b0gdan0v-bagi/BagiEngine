@@ -170,15 +170,6 @@ namespace BECore::UIWebText {
             return std::nullopt;
         }
 
-        /// A px length that is a finite number
-        Optional<float> ParseLength(StringView text) {
-            const auto value = ParsePixels(text);
-            if (!value || !std::isfinite(*value)) {
-                return std::nullopt;
-            }
-            return value;
-        }
-
         /// The direction word of a gradient, white space collapsed and lower case, as the direction and whether the two colors swap
         struct GradientDirectionWord {
             UIGradientDirection direction = UIGradientDirection::Vertical;
@@ -237,7 +228,7 @@ namespace BECore::UIWebText {
                 if (ToLower(word) == InsetKeyword) {
                     return std::nullopt;
                 }
-                if (const auto length = ParseLength(word)) {
+                if (const auto length = ParsePixels(word)) {
                     lengths.push_back(*length);
                 } else if (const auto parsed = ParseColor(word); parsed && !color) {
                     color = parsed;
@@ -406,7 +397,7 @@ namespace BECore::UIWebText {
         }
         float radii[MaxCornerValues] = {};
         for (size_t i = 0; i < words.size(); ++i) {
-            const auto radius = ParseLength(words[i]);
+            const auto radius = ParsePixels(words[i]);
             if (!radius || *radius < 0.0f) {
                 return std::nullopt;
             }
@@ -436,7 +427,7 @@ namespace BECore::UIWebText {
                     return std::nullopt;
                 }
                 solid = lower == SolidKeyword;
-            } else if (const auto length = ParseLength(word)) {
+            } else if (const auto length = ParsePixels(word)) {
                 if (width || *length < 0.0f) {
                     return std::nullopt;
                 }

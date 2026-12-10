@@ -286,7 +286,7 @@ namespace BECore::Tests {
         EXPECT_EQ(level.action, "DdTestLevel"_intern);
         EXPECT_FLOAT_EQ(level.optionHeight, 56.0f);
         EXPECT_FALSE(level.disabled);
-        EXPECT_FALSE(level.IsOpen());
+        EXPECT_FALSE(level.IsPopupOpen());
         EXPECT_EQ(level.children.size(), 4u);
         EXPECT_TRUE(Get<UIDropdown>("Off").disabled);
     }
@@ -427,11 +427,11 @@ namespace BECore::Tests {
         auto& off = Get<UIDropdown>("Off");
         auto& level = Get<UIDropdown>("Level");
         EXPECT_LT(off.GetCurrentArrow().a, level.GetCurrentArrow().a);
-        EXPECT_LT(off.GetCurrentFill().a, 255);  // transparent `color` stays transparent, a colored one loses half its alpha
-        EXPECT_EQ(level.GetCurrentFill().a, 255);
+        EXPECT_LT(off.GetCurrentBox().fill.a, 255);  // transparent `color` stays transparent, a colored one loses half its alpha
+        EXPECT_EQ(level.GetCurrentBox().fill.a, 255);
         level.color = Color{40, 40, 70, 255};
         level.disabled = true;
-        EXPECT_EQ(level.GetCurrentFill().a, static_cast<uint8_t>(255 * kDisabledAlpha));
+        EXPECT_EQ(level.GetCurrentBox().fill.a, static_cast<uint8_t>(255 * kDisabledAlpha));
         level.arrowColor = Color{1, 2, 3, 200};
         EXPECT_EQ(level.GetCurrentArrow().r, 1);
     }
@@ -524,7 +524,7 @@ namespace BECore::Tests {
 
         Get<UIDropdown>("Level").Open();  // the newest popup wins, Plain is closed
         Draw();
-        EXPECT_FALSE(Get<UIDropdown>("Plain").IsOpen());
+        EXPECT_FALSE(Get<UIDropdown>("Plain").IsPopupOpen());
         EXPECT_FLOAT_EQ(Element("Easy").rect.h, 56.0f) << "optionHeight of the dropdown";
         EXPECT_FLOAT_EQ(Element("Hard").rect.h, 80.0f) << "the option's own height wins";
         EXPECT_FLOAT_EQ(Element("Easy").rect.y, 76.0f);
@@ -558,12 +558,12 @@ namespace BECore::Tests {
     TEST_F(UIDropdownTest, AClickOnTheHeaderOpensTheListAndAnotherClosesIt) {
         ActionLog log;
         EXPECT_TRUE(Click("Level"));
-        EXPECT_TRUE(Get<UIDropdown>("Level").IsOpen());
+        EXPECT_TRUE(Get<UIDropdown>("Level").IsPopupOpen());
         Draw();
         EXPECT_FALSE(Element("Easy").rect.IsEmpty());
 
         EXPECT_TRUE(Click("Level"));
-        EXPECT_FALSE(Get<UIDropdown>("Level").IsOpen());
+        EXPECT_FALSE(Get<UIDropdown>("Level").IsPopupOpen());
         Draw();
         EXPECT_TRUE(Element("Easy").rect.IsEmpty());
         EXPECT_EQ(log.Total(), 0u) << "opening and closing emit nothing";
@@ -579,7 +579,7 @@ namespace BECore::Tests {
         ASSERT_EQ(log.Total(), 1u);
         EXPECT_EQ(log.LastAction(), "DdTestLevel"_intern);
         EXPECT_EQ(log.LastValue(), "medium"_intern);
-        EXPECT_FALSE(Get<UIDropdown>("Level").IsOpen());
+        EXPECT_FALSE(Get<UIDropdown>("Level").IsPopupOpen());
         Draw();
         EXPECT_TRUE(Element("Medium").rect.IsEmpty());
     }
@@ -599,11 +599,11 @@ namespace BECore::Tests {
         ActionLog log;
         auto& off = Get<UIDropdown>("Off");
         EXPECT_TRUE(Click("Off")) << "the header still takes the click";
-        EXPECT_FALSE(off.IsOpen());
+        EXPECT_FALSE(off.IsPopupOpen());
         off.Open();
-        EXPECT_FALSE(off.IsOpen());
+        EXPECT_FALSE(off.IsPopupOpen());
         off.Toggle();
-        EXPECT_FALSE(off.IsOpen());
+        EXPECT_FALSE(off.IsPopupOpen());
         EXPECT_EQ(log.Total(), 0u);
     }
 
@@ -617,7 +617,7 @@ namespace BECore::Tests {
         Draw();  // the canvas notices the list is gone and invalidates
         Draw();
 
-        EXPECT_FALSE(level.IsOpen());
+        EXPECT_FALSE(level.IsPopupOpen());
         EXPECT_TRUE(Element("Easy").rect.IsEmpty());
     }
 
@@ -629,7 +629,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Click("Locked"));
 
         EXPECT_EQ(log.Total(), 0u);
-        EXPECT_TRUE(Get<UIDropdown>("Level").IsOpen());
+        EXPECT_TRUE(Get<UIDropdown>("Level").IsPopupOpen());
     }
 
     TEST_F(UIDropdownTest, ADropdownWithoutAnActionClosesOnAChoiceAndEmitsNothing) {
@@ -640,7 +640,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Click("SilentA"));
 
         EXPECT_EQ(log.Total(), 0u);
-        EXPECT_FALSE(Get<UIDropdown>("Silent").IsOpen());
+        EXPECT_FALSE(Get<UIDropdown>("Silent").IsPopupOpen());
     }
 
     TEST_F(UIDropdownTest, APressOutsideClosesTheListAndEmitsNothing) {
@@ -650,7 +650,7 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(ClickAt(700.0f, 550.0f));
 
-        EXPECT_FALSE(Get<UIDropdown>("Level").IsOpen());
+        EXPECT_FALSE(Get<UIDropdown>("Level").IsPopupOpen());
         EXPECT_EQ(log.Total(), 0u);
     }
 
@@ -659,11 +659,11 @@ namespace BECore::Tests {
         Draw();
 
         EXPECT_TRUE(Click("Plain"));  // an outside press: it only closes
-        EXPECT_FALSE(Get<UIDropdown>("Level").IsOpen());
-        EXPECT_FALSE(Get<UIDropdown>("Plain").IsOpen());
+        EXPECT_FALSE(Get<UIDropdown>("Level").IsPopupOpen());
+        EXPECT_FALSE(Get<UIDropdown>("Plain").IsPopupOpen());
 
         EXPECT_TRUE(Click("Plain"));
-        EXPECT_TRUE(Get<UIDropdown>("Plain").IsOpen());
+        EXPECT_TRUE(Get<UIDropdown>("Plain").IsPopupOpen());
     }
 
     TEST_F(UIDropdownTest, AHiddenDropdownClosesItsList) {
@@ -675,11 +675,11 @@ namespace BECore::Tests {
         Draw();
         Draw();
 
-        EXPECT_FALSE(level.IsOpen());
+        EXPECT_FALSE(level.IsPopupOpen());
         EXPECT_TRUE(_canvas->GetLayout().OpenPopups().empty());
         ASSERT_TRUE(_canvas->SetElementVisible("Level"_intern, true));
         Draw();
-        EXPECT_FALSE(level.IsOpen()) << "shown again, it is closed";
+        EXPECT_FALSE(level.IsPopupOpen()) << "shown again, it is closed";
         EXPECT_TRUE(Element("Easy").rect.IsEmpty());
     }
 
@@ -736,7 +736,7 @@ namespace BECore::Tests {
                 if (call.kind == DrawKind::Rect && NearRect(call.rect, level.rect)) {
                     ++headerRects;
                     EXPECT_PRED2(ColorsEqual, call.color, Shifted(Color{40, 40, 70, 255}, state)) << static_cast<int>(state);
-                    EXPECT_PRED2(ColorsEqual, call.color, level.GetCurrentFill()) << static_cast<int>(state);
+                    EXPECT_PRED2(ColorsEqual, call.color, level.GetCurrentBox().fill) << static_cast<int>(state);
                 }
             }
             EXPECT_EQ(headerRects, 1u) << static_cast<int>(state);
@@ -779,7 +779,7 @@ namespace BECore::Tests {
             EXPECT_PRED2(ColorsEqual, look.gradientEnd, Shifted(Color{120, 90, 160, 255}, state)) << static_cast<int>(state);
             EXPECT_FALSE(ColorsEqual(look.fill, look.gradientEnd)) << static_cast<int>(state);
             EXPECT_PRED2(ColorsEqual, look.box.gradientColor, look.gradientEnd) << "the look says the far end twice";
-            EXPECT_PRED2(ColorsEqual, level.GetCurrentFill(), look.fill);
+            EXPECT_PRED2(ColorsEqual, level.GetCurrentBox().fill, look.fill);
         }
 
         SetState(level, HeaderState::Hover);
@@ -949,7 +949,7 @@ namespace BECore::Tests {
         comp.disabled = true;
         Draw();
         EXPECT_TRUE(Element("CompEasy").groupDisabled) << "a disabled dropdown greys its options";
-        EXPECT_FALSE(comp.IsOpen());
+        EXPECT_FALSE(comp.IsPopupOpen());
     }
 
     TEST_F(UIDropdownTest, AClickOnAComposedOptionEmitsTheActionOfTheDropdownWithTheValueOfTheClicker) {
@@ -962,7 +962,7 @@ namespace BECore::Tests {
         ASSERT_EQ(log.Total(), 1u);
         EXPECT_EQ(log.LastAction(), "DdTestComp"_intern);
         EXPECT_EQ(log.LastValue(), "hard"_intern);
-        EXPECT_FALSE(Get<UIDropdown>("Comp").IsOpen());
+        EXPECT_FALSE(Get<UIDropdown>("Comp").IsPopupOpen());
         Draw();
         EXPECT_TRUE(Element("CompHard").rect.IsEmpty());
         EXPECT_TRUE(Element("CompHardCaption").rect.IsEmpty());
@@ -994,7 +994,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Click("CompLocked"));
 
         EXPECT_EQ(log.Total(), 0u);
-        EXPECT_TRUE(Get<UIDropdown>("Comp").IsOpen());
+        EXPECT_TRUE(Get<UIDropdown>("Comp").IsPopupOpen());
         EXPECT_TRUE(Click("CompEasy"));
         EXPECT_EQ(log.Total(), 1u) << "the option beside it still works";
     }
@@ -1003,15 +1003,15 @@ namespace BECore::Tests {
         auto& comp = Get<UIDropdown>("Comp");
         comp.disabled = true;
         EXPECT_TRUE(Click("Comp"));
-        EXPECT_FALSE(comp.IsOpen());
+        EXPECT_FALSE(comp.IsPopupOpen());
 
         comp.disabled = false;
         comp.Open();
         Draw();
-        ASSERT_TRUE(comp.IsOpen());
+        ASSERT_TRUE(comp.IsPopupOpen());
         comp.disabled = true;
         Draw();
-        EXPECT_FALSE(comp.IsOpen());
+        EXPECT_FALSE(comp.IsPopupOpen());
         EXPECT_TRUE(Element("CompEasy").rect.IsEmpty());
     }
 
@@ -1031,7 +1031,7 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(ClickAt(100.0f, 580.0f));
 
-        EXPECT_FALSE(Get<UIDropdown>("Comp").IsOpen());
+        EXPECT_FALSE(Get<UIDropdown>("Comp").IsPopupOpen());
         EXPECT_EQ(log.Total(), 0u);
     }
 
