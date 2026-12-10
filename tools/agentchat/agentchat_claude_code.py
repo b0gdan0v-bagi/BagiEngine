@@ -13,12 +13,11 @@ import subprocess
 import tempfile
 import threading
 from collections import deque
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import agentchat_prompt
-from agentchat_backend import TOOL_DONE, TOOL_FAILED, TOOL_RUNNING, Backend, BackendError, Cancelled, Delta, Emit, ToolCall, Usage, server_command_for_turn
+from agentchat_backend import TOOL_DONE, TOOL_FAILED, TOOL_RUNNING, BackendError, Cancelled, ConversationBackend, Delta, Emit, ToolCall, Usage, server_command_for_turn
 from agentchat_settings import ClaudeCodeSettings
 from agentchat_summary import summarize_input, summarize_result, tool_label
 from agentchat_tools import ALLOWED_TOOLS, DENIED_BUILT_INS, SERVER_NAME
@@ -211,17 +210,8 @@ class StreamParser:
         )]
 
 
-class ClaudeCodeBackend(Backend):
+class ClaudeCodeBackend(ConversationBackend):
     name = "claude_code"
-
-    def __init__(self, settings: ClaudeCodeSettings, server_command: list[str], log: Callable[[str], None] = print) -> None:
-        self.settings = settings
-        self.server_command = server_command
-        self.log = log
-        self._session_id: str | None = None
-        self._generation = 0  # moved by reset, so a run that ends after a Clear does not bring the conversation back
-        self._lock = threading.Lock()
-        self._running = False
 
     def configuration_problem(self) -> str | None:
         program = self.settings.command[0]
@@ -229,28 +219,13 @@ class ClaudeCodeBackend(Backend):
             return f"the Claude Code program '{program}' is not found: install it and log in (`claude`), or name it in the `command` of the claude_code block of tools/agentchat/local.json"
         return None
 
-    def reset(self) -> None:
-        with self._lock:
-            self._generation += 1
-            self._session_id = None
-
     def run(self, text: str, emit: Emit, cancel: threading.Event) -> None:
-        with self._lock:
-            if self._running:
-                raise BackendError("the claude_code backend is already running a message")
-            self._running = True
-            generation = self._generation
-            session_id = self._session_id
-        try:
-            self._run(text, emit, cancel, generation, session_id)
-        finally:
-            with self._lock:
-                self._running = False
-
-    def _keep_session(self, generation: int, session_id: str | None) -> None:
-        with self._lock:
-            if generation == self._generation and session_id:
-                self._session_id = session_id
+        with self._begin_run() as (generation, session_id):
+            try:
+                self._run(text, emit, cancel, generation, session_id)
+            except BackendError as error:
+                self.log(f"claude_code: the run failed: {error}")
+                raise
 
     def _run(self, text: str, emit: Emit, cancel: threading.Event, generation: int, session_id: str | None) -> None:
         command = build_command(self.settings, server_command_for_turn(self.server_command, text), agentchat_prompt.load(), text, session_id)

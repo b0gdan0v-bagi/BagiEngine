@@ -167,6 +167,11 @@ def test_the_status_is_compact_and_marks_which_presets_are_free():
     assert "provenance" not in str(answer)
 
 
+def test_a_run_whose_variants_are_not_a_list_is_a_refusal_not_a_crash():
+    with pytest.raises(ToolRefused, match="not a list"):
+        generate_status(FakeEditor(run=done_run({"seed": 11})))
+
+
 def test_the_status_without_a_run_says_none():
     assert generate_status(FakeEditor())["run"] is None
 
@@ -272,6 +277,7 @@ def test_a_bad_sprite_name_is_refused(sprite):
         ({"state": "Failed", "variants": VARIANTS}, 11, "Failed"),
         (done_run(), 99, "11, 12"),
         (done_run([{"seed": 5, "path": "/out/5.flac", "kind": "audio"}]), 5, "sound"),
+        (done_run("not a list"), 11, "not a list"),
     ],
 )
 def test_a_variant_that_cannot_be_accepted_sends_nothing(run, seed, reason):

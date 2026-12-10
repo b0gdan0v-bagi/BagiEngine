@@ -18,7 +18,7 @@ from types import ModuleType
 from typing import Any
 
 import agentchat_prompt
-from agentchat_backend import Backend, BackendError, Cancelled, Emit, server_command_for_turn
+from agentchat_backend import BackendError, Cancelled, ConversationBackend, Emit, server_command_for_turn
 from agentchat_claude_code import MAX_ERROR_CHARS, StreamParser, work_folder
 from agentchat_settings import AgentSdkSettings
 from agentchat_tools import ALLOWED_TOOLS, DENIED_BUILT_INS, SERVER_NAME
@@ -106,22 +106,16 @@ def message_event(message: Any) -> dict[str, Any] | None:
     return None
 
 
-class AgentSdkBackend(Backend):
+class AgentSdkBackend(ConversationBackend):
     name = "agent_sdk"
 
     def __init__(self, settings: AgentSdkSettings, server_command: list[str], log: Callable[[str], None] = print, sdk: ModuleType | None = None) -> None:
-        self.settings = settings
-        self.server_command = server_command
-        self.log = log
+        super().__init__(settings, server_command, log)
         self._sdk = sdk
-        self._session_id: str | None = None
-        self._generation = 0  # moved by reset, so a run that ends after a Clear does not bring the conversation back
-        self._lock = threading.Lock()
-        self._running = False
 
     def configuration_problem(self) -> str | None:
         if self._sdk is None and not self._sdk_installed():
-            return f"the Claude Agent SDK is not installed: pip install -r tools/agentchat/requirements.txt (the `claude-agent-sdk` package) in the interpreter that runs the sidecar"
+            return "the Claude Agent SDK is not installed: pip install -r tools/agentchat/requirements.txt (the `claude-agent-sdk` package) in the interpreter that runs the sidecar"
         if not api_key(self.settings):
             return f"no API key: set {API_KEY_VARIABLE} in the environment of the sidecar, or `apiKey` in the agent_sdk block of tools/agentchat/local.json"
         return None
@@ -133,31 +127,12 @@ class AgentSdkBackend(Backend):
         except (ImportError, ValueError):  # a module already in sys.modules with no spec raises ValueError
             return SDK_MODULE in sys.modules
 
-    def reset(self) -> None:
-        with self._lock:
-            self._generation += 1
-            self._session_id = None
-
     def run(self, text: str, emit: Emit, cancel: threading.Event) -> None:
         problem = self.configuration_problem()
         if problem:
             raise BackendError(problem)
-        with self._lock:
-            if self._running:
-                raise BackendError("the agent_sdk backend is already running a message")
-            self._running = True
-            generation = self._generation
-            session_id = self._session_id
-        try:
+        with self._begin_run() as (generation, session_id):
             self._run(text, emit, cancel, generation, session_id)
-        finally:
-            with self._lock:
-                self._running = False
-
-    def _keep_session(self, generation: int, session_id: str | None) -> None:
-        with self._lock:
-            if generation == self._generation and session_id:
-                self._session_id = session_id
 
     def _scrub(self, text: str) -> str:
         key = api_key(self.settings)

@@ -13,6 +13,7 @@ contract is the editor's (src/Widgets/AgentChat/CLAUDE.md in the engine). Ctrl+C
 """
 
 import argparse
+import math
 import queue
 import sys
 import threading
@@ -45,6 +46,22 @@ STATUS_CANCELLED = "cancelled"
 
 class ShutdownRequested(Exception):
     """The editor asked the bridge to exit."""
+
+
+def _summed_usage(reports: list[Usage]) -> dict[str, int | float]:
+    """The wire `usage` of a run: each member is the sum of what the reports gave; a member nobody gave, or only gave as a number the editor would refuse
+    (negative, not finite), is left out, because the editor refuses a whole `agentchat_done` over one bad member."""
+    members = {"inputTokens": "input_tokens", "outputTokens": "output_tokens", "costUsd": "cost_usd"}
+    summed: dict[str, int | float] = {}
+    for key, attribute in members.items():
+        numbers = [number for number in (getattr(report, attribute) for report in reports) if _usable(number)]
+        if numbers:
+            summed[key] = sum(numbers)
+    return summed
+
+
+def _usable(number) -> bool:
+    return isinstance(number, (int, float)) and not isinstance(number, bool) and math.isfinite(number) and number >= 0
 
 
 class Bridge:
@@ -143,6 +160,9 @@ class Bridge:
             done = {"turn": turn, "status": STATUS_FAILED, "error": f"{type(error).__name__}: {error}"}
         for numbers in usage:
             self.log(f"turn {turn}: usage: {numbers.input_tokens} input tokens, {numbers.output_tokens} output tokens, cost {numbers.cost_usd} USD")
+        summed = _summed_usage(usage)
+        if summed:
+            done["usage"] = summed
         self._reports.put(("agentchat_done", done))
 
     def _pending_reports(self):

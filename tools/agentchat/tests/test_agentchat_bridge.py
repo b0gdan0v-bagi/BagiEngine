@@ -15,6 +15,17 @@ from bagi_control_client import ConnectionClosed, ControlError
 WAIT_LIMIT_S = 20.0
 
 
+def valid_usage(usage):
+    """The editor's rule for the `usage` of `agentchat_done` (AgentChatSession): an object, the tokens integers and the cost a number, none negative."""
+    if not isinstance(usage, dict):
+        return False
+    for key, kind in (("inputTokens", int), ("outputTokens", int), ("costUsd", (int, float))):
+        value = usage.get(key)
+        if value is not None and (isinstance(value, bool) or not isinstance(value, kind) or value < 0 or value != value or value == float("inf")):
+            return False
+    return True
+
+
 class FakeEditor:
     """The editor's methods as AgentChatSession answers them, in Python: one turn, handed over by the first poll after the send."""
 
@@ -72,6 +83,10 @@ class FakeEditor:
         elif method == "agentchat_done":
             self.turn["state"] = {"ok": "Done", "failed": "Failed", "cancelled": "Cancelled"}[params["status"]]
             self.turn["error"] = params.get("error", "")
+            if "usage" in params:
+                if not valid_usage(params["usage"]):
+                    raise ControlError("invalid_params", "usage")
+                self.turn["usage"] = params["usage"]
         return {"stale": False}
 
 
@@ -210,23 +225,51 @@ def test_a_request_to_a_backend_with_a_problem_fails_with_the_reason_and_starts_
     assert editor.turn["state"] == "Done" and backend.texts == ["again"]
 
 
-def test_the_usage_of_a_run_is_logged_not_sent():
-    class Counting(Backend):
-        name = "counting"
+class Counting(Backend):
+    name = "counting"
 
-        def run(self, text, emit, cancel):
-            emit(Usage(input_tokens=11, output_tokens=7, cost_usd=0.25))
+    def __init__(self, *reports):
+        self.reports = reports
 
-        def reset(self):
-            pass
+    def run(self, text, emit, cancel):
+        for report in self.reports:
+            emit(report)
 
+    def reset(self):
+        pass
+
+
+def run_counting(*reports):
     lines = []
     editor = FakeEditor()
-    bridge = agentchat_bridge.Bridge(editor, Counting(), log=lines.append)
+    bridge = agentchat_bridge.Bridge(editor, Counting(*reports), log=lines.append)
     editor.send("hello")
     run_until(bridge, lambda: finished(editor))
+    assert editor.turn["state"] == "Done", editor.turn["error"]
+    return editor, lines
+
+
+def test_the_usage_of_a_run_is_sent_with_its_end_and_logged():
+    editor, lines = run_counting(Usage(input_tokens=11, output_tokens=7, cost_usd=0.25))
+    assert editor.turn["usage"] == {"inputTokens": 11, "outputTokens": 7, "costUsd": 0.25}
     assert any("11 input tokens" in line and "7 output tokens" in line and "0.25" in line for line in lines)
-    assert {method for method, _ in editor.calls} == {"agentchat_poll", "agentchat_done"}
+
+
+def test_the_usage_reports_of_a_run_are_summed_and_a_member_nobody_gave_is_left_out():
+    editor, _ = run_counting(Usage(input_tokens=11, output_tokens=7), Usage(input_tokens=4, cost_usd=None))
+    assert editor.turn["usage"] == {"inputTokens": 15, "outputTokens": 7}
+
+
+def test_a_run_with_no_usage_sends_no_usage_key():
+    editor, _ = run_counting()
+    assert "usage" not in editor.turn
+    editor, _ = run_counting(Usage())
+    assert "usage" not in editor.turn
+
+
+def test_a_number_the_editor_would_refuse_is_left_out_so_the_end_of_the_turn_is_not_refused():
+    editor, _ = run_counting(Usage(input_tokens=-1, output_tokens=True, cost_usd=float("nan")), Usage(output_tokens=5))
+    assert editor.turn["usage"] == {"outputTokens": 5}
 
 
 def test_a_cancel_stops_the_backend_and_the_turn_ends_cancelled():

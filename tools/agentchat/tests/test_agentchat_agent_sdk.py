@@ -264,6 +264,19 @@ def test_a_second_run_while_one_is_in_work_is_refused():
     assert not thread.is_alive()
 
 
+def test_a_reset_during_a_run_is_not_undone_by_the_runs_end():
+    backend, _ = make(make_module(text_events("m", ["part"], "old-session"), sleep=True))
+    cancel = threading.Event()
+    thread = threading.Thread(target=lambda: pytest.raises(Cancelled, run, backend, "one", cancel))
+    thread.start()
+    time.sleep(0.4)  # the fake has delivered its text and waits: the run has output, so its end would keep the session
+    backend.reset()  # the editor's Clear while the run is in work
+    cancel.set()
+    thread.join(WAIT_LIMIT_S)
+    assert not thread.is_alive()
+    assert backend._session_id is None
+
+
 # Failures and the key
 
 

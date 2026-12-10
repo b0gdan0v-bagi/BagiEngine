@@ -6,7 +6,8 @@ A backend keeps the conversation of the session, so the next `run` knows the ear
 
 import threading
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 TOOL_RUNNING = "running"
@@ -74,7 +75,7 @@ class ToolCall:
 
 @dataclass(frozen=True)
 class Usage:
-    """What a backend reports at the end of a run; a number it does not know is None. The bridge logs it: the editor has no member for it yet."""
+    """What a backend reports at the end of a run; a number it does not know is None. The bridge sums the reports of a run and sends them with its end."""
 
     input_tokens: int | None = None
     output_tokens: int | None = None
@@ -102,3 +103,43 @@ class Backend:
     def reset(self) -> None:
         """Forgets the conversation."""
         raise NotImplementedError
+
+
+class ConversationBackend(Backend):
+    """The run state the two model backends share: the session of the conversation, the one-run guard and the generation that a Clear moves so
+    that a run which ends after it does not bring the old session back. A subclass names itself and implements `configuration_problem` and `run`
+    (which brackets its work with `_begin_run`)."""
+
+    def __init__(self, settings, server_command: list[str], log: Callable[[str], None] = print) -> None:
+        self.settings = settings
+        self.server_command = server_command
+        self.log = log
+        self._session_id: str | None = None
+        self._generation = 0
+        self._lock = threading.Lock()
+        self._running = False
+
+    def reset(self) -> None:
+        with self._lock:
+            self._generation += 1
+            self._session_id = None
+
+    @contextmanager
+    def _begin_run(self) -> Iterator[tuple[int, str | None]]:
+        """Takes the one-run guard and yields the generation and the session id this run starts from; a second run at once is a BackendError."""
+        with self._lock:
+            if self._running:
+                raise BackendError(f"the {self.name} backend is already running a message")
+            self._running = True
+            started = (self._generation, self._session_id)
+        try:
+            yield started
+        finally:
+            with self._lock:
+                self._running = False
+
+    def _keep_session(self, generation: int, session_id: str | None) -> None:
+        """Remembers the session of a run unless a Clear came after it started."""
+        with self._lock:
+            if generation == self._generation and session_id:
+                self._session_id = session_id

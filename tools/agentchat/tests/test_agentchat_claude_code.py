@@ -277,6 +277,15 @@ def test_an_error_result_is_a_backend_error_with_its_text_and_keeps_no_session(m
     assert backend._session_id is None
 
 
+def test_a_failed_run_is_logged_with_its_text(monkeypatch, record):
+    monkeypatch.setenv("FAKE_CLAUDE_MODE", "is_error")
+    lines = []
+    backend = ClaudeCodeBackend(ClaudeCodeSettings(command=(sys.executable, str(FAKE_CLAUDE))), SERVER_COMMAND, log=lines.append)
+    with pytest.raises(BackendError):
+        run(backend)
+    assert any("Not logged in" in line for line in lines)
+
+
 def test_noise_in_the_stream_is_ignored(monkeypatch, record):
     monkeypatch.setenv("FAKE_CLAUDE_MODE", "noise")
     events = run(make_backend())

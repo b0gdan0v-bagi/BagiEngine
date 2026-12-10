@@ -50,6 +50,14 @@ def _state(call: Call) -> tuple[dict[str, Any], dict[str, Any]]:
     return service, run if isinstance(run, dict) else {}
 
 
+def _variants(run: dict[str, Any]) -> list[dict[str, Any]]:
+    """The run's variants; a run with none says nothing, one whose `variants` is not a list is a refusal rather than a crash on a malformed answer."""
+    variants = run.get("variants", [])
+    if not isinstance(variants, list):
+        raise ToolRefused("the editor's art session gave a run whose variants are not a list")
+    return [variant for variant in variants if isinstance(variant, dict)]
+
+
 def _rows(service: dict[str, Any], key: str) -> list[dict[str, Any]]:
     rows = service.get(key)
     return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
@@ -114,7 +122,7 @@ def _status(call: Call) -> dict[str, Any]:
     }
     if run:
         shown = {key: run.get(key) for key in RUN_KEYS}
-        shown["variants"] = [{key: variant.get(key) for key in VARIANT_KEYS} for variant in run.get("variants", []) if isinstance(variant, dict)]
+        shown["variants"] = [{key: variant.get(key) for key in VARIANT_KEYS} for variant in _variants(run)]
         answer["run"] = shown
     return answer
 
@@ -159,7 +167,7 @@ def accept_image(call: Call, seed: int, sprite: str, replace: bool = False) -> d
     _service, run = _state(call)
     if run.get("state") != RUN_DONE:
         raise ToolRefused(f"there is no finished run to accept from (the run is {run.get('state') or 'none'}); wait with generate_status")
-    variants = [variant for variant in run.get("variants", []) if isinstance(variant, dict)]
+    variants = _variants(run)
     variant = next((variant for variant in variants if variant.get("seed") == seed), None)
     if variant is None:
         raise ToolRefused(f"the run has no variant with seed {seed}; its seeds are: {', '.join(str(v.get('seed')) for v in variants) or 'none'}")

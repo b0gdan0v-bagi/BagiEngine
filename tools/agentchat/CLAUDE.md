@@ -48,7 +48,7 @@ No file is the defaults with a log line. A file that does not parse, is not an o
 
 ## Backends
 
-The bridge makes the backend with `make_backend` and runs each message on it; the tool server a real backend hands to the model is started by `tool_server_command`. A backend that cannot work (no program, no key, no SDK) is still made and says why from `configuration_problem()`: while no turn runs the bridge polls `state: not_configured` with that `reason` (the panel shows it), and a request that arrives anyway ends `failed` with the reason and starts no worker. The check runs on every poll, so it stays cheap. A backend's `Usage` (tokens, cost) is logged by the bridge at the turn's end; the editor has no member for it yet.
+The bridge makes the backend with `make_backend` and runs each message on it; the tool server a real backend hands to the model is started by `tool_server_command`. A backend that cannot work (no program, no key, no SDK) is still made and says why from `configuration_problem()`: while no turn runs the bridge polls `state: not_configured` with that `reason` (the panel shows it), and a request that arrives anyway ends `failed` with the reason and starts no worker. The check runs on every poll, so it stays cheap. A backend's `Usage` (tokens, cost) events of a run are logged and summed by the bridge into the `usage` of `agentchat_done` (a member nobody reported, or reported as a number the editor refuses, is left out).
 
 ### The `claude_code` backend
 
