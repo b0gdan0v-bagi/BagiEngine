@@ -109,6 +109,10 @@ class StreamParser:
         except ValueError:
             self.stray.append(line)
             return []
+        return self.feed_event(data)
+
+    def feed_event(self, data: Any) -> list[Any]:
+        """One event already parsed; the `agent_sdk` backend hands its messages over in this shape."""
         if not isinstance(data, dict):
             return []
         handler = {

@@ -14,6 +14,7 @@ The program behind the editor's Chat panel: a Python **sidecar**, a client of th
 | `agentchat_mcp.py` | The agent's tool server (MCP, stdio) over the editor's control API: `make_server`, `EditorLink` |
 | `agentchat_artgen.py` | The art tools `generate_image`, `generate_status`, `accept_image` and their refusals over a `call(method, params)`; no `mcp` |
 | `agentchat_claude_code.py` | `ClaudeCodeBackend` (the `claude` program, once per message), `build_command`, `StreamParser` (one stream-json line to events, no process) |
+| `agentchat_agent_sdk.py` | `AgentSdkBackend` (the Claude Agent SDK, one `query` per message), `build_options`, `message_event` (an SDK message as the CLI's stream event) |
 | `agentchat_summary.py` | The one-line texts of a tool row: `tool_label`, `summarize_input`, `summarize_result` |
 | `agentchat_settings.py` | `load_settings`: `local.json` as `Settings` (the backend, the interpreter of the tool server, a block per backend) |
 | `agentchat_prompt.py`, `system_prompt.md` | The agent's system prompt and its loader |
@@ -56,6 +57,14 @@ Runs `claude -p --output-format stream-json` once per message on the owner's Cla
 - **A missing login** is the `result` of the CLI (`is_error`, its own text), so it shows in the transcript as a failed turn; a missing program is `configuration_problem` naming the `command` setting.
 - **Cancel** terminates the child, kills it after a grace, and keeps the conversation when the run had produced output; the tool server it started ends with its input, and the editor rolls back an edit group left open.
 - The flags are those of `claude --help` (a test compares them when `claude` is installed) and the stream shapes are written from the documentation; the live check with a login is the owner's.
+
+### The `agent_sdk` backend
+
+Runs one `claude_agent_sdk.query` per message on an **API key, which bills the API** (not the subscription): `pip install -r tools/agentchat/requirements.txt` in the interpreter of the sidecar, and `ANTHROPIC_API_KEY` in its environment or `apiKey` in the block (the variable wins). `build_options` sets the restrictions of the `claude_code` backend through the SDK's options, and a test pins each: the one tool server, `strict_mcp_config`, `tools=[]`, `allowed_tools` / `disallowed_tools` of `agentchat_tools.py`, `permission_mode="dontAsk"`, `setting_sources=[]`, the same empty working folder, `resume` from the second message, `model` / `max_turns` / `max_budget_usd` only when set.
+
+- **The key** is in `options.env` (the child's environment) and nowhere else; every text that leaves the backend (an error, a log line) has it replaced, and a test greps for it. A missing key or SDK is `configuration_problem` (the SDK is looked up with `find_spec`, imported only when a run starts).
+- **The stream:** `message_event` turns each SDK message into the event shape of the CLI's stream and the same `StreamParser` reads it, so both backends show a turn alike. An unknown message or block type is ignored. An exception of the SDK (no CLI, no login, the network) is a `BackendError` with its message.
+- **Cancel:** the run is `asyncio.run` on the worker thread, so no loop outlives a turn; a watcher thread cancels the task when `cancel` is set. The names of the SDK are written from its `types.py` (release 0.2.191) and tested over `tests/fake_claude_agent_sdk.py`; the live check is the owner's.
 
 ## The agent's tools
 
