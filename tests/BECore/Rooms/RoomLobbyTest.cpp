@@ -97,6 +97,7 @@ namespace BECore::Tests {
         EXPECT_EQ(room.AddMember("", kNow).error().code, RoomErrors::kBadName);
         EXPECT_EQ(room.AddMember("   ", kNow).error().code, RoomErrors::kBadName);
         EXPECT_EQ(room.AddMember("a\nb", kNow).error().code, RoomErrors::kBadName);
+        EXPECT_EQ(room.AddMember("", kNow).error().message, "The name must be 1 to 24 bytes of printable text");
         EXPECT_TRUE(room.IsEmpty());
         Join(room, "  Ann ");
         Join(room, "Ann");

@@ -56,7 +56,7 @@ namespace BECore {
     std::expected<RoomMemberJoined, ControlError> Room::AddMember(StringView name, RoomTime /*now*/, StringView account) {
         Optional<String> cleanName = SanitizePlayerName(name);
         if (!cleanName) {
-            return std::unexpected(MakeError(RoomErrors::kBadName, "The name must be 1 to 24 bytes of printable text"));
+            return std::unexpected(MakeError(RoomErrors::kBadName, Format("The name must be {} to {} bytes of printable text", RoomLimits::kMinNameBytes, RoomLimits::kMaxNameBytes)));
         }
         if (_phase != RoomPhase::Lobby) {
             return std::unexpected(MakeError(RoomErrors::kGameStarted, "The game has started: only a member can return, with the token"));
