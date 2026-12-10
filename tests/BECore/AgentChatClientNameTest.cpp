@@ -97,11 +97,14 @@ namespace BECore::Tests {
         Post("client_hello", kHello, client);
         activity.Update();
 
+        size_t writes = 0;
         for (const ActivityRow& row : activity.GetView().rows) {
             if (row.method == "scene_set") {
+                ++writes;
                 EXPECT_EQ(row.client, "agentchat");
             }
         }
+        EXPECT_EQ(writes, 1U);
     }
 
     TEST_F(AgentChatClientNameTest, AFieldTheSidecarChangedIsMarkedWithItsName) {

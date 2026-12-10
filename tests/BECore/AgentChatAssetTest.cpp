@@ -306,6 +306,28 @@ namespace BECore::Tests {
         EXPECT_EQ(DrawnText().find("Last turn"), String::npos) << "the next turn drops it";
     }
 
+    TEST_F(AgentChatAssetTest, TheButtonRowStaysInsideTheWindowWhileTheUsageLineIsShown) {
+        Open();
+        ASSERT_NO_FATAL_FAILURE(Type("go"));
+        PressEnter();
+        Call("agentchat_poll", kReadyPoll);
+        const String turn = Format("{}", _session.GetTurn().id);
+        Call("agentchat_delta", Format(R"({{"turn":{},"text":"a reply"}})", turn));
+        Call("agentchat_done", Format(R"({{"turn":{},"status":"ok","usage":{{"inputTokens":120,"outputTokens":34}}}})", turn));
+        Settle();
+
+        const ImGuiItemRecord* const revert = Find(kRevertButton);
+        ASSERT_NE(revert, nullptr);
+        const ImGuiItemRecord* window = nullptr;
+        for (const ImGuiItemRecord& candidate : _index.Windows()) {
+            if (candidate.label == revert->window) {
+                window = &candidate;
+            }
+        }
+        ASSERT_NE(window, nullptr);
+        EXPECT_LE(revert->maxY, window->maxY) << "the buttons are pushed past the bottom edge";
+    }
+
     TEST_F(AgentChatAssetTest, RevertTurnIsDrawnAndUndoesTheAgentsStepOnlyWhileItIsTheNewestOne) {
         AgentChatTestScene scene;
         Open();

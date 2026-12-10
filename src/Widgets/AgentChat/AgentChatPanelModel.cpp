@@ -31,7 +31,7 @@ namespace BECore {
         constexpr StringView kBridgeLog = "agentchat-bridge.log";
         constexpr StringView kStartControlTip = "Turn on the editor's control API and run the agent for it; it stops when the editor closes";
         constexpr StringView kStartBridgeTip = "Run tools/agentchat/agentchat_bridge.py of the engine for this editor; it stops when the editor closes";
-        constexpr StringView kNothingToRevertText = "The agent's turn is not the newest step any more: use Undo or the History panel";
+        constexpr StringView kNothingToRevertText = "Nothing to revert now: the agent's turn is not the newest step of the open scene's history (use Undo or the History panel)";
         constexpr StringView kNoSelectionText = "Select a node in the Scene Editor first";
         constexpr StringView kAttachOpen = " [selected: ";
         /// Paths named in the attached line; the others are only counted, so a selection of a hundred nodes stays a line
