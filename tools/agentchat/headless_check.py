@@ -13,7 +13,8 @@ the check plays a sidecar by hand over its own connection and sees a restarted o
 real tool server it was given (settings through a throw-away file, never the machine's local.json), adds a node and reads the selection
 (`editor_selection`); the tool server opens the turn's edit group at the write and commits it when its input closes, so the check waits for the
 history to show no open group, then reads one step labelled `agent: <the message>` with the author `agentchat`, undoes it and sees the node gone.
-It needs the `mcp` package.
+The turn's `usage` in `agentchat_state` is the fake `claude`'s numbers (120 tokens in, 34 out, 0.0123 dollars: the bridge sums the `Usage` events and
+the editor keeps them), and the scripted backend's turn has none. It needs the `mcp` package.
 Exit codes: 0 passed, 1 failed, 77 skipped (no executable, a build without the editor, no `mcp`).
 """
 
@@ -59,6 +60,8 @@ MESSAGE = "Hello, agent: please echo this sentence back."
 BACKENDS = ("fake", "claude_code")
 FAKE_CLAUDE = AGENTCHAT_DIR / "tests" / "fake_claude.py"
 FAKE_CLAUDE_REPLY = "Done with the tools."
+# What tests/fake_claude.py puts in its `result` event: 120 and 34 tokens, total_cost_usd 0.0123
+FAKE_CLAUDE_USAGE = {"inputTokens": 120, "outputTokens": 34, "costUsd": 0.0123}
 CLIENT_NAME = "agentchat"
 NODE_NAME = "AgentChatCheckNode"
 # What the fake `claude` calls on the tool server: one node, its check, then a read of the selection. The tool server opens and commits the group.
@@ -187,8 +190,8 @@ def wait_for_service(session: GameSession, bridge: subprocess.Popen) -> None:
     say("bridge: connected, ready")
 
 
-def send_and_wait(session: GameSession) -> list[dict[str, Any]]:
-    """Sends MESSAGE, waits for the end of the turn and returns the transcript, which must be the user's message and one reply."""
+def send_and_wait(session: GameSession) -> dict[str, Any]:
+    """Sends MESSAGE, waits for the end of the turn and returns `agentchat_state`, whose transcript must be the user's message and one reply."""
     sent = session.call("agentchat_send", {"text": MESSAGE})
     check(sent["serviceConnected"] is True, f"agentchat_send says the sidecar is not connected: {sent}")
 
@@ -197,14 +200,17 @@ def send_and_wait(session: GameSession) -> list[dict[str, Any]]:
         check(state["turn"]["state"] not in ("Failed", "Cancelled"), f"the turn ended {state['turn']['state']}: {state['turn'].get('error')}")
         return state if state["turn"]["state"] == TURN_DONE else None
 
-    messages = wait_until(finished, TURN_TIMEOUT_S, "the turn to be Done")["messages"]
+    state = wait_until(finished, TURN_TIMEOUT_S, "the turn to be Done")
+    messages = state["messages"]
     check([message["role"] for message in messages] == [ROLE_USER, ROLE_ASSISTANT], f"the transcript is not a user and an assistant message: {messages}")
     check(messages[0]["text"] == MESSAGE, f"the user's message is {messages[0]['text']!r}")
-    return messages
+    return state
 
 
 def run_turn(session: GameSession) -> None:
-    messages = send_and_wait(session)
+    state = send_and_wait(session)
+    messages = state["messages"]
+    check("usage" not in state["turn"], f"the scripted backend reports no usage, but the turn has {state['turn'].get('usage')}")
     check(messages[1]["text"] == MESSAGE, f"the reply is {messages[1]['text']!r}, expected the echo of the text")
     tools = messages[1]["tools"]
     check(len(tools) == 1 and tools[0]["state"] == TOOL_DONE, f"the assistant's message has the tool rows {tools}, expected one {TOOL_DONE}")
@@ -224,7 +230,10 @@ def committed_history(session: GameSession) -> dict[str, Any] | None:
 def run_edit_turn(session: GameSession) -> None:
     """The claude_code turn: the fake `claude` edits the scene through the real tool server, which makes the turn one edit group."""
     check(NODE_NAME not in node_paths(session), f"the scene has {NODE_NAME} before the turn")
-    messages = send_and_wait(session)
+    state = send_and_wait(session)
+    messages = state["messages"]
+    check(state["turn"].get("usage") == FAKE_CLAUDE_USAGE, f"the turn's usage is {state['turn'].get('usage')}, expected {FAKE_CLAUDE_USAGE}")
+    say(f"usage: {FAKE_CLAUDE_USAGE} reached agentchat_state.turn")
     check(messages[1]["text"] == FAKE_CLAUDE_REPLY, f"the reply is {messages[1]['text']!r}, expected {FAKE_CLAUDE_REPLY!r}")
     tools = messages[1]["tools"]
     check(len(tools) == len(EDIT_STEPS) and all(tool["state"] == TOOL_DONE for tool in tools), f"the tool rows are {tools}, expected {len(EDIT_STEPS)} {TOOL_DONE}")
