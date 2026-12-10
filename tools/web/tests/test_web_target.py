@@ -95,7 +95,7 @@ class FakeRunner:
 
 class WebTargetTestCase(unittest.TestCase):
     """A game in its main checkout (`main`, the engine a repository inside it) and a linked worktree of both (`worktree`), as
-    BagiTodo's builds folder has them; the machine's SDK installed in the folder of a home of its own."""
+    a CI job has them; the machine's SDK installed in the folder of a home of its own."""
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -408,7 +408,7 @@ class FakeAlltests:
 
 
 class PublishTestCase(WebTargetTestCase):
-    """The worktree is what BagiTodo publishes from; the secrets are in the .env of the main checkout."""
+    """The worktree is what a CI job publishes from; the secrets are in the .env of the main checkout."""
 
     def setUp(self):
         super().setUp()

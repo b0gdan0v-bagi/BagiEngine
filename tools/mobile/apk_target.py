@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""The APK of a build target of BagiTodo's page Builds: build the Android Release of a game, sign it with the game's own key, and with
---publish put it on a page of the engine's site for the accounts the owner approved there.
+"""The APK of a game: build the Android Release, sign it with the game's own key, and with --publish put it on a page of the engine's
+site for the accounts the owner approved there. The CI runs it as the `apk` and `publish-apk` jobs of pipeline `demo` of `pipelines.toml`.
 
-    python3 <engine>/tools/mobile/apk_target.py --target BagiDemo                         # private: the APK stays with BagiTodo
+    python3 <engine>/tools/mobile/apk_target.py --target BagiDemo                         # the APK stays in build/android-release/apk
     python3 <engine>/tools/mobile/apk_target.py --target BagiDemo --publish demo-android  # gated by alltests, then uploaded
-    python3 <engine>/tools/mobile/apk_target.py --target BagiDemo --publish demo-android --publish-file  # BagiTodo's Publish
+    python3 <engine>/tools/mobile/apk_target.py --target BagiDemo --publish demo-android --publish-file  # the file of TODO_PUBLISH_FILE
 
-Run in the root of the game's repository (the engine's for BagiDemo): BagiTodo runs a target in a clean worktree of its own
+Run in the root of the game's repository (the engine's for BagiDemo): a CI job runs in a clean worktree of its own
 (`git clean -ffdx` each time), so the key and the secrets are read from outside it, from the `.env` of the owner's checkout (the main
 worktree of the same repository, found through git) or the environment (`--env-dir` names another folder):
 
@@ -20,18 +20,18 @@ Nothing of them reaches the log or git: the passwords go to apksigner through it
 
 The version code is the number of commits of HEAD (`git rev-list --count`): it grows with every commit of the base branch with no store
 or network to ask, and Android installs an update only over a lower one. The APK is `build/android-release/apk/<Target>.apk` (the
-Artifact of the build target); the last line `BUILD_VERSION=<code>` is the version BagiTodo shows.
+artifact of the `apk` job); the last line is `BUILD_VERSION=<code>`.
 
 The run that gates an APK (tools/alltests) is the suite `apk` where the repository declares the test preset `<p>-apk`, else the
 full run; a green full run satisfies both.
 --publish refuses a `todo/` branch and a commit without a green run before it builds anything. A build without --publish whose
 commit has no result starts that run in the background once the APK is ready and does not wait for it: the tests run while the
-owner tries the APK, so Publish finds the result.
+owner tries the APK, so the publish finds the result.
 
---publish-file [APK] publishes an APK that is already built and signed (the Publish button of BagiTodo's page Builds runs it in a clean
-worktree at the build's commit, the file in TODO_PUBLISH_FILE): nothing is built or signed, so the phone that tested the file gets the
-same bytes. A commit with no result gets the run here (the owner presses Publish away from the Mac): it waits for the run the
-build started, or starts one, and the file goes up only when it is green; a red result, old or new, refuses. The last line is
+--publish-file [APK] publishes an APK that is already built and signed (the job `publish-apk` runs it in a clean worktree at the
+build's commit, with TODO_PUBLISH_FILE, TODO_BUILD_BRANCH and TODO_BUILD_SHA in its `env`): nothing is built or signed, so the phone
+that tested the file gets the same bytes. A commit with no result gets the run here: it waits for the run that holds the test
+folder, or starts one, and the file goes up only when it is green; a red result, old or new, refuses. The last line is
 `published: <url> (<versionName>)`.
 
 Exit codes: 0 ok, 1 a failure (one line names it), 2 a bad argument, 77 no SDK, NDK, JDK or tool.
@@ -202,7 +202,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         secrets = read_secrets(env_dir)
         code = version_code(root)
         short = alltests_results.git(root, "rev-parse", "--short=7", "HEAD")
-        # A clean worktree of BagiTodo has no venv, and the Python cmake falls back to lacks the reflection generator's packages
+        # A clean worktree of a CI job has no venv, and the Python cmake falls back to lacks the reflection generator's packages
         alltests.link_venvs(owner_checkout(root), root)
         run_cmake(root, args.target)
         apk = build_signed_apk(root, args.target, secrets, package=args.package, label=args.label, orientation=args.orientation,

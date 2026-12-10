@@ -141,8 +141,8 @@ def resolve_target(args: argparse.Namespace, source_dir: Path) -> None:
     """Fills game, preset and service: from the target of --target (refusing the free options), else from the options and defaults."""
     args.target_info = None
     args.site = args.page = args.access = None
-    # The project that runs the script owns the .env with the upload token, not the fetched checkout; from a worktree of it (a build of
-    # BagiTodo) the main checkout's
+    # The project that runs the script owns the .env with the upload token, not the fetched checkout; from a worktree of it (a job of
+    # the CI) the main checkout's
     args.env_dir = site_upload.main_checkout(source_dir)
     # The default service is the page the testers play, so an editor page goes only to a service somebody named
     args.service_named = bool(args.service) or args.target is not None
