@@ -6,6 +6,7 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
 #include <cstdint>
 
 namespace BECore::ClipTest {
@@ -36,10 +37,15 @@ namespace BECore::ClipTest {
         /// What `OnPropertyWritten` was told, in order; a case that counts allocations turns the record off
         Vector<String> written;
         bool recording = true;
+        /// Runs inside `OnPropertyWritten`, so a case can call back into what is writing
+        MoveOnlyFunction<void()> onWritten;
 
         void OnPropertyWritten(StringView field) override {
             if (recording) {
                 written.emplace_back(field.data(), field.size());
+            }
+            if (onWritten) {
+                onWritten();
             }
         }
 

@@ -8,7 +8,7 @@
 #include <BECore/Animation/Timeline.h>
 #include <BECore/Clips/AnimationClip.h>
 #include <BECore/Clips/ClipPlayer.h>
-#include <BECore/Logger/LogEvent.h>
+#include <BECore/Logger/Logger.h>
 #include <BECore/Math/Color.h>
 #include <BECore/Math/Vec2.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
