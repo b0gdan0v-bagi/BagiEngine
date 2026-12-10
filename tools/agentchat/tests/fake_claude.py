@@ -96,7 +96,7 @@ def main():
         stream_text("msg-2", ["Done."])
         result("Done.")
     elif mode == "tool_failed":
-        tool_use("toolu_1", name="mcp__bagi__edit_begin", tool_input={"label": "x"})
+        tool_use("toolu_1", name="mcp__bagi__scene_set_node", tool_input={"node": "Root", "layer": 1})
         tool_result("toolu_1", "edit_open: a group is open", is_error=True)
         result("went on")
     elif mode == "is_error":
