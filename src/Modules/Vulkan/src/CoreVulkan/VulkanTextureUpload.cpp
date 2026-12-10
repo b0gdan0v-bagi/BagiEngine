@@ -212,7 +212,7 @@ namespace BECore {
             backend.CountTextureUpload(chain.GetWidth(level), chain.GetHeight(level));
         }
 
-        LOG_INFO("VulkanTextureUpload: uploaded texture '{}' ({}x{}, {} mip levels)", path.ToStringView(), texWidth, texHeight, levels);
+        LOG_DEBUG("VulkanTextureUpload: uploaded texture '{}' ({}x{}, {} mip levels)", path.ToStringView(), texWidth, texHeight, levels);
         return texture;
     }
 

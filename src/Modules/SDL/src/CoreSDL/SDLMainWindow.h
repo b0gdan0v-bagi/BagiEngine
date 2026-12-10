@@ -84,8 +84,6 @@ namespace BECore {
         }
 
     private:
-        void RenderPresent() const;
-
         /// A headless window is asked for its simulation; the SDL window of the dummy driver is in output pixels, not in window units
         [[nodiscard]] bool IsSimulated() const {
             return _headless && _window != nullptr;
