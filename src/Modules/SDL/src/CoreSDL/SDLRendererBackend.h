@@ -123,10 +123,11 @@ namespace BECore {
         bool QueueGeometry(const RenderBatch& batch);
         /// Queues the triangles of @p indices over the scratch arrays, in order, each run of equal level from that level's texture
         bool RenderByLevel(const SDLTexture& texture, Span<const GeometryVertex> vertices, Span<const int> indices, BlendMode blend);
-        /// A part of a draw: SDL reads every vertex it is handed on each call, so it gets only the span of those @p indices name
-        bool RenderRun(SDL_Texture* handle, Span<const int> indices, BlendMode blend);
-        /// One SDL_RenderGeometryRaw over @p vertexCount vertices of the scratch arrays from @p firstVertex on, which @p indices count from
-        bool RenderTriangles(SDL_Texture* handle, size_t firstVertex, size_t vertexCount, Span<const int> indices, BlendMode blend);
+        /// A part of a draw from level @p level of @p texture: SDL reads every vertex it is handed on each call, so it gets only the span of those @p indices name
+        bool RenderRun(const SDLTexture* texture, uint32_t level, Span<const int> indices, BlendMode blend);
+        /// One SDL_RenderGeometryRaw over @p vertexCount vertices of the scratch arrays from @p firstVertex on, which @p indices count from, with level @p level of @p texture (null: the vertex colors
+        /// alone)
+        bool RenderTriangles(const SDLTexture* texture, uint32_t level, size_t firstVertex, size_t vertexCount, Span<const int> indices, BlendMode blend);
 
         bool _uncapped = false;  // SetUncapped(): vsync stays off
         bool _software = false;  // SDL's own software renderer: every blended triangle costs a surface and a blit

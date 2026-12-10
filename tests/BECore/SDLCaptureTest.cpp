@@ -757,6 +757,36 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsNear(PixelAt(image, 120, 20), {100, 50, 200, 255}, kBlendTolerance));
     }
 
+    TEST_F(SDLCaptureTest, ATextureTakesTheBlendModeAndTheTintOfEachDrawWhateverKindMadeTheLastOne) {
+        auto texture = MakeSolidTexture(4, 4, Color{100, 50, 200, 255});
+        ASSERT_TRUE(texture);
+        const Color white{255, 255, 255, 255};
+        const GeometryQuad quad = Quad(0.0f, 0.0f, 40.0f, 40.0f, white);
+        renderer->Clear(kBackground);
+
+        renderer->SetBlendMode(BlendMode::Add);
+        renderer->DrawTexture(*texture, nullptr, 0.0f, 0.0f, 40.0f, 40.0f);
+        renderer->SetBlendMode(BlendMode::Alpha);
+        renderer->DrawGeometry(texture.Get(), quad.vertices, quad.indices, 100.0f, 0.0f);
+        renderer->SetBlendMode(BlendMode::Add);
+        renderer->DrawGeometry(texture.Get(), quad.vertices, quad.indices, 200.0f, 0.0f);
+        renderer->SetBlendMode(BlendMode::Alpha);
+        renderer->DrawTexture(*texture, nullptr, 300.0f, 0.0f, 40.0f, 40.0f);
+        renderer->DrawTexture(*texture, nullptr, 400.0f, 0.0f, 40.0f, 40.0f, Color{255, 0, 0, 255});
+        renderer->DrawGeometry(texture.Get(), quad.vertices, quad.indices, 500.0f, 0.0f);  // the modulation of the texture is not the geometry's
+        renderer->DrawTexture(*texture, nullptr, 600.0f, 0.0f, 40.0f, 40.0f);
+        const PixelBuffer image = PresentAndRead();
+
+        ASSERT_FALSE(image.rgba.empty());
+        EXPECT_TRUE(IsNear(PixelAt(image, 20, 20), {110, 70, 230, 255}, kBlendTolerance));
+        EXPECT_TRUE(IsNear(PixelAt(image, 120, 20), {100, 50, 200, 255}, kBlendTolerance));
+        EXPECT_TRUE(IsNear(PixelAt(image, 220, 20), {110, 70, 230, 255}, kBlendTolerance));
+        EXPECT_TRUE(IsNear(PixelAt(image, 320, 20), {100, 50, 200, 255}, kBlendTolerance));
+        EXPECT_TRUE(IsNear(PixelAt(image, 420, 20), {100, 0, 0, 255}, kBlendTolerance));
+        EXPECT_TRUE(IsNear(PixelAt(image, 520, 20), {100, 50, 200, 255}, kBlendTolerance));
+        EXPECT_TRUE(IsNear(PixelAt(image, 620, 20), {100, 50, 200, 255}, kBlendTolerance));
+    }
+
     TEST_F(SDLCaptureTest, ARectTurnedBy90DegreesCoversTheTurnedArea) {
         // 100 by 50 at (100, 50), turned about its center (150, 75): it becomes 50 wide and 100 high, x 125 to 175, y 25 to 125
         renderer->Clear(kBackground);

@@ -4,6 +4,18 @@
 
 namespace BECore {
 
+    SDL_BlendMode SDLUtils::ToSDLBlendMode(BlendMode mode) {
+        switch (mode) {
+            case BlendMode::Add:
+                return SDL_BLENDMODE_ADD;
+            case BlendMode::Multiply:
+                return SDL_BLENDMODE_MUL;
+            case BlendMode::Alpha:
+                break;
+        }
+        return SDL_BLENDMODE_BLEND;
+    }
+
     namespace {
         struct FlagEntry {
             StringView name;
