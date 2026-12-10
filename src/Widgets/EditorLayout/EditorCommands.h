@@ -165,6 +165,13 @@ namespace BECore {
         inline constexpr auto kActivityClear = "activity.clear"_intern;
         /// The button of a row of the Activity panel: ActivityPanelModel selects the node the argument names (its runtime id), only while its panel is open
         inline constexpr auto kActivitySelectNode = "activity.selectNode"_intern;
+        /// Show and hide the Agent Chat panel (the `command` of its asset); hidden at start, no default chord
+        inline constexpr auto kViewAgentChat = "view.agentChat"_intern;
+        /// The buttons of the Agent Chat panel (and Enter in its input): AgentChatPanelModel sends the typed message, stops the turn in work and forgets the
+        /// conversation, only while its panel is open
+        inline constexpr auto kAgentChatSend = "agentChat.send"_intern;
+        inline constexpr auto kAgentChatStop = "agentChat.stop"_intern;
+        inline constexpr auto kAgentChatClear = "agentChat.clear"_intern;
         /// Show and hide the History panel (the `command` of its asset; the Edit menu has the item); hidden at start, no default chord
         inline constexpr auto kViewHistory = "view.history"_intern;
         /// The button of a row of the History panel: HistoryPanelModel takes the undo target to the position the argument names, only while its panel is open

@@ -7,6 +7,7 @@ The editor's chat with an agent that edits the content of the game (scene, asset
 | File | Purpose |
 |------|---------|
 | `AgentChatSession.{h,cpp}` | The editor's side of the contract, no ImGui: the conversation, one turn, the sidecar's last status, the control methods. `Singleton`: it outlives the panel |
+| `AgentChatPanelModel.{h,cpp}` | The panel's model, no ImGui (source `chat`): the reflected `AgentChatPanelView` the asset binds, the commands |
 | `AgentChatAnswers.{h,cpp}` | The answers of the methods, reflected structs written by the generated `WriteJson` (an empty `Optional` is an absent key; no DOM) |
 
 ## The contract
@@ -33,6 +34,12 @@ The sidecar **pulls**, as the art service does (`ArtGen/CLAUDE.md`, "The contrac
 ## Lifetime and threads
 
 The control API cannot drop a handler and the panel is re-created at every switch of the run mode, so the session registers the methods (`RegisterControl`, once per `ControlService`) and they capture it, never a widget. Before the panel exists the sidecar gets `unknown_method`. Main thread only. No method needs a frame: a conversation runs in `--editor --headless --manual-clock` with no `step`.
+
+## The panel's model
+
+- **The view** (`AgentChatPanelView`): `input` (the one-line field, written by the asset), `canSend` (text that is not only spaces, no turn in work), `canStop` (a turn in work), `canClear`, `hasMessages`, `queued` (the turn waits for a poll: no sidecar yet, or between two polls), the service line (`NotConnected`, else what the last poll said: `Ready`, `Busy`, `NotConfigured`) with its text, and `version`, the session's, which the transcript slot compares. The fields are made again only when the session's version or the line moved, so a steady frame allocates nothing; the line follows the timeout, which no version marks.
+- **Commands** `agentChat.send|stop|clear` run only while the panel is open (not rebindable, no chord; `view.agentChat` shows the panel, rebindable). Send with no sidecar connected queues the message. A refusal of the session (a turn in work) is a warning toast.
+- `Initialize` registers the methods, so they exist while the window is closed.
 
 ## Tests
 
