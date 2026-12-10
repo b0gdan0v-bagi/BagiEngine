@@ -1,7 +1,11 @@
 /*
- * The DOM half of the wasm_size report page: reads the tree JSON of `#report-data` (format 1, wasm_tree.py) and draws it with the
- * functions of report_layout.js (BagiReportLayout, inlined before this script). Nothing is fetched and nothing runs when nothing
- * happens: a redraw has a cause (a click, a key, the window's size), and the only timer is the search's debounce.
+ * The DOM half of the wasm_size report page: reads the JSON of `#report-data` and draws it with the functions of report_layout.js
+ * (BagiReportLayout, inlined before this script). Nothing is fetched and nothing runs when nothing happens: a redraw has a cause (a
+ * click, a key, the window's size), and the only timer is the search's debounce.
+ *
+ * Two modes, chosen by the data: the size tree (`format` 1, wasm_tree.py) and the diff of two trees (`diffFormat` 1, wasm_diff.py).
+ * They differ only in the table `kModes` (the root view, the header, the colour and label of a tile, the facts of a node, the cells
+ * of a row); the state, navigation, treemap, tree and search are one code.
  *
  * Names are data: a function name can hold `<` or quotes, so every name goes into the page by `textContent` or a
  * property, never into a string of markup.
@@ -19,7 +23,6 @@
     "use strict";
 
     var Layout = BagiReportLayout;
-    var kFormat = 1;
     var kTileOptions = {headerHeight: 16, padding: 2};
     var kLabelMinWidth = 40;     // px: a tile narrower than this has no label
     var kLabelMinHeight = 13;    // px: nor one lower than this
@@ -34,6 +37,7 @@
     var kSearchDelay = 150;      // ms without a key before a search runs
 
     var state = {root: null, current: [], selected: null};
+    var mode = null;
     var treemapSkipped = 0;
     var drawQueued = false;
     var drawnWidth = 0;
@@ -66,14 +70,124 @@
         return Layout.formatShare(node.size, parent ? parent.size : state.root.size);
     }
 
-    function tooltip(node, parent) {
-        var lines = [node.name, Layout.formatBytes(node.size) + " bytes"];
-        if (parent) {
-            lines.push(shareText(node, parent) + " of " + Layout.leafName(parent));
+    function changeText(node) {
+        return Layout.formatChange(node.delta, node.old);
+    }
+
+    // The two modes. A mode has `accepts(data)`, `root(data)` (the tree of the nodes the page works on), `header(data)` ([title,
+    // totals]), `tile(node)` ({className, background} of a tile), `label(node)`, `facts(node, parent)` (what the tooltip and the
+    // status line say about a node after its name), `cells(node, parent)` (the numbers of a tree row) and `matchCells(node)` (of a
+    // search result), `tag(node)` (a small text after a row's name), `numClass`.
+    var kSizeMode = {
+        key: "format",
+        accepts: function (data) {
+            return data.format === 1;
+        },
+        root: function (data) {
+            return data.root;
+        },
+        header: function (data) {
+            return [data.file, Layout.formatBytes(data.root.size) + " bytes, " + Layout.formatBytes(data.root.count) + " functions"];
+        },
+        tile: function (node) {
+            return {className: "", background: "hsl(" + hueOf(node.name) + ", var(--tile-saturation), var(--tile-lightness))"};
+        },
+        label: function (node) {
+            return Layout.leafName(node) + " " + shareText(node, null);
+        },
+        facts: function (node, parent) {
+            var facts = [Layout.formatBytes(node.size) + " bytes"];
+            if (parent) {
+                facts.push(shareText(node, parent) + " of " + Layout.leafName(parent));
+            }
+            facts.push(shareText(node, null) + " of the file");
+            facts.push(Layout.formatBytes(node.count) + " functions");
+            return facts;
+        },
+        cells: function (node, parent) {
+            return [Layout.formatBytes(node.size), parent ? shareText(node, parent) : "", shareText(node, null)];
+        },
+        matchCells: function (node) {
+            return [Layout.formatBytes(node.size), shareText(node, null)];
+        },
+        tag: function () {
+            return "";
+        },
+        numClass: "num"
+    };
+
+    var kDiffMode = {
+        key: "diffFormat",
+        accepts: function (data) {
+            return data.diffFormat === 1;
+        },
+        root: function (data) {
+            return Layout.diffView(data.root);
+        },
+        header: function (data) {
+            var delta = data.newSize - data.oldSize;
+            var totals = "old " + Layout.formatBytes(data.oldSize) + " bytes, new " + Layout.formatBytes(data.newSize) + " bytes, " +
+                         Layout.formatDelta(delta) + " (" + Layout.formatChange(delta, data.oldSize) + "), " +
+                         Layout.formatBytes(data.root.oldCount) + " -> " + Layout.formatBytes(data.root.newCount) + " functions";
+            return [data.old + " to " + data.new, totals];
+        },
+        tile: function (node) {
+            return {className: node.delta > 0 ? " grew" : node.delta < 0 ? " shrank" : " same", background: ""};
+        },
+        label: function (node) {
+            return Layout.leafName(node) + " " + Layout.formatDelta(node.delta);
+        },
+        facts: function (node) {
+            var facts = [Layout.formatBytes(node.old) + " -> " + Layout.formatBytes(node.new) + " bytes",
+                         Layout.formatDelta(node.delta) + " (" + changeText(node) + ")"];
+            if (node.status === "added" || node.status === "removed") {
+                facts.push(node.status);
+            }
+            return facts;
+        },
+        cells: function (node) {
+            return [Layout.formatDelta(node.delta), changeText(node), Layout.formatBytes(node.old), Layout.formatBytes(node.new)];
+        },
+        matchCells: function (node) {
+            return [Layout.formatDelta(node.delta), changeText(node)];
+        },
+        tag: function (node) {
+            return node.status === "added" || node.status === "removed" ? node.status : "";
+        },
+        numClass: "num wide"
+    };
+
+    var kModes = [kSizeMode, kDiffMode];
+
+    function modeOf(data) {
+        for (var i = 0; i < kModes.length; ++i) {
+            if (kModes[i].accepts(data)) {
+                return kModes[i];
+            }
         }
-        lines.push(shareText(node, null) + " of the file");
-        lines.push(Layout.formatBytes(node.count) + " functions");
-        return lines.join("\n");
+        return null;
+    }
+
+    function unknownFormatMessage(data) {
+        var found = "no format";
+        if (data) {
+            for (var i = 0; i < kModes.length; ++i) {
+                if (data[kModes[i].key] !== undefined) {
+                    found = kModes[i].key + " " + data[kModes[i].key];
+                    break;
+                }
+            }
+        }
+        return "This report holds data of " + found + "; this page reads format 1 (sizes) and diffFormat 1 (changes).";
+    }
+
+    // What the tooltip and the status line say about `node` after its name
+    function nodeFacts(node, parent) {
+        return mode.facts(node, parent);
+    }
+
+    function tooltip(node, parent) {
+        return [node.name].concat(nodeFacts(node, parent)).join("\n");
     }
 
     function isSelected(node) {
@@ -106,12 +220,7 @@
         }
         var node = nodes[nodes.length - 1];
         var parent = nodes.length > 1 ? nodes[nodes.length - 2] : null;
-        var parts = [path.length > 0 ? path.join(kPathSeparator) : node.name, Layout.formatBytes(node.size) + " bytes"];
-        if (parent) {
-            parts.push(shareText(node, parent) + " of " + Layout.leafName(parent));
-        }
-        parts.push(shareText(node, null) + " of the file");
-        parts.push(Layout.formatBytes(node.count) + " functions");
+        var parts = [path.length > 0 ? path.join(kPathSeparator) : node.name].concat(nodeFacts(node, parent));
         return parts.join(" - ");
     }
 
@@ -153,18 +262,21 @@
     function makeTile(tile, parent, path) {
         var node = tile.node;
         var hasChildren = node.children && node.children.length > 0;
+        var look = mode.tile(node);
         var box = element("div", "tile" + (tile.depth > 0 ? " nested" : "") + (hasChildren ? " has-children" : "") +
-                                 (isSelected(node) ? " selected" : ""));
+                                 (isSelected(node) ? " selected" : "") + look.className);
         box.style.left = tile.x + "px";
         box.style.top = tile.y + "px";
         box.style.width = tile.w + "px";
         box.style.height = tile.h + "px";
-        box.style.background = "hsl(" + hueOf(node.name) + ", var(--tile-saturation), var(--tile-lightness))";
+        if (look.background) {
+            box.style.background = look.background;
+        }
         box.title = tooltip(node, parent);
         if (tile.w >= kLabelMinWidth && tile.h >= kLabelMinHeight) {
             var nested = tile.children.length > 0;
             var wraps = !nested && tile.h >= kLabelWrapHeight;
-            var label = element("div", wraps ? "label wrap" : "label", Layout.leafName(node) + " " + shareText(node, null));
+            var label = element("div", wraps ? "label wrap" : "label", mode.label(node));
             if (nested) {
                 label.style.height = kTileOptions.headerHeight + "px";
             }
@@ -228,6 +340,12 @@
     var treeRoot = null;
     var highlighted = null;
 
+    function appendCells(row, cells) {
+        for (var i = 0; i < cells.length; ++i) {
+            row.appendChild(element("span", mode.numClass, cells[i]));
+        }
+    }
+
     function makeView(node, parent, path) {
         var view = {node: node, path: path, row: null, toggle: null, element: element("div", "node"), box: null, open: false,
                     shown: 0, kids: [], more: null};
@@ -251,9 +369,11 @@
             navigate(hasChildren ? path : path.slice(0, -1), {node: node, path: path}, false);
         });
         row.appendChild(name);
-        row.appendChild(element("span", "num", Layout.formatBytes(node.size)));
-        row.appendChild(element("span", "num", parent ? shareText(node, parent) : ""));
-        row.appendChild(element("span", "num", shareText(node, null)));
+        var tag = mode.tag(node);
+        if (tag) {
+            row.appendChild(element("span", "tag", tag));
+        }
+        appendCells(row, mode.cells(node, parent));
         view.row = row;
         view.element.appendChild(row);
         return view;
@@ -385,8 +505,7 @@
         found.matches.forEach(function (match) {
             var row = element("div", "result");
             row.appendChild(element("span", "name", match.path.join(kPathSeparator)));
-            row.appendChild(element("span", "num", Layout.formatBytes(match.node.size)));
-            row.appendChild(element("span", "num", shareText(match.node, null)));
+            appendCells(row, mode.matchCells(match.node));
             row.addEventListener("click", function () {
                 showMatch(match);
             });
@@ -432,15 +551,15 @@
             status.textContent = "The report data cannot be read: " + parseError.message;
             return;
         }
-        if (!data || data.format !== kFormat) {
-            status.textContent = "This report holds data of format " + (data ? data.format : "?") + "; this page reads format " +
-                                 kFormat + ".";
+        mode = data ? modeOf(data) : null;
+        if (!mode) {
+            status.textContent = unknownFormatMessage(data);
             return;
         }
-        state.root = data.root;
-        byId("file-name").textContent = data.file;
-        byId("totals").textContent = Layout.formatBytes(state.root.size) + " bytes, " + Layout.formatBytes(state.root.count) +
-                                     " functions";
+        state.root = mode.root(data);
+        var header = mode.header(data);
+        byId("file-name").textContent = header[0];
+        byId("totals").textContent = header[1];
         renderSearch();
         window.addEventListener("resize", queueDraw);
         document.addEventListener("keydown", function (event) {

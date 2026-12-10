@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 import report
+import wasm_diff
 import wasm_size
 from conftest import write_game
 from test_report import read_page, sample_tree
@@ -245,6 +246,32 @@ module.exports = (world) => {
     return out;
 };
 """,
+    "diff": r"""
+module.exports = (world) => {
+    const texts = (node, name) => node.withClass(name).map((item) => item.textContent);
+    const tiles = () => world.ids.treemap.withClass("tile").map((tile) => ({
+        label: tile.withClass("label").map((label) => label.textContent)[0] || null,
+        classes: tile.classes.filter((name) => name !== "tile"), background: tile.style.background || null, title: tile.title}));
+    const rows = () => world.ids.tree.withClass("row").map((row) => ({
+        name: row.children[2].textContent, tags: texts(row, "tag"), cells: texts(row, "num")}));
+    const out = {tiles: tiles(), rows: rows(), totals: world.ids.totals.textContent, fileName: world.ids["file-name"].textContent,
+                 status: world.ids.status.textContent, bar: world.ids.tree.withClass("bar")[1].style.width};
+    const added = world.ids.treemap.withClass("tile").find((tile) => tile.withClass("label")[0].textContent.startsWith("Added"));
+    added.fire("click");
+    out.statusAdded = world.ids.status.textContent;
+    out.rowsAfter = rows();
+    const box = world.ids.search;
+    box.value = "grow";
+    box.fire("input");
+    world.runTimers();
+    out.results = world.ids["search-results"].withClass("result").map((row) => ({name: row.children[0].textContent,
+                                                                                  cells: texts(row, "num")}));
+    world.ids["search-results"].withClass("result")[0].fire("click");
+    out.statusSearch = world.ids.status.textContent;
+    out.crumbs = world.ids.breadcrumb.children.map((child) => child.textContent);
+    return out;
+};
+""",
 }
 
 
@@ -264,6 +291,30 @@ def run_scenario(name: str, data: str, layout: str, page: str):
                               capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)
+
+
+def old_and_new_trees():
+    old = Node("old.wasm")
+    old.add(["code", "ns", "Grow"], 100, 1)
+    old.add(["code", "ns", "Shrink"], 200, 2)
+    old.add(["code", "Removed"], 40, 1)
+    old.add(["data"], 500)
+    new = Node("new.wasm")
+    new.add(["code", "ns", "Grow"], 160, 1)
+    new.add(["code", "ns", "Shrink"], 120, 2)
+    new.add(["code", "Added"], 30, 1)
+    new.add(["data"], 520)
+    return old, new
+
+
+def diff_document():
+    old, new = old_and_new_trees()
+    return wasm_diff.to_json(wasm_diff.diff_trees(old, new), "old.wasm", "new.wasm")
+
+
+def run_on_diff(name: str, document=None):
+    _, layout, page = page_scripts(sample_tree())
+    return run_scenario(name, json.dumps(document or diff_document()), layout, page)
 
 
 def run_on(tree: Node, name: str, min_bytes: int = 0):
@@ -401,6 +452,72 @@ def test_the_search_runs_after_a_pause_and_a_result_selects_and_opens_the_tree()
     assert result["liveAfterEmpty"] == 0 and result["hiddenWhenEmpty"] is True
     assert result["none"] == "no match"
     assert result["afterEscape"] == {"value": "", "hidden": True}
+
+
+@needs_node
+def test_the_diff_mode_draws_the_tiles_by_the_sign_of_the_change():
+    result = run_on_diff("diff")
+    assert result["run"]["error"] is None
+    by_label = {tile["label"].rsplit(" ", 1)[0]: tile for tile in result["tiles"] if tile["label"]}
+    # Colour is the class of the sign of the net change; the lightness variables of the template are the page's, not the script's
+    assert by_label["code"]["classes"] == ["has-children", "shrank"]
+    assert by_label["data"]["classes"] == ["grew"]
+    assert by_label["Added"]["classes"] == ["nested", "grew"] and by_label["Removed"]["classes"] == ["nested", "shrank"]
+    assert all(tile["background"] is None for tile in result["tiles"])
+    # Five tiles: the two of the first level, then code's three nested ones
+    assert sorted(tile["label"] for tile in result["tiles"]) == ["Added +30", "Removed -40", "code -30", "data +20", "ns -20"]
+    # The tooltip: the full name, old -> new, delta and percent, the status of an added node
+    added = next(tile for tile in result["tiles"] if tile["label"] == "Added +30")
+    assert added["title"] == "Added\n0 -> 30 bytes\n+30 (new)\nadded"
+    code = next(tile for tile in result["tiles"] if tile["label"] == "code -30")
+    assert code["title"] == "code\n340 -> 310 bytes\n-30 (-8.8%)"
+
+
+@needs_node
+def test_the_diff_mode_header_and_rows_show_old_new_delta_and_percent():
+    result = run_on_diff("diff")
+    assert result["fileName"] == "old.wasm to new.wasm"
+    assert result["totals"] == "old 840 bytes, new 830 bytes, -10 (-1.2%), 4 -> 4 functions"
+    rows = {row["name"]: row for row in result["rows"]}
+    # Only the root is open at the start: its row and the first level
+    assert [row["name"] for row in result["rows"]] == ["new.wasm", "code", "data"]
+    assert rows["code"]["cells"] == ["-30", "-8.8%", "340", "310"]
+    assert rows["data"]["cells"] == ["+20", "+4.0%", "500", "520"]
+    assert rows["code"]["tags"] == [] and rows["data"]["tags"] == []
+    # The bar of a row is its weight over the root's: the churn of code (60 + 80 + 40 + 30) and of the root (that and data's 20)
+    assert result["bar"] == f"{210 / 230 * 100:.2f}%"
+    assert result["status"].startswith("new.wasm - ")
+
+
+@needs_node
+def test_the_diff_mode_tags_added_and_removed_rows_and_the_status_follows_a_click():
+    result = run_on_diff("diff")
+    assert result["statusAdded"] == "code::Added - 0 -> 30 bytes - +30 (new) - added"
+    rows = {row["name"]: row for row in result["rowsAfter"]}
+    assert rows["Added"]["tags"] == ["added"] and rows["Added"]["cells"] == ["+30", "new", "0", "30"]
+    assert rows["Removed"]["tags"] == ["removed"] and rows["Removed"]["cells"] == ["-40", "-100%", "40", "0"]
+    assert rows["ns"]["tags"] == []
+
+
+@needs_node
+def test_the_diff_mode_search_shows_the_delta_and_the_percent():
+    result = run_on_diff("diff")
+    assert result["results"] == [{"name": "code::ns::Grow", "cells": ["+60", "+60.0%"]}]
+    assert result["statusSearch"] == "code::ns::Grow - 100 -> 160 bytes - +60 (+60.0%)"
+    assert result["crumbs"] == ["new.wasm", " > ", "code", " > ", "ns"]
+
+
+@needs_node
+def test_an_unknown_format_names_both_formats_the_page_reads():
+    _, layout, page = page_scripts(sample_tree())
+    for key, found in (("format", "format 2"), ("diffFormat", "diffFormat 2")):
+        result = run_scenario("plain", json.dumps({key: 2, "root": {}}), layout, page)
+        assert result["run"]["error"] is None
+        assert found in result["status"]
+        assert "format 1" in result["status"] and "diffFormat 1" in result["status"]
+        assert result["tiles"] == 0
+    result = run_scenario("plain", json.dumps({"hello": 1}), layout, page)
+    assert "no format" in result["status"]
 
 
 def playwright_python():

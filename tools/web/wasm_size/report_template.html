@@ -119,6 +119,9 @@ main { flex: 1 1 0; min-height: 0; overflow: auto; display: flex; flex-direction
     border: 1px solid rgba(0, 0, 0, 0.35);
     color: var(--tile-text);
 }
+.tile.grew { background: hsl(8, var(--tile-saturation), var(--tile-lightness)); }
+.tile.shrank { background: hsl(140, var(--tile-saturation), var(--tile-lightness)); }
+.tile.same { background: hsl(215, 8%, var(--tile-lightness)); }
 .tile.has-children { cursor: zoom-in; }
 .tile.nested { filter: brightness(1.12); }
 .tile.selected { outline: 2px solid var(--outline); outline-offset: -3px; z-index: 5; }
@@ -158,6 +161,8 @@ span.toggle { cursor: default; }
 .row .name, .result .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .num { flex: 0 0 auto; min-width: 56px; text-align: right; font-variant-numeric: tabular-nums; }
 .row .name + .num { min-width: 84px; }
+.num.wide { min-width: 84px; }
+.tag { flex: 0 0 auto; padding: 0 5px; border: 1px solid var(--line); border-radius: 3px; color: var(--muted); font-size: 11px; }
 .result { padding: 2px 8px; cursor: pointer; }
 .summary { padding: 4px 8px; color: var(--muted); border-bottom: 1px solid var(--line); }
 .more {
