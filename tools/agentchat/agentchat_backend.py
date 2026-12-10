@@ -5,12 +5,46 @@ A backend keeps the conversation of the session, so the next `run` knows the ear
 """
 
 import threading
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 
 TOOL_RUNNING = "running"
 TOOL_DONE = "done"
 TOOL_FAILED = "failed"
+
+# The label of a turn's edit group is `agent: <the first line of the message>`; it is the History step's name and an argument of the tool server
+LABEL_PREFIX = "agent: "
+EMPTY_LABEL = "agent turn"
+MAX_LABEL_BYTES = 100  # under the editor's 128, so the label never needs the editor's own cut
+ELLIPSIS = "…"
+# Characters that show nothing or break a line: control, format (zero-width, bidi), surrogate, private use, unassigned, line and paragraph separators
+INVISIBLE = ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp")
+
+
+def group_label(text: str) -> str:
+    """The name of the edit group of a turn: `agent: ` and the first non-blank line of `text`, whitespace collapsed, invisible characters left out, cut
+    between characters to at most 100 bytes (an ellipsis marks a cut); `agent turn` when nothing is left."""
+    first_line = next((line for line in text.splitlines() if line.strip()), "")
+    visible = "".join(character for character in first_line if unicodedata.category(character) not in INVISIBLE or character.isspace())
+    words = " ".join(visible.split())
+    if not words:
+        return EMPTY_LABEL
+    room = MAX_LABEL_BYTES - len(LABEL_PREFIX.encode())
+    if len(words.encode()) <= room:
+        return LABEL_PREFIX + words
+    room -= len(ELLIPSIS.encode())
+    kept = ""
+    for character in words:
+        if len((kept + character).encode()) > room:
+            break
+        kept += character
+    return LABEL_PREFIX + kept.rstrip() + ELLIPSIS
+
+
+def server_command_for_turn(command: list[str], text: str) -> list[str]:
+    """The tool server's command with the group label of this message: the server lives for one run, so the label is an argument of the run's command."""
+    return [*command, "--group-label", group_label(text)]
 
 
 class BackendError(Exception):

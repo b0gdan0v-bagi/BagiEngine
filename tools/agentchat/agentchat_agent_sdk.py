@@ -18,7 +18,7 @@ from types import ModuleType
 from typing import Any
 
 import agentchat_prompt
-from agentchat_backend import Backend, BackendError, Cancelled, Emit
+from agentchat_backend import Backend, BackendError, Cancelled, Emit, server_command_for_turn
 from agentchat_claude_code import MAX_ERROR_CHARS, StreamParser, work_folder
 from agentchat_settings import AgentSdkSettings
 from agentchat_tools import ALLOWED_TOOLS, DENIED_BUILT_INS, SERVER_NAME
@@ -167,7 +167,7 @@ class AgentSdkBackend(Backend):
 
     def _run(self, text: str, emit: Emit, cancel: threading.Event, generation: int, session_id: str | None) -> None:
         sdk = self._sdk or importlib.import_module(SDK_MODULE)
-        options = build_options(sdk, self.settings, self.server_command, agentchat_prompt.load(), session_id, api_key(self.settings))
+        options = build_options(sdk, self.settings, server_command_for_turn(self.server_command, text), agentchat_prompt.load(), session_id, api_key(self.settings))
         parser = StreamParser()
         try:
             asyncio.run(self._consume(sdk, text, options, parser, emit, cancel))

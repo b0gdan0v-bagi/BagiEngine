@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import agentchat_prompt
-from agentchat_backend import TOOL_DONE, TOOL_FAILED, TOOL_RUNNING, Backend, BackendError, Cancelled, Delta, Emit, ToolCall, Usage
+from agentchat_backend import TOOL_DONE, TOOL_FAILED, TOOL_RUNNING, Backend, BackendError, Cancelled, Delta, Emit, ToolCall, Usage, server_command_for_turn
 from agentchat_settings import ClaudeCodeSettings
 from agentchat_summary import summarize_input, summarize_result, tool_label
 from agentchat_tools import ALLOWED_TOOLS, DENIED_BUILT_INS, SERVER_NAME
@@ -253,7 +253,7 @@ class ClaudeCodeBackend(Backend):
                 self._session_id = session_id
 
     def _run(self, text: str, emit: Emit, cancel: threading.Event, generation: int, session_id: str | None) -> None:
-        command = build_command(self.settings, self.server_command, agentchat_prompt.load(), text, session_id)
+        command = build_command(self.settings, server_command_for_turn(self.server_command, text), agentchat_prompt.load(), text, session_id)
         try:
             process = subprocess.Popen(
                 command,

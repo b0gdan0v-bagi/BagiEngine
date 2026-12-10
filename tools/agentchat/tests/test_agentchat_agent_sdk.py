@@ -70,7 +70,7 @@ def test_the_options_pin_every_restriction():
     assert options.allowed_tools == list(ALLOWED_TOOLS) and options.disallowed_tools == list(DENIED_BUILT_INS)
     assert options.permission_mode == "dontAsk", "what is not allowed is denied, never asked"
     assert options.strict_mcp_config is True and options.setting_sources == [] and options.include_partial_messages is True
-    assert options.mcp_servers == {"bagi": {"type": "stdio", "command": "/venv/python", "args": SERVER_COMMAND[1:]}}
+    assert options.mcp_servers == {"bagi": {"type": "stdio", "command": "/venv/python", "args": [*SERVER_COMMAND[1:], "--group-label", "agent: hello"]}}
     assert options.system_prompt and "edit" in options.system_prompt.lower()
     assert options.cwd and "bagi-agentchat" in str(options.cwd)
 
@@ -81,6 +81,13 @@ def test_nothing_optional_is_set_unless_the_settings_say_so():
     assert (options.model, options.max_turns, options.max_budget_usd, options.resume) == (None, None, None, None)
     options = build_options(module, AgentSdkSettings(model="some-model", max_turns=7, max_budget_usd=1.5), SERVER_COMMAND, "p", "abc-123", KEY)
     assert (options.model, options.max_turns, options.max_budget_usd, options.resume) == ("some-model", 7, 1.5, "abc-123")
+
+
+def test_the_tool_server_of_a_run_is_given_the_group_label_of_its_message():
+    module = make_module(ok_script())
+    backend, _ = make(module)
+    run(backend, text="add a red\nsprite")
+    assert module.calls[0][1].mcp_servers["bagi"]["args"] == [*SERVER_COMMAND[1:], "--group-label", "agent: add a red"]
 
 
 def test_the_key_is_in_the_environment_of_the_child_and_nowhere_else_in_the_options():

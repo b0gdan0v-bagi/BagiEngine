@@ -10,8 +10,10 @@ the check plays a sidecar by hand over its own connection and sees a restarted o
 (nothing selected: a node cannot be selected over the API, so the content of a selection is the C++ test's) and `viewport_screenshot`.
 
 `--backend fake` (the default): the scripted echo. `--backend claude_code`: the real ClaudeCodeBackend over tests/fake_claude.py, which starts the
-real tool server it was given (settings through a throw-away file, never the machine's local.json), edits the scene in one edit group and reads
-the selection (`editor_selection`); the check reads the scene and the history over its own connection, undoes the step and sees the node gone. It needs the `mcp` package.
+real tool server it was given (settings through a throw-away file, never the machine's local.json), adds a node and reads the selection
+(`editor_selection`); the tool server opens the turn's edit group at the write and commits it when its input closes, so the check waits for the
+history to show no open group, then reads one step labelled `agent: <the message>` with the author `agentchat`, undoes it and sees the node gone.
+It needs the `mcp` package.
 Exit codes: 0 passed, 1 failed, 77 skipped (no executable, a build without the editor, no `mcp`).
 """
 
@@ -57,10 +59,12 @@ MESSAGE = "Hello, agent: please echo this sentence back."
 BACKENDS = ("fake", "claude_code")
 FAKE_CLAUDE = AGENTCHAT_DIR / "tests" / "fake_claude.py"
 FAKE_CLAUDE_REPLY = "Done with the tools."
-EDIT_LABEL = "fake claude edit"
+CLIENT_NAME = "agentchat"
 NODE_NAME = "AgentChatCheckNode"
-# What the fake `claude` calls on the tool server: one edit group around one node, then a read of the selection
-EDIT_STEPS = [["edit_begin", {"label": EDIT_LABEL}], ["scene_add_node", {"name": NODE_NAME}], ["content_validate", {}], ["edit_commit", {}], ["editor_selection", {}]]
+# What the fake `claude` calls on the tool server: one node, its check, then a read of the selection. The tool server opens and commits the group.
+EDIT_STEPS = [["scene_add_node", {"name": NODE_NAME}], ["content_validate", {}], ["editor_selection", {}]]
+# The tool server commits when its input closes, which the fake `claude` does just before it prints its result
+COMMIT_TIMEOUT_S = 10.0
 SIDECAR_RESTARTED = "the sidecar restarted"
 TURN_FAILED = "Failed"
 PICTURE_MAX_SIZE = 256
@@ -211,8 +215,14 @@ def node_paths(session: GameSession) -> list[str]:
     return [node["path"] for node in session.call("scene_tree")["nodes"]]
 
 
+def committed_history(session: GameSession) -> dict[str, Any] | None:
+    """The history when no edit group is open, else None."""
+    history = session.call("history")
+    return None if history["group"] else history
+
+
 def run_edit_turn(session: GameSession) -> None:
-    """The claude_code turn: the fake `claude` edits the scene through the real tool server, in one edit group."""
+    """The claude_code turn: the fake `claude` edits the scene through the real tool server, which makes the turn one edit group."""
     check(NODE_NAME not in node_paths(session), f"the scene has {NODE_NAME} before the turn")
     messages = send_and_wait(session)
     check(messages[1]["text"] == FAKE_CLAUDE_REPLY, f"the reply is {messages[1]['text']!r}, expected {FAKE_CLAUDE_REPLY!r}")
@@ -221,10 +231,11 @@ def run_edit_turn(session: GameSession) -> None:
     check([tool["name"] for tool in tools][-1].endswith(EDIT_STEPS[-1][0]), f"the last tool row is {tools[-1]}, expected {EDIT_STEPS[-1][0]}")
     say(f"turn: {len(tools)} tool calls through the tool server, all done")
     check(NODE_NAME in node_paths(session), f"the scene has no {NODE_NAME} after the turn: {node_paths(session)}")
-    history = session.call("history")
-    labels = [step["label"] for step in history["steps"]]
-    check(labels.count(EDIT_LABEL) == 1 and labels[-1] == EDIT_LABEL and history["group"] in (None, {}), f"the history is {history}, expected one step {EDIT_LABEL!r} last and no open group")
-    say(f"edit: {NODE_NAME} is in the scene, one history step labelled {EDIT_LABEL!r}")
+    label = f"agent: {MESSAGE}"
+    history = wait_until(lambda: committed_history(session), COMMIT_TIMEOUT_S, "the tool server to commit the turn's group")
+    steps = [(step["label"], step["author"]) for step in history["steps"]]
+    check(steps.count((label, CLIENT_NAME)) == 1 and steps[-1] == (label, CLIENT_NAME), f"the history is {history}, expected one step {label!r} by {CLIENT_NAME} last and no open group")
+    say(f"edit: {NODE_NAME} is in the scene, one history step labelled {label!r} by {CLIENT_NAME}")
     session.call("undo")
     check(NODE_NAME not in node_paths(session), f"undo left {NODE_NAME} in the scene")
     say("undo: the node is gone")

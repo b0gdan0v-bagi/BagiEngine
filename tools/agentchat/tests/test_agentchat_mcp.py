@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from fake_control_server import FakeControlServer, FakeError
 
-from agentchat_tools import ARTGEN_TOOLS, CONTENT_TOOLS, CONTEXT_TOOLS
+from agentchat_tools import ARTGEN_TOOLS, CONTENT_TOOLS, CONTEXT_TOOLS, GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS
 
 mcp = pytest.importorskip("mcp")
 
@@ -41,8 +41,8 @@ def game(method: str, params: dict | None):
         return {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
     if method == "scene_remove_node" and (params or {}).get("node") == "Nothing":
         raise FakeError("node_not_found", "no node at 'Nothing'")
-    if method == "edit_begin" and (params or {}).get("label") == "refused":
-        raise FakeError("edit_open", "an edit group is open")
+    if method == "history":
+        return {"group": {"author": "agentchat", "edits": 1, "label": "agent: x", "owner": 2}, "steps": []}
     if method == "artgen_state":
         return {
             "service": {"connected": True, "state": "ready", "reason": "", "presets": [{"name": "icons", "kind": "image", "provider": "comfyui"}], "providers": [{"name": "comfyui"}]},
@@ -65,12 +65,12 @@ def after_connect(fake: FakeControlServer) -> list[tuple[str, dict | None]]:
     return [request for request in fake.requests if request[0] not in HANDSHAKE_METHODS]
 
 
-def drive(port: int, steps):
-    """Runs `await steps(client)` against the real tool server, started over stdio and pointed at `port`."""
+def drive(port: int, steps, *arguments: str):
+    """Runs `await steps(client)` against the real tool server, started over stdio and pointed at `port`, with more `arguments` of its command line."""
     result = []
 
     async def run() -> None:
-        parameters = mcp.StdioServerParameters(command=sys.executable, args=[str(SERVER), "--port", str(port)])
+        parameters = mcp.StdioServerParameters(command=sys.executable, args=[str(SERVER), "--port", str(port), *arguments])
         async with mcp.Client(parameters) as client:
             result.append(await steps(client))
 
@@ -95,12 +95,21 @@ def listed_tools():
     return asyncio.run(server.list_tools())
 
 
+def wait_for_request(fake: FakeControlServer, method: str) -> None:
+    """The server commits its group after its input closed, which `drive` does not wait for."""
+    deadline = time.monotonic() + EXIT_WAIT_S
+    while time.monotonic() < deadline and not any(request[0] == method for request in fake.requests):
+        time.sleep(0.05)
+
+
 def test_the_served_tools_are_the_allowlist_and_each_content_tool_is_a_tool_of_bagi_mcp():
     served = [tool.name for tool in listed_tools()]
 
     assert sorted(served) == sorted(CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS)
     for name in CONTENT_TOOLS:
         assert callable(getattr(bagi_mcp, name, None)), name
+    assert not {"edit_begin", "edit_commit", "edit_rollback"} & set(served), "the server owns the turn's group, the model has no group tool"
+    assert set(SCENE_WRITE_TOOLS + GROUP_ENDING_TOOLS) <= set(served)
 
 
 def test_the_schema_of_a_tool_is_the_one_of_bagi_mcp():
@@ -117,27 +126,107 @@ def test_tools_reach_the_editor_as_the_agent_a_refusal_comes_back_as_code_and_me
     async def steps(client):
         return [
             await client.call_tool("scene_snapshot", {"node": "Board", "depth": 0}),
-            await client.call_tool("edit_begin", {"label": "Move"}),
-            await client.call_tool("edit_commit", {}),
-            await client.call_tool("edit_begin", {"label": "refused"}),
             await client.call_tool("scene_remove_node", {"node": "Nothing"}),
             await client.call_tool("generate_image", {"preset": "icons", "subject": "a key", "count": 2}),
         ]
 
     try:
-        snapshot, begin, commit, refused, missing, generated = drive(port, steps)
+        snapshot, missing, generated = drive(port, steps)
     finally:
         fake.stop()
 
-    assert not (snapshot.is_error or begin.is_error or commit.is_error)
+    assert not snapshot.is_error
     assert fake.requests[0] == ("client_hello", {"name": "agentchat"})
-    assert after_connect(fake)[:3] == [("scene_snapshot", {"node": "Board", "depth": 0}), ("edit_begin", {"label": "Move"}), ("edit_commit", {})]
-    assert refused.is_error
-    assert refused.content[0].text.endswith("edit_open: an edit group is open")
+    assert after_connect(fake)[0] == ("scene_snapshot", {"node": "Board", "depth": 0})
     assert missing.is_error
     assert "node_not_found" in missing.content[0].text
     assert not generated.is_error
     assert ("artgen_generate", {"preset": "icons", "subject": "a key", "count": 2}) in after_connect(fake)
+
+
+def test_the_turn_is_one_group_the_server_opens_before_the_first_write_and_commits_when_its_input_closes():
+    fake = FakeControlServer(game)
+    port = fake.start()
+
+    async def steps(client):
+        return [
+            await client.call_tool("scene_tree", {}),
+            await client.call_tool("scene_add_node", {"name": "A"}),
+            await client.call_tool("scene_add_node", {"name": "B"}),
+        ]
+
+    try:
+        outcomes = drive(port, steps, "--group-label", "agent: add two nodes")
+        wait_for_request(fake, "edit_commit")
+    finally:
+        fake.stop()
+
+    assert not any(outcome.is_error for outcome in outcomes)
+    methods = [method for method, _ in after_connect(fake)]
+    assert methods == ["scene_tree", "edit_begin", "scene_add_node", "history", "scene_add_node", "edit_commit"], "the commit is the last request"
+    assert ("edit_begin", {"label": "agent: add two nodes"}) in after_connect(fake)
+
+
+def test_a_turn_that_only_reads_opens_no_group_and_commits_none():
+    fake = FakeControlServer(game)
+    port = fake.start()
+
+    async def steps(client):
+        return [await client.call_tool("scene_tree", {}), await client.call_tool("editor_selection", {})]
+
+    try:
+        drive(port, steps)
+        time.sleep(0.5)
+    finally:
+        fake.stop()
+
+    assert [method for method, _ in after_connect(fake)] == ["scene_tree", "editor_selection"]
+
+
+def test_the_tools_the_editor_refuses_in_a_group_end_it_first_and_the_next_write_opens_a_new_one():
+    fake = FakeControlServer(game)
+    port = fake.start()
+
+    async def steps(client):
+        return [
+            await client.call_tool("scene_add_node", {"name": "A"}),
+            await client.call_tool("scene_save", {}),
+            await client.call_tool("scene_add_node", {"name": "B"}),
+        ]
+
+    try:
+        drive(port, steps)
+        wait_for_request(fake, "edit_commit")
+        time.sleep(0.3)
+    finally:
+        fake.stop()
+
+    methods = [method for method, _ in after_connect(fake)]
+    assert methods == ["edit_begin", "scene_add_node", "edit_commit", "scene_save", "edit_begin", "scene_add_node", "edit_commit"]
+
+
+def test_a_group_a_person_holds_does_not_stop_the_write_the_editors_own_refusal_reaches_the_model():
+    def person_holds_the_group(method: str, params: dict | None):
+        if method == "edit_begin":
+            raise FakeError("edit_open", "an edit group is open")
+        if method == "scene_add_node":
+            raise FakeError("edit_open", "an edit group is open: wait until it ends")
+        return game(method, params)
+
+    fake = FakeControlServer(person_holds_the_group)
+    port = fake.start()
+
+    async def steps(client):
+        return await client.call_tool("scene_add_node", {"name": "A"})
+
+    try:
+        outcome = drive(port, steps)
+        time.sleep(0.5)
+    finally:
+        fake.stop()
+
+    assert outcome.is_error and "wait until it ends" in outcome.content[0].text
+    assert [method for method, _ in after_connect(fake)] == ["edit_begin", "scene_add_node"], "nothing of the person's group is committed"
 
 
 def image_blocks(outcome):

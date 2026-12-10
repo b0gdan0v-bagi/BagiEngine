@@ -28,9 +28,6 @@ CONTENT_TOOLS = (
     "undo",
     "redo",
     "history",
-    "edit_begin",
-    "edit_commit",
-    "edit_rollback",
     "scene_save",
     "content_validate",
     "doc_list",
@@ -44,6 +41,27 @@ CONTENT_TOOLS = (
     "schema",
     "editor_state",
 )
+
+# The tools that write the scene (or a document the scenes read): the editor's call gate gives them to the owner of an open edit group alone, so the
+# tool server opens the turn's group before the first of them (agentchat_group.py). `accept_image` is not one: it writes assets and the library, no scene command.
+# A test compares this list with `kWriteMethods` of SceneControlGroup.cpp.
+SCENE_WRITE_TOOLS = (
+    "scene_set",
+    "scene_set_node",
+    "scene_add_node",
+    "scene_remove_node",
+    "scene_move_node",
+    "scene_rename_node",
+    "scene_add_component",
+    "scene_remove_component",
+    "scene_list_insert",
+    "scene_list_remove",
+    "scene_put",
+    "doc_set",
+)
+
+# The tools the editor refuses while a group is open, its owner included: the server commits the turn's group before them
+GROUP_ENDING_TOOLS = ("undo", "redo", "scene_save", "doc_save")
 
 # The tools of agentchat_artgen.py over the editor's art session
 ARTGEN_TOOLS = ("generate_image", "generate_status", "accept_image")

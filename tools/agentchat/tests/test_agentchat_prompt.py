@@ -34,14 +34,17 @@ def test_the_context_section_names_the_four_context_tools():
         assert f"`{name}`" in context, name
 
 
-def test_the_group_steps_come_in_the_order_the_editor_needs():
+def test_the_model_is_told_the_editor_owns_the_turns_group_and_no_group_tool_is_named():
     text = prompt()
-    assert text.index("`edit_begin`") < text.index("`content_validate`") < text.index("`edit_commit`")
+    for name in ("edit_begin", "edit_commit", "edit_rollback"):
+        assert name not in text, name
+    assert "one step of the editor's history" in text
+    assert "`undo`" in text and "`redo`" in text
+    assert text.index("`content_validate`") < text.index("`undo`")
 
 
 def test_the_prompt_names_the_rules():
     text = prompt().lower()
     for rule in ("code", "git", "shell", "read before you write", "do not save unless", "free", "only when the person asks", "language"):
         assert rule in text, rule
-    assert "`edit_rollback`" in prompt()
     assert "`scene_save`" in prompt() and "`doc_save`" in prompt()

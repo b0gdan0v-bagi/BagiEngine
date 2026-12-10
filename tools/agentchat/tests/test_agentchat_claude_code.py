@@ -135,10 +135,10 @@ def test_a_tool_result_that_holds_a_picture_is_a_row_with_a_mark_and_no_data():
 def test_an_error_result_of_a_tool_is_a_failed_row():
     events = feed_all(
         StreamParser(),
-        assistant("m2", {"type": "tool_use", "id": "t1", "name": "mcp__bagi__edit_begin", "input": {}}),
+        assistant("m2", {"type": "tool_use", "id": "t1", "name": "mcp__bagi__scene_set_node", "input": {}}),
         line(type="user", message={"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "edit_open: busy", "is_error": True}]}),
     )
-    assert events[1] == ToolCall("t1", "edit_begin", TOOL_FAILED, "edit_open: busy")
+    assert events[1] == ToolCall("t1", "scene_set_node", TOOL_FAILED, "edit_open: busy")
 
 
 def test_unknown_events_and_blocks_are_ignored_and_a_line_that_is_not_json_is_kept():
@@ -239,6 +239,12 @@ def test_the_child_gets_the_command_the_work_folder_and_no_key(monkeypatch, reco
     assert not (Path(seen["cwd"]) / "CLAUDE.md").exists() and not (Path(seen["cwd"]) / ".claude").exists()
     assert "ANTHROPIC_API_KEY" not in seen["environ"] and "ANTHROPIC_AUTH_TOKEN" not in seen["environ"]
     assert seen["environ"]["KEPT_VARIABLE"] == "kept"
+
+
+def test_the_tool_server_of_a_run_is_given_the_group_label_of_its_message(record):
+    run(make_backend(), text="add a red\nsprite\nplease")
+    server = json.loads(option(recorded(record)["argv"], "--mcp-config"))["mcpServers"]["bagi"]
+    assert server["args"] == [*SERVER_COMMAND[1:], "--group-label", "agent: add a red"]
 
 
 def test_the_conversation_is_resumed_from_the_second_message_until_reset(record):

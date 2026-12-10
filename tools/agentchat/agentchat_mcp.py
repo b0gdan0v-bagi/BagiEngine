@@ -2,11 +2,15 @@
 """The agent's tool server: an MCP server (stdio) over the editor's control API, started by the model's program (tools/agentchat/CLAUDE.md,
 "The agent's tools").
 
-    python3 tools/agentchat/agentchat_mcp.py --host 127.0.0.1 --port 8765
+    python3 tools/agentchat/agentchat_mcp.py --host 127.0.0.1 --port 8765 --group-label "agent: add a node"
 
 It serves exactly the tools of agentchat_tools.py. The content tools are those of tools/control/bagi_mcp.py, called as they are, over a
-control connection of their own named `agentchat`, made at the first call (the editor may start later) and again after a loss. The server
-ends when its input closes, and the editor rolls back an edit group left open by a connection that ends.
+control connection of their own named `agentchat`, made at the first call (the editor may start later) and again after a loss.
+
+The server lives for one turn (the model's program starts it per message), so it owns the turn's edit group (agentchat_group.py): it opens the
+group before the first scene write, commits it before `undo`, `redo`, `scene_save` and `doc_save` (the editor refuses those in a group) and when
+its input closes, so a turn that was cut short keeps its edits as one step. The model has no group tools. A connection that ends inside its group
+without the commit (a killed server) is rolled back by the editor.
 """
 
 import argparse
@@ -25,7 +29,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 import agentchat_artgen  # noqa: E402
 import agentchat_files  # noqa: E402
 import bagi_mcp  # noqa: E402
-from agentchat_tools import CONTENT_TOOLS, SERVER_NAME  # noqa: E402
+from agentchat_group import DEFAULT_LABEL, TurnGroup  # noqa: E402
+from agentchat_tools import CONTENT_TOOLS, GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME  # noqa: E402
 from bagi_control_client import DEFAULT_HOST, DEFAULT_PORT, ConnectionClosed, ControlError, HandshakeError  # noqa: E402
 from bagi_session import GameSession, SessionError  # noqa: E402
 from mcp.server.mcpserver import Image, MCPServer  # noqa: E402
@@ -36,7 +41,7 @@ CLIENT_NAME = "agentchat"
 
 INSTRUCTIONS = """\
 Edits the content of a running BagiEngine editor (the scene, node files, screens, configs, the sprite library) through its control API.
-Read first (scene_snapshot, doc_open, doc_snapshot), then edit_begin, the edits, content_validate, edit_commit.
+Read first (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. The edits of a turn are one step of the editor's history: the server opens it at your first edit and commits it when the turn ends or before undo, redo and the saves.
 Images come from the editor's art session: generate_image starts a run of a free preset, generate_status shows it, accept_image takes a variant into the sprite library.
 Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture), view_variant (a picture of a variant of the run), game_docs (the game's markdown docs, read only).
 """
@@ -50,10 +55,11 @@ class EditorLink:
     The model's program may send tool calls together and the SDK runs a tool on a worker thread, but the control connection is one request and
     one answer at a time (BagiControlClient is not thread-safe): every tool holds `lock` for the whole call, so calls queue instead of mixing up ids."""
 
-    def __init__(self, host: str, port: int) -> None:
+    def __init__(self, host: str, port: int, label: str = DEFAULT_LABEL) -> None:
         self.host = host
         self.port = port
         self.session = GameSession(client_name=CLIENT_NAME)
+        self.group = TurnGroup(self.session.call, label)
         self.lock = threading.RLock()
 
     def ensure_connected(self) -> None:
@@ -65,14 +71,20 @@ class EditorLink:
                 self.session.connect(self.host, self.port)
             except (SessionError, ControlError, HandshakeError, ConnectionClosed, OSError) as error:
                 raise ToolError(NOT_REACHABLE.format(host=self.host, port=self.port, reason=error)) from error
+            self.group.forget()  # the editor rolled back the group of a connection that was lost
 
-    def wrap(self, tool: Callable[..., Any]) -> Callable[..., Any]:
-        """The tool with the link made first. It keeps the signature and the docstring, so the model sees the schema of bagi_mcp."""
+    def wrap(self, tool: Callable[..., Any], name: str) -> Callable[..., Any]:
+        """The tool with the link made first and, for the tools named in agentchat_tools.py, the turn's group opened or committed first. It keeps the
+        signature and the docstring, so the model sees the schema of bagi_mcp."""
 
         @functools.wraps(tool)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             with self.lock:
                 self.ensure_connected()
+                if name in SCENE_WRITE_TOOLS:
+                    self.group.before_write()
+                elif name in GROUP_ENDING_TOOLS:
+                    self.group.before_ending()
                 return tool(*args, **kwargs)
 
         return wrapper
@@ -175,13 +187,13 @@ def make_context_tools(link: EditorLink) -> dict[str, Callable[..., Any]]:
     return {"editor_selection": editor_selection, "viewport_screenshot": viewport_screenshot, "view_variant": view_variant, "game_docs": game_docs}
 
 
-def make_server(host: str, port: int) -> tuple[MCPServer, EditorLink]:
-    """The server and its link. The tools of bagi_mcp read its module-level `session`, so it is replaced by the link's own."""
-    link = EditorLink(host, port)
+def make_server(host: str, port: int, label: str = DEFAULT_LABEL) -> tuple[MCPServer, EditorLink]:
+    """The server and its link. The tools of bagi_mcp read its module-level `session`, so it is replaced by the link's own. `label` names the turn's edit group."""
+    link = EditorLink(host, port, label)
     bagi_mcp.session = link.session
     server = MCPServer(SERVER_NAME, instructions=INSTRUCTIONS)
     for name in CONTENT_TOOLS:
-        server.add_tool(link.wrap(getattr(bagi_mcp, name)), name=name)
+        server.add_tool(link.wrap(getattr(bagi_mcp, name), name), name=name)
     for name, tool in make_artgen_tools(link).items():
         server.add_tool(tool, name=name)
     for name, tool in make_context_tools(link).items():
@@ -193,11 +205,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="The agent's tool server over the editor's control API")
     parser.add_argument("--host", default=DEFAULT_HOST)
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--group-label", default=DEFAULT_LABEL, help="the label of the turn's edit group (1 to 128 bytes, no control character)")
     arguments = parser.parse_args(argv)
-    server, link = make_server(arguments.host, arguments.port)
+    server, link = make_server(arguments.host, arguments.port, arguments.group_label)
     try:
         server.run()
     finally:
+        with link.lock:  # a tool still running holds it: the commit comes after its writes
+            link.group.finish()
         link.session.close()
     return 0
 
