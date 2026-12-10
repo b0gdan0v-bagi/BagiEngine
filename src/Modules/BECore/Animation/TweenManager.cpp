@@ -19,6 +19,10 @@ namespace BECore {
         }
     }
 
+    bool TweenHandle::Seek(float seconds) {
+        return _manager != nullptr && _manager->SeekTween(_id, seconds);
+    }
+
     TweenManager::~TweenManager() {
         Clear();
     }
@@ -131,6 +135,7 @@ namespace BECore {
         // callback runs after it. The raw pointer is safe: the timeline belongs to the setter, which belongs to the slot, and the handle outlives a setter
         // that runs (`_steppingOwner`)
         running->SetStopCheck([tween = handle.Get()] { return tween->IsFinished(); });
+        SlotOf(handle->_id).timeline = running;
         return handle;
     }
 
@@ -191,6 +196,60 @@ namespace BECore {
         ResumeWaiters(handle, clearCount);
     }
 
+    bool TweenManager::Seek(const IntrusivePtr<TweenHandle>& handle, float seconds) {
+        return handle != nullptr && handle->_manager == this && SeekTween(handle->_id, seconds);
+    }
+
+    bool TweenManager::SeekTween(uint32_t id, float seconds) {
+        Timeline* const timeline = SlotOf(id).timeline;
+        if (timeline == nullptr || !IsLive(SlotOf(id).state) || std::isnan(seconds)) {
+            return false;
+        }
+        const bool endless = SlotOf(id).mode == TweenRunMode::Endless;
+        if (endless && !std::isfinite(seconds)) {
+            return false;
+        }
+        seconds = std::max(seconds, 0.0f);
+        const float duration = SlotOf(id).duration;
+        if (!endless) {
+            seconds = std::min(seconds, duration);
+        }
+
+        // Setters run inside the call, so `_slots` must not move (see `_slots`); a seek from a walk leaves the end of it to that walk
+        const bool nestedWalk = _walking;
+        _walking = true;
+        // The tween is stepping while its setters run: a cancel from one of them must not destroy the timeline under the seek. When the seek
+        // comes from a setter of this very tween, the walk that called it releases it; from another tween's setter, we release it here and give
+        // that tween's own pending release back
+        const uint32_t outerStepping = _stepping;
+        const bool inOwnSetter = outerStepping == id;
+        IntrusivePtr<TweenHandle> outerOwner;
+        if (!inOwnSetter) {
+            outerOwner = std::move(_steppingOwner);
+        }
+        _stepping = id;
+        timeline->Seek(seconds);
+        _stepping = outerStepping;
+
+        Slot& slot = SlotOf(id);  // not kept across the setters: a start from one of them may have moved `_pending`
+        if (IsLive(slot.state)) {
+            slot.state = TweenState::Running;
+            slot.elapsed = slot.delay + (endless ? 0.0f : seconds);
+            slot.progress = endless ? 0.0f : (duration > 0.0f ? seconds / duration : 1.0f);
+        }
+        if (!inOwnSetter) {
+            if (!IsLive(slot.state)) {
+                const IntrusivePtr<TweenHandle> owner = std::move(_steppingOwner);
+                const TweenApply released = std::move(slot.apply);
+            }
+            _steppingOwner = std::move(outerOwner);
+        }
+        if (!nestedWalk) {
+            EndWalk();
+        }
+        return true;
+    }
+
     void TweenManager::Complete(Slot& slot) {
         Retired retired = Retire(slot, TweenState::Completed);
         const uint32_t clearCount = _clearCount;
@@ -246,6 +305,10 @@ namespace BECore {
         CallSetter(slot, Ease(slot.ease, slot.progress));
     }
 
+    bool TweenManager::IsRunDone(const Slot& slot) {
+        return slot.duration <= 0.0f || slot.elapsed - slot.delay >= slot.duration;
+    }
+
     void TweenManager::Step(Slot& slot, float dt) {
         if (slot.mode == TweenRunMode::Loop) {
             StepLoop(slot, dt);
@@ -265,7 +328,8 @@ namespace BECore {
         const bool done = slot.duration <= 0.0f || running >= slot.duration;
         slot.progress = done ? 1.0f : running / slot.duration;
         CallSetter(slot, Ease(slot.ease, slot.progress));
-        if (done && IsLive(slot.state)) {
+        // Asked again: a clip may have sought the run from inside the setter, which moved its time
+        if (IsLive(slot.state) && IsRunDone(slot)) {
             Complete(slot);
         }
     }

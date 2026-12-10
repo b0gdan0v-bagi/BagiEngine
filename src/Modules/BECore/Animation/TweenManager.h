@@ -89,6 +89,9 @@ namespace BECore {
          */
         IntrusivePtr<TweenHandle> Play(Timeline timeline, float delay = 0.0f, MoveOnlyFunction<void()> onComplete = {}, MoveOnlyFunction<void()> onCancel = {});
 
+        /// `handle->Seek(seconds)` for a handle of this manager; false for a null or foreign handle too
+        bool Seek(const IntrusivePtr<TweenHandle>& handle, float seconds);
+
         /// Advances every tween by @p dt seconds (the frame time). A @p dt of zero, negative or NaN does nothing, and so does a call from a callback
         /// that runs during `Advance` or `CancelAll` (the walk is on)
         void Advance(float dt);
@@ -124,6 +127,7 @@ namespace BECore {
             AnimationFrameClass frameClass = AnimationFrameClass::FiniteEffect;
             TweenRunMode mode = TweenRunMode::Once;
             TweenApply apply;
+            Timeline* timeline = nullptr;  // `Play` only: the timeline the setter owns, which `Seek` puts in place (the heap object does not move with the slot)
         };
 
         static constexpr size_t kCacheLineBytes = 64;
@@ -147,7 +151,9 @@ namespace BECore {
                                               TweenRunMode mode = TweenRunMode::Once, AnimationFrameClass unsetClass = AnimationFrameClass::FiniteEffect);
         IntrusivePtr<TweenHandle> LoopErased(const TweenSettings& settings, TweenApply apply, MoveOnlyFunction<void()> onCancel);
         void CancelTween(uint32_t id);
+        bool SeekTween(uint32_t id, float seconds);
         void Step(Slot& slot, float dt);
+        [[nodiscard]] static bool IsRunDone(const Slot& slot);
         void StepLoop(Slot& slot, float dt);
         void StepEndless(Slot& slot, float dt);
         void CallSetter(Slot& slot, float value);

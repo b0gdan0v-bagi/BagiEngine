@@ -112,6 +112,17 @@ namespace BECore {
         void Cancel();
 
         /**
+         * @brief Puts a played timeline (`TweenManager::Play`, finite or endless) @p seconds into its run, forwards or backwards, with no
+         * callback of the timeline and no `onComplete`: a look, not a play. The `delay` of `Play` is not part of @p seconds.
+         *
+         * The setters of the clips run inside the call; the progress and the time of the tween are set to match, so the next `Advance` goes on
+         * from there (a seek to the end completes the tween at the next `Advance`, a seek back makes the run go on again). Returns false, and
+         * does nothing, for a finished tween, one that is not a played timeline (`Start`, `Loop`, `Delay`) and a NaN. A time past the duration
+         * is the duration, a negative one zero. Safe from a callback or a setter of a walk (`Animation/CLAUDE.md`, rule 18).
+         */
+        bool Seek(float seconds);
+
+        /**
          * @brief Registers @p continuation to be resumed when the tween finishes. @p owner identifies the waiter for `RemoveWaiter`
          * (the awaiter passes `this`). Does nothing on a tween that is finished already: the caller checks `IsFinished()` first.
          */
