@@ -1,6 +1,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/BinarySerializer.h>
+#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Skeleton2D/SkeletonLoader.h>
@@ -11,6 +12,7 @@
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
+#include <Common/TestFiles.h>
 #include <TaskSystem/TaskManager.h>
 #include <gtest/gtest.h>
 
@@ -153,6 +155,25 @@ namespace BECore::Tests {
         const auto skeleton = CoreManager::GetResourceManager().Load<SkeletonResource>(VirtualPath("arm.skeleton.xml"));
         ASSERT_TRUE(skeleton);
         EXPECT_EQ(skeleton->GetState(), ResourceState::Loaded);
+    }
+
+    /// The hand-written seeds of the fuzz target mean what their names say, so a change of the validator cannot turn a near miss into a plain refusal unseen
+    TEST(SkeletonSeedTest, TheSeedsOfTheFuzzTargetAreAcceptedOrRefusedAsTheirNamesSay) {
+        const Path folder = AbsoluteNormalPath(Path(__FILE__).Parent().Parent() / "Fuzz" / "corpus" / "skeleton");
+        const char* const accepted[] = {"mini.xml", "weighted-mesh.xml", "finite-but-overflowing-scales.xml", "arm.xml"};
+        const char* const refused[] = {"near-miss-parent-after-child.xml", "near-miss-no-default-skin.xml",        "near-miss-nan-rotation.xml", "near-miss-key-times-not-rising.xml",
+                                       "near-miss-key-after-duration.xml", "near-miss-bezier-control-outside.xml", "near-miss-weights-sum.xml"};
+        for (const char* name : accepted) {
+            XmlDeserializer deserializer;
+            ASSERT_TRUE(deserializer.LoadFromString(ReadFile(folder / name))) << name;
+            const auto skeleton = ReadSkeletonData(deserializer);
+            EXPECT_TRUE(skeleton.has_value()) << name << ": " << (skeleton ? "" : skeleton.error().c_str());
+        }
+        for (const char* name : refused) {
+            XmlDeserializer deserializer;
+            ASSERT_TRUE(deserializer.LoadFromString(ReadFile(folder / name))) << name;
+            EXPECT_FALSE(ReadSkeletonData(deserializer).has_value()) << name;
+        }
     }
 
 }  // namespace BECore::Tests

@@ -17,7 +17,7 @@ The engine's own 2D skeletal animation: reflected data, a validator for untruste
 
 - **Names** carry the prefix `Skeleton` (`Slot`, `Bone` and `Skin` are nested names elsewhere); the structs of the data live together in `SkeletonData.h`, as `Particles/ParticleEffect.h` does. `BE_CLASS` gives a struct a vptr, so none is an aggregate: make one by default construction and assign the fields.
 - **Space and units:** the engine's 2D scene (`Math/CLAUDE.md`, "3D conventions"): +Y down, a positive angle turns +X toward +Y (clockwise on screen). Data angles are degrees, the maths inside is radians; a world transform is an `Affine2D`.
-- **Untrusted input:** a skeleton file is content from anywhere; a bad one is a refusal with a short sentence, never an assert (`Model/CLAUDE.md`, "Untrusted bytes").
+- **Untrusted input:** a skeleton file is content from anywhere; a bad one is a refusal with a short sentence, never an assert (`Model/CLAUDE.md`, "Untrusted bytes"); the fuzz target `Skeleton` (`tests/Fuzz/CLAUDE.md`) holds the reader and the runtime to it.
 - **Zero allocations in a steady frame:** the runtime objects size their arrays at construction.
 - No code here is taken from, or checked against, a third-party skeleton runtime; every transform rule is pinned by numbers computed by hand.
 
