@@ -1,9 +1,17 @@
 #include "WebGlRendererBackend.h"
 
+#include <BECore/Application/CommandLine.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <BECore/Resource/ResourceManager.h>
+#include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Text/FontAtlasLibrary.h>
+#include <BECore/UI/UIBoxTextureCache.h>
+#include <BECore/Utils/StringUtils.h>
 #include <CoreSDL/ImageFile.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreWebGl/WebGlProgram.h>
@@ -13,6 +21,7 @@
 #include <Events/RenderEvents.h>
 #include <GLES3/gl3.h>
 #include <Generated/WebGlRendererBackend.gen.hpp>
+#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_video.h>
 #ifdef __EMSCRIPTEN__
@@ -31,6 +40,8 @@ namespace BECore {
         constexpr const char* kOffscreenWindowTitle = "BagiEngine offscreen";
         constexpr uint8_t kOpaqueAlpha = 255;
         constexpr GLsizei kPresentVertexCount = 3;
+        // The check of a lost context: after this many presented frames the backend loses its context as Android does
+        constexpr StringView kLoseContextFlag = "--webgl-lose-context";
         // The colour of a target bound without a Clear() before it, linear
         const Vec4 kOpaqueBlack{0.0f, 0.0f, 0.0f, 1.0f};
 
@@ -111,8 +122,12 @@ void main() {
             return false;
         }
         _window = nativeWindow;
-        if (!SDL_GL_SetSwapInterval(_uncapped ? kNoVsyncInterval : kVsyncInterval)) {
-            LOG_WARNING("WebGlRendererBackend: cannot set the swap interval: {}", SDL_GetError());
+        SetSwapInterval();
+        if (const Optional<StringView> frames = CoreManager::GetCommandLine().FindValue(kLoseContextFlag)) {
+            _loseContextAtFrame = StringUtils::ParseNumber<uint64_t>(*frames).value_or(0);
+            if (_loseContextAtFrame == 0) {
+                LOG_ERROR("WebGlRendererBackend: {} takes a number of frames above 0, not '{}'", kLoseContextFlag, *frames);
+            }
         }
 
         Subscribe<RenderEvents::RenderPresentEvent, &WebGlRendererBackend::Present>(this);
@@ -125,6 +140,12 @@ void main() {
 
         LOG_INFO("WebGlRendererBackend: Initialized, {} x {}", _width, _height);
         return true;
+    }
+
+    void WebGlRendererBackend::SetSwapInterval() {
+        if (!SDL_GL_SetSwapInterval(_uncapped ? kNoVsyncInterval : kVsyncInterval)) {
+            LOG_WARNING("WebGlRendererBackend: cannot set the swap interval: {}", SDL_GetError());
+        }
     }
 
     bool WebGlRendererBackend::InitializeOffscreen(uint32_t width, uint32_t height) {
@@ -282,6 +303,8 @@ void main() {
         _loggedBoundAtPresent = false;
         _loggedDrawInGpuPass = false;
         _contextLost = false;
+        _loseContextAtFrame = 0;
+        _presentedFrames = 0;
 
         // Last: the callback may call the renderer
         AnswerCapture(std::unexpected(String("the renderer was destroyed before the capture was taken")));
@@ -354,6 +377,9 @@ void main() {
         if (_window) {
             DrawToCanvas();
             SDL_GL_SwapWindow(_window);
+            if (_loseContextAtFrame != 0 && ++_presentedFrames == _loseContextAtFrame) {
+                LoseContextForCheck();
+            }
         }
         // Last: the callback may call the renderer
         if (captured) {
@@ -377,14 +403,118 @@ void main() {
         glBindTexture(GL_TEXTURE_2D, 0);
     }
 
+    void WebGlRendererBackend::LoseContextForCheck() {
+        // As SDL on Android when the context did not live through a pause (SDL_androidevents.c): it is gone, a context of SDL's default
+        // attributes is current, and the reset waits in the queue
+        LOG_WARNING("WebGlRendererBackend: {} takes the GL context away", kLoseContextFlag);
+        SDL_GL_MakeCurrent(_window, nullptr);
+        SDL_GL_DestroyContext(_context);
+        _context = nullptr;
+        if (!SDL_GL_CreateContext(_window)) {
+            LOG_ERROR("WebGlRendererBackend: {}: no context in its place: {}", kLoseContextFlag, SDL_GetError());
+        }
+        SDL_Event event;
+        SDL_zero(event);
+        event.type = SDL_EVENT_RENDER_DEVICE_RESET;
+        event.render.windowID = SDL_GetWindowID(_window);
+        SDL_PushEvent(&event);
+    }
+
     void WebGlRendererBackend::OnRenderDeviceReset(const SDLEvents::RenderDeviceResetEvent& event) {
         // A reset of the targets alone is Direct3D's; a GL context SDL made again is the whole device
-        if (event.targetsOnly || !_window || _contextLost) {
+        if (event.targetsOnly || !_window) {
             return;
         }
-        _contextLost = true;
+        BE_PROFILE_SCOPE("WebGl::DeviceReset");
+        const bool wasInFrame = _inFrame;
+        // A listener may let go of a texture the batch still names
+        DiscardBatch();
+        EndDrawPass();
+        _boundTarget = {};
         _inFrame = false;
-        LOG_ERROR("WebGlRendererBackend: the system took the GL context; the new one has none of the backend's objects, so nothing is drawn any more");
+
+        // SDL made a context of its default attributes current. With no context current, every delete below reaches none: a name of the
+        // old context may be a live object of the new one
+        SDL_GLContext made = SDL_GL_GetCurrentContext();
+        SDL_GL_MakeCurrent(_window, nullptr);
+        if (made != nullptr && made != _context) {
+            SDL_GL_DestroyContext(made);
+        }
+
+        // Phase 1: every holder drops what it made of this renderer before anything is made in the new context
+        RenderEvents::DeviceResetEvent::Emit(false);
+        CoreManager::GetFontAtlasLibrary().Clear();
+        CoreManager::GetUIBoxTextureCache().Clear();
+        const bool imgui = _imgui.IsStarted();
+        _imgui.Stop();  // ImGui makes its textures again at its next frame
+        _painter.Reset();
+        if (_gpuDevice) {
+            _gpuDevice->Destroy();
+            _gpuDevice = {};
+        }
+        _objects.Lose();
+        _backBufferTexture = 0;
+        _backBufferFramebuffer = 0;
+        _presentProgram = 0;
+        _presentVertexArray = 0;
+        if (_context) {
+            SDL_GL_DestroyContext(_context);
+            _context = nullptr;
+        }
+
+        if (!CreateContext(*_window) || !CreateFrameResources(_width, _height)) {
+            _objects.DisownEmpty();
+            _contextLost = true;
+            LOG_ERROR("WebGlRendererBackend: the system took the GL context and no new one can be set up, so nothing is drawn any more");
+            return;
+        }
+        SetSwapInterval();
+        const RemadeCounts remade = RemakeResources();
+        _objects.DisownEmpty();
+        if (imgui && !_imgui.Start(_maxTextureSide)) {
+            LOG_ERROR("WebGlRendererBackend: ImGui is not drawn after the GL context was made again");
+        }
+        // A texture made from pixels has no source to read again: the atlases and box textures are made again at their next draw, anything
+        // else is its owner's (RenderEvents::DeviceRestoredEvent)
+        LOG_WARNING("WebGlRendererBackend: the system took the GL context; made {} file textures and {} render targets again ({} failed)", remade.textures, remade.targets, remade.failed);
+        // The reset came between BeginFrame() and Present(): the frame goes on in the new context
+        if (wasInFrame && FollowWindow()) {
+            _inFrame = true;
+            _backBufferWritten = false;
+            _gpuDevice->BeginFrame();
+        }
+        RenderEvents::DeviceRestoredEvent::Emit(false);
+    }
+
+    WebGlRendererBackend::RemadeCounts WebGlRendererBackend::RemakeResources() {
+        RemadeCounts counts;
+        Vector<WebGlTexture*> files;
+        CoreManager::GetResourceManager().GetCache().ForEach([this, &files](PoolString /*path*/, IResource& resource) {
+            auto* texture = dynamic_cast<WebGlTexture*>(&resource);
+            if (texture != nullptr && texture->IsOwnedBy(_objects)) {
+                files.push_back(texture);
+            }
+        });
+        for (WebGlTexture* texture : files) {
+            const PoolString path = texture->GetPath();
+            const auto image = ReadImageFile(CoreManager::GetFileSystem().ResolvePath(path.ToStringView()));
+            if (!image) {
+                LOG_ERROR("WebGlRendererBackend: after the GL context was lost, '{}' cannot be read: {}", path.ToStringView(), image.error());
+            }
+            if (image && texture->Remake(*this, _maxTextureSide, image->pixels.data(), image->width, image->height, CoreManager::GetTextureLibrary().MipsFor(path))) {
+                ++counts.textures;
+            } else {
+                ++counts.failed;  // it draws nothing from now on (CanDrawTexture)
+            }
+        }
+        for (WebGlRenderTarget* target : _objects.GetTargets()) {
+            if (target->Remake()) {
+                ++counts.targets;
+            } else {
+                ++counts.failed;
+            }
+        }
+        return counts;
     }
 
     void WebGlRendererBackend::RequestCapture(CaptureCallback callback) {

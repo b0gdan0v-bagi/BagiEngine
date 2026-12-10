@@ -51,6 +51,7 @@ namespace BECore {
     SceneSpatialSystem::SceneSpatialSystem(Scene& scene) : _scene(scene) {
         // Subscribed after the renderer's own handler, so it runs before the renderer destroys its device
         Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &SceneSpatialSystem::OnApplicationCleanUp>(this);
+        Subscribe<RenderEvents::DeviceResetEvent, &SceneSpatialSystem::OnDeviceReset>(this);
     }
 
     SceneSpatialSystem::~SceneSpatialSystem() {
@@ -319,6 +320,14 @@ namespace BECore {
         _models.clear();
         _renderer3D.Reset();
         _rendered = false;
+    }
+
+    void SceneSpatialSystem::OnDeviceReset(const RenderEvents::DeviceResetEvent& event) {
+        // The pictures of the render targets alone touch nothing of this system; a whole device took its buffers and textures, which the
+        // next Draw() makes again
+        if (!event.targetsOnly) {
+            Release();
+        }
     }
 
     void SceneSpatialSystem::OnApplicationCleanUp() {

@@ -6,6 +6,7 @@
 namespace BECore {
 
     class WebGlObjects;
+    class WebGlRenderTarget;
 
     /// The GL names a resource owns, in the members of their kinds; the others are 0
     struct WebGlHandles {
@@ -16,6 +17,9 @@ namespace BECore {
 
         /// Deletes what is there and zeroes it. The context the names were made in is current
         void Release();
+        [[nodiscard]] bool IsEmpty() const {
+            return texture == 0 && framebuffer == 0 && buffer == 0 && program == 0;
+        }
     };
 
     /**
@@ -38,6 +42,12 @@ namespace BECore {
         [[nodiscard]] bool IsOwnedBy(const WebGlObjects& objects) const {
             return _objects == &objects;
         }
+        /// The owner, null once it let go
+        [[nodiscard]] WebGlObjects* GetOwner() const {
+            return _objects;
+        }
+        /// Names made in the context of now for a resource WebGlObjects::Lose() emptied, which its owner still holds
+        void Adopt(const WebGlHandles& handles);
 
     private:
         friend class WebGlObjects;
@@ -60,6 +70,19 @@ namespace BECore {
 
         /// Deletes what the resources still alive own, while the context is current. Safe to repeat
         void Destroy();
+        /// The context went away with every name in it: zeroes the handles of the live resources without a GL call (a name of the old
+        /// context may be a live object of the new one). They stay owned, so a resource made again (WebGlOwnedHandles::Adopt()) keeps its
+        /// holders; DisownEmpty() lets go of the rest
+        void Lose();
+        /// Lets go of the live resources that hold no name, as Destroy() does: from then on they are refused and draw nothing
+        void DisownEmpty();
+
+        /// The render targets alive, which a lost context makes again at their size
+        [[nodiscard]] const Vector<WebGlRenderTarget*>& GetTargets() const {
+            return _targets;
+        }
+        void AddTarget(WebGlRenderTarget& target);
+        void RemoveTarget(WebGlRenderTarget& target);
 
     private:
         friend class WebGlOwnedHandles;
@@ -67,6 +90,7 @@ namespace BECore {
         void Release(WebGlOwnedHandles& owner);
 
         Vector<WebGlOwnedHandles*> _owners;
+        Vector<WebGlRenderTarget*> _targets;
     };
 
 }  // namespace BECore
