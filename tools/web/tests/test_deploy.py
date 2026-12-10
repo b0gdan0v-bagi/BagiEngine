@@ -1035,7 +1035,7 @@ class EditorPageTest(DeployTestCase):
             "both doors": {**BASIC_VARIABLES, **SIGN_IN_VARIABLES, "SIGNIN_ALLOW": "me@example.com"},
             # The server quotes this value in its own message
             "settings the server refuses": {**SIGN_IN_VARIABLES, "SIGNIN_ALLOW": "me@example.com", "PUBLIC_URL": f"ftp://{SECRET}"},
-            # urlsplit raises, and its message quotes the address
+            # a bracketed host that is no IPv6 literal: urlsplit raises only on newer Pythons, so serve.py checks the host itself
             "an address that does not parse": {**SIGN_IN_VARIABLES, "SIGNIN_ALLOW": "me@example.com", "PUBLIC_URL": f"https://[{SECRET}]"},
         }
         for name, variables in cases.items():
