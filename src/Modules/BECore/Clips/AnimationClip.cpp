@@ -1,0 +1,77 @@
+#include "AnimationClip.h"
+
+#include <BECore/Reflection/IDeserializer.h>
+#include <BECore/Reflection/ISerializer.h>
+#include <EASTL/algorithm.h>
+#include <EASTL/sort.h>
+#include <Generated/AnimationClip.gen.hpp>
+#include <cmath>
+
+namespace BECore {
+
+    namespace {
+
+        /// @p value in @p low..@p high, or @p fallback when it is not a finite number
+        float ClampFinite(float value, float low, float high, float fallback) {
+            return std::isfinite(value) ? std::clamp(value, low, high) : fallback;
+        }
+
+        template <typename TEnum>
+        TEnum ValidEnum(TEnum value, TEnum fallback) {
+            return EnumUtils<TEnum>::ToString(value).empty() ? fallback : value;
+        }
+
+        void SanitizeKey(ClipKey& key, const ClipKey& defaults) {
+            using namespace ClipLimits;
+            key.time = ClampFinite(key.time, 0.0f, kMaxTime, defaults.time);
+            key.ease = ValidEnum(key.ease, defaults.ease);
+            key.value = ClampFinite(key.value, -kMaxValue, kMaxValue, defaults.value);
+            key.valueY = ClampFinite(key.valueY, -kMaxValue, kMaxValue, defaults.valueY);
+        }
+
+        void SanitizeTrack(ClipTrack& track) {
+            const ClipKey defaults;
+            if (track.keys.size() > ClipLimits::kMaxKeysPerTrack) {
+                track.keys.resize(ClipLimits::kMaxKeysPerTrack);
+            }
+            for (ClipKey& key : track.keys) {
+                SanitizeKey(key, defaults);
+            }
+            //-NoStd: keys at one time keep their written order (a step); one sort per loaded clip, never per frame
+            eastl::stable_sort(track.keys.begin(), track.keys.end(), [](const ClipKey& left, const ClipKey& right) { return left.time < right.time; });
+            track.kind = ValidEnum(track.kind, ClipTrackKind::Float);
+        }
+
+    }  // namespace
+
+    float AnimationClip::Duration() const {
+        float duration = 0.0f;
+        for (const ClipTrack& track : tracks) {
+            if (!track.keys.empty()) {
+                duration = std::max(duration, track.keys.back().time);
+            }
+        }
+        return duration;
+    }
+
+    void AnimationClip::Sanitize() {
+        if (tracks.size() > ClipLimits::kMaxTracks) {
+            tracks.resize(ClipLimits::kMaxTracks);
+        }
+        for (ClipTrack& track : tracks) {
+            SanitizeTrack(track);
+        }
+        tracks.erase(eastl::remove_if(tracks.begin(), tracks.end(), [](const ClipTrack& track) { return track.keys.empty() || track.path.size() > ClipLimits::kMaxPathBytes; }), tracks.end());
+        repeat = std::clamp(repeat, 1, ClipLimits::kMaxRepeat);
+        if (frameClass.has_value()) {
+            frameClass = ValidEnum(*frameClass, AnimationFrameClass::FiniteEffect);
+        }
+    }
+
+    AnimationClip AnimationClip::Sanitized() const {
+        AnimationClip copy = *this;
+        copy.Sanitize();
+        return copy;
+    }
+
+}  // namespace BECore

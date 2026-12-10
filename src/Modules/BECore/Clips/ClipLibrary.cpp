@@ -1,0 +1,95 @@
+#include "ClipLibrary.h"
+
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/IDeserializer.h>
+#include <BECore/Reflection/SchemaHash.h>
+
+namespace BECore {
+
+    namespace {
+
+        constexpr StringView kDocumentElement = "Clip";
+
+        std::expected<AnimationClip, Vector<String>> Refuse(StringView documentName, StringView what) {
+            return std::unexpected(Vector<String>{Format("Clip '{}': {}", documentName, what)});
+        }
+
+        /// What `Sanitize` would cut or drop without a word, said once per cause
+        Vector<String> LimitProblems(const AnimationClip& clip, StringView documentName) {
+            Vector<String> problems;
+            if (clip.tracks.size() > ClipLimits::kMaxTracks) {
+                problems.push_back(Format("Clip '{}': {} tracks, at most {}", documentName, clip.tracks.size(), ClipLimits::kMaxTracks));
+            }
+            for (size_t index = 0; index < clip.tracks.size(); ++index) {
+                const ClipTrack& track = clip.tracks[index];
+                if (track.keys.empty()) {
+                    problems.push_back(Format("Clip '{}': track {} ('{}') has no key", documentName, index, track.path));
+                } else if (track.keys.size() > ClipLimits::kMaxKeysPerTrack) {
+                    problems.push_back(Format("Clip '{}': track {} has {} keys, at most {}", documentName, index, track.keys.size(), ClipLimits::kMaxKeysPerTrack));
+                }
+                if (track.path.size() > ClipLimits::kMaxPathBytes) {
+                    problems.push_back(Format("Clip '{}': track {} has a path of {} bytes, at most {}", documentName, index, track.path.size(), ClipLimits::kMaxPathBytes));
+                }
+            }
+            return problems;
+        }
+
+        std::expected<AnimationClip, Vector<String>> ReadConfig(const ConfigManager& configs, StringView configName) {
+            const UniquePtr<IDeserializer> deserializer = configs.CreateDeserializer(configName);
+            if (!deserializer) {
+                return Refuse(configName, "there is no such config");
+            }
+            // A cooked document has no element name: its content stamp says what it was cooked as, and read by name another type would pass for an empty clip
+            if (configs.IsBinaryConfig(configName)) {
+                const auto stamp = ReadContentStamp(*deserializer);
+                if (!stamp.has_value()) {
+                    return Refuse(configName, stamp.error());
+                }
+                if (const StringView expected = AnimationClip::GetStaticTypeName(); StringView(stamp->rootType) != expected) {
+                    return Refuse(configName, Format("the cooked config holds a '{}', not a '{}'", stamp->rootType, expected));
+                }
+            } else if (const StringView element = configs.GetConfig(configName).Name(); element != kDocumentElement) {
+                return Refuse(configName, Format("the document element is '{}', not '{}'", element, kDocumentElement));
+            }
+            return ReadClip(*deserializer, configName);
+        }
+
+    }  // namespace
+
+    std::expected<AnimationClip, Vector<String>> ReadClip(IDeserializer& deserializer, StringView documentName) {
+        AnimationClip clip;
+        // A boolean that is not one would read as false in silence, and a misspelt key would leave what it was meant to write at its default
+        deserializer.SetStrictValues(true);
+        deserializer.SetDiagnostics(DiagnosticsMode::Error);
+        clip.Deserialize(deserializer);
+        deserializer.FinishLoad();
+        if (deserializer.HasErrors()) {
+            Vector<String> problems;
+            for (const DeserializeError& error : deserializer.GetErrors()) {
+                problems.push_back(Format("Clip '{}': {}{}{}", documentName, error.path, error.path.empty() ? "" : ": ", error.errorMessage));
+            }
+            return std::unexpected(std::move(problems));
+        }
+        if (Vector<String> problems = LimitProblems(clip, documentName); !problems.empty()) {
+            return std::unexpected(std::move(problems));
+        }
+        clip.Sanitize();
+        return clip;
+    }
+
+    std::expected<AnimationClip, Vector<String>> LoadClip(StringView configName) {
+        return LoadClip(CoreManager::GetConfigManager(), configName);
+    }
+
+    std::expected<AnimationClip, Vector<String>> LoadClip(const ConfigManager& configs, StringView configName) {
+        auto loaded = ReadConfig(configs, configName);
+        if (!loaded.has_value()) {
+            for (const String& problem : loaded.error()) {
+                LOG_ERROR("{}", problem);
+            }
+        }
+        return loaded;
+    }
+
+}  // namespace BECore
