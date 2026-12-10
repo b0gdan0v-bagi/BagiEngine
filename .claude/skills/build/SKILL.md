@@ -18,7 +18,7 @@ Read `.claude/rules/build-project.md` of the repository you run in before anythi
 | `debug` / `release` | Build type. Default: `debug`. |
 | `clean` | Add `--clean-first` to the build. |
 | `configure` | Force a configure step. |
-| `tests` | Build only `<tests>` (`--target <tests>`) instead of everything. Run the tests afterwards only when asked: `ctest --preset <p>`. |
+| `tests` | Build only `<tests>` (`--target <tests>`) instead of everything. Run the tests afterwards only when asked: `python3 <engine>/tools/runlog/runlog.py test --preset <p>` (the same as `ctest --preset <p>`, recorded). |
 | `<preset name>` | Use this preset as-is; skip auto-selection. |
 | a purpose ("under the thread sanitizer", "coverage", "profile build") | The preset of that row of "Presets by purpose" (step 1). |
 
@@ -56,14 +56,14 @@ Run everything from the root of `<R>`.
    - Check it against `cmake --list-presets=build`. If it is missing (for example on Linux, where no presets exist yet), stop and show the list. Do not invent a preset or fall back to `cmake -B build`.
    - **The Windows presets run from any shell**, with no Visual Studio environment: their toolchain file finds the MSVC libraries and the Windows SDK (`<engine>/cmake/CLAUDE.md`, "The Windows toolchain"). A build folder from before it needs `cmake --preset <p> --fresh` once (`CMAKE_AR-NOTFOUND` or `No CMAKE_RC_COMPILER could be found` is the sign).
 
-2. **Decide whether to configure** (`cmake --preset <p>`). Configure if any of these holds, or when unsure:
+2. **Decide whether to configure** (`cmake --preset <p>`). Pass `--configure` to the build command of step 3 if any of these holds, or when unsure (without it the wrapper configures by itself only when `build/<p>/CMakeCache.txt` is missing):
    - `build/<p>/CMakeCache.txt` does not exist, or the `configure` argument was given.
    - `git status --porcelain -- <source paths>` shows added, deleted, renamed or untracked (`??`) files. Sources are collected with `GLOB_RECURSE` and no `CONFIGURE_DEPENDS`. The source paths are a field of the rules file.
    - `CMakePresets.json`, `CMakeUserPresets.json` or any `*.cmake` changed. Edits to `CMakeLists.txt` are picked up by Ninja itself.
    - A changed or new file under the source paths contains `BE_CLASS`, `BE_EVENT` or `BE_REFLECT_FIELD` (`git diff --name-only HEAD -- <source paths>`, plus untracked files, then `grep -l`). **Reflection code is generated only at configure time** (`add_reflection_target` / `be_add_game_reflection` -> `execute_process`), into `build/<p>/Generated/`. A plain build leaves stale `*.gen.hpp`.
    - Any case the rules file lists under "Extra configure triggers".
 
-3. **Build:** `cmake --build --preset <p>` (add `--clean-first` for `clean`; `--target <tests>` for `tests`; `--verbose` to see compiler commands). Ninja already uses all cores. The field "Default build" of the rules file says what the preset builds without `--target`.
+3. **Build:** `python3 <engine>/tools/runlog/runlog.py build --preset <p> [--configure] [--clean-first] [--target <tests>] [--verbose]` (`--clean-first` for `clean`; `--target <tests>` for `tests`; `--verbose` to see compiler commands). It runs `cmake --preset <p>` when asked or needed, then `cmake --build --preset <p>`, prints their output, exits with their code and queues a record of the run for the todo store (`<engine>/tools/runlog/CLAUDE.md`; with no store settings nothing is recorded, and a failure of the record never changes the exit code). When `<engine>/tools/runlog/runlog.py` does not exist (a game on an older engine), run `cmake --preset <p>` (when step 2 says so) and `cmake --build --preset <p>` with the same flags as before. Ninja already uses all cores. The field "Default build" of the rules file says what the preset builds without `--target`.
    - A first build in a new `build/<p>/` is full (SDL, SDL_image, ImGui, ...) and takes minutes. Run it in the background with output redirected to a log file in the scratchpad and wait for the completion notification. Do not poll, and do not set a timeout that would cut the build off.
 
 4. **On failure,** read the log and report the first real errors:
