@@ -6,6 +6,9 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+# The control client and the fake control server of the control tools' own tests, shared as they are
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "control"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "control" / "tests"))
 
 import agentchat_settings  # noqa: E402
 
