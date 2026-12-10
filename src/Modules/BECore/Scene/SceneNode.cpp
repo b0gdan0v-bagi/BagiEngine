@@ -75,7 +75,7 @@ namespace BECore {
             return;
         }
 
-        // From the tail: a field of nodes that shrinks removes the last child, and that is then no walk of the whole list
+        // Searched from the tail: removing the last child, the common case, finds it at once
         const auto reverseIt = eastl::find_if(_children.rbegin(), _children.rend(), [child](const IntrusivePtr<SceneNode>& node) { return node.Get() == child; });
 
         if (reverseIt != _children.rend()) {

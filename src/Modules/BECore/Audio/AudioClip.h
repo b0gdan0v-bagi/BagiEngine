@@ -7,7 +7,7 @@
 namespace BECore {
 
     /**
-     * @brief A whole sound decoded into memory (AudioClipLoader: .wav, .ogg), what Audio::Play() takes.
+     * @brief A whole sound decoded into memory (AudioClipLoader: .wav, .ogg), what AudioManager::Play() takes.
      *
      * Immutable once made, so the pool thread that loads it and the main thread that plays it never race. A clip that failed to load is
      * Failed with no samples; playing it does nothing.

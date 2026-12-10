@@ -319,7 +319,7 @@ namespace BECore {
         void BeginDemandedFrame(std::chrono::steady_clock::time_point now);
         void EndDemandedFrame();
 
-        // Функция деинициализации приложения
+        // Called by Application when the application shuts down
         void OnApplicationDeinit(PassKey<Application>);
 
     private:
