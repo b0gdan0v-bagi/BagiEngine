@@ -1,0 +1,283 @@
+// The shipped `AgentChatPanel.xml` hosted by a real `AssetPanelWidget` in an ImGui context with no backend, over a session and a control service of its
+// own; the sidecar is played by the test's calls to the service.
+
+#include <BECore/AgentChatTestModel.h>
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/FileSystem/MountPoints.h>
+#include <BECore/Input/ImGuiItemIndex.h>
+#include <Common/AllocCheck.h>
+#include <Common/ControlTestSupport.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <Generated/AgentChatTestModel.gen.hpp>
+#include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/ImGuiFonts.h>
+#include <Widgets/ImGuiTheme.h>
+#include <Widgets/PanelAssets/AssetPanelWidget.h>
+#include <gtest/gtest.h>
+#include <imgui.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
+        constexpr float kFrameSeconds = 1.0f / 60.0f;
+        constexpr int kSettleFrames = 4;
+        constexpr int kSteadyFrames = 8;
+        constexpr StringView kPanelConfigName = "AgentChatPanel";
+        constexpr StringView kShippedModel = "model=\"AgentChatPanelModel\"";
+        constexpr StringView kTestModel = "model=\"AgentChatTestModel\"";
+        constexpr StringView kReadyPoll = R"({"backend":"fake","state":"ready"})";
+        constexpr StringView kSendButton = " Send";
+        constexpr StringView kStopButton = " Stop";
+        constexpr StringView kInputField = "##input";
+
+        Path ShippedAssetFile() {
+            return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "AgentChatPanel.xml";
+        }
+
+        String& Clipboard() {
+            static String text;
+            return text;
+        }
+
+    }  // namespace
+
+    class AgentChatAssetTest : public ::testing::Test {
+    protected:
+        static void SetUpTestSuite() {
+            EngineEnvironment::EnsureCoreServices();
+        }
+
+        AgentChatAssetTest() : _session([this] { return _now; }) {}
+
+        void SetUp() override {
+            _dir = TestTempDirectory("agent_chat_asset_panel");
+            MakeEmptyDirectory(_dir);
+            String asset = ReadFile(ShippedAssetFile());
+            const size_t at = asset.find(kShippedModel.data(), 0, kShippedModel.size());
+            ASSERT_NE(at, String::npos);
+            asset.replace(at, kShippedModel.size(), kTestModel.data(), kTestModel.size());
+            WriteFile(_dir / "AgentChatPanel.xml", asset);
+            ASSERT_TRUE(_configFiles.Mount(MountPoints::config, _dir));
+            _manager.Initialize();
+            AgentChatTestModel::session = &_session;
+            AgentChatTestModel::service = &_service;
+
+            ImGui::CreateContext();
+            ImGuiIO& io = ImGui::GetIO();
+            io.DisplaySize = kDisplaySize;
+            io.IniFilename = nullptr;
+            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+            ImGui::GetPlatformIO().Platform_SetClipboardTextFn = [](ImGuiContext*, const char* text) { Clipboard() = text; };
+            Clipboard().clear();
+            _fonts = LoadImGuiFonts(io, _buffers);
+            SetActiveImGuiFonts(_fonts);
+            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            _index.Arm(*ImGui::GetCurrentContext());
+
+            _widget = New<AssetPanelWidget>();
+            _widget->SetConfigManager(_manager);
+            _widget->SetAsset(kPanelConfigName);
+            const UniquePtr<IDeserializer> deserializer = _manager.CreateDeserializer(PoolString::Intern(kPanelConfigName));
+            ASSERT_TRUE(deserializer);
+            ASSERT_TRUE(_widget->Initialize(*deserializer));
+            ASSERT_TRUE(_widget->GetHolder().Issues().empty());
+            Settle();
+        }
+
+        void TearDown() override {
+            _widget.Reset();
+            _index.Disarm();
+            ImGui::DestroyContext();
+            SetActiveImGuiFonts({});
+            AgentChatTestModel::session = nullptr;
+            AgentChatTestModel::service = nullptr;
+            RemoveDirectory(_dir);
+        }
+
+        void Frame() {
+            ImGui::GetIO().DeltaTime = kFrameSeconds;
+            ImGui::NewFrame();
+            _widget->Update();
+            ImGui::Render();
+        }
+
+        void Settle() {
+            for (int i = 0; i < kSettleFrames; ++i) {
+                Frame();
+            }
+        }
+
+        /// The text the panel's window draws in one frame
+        String DrawnText() {
+            Clipboard().clear();
+            ImGui::GetIO().DeltaTime = kFrameSeconds;
+            ImGui::NewFrame();
+            // The log ends with the first window that ends, which is the panel's
+            ImGui::LogToClipboard();
+            _widget->Update();
+            ImGui::Render();
+            return Clipboard();
+        }
+
+        void Open() {
+            EditorCommandEvent::Emit(EditorCommandIds::kViewAgentChat);
+            Settle();
+        }
+
+        /// What the sidecar's bridge does
+        ControlReply Call(StringView method, StringView params = "{}") {
+            ControlReply reply = CallControlText(_service, ++_nextId, method, params);
+            Settle();
+            return reply;
+        }
+
+        const ImGuiItemRecord* Find(StringView part) {
+            for (const ImGuiItemRecord& item : _index.Items()) {
+                if (item.visible && StringView(item.label).find(part) != StringView::npos) {
+                    return &item;
+                }
+            }
+            return nullptr;
+        }
+
+        void Click(StringView part) {
+            const ImGuiItemRecord* item = Find(part);
+            ASSERT_NE(item, nullptr) << String(part).c_str();
+            ImGuiIO& io = ImGui::GetIO();
+            io.AddMousePosEvent(item->CenterX(), item->CenterY());
+            Frame();
+            io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+            Frame();
+            io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+            Settle();
+        }
+
+        void Type(const char* text) {
+            ASSERT_NO_FATAL_FAILURE(Click(kInputField));
+            ImGui::GetIO().AddInputCharactersUTF8(text);
+            Settle();
+        }
+
+        void PressEnter() {
+            ImGuiIO& io = ImGui::GetIO();
+            io.AddKeyEvent(ImGuiKey_Enter, true);
+            Frame();
+            io.AddKeyEvent(ImGuiKey_Enter, false);
+            Settle();
+        }
+
+        double _now = 100.0;
+        Path _dir;
+        FileSystem _configFiles;
+        ConfigManager _manager{_configFiles};
+        ControlService _service;
+        AgentChatSession _session;
+        ImGuiFontBuffers _buffers;
+        ImGuiFonts _fonts;
+        ImGuiItemIndex _index;
+        IntrusivePtr<AssetPanelWidget> _widget;
+        int64_t _nextId = 0;
+    };
+
+    TEST_F(AgentChatAssetTest, ItIsHiddenUntilItsCommandAndSaysThatThereIsNothingYet) {
+        EXPECT_EQ(Find(kSendButton), nullptr);
+
+        Open();
+
+        EXPECT_NE(Find(kSendButton), nullptr);
+        const String text = DrawnText();
+        EXPECT_NE(text.find("Type a message"), String::npos) << text.c_str();
+        EXPECT_NE(text.find("Agent not connected"), String::npos) << text.c_str();
+        EXPECT_NE(text.find("agentchat_bridge.py"), String::npos) << "the line that starts the sidecar by hand: " << text.c_str();
+    }
+
+    TEST_F(AgentChatAssetTest, ATypedMessageIsSentByEnterAndAScriptedReplyAppearsInTheTranscript) {
+        Open();
+        ASSERT_NO_FATAL_FAILURE(Type("100%s ##x"));
+
+        PressEnter();
+
+        ASSERT_EQ(_session.GetMessages().size(), 1u);
+        EXPECT_EQ(_session.GetMessages()[0].text, "100%s ##x") << "the client's text is neither a format string nor an ImGui label";
+        const String queued = DrawnText();
+        EXPECT_NE(queued.find("100%s ##x"), String::npos) << queued.c_str();
+        EXPECT_NE(queued.find("Waiting for the agent"), String::npos) << "queued, no sidecar yet: " << queued.c_str();
+        EXPECT_EQ(queued.find("Type a message"), String::npos);
+
+        const ControlReply poll = Call("agentchat_poll", kReadyPoll);
+        ASSERT_TRUE(poll.IsOk());
+        const uint32_t turn = _session.GetTurn().id;
+        const String turnText = Format("{}", turn);
+        Call("agentchat_delta", Format(R"({{"turn":{},"text":"I will move "}})", turnText));
+        Call("agentchat_delta", Format(R"({{"turn":{},"text":"the coin"}})", turnText));
+
+        const String reply = DrawnText();
+        EXPECT_NE(reply.find("I will move the coin"), String::npos) << reply.c_str();
+    }
+
+    TEST_F(AgentChatAssetTest, ARunningToolRowShowsItsStateAndItsEndMovesIt) {
+        Open();
+        ASSERT_NO_FATAL_FAILURE(Type("go"));
+        PressEnter();
+        Call("agentchat_poll", kReadyPoll);
+        const String turn = Format("{}", _session.GetTurn().id);
+
+        Call("agentchat_tool", Format(R"({{"turn":{},"call":"c1","name":"scene_spawn","state":"running"}})", turn));
+        const String running = DrawnText();
+        EXPECT_NE(running.find("scene_spawn"), String::npos) << running.c_str();
+        EXPECT_NE(running.find("running"), String::npos) << running.c_str();
+
+        Call("agentchat_tool", Format(R"({{"turn":{},"call":"c1","name":"scene_spawn","state":"done","summary":"node 7"}})", turn));
+        const String done = DrawnText();
+        EXPECT_EQ(done.find("running"), String::npos) << done.c_str();
+        EXPECT_NE(done.find("done"), String::npos) << done.c_str();
+        EXPECT_NE(done.find("node 7"), String::npos) << done.c_str();
+    }
+
+    TEST_F(AgentChatAssetTest, SendIsClickableOnlyWithTextAndStopOnlyWhileATurnIsInWork) {
+        Open();
+
+        ASSERT_NO_FATAL_FAILURE(Click(kSendButton));
+        EXPECT_TRUE(_session.GetMessages().empty()) << "no text, no message";
+        ASSERT_NO_FATAL_FAILURE(Click(kStopButton));
+        EXPECT_EQ(_session.GetTurn().state, AgentChatTurnState::Idle);
+
+        ASSERT_NO_FATAL_FAILURE(Type("hello"));
+        ASSERT_NO_FATAL_FAILURE(Click(kSendButton));
+        ASSERT_EQ(_session.GetMessages().size(), 1u);
+        EXPECT_EQ(_session.GetTurn().state, AgentChatTurnState::Queued);
+
+        ASSERT_NO_FATAL_FAILURE(Type("second"));
+        ASSERT_NO_FATAL_FAILURE(Click(kSendButton));
+        EXPECT_EQ(_session.GetMessages().size(), 1u) << "a turn is in work";
+
+        ASSERT_NO_FATAL_FAILURE(Click(kStopButton));
+        EXPECT_EQ(_session.GetTurn().state, AgentChatTurnState::Cancelled) << "a queued turn is cancelled at once";
+    }
+
+    TEST_F(AgentChatAssetTest, AFrameOverAStandingConversationAllocatesNothing) {
+        Open();
+        ASSERT_NO_FATAL_FAILURE(Type("hi"));
+        PressEnter();
+        Call("agentchat_poll", kReadyPoll);
+        const String turn = Format("{}", _session.GetTurn().id);
+        Call("agentchat_delta", Format(R"({{"turn":{},"text":"a reply that is long enough to wrap in a narrow window, at least a little"}})", turn));
+        Call("agentchat_tool", Format(R"({{"turn":{},"call":"c1","name":"scene_get","state":"done","summary":"ok"}})", turn));
+        _index.Disarm();
+        for (int i = 0; i < kSteadyFrames; ++i) {
+            Frame();
+        }
+
+        ExpectNoAllocations([&] {
+            for (int i = 0; i < kSteadyFrames; ++i) {
+                Frame();
+            }
+        });
+    }
+
+}  // namespace BECore::Tests

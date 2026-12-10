@@ -2,6 +2,7 @@
 
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
+#include <Widgets/AgentChat/AgentChatSlots.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <cstdint>
 
@@ -42,8 +43,9 @@ namespace BECore {
      *
      * Commands (only while the panel is open): `agentChat.send` sends the typed text and empties the input, `agentChat.stop` stops the turn in work,
      * `agentChat.clear` forgets the conversation. A message with no sidecar connected is queued, not refused (`queued`). The control methods are
-     * registered in `Initialize`, so they exist while the window is closed (src/Widgets/AgentChat/CLAUDE.md, "Lifetime and threads"). The view is made
-     * again only when the session's version or the service line moved, so a frame with nothing new allocates nothing.
+     * registered in `Initialize` with the slot `agentChatTranscript` (`AgentChatSlots`), so they exist while the window is closed
+     * (src/Widgets/AgentChat/CLAUDE.md, "Lifetime and threads"). The view is made again only when the session's version or the service line moved, so a
+     * frame with nothing new allocates nothing.
      */
     class AgentChatPanelModel : public IPanelModel {
         BE_CLASS(AgentChatPanelModel)
@@ -60,14 +62,16 @@ namespace BECore {
         [[nodiscard]] const AgentChatPanelView& GetView() const {
             return _view;
         }
+        /// The session the panel shows: the editor's own unless a test passed one
+        [[nodiscard]] AgentChatSession& GetSession() const;
 
     private:
-        [[nodiscard]] AgentChatSession& GetSession() const;
         void SendTyped();
         void ShowError(StringView text) const;
 
         AgentChatPanelView _view;
         AgentChatPanelServices _services;
+        AgentChatSlots _slots{*this};
         uint64_t _lastVersion = 0;
         bool _seen = false;  ///< the view was made at least once
     };

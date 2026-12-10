@@ -79,6 +79,7 @@ namespace BECore {
 
     void AgentChatPanelModel::Initialize() {
         GetSession().RegisterControl(_services.control != nullptr ? *_services.control : CoreManager::GetControlService());
+        _slots.Register();
         Update();
     }
 

@@ -87,6 +87,7 @@ namespace BECore {
             {"scan", ICON_LC_SCAN},
             {"scan-search", ICON_LC_SCAN_SEARCH},
             {"search", ICON_LC_SEARCH},
+            {"send", ICON_LC_SEND},
             {"settings", ICON_LC_SETTINGS},
             {"shapes", ICON_LC_SHAPES},
             {"shield-check", ICON_LC_SHIELD_CHECK},

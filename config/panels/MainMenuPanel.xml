@@ -46,6 +46,7 @@
         <element type="PanelMenuItem" id="profiler" text="Profiler" command="view.profiler"/>
         <element type="PanelMenuItem" id="export" text="Export" command="view.export"/>
         <element type="PanelMenuItem" id="activity" text="Activity" command="view.activity"/>
+        <element type="PanelMenuItem" id="agentChat" text="Agent Chat" command="view.agentChat"/>
         <element type="PanelMenuItem" id="physics" text="Physics" command="view.physics"/>
         <element type="PanelMenuItem" id="particleEditor" text="Particle Editor" command="view.particleEditor"/>
         <element type="PanelMenuItem" id="fieldHelp" text="Field Help" command="view.fieldHelp"/>

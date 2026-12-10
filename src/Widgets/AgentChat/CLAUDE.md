@@ -8,6 +8,7 @@ The editor's chat with an agent that edits the content of the game (scene, asset
 |------|---------|
 | `AgentChatSession.{h,cpp}` | The editor's side of the contract, no ImGui: the conversation, one turn, the sidecar's last status, the control methods. `Singleton`: it outlives the panel |
 | `AgentChatPanelModel.{h,cpp}` | The panel's model, no ImGui (source `chat`): the reflected `AgentChatPanelView` the asset binds, the commands |
+| `AgentChatSlots.{h,cpp}` | The slot `agentChatTranscript` (ImGui), a member of the model |
 | `AgentChatAnswers.{h,cpp}` | The answers of the methods, reflected structs written by the generated `WriteJson` (an empty `Optional` is an absent key; no DOM) |
 
 ## The contract
@@ -37,10 +38,17 @@ The control API cannot drop a handler and the panel is re-created at every switc
 
 ## The panel's model
 
-- **The view** (`AgentChatPanelView`): `input` (the one-line field, written by the asset), `canSend` (text that is not only spaces, no turn in work), `canStop` (a turn in work), `canClear`, `hasMessages`, `queued` (the turn waits for a poll: no sidecar yet, or between two polls), the service line (`NotConnected`, else what the last poll said: `Ready`, `Busy`, `NotConfigured`) with its text, and `version`, the session's, which the transcript slot compares. The fields are made again only when the session's version or the line moved, so a steady frame allocates nothing; the line follows the timeout, which no version marks.
+- **The view** (`AgentChatPanelView`): `input` (the one-line field, written by the asset), `canSend` (text that is not only spaces, no turn in work), `canStop` (a turn in work), `canClear`, `hasMessages`, `queued` (the turn waits for a poll: no sidecar yet, or between two polls), the service line (`NotConnected`, else what the last poll said: `Ready`, `Busy`, `NotConfigured`) with its text, and `version`, the session's. The fields are made again only when the session's version or the line moved, so a steady frame allocates nothing; the line follows the timeout, which no version marks.
 - **Commands** `agentChat.send|stop|clear` run only while the panel is open (not rebindable, no chord; `view.agentChat` shows the panel, rebindable). Send with no sidecar connected queues the message. A refusal of the session (a turn in work) is a warning toast.
 - `Initialize` registers the methods, so they exist while the window is closed.
 
+## The panel
+
+`config/panels/AgentChatPanel.xml` (window `Chat###AgentChat`, docked, hidden at start, command `view.agentChat`, View menu item "Agent Chat"; a game with its own `WidgetsConfig.xml` adds the `AssetPanelWidget` line) over the model. From the top: the service line (one `PanelText` per `serviceLine` value, a view has no style field to bind: Success when ready, Disabled when busy, Warning otherwise; not connected adds the command that starts the sidecar by hand), the empty state or the transcript slot, a **one-line** `PanelInput` (`submitCommand` sends on Enter: a multiline field makes Enter a new line), Send, Stop, Clear (each `enableWhen` its `can*` flag) and the line that says a message waits for the sidecar.
+
+- **The slot** draws the session's strings as they are (no copy per frame; wrapped ImGui text, so a `%` or `##` of client text is only text) in a child that leaves two lines for the input and the buttons. It follows the newest line while the view was at the bottom at the last frame, and jumps to the end for a message the user has just sent; a user who scrolled up is left where they are. Tool rows are `<state icon> name state summary`, the icon and colour from the tool's state.
+- **Not covered by the tests:** the look (colours, wrapping at a narrow width), the scrolling and Enter in the real input; look at them by hand in an editor build with the sidecar running.
+
 ## Tests
 
-`tests/BECore/AgentChat*Test.cpp` (the session is played by calls to a `ControlService` of its own); the sidecar side: `tools/agentchat/tests`.
+`tests/BECore/AgentChat*Test.cpp` (the session is played by calls to a `ControlService` of its own; `AgentChatAssetTest` draws the shipped asset over `AgentChatTestModel`, the model with the session and service of the test); the sidecar side: `tools/agentchat/tests`.
