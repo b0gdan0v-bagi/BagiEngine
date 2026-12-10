@@ -49,9 +49,9 @@ Each file below loads by itself when a file of its area is read; read it by path
 | `UIRegionSet` | the named rects (canvas units) a game publishes for a canvas; an element with `region` lays out inside one (`ui-layout.md`, "Named regions") |
 | `UIRectEdit` | the inverse of `UILayout::ResolveRect` (`SpecForRect`: a wanted rect to a spec, only numbers change; `exact` false when limits or aspect forbid it), the px / % switch that keeps the layout, the region names of a picker |
 | `UIRectFilePatch`, `UINodeFileSave` | an element of the scene to its `<element>` in a node file (path, `type` and `name` must match) and the rect attribute edits that make the file read as live; the edits of a scene into the text of its node files through `XmlTextPatch` (`Config/CLAUDE.md`), only `style.rect`, an attribute that parses equal stays as written |
-| `UIAnchorPresets` | the Unity grid of sixteen anchors, `Match` of a spec, `Apply` that changes the anchors and keeps the rect on screen (Shift: pivot, Alt: position), `SetAnchors` the same for custom anchors |
+| `UIAnchorPresets` | the Unity grid of sixteen anchors, `Match` of a spec, `Apply` that changes the anchors and keeps the rect on screen, `SetAnchors` the same for custom anchors |
 | `UIElementDrag`, `UIElementShapes` | the pure part of dragging an element in the viewport, and of laying the live canvas out for other devices and giving it back |
-| `UIPreview`, `UIPreviewOverlay` | the viewport's shapes, devices, zoom and safe areas; the rects of its overlays (view, canvas bounds, touch marks, regions) |
+| `UIPreview`, `UIPreviewOverlay` | the viewport's shapes, devices, zoom and safe areas; the rects of its overlays |
 
 ## Rules
 
@@ -100,9 +100,11 @@ The choice (shape, safe area, overlays; not the forced view) is an editor settin
 
 ## Editor
 
-The "UI elements" section of `SceneEditorWidget` (`UIRectInspector`, only with the editor) shows a node canvas's element tree and the selected element's rect inspector. It edits the authored `style`, never `active` (the inspector says how many variants override it) and invalidates the canvas at every change. On Save the changed rects of a node-file instance that is the scene's only one of its file and inside no other instance go into `config/<ref>.xml` as a text patch of its `<element>` rects (`UINodeFileSave`); else the edit stays a patch in the scene file (`Scene/CLAUDE.md`, "Saving"). The Scene Editor writes no `.ui.xml`.
+The "UI elements" section of `SceneEditorWidget` (`UIRectInspector`, only with the editor) shows a node canvas's element tree and the selected element's rect inspector. It edits the authored `style`, never `active` and invalidates the canvas at every change. On Save the changed rects of a node-file instance that is the scene's only one of its file and inside no other instance go into `config/<ref>.xml` as a text patch of its `<element>` rects (`UINodeFileSave`); else the edit stays a patch in the scene file (`Scene/CLAUDE.md`, "Saving"). The Scene Editor writes no `.ui.xml`.
 
-The viewport edits the same rect (`ViewportUIGizmos`, `widgets-module.md`, "UI elements"). The pure part is `UIElementDrag`: `BoxOf` (the box the element lays out in, the rule of `AnchorsOf`), `CanDrag` (and why not), the handles, `Resize`, `Snap` and the anchor petals. The wanted rect becomes a spec with `UIRectEdit::SpecForRect`; a petal drag goes through `UIAnchorPresets::SetAnchors`.
+`UIRectEdit`, `UIAnchorPresets`, `UIPreview*`, `UIElementDrag`, `UIElementShapes` and `UICanvasLayout::PickElement` are used by `src/Widgets` only; they have no `BE_WITH_EDITOR` gate because they are pure and tested from `BagiEngineTests`.
+
+The viewport edits the same rect (`ViewportUIGizmos`, `widgets-module.md`, "UI elements"). The pure part is `UIElementDrag`: `BoxOf`, `CanDrag`, the handles, `Resize`, `Snap`, the anchor petals. The wanted rect becomes a spec with `UIRectEdit::SpecForRect`; a petal drag goes through `UIAnchorPresets::SetAnchors`.
 
 ## Screen documents
 

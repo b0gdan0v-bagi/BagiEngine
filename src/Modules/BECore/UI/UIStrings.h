@@ -17,8 +17,8 @@ namespace BECore {
      * keep their capacity (the scratch arena for the resolved text, the label's own `String` for the final one), so a text that changes every frame allocates nothing after the first long one. `{{`
      * and `}}` are left alone here: they are a literal brace for the variable step.
      *
-     * The table is pure data: no scene, no services, no log. It is loaded from `config/UIStrings.xml` by Initialize() (a game ships the file, the engine ships none), and the
-     * game picks the language in code with SetLanguage(). Main thread only.
+     * The table is pure data apart from Initialize(), which reads the `ConfigManager` and logs the problems of the file. It is loaded from `config/UIStrings.xml` by Initialize() (a game ships the
+     * file, the engine ships none), and the game picks the language in code with SetLanguage(). Main thread only.
      *
      * ```xml
      * <UIStrings default="en">
