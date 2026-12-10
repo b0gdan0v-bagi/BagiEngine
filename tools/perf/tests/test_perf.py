@@ -375,6 +375,30 @@ def test_a_whole_run_compares_with_a_local_baseline_and_exits_3_on_a_regression(
     assert run("--only", "missing").returncode == 1
 
 
+def test_a_run_measures_the_perf_group_unless_another_group_or_a_name_is_asked(tmp_path):
+    def bench(name: str, **extra) -> dict:
+        return {"name": name, "warmup": 0, "command": ["{python}", "-c", f"print('{{\"ms\": 1}}'); print('ran {name}')"],
+                "metrics": {"ms": {"source": "json", "key": "ms", "unit": "ms", "better": "lower"}}, **extra}
+
+    rules = write_rules(tmp_path / "perf-project.md", {"area": "test", "preset": "none", "repetitions": 2,
+                                                       "benchmarks": [bench("frames"), bench("suite", group="tests")]})
+
+    def ran(*extra):
+        done = subprocess.run([sys.executable, str(PERF_DIR / "perf.py"), "--rules", str(rules), "--no-build",
+                               "--baseline-file", str(tmp_path / "baseline.md"), "--json", str(tmp_path / "report.json"), *extra],
+                              cwd=tmp_path, capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+        return sorted(json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))["report"])
+
+    assert ran() == ["frames"]
+    assert ran("--group", "tests") == ["suite"]
+    assert ran("--group", "all") == ["frames", "suite"]
+    assert ran("--only", "suite") == ["suite"]
+    unknown = subprocess.run([sys.executable, str(PERF_DIR / "perf.py"), "--rules", str(rules), "--no-build", "--group", "nope"],
+                             cwd=tmp_path, capture_output=True, text=True)
+    assert unknown.returncode == 1 and "unknown group" in unknown.stderr
+
+
 def test_a_skipped_benchmark_is_reported_and_leaves_the_verdicts_and_the_results_alone(tmp_path):
     skipping = "import sys; print('skip: no such backend'); sys.exit(77)"
     bench_set = {

@@ -1,6 +1,6 @@
 """The benchmark runner of the perf skill (`.claude/skills/perf/SKILL.md`). Standard library only.
 
-    python3 <engine>/tools/perf/perf.py [--fast] [--only NAME,...] [--repetitions N] [--no-build] [--update-baseline] [--env-file F] [--json FILE]
+    python3 <engine>/tools/perf/perf.py [--group perf|tests|all] [--fast] [--only NAME,...] [--repetitions N] [--no-build] [--update-baseline] [--env-file F] [--json FILE]
     python3 <engine>/tools/perf/perf.py --update-baseline --from-report FILE [--env-file F]
 
 Run from the root of a repository whose `.claude/rules/perf-project.md` holds the benchmark set (a fenced JSON block under
@@ -37,6 +37,10 @@ DEFAULT_REPETITIONS = 5
 DEFAULT_WARMUP = 1
 DEFAULT_THRESHOLD_PERCENT = 3.0
 DEFAULT_TIMEOUT_SECONDS = 600
+# A run without --group or --only measures this group: the frames and the engine's code, run after every larger change; slower,
+# rarer groups (the time of the tests) name themselves
+DEFAULT_GROUP = "perf"
+ALL_GROUPS = "all"
 DEFAULT_PROFILE_PRESET = "macos-profile"
 SOURCES = ("regex", "json", "wall")
 
@@ -104,6 +108,8 @@ def load_set(rules: Path) -> dict:
         for key in ("preset", "profilePreset"):
             if key in bench:
                 bench[key] = platform_preset(bench[key], f"{rules}: benchmark '{name}': '{key}'")
+        if not isinstance(bench.get("group", DEFAULT_GROUP), str):
+            raise PerfError(f"{rules}: benchmark '{name}': 'group' must be a string")
         targets = bench.get("targets", [])
         if not isinstance(targets, list) or not all(isinstance(target, str) for target in targets):
             raise PerfError(f"{rules}: benchmark '{name}': 'targets' must be a list of strings")
@@ -334,6 +340,8 @@ def format_report(report: dict) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--rules", default=str(RULES_FILE), help="the rules file with the benchmark set (default .claude/rules/perf-project.md)")
+    parser.add_argument("--group", default=DEFAULT_GROUP,
+                        help=f"the benchmarks of this group (a benchmark's 'group', default {DEFAULT_GROUP}; {ALL_GROUPS}: every group); --only picks by name across groups")
     parser.add_argument("--fast", action="store_true", help="only the benchmarks marked fast (the merge sentinel)")
     parser.add_argument("--only", help="comma-separated benchmark names")
     parser.add_argument("--repetitions", type=int, help="runs per benchmark (default: the benchmark's, else the set's, else 5)")
@@ -356,7 +364,8 @@ def main() -> int:
         if args.list:
             for bench in benches:
                 own_preset = f"[{bench['preset']}] " if "preset" in bench else ""
-                print(f"{bench['name']:<28} {'fast' if bench.get('fast') else '    '}  {', '.join(bench['metrics'])}  {own_preset}{bench.get('about', '')}")
+                group = bench.get("group", DEFAULT_GROUP)
+                print(f"{bench['name']:<28} {group:<6} {'fast' if bench.get('fast') else '    '}  {', '.join(bench['metrics'])}  {own_preset}{bench.get('about', '')}")
             return 0
         if args.trace:
             matches = [bench for bench in benches if bench["name"] == args.trace]
@@ -391,6 +400,11 @@ def main() -> int:
             if unknown:
                 raise PerfError(f"unknown benchmarks: {', '.join(sorted(unknown))}")
             benches = [bench for bench in benches if bench["name"] in wanted]
+        elif args.group != ALL_GROUPS:
+            groups = {bench.get("group", DEFAULT_GROUP) for bench in benches}
+            if args.group not in groups:
+                raise PerfError(f"unknown group: {args.group} (the set has {', '.join(sorted(groups))}, or {ALL_GROUPS})")
+            benches = [bench for bench in benches if bench.get("group", DEFAULT_GROUP) == args.group]
         if args.fast:
             benches = [bench for bench in benches if bench.get("fast")]
         if not benches:
