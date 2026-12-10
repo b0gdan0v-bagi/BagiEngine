@@ -51,7 +51,11 @@ namespace BECore {
         void EnsureSocketLibrary() {
             static const bool started = [] {
                 WSADATA data{};
-                return WSAStartup(MAKEWORD(2, 2), &data) == 0;
+                const int result = WSAStartup(MAKEWORD(2, 2), &data);
+                if (result != 0) {
+                    LOG_ERROR("WSAStartup failed with error {}: sockets are unavailable", result);
+                }
+                return result == 0;
             }();
             (void)started;
         }
