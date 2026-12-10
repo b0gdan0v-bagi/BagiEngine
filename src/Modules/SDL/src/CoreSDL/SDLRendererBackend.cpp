@@ -388,7 +388,7 @@ namespace BECore {
     }
 
     bool SDLRendererBackend::RenderTriangles(const SDLTexture* texture, uint32_t level, size_t firstVertex, size_t vertexCount, Span<const int> indices, BlendMode blend) {
-        // An untextured draw blends by the draw mode; a texture by its own, set on every draw as in DrawQuadNow() (the colors multiply the texel, SDL ignores the modulation of the texture here)
+        // An untextured draw blends by the draw mode; a texture by its own, set through ApplyBlend() (the colors multiply the texel, SDL ignores the modulation of the texture here)
         SDL_Texture* handle = nullptr;
         if (texture) {
             handle = texture->GetLevelTexture(level);
