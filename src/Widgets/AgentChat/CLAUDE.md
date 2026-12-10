@@ -57,4 +57,4 @@ The control API cannot drop a handler and the panel is re-created at every switc
 
 ## Tests
 
-`tests/BECore/AgentChat*Test.cpp` (the session is played by calls to a `ControlService` of its own; `AgentChatAssetTest` draws the shipped asset over `AgentChatTestModel`, the model with the session and service of the test); the sidecar side: `tools/agentchat/tests`.
+`tests/BECore/AgentChat*Test.cpp` (the session is played by calls to a `ControlService` of its own; `AgentChatAssetTest` draws the shipped asset over `AgentChatTestModel`, the model with the session and service of the test); `AgentChatClientNameTest` pins that a connection that says `client_hello {name: agentchat}` is that name in the Activity rows and in the "changed: agentchat" mark of a touched field (the connect toast is told before `client_hello`, so it does not name the client); the revert cases are in `AgentChatPanelModelTest`; the sidecar side: `tools/agentchat/tests`.
