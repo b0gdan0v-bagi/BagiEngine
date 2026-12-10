@@ -139,18 +139,14 @@ namespace BECore {
 
         /// Sets `rect` of the children (the layout then lays out their own children) while the popup is open. @p contentBounds is the safe area of the canvas, in canvas units;
         /// this element's own `rect` is already laid out. A child that is not `active.visible` gets an empty rect afterwards
-        virtual void LayoutPopup(const Rect& contentBounds) {
-            static_cast<void>(contentBounds);
-        }
+        virtual void LayoutPopup(const Rect& /*contentBounds*/) {}
 
         /// The canvas closes the popup: a press landed outside it, or the canvas can no longer take input, or another popup was opened
         virtual void ClosePopup() {}
 
         /// A click ended on @p child, a direct child of this popup, or on something inside it: called instead of the child's `OnClick`. The element decides what follows, also
         /// whether the popup closes
-        virtual void OnPopupChoice(UIElement& child) {
-            static_cast<void>(child);
-        }
+        virtual void OnPopupChoice(UIElement& /*child*/) {}
 
         /// Adds a plain child with this name and returns it
         IntrusivePtr<UIElement> AddChild(PoolString childName);

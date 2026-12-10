@@ -362,7 +362,7 @@ namespace BECore {
         }
 
         /// Why no element of this name can be clicked, kept while the canvases are searched so that the answer names the closest miss
-        enum class ClickMiss : uint8_t { None, NotInteractive, Hidden, Covered, CanvasCannotTakeInput, NotLaidOut };
+        CORE_ENUM(ClickMiss, uint8_t, None, NotInteractive, Hidden, Covered, CanvasCannotTakeInput, NotLaidOut)
 
         struct ClickTarget {
             IntrusivePtr<UICanvasComponent> canvas;

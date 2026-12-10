@@ -501,7 +501,7 @@ namespace BECore {
             return color.has_value();
         }
 
-        enum class ApplyResult { Applied, Ignored, BadValue, UnknownProperty };
+        CORE_ENUM(ApplyResult, uint8_t, Applied, Ignored, BadValue, UnknownProperty)
 
         using Handler = bool (*)(Resolved&, StringView);
 
@@ -1205,7 +1205,7 @@ namespace BECore {
             String text;
         };
 
-        enum class CascadeState { None, Hover, Active, Disabled, Checked };
+        CORE_ENUM(CascadeState, uint8_t, None, Hover, Active, Disabled, Checked)
 
         UICssPseudo ToPseudo(CascadeState state) {
             switch (state) {

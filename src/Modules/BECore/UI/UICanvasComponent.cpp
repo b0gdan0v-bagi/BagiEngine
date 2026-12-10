@@ -103,7 +103,7 @@ namespace BECore {
         }
         // Errors in the file are logged by Instantiate(); what could be read is used
         UIScreenContent content;
-        static_cast<void>(document->Instantiate(content));
+        document->Instantiate(content);
         _documentElements = content.elements.size();
         for (const auto& element : content.elements) {
             _layout.root->children.push_back(element);

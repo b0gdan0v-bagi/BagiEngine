@@ -13,7 +13,7 @@ namespace BECore {
         constexpr int kChannels = 4;
         constexpr float kMaxChannel = 255.0f;
 
-        enum class Side { Left, Right, Top, Bottom };
+        CORE_ENUM(Side, uint8_t, Left, Right, Top, Bottom)
 
         [[nodiscard]] bool IsVisible(const Color& color) {
             return color.a > 0;
