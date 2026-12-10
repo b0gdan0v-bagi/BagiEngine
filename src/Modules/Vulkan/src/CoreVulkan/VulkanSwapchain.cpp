@@ -1,10 +1,9 @@
 #include "VulkanSwapchain.h"
-#include <CoreVulkan/Gpu/VulkanGpuRenderPasses.h>
-#include <CoreVulkan/VulkanDevice.h>
 
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Memory/MemTag.h>
-
+#include <CoreVulkan/Gpu/VulkanGpuRenderPasses.h>
+#include <CoreVulkan/VulkanDevice.h>
 #include <optional>
 
 namespace BECore {
@@ -67,8 +66,7 @@ namespace BECore {
         chain.images.clear();
     }
 
-    SwapchainRecreateResult VulkanSwapchain::Recreate(VulkanDevice& device, VkSurfaceKHR surface, int pixelWidth,
-                                                      int pixelHeight) {
+    SwapchainRecreateResult VulkanSwapchain::Recreate(VulkanDevice& device, VkSurfaceKHR surface, int pixelWidth, int pixelHeight) {
         if (VulkanSwapchainPolicy::IsMinimized(pixelWidth, pixelHeight)) {
             return SwapchainRecreateResult::ZeroExtent;
         }
@@ -100,36 +98,29 @@ namespace BECore {
         return SwapchainRecreateResult::Done;
     }
 
-    SwapchainStatus VulkanSwapchain::AcquireNextImage(VulkanDevice& device, VkSemaphore imageAvailableSemaphore,
-                                                      uint32_t& outImageIndex) {
+    SwapchainStatus VulkanSwapchain::AcquireNextImage(VulkanDevice& device, VkSemaphore imageAvailableSemaphore, uint32_t& outImageIndex) {
         BE_MEM_TAG(Driver);
-        const VkResult result = vkAcquireNextImageKHR(
-            device.GetDevice(), _chain.swapchain,
-            UINT64_MAX,               // no timeout
-            imageAvailableSemaphore,
-            VK_NULL_HANDLE,
-            &outImageIndex);
+        const VkResult result = vkAcquireNextImageKHR(device.GetDevice(), _chain.swapchain,
+                                                      UINT64_MAX,  // no timeout
+                                                      imageAvailableSemaphore, VK_NULL_HANDLE, &outImageIndex);
 
         return VulkanSwapchainPolicy::ClassifyResult(result);
     }
 
-    SwapchainStatus VulkanSwapchain::Present(VulkanDevice& device, VkSemaphore renderFinishedSemaphore,
-                                             uint32_t imageIndex) {
+    SwapchainStatus VulkanSwapchain::Present(VulkanDevice& device, VkSemaphore renderFinishedSemaphore, uint32_t imageIndex) {
         VkPresentInfoKHR presentInfo{};
-        presentInfo.sType              = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
+        presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
         presentInfo.waitSemaphoreCount = 1;
-        presentInfo.pWaitSemaphores    = &renderFinishedSemaphore;
-        presentInfo.swapchainCount     = 1;
-        presentInfo.pSwapchains        = &_chain.swapchain;
-        presentInfo.pImageIndices      = &imageIndex;
+        presentInfo.pWaitSemaphores = &renderFinishedSemaphore;
+        presentInfo.swapchainCount = 1;
+        presentInfo.pSwapchains = &_chain.swapchain;
+        presentInfo.pImageIndices = &imageIndex;
 
         BE_MEM_TAG(Driver);
         return VulkanSwapchainPolicy::ClassifyResult(vkQueuePresentKHR(device.GetPresentQueue(), &presentInfo));
     }
 
-    bool VulkanSwapchain::CreateSwapchain(VulkanDevice& device, VkSurfaceKHR surface, int pixelWidth,
-                                          int pixelHeight, Optional<VkFormat> keepFormat,
-                                          VkSwapchainKHR oldSwapchain, Chain& out) const {
+    bool VulkanSwapchain::CreateSwapchain(VulkanDevice& device, VkSurfaceKHR surface, int pixelWidth, int pixelHeight, Optional<VkFormat> keepFormat, VkSwapchainKHR oldSwapchain, Chain& out) const {
         VkSurfaceCapabilitiesKHR caps{};
         vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device.GetPhysicalDevice(), surface, &caps);
 
@@ -144,7 +135,7 @@ namespace BECore {
             return false;
         }
         const VkPresentModeKHR presentMode = ChoosePresentMode(device, surface);
-        const VkExtent2D       extent      = VulkanSwapchainPolicy::ChooseExtent(caps, pixelWidth, pixelHeight);
+        const VkExtent2D extent = VulkanSwapchainPolicy::ChooseExtent(caps, pixelWidth, pixelHeight);
 
         // Request one more image than the minimum to avoid waiting on the driver
         uint32_t imageCount = caps.minImageCount + 1;
@@ -153,30 +144,30 @@ namespace BECore {
         }
 
         VkSwapchainCreateInfoKHR createInfo{};
-        createInfo.sType            = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
-        createInfo.surface          = surface;
-        createInfo.minImageCount    = imageCount;
-        createInfo.imageFormat      = surfaceFormat->format;
-        createInfo.imageColorSpace  = surfaceFormat->colorSpace;
-        createInfo.imageExtent      = extent;
+        createInfo.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
+        createInfo.surface = surface;
+        createInfo.minImageCount = imageCount;
+        createInfo.imageFormat = surfaceFormat->format;
+        createInfo.imageColorSpace = surfaceFormat->colorSpace;
+        createInfo.imageExtent = extent;
         createInfo.imageArrayLayers = 1;
-        createInfo.imageUsage       = VulkanSwapchainPolicy::ChooseImageUsage(caps.supportedUsageFlags);
+        createInfo.imageUsage = VulkanSwapchainPolicy::ChooseImageUsage(caps.supportedUsageFlags);
 
         const auto& qf = device.GetQueueFamilies();
         if (qf.graphicsFamily != qf.presentFamily) {
             const uint32_t indices[] = {qf.graphicsFamily, qf.presentFamily};
-            createInfo.imageSharingMode      = VK_SHARING_MODE_CONCURRENT;
+            createInfo.imageSharingMode = VK_SHARING_MODE_CONCURRENT;
             createInfo.queueFamilyIndexCount = 2;
-            createInfo.pQueueFamilyIndices   = indices;
+            createInfo.pQueueFamilyIndices = indices;
         } else {
             createInfo.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
         }
 
-        createInfo.preTransform   = caps.currentTransform;
+        createInfo.preTransform = caps.currentTransform;
         createInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
-        createInfo.presentMode    = presentMode;
-        createInfo.clipped        = VK_TRUE;
-        createInfo.oldSwapchain   = oldSwapchain;
+        createInfo.presentMode = presentMode;
+        createInfo.clipped = VK_TRUE;
+        createInfo.oldSwapchain = oldSwapchain;
 
         const VkResult created = vkCreateSwapchainKHR(device.GetDevice(), &createInfo, nullptr, &out.swapchain);
         if (created != VK_SUCCESS) {
@@ -191,11 +182,10 @@ namespace BECore {
         out.images.resize(actualCount);
         vkGetSwapchainImagesKHR(device.GetDevice(), out.swapchain, &actualCount, out.images.data());
 
-        LOG_INFO("Vulkan: swapchain {}x{}, present mode {}, {} images ({} requested)", extent.width, extent.height,
-                 VulkanSwapchainPolicy::PresentModeName(presentMode), actualCount, imageCount);
+        LOG_INFO("Vulkan: swapchain {}x{}, present mode {}, {} images ({} requested)", extent.width, extent.height, VulkanSwapchainPolicy::PresentModeName(presentMode), actualCount, imageCount);
 
         out.format = surfaceFormat->format;
-        out.usage  = createInfo.imageUsage;
+        out.usage = createInfo.imageUsage;
         out.extent = extent;
         return true;
     }
@@ -204,21 +194,21 @@ namespace BECore {
         chain.imageViews.assign(chain.images.size(), VK_NULL_HANDLE);
         for (size_t i = 0; i < chain.images.size(); ++i) {
             VkImageViewCreateInfo viewInfo{};
-            viewInfo.sType    = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-            viewInfo.image    = chain.images[i];
+            viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+            viewInfo.image = chain.images[i];
             viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-            viewInfo.format   = chain.format;
+            viewInfo.format = chain.format;
 
             viewInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
             viewInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
             viewInfo.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
             viewInfo.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
 
-            viewInfo.subresourceRange.aspectMask     = VK_IMAGE_ASPECT_COLOR_BIT;
-            viewInfo.subresourceRange.baseMipLevel   = 0;
-            viewInfo.subresourceRange.levelCount     = 1;
+            viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            viewInfo.subresourceRange.baseMipLevel = 0;
+            viewInfo.subresourceRange.levelCount = 1;
             viewInfo.subresourceRange.baseArrayLayer = 0;
-            viewInfo.subresourceRange.layerCount     = 1;
+            viewInfo.subresourceRange.layerCount = 1;
 
             if (vkCreateImageView(device.GetDevice(), &viewInfo, nullptr, &chain.imageViews[i]) != VK_SUCCESS) {
                 return false;
@@ -239,13 +229,13 @@ namespace BECore {
         chain.framebuffers.assign(chain.imageViews.size(), VK_NULL_HANDLE);
         for (size_t i = 0; i < chain.imageViews.size(); ++i) {
             VkFramebufferCreateInfo fbInfo{};
-            fbInfo.sType           = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-            fbInfo.renderPass      = _renderPass;
+            fbInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+            fbInfo.renderPass = _renderPass;
             fbInfo.attachmentCount = 1;
-            fbInfo.pAttachments    = &chain.imageViews[i];
-            fbInfo.width           = chain.extent.width;
-            fbInfo.height          = chain.extent.height;
-            fbInfo.layers          = 1;
+            fbInfo.pAttachments = &chain.imageViews[i];
+            fbInfo.width = chain.extent.width;
+            fbInfo.height = chain.extent.height;
+            fbInfo.layers = 1;
 
             if (vkCreateFramebuffer(device.GetDevice(), &fbInfo, nullptr, &chain.framebuffers[i]) != VK_SUCCESS) {
                 return false;
@@ -254,8 +244,7 @@ namespace BECore {
         return true;
     }
 
-    Optional<VkSurfaceFormatKHR> VulkanSwapchain::ChooseSurfaceFormat(
-        VulkanDevice& device, VkSurfaceKHR surface, Optional<VkFormat> keepFormat) const {
+    Optional<VkSurfaceFormatKHR> VulkanSwapchain::ChooseSurfaceFormat(VulkanDevice& device, VkSurfaceKHR surface, Optional<VkFormat> keepFormat) const {
 
         uint32_t count = 0;
         vkGetPhysicalDeviceSurfaceFormatsKHR(device.GetPhysicalDevice(), surface, &count, nullptr);
@@ -265,8 +254,7 @@ namespace BECore {
         return VulkanSwapchainPolicy::ChooseSurfaceFormat({formats.data(), formats.size()}, keepFormat);
     }
 
-    VkPresentModeKHR VulkanSwapchain::ChoosePresentMode(
-        VulkanDevice& device, VkSurfaceKHR surface) const {
+    VkPresentModeKHR VulkanSwapchain::ChoosePresentMode(VulkanDevice& device, VkSurfaceKHR surface) const {
 
         uint32_t count = 0;
         vkGetPhysicalDeviceSurfacePresentModesKHR(device.GetPhysicalDevice(), surface, &count, nullptr);
