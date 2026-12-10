@@ -13,6 +13,8 @@ The program behind the editor's Chat panel: a Python **sidecar**, a client of th
 | `agentchat_tools.py` | The allowlists: `CONTENT_TOOLS`, `ARTGEN_TOOLS`, `ALLOWED_TOOLS` (`mcp__bagi__<name>`), `DENIED_BUILT_INS`. Imports nothing |
 | `agentchat_mcp.py` | The agent's tool server (MCP, stdio) over the editor's control API: `make_server`, `EditorLink` |
 | `agentchat_artgen.py` | The art tools `generate_image`, `generate_status`, `accept_image` and their refusals over a `call(method, params)`; no `mcp` |
+| `agentchat_claude_code.py` | `ClaudeCodeBackend` (the `claude` program, once per message), `build_command`, `StreamParser` (one stream-json line to events, no process) |
+| `agentchat_summary.py` | The one-line texts of a tool row: `tool_label`, `summarize_input`, `summarize_result` |
 | `agentchat_settings.py` | `load_settings`: `local.json` as `Settings` (the backend, the interpreter of the tool server, a block per backend) |
 | `agentchat_prompt.py`, `system_prompt.md` | The agent's system prompt and its loader |
 | `local.example.json`, `requirements.txt` | The settings to copy; what the tool server (`mcp`) and the `agent_sdk` backend (`claude-agent-sdk`) need |
@@ -45,6 +47,15 @@ No file is the defaults with a log line. A file that does not parse, is not an o
 ## Backends
 
 The bridge makes the backend with `make_backend` and runs each message on it; the tool server a real backend hands to the model is started by `tool_server_command`. A backend that cannot work (no program, no key, no SDK) is still made and says why from `configuration_problem()`: while no turn runs the bridge polls `state: not_configured` with that `reason` (the panel shows it), and a request that arrives anyway ends `failed` with the reason and starts no worker. The check runs on every poll, so it stays cheap. A backend's `Usage` (tokens, cost) is logged by the bridge at the turn's end; the editor has no member for it yet.
+
+### The `claude_code` backend
+
+Runs `claude -p --output-format stream-json` once per message on the owner's Claude subscription (`claude` logged in), the conversation kept by `--resume <session id>` from the second message, dropped by `reset`. Every restriction is on the command line (`build_command`), and a test pins each: `--mcp-config` of the one tool server with `--strict-mcp-config` (no server of the owner's joins), `--tools ""` (no built-in tool), `--allowedTools` / `--disallowedTools` of `agentchat_tools.py`, `--permission-mode dontAsk` (what is not allowed is denied, never asked: nobody answers a prompt here), `--setting-sources project` and `--disable-slash-commands` in an empty working folder of the temp dir (no `CLAUDE.md`, no `.claude/` of any repository, so the owner's hooks, plugins and servers stay out), the text last behind `--`. The child gets no `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN`: a stray key must not turn the subscription into API billing.
+
+- **The stream:** text deltas become `Delta`s; a message whose text was streamed is not repeated from its `assistant` event, one that was not is taken from it. A tool call is a row `running`, then `done` / `failed` by its id, the summaries cut to one line. `result` ends the run (`is_error` or a non-success subtype is a `BackendError` with its text) and gives the session id and the `Usage`. Unknown events and block types are ignored, a line that is not JSON is only kept for the error text.
+- **A missing login** is the `result` of the CLI (`is_error`, its own text), so it shows in the transcript as a failed turn; a missing program is `configuration_problem` naming the `command` setting.
+- **Cancel** terminates the child, kills it after a grace, and keeps the conversation when the run had produced output; the tool server it started ends with its input, and the editor rolls back an edit group left open.
+- The flags are those of `claude --help` (a test compares them when `claude` is installed) and the stream shapes are written from the documentation; the live check with a login is the owner's.
 
 ## The agent's tools
 
