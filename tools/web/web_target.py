@@ -41,6 +41,7 @@ import deploy_targets  # noqa: E402
 import publish_gate  # noqa: E402
 import setup_emsdk  # noqa: E402
 import setup_web_venv  # noqa: E402
+import shader_cook  # noqa: E402
 import site_upload  # noqa: E402
 
 # Inside build/, which every project ignores and the gate of a publish leaves out of the tree's state
@@ -120,12 +121,13 @@ def uncommitted(root: Path) -> list[str]:
     return alltests_results.uncommitted(root, [root / "build", *(root / folder for folder in alltests.VENV_FOLDERS)])
 
 
-def build_commands(root: Path, engine: Path, target: deploy_targets.Target, commits: bool) -> list[list[str]]:
-    """Configure, build, package."""
-    configure = ["cmake", "--preset", target.preset]
+def build_commands(root: Path, engine: Path, target: deploy_targets.Target, commits: bool, cook: list[list[str]],
+                   shader_dir: Path) -> list[list[str]]:
+    """The commands that cook the shaders (`cook`, none for a folder that is cooked already), then configure, build, package."""
+    configure = ["cmake", "--preset", target.preset, f"{build_and_deploy.SHADER_DIR_DEFINITION}{shader_dir}"]
     package = build_and_deploy.package_command(root, target.preset, target.game, root / build_and_deploy.output_folder(target.preset),
                                                outputs(root, target.name).dist, engine / "tools" / "web", commits=commits)
-    return [configure, ["cmake", "--build", "--preset", target.preset, "--target", target.game], package]
+    return [*cook, configure, ["cmake", "--build", "--preset", target.preset, "--target", target.game], package]
 
 
 class SmokeVenv(NamedTuple):
@@ -175,9 +177,12 @@ def uncommitted_line(changed: list[str]) -> str:
 
 
 def build(root: Path, engine: Path, target: deploy_targets.Target, runner: Callable[..., subprocess.CompletedProcess],
-          environ: Mapping[str, str], dry_run: bool, smoke: bool = False) -> None:
+          environ: Mapping[str, str], dry_run: bool, smoke: bool = False, shader_dir: Path | None = None) -> None:
     """The package of `target` built from `root` and written as one tar; with `smoke`, only after the page passed the browser smoke.
-    A failed step leaves no tar, an earlier one included. A dry run prints the same decisions and commands."""
+    The shaders come first: a desktop build cooks them, unless `shader_dir` names a cook. A failed step leaves no tar, an earlier one
+    included. A dry run prints the same decisions and commands."""
+    # Before anything is removed: a machine that cannot cook the shaders and was given no folder stops here
+    cook, shader_dir = shader_cook.plan(root, target.game, shader_dir)
     out = outputs(root, target.name)
     if dry_run:
         print(f"dry run: {out.tar} and {out.dist} of an earlier run would be removed first", flush=True)
@@ -207,7 +212,7 @@ def build(root: Path, engine: Path, target: deploy_targets.Target, runner: Calla
             if command:
                 print(f"+ ({root}) {build_and_deploy.format_command(command)}", flush=True)
         sdk_environment(sdk, environ)
-        for command in [*build_commands(root, engine, target, not changed), *([check] if check else [])]:
+        for command in [*build_commands(root, engine, target, not changed, cook, shader_dir), *([check] if check else [])]:
             print(f"+ ({root}) {build_and_deploy.format_command(command)}", flush=True)
         print(f"dry run: the files of {out.dist} would be written as {out.tar}", flush=True)
         return
@@ -217,7 +222,10 @@ def build(root: Path, engine: Path, target: deploy_targets.Target, runner: Calla
         run_step(setup, root, environ, runner)
     # After the setup: the SDK has its Python only once it is installed
     sdk_environ = sdk_environment(sdk, environ)
-    configure, compile_game, package = build_commands(root, engine, target, not changed)
+    *cook_steps, configure, compile_game, package = build_commands(root, engine, target, not changed, cook, shader_dir)
+    # A desktop build: the Emscripten environment of the page's own steps does not belong to it
+    for command in cook_steps:
+        run_step(command, root, environ, runner)
     run_step(configure, root, sdk_environ, runner)
     run_step(compile_game, root, sdk_environ, runner)
     run_step(package, root, environ, runner)
@@ -455,6 +463,8 @@ def run(argv: Sequence[str] | None = None, runner: Callable[..., subprocess.Comp
     parser.add_argument("--no-tests", action="store_true", help="start no test run after the build (a pipeline has one as a job of its own)")
     parser.add_argument("--smoke", action="store_true",
                         help="run the browser smoke on the page before the tar is written, with the target's 'smoke' options; a build only")
+    parser.add_argument("--shader-dir", type=Path, help="a folder a desktop cook wrote (<desktop build>/cooked/<game>): its shaders go into "
+                        "the page and no cook is run (default: this OS's release preset cooks <game>Cook first); a build only")
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="the project (default the current folder)")
     args = parser.parse_args(argv)
     if not deploy_targets.NAME_PATTERN.fullmatch(args.target):
@@ -464,6 +474,8 @@ def run(argv: Sequence[str] | None = None, runner: Callable[..., subprocess.Comp
         parser.error(f"--root {root} is not a folder")
     if args.smoke and args.publish_file is not None:
         parser.error("--smoke belongs to a build, not to --publish-file")
+    if args.shader_dir and args.publish_file is not None:
+        parser.error("--shader-dir belongs to a build, not to --publish-file")
 
     try:
         target = deploy_targets.find(root, args.target)
@@ -480,12 +492,12 @@ def run(argv: Sequence[str] | None = None, runner: Callable[..., subprocess.Comp
                 publish(root, engine, target, tar, environ, runner, which, upload, gate, tests, recorded)
             return EXIT_OK
         version = build_version(root)
-        build(root, engine, target, runner, environ, args.dry_run, args.smoke)
+        build(root, engine, target, runner, environ, args.dry_run, args.smoke, args.shader_dir and args.shader_dir.resolve())
         if args.dry_run:
             print(f"dry run: the version would be {version}; nothing was run or written", flush=True)
             return EXIT_OK
     except (WebTargetError, deploy_targets.TargetsError, site_upload.UploadError, alltests_results.GitError, publish_gate.PublishError,
-            build_and_deploy.DeployError, OSError) as error:
+            build_and_deploy.DeployError, shader_cook.ShaderCookError, OSError) as error:
         print(f"error: {one_line(error)}", file=sys.stderr, flush=True)
         return EXIT_FAIL
     try:

@@ -22,6 +22,7 @@ from types import SimpleNamespace
 import web_fixtures  # noqa: F401  (puts tools/web on sys.path)
 
 import deploy_targets
+import shader_cook
 import web_target
 from test_site_upload import RecordingServer
 
@@ -106,6 +107,10 @@ class WebTargetTestCase(unittest.TestCase):
                                                             "HOME": str(home), "LOCALAPPDATA": str(home)})
         environment.start()
         self.addCleanup(environment.stop)
+        # A host that has a desktop preset: the cook of the shaders is a step of every build
+        host = unittest.mock.patch.object(shader_cook, "host_system", return_value="Darwin")
+        host.start()
+        self.addCleanup(host.stop)
 
         self.main = self.temp / "game"
         engine = self.main / "engine"
@@ -155,8 +160,11 @@ class BuildTest(WebTargetTestCase):
         with tarfile.open(self.tar_path(self.main)) as tar:
             members = {member.name: tar.extractfile(member).read() for member in tar.getmembers() if member.isfile()}
         self.assertEqual(members, PAGE_FILES)
-        configure, build, package = runner.commands
-        self.assertEqual(configure, ["cmake", "--preset", "web-release"])
+        cook_configure, cook_build, configure, build, package = runner.commands
+        self.assertEqual(cook_configure, ["cmake", "--preset", "macos-release"])
+        self.assertEqual(cook_build, ["cmake", "--build", "--preset", "macos-release", "--target", "BagiGameCook"])
+        shaders = self.main / "build" / "macos-release" / "cooked" / "BagiGame"
+        self.assertEqual(configure, ["cmake", "--preset", "web-release", f"-DENGINE_WEB_SHADER_DIR={shaders}"])
         self.assertEqual(build, ["cmake", "--build", "--preset", "web-release", "--target", "BagiGame"])
         dist = self.main / "build" / "web-target" / f"{TARGET}-dist"
         self.assertEqual(package[1:], [str(self.main / "engine" / "tools" / "web" / "package.py"),
@@ -223,10 +231,11 @@ class SdkTest(WebTargetTestCase):
         before = files_under(self.sdk)
         code, out, err, runner = self.run_target(self.worktree)
         self.assertEqual(code, 0, err)
-        configure, build, package = runner.commands
-        self.assertEqual(configure, ["cmake", "--preset", "web-release"])
+        *cook, configure, build, package = runner.commands
+        self.assertEqual(configure[:3], ["cmake", "--preset", "web-release"])
         python = str(self.sdk / "python" / "3.13_64bit" / "bin" / "python3")
-        self.assertEqual([env.get("EMSDK_PYTHON") for _, _, env in runner.calls[:2]], [python, python])
+        # The SDK's Python is for the page's own steps: the desktop cook runs in the caller's environment
+        self.assertEqual([env.get("EMSDK_PYTHON") for _, _, env in runner.calls[:4]], [None, None, python, python])
         self.assertIn(str(self.sdk), out)
         self.assertEqual(files_under(self.sdk), before)
         # The venv is linked for the configure, after the tree's state was read: the link itself is no uncommitted change
@@ -238,8 +247,41 @@ class SdkTest(WebTargetTestCase):
         code, out, err, runner = self.run_target(self.worktree)
         self.assertEqual(code, 0, err)
         self.assertEqual(runner.commands[0], [sys.executable, str(self.worktree / "engine" / "CI" / "scripts" / "setup_emsdk.py")])
-        self.assertEqual(runner.commands[1], ["cmake", "--preset", "web-release"])
+        self.assertEqual(runner.commands[1], ["cmake", "--preset", "macos-release"])
+        self.assertEqual(runner.commands[3][:3], ["cmake", "--preset", "web-release"])
         self.assertIn("not installed", out)
+
+
+class ShaderCookTest(WebTargetTestCase):
+    def test_a_folder_named_by_the_option_is_taken_and_nothing_is_cooked(self):
+        cooked = self.temp / "mine"
+        code, _, err, runner = self.run_target(self.main, "--shader-dir", str(cooked))
+        self.assertEqual(code, 0, err)
+        configure, build, package = runner.commands
+        self.assertEqual(configure, ["cmake", "--preset", "web-release", f"-DENGINE_WEB_SHADER_DIR={cooked}"])
+
+    def test_a_failed_cook_stops_before_the_page_is_configured_and_leaves_no_tar(self):
+        write(self.tar_path(self.main), "an earlier build")
+        code, _, err, runner = self.run_target(self.main, runner=FakeRunner(fail="BagiGameCook"))
+        self.assertEqual(code, 1)
+        self.assertIn("BagiGameCook", err)
+        self.assertEqual(len(runner.commands), 2)
+        self.assertFalse(self.tar_path(self.main).exists())
+
+    def test_a_host_with_no_desktop_preset_is_one_error_that_names_the_option_and_removes_nothing(self):
+        write(self.tar_path(self.main), "an earlier build")
+        with unittest.mock.patch.object(shader_cook, "host_system", return_value="Linux"):
+            code, _, err, runner = self.run_target(self.main)
+        self.assertEqual(code, 1)
+        self.assertIn("no desktop preset to cook the shaders on Linux", err)
+        self.assertIn("--shader-dir", err)
+        self.assertEqual(runner.commands, [])
+        self.assertTrue(self.tar_path(self.main).exists())
+
+    def test_the_option_does_not_go_with_a_publish(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:
+            web_target.run(["--target", TARGET, "--root", str(self.main), "--publish-file", "x.tar", "--shader-dir", "x"])
+        self.assertEqual(caught.exception.code, 2)
 
 
 class SmokeTest(WebTargetTestCase):
