@@ -1,0 +1,372 @@
+// The 3D physics scene of `BagiDemo --physics3d` (config/SceneConfig.xml, config/nodes/Demo*3D.xml, Components/DemoPhysics3DFieldComponent): the shipped content under
+// fixed steps, the objects poured by a press of the pointer and by the panel's button, the mesh terrain they land on, and the determinism reference
+// (data/DemoPhysics3DReference.txt). The demo's configs are not mounted in the test environment: the node files and the words are read from the source folder.
+//
+// There is no scenario with a picture of this scene (tests/scenarios): a headless run has no 3D renderer, so a screenshot of it would be of an empty window.
+// The renderer here has a recording GPU device instead, which is enough for the scene to draw once and for the pointer to pick on what it draws.
+
+#include <BECore/Application/CommandLine.h>
+#include <BECore/Config/XmlDocument.h>
+#include <BECore/Logger/LogEvent.h>
+#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/SceneConfigWriter.h>
+#include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/UI/UIStrings.h>
+#include <Common/LogRecorder.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <Demo/Components/DemoPhysics3DFieldComponent.h>
+#include <EASTL/algorithm.h>
+#include <Physics/Components/BoxColliderComponent.h>
+#include <Physics/Components/CapsuleColliderComponent.h>
+#include <Physics/Components/ConvexHullColliderComponent.h>
+#include <Physics/Components/MeshColliderComponent.h>
+#include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Components/SphereColliderComponent.h>
+#include <Physics/PhysicsSimulation.h>
+#include <Physics/PhysicsWorld3D.h>
+#include <bit>
+#include <cmath>
+#include <numbers>
+#include <tests/DemoSceneFixture.h>
+
+namespace BECore::Demo::Tests {
+
+    using BECore::Tests::Require;
+
+    namespace {
+
+        constexpr const char* kField = "PhysicsField3D";
+        constexpr const char* kPanel = "Physics3DPanel";
+        constexpr const char* kPortion = "Physics3DPortion";
+        constexpr int kSecond = 60;  // fixed steps
+        constexpr int kDeterminismSteps = 600;
+        // The static bodies of the scene: the terrain and four walls
+        constexpr int32_t kStaticBodies = 5;
+        constexpr float kPixelsFromTop = 1.0f;
+        // The camera of the scene (config/SceneConfig.xml): 13 m up and 12 m in front of the middle, pitched down by 2 * asin(0.390731)
+        constexpr float kCameraHeight = 13.0f;
+        constexpr float kCameraDistance = 12.0f;
+        constexpr float kCameraPitch = 46.0f * std::numbers::pi_v<float> / 180.0f;
+        constexpr float kGroundHeight = 0.5f;
+        // What a miss of the reference prints ahead of the lines of the run
+        constexpr const char* kMissAdvice = "The numbers differ from tools/demo/tests/data/DemoPhysics3DReference.txt. Unless the scene was changed on purpose, a build or a piece of math "
+                                            "changed (a fused multiply-add, a libm call, the order of creation, Jolt's math) until shown otherwise: a miss is no reason to update "
+                                            "the file until the cause is known. The lines of this run:";
+
+        template <typename T>
+        bool HasBelow(const SceneNode& node) {
+            if (node.GetComponent<T>()) {
+                return true;
+            }
+            return eastl::any_of(node.GetChildren().begin(), node.GetChildren().end(), [](const auto& child) { return HasBelow<T>(*child); });
+        }
+
+        /// The bits of the position and of the rotation of every body that can move, a line per body in tree order
+        void AppendBodies(const SceneNode& node, String& lines) {
+            if (const auto body = node.GetComponent<RigidBodyComponent>(); body && body->GetBodyType() != RigidBodyType::Static) {
+                const TransformComponent& transform = Require(node.GetComponent<TransformComponent>());
+                const Vec3 position = transform.GetPosition();
+                const Quat& rotation = transform.GetRotation();
+                lines += Format("{} {:08x} {:08x} {:08x} {:08x} {:08x} {:08x} {:08x}\n", node.GetName().CStr(), std::bit_cast<uint32_t>(position.x), std::bit_cast<uint32_t>(position.y),
+                                std::bit_cast<uint32_t>(position.z), std::bit_cast<uint32_t>(rotation.x), std::bit_cast<uint32_t>(rotation.y), std::bit_cast<uint32_t>(rotation.z),
+                                std::bit_cast<uint32_t>(rotation.w));
+            }
+            for (const auto& child : node.GetChildren()) {
+                AppendBodies(*child, lines);
+            }
+        }
+
+        /// The lines of the file @p path without its comments
+        String ReferenceLines(const Path& path) {
+            const String text = BECore::Tests::ReadFile(path);
+            String lines;
+            StringView rest = text;
+            while (!rest.empty()) {
+                const size_t end = rest.find('\n');
+                const StringView line = rest.substr(0, end);
+                rest.remove_prefix(end == StringView::npos ? rest.size() : end + 1);
+                if (!line.empty() && line.front() != '#') {
+                    lines.append(line.data(), line.size());
+                    lines.push_back('\n');
+                }
+            }
+            return lines;
+        }
+
+        bool IsWhole(float value) {
+            return value == std::floor(value);
+        }
+
+    }  // namespace
+
+    class DemoPhysics3DTest : public DemoSceneFixture {
+    protected:
+        void SetUp() override {
+            const auto arguments = CoreManager::GetCommandLine().GetArguments();
+            _arguments.assign(arguments.begin(), arguments.end());
+            const Vector<String> physicsFlag{String(DemoPhysics3DNames::flag)};
+            CoreManager::GetCommandLine().Set({physicsFlag.data(), physicsFlag.size()});
+
+            auto strings = XmlConfig::Create();
+            const Path file = DemoRoot() / "config" / "UIStrings.xml";
+            ASSERT_TRUE(strings.LoadFromFile(file)) << file.CStr();
+            ASSERT_TRUE(CoreManager::GetUIStrings().LoadFromXml(strings.GetRoot()).empty());
+
+            ASSERT_NO_FATAL_FAILURE(LoadScene());
+            ASSERT_EQ(GetScene().GetName(), DemoPhysics3DNames::scene);
+            GiveDevice();
+            GiveTextures();
+            _field = Node(kField).GetComponent<DemoPhysics3DFieldComponent>();
+            ASSERT_TRUE(_field);
+            _field->UseNodeLoader(MakeDirectoryNodeLoader(DemoRoot() / "config"));
+            _log.emplace();
+        }
+
+        void TearDown() override {
+            _log.reset();
+            _field.Reset();
+            DemoSceneFixture::TearDown();
+            CoreManager::GetUIStrings().Clear();
+            CoreManager::GetCommandLine().Set({_arguments.data(), _arguments.size()});
+        }
+
+        /// @p count updates of one fixed step each
+        void Steps(int count) {
+            Time& time = CoreManager::GetTime();
+            for (int i = 0; i < count; ++i) {
+                time.Advance(time.GetFixedDeltaTime());
+                _manager->UpdateAll();
+            }
+        }
+
+        /// One portion by the button, then kDeterminismSteps fixed steps
+        String RunToTheReference() {
+            ClickOn(Component<UICanvasComponent>(kPanel), kPortion);
+            Steps(kDeterminismSteps);
+            EXPECT_EQ(World() ? World()->GetStepCount() : 0u, static_cast<uint64_t>(kDeterminismSteps));
+            String lines;
+            AppendBodies(GetScene().GetRootNode(), lines);
+            return lines;
+        }
+
+        const PhysicsWorld3D* World() const {
+            return GetScene().FindSystem<PhysicsWorld3D>();
+        }
+
+        /// A left click on the output at (@p x, @p y), after a draw so that the pointer targets are those of the picture
+        void PressAt(float x, float y, uint8_t button = SDL_BUTTON_LEFT) {
+            Draw();
+            CoreManager::GetUIInput().DispatchMouseButtonDown(BECore::Tests::Button(x, y, true, button));
+            CoreManager::GetUIInput().DispatchMouseButtonUp(BECore::Tests::Button(x, y, false, button));
+        }
+
+        void PressPortion() {
+            ClickOn(Component<UICanvasComponent>(kPanel), kPortion);
+        }
+
+        /// What the field holds that it poured, the oldest first
+        Vector<IntrusivePtr<SceneNode>> Objects() const {
+            Vector<IntrusivePtr<SceneNode>> objects;
+            for (const auto& child : Node(kField).GetChildren()) {
+                if (child->IsGenerated()) {
+                    objects.push_back(child);
+                }
+            }
+            return objects;
+        }
+
+        void ExpectNothingLogged() {
+            LogEvent::Flush();
+            for (const LogLevel level : {LogLevel::Warning, LogLevel::Error}) {
+                const Vector<String> messages = Require(_log).Messages(level, {});
+                EXPECT_TRUE(messages.empty()) << messages.front().c_str();
+            }
+        }
+
+        Vector<String> _arguments;
+        Optional<BECore::Tests::LogRecorder> _log;
+        IntrusivePtr<DemoPhysics3DFieldComponent> _field;
+    };
+
+    // A body or a shape that the physics refuses is logged, so a clean log says the content is taken whole
+    TEST_F(DemoPhysics3DTest, TheWorldRunsTheSceneWithoutAProblem) {
+        Steps(3 * kSecond);
+
+        ASSERT_NE(World(), nullptr);
+        EXPECT_TRUE(World()->IsBuilt());
+        const PhysicsSimulationReport report = PhysicsSimulation::GetInstance().MakeReport();
+        EXPECT_EQ(report.bodies, kStaticBodies);
+        ExpectNothingLogged();
+    }
+
+    TEST_F(DemoPhysics3DTest, TheButtonDropsTheFirstObjectAfterTheFirstStepAndThenOnePerStep) {
+        ASSERT_NO_FATAL_FAILURE(PressPortion());
+        ASSERT_EQ(Objects().size(), 0u);
+
+        Steps(1);
+        EXPECT_EQ(Objects().size(), 1u);
+        // Objects drop one at a time, a few steps apart
+        size_t last = 1;
+        for (int step = 0; step < 12 * 8 && Objects().size() < static_cast<size_t>(_field->_portion); ++step) {
+            Steps(1);
+            EXPECT_LE(Objects().size(), last + 1) << "two objects dropped in one step";
+            last = Objects().size();
+        }
+
+        EXPECT_EQ(Objects().size(), static_cast<size_t>(_field->_portion));
+        ExpectNothingLogged();
+    }
+
+    TEST_F(DemoPhysics3DTest, APortionHasEveryKindAndEachKindHasItsColliderInTheWorld) {
+        ASSERT_NO_FATAL_FAILURE(PressPortion());
+        Steps(12 * 8);
+        ASSERT_EQ(Objects().size(), static_cast<size_t>(_field->_portion));
+
+        bool sphere = false;
+        bool box = false;
+        bool capsule = false;
+        bool hull = false;
+        for (const auto& object : Objects()) {
+            sphere |= object->GetComponent<SphereColliderComponent>() != nullptr;
+            box |= object->GetComponent<BoxColliderComponent>() != nullptr;
+            capsule |= object->GetComponent<CapsuleColliderComponent>() != nullptr;
+            hull |= object->GetComponent<ConvexHullColliderComponent>() != nullptr;
+        }
+        EXPECT_TRUE(sphere && box && capsule && hull);
+        EXPECT_TRUE(HasBelow<MeshColliderComponent>(Node("Terrain")));
+        const PhysicsSimulationReport report = PhysicsSimulation::GetInstance().MakeReport();
+        EXPECT_TRUE(report.built);
+        EXPECT_EQ(report.bodies, kStaticBodies + _field->_portion) << "a body of the portion was refused";
+        ExpectNothingLogged();
+    }
+
+    TEST_F(DemoPhysics3DTest, APressAtTheMiddleOfThePictureStartsObjectsAtWholeMetresOverThePointTheRayGives) {
+        PressAt(kOutputWidth * 0.5f, kOutputHeight * 0.5f);
+
+        Steps(1);
+
+        const Vector<IntrusivePtr<SceneNode>> objects = Objects();
+        ASSERT_EQ(objects.size(), 1u);
+        const Vec3 start = Require(objects.front()->GetComponent<TransformComponent>()).GetPosition();
+        // The ray goes down the camera's pitch from its height: where it meets the plane of the ground, in metres in front of the middle
+        const float hitZ = kCameraDistance - (kCameraHeight - kGroundHeight) / std::tan(kCameraPitch);
+        EXPECT_TRUE(IsWhole(start.x) && IsWhole(start.z)) << start.x << ", " << start.z;
+        EXPECT_GE(start.x, -1.0f);
+        EXPECT_LE(start.x, 0.0f);
+        EXPECT_GE(start.z, hitZ - 1.0f - 0.01f);
+        EXPECT_LE(start.z, hitZ + 0.01f);
+        // The object has fallen for the step it was made in
+        EXPECT_NEAR(start.y, _field->_spawnHeight, 0.05f);
+    }
+
+    TEST_F(DemoPhysics3DTest, APressOfAnotherButtonOrOnAnElementOfThePanelPoursNothing) {
+        PressAt(kOutputWidth * 0.5f, kOutputHeight * 0.5f, SDL_BUTTON_RIGHT);
+        Steps(12);
+        EXPECT_EQ(Objects().size(), 0u) << "a right press poured";
+
+        // The hint of the panel is a UI element over the field: the press is the interface's
+        const Rect& hint = ElementOf(Component<UICanvasComponent>(kPanel), "Physics3DHint").rect;
+        const Rect target = Component<UICanvasComponent>(kPanel).GetLayout().GetResolved().transform.ToOutput(hint.x, hint.y, hint.w, hint.h);
+        PressAt(target.x + target.w * 0.5f, target.y + target.h * 0.5f);
+        Steps(12);
+        EXPECT_EQ(Objects().size(), 0u) << "a press on the panel poured";
+    }
+
+    TEST_F(DemoPhysics3DTest, APressBeyondTheEdgeOfTheGroundPoursNothing) {
+        // The first row of the picture looks down a shallow slope that meets no ground: the plane under the terrain ends 30 m from the middle
+        PressAt(kOutputWidth * 0.5f, kPixelsFromTop);
+
+        Steps(12);
+
+        EXPECT_EQ(Objects().size(), 0u);
+    }
+
+    TEST_F(DemoPhysics3DTest, PastTheCapTheOldestObjectsGo) {
+        _field->_portion = 5;
+        _field->_maxObjects = 8;
+        ASSERT_NO_FATAL_FAILURE(PressPortion());
+        Steps(12 * 8);
+        ASSERT_EQ(Objects().size(), 5u);
+        const IntrusivePtr<SceneNode> first = Objects().front();
+
+        ASSERT_NO_FATAL_FAILURE(PressPortion());
+        Steps(12 * 8);
+
+        EXPECT_EQ(Objects().size(), 8u);
+        EXPECT_EQ(first->TryGetScene(), nullptr);
+        const PhysicsSimulationReport report = PhysicsSimulation::GetInstance().MakeReport();
+        EXPECT_EQ(report.bodies, kStaticBodies + 8) << "the body of a removed object stayed in the world";
+    }
+
+    // The terrain is a model that the mesh collider takes: with no collider the objects would fall for ever, since nothing else is under them
+    TEST_F(DemoPhysics3DTest, APortionComesToRestOnTheTerrain) {
+        ASSERT_NO_FATAL_FAILURE(PressPortion());
+        Steps(12 * 8 + 8 * kSecond);
+
+        const Vector<IntrusivePtr<SceneNode>> objects = Objects();
+        ASSERT_EQ(objects.size(), static_cast<size_t>(_field->_portion));
+        for (const auto& object : objects) {
+            const Vec3 at = Require(object->GetComponent<TransformComponent>()).GetPosition();
+            EXPECT_GT(at.y, 0.0f) << object->GetName().CStr() << " went through the terrain";
+            EXPECT_LT(at.y, _field->_spawnHeight - 3.0f) << object->GetName().CStr() << " did not fall";
+            EXPECT_LT(std::abs(at.x), 6.0f) << object->GetName().CStr();
+            EXPECT_LT(std::abs(at.z), 6.0f) << object->GetName().CStr();
+        }
+        EXPECT_GT(PhysicsSimulation::GetInstance().MakeReport().contacts, 0);
+        ExpectNothingLogged();
+    }
+
+    // The ramp climbs toward -Z, so a ball that the button drops on it rolls toward +Z
+    TEST_F(DemoPhysics3DTest, ABallDroppedOnTheRampRollsDownIt) {
+        _field->_portion = 1;
+        ASSERT_NO_FATAL_FAILURE(PressPortion());
+        Steps(1);
+        ASSERT_EQ(Objects().size(), 1u);
+        const TransformComponent& ball = Require(Objects().front()->GetComponent<TransformComponent>());
+        const float startZ = ball.GetPosition().z;
+
+        Steps(6 * kSecond);
+
+        EXPECT_GT(ball.GetPosition().z, startZ + 1.5f) << "the ball did not roll down";
+        EXPECT_GT(ball.GetPosition().y, 0.0f);
+    }
+
+    TEST_F(DemoPhysics3DTest, APourAndSixHundredStepsGiveTheReference) {
+        const Path file = DemoRoot() / "tests" / "data" / "DemoPhysics3DReference.txt";
+        const String first = RunToTheReference();
+
+        EXPECT_EQ(first, ReferenceLines(file)) << kMissAdvice << "\n" << first.c_str();
+
+        TearDown();
+        ASSERT_NO_FATAL_FAILURE(SetUp());
+        EXPECT_EQ(RunToTheReference(), first) << "a second run of the scene differs from the first";
+    }
+
+    // The poured objects are made from node files at run time: the editor's Save would turn each into a node of the scene file
+    TEST_F(DemoPhysics3DTest, ASaveAfterAPourWritesNoneOfTheObjects) {
+        const Path dir = BECore::Tests::TestTempDirectory("BagiEngineDemoPhysics3DTest");
+        BECore::Tests::MakeEmptyDirectory(dir);
+        const Path saved = dir / "SceneConfig.xml";
+        const String shipped = BECore::Tests::ReadFile(DemoRoot() / "config" / "SceneConfig.xml");
+        BECore::Tests::WriteFile(saved, shipped);
+        ASSERT_NO_FATAL_FAILURE(PressPortion());
+        Steps(12 * 8);
+        ASSERT_EQ(Objects().size(), static_cast<size_t>(_field->_portion));
+
+        XmlDocument document;
+        ASSERT_TRUE(document.LoadFromFile(saved));
+        Vector<String> notes;
+        const NodeFileLoader loader = MakeDirectoryNodeLoader(DemoRoot() / "config");
+        ASSERT_TRUE(WriteSceneToConfig(document.GetRoot().GetPugiNode(), GetScene(), &loader, &notes));
+        ASSERT_TRUE(document.SaveToFile(saved));
+
+        EXPECT_TRUE(notes.empty()) << notes.front().c_str();
+        EXPECT_EQ(BECore::Tests::ReadFile(saved), shipped);
+        BECore::Tests::RemoveDirectory(dir);
+    }
+
+}  // namespace BECore::Demo::Tests

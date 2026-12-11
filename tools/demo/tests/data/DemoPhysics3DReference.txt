@@ -1,0 +1,16 @@
+# What DemoPhysics3DTest expects of the scene DemoPhysics3D (config/SceneConfig.xml, config/nodes/Demo*3D.xml) after one portion by the button and 600 fixed
+# steps: per dynamic and kinematic body, in tree order, the name and the bits (hex) of the local position x, y and z and of the rotation x, y, z and w.
+# Taken on arm64 macOS; every platform must give the same lines. The lines change only when the scene changes on purpose: replace them by hand with the
+# ones the failing test prints. Any other miss is no reason to update the file until its cause is known.
+DemoBall3D 40b4ccd2 3ec76a24 40a581ad be4c69a4 be03e4d3 3f77f024 bd989ea1
+DemoCrate3D 3fb267c2 3f0ed7ef bf4c6c04 3f7ffc15 3bea6c4a bc044a40 3aedb8c1
+DemoPill3D bee97c53 3eaf7444 bf037be3 3d960a85 3ee88f9c 3f2ec4de bf1152ca
+DemoCrystal3D bf1944e2 3e8b8b42 bce49e85 3f2a1432 3f280718 3d9a8f2d 3eb2ea25
+DemoBall3D c009fa81 3ebc731e be032bce be5daa50 3ef2e5e7 3ed461d3 bf3ee399
+DemoCrystal3D 3fa747c0 3ef863a6 bfc2c670 3d064db6 3f51271e bf1355e0 3c65f7a9
+DemoPill3D bfd66e89 3fd58c27 c0af7229 bcbd120b bed3610d 3f35ee54 bf11b639
+DemoBall3D 40a47466 3eba7c43 40b4cccb beeb5400 3f3a7e30 3df6c659 befcaa80
+DemoCrate3D c019c23e 3ef6742e 3fbfbf0f bf1779aa 3ea7383e bebb5f92 bf23c758
+DemoPill3D 3f15bbcf 3eef906f bfaea302 3f17dea1 3ee46779 3eb8e2f9 bf108314
+DemoCrystal3D 3fa19a10 3f3adc99 c004959c 3f21105d bf24a4bb bec54a1b be51ff24
+DemoBall3D be5cf78c 3ef08b9c 409edb92 bdd92ddb beb4d300 3f3e8820 3f0e8e72

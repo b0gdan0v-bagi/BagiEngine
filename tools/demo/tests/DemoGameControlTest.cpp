@@ -129,4 +129,12 @@ namespace BECore::Demo::Tests {
         EXPECT_GT(Control().GetStateVersion(), onBoard);
     }
 
+    TEST_F(DemoGameControlTest, TheActionSwitchesToThe3DPhysicsSceneAndItsStateNamesIt) {
+        EXPECT_EQ(BECore::Tests::Require(PerformActionText(Control(), kToPhysics3D)), R"({"scene":"DemoPhysics3D"})");
+
+        EXPECT_EQ(GetScene().GetName(), DemoPhysics3DNames::scene);
+        EXPECT_EQ(State(), StateOn("DemoPhysics3D"));
+        EXPECT_EQ(BECore::Tests::Require(ActionsText(Control())), Format("[{},{},{},{}]", kToDemo, kToBoard, kToPhysics, ToStress()));
+    }
+
 }  // namespace BECore::Demo::Tests
