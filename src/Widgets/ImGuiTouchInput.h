@@ -3,10 +3,13 @@
 #include <Widgets/TouchGesture.h>
 #include <imgui.h>
 
+union SDL_Event;
+
 namespace BECore {
 
     /**
-     * @brief What a finger needs of ImGui beyond a mouse: a drag that scrolls the window under it.
+     * @brief What a finger needs of ImGui beyond a mouse: a drag that scrolls the window under it, a long press that is the right click, and no hover
+     * left behind when it lifts.
      *
      * Everything here is behind `io.MouseSource == ImGuiMouseSource_TouchScreen`, so a mouse and the Desktop layout are unchanged; it is the touch source
      * and not the layout that turns it on. `Update` is called once per frame right after `ImGui::NewFrame`, before any window of the frame begins:
@@ -17,6 +20,10 @@ namespace BECore {
         /// Steps the gesture and applies it to the ImGui context of the calling thread
         void Update(ImGuiIO& io);
 
+        /// Called after the SDL backend has taken @p event: the first finger's lift (a left button up of the synthesized touch mouse) is followed by the
+        /// pointer leaving, so no item stays hovered under a lifted finger. Every other event, and a real mouse, is left alone
+        static void OnSDLEvent(ImGuiIO& io, const SDL_Event& event);
+
         [[nodiscard]] TouchPhase GetPhase() const {
             return _gesture.GetPhase();
         }
@@ -25,6 +32,7 @@ namespace BECore {
         /// Takes over, or gives back, the two settings of the mouse that a finger needs another value of
         void SwitchSource(ImGuiIO& io, bool touch);
         void StartScroll(const TouchStep& step);
+        void FireLongPress(ImGuiIO& io);
         void Scroll(const TouchStep& step) const;
 
         TouchGesture _gesture;

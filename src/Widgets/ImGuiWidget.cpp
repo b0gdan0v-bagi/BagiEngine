@@ -228,7 +228,9 @@ namespace BECore {
             return;
         }
 
-        ImGui_ImplSDL3_ProcessEvent(&event.event);
+        if (ImGui_ImplSDL3_ProcessEvent(&event.event)) {
+            ImGuiTouchInput::OnSDLEvent(ImGui::GetIO(), event.event);
+        }
     }
 
 }  // namespace BECore

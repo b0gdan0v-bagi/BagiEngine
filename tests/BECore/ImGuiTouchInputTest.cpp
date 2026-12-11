@@ -3,6 +3,8 @@
 
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_mouse.h>
 #include <Widgets/ImGuiTouchInput.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -24,6 +26,10 @@ namespace BECore::Tests {
         constexpr float kScrollTolerance = 0.5f;
         constexpr size_t kFieldSize = 64;
         constexpr int kLinesAbove = 3;
+        /// Past kTouchLongPressSeconds at the frame length, the press frame not counted
+        constexpr int kHoldFrames = 40;
+        constexpr int kPopupFrames = 6;
+        constexpr const char* kContextPopup = "ctx##touch";
         constexpr ImGuiWindowFlags kPageFlags = ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize;
 
         class ImGuiTouchInputTest : public ::testing::Test {
@@ -133,6 +139,32 @@ namespace BECore::Tests {
                 RunFrame();
             }
 
+            /// A page of long text lines and a row with a context menu at its top, the way the hierarchy and the console have one
+            void DrawContextRow() {
+                ImGui::SetNextWindowPos(kPagePos);
+                ImGui::SetNextWindowSize(kPageSize);
+                ImGui::Begin("Page", nullptr, kPageFlags);
+                if (ImGui::Selectable("context row")) {
+                    ++rowClicks;
+                }
+                firstRow = Center();
+                popupOpen = false;
+                if (ImGui::BeginPopupContextItem(kContextPopup)) {
+                    popupOpen = true;
+                    popupSeen = true;
+                    if (ImGui::MenuItem("Action")) {
+                        ++menuActivations;
+                    }
+                    ImGui::EndPopup();
+                }
+                for (int i = 0; i < kRows; ++i) {
+                    ImGui::TextUnformatted("a line of text");
+                }
+                pageScrollY = ImGui::GetScrollY();
+                anyItemHovered = ImGui::IsAnyItemHovered();
+                ImGui::End();
+            }
+
             ImGuiTouchInput touch;
             MoveOnlyFunction<void()> content;
             ImVec2 finger{0.0f, 0.0f};
@@ -140,6 +172,10 @@ namespace BECore::Tests {
             int rowClicks = 0;
             int lastClickedRow = -1;
             float pageScrollY = 0.0f;
+            int menuActivations = 0;
+            bool popupOpen = false;
+            bool popupSeen = false;
+            bool anyItemHovered = false;
         };
 
     }  // namespace
@@ -455,6 +491,112 @@ namespace BECore::Tests {
         FingerUp();
         EXPECT_NEAR(scrollA, 50.0f, kScrollTolerance);
         EXPECT_FLOAT_EQ(scrollB, 0.0f);
+    }
+
+    TEST_F(ImGuiTouchInputTest, AHoldOnAnItemWithAContextMenuOpensItAndTheReleaseClicksNothing) {
+        content = [this] { DrawContextRow(); };
+        Frames(2);
+        FingerDown(firstRow);
+        Frames(kHoldFrames);
+        Frames(kPopupFrames);
+        EXPECT_TRUE(popupOpen);
+        FingerUp();
+        Frames(kPopupFrames);
+        EXPECT_EQ(rowClicks, 0);
+        EXPECT_EQ(menuActivations, 0);
+        EXPECT_TRUE(popupOpen);
+    }
+
+    TEST_F(ImGuiTouchInputTest, AHoldOnAnItemWithNoMenuOpensNothingAndClicksNothing) {
+        FingerDown(firstRow);
+        Frames(kHoldFrames);
+        Frames(kPopupFrames);
+        EXPECT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 0);
+        FingerUp();
+        Frames(kPopupFrames);
+        EXPECT_EQ(rowClicks, 0);
+    }
+
+    TEST_F(ImGuiTouchInputTest, AShortPressIsAClickAndOpensNoMenu) {
+        content = [this] { DrawContextRow(); };
+        Frames(2);
+        FingerDown(firstRow);
+        Frames(5);
+        FingerUp();
+        Frames(kPopupFrames);
+        EXPECT_EQ(rowClicks, 1);
+        EXPECT_FALSE(popupSeen);
+    }
+
+    TEST_F(ImGuiTouchInputTest, AHoldThatFirstMovedPastTheThresholdScrollsAndOpensNoMenu) {
+        content = [this] { DrawContextRow(); };
+        Frames(2);
+        FingerDown(firstRow);
+        FingerMoveTo({firstRow.x, firstRow.y + 30.0f});
+        FingerMoveTo({firstRow.x, firstRow.y + 10.0f});
+        Frames(kHoldFrames);
+        Frames(kPopupFrames);
+        FingerUp();
+        EXPECT_FALSE(popupSeen);
+        EXPECT_EQ(rowClicks, 0);
+    }
+
+    TEST_F(ImGuiTouchInputTest, AMouseRightClickStillOpensTheMenuAndTheAdapterStaysOut) {
+        content = [this] { DrawContextRow(); };
+        Frames(2);
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
+        io.AddMousePosEvent(firstRow.x, firstRow.y);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
+        Drain();
+        Frames(kPopupFrames);
+        EXPECT_TRUE(popupOpen);
+        EXPECT_EQ(touch.GetPhase(), TouchPhase::Idle);
+    }
+
+    SDL_Event TouchUp(SDL_MouseID which, Uint8 button = SDL_BUTTON_LEFT) {
+        SDL_Event event{};
+        event.type = SDL_EVENT_MOUSE_BUTTON_UP;
+        event.button.which = which;
+        event.button.button = button;
+        return event;
+    }
+
+    TEST_F(ImGuiTouchInputTest, AfterATouchUpNoItemStaysHoveredAndThePointerIsInvalid) {
+        content = [this] { DrawContextRow(); };
+        Frames(2);
+        ImGuiIO& io = ImGui::GetIO();
+        FingerDown(firstRow);
+        Frames(3);
+        EXPECT_TRUE(anyItemHovered);
+
+        // What the widget does for the SDL event: the backend queues the button up, the adapter the pointer leaving
+        io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        ImGuiTouchInput::OnSDLEvent(io, TouchUp(SDL_TOUCH_MOUSEID));
+        Drain();
+        Frames(2);
+        EXPECT_FALSE(anyItemHovered);
+        EXPECT_FALSE(ImGui::IsMousePosValid(&io.MousePos));
+        EXPECT_EQ(rowClicks, 1);
+    }
+
+    TEST_F(ImGuiTouchInputTest, ALiftOfARealMouseOrAnotherButtonQueuesNoMove) {
+        ImGuiIO& io = ImGui::GetIO();
+        // A pointer that is already away would not be queued again, so the test starts with the finger down
+        FingerDown(firstRow);
+        ASSERT_TRUE(QueueEmpty());
+        ImGuiTouchInput::OnSDLEvent(io, TouchUp(1));
+        EXPECT_TRUE(QueueEmpty());
+        ImGuiTouchInput::OnSDLEvent(io, TouchUp(SDL_TOUCH_MOUSEID, SDL_BUTTON_RIGHT));
+        EXPECT_TRUE(QueueEmpty());
+        SDL_Event down = TouchUp(SDL_TOUCH_MOUSEID);
+        down.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+        ImGuiTouchInput::OnSDLEvent(io, down);
+        EXPECT_TRUE(QueueEmpty());
+        ImGuiTouchInput::OnSDLEvent(io, TouchUp(SDL_TOUCH_MOUSEID));
+        EXPECT_FALSE(QueueEmpty());
     }
 
 }  // namespace BECore::Tests

@@ -1,5 +1,8 @@
 #include "ImGuiTouchInput.h"
 
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_mouse.h>
+#include <cfloat>
 #include <cmath>
 #include <imgui_internal.h>
 
@@ -61,11 +64,12 @@ namespace BECore {
             return id == ImGui::GetWindowScrollbarID(window, ImGuiAxis_X) || id == ImGui::GetWindowScrollbarID(window, ImGuiAxis_Y) || IsResizeItem(window, id);
         }
 
-        /// Lets the pressed item go so its release is no click, and puts the press on the window under the finger instead, as ImGui does for a press on
-        /// a window it will not move: it keeps every other item from being hovered while the finger drags, and ends with the press
-        void ReleasePressedItem(ImGuiContext& g) {
+        /// Lets the pressed item go so its release is no click. The press is put on the window under the finger instead when @p keepOthersIdle, as ImGui
+        /// does for a press on a window it will not move: no other item is hovered while the finger drags, and it ends with the press. A long press needs
+        /// the items hovered, or the context popup of the item under the finger would not open
+        void ReleasePressedItem(ImGuiContext& g, bool keepOthersIdle) {
             ImGuiWindow* window = g.HoveredWindow;
-            if (window == nullptr) {
+            if (window == nullptr || !keepOthersIdle) {
                 ImGui::ClearActiveID();
                 return;
             }
@@ -113,7 +117,32 @@ namespace BECore {
             StartScroll(step);
         } else if (step.phase == TouchPhase::Scrolling) {
             Scroll(step);
+        } else if (step.longPressFired) {
+            FireLongPress(io);
         }
+    }
+
+    void ImGuiTouchInput::FireLongPress(ImGuiIO& io) {
+        ImGuiContext& g = *ImGui::GetCurrentContext();
+        if (ItemKeepsDrag(g)) {
+            _itemKeepsPress = true;
+        } else {
+            ReleasePressedItem(g, false);
+        }
+        // The popup of a context menu opens on the right release over its item, wherever the editor or a game asks for it, so the long press is made that click.
+        // ImGui trickles the two over two frames
+        io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
+    }
+
+    void ImGuiTouchInput::OnSDLEvent(ImGuiIO& io, const SDL_Event& event) {
+        if (event.type != SDL_EVENT_MOUSE_BUTTON_UP || event.button.which != SDL_TOUCH_MOUSEID || event.button.button != SDL_BUTTON_LEFT) {
+            return;
+        }
+        // Queued behind the button up, which ImGui takes first: the click lands where the finger was, and the pointer leaves on a later frame
+        io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+        io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
     }
 
     void ImGuiTouchInput::StartScroll(const TouchStep& step) {
@@ -125,7 +154,7 @@ namespace BECore {
         const ImGuiAxis axis = std::fabs(step.dx) > std::fabs(step.dy) ? ImGuiAxis_X : ImGuiAxis_Y;
         const ImGuiWindow* window = FindScrollWindow(g, axis);
         _scrollWindowId = window != nullptr ? window->ID : 0;
-        ReleasePressedItem(g);
+        ReleasePressedItem(g, true);
         Scroll(step);
     }
 
