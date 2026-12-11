@@ -47,6 +47,10 @@ namespace BECore {
         }
     }
 
+    bool PhysicsWorld3DComponent::StepOnce(float deltaTime, PassKey<PhysicsSimulation>) {
+        return _world != nullptr && _world->Step(*this, deltaTime, {});
+    }
+
     void PhysicsWorld3DComponent::OnSimulation(const SceneEvents::SceneSimulationEvent& event) {
         if (!PhysicsSimulation::GetInstance().IsPaused()) {
             _world->Step(*this, event.deltaTime, {});

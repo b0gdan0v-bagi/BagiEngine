@@ -9,6 +9,7 @@
 
 namespace BECore {
 
+    class PhysicsSimulation;
     class PhysicsWorld3D;
 
     namespace SceneEvents {
@@ -87,6 +88,9 @@ namespace BECore {
             _hitSpeedThreshold = speed;
             Apply();
         }
+
+        /// One step outside the simulation pass; false when no world was stepped. A handler of a contact may remove this component during the call
+        bool StepOnce(float deltaTime, PassKey<PhysicsSimulation>);
 
     private:
         void OnSimulation(const SceneEvents::SceneSimulationEvent& event);

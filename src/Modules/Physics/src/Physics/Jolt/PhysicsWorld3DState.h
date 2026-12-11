@@ -74,6 +74,7 @@ namespace BECore {
         Vector<PhysicsRawContact3D> noted;             // scratch of the read of the contacts
         Vector<PhysicsTouch3D> begun;                  // scratch of the read of the contacts
         uint64_t stepCount = 0;
+        float stepMs = 0.0f;               // what the Jolt update of the last step took
         uint32_t threads = 0;              // PhysicsWorld3D::SetThreadCount()
         uint64_t seenMoveCount = 0;        // Scene::GetMoveCount() when the structure was last read
         bool broadPhaseFresh = false;      // a world just built: its first bodies are put in order once they are made

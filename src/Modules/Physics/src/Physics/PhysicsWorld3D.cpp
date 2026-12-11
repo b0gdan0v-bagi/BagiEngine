@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Profiler/Profiler.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Time/Time.h>
 #include <Physics/Components/ColliderComponent.h>
 #include <Physics/Components/PhysicsWorld2DComponent.h>
 #include <Physics/Components/PhysicsWorld3DComponent.h>
@@ -115,7 +116,9 @@ namespace BECore {
             state.world.GetSystem().OptimizeBroadPhase();
         }
         state.listener.SetHitSpeed(state.built.hitSpeedThreshold);
+        const Time::Clock::time_point updateStart = Time::Clock::now();
         const JPH::EPhysicsUpdateError error = state.world.Step(deltaTime);
+        state.stepMs = std::chrono::duration<float, std::milli>(Time::Clock::now() - updateStart).count();
         if (error != JPH::EPhysicsUpdateError::None && !state.updateErrorReported) {
             state.updateErrorReported = true;
             LOG_ERROR("Physics: the Jolt world of the scene '{}' ran out of room in a step (error {}): it drops contacts, raise 'maxBodies'", _scene.GetName().CStr(), static_cast<uint32_t>(error));
@@ -168,6 +171,7 @@ namespace BECore {
         state.retiredTags.clear();
         state.emptyShape = nullptr;
         state.layers.Clear();
+        state.stepMs = 0.0f;
         state.listener.SetLayersUsed(false);
         ClearPhysicsContacts3D(state);
         ClearPhysicsSensors3D(state);
