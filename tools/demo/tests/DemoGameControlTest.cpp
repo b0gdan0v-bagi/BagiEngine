@@ -11,6 +11,7 @@ namespace BECore::Demo::Tests {
         constexpr const char* kToBoard = R"({"scene":"BoardScene","type":"switch_scene"})";
         constexpr const char* kToDemo = R"({"scene":"DemoScene","type":"switch_scene"})";
         constexpr const char* kToPhysics = R"({"scene":"DemoPhysics","type":"switch_scene"})";
+        constexpr const char* kToPhysics3D = R"({"scene":"DemoPhysics3D","type":"switch_scene"})";
 
         /// The switch actions of the stress scenes this build offers, which every list of the demo's own scenes ends with
         String ToStress() {
@@ -55,13 +56,13 @@ namespace BECore::Demo::Tests {
 
     TEST_F(DemoGameControlTest, TheListedActionSwitchesAwayAndBack) {
         EXPECT_EQ(State(), StateOn("DemoScene"));
-        EXPECT_EQ(BECore::Tests::Require(ActionsText(Control())), Format("[{},{},{}]", kToBoard, kToPhysics, ToStress()));
+        EXPECT_EQ(BECore::Tests::Require(ActionsText(Control())), Format("[{},{},{},{}]", kToBoard, kToPhysics, kToPhysics3D, ToStress()));
 
         const uint64_t before = Control().GetStateVersion();
         EXPECT_EQ(BECore::Tests::Require(PerformActionText(Control(), kToBoard)), R"({"scene":"BoardScene"})");
         EXPECT_EQ(GetScene().GetName(), DemoBoardNames::scene);
         EXPECT_EQ(State(), StateOn("BoardScene"));
-        EXPECT_EQ(BECore::Tests::Require(ActionsText(Control())), Format("[{},{},{}]", kToDemo, kToPhysics, ToStress()));
+        EXPECT_EQ(BECore::Tests::Require(ActionsText(Control())), Format("[{},{},{},{}]", kToDemo, kToPhysics, kToPhysics3D, ToStress()));
         const uint64_t onBoard = Control().GetStateVersion();
         EXPECT_GT(onBoard, before);
 

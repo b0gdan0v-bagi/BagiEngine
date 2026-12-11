@@ -88,9 +88,9 @@ namespace BECore::Demo::Tests {
             ASSERT_EQ(GameManager::GetInstance().GetActive()->GetName(), DemoNames::game);
         }
 
-        /// The `scenes` of the control state: the demo's own three, then the stress rows this build offers in the order of the table, which is the order of the file
+        /// The `scenes` of the control state: the demo's own four, then the stress rows this build offers in the order of the table, which is the order of the file
         static String ScenesText() {
-            String text = R"("DemoScene","BoardScene","DemoPhysics")";
+            String text = R"("DemoScene","BoardScene","DemoPhysics","DemoPhysics3D")";
             for (const DemoStressScene& row : DemoStressNames::scenes) {
                 if (IsOffered(row)) {
                     text += Format(R"(,"{}")", row.scene);

@@ -67,6 +67,18 @@ namespace BECore::Demo {
         static constexpr auto ballPrefab = "nodes/DemoBall"_intern;
     };
 
+    /// The names of the 3D physics scene: shared by the command line, its content and the tests
+    struct DemoPhysics3DNames {
+        static constexpr auto scene = "DemoPhysics3D"_intern;
+        static constexpr StringView flag = "--physics3d";
+        static constexpr auto portionAction = "DemoPhysics3DPortion"_intern;
+        // The node files of what the field pours
+        static constexpr auto ballPrefab = "nodes/DemoBall3D"_intern;
+        static constexpr auto cratePrefab = "nodes/DemoCrate3D"_intern;
+        static constexpr auto pillPrefab = "nodes/DemoPill3D"_intern;
+        static constexpr auto crystalPrefab = "nodes/DemoCrystal3D"_intern;
+    };
+
     /// The names of the scene dropdown: shared by its screen document, its component, the game and the tests
     struct DemoSwitcherNames {
         static constexpr auto element = "SceneSwitcher"_intern;

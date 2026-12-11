@@ -1066,6 +1066,152 @@
         <node ref="nodes/SceneSwitcher" />
       </nodes>
     </scene>
+    <!-- 3D physics (src/Modules/Physics/CLAUDE.md), in metres with +Y up: crystals, balls, crates and capsules pour onto a terrain that is a static mesh collider, between four walls.
+         The engine draws no sphere and no capsule, so a ball and a capsule are rounded boxes whose radius is half their width (nodes/DemoBall3D, nodes/DemoPill3D); the physics is exact -->
+    <scene type="Scene" name="DemoPhysics3D" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <!-- Above and in front of the field (12 m on a side), pitched down to its middle -->
+        <node name="Camera3D">
+          <components>
+            <component type="TransformComponent" y="13" z="12">
+              <rotation x="-0.390731" y="0" z="0" w="0.920505" />
+            </component>
+            <component type="Camera3DComponent" />
+          </components>
+        </node>
+        <node name="Sun">
+          <components>
+            <component type="TransformComponent">
+              <rotation x="-0.54436733" y="-0.27218366" z="0" w="0.79346094" />
+            </component>
+            <component type="DirectionalLightComponent" castShadow="true" shadowRadius="14" shadowResolution="2048" shadowBias="0.03" />
+          </components>
+        </node>
+        <node name="PhysicsWorld3D">
+          <components>
+            <component type="PhysicsWorld3DComponent" />
+          </components>
+        </node>
+        <!-- The pointer target: it takes a press wherever the picture shows this node or one below it, objects included. The ground is the plane that fills the picture around the terrain, a little below it -->
+        <node name="PhysicsField3D">
+          <components>
+            <component type="TransformComponent" />
+            <component type="DemoPhysics3DFieldComponent" />
+          </components>
+          <children>
+            <node name="Ground">
+              <components>
+                <component type="TransformComponent" y="-0.1" />
+                <component type="MeshRendererComponent" shape="Plane">
+                  <size x="60" y="0" z="60" />
+                  <material>
+                    <tint r="30" g="38" b="62" a="255" />
+                  </material>
+                </component>
+              </components>
+            </node>
+            <!-- 12 by 12 m of hills and a ramp up to a shelf at the back; the collider takes the model of the renderer, so the picture and the ground are one mesh -->
+            <node name="Terrain">
+              <components>
+                <component type="TransformComponent" />
+                <component type="RigidBodyComponent" bodyType="Static" />
+                <component type="ModelRendererComponent" model="assets/models/demo_terrain.glb" />
+                <component type="MeshColliderComponent" />
+              </components>
+            </node>
+            <!-- The inside faces are at 6 m from the middle; the front one is low, so the camera sees over it -->
+            <node name="Walls">
+              <children>
+            <node name="WallLeft">
+              <components>
+                <component type="TransformComponent" x="-6.25" y="2" z="0" />
+                <component type="RigidBodyComponent" bodyType="Static" />
+                <component type="BoxColliderComponent">
+                  <size x="0.5" y="4" z="13" />
+                </component>
+                <component type="MeshRendererComponent" shape="Box">
+                  <size x="0.5" y="4" z="13" />
+                  <material>
+                    <tint r="92" g="102" b="136" a="255" />
+                  </material>
+                </component>
+              </components>
+            </node>
+            <node name="WallRight">
+              <components>
+                <component type="TransformComponent" x="6.25" y="2" z="0" />
+                <component type="RigidBodyComponent" bodyType="Static" />
+                <component type="BoxColliderComponent">
+                  <size x="0.5" y="4" z="13" />
+                </component>
+                <component type="MeshRendererComponent" shape="Box">
+                  <size x="0.5" y="4" z="13" />
+                  <material>
+                    <tint r="92" g="102" b="136" a="255" />
+                  </material>
+                </component>
+              </components>
+            </node>
+            <node name="WallBack">
+              <components>
+                <component type="TransformComponent" x="0" y="2" z="-6.25" />
+                <component type="RigidBodyComponent" bodyType="Static" />
+                <component type="BoxColliderComponent">
+                  <size x="12" y="4" z="0.5" />
+                </component>
+                <component type="MeshRendererComponent" shape="Box">
+                  <size x="12" y="4" z="0.5" />
+                  <material>
+                    <tint r="92" g="102" b="136" a="255" />
+                  </material>
+                </component>
+              </components>
+            </node>
+            <node name="WallFront">
+              <components>
+                <component type="TransformComponent" x="0" y="0.75" z="6.25" />
+                <component type="RigidBodyComponent" bodyType="Static" />
+                <component type="BoxColliderComponent">
+                  <size x="12" y="1.5" z="0.5" />
+                </component>
+                <component type="MeshRendererComponent" shape="Box">
+                  <size x="12" y="1.5" z="0.5" />
+                  <material>
+                    <tint r="92" g="102" b="136" a="255" />
+                  </material>
+                </component>
+              </components>
+            </node>
+              </children>
+            </node>
+          </children>
+        </node>
+        <node name="Physics3DPanel" layer="10">
+          <components>
+            <component type="UICanvasComponent" space="SceneView">
+              <elements>
+                <element type="UIPanel" name="Physics3DControls" anchor="TopRight" x="-24" y="24" width="220" height="170" layout="Stack" direction="Vertical" padding="16" spacing="10" crossAlign="Stretch" color="44,56,92,255" cornerRadius="14">
+                  <children>
+                    <element type="UIElement" name="Physics3DPortion" height="56" fontSize="24" color="214,110,52,255" cornerRadius="10">
+                      <components>
+                        <component type="UITextComponent" text="{#demo.physics3d.portion}" align="Center" verticalAlign="Center" wrap="false" />
+                        <component type="UIInputClicker" action="DemoPhysics3DPortion" />
+                      </components>
+                    </element>
+                    <element type="UIElement" name="Physics3DHint" height="72" fontSize="18">
+                      <components>
+                        <component type="UITextComponent" text="{#demo.physics3d.hint}" align="Center" verticalAlign="Center" />
+                      </components>
+                    </element>
+                  </children>
+                </element>
+              </elements>
+            </component>
+          </components>
+        </node>
+        <node ref="nodes/SceneSwitcher" />
+      </nodes>
+    </scene>
     <!-- The stress scenes of BagiStress (tools/stress/config/SceneConfig.xml), copied: a game has one scene file. StressState holds the count the demo starts with (DemoStressNames) -->
     <scene type="Scene" name="StressSprites" viewWidth="1920" viewHeight="1080">
       <nodes>
