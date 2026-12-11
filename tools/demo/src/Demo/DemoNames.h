@@ -95,6 +95,7 @@ namespace BECore::Demo {
             {Stress::StressNames::cube.View(), 1, 1, false},         // one cube: no count
             {Stress::StressNames::cubes.View(), 200, 2000},          // instances of one mesh
             {Stress::StressNames::crowd.View(), 12, 100},            // animated characters
+            {Stress::StressNames::physics3d.View(), 100, 600},       // objects in a box in 3D
             {Stress::StressNames::rmlui.View(), 8, 60, true, true},  // documents, each its own RmlUi context
         };
         static constexpr auto countVar = "demoStressCount"_intern;

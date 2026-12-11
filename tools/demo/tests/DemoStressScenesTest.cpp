@@ -14,6 +14,7 @@
 #include <Physics/PhysicsSimulation.h>
 #include <Stress/Components/StressCrowdComponent.h>
 #include <Stress/Components/StressEntitiesComponent.h>
+#include <Stress/Components/StressPhysics3DComponent.h>
 #include <Stress/Components/StressPhysicsComponent.h>
 #include <Stress/Components/StressSpritesComponent.h>
 #include <Stress/Components/StressStateComponent.h>
@@ -114,6 +115,9 @@ namespace BECore::Demo::Tests {
             }
             if (name == Stress::StressNames::rmlui) {
                 return field.GetComponent<Stress::StressRmlUiComponent>()->GetDocumentCount();
+            }
+            if (name == Stress::StressNames::physics3d) {
+                return field.GetComponent<Stress::StressPhysics3DComponent>()->GetObjectCount();
             }
             return field.GetComponent<Stress::StressPhysicsComponent>()->GetBallCount();
         }

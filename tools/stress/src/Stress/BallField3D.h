@@ -22,11 +22,17 @@ namespace BECore::Stress {
     /// The half sizes of the shapes in radii: no shape reaches farther than an object's radius from its centre along an axis, so a pitch of more than two radii leaves a gap
     inline constexpr float kBoxHalfSide3D = 0.8f;
     inline constexpr float kCapsuleRadius3D = 0.5f;
-    inline constexpr float kCapsuleHeight3D = 1.0f;  // of the straight part, in radii: the capsule is two radii tall in all
+    inline constexpr float kCapsuleLength3D = 2.0f;  // end to end, in radii
+    /// The reach of `assets/models/physics_gem.glb` from its origin, in metres: the hull is scaled by an object's radius over it
+    inline constexpr float kGemReach3D = 0.5f;
+    /// The highest point of `assets/models/physics_floor.glb` over the plane y = 0 (make_physics_models.py): with the mesh floor the objects and the shelves are laid that much higher
+    inline constexpr float kFloorRise3D = 0.6f;
+    /// The shake of the box repeats after so many fixed steps: slower than the 2D one, because nothing closes the box from above and a floor that rises fast throws the pile out of it
+    inline constexpr uint32_t kShakePeriodSteps3D = 120;
     /// How far the shake goes from where the box stands, in radii of an object; a step of the closed path stays under one radius
-    inline constexpr float kShakeRadiiX3D = 3.0f;
-    inline constexpr float kShakeRadiiY3D = 2.0f;
-    inline constexpr float kShakeRadiiZ3D = 2.0f;
+    inline constexpr float kShakeRadiiX3D = 1.5f;
+    inline constexpr float kShakeRadiiY3D = 0.5f;
+    inline constexpr float kShakeRadiiZ3D = 1.0f;
 
     /**
      * @brief The size of the objects of the scene `StressPhysics3D` and where they are laid, from the count alone
@@ -67,7 +73,7 @@ namespace BECore::Stress {
     /// The shape of object @p index: @p shape itself, and for `Mixed` a repeating table of every kind but `Mixed` (a hull, a capsule, a box and a sphere in turn)
     StressPhysicsShape ShapeOf(uint32_t index, StressPhysicsShape shape);
 
-    /// Where the shaken box is after @p step fixed steps, from where it stands: a closed path of kShakePeriodSteps steps
+    /// Where the shaken box is after @p step fixed steps, from where it stands: a closed path of kShakePeriodSteps3D steps
     Vec3 ShakeOffset3D(uint64_t step, float radius);
 
 }  // namespace BECore::Stress

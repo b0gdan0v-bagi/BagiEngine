@@ -4,7 +4,7 @@ The scenarios of tools/control/tests/smoke.py and one of the demo's own on the m
 switches back, the physics debug draw goes on and off, the physics is paused and resumed, and none of it leaves a Warning or Error in the log. A second
 scenario shows every stress scene the build lists in `get_state.scenes` (the dropdown and `switch_scene`; `StressRmlUi` only where the RmlUi host is built), sets
 its object count where it has one and reads it back, and then goes back to `DemoScene`. Its log holds no Warning or Error but the by-design errors of a renderer with
-no 3D: when headless, each of the three lines of NO_3D_ERRORS exactly once (they are logged once per process however often the scene shows), with `--window` a GPU
+no 3D: when headless, each line of NO_3D_ERRORS exactly once (they are logged once per process however often the scene shows), with `--window` a GPU
 may draw the scenes, so each is allowed up to once. Exit codes as smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 """
 
@@ -27,12 +27,17 @@ BOARD_BUTTON = "BoardStep"  # an element only the board scene has
 DEMO_BUTTON = "Burst"  # and one only the demo scene has
 STRESS_PREFIX = "Stress"
 STRESS_SCENES_2D = ["StressSprites", "StressEntities", "StressUi", "StressPhysics"]
-STRESS_SCENES_3D = ["StressCube", "StressCubes", "StressCrowd"]
+STRESS_SCENES_3D = ["StressCube", "StressCubes", "StressCrowd", "StressPhysics3D"]
 UNCOUNTED_SCENE = "StressCube"  # shows one cube: its panel is hidden, the state has no count, there is no set_count
 STRESS_PLATE = "StressPlate"  # the plate of the panel, which holds the count slider
 STRESS_PANEL = "StressCount"  # the slider of the count every other stress scene has
 # What a renderer with no 3D logs when a 3D scene shows (tools/stress/tests/stress_smoke.py: CUBE_NO_3D, CUBES_NO_3D, CROWD_NO_3D)
-NO_3D_ERRORS = ["Scene 'StressCube': cannot draw in 3D", "StressCubesComponent: cannot draw in 3D", "Scene 'StressCrowd': cannot draw in 3D"]
+NO_3D_ERRORS = [
+    "Scene 'StressCube': cannot draw in 3D",
+    "StressCubesComponent: cannot draw in 3D",
+    "Scene 'StressCrowd': cannot draw in 3D",
+    "Scene 'StressPhysics3D': cannot draw in 3D",  # its `meshes` are set in the demo's copy
+]
 
 
 def check_shown(client: BagiControlClient, scene: str, element: str) -> None:

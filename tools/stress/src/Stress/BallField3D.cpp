@@ -1,7 +1,6 @@
 #include "BallField3D.h"
 
 #include <EASTL/algorithm.h>
-#include <Stress/BallField.h>
 #include <cmath>
 #include <numbers>
 
@@ -72,7 +71,7 @@ namespace BECore::Stress {
     }
 
     Vec3 ShakeOffset3D(uint64_t step, float radius) {
-        const float turn = 2.0f * kPi * static_cast<float>(step % kShakePeriodSteps) / static_cast<float>(kShakePeriodSteps);
+        const float turn = 2.0f * kPi * static_cast<float>(step % kShakePeriodSteps3D) / static_cast<float>(kShakePeriodSteps3D);
         // Twice up and down and three times to the front and back for each way to the side: the three never peak together
         return {kShakeRadiiX3D * radius * std::sin(turn), kShakeRadiiY3D * radius * std::sin(2.0f * turn), kShakeRadiiZ3D * radius * std::sin(3.0f * turn)};
     }

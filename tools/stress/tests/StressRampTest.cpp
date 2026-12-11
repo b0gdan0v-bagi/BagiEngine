@@ -446,10 +446,10 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(line.front(), '{');
         EXPECT_EQ(line.find('\n'), String::npos);
         const Vector<String> keys = KeysInOrder(line);
-        const Vector<String> expected = {"aborted",        "allocTracking", "atlases",        "awakeBodies", "backend",     "budgetMs", "capped",        "churn",  "contacts",
-                                         "drawMs",         "frames",        "gpuMs",          "interleave",  "manualClock", "measure",  "measureFrames", "mix",    "mode",
-                                         "objectsAt60fps", "physicsMode",   "physicsThreads", "platform",    "presentMs",   "scene",    "settleFrames",  "shadow", "spriteSize",
-                                         "stepMs",         "steps",         "submitMs",       "updateMs",    "verified",    "waitMs",   "world"};
+        const Vector<String> expected = {"aborted",        "allocTracking", "atlases",     "awakeBodies",  "backend",        "budgetMs", "capped",        "churn",  "contacts",
+                                         "drawMs",         "frames",        "gpuMs",       "interleave",   "manualClock",    "measure",  "measureFrames", "mix",    "mode",
+                                         "objectsAt60fps", "physicsFloor",  "physicsMode", "physicsShape", "physicsThreads", "platform", "presentMs",     "scene",  "settleFrames",
+                                         "shadow",         "spriteSize",    "stepMs",      "steps",        "submitMs",       "updateMs", "verified",      "waitMs", "world"};
         EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "stepMs").value_or(0.0), 7.0);
         EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "contacts").value_or(0.0), 8.0);
         EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "awakeBodies").value_or(0.0), 9.0);

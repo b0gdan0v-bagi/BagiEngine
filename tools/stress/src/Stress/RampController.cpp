@@ -160,7 +160,9 @@ namespace BECore::Stress {
         line.AddBool("mix", context.load.mix);
         line.AddText("mode", "ramp");
         line.AddInteger("objectsAt60fps", result.objectsAt60fps);
+        line.AddText("physicsFloor", ToFlagValue(context.load.physicsFloor));
         line.AddText("physicsMode", ToFlagValue(context.load.physicsMode));
+        line.AddText("physicsShape", ToFlagValue(context.load.physicsShape));
         line.AddInteger("physicsThreads", context.physicsThreads);
         line.AddText("platform", context.target.platform);
         line.AddNumber("presentMs", result.stages.presentMs);

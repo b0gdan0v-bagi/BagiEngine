@@ -46,6 +46,10 @@ namespace BECore {
         return _state->world.GetThreadCount();
     }
 
+    uint32_t PhysicsWorld3D::GetModelCookCount() const {
+        return _state->modelShapes.GetCookCount();
+    }
+
     const PhysicsWorld3DState& PhysicsWorld3D::GetState() const {
         return *_state;
     }

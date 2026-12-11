@@ -42,6 +42,9 @@ namespace BECore {
         /// The threads the built world steps with, which may be fewer than were asked for; 0 while there is no world
         [[nodiscard]] uint32_t GetThreadCount() const;
 
+        /// How many shapes of hulls and meshes were cooked from their models since the system was made: what a spawn of model colliders costs the main thread
+        [[nodiscard]] uint32_t GetModelCookCount() const;
+
         /// For the module and its tests: the type is in Physics/Jolt/
         [[nodiscard]] const PhysicsWorld3DState& GetState() const;
 

@@ -1,4 +1,3 @@
-#include <Stress/BallField.h>
 #include <Stress/BallField3D.h>
 #include <Stress/StressSettings.h>
 #include <cmath>
@@ -122,10 +121,10 @@ namespace BECore::Stress::Tests {
         constexpr float kRadius = 0.5f;
         Vec3 previous = ShakeOffset3D(0, kRadius);
         EXPECT_EQ(previous, Vec3());
-        for (uint32_t step = 1; step <= kShakePeriodSteps; ++step) {
+        for (uint32_t step = 1; step <= kShakePeriodSteps3D; ++step) {
             const Vec3 offset = ShakeOffset3D(step, kRadius);
             EXPECT_LT(Distance(offset, previous), kRadius) << step;
-            EXPECT_EQ(offset, ShakeOffset3D(step + 1000 * kShakePeriodSteps, kRadius)) << step;
+            EXPECT_EQ(offset, ShakeOffset3D(step + 1000 * kShakePeriodSteps3D, kRadius)) << step;
             previous = offset;
         }
         EXPECT_NEAR(previous.x, 0.0f, 1e-5f);
