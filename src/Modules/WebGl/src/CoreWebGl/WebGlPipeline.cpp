@@ -94,7 +94,7 @@ namespace BECore {
         }
         const Optional<WebGlShader> shader = FindWebGlShader(desc.shader);
         if (!shader) {
-            return std::unexpected(Refusal(desc, "the build has no such shader"));
+            return std::unexpected(Refusal(desc, "the shader library has no GlslEs program for it: no layer has the shader, or no cook made its GlslEs form"));
         }
         const ShaderInterface& declared = shader->declared;
         if (const GpuValidation valid = ValidatePipelineShader(desc, declared); !valid) {

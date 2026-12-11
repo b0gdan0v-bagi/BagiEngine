@@ -27,4 +27,20 @@ namespace BECore::Tests {
         });
     }
 
+    // A page without a cook, or a game that names a shader no layer has, gets a refusal that names the missing form, not a crash in GL
+    TEST(WebGlShaderTest, AShaderNoLayerHasIsRefusedAndNamed) {
+        WithWebGlBackend(kSide, kSide, [](WebGlRendererBackend& backend) {
+            IGpuDevice* device = backend.GetGpuDevice();
+            ASSERT_NE(device, nullptr);
+            PipelineDesc desc = GpuPainter2D::MakePipelineDesc(BlendMode::Alpha);
+            desc.shader = "NoLayerHasThis"_intern;
+
+            const std::expected<IntrusivePtr<IGpuPipeline>, String> pipeline = device->CreatePipeline(desc);
+
+            ASSERT_FALSE(pipeline.has_value());
+            EXPECT_NE(pipeline.error().find("'NoLayerHasThis'"), String::npos) << pipeline.error().c_str();
+            EXPECT_NE(pipeline.error().find("no GlslEs program"), String::npos) << pipeline.error().c_str();
+        });
+    }
+
 }  // namespace BECore::Tests

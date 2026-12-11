@@ -48,8 +48,7 @@ namespace BECore {
         inline constexpr StringView kGlslEsVaryingPrefix = "bagiVarying";
 
         /// The texels of a row of the texture that stands in for the storage buffer in the GLSL ES form. A descriptor's `webGlDefines` names it as
-        /// `BAGI_STORAGE_ROW_TEXELS=<n>`, and it is the number of `_STORAGE_ROW_TEXELS` in `src/Modules/WebGl/CMakeLists.txt` and of the texture
-        /// the WebGL device fills: they agree, and stage 3 makes this the one place.
+        /// `BAGI_STORAGE_ROW_TEXELS=<n>`, and it is the width of the texture the WebGL device fills: the one place for both
         inline constexpr uint32_t kWebGlStorageRowTexels = 1024;
 
     }  // namespace ShaderFormArguments
