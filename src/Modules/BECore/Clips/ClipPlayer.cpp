@@ -52,6 +52,11 @@ namespace BECore {
                 const auto index = static_cast<uint32_t>(targets.size() - 1);
                 return [bound = bound, index](const T& value) { bound->Targets<T>()[index].Write(value); };
             }
+
+            /// A plain clip is always audible
+            static auto MakeGate() {
+                return [] { return true; };
+            }
         };
 
     }  // namespace

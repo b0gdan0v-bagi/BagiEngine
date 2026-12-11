@@ -252,6 +252,13 @@ namespace BECore {
                 ClipMixerAccess::NoteChannel(layer, channel);
                 return [slot = channel.SlotFor(layer, mixer)](const T& value) { slot->Write(value); };
             }
+
+            /// Audible while the layer is alive and has weight, as a field of it writes only then. The gate holds the layer by a counted
+            /// pointer: the callback sits in the layer's own timeline, which lives in the tween manager until the clip ends or the layer's
+            /// removal cancels it, and the layer holds only the handle (the state of a running tween is in the manager), so there is no cycle
+            auto MakeGate() const {
+                return [layer = IntrusivePtr<ClipLayer>(&layer)] { return layer->IsAlive() && layer->GetWeight() > 0.0f; };
+            }
         };
 
     }  // namespace

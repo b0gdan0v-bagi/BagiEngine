@@ -25,6 +25,7 @@ namespace BECore {
     struct ClipBindReport {
         size_t resolved = 0;
         size_t skipped = 0;
+        size_t events = 0;  ///< the events of the clip, all bound
     };
 
     /// A track that `PlayClip` would skip: its index in the clip, its path and the reason `PlayClip` logs

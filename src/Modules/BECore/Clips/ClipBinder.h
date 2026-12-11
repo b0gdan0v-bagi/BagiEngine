@@ -7,10 +7,12 @@
 
 #include <BECore/Animation/Timeline.h>
 #include <BECore/Clips/AnimationClip.h>
+#include <BECore/Clips/ClipEvents.h>
 #include <BECore/Clips/ClipPlayer.h>
 #include <BECore/Logger/Logger.h>
 #include <BECore/Math/Color.h>
 #include <BECore/Math/Vec2.h>
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/CompiledPath.h>
 #include <BECore/Reflection/TypedRef.h>
@@ -95,29 +97,30 @@ namespace BECore::ClipBinding {
         return TrackTarget<T>{std::move(component), object.Address(), *property, String(TopLevelField(parts->property))};
     }
 
-    /// A hold from time zero to the first key, so a seek before it still writes the first key, then a stretch from each key to the next
+    /// A hold from time zero to the first key, so a seek before it still writes the first key, then a stretch from each key to the next.
+    /// Every time of the clip is multiplied by @p timeScale (a nested clip played at a speed: `1 / speed`); at 1 the times are the clip's own
     template <typename T, typename TSetter, typename TValueOf>
-    void AddValueTrack(Timeline& timeline, const TSetter& setter, const ClipTrack& track, TValueOf valueOf) {
+    void AddValueTrack(Timeline& timeline, const TSetter& setter, const ClipTrack& track, TValueOf valueOf, float timeScale = 1.0f) {
         const T first = valueOf(track.keys.front());
-        timeline.Insert<T>(0.0f, first, first, {.duration = track.keys.front().time}, setter);
+        timeline.Insert<T>(0.0f, first, first, {.duration = track.keys.front().time * timeScale}, setter);
         for (size_t i = 0; i + 1 < track.keys.size(); ++i) {
             const ClipKey& from = track.keys[i];
             const ClipKey& to = track.keys[i + 1];
-            timeline.Insert<T>(from.time, valueOf(from), valueOf(to), {.duration = to.time - from.time, .ease = from.ease}, setter);
+            timeline.Insert<T>(from.time * timeScale, valueOf(from), valueOf(to), {.duration = (to.time - from.time) * timeScale, .ease = from.ease}, setter);
         }
     }
 
     /// A step: a stretch writes the value of its first key until its end, where it writes the second. The progress is linear so that only
     /// the exact end reaches 1 (an overshooting ease would flip the value early)
     template <typename TSetter>
-    void AddBoolTrack(Timeline& timeline, const TSetter& setter, const ClipTrack& track) {
+    void AddBoolTrack(Timeline& timeline, const TSetter& setter, const ClipTrack& track, float timeScale = 1.0f) {
         const auto stretch = [&timeline, &setter](float at, float duration, bool low, bool high) {
             timeline.Insert<float>(at, 0.0f, 1.0f, {.duration = duration}, [setter, low, high](const float& progress) { setter(progress >= 1.0f ? high : low); });
         };
         const bool first = track.keys.front().on;
-        stretch(0.0f, track.keys.front().time, first, first);
+        stretch(0.0f, track.keys.front().time * timeScale, first, first);
         for (size_t i = 0; i + 1 < track.keys.size(); ++i) {
-            stretch(track.keys[i].time, track.keys[i + 1].time - track.keys[i].time, track.keys[i].on, track.keys[i + 1].on);
+            stretch(track.keys[i].time * timeScale, (track.keys[i + 1].time - track.keys[i].time) * timeScale, track.keys[i].on, track.keys[i + 1].on);
         }
     }
 
@@ -135,26 +138,43 @@ namespace BECore::ClipBinding {
     /// Binds @p track into @p timeline; the reason it cannot be, else nothing.
     ///
     /// @p sink has `MakeSetter<T>(TrackTarget<T>&&)` for each of `float`, `bool`, `Color` and `Vec2`: a copyable callable taking `const T&` whose
-    /// capture is one counted pointer (a tween setter holds `from`, `to` and the setter in `kTweenApplyBytes`)
+    /// capture is one counted pointer (a tween setter holds `from`, `to` and the setter in `kTweenApplyBytes`), and `MakeGate()` (`BindEvents`)
     template <typename TSink>
-    Optional<String> BindTrack(Timeline& timeline, TSink& sink, const SceneNode& root, const ClipTrack& track) {
+    Optional<String> BindTrack(Timeline& timeline, TSink& sink, const SceneNode& root, const ClipTrack& track, float timeScale) {
         switch (track.kind) {
             case ClipTrackKind::Float:
-                return BindKind<float>(sink, root, track, [&](auto setter) { AddValueTrack<float>(timeline, setter, track, [](const ClipKey& key) { return key.value; }); });
+                return BindKind<float>(sink, root, track, [&](auto setter) { AddValueTrack<float>(timeline, setter, track, [](const ClipKey& key) { return key.value; }, timeScale); });
             case ClipTrackKind::Bool:
-                return BindKind<bool>(sink, root, track, [&](auto setter) { AddBoolTrack(timeline, setter, track); });
+                return BindKind<bool>(sink, root, track, [&](auto setter) { AddBoolTrack(timeline, setter, track, timeScale); });
             case ClipTrackKind::Color:
-                return BindKind<Color>(sink, root, track, [&](auto setter) { AddValueTrack<Color>(timeline, setter, track, [](const ClipKey& key) { return key.color; }); });
+                return BindKind<Color>(sink, root, track, [&](auto setter) { AddValueTrack<Color>(timeline, setter, track, [](const ClipKey& key) { return key.color; }, timeScale); });
             case ClipTrackKind::Vec2:
-                return BindKind<Vec2>(sink, root, track, [&](auto setter) { AddValueTrack<Vec2>(timeline, setter, track, [](const ClipKey& key) { return Vec2{key.value, key.valueY}; }); });
+                return BindKind<Vec2>(sink, root, track, [&](auto setter) { AddValueTrack<Vec2>(timeline, setter, track, [](const ClipKey& key) { return Vec2{key.value, key.valueY}; }, timeScale); });
         }
         return {};
     }
 
-    /// Binds every track of @p clip into @p timeline (one `LOG_ERROR` per track that cannot be, `Clip '<name>': track <i> ('<path>'): <why>`) and
-    /// sets the timeline's repeat, yoyo and frame class from the clip
+    /// One callback clip per event of @p clip, at its time times @p timeScale. @p sink's `MakeGate()` is asked when an event fires: false is
+    /// silence (a muted layer), and the gate is copied into every callback, so it must stay valid as long as the timeline can run
     template <typename TSink>
-    ClipBindReport BindClip(Timeline& timeline, TSink& sink, const SceneNode& root, const AnimationClip& clip, StringView name) {
+    size_t BindEvents(Timeline& timeline, TSink& sink, const SceneNode& root, const AnimationClip& clip, StringView name, float timeScale) {
+        const PoolString clipName = name.empty() ? PoolString() : PoolString::Intern(name);
+        const PoolString nodeName = root.GetName();
+        for (const ClipEventKey& event : clip.events) {
+            const PoolString eventName = PoolString::Intern(StringView(event.name.data(), event.name.size()));
+            timeline.InsertCallback(event.time * timeScale, [gate = sink.MakeGate(), eventName, clipName, nodeName, value = event.value] {
+                if (gate()) {
+                    AnimationEvents::ClipEvent::Emit(eventName, value, clipName, nodeName);
+                }
+            });
+        }
+        return clip.events.size();
+    }
+
+    /// Binds every track and event of @p clip into @p timeline (one `LOG_ERROR` per track that cannot be, `Clip '<name>': track <i> ('<path>'): <why>`)
+    /// and sets the timeline's repeat, yoyo and frame class from the clip. @p timeScale multiplies every time of the clip (see `AddValueTrack`)
+    template <typename TSink>
+    ClipBindReport BindClip(Timeline& timeline, TSink& sink, const SceneNode& root, const AnimationClip& clip, StringView name, float timeScale = 1.0f) {
         ClipBindReport counts;
         for (size_t index = 0; index < clip.tracks.size(); ++index) {
             const ClipTrack& track = clip.tracks[index];
@@ -163,13 +183,14 @@ namespace BECore::ClipBinding {
                 LOG_ERROR("Clip '{}': track {} ('{}'): {}", name.empty() ? kUnnamedClip : name, index, track.path, kNoKeyReason);
                 continue;
             }
-            if (const Optional<String> problem = BindTrack(timeline, sink, root, track)) {
+            if (const Optional<String> problem = BindTrack(timeline, sink, root, track, timeScale)) {
                 ++counts.skipped;
                 LOG_ERROR("Clip '{}': track {} ('{}'): {}", name.empty() ? kUnnamedClip : name, index, track.path, *problem);
             } else {
                 ++counts.resolved;
             }
         }
+        counts.events = BindEvents(timeline, sink, root, clip, name, timeScale);
         if (clip.loop) {
             timeline.RepeatForever();
         } else {
