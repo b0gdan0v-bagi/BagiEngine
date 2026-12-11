@@ -246,7 +246,7 @@ namespace BECore::Demo::Tests {
     }
 
     TEST_F(DemoStressScenesTest, TheOtherStressScenesAreStillWhileAnotherSceneShows) {
-        for (const PoolString scene : Vector<PoolString>{Stress::StressNames::sprites, Stress::StressNames::ui, Stress::StressNames::physics}) {
+        for (const PoolString scene : Vector<PoolString>{Stress::StressNames::sprites, Stress::StressNames::ui, Stress::StressNames::physics, Stress::StressNames::physics3d}) {
             SCOPED_TRACE(scene.CStr());
             ASSERT_NO_FATAL_FAILURE(Show(scene));
             const uint64_t shown = ReflectedHash(SceneNamed(scene));
@@ -271,6 +271,18 @@ namespace BECore::Demo::Tests {
         const Vec2 start = firstBall->GetPosition2D();
         Frames(kFramesAway);
         EXPECT_NE(firstBall->GetPosition2D().y, start.y) << "the balls of the stress scene do not fall";
+    }
+
+    TEST_F(DemoStressScenesTest, TheObjectsOfTheStress3DPhysicsSceneFallInTheWorldOfTheDemo) {
+        ASSERT_NO_FATAL_FAILURE(Show(Stress::StressNames::physics3d));
+        const PhysicsSimulationReport report = PhysicsSimulation::GetInstance().MakeReport();
+        EXPECT_TRUE(report.built);
+        const SceneNode& field = *BECore::Tests::FindNodeBelow(GetScene().GetRootNode(), kFieldNode);
+        EXPECT_GE(report.bodies, static_cast<int32_t>(DemoStressNames::Find(Stress::StressNames::physics3d)->count));
+        const auto first = field.GetChildren().front()->GetComponent<TransformComponent>();
+        const float start = first->GetPosition().y;
+        Frames(kFramesAway);
+        EXPECT_NE(first->GetPosition().y, start) << "the objects of the 3D stress scene do not move";
     }
 
     TEST_F(DemoStressScenesTest, ThePanelShowsTheCountAndItsSliderChangesTheBuiltCount) {
@@ -365,8 +377,8 @@ namespace BECore::Demo::Tests {
         EXPECT_EQ(Control().GetStateVersion(), before);
     }
 
-    TEST_F(DemoStressScenesTest, TheSliderAndSetCountChangeTheBuiltCountOfTheCubesAndTheCrowd) {
-        for (const PoolString scene : Vector<PoolString>{Stress::StressNames::cubes, Stress::StressNames::crowd}) {
+    TEST_F(DemoStressScenesTest, TheSliderAndSetCountChangeTheBuiltCountOfTheCubesTheCrowdAndThe3DPhysicsObjects) {
+        for (const PoolString scene : Vector<PoolString>{Stress::StressNames::cubes, Stress::StressNames::crowd, Stress::StressNames::physics3d}) {
             SCOPED_TRACE(scene.CStr());
             ASSERT_NO_FATAL_FAILURE(Show(scene));
             const DemoStressScene& row = *DemoStressNames::Find(scene);
@@ -474,7 +486,7 @@ namespace BECore::Demo::Tests {
     TEST_F(DemoStressNoThreeDTest, EachThreeDSceneIsNamedOnceHoweverOftenItShowsAndNothingElseIsLogged) {
         const BECore::Tests::LogRecorder log;
         for (int visit = 0; visit < 2; ++visit) {
-            for (const PoolString scene : Vector<PoolString>{Stress::StressNames::cube, Stress::StressNames::cubes, Stress::StressNames::crowd}) {
+            for (const PoolString scene : Vector<PoolString>{Stress::StressNames::cube, Stress::StressNames::cubes, Stress::StressNames::crowd, Stress::StressNames::physics3d}) {
                 SCOPED_TRACE(scene.CStr());
                 ASSERT_NO_FATAL_FAILURE(Show(scene));
                 Draw();
@@ -483,11 +495,12 @@ namespace BECore::Demo::Tests {
         }
         LogEvent::Flush();
 
-        EXPECT_EQ(log.Count(LogLevel::Error, {"cannot draw in 3D"}), 3u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"cannot draw in 3D"}), 4u);
         EXPECT_EQ(log.Count(LogLevel::Error, {"Scene 'StressCube': cannot draw in 3D"}), 1u);
         EXPECT_EQ(log.Count(LogLevel::Error, {"StressCubesComponent: cannot draw in 3D"}), 1u);
         EXPECT_EQ(log.Count(LogLevel::Error, {"Scene 'StressCrowd': cannot draw in 3D"}), 1u);
-        EXPECT_EQ(log.Count(LogLevel::Error, {}), 3u) << "no other error";
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Scene 'StressPhysics3D': cannot draw in 3D"}), 1u) << "its meshes are on in the demo's copy";
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 4u) << "no other error";
         EXPECT_EQ(log.Count(LogLevel::Warning, {}), 0u);
     }
 
