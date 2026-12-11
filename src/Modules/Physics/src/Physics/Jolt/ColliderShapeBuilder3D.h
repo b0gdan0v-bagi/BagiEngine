@@ -8,10 +8,14 @@
 // clang-format on
 #include <BECore/Math/Vec2.h>
 #include <BECore/Math/Vec3.h>
+#include <BECore/Model/ModelResource.h>
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <Physics/Components/CapsuleColliderComponent.h>
+#include <Physics/Jolt/ModelShapeCache3D.h>
 #include <Physics/Jolt/PhysicsPose3D.h>
 
 /**
@@ -63,6 +67,10 @@ namespace BECore {
     /// The error for a collider whose BuildShape() gave a ColliderShapeBuilder3D no request: a 2D shape
     void ReportFlatShape3D(ComponentProblems& problems);
 
+    /// The model @p path names, loaded (the resource manager keeps one per path, so every collider of a model gets the same object); null for
+    /// an empty path or a file that does not load, which the loader logs
+    [[nodiscard]] IntrusivePtr<ModelResource> LoadColliderModel3D(PoolString path);
+
     /**
      * @brief Makes the Jolt shape of a collider: ColliderComponent::BuildShape() gives it in the scene units of its node, before any scale
      *
@@ -95,6 +103,25 @@ namespace BECore {
         /// leaves no segment
         void AddCapsule(float radius, float height, CapsuleAxis axis);
 
+        /**
+         * @brief The model a ConvexHullColliderComponent or a MeshColliderComponent builds from, and the cache that cooks it
+         *
+         * @p model is null when @p path is empty or the file did not load; @p path is only for the message. The cache is the caller's and outlives
+         * the builder.
+         */
+        void SetModel(IntrusivePtr<ModelResource> model, PoolString path, ModelShapeCache3D& cache) {
+            _model = std::move(model);
+            _modelPath = path;
+            _cache = &cache;
+        }
+
+        /// The convex hull of the model, with the density of the collider; no shape (an error) for a model that is missing, flat or cannot be cooked
+        void AddConvexHull();
+        /// The triangles of the model as one shape with no mass; refused on a dynamic body, which would have none to move by
+        void AddMesh();
+        /// No shape: a mesh has no inside, so a sensor of it cannot tell what is in it
+        void RefuseMeshSensor();
+
         /// The user data of the leaf shape of every shape made from now on (inside the RotatedTranslatedShape, so that the sub shape of a body's compound
         /// gives it back); 0 is none
         void SetLeafUserData(uint64_t userData) {
@@ -116,14 +143,19 @@ namespace BECore {
         void Refuse(StringView field, FunctionRef<String()> message);
         /// True where the centre and the geometry that reaches @p extent metres from it are near enough to the body and a number
         [[nodiscard]] bool IsWithinReach(float extent) const;
-        /// Keeps @p convex of the density turned by @p inner in its own axes, placed as the placement says
-        void Place(JPH::Ref<JPH::ConvexShape> convex, const JPH::Quat& inner);
+        /// Keeps @p shape (given the density where it is convex) turned by @p inner in its own axes, placed as the placement says
+        void Place(JPH::Ref<JPH::Shape> shape, const JPH::Quat& inner);
+        /// The cooked shape of @p kind of the model, placed; an error for what cannot be had
+        void AddModelShape(ModelShapeKind3D kind);
 
         const ColliderPlacement3D& _placement;
         float _density = 0.0f;
         ComponentProblems* _problems = nullptr;  // null where nobody is told
         bool _asked = false;
         uint64_t _userData = 0;
+        IntrusivePtr<ModelResource> _model;
+        PoolString _modelPath;
+        ModelShapeCache3D* _cache = nullptr;
         JPH::ShapeRefC _shape;
     };
 

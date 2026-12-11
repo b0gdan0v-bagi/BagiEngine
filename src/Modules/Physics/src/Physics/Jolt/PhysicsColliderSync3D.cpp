@@ -17,7 +17,7 @@ namespace BECore {
             record.reported = found;
         }
 
-        void MakeShape(PhysicsWorld3DState& state, PhysicsColliderRecord3D& record, const ColliderPlacement3D& placement) {
+        void MakeShape(PhysicsWorld3DState& state, PhysicsColliderRecord3D& record, const ColliderPlacement3D& placement, PoolString modelPath) {
             ColliderComponent& component = *record.component;
             ComponentProblems problems;
             record.material = CheckMaterial(component, problems);
@@ -29,6 +29,9 @@ namespace BECore {
             record.tag->mask = state.layers.GetMask(component.GetCollisionMask());
             ColliderShapeBuilder3D builder(placement, record.material.density, problems);
             builder.SetLeafUserData(reinterpret_cast<uint64_t>(record.tag.get()));
+            if (!modelPath.Empty()) {
+                builder.SetModel(LoadColliderModel3D(modelPath), modelPath, state.modelShapes);
+            }
             if (CheckOffset(component.GetOffset(), problems)) {
                 component.BuildShape(builder);
                 if (!builder.WasAsked()) {
@@ -51,7 +54,7 @@ namespace BECore {
                 record.stale = true;
                 return;
             }
-            const Optional<ColliderPlacement3D> placement = PlaceCollider3D(record.owner->GetNode(), owner->seen.above, component.GetNode(), component.GetOffset(), state.built.unitsPerMeter);
+            Optional<ColliderPlacement3D> placement = PlaceCollider3D(record.owner->GetNode(), owner->seen.above, component.GetNode(), component.GetOffset(), state.built.unitsPerMeter);
             if (!placement) {
                 record.shape = nullptr;
                 record.sensorShape = nullptr;
@@ -64,10 +67,14 @@ namespace BECore {
                 }
                 return;
             }
-            if (record.stale || !(*placement == record.built)) {
+            placement->onDynamicBody = record.owner->GetBodyType() == RigidBodyType::Dynamic;
+            // Compared at every step, so a model that was swapped under the renderer, or one that failed to load, is looked at again only then
+            const PoolString modelPath = component.GetModelPath(component.GetNode());
+            if (record.stale || modelPath != record.modelPath || !(*placement == record.built)) {
                 record.stale = false;
                 record.built = *placement;
-                MakeShape(state, record, *placement);
+                record.modelPath = modelPath;
+                MakeShape(state, record, *placement, modelPath);
             }
             if (record.shape != nullptr) {
                 if (owner->nextShapes.empty()) {
@@ -92,6 +99,8 @@ namespace BECore {
             }
         }
         state.listener.SetLayersUsed(layersUsed);
+        // What no collider asked for in this pass goes, and the models it held with it
+        state.modelShapes.Prune();
     }
 
 }  // namespace BECore

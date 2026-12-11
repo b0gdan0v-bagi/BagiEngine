@@ -21,7 +21,9 @@
 #include <Physics/Components/BoxColliderComponent.h>
 #include <Physics/Components/CapsuleColliderComponent.h>
 #include <Physics/Components/Chain2DColliderComponent.h>
+#include <Physics/Components/ConvexHullColliderComponent.h>
 #include <Physics/Components/DistanceJointComponent.h>
+#include <Physics/Components/MeshColliderComponent.h>
 #include <Physics/Components/PhysicsWorld2DComponent.h>
 #include <Physics/Components/PhysicsWorld3DComponent.h>
 #include <Physics/Components/Polygon2DColliderComponent.h>
@@ -240,17 +242,18 @@ namespace BECore::Tests {
 
     TEST(IconTableTest, EveryIconOfTheEnginesComponentsResolves) {
         const ClassMeta metas[] = {
-            TransformComponent::GetStaticTypeMeta(),       SpriteRendererComponent::GetStaticTypeMeta(),
-            QuadRendererComponent::GetStaticTypeMeta(),    TextComponent::GetStaticTypeMeta(),
-            UICanvasComponent::GetStaticTypeMeta(),        ClickableComponent::GetStaticTypeMeta(),
-            RenderProbeComponent::GetStaticTypeMeta(),     ChangeToRandomColorDebugComponent::GetStaticTypeMeta(),
-            PointerTargetComponent::GetStaticTypeMeta(),   RectComponent::GetStaticTypeMeta(),
-            PhysicsWorld2DComponent::GetStaticTypeMeta(),  RigidBodyComponent::GetStaticTypeMeta(),
-            SphereColliderComponent::GetStaticTypeMeta(),  BoxColliderComponent::GetStaticTypeMeta(),
-            CapsuleColliderComponent::GetStaticTypeMeta(), Polygon2DColliderComponent::GetStaticTypeMeta(),
-            Chain2DColliderComponent::GetStaticTypeMeta(), RevoluteJointComponent::GetStaticTypeMeta(),
-            PrismaticJointComponent::GetStaticTypeMeta(),  DistanceJointComponent::GetStaticTypeMeta(),
-            WeldJointComponent::GetStaticTypeMeta(),       PhysicsWorld3DComponent::GetStaticTypeMeta(),
+            TransformComponent::GetStaticTypeMeta(),          SpriteRendererComponent::GetStaticTypeMeta(),
+            QuadRendererComponent::GetStaticTypeMeta(),       TextComponent::GetStaticTypeMeta(),
+            UICanvasComponent::GetStaticTypeMeta(),           ClickableComponent::GetStaticTypeMeta(),
+            RenderProbeComponent::GetStaticTypeMeta(),        ChangeToRandomColorDebugComponent::GetStaticTypeMeta(),
+            PointerTargetComponent::GetStaticTypeMeta(),      RectComponent::GetStaticTypeMeta(),
+            PhysicsWorld2DComponent::GetStaticTypeMeta(),     RigidBodyComponent::GetStaticTypeMeta(),
+            SphereColliderComponent::GetStaticTypeMeta(),     BoxColliderComponent::GetStaticTypeMeta(),
+            CapsuleColliderComponent::GetStaticTypeMeta(),    Polygon2DColliderComponent::GetStaticTypeMeta(),
+            Chain2DColliderComponent::GetStaticTypeMeta(),    RevoluteJointComponent::GetStaticTypeMeta(),
+            PrismaticJointComponent::GetStaticTypeMeta(),     DistanceJointComponent::GetStaticTypeMeta(),
+            WeldJointComponent::GetStaticTypeMeta(),          PhysicsWorld3DComponent::GetStaticTypeMeta(),
+            ConvexHullColliderComponent::GetStaticTypeMeta(), MeshColliderComponent::GetStaticTypeMeta(),
         };
         for (const ClassMeta& meta : metas) {
             EXPECT_FALSE(meta.icon.empty()) << meta.typeName.data();

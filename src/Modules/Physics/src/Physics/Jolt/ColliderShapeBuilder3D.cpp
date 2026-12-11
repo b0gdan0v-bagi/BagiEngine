@@ -9,6 +9,8 @@
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 // clang-format on
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Physics/Internal/PhysicsRules.h>
@@ -95,15 +97,17 @@ namespace BECore {
                std::abs(centre.GetZ()) + extent <= PhysicsLimits::kMaxMetres;
     }
 
-    void ColliderShapeBuilder3D::Place(JPH::Ref<JPH::ConvexShape> convex, const JPH::Quat& inner) {
-        convex->SetDensity(_density);
-        convex->SetUserData(_userData);
+    void ColliderShapeBuilder3D::Place(JPH::Ref<JPH::Shape> shape, const JPH::Quat& inner) {
+        if (shape->GetType() == JPH::EShapeType::Convex) {
+            static_cast<JPH::ConvexShape&>(*shape).SetDensity(_density);
+        }
+        shape->SetUserData(_userData);
         const JPH::Quat turn = (_placement.node.rotation * inner).Normalized();
         const JPH::Vec3 centre = _placement.Centre();
         if (centre == JPH::Vec3::sZero() && turn == JPH::Quat::sIdentity()) {
-            _shape = convex.GetPtr();
+            _shape = shape.GetPtr();
         } else {
-            _shape = new JPH::RotatedTranslatedShape(centre, turn, convex.GetPtr());
+            _shape = new JPH::RotatedTranslatedShape(centre, turn, shape.GetPtr());
         }
     }
 
@@ -153,6 +157,54 @@ namespace BECore {
         } else {
             Place(new JPH::CapsuleShape(half, round), CapsuleTurn(axis));
         }
+    }
+
+    IntrusivePtr<ModelResource> LoadColliderModel3D(PoolString path) {
+        if (path.Empty()) {
+            return {};
+        }
+        // The loader or the resource manager logs why a model does not load
+        const ResourceHandle<ModelResource> handle = CoreManager::GetResourceManager().Load<ModelResource>(path.ToStringView());
+        return handle && handle->GetState() == ResourceState::Loaded ? handle.GetPtr() : IntrusivePtr<ModelResource>();
+    }
+
+    void ColliderShapeBuilder3D::AddModelShape(ModelShapeKind3D kind) {
+        _asked = true;
+        if (!_model) {
+            Refuse("model", [&] {
+                return _modelPath.Empty() ? String("'model' is empty and the node has no ModelRendererComponent that names one: no shape is made")
+                                          : Format("the model '{}' does not load: no shape is made", _modelPath.CStr());
+            });
+            return;
+        }
+        ModelShapeCache3D::Result cooked = _cache->Find(_model, kind, _placement.MetresPerUnit());
+        if (!cooked) {
+            Refuse("model", [&] { return Format("'{}': {}: no shape is made", _modelPath.CStr(), cooked.error()); });
+            return;
+        }
+        const JPH::AABox bounds = (*cooked)->GetLocalBounds();
+        const float extent = JPH::Vec3::sMax(bounds.mMin.Abs(), bounds.mMax.Abs()).Length();
+        if (!std::isfinite(extent) || !IsWithinReach(extent)) {
+            Refuse("model", [] { return OutOfReach("model"); });
+            return;
+        }
+        Place(*cooked, JPH::Quat::sIdentity());
+    }
+
+    void ColliderShapeBuilder3D::AddConvexHull() {
+        AddModelShape(ModelShapeKind3D::Hull);
+    }
+
+    void ColliderShapeBuilder3D::AddMesh() {
+        if (_placement.onDynamicBody) {
+            Refuse({}, [] { return String("a mesh has no mass, so a dynamic body cannot take it: give the body a Static or Kinematic type, or use a ConvexHullColliderComponent: no shape is made"); });
+            return;
+        }
+        AddModelShape(ModelShapeKind3D::Mesh);
+    }
+
+    void ColliderShapeBuilder3D::RefuseMeshSensor() {
+        Refuse("sensor", [] { return String("a mesh has no inside, so a sensor of it cannot be told what is in it: no shape is made"); });
     }
 
     JPH::ShapeRefC CombineShapes3D(Span<const JPH::ShapeRefC> shapes) {

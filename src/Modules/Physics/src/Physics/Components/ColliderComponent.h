@@ -11,6 +11,7 @@
 namespace BECore {
 
     class ColliderShapeBuilder;
+    class SceneNode;
     class ColliderShapeBuilder3D;
     class PhysicsWorld2D;
     class PhysicsWorld3D;
@@ -22,6 +23,9 @@ namespace BECore {
      * The geometry is measured from the centre of the node's box moved by `offset`, in the space of the node, and is scaled by its scale and by
      * those of the nodes up to the body and above it; the scales between its node and the node of the body are even and positive, else no shape
      * is made. Two shapes meet when the layer of each is in the mask of the other.
+     *
+     * The shapes of sizes are the sphere, box and capsule (both worlds), the 2D polygon and chain, and in 3D alone the convex hull and the mesh of a
+     * model (`ModelColliderComponent`). A shape of a world the scene has not gets an error and no shape.
      *
      * With `reportContacts` the collider is told of its contacts by a PhysicsContactEvent (`Physics/PhysicsContacts.h`).
      *
@@ -94,6 +98,9 @@ namespace BECore {
         virtual void BuildShape(ColliderShapeBuilder& builder) const = 0;
         /// Gives @p builder the geometry of the shape in a 3D world; the default gives none, for a shape that only a 2D world has
         virtual void BuildShape(ColliderShapeBuilder3D& builder) const;
+        /// The file the shape of @p node (this collider's node) is made from: empty for a shape of sizes, the model of a ModelColliderComponent. The
+        /// 3D sync compares it at every step, so a collider made from a model is made anew when it changes
+        [[nodiscard]] virtual PoolString GetModelPath(const SceneNode& node) const;
 
     private:
         template <typename Record, bool kIn3D>

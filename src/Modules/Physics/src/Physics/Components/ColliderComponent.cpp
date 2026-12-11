@@ -39,11 +39,18 @@ namespace BECore {
         /// What the 3D world makes of @p collider on @p node, in the body of @p origin: the findings of its placement and of the shape it asks for
         void ReportShape3D(const ColliderComponent& collider, const SceneNode& origin, const SceneNode& node, const PhysicsMaterial& material, ComponentProblems& problems) {
             const Optional<PhysicsFrame3D> above = ComposeAbove3D(origin);
-            const Optional<ColliderPlacement3D> placement = PlaceCollider3D(origin, above.value_or(PhysicsFrame3D{}), node, collider.GetOffset(), FindUnitsPerMeter(node));
+            Optional<ColliderPlacement3D> placement = PlaceCollider3D(origin, above.value_or(PhysicsFrame3D{}), node, collider.GetOffset(), FindUnitsPerMeter(node));
             if (!placement) {
                 ReportUnevenPlacement3D(problems);
             } else if (CheckOffset(collider.GetOffset(), problems)) {
+                const RigidBodyComponent* const body = FindBodyComponent(origin);
+                placement->onDynamicBody = body != nullptr && body->GetBodyType() == RigidBodyType::Dynamic;
                 ColliderShapeBuilder3D builder(*placement, material.density, problems);
+                const PoolString modelPath = collider.GetModelPath(node);
+                ModelShapeCache3D cache;  // one for this collider: a validation asks once
+                if (!modelPath.Empty()) {
+                    builder.SetModel(LoadColliderModel3D(modelPath), modelPath, cache);
+                }
                 collider.BuildShape(builder);
                 if (!builder.WasAsked()) {
                     ReportFlatShape3D(problems);
@@ -54,6 +61,10 @@ namespace BECore {
     }  // namespace
 
     void ColliderComponent::BuildShape(ColliderShapeBuilder3D& /*builder*/) const {}
+
+    PoolString ColliderComponent::GetModelPath(const SceneNode& /*node*/) const {
+        return {};
+    }
 
     void ColliderComponent::OnPropertyWritten(StringView field) {
         if (eastl::find(kFieldsOutsideTheShape.begin(), kFieldsOutsideTheShape.end(), field) != kFieldsOutsideTheShape.end()) {

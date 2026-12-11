@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Internal/PhysicsContactSend.h>
@@ -51,6 +52,7 @@ namespace BECore {
         UniquePtr<ColliderTag3D> tag;         // the user data of its leaf shape: made with the first shape and kept at its address while the record lives
         PhysicsMaterial material;             // as last checked
         ColliderPlacement3D built;            // with shape: what the last try to make the shape was for
+        PoolString modelPath;                 // of the model that try took, empty for a shape of sizes: a change of it makes the shape anew
         bool stale = true;                    // to be made again whatever its placement says
         bool reported = false;                // what keeps it from being what was written was logged
     };

@@ -1,6 +1,10 @@
 #pragma once
 
+#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Physics/PhysicsSceneTestSupport.h>
+#include <BECore/Resource/ResourceManager.h>
+#include <Common/GlbBuilder.h>
+#include <Common/TempPath.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
 #include <Physics/PhysicsContacts.h>
 #include <Physics/PhysicsWorld3D.h>
@@ -74,6 +78,73 @@ namespace BECore::Tests {
             EXPECT_EQ(NameOf(contact.b), second);
             return contact;
         }
+    };
+
+    inline constexpr StringView kModelMount = "physics_models";
+
+    /// A `.glb` of one mesh on one node: @p positions as VEC3 floats, @p indices as triangles counter-clockwise seen from where the normal points
+    inline String MeshGlb(Span<const float> positions, Span<const uint16_t> indices) {
+        GlbBuilder builder;
+        const uint32_t vertices = builder.Accessor<float>("VEC3", positions);
+        const uint32_t triangles = builder.Accessor<uint16_t>("SCALAR", indices);
+        const Vector<uint8_t> file = builder.Build(Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}},"indices":{}}}]}}],"nodes":[{{"mesh":0}}])", vertices, triangles));
+        return String(reinterpret_cast<const char*>(file.data()), file.size());
+    }
+
+    /// The cube of side @p side about the origin, 12 triangles facing out
+    inline String CubeGlb(float side) {
+        const float h = 0.5f * side;
+        const float corners[] = {-h, -h, -h, h, -h, -h, h, h, -h, -h, h, -h, -h, -h, h, h, -h, h, h, h, h, -h, h, h};
+        constexpr uint16_t kIndices[] = {0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5, 0, 1, 5, 0, 5, 4, 3, 7, 6, 3, 6, 2};
+        return MeshGlb(corners, kIndices);
+    }
+
+    /// A 3D scene with the models of `ModelFile()` mounted as `physics_models/<name>`: box.glb (a cube of 1 m), big.glb (a cube of 2 m), floor.glb (two triangles, 20 by 20 m, in the
+    /// plane y = 0, facing up), flat.glb (one triangle), empty.glb (a node with no mesh)
+    class PhysicsModelScene3DTest : public PhysicsContactScene3DTest {
+    protected:
+        void SetUp() override {
+            PhysicsContactScene3DTest::SetUp();
+            CoreManager::GetResourceManager().ClearCache();
+            _models = MakeUnique<TestTempFolder>("physics_models");
+            constexpr float kFloor[] = {-10, 0, -10, 10, 0, -10, 10, 0, 10, -10, 0, 10};
+            constexpr uint16_t kFloorTriangles[] = {0, 3, 2, 0, 2, 1};
+            constexpr float kTriangle[] = {0, 0, 0, 1, 0, 0, 0, 0, 1};
+            constexpr uint16_t kTriangleIndices[] = {0, 2, 1};
+            WriteModel("box.glb", CubeGlb(1.0f));
+            WriteModel("big.glb", CubeGlb(2.0f));
+            WriteModel("floor.glb", MeshGlb(kFloor, kFloorTriangles));
+            WriteModel("flat.glb", MeshGlb(kTriangle, kTriangleIndices));
+            GlbBuilder none;
+            const Vector<uint8_t> file = none.Build(R"("nodes":[{}])");
+            WriteModel("empty.glb", String(reinterpret_cast<const char*>(file.data()), file.size()));
+            ASSERT_TRUE(CoreManager::GetFileSystem().Mount(PoolString::Intern(kModelMount), Path(_models->PathOf("box.glb")).Parent()));
+        }
+
+        void TearDown() override {
+            PhysicsContactScene3DTest::TearDown();
+            CoreManager::GetFileSystem().Unmount(PoolString::Intern(kModelMount));
+            CoreManager::GetResourceManager().ClearCache();
+            _models.reset();
+        }
+
+        /// The path a component names a model of the mounted folder by
+        static String ModelFile(StringView name) {
+            return Format("{}/{}", kModelMount, name);
+        }
+
+        /// Replaces the file @p name of the folder; the next load of it reads the new bytes
+        void WriteModel(const char* name, const String& bytes) const {
+            _models->Write(name, bytes);
+        }
+
+        /// The cooked shapes the world's cache made, which a test reads to see that a model is cooked once
+        uint32_t CookCount() const {
+            return Physics3D().GetState().modelShapes.GetCookCount();
+        }
+
+    private:
+        UniquePtr<TestTempFolder> _models;
     };
 
 }  // namespace BECore::Tests
