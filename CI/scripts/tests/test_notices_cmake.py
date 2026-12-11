@@ -1,5 +1,6 @@
 """cmake/BagiNotices.cmake included alone into a throwaway project: where the notices file lands for a plain executable, an app bundle,
-the web and a program that shares its folder, and which table of a game is taken. Skipped without cmake and a C compiler."""
+the web and a program that shares its folder, which table of a game is taken, and the NDK's section of an Android build (a fake NDK tree on the
+host). Skipped without cmake and a C compiler."""
 
 import shutil
 import subprocess
@@ -28,9 +29,9 @@ def run(command: list[str], cwd: Path) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def make_project(tmp_path: Path, body: str, definitions: list[str]) -> Path:
+def make_project(tmp_path: Path, body: str, definitions: list[str], rebuild: bool = False) -> Path:
     source = tmp_path / "src"
-    source.mkdir()
+    source.mkdir(parents=True)
     (source / "main.c").write_text("int main(void) { return 0; }\n")
     (source / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.31)\nproject(NoticesProbe C)\n"
@@ -40,6 +41,10 @@ def make_project(tmp_path: Path, body: str, definitions: list[str]) -> Path:
     build = tmp_path / "build"
     run(["cmake", "-S", str(source), "-B", str(build), *GENERATOR, *definitions], tmp_path)
     run(["cmake", "--build", str(build)], tmp_path)
+    if rebuild:
+        # A changed source relinks, so both POST_BUILD steps run again over the file the first run left
+        (source / "main.c").write_text("int main(void) { return 1; }\n")
+        run(["cmake", "--build", str(build)], tmp_path)
     return build / "bin"
 
 
@@ -105,3 +110,80 @@ def test_a_game_table_is_added_to_the_file(tmp_path):
     body = f'add_executable(Plain main.c)\nbe_add_third_party_notices(Plain GAME_NOTICES "{(tmp_path / "game" / "THIRD_PARTY_NOTICES.md").as_posix()}")\n'
     text = (make_project(tmp_path, body, []) / FILE_NAME).read_text()
     assert COMPONENT in text and "* Game music" in text and "CC0 text of the game music" in text
+
+
+NDK_MARKER = "ANDROID NDK LICENCE TEXTS"
+LLVM_TEXT = "LLVM runtime text of the fake NDK"
+BIONIC_TEXT = "bionic text of the fake NDK"
+CPUFEATURES_TEXT = "cpufeatures NOTICE of the fake NDK"
+
+
+def make_ndk(tmp_path: Path) -> Path:
+    ndk = tmp_path / "ndk"
+    host = ndk / "toolchains" / "llvm" / "prebuilt" / "host-x86_64"
+    (host / "sysroot").mkdir(parents=True)
+    (ndk / "sources" / "android" / "cpufeatures").mkdir(parents=True)
+    (host / "NOTICE").write_text(LLVM_TEXT + "\n")
+    (host / "sysroot" / "NOTICE").write_text(BIONIC_TEXT + "\n")
+    (ndk / "sources" / "android" / "cpufeatures" / "NOTICE").write_text(CPUFEATURES_TEXT + "\n")
+    (ndk / "sources" / "android" / "cpufeatures" / "cpu-features.c").write_text("/* BSD head of cpu-features.c */\n")
+    return ndk
+
+
+def android_definitions(ndk: Path, build_type: str) -> list[str]:
+    return ["-DENGINE_TARGET_ANDROID=ON", f"-DANDROID_NDK_ROOT={ndk.as_posix()}", f"-DCMAKE_BUILD_TYPE={build_type}"]
+
+
+def test_an_android_build_appends_the_ndks_texts_after_the_bundlers(tmp_path):
+    ndk = make_ndk(tmp_path)
+    bin_dir = make_project(tmp_path, "add_executable(Plain main.c)\nbe_add_third_party_notices(Plain)\n", android_definitions(ndk, "Release"))
+    text = (bin_dir / FILE_NAME).read_text()
+    assert text.index(COMPONENT) < text.index(NDK_MARKER)
+    assert text.count(NDK_MARKER) == 1
+    assert LLVM_TEXT in text and BIONIC_TEXT in text
+    assert CPUFEATURES_TEXT not in text
+
+
+def test_a_debug_android_build_adds_cpufeatures(tmp_path):
+    ndk = make_ndk(tmp_path)
+    bin_dir = make_project(tmp_path, "add_executable(Plain main.c)\nbe_add_third_party_notices(Plain)\n", android_definitions(ndk, "Debug"))
+    text = (bin_dir / FILE_NAME).read_text()
+    assert CPUFEATURES_TEXT in text and "BSD head of cpu-features.c" in text
+
+
+def test_a_rebuild_after_the_bundler_rewrote_the_file_gives_the_same_bytes(tmp_path):
+    ndk = make_ndk(tmp_path / "a")
+    body = "add_executable(Plain main.c)\nbe_add_third_party_notices(Plain)\n"
+    once = make_project(tmp_path / "a", body, android_definitions(ndk, "Release"))
+    twice = make_project(tmp_path / "b", body, android_definitions(ndk, "Release"), rebuild=True)
+    assert (twice / FILE_NAME).read_bytes() == (once / FILE_NAME).read_bytes()
+
+
+def test_a_missing_ndk_text_fails_the_build_naming_the_path(tmp_path):
+    ndk = make_ndk(tmp_path)
+    missing = ndk / "toolchains" / "llvm" / "prebuilt" / "host-x86_64" / "sysroot" / "NOTICE"
+    missing.unlink()
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "main.c").write_text("int main(void) { return 0; }\n")
+    (source / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.31)\nproject(NoticesProbe C)\n"
+        "find_package(Python3 COMPONENTS Interpreter REQUIRED)\n"
+        f'include("{NOTICES_CMAKE.as_posix()}")\n'
+        "add_executable(Plain main.c)\nbe_add_third_party_notices(Plain)\n")
+    build = tmp_path / "build"
+    run(["cmake", "-S", str(source), "-B", str(build), *GENERATOR, *android_definitions(ndk, "Release")], tmp_path)
+    result = subprocess.run(["cmake", "--build", str(build)], cwd=tmp_path, capture_output=True, text=True, check=False)
+    assert result.returncode != 0
+    assert missing.as_posix() in result.stdout + result.stderr
+
+
+def test_a_host_build_and_a_per_target_program_get_no_ndk_section(tmp_path):
+    ndk = make_ndk(tmp_path)
+    body = ("add_executable(Plain main.c)\nbe_add_third_party_notices(Plain)\n"
+            "add_executable(Server main.c)\nbe_add_third_party_notices(Server PER_TARGET)\n")
+    host = make_project(tmp_path / "host", body, [f"-DANDROID_NDK_ROOT={ndk.as_posix()}"])
+    assert NDK_MARKER not in (host / FILE_NAME).read_text()
+    android = make_project(tmp_path / "android", body, android_definitions(ndk, "Release"))
+    assert NDK_MARKER in (android / FILE_NAME).read_text()
+    assert NDK_MARKER not in (android / "Server.notices.txt").read_text()
