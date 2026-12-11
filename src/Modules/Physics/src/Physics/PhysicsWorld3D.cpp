@@ -26,6 +26,11 @@ namespace BECore {
         return _state->world.IsBuilt();
     }
 
+    Span<const PhysicsContact> PhysicsWorld3D::GetContacts(PhysicsContactKind kind) const {
+        const Vector<PhysicsContact>& contacts = _state->contacts[static_cast<size_t>(kind)];
+        return {contacts.data(), contacts.size()};
+    }
+
     uint64_t PhysicsWorld3D::GetStepCount() const {
         return _state->stepCount;
     }
@@ -77,6 +82,7 @@ namespace BECore {
         }
         LogPhysicsProblems(component, problems);
         state.built.gravity = values.gravity;
+        state.built.hitSpeedThreshold = values.hitSpeedThreshold;
         state.world.SetGravity(ToJolt(values.gravity));
     }
 

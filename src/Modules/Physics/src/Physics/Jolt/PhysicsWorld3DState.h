@@ -2,6 +2,7 @@
 
 #include <BECore/Types/Types.h>
 #include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Internal/PhysicsContactSend.h>
 #include <Physics/Internal/PhysicsRecords.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Jolt/ColliderShapeBuilder3D.h>
@@ -51,7 +52,8 @@ namespace BECore {
         PhysicsRecords<PhysicsBodyRecord3D, true> bodies;
         PhysicsRecords<PhysicsColliderRecord3D, true> colliders;
         JoltWorld world;
-        PhysicsWorld3DValues built;  // of the built world: a change of one of them builds it anew
+        PhysicsWorld3DValues built;     // of the built world: a change of one of them builds it anew
+        PhysicsContactArrays contacts;  // of the last step, by kind
         uint64_t stepCount = 0;
         uint32_t threads = 0;              // PhysicsWorld3D::SetThreadCount()
         uint64_t seenMoveCount = 0;        // Scene::GetMoveCount() when the structure was last read

@@ -96,6 +96,9 @@ namespace BECore {
         if (values.maxBodies != bodies) {
             problems.Add(ContentSeverity::Error, "maxBodies", Format("'maxBodies' is {}, outside {} to {}: it is taken as {}", bodies, 1, PhysicsLimits::kMaxBodies, values.maxBodies));
         }
+        const float mostSpeed = PhysicsLimits::kMaxSpeed * values.unitsPerMeter;
+        const float hitSpeed = CheckPhysicsValue(component.GetHitSpeedThreshold(), 0.0f, mostSpeed, PhysicsLimits::kDefaultHitSpeed3D, "hitSpeedThreshold", problems);
+        values.hitSpeedThreshold = hitSpeed / values.unitsPerMeter;
         return values;
     }
 

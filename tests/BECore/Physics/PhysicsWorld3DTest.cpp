@@ -183,6 +183,34 @@ namespace BECore::Tests {
         EXPECT_EQ(CountFindings(Validate(), ContentSeverity::Error, "World3D", "gravity", "taken as -9.81"), 1u);
     }
 
+    TEST_F(PhysicsWorld3DTest, AWriteOfTheHitSpeedThresholdReachesTheLiveWorldWithoutDroppingIt) {
+        ASSERT_NO_FATAL_FAILURE(Load(R"(<node name="World3D"><components><component type="PhysicsWorld3DComponent" unitsPerMeter="2" hitSpeedThreshold="10"/></components></node>)"));
+        Step();
+        ASSERT_TRUE(Physics3D().IsBuilt());
+        // The world takes metres per second
+        EXPECT_NEAR(Physics3D().GetState().built.hitSpeedThreshold, 5.0f, kGravityTolerance);
+        const JPH::PhysicsSystem* const system = &JoltSystem();
+
+        Component<PhysicsWorld3DComponent>("World3D").SetHitSpeedThreshold(40.0f);
+
+        ASSERT_TRUE(Physics3D().IsBuilt());
+        EXPECT_EQ(&JoltSystem(), system);
+        EXPECT_NEAR(Physics3D().GetState().built.hitSpeedThreshold, 20.0f, kGravityTolerance);
+    }
+
+    TEST_F(PhysicsWorld3DTest, AHitSpeedThresholdBelowZeroOrNotANumberIsAFindingAndTheDefaultIsTaken) {
+        ASSERT_NO_FATAL_FAILURE(Load(R"(<node name="World3D"><components><component type="PhysicsWorld3DComponent" hitSpeedThreshold="-4"/></components></node>)"));
+        EXPECT_EQ(CountFindings(Validate(), ContentSeverity::Error, "World3D", "hitSpeedThreshold", "taken as 0"), 1u);
+
+        PhysicsWorld3DComponent& world = Component<PhysicsWorld3DComponent>("World3D");
+        world.SetHitSpeedThreshold(std::numeric_limits<float>::quiet_NaN());
+        EXPECT_EQ(CountFindings(Validate(), ContentSeverity::Error, "World3D", "hitSpeedThreshold", "taken as 1"), 1u);
+
+        Step();
+        ASSERT_TRUE(Physics3D().IsBuilt());
+        EXPECT_EQ(Physics3D().GetState().built.hitSpeedThreshold, 1.0f);
+    }
+
     TEST_F(PhysicsWorld3DTest, TheThreadCountReadBackIsThatOfTheBuiltWorld) {
         ASSERT_NO_FATAL_FAILURE(Load(kWorld3D));
         Physics3D().SetThreadCount(1);
