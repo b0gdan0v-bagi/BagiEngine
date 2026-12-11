@@ -9,6 +9,7 @@
 #include <Physics/Jolt/ColliderShapeBuilder3D.h>
 #include <Physics/Jolt/ColliderTag3D.h>
 #include <Physics/Jolt/JoltWorld.h>
+#include <Physics/Jolt/ModelShapeCache3D.h>
 #include <Physics/Jolt/PhysicsContactListener3D.h>
 #include <Physics/Jolt/PhysicsPose3D.h>
 #include <Physics/Jolt/PhysicsSensors3D.h>
@@ -59,6 +60,7 @@ namespace BECore {
         Vector<PhysicsWorld3DComponent*> worlds;  // in the order they registered; the first one runs the world
         PhysicsRecords<PhysicsBodyRecord3D, true> bodies;
         PhysicsRecords<PhysicsColliderRecord3D, true> colliders;
+        ModelShapeCache3D modelShapes;      // before the world: what it cooked is restored into shapes the world's bodies hold
         PhysicsContactListener3D listener;  // before the world: the system holds a pointer to it, so it goes first
         JoltWorld world;
         PhysicsLayers layers;                          // cleared with the world

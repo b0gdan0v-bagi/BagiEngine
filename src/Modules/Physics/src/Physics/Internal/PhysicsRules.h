@@ -37,6 +37,10 @@ namespace BECore {
         inline constexpr float kMaxScale = 1.0e6f;
         /// The least side or radius of a 3D shape, in metres: Jolt holds far less, but the mass and the contacts of a speck are noise
         inline constexpr float kMinShapeMetres = 1.0e-3f;
+        /// The rounding of a convex hull's corners, in metres; Jolt makes it smaller for a hull too small to hold it
+        inline constexpr float kHullConvexRadiusMetres = 0.05f;
+        /// The least ball that fits inside a convex hull, in metres: Jolt builds a hull of flat or collinear points with no volume and no mass
+        inline constexpr float kMinHullInnerRadiusMetres = 0.5f * kMinShapeMetres;
         inline constexpr float kDefaultUnitsPerMeter = 100.0f;
         inline constexpr float kMinUnitsPerMeter = 1.0e-3f;
         inline constexpr float kMaxUnitsPerMeter = 1.0e6f;
