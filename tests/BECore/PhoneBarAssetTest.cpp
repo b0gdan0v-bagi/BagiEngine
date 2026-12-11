@@ -11,7 +11,9 @@
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
+#include <Widgets/EditorLayout/MainToolbar.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
@@ -24,7 +26,8 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
+        constexpr ImVec2 kDesktopDisplay{1280.0f, 720.0f};
+        constexpr ImVec2 kPhoneDisplay{360.0f, 640.0f};
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr int kSettleFrames = 3;
         constexpr StringView kAsset = "PhoneBarPanel";
@@ -97,10 +100,11 @@ namespace BECore::Tests {
             _hostHandle = EditorLayoutHostRegistry::GetInstance().Register(*_host);
             _viewportHandle = EditorPanelRegistry::GetInstance().Register(kViewport, _viewport);
             _consoleHandle = EditorPanelRegistry::GetInstance().Register(kConsole, _console);
+            _configEditorHandle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kConfigEditor, _configEditor);
 
             ImGui::CreateContext();
             ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
+            io.DisplaySize = _displaySize;
             io.IniFilename = nullptr;
             io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
             _fonts = LoadImGuiFonts(io, _buffers);
@@ -114,6 +118,7 @@ namespace BECore::Tests {
             _index.Disarm();
             ImGui::DestroyContext();
             SetActiveImGuiFonts({});
+            _configEditorHandle.Reset();
             _consoleHandle.Reset();
             _viewportHandle.Reset();
             _hostHandle.Reset();
@@ -140,13 +145,32 @@ namespace BECore::Tests {
                 _widget->Update();
             }
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-            ImGui::SetNextWindowSize(kDisplaySize);
+            ImGui::SetNextWindowSize(_displaySize);
             constexpr ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground;
             if (ImGui::Begin(kHostName, nullptr, hostFlags)) {
-                PanelBarsRegistry::Draw(kAsset);
+                // As EditorLayoutWidget::DrawPhoneBar draws it
+                constexpr ImGuiWindowFlags barFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoSavedSettings;
+                _frameHeight = ImGui::GetFrameHeight();
+                _barHeight = MainToolbar::GetHeight();
+                if (ImGui::BeginChild("##PhoneBar", ImVec2(0.0f, _barHeight), ImGuiChildFlags_AlwaysUseWindowPadding, barFlags)) {
+                    PanelBarsRegistry::Draw(kAsset);
+                    const ImGuiWindow* bar = ImGui::GetCurrentWindow();
+                    _barSize = bar->Size;
+                    _barScrollMax = bar->ScrollMax;
+                }
+                ImGui::EndChild();
             }
             ImGui::End();
             ImGui::Render();
+        }
+
+        /// The profile of the Phone layout on a phone's display: 360 by 640, the Touch sizes and their font factor
+        void UseTouchPhone() {
+            _displaySize = kPhoneDisplay;
+            ImGui::GetIO().DisplaySize = kPhoneDisplay;
+            ImGuiStyle& style = ImGui::GetStyle();
+            ApplyImGuiTheme(style, 1.0f, ImGuiSizeProfile::Touch);
+            style.FontScaleDpi = GetImGuiFontFactor(ImGuiSizeProfile::Touch);
         }
 
         void Settle() {
@@ -175,6 +199,22 @@ namespace BECore::Tests {
             return nullptr;
         }
 
+        /// The visible item whose label ends with @p text: the label of an icon-and-text button is its glyph, a space and the text
+        const ImGuiItemRecord* FindEnding(StringView text) {
+            for (const ImGuiItemRecord& item : _index.Items()) {
+                if (item.visible && StringView(item.label).ends_with(text)) {
+                    return &item;
+                }
+            }
+            return nullptr;
+        }
+
+        void ClickText(StringView text) {
+            const ImGuiItemRecord* item = FindEnding(text);
+            ASSERT_NE(item, nullptr) << String(text.data(), text.size()).c_str();
+            ClickItem(*item);
+        }
+
         void Click(StringView id) {
             const ImGuiItemRecord* item = Find(id);
             ASSERT_NE(item, nullptr) << String(id.data(), id.size()).c_str();
@@ -201,8 +241,15 @@ namespace BECore::Tests {
         EditorLayoutHostHandle _hostHandle;
         FakePanel _viewport{true};
         FakePanel _console{false};
+        FakePanel _configEditor{false};
         EditorPanelHandle _viewportHandle;
         EditorPanelHandle _consoleHandle;
+        EditorPanelHandle _configEditorHandle;
+        ImVec2 _displaySize = kDesktopDisplay;
+        ImVec2 _barSize;
+        float _frameHeight = 0.0f;
+        float _barHeight = 0.0f;
+        ImVec2 _barScrollMax;
         ImGuiFontBuffers _buffers;
         ImGuiFonts _fonts;
         ImGuiItemIndex _index;
@@ -223,7 +270,7 @@ namespace BECore::Tests {
         EXPECT_NE(Find("stop"), nullptr);
     }
 
-    TEST_F(PhoneBarAssetTest, PauseNeedsARunningGameAndThePaletteButtonRunsItsCommand) {
+    TEST_F(PhoneBarAssetTest, PauseNeedsARunningGameAndThePaletteIsInTheMoreDropdown) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         ASSERT_NO_FATAL_FAILURE(Click("pause"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePause), 0u);
@@ -232,19 +279,24 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("pause"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePause), 1u);
 
-        ASSERT_NO_FATAL_FAILURE(Click("palette"));
+        EXPECT_EQ(FindEnding("Command palette"), nullptr) << "the palette button is in the closed dropdown";
+        ASSERT_NO_FATAL_FAILURE(Click("more"));
+        ASSERT_NO_FATAL_FAILURE(ClickText("Command palette"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kViewCommandPalette), 1u);
+        EXPECT_EQ(FindEnding("Command palette"), nullptr) << "a pick closes the dropdown";
     }
 
     TEST_F(PhoneBarAssetTest, UndoAndRedoAreDisabledWhileTheUndoTargetHasNoStep) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        ASSERT_NO_FATAL_FAILURE(Click("undo"));
-        ASSERT_NO_FATAL_FAILURE(Click("redo"));
+        ASSERT_NO_FATAL_FAILURE(Click("more"));
+        ASSERT_NO_FATAL_FAILURE(ClickText("Undo"));
+        ASSERT_NO_FATAL_FAILURE(ClickText("Redo"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kEditUndo), 0u);
         EXPECT_EQ(_commands.Count(EditorCommandIds::kEditRedo), 0u);
+        EXPECT_NE(FindEnding("Undo"), nullptr) << "a disabled button leaves the dropdown open";
     }
 
-    TEST_F(PhoneBarAssetTest, ThePanelListNamesTheCurrentPageAndAPickOpensAClosedPanel) {
+    TEST_F(PhoneBarAssetTest, ThePanelListNamesTheCurrentPageAndAPickOpensAClosedPanelAndClosesTheList) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         EXPECT_EQ(FindLabelled("Console"), nullptr) << "the list is closed";
 
@@ -256,15 +308,43 @@ namespace BECore::Tests {
         EXPECT_EQ(StringView(_commands.lastArgument), "Console");
         EXPECT_TRUE(_console.isOpen);
         EXPECT_EQ(_host->phonePages.GetCurrent(), kConsole);
+        EXPECT_EQ(FindLabelled("Viewport"), nullptr) << "the pick closed the list";
     }
 
-    TEST_F(PhoneBarAssetTest, TheLayoutDropdownRunsTheLayoutCommands) {
+    TEST_F(PhoneBarAssetTest, TheMoreDropdownRunsTheLayoutCommands) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        ASSERT_NO_FATAL_FAILURE(Click("layout"));
-        const ImGuiItemRecord* desktop = FindLabelled("Desktop");
-        ASSERT_NE(desktop, nullptr);
-        ClickItem(*desktop);
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kViewLayoutDesktop), 1u);
+        struct Row {
+            StringView id;
+            PoolString command;
+        };
+        const Row rows[] = {{"Layout: Auto", EditorCommandIds::kViewLayoutAuto}, {"Layout: Desktop", EditorCommandIds::kViewLayoutDesktop}, {"Layout: Phone", EditorCommandIds::kViewLayoutPhone}};
+        for (const Row& row : rows) {
+            ASSERT_NO_FATAL_FAILURE(Click("more"));
+            ASSERT_NO_FATAL_FAILURE(ClickText(row.id));
+            EXPECT_EQ(_commands.Count(row.command), 1u) << String(row.id.data(), row.id.size()).c_str();
+        }
+    }
+
+    TEST_F(PhoneBarAssetTest, AtTouchSizesOnA360UnitScreenTheBarFitsItsHeightAndScrollsNowhereWithTheLongestPageTitle) {
+        UseTouchPhone();
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        ASSERT_NO_FATAL_FAILURE(Click("pages"));
+        const ImGuiItemRecord* configEditor = FindLabelled("Config Editor");
+        ASSERT_NE(configEditor, nullptr);
+        ClickItem(*configEditor);
+        ASSERT_EQ(_host->phonePages.GetCurrent(), EditorPanelIds::kConfigEditor);
+
+        EXPECT_GE(_frameHeight, 40.0f);
+        EXPECT_EQ(_barSize.y, _barHeight);
+        EXPECT_LE(_barSize.x, kPhoneDisplay.x);
+        EXPECT_EQ(_barScrollMax.x, 0.0f) << "the bar scrolls sideways";
+        EXPECT_EQ(_barScrollMax.y, 0.0f) << "the bar's content is taller than the bar";
+        for (const StringView id : {"pages", "play", "pause", "more"}) {
+            const ImGuiItemRecord* item = Find(id);
+            ASSERT_NE(item, nullptr) << String(id.data(), id.size()).c_str();
+            EXPECT_GE(item->minX, 0.0f) << String(id.data(), id.size()).c_str();
+            EXPECT_LE(item->maxX, kPhoneDisplay.x) << String(id.data(), id.size()).c_str();
+        }
     }
 
 }  // namespace BECore::Tests

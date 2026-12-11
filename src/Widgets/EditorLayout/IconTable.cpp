@@ -28,6 +28,7 @@ namespace BECore {
             {"copy", ICON_LC_COPY},
             {"crop", ICON_LC_CROP},
             {"download", ICON_LC_DOWNLOAD},
+            {"ellipsis", ICON_LC_ELLIPSIS},
             {"eye", ICON_LC_EYE},
             {"file", ICON_LC_FILE},
             {"file-code", ICON_LC_FILE_CODE},
