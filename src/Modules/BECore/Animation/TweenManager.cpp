@@ -13,10 +13,22 @@ namespace BECore {
         return _manager != nullptr ? _manager->SlotOf(_id).progress : _progress;
     }
 
+    float TweenHandle::GetTime() const {
+        return _manager != nullptr ? TweenManager::TimeOf(_manager->SlotOf(_id)) : _time;
+    }
+
     void TweenHandle::Cancel() {
         if (_manager != nullptr) {
             _manager->CancelTween(_id);
         }
+    }
+
+    bool TweenHandle::Seek(float seconds) {
+        return _manager != nullptr && _manager->SeekTween(_id, seconds);
+    }
+
+    bool TweenHandle::SetSpeed(float speed) {
+        return _manager != nullptr && _manager->SetSpeedOfTween(_id, speed);
     }
 
     TweenManager::~TweenManager() {
@@ -131,6 +143,7 @@ namespace BECore {
         // callback runs after it. The raw pointer is safe: the timeline belongs to the setter, which belongs to the slot, and the handle outlives a setter
         // that runs (`_steppingOwner`)
         running->SetStopCheck([tween = handle.Get()] { return tween->IsFinished(); });
+        SlotOf(handle->_id).timeline = running;
         return handle;
     }
 
@@ -161,6 +174,7 @@ namespace BECore {
         // The state first, the callables after: their destructors may reach this tween or the manager again and must see it finished
         handle._state = terminal;
         handle._progress = slot.progress;
+        handle._time = TimeOf(slot);  // before the setter, which owns the timeline of an endless run, can go
         handle._manager = nullptr;
         slot.state = terminal;
         --_liveCounts[+slot.frameClass];
@@ -191,6 +205,104 @@ namespace BECore {
         ResumeWaiters(handle, clearCount);
     }
 
+    bool TweenManager::Seek(const IntrusivePtr<TweenHandle>& handle, float seconds) {
+        return handle != nullptr && handle->_manager == this && SeekTween(handle->_id, seconds);
+    }
+
+    bool TweenManager::SeekTween(uint32_t id, float seconds) {
+        Timeline* const timeline = SlotOf(id).timeline;
+        if (timeline == nullptr || !IsLive(SlotOf(id).state) || std::isnan(seconds)) {
+            return false;
+        }
+        const bool endless = SlotOf(id).mode == TweenRunMode::Endless;
+        if (endless && !std::isfinite(seconds)) {
+            return false;
+        }
+        seconds = std::max(seconds, 0.0f);
+        const float duration = SlotOf(id).duration;
+        if (!endless) {
+            seconds = std::min(seconds, duration);
+        }
+
+        // Setters run inside the call, so `_slots` must not move (see `_slots`); a seek from a walk leaves the end of it to that walk
+        const bool nestedWalk = _walking;
+        _walking = true;
+        // The tween is stepping while its setters run: a cancel from one of them must not destroy the timeline under the seek. When the seek
+        // comes from a setter of this very tween, the walk that called it releases it; from another tween's setter, we release it here and give
+        // that tween's own pending release back
+        const uint32_t outerStepping = _stepping;
+        const bool inOwnSetter = outerStepping == id;
+        IntrusivePtr<TweenHandle> outerOwner;
+        if (!inOwnSetter) {
+            outerOwner = std::move(_steppingOwner);
+        }
+        _stepping = id;
+        timeline->Seek(seconds);
+        _stepping = outerStepping;
+
+        Slot& slot = SlotOf(id);  // not kept across the setters: a start from one of them may have moved `_pending`
+        if (IsLive(slot.state)) {
+            slot.state = TweenState::Running;
+            slot.elapsed = slot.delay + (endless ? 0.0f : seconds);
+            slot.progress = endless ? 0.0f : (duration > 0.0f ? seconds / duration : 1.0f);
+        }
+        if (!inOwnSetter) {
+            if (!IsLive(slot.state)) {
+                const IntrusivePtr<TweenHandle> owner = std::move(_steppingOwner);
+                const TweenApply released = std::move(slot.apply);
+            }
+            _steppingOwner = std::move(outerOwner);
+        }
+        if (!nestedWalk) {
+            EndWalk();
+        }
+        return true;
+    }
+
+    bool TweenManager::SetSpeed(const IntrusivePtr<TweenHandle>& handle, float speed) {
+        return handle != nullptr && handle->_manager == this && SetSpeedOfTween(handle->_id, speed);
+    }
+
+    bool TweenManager::SetSpeedOfTween(uint32_t id, float speed) {
+        if (!std::isfinite(speed) || !(speed > 0.0f)) {
+            return false;
+        }
+        Slot& slot = SlotOf(id);
+        if (slot.timeline == nullptr || !IsLive(slot.state)) {
+            return false;
+        }
+        slot.speed = speed;
+        return true;
+    }
+
+    float TweenManager::TimeOf(const Slot& slot) {
+        switch (slot.mode) {
+            case TweenRunMode::Endless:
+                return slot.state == TweenState::Waiting || slot.timeline == nullptr ? 0.0f : slot.timeline->GetTime();
+            case TweenRunMode::Loop:
+                return slot.state == TweenState::Waiting ? 0.0f : slot.elapsed;
+            case TweenRunMode::Once:
+                break;
+        }
+        return std::clamp(slot.elapsed - slot.delay, 0.0f, std::max(slot.duration, 0.0f));
+    }
+
+    void TweenManager::AddElapsed(Slot& slot, float dt) {
+        if (slot.speed == 1.0f) {
+            slot.elapsed += dt;
+            return;
+        }
+        if (slot.state != TweenState::Waiting) {
+            slot.elapsed += dt * slot.speed;
+            return;
+        }
+        // The delay is game time, the speed scales what is left of the step after it
+        slot.elapsed += dt;
+        if (slot.elapsed > slot.delay) {
+            slot.elapsed = slot.delay + (slot.elapsed - slot.delay) * slot.speed;
+        }
+    }
+
     void TweenManager::Complete(Slot& slot) {
         Retired retired = Retire(slot, TweenState::Completed);
         const uint32_t clearCount = _clearCount;
@@ -216,15 +328,15 @@ namespace BECore {
     }
 
     void TweenManager::StepEndless(Slot& slot, float dt) {
-        float seconds = dt;
+        float seconds = dt * slot.speed;
         if (slot.state == TweenState::Waiting) {
             slot.elapsed += dt;
             if (slot.elapsed < slot.delay) {
                 return;
             }
             slot.state = TweenState::Running;
-            seconds = slot.elapsed - slot.delay;  // rule 3: the time left after the delay
-            slot.elapsed = slot.delay;            // nothing grows past it: the timeline keeps the time
+            seconds = (slot.elapsed - slot.delay) * slot.speed;  // rule 3: the time left after the delay
+            slot.elapsed = slot.delay;                           // nothing grows past it: the timeline keeps the time
         }
         CallSetter(slot, seconds);
     }
@@ -246,6 +358,10 @@ namespace BECore {
         CallSetter(slot, Ease(slot.ease, slot.progress));
     }
 
+    bool TweenManager::IsRunDone(const Slot& slot) {
+        return slot.duration <= 0.0f || slot.elapsed - slot.delay >= slot.duration;
+    }
+
     void TweenManager::Step(Slot& slot, float dt) {
         if (slot.mode == TweenRunMode::Loop) {
             StepLoop(slot, dt);
@@ -255,7 +371,7 @@ namespace BECore {
             StepEndless(slot, dt);
             return;
         }
-        slot.elapsed += dt;
+        AddElapsed(slot, dt);
         if (slot.elapsed < slot.delay) {
             return;
         }
@@ -265,7 +381,8 @@ namespace BECore {
         const bool done = slot.duration <= 0.0f || running >= slot.duration;
         slot.progress = done ? 1.0f : running / slot.duration;
         CallSetter(slot, Ease(slot.ease, slot.progress));
-        if (done && IsLive(slot.state)) {
+        // Asked again: a clip may have sought the run from inside the setter, which moved its time
+        if (IsLive(slot.state) && IsRunDone(slot)) {
             Complete(slot);
         }
     }

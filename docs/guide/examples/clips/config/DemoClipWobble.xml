@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<Clip>
+  <tracks>
+    <track path="component/TransformComponent/x" kind="Float">
+      <keys>
+        <key time="0" ease="SineInOut" value="560"/>
+        <key time="0.5" ease="SineInOut" value="584"/>
+        <key time="1" value="560"/>
+      </keys>
+    </track>
+  </tracks>
+</Clip>

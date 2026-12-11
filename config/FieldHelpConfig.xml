@@ -1,6 +1,10 @@
 <?xml version="1.0"?>
 <root>
   <entries>
+    <item component="AnimationPlayerComponent" field="clip" text="An animation clip written here: tracks that change fields of this node and the nodes below it over time. Used when Clip Name is empty." />
+    <item component="AnimationPlayerComponent" field="clipName" text="The clip of the config of this name (config/&lt;name&gt;.xml); it wins over the clip written here. Empty uses the clip written here." />
+    <item component="AnimationPlayerComponent" field="playOnStart" text="Plays the clip when the component is attached; off, it waits for a Play." />
+    <item component="AnimationPlayerComponent" field="speed" text="Clip seconds per second of game time: 2 runs the clip twice as fast, 0.5 half as fast." />
     <item component="AnimatorComponent" field="clip" text="The clip of the model the base layer plays; empty plays nothing. A change cross-fades to it." />
     <item component="AnimatorComponent" field="events" text="Named moments of clips: each time the animation plays past one, an AnimationClipEvent is sent." />
     <item component="AnimatorComponent" field="fade" text="How long a change of clip cross-fades, in seconds; 0 cuts." />
