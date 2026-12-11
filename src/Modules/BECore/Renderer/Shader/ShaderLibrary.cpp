@@ -44,7 +44,7 @@ namespace BECore {
 
         void Prefix(StringView file, Vector<String>& messages, Vector<String>& findings) {
             for (const String& message : messages) {
-                findings.push_back(Format("{}: {}", file, message));
+                findings.push_back(file.empty() ? message : Format("{}: {}", file, message));
             }
         }
 
@@ -108,7 +108,8 @@ namespace BECore {
         }
         const Path source = fs.ResolvePath(Format("{}{}/{}", ConfigPrefix(), ShaderContent::kFolder, descriptor->source));
         if (source.Empty()) {
-            return std::unexpected(Vector<String>{Format("{}: the source '{}' is in no layer of config/{}", descriptorFile, descriptor->source, ShaderContent::kFolder)});
+            const String where = descriptorFile.empty() ? String() : Format("{}: ", descriptorFile);
+            return std::unexpected(Vector<String>{Format("{}the source '{}' is in no layer of config/{}", where, descriptor->source, ShaderContent::kFolder)});
         }
         ShaderCompileRequest request;
         request.sourcePath = String(source.View());

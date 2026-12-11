@@ -47,7 +47,7 @@ namespace BECore {
      *
      * The source is looked up in `config/shaders` through the layers of @p fs, the top layer first, and the include folders are the `shaders` folder of
      * every layer, top first, so a game's file of a name wins for the source and for what it includes. The error is every finding, each starting with
-     * @p descriptorFile.
+     * @p descriptorFile (no prefix when it is empty).
      */
     [[nodiscard]] std::expected<ShaderCompileRequest, Vector<String>> MakeShaderCompileRequest(const FileSystem& fs, StringView descriptorFile, StringView descriptorText,
                                                                                                const ShaderCompileEnvironment& environment);
