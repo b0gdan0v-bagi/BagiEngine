@@ -12,6 +12,7 @@ namespace BECore {
 
     class ColliderShapeBuilder;
     class PhysicsWorld2D;
+    class PhysicsWorld3D;
 
     /**
      * @brief The base of a shape of a body: that of the RigidBodyComponent of its node, else of the nearest node above with one; without one, and
@@ -46,7 +47,7 @@ namespace BECore {
         [[nodiscard]] Vec3 GetOffset() const {
             return _offset;
         }
-        /// In kilograms per square metre: what the mass of a dynamic body is made of
+        /// In kilograms per square metre in a 2D world and per cubic metre in a 3D one: what the mass of a dynamic body is made of
         [[nodiscard]] float GetDensity() const {
             return _density;
         }
@@ -91,7 +92,7 @@ namespace BECore {
         virtual void BuildShape(ColliderShapeBuilder& builder) const = 0;
 
     private:
-        template <typename Record>
+        template <typename Record, bool kIn3D>
         friend class PhysicsRecords;
 
         BE_REFLECT_FIELD PhysicsVec3 _offset;
@@ -106,8 +107,11 @@ namespace BECore {
         BE_REFLECT_FIELD float _hitActionMinSpeed = 0.0f;
         BE_REFLECT_FIELD PoolString _collisionLayer;
         BE_REFLECT_FIELD Vector<PoolString> _collisionMask;
-        PhysicsWorld2D* _world = nullptr;  // where this component is registered
-        uint32_t _physicsRecord = 0;       // its record there
+        // Registered with the 2D and the 3D system of its scene alike: the one whose world component the scene has runs
+        PhysicsWorld2D* _world = nullptr;
+        PhysicsWorld3D* _world3D = nullptr;
+        uint32_t _physicsRecord = 0;    // its record in _world
+        uint32_t _physicsRecord3D = 0;  // and in _world3D
     };
 
 }  // namespace BECore

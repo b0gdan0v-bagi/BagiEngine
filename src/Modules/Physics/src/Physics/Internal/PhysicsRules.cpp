@@ -160,6 +160,15 @@ namespace BECore {
         return false;
     }
 
+    void NumberPhysicsComponents(const SceneNode& node, HashMap<const IComponent*, uint32_t>& order) {
+        for (const auto& component : node.GetComponents()) {
+            order.emplace(component.Get(), static_cast<uint32_t>(order.size()));
+        }
+        for (const auto& child : node.GetChildren()) {
+            NumberPhysicsComponents(*child, order);
+        }
+    }
+
     RigidBodyComponent* FindBodyComponent(const SceneNode& node) {
         for (const auto& component : node.GetComponents()) {
             if (RigidBodyComponent* const body = component->Cast<RigidBodyComponent>()) {

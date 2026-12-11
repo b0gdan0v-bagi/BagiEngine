@@ -8,6 +8,7 @@
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <Physics/PhysicsWorld2D.h>
+#include <Physics/PhysicsWorld3D.h>
 
 namespace BECore {
 
@@ -15,6 +16,8 @@ namespace BECore {
         if (Scene* const scene = GetNode().TryGetScene()) {
             _world = &scene->GetOrMakeSystem<PhysicsWorld2D>();
             _world->AddBody(*this, {});
+            _world3D = &scene->GetOrMakeSystem<PhysicsWorld3D>();
+            _world3D->AddBody(*this, {});
         }
     }
 
@@ -23,11 +26,18 @@ namespace BECore {
             _world->RemoveBody(*this, {});
             _world = nullptr;
         }
+        if (_world3D != nullptr) {
+            _world3D->RemoveBody(*this, {});
+            _world3D = nullptr;
+        }
     }
 
     void RigidBodyComponent::OnPropertyWritten(StringView field) {
         if (_world != nullptr) {
             _world->ApplyField(*this, field, {});
+        }
+        if (_world3D != nullptr) {
+            _world3D->ApplyField(*this, field, {});
         }
     }
 
@@ -62,7 +72,11 @@ namespace BECore {
     }
 
     Vec3 RigidBodyComponent::GetLinearVelocity() const {
-        if (_world != nullptr) {
+        if (_world3D != nullptr && _world3D->IsBuilt()) {
+            if (const Optional<Vec3> live = _world3D->FindLinearVelocity(*this, {})) {
+                return *live;
+            }
+        } else if (_world != nullptr) {
             if (const Optional<Vec3> live = _world->FindLinearVelocity(*this, {})) {
                 return *live;
             }
@@ -78,7 +92,11 @@ namespace BECore {
     }
 
     Vec3 RigidBodyComponent::GetAngularVelocity() const {
-        if (_world != nullptr) {
+        if (_world3D != nullptr && _world3D->IsBuilt()) {
+            if (const Optional<Vec3> live = _world3D->FindAngularVelocity(*this, {})) {
+                return *live;
+            }
+        } else if (_world != nullptr) {
             if (const Optional<Vec3> live = _world->FindAngularVelocity(*this, {})) {
                 return *live;
             }
@@ -99,6 +117,9 @@ namespace BECore {
     }
 
     bool RigidBodyComponent::IsAwake() const {
+        if (_world3D != nullptr && _world3D->IsBuilt()) {
+            return _world3D->IsAwake(*this, {});
+        }
         return _world != nullptr && _world->IsAwake(*this, {});
     }
 

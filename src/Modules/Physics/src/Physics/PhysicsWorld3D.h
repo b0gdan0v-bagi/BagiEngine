@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Math/Vec3.h>
 #include <BECore/Scene/SceneSystem.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/PassKey.h>
@@ -7,7 +8,9 @@
 
 namespace BECore {
 
+    class ColliderComponent;
     class PhysicsWorld3DComponent;
+    class RigidBodyComponent;
     class Scene;
     struct PhysicsWorld3DState;
 
@@ -15,8 +18,9 @@ namespace BECore {
      * @brief The 3D physics of one scene: from the first step until the world component leaves, the Jolt world made of its components
      * (`Physics/Jolt/CLAUDE.md`)
      *
-     * It steps for the first PhysicsWorld3DComponent of the scene; without one nothing is simulated, and a scene that has a PhysicsWorld2DComponent is
-     * simulated in 2D only.
+     * A physics component makes it as it is attached, as it does the PhysicsWorld2D, so the order of the nodes of a scene does not matter. It steps for
+     * the first PhysicsWorld3DComponent of the scene; without one nothing is simulated, and a scene that has a PhysicsWorld2DComponent is simulated in 2D
+     * only.
      */
     class PhysicsWorld3D final : public SceneSystem {
     public:
@@ -44,6 +48,20 @@ namespace BECore {
         /// False when nothing was stepped: @p component is not the running one, or the scene is simulated in 2D
         bool Step(const PhysicsWorld3DComponent& component, float deltaTime, PassKey<PhysicsWorld3DComponent>);
 
+        void AddBody(RigidBodyComponent& component, PassKey<RigidBodyComponent>);
+        void RemoveBody(RigidBodyComponent& component, PassKey<RigidBodyComponent>);
+        /// After a field of the body was written, @p field its name, empty when the writer does not say which
+        void ApplyField(const RigidBodyComponent& component, StringView field, PassKey<RigidBodyComponent>);
+        /// Empty while the component has no Jolt body that is switched on
+        [[nodiscard]] Optional<Vec3> FindLinearVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) const;
+        [[nodiscard]] Optional<Vec3> FindAngularVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) const;
+        [[nodiscard]] bool IsAwake(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) const;
+
+        void AddCollider(ColliderComponent& component, PassKey<ColliderComponent>);
+        void RemoveCollider(ColliderComponent& component, PassKey<ColliderComponent>);
+        /// After a field of the collider was written from outside: its shape is made anew at the next step
+        void ApplyChange(const ColliderComponent& component, PassKey<ColliderComponent>);
+
     private:
         /// Makes the Jolt world with the settings of @p settings
         void Build(const PhysicsWorld3DComponent& settings);
@@ -51,6 +69,9 @@ namespace BECore {
         void Drop();
         /// True when the scene has a 2D world component, which wins; logs that once while it is so
         bool IsRunIn2D();
+        void SortRecordsByTree();
+        /// Reads again who owns each collider and what stands above each body, after a change of the components or a move of a node
+        void ReadStructure();
 
         Scene& _scene;
         UniquePtr<PhysicsWorld3DState> _state;

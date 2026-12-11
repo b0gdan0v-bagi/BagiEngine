@@ -26,16 +26,6 @@ namespace BECore {
             return static_cast<int32_t>(eastl::min(RequestedPhysicsThreads(requested, pool), static_cast<uint32_t>(B2_MAX_WORKERS)));
         }
 
-        /// A number for each component below @p node, in tree order: a node's own, then its children's
-        void NumberComponents(const SceneNode& node, HashMap<const IComponent*, uint32_t>& order) {
-            for (const auto& component : node.GetComponents()) {
-                order.emplace(component.Get(), static_cast<uint32_t>(order.size()));
-            }
-            for (const auto& child : node.GetChildren()) {
-                NumberComponents(*child, order);
-            }
-        }
-
     }  // namespace
 
     PhysicsWorld2D::PhysicsWorld2D(Scene& scene) : _scene(scene), _state(MakeUnique<PhysicsWorld2DState>()) {}
@@ -299,7 +289,7 @@ namespace BECore {
 
     void PhysicsWorld2D::SortRecordsByTree() {
         HashMap<const IComponent*, uint32_t> order;
-        NumberComponents(_scene.GetRootNode(), order);
+        NumberPhysicsComponents(_scene.GetRootNode(), order);
         _state->bodies.Sort(order);
         _state->colliders.Sort(order);
         _state->joints.Sort(order);

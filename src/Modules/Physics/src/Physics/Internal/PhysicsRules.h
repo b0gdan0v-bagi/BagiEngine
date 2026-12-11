@@ -135,6 +135,9 @@ namespace BECore {
     /// then clamps it to what its engine takes
     [[nodiscard]] uint32_t RequestedPhysicsThreads(uint32_t requested, const ThreadPool* pool);
 
+    /// A number for each component of @p node and below it, in tree order: a node's own, then its children's. The order a world creates its objects in
+    void NumberPhysicsComponents(const SceneNode& node, HashMap<const IComponent*, uint32_t>& order);
+
     /// The first RigidBodyComponent of @p node, null without one
     [[nodiscard]] RigidBodyComponent* FindBodyComponent(const SceneNode& node);
 

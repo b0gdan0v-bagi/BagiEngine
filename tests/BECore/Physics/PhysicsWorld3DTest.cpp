@@ -3,8 +3,11 @@
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Physics/PhysicsSceneTestSupport3D.h>
 #include <Common/LogRecorder.h>
+#include <Physics/Components/BoxColliderComponent.h>
 #include <Physics/Components/PhysicsWorld2DComponent.h>
 #include <Physics/Components/PhysicsWorld3DComponent.h>
+#include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Components/SphereColliderComponent.h>
 #include <Physics/PhysicsSimulation.h>
 #include <TaskSystem/TaskManager.h>
 
@@ -200,6 +203,79 @@ namespace BECore::Tests {
         EXPECT_EQ(world.GetMaxBodies(), 500u);
         EXPECT_EQ(world.GetGravity().y, -20.0f);
         EXPECT_EQ(world.GetGravity().z, 5.0f);
+    }
+
+    namespace {
+
+        template <typename Records>
+        size_t CountLive(const Records& records) {
+            size_t live = 0;
+            for (const auto& record : records.GetAll()) {
+                live += record.component != nullptr ? 1 : 0;
+            }
+            return live;
+        }
+
+        constexpr StringView kBodyWithChildCollider = R"(<node name="Body"><components><component type="TransformComponent" y="5"/><component type="RigidBodyComponent"/></components>
+            <children><node name="Part"><components><component type="TransformComponent"/><component type="SphereColliderComponent" radius="1"/></components></node></children></node>)";
+
+    }  // namespace
+
+    TEST_F(PhysicsWorld3DTest, BodiesAndCollidersRegisterOnceWhetherTheyComeBeforeOrAfterTheWorldComponentAndLeaveCleanly) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", BallNode("Early", 0.0f, 0.0f), kWorld3D)));
+        Step();
+        SceneNode& late = Insert(BallNode("Late", 1.0f, 1.0f));
+        Step();
+
+        const PhysicsWorld3DState& state = Physics3D().GetState();
+        EXPECT_EQ(CountLive(state.bodies), 2u);
+        EXPECT_EQ(CountLive(state.colliders), 2u);
+        EXPECT_EQ(state.bodies.GetAll().size(), 2u);
+        // The same two bodies are registered with the 2D system, which has no world component and steps nothing
+        EXPECT_EQ(CountLive(Physics().GetState().bodies), 2u);
+
+        Main().GetRootNode().RemoveChild(&late);
+        EXPECT_EQ(CountLive(state.bodies), 1u);
+        EXPECT_EQ(CountLive(state.colliders), 1u);
+        EXPECT_EQ(CountLive(Physics().GetState().bodies), 1u);
+        Step();
+        EXPECT_EQ(state.bodies.GetAll().size(), 1u);
+        EXPECT_EQ(state.colliders.GetAll().size(), 1u);
+
+        Node("Early").RemoveComponent("RigidBodyComponent"_intern);
+        EXPECT_EQ(CountLive(state.bodies), 0u);
+        EXPECT_EQ(CountLive(state.colliders), 1u);
+    }
+
+    TEST_F(PhysicsWorld3DTest, AColliderOnAChildResolvesItsOwnerBodyAndOneWithoutABodyHasNone) {
+        ASSERT_NO_FATAL_FAILURE(Load(
+            Format("{}{}<node name=\"Loose\"><components><component type=\"TransformComponent\"/><component type=\"BoxColliderComponent\"/></components></node>", kWorld3D, kBodyWithChildCollider)));
+        Step();
+
+        const PhysicsWorld3DState& state = Physics3D().GetState();
+        RigidBodyComponent* const body = &Component<RigidBodyComponent>("Body");
+        ColliderComponent* const part = &Component<SphereColliderComponent>("Part");
+        ColliderComponent* const loose = &Component<BoxColliderComponent>("Loose");
+        size_t checked = 0;
+        for (const PhysicsColliderRecord3D& record : state.colliders.GetAll()) {
+            if (record.component == part) {
+                EXPECT_EQ(record.owner, body);
+                ++checked;
+            } else if (record.component == loose) {
+                EXPECT_EQ(record.owner, nullptr);
+                ++checked;
+            }
+        }
+        EXPECT_EQ(checked, 2u);
+    }
+
+    TEST_F(PhysicsWorld3DTest, APhysicsComponentInASceneWithNo3DWorldComponentMakesNoJoltObject) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kWorld, BallNode("Ball", 0.0f, 0.0f))));
+        Step(3);
+
+        EXPECT_TRUE(Physics().IsBuilt());
+        EXPECT_FALSE(Physics3D().IsBuilt());
+        EXPECT_EQ(Physics3D().GetStepCount(), 0u);
     }
 
 }  // namespace BECore::Tests

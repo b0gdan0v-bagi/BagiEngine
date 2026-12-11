@@ -10,6 +10,7 @@
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <Physics/PhysicsWorld2D.h>
+#include <Physics/PhysicsWorld3D.h>
 #include <cmath>
 
 namespace BECore {
@@ -36,8 +37,14 @@ namespace BECore {
     }  // namespace
 
     void ColliderComponent::OnPropertyWritten(StringView field) {
-        if (_world != nullptr && eastl::find(kFieldsOutsideTheShape.begin(), kFieldsOutsideTheShape.end(), field) == kFieldsOutsideTheShape.end()) {
+        if (eastl::find(kFieldsOutsideTheShape.begin(), kFieldsOutsideTheShape.end(), field) != kFieldsOutsideTheShape.end()) {
+            return;
+        }
+        if (_world != nullptr) {
             _world->ApplyChange(*this, {});
+        }
+        if (_world3D != nullptr) {
+            _world3D->ApplyChange(*this, {});
         }
     }
 
@@ -74,6 +81,8 @@ namespace BECore {
         if (Scene* const scene = GetNode().TryGetScene()) {
             _world = &scene->GetOrMakeSystem<PhysicsWorld2D>();
             _world->AddCollider(*this, {});
+            _world3D = &scene->GetOrMakeSystem<PhysicsWorld3D>();
+            _world3D->AddCollider(*this, {});
         }
     }
 
@@ -81,6 +90,10 @@ namespace BECore {
         if (_world != nullptr) {
             _world->RemoveCollider(*this, {});
             _world = nullptr;
+        }
+        if (_world3D != nullptr) {
+            _world3D->RemoveCollider(*this, {});
+            _world3D = nullptr;
         }
     }
 

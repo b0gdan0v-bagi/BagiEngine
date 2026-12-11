@@ -11,6 +11,7 @@
 namespace BECore {
 
     class PhysicsWorld2D;
+    class PhysicsWorld3D;
 
     /// Static stays where it is put, Kinematic moves by its velocity and nothing pushes it, Dynamic is moved by forces and contacts
     CORE_ENUM(RigidBodyType, uint8_t, Static, Kinematic, Dynamic)
@@ -32,11 +33,13 @@ namespace BECore {
      * @brief Makes its node a body of the physics world of the scene (PhysicsWorld2DComponent); the colliders of the node, and of those below it
      * down to the next body, are its shapes
      *
-     * The origin of the body is the pivot of the node's box (the position without a RectComponent). The step of the world writes where a dynamic
+     * The origin of the body is the pivot of the node's box (the position without a RectComponent); in a 3D world (PhysicsWorld3DComponent) it is the
+     * position of the node, and the box only sizes shapes. The step of the world writes where a dynamic
      * or kinematic body went into the TransformComponent, without which no body is made; nor is one made below a scale that is not even and
      * positive, nor a dynamic one below a body that is not static. A write of the transform or of the box from outside teleports the body; a
      * kinematic body whose parents alone moved is driven after them. The flag of IComponent::IsEnabled() takes the body out of the simulation.
-     * Velocities are in scene units per second, the angular one in radians per second, of which 2D reads z.
+     * Velocities are in scene units per second, the angular one in radians per second; a 2D world reads x and y of the first and z of the second,
+     * a 3D one all three components of both.
      */
     class RigidBodyComponent : public IComponent {
         BE_CLASS(RigidBodyComponent, ICON = weight, CATEGORY = physics)
@@ -100,7 +103,7 @@ namespace BECore {
         void OnEnabledChanged() override;
 
     private:
-        template <typename Record>
+        template <typename Record, bool kIn3D>
         friend class PhysicsRecords;
 
         BE_REFLECT_FIELD RigidBodyType _bodyType = RigidBodyType::Dynamic;
@@ -112,8 +115,11 @@ namespace BECore {
         BE_REFLECT_FIELD bool _fixedRotation = false;
         BE_REFLECT_FIELD bool _bullet = false;
         BE_REFLECT_FIELD bool _sleepAllowed = true;
-        PhysicsWorld2D* _world = nullptr;  // where this component is registered
-        uint32_t _physicsRecord = 0;       // its record there
+        // Registered with the 2D and the 3D system of its scene alike: the one whose world component the scene has runs
+        PhysicsWorld2D* _world = nullptr;
+        PhysicsWorld3D* _world3D = nullptr;
+        uint32_t _physicsRecord = 0;    // its record in _world
+        uint32_t _physicsRecord3D = 0;  // and in _world3D
     };
 
 }  // namespace BECore
