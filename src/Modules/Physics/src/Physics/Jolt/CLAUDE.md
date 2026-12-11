@@ -1,0 +1,37 @@
+# Jolt side of the Physics module
+
+The engine's side of Jolt Physics (`src/Modules/JoltPhysics/`; its `README.md` says what was taken and which options are pinned): process-wide hooks and a job system on the `ThreadPool`. Only this module and its tests include a Jolt header (`Jolt` is linked `PRIVATE`); no public header of the module does. Nothing here is a world yet: `physics-world-3d` builds on it. The folder has its own file because `../../../CLAUDE.md` is at its size limit; fold it in once that has room.
+
+Each Jolt include block sits between `// clang-format off` and `// clang-format on` with `<Jolt/Jolt.h>` first: Jolt requires it, and the formatter sorts `<Jolt/Core/...>` before it.
+
+## Hooks (`JoltRuntime`)
+
+- Allocator, trace and assert hooks, set once for the process before `main`. A block Jolt made before the allocator hook would be freed by the wrong function, so a static initializer that calls Jolt calls `JoltRuntime::Install()` first (`JoltJobSystem` does). Never `JPH::RegisterDefaultAllocator()`: it would replace the hooks.
+- **Blocks come from the global `operator new`**, so the allocation tracker counts them under the name `jolt`. Jolt's free hooks are told neither a size nor an alignment: a plain block is freed with the plain `operator delete`, and **every aligned block gets one fixed alignment** (`kAlignedBlockAlignment`, at least what Jolt asks for, with an `ASSERT` on a larger request). `GetMemoryStats()` therefore counts blocks and the bytes asked for, and no byte count goes down.
+- A Jolt assertion is an engine assertion and returns "no breakpoint". Where engine asserts are off, it returns "break", so Jolt traps as Box2D does. Jolt has assertions in `Debug` and `RelWithDebInfo` only (`JPH_ENABLE_ASSERTS` comes from the `Jolt` target).
+- A Jolt trace is one warning of the engine log, tagged `[Jolt]`.
+
+## Job system (`JoltJobSystem`)
+
+Contract in `JoltJobSystem.h`; what the code does not say:
+
+- **A step needs no free worker.** The base (`JobSystemWithBarrier::WaitForJobs`) runs the jobs of its barrier on the waiting thread, and `Job::Execute` runs a job once, so the pool only speeds a step up. This is the property `TaskSystem/CLAUDE.md`, "Fork and join", asks for: a step on a pool whose workers are all busy, or from a pool job, finishes.
+- **`QueueJob` is called from any thread**: a finishing job queues the jobs that waited for it. Box2D's bridge is called from the stepping thread only and needs no lock; this one has a mutex on a ring of waiting jobs.
+- **A task of the pool takes the oldest waiting job, not a job of its own.** A task that held its job would keep it until a worker got to it, and with the workers busy the jobs the waiting thread had run would never be freed: a few steps would use up `maxJobs`. The tasks share the queue by reference and a closed queue makes them no-ops, so the job system is destroyed without waiting for a busy pool; it waits only for the job a worker is running. Done jobs that no task has popped are released when a wait for a barrier ends.
+- **The concurrency is constant**: workers plus the waiting thread; a pool without workers (none, or `ThreadPool(InlineTag{})`) means one, and a job runs inside the call that queues it.
+- **Barriers are the limit of overlapping steps**: each `PhysicsSystem::Update` holds up to `cMaxPhysicsBarriers`, and a job system out of them returns `nullptr` from `CreateBarrier`. Worlds that step at once on one job system pass the sum.
+- Destroy a job system after every world that stepped on it, and before the pool.
+- **A steady step is not allocation free yet, and the bridge is not why.** In `macos-profile` an awake stack of 20 boxes still makes about two heap blocks per step with no worker and the same with two; the jobs, the ring and the pool's tasks (`Submit` of a 8-byte capture) allocate none. Those blocks are Jolt's own (its `JobFunction` is a `std::function` that each job copies), outside the engine's arenas. `physics-world-3d` meets this number first.
+
+## Determinism
+
+The same steps give the same bits with any number of workers and on every platform, as long as:
+
+- every source that includes a Jolt header compiles with `BE_DETERMINISTIC_FLOAT_OPTION` (`cmake/BagiEngine.cmake`; Jolt's inline math compiles in the includer), `JPH_CROSS_PLATFORM_DETERMINISTIC` comes from the `Jolt` target, and never fast math;
+- no `-m` instruction-set flag reaches the module: clang rejects a source whose target features differ from the precompiled header of `BECoreModule`, so the wrapper pins every `USE_*` option off (x86 stays on SSE2, the web page runs scalar code).
+
+The one reference is `JoltJobSystemTest`: equal bits with no pool, two and four workers. There is no golden number yet; a miss means the build or the bridge is wrong, not that a number needs updating.
+
+## A new Jolt tag
+
+`src/Modules/JoltPhysics/README.md`, "Update". Then check what the bridges rely on: `Allocate` / `Free` and the aligned pair still carry no size or alignment; `JobSystemWithBarrier::BarrierImpl::Wait` still runs the jobs of its barrier on the waiting thread and `Job::Execute` is still once-only; `cMaxPhysicsJobs` and `cMaxPhysicsBarriers`; that `FixedSizeFreeList` still takes a page size of a power of two; and the setup of upstream's `HelloWorld`, which `tests/BECore/Physics/JoltTestWorld.h` follows.

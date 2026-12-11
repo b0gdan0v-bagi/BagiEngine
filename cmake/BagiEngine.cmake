@@ -113,7 +113,19 @@ add_subdirectory(${BAGI_ENGINE_DIR}/external/SDL_image)
 message(STATUS "Configuring Vulkan-Headers (vendored)...")
 add_subdirectory(${BAGI_ENGINE_DIR}/external/Vulkan-Headers)
 
-# Vendored libraries (pugixml, ImGui, fmt, stb, dr_libs, box2d)
+# For the vendored libraries that compile math in their includers (Box2D, Jolt): the float rule upstream gives the library
+# (src/Modules/box2d/box2d/CMakeLists.txt, "Deterministic math"). Jolt's own target takes it in its wrapper; engine code that includes their
+# headers takes it per target or source file, never INTERFACE on the library: every source of a consumer would take it. Set before the
+# vendored libraries are added
+if(MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    set(BE_DETERMINISTIC_FLOAT_OPTION /fp:precise)
+elseif(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    set(BE_DETERMINISTIC_FLOAT_OPTION /clang:-ffp-contract=off)
+else()
+    set(BE_DETERMINISTIC_FLOAT_OPTION -ffp-contract=off)
+endif()
+
+# Vendored libraries (pugixml, ImGui, fmt, stb, dr_libs, box2d, Jolt)
 message(STATUS "Configuring vendored libraries...")
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/pugixml)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/imgui)
@@ -121,6 +133,11 @@ add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/fmt)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/stb)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/dr_libs)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/box2d)
+add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/JoltPhysics)
+# Jolt.cmake makes a PCH of Jolt.h by its absolute path, which ccache hashes (the reason SDL's is off above)
+if(BE_CCACHE_PCH_LAUNCHER)
+    set_target_properties(Jolt PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
+endif()
 
 # The vendored imgui CMakeLists points at ${CMAKE_SOURCE_DIR}/external/SDL/include, which is only right when
 # the engine is the top-level project. Vendored code is not edited, so add the correct path here.
@@ -717,17 +734,6 @@ endif()
 # =============================================================================
 # Engine modules
 # =============================================================================
-# For engine code that includes Box2D headers: their inline math compiles in the includer, so it takes the float rule upstream gives the
-# library (src/Modules/box2d/box2d/CMakeLists.txt, "Deterministic math"). Per target or source file, never INTERFACE on box2d: every
-# source of a consumer would take it
-if(MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    set(BE_DETERMINISTIC_FLOAT_OPTION /fp:precise)
-elseif(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
-    set(BE_DETERMINISTIC_FLOAT_OPTION /clang:-ffp-contract=off)
-else()
-    set(BE_DETERMINISTIC_FLOAT_OPTION -ffp-contract=off)
-endif()
-
 # BECoreModule должен быть объявлен первым, так как другие модули используют его PCH
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/BECore)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Events)

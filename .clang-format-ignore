@@ -7,6 +7,7 @@ src/Modules/EABase
 src/Modules/box2d
 src/Modules/fmt
 src/Modules/imgui
+src/Modules/JoltPhysics
 src/Modules/pugixml
 src/Modules/RmlUi
 src/Modules/tracy
