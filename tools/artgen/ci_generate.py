@@ -3,7 +3,7 @@
 The generation step of a game's `artgen` CI pipeline (tools/artgen/ci/CLAUDE.md). Standard library only.
 
     ARTGEN_SUBJECT="a white knight" python3 tools/artgen/ci_generate.py --game-root . --preset <name> --count 4
-                                          [--seed N] [--out <folder>] [--generator comfyui|fake] [--url URL]
+                                          [--subject-file <file>] [--seed N] [--out <folder>] [--generator comfyui|fake] [--url URL]
 
 The subject comes from the environment, or from a file. A person's free text goes through `env = { ARTGEN_SUBJECT = ... }`, as a
 command line would need quoting that a shell is not asked to do; it is a single line of at most MAX_SUBJECT characters. The text of a
