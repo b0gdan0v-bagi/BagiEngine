@@ -10,7 +10,9 @@
 #include <Common/TestFiles.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
+#include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <gtest/gtest.h>
@@ -29,6 +31,7 @@ namespace BECore::Tests {
         constexpr const char* kSceneEditorWindow = "Scene Editor";
         constexpr const char* kBoard = "assets/board.png";
         constexpr const char* kClick = "assets/click.wav";
+        constexpr float kBarHeight = 48.0f;
 
         /// What the widget needs of the Scene Editor: a docked panel that is a window while it is open
         class SceneEditorStandIn : public IEditorPanel {
@@ -53,6 +56,7 @@ namespace BECore::Tests {
         }
 
         void SetUp() override {
+            _layout = GetActiveEditorLayout();
             _dir = TestTempDirectory("assetinspectorwidget");
             MakeEmptyDirectory(_dir);
             WriteFile(_dir / kBoard, "x");
@@ -86,6 +90,8 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _widget.Reset();
+            SetActiveEditorLayout(_layout);
+            ClearPhonePageArea();
             _scenePanel.Reset();
             _index.Disarm();
             ImGui::DestroyContext();
@@ -108,6 +114,12 @@ namespace BECore::Tests {
 
         void Frame() {
             Frame([] {});
+        }
+
+        /// The Phone layout as the layout widget leaves it for the windows: a bar of kBarHeight over the work area
+        void EnterPhone() {
+            SetActiveEditorLayout(EditorLayoutKind::Phone);
+            SetPhonePageArea({}, kBarHeight);
         }
 
         void Settle() {
@@ -182,6 +194,7 @@ namespace BECore::Tests {
         InspectorProbes _probes;
         AssetInspectorRegistry _registry;
         IntrusivePtr<AssetInspectorWidget> _widget;
+        EditorLayoutKind _layout = EditorLayoutKind::Desktop;
     };
 
     TEST_F(AssetInspectorWidgetTest, TwoAssetsStandSideBySideInWindowsOfTheirOwn) {
@@ -403,6 +416,53 @@ namespace BECore::Tests {
         Frame();
 
         EXPECT_EQ(board->changes, 1);
+    }
+
+    TEST_F(AssetInspectorWidgetTest, InPhoneAWindowFillsTheAreaUnderTheBarKeepsItsTitleBarAndTheCloseButtonClosesIt) {
+        EnterPhone();
+        Open(kBoard);
+
+        const ImGuiWindow* const board = Drawn(kBoard);
+        ASSERT_NE(board, nullptr);
+        EXPECT_TRUE(board->WasActive);
+        EXPECT_EQ(board->Pos.x, 0.0f);
+        EXPECT_EQ(board->Pos.y, kBarHeight);
+        EXPECT_EQ(board->Size.x, kDisplaySize.x);
+        EXPECT_EQ(board->Size.y, kDisplaySize.y - kBarHeight);
+        EXPECT_FALSE(board->Flags & ImGuiWindowFlags_NoTitleBar);
+        EXPECT_TRUE(board->Flags & ImGuiWindowFlags_NoDocking);
+        EXPECT_TRUE(IsInspectorDrawn(kBoard));
+
+        const ImGuiID closeId = ImHashStr("#CLOSE", 0, board->ID);
+        const ImGuiItemRecord* close = FindItem(kBoard, [closeId](const ImGuiItemRecord& item) { return item.id == closeId; });
+        ASSERT_NE(close, nullptr);
+        ClickAt(close->CenterX(), close->CenterY());
+        EXPECT_TRUE(Window(kBoard).closing);
+    }
+
+    TEST_F(AssetInspectorWidgetTest, InPhoneARenamedAssetsWindowDoesNotDockIntoTheOldOne) {
+        Open(kBoard);
+        Open(kClick);
+        Frame([this] {
+            ImGui::DockBuilderAddNode(kDockNodeId);
+            ImGui::DockBuilderSetNodeSize(kDockNodeId, ImVec2(500.0f, 500.0f));
+            ImGui::DockBuilderDockWindow(Window(kBoard).title.c_str(), kDockNodeId);
+            ImGui::DockBuilderDockWindow(Window(kClick).title.c_str(), kDockNodeId);
+            ImGui::DockBuilderFinish(kDockNodeId);
+        });
+        Settle();
+        EnterPhone();
+        RemoveFileIfPresent(_dir / kBoard);
+        WriteFile(_dir / "assets/table.png", "x");
+
+        AssetMovedEvent::Emit(PoolString::Intern(kBoard), "assets/table.png"_intern);
+        Settle();
+
+        const ImGuiWindow* const table = Drawn("assets/table.png");
+        ASSERT_NE(table, nullptr);
+        EXPECT_EQ(table->DockNode, nullptr);
+        EXPECT_EQ(table->Pos.y, kBarHeight);
+        EXPECT_EQ(table->Size.x, kDisplaySize.x);
     }
 
     TEST_F(AssetInspectorWidgetTest, SteadyFramesWithWindowsOpenAllocateNothing) {

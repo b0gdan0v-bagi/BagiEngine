@@ -7,6 +7,7 @@
 #include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UILayoutValidator.h>
 #include <BECore/UI/UIStrings.h>
+#include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 
 namespace BECore {
@@ -60,6 +61,7 @@ namespace BECore {
 
         constexpr const char* kUnnamed = "(unnamed)";
         constexpr const char* kFindingsWindowTitle = "UI Findings";
+        constexpr auto kFindingsWindowId = "UI Findings"_intern;
         constexpr ImVec2 kFindingsWindowSize{420.0f, 300.0f};
 
         bool Contains(const Rect& rect, const Vec2& point, float slop) {
@@ -353,8 +355,12 @@ namespace BECore {
 
     bool ViewportUIDebug::DrawFindingsWindow() {
         bool open = true;
-        ImGui::SetNextWindowSize(kFindingsWindowSize, ImGuiCond_FirstUseEver);
-        if (!ImGui::Begin(kFindingsWindowTitle, &open)) {
+        ImGuiWindowFlags flags = ImGuiWindowFlags_None;
+        if (!BeginPhonePage(kFindingsWindowId, PhoneWindowRole::Floating, flags)) {
+            return open;
+        }
+        SetNextDesktopWindowSize(kFindingsWindowSize);
+        if (!ImGui::Begin(kFindingsWindowTitle, &open, flags)) {
             ImGui::End();
             return open;
         }
