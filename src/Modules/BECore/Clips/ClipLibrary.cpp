@@ -48,14 +48,31 @@ namespace BECore {
             }
             for (size_t index = 0; index < clip.subTracks.size(); ++index) {
                 const ClipSubTrack& subTrack = clip.subTracks[index];
-                if (subTrack.clip.empty()) {
-                    problems.push_back(Format("Clip '{}': sub-track {} has no clip name", documentName, index));
-                } else if (subTrack.clip.size() > ClipLimits::kMaxClipNameBytes) {
-                    problems.push_back(Format("Clip '{}': sub-track {} has a clip name of {} bytes, at most {}", documentName, index, subTrack.clip.size(), ClipLimits::kMaxClipNameBytes));
+                if (subTrack.target.size() > ClipLimits::kMaxTargetBytes) {
+                    problems.push_back(Format("Clip '{}': sub-track {} has a target of {} bytes, at most {}", documentName, index, subTrack.target.size(), ClipLimits::kMaxTargetBytes));
                 }
-                if (!(subTrack.speed >= ClipLimits::kMinSubTrackSpeed && subTrack.speed <= ClipLimits::kMaxSubTrackSpeed)) {
-                    problems.push_back(
-                        Format("Clip '{}': sub-track {} has a speed of {}, from {} to {}", documentName, index, subTrack.speed, ClipLimits::kMinSubTrackSpeed, ClipLimits::kMaxSubTrackSpeed));
+                switch (subTrack.kind) {
+                    case ClipSubTrackKind::Clip:
+                        if (subTrack.clip.empty()) {
+                            problems.push_back(Format("Clip '{}': sub-track {} has no clip name", documentName, index));
+                        } else if (subTrack.clip.size() > ClipLimits::kMaxClipNameBytes) {
+                            problems.push_back(Format("Clip '{}': sub-track {} has a clip name of {} bytes, at most {}", documentName, index, subTrack.clip.size(), ClipLimits::kMaxClipNameBytes));
+                        }
+                        if (!ClipLimits::IsValidSubTrackSpeed(subTrack.speed)) {
+                            problems.push_back(
+                                Format("Clip '{}': sub-track {} has a speed of {}, from {} to {}", documentName, index, subTrack.speed, ClipLimits::kMinSubTrackSpeed, ClipLimits::kMaxSubTrackSpeed));
+                        }
+                        break;
+                    case ClipSubTrackKind::Particle:
+                        if (!(subTrack.length > 0.0f)) {
+                            problems.push_back(Format("Clip '{}': sub-track {} is a particle effect with a length of {}, it must be above 0", documentName, index, subTrack.length));
+                        }
+                        break;
+                    case ClipSubTrackKind::Sound:
+                        if (subTrack.target.empty()) {
+                            problems.push_back(Format("Clip '{}': sub-track {} is a sound with no target", documentName, index));
+                        }
+                        break;
                 }
             }
             return problems;

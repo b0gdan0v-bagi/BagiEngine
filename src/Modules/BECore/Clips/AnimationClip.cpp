@@ -52,10 +52,29 @@ namespace BECore {
             using namespace ClipLimits;
             subTrack.kind = ValidEnum(subTrack.kind, ClipSubTrackKind::Clip);
             subTrack.start = ClampFinite(subTrack.start, 0.0f, kMaxTime, 0.0f);
+            subTrack.length = ClampFinite(subTrack.length, 0.0f, kMaxTime, 0.0f);
+            subTrack.volume = ClampFinite(subTrack.volume, 0.0f, 1.0f, 1.0f);
             // A speed outside the bounds is a mistake of the file, not a request for the nearest bound
-            if (!std::isfinite(subTrack.speed) || subTrack.speed < kMinSubTrackSpeed || subTrack.speed > kMaxSubTrackSpeed) {
+            if (subTrack.kind == ClipSubTrackKind::Clip && !IsValidSubTrackSpeed(subTrack.speed)) {
                 subTrack.speed = 1.0f;
             }
+        }
+
+        /// A sub-track that plays nothing or names something that cannot be asked for: `Sanitize` drops it
+        bool IsPlayableSubTrack(const ClipSubTrack& subTrack) {
+            using namespace ClipLimits;
+            if (subTrack.target.size() > kMaxTargetBytes) {
+                return false;
+            }
+            switch (subTrack.kind) {
+                case ClipSubTrackKind::Clip:
+                    return !subTrack.clip.empty() && subTrack.clip.size() <= kMaxClipNameBytes;
+                case ClipSubTrackKind::Particle:
+                    return subTrack.length > 0.0f;
+                case ClipSubTrackKind::Sound:
+                    return !subTrack.target.empty();
+            }
+            return false;
         }
 
     }  // namespace
@@ -71,7 +90,7 @@ namespace BECore {
             duration = std::max(duration, event.time);
         }
         for (const ClipSubTrack& subTrack : subTracks) {
-            duration = std::max(duration, subTrack.start);
+            duration = std::max(duration, subTrack.kind == ClipSubTrackKind::Particle ? subTrack.start + subTrack.length : subTrack.start);
         }
         return duration;
     }
@@ -99,9 +118,7 @@ namespace BECore {
         for (ClipSubTrack& subTrack : subTracks) {
             SanitizeSubTrack(subTrack);
         }
-        subTracks.erase(
-            eastl::remove_if(subTracks.begin(), subTracks.end(), [](const ClipSubTrack& subTrack) { return subTrack.clip.empty() || subTrack.clip.size() > ClipLimits::kMaxClipNameBytes; }),
-            subTracks.end());
+        subTracks.erase(eastl::remove_if(subTracks.begin(), subTracks.end(), [](const ClipSubTrack& subTrack) { return !IsPlayableSubTrack(subTrack); }), subTracks.end());
         repeat = std::clamp(repeat, 1, ClipLimits::kMaxRepeat);
         if (frameClass.has_value()) {
             frameClass = ValidEnum(*frameClass, AnimationFrameClass::FiniteEffect);

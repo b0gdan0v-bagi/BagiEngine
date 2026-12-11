@@ -193,6 +193,9 @@ namespace BECore::ClipBinding {
     void BindSubTracks(Timeline& timeline, TSink& sink, const SceneNode& root, const AnimationClip& clip, StringView name, BindScope& scope, float timeScale, size_t depth, ClipBindReport& counts) {
         for (size_t index = 0; index < clip.subTracks.size(); ++index) {
             const ClipSubTrack& subTrack = clip.subTracks[index];
+            if (subTrack.kind != ClipSubTrackKind::Clip) {
+                continue;
+            }
             const StringView nestedName(subTrack.clip.data(), subTrack.clip.size());
             auto nested = AdmitNestedClip(scope, subTrack, depth + 1);
             if (!nested.has_value()) {

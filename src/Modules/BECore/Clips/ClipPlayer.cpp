@@ -88,7 +88,7 @@ namespace BECore {
     }
 
     std::expected<AnimationClip, String> ClipBinding::AdmitNestedClip(BindScope& scope, const ClipSubTrack& subTrack, size_t depth) {
-        if (!(subTrack.speed >= ClipLimits::kMinSubTrackSpeed && subTrack.speed <= ClipLimits::kMaxSubTrackSpeed)) {
+        if (!ClipLimits::IsValidSubTrackSpeed(subTrack.speed)) {
             return std::unexpected(Format("the speed {} is not in {} to {}", subTrack.speed, ClipLimits::kMinSubTrackSpeed, ClipLimits::kMaxSubTrackSpeed));
         }
         if (depth > ClipLimits::kMaxNestingDepth) {
@@ -149,6 +149,9 @@ namespace BECore {
             }
             for (size_t index = 0; index < clip.subTracks.size(); ++index) {
                 const ClipSubTrack& subTrack = clip.subTracks[index];
+                if (subTrack.kind != ClipSubTrackKind::Clip) {
+                    continue;
+                }
                 auto nested = ClipBinding::AdmitNestedClip(scope, subTrack, depth + 1);
                 if (nested.has_value()) {
                     CheckInto(faults, root, *nested, StringView(subTrack.clip.data(), subTrack.clip.size()), scope, depth + 1);

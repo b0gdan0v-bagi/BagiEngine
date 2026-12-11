@@ -22,8 +22,8 @@ namespace BECore {
         BE_CLASS(AnimationPlayerComponent, ICON = play, CATEGORY = animation)
     public:
         /// The bounds of `speed` (a `range` takes numbers only, so the field's attribute writes the same two)
-        static constexpr float kMinSpeed = 0.001f;
-        static constexpr float kMaxSpeed = 100.0f;
+        static constexpr float kMinSpeed = ClipLimits::kMinSubTrackSpeed;
+        static constexpr float kMaxSpeed = ClipLimits::kMaxSubTrackSpeed;
 
         /// The stem of `config/<name>.xml` of a clip; read at the first `Play` and kept until this field or `clip` is written
         BE_REFLECT_FIELD PoolString _clipName;

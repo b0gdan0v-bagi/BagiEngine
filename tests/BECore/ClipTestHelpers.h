@@ -58,6 +58,24 @@ namespace BECore::Tests {
         return subTrack;
     }
 
+    inline ClipSubTrack ParticleSubTrack(StringView target, float start, float length) {
+        ClipSubTrack subTrack;
+        subTrack.kind = ClipSubTrackKind::Particle;
+        subTrack.target = String(target);
+        subTrack.start = start;
+        subTrack.length = length;
+        return subTrack;
+    }
+
+    inline ClipSubTrack SoundSubTrack(StringView target, float start, float volume = 1.0f) {
+        ClipSubTrack subTrack;
+        subTrack.kind = ClipSubTrackKind::Sound;
+        subTrack.target = String(target);
+        subTrack.start = start;
+        subTrack.volume = volume;
+        return subTrack;
+    }
+
     inline ClipTrack Track(StringView path, ClipTrackKind kind, std::initializer_list<ClipKey> keys) {
         ClipTrack track;
         track.path = String(path);

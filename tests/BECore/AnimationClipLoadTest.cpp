@@ -61,6 +61,8 @@ namespace BECore::Tests {
   </events>
   <subTracks>
     <subTrack kind="Clip" clip="Sparkle" start="0.25" speed="2"/>
+    <subTrack kind="Particle" target="child/Sparks" start="0.5" length="1"/>
+    <subTrack kind="Sound" target="sounds/Blip.wav" start="0.25" volume="0.8"/>
   </subTracks>
 </Clip>)";
 
@@ -193,7 +195,7 @@ namespace BECore::Tests {
         EXPECT_EQ(tint.keys[1].color.a, 128);
         EXPECT_EQ(tint.keys[1].ease, EaseType::SineInOut);
 
-        EXPECT_FLOAT_EQ(clip.Duration(), 1.0f);
+        EXPECT_FLOAT_EQ(clip.Duration(), 1.5f);
     }
 
     TEST_F(AnimationClipLoadTest, AVec2TrackReadsBothNumbersAndAnUnsetFrameClassStaysUnset) {
@@ -270,17 +272,40 @@ namespace BECore::Tests {
         EXPECT_EQ(loaded->events[0].name, "Hit");
         EXPECT_EQ(loaded->events[0].time, 0.5f);
         EXPECT_EQ(loaded->events[0].value, 3.0f);
-        ASSERT_EQ(loaded->subTracks.size(), 1U);
+        ASSERT_EQ(loaded->subTracks.size(), 3U);
         EXPECT_EQ(loaded->subTracks[0].kind, ClipSubTrackKind::Clip);
         EXPECT_EQ(loaded->subTracks[0].clip, "Sparkle");
         EXPECT_EQ(loaded->subTracks[0].start, 0.25f);
         EXPECT_EQ(loaded->subTracks[0].speed, 2.0f);
+        EXPECT_EQ(loaded->subTracks[1].kind, ClipSubTrackKind::Particle);
+        EXPECT_EQ(loaded->subTracks[1].target, "child/Sparks");
+        EXPECT_EQ(loaded->subTracks[1].start, 0.5f);
+        EXPECT_EQ(loaded->subTracks[1].length, 1.0f);
+        EXPECT_EQ(loaded->subTracks[2].kind, ClipSubTrackKind::Sound);
+        EXPECT_EQ(loaded->subTracks[2].target, "sounds/Blip.wav");
+        EXPECT_EQ(loaded->subTracks[2].volume, 0.8f);
 
         const auto cooked = LoadBin(StampedContentBytes(AnimationClip::GetStaticTypeName(), *loaded), "ClipLoadTestCookedEvents");
         ASSERT_TRUE(cooked.has_value()) << Lines(cooked.error()).c_str();
         EXPECT_EQ(BytesOf(*cooked), BytesOf(*loaded));
         EXPECT_EQ(At(cooked->events, 0).name, "Hit");
         EXPECT_EQ(At(cooked->subTracks, 0).clip, "Sparkle");
+        EXPECT_EQ(At(cooked->subTracks, 1).kind, ClipSubTrackKind::Particle);
+        EXPECT_EQ(At(cooked->subTracks, 2).target, "sounds/Blip.wav");
+    }
+
+    TEST_F(AnimationClipLoadTest, TheKindsOfASubTrackKeepTheirNumbersInACookedClip) {
+        EXPECT_EQ(static_cast<uint8_t>(ClipSubTrackKind::Clip), 0);
+        EXPECT_EQ(static_cast<uint8_t>(ClipSubTrackKind::Particle), 1);
+        EXPECT_EQ(static_cast<uint8_t>(ClipSubTrackKind::Sound), 2);
+    }
+
+    TEST_F(AnimationClipLoadTest, AParticleAndASoundSubTrackTakeTheirDefaultsAndTheRootAsATarget) {
+        const auto loaded = LoadXml(R"(<Clip><subTracks><subTrack kind="Particle" length="2"/><subTrack kind="Sound" target="a.wav"/></subTracks></Clip>)");
+        ASSERT_TRUE(loaded.has_value()) << Lines(loaded.error()).c_str();
+        ASSERT_EQ(loaded->subTracks.size(), 2U);
+        EXPECT_TRUE(loaded->subTracks[0].target.empty()) << "an empty target is the root";
+        EXPECT_EQ(loaded->subTracks[1].volume, 1.0f);
     }
 
     TEST_F(AnimationClipLoadTest, TheListWrappersTakeChildrenOfAnyNameAndAMissingSpeedIsOne) {
@@ -350,6 +375,53 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(clip.Duration(), 4.0f);
     }
 
+    TEST_F(AnimationClipLoadTest, SanitizingDropsAndClampsParticleAndSoundSubTracks) {
+        constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
+        AnimationClip clip;
+        clip.subTracks = {ParticleSubTrack("child/A", 1.0f, 0.0f),
+                          ParticleSubTrack("child/B", 1.0f, kNaN),
+                          ParticleSubTrack("child/C", 1.0f, 2.0f),
+                          ParticleSubTrack("", 0.5f, 1.0e9f),
+                          ParticleSubTrack(String(ClipLimits::kMaxTargetBytes + 1, 't'), 0.0f, 1.0f),
+                          SoundSubTrack("", 1.0f),
+                          SoundSubTrack("a.wav", 1.0f, 7.0f),
+                          SoundSubTrack("b.wav", 1.0f, kNaN),
+                          SoundSubTrack("c.wav", 1.0f, -1.0f),
+                          SoundSubTrack(String(ClipLimits::kMaxTargetBytes + 1, 't'), 0.0f)};
+        const AnimationClip safe = clip.Sanitized();
+        ASSERT_EQ(safe.subTracks.size(), 5U);
+        EXPECT_EQ(safe.subTracks[0].target, "child/C");
+        EXPECT_EQ(safe.subTracks[0].length, 2.0f);
+        EXPECT_TRUE(safe.subTracks[1].target.empty());
+        EXPECT_EQ(safe.subTracks[1].length, ClipLimits::kMaxTime);
+        EXPECT_EQ(safe.subTracks[2].volume, 1.0f);
+        EXPECT_EQ(safe.subTracks[3].volume, 1.0f);
+        EXPECT_EQ(safe.subTracks[4].volume, 0.0f);
+        EXPECT_EQ(clip.Sanitized().Sanitized().subTracks.size(), 5U);
+    }
+
+    TEST_F(AnimationClipLoadTest, TheSpeedRuleAppliesToNestedClipsOnly) {
+        constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
+        AnimationClip clip;
+        ClipSubTrack particle = ParticleSubTrack("", 0.0f, 1.0f);
+        particle.speed = 1000.0f;
+        clip.subTracks = {particle};
+        EXPECT_EQ(clip.Sanitized().subTracks.at(0).speed, 1000.0f);
+        EXPECT_TRUE(ClipLimits::IsValidSubTrackSpeed(ClipLimits::kMinSubTrackSpeed));
+        EXPECT_TRUE(ClipLimits::IsValidSubTrackSpeed(ClipLimits::kMaxSubTrackSpeed));
+        EXPECT_FALSE(ClipLimits::IsValidSubTrackSpeed(0.0f));
+        EXPECT_FALSE(ClipLimits::IsValidSubTrackSpeed(kNaN));
+        EXPECT_FALSE(ClipLimits::IsValidSubTrackSpeed(std::numeric_limits<float>::infinity()));
+    }
+
+    TEST_F(AnimationClipLoadTest, DurationOfAParticleSubTrackCoversItsStretchAndOfASoundItsStart) {
+        AnimationClip clip;
+        clip.subTracks.push_back(ParticleSubTrack("", 1.0f, 2.0f));
+        EXPECT_FLOAT_EQ(clip.Duration(), 3.0f);
+        clip.subTracks.push_back(SoundSubTrack("a.wav", 5.0f));
+        EXPECT_FLOAT_EQ(clip.Duration(), 5.0f);
+    }
+
     TEST_F(AnimationClipLoadTest, SanitizingCutsEventsAndSubTracksBeyondTheLimits) {
         AnimationClip clip;
         for (size_t i = 0; i < ClipLimits::kMaxEvents + 3; ++i) {
@@ -403,9 +475,29 @@ namespace BECore::Tests {
         EXPECT_TRUE(Says(speed[0], "sub-track 0 has a speed of 0")) << speed[0].c_str();
         EXPECT_TRUE(Says(speed[1], "sub-track 1 has a speed of 1000")) << speed[1].c_str();
 
-        const Vector<String> kind = RefusalOf(R"(<Clip><subTracks><subTrack clip="c" kind="Sound"/></subTracks></Clip>)");
+        const Vector<String> kind = RefusalOf(R"(<Clip><subTracks><subTrack clip="c" kind="Bogus"/></subTracks></Clip>)");
         ASSERT_EQ(kind.size(), 1U) << Lines(kind).c_str();
         EXPECT_TRUE(Says(kind[0], "subTracks[0].kind")) << kind[0].c_str();
+
+        const Vector<String> particle =
+            RefusalOf(R"(<Clip><subTracks><subTrack kind="Particle" target="child/A"/><subTrack kind="Particle" length="-1"/><subTrack kind="Particle" length="1"/></subTracks></Clip>)");
+        ASSERT_EQ(particle.size(), 2U) << Lines(particle).c_str();
+        EXPECT_TRUE(Says(particle[0], "sub-track 0 is a particle effect with a length of 0")) << particle[0].c_str();
+        EXPECT_TRUE(Says(particle[1], "sub-track 1 is a particle effect with a length of -1")) << particle[1].c_str();
+
+        const Vector<String> sound = RefusalOf(R"(<Clip><subTracks><subTrack kind="Sound"/><subTrack kind="Sound" target="a.wav"/></subTracks></Clip>)");
+        ASSERT_EQ(sound.size(), 1U) << Lines(sound).c_str();
+        EXPECT_TRUE(Says(sound[0], "sub-track 0 is a sound with no target")) << sound[0].c_str();
+
+        const String longTarget(ClipLimits::kMaxTargetBytes + 1, 't');
+        const Vector<String> target =
+            RefusalOf(Format(R"(<Clip><subTracks><subTrack kind="Sound" target="{}"/><subTrack kind="Particle" length="1" target="{}"/></subTracks></Clip>)", longTarget, longTarget));
+        ASSERT_EQ(target.size(), 2U) << Lines(target).c_str();
+        EXPECT_TRUE(Says(target[0], "sub-track 0 has a target of 257 bytes, at most 256")) << target[0].c_str();
+        EXPECT_TRUE(Says(target[1], "sub-track 1 has a target of 257 bytes, at most 256")) << target[1].c_str();
+
+        // A particle or sound sub-track names no clip and has no speed to check
+        EXPECT_TRUE(LoadXml(R"(<Clip><subTracks><subTrack kind="Particle" length="1" speed="0"/></subTracks></Clip>)").has_value());
     }
 
     TEST_F(AnimationClipLoadTest, AWrongDocumentElementIsRefused) {

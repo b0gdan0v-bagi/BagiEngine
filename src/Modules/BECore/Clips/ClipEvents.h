@@ -23,7 +23,7 @@ namespace BECore::AnimationEvents {
         BE_REFLECT_FIELD PoolString node;  ///< the name of the node the clip plays on
 
         ClipEvent() = default;
-        ClipEvent(PoolString n, float v, PoolString c, PoolString nd) : name(n), value(v), clip(c), node(nd) {}
+        ClipEvent(PoolString eventName, float eventValue, PoolString clipName, PoolString nodeName) : name(eventName), value(eventValue), clip(clipName), node(nodeName) {}
     };
 
 }  // namespace BECore::AnimationEvents

@@ -25,9 +25,15 @@ namespace BECore {
         inline constexpr size_t kMaxSubTracks = 32;       ///< `AnimationClip::subTracks`
         inline constexpr size_t kMaxEventNameBytes = 64;
         inline constexpr size_t kMaxClipNameBytes = 256;  ///< the config name of a nested clip
-        /// The bounds of a sub-track's `speed`: those of `AnimationPlayerComponent`'s
+        inline constexpr size_t kMaxTargetBytes = 256;    ///< the length of a sub-track's `target`
+        /// The bounds of a sub-track's `speed`; `AnimationPlayerComponent`'s `speed` has the same
         inline constexpr float kMinSubTrackSpeed = 0.001f;
         inline constexpr float kMaxSubTrackSpeed = 100.0f;
+
+        /// Whether @p speed is a number within the bounds (NaN is not): the one test of the sanitizer, the loader and the player
+        [[nodiscard]] constexpr bool IsValidSubTrackSpeed(float speed) {
+            return speed >= kMinSubTrackSpeed && speed <= kMaxSubTrackSpeed;
+        }
         /// A clip played by a component is depth 0, a clip it names in a sub-track depth 1; a deeper one is not played
         inline constexpr size_t kMaxNestingDepth = 4;
         /// Every nested clip bound in one play, so that a fan-out and a clip that names itself are cut by the same counter
@@ -66,16 +72,22 @@ namespace BECore {
     };
 
     /// What a sub-track plays. New values go at the end: a cooked clip holds the number
-    CORE_ENUM(ClipSubTrackKind, uint8_t, Clip)
+    CORE_ENUM(ClipSubTrackKind, uint8_t, Clip, Particle, Sound)
 
-    /// Another clip played inside this one, from `start`: a config name, never the clip itself (`Clips/CLAUDE.md`, "Nested clips")
+    /// Something played inside this clip from `start`: another clip (a config name, never the clip itself), a particle effect on a stretch of
+    /// the time line or a sound (`Clips/CLAUDE.md`, "Nested clips", "Particle sub-tracks", "Sound sub-tracks")
     struct ClipSubTrack {
         BE_CLASS(ClipSubTrack)
 
         BE_REFLECT_FIELD ClipSubTrackKind kind = ClipSubTrackKind::Clip;
-        BE_REFLECT_FIELD String clip;         ///< the config name of the nested clip (the key of `LoadClip`)
-        BE_REFLECT_FIELD float start = 0.0f;  ///< seconds of this clip's time line at which the nested clip starts
-        BE_REFLECT_FIELD float speed = 1.0f;  ///< nested clip seconds per second, `kMinSubTrackSpeed` to `kMaxSubTrackSpeed`
+        BE_REFLECT_FIELD String clip;         ///< `Clip` only: the config name of the nested clip (the key of `LoadClip`), never empty
+        BE_REFLECT_FIELD float start = 0.0f;  ///< seconds of this clip's time line at which it starts, for every kind
+        BE_REFLECT_FIELD float speed = 1.0f;  ///< `Clip` only: nested clip seconds per second, `kMinSubTrackSpeed` to `kMaxSubTrackSpeed`
+        /// `Particle`: the node that holds the emitter, `child/<name>[/child/<name>]*` below the root the clip plays on, empty for the root itself.
+        /// `Sound`: the path of the sound file, as `AudioSourceComponent::clip` has it; never empty
+        BE_REFLECT_FIELD String target;
+        BE_REFLECT_FIELD float length = 0.0f;  ///< `Particle` only: the seconds the effect plays, above 0
+        BE_REFLECT_FIELD float volume = 1.0f;  ///< `Sound` only: 0 to 1, a linear trim
     };
 
     /**
@@ -96,8 +108,8 @@ namespace BECore {
         /// Not written: the class of the run, `DecorativeLoop` for `loop` and `FiniteEffect` otherwise (`Timeline::GetFrameClass`)
         BE_REFLECT_FIELD Optional<AnimationFrameClass> frameClass;
 
-        /// The latest key time of any track, event and sub-track `start`: the length of one run **without** the nested clips, whose own length
-        /// is known only when they are read (the player's timeline is as long as the latest end)
+        /// The latest key time of any track, event, sub-track `start` and end of a particle stretch: the length of one run **without** the nested
+        /// clips, whose own length is known only when they are read (the player's timeline is as long as the latest end)
         [[nodiscard]] float Duration() const;
 
         /**
@@ -106,8 +118,9 @@ namespace BECore {
          * A time or number that is not finite becomes its default and the others are clamped to `ClipLimits`; the keys of a track are
          * stable-sorted by time (equal times keep their order: a step); `repeat` is at least 1; a track with no key, or with a path past the
          * limit, is dropped (a cut path would write another field). Tracks and keys beyond the limits are cut off: the loader refuses such
-         * a file before it gets here. Events are stable-sorted by time; an event with an empty or too long name and a sub-track with an empty
-         * or too long clip name are dropped; a sub-track `speed` outside its bounds becomes 1.
+         * a file before it gets here. Events are stable-sorted by time; an event with an empty or too long name is dropped, and so is a
+         * sub-track with a too long `target`, a `Clip` with an empty or too long clip name, a `Particle` whose `length` is not above 0 and a
+         * `Sound` with no `target`. A `Clip`'s `speed` outside its bounds becomes 1; `length` is clamped, a `volume` that is not finite is 1.
          */
         void Sanitize();
 

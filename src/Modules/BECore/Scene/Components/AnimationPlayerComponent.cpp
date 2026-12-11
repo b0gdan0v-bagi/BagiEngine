@@ -19,10 +19,6 @@ namespace BECore {
         constexpr StringView kSpeedField = "speed";
         constexpr StringView kEmbeddedName = "<embedded>";
 
-        bool IsValidSpeed(float speed) {
-            return speed >= AnimationPlayerComponent::kMinSpeed && speed <= AnimationPlayerComponent::kMaxSpeed;
-        }
-
         bool IsValidWeight(float weight) {
             return std::isfinite(weight) && weight >= 0.0f && weight <= 1.0f;
         }
@@ -81,7 +77,7 @@ namespace BECore {
         }
         if (any || field == kSpeedField) {
             // A value the field's range refused never gets here; one that a write without the check left is not applied
-            if (IsValidSpeed(_speed)) {
+            if (ClipLimits::IsValidSubTrackSpeed(_speed)) {
                 for (const NamedLayer& entry : _layers) {
                     if (const IntrusivePtr<TweenHandle>& handle = entry.layer->GetHandle(); entry.layer->IsAlive() && handle && !handle->IsFinished()) {
                         handle->SetSpeed(_speed);
@@ -210,7 +206,7 @@ namespace BECore {
         if (!layer) {
             return {};
         }
-        if (const IntrusivePtr<TweenHandle>& handle = layer->GetHandle(); handle && IsValidSpeed(_speed)) {
+        if (const IntrusivePtr<TweenHandle>& handle = layer->GetHandle(); handle && ClipLimits::IsValidSubTrackSpeed(_speed)) {
             handle->SetSpeed(_speed);
         }
         _layers.push_back({name, layer});
@@ -241,7 +237,7 @@ namespace BECore {
     }
 
     bool AnimationPlayerComponent::SetSpeed(float speed) {
-        if (!IsValidSpeed(speed)) {
+        if (!ClipLimits::IsValidSubTrackSpeed(speed)) {
             return false;
         }
         _speed = speed;
