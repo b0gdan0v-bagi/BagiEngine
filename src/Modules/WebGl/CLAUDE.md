@@ -62,6 +62,6 @@ Its contract is that of the other devices (`../SdlGpu/CLAUDE.md`, "`SdlGpuDevice
 
 ## Shaders
 
-The build turns every shader of `ShaderIds`, ImGui's and the empty fragment shader into GLSL ES 3.00 and embeds the text (`CMakeLists.txt`; the binding names, the storage texture and the `Draw` block: `rendering-module.md`). `FindWebGlShader()` (`WebGlShaderTable.h`) gives the two stages of a `ShaderId` with its `ShaderInterface`; a shader that declares no fragment stage gets the empty one, since GL links no program without. ImGui's program has no `ShaderId`.
+The build turns every shader of `ShaderIds`, ImGui's and the empty fragment shader into GLSL ES 3.00 and embeds the text (`CMakeLists.txt`; the binding names, the storage texture and the `Draw` block: `rendering-module.md`). `FindWebGlShader()` (`WebGlShaderTable.h`) gives the two stages of a `ShaderId` with its `ShaderInterface`, which since `shader-assets` stage 2 `FindShaderInterface` answers from the `ShaderLibrary`: a web build has no `slangc` and no cooked shaders yet, so the library is empty there and no 3D pipeline is made until stage 3 (WebGl reads the library's `GlslEs` blobs then); a shader that declares no fragment stage gets the empty one, since GL links no program without. ImGui's program has no `ShaderId`.
 
 A new shader is a line in `CMakeLists.txt` and a row in `WebGlShaderTable.cpp`. A mistake in one shows only when the browser links the program.
