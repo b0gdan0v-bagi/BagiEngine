@@ -27,7 +27,7 @@ Tests: `GameEditorCommandsTest` (the list, and the runner with its form), `GameC
 
 ## Game debug panels
 
-`GameEditorPanels` draws each open panel of the registry as an ordinary dockable window, after the host window of the dock space has ended; it exists only with `EditorLayoutWidget`, so nothing is drawn in Game mode.
+`GameEditorPanels` draws each open panel of the registry as an ordinary dockable window, after the host window of the dock space has ended; it exists only with `EditorLayoutWidget`, so nothing is drawn in Game mode. In the Phone layout every open panel fills the area under the bar with its title bar and close button (`BeginPhonePage`, role `Floating`).
 
 - **The window id** is `###GamePanel/<prefix>/<panel id>`; the title before it is free to change. ImGui keeps the place and dock by that id in `imgui.ini` and in a named layout, also while another game is active, so renaming a game or a panel id loses them. "Reset to Defaults" knows no game panel, which then floats.
 - **The open state is not stored:** a panel starts open at every activation of its game. The close button and the palette row (`<prefix>.view.<panel>`, no control method) change `GameToolPanelEntry::open`; a reopened panel is focused. A game panel has no View menu row (the menu is a static asset).
