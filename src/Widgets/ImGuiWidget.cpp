@@ -117,6 +117,8 @@ namespace BECore {
 
         RenderEvents::ImGuiInitEvent::Emit();
 
+        _softKeyboard.Install();
+
         Subscribe<SDLEvents::SDLEventWrapper, &ImGuiWidget::OnSDLEvent>(this);
         Subscribe<RenderEvents::NewFrameEvent, &ImGuiWidget::OnNewFrame>(this);
         Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &ImGuiWidget::Destroy>(this);
@@ -183,6 +185,7 @@ namespace BECore {
             LOG_WARNING("ImGui: the renderer left the SDL3 platform backend running");
             ImGui_ImplSDL3_Shutdown();
         }
+        _softKeyboard.Uninstall();
         SetActiveImGuiFonts({});
         ImGui::DestroyContext();
         _fonts = {};
@@ -221,6 +224,7 @@ namespace BECore {
         ImGui::NewFrame();
         // Before any window of the frame begins: a finger's drag is decided with the frame's input and before an item has read it
         _touchInput.Update(io);
+        _softKeyboard.Update();
     }
 
     void ImGuiWidget::OnSDLEvent(const SDLEvents::SDLEventWrapper& event) const {

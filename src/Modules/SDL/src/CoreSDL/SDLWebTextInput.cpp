@@ -1,6 +1,7 @@
 #include "SDLWebTextInput.h"
 
 #include <BECore/Input/UITextInput.h>
+#include <BECore/MainWindow/KeyboardInset.h>
 #include <SDL3/SDL_keycode.h>
 
 #ifdef __EMSCRIPTEN__
@@ -222,6 +223,20 @@ namespace BECore {
                 out.resize(static_cast<size_t>(bytes));
             }
         }
+
+        // The page's measures in CSS pixels: the canvas' bottom and width, and the bottom of what the keyboard leaves of the page; the visible bottom is the
+        // canvas' own where the browser has no visualViewport, which makes an inset of 0
+        void ReadPageMeasures(double (&measures)[3]) {
+            EM_ASM({
+                var canvas = Module["canvas"];
+                var rect = canvas.getBoundingClientRect();
+                var viewport = window.visualViewport;
+                var visibleBottom = viewport ? viewport.offsetTop + viewport.height : rect.bottom;
+                HEAPF64[$0 >> 3] = rect.bottom;
+                HEAPF64[($0 >> 3) + 1] = visibleBottom;
+                HEAPF64[($0 >> 3) + 2] = rect.width;
+            }, measures);
+        }
         // clang-format on
 
     }  // namespace
@@ -232,6 +247,12 @@ namespace BECore {
 
     void StopWebTextInput() {
         HidePageInput();
+    }
+
+    float WebKeyboardInsetUnits(float windowWidthUnits) {
+        double measures[3] = {};
+        ReadPageMeasures(measures);
+        return KeyboardInsetUnits(static_cast<float>(measures[0]), static_cast<float>(measures[1]), static_cast<float>(measures[2]), windowWidthUnits);
     }
 
     bool PollWebTextInput(UITextInput& input, bool keyboardReachesGame) {

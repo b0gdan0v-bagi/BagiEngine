@@ -34,6 +34,10 @@ namespace BECore {
     /// Blurs the hidden input and forgets what it queued
     void StopWebTextInput();
 
+    /// The bottom of the canvas the page's keyboard covers (`KeyboardInsetUnits` over the canvas' rectangle and `window.visualViewport`), in window units for a window
+    /// @p windowWidthUnits wide; 0 where the page has no visual viewport
+    [[nodiscard]] float WebKeyboardInsetUnits(float windowWidthUnits);
+
     /**
      * @brief Routes what the hidden input queued since the last frame; costs nothing while no field is focused.
      * @return true when there was something, which is input of the person
