@@ -3,6 +3,7 @@
 #include <BECore/Cook/ContentCooker.h>
 #include <BECore/File/Path.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Renderer/Shader/ShaderCache.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
@@ -79,10 +80,12 @@ namespace BECore {
      * the output. An @p outDir inside a `config` or `assets` layer (it would be scanned as content) or a layer inside @p outDir (the
      * removal would delete the source) is refused before anything is touched.
      *
-     * The tools write into `<outDir>/.shader-work`, which the cook removes at its end.
+     * The tools write into `<outDir>/.shader-work`, which the cook removes at its end. With @p shaderCache the compiles go through it (the same bytes as without; a
+     * second cook of the same inputs runs no tool); none, the default, is hermetic.
      *
      * @param registry The cookers; the engine's own is `ContentCookRegistry::GetInstance()`
      */
-    CookReport CookContent(const FileSystem& fs, const Path& outDir, const ContentCookRegistry& registry, ShaderToolLocator locateShaderTools = &FindShaderToolPaths);
+    CookReport CookContent(const FileSystem& fs, const Path& outDir, const ContentCookRegistry& registry, ShaderToolLocator locateShaderTools = &FindShaderToolPaths,
+                           ShaderCache* shaderCache = nullptr);
 
 }  // namespace BECore

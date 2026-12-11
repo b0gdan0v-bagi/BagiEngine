@@ -1,6 +1,7 @@
 #include <BECore/Cook/ContentCook.h>
 #include <BECore/Cook/ContentVerify.h>
 #include <BECore/Renderer/Shader/ShaderBinary.h>
+#include <BECore/Renderer/Shader/ShaderCache.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/ShaderTestSupport.h>
 #include <Common/CookTestSupport.h>
@@ -91,6 +92,26 @@ namespace BECore::Tests {
         ASSERT_TRUE(Cook().Ok());
         EXPECT_FALSE(first.empty());
         EXPECT_EQ(ReadFileBytes(CookedShaderFile(0, "Tiny.shaderbin")), first);
+    }
+
+    TEST_F(ShaderCookTest, ACookThroughTheCacheWritesTheBytesOfACookWithoutIt) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        WriteTiny();
+        ASSERT_TRUE(Cook().Ok());
+        const Vector<uint8_t> uncached = ReadFileBytes(CookedShaderFile(0, "Tiny.shaderbin"));
+        ASSERT_FALSE(uncached.empty());
+
+        const Path folder = TestTempDirectory("shadercook");
+        {
+            ShaderCache cache(folder);
+            for (int round = 0; round < 2; ++round) {
+                const CookReport report = CookContent(_tree.Sources(), _tree.Out(), _registry, &FindShaderToolPaths, &cache);
+                EXPECT_TRUE(report.Ok()) << report.ToText().c_str();
+                EXPECT_EQ(ReadFileBytes(CookedShaderFile(0, "Tiny.shaderbin")), uncached) << "round " << round;
+            }
+            EXPECT_TRUE(cache.HasFolder());
+        }
+        RemoveDirectory(folder);
     }
 
     TEST_F(ShaderCookTest, ADescriptorThatDoesNotCompileFailsItsRowAndLeavesNoFile) {
@@ -194,6 +215,21 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(FindRow(verified, 0, "shaders/Tiny.slang")).outcome, CookOutcome::Failed);
         EXPECT_TRUE(Contains(MessageOf(verified, 0, "shaders/Stray.shaderbin"), "nothing it is made from")) << MessageOf(verified, 0, "shaders/Stray.shaderbin").c_str();
         EXPECT_EQ(Require(FindRow(verified, 0, "shaders/Tiny.shader")).outcome, CookOutcome::Cooked);
+    }
+
+    TEST_F(ShaderCookTest, VerifyRefusesAShaderbinThatWasCopied) {
+        // The cook fails a .shaderbin that no .shader makes; a cooked layer that carries the same bytes must not pass for a cook that copied it
+        _tree.Write(0, "shaders/Lone.shaderbin", "bytes");
+        _tree.Write(0, "Notes.txt", "kept");
+        ASSERT_FALSE(CookContent(_tree.Sources(), _tree.Out(), _registry, &NoTools).Ok());
+        WriteFile(CookedShaderFile(0, "Lone.shaderbin"), "bytes");
+        WriteFile(_tree.OutConfig(0) / "Notes.txt", "kept");
+
+        const CookReport verified = VerifyCooked(_tree.Sources(), _tree.Out(), _registry);
+        const CookRow& lone = Require(FindRow(verified, 0, "shaders/Lone.shaderbin"));
+        EXPECT_EQ(lone.outcome, CookOutcome::Failed);
+        EXPECT_TRUE(Contains(MessageOf(verified, 0, "shaders/Lone.shaderbin"), "never copied")) << MessageOf(verified, 0, "shaders/Lone.shaderbin").c_str();
+        EXPECT_EQ(Require(FindRow(verified, 0, "Notes.txt")).outcome, CookOutcome::Copied);
     }
 
     TEST_F(ShaderCookTest, VerifyChecksTheNameTheFormsAndTheStages) {

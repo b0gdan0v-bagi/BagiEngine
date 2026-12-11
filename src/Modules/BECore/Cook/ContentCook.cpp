@@ -116,7 +116,7 @@ namespace BECore {
         /// The tools and the work folder of the shader compiles of one cook, found when the first descriptor needs them
         class ShaderCook {
         public:
-            ShaderCook(const Path& outDir, ShaderToolLocator locate) : _workFolder(outDir / kShaderWorkFolder), _locate(locate) {}
+            ShaderCook(const Path& outDir, ShaderToolLocator locate, ShaderCache* cache) : _workFolder(outDir / kShaderWorkFolder), _locate(locate), _cache(cache) {}
 
             ~ShaderCook() {
                 if (_workMade) {
@@ -126,6 +126,10 @@ namespace BECore {
 
             ShaderCook(const ShaderCook&) = delete;
             ShaderCook& operator=(const ShaderCook&) = delete;
+
+            ShaderCache* Cache() const {
+                return _cache;
+            }
 
             /// What compiles a descriptor, or null with the reason in @p error
             const ShaderCompileEnvironment* Environment(String& error) {
@@ -151,6 +155,7 @@ namespace BECore {
         private:
             Path _workFolder;
             ShaderToolLocator _locate;
+            ShaderCache* _cache;
             bool _resolved = false;
             bool _workMade = false;
             String _error;
@@ -158,7 +163,7 @@ namespace BECore {
         };
 
         /// Compiles the descriptor @p source into every form and writes the container to @p target; the findings get what is wrong, and nothing is written then
-        void CookShader(const FileSystem& fs, const Path& source, const Path& target, const ShaderCompileEnvironment& environment, Vector<String>& findings) {
+        void CookShader(const FileSystem& fs, const Path& source, const Path& target, const ShaderCompileEnvironment& environment, ShaderCache* cache, Vector<String>& findings) {
             const std::expected<String, String> text = ReadTextFile(source.View(), ShaderContent::kMaxDescriptorBytes);
             if (!text) {
                 findings.push_back(text.error());
@@ -171,7 +176,7 @@ namespace BECore {
                 }
                 return;
             }
-            const std::expected<CompiledShader, String> compiled = CompileShader(PathStem(source.View()), *request);
+            const std::expected<CompiledShader, String> compiled = CompileShaderCached(cache, PathStem(source.View()), *text, *request);
             if (!compiled) {
                 findings.push_back(compiled.error());
                 return;
@@ -343,7 +348,7 @@ namespace BECore {
                         }
                         continue;
                     }
-                    CookShader(fs, source, (outLayer / relative).ReplaceExtension(ShaderContent::kBinaryExtension), *environment, row.messages);
+                    CookShader(fs, source, (outLayer / relative).ReplaceExtension(ShaderContent::kBinaryExtension), *environment, shaders.Cache(), row.messages);
                     row.outcome = row.messages.empty() ? CookOutcome::Cooked : CookOutcome::Failed;
                     report.rows.push_back(eastl::move(row));
                     continue;
@@ -444,7 +449,7 @@ namespace BECore {
         return text;
     }
 
-    CookReport CookContent(const FileSystem& fs, const Path& outDir, const ContentCookRegistry& registry, ShaderToolLocator locateShaderTools) {
+    CookReport CookContent(const FileSystem& fs, const Path& outDir, const ContentCookRegistry& registry, ShaderToolLocator locateShaderTools, ShaderCache* shaderCache) {
         CookReport report;
         const Vector<Path> layers = fs.GetMountLayers(MountPoints::config);
         if (layers.empty()) {
@@ -471,7 +476,7 @@ namespace BECore {
             return report;
         }
 
-        ShaderCook shaders(outDir, locateShaderTools);
+        ShaderCook shaders(outDir, locateShaderTools, shaderCache);
         for (size_t layerIndex = 0; layerIndex < layers.size(); ++layerIndex) {
             CookLayer(fs, layerIndex, layers[layerIndex], outDir, registry, shaders, report);
         }

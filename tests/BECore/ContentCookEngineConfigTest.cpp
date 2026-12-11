@@ -5,8 +5,11 @@
 #include <BECore/Assert/AssertHandlers.h>
 #include <BECore/Cook/ContentVerify.h>
 #include <BECore/Logger/LoggerManager.h>
+#include <BECore/Renderer/Shader/ShaderCache.h>
+#include <BECore/ShaderTestSupport.h>
 #include <Common/CookTestSupport.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
 #include <algorithm>
 
 namespace BECore::Tests {
@@ -65,6 +68,22 @@ namespace BECore::Tests {
         /// Cookers that no file of the engine's `config/` feeds: a game's file or a library the engine ships none of
         constexpr Array<StringView, 2> kWithoutShippedFile = {"GamesConfig", "TextureLibrary"};
 
+        /// The descriptors of the engine's `config/shaders`: one per `ShaderIds` name and the two of the SDL GPU module
+        constexpr Array<StringView, 14> kShippedShaders = {"Draw2D",
+                                                           "Lit3D",
+                                                           "Lit3DShadowed",
+                                                           "ShadowDepth3D",
+                                                           "Lit3DInstanced",
+                                                           "Lit3DShadowedInstanced",
+                                                           "ShadowDepth3DInstanced",
+                                                           "Lit3DSurfaceInstanced",
+                                                           "Lit3DSurfaceShadowedInstanced",
+                                                           "Lit3DSkinned",
+                                                           "Lit3DSkinnedShadowed",
+                                                           "ShadowDepth3DSkinned",
+                                                           "ImGui",
+                                                           "EmptyFragment"};
+
         Path EngineConfig() {
             return Path(__FILE__).Parent().Parent().Parent() / "config";
         }
@@ -104,15 +123,20 @@ namespace BECore::Tests {
     protected:
         void SetUp() override {
             String error;
+            // The shaders of the engine need slangc and spirv-cross to cook; a machine without them cooks the rest, and the shader case skips itself
+            const bool withShaders = TestShaderTools() && !TestShaderTools()->spirvCross.empty();
             for (const Path& file : ListContentFiles(EngineConfig(), error)) {
                 const String stem(PathStem(file.View()));
                 _shipped.push_back(stem);
+                if (!withShaders && file.View().starts_with("shaders/")) {
+                    continue;
+                }
                 if (!IsListed(kApplicationOnly, stem)) {
                     _tree.Write(0, file.View(), ReadFile(EngineConfig() / file.View()));
                 }
             }
             ASSERT_TRUE(error.empty()) << error.c_str();
-            _cook = CookContent(_tree.Sources(), _tree.Out(), ContentCookRegistry::GetInstance());
+            _cook = CookContent(_tree.Sources(), _tree.Out(), ContentCookRegistry::GetInstance(), &FindShaderToolPaths, &_shaderCache);
         }
 
         bool IsShipped(StringView stem) const {
@@ -120,6 +144,8 @@ namespace BECore::Tests {
         }
 
         CookTestTree _tree;
+        /// The machine's cache, so the 14 shaders are compiled once and not by every case
+        ShaderCache _shaderCache{ShaderCache::DefaultFolder()};
         Vector<String> _shipped;
         CookReport _cook;
     };
@@ -141,6 +167,20 @@ namespace BECore::Tests {
             EXPECT_TRUE(IsShipped(listed.stem)) << listed.stem.data() << " is listed as copied and the engine ships no such file: remove the entry";
         }
         EXPECT_GE(verified.Count(CookOutcome::Cooked), 6u);
+    }
+
+    TEST_F(ContentCookEngineConfigTest, EveryShippedShaderIsCookedAndItsSourcesAreLeftOut) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        ASSERT_TRUE(_cook.Ok()) << _cook.ToText().c_str();
+        for (const StringView name : kShippedShaders) {
+            EXPECT_EQ(Require(FindRow(_cook, 0, Format("shaders/{}.shader", name))).outcome, CookOutcome::Cooked) << String(name).c_str();
+            EXPECT_TRUE(IsFile(_tree.OutConfig(0) / "shaders" / Format("{}.shaderbin", name))) << String(name).c_str();
+        }
+        for (const StringView source : {"Draw2D.slang", "Lit3D.slang", "ShadowDepth3D.slang", "ImGui.slang", "EmptyFragment.slang", "ShaderBindings.slangh", "Skinning.slangh"}) {
+            EXPECT_EQ(Require(FindRow(_cook, 0, Format("shaders/{}", source))).outcome, CookOutcome::Skipped) << String(source).c_str();
+        }
+        const CookReport verified = VerifyCooked(_tree.Sources(), _tree.Out(), ContentCookRegistry::GetInstance());
+        EXPECT_TRUE(verified.Ok()) << verified.ToText().c_str();
     }
 
     TEST_F(ContentCookEngineConfigTest, TheApplicationExecutableFilesAndTheRegistryAgree) {
@@ -212,7 +252,7 @@ namespace BECore::Tests {
 </sprites></root>)");
         _tree.Write(1, "GamesConfig.xml", R"(<root><defaultGame name="Chess"/></root>)");
 
-        const CookReport cooked = CookContent(_tree.Sources(), _tree.Out(), ContentCookRegistry::GetInstance());
+        const CookReport cooked = CookContent(_tree.Sources(), _tree.Out(), ContentCookRegistry::GetInstance(), &FindShaderToolPaths, &_shaderCache);
         ASSERT_TRUE(cooked.Ok()) << cooked.ToText().c_str();
         const CookReport verified = VerifyCooked(_tree.Sources(), _tree.Out(), ContentCookRegistry::GetInstance());
         EXPECT_TRUE(verified.Ok()) << verified.ToText().c_str();

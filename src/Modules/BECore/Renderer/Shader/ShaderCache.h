@@ -86,4 +86,12 @@ namespace BECore {
         std::atomic<bool> _writeFailed{false};
     };
 
+    /**
+     * @brief `CompileShader` of @p request through @p cache: what the library and the cook both do for a descriptor
+     *
+     * @p descriptorText is the descriptor as it was read. With no cache, or when a tool does not say its version or an input cannot be read into
+     * a key, the shader is compiled uncached, not refused.
+     */
+    [[nodiscard]] std::expected<CompiledShader, String> CompileShaderCached(ShaderCache* cache, StringView name, StringView descriptorText, const ShaderCompileRequest& request);
+
 }  // namespace BECore

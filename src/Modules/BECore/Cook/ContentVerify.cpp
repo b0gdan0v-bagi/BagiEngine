@@ -187,6 +187,8 @@ namespace BECore {
                         asCopy->second = true;
                         if (isShader) {
                             row.messages.push_back("a .shader is compiled into a .shaderbin, never copied: the cooked layer has the descriptor itself");
+                        } else if (ShaderContent::IsShaderFile(relative.View(), ShaderContent::kBinaryExtension)) {
+                            row.messages.push_back("a .shaderbin is written from a .shader, never copied: the cooked layer has the file itself");
                         } else {
                             VerifyCopy(relative, row.messages);
                         }

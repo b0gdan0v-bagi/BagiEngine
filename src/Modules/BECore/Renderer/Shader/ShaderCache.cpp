@@ -240,4 +240,17 @@ namespace BECore {
         }
     }
 
+    std::expected<CompiledShader, String> CompileShaderCached(ShaderCache* cache, StringView name, StringView descriptorText, const ShaderCompileRequest& request) {
+        const auto compile = [&]() -> std::expected<CompiledShader, String> { return CompileShader(name, request); };
+        if (cache == nullptr) {
+            return compile();
+        }
+        const Optional<String> versions = QueryShaderToolVersions(request.tools, Span<const ShaderForm>(request.forms.data(), request.forms.size()));
+        if (!versions) {
+            return compile();
+        }
+        const Optional<String> key = ShaderCache::Key(descriptorText, request, *versions);
+        return cache->GetOrCompile(name, key.value_or(String()), compile);
+    }
+
 }  // namespace BECore

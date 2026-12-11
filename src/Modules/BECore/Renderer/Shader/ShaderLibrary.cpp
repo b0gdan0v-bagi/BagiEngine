@@ -78,15 +78,7 @@ namespace BECore {
             if (!request) {
                 return std::unexpected(std::move(request.error()));
             }
-            const auto compile = [&]() -> std::expected<CompiledShader, String> { return CompileShader(name, *request); };
-            std::expected<CompiledShader, String> compiled;
-            const Optional<String> versions = cache != nullptr ? QueryShaderToolVersions(environment.tools, Span<const ShaderForm>(environment.forms.data(), environment.forms.size())) : std::nullopt;
-            if (versions) {
-                const Optional<String> key = ShaderCache::Key(*text, *request, *versions);
-                compiled = cache->GetOrCompile(name, key.value_or(String()), compile);
-            } else {
-                compiled = compile();
-            }
+            std::expected<CompiledShader, String> compiled = CompileShaderCached(cache, name, *text, *request);
             if (!compiled) {
                 return std::unexpected(Vector<String>{Format("{}: {}", file, compiled.error())});
             }
