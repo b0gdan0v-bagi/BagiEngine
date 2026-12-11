@@ -23,6 +23,7 @@ namespace BECore {
 
         using ModelColliderComponent::BuildShape;
         void BuildShape(ColliderShapeBuilder3D& builder) const override;
+        void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
     };
 
 }  // namespace BECore

@@ -66,6 +66,10 @@ namespace BECore {
         return {};
     }
 
+    bool ColliderComponent::IsThreeDimensionalOnly() const {
+        return false;
+    }
+
     void ColliderComponent::OnPropertyWritten(StringView field) {
         if (eastl::find(kFieldsOutsideTheShape.begin(), kFieldsOutsideTheShape.end(), field) != kFieldsOutsideTheShape.end()) {
             return;
@@ -92,9 +96,10 @@ namespace BECore {
         // Without a body the geometry is checked as if the node had one of its own; a scale refused above the body is the body's finding
         const SceneNode& origin = bodyNode != nullptr ? *bodyNode : node;
         const Scene* const scene = node.TryGetScene();
-        if (FindWorldKind(scene) == PhysicsWorldKind::ThreeD) {
+        const PhysicsWorldKind worldKind = FindWorldKind(scene);
+        if (worldKind == PhysicsWorldKind::ThreeD || (worldKind == PhysicsWorldKind::None && IsThreeDimensionalOnly())) {
             ReportShape3D(*this, origin, node, material, problems);
-            if (const PhysicsWorld3D* const world = scene->FindSystem<PhysicsWorld3D>()) {
+            if (const PhysicsWorld3D* const world = scene != nullptr ? scene->FindSystem<PhysicsWorld3D>() : nullptr) {
                 ReportUnknownLayers(*this, *world, problems);
             }
             return;

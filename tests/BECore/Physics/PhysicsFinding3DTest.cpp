@@ -1,6 +1,8 @@
 // What content_validate says about the physics components of a scene that a 3D world simulates: each finding once, and none from the 2D rules.
 
+#include <BECore/Config/ContentVersion.h>
 #include <BECore/Physics/PhysicsSceneTestSupport3D.h>
+#include <EASTL/sort.h>
 #include <Physics/Components/Polygon2DColliderComponent.h>
 #include <limits>
 
@@ -17,6 +19,26 @@ namespace BECore::Tests {
         }
 
         class PhysicsFinding3DTest : public PhysicsScene3DTest {};
+
+        class PhysicsModelFinding3DTest : public PhysicsModelScene3DTest {
+        protected:
+            /// A node of a static body with the shape @p type that takes @p model, with the attributes @p attributes of the shape and @p body of the body
+            static String Shaped(StringView name, StringView type, StringView model, StringView attributes = {}, StringView body = R"(bodyType="Static")") {
+                return Node3D(name, "", Format(R"(<component type="RigidBodyComponent" {}/><component type="{}" model="{}" {}/>)", body, type, model, attributes));
+            }
+
+            /// Every finding of the component kind on a node named @p node as "severity field: message", sorted, so two lists compare as sets
+            static Vector<String> ListOf(const ContentFindings& findings, StringView node) {
+                Vector<String> lines;
+                for (const ContentFinding& finding : findings.GetKept()) {
+                    if (finding.kind == ContentFindingKind::Component && StringView(finding.node).ends_with(node)) {
+                        lines.push_back(Format("{} {}: {}", EnumUtils<ContentSeverity>::ToString(finding.severity).data(), finding.field.c_str(), finding.message.c_str()));
+                    }
+                }
+                eastl::sort(lines.begin(), lines.end());
+                return lines;
+            }
+        };
 
     }  // namespace
 
@@ -95,6 +117,50 @@ namespace BECore::Tests {
         const ContentFindings findings = Validate();
 
         EXPECT_EQ(CountFindings(findings, ContentSeverity::Warning, "Ball", "", "no PhysicsWorld2DComponent or PhysicsWorld3DComponent"), 1u);
+    }
+
+    TEST_F(PhysicsModelFinding3DTest, EachRefusalOfAModelColliderIsFoundOnceWithTheFieldItNames) {
+        const String nodes =
+            Format("{}{}{}{}{}{}{}{}{}{}", Node3D("NoModel", "", R"(<component type="RigidBodyComponent" bodyType="Static"/><component type="ConvexHullColliderComponent"/>)"),
+                   Shaped("Lost", "ConvexHullColliderComponent", ModelFile("missing.glb")), Shaped("FlatHull", "ConvexHullColliderComponent", ModelFile("flat.glb")),
+                   Shaped("EmptyHull", "ConvexHullColliderComponent", ModelFile("empty.glb")), Shaped("EmptyMesh", "MeshColliderComponent", ModelFile("empty.glb")),
+                   Shaped("DynamicMesh", "MeshColliderComponent", ModelFile("box.glb"), {}, {}), Shaped("SensorMesh", "MeshColliderComponent", ModelFile("box.glb"), R"(sensor="true")"),
+                   Shaped("DensityMesh", "MeshColliderComponent", ModelFile("box.glb"), R"(density="3")"), Shaped("GoodHull", "ConvexHullColliderComponent", ModelFile("box.glb"), {}, {}),
+                   Shaped("GoodMesh", "MeshColliderComponent", ModelFile("floor.glb")));
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kWorld3D, nodes)));
+
+        const ContentFindings findings = Validate();
+
+        EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "NoModel", "model", "'model' is empty"), 1u);
+        EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "Lost", "model", "does not load"), 1u);
+        EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "FlatHull", "model", "the hull has no volume"), 1u) << "the message is Jolt's reason";
+        EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "EmptyHull", "model", "no vertices"), 1u);
+        EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "EmptyMesh", "model", "no triangles"), 1u);
+        EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "DynamicMesh", "", "a mesh has no mass, so a dynamic body cannot take it"), 1u);
+        EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "SensorMesh", "sensor", "a mesh has no inside"), 1u);
+        EXPECT_EQ(CountFindings(findings, ContentSeverity::Warning, "DensityMesh", "density", "does not apply to a mesh"), 1u);
+        for (const StringView node : {"NoModel", "Lost", "FlatHull", "EmptyHull", "EmptyMesh", "DynamicMesh", "SensorMesh", "DensityMesh"}) {
+            EXPECT_EQ(ListOf(findings, node).size(), 1u) << String(node).c_str() << ": one finding, not one per cause";
+        }
+        EXPECT_TRUE(ListOf(findings, "GoodHull").empty());
+        EXPECT_TRUE(ListOf(findings, "GoodMesh").empty());
+    }
+
+    TEST_F(PhysicsModelFinding3DTest, ANodeFileThatNothingAttachedGivesTheListOfTheSameNodesInAScene) {
+        const String children =
+            Format("{}{}{}", Shaped("Hull", "ConvexHullColliderComponent", ModelFile("flat.glb")), Shaped("Mesh", "MeshColliderComponent", ModelFile("box.glb"), R"(sensor="true" density="3")", {}),
+                   Shaped("Lost", "MeshColliderComponent", ModelFile("missing.glb")));
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kWorld3D, Node3D("Rig", "", {}, children))));
+        const ContentFindings inScene = Validate();
+
+        ContentFindings inFile;
+        ValidateNodeFileContent("nodes/Rig"_intern, Format(R"(<node name="Rig" contentVersion="{}"><children>{}</children></node>)", kContentVersion, children), {}, inFile);
+
+        for (const StringView node : {"Hull", "Mesh", "Lost"}) {
+            const Vector<String> expected = ListOf(inScene, node);
+            EXPECT_FALSE(expected.empty()) << String(node).c_str();
+            EXPECT_EQ(ListOf(inFile, node), expected) << String(node).c_str();
+        }
     }
 
 }  // namespace BECore::Tests

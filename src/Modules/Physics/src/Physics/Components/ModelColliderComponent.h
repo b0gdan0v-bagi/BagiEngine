@@ -33,6 +33,10 @@ namespace BECore {
         /// The field when set, else the model of the ModelRendererComponent on @p node (not above it), else empty
         [[nodiscard]] PoolString GetModelPath(const SceneNode& node) const override;
 
+        [[nodiscard]] bool IsThreeDimensionalOnly() const override {
+            return true;
+        }
+
         using ColliderComponent::BuildShape;
         void BuildShape(ColliderShapeBuilder& builder) const override;
 

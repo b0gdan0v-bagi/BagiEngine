@@ -101,6 +101,8 @@ namespace BECore {
         /// The file the shape of @p node (this collider's node) is made from: empty for a shape of sizes, the model of a ModelColliderComponent. The
         /// 3D sync compares it at every step, so a collider made from a model is made anew when it changes
         [[nodiscard]] virtual PoolString GetModelPath(const SceneNode& node) const;
+        /// True for a shape that only a 3D world makes: with no world to ask (a node file) its findings are those of a 3D one
+        [[nodiscard]] virtual bool IsThreeDimensionalOnly() const;
 
     private:
         template <typename Record, bool kIn3D>
