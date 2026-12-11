@@ -1,6 +1,6 @@
 # Clips: animation as data
 
-An `AnimationClip` is a file of tracks of keys that write fields of the components below a node, found by reflection paths. `ClipPlayer.h` binds one to a node and plays it as one `Timeline` of `TweenManager::Play` (`Animation/CLAUDE.md`).
+An `AnimationClip` is a file of tracks of keys that write fields of the components below a node, found by reflection paths. `ClipPlayer.h` binds one to a node and plays it as one `Timeline` of `TweenManager::Play` (`Animation/CLAUDE.md`). The page for people is `docs/guide/animation-clips.md`.
 
 | File | Purpose |
 |------|---------|
@@ -71,7 +71,7 @@ A clip is a config (`config/<Name>.xml`, the key of `LoadClip` is the file stem;
 
 ## Playing
 
-`PlayClip(TweenManager&, SceneNode& root, const AnimationClip&, ClipPlayOptions, ClipBindReport*)` binds every track once and plays the result as one `Timeline` through `TweenManager::Play`, so the handle is an ordinary one: `Seek` (`Animation/CLAUDE.md`, rule 18), `ScopedTween`, `co_await` and cancel need no code of their own. `repeat`, `yoyo`, `loop` and `frameClass` of the clip are set on the timeline.
+`PlayClip(TweenManager&, SceneNode& root, const AnimationClip&, ClipPlayOptions, ClipBindReport*)` binds every track once and plays the result as one `Timeline` through `TweenManager::Play`, so the handle is an ordinary one: `Seek` (`Animation/CLAUDE.md`, rule 18), `ScopedTween`, `co_await` and cancel need no code of their own.
 
 - **Paths:** `[child/<name>/]*component/<Type>/<property path>`. `child/<name>` is the first child of that name (compared as text, no `/` in a name), no `child/` part means `root`, `<Type>` is a registered component type name, the rest a property path (`PropertyPath.h`: `x`, `inner.depth`) resolved once by `CompileProperty<T>`. The field must be **fixed** (held by value: not behind a list, map, optional or pointer) and of the track's kind; a `Vec2` is animated whole by a `Vec2` track, never as `offset.x`.
 - **A track that cannot be bound is one `LOG_ERROR`** `Clip '<name>': track <i> ('<path>'): <why>` and is skipped; the rest plays and `ClipBindReport` counts both. Reasons: a bad path, a missing child or component, an unregistered type, a path that is not found or not fixed, a field of another type, a `readonly` or `hidden` field, no key. A clip with no bound track completes at once.
@@ -86,7 +86,7 @@ A clip is a config (`config/<Name>.xml`, the key of `LoadClip` is the file stem;
 An event of `events` sends `AnimationEvents::ClipEvent` (`ClipEvents.h`: `name`, `value`, `clip`, `node`; not the `AnimatorComponent`'s `AnimationClipEvent`) with `Emit` from a callback clip of the clip's `Timeline` (`Animation/CLAUDE.md`, rules 12, 16, 18): once when its time is passed, once per iteration of a `repeat`, at `duration - time` on a `yoyo`'s backward leg; an event past the last key lengthens the clip. `clip` is the config name (`ClipPlayOptions::name`, empty when unnamed, `<embedded>` for the component's own `clip`, a nested clip's own name) and `node` the name of the node played on, no pointer. A handler may stop the clip.
 
 - **Never on a `Seek`**: a seek is a look, the events at or before it count as fired.
-- **A muted layer is silent**: the sink's `MakeGate()` says whether an event (or a particle stretch) is heard: a plain clip always is, a layer while it is alive and its weight is above 0.
+- **A muted layer is silent**: the sink's `MakeGate()` says whether an event, a particle stretch or a sound is heard: a plain clip always is, a layer while it is alive and its weight is above 0.
 
 ## Nested clips
 
@@ -109,7 +109,7 @@ A `Particle` sub-track plays the `ParticleEmitterComponent` of the node `target`
 
 ## Sound sub-tracks
 
-A `Sound` sub-track asks `CoreManager::GetAudio().Play` for the file `target` on the `Sfx` bus at `volume`, from a callback at `start`, with the events' rules: once per iteration, mirrored on a `yoyo`'s backward leg, **never on a `Seek`**, silent from a muted layer. The clip is loaded at bind time (as `AudioSourceComponent` does), so a frame never decodes; a play allocates nothing. It has no length and the clip never stops it. A file that is not there (`FileSystem::Exists`) or does not decode is one `LOG_ERROR` as a particle's is, skipped and counted in `subSkipped` (`sounds` counts the bound). `CheckClip` asks the same `SoundTargetProblem` (existence only, no decode) and reports it as a sub-track fault.
+A `Sound` sub-track asks `CoreManager::GetAudio().Play` for the file `target` on the `Sfx` bus at `volume`, from a callback at `start`, with the events' rules: once per iteration, mirrored on a `yoyo`'s backward leg, **never on a `Seek`**; silent from a muted layer. The clip is loaded at bind time, so a frame never decodes; a play allocates nothing. It has no length and the clip never stops it. A file that is not there (`FileSystem::Exists`) or does not decode is one `LOG_ERROR` as a particle's is, skipped and counted in `subSkipped` (`sounds` counts the bound). `CheckClip` asks the same `SoundTargetProblem` (existence only, no decode) and reports it as a sub-track fault.
 
 ## Mixing
 
@@ -119,7 +119,7 @@ A `Sound` sub-track asks `CoreManager::GetAudio().Play` for the file `target` on
 - **The blend:** a layer counts on a channel once it has handed a sample and while its weight is above 0; one whose clip ended keeps counting with its last sample until removed. None counts: the field keeps its value. One: its sample exactly. Several: `float` and `Vec2` the mean weighted by the weights and normalized by their sum, `Color` the same per channel (rounded, clamped to 0..255), `bool` the value of the heaviest, a tie to the layer started later. A clip alone at any weight above 0 is therefore the plain `PlayClip`.
 - **Order of writes:** the channel is recomputed after every sample and change of a weight or removal, so whichever tween runs last leaves the right field. A layer that names one field in two tracks has one slot: the later write wins.
 - **Weights and transitions:** 0..1, anything else (NaN, infinity) is refused (false, nothing changed). `SetWeight` rewrites at once. `Fade` is a `TweenManager::Start<float>` whose setter is `SetWeight` (its last call exactly the target; game time, not scaled by the clip's `SetSpeed`); a later `Fade`, `SetWeight`, `Remove` or `Clear` cancels it. `CrossFade` fades the incoming layer to 1 and every other to 0 with `removeAtEnd`; start the incoming layer at 0, so its first key is never written ahead of its weight. At most `kMaxLayers` layers: `Play` over it is null with one `LOG_ERROR`.
-- **Lifetime:** a setter holds its slot, a channel its component, so a removed component or destroyed node is written to harmlessly. A component that owns the mixer and is the target of a clip is a cycle `owner -> mixer -> channel -> owner`, broken by `Clear()` in `OnDetached`, which never resets the pointer (the mixer's methods that call back hold a raw scope). A layer whose clip finished stays (its last samples count) until `Remove`.
+- **Lifetime:** a setter holds its slot, a channel its component, so a removed component or destroyed node is written to harmlessly. A component that owns the mixer and is the target of a clip is a cycle `owner -> mixer -> channel -> owner`, broken by `Clear()` in `OnDetached`, which never resets the pointer (the mixer's methods that call back hold a raw scope).
 - **Re-entrance:** `OnPropertyWritten` and `onCancel` may call `SetWeight`, `Remove`, `Clear` or `Play` on the same mixer; a removal only marks the layer and the outermost call compacts the lists.
 
 ## The component
