@@ -1,3 +1,4 @@
+#include <Common/AllocCheck.h>
 #include <Common/AssertBridge.h>
 #include <Common/LogRecorder.h>
 #include <Physics/Jolt/JoltRuntime.h>
@@ -75,6 +76,24 @@ namespace BECore::Tests {
         JPH::AlignedFree(nullptr);
 
         EXPECT_EQ(JoltRuntime::GetMemoryStats().liveBlocks, before.liveBlocks);
+    }
+
+    TEST(JoltRuntimeTest, TheAllocationProfilerNamesJoltsBlocks) {
+        if constexpr (!AllocTracker::kEnabled) {
+            GTEST_SKIP() << kNoAllocTracker;
+        }
+        const auto joltBlocks = [] {
+            uint64_t count = 0;
+            for (const AllocSiteStats& stats : AllocTracker::GetNameStats()) {
+                count += (stats.name != nullptr && StringView(stats.name) == "jolt") ? stats.count : 0;
+            }
+            return count;
+        };
+        const uint64_t before = joltBlocks();
+        JPH::Free(JPH::Allocate(kBlockSize));
+        JPH::AlignedFree(JPH::AlignedAllocate(kBlockSize, 16));
+
+        EXPECT_EQ(joltBlocks(), before + 2);
     }
 
     TEST(JoltRuntimeTest, JoltReportsItsMessagesAsWarningsOfTheEngineLog) {
