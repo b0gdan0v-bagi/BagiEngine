@@ -60,4 +60,38 @@ namespace BECore {
         }
     }
 
+    void ConstrainNextPopup() {
+        if (GetActiveEditorLayout() != EditorLayoutKind::Phone) {
+            return;
+        }
+        const ImVec2 workSize = ImGui::GetMainViewport()->WorkSize;
+        const float margin = ImGui::GetFontSize() * kPhonePopupMarginEm;
+        ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(eastl::max(0.0f, workSize.x - 2.0f * margin), eastl::max(0.0f, workSize.y - 2.0f * margin)));
+    }
+
+    float PhonePopupWidth(float desktopWidth) {
+        if (GetActiveEditorLayout() != EditorLayoutKind::Phone) {
+            return desktopWidth;
+        }
+        const float margin = ImGui::GetFontSize() * kPhonePopupMarginEm;
+        return eastl::min(desktopWidth, eastl::max(0.0f, ImGui::GetMainViewport()->WorkSize.x - 2.0f * margin));
+    }
+
+    float PhonePopupWrapPos(float desktopWidth) {
+        if (GetActiveEditorLayout() != EditorLayoutKind::Phone) {
+            return desktopWidth;
+        }
+        return eastl::max(0.0f, PhonePopupWidth(desktopWidth) - ImGui::GetStyle().WindowPadding.x);
+    }
+
+    float PhonePopupHeight(float desktopHeight) {
+        if (GetActiveEditorLayout() != EditorLayoutKind::Phone) {
+            return desktopHeight;
+        }
+        const ImGuiViewport* const viewport = ImGui::GetMainViewport();
+        const float margin = ImGui::GetFontSize() * kPhonePopupMarginEm;
+        const float bottom = viewport->WorkPos.y + viewport->WorkSize.y - margin - ImGui::GetStyle().WindowPadding.y;
+        return eastl::min(desktopHeight, eastl::max(ImGui::GetTextLineHeightWithSpacing(), bottom - ImGui::GetCursorScreenPos().y));
+    }
+
 }  // namespace BECore

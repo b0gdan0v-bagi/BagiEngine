@@ -378,8 +378,9 @@ namespace BECore {
             ImGui::OpenPopup(kReloadNoticeId);
         }
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+        ConstrainNextPopup();
         if (ImGui::BeginPopupModal(_reloadNoticeLabel.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
-            ImGui::PushTextWrapPos(ImGui::GetFontSize() * kNoticeWrapEm);
+            ImGui::PushTextWrapPos(PhonePopupWrapPos(ImGui::GetFontSize() * kNoticeWrapEm));
             ImGui::TextUnformatted(_reloadNoticeText.data(), _reloadNoticeText.data() + _reloadNoticeText.size());
             if (_reloadNoticeOffersBase) {
                 ImGui::Spacing();
@@ -426,6 +427,7 @@ namespace BECore {
             ImGui::OpenPopup(kDiscardEditsId);
         }
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+        ConstrainNextPopup();
         if (!ImGui::BeginPopupModal(kDiscardEditsId, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
             return;
         }
@@ -444,7 +446,7 @@ namespace BECore {
                     break;
             }
         }
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * kNoticeWrapEm);
+        ImGui::PushTextWrapPos(PhonePopupWrapPos(ImGui::GetFontSize() * kNoticeWrapEm));
         if (_discardRunning) {
             ImGui::TextUnformatted("Discarding...");
         } else if (!_discardError.empty()) {

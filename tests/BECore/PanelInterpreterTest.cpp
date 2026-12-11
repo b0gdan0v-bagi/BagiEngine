@@ -9,6 +9,8 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Generated/PanelInterpreterProbe.gen.hpp>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
+#include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
@@ -25,6 +27,7 @@ namespace BECore::Tests {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr ImVec2 kHostSize{400.0f, 300.0f};
+        constexpr ImVec2 kPhoneDisplay{360.0f, 640.0f};
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr const char* kHostName = "##Host";
         /// The mouse is moved over the host window in steps of this many pixels when a control is looked for
@@ -361,6 +364,18 @@ namespace BECore::Tests {
       <elements><element type="PanelMenuItem" id="open" text="Open" command="probe.open"/></elements>
     </element>
     <element type="PanelMenuItem" id="stray" text="Stray" command="probe.stray"/>
+  </elements>
+</PanelAsset>)";
+
+        constexpr const char* kLongDialog = R"(
+<PanelAsset id="Long" title="Long">
+  <elements>
+    <element type="PanelPopup" id="dialog" title="Long" open="probe.dialog">
+      <elements>
+        <element type="PanelText" id="question" text="A question with a text far wider than the screen of a phone, which cannot wrap"/>
+        <element type="PanelButton" id="yes" text="Yes" command="probe.yes"/>
+      </elements>
+    </element>
   </elements>
 </PanelAsset>)";
 
@@ -1245,6 +1260,23 @@ namespace BECore::Tests {
         EXPECT_FALSE(AnyPopupOpen());
         ClickAt(outside);
         EXPECT_EQ(lastCommand, "probe.outside");
+    }
+
+    TEST_F(PanelInterpreterTest, InPhoneAPopupStaysInsideTheWorkAreaWhateverItsContentAsksFor) {
+        const EditorLayoutKind layout = GetActiveEditorLayout();
+        SetActiveEditorLayout(EditorLayoutKind::Phone);
+        ImGui::GetIO().DisplaySize = kPhoneDisplay;
+        Load(kLongDialog);
+        probe.dialog = true;
+        Settle();
+        SetActiveEditorLayout(layout);
+
+        const ImGuiWindow* const popup = ImGui::FindWindowByName("Long##dialog");
+        ASSERT_NE(popup, nullptr);
+        const float margin = ImGui::GetFontSize() * kPhonePopupMarginEm;
+        EXPECT_GE(popup->Pos.x, margin - 1.0f);
+        EXPECT_LE(popup->Pos.x + popup->Size.x, kPhoneDisplay.x - margin + 1.0f);
+        EXPECT_LE(popup->Pos.y + popup->Size.y, kPhoneDisplay.y - margin + 1.0f);
     }
 
     TEST_F(PanelInterpreterTest, APopupOpensAgainWhenItsBoolTurnsTrueAgain) {

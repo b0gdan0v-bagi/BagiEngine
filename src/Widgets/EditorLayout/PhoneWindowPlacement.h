@@ -28,8 +28,29 @@ namespace BECore {
      */
     [[nodiscard]] bool BeginPhonePage(PoolString panelId, PhoneWindowRole role, ImGuiWindowFlags& flags);
 
+    /// The margin that keeps a popup of the Phone layout off the edges of the work area, in em
+    inline constexpr float kPhonePopupMarginEm = 0.5f;
+
     /// `ImGui::SetNextWindowSize(size, ImGuiCond_FirstUseEver)` in the Desktop layout, nothing in Phone: it sizes its windows itself, and a later call would replace its size.
     /// Call it after BeginPhonePage answered true
     void SetNextDesktopWindowSize(ImVec2 size);
+
+    /**
+     * @brief Keeps the next popup or modal inside the work area of the Phone layout: its size is at most the work size less @ref kPhonePopupMarginEm on each side
+     *
+     * Call it before the `BeginPopup` or `BeginPopupModal` of a window that sizes itself to its content (an auto-resize window or a fixed width). Nothing in Desktop.
+     */
+    void ConstrainNextPopup();
+
+    /// The width of a popup that asks for @p desktopWidth: @p desktopWidth in Desktop, in Phone the smaller of it and the work width less the margins
+    [[nodiscard]] float PhonePopupWidth(float desktopWidth);
+
+    /// The position at which text of a popup window wraps (`PushTextWrapPos`, from the window's left edge) so that its lines stay inside the popup: @p desktopWidth in
+    /// Desktop, in Phone the smaller of it and what is left of PhonePopupWidth() once the right window padding is taken
+    [[nodiscard]] float PhonePopupWrapPos(float desktopWidth);
+
+    /// The height of a child of a popup that asks for @p desktopHeight at the cursor: @p desktopHeight in Desktop, in Phone the smaller of it and what the work area has
+    /// left under the cursor (a popup window being drawn), never less than a line: a child of height 0 would fill the rest
+    [[nodiscard]] float PhonePopupHeight(float desktopHeight);
 
 }  // namespace BECore

@@ -6,6 +6,7 @@
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/IconTable.h>
+#include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/PanelAssets/PanelDrawSupport.h>
 #include <imgui.h>
@@ -663,6 +664,7 @@ namespace BECore {
         if (rising && !ImGui::IsPopupOpen(_label.c_str())) {
             ImGui::OpenPopup(_label.c_str());
         }
+        ConstrainNextPopup();
         if (!ImGui::BeginPopupModal(_label.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
             return;
         }
