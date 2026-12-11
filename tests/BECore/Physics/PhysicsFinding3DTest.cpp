@@ -76,6 +76,19 @@ namespace BECore::Tests {
         EXPECT_EQ(CountFindings(findings, ContentSeverity::Warning, "Ball", "", "nothing is simulated"), 0u);
     }
 
+    TEST_F(PhysicsFinding3DTest, AMaskNamingTheLayerOfNoColliderIsWarnedOfOnceAndAKnownLayerIsNot) {
+        const String walls = Node3D("Walls", "", R"(<component type="RigidBodyComponent" bodyType="Static"/><component type="SphereColliderComponent" radius="0.5" collisionLayer="Walls"/>)");
+        const String body = Node3D("Body", "",
+                                   R"(<component type="RigidBodyComponent"/><component type="SphereColliderComponent" radius="0.5">
+                <collisionMask><item value="Walls"/><item value="Default"/><item value="Gohsts"/></collisionMask></component>)");
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld3D, walls, body)));
+
+        const ContentFindings findings = Validate();
+
+        EXPECT_EQ(CountFindings(findings, ContentSeverity::Warning, "Body", "collisionMask", "'Gohsts' of the mask is the layer of no collider"), 1u);
+        EXPECT_EQ(CountFindings(findings, ContentSeverity::Warning, "Body", "collisionMask", ""), 1u) << "'Walls' and 'Default' are layers of colliders of the scene";
+    }
+
     TEST_F(PhysicsFinding3DTest, ABodyInASceneWithNoWorldComponentIsToldOfBothKinds) {
         ASSERT_NO_FATAL_FAILURE(Load(Node3D("Ball", "", Format("<component type=\"RigidBodyComponent\"/>{}", kSphere3D))));
 

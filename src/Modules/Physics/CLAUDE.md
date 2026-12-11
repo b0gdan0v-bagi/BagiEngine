@@ -61,13 +61,13 @@ A `JointComponent` (revolute, prismatic, distance, weld) joins the bodies of two
 - The pause is one switch for the process, off by default, not saved and left alone by Play and Stop. A paused simulation pass steps nothing: writes from outside wait for the next step, and the contacts of the last one stay. A disabled world component pauses one world the same way.
 - `StepOnce()` is the component's own step with the fixed delta of `Time`, so it syncs, writes transforms and delivers contacts as a pass does, and works while the game is paused. Only the physics advances: no `SceneFixedUpdateEvent`, tween or task.
 - It is refused as `NotPlaying` while the scenes are edited (it would move the authored scene outside the undo history), `NotPaused`, or `NoWorld` (no active scene or world component, the running one disabled, or Box2D has no place for a world). `CheckStep()` asks the same without building anything, so it cannot foresee the last.
-- `MakeReport()` reads the world of the active scene; without a built one every number is 0. `contacts` counts the pairs Box2D tracks, touching or only close, not the entries of `GetContacts()`.
+- `MakeReport()` reads the world of the active scene, 2D or 3D; without a built one every number is 0. `contacts` counts the pairs Box2D tracks, touching or only close (3D: the pairs of solid shapes in touch, sensors not counted), not the entries of `GetContacts()`.
 - The control methods `physics_pause {paused?}` and `physics_step {}` (`PhysicsSimulationControl`, registered by `Application`) answer the report. A `paused` that is no boolean is `invalid_params`; a refused step is `not_playing`, `not_paused` or `no_world`. The step runs inside the call, a safe point of the frame, so under `--manual-clock` it needs no `step` of the game.
 - The editor's Physics panel (`src/Widgets/PhysicsPanel/`) shows the report and drives both; its Step waits for the next `NewFrameEvent`, outside the widgets' update, and its model resumes the physics when it dies, so the Game mode is never left frozen.
 
 ## Contacts
 
-`PhysicsWorld2D::GetContacts(kind)` is the dense array of what the last step saw (`PhysicsContacts.h`), complete for every shape of the world; nothing is called from inside the solver.
+`PhysicsWorld2D::GetContacts(kind)` is the dense array of what the last step saw (`PhysicsContacts.h`), complete for every shape of the world; nothing is called from inside the solver. `PhysicsWorld3D` has the same arrays, event and actions (one delivery, `Internal/PhysicsContactSend`); the differences: `src/Physics/Jolt/CLAUDE.md`, "3D world".
 
 - The arrays live until the next step. While the world steps, a handler of `SceneFixedUpdateEvent` reads each step once (the fixed pass is ahead of the simulation pass); any other reader compares `GetStepCount()`, since a paused world keeps its last arrays. Dropping the world empties them and reports no ends.
 - A touch needs a dynamic body on one side; a sensor sees every kind of body, shapes of its own body excepted.
@@ -88,7 +88,6 @@ A `JointComponent` (revolute, prismatic, distance, weld) joins the bodies of two
 - Each side sends its own (what entered a sensor too), by the rules of the event above, the event first. Neither needs the other: no `reportContacts` for an action.
 - `hitAction` is sent for a hit no slower than `hitActionMinSpeed` (scene units per second), on top of `hitSpeedThreshold` of the world, which stays the floor. A negative minimum counts as 0, one that is not a number sends nothing; both are findings of `content_validate`.
 - Once per pair of shapes: a body of several shapes, or one walking along a chain, sends per shape or segment, and a remade shape sends exit and enter (an inspector edit of a collider too; a write of these four fields by name remakes nothing).
-- A tutorial step can wait for `ActionEvent` but cannot read its name, as for a button's action.
 
 ## Debug draw
 
@@ -97,7 +96,6 @@ A `JointComponent` (revolute, prismatic, distance, weld) joins the bodies of two
 - Layers of the options: shape outlines in Box2D's colours, which tell the body type and sleep apart; contact points and normals; the boxes of the broad phase; joints, however they were made.
 - Box2D's callbacks fill a buffer of triangles that the world keeps (`Internal/PhysicsDebugGeometry`), drawn by one `DrawGeometry()` call outside the draw counters, so the frame statistics stay those of the scene.
 - The control method `physics_debug_draw {enabled?, shapes?, bounds?, contacts?, joints?}` (`PhysicsDebugControl`, registered by `Application`) sets what is given and answers every option; a given one that is no boolean is `invalid_params` and changes nothing.
-- The editor's switches are "Physics" and its layers in the `Overlays` dropdown of the viewport: the same options, so each side sees what the other set.
 - No text is shown. Box2D finds bodies by their shapes in the render output, so a joint or a contact of bodies with none there is left out.
 - While a scene has no Box2D world (never stepped, or dropped) the `shapes` layer outlines the colliders from the components, placed by the functions of the step; what a world would refuse is left out and nothing is logged or changed. There are no contacts, AABBs, joints or sleep state then, and a dynamic body shows as awake.
 

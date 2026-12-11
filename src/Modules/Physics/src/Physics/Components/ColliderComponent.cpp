@@ -10,6 +10,7 @@
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <Physics/Jolt/ColliderShapeBuilder3D.h>
+#include <Physics/Jolt/PhysicsWorld3DState.h>
 #include <Physics/PhysicsWorld2D.h>
 #include <Physics/PhysicsWorld3D.h>
 #include <cmath>
@@ -21,14 +22,14 @@ namespace BECore {
         /// The fields no shape depends on: making it anew would end and begin its touches, and send their actions again
         constexpr Array<StringView, 5> kFieldsOutsideTheShape{"reportContacts", "enterAction", "exitAction", "hitAction", "hitActionMinSpeed"};
 
-        /// A warning for each name of the mask of @p collider that is the layer of no collider of @p world
-        void ReportUnknownLayers(const ColliderComponent& collider, const PhysicsWorld2D& world, ComponentProblems& problems) {
+        /// A warning for each name of the mask of @p collider that is the layer of no collider of @p world, a PhysicsWorld2D or a PhysicsWorld3D
+        template <typename TWorld>
+        void ReportUnknownLayers(const ColliderComponent& collider, const TWorld& world, ComponentProblems& problems) {
             const auto& records = world.GetState().colliders.GetAll();
             for (const PoolString name : collider.GetCollisionMask()) {
                 const PoolString layer = PhysicsLayers::Resolve(name);
-                const bool known = eastl::any_of(records.begin(), records.end(), [layer](const PhysicsColliderRecord& record) {
-                    return record.component != nullptr && PhysicsLayers::Resolve(record.component->GetCollisionLayer()) == layer;
-                });
+                const bool known = eastl::any_of(records.begin(), records.end(),
+                                                 [layer](const auto& record) { return record.component != nullptr && PhysicsLayers::Resolve(record.component->GetCollisionLayer()) == layer; });
                 if (!known) {
                     problems.Add(ContentSeverity::Warning, "collisionMask", Format("'{}' of the mask is the layer of no collider of the scene", layer.CStr()));
                 }
@@ -82,6 +83,9 @@ namespace BECore {
         const Scene* const scene = node.TryGetScene();
         if (FindWorldKind(scene) == PhysicsWorldKind::ThreeD) {
             ReportShape3D(*this, origin, node, material, problems);
+            if (const PhysicsWorld3D* const world = scene->FindSystem<PhysicsWorld3D>()) {
+                ReportUnknownLayers(*this, *world, problems);
+            }
             return;
         }
         const PhysicsFrame above = ComposeAbove(origin).value_or(PhysicsFrame{});
