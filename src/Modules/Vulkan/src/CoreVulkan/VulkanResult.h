@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Logger/Logger.h>
 #include <BECore/Types/Types.h>
 #include <vulkan/vulkan.h>
 

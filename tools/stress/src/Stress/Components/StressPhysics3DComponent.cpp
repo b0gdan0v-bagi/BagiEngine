@@ -16,6 +16,7 @@
 #include <Physics/PhysicsSimulation.h>
 #include <Physics/PhysicsWorld3D.h>
 #include <Stress/StressContext.h>
+#include <Stress/StressNames.h>
 
 namespace BECore::Stress {
 
@@ -28,10 +29,7 @@ namespace BECore::Stress {
         constexpr Color kCapsuleColor{200, 110, 150, 255};
 
         struct NodeNames {
-            static constexpr auto box = "Box"_intern;
             static constexpr auto object = "Object"_intern;
-            static constexpr auto picture = "Picture"_intern;  // the child of a node that draws it
-            static constexpr auto shelf = "Shelf"_intern;
             static constexpr auto floorMesh = "FloorMesh"_intern;
         };
 
@@ -152,7 +150,7 @@ namespace BECore::Stress {
         const Vec3 size{2.0f * kBoxHalfExtent3D, thickness, 2.0f * kBoxHalfExtent3D};
         _shelves.reserve(shelves);
         for (uint32_t level = 1; level <= shelves; ++level) {
-            const IntrusivePtr<SceneNode> shelf = GetNode().AddChild(NodeNames::shelf);
+            const IntrusivePtr<SceneNode> shelf = GetNode().AddChild(StressPhysicsNodeNames::shelf);
             IntrusivePtr<TransformComponent> transform = New<TransformComponent>();
             transform->SetPosition({0.0f, FloorRise(settings) + _field.GetShelfTop(level) - 0.5f * thickness, 0.0f});
             shelf->AddComponent(std::move(transform));
@@ -161,7 +159,7 @@ namespace BECore::Stress {
             collider->SetSize(size);
             shelf->AddComponent(std::move(collider));
             if (_meshes) {
-                shelf->AddChild(NodeNames::picture)->AddComponent(MakeBoxMesh(size, kShelfColor));
+                shelf->AddChild(StressPhysicsNodeNames::picture)->AddComponent(MakeBoxMesh(size, kShelfColor));
             }
             _shelves.push_back(shelf);
         }
@@ -201,7 +199,7 @@ namespace BECore::Stress {
         const SceneNode* const parent = GetNode().GetParent();
         if (!_boxBody && parent != nullptr) {
             for (const IntrusivePtr<SceneNode>& node : parent->GetChildren()) {
-                if (node->GetName() == NodeNames::box) {
+                if (node->GetName() == StressPhysicsNodeNames::box) {
                     _boxNode = node;
                     _boxTransform = node->GetComponent<TransformComponent>();
                     _boxBody = _boxTransform ? node->GetComponent<RigidBodyComponent>() : IntrusivePtr<RigidBodyComponent>();
@@ -237,10 +235,10 @@ namespace BECore::Stress {
         }
         for (const IntrusivePtr<SceneNode>& part : _boxNode->GetChildren()) {
             if (const auto collider = part->GetComponent<BoxColliderComponent>()) {
-                _boxPictures.push_back(part->AddChild(NodeNames::picture));
+                _boxPictures.push_back(part->AddChild(StressPhysicsNodeNames::picture));
                 _boxPictures.back()->AddComponent(MakeBoxMesh(collider->GetSize(), kBoxColor));
             } else if (part == _floorMesh) {
-                _boxPictures.push_back(part->AddChild(NodeNames::picture));
+                _boxPictures.push_back(part->AddChild(StressPhysicsNodeNames::picture));
                 IntrusivePtr<ModelRendererComponent> model = New<ModelRendererComponent>();
                 model->_model = _floorModel;
                 _boxPictures.back()->AddComponent(std::move(model));
@@ -267,7 +265,7 @@ namespace BECore::Stress {
         // On a child: a node keeps its three components without a heap block
         IntrusivePtr<SceneNode> picture;
         if (_meshes) {
-            picture = object.node->AddChild(NodeNames::picture);
+            picture = object.node->AddChild(StressPhysicsNodeNames::picture);
         }
         switch (shape) {
             case StressPhysicsShape::Box: {

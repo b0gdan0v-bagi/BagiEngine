@@ -16,6 +16,7 @@
 #include <Physics/PhysicsSimulation.h>
 #include <Physics/PhysicsWorld2D.h>
 #include <Stress/StressContext.h>
+#include <Stress/StressNames.h>
 
 namespace BECore::Stress {
 
@@ -26,10 +27,7 @@ namespace BECore::Stress {
         constexpr Color kShelfColor{70, 82, 120, 255};
 
         struct NodeNames {
-            static constexpr auto box = "Box"_intern;
             static constexpr auto ball = "Ball"_intern;
-            static constexpr auto picture = "Picture"_intern;  // the child of a ball that draws it
-            static constexpr auto shelf = "Shelf"_intern;
         };
 
     }  // namespace
@@ -114,7 +112,7 @@ namespace BECore::Stress {
         const uint32_t shelves = _field.GetShelfCount(count);
         _shelves.reserve(shelves);
         for (uint32_t level = 0; level < shelves; ++level) {
-            const IntrusivePtr<SceneNode> shelf = GetNode().AddChild(NodeNames::shelf);
+            const IntrusivePtr<SceneNode> shelf = GetNode().AddChild(StressPhysicsNodeNames::shelf);
             AddNodeBox(*shelf, _field.GetShelf(level));
             IntrusivePtr<QuadRendererComponent> quad = New<QuadRendererComponent>();
             quad->_color = kShelfColor;
@@ -162,7 +160,7 @@ namespace BECore::Stress {
             return;
         }
         for (const IntrusivePtr<SceneNode>& node : parent->GetChildren()) {
-            if (node->GetName() == NodeNames::box) {
+            if (node->GetName() == StressPhysicsNodeNames::box) {
                 _boxTransform = node->GetComponent<TransformComponent>();
                 _boxBody = _boxTransform ? node->GetComponent<RigidBodyComponent>() : IntrusivePtr<RigidBodyComponent>();
                 if (_boxBody) {
@@ -202,7 +200,7 @@ namespace BECore::Stress {
         ball.node->AddComponent(std::move(sphere));
 
         // On a child: a node keeps three components without a heap block
-        const IntrusivePtr<SceneNode> picture = ball.node->AddChild(NodeNames::picture);
+        const IntrusivePtr<SceneNode> picture = ball.node->AddChild(StressPhysicsNodeNames::picture);
         AddNodeBox(*picture, {-radius, -radius, 2.0f * radius, 2.0f * radius});
         ball.sprite = New<SpriteRendererComponent>();
         picture->AddComponent(ball.sprite);

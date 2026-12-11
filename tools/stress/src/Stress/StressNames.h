@@ -22,6 +22,13 @@ namespace BECore::Stress {
         static constexpr auto objectsCounter = "Stress objects"_intern;
     };
 
+    /// The node names both physics stages (2D and 3D) give their parts
+    struct StressPhysicsNodeNames {
+        static constexpr auto box = "Box"_intern;
+        static constexpr auto picture = "Picture"_intern;  ///< The child of a body that draws it
+        static constexpr auto shelf = "Shelf"_intern;
+    };
+
     /// The scene that shows @p scene (a scene of tools/stress/config/SceneConfig.xml)
     inline PoolString SceneNameOf(StressScene scene) {
         switch (scene) {
