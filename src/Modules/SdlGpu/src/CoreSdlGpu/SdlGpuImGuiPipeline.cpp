@@ -1,5 +1,6 @@
 #include "SdlGpuImGuiPipeline.h"
 
+#include <BECore/Renderer/Shader/BackendShaderIds.h>
 #include <CoreSdlGpu/SdlGpuShaderTable.h>
 #include <imgui.h>
 
@@ -9,13 +10,9 @@ namespace BECore {
 
         constexpr uint32_t kVertexBufferSlot = 0;
 
-        struct Names {
-            static constexpr auto imGui = "ImGui"_intern;
-        };
-
         // The vertex stage reads the block of the upstream backend, the fragment stage its texture
         Optional<SdlGpuShaderCode> StageCode(SdlGpuDriver driver, SdlGpuShaderStage stage) {
-            Optional<SdlGpuShaderCode> code = FindSdlGpuStage(Names::imGui, driver, stage);
+            Optional<SdlGpuShaderCode> code = FindSdlGpuStage(BackendShaderIds::imGui, driver, stage);
             if (code && stage == SdlGpuShaderStage::Vertex) {
                 code->uniformBuffers = 1;
             } else if (code) {

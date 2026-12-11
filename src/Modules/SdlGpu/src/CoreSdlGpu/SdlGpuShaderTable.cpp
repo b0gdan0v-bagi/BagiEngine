@@ -1,6 +1,7 @@
 #include "SdlGpuShaderTable.h"
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Renderer/Shader/BackendShaderIds.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <SDL3/SDL_gpu.h>
 
@@ -11,11 +12,6 @@ namespace BECore {
         constexpr const char* kSpirvEntryPoint = "main";
         constexpr const char* kMetalVertexEntryPoint = "vsMain";
         constexpr const char* kMetalFragmentEntryPoint = "fsMain";
-
-        /// The shader a depth-only pipeline takes its fragment stage from: SDL refuses a pipeline without one
-        struct Names {
-            static constexpr auto emptyFragment = "EmptyFragment"_intern;
-        };
 
         // SDL counts the slots from 0, so a shader with a Draw block has the Frame slot below it, declared or not
         uint32_t CountUniformSlots(const ShaderInterface& declared) {
@@ -49,7 +45,7 @@ namespace BECore {
         const Optional<ShaderInterface> declared = FindShaderInterface(id);
         const Optional<SdlGpuShaderCode> vertex = declared ? FindSdlGpuStage(id, driver, SdlGpuShaderStage::Vertex) : Optional<SdlGpuShaderCode>{};
         const Optional<SdlGpuShaderCode> fragment =
-            vertex ? FindSdlGpuStage(declared->fragmentStage ? id : ShaderId(Names::emptyFragment), driver, SdlGpuShaderStage::Fragment) : Optional<SdlGpuShaderCode>{};
+            vertex ? FindSdlGpuStage(declared->fragmentStage ? id : ShaderId(BackendShaderIds::emptyFragment), driver, SdlGpuShaderStage::Fragment) : Optional<SdlGpuShaderCode>{};
         if (!fragment) {
             return {};
         }

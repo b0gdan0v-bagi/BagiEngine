@@ -52,7 +52,7 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 - SDL reads none of those counts back from the code: a wrong count shows only when a pipeline is made or a draw reads the resource.
 - SDL numbers uniform slots from 0 per stage, as `ConstantsSlot`; both stages of a shader with a `Draw` block are told of two slots, whether they read both or not.
 - A storage buffer of the SPIR-V 1.0 form is a `BufferBlock` of the `Uniform` class, as `slangc` writes a `StructuredBuffer`: the `StorageBuffer` class would need an extension SDL's Vulkan instance does not enable.
-- A shader without a fragment stage gets the fragment blob of the content shader `EmptyFragment` (`config/shaders/`; its `vsMain` is a stand-in, since a descriptor needs a vertex entry), and ImGui's pipeline takes the blobs of `ImGui` through `FindSdlGpuStage`; both are named in this module, not `ShaderIds`.
+- A shader without a fragment stage gets the fragment blob of the content shader `EmptyFragment` (`config/shaders/`; its `vsMain` is a stand-in, since a descriptor needs a vertex entry), and ImGui's pipeline takes the blobs of `ImGui` through `FindSdlGpuStage`; both are named in `BackendShaderIds` (`BECore/Renderer/Shader/`), not `ShaderIds`.
 - A new shader is a descriptor in `config/shaders/` (`Renderer/Shader/CLAUDE.md`), nothing here. A blob lives in the library until it is refreshed, so `SdlGpuShader` is used while the pipeline is made, not kept.
 
 ## Life
