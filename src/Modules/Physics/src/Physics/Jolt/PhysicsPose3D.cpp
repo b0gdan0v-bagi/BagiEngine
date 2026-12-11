@@ -28,28 +28,49 @@ namespace BECore {
             if (transform == nullptr) {
                 return true;
             }
-            const Vec3 scale = transform->GetScale();
-            if (!(scale.x > 0.0f && scale.x == scale.y && scale.x == scale.z)) {
+            const Optional<float> scale = FindEvenScale3D(node);
+            if (!scale) {
                 return false;
             }
             frame.position = frame.Apply(ToJolt(transform->GetPosition()));
             frame.rotation = (frame.rotation * ToJoltRotation(transform->GetRotation())).Normalized();
-            frame.scale *= scale.x;
+            frame.scale *= *scale;
             return true;
         }
 
-        bool ComposeChain(const SceneNode* node, PhysicsFrame3D& frame) {
-            return node == nullptr || (ComposeChain(node->GetParent(), frame) && AppendNode(*node, frame));
+        /// The nodes from below @p top, which is null for all of them, down to @p node
+        bool ComposeChain(const SceneNode* node, const SceneNode* top, PhysicsFrame3D& frame) {
+            return node == nullptr || node == top || (ComposeChain(node->GetParent(), top, frame) && AppendNode(*node, frame));
+        }
+
+        Optional<PhysicsFrame3D> Compose(const SceneNode* node, const SceneNode* top) {
+            PhysicsFrame3D frame;
+            if (!ComposeChain(node, top, frame) || !(frame.scale >= PhysicsLimits::kMinScale && frame.scale <= PhysicsLimits::kMaxScale)) {
+                return {};
+            }
+            return frame;
         }
 
     }  // namespace
 
-    Optional<PhysicsFrame3D> ComposeAbove3D(const SceneNode& node) {
-        PhysicsFrame3D frame;
-        if (!ComposeChain(node.GetParent(), frame) || !(frame.scale >= PhysicsLimits::kMinScale && frame.scale <= PhysicsLimits::kMaxScale)) {
+    Optional<float> FindEvenScale3D(const SceneNode& node) {
+        const TransformComponent* const transform = node.FindTransform();
+        if (transform == nullptr) {
+            return 1.0f;
+        }
+        const Vec3 scale = transform->GetScale();
+        if (!(scale.x > 0.0f && scale.x == scale.y && scale.x == scale.z)) {
             return {};
         }
-        return frame;
+        return scale.x;
+    }
+
+    Optional<PhysicsFrame3D> ComposeAbove3D(const SceneNode& node) {
+        return Compose(node.GetParent(), nullptr);
+    }
+
+    Optional<PhysicsFrame3D> ComposeInto3D(const SceneNode& top, const SceneNode& node) {
+        return Compose(&node, &top);
     }
 
     PhysicsBodyInputs3D ReadBodyInputs3D(const TransformComponent& transform, const PhysicsFrame3D& above) {

@@ -2,6 +2,7 @@
 
 #include <Generated/CapsuleColliderComponent.gen.hpp>
 #include <Physics/Internal/ColliderShapeBuilder.h>
+#include <Physics/Jolt/ColliderShapeBuilder3D.h>
 
 namespace BECore {
 
@@ -23,6 +24,15 @@ namespace BECore {
         }
         const Vec2 box = builder.GetBoxSize();
         builder.AddCapsule(FitRadius(_radius, _axis, box), FitHeight(_height, _axis, box), _axis);
+    }
+
+    void CapsuleColliderComponent::BuildShape(ColliderShapeBuilder3D& builder) const {
+        if (!builder.HasBox() && (_radius == 0.0f || _height == 0.0f)) {
+            builder.RefuseUnfitted(_radius == 0.0f ? "radius" : "height");
+            return;
+        }
+        const Vec2 box = builder.GetBoxSize();
+        builder.AddCapsule(FitRadius3D(_radius, box), FitHeight3D(_height, _axis, box), _axis);
     }
 
 }  // namespace BECore

@@ -33,6 +33,7 @@ namespace BECore {
             return _loop;
         }
 
+        using ColliderComponent::BuildShape;
         void BuildShape(ColliderShapeBuilder& builder) const override;
         void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
 

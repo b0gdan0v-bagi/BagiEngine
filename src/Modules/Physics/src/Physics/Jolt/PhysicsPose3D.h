@@ -75,6 +75,13 @@ namespace BECore {
     /// of them is outside `PhysicsLimits::kMinScale` to `kMaxScale`
     [[nodiscard]] Optional<PhysicsFrame3D> ComposeAbove3D(const SceneNode& node);
 
+    /// The scale of the transform of @p node, 1 without a transform; empty when it is not even (x = y = z) and positive
+    [[nodiscard]] Optional<float> FindEvenScale3D(const SceneNode& node);
+
+    /// The map from the space of @p node into that of @p top, which is @p node or a node above it, without the transform of @p top itself: the
+    /// transforms of @p node and of those between are in; empty as ComposeAbove3D()
+    [[nodiscard]] Optional<PhysicsFrame3D> ComposeInto3D(const SceneNode& top, const SceneNode& node);
+
     [[nodiscard]] PhysicsBodyInputs3D ReadBodyInputs3D(const TransformComponent& transform, const PhysicsFrame3D& above);
 
     /// Where the node of @p inputs stands in the scene, in scene units; a rotation that is no turn (zero or not a number) is the identity

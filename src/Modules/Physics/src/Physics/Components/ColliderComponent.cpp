@@ -36,6 +36,8 @@ namespace BECore {
 
     }  // namespace
 
+    void ColliderComponent::BuildShape(ColliderShapeBuilder3D& /*builder*/) const {}
+
     void ColliderComponent::OnPropertyWritten(StringView field) {
         if (eastl::find(kFieldsOutsideTheShape.begin(), kFieldsOutsideTheShape.end(), field) != kFieldsOutsideTheShape.end()) {
             return;

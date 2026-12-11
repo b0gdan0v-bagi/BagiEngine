@@ -34,6 +34,8 @@ namespace BECore {
         /// Of the product of the scales above a body
         inline constexpr float kMinScale = 1.0e-6f;
         inline constexpr float kMaxScale = 1.0e6f;
+        /// The least side or radius of a 3D shape, in metres: Jolt holds far less, but the mass and the contacts of a speck are noise
+        inline constexpr float kMinShapeMetres = 1.0e-3f;
         inline constexpr float kDefaultUnitsPerMeter = 100.0f;
         inline constexpr float kMinUnitsPerMeter = 1.0e-3f;
         inline constexpr float kMaxUnitsPerMeter = 1.0e6f;

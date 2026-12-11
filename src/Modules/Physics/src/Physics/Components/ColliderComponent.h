@@ -11,6 +11,7 @@
 namespace BECore {
 
     class ColliderShapeBuilder;
+    class ColliderShapeBuilder3D;
     class PhysicsWorld2D;
     class PhysicsWorld3D;
 
@@ -90,6 +91,8 @@ namespace BECore {
 
         /// Gives @p builder the geometry of the shape
         virtual void BuildShape(ColliderShapeBuilder& builder) const = 0;
+        /// Gives @p builder the geometry of the shape in a 3D world; the default gives none, for a shape that only a 2D world has
+        virtual void BuildShape(ColliderShapeBuilder3D& builder) const;
 
     private:
         template <typename Record, bool kIn3D>

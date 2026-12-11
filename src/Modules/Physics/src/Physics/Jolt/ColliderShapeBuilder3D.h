@@ -1,0 +1,114 @@
+#pragma once
+
+// Jolt.h comes first: every other Jolt header relies on what it defines
+// clang-format off
+#include <Jolt/Jolt.h>
+#include <Jolt/Physics/Collision/Shape/ConvexShape.h>
+#include <Jolt/Physics/Collision/Shape/Shape.h>
+// clang-format on
+#include <BECore/Math/Vec2.h>
+#include <BECore/Math/Vec3.h>
+#include <BECore/Scene/ComponentProblems.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
+#include <Physics/Components/CapsuleColliderComponent.h>
+#include <Physics/Jolt/PhysicsPose3D.h>
+
+/**
+ * @file ColliderShapeBuilder3D.h
+ * @brief The 3D twin of `Internal/ColliderShapeBuilder.h`: where a collider's geometry goes in its body, and the Jolt shape it makes
+ */
+
+namespace BECore {
+
+    class SceneNode;
+
+    /**
+     * @brief Where the geometry of one collider goes in its body. Compared from step to step, so a write that moves or reshapes it shows
+     *
+     * A point `p` of the geometry, in the space of the collider's node and measured from its position moved by the offset, is at
+     * `bodyScale * node.Apply(offset + p) / unitsPerMeter` in the space of the body's node, in metres. There is no pivot: the origin of a node is
+     * its position, and the box of its RectComponent only supplies the sizes that are 0.
+     */
+    struct ColliderPlacement3D {
+        Vec2 boxSize;  // of the RectComponent of the collider's node, zero without one
+        bool hasBox = false;
+        Vec3 offset;             // from the position of the collider's node, in its space
+        PhysicsFrame3D node;     // from the space of the collider's node into that of the body's node, its own transform included; the scale is even
+        float bodyScale = 1.0f;  // of the body's node times those above it; even
+        float unitsPerMeter = 1.0f;
+        bool onDynamicBody = false;
+
+        [[nodiscard]] bool operator==(const ColliderPlacement3D& other) const;
+
+        /// How many metres of the body one unit of the collider's geometry is
+        [[nodiscard]] float MetresPerUnit() const {
+            return bodyScale * node.scale / unitsPerMeter;
+        }
+        /// The centre of the geometry in the body, in metres
+        [[nodiscard]] JPH::Vec3 Centre() const;
+    };
+
+    /**
+     * @brief The placement of a collider with the offset @p offset on @p node, in the body of @p bodyNode, which is that node or one above it
+     *
+     * `onDynamicBody` is left false: the caller knows the body. @p aboveBody is ComposeAbove3D(bodyNode). Empty when the scale of the body's node
+     * or of a node down to the collider's is not even and positive: 3D shapes carry the scale in their sizes, so an uneven one cannot be had.
+     */
+    [[nodiscard]] Optional<ColliderPlacement3D> PlaceCollider3D(const SceneNode& bodyNode, const PhysicsFrame3D& aboveBody, const SceneNode& node, const Vec3& offset, float unitsPerMeter);
+
+    /**
+     * @brief Makes the Jolt shape of a collider: ColliderComponent::BuildShape() gives it in the scene units of its node, before any scale
+     *
+     * What Jolt cannot hold (too small, too far, not a number) gives no shape and an error in the problems. The shape has the density given, so
+     * that a body's compound adds the masses; it is a RotatedTranslatedShape only where it is off the body's origin or turned, and the scale is
+     * in its sizes (no ScaledShape).
+     */
+    class ColliderShapeBuilder3D {
+    public:
+        /// @p density is in kilograms per cubic metre, as CheckMaterial() gives it
+        ColliderShapeBuilder3D(const ColliderPlacement3D& placement, float density, ComponentProblems& problems) : _placement(placement), _density(density), _problems(&problems) {}
+        /// For a caller that tells nobody of a refusal: no message is made
+        ColliderShapeBuilder3D(const ColliderPlacement3D& placement, float density) : _placement(placement), _density(density) {}
+
+        /// The size of the box of the collider's node, zero without a RectComponent
+        [[nodiscard]] Vec2 GetBoxSize() const {
+            return _placement.boxSize;
+        }
+        [[nodiscard]] bool HasBox() const {
+            return _placement.hasBox;
+        }
+
+        /// No shape: @p field asks for a size of the box of the node, which has none
+        void RefuseUnfitted(StringView field);
+
+        void AddSphere(float radius);
+        /// A box about the centre with its sides along the axes of the node; @p size is the full sides
+        void AddBox(Vec3 size);
+        /// A segment through the centre along @p axis of the node, rounded by @p radius, @p height long from end to end; a sphere where the height
+        /// leaves no segment
+        void AddCapsule(float radius, float height, CapsuleAxis axis);
+
+        /// The shape; null where none was made
+        [[nodiscard]] const JPH::ShapeRefC& GetShape() const {
+            return _shape;
+        }
+
+    private:
+        /// No shape, because of @p field; @p message is asked for only where somebody is told
+        void Refuse(StringView field, FunctionRef<String()> message);
+        /// True where the centre and the geometry that reaches @p extent metres from it are near enough to the body and a number
+        [[nodiscard]] bool IsWithinReach(float extent) const;
+        /// Keeps @p convex of the density turned by @p inner in its own axes, placed as the placement says
+        void Place(JPH::Ref<JPH::ConvexShape> convex, const JPH::Quat& inner);
+
+        const ColliderPlacement3D& _placement;
+        float _density = 0.0f;
+        ComponentProblems* _problems = nullptr;  // null where nobody is told
+        JPH::ShapeRefC _shape;
+    };
+
+    /// The shape of a body made of @p shapes: the one shape itself, several in a MutableCompoundShape (the masses add up), null for none
+    [[nodiscard]] JPH::ShapeRefC CombineShapes3D(Span<const JPH::ShapeRefC> shapes);
+
+}  // namespace BECore
