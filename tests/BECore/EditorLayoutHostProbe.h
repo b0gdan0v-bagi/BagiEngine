@@ -32,6 +32,10 @@ namespace BECore::Tests {
             return workspace;
         }
 
+        [[nodiscard]] EditorLayoutKind GetLayoutKind() const override {
+            return layoutKind;
+        }
+
         std::expected<void, String> SaveCurrentLayoutAs(StringView name) override {
             if (!layouts) {
                 return std::unexpected(String("no layouts folder"));
@@ -57,6 +61,8 @@ namespace BECore::Tests {
         bool hasPlayModel = true;
         /// The active workspace the toolbar reads; none plays a host without workspaces
         Optional<EditorWorkspace> workspace = EditorWorkspace::Scene;
+        /// The layout the host says is in force
+        EditorLayoutKind layoutKind = EditorLayoutKind::Desktop;
         /// The names `LoadLayout` was asked for, in order
         Vector<String> loadedLayouts;
         int preferencesNotified = 0;

@@ -73,6 +73,21 @@ namespace BECore {
             return std::nullopt;
         }
 
+        /// The choice a `view.layout*` command stands for; nothing for another command
+        Optional<EditorLayoutChoice> LayoutChoiceOfCommand(PoolString id) {
+            using namespace EditorCommandIds;
+            if (id == kViewLayoutAuto) {
+                return EditorLayoutChoice::Auto;
+            }
+            if (id == kViewLayoutDesktop) {
+                return EditorLayoutChoice::Desktop;
+            }
+            if (id == kViewLayoutPhone) {
+                return EditorLayoutChoice::Phone;
+            }
+            return std::nullopt;
+        }
+
         /// Moves the cursor back over the gap ImGui leaves after an item, so the bars and the dock space touch
         void CloseItemGap() {
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y);
@@ -86,6 +101,7 @@ namespace BECore {
             _workspaces->Shutdown();
         }
         TouchHighlights::GetInstance().Reset();
+        SetActiveEditorLayout(DefaultEditorLayout());
         GamePause& pause = CoreManager::GetPause();
         if (pause.IsPaused() && !CoreManager::GetControlService().IsManualClock()) {
             pause.SetPaused(false);
@@ -145,6 +161,7 @@ namespace BECore {
 
     void EditorLayoutWidget::ApplyPreferences(const EditorPreferences& preferences) {
         ImGui::GetStyle().FontScaleMain = preferences.fontScale;
+        SetActiveEditorLayout(ResolveEditorLayout(preferences.layout));
     }
 
     void EditorLayoutWidget::OnCommand(const EditorCommandEvent& event) {
@@ -155,6 +172,8 @@ namespace BECore {
             CoreManager::GetWidgetManager().RequestToggle();
         } else if (event.commandId == kViewResetLayout) {
             _workspaces->Reset();
+        } else if (const Optional<EditorLayoutChoice> choice = LayoutChoiceOfCommand(event.commandId)) {
+            ChooseLayout(*choice);
         } else if (const Optional<EditorWorkspace> workspace = WorkspaceOfCommand(event.commandId)) {
             _workspaces->SwitchTo(*workspace);
         } else if (event.commandId == kViewCommandPalette) {
@@ -168,6 +187,14 @@ namespace BECore {
         } else {
             RunEditorPlayCommand(event.commandId, event.argument);
         }
+    }
+
+    void EditorLayoutWidget::ChooseLayout(EditorLayoutChoice choice) {
+        EditorPreferences preferences = _settings->GetPreferences();
+        preferences.layout = choice;
+        _settings->SetPreferences(preferences);
+        _settings->SavePreferences();
+        NotifyPreferencesChanged();
     }
 
     void EditorLayoutWidget::OnViewportPreviewChanged(const ViewportPreviewChangedEvent& event) {
@@ -277,6 +304,10 @@ namespace BECore {
 
     Optional<EditorWorkspace> EditorLayoutWidget::GetActiveWorkspace() const {
         return _workspaces ? Optional<EditorWorkspace>(_workspaces->GetActive()) : std::nullopt;
+    }
+
+    EditorLayoutKind EditorLayoutWidget::GetLayoutKind() const {
+        return GetActiveEditorLayout();
     }
 
     void EditorLayoutWidget::NotifyPreferencesChanged() {

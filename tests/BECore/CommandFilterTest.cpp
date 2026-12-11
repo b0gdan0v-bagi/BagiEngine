@@ -1,3 +1,4 @@
+#include <BECore/ScopedEditorHost.h>
 #include <Common/AllocCheck.h>
 #include <Common/Printers.h>
 #include <Widgets/EditorLayout/CommandFilter.h>
@@ -95,11 +96,33 @@ namespace BECore::Tests {
         const auto commands = GetEditorCommands();
         const Vector<const EditorCommand*> found = FilterCommands("lay", commands);
         ASSERT_GE(found.size(), 2u);
-        EXPECT_EQ(found[0]->id, PoolString(EditorCommandIds::kViewResetLayout));
-        EXPECT_EQ(found[1]->id, PoolString(EditorCommandIds::kViewSaveLayout));
+        // A title that starts with the query ("Layout: Phone") ranks above one that has it inside ("Reset Layout")
+        const auto has = [&](const PoolString& id) { return std::ranges::any_of(found, [&](const EditorCommand* command) { return command->id == id; }); };
+        EXPECT_TRUE(has(PoolString(EditorCommandIds::kViewResetLayout)));
+        EXPECT_TRUE(has(PoolString(EditorCommandIds::kViewSaveLayout)));
+        EXPECT_TRUE(has(PoolString(EditorCommandIds::kViewLayoutPhone)));
+        EXPECT_EQ(found[0]->id, PoolString(EditorCommandIds::kViewLayoutAuto));
         // The palette lists what the host offers: a desktop has no page layer to discard
         const size_t offered = static_cast<size_t>(std::ranges::count_if(commands, [](const EditorCommand& command) { return IsEditorCommandAvailable(command.id.ToStringView()); }));
         EXPECT_EQ(FilterCommands("", commands).size(), offered);
+    }
+
+    TEST(CommandFilterTest, TheLayoutCommandsAreListedByTheirTitlesInEveryHostAndHaveNoChord) {
+        for (const EditorHostKind host : {EditorHostKind::Desktop, EditorHostKind::Browser}) {
+            const ScopedEditorHost scoped(host);
+            struct Case {
+                StringView query;
+                PoolString id;
+            };
+            for (const auto& [query, id] :
+                 {Case{"layout: auto", EditorCommandIds::kViewLayoutAuto}, Case{"layout: desktop", EditorCommandIds::kViewLayoutDesktop}, Case{"layout: phone", EditorCommandIds::kViewLayoutPhone}}) {
+                const Vector<const EditorCommand*> found = FilterCommands(query, GetEditorCommands());
+                ASSERT_FALSE(found.empty()) << query.data();
+                EXPECT_EQ(found.front()->id, id) << query.data();
+                EXPECT_FALSE(found.front()->defaultChord.has_value());
+                EXPECT_FALSE(found.front()->rebindable);
+            }
+        }
     }
 
     TEST(CommandFilterTest, IntoGivesTheListOfFilterCommands) {

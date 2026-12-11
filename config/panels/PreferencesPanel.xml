@@ -9,6 +9,7 @@
         <element type="PanelTab" id="general" title="General">
           <elements>
             <element type="PanelNumber" id="fontScale" bind="prefs.fontScale" text="Font scale" min="0.75" max="2" slider="true" width="16" commitCommand="preferences.commit" tooltip="The size of the editor's text and controls; applied while you drag"/>
+            <element type="PanelCombo" id="layout" bind="prefs.layout" text="Layout" width="10" tooltip="Auto follows the device: one panel at a time on a phone, the dock space elsewhere. Applied while you pick"/>
             <element type="PanelSeparator" id="viewportTitle" title="Viewport"/>
             <element type="PanelCheckbox" id="viewportGrid" bind="prefs.viewportGrid" text="Show a grid over the image"/>
             <element type="PanelNumber" id="viewportGridStep" bind="prefs.viewportGridStep" text="Grid step (image pixels)" min="4" max="256" slider="true" width="16" commitCommand="preferences.commit" visible="prefs.viewportGrid"/>

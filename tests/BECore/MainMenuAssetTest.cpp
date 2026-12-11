@@ -389,6 +389,26 @@ namespace BECore::Tests {
         EXPECT_EQ(left.front(), kBeta);
     }
 
+    TEST_F(MainMenuAssetTest, TheLayoutMenuRunsTheLayoutCommandsAndDisablesTheChoiceInForce) {
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        ASSERT_NO_FATAL_FAILURE(OpenLayoutMenu("layoutKind"));
+        ASSERT_NE(Find("layoutDesktop"), nullptr);
+        ASSERT_NE(Find("layoutAuto"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click("layoutPhone"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kViewLayoutPhone), 1u);
+
+        // The host stores the choice; the menu follows it and no longer offers the one in force
+        EditorPreferences preferences = _host->settings->GetPreferences();
+        preferences.layout = EditorLayoutChoice::Phone;
+        _host->settings->SetPreferences(preferences);
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(OpenLayoutMenu("layoutKind"));
+        ASSERT_NO_FATAL_FAILURE(Click("layoutPhone"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kViewLayoutPhone), 1u) << "the layout in force is disabled";
+        ASSERT_NO_FATAL_FAILURE(Click("layoutDesktop"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kViewLayoutDesktop), 1u);
+    }
+
     TEST_F(MainMenuAssetTest, WithoutTheAssetTheMenuBarIsEmpty) {
         Settle();
 

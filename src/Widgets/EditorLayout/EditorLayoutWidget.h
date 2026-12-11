@@ -36,9 +36,10 @@ namespace BECore {
     // page's answer).
     //
     // It also owns the per-user editor state (EditorSettings, LayoutStore, the workspaces of WorkspaceSwitcher) and runs the commands it is in charge of
-    // (EditorCommandEvent): quit, switch mode, switch the workspace, reset its layout and open the palette (`view.preferences` is the Preferences asset's own command, `view.saveLayout` is run by
-    // `EditorDialogsModel`). It also turns the chords of the hotkey map into those events. The menu bar is the asset `MainMenuPanel` and the toolbar's buttons the asset `MainToolbarPanel`, both drawn
-    // through `PanelBarsRegistry`; the `game.*` commands change the engine (`EditorPlayCommands.h`), which is the single truth: the play model is copied from it every frame.
+    // (EditorCommandEvent): quit, switch mode, switch the workspace, choose the layout of the windows (`view.layout*`, EditorLayoutKind.h), reset its dock layout and open the palette
+    // (`view.preferences` is the Preferences asset's own command, `view.saveLayout` is run by `EditorDialogsModel`). It also turns the chords of the hotkey map into those events. The menu bar is the
+    // asset `MainMenuPanel` and the toolbar's buttons the asset `MainToolbarPanel`, both drawn through `PanelBarsRegistry`; the `game.*` commands change the engine (`EditorPlayCommands.h`), which is
+    // the single truth: the play model is copied from it every frame.
     //
     // It is the IEditorLayoutHost of the editor (registered in Initialize, for its lifetime): the models of the panel assets reach the
     // settings and the layouts through it. A NotifyPreferencesChanged is applied and announced in the next Update.
@@ -58,6 +59,7 @@ namespace BECore {
         [[nodiscard]] LayoutStore* GetLayouts() override;
         [[nodiscard]] const EditorPlayModel* GetPlayModel() const override;
         [[nodiscard]] Optional<EditorWorkspace> GetActiveWorkspace() const override;
+        [[nodiscard]] EditorLayoutKind GetLayoutKind() const override;
         /// Needs an ImGui context: the text is ImGui's ini of the moment
         std::expected<void, String> SaveCurrentLayoutAs(StringView name) override;
         void LoadLayout(StringView name) override;
@@ -74,7 +76,11 @@ namespace BECore {
         /// Runs before ImGui::NewFrame (RenderEvents::ImGuiNewFrameEvent): the only safe moment to load an ini
         void OnImGuiNewFrame();
 
-        /// Sets the font scale of ImGui (the colours and sizes are ImGuiTheme.h's, not a preference). Called at start and when the preferences change, not every frame.
+        /// Stores the choice of a `view.layout*` command and has the next `Update` apply it
+        void ChooseLayout(EditorLayoutChoice choice);
+
+        /// Sets the font scale of ImGui (the colours and sizes are ImGuiTheme.h's, not a preference) and the layout in force (`SetActiveEditorLayout`, which the panels read
+        /// every frame). Called at start and when the preferences change, not every frame.
         void ApplyPreferences(const EditorPreferences& preferences);
 
         void DrawMenuBar();

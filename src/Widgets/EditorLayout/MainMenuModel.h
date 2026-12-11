@@ -8,7 +8,7 @@ namespace BECore {
 
     class IEditorLayoutHost;
 
-    /// What `MainMenuPanel.xml` binds to: whether the Edit menu has a step to take, and the saved layouts the View menu offers
+    /// What `MainMenuPanel.xml` binds to: whether the Edit menu has a step to take, the saved layouts the View menu offers and the layout choice in force
     struct MainMenuView {
         BE_CLASS(MainMenuView)
 
@@ -22,6 +22,10 @@ namespace BECore {
         BE_REFLECT_FIELD bool hasLayouts = false;
         /// The names of the saved layouts, sorted, as of the last scan
         BE_REFLECT_FIELD Vector<String> layouts;
+        /// The stored layout choice (the preferences' `layout`), so the View > Layout menu disables the item that is in force; none is true without a host that holds settings
+        BE_REFLECT_FIELD bool layoutIsAuto = false;
+        BE_REFLECT_FIELD bool layoutIsDesktop = false;
+        BE_REFLECT_FIELD bool layoutIsPhone = false;
     };
 
     /**
@@ -47,6 +51,8 @@ namespace BECore {
         /// The host when it has a layouts folder; sets `hasStore` either way
         [[nodiscard]] IEditorLayoutHost* FindHost();
         void Rescan(IEditorLayoutHost& host);
+        /// Reads the layout choice from the host's preferences
+        void ReadLayoutChoice();
 
         MainMenuView _view;
         bool _scanned = false;
