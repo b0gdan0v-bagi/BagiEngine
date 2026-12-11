@@ -5,13 +5,17 @@ The generation step of a game's `artgen` CI pipeline (tools/artgen/ci/CLAUDE.md)
     ARTGEN_SUBJECT="a white knight" python3 tools/artgen/ci_generate.py --game-root . --preset <name> --count 4
                                           [--seed N] [--out <folder>] [--generator comfyui|fake] [--url URL]
 
-The subject comes from the environment only: the pipeline puts a person's free text there (`env = { ARTGEN_SUBJECT = ... }`), and
-a command line would need quoting that a shell is not asked to do. It is a single line of at most MAX_SUBJECT characters. `--count`
-is read here (1 to 16), as the CI hands it over as plain text, and the preset is a name the game (or the engine's starters) has.
+The subject comes from the environment, or from a file. A person's free text goes through `env = { ARTGEN_SUBJECT = ... }`, as a
+command line would need quoting that a shell is not asked to do; it is a single line of at most MAX_SUBJECT characters. The text of a
+todo entry (a pipeline param with `todo`) is the file the CI writes (`--subject-file ${params.subject.file}`): UTF-8 of at most
+MAX_FILE_BYTES with the title, a blank line and the body, joined into one line (every run of whitespace is one space) and, past
+MAX_FILE_SUBJECT characters, cut at the last space within the limit (a hard cut without one); the run says so on stdout (`subject
+cut: ...`, a line that does not start with `[`). The file wins when `ARTGEN_SUBJECT` is set too. `--count` is read here (1 to 16),
+as the CI hands it over as plain text, and the preset is a name the game (or the engine's starters) has.
 
 Exit codes: 0 done (a failed check of a picture is data, not an error), 1 the run could not be made (ComfyUI not installed, not
-reachable or not started, a generator error, no image), 2 a refusal before anything ran (bad subject, count, preset or folder, a paid
-preset; nothing is written), 130 cancelled.
+reachable or not started, a generator error, no image), 2 a refusal before anything ran (bad subject, a subject file that is missing,
+too big, no UTF-8, with a control character or empty, bad count, preset or folder, a paid preset; nothing is written), 130 cancelled.
 
 ComfyUI is brought up here and taken down after (`bring_up`): a local one that is installed but not running is started and stopped when
 the run ends (a `finally`: success, failure, Ctrl+C; a CI cancel or timeout kills the step, so none runs, and the next run stops
@@ -48,6 +52,10 @@ from artgen_generators import Cancelled, GenerationError, GeneratorState  # noqa
 
 SUBJECT_ENV = artgen_ci.SUBJECT_ENV
 MAX_SUBJECT = 200
+# The CI writes at most this much of an entry into the file (docs/ci.md of BagiEngineSite); the subject is cut much shorter, as a
+# prompt holds little and the body of an entry is longer than a line
+MAX_FILE_BYTES = 64 * 1024
+MAX_FILE_SUBJECT = 500
 MIN_COUNT = 1
 CI_OUT = artgen_ci.CI_OUT
 EXIT_OK = 0
@@ -71,6 +79,33 @@ def subject_of(environ):
     if len(value) > MAX_SUBJECT:
         raise Refusal(f"{SUBJECT_ENV} is {len(value)} characters, at most {MAX_SUBJECT}")
     return value
+
+
+def subject_from_file(path):
+    """The subject of a todo entry's file as `(subject, characters before the cut)`: UTF-8 without a BOM, whitespace of every kind
+    made one space, cut to MAX_FILE_SUBJECT at the last space; a Refusal for a file that cannot be read or holds no text."""
+    try:
+        with open(path, "rb") as file:
+            raw = file.read(MAX_FILE_BYTES + 1)
+    except OSError as error:
+        raise Refusal(f"--subject-file {path} cannot be read: {error.strerror or error}") from error
+    if len(raw) > MAX_FILE_BYTES:
+        raise Refusal(f"--subject-file {path} is over {MAX_FILE_BYTES} bytes")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise Refusal(f"--subject-file {path} is not UTF-8 text ({error.reason} at byte {error.start})") from error
+    if "\0" in text:
+        raise Refusal(f"--subject-file {path} holds a NUL character")
+    if any(unicodedata.category(char) == "Cc" and char not in "\t\r\n" for char in text):
+        raise Refusal(f"--subject-file {path} holds a control character")
+    text = " ".join(text.split())
+    if not text:
+        raise Refusal(f"--subject-file {path} is empty: the subject of the pictures is needed")
+    if len(text) <= MAX_FILE_SUBJECT:
+        return text, len(text)
+    space = text.rfind(" ", 0, MAX_FILE_SUBJECT + 1)
+    return (text[:space] if space > 0 else text[:MAX_FILE_SUBJECT]).rstrip(), len(text)
 
 
 def count_of(text):
@@ -204,6 +239,7 @@ def main(argv=None, environ=None):
     parser.add_argument("--game-root", required=True, help="the game repository (its artgen/presets/)")
     parser.add_argument("--preset", required=True, help="a preset name of the game or the engine")
     parser.add_argument("--count", required=True, help=f"{MIN_COUNT} to {artgen_service.MAX_COUNT}")
+    parser.add_argument("--subject-file", help=f"a UTF-8 file with the subject instead of {SUBJECT_ENV} (cut to {MAX_FILE_SUBJECT} characters, which the run says)")
     parser.add_argument("--seed", type=int)
     parser.add_argument("--out", help=f"the folder of the images (default <game root>/{CI_OUT})")
     parser.add_argument("--generator", default="comfyui", choices=["comfyui", "fake"])
@@ -211,7 +247,12 @@ def main(argv=None, environ=None):
     parser.add_argument("--keep-comfyui", action="store_true", help="leave the ComfyUI this run started (or found left) running, also when `start --auto-stop` armed it")
     args = parser.parse_args(argv)
     try:
-        subject = subject_of(os.environ if environ is None else environ)
+        if args.subject_file:
+            subject, whole = subject_from_file(args.subject_file)
+            if len(subject) < whole:
+                print(f"subject cut: the text has {whole} characters, the first {len(subject)} are used", flush=True)
+        else:
+            subject = subject_of(os.environ if environ is None else environ)
         count = count_of(args.count)
         preset = preset_of(args.game_root, args.preset)
         folder = Path(args.out) if args.out else Path(args.game_root).joinpath(*CI_OUT.split("/"))
