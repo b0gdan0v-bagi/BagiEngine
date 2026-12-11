@@ -811,6 +811,21 @@ namespace BECore::Tests {
         EXPECT_NE(Joined(badLook.issues).find("Leaf"), String::npos) << Joined(badLook.issues);
     }
 
+    TEST(PanelAssetLoadTest, AColumnsClosePopupIsForAButtonOrSelectableCellOfATableInsideADropdown) {
+        const PanelLoadResult good = LoadPanelAsset(StringView(Wrap(
+            R"(<element type="PanelDropdown" id="d" text="D"><elements><element type="PanelTable" id="t" source="s.rows"><columns>
+                 <column id="pick" type="Selectable" field="name" command="s.pick" closePopup="true"/>
+                 <column id="drop" type="Button" icon="x" command="s.drop" closePopup="true"/>
+               </columns></element></elements></element>)")));
+        EXPECT_TRUE(good.issues.empty()) << Joined(good.issues);
+
+        ExpectSingleIssue(
+            R"(<element type="PanelDropdown" id="d" text="D"><elements><element type="PanelTable" id="t" source="s.rows"><columns><column id="c" type="Text" field="name" closePopup="true"/></columns></element></elements></element>)",
+            "t.c", "closePopup is for a Button or Selectable column");
+        ExpectSingleIssue(R"(<element type="PanelTable" id="t" source="s.rows"><columns><column id="c" type="Selectable" field="name" closePopup="true"/></columns></element>)", "t.c",
+                          "closePopup is for a column of a table inside a dropdown");
+    }
+
     TEST(PanelAssetLoadTest, ADropdownOpenCommandIsCheckedLikeAButtonsCommand) {
         PanelValidationContext context;
         const auto known = [](StringView command) { return command == "x.known"; };

@@ -2540,6 +2540,35 @@ namespace BECore::Tests {
   </elements>
 </PanelAsset>)";
 
+        constexpr const char* kCellDropdown = R"(
+<PanelAsset id="CellDropdown" title="Cell dropdown">
+  <elements>
+    <element type="PanelRow" id="bar">
+      <elements>
+        <element type="PanelDropdown" id="menu" text="Menu">
+          <elements>
+            <element type="PanelTable" id="stay" source="probe.rows" header="false">
+              <columns>
+                <column type="Button" id="act" field="name" command="probe.stay" argument="name"/>
+              </columns>
+            </element>
+            <element type="PanelTable" id="close" source="probe.rows" header="false">
+              <columns>
+                <column type="Button" id="act" field="name" command="probe.close" argument="name" closePopup="true"/>
+              </columns>
+            </element>
+            <element type="PanelTable" id="pick" source="probe.rows" header="false">
+              <columns>
+                <column type="Selectable" id="name" field="name" command="probe.pick" argument="name" closePopup="true"/>
+              </columns>
+            </element>
+          </elements>
+        </element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>)";
+
     }  // namespace
 
     TEST_F(PanelInterpreterTest, AProgressBarFillsItsFractionClampedAndShowsItsOverlayOrAQuestionMark) {
@@ -2621,6 +2650,44 @@ namespace BECore::Tests {
         Settle();
         ASSERT_NE(DropdownPopup("bar", "saveAs"), nullptr);
         EXPECT_EQ(TimesNoted("probe.opened"), 2);
+    }
+
+    TEST_F(PanelInterpreterTest, ATableCellWithClosePopupClosesItsDropdownAndEmitsItsCommandAndOneWithoutLeavesItOpen) {
+        Load(kCellDropdown);
+        const ImGuiID button = DropdownButtonId("bar", "menu", "Menu##menu");
+        const auto open = [&]() -> const ImGuiWindow* {
+            if (DropdownPopup("bar", "menu") == nullptr) {
+                ClickAt(Locate(button));
+                Settle();
+            }
+            return DropdownPopup("bar", "menu");
+        };
+        const auto cell = [](const ImGuiWindow& popup, const char* table, const char* column, const char* label) {
+            const ImGuiID row = Chain(popup.ID, {table, "table"});
+            const int index = 1;
+            return Chain(ImHashData(&index, sizeof(index), row), {column, label});
+        };
+
+        const ImGuiWindow* popup = open();
+        ASSERT_NE(popup, nullptr);
+        ClickAt(LocateInWindow(cell(*popup, "stay", "act", "beta##act"), *popup));
+        Settle();
+        EXPECT_EQ(lastCommand, "probe.stay");
+        EXPECT_NE(DropdownPopup("bar", "menu"), nullptr) << "a cell with no `closePopup` leaves the popup open";
+
+        ClickAt(LocateInWindow(cell(*popup, "close", "act", "beta##act"), *popup));
+        Settle();
+        EXPECT_EQ(lastCommand, "probe.close");
+        EXPECT_EQ(lastArgument, "beta");
+        EXPECT_EQ(DropdownPopup("bar", "menu"), nullptr);
+
+        popup = open();
+        ASSERT_NE(popup, nullptr);
+        ClickAt(LocateInWindow(cell(*popup, "pick", "name", "beta##select"), *popup));
+        Settle();
+        EXPECT_EQ(lastCommand, "probe.pick");
+        EXPECT_EQ(lastArgument, "beta");
+        EXPECT_EQ(DropdownPopup("bar", "menu"), nullptr);
     }
 
     TEST_F(PanelInterpreterTest, ASteadyFrameOfAProgressAnOpenTreeAndAnOpenDropdownAllocatesNothing) {

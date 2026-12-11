@@ -1149,6 +1149,9 @@ namespace BECore {
         _label.append(kSelectableSuffix);
         const bool clicked = ImGui::Selectable(_label.c_str(), ReadRowFlag(list, row, column.selectedField));
         RowTooltip(column.tooltip, list, row, column.tooltipField);
+        if (clicked && column.closePopup && _inDropdown) {
+            ImGui::CloseCurrentPopup();
+        }
         if (clicked && !column.command.empty()) {
             StringView argument;
             if (ReadArgument(list, row, column.argument, argument)) {
@@ -1186,6 +1189,9 @@ namespace BECore {
         }
         RowTooltip(column.tooltip, list, row, column.tooltipField);
         ImGui::EndDisabled();
+        if (clicked && readable && column.closePopup && _inDropdown) {
+            ImGui::CloseCurrentPopup();
+        }
         if (clicked && readable && !column.command.empty()) {
             NoteClick(column.command, argument);
         }
