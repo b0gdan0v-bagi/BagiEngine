@@ -1,6 +1,7 @@
 #include "VulkanTexturePipeline.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <CoreVulkan/VulkanResult.h>
 #include <CoreVulkan/VulkanTexture.h>
 
 namespace BECore {
@@ -89,8 +90,7 @@ namespace BECore {
         poolInfo.pPoolSizes = &poolSize;
 
         VkDescriptorPool pool = VK_NULL_HANDLE;
-        if (const VkResult result = vkCreateDescriptorPool(device, &poolInfo, nullptr, &pool); result != VK_SUCCESS) {
-            LOG_ERROR("VulkanTexturePipeline: vkCreateDescriptorPool failed with VkResult {}", static_cast<int>(result));
+        if (!VulkanSucceeded(vkCreateDescriptorPool(device, &poolInfo, nullptr, &pool), "vkCreateDescriptorPool")) {
             return VK_NULL_HANDLE;
         }
         _descriptorPools.push_back(pool);
@@ -125,8 +125,7 @@ namespace BECore {
             allocInfo.descriptorPool = pool;
             result = vkAllocateDescriptorSets(device, &allocInfo, &descriptorSet);
         }
-        if (result != VK_SUCCESS) {
-            LOG_ERROR("VulkanTexturePipeline: vkAllocateDescriptorSets failed with VkResult {}", static_cast<int>(result));
+        if (!VulkanSucceeded(result, "vkAllocateDescriptorSets")) {
             return {};
         }
 

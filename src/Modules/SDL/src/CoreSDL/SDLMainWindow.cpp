@@ -47,7 +47,12 @@ namespace BECore {
     }  // namespace
 
     SDLMainWindow::SDLMainWindow() = default;
-    SDLMainWindow::~SDLMainWindow() = default;
+    SDLMainWindow::~SDLMainWindow() {
+#ifdef __EMSCRIPTEN__
+        // Destroying the window removes the page handlers that point at _webCanvas; Destroy() is safe to run twice
+        Destroy();
+#endif
+    }
 
     bool SDLMainWindow::Initialize(StringView configPath) {
         BE_PROFILE_SCOPE("SDLMainWindow::Initialize");
@@ -105,7 +110,7 @@ namespace BECore {
 #ifdef __EMSCRIPTEN__
         // Both browser renderers draw with GL. SDL's GLES2 one recreates a window that lacks SDL_WINDOW_OPENGL, and the recreation unregisters
         // every page handler of resize, fullscreenchange and orientationchange (Emscripten removes them by type, not by owner),
-        // InstallWebCanvasResize's too, and the canvas would stop following the page in fullscreen and on rotation
+        // WebCanvas::Install's too, and the canvas would stop following the page in fullscreen and on rotation
         flags = (flags & ~SDL_WINDOW_VULKAN) | SDL_WINDOW_OPENGL;
 #endif
 
@@ -146,7 +151,7 @@ namespace BECore {
 
 #ifdef __EMSCRIPTEN__
         // The canvas fills the browser window: the size of the config is only the start size
-        InstallWebCanvasResize(_window);
+        _webCanvas.Install(_window);
 #endif
 
         Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &SDLMainWindow::Destroy>(this);
@@ -294,7 +299,7 @@ namespace BECore {
 #ifdef __EMSCRIPTEN__
         // SDL's driver answers the whole window; the insets of the page (a notch, the system bars) are the web's own
         if (_window != nullptr) {
-            const WebSafeArea page = GetWebSafeArea(GetWidth(), GetHeight());
+            const WebSafeArea page = _webCanvas.GetSafeArea(GetWidth(), GetHeight());
             return Rect(static_cast<float>(page.x), static_cast<float>(page.y), static_cast<float>(page.width), static_cast<float>(page.height));
         }
 #endif

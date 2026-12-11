@@ -6,7 +6,8 @@
 #   ENGINE_WITH_VULKAN          ON   VulkanModule: the Vulkan renderer backend and its loader library.
 #   ENGINE_WITH_SDL_GPU         =    SdlGpuModule: the SDL3 GPU renderer (it needs slangc). The default is the value of
 #                                    ENGINE_WITH_VULKAN, the builds that need slangc already.
-#   ENGINE_WITH_WEBGL           ON   Web only, forced OFF elsewhere. WebGlModule: the WebGL 2 renderer (it needs slangc and spirv-cross).
+#   ENGINE_WITH_WEBGL           ON   Web and Android only (forced ON on Android, OFF on a desktop). WebGlModule: the renderer on WebGL 2 /
+#                                    OpenGL ES 3.0 (it needs slangc and spirv-cross).
 #   ENGINE_WEB_GL_TESTS         OFF  Web only: GoogleTest and BagiWebGlTests (tests/WebGl/), the cases a browser runs. Needs ENGINE_WITH_WEBGL.
 #   ENGINE_WITH_REMOTE_CONTROL  ON   The sockets of the engine: RemoteControlModule (the WebSocket server of the control API and the WebSocket
 #                                    client) with its start in Application, RoomServer, and the desktop transport of RoomClient. RoomClient
@@ -32,7 +33,7 @@
 # by one to check the web configuration without an Emscripten SDK (cmake/CLAUDE.md, "Web-like build on the desktop").
 #
 # Android (the NDK toolchain, CMAKE_SYSTEM_NAME Android) sets ENGINE_TARGET_ANDROID and ENGINE_TARGET_MOBILE and the definition PLATFORM_ANDROID.
-# A phone runs the SDL renderer (GLES), so Vulkan and SDL GPU are forced off; the control server, the room server and the tests are desktop tools and
+# A phone draws with the GLES 3.0 renderer of WebGlModule (ENGINE_WITH_WEBGL forced on), so Vulkan and SDL GPU are forced off; the control server, the room server and the tests are desktop tools and
 # are forced off too (the tests need the host to run them). SDL stays shared: SDL's Java activity loads libSDL3.so by name and its JNI
 # entry points live there. The profiler follows ENGINE_PROFILER_STATS as on the web.
 include_guard(GLOBAL)
@@ -52,7 +53,7 @@ set(ENGINE_TARGET_MOBILE ${ENGINE_TARGET_ANDROID})
 
 option(ENGINE_WITH_VULKAN "Build the Vulkan renderer backend (VulkanModule)" ON)
 option(ENGINE_WITH_SDL_GPU "Build the SDL3 GPU renderer (SdlGpuModule; needs slangc)" ${ENGINE_WITH_VULKAN})
-option(ENGINE_WITH_WEBGL "Build the WebGL 2 renderer (WebGlModule; web only, needs slangc and spirv-cross)" ${ENGINE_TARGET_WEB})
+option(ENGINE_WITH_WEBGL "Build the WebGL 2 / GLES 3.0 renderer (WebGlModule; web and Android only, needs slangc and spirv-cross)" ${ENGINE_TARGET_WEB})
 option(ENGINE_WEB_GL_TESTS "Build BagiWebGlTests, the gtest cases of the WebGL 2 renderer that a browser runs (web only)" OFF)
 option(ENGINE_WITH_REMOTE_CONTROL "Build the sockets of the engine: RemoteControlModule (the control API server, the WebSocket client) and RoomServer" ON)
 option(ENGINE_WITH_POSTGRES "Build the Postgres backend of the room server's store (RoomStore; needs libpq)" OFF)
@@ -96,6 +97,8 @@ endif()
 if(ENGINE_TARGET_ANDROID)
     set(ENGINE_WITH_VULKAN OFF CACHE BOOL "Build the Vulkan renderer backend (VulkanModule)" FORCE)
     set(ENGINE_WITH_SDL_GPU OFF CACHE BOOL "Build the SDL3 GPU renderer (SdlGpuModule; needs slangc)" FORCE)
+    # mobile/config/ApplicationConfig.xml names its backend: the one GPU device of a phone build, so 3D draws
+    set(ENGINE_WITH_WEBGL ON CACHE BOOL "Build the WebGL 2 / GLES 3.0 renderer (WebGlModule; web and Android only, needs slangc and spirv-cross)" FORCE)
     set(ENGINE_WITH_REMOTE_CONTROL OFF CACHE BOOL "Build the sockets of the engine: RemoteControlModule (the control API server, the WebSocket client) and RoomServer" FORCE)
     set(ENGINE_STATIC_SDL OFF CACHE BOOL "Build SDL3 and SDL3_image as static libraries" FORCE)
     set(ENGINE_BUILD_TESTS OFF CACHE BOOL "Build the GoogleTest executables" FORCE)
@@ -103,7 +106,7 @@ if(ENGINE_TARGET_ANDROID)
     set(ENGINE_PROFILER_ALLOC OFF CACHE BOOL "Replace the global operator new / delete to count allocations (needs ENGINE_PROFILER)" FORCE)
     set(ENGINE_PROFILER_TRACY OFF CACHE BOOL "Build the vendored Tracy client and its profiler backend (needs ENGINE_PROFILER)" FORCE)
     add_compile_definitions(PLATFORM_ANDROID)
-    message(STATUS "Target: Android (${ANDROID_ABI}, API ${ANDROID_PLATFORM_LEVEL}), Vulkan, SDL GPU, remote control and tests are forced off")
+    message(STATUS "Target: Android (${ANDROID_ABI}, API ${ANDROID_PLATFORM_LEVEL}), Vulkan, SDL GPU, remote control and tests are forced off, WebGL (GLES 3.0) on")
 endif()
 
 # BE_CONTROL_LINK: the page may dial the control bridge of this machine (.claude/rules/control-web-link.md). Whoever holds the other end drives the
@@ -127,8 +130,8 @@ else()
     message(STATUS "SDL GPU: DISABLED (ENGINE_WITH_SDL_GPU)")
 endif()
 
-if(NOT ENGINE_TARGET_WEB)
-    set(ENGINE_WITH_WEBGL OFF CACHE BOOL "Build the WebGL 2 renderer (WebGlModule; web only, needs slangc and spirv-cross)" FORCE)
+if(NOT ENGINE_TARGET_WEB AND NOT ENGINE_TARGET_ANDROID)
+    set(ENGINE_WITH_WEBGL OFF CACHE BOOL "Build the WebGL 2 / GLES 3.0 renderer (WebGlModule; web and Android only, needs slangc and spirv-cross)" FORCE)
 endif()
 if(ENGINE_WITH_WEBGL)
     message(STATUS "WebGL: ENABLED (ENGINE_WITH_WEBGL)")

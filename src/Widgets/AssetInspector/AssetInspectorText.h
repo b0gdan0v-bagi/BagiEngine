@@ -12,4 +12,7 @@ namespace BECore {
     /// A wrapped line in the warning colour: what an inspector says in place of what it cannot show. Inside a window
     void DrawAssetWarning(StringView text);
 
+    /// A child list as high as its rows, scrolling past @p lines of text; end it with `ImGui::EndChild`, whatever this returns. Inside a window
+    bool BeginAssetList(const char* id, float lines);
+
 }  // namespace BECore

@@ -8,24 +8,15 @@ namespace BECore {
     }
 
     void MainThreadAwaiter::await_suspend(std::coroutine_handle<> handle) noexcept {
-        auto* scheduler = TaskManager::GetInstance().GetScheduler();
-        if (scheduler) {
-            scheduler->Schedule([handle, label = label]() mutable { RunLabeled(label, [&handle] { handle.resume(); }); }, TaskPriority::Normal, ThreadType::MainThread);
-        }
+        TaskManager::GetInstance().GetScheduler()->Schedule([handle, label = label]() mutable { RunLabeled(label, [&handle] { handle.resume(); }); }, TaskPriority::Normal, ThreadType::MainThread);
     }
 
     void BackgroundAwaiter::await_suspend(std::coroutine_handle<> handle) noexcept {
-        auto* scheduler = TaskManager::GetInstance().GetScheduler();
-        if (scheduler) {
-            scheduler->Schedule([handle, label = label]() mutable { RunLabeled(label, [&handle] { handle.resume(); }); }, priority, ThreadType::Background);
-        }
+        TaskManager::GetInstance().GetScheduler()->Schedule([handle, label = label]() mutable { RunLabeled(label, [&handle] { handle.resume(); }); }, priority, ThreadType::Background);
     }
 
     void DelayAwaiter::await_suspend(std::coroutine_handle<> handle) noexcept {
-        auto* scheduler = TaskManager::GetInstance().GetScheduler();
-        if (scheduler) {
-            scheduler->ScheduleDelayed([handle]() mutable { handle.resume(); }, delay, TaskPriority::Normal, threadType, clock);
-        }
+        TaskManager::GetInstance().GetScheduler()->ScheduleDelayed([handle]() mutable { handle.resume(); }, delay, TaskPriority::Normal, threadType, clock);
     }
 
     namespace {
@@ -34,14 +25,10 @@ namespace BECore {
         /// build, otherwise the queue of its own thread type).
         void ScheduleYield(std::coroutine_handle<> handle) noexcept {
             auto& taskManager = TaskManager::GetInstance();
-            auto* scheduler = taskManager.GetScheduler();
+            // The thread type follows the caller: the main thread is the only one in a single-thread build
+            const ThreadType threadType = taskManager.IsMainThread() ? ThreadType::MainThread : ThreadType::Background;
 
-            if (scheduler) {
-                // The thread type follows the caller: the main thread is the only one in a single-thread build
-                ThreadType threadType = taskManager.IsMainThread() ? ThreadType::MainThread : ThreadType::Background;
-
-                scheduler->ScheduleYielded([handle]() mutable { handle.resume(); }, threadType);
-            }
+            taskManager.GetScheduler()->ScheduleYielded([handle]() mutable { handle.resume(); }, threadType);
         }
 
     }  // namespace

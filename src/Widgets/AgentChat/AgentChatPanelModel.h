@@ -1,0 +1,138 @@
+#pragma once
+
+#include <BECore/Control/ControlTypes.h>
+#include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Types/Types.h>
+#include <Widgets/AgentChat/AgentChatSlots.h>
+#include <Widgets/PanelAssets/IPanelModel.h>
+#include <cstdint>
+
+namespace BECore {
+
+    class AgentChatSession;
+    class ControlService;
+    class Scene;
+
+    /// The literal `argument`s of the `agentChat.service` button (EditorCommands.h); any other text does nothing
+    namespace AgentChatPanelArgs {
+        inline constexpr StringView kStart = "start";
+        inline constexpr StringView kDisconnect = "disconnect";
+    }  // namespace AgentChatPanelArgs
+
+    /// What the service line of the panel says: the sidecar is gone (or never came), was started by the panel and has not polled yet, or what it reported in
+    /// its last poll
+    CORE_ENUM(AgentChatServiceLine, uint8_t, NotConnected, Starting, Ready, Busy, NotConfigured)
+
+    /// What `AgentChatPanel.xml` binds to (the source `chat`)
+    struct AgentChatPanelView {
+        BE_CLASS(AgentChatPanelView)
+
+        /// The one-line field; the asset writes it at every change and `agentChat.send` empties it
+        BE_REFLECT_FIELD String input;
+        BE_REFLECT_FIELD bool canSend = false;
+        BE_REFLECT_FIELD bool canStop = false;
+        BE_REFLECT_FIELD bool canClear = false;
+        BE_REFLECT_FIELD bool hasMessages = false;
+        /// The message is sent but the sidecar has not taken it yet (not connected, or between two polls)
+        BE_REFLECT_FIELD bool queued = false;
+        BE_REFLECT_FIELD AgentChatServiceLine serviceLine = AgentChatServiceLine::NotConnected;
+        BE_REFLECT_FIELD String serviceText;
+        /// The Start button: no sidecar polls and the panel is not starting one
+        BE_REFLECT_FIELD bool canStart = false;
+        /// The Disconnect button: a sidecar polls
+        BE_REFLECT_FIELD bool canDisconnect = false;
+        BE_REFLECT_FIELD String startTip;
+        /// Start turned the control API on and it is still off
+        BE_REFLECT_FIELD bool controlFailed = false;
+        /// How to run the sidecar by hand, with the control API's port; shown only when Start did not give one (`hasByHand`)
+        BE_REFLECT_FIELD String byHandText;
+        BE_REFLECT_FIELD bool hasByHand = false;
+        /// Why the sidecar could not be started
+        BE_REFLECT_FIELD String bridgeError;
+        BE_REFLECT_FIELD bool hasBridgeError = false;
+        /// A node is selected in the Scene Editor and no turn is in work: Attach selection
+        BE_REFLECT_FIELD bool canAttach = false;
+        /// Revert turn: no turn is in work and the newest applied step of the active scene's history is the agent's (nothing else is on top of it)
+        BE_REFLECT_FIELD bool canRevert = false;
+        /// What the last turn used, as the sidecar reported it ("Last turn: 120 tokens in, 34 out, $0.0123"); `hasUsage` is false when it reported nothing
+        BE_REFLECT_FIELD String usageText;
+        BE_REFLECT_FIELD bool hasUsage = false;
+        /// The session's version the transcript was last seen at: it moves only when the session's did
+        BE_REFLECT_FIELD uint64_t version = 0;
+    };
+
+    /// What a test replaces: the session and the control service the model registers the methods on (the editor's own when null; both must outlive the model),
+    /// and what Start does outside the process. An empty function is the real thing.
+    struct AgentChatPanelServices {
+        AgentChatSession* session = nullptr;
+        ControlService* control = nullptr;
+        MoveOnlyFunction<ControlServerStatus()> controlStatus;  ///< the control service's status
+        MoveOnlyFunction<double()> clock;                       ///< monotonic seconds; the steady clock
+        /// Starts the sidecar for the control API on @p port; false with @p error. The engine checkout's (AgentChatLaunch.h)
+        MoveOnlyFunction<bool(uint16_t port, String& error)> launchBridge;
+        /// Asks the application to turn the control API on (ApplicationEvents::StartControlServerRequestEvent)
+        MoveOnlyFunction<void()> startControl;
+    };
+
+    /**
+     * @brief The model of the Agent Chat panel asset (source `chat`): what its buttons and its input do over the session, and the view they bind.
+     *
+     * Commands (only while the panel is open): `agentChat.send` sends the typed text and empties the input, `agentChat.stop` stops the turn in work,
+     * `agentChat.clear` forgets the conversation, `agentChat.service` with the argument `start` or `disconnect` starts the sidecar (the control API first, when it
+     * is off) and asks it to stop, `agentChat.attachSelection` appends the Scene Editor's selection to the typed text, `agentChat.revert` undoes the agent's turn. A message with no sidecar connected
+     * is queued, not refused (`queued`). `agentChat.revert` takes the agent's newest step back when `canRevert` says it is on top of the history. The control methods are registered in `Initialize`
+     * with the slot `agentChatTranscript` (`AgentChatSlots`), so they exist while the window is closed (src/Widgets/AgentChat/CLAUDE.md, "Lifetime and threads"). The view is made again only when the
+     * session's version or the service line moved, so a frame with nothing new allocates nothing.
+     */
+    class AgentChatPanelModel : public IPanelModel {
+        BE_CLASS(AgentChatPanelModel)
+    public:
+        AgentChatPanelModel() = default;
+
+        [[nodiscard]] TypedRef GetObject() override;
+        void Initialize() override;
+        void Update() override;
+        bool RunCommand(StringView id, StringView argument) override;
+
+        void SetServices(AgentChatPanelServices services);
+
+        [[nodiscard]] const AgentChatPanelView& GetView() const {
+            return _view;
+        }
+        /// The session the panel shows: the editor's own unless a test passed one
+        [[nodiscard]] AgentChatSession& GetSession() const;
+
+        /// How long a started sidecar may take to poll before the line stops saying "starting"
+        static constexpr double kBridgeStartSeconds = 15.0;
+
+    private:
+        void SendTyped();
+        void AttachSelection();
+        void RevertTurn();
+        /// The active scene when the newest applied step of its edit history is the agent's and nothing may keep an undo from taking it; else null
+        [[nodiscard]] Scene* FindRevertScene() const;
+        void RunService(StringView argument);
+        void StartBridge(uint16_t port);
+        [[nodiscard]] bool IsStarting();
+        [[nodiscard]] ControlServerStatus ControlStatus();
+        [[nodiscard]] double Now();
+        void RefreshService(AgentChatServiceLine line);
+        void RefreshUsage();
+        void ShowError(StringView text) const;
+
+        AgentChatPanelView _view;
+        AgentChatPanelServices _services;
+        AgentChatSlots _slots{*this};
+        uint64_t _lastVersion = 0;
+        bool _seen = false;   ///< the view was made at least once
+        bool _stale = false;  ///< what the service part of the view shows changed outside the session (a start, an error)
+        bool _controlListening = false;
+        uint16_t _controlPort = 0;
+
+        // The sidecar this panel started: when (the services' clock), so the line says "starting" until it polls; why it could not start
+        double _bridgeStartedAt = -1.0;
+        bool _bridgeWaitsForControl = false;  ///< Start turned the control API on: the sidecar starts once it listens
+        String _bridgeError;
+    };
+
+}  // namespace BECore

@@ -1,7 +1,7 @@
 #include "VulkanGpuRenderPasses.h"
 
-#include <BECore/Logger/LogEvent.h>
 #include <CoreVulkan/Gpu/VulkanGpuDepthTexture.h>
+#include <CoreVulkan/VulkanResult.h>
 
 namespace BECore {
 
@@ -120,8 +120,7 @@ namespace BECore {
         passInfo.pDependencies = dependencies.data();
 
         VkRenderPass pass = VK_NULL_HANDLE;
-        if (const VkResult result = vkCreateRenderPass(device, &passInfo, nullptr, &pass); result != VK_SUCCESS) {
-            LOG_ERROR("Vulkan: vkCreateRenderPass failed with VkResult {}", static_cast<int>(result));
+        if (!VulkanSucceeded(vkCreateRenderPass(device, &passInfo, nullptr, &pass), "vkCreateRenderPass")) {
             return VK_NULL_HANDLE;
         }
         return pass;

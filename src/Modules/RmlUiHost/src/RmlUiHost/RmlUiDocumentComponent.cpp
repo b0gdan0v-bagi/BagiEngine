@@ -175,17 +175,16 @@ namespace BECore {
         if (!_context && !CreateContext()) {
             return false;
         }
-        // The markup replaces whatever `source` gave, so there are no files to watch
-        _watched.clear();
-        if (_document) {
-            _context->UnloadDocument(_document);
-            _document = nullptr;
-            _frameToken.Release();
-        }
         Rml::ElementDocument* document = _context->LoadDocumentFromMemory(Rml::String(markup.data(), markup.size()));
         if (!document) {
+            LOG_ERROR("RmlUiDocumentComponent: cannot load the markup, the old document stays");
             return false;
         }
+        if (_document) {
+            _context->UnloadDocument(_document);
+        }
+        // The markup replaces whatever `source` gave, so there are no files to watch
+        _watched.clear();
         AttachDocument(document);
         return true;
     }

@@ -28,7 +28,7 @@ The repository venv from `CI/setup_venv.*` (Windows `.venv\Scripts\python`), whi
 
 ## Client names
 
-The editor's activity journal shows who did what by the name a connection gives (`client_hello`, `.claude/rules/control-activity.md`). `BagiControlClient(name=...)` sends it in `connect()`, `GameSession(client_name=...)` passes it to every connection it opens. The MCP server is `mcp`, the art bridge `artgen`; plain scripts, `bagi_play.py` and the QA player stay unnamed and send nothing. An engine without the method (`unknown_method`) is not an error; any other failure closes the connection. The hello is no call of the session, so a recording never holds it. A fake control server of a test sees it as its first request.
+The editor's activity journal shows who did what by the name a connection gives (`client_hello`, `.claude/rules/control-activity.md`). `BagiControlClient(name=...)` sends it in `connect()`, `GameSession(client_name=...)` passes it to every connection it opens. The MCP server is `mcp`, the art bridge `artgen`, the Agent Chat sidecar and its tool server `agentchat`; plain scripts, `bagi_play.py` and the QA player stay unnamed and send nothing. An engine without the method (`unknown_method`) is not an error; any other failure closes the connection. The hello is no call of the session, so a recording never holds it. A fake control server of a test sees it as its first request.
 
 ## Scenario files
 

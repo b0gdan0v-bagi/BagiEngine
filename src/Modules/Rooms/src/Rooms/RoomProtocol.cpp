@@ -650,6 +650,9 @@ namespace BECore {
             if (!view || !actions) {
                 return BadMessage("'view' and 'actions' must be there");
             }
+            if (!actions->IsArray()) {
+                return BadMessage("'actions' has to be an array");
+            }
             message.view = CompactText(*view);
             message.actions = CompactText(*actions);
             const auto timeLeft = ReadTurnMilliseconds(root, "timeLeftMs");

@@ -57,6 +57,10 @@ namespace BECore::Tests {
         EXPECT_EQ(url.pathAndQuery, "/Path");  // the path is the server's business
     }
 
+    TEST(WebSocketUrlTest, AnUnderscoreIsAHostCharacterOfAnUrl) {
+        EXPECT_EQ(MustParse("ws://a_b.example/").host, "a_b.example");
+    }
+
     TEST(WebSocketUrlTest, PortBounds) {
         EXPECT_EQ(MustParse("ws://a.com:1").port, 1);
         EXPECT_EQ(MustParse("ws://a.com:65535").port, 65535);

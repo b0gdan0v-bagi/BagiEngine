@@ -43,6 +43,11 @@ ENGINE_FOLDER = "engine"
 GAME_FOLDER = "game"
 PLATFORM_FOLDER = "platform"
 MOUNT_FOLDERS = ("config", "assets")
+# A phone has no shader tool: a desktop cook's `layer<k>/config/shaders/<Name>.shaderbin` stands for a descriptor's sources
+SHADER_FOLDER = "shaders"
+SHADER_SOURCE_SUFFIXES = (".slang", ".slangh")
+SHADER_DESCRIPTOR_SUFFIX = ".shader"
+SHADER_COOKED_SUFFIX = ".shaderbin"
 NOTICES_NAME = "THIRD_PARTY_NOTICES.txt"
 
 # The Java side of SDL comes from its own Android project template, the engine's activity on top
@@ -86,6 +91,8 @@ class GameBuild:
     game_root: Path
     notices: Path
     libraries: tuple[Path, ...]
+    # The folder of a desktop cook (<desktop build>/cooked/<Target>); None in a description from before the field
+    shader_dir: Path | None = None
 
 
 def read_build(path: Path) -> GameBuild:
@@ -105,6 +112,7 @@ def read_build(path: Path) -> GameBuild:
             game_root=Path(data["gameRoot"]),
             notices=Path(data["notices"]),
             libraries=tuple(Path(item) for item in data["libraries"]),
+            shader_dir=Path(data["shaderDir"]) if data.get("shaderDir") else None,
         )
     except (KeyError, TypeError, ValueError) as error:
         raise ApkError(f"{path}: a field is missing or wrong: {error}") from error
@@ -125,15 +133,50 @@ def _files_below(folder: Path) -> Iterable[Path]:
                 yield Path(current) / name
 
 
+def _shader_descriptors(root: Path) -> list[str]:
+    folder = root / "config" / SHADER_FOLDER
+    return sorted(file.stem for file in folder.glob("*" + SHADER_DESCRIPTOR_SUFFIX)) if folder.is_dir() else []
+
+
+def _cooked_shaders(build: GameBuild, roots: list[tuple[str, Path]]) -> dict[str, Path]:
+    """The `.shaderbin` files of the desktop cook, by their path below the bundle folder. `roots` are the layers that have a config/,
+    lowest first: the cook numbers its layers the same way. The engine's folder is required, the game's only when it has descriptors."""
+    descriptors = {name: _shader_descriptors(root) for name, root in roots}
+    cook = f"cmake --build <desktop preset> --target {build.target}Cook"
+    if build.shader_dir is None:
+        if any(descriptors.values()):
+            raise ApkError(f"the shaders of {build.target} are descriptors and the build has no cooked shaders: run `{cook}` and configure the "
+                           f"Android build with -DENGINE_ANDROID_SHADER_DIR=<desktop build>/cooked/{build.target}")
+        return {}
+    sources: dict[str, Path] = {}
+    for layer, (name, _) in enumerate(roots):
+        folder = build.shader_dir / f"layer{layer}" / "config" / SHADER_FOLDER
+        if not folder.is_dir():
+            if name == ENGINE_FOLDER or descriptors[name]:
+                raise ApkError(f"{folder} does not exist: {build.shader_dir} is no cook of {build.target}; run `{cook}`")
+            continue
+        missing = [stem for stem in descriptors[name] if not (folder / (stem + SHADER_COOKED_SUFFIX)).is_file()]
+        if missing:
+            raise ApkError(f"the cook {build.shader_dir} has no {SHADER_COOKED_SUFFIX} of the {name} shaders {', '.join(missing)}: run `{cook}`")
+        for file in sorted(folder.glob("*" + SHADER_COOKED_SUFFIX)):
+            sources[f"{CONTENT_FOLDER}/{name}/config/{SHADER_FOLDER}/{file.name}"] = file
+    return sources
+
+
 def bundle_sources(build: GameBuild) -> dict[str, Path]:
     """Every file of the bundle by its path below the bundle folder; a later layer of the platform overlay wins over an earlier one."""
     sources: dict[str, Path] = {}
-    for name, root in ((ENGINE_FOLDER, build.engine_root), (GAME_FOLDER, build.game_root)):
+    all_roots = ((ENGINE_FOLDER, build.engine_root), (GAME_FOLDER, build.game_root))
+    for name, root in all_roots:
         for mount in MOUNT_FOLDERS:
             folder = root / mount
             if folder.is_dir():
                 for file in _files_below(folder):
-                    sources[f"{CONTENT_FOLDER}/{name}/{mount}/{file.relative_to(folder).as_posix()}"] = file
+                    relative = file.relative_to(folder).as_posix()
+                    if mount == "config" and relative.startswith(SHADER_FOLDER + "/") and relative.endswith(SHADER_SOURCE_SUFFIXES):
+                        continue
+                    sources[f"{CONTENT_FOLDER}/{name}/{mount}/{relative}"] = file
+    sources.update(_cooked_shaders(build, [(name, root) for name, root in all_roots if (root / "config").is_dir()]))
     # The phone's settings: the engine's mobile/config, then the game's own mobile/config over it, file by file
     for overlay in (build.engine_root / "mobile" / "config", build.game_root / "mobile" / "config"):
         if overlay.is_dir():
@@ -486,8 +529,16 @@ def _logcat(adb: Sequence[str]) -> list[str]:
     return run_tool([*adb, "logcat", "-d", "-v", "brief", "-s", "Bagi:V", "SDL:V", "AndroidRuntime:E", "linker:E", "DEBUG:V"]).stdout.splitlines()
 
 
+def start_command(adb: Sequence[str], package: str, engine_args: Sequence[str] = ()) -> list[str]:
+    """`am start` of the game's activity; a debuggable build hands @p engine_args to the engine (BagiActivity.getArguments)."""
+    command = [*adb, "shell", "am", "start", "-n", f"{package}/dev.bagi.engine.BagiActivity"]
+    if engine_args:
+        command += ["--esa", ARGUMENTS_EXTRA, ",".join(engine_args)]
+    return command
+
+
 def run_on_device(tools: Tools, apk: Path, device: str | None, seconds: float, screenshot: Path | None,
-                  log: Callable[[str], None] = print, lifecycle: bool = False) -> int:
+                  log: Callable[[str], None] = print, lifecycle: bool = False, lose_gl_context: bool = False) -> int:
     serial = pick_device(tools, device)
     adb = [tools.adb(), "-s", serial]
     package = apk_package(tools, apk)
@@ -495,7 +546,7 @@ def run_on_device(tools: Tools, apk: Path, device: str | None, seconds: float, s
     run_tool([*adb, "install", "-r", "-d", str(apk)])  # -d: a check of an older build over a newer one
     run_tool([*adb, "shell", "am", "force-stop", package])
     run_tool([*adb, "logcat", "-c"])
-    run_tool([*adb, "shell", "am", "start", "-n", f"{package}/dev.bagi.engine.BagiActivity"])
+    run_tool(start_command(adb, package, [f"{LOSE_CONTEXT_FLAG}={LOSE_CONTEXT_FRAMES}"] if lose_gl_context else []))
     deadline = time.monotonic() + seconds
     started, failures = False, []
     while time.monotonic() < deadline:
@@ -505,6 +556,13 @@ def run_on_device(tools: Tools, apk: Path, device: str | None, seconds: float, s
             break
     if started and not failures:
         time.sleep(2)  # the first frames after the start line
+        started, failures = judge_log(_logcat(adb))
+    if lose_gl_context and started and not failures:
+        missing = _wait_for(adb, [CONTEXT_REMADE_LINE], LIFECYCLE_STEP_SECONDS)
+        if missing:
+            log("lost GL context: missing or failed:\n  " + "\n  ".join(missing[:20]))
+            return EXIT_FAIL
+        time.sleep(2)  # frames in the new context
         started, failures = judge_log(_logcat(adb))
     if screenshot is not None:
         screenshot.parent.mkdir(parents=True, exist_ok=True)
@@ -524,6 +582,9 @@ def run_on_device(tools: Tools, apk: Path, device: str | None, seconds: float, s
         return EXIT_FAIL
     if lifecycle:
         return check_lifecycle(adb, package, log)
+    if lose_gl_context:
+        log("ok: the game lost its GL context, made it again and runs")
+        return EXIT_OK
     log("ok: the game started and runs")
     return EXIT_OK
 
@@ -532,6 +593,10 @@ BACKGROUND_LINE = "Lifecycle: entering the background"
 FOREGROUND_LINE = "Lifecycle: back in the foreground"
 QUIT_LINE = "Lifecycle: Back with no handler"
 ACTIVITY_END_LINE = "onDestroy()"  # SDL's activity logs it under the tag SDL
+ARGUMENTS_EXTRA = "dev.bagi.args"  # BagiActivity.java
+LOSE_CONTEXT_FLAG = "--webgl-lose-context"  # WebGlRendererBackend
+LOSE_CONTEXT_FRAMES = 120
+CONTEXT_REMADE_LINE = "the system took the GL context; made"
 
 
 def lifecycle_verdict(lines: Iterable[str], expected: Sequence[str]) -> list[str]:
@@ -560,7 +625,7 @@ def check_lifecycle(adb: Sequence[str], package: str, log: Callable[[str], None]
     if not problems and not _run([*adb, "shell", "pidof", package]).stdout.strip():
         problems = ["the app ended in the background"]
     if not problems:
-        run_tool([*adb, "shell", "am", "start", "-n", f"{package}/dev.bagi.engine.BagiActivity"])
+        run_tool(start_command(adb, package))
         problems = _wait_for(adb, [BACKGROUND_LINE, FOREGROUND_LINE], LIFECYCLE_STEP_SECONDS)
     if not problems:
         time.sleep(1)  # a frame after the return
@@ -621,6 +686,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--seconds", type=float, default=30)
     run.add_argument("--screenshot", type=Path)
     run.add_argument("--lifecycle", action="store_true", help="then Home, the app again and Back, each checked in the engine's log")
+    run.add_argument("--lose-gl-context", action="store_true",
+                     help="the GLES 3.0 backend loses its context after a few frames, as Android may (a debuggable APK); checks it is made again")
     run.add_argument("--sdk")
 
     pull = commands.add_parser("pull", help="copy a file of the app's storage (a debuggable APK)")
@@ -647,7 +714,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return EXIT_OK
         if args.command == "pull":
             return pull_file(tools, args.package, args.file, args.out, args.device)
-        return run_on_device(tools, args.apk, args.device, args.seconds, args.screenshot, lifecycle=args.lifecycle)
+        return run_on_device(tools, args.apk, args.device, args.seconds, args.screenshot, lifecycle=args.lifecycle, lose_gl_context=args.lose_gl_context)
     except MissingTool as error:
         print(f"skip: {error}", file=sys.stderr)
         return EXIT_SKIP

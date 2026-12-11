@@ -268,7 +268,7 @@ namespace BECore {
 
     void TaskScheduler::DispatchToThreadPool(TaskQueue::TaskFunc task, TaskPriority priority) {
         if (_threadPool) {
-            // TODO: учитывать приоритет при выборе очереди
+            // The pool has one queue: the priority is ignored here (see TaskPriority.h)
             _threadPool->Submit(std::move(task));
         } else {
             LOG_ERROR("[TaskScheduler] No thread pool available");

@@ -453,7 +453,7 @@ def test_a_build_starts_the_run_that_gates_its_apk(repo: Path, tmp_path: Path, d
         declare_apk_suite(repo)
     started = []
     monkeypatch.setattr(apk_target, "read_secrets", lambda env_dir: None)
-    monkeypatch.setattr(apk_target, "run_cmake", lambda root, target: None)
+    monkeypatch.setattr(apk_target, "run_cmake", lambda root, target, shader_dir=None: None)
     monkeypatch.setattr(apk_target, "build_signed_apk", lambda *args, **kwargs: tmp_path / "BagiDemo.apk")
     monkeypatch.setattr(apk_target, "start_background_tests", lambda root, area, suite: started.append(suite) or "alltests: x")
     assert apk_target.main(["--target", "BagiDemo", "--root", str(repo)]) == 0
@@ -480,3 +480,69 @@ def test_a_live_run_stops_a_background_run_only_when_it_answers_for_it(repo: Pat
     lock.write_text(f"{os.getppid()}\n{git(repo, 'rev-parse', 'HEAD')}\n{live}\n", encoding="utf-8")
     line = apk_target.start_background_tests(repo, "engine", environ={}, spawn=spawn, suite=wanted)
     assert ("is going already" in line) == going and len(spawn.calls) == (0 if going else 1)
+
+
+class Steps:
+    """A subprocess.run that records its commands and makes the cook's folder when the cook target runs."""
+
+    def __init__(self, root: Path, fail: str = "") -> None:
+        self.root = root
+        self.fail = fail
+        self.commands: list[list[str]] = []
+
+    def __call__(self, command, cwd, check):
+        self.commands.append(command)
+        assert cwd == self.root
+        if command[-1].endswith("Cook") and not self.fail:
+            (self.root / "build" / command[3] / "cooked" / "BagiDemo" / "layer0" / "config" / "shaders").mkdir(parents=True)
+        return subprocess.CompletedProcess(command, 1 if self.fail and command[-1] == self.fail else 0)
+
+
+def test_the_build_cooks_the_shaders_first_and_configures_with_their_folder(repo: Path, monkeypatch) -> None:
+    monkeypatch.setattr(apk_target.shader_cook, "host_system", lambda: "Darwin")
+    steps = Steps(repo)
+
+    apk_target.run_cmake(repo, "BagiDemo", runner=steps)
+
+    cooked = repo / "build" / "macos-release" / "cooked" / "BagiDemo"
+    assert steps.commands == [["cmake", "--preset", "macos-release"],
+                              ["cmake", "--build", "--preset", "macos-release", "--target", "BagiDemoCook"],
+                              ["cmake", "--preset", "android-release", f"-DENGINE_ANDROID_SHADER_DIR={cooked}"],
+                              ["cmake", "--build", "--preset", "android-release", "--target", "BagiDemo"]]
+
+
+def test_a_cook_that_fails_stops_the_build_before_the_android_configure(repo: Path, monkeypatch) -> None:
+    monkeypatch.setattr(apk_target.shader_cook, "host_system", lambda: "Darwin")
+    steps = Steps(repo, fail="BagiDemoCook")
+
+    with pytest.raises(apk_target.TargetError, match="BagiDemoCook"):
+        apk_target.run_cmake(repo, "BagiDemo", runner=steps)
+
+    assert all("android-release" not in command for command in steps.commands)
+
+
+def test_a_given_cook_is_used_and_nothing_is_cooked(repo: Path, tmp_path: Path) -> None:
+    cooked = tmp_path / "cook"
+    (cooked / "layer0" / "config" / "shaders").mkdir(parents=True)
+    steps = Steps(repo)
+
+    apk_target.run_cmake(repo, "BagiDemo", cooked, runner=steps)
+
+    assert steps.commands[0] == ["cmake", "--preset", "android-release", f"-DENGINE_ANDROID_SHADER_DIR={cooked}"]
+    assert len(steps.commands) == 2
+
+
+def test_a_folder_that_is_no_cook_is_refused_before_any_step(repo: Path, tmp_path: Path) -> None:
+    steps = Steps(repo)
+
+    with pytest.raises(apk_target.TargetError, match="not a cook of BagiDemo"):
+        apk_target.run_cmake(repo, "BagiDemo", tmp_path, runner=steps)
+
+    assert steps.commands == []
+
+
+def test_a_machine_without_a_desktop_preset_is_told_to_pass_the_folder(repo: Path, monkeypatch) -> None:
+    monkeypatch.setattr(apk_target.shader_cook, "host_system", lambda: "Linux")
+
+    with pytest.raises(apk_target.TargetError, match="--shader-dir"):
+        apk_target.run_cmake(repo, "BagiDemo", runner=Steps(repo))

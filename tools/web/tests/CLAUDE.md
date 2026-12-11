@@ -27,7 +27,8 @@ $PY tools/web/tests/web_smoke.py --dist dist-single --expect-console "single-thr
 $PY tools/web/tests/web_smoke.py --dist <debug dist> --allow-console "Blocking on the main thread is very dangerous"
 # the stats page (9): the profiler overlay and its trace download of a web-release-stats build
 python CI/scripts/setup_emsdk.py                                                     # once per machine
-cmake --preset web-release-stats && cmake --build --preset web-release-stats --target <Game>   # the engine has no web executable of its own: a game's page
+cmake --build --preset macos-release --target <Game>Cook      # the page has no shader tools: a desktop build cooks them
+cmake --preset web-release-stats -DENGINE_WEB_SHADER_DIR=build/macos-release/cooked/<Game> && cmake --build --preset web-release-stats --target <Game>   # the engine has no web executable of its own: a game's page
 python tools/web/package.py build/web-release-stats/bin dist-stats [--game <Game>]
 $PY tools/web/tests/web_smoke.py --dist dist-stats --stats --expect-console "Profiler: stats build"
 $PY tools/web/tests/web_smoke.py --selftest --stats                      # the script itself; add --selftest-fault stats-no-overlay | stats-no-download | stats-bad-trace

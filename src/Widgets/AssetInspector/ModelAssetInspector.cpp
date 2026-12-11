@@ -27,12 +27,6 @@ namespace BECore {
         constexpr size_t kClipNameInLabel = 96;
         constexpr size_t kClipLabelCapacity = kClipNameInLabel + 32;
 
-        /// A list as high as its rows, scrolling past @p lines of text; end it with `ImGui::EndChild`
-        bool BeginList(const char* id, float lines) {
-            ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, ImGui::GetTextLineHeightWithSpacing() * lines));
-            return ImGui::BeginChild(id, ImVec2(0.0f, 0.0f), ImGuiChildFlags_AutoResizeY);
-        }
-
     }  // namespace
 
     ModelAssetInspector::ModelAssetInspector(const AssetInspectorContext& context) : _preview(context.path) {}
@@ -68,7 +62,7 @@ namespace BECore {
         if (data.warnings.empty()) {
             return;
         }
-        if (BeginList("##warnings", kWarningsHeightLines)) {
+        if (BeginAssetList("##warnings", kWarningsHeightLines)) {
             for (const String& warning : data.warnings) {
                 DrawAssetWarning(warning);
             }
@@ -78,7 +72,7 @@ namespace BECore {
 
     void ModelAssetInspector::DrawClips(const ModelData& data) {
         ImGui::SeparatorText("Animation");
-        if (BeginList("##clips", kClipsHeightLines)) {
+        if (BeginAssetList("##clips", kClipsHeightLines)) {
             const Optional<uint32_t> selected = _preview.GetClip();
             if (ImGui::Selectable("Rest pose", !selected)) {
                 _preview.SelectClip(std::nullopt);

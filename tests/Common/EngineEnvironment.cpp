@@ -1,5 +1,6 @@
 #include "EngineEnvironment.h"
 
+#include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/SceneManager.h>
@@ -35,6 +36,10 @@ namespace BECore::Tests {
 
     void EngineEnvironment::UseSceneManager(IntrusivePtr<SceneManager> manager) {
         CoreManager::GetInstance().SetSceneManagerForTest(std::move(manager), PassKey<EngineEnvironment>{});
+    }
+
+    UniquePtr<ConfigManager> EngineEnvironment::UseConfigManager(UniquePtr<ConfigManager> manager) {
+        return CoreManager::GetInstance().SwapConfigManagerForTest(std::move(manager), PassKey<EngineEnvironment>{});
     }
 
     void EngineEnvironment::UpdateGame(FrameKind kind) {

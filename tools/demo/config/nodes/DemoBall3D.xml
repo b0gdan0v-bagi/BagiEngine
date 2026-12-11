@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!-- A ball of the 3D physics scene, which DemoPhysics3DFieldComponent pours. The engine draws no sphere: the picture is a rounded box whose radius is half its side, and the collider is the exact
+     sphere of that radius (0.35 m, a side of 0.7 m) -->
+<node contentVersion="8" name="DemoBall3D">
+  <components>
+    <component type="TransformComponent" />
+    <component type="MeshRendererComponent" shape="RoundedBox" radius="0.35" segments="8">
+      <size x="0.7" y="0.7" z="0.7" />
+      <material>
+        <tint r="226" g="120" b="52" a="255" />
+      </material>
+    </component>
+    <component type="RigidBodyComponent" />
+    <component type="SphereColliderComponent" radius="0.35" restitution="0.4" />
+  </components>
+</node>

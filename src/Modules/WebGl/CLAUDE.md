@@ -1,6 +1,6 @@
 # WebGl Module
 
-`WebGlModule` (`src/CoreWebGl/`, included as `<CoreWebGl/...>`) is the renderer backend of the browser, on **WebGL 2** (OpenGL ES 3.0). It exists in a web build only (`ENGINE_WITH_WEBGL`), so a desktop build and `ctest` compile none of it. Why WebGL 2 and not WebGPU: `.claude/rules/rendering-module.md`, "Generic GPU interface and 3D".
+`WebGlModule` (`src/CoreWebGl/`, included as `<CoreWebGl/...>`) is the renderer backend of the browser, on **WebGL 2**, and of a phone, on **OpenGL ES 3.0** (the same API). It exists in a web and an Android build only (`ENGINE_WITH_WEBGL`), so a desktop build and `ctest` compile none of it. Why WebGL 2 and not WebGPU: `.claude/rules/rendering-module.md`, "Generic GPU interface and 3D".
 
 ## `WebGlRendererBackend`
 
@@ -12,6 +12,17 @@ An `IRenderer` named by `renderer="WebGlRendererBackend"`. Its contract is the o
 - **Swap interval 1** keeps Emscripten's loop on `requestAnimationFrame`; 0 (`--uncapped`) moves it to a timer.
 - The back buffer follows the window at `BeginFrame()`. Nothing sleeps for a hidden window: the thread is the page's.
 - **A lost context** (the browser takes it from a page, as under memory pressure) is not recovered from: no object is made again, and a capture answers an error. The page's shell tells the user to load it anew (`web/shell.html`).
+
+## Android
+
+The same code over the NDK's `libGLESv3` (the module links it; only the lost-context check of a capture is Emscripten's, under `__EMSCRIPTEN__`), named by `mobile/config/ApplicationConfig.xml` with `SDLRendererBackend` as its `fallbackRenderer` for a phone without ES 3.0. The window needs `SDL_WINDOW_OPENGL`: SDL on Android makes the EGL surface only for a GL window. The window's surface, like the canvas, is not sRGB and has its row 0 at the bottom, so `Present()` is the same pass. **The EGL config:** the context takes the config of the window's surface (chosen by SDL's GL attributes at the window's creation), and after a pause SDL makes the surface again by the attributes of that time; a config that differs leaves every GL call without effect while EGL reports success (seen on the emulator: no texture name, a black screen), so `CreateContext()` resets the attributes after the context is made. SDL keeps the context over a pause (it unbinds it and binds it again); when it has to make a new one it makes it current with its default attributes and sends `SDL_EVENT_RENDER_DEVICE_RESET` (`mobile/CLAUDE.md`, "A lost GL context"). On `SDLEvents::RenderDeviceResetEvent` the backend:
+
+- unbinds and destroys SDL's context first, so **no context is current** while the old objects go: a delete then reaches none, where in a new context an old name may be a live object (EGL ignores GL calls without a current context; seen on the emulator);
+- sends `RenderEvents::DeviceResetEvent` (holders drop, `SceneSpatialSystem` its meshes, models and `Renderer3D`), clears the glyph atlases and the UI box textures, stops ImGui (ImGui asks for its textures again), lets go of the device and `WebGlObjects::Lose()`: every live resource reads zero names and stays owned;
+- makes its own context (the attributes of `CreateContext()`, so a later pause keeps it), the back buffer, the present pass and a new device, reads each file texture of the resource cache into the same `WebGlTexture` and gives each render target new storage of its size; `DisownEmpty()` then refuses the rest (a texture made from pixels: its owner makes it again);
+- starts ImGui again, carries on the frame the reset came in, and sends `RenderEvents::DeviceRestoredEvent`.
+
+A context that cannot be made leaves the backend drawing nothing, logged. `--webgl-lose-context=N` (`LoseContextForCheck()`) destroys the context after N presented frames and queues the reset as SDL does; a debuggable APK takes it from `android_apk.py run --lose-gl-context`.
 
 ## 2D draws
 
@@ -51,6 +62,6 @@ Its contract is that of the other devices (`../SdlGpu/CLAUDE.md`, "`SdlGpuDevice
 
 ## Shaders
 
-The build turns every shader of `ShaderIds`, ImGui's and the empty fragment shader into GLSL ES 3.00 and embeds the text (`CMakeLists.txt`; the binding names, the storage texture and the `Draw` block: `rendering-module.md`). `FindWebGlShader()` (`WebGlShaderTable.h`) gives the two stages of a `ShaderId` with its `ShaderInterface`; a shader that declares no fragment stage gets the empty one, since GL links no program without. ImGui's program has no `ShaderId`.
+The module has no shader of its own: it reads the `GlslEs` blobs of the `ShaderLibrary` (`BECore/Renderer/Shader/CLAUDE.md`), which a desktop cook wrote as `.shaderbin` and a page or a phone loads. A page has no `slangc` and no `spirv-cross`, so a descriptor with no cooked file is one `LOG_ERROR` and no pipeline: the one place that says "cook" is `FindGlslEsProgram`, and `WebGlPipeline::Create` refuses with the shader named. A new shader is a descriptor (`config/shaders/`), never a line here; the binding names, the storage texture and the `Draw` block that its source keeps are in `rendering-module.md`.
 
-A new shader is a line in `CMakeLists.txt` and a row in `WebGlShaderTable.cpp`. A mistake in one shows only when the browser links the program.
+`FindWebGlShader()` (`WebGlShaderTable.h`) is `FindGlslEsProgram` of the library: the `ShaderInterface` and the two stage texts as views into the blobs, with the fragment text of `EmptyFragment` for a depth-only shader. The text has no terminator, so `LinkWebGlProgram` passes the length to `glShaderSource`. ImGui's program is the shader `ImGui` of the library (`GetWebGlImGuiShaderSources()`); the present pass keeps its two literal sources, which no shader of the library describes. `kWebGlStorageRowTexels` is `ShaderFormArguments::kWebGlStorageRowTexels`, the width the descriptors' `webGlDefines` and `WebGlFrameStorage` agree on. A mistake in a translated shader shows only when the browser links the program (`WebGlShaderTest`).

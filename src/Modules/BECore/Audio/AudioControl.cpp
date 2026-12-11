@@ -35,6 +35,21 @@ namespace BECore {
             return BusNames::sfx;
         }
 
+        /// The list of valid `bus` values comes from `AudioBus`, so a new bus shows in the text without an edit here
+        String BusErrorText() {
+            String text;
+            AppendFormat(text, "'bus' has to be \"{}\"", kMasterKey);
+            const auto& buses = EnumUtils<AudioBus>::Values();
+            for (size_t i = 0; i < buses.size(); ++i) {
+                if (i + 1 == buses.size()) {
+                    AppendFormat(text, " or \"{}\"", BusKey(buses[i]).ToStringView());
+                } else {
+                    AppendFormat(text, ", \"{}\"", BusKey(buses[i]).ToStringView());
+                }
+            }
+            return text;
+        }
+
         AudioLevelAnswer LevelAnswer(const AudioLevel& level) {
             AudioLevelAnswer answer;
             answer.muted = level._muted;
@@ -94,14 +109,14 @@ namespace BECore {
             if (busName && StringView(*busName) == kMasterKey) {
                 master = true;
             } else if (busName) {
-                for (const AudioBus candidate : {AudioBus::Sfx, AudioBus::Music, AudioBus::Ui}) {
+                for (const AudioBus candidate : EnumUtils<AudioBus>::Values()) {
                     if (StringView(*busName) == BusKey(candidate).ToStringView()) {
                         bus = candidate;
                     }
                 }
             }
             if (!master && !bus) {
-                call.Fail(ControlErrors::kInvalidParams, "'bus' has to be \"master\", \"sfx\", \"music\" or \"ui\"");
+                call.Fail(ControlErrors::kInvalidParams, BusErrorText());
                 return;
             }
             const bool hasVolume = FindParam(params, "volume").has_value();
@@ -114,6 +129,11 @@ namespace BECore {
             }
             if (!volume && !muted) {
                 call.Fail(ControlErrors::kInvalidParams, "give 'volume', 'muted' or both");
+                return;
+            }
+            // Written so that NaN is refused too
+            if (volume && !(*volume >= 0.0 && *volume <= 1.0)) {
+                call.Fail(ControlErrors::kInvalidParams, "'volume' has to be a number from 0 to 1");
                 return;
             }
             if (volume) {
@@ -142,7 +162,7 @@ namespace BECore {
         service.DescribeMethod("audio_state", {"The audio backend, the levels and the last sounds the game asked for", {}, /*quiet=*/true});
         service.DescribeMethod("audio_set", {"Sets the volume or the mute of the master or a bus",
                                              {{"bus", "string", true, "master, sfx, music or ui"},
-                                              {"volume", "number", false, "slider position 0 to 1 (the gain is its cube)"},
+                                              {"volume", "number", false, "slider position 0 to 1, anything else is refused (the gain is its cube)"},
                                               {"muted", "boolean", false, "true mutes, false unmutes"}}});
     }
 

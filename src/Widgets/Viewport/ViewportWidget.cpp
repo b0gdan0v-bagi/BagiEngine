@@ -1,6 +1,7 @@
 #include "ViewportWidget.h"
 
 #include <BECore/Board/BoardPreview.h>
+#include <BECore/Control/ControlService.h>
 #include <BECore/Edit/PlayEvents.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -35,6 +36,7 @@
 #include <Widgets/SceneEditor/HierarchyModel.h>
 #include <Widgets/SceneEditor/SceneAssetDrop.h>
 #include <Widgets/Viewport/ViewportCapture.h>
+#include <Widgets/Viewport/ViewportControl.h>
 #include <Widgets/Viewport/ViewportGizmos.h>
 #include <Widgets/Viewport/ViewportParticleGizmos.h>
 #include <Widgets/Viewport/ViewportUIDebug.h>
@@ -133,6 +135,10 @@ namespace BECore {
     }  // namespace
 
     ViewportWidget::~ViewportWidget() {
+        if (_controlRegistered) {
+            UnregisterViewportControl(*_control);
+        }
+        _capture.Refuse("the Viewport is gone");
         // Update() clears the overrides right after the scene pass; this is the guarantee that no canvas keeps a simulated safe
         // area or the density of the target in Game mode whatever state the widget dies in
         CoreManager::GetUIEnvironment().SetSafeAreaOverride(std::nullopt);
@@ -158,6 +164,11 @@ namespace BECore {
         Subscribe<ScenesWillRestoreEvent, &ViewportWidget::OnScenesWillRestore>(this);
         Subscribe<SDLEvents::SDLEventWrapper, &ViewportWidget::OnSDLEvent>(this);
         _panelHandle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kViewport, *this);
+        if (_control == nullptr) {
+            _control = &CoreManager::GetControlService();
+        }
+        RegisterViewportControl(*_control, _capture);
+        _controlRegistered = true;
         return true;
     }
 
@@ -184,7 +195,12 @@ namespace BECore {
             _touchCamera.Reset();
         } else if (event.commandId == EditorCommandIds::kViewportCapture) {
             // A chord reaches the command also in a host that offers no button for it
-            _captureRequested = IsEditorCommandAvailable(event.commandId.ToStringView());
+            if (IsEditorCommandAvailable(event.commandId.ToStringView())) {
+                const bool held = _capture.Request(&SaveViewportCapture, [](StringView reason) { EditorToastEvent::Emit(ToastLevel::Warning, "No image saved: {}"_format(reason)); });
+                if (!held) {
+                    EditorToastEvent::Emit(ToastLevel::Warning, "No image saved: another capture waits for the next frame");
+                }
+            }
         }
     }
 
@@ -216,26 +232,20 @@ namespace BECore {
         if (!_open) {
             DropLocalInput();
             _focusArrival.Reset();
-            RefuseCapture("the Viewport is closed");
+            _capture.Refuse("the Viewport is closed");
             return;
         }
         if (remote != nullptr) {
             DrawRemoteWindow(*remote);
-            RefuseCapture("the Viewport shows an attached program");
+            _capture.Refuse("the Viewport shows an attached program");
             return;
         }
         DrawViewportWindow();
-        RefuseCapture("the Viewport is not on the screen");
+        _capture.Refuse("the Viewport is not on the screen");
         // Its own window, so it can be docked beside the viewport; drawn from the findings the viewport's pass just made
         IViewportToolbar& toolbar = ViewportToolbarRegistry::GetInstance().GetOrDefault();
         if (toolbar.GetPreview().overlays.findings && !_uiDebug.DrawFindingsWindow()) {
             toolbar.ClearFindingsOverlay();
-        }
-    }
-
-    void ViewportWidget::RefuseCapture(StringView reason) {
-        if (std::exchange(_captureRequested, false)) {
-            EditorToastEvent::Emit(ToastLevel::Warning, "No image saved: {}"_format(reason));
         }
     }
 
@@ -372,7 +382,7 @@ namespace BECore {
             // A world paints the physics debug draw (the toolbar's Overlays) inside the pass, not over the image, so the pass a capture takes goes without it
             bool& physicsDebugDraw = PhysicsDebugDraw::GetInstance().GetOptions().enabled;
             const bool physicsDebugDrawWanted = physicsDebugDraw;
-            physicsDebugDraw = physicsDebugDrawWanted && !_captureRequested;
+            physicsDebugDraw = physicsDebugDrawWanted && !_capture.IsWaiting();
             CoreManager::GetSceneManager().DrawAll();
             physicsDebugDraw = physicsDebugDrawWanted;
             if (activeScene) {
@@ -381,8 +391,8 @@ namespace BECore {
             uiEnvironment.SetSafeAreaOverride(std::nullopt);
             uiEnvironment.SetPixelDensityOverride(std::nullopt);
             renderer->UnsetRenderTarget();
-            if (std::exchange(_captureRequested, false)) {
-                renderer->RequestTargetCapture(_renderTarget, &SaveViewportCapture);
+            if (CaptureCallback onImage = _capture.Take()) {
+                renderer->RequestTargetCapture(_renderTarget, std::move(onImage));
             }
 
             // The image is drawn by the draw list at the camera's rect, so the item the layout sees is the hit area over the un-zoomed rect, centered when the shape leaves

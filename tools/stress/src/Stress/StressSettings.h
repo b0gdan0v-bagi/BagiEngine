@@ -10,9 +10,9 @@ namespace BECore::Stress {
 
     /// `RmlUi` exists only in a build with the RmlUi host (STRESS_WITH_RMLUI, set by tools/stress/CMakeLists.txt); an `#if` cannot sit inside the macro's arguments
 #ifdef STRESS_WITH_RMLUI
-    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics, Cubes, Crowd, RmlUi)
+    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics, Cubes, Crowd, Physics3D, RmlUi)
 #else
-    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics, Cubes, Crowd)
+    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics, Cubes, Crowd, Physics3D)
 #endif
     /// Which time the ramp holds to its budget: `work` is the frame without the Present stage, `cpu` the whole CPU frame, `frame` the interval from the
     /// frame before, which is what a vsynced display shows (CLAUDE.md, "Fixed mode")
@@ -20,6 +20,10 @@ namespace BECore::Stress {
     CORE_ENUM(StressLanguage, uint8_t, En, Ru)
     /// What the balls of the scene `physics` do: settled, they rest and fall asleep; shaken, the box moves and none sleeps
     CORE_ENUM(StressPhysicsMode, uint8_t, Settled, Shaken)
+    /// The shape of the objects of the scene `physics3d`; `Mixed` is every kind but the sphere's alone, in turn (BallField3D::ShapeOf)
+    CORE_ENUM(StressPhysicsShape, uint8_t, Sphere, Box, Capsule, Hull, Mixed)
+    /// What the box of the scene `physics3d` has for a floor: a box shape, or the mesh of a model on the same kinematic body
+    CORE_ENUM(StressPhysicsFloor, uint8_t, Box, Mesh)
 
     /// The largest object count the app builds (`--stress-count`, `set_count`)
     inline constexpr uint32_t kMaxCount = 4000000;
@@ -64,16 +68,20 @@ namespace BECore::Stress {
         inline constexpr StringView kMix = "--stress-mix";
         inline constexpr StringView kPhysicsMode = "--stress-physics-mode";
         inline constexpr StringView kPhysicsThreads = "--stress-physics-threads";
+        inline constexpr StringView kPhysicsShape = "--stress-physics-shape";
+        inline constexpr StringView kPhysicsFloor = "--stress-physics-floor";
     }  // namespace StressFlags
 
-    /// What loads the `sprites` and `physics` scenes beyond their plain field; the loads combine, the defaults are the plain field, and the line of a run carries each
+    /// What loads the `sprites`, `physics` and `physics3d` scenes beyond their plain field; the loads combine, the defaults are the plain field, and the line of a run carries each
     struct StressLoad {
         uint32_t spriteSize = 0;  // the side of every sprite (1..kMaxSpriteSize); 0: each has its own, from the spread of SpriteField
         uint32_t world = 1;       // the field is this many views wide and tall (1..kMaxWorld); above 1 an emulated camera moves over it
         uint32_t churn = 0;       // so many of the oldest objects are replaced every update, in `physics` every fixed step (up to kMaxCount; all when it exceeds the count)
         bool mix = false;         // the objects of the field are sprites, texts, shapes and particle emitters (SpriteField's MixKindOf) on several layers
         StressPhysicsMode physicsMode = StressPhysicsMode::Shaken;
-        uint32_t physicsThreads = 0;  // the threads the physics world asks for (1..kMaxPhysicsThreads); 0: the engine's own setting
+        uint32_t physicsThreads = 0;                                   // the threads the physics world asks for (1..kMaxPhysicsThreads); 0: the engine's own setting
+        StressPhysicsShape physicsShape = StressPhysicsShape::Sphere;  // `physics3d` only
+        StressPhysicsFloor physicsFloor = StressPhysicsFloor::Box;     // `physics3d` only
     };
 
     /// What a run is asked to do; the defaults are what a plain `BagiStress` shows
@@ -104,7 +112,7 @@ namespace BECore::Stress {
      *
      * | Flag | Value |
      * |------|-------|
-     * | --stress-scene= | sprites, entities, ui, cube, physics, cubes, crowd, rmlui only with STRESS_WITH_RMLUI (any case) |
+     * | --stress-scene= | sprites, entities, ui, cube, physics, cubes, crowd, physics3d, rmlui only with STRESS_WITH_RMLUI (any case) |
      * | --stress-count= | 1..kMaxCount |
      * | --stress-frames= | 1..kMaxFrames |
      * | --stress-warmup= | 0..kMaxFrames |
@@ -122,6 +130,8 @@ namespace BECore::Stress {
      * | --stress-mix | bare flag |
      * | --stress-physics-mode= | settled, shaken |
      * | --stress-physics-threads= | 1..kMaxPhysicsThreads |
+     * | --stress-physics-shape= | sphere, box, capsule, hull, mixed (the scene `physics3d`) |
+     * | --stress-physics-floor= | box, mesh (the scene `physics3d`) |
      *
      * A flag that is wrong (a bad or empty value, a value on a bare flag, no value on a valued one) is an error that names the flag;
      * the caller decides what to do with it, nothing is defaulted silently. Flags of other parts of the program are ignored.
@@ -133,6 +143,11 @@ namespace BECore::Stress {
     StringView ToFlagValue(StressMeasure measure);
     StringView ToFlagValue(StressLanguage language);
     StringView ToFlagValue(StressPhysicsMode mode);
+    StringView ToFlagValue(StressPhysicsShape shape);
+    StringView ToFlagValue(StressPhysicsFloor floor);
+
+    /// A scene whose objects are bodies of a physics world: a run of it measures only once the pile has reached the state to measure (StressContext::IsReadyToMeasure)
+    [[nodiscard]] bool IsPhysicsScene(StressScene scene);
 
     /// A scene whose load is 3D alone, with a shadow map: without 3D there is nothing to measure
     [[nodiscard]] bool IsLoadIn3D(StressScene scene);
@@ -140,5 +155,9 @@ namespace BECore::Stress {
     /// The value as the flag and the control API spell it (any case); nullopt for anything else
     Optional<StressScene> ParseScene(StringView text);
     Optional<StressLanguage> ParseLanguage(StringView text);
+
+    /// Every value `ParseScene` / `ParseLanguage` takes, as `a, b, c`, for an error message
+    String SceneChoices();
+    String LanguageChoices();
 
 }  // namespace BECore::Stress

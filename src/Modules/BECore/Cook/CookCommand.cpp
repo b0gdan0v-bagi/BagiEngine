@@ -55,7 +55,8 @@ namespace BECore {
         const ContentCookRegistry& registry = ContentCookRegistry::GetInstance();
         const ContentRootRegistry& roots = ContentRootRegistry::GetInstance();
 
-        const CookReport cooked = CookContent(fs, outDir, registry, roots);
+        ShaderCache shaderCache(ShaderCache::DefaultFolder());
+        const CookReport cooked = CookContent(fs, outDir, registry, roots, &FindShaderToolPaths, &shaderCache);
         PrintToConsole(cooked.ToText());
         if (!cooked.Ok()) {
             return kCookExitFailed;

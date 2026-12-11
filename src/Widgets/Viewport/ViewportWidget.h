@@ -16,6 +16,7 @@
 #include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/RemoteEditor/RemoteViewportView.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
+#include <Widgets/Viewport/ViewportCapture.h>
 #include <Widgets/Viewport/ViewportColliderGizmos.h>
 #include <Widgets/Viewport/ViewportFingers.h>
 #include <Widgets/Viewport/ViewportGizmos.h>
@@ -30,6 +31,7 @@
 
 namespace BECore {
 
+    class ControlService;
     class IDeserializer;
     class Scene;
     class SceneNode;
@@ -79,6 +81,12 @@ namespace BECore {
         ~ViewportWidget() override;
 
         bool Initialize(IDeserializer& deserializer) override;
+
+        /// `viewport_screenshot` is registered on @p service in place of the program's, for a test that owns a `ControlService`; before Initialize, and it outlives the widget
+        void SetControlService(ControlService& service) {
+            _control = &service;
+        }
+
         void Update() override;
         void Draw() override;
 
@@ -93,9 +101,6 @@ namespace BECore {
         bool _open = true;  // the window's close button and its `view.*` command; a closed panel is skipped like a hidden dock tab
         /// The "Viewport" window: toolbar, image, overlays and input
         void DrawViewportWindow();
-
-        /// Drops a capture that this Update's drawing did not serve, with a toast that says @p reason; nothing when none is asked for
-        void RefuseCapture(StringView reason);
 
         /// Ends whatever of the pointer and the keys is going on over the local scene: a gizmo, collider or UI drag is cancelled, held presses are forgotten
         void DropLocalInput();
@@ -203,7 +208,9 @@ namespace BECore {
         ViewportUIShapes _uiShapes;              // the selected element in the shapes of the devices the toolbar checked
         ViewportUIGizmos _uiGizmos;              // handles and anchor petals of the selected canvas element; before the other two gizmos in a frame, which it disables while it drags or is pointed at
         bool _frameRequested = false;            // viewport.frameSelected, answered in the next Update (it needs the panel size)
-        bool _captureRequested = false;          // viewport.capture, taken by the next scene pass
+        ControlService* _control = nullptr;      // null: the program's; where `viewport_screenshot` is registered
+        bool _controlRegistered = false;
+        ViewportCaptureSlot _capture;  // the hotkey's or a call's capture, taken by the next scene pass
         ViewportBoxSelect _boxSelect;
         ViewportPointer _pointer;  // the held presses and where each goes
         RemoteViewportView _remoteView;

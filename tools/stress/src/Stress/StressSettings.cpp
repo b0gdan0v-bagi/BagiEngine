@@ -1,37 +1,48 @@
 #include "StressSettings.h"
 
 #include <BECore/UI/UIValueText.h>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore::Stress {
 
     namespace {
 
 #ifdef STRESS_WITH_RMLUI
-        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "physics", "cubes", "crowd", "rmlui"};
+        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "physics", "cubes", "crowd", "physics3d", "rmlui"};
 #else
-        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "physics", "cubes", "crowd"};
+        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "physics", "cubes", "crowd", "physics3d"};
 #endif
         constexpr StringView kLanguageNames[] = {"en", "ru"};
         constexpr StringView kMeasureNames[] = {"work", "cpu", "frame"};
         constexpr StringView kPhysicsModeNames[] = {"settled", "shaken"};
+        constexpr StringView kPhysicsShapeNames[] = {"sphere", "box", "capsule", "hull", "mixed"};
+        constexpr StringView kPhysicsFloorNames[] = {"box", "mesh"};
 
-        bool EqualsIgnoreCase(StringView a, StringView b) {
-            if (a.size() != b.size()) {
-                return false;
-            }
-            for (size_t i = 0; i < a.size(); ++i) {
-                if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i]))) {
-                    return false;
+        // The tables are indexed by the enum value (ToFlagValue, Parse*): a value added to an enum without a name would read past the end
+        static_assert(std::size(kSceneNames) == EnumUtils<StressScene>::Count());
+        static_assert(std::size(kLanguageNames) == EnumUtils<StressLanguage>::Count());
+        static_assert(std::size(kMeasureNames) == EnumUtils<StressMeasure>::Count());
+        static_assert(std::size(kPhysicsModeNames) == EnumUtils<StressPhysicsMode>::Count());
+        static_assert(std::size(kPhysicsShapeNames) == EnumUtils<StressPhysicsShape>::Count());
+        static_assert(std::size(kPhysicsFloorNames) == EnumUtils<StressPhysicsFloor>::Count());
+
+        /// The names as the text of an error: `a, b, c`
+        String JoinNames(Span<const StringView> names) {
+            String joined;
+            for (size_t i = 0; i < names.size(); ++i) {
+                if (i != 0) {
+                    joined.append(", ");
                 }
+                joined.append(names[i].data(), names[i].size());
             }
-            return true;
+            return joined;
         }
 
         /// The index of @p text in @p names (any case), or nullopt
         template <size_t N>
         Optional<size_t> IndexOf(const StringView (&names)[N], StringView text) {
             for (size_t i = 0; i < N; ++i) {
-                if (EqualsIgnoreCase(names[i], text)) {
+                if (AsciiText::EqualsIgnoreCase(names[i], text)) {
                     return i;
                 }
             }
@@ -94,12 +105,7 @@ namespace BECore::Stress {
             }
             const auto index = IndexOf(names, *value);
             if (!index) {
-                String choices;
-                for (size_t i = 0; i < N; ++i) {
-                    choices += (i == 0 ? "" : ", ");
-                    choices.append(names[i].data(), names[i].size());
-                }
-                return FlagError(flag, Format("'{}' is not one of: {}", *value, choices));
+                return FlagError(flag, Format("'{}' is not one of: {}", *value, JoinNames(names)));
             }
             target = static_cast<E>(*index);
             return std::nullopt;
@@ -129,6 +135,8 @@ namespace BECore::Stress {
             CheckBareFlag(commandLine, StressFlags::kMix),
             ReadChoice(commandLine, StressFlags::kPhysicsMode, kPhysicsModeNames, settings.load.physicsMode),
             ReadNumber(commandLine, StressFlags::kPhysicsThreads, 1, kMaxPhysicsThreads, settings.load.physicsThreads),
+            ReadChoice(commandLine, StressFlags::kPhysicsShape, kPhysicsShapeNames, settings.load.physicsShape),
+            ReadChoice(commandLine, StressFlags::kPhysicsFloor, kPhysicsFloorNames, settings.load.physicsFloor),
         };
         for (const auto& error : errors) {
             if (error) {
@@ -168,6 +176,18 @@ namespace BECore::Stress {
         return kPhysicsModeNames[static_cast<size_t>(mode)];
     }
 
+    StringView ToFlagValue(StressPhysicsShape shape) {
+        return kPhysicsShapeNames[static_cast<size_t>(shape)];
+    }
+
+    StringView ToFlagValue(StressPhysicsFloor floor) {
+        return kPhysicsFloorNames[static_cast<size_t>(floor)];
+    }
+
+    bool IsPhysicsScene(StressScene scene) {
+        return scene == StressScene::Physics || scene == StressScene::Physics3D;
+    }
+
     Optional<StressScene> ParseScene(StringView text) {
         const auto index = IndexOf(kSceneNames, text);
         return index ? Optional(static_cast<StressScene>(*index)) : std::nullopt;
@@ -176,6 +196,14 @@ namespace BECore::Stress {
     Optional<StressLanguage> ParseLanguage(StringView text) {
         const auto index = IndexOf(kLanguageNames, text);
         return index ? Optional(static_cast<StressLanguage>(*index)) : std::nullopt;
+    }
+
+    String SceneChoices() {
+        return JoinNames(kSceneNames);
+    }
+
+    String LanguageChoices() {
+        return JoinNames(kLanguageNames);
     }
 
 }  // namespace BECore::Stress

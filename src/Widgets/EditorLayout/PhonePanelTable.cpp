@@ -18,7 +18,7 @@ namespace BECore {
 
     Span<const PhonePanelRow> GetPhonePanelTable() {
         using namespace EditorPanelIds;
-        static const Array<PhonePanelRow, 20> rows = {{
+        static const Array<PhonePanelRow, 21> rows = {{
             {kViewport, "Viewport", "monitor", Policy::Shown},
             {kSceneEditor, "Scene Editor", "layers", Policy::Shown},
             {kConfigEditor, "Config Editor", "settings", Policy::Shown},
@@ -28,6 +28,7 @@ namespace BECore {
             {kActivity, "Activity", "activity", Policy::Shown},
             {kHistory, "History", "rotate-ccw", Policy::Shown},
             {kAttach, "Attach", "plug", Policy::Shown},
+            {kAgentChat, "Chat", "send", Policy::Shown},
             {kProfiler, "Profiler", "weight", Policy::Simplified},
             {kFieldHelp, "Field Help", "info", Policy::Simplified},
             {kGenerate, "Generate", "sparkles", Policy::Hidden},

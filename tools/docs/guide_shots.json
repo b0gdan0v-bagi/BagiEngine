@@ -102,6 +102,16 @@
       "about": "the same scene at frame 126, two seconds after the runs started: the slider is at the far end of its way and the turner at 180 degrees, the bobber is half way back"
     },
     {
+      "name": "clips-mid",
+      "exe": "BagiDemo",
+      "window": "1280x720",
+      "contentOverlay": "docs/guide/examples/clips",
+      "steps": [
+        ["step", {"frames": 78, "dt": 0.016}]
+      ],
+      "about": "BagiDemo on the example of the animation clips page (docs/guide/examples/clips) at 1.25 seconds: the badge has passed the top of its pulse, is teal and shaking, its arrow has flipped and the sparks fly from it"
+    },
+    {
       "name": "input-before",
       "exe": "BagiDemo",
       "window": "1280x720",

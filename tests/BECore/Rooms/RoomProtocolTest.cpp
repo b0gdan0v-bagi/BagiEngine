@@ -848,6 +848,19 @@ namespace BECore::Tests {
         EXPECT_EQ(read->actions, "[]");
     }
 
+    TEST(RoomProtocolTest, AViewTakesAnyValueAsViewButOnlyAnArrayAsActions) {
+        for (const StringView view : {StringView("5"), StringView("[1]"), StringView("null"), StringView(R"("x")")}) {
+            const auto parsed = ParseServerMessage(MakeViewMessage("ABCDE", 0, 1, false, view, "[]"));
+            const auto* read = ServerAs<ViewMessage>(parsed);
+            ASSERT_NE(read, nullptr) << view.data();
+            EXPECT_EQ(read->view, view);
+        }
+        const auto parsed = ParseServerMessage(MakeViewMessage("ABCDE", 0, 1, false, "{}", R"([{"a":1},{"b":2}])"));
+        const auto* read = ServerAs<ViewMessage>(parsed);
+        ASSERT_NE(read, nullptr);
+        EXPECT_EQ(read->actions, R"([{"a":1},{"b":2}])");
+    }
+
     TEST(RoomProtocolTest, TheTimeLeftOfAViewIsOptionalAndBoundedByTheLongestTurnLimit) {
         const auto without = ParseServerMessage(MakeViewMessage("ABCDE", 0, 1, false, "{}", "[]"));
         const auto* plain = ServerAs<ViewMessage>(without);
@@ -991,6 +1004,9 @@ namespace BECore::Tests {
             {"view: version beyond int64", Message("view", R"("room":"ABCDE","seat":0,"version":9223372036854775808,"finished":false,"view":{},"actions":[])"), "bad_message"},
             {"view: finished string", Message("view", R"("room":"ABCDE","seat":0,"version":1,"finished":"no","view":{},"actions":[])"), "bad_message"},
             {"view: view missing", Message("view", R"("room":"ABCDE","seat":0,"version":1,"finished":false,"actions":[])"), "bad_message"},
+            {"view: actions number", Message("view", R"("room":"ABCDE","seat":0,"version":1,"finished":false,"view":{},"actions":5)"), "bad_message"},
+            {"view: actions object", Message("view", R"("room":"ABCDE","seat":0,"version":1,"finished":false,"view":{},"actions":{})"), "bad_message"},
+            {"view: actions string", Message("view", R"("room":"ABCDE","seat":0,"version":1,"finished":false,"view":{},"actions":"x")"), "bad_message"},
             {"view: actions missing", Message("view", R"("room":"ABCDE","seat":0,"version":1,"finished":false,"view":{})"), "bad_message"},
             {"error: code missing", Message("error", R"("message":"x")"), "bad_message"},
             {"error: code number", Message("error", R"("code":5,"message":"x")"), "bad_message"},

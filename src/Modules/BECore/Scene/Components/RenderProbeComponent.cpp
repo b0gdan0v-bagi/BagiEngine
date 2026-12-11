@@ -24,6 +24,9 @@ namespace BECore {
         constexpr float kTransformedSize = 80.0f;
         constexpr float kProbeRotation = 30.0f;
         constexpr float kHalf = 0.5f;
+        /// The two glass rects of cell 3 each take this fraction of the cell and overlap by the difference to kGlassOffset
+        constexpr float kGlassSize = 0.6f;
+        constexpr float kGlassOffset = 0.4f;
 
         const Color kCheckerDark{70, 70, 70, kOpaque};
         const Color kCheckerLight{150, 150, 150, kOpaque};
@@ -122,6 +125,11 @@ namespace BECore {
     }  // namespace
 
     void RenderProbeComponent::OnAttached() {
+        // The renderer is set before any scene loads (ApplicationFabric::Create), and OnDraw only reads state. Without a
+        // renderer at the attach the cells are drawn without the texture
+        if (const auto& renderer = CoreManager::GetRenderer()) {
+            _gradient = MakeGradient(*renderer);
+        }
         // Subscribed after the renderer's own handler, so it runs before the renderer destroys its device
         Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &RenderProbeComponent::OnApplicationCleanUp>(this);
     }
@@ -139,9 +147,6 @@ namespace BECore {
             return;
         }
         IRenderer& renderer = *rendererPtr;
-        if (!_gradient) {
-            _gradient = MakeGradient(renderer);
-        }
 
         float originX = 0.0f;
         float originY = 0.0f;
@@ -162,8 +167,8 @@ namespace BECore {
             renderer.DrawTexture(*_gradient, nullptr, cellX(2), originY, kCell, kCell, kHalfAlpha);
         }
 
-        renderer.DrawFilledRect(cellX(3), originY, kCell * 0.6f, kCell * 0.6f, kGlassRed);
-        renderer.DrawFilledRect(cellX(3) + kCell * 0.4f, originY + kCell * 0.4f, kCell * 0.6f, kCell * 0.6f, kGlassBlue);
+        renderer.DrawFilledRect(cellX(3), originY, kCell * kGlassSize, kCell * kGlassSize, kGlassRed);
+        renderer.DrawFilledRect(cellX(3) + kCell * kGlassOffset, originY + kCell * kGlassOffset, kCell * kGlassSize, kCell * kGlassSize, kGlassBlue);
 
         // Cell 4: both squares overflow their clip, which must cut them to the cell and to the inner square
         PushSceneClip(renderer, cellX(4), originY, kCell, kCell);

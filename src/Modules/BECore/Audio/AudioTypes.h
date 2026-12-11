@@ -23,7 +23,7 @@ namespace BECore {
     inline constexpr uint32_t kMinAudioSampleRate = 1000;
     inline constexpr uint32_t kMaxAudioSampleRate = 384000;
 
-    /// A sound started by Audio::Play(). It goes stale when its voice stops, ends or is taken by a later sound; a stale handle is ignored
+    /// A sound started by AudioManager::Play(). It goes stale when its voice stops, ends or is taken by a later sound; a stale handle is ignored
     struct AudioHandle {
         static constexpr uint32_t kNoVoice = UINT32_MAX;
 

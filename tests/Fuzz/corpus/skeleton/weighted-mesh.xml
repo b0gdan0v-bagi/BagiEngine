@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<root>
+  <skeleton name="mini">
+    <bones>
+      <item name="root" length="10" />
+      <item name="arm" parent="0" x="10" length="10" />
+    </bones>
+    <slots>
+      <item name="plate" bone="1" attachment="box" />
+    </slots>
+    <skins>
+      <item name="default">
+        <entries>
+          <item slot="0">
+            <attachment name="box" kind="Mesh" sprite="Box"><uvs><item value="0" /><item value="0" /><item value="1" /><item value="0" /><item value="0" /><item value="1" /></uvs><triangles><item value="0" /><item value="1" /><item value="2" /></triangles><influenceCounts><item value="1" /><item value="1" /><item value="1" /></influenceCounts><influences><item bone="1" x="0" y="0" weight="1" /><item bone="1" x="4" y="0" weight="1" /><item bone="0" x="0" y="4" weight="1" /></influences></attachment>
+          </item>
+        </entries>
+      </item>
+    </skins>
+    <clips>
+      <item name="wave" duration="1">
+        <boneTimelines>
+          <item bone="1">
+            <rotate>
+              <item time="0" v0="0" /><item time="1" v0="45" curve="Bezier" cx1="0.25" cy1="0.1" cx2="0.75" cy2="0.9" />
+            </rotate>
+          </item>
+        </boneTimelines>
+        <events>
+          <item name="hit" time="0.5" intValue="3" />
+        </events>
+      </item>
+    </clips>
+  </skeleton>
+</root>

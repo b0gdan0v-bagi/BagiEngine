@@ -39,6 +39,15 @@ namespace BECore::Fuzz {
     /// The seeds of json (FuzzJsonSeeds.cpp); MakeGeneratedSeeds adds them to its own
     void AddJsonSeeds(Vector<FuzzSeedFile>& seeds);
 
+    /// The seeds of skeleton (FuzzSkeletonSeeds.cpp): the helper skeleton of the tests as XML and as binary
+    void AddSkeletonSeeds(Vector<FuzzSeedFile>& seeds);
+
+    /// The seeds of clip and one of scene (FuzzClipSeeds.cpp); MakeGeneratedSeeds adds them to its own
+    void AddClipSeeds(Vector<FuzzSeedFile>& seeds);
+
+    /// The seeds of shader_binary (FuzzShaderSeeds.cpp); MakeGeneratedSeeds adds them to its own
+    void AddShaderSeeds(Vector<FuzzSeedFile>& seeds);
+
     /// Writes every generated seed under @p corpusRoot (<corpusRoot>/<folder>/<name>); returns false if a file cannot be written
     bool WriteGeneratedSeeds(const Path& corpusRoot);
 

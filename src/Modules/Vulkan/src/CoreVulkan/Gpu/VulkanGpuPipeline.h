@@ -34,7 +34,7 @@ namespace BECore {
         VulkanGpuPipeline(const PipelineDesc& desc, uint32_t textureSlots, VulkanRetireQueue& queue, const VulkanGpuHandles& handles)
             : _desc(desc), _textureSlots(textureSlots), _handles(queue, handles) {}
 
-        /// A pipeline of @p desc, or why not: ValidatePipelineDesc() refuses it, the build has no such shader, a constants size differs from
+        /// A pipeline of @p desc, or why not: ValidatePipelineDesc() refuses it, the library has no such shader, a constants size differs from
         /// the shader's, neither layout has a location the shader reads, or Vulkan fails
         [[nodiscard]] static std::expected<IntrusivePtr<VulkanGpuPipeline>, String> Create(const VulkanGpuPipelineContext& context, VulkanGpuRenderPasses& renderPasses, VulkanRetireQueue& queue,
                                                                                            const PipelineDesc& desc);

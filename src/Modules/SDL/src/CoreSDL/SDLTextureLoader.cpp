@@ -12,7 +12,7 @@
 namespace BECore {
 
     bool SDLTextureLoader::CanLoad(StringView extension) const {
-        if (extension != ".bmp" && extension != ".png" && extension != ".jpg" && extension != ".jpeg") {
+        if (!IsImageFileExtension(extension)) {
             return false;
         }
         // Only handle textures when the active renderer is the SDL backend.

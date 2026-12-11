@@ -1,6 +1,10 @@
 <?xml version="1.0"?>
 <root>
   <entries>
+    <item component="AnimationPlayerComponent" field="clip" text="An animation clip written here: tracks that change fields of this node and the nodes below it over time. Used when Clip Name is empty." />
+    <item component="AnimationPlayerComponent" field="clipName" text="The clip of the config of this name (config/&lt;name&gt;.xml); it wins over the clip written here. Empty uses the clip written here." />
+    <item component="AnimationPlayerComponent" field="playOnStart" text="Plays the clip when the component is attached; off, it waits for a Play." />
+    <item component="AnimationPlayerComponent" field="speed" text="Clip seconds per second of game time: 2 runs the clip twice as fast, 0.5 half as fast." />
     <item component="AnimatorComponent" field="clip" text="The clip of the model the base layer plays; empty plays nothing. A change cross-fades to it." />
     <item component="AnimatorComponent" field="events" text="Named moments of clips: each time the animation plays past one, an AnimationClipEvent is sent." />
     <item component="AnimatorComponent" field="fade" text="How long a change of clip cross-fades, in seconds; 0 cuts." />
@@ -62,6 +66,15 @@
     <item component="RmlUiDocumentComponent" field="space" text="What the document fills: the whole output (Screen), the fitted view of the scene (SceneView) or the node's box (World)." />
     <item component="RmlUiDocumentComponent" field="useSafeArea" text="Lays the content out inside the safe area of the display (Screen and SceneView only)." />
     <item component="RmlUiDocumentComponent" field="visible" text="Whether the document is drawn and, with input enabled, takes input." />
+    <item component="SkeletonComponent" field="clip" text="The clip of the skeleton the base track plays; empty plays nothing. A change cross-fades to it." />
+    <item component="SkeletonComponent" field="fade" text="How long a change of clip cross-fades, in seconds, when the call names no time; 0 cuts." />
+    <item component="SkeletonComponent" field="frameClass" text="How much the frame loop has to be awake for the animation: Interactive runs at the full rate, DecorativeLoop is capped and held while the game is idle." />
+    <item component="SkeletonComponent" field="layers" text="Tracks over the base clip, each with a clip of its own, a weight and the bones it moves (those named and all below them; none is every bone)." />
+    <item component="SkeletonComponent" field="loop" text="The base clip starts over at its end; off, it holds its last pose and sends its events once." />
+    <item component="SkeletonComponent" field="skeleton" text="The .skeleton.xml or .skeleton.bin to show, standing on the bottom centre of the node's box; empty shows nothing." />
+    <item component="SkeletonComponent" field="skins" text="Skins put over the default one, which is always there; a later one wins a slot. Empty shows the default skin." />
+    <item component="SkeletonComponent" field="speed" text="Clip seconds per second of the base clip; 0 stands still." />
+    <item component="SkeletonComponent" field="state" text="What each track plays now (clip, time, finished); read only, and not saved." />
     <item component="SpriteRendererComponent" field="blend" text="How the sprite blends with what is behind it; Alpha is straight alpha. A renderer may ignore it and draw with Alpha." />
     <item component="SpriteRendererComponent" field="fit" text="Stretch covers the whole rect of the node; Contain keeps the aspect of the source and centres the picture in the rect." />
     <item component="SpriteRendererComponent" field="flipX" text="Mirrors the picture left to right about its own centre." />

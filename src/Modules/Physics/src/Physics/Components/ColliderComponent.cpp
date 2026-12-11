@@ -9,7 +9,10 @@
 #include <Physics/Internal/PhysicsPose.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
+#include <Physics/Jolt/ColliderShapeBuilder3D.h>
+#include <Physics/Jolt/PhysicsWorld3DState.h>
 #include <Physics/PhysicsWorld2D.h>
+#include <Physics/PhysicsWorld3D.h>
 #include <cmath>
 
 namespace BECore {
@@ -19,30 +22,68 @@ namespace BECore {
         /// The fields no shape depends on: making it anew would end and begin its touches, and send their actions again
         constexpr Array<StringView, 5> kFieldsOutsideTheShape{"reportContacts", "enterAction", "exitAction", "hitAction", "hitActionMinSpeed"};
 
-        /// A warning for each name of the mask of @p collider that is the layer of no collider of @p world
-        void ReportUnknownLayers(const ColliderComponent& collider, const PhysicsWorld2D& world, ComponentProblems& problems) {
+        /// A warning for each name of the mask of @p collider that is the layer of no collider of @p world, a PhysicsWorld2D or a PhysicsWorld3D
+        template <typename TWorld>
+        void ReportUnknownLayers(const ColliderComponent& collider, const TWorld& world, ComponentProblems& problems) {
             const auto& records = world.GetState().colliders.GetAll();
             for (const PoolString name : collider.GetCollisionMask()) {
                 const PoolString layer = PhysicsLayers::Resolve(name);
-                const bool known = eastl::any_of(records.begin(), records.end(), [layer](const PhysicsColliderRecord& record) {
-                    return record.component != nullptr && PhysicsLayers::Resolve(record.component->GetCollisionLayer()) == layer;
-                });
+                const bool known = eastl::any_of(records.begin(), records.end(),
+                                                 [layer](const auto& record) { return record.component != nullptr && PhysicsLayers::Resolve(record.component->GetCollisionLayer()) == layer; });
                 if (!known) {
                     problems.Add(ContentSeverity::Warning, "collisionMask", Format("'{}' of the mask is the layer of no collider of the scene", layer.CStr()));
                 }
             }
         }
 
+        /// What the 3D world makes of @p collider on @p node, in the body of @p origin: the findings of its placement and of the shape it asks for
+        void ReportShape3D(const ColliderComponent& collider, const SceneNode& origin, const SceneNode& node, const PhysicsMaterial& material, ComponentProblems& problems) {
+            const Optional<PhysicsFrame3D> above = ComposeAbove3D(origin);
+            Optional<ColliderPlacement3D> placement = PlaceCollider3D(origin, above.value_or(PhysicsFrame3D{}), node, collider.GetOffset(), FindUnitsPerMeter(node));
+            if (!placement) {
+                ReportUnevenPlacement3D(problems);
+            } else if (CheckOffset(collider.GetOffset(), problems)) {
+                const RigidBodyComponent* const body = FindBodyComponent(origin);
+                placement->onDynamicBody = body != nullptr && body->GetBodyType() == RigidBodyType::Dynamic;
+                ColliderShapeBuilder3D builder(*placement, material.density, problems);
+                const PoolString modelPath = collider.GetModelPath(node);
+                ModelShapeCache3D cache;  // one for this collider: a validation asks once
+                if (!modelPath.Empty()) {
+                    builder.SetModel(LoadColliderModel3D(modelPath), modelPath, cache);
+                }
+                collider.BuildShape(builder);
+                if (!builder.WasAsked()) {
+                    ReportFlatShape3D(problems);
+                }
+            }
+        }
+
     }  // namespace
 
+    void ColliderComponent::BuildShape(ColliderShapeBuilder3D& /*builder*/) const {}
+
+    PoolString ColliderComponent::GetModelPath(const SceneNode& /*node*/) const {
+        return {};
+    }
+
+    bool ColliderComponent::IsThreeDimensionalOnly() const {
+        return false;
+    }
+
     void ColliderComponent::OnPropertyWritten(StringView field) {
-        if (_world != nullptr && eastl::find(kFieldsOutsideTheShape.begin(), kFieldsOutsideTheShape.end(), field) == kFieldsOutsideTheShape.end()) {
+        if (eastl::find(kFieldsOutsideTheShape.begin(), kFieldsOutsideTheShape.end(), field) != kFieldsOutsideTheShape.end()) {
+            return;
+        }
+        if (_world != nullptr) {
             _world->ApplyChange(*this, {});
+        }
+        if (_world3D != nullptr) {
+            _world3D->ApplyChange(*this, {});
         }
     }
 
     void ColliderComponent::ReportProblems(const SceneNode& node, ComponentProblems& problems) const {
-        static_cast<void>(CheckMaterial(*this, problems));
+        const PhysicsMaterial material = CheckMaterial(*this, problems);
         if (std::isnan(_hitActionMinSpeed)) {
             problems.Add(ContentSeverity::Warning, "hitActionMinSpeed", "'hitActionMinSpeed' is not a number: no hit sends 'hitAction'");
         } else if (_hitActionMinSpeed < 0.0f) {
@@ -54,6 +95,15 @@ namespace BECore {
         }
         // Without a body the geometry is checked as if the node had one of its own; a scale refused above the body is the body's finding
         const SceneNode& origin = bodyNode != nullptr ? *bodyNode : node;
+        const Scene* const scene = node.TryGetScene();
+        const PhysicsWorldKind worldKind = FindWorldKind(scene);
+        if (worldKind == PhysicsWorldKind::ThreeD || (worldKind == PhysicsWorldKind::None && IsThreeDimensionalOnly())) {
+            ReportShape3D(*this, origin, node, material, problems);
+            if (const PhysicsWorld3D* const world = scene != nullptr ? scene->FindSystem<PhysicsWorld3D>() : nullptr) {
+                ReportUnknownLayers(*this, *world, problems);
+            }
+            return;
+        }
         const PhysicsFrame above = ComposeAbove(origin).value_or(PhysicsFrame{});
         Optional<ColliderPlacement> placement = PlaceCollider(origin, above, node, _offset, FindUnitsPerMeter(node));
         if (!placement) {
@@ -64,7 +114,6 @@ namespace BECore {
             ColliderShapeBuilder builder(*placement, problems);
             BuildShape(builder);
         }
-        const Scene* const scene = node.TryGetScene();
         if (const PhysicsWorld2D* const world = scene != nullptr ? scene->FindSystem<PhysicsWorld2D>() : nullptr) {
             ReportUnknownLayers(*this, *world, problems);
         }
@@ -74,6 +123,8 @@ namespace BECore {
         if (Scene* const scene = GetNode().TryGetScene()) {
             _world = &scene->GetOrMakeSystem<PhysicsWorld2D>();
             _world->AddCollider(*this, {});
+            _world3D = &scene->GetOrMakeSystem<PhysicsWorld3D>();
+            _world3D->AddCollider(*this, {});
         }
     }
 
@@ -81,6 +132,10 @@ namespace BECore {
         if (_world != nullptr) {
             _world->RemoveCollider(*this, {});
             _world = nullptr;
+        }
+        if (_world3D != nullptr) {
+            _world3D->RemoveCollider(*this, {});
+            _world3D = nullptr;
         }
     }
 

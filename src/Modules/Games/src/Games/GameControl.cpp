@@ -71,7 +71,7 @@ namespace BECore {
                     return;
                 }
 
-                const String name(active->game->GetName().ToStringView());
+                const PoolString name = active->game->GetName();
                 const uint64_t version = active->control->GetStateVersion();
                 if (_seen && _seen->game == name && _seen->version == version) {
                     return;
@@ -97,7 +97,7 @@ namespace BECore {
 
         private:
             struct Seen {
-                String game;
+                PoolString game;
                 uint64_t version = 0;
             };
 

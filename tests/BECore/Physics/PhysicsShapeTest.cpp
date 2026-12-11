@@ -8,6 +8,8 @@
 #include <Common/Printers.h>
 #include <Physics/Components/CapsuleColliderComponent.h>
 #include <Physics/Components/Chain2DColliderComponent.h>
+#include <Physics/Components/ConvexHullColliderComponent.h>
+#include <Physics/Components/MeshColliderComponent.h>
 #include <Physics/Components/Polygon2DColliderComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
 
@@ -260,6 +262,18 @@ namespace BECore::Tests {
         ASSERT_TRUE(reader.LoadFromView(bytes.data(), bytes.size()));
         const IntrusivePtr<SceneNode> read = DeserializeNode(reader, "binary");
         EXPECT_EQ(ComponentTexts(Require(read)), components);
+    }
+
+    TEST_F(PhysicsShapeTest, AHullAndAMeshOfAModelAreThe3DShapesAndAre2DRefusedWithOneErrorEachAndNoShape) {
+        const auto body = [](StringView name, StringView shape) { return StaticNode(name, 40.0f, 40.0f, shape); };
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld, body("Hull", R"(<component type="ConvexHullColliderComponent" model="models/none.glb"/>)"),
+                                            body("Mesh", R"(<component type="MeshColliderComponent" model="models/none.glb"/>)"))));
+        Step(2);
+
+        EXPECT_EQ(Counters().shapeCount, 0);
+        const ContentFindings findings = Validate();
+        EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "Hull", "", "a 3D shape: this scene has a 2D world"), 1u);
+        EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "Mesh", "", "a 3D shape: this scene has a 2D world"), 1u);
     }
 
 }  // namespace BECore::Tests

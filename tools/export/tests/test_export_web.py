@@ -10,6 +10,7 @@ from export_support import TARGET, tree, write
 import export
 
 import build_and_deploy
+import shader_cook
 
 SCENES = '<SceneManager><scenes><scene name="Menu"/><scene name="Level"/></scenes></SceneManager>'
 
@@ -30,21 +31,31 @@ class FakeWebGame:
         write(self.game_root / "config" / "SceneConfig.xml", SCENES)
         write(self.game_root / "assets" / "art.png")
         self.codes = {}  # the exit code of a command whose line holds the key
-        self.calls = []
+        self.calls = []  # the commands of the page's own build
+        self.cooks = []  # the commands that cook its shaders on the desktop
         self.content_at_configure = []
 
     def __call__(self, command, cwd, env, cancel) -> int:
-        self.calls.append(command)
         line = " ".join(command)
         code = next((code for key, code in self.codes.items() if key in line), 0)
+        if "--preset" in command and not command[command.index("--preset") + 1].startswith("web-"):
+            return self.cook(command, code)
+        self.calls.append(command)
         if "--preset" in command:
             write(self.build / "export" / f"{TARGET}.json", json.dumps(
                 {"target": TARGET, "engineRoot": str(self.engine_root), "gameRoot": str(self.game_root)}))
-            content = command[-1].partition("-DENGINE_WEB_COOKED_DIR=")[2]
+            content = next((word for word in command if word.startswith("-DENGINE_WEB_COOKED_DIR=")), "").partition("=")[2]
             if content:
                 self.content_at_configure.append(tree(Path(content)))
         elif "package.py" in line:
             write(Path(command[3]) / "index.html", f"page {len(self.calls)}")
+        return code
+
+    def cook(self, command, code: int) -> int:
+        """A desktop command of the shader cook: the cook writes the folder the page's configure is pointed at."""
+        self.cooks.append(command)
+        if command[-1] == f"{TARGET}Cook" and code == 0:
+            write(self.project.resolve() / "build" / command[command.index("--preset") + 1] / "cooked" / TARGET / "layer0" / "config" / "shaders" / "X.shaderbin")
         return code
 
     def export(self, *more: str, config: str = "debug", out: Path | None = None) -> int:
@@ -58,8 +69,8 @@ def lines_of(capsys) -> list[str]:
     return capsys.readouterr().out.splitlines()
 
 
-@pytest.mark.parametrize("system", ["Darwin", "Windows", "Linux"])
-def test_a_web_export_configures_builds_and_packages_on_every_host(tmp_path, capsys, system):
+@pytest.mark.parametrize("system, host", [("Darwin", "macos-release"), ("Windows", "windows-clang-release")])
+def test_a_web_export_cooks_the_shaders_then_configures_builds_and_packages(tmp_path, capsys, system, host):
     game = FakeWebGame(tmp_path)
 
     code = export.main(["build", "--project", str(game.project), "--target", TARGET, "--config", "debug", "--platform", "web"],
@@ -70,13 +81,52 @@ def test_a_web_export_configures_builds_and_packages_on_every_host(tmp_path, cap
     assert code == 0, output
     assert [line for line in output if line.startswith("== ")] == [
         "== step 1/3: configure", "== step 2/3: build", "== step 3/3: package", f"== export ok: {out}"]
+    assert game.cooks == [["cmake", "--preset", host], ["cmake", "--build", "--preset", host, "--target", f"{TARGET}Cook"]]
+    shaders = game.project.resolve() / "build" / host / "cooked" / TARGET
     configure, build, package = game.calls
-    assert configure == ["cmake", "--preset", "web-debug", "-B", str(game.build), "-DENGINE_WEB_COOKED_DIR="]
+    assert configure == ["cmake", "--preset", "web-debug", "-B", str(game.build), "-DENGINE_WEB_COOKED_DIR=",
+                         f"-DENGINE_WEB_SHADER_DIR={shaders}"]
     assert build == ["cmake", "--build", str(game.build), "--target", TARGET]
     assert package[1].endswith("package.py")
     assert package[2:] == [str(game.build / "bin"), f"{out}.partial", "--game", TARGET]
     assert (out / "bagi-package.txt").read_text(encoding="utf-8").splitlines()[0] == "index.html"
     assert (out / "index.html").is_file()
+
+
+def test_a_host_with_no_desktop_preset_needs_the_folder_of_a_cook(tmp_path, capsys):
+    game = FakeWebGame(tmp_path)
+    cooked = tmp_path / "cooked"
+    (cooked / shader_cook.ENGINE_SHADERS).mkdir(parents=True)
+
+    assert export.main(["build", "--project", str(game.project), "--target", TARGET, "--config", "debug", "--platform", "web"],
+                       runner=game, system="Linux", emsdk_dir=game.emsdk) == 1
+    assert "no desktop preset to cook the shaders on Linux" in lines_of(capsys)[-1]
+    assert game.calls == [] and game.cooks == []
+
+    assert export.main(["build", "--project", str(game.project), "--target", TARGET, "--config", "debug", "--platform", "web",
+                        "--shader-dir", str(cooked)], runner=game, system="Linux", emsdk_dir=game.emsdk) == 0
+    assert game.cooks == []
+    assert game.calls[0][-2:] == ["-DENGINE_WEB_COOKED_DIR=", f"-DENGINE_WEB_SHADER_DIR={cooked}"]
+
+
+def test_a_failed_cook_stops_the_export_and_names_the_command(tmp_path, capsys):
+    game = FakeWebGame(tmp_path)
+    game.codes = {"GameCook": 4}
+
+    assert game.export() == 1
+
+    assert "the cook of the shaders failed: `cmake --build --preset macos-release --target GameCook` exited with 4" in lines_of(capsys)[-1]
+    assert game.calls == []
+
+
+def test_a_cook_that_leaves_no_shaders_is_named(tmp_path, capsys):
+    game = FakeWebGame(tmp_path)
+    game.cook = lambda command, code: game.cooks.append(command) or 0
+
+    assert game.export() == 1
+
+    assert "holds no layer0/config/shaders" in lines_of(capsys)[-1]
+    assert game.calls == []
 
 
 @pytest.mark.parametrize("preset, single", [("web-release-single-thread", True), ("web-release-single-thread-stats", True),
@@ -100,8 +150,10 @@ def test_scenes_left_out_reach_the_build_through_a_copy_of_the_config_folders(tm
     assert game.export("--exclude-scene", "Level") == 0
 
     content = game.build / "export-content"
-    assert [command[-1] for command in game.calls[:2]] == [
+    assert [[word for word in command if "COOKED_DIR" in word][0] for command in game.calls[:2]] == [
         "-DENGINE_WEB_COOKED_DIR=", f"-DENGINE_WEB_COOKED_DIR={content.as_posix()}"]
+    # Both configures keep the shaders of the cook: the staged copies are XML and hold none
+    assert len({command[-1] for command in game.calls[:2]}) == 1 and game.calls[0][-1].startswith("-DENGINE_WEB_SHADER_DIR=")
     assert [command[1] for command in game.calls[:3]] == ["--preset", "--preset", "--build"]
     staged = game.content_at_configure[0]
     assert sorted(name for name, data in staged.items() if data is not None) == [
@@ -153,8 +205,8 @@ def test_a_dry_run_needs_no_sdk_and_writes_nothing(tmp_path, capsys):
     assert game.export("--exclude-scene", "Level", "--dry-run") == 0
 
     commands = [line for line in lines_of(capsys) if line.startswith("$ ")]
-    assert [command.split()[2] for command in commands] == ["--preset", "--preset", "--build"]
-    assert game.calls == []
+    assert [command.split()[2] for command in commands] == ["--preset", "--build", "--preset", "--preset", "--build"]
+    assert game.calls == [] and game.cooks == []
     assert tree(tmp_path) == before
 
 
@@ -194,7 +246,7 @@ def test_scenes_cannot_be_left_out_of_a_game_with_scenes_for_its_page(tmp_path, 
 
 
 @pytest.mark.parametrize("failing, reason", [
-    ("--build", "build failed with exit code 4"),
+    ("web-debug --target", "build failed with exit code 4"),
     ("package.py", "package.py failed with exit code 4"),
 ])
 def test_a_failed_export_keeps_the_previous_package(tmp_path, capsys, failing, reason):

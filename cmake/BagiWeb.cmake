@@ -8,7 +8,7 @@
 # The settings below were checked against settings.js of emsdk 4.0.23 and linked with it (the first game links, packages, the module
 # instantiates under node, and the page ran in headless Chromium and Edge: tools/web/web_smoke.py, tools/web/CLAUDE.md).
 #
-#   be_web_preload_args(OUT <var> ENGINE_ROOT <dir> GAME_ROOT <dir> WEB_ROOT <dir> [GAME_WEB_ROOT <dir>] [COOKED_DIR <dir> [MISSING <var>]])
+#   be_web_preload_args(OUT <var> ENGINE_ROOT <dir> GAME_ROOT <dir> WEB_ROOT <dir> [GAME_WEB_ROOT <dir>] [COOKED_DIR <dir>] [SHADER_DIR <dir>] [MISSING <var>])
 #       The content as a preloaded package: one "--preload-file <dir>@<virtual dir>" entry per config/ and assets/ folder that exists,
 #       in the order of the layers (engine, game, web, game web: lowest priority first, as AddContentRoot in src/main.cpp). The virtual
 #       roots are BE_WEB_ENGINE_ROOT, BE_WEB_GAME_ROOT, BE_WEB_WEB_ROOT and BE_WEB_GAME_WEB_ROOT, the values of BAGI_ENGINE_ROOT /
@@ -21,6 +21,15 @@
 #       layers from <dir>/layer<k>/config in place of <root>/config (k counts those of the two that have a config/ folder, lowest first:
 #       the numbering of the cook). assets/ and the two web layers, whose config/ overlays stay XML and win, are as they are. A cooked
 #       layer that is not there is no entry and goes to MISSING (a list of the paths), which be_web_configure_target turns into an error.
+#       SHADER_DIR (a folder a desktop cook wrote, the same layout) adds, right after the config/ entry of each ENGINE and GAME layer,
+#       <dir>/layer<k>/config/shaders at <virtual root>/config/shaders: the .shaderbin files, which the page has no tool to make (the
+#       XML config/ holds only the descriptors). The ENGINE layer's folder must be there (it always has shaders: a hole goes to MISSING),
+#       the GAME layer's is optional. A cooked config/ (COOKED_DIR) already holds them, so SHADER_DIR is for the XML one; both together
+#       are harmless (the packager keeps one file per path), which is how the export names its staged XML copies as COOKED_DIR.
+#   be_web_exclude_args(OUT <var>)
+#       The "--exclude-file <pattern>" entries of the content package: the Slang sources (*.slang, *.slangh) of config/shaders, which a
+#       page cannot compile and must not carry (the .shader descriptor stays, so the library names a shader it cannot make). emcc passes
+#       them to the file packager, which matches the full path with fnmatch, so one pattern covers every folder of the package.
 #   be_web_parse_preload_spec(SPEC <spec> FOLDER <var> VIRTUAL <var>)
 #       The inverse of one entry of be_web_preload_args ("<source>@<virtual>", without "--preload-file "): the source folder as it is on
 #       disk ("@@" back to "@") and the virtual path. The virtual paths are ours and have no "@", so the last "@" splits.
@@ -47,7 +56,9 @@
 #       writes or removes <target>.editor beside the page (BE_EDITOR_ENABLED). <GAME_ROOT>/web/config, when it is there, is the top
 #       layer; when it is not, it is watched all the same, so that its first file relinks. With the cache variable
 #       ENGINE_WEB_COOKED_DIR (empty: the XML sources) the config/ folders are the cooked layers of that folder (be_web_preload_args); a
-#       folder or layer that is not there stops the configure and names the target <target>Cook that writes it.
+#       folder or layer that is not there stops the configure and names the target <target>Cook that writes it. The page has no shader
+#       tool, so a configure needs ENGINE_WEB_COOKED_DIR or ENGINE_WEB_SHADER_DIR (the same folder of a desktop cook: the XML page takes
+#       its .shaderbin files from it) and stops with the cook command when it has neither.
 include_guard(GLOBAL)
 
 # The page the link produces is <target>.html next to <target>.js, <target>.wasm and <target>.data
@@ -93,14 +104,15 @@ set(BE_WEB_EDITS_PACKAGE_JS "${BE_WEB_DIR}/edits_package.js")
 set(BE_WEB_EDITS_JS "${BE_WEB_DIR}/edits.js")
 
 function(be_web_preload_args)
-    cmake_parse_arguments(ARG "" "OUT;ENGINE_ROOT;GAME_ROOT;WEB_ROOT;GAME_WEB_ROOT;COOKED_DIR;MISSING" "" ${ARGN})
+    cmake_parse_arguments(ARG "" "OUT;ENGINE_ROOT;GAME_ROOT;WEB_ROOT;GAME_WEB_ROOT;COOKED_DIR;SHADER_DIR;MISSING" "" ${ARGN})
     if(NOT ARG_OUT)
         message(FATAL_ERROR "be_web_preload_args: OUT is required")
     endif()
 
     set(_args "")
     set(_missing "")
-    set(_cooked_layer 0)
+    # The number of the cook: the ENGINE and GAME layers that have a config/ folder, lowest first
+    set(_config_layer 0)
     # Lowest priority first, the order of AddContentRoot in src/main.cpp
     foreach(_layer ENGINE GAME WEB GAME_WEB)
         set(_root "${ARG_${_layer}_ROOT}")
@@ -116,9 +128,13 @@ function(be_web_preload_args)
                 continue()
             endif()
             set(_folder_path "${_root}/${_folder}")
-            if(ARG_COOKED_DIR AND _folder STREQUAL "config" AND _layer MATCHES "^(ENGINE|GAME)$")
-                set(_folder_path "${ARG_COOKED_DIR}/layer${_cooked_layer}/config")
-                math(EXPR _cooked_layer "${_cooked_layer} + 1")
+            set(_cooked_layer_dir "")
+            if(_folder STREQUAL "config" AND _layer MATCHES "^(ENGINE|GAME)$")
+                set(_cooked_layer_dir "layer${_config_layer}")
+                math(EXPR _config_layer "${_config_layer} + 1")
+            endif()
+            if(ARG_COOKED_DIR AND _cooked_layer_dir)
+                set(_folder_path "${ARG_COOKED_DIR}/${_cooked_layer_dir}/config")
                 if(NOT IS_DIRECTORY "${_folder_path}")
                     list(APPEND _missing "${_folder_path}")
                     continue()
@@ -126,12 +142,33 @@ function(be_web_preload_args)
             endif()
             string(REPLACE "@" "@@" _source "${_folder_path}")
             list(APPEND _args "--preload-file ${_source}@${BE_WEB_${_layer}_ROOT}/${_folder}")
+            if(ARG_SHADER_DIR AND _cooked_layer_dir)
+                set(_shader_path "${ARG_SHADER_DIR}/${_cooked_layer_dir}/config/shaders")
+                if(IS_DIRECTORY "${_shader_path}")
+                    string(REPLACE "@" "@@" _source "${_shader_path}")
+                    list(APPEND _args "--preload-file ${_source}@${BE_WEB_${_layer}_ROOT}/config/shaders")
+                elseif(_layer STREQUAL "ENGINE")
+                    list(APPEND _missing "${_shader_path}")
+                endif()
+            endif()
         endforeach()
     endforeach()
     set(${ARG_OUT} "${_args}" PARENT_SCOPE)
     if(ARG_MISSING)
         set(${ARG_MISSING} "${_missing}" PARENT_SCOPE)
     endif()
+endfunction()
+
+function(be_web_exclude_args)
+    cmake_parse_arguments(ARG "" "OUT" "" ${ARGN})
+    if(NOT ARG_OUT)
+        message(FATAL_ERROR "be_web_exclude_args: OUT is required")
+    endif()
+    set(_args "")
+    foreach(_pattern IN ITEMS "*.slang" "*.slangh")
+        list(APPEND _args "--exclude-file ${_pattern}")
+    endforeach()
+    set(${ARG_OUT} "${_args}" PARENT_SCOPE)
 endfunction()
 
 function(be_web_parse_preload_spec)
@@ -309,22 +346,43 @@ function(be_web_configure_target TARGET_NAME)
         set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS "${BE_WEB_EDITS_PACKAGE_JS}" "${BE_WEB_EDITS_JS}")
     endif()
 
+    # The page has no shader tool: the .shaderbin files come from a desktop cook, as the whole config/ does with ENGINE_WEB_COOKED_DIR
+    if(NOT ENGINE_WEB_COOKED_DIR AND NOT ENGINE_WEB_SHADER_DIR)
+        message(FATAL_ERROR "${TARGET_NAME}: a page needs the shaders a desktop build cooked, and neither ENGINE_WEB_SHADER_DIR nor "
+            "ENGINE_WEB_COOKED_DIR is set. Cook them with a desktop build (cmake --build <desktop preset> --target ${TARGET_NAME}Cook), "
+            "then pass -DENGINE_WEB_SHADER_DIR=<desktop build>/cooked/${TARGET_NAME} (tools/web/web_target.py does both)")
+    endif()
     set(_cooked "")
     if(ENGINE_WEB_COOKED_DIR)
-        set(_cooked COOKED_DIR "${ENGINE_WEB_COOKED_DIR}" MISSING _missing_layers)
+        set(_cooked COOKED_DIR "${ENGINE_WEB_COOKED_DIR}")
+    endif()
+    set(_shaders "")
+    if(ENGINE_WEB_SHADER_DIR)
+        set(_shaders SHADER_DIR "${ENGINE_WEB_SHADER_DIR}")
     endif()
     be_web_preload_args(OUT _preload
         ENGINE_ROOT "${BAGI_ENGINE_DIR}"
         GAME_ROOT "${ARG_GAME_ROOT}"
         WEB_ROOT "${BE_WEB_DIR}"
         GAME_WEB_ROOT "${ARG_GAME_ROOT}/web"
-        ${_cooked})
+        ${_cooked} ${_shaders} MISSING _missing_layers)
     if(_missing_layers)
         string(REPLACE ";" "\n  " _missing_text "${_missing_layers}")
-        message(FATAL_ERROR "ENGINE_WEB_COOKED_DIR=${ENGINE_WEB_COOKED_DIR} lacks:\n  ${_missing_text}\n"
-            "Cook the content with a desktop build of the same type set (no editor): cmake --build <desktop preset> --target ${TARGET_NAME}Cook, "
-            "then pass <desktop build>/cooked/${TARGET_NAME}")
+        # The whole config/ of ENGINE_WEB_COOKED_DIR is read back by a desktop run of the same type set; shaders alone need no such condition
+        set(_same_type_set "")
+        if(ENGINE_WEB_COOKED_DIR)
+            set(_same_type_set " (for ENGINE_WEB_COOKED_DIR a build of the same type set, no editor)")
+        endif()
+        message(FATAL_ERROR "ENGINE_WEB_COOKED_DIR=${ENGINE_WEB_COOKED_DIR} ENGINE_WEB_SHADER_DIR=${ENGINE_WEB_SHADER_DIR} lack:\n  ${_missing_text}\n"
+            "Cook with a desktop build: cmake --build <desktop preset> --target ${TARGET_NAME}Cook, then pass <desktop build>/cooked/${TARGET_NAME}"
+            "${_same_type_set}")
     endif()
+    # The Slang sources are not for a page
+    be_web_exclude_args(OUT _excludes)
+    foreach(_entry IN LISTS _excludes)
+        string(REPLACE "--exclude-file " "" _pattern "${_entry}")
+        target_link_options(${TARGET_NAME} PRIVATE "SHELL:--exclude-file \"${_pattern}\"")
+    endforeach()
     foreach(_entry IN LISTS _preload)
         # One "--preload-file <spec>" per entry: SHELL: keeps the pair together and stops CMake from dropping the repeated flag
         # as a duplicate; the quotes keep a path with a space in one piece
@@ -357,6 +415,7 @@ endfunction()
 if(EMSCRIPTEN)
     # tools/export also points it at staged copies of the XML config/ folders, to leave scenes out of the page
     set(ENGINE_WEB_COOKED_DIR "" CACHE PATH "A folder a desktop cook wrote (<desktop build>/cooked/<Game>): the page preloads its layer<k>/config in place of the XML config/ folders")
+    set(ENGINE_WEB_SHADER_DIR "" CACHE PATH "A folder a desktop cook wrote (<desktop build>/cooked/<Game>): the page preloads the .shaderbin files of its layer<k>/config/shaders over the XML config/ folders")
 
     # The level of the Release build, compile and link (-Oz is smaller, see the size table in tools/web/CLAUDE.md). A cache variable only so
     # that the two can be compared; the plain variables below win over CMAKE_*_FLAGS_RELEASE of the cache

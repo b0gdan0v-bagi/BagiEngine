@@ -1,6 +1,7 @@
 #include "VulkanPipelineState.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <CoreVulkan/VulkanResult.h>
 
 namespace BECore {
 
@@ -142,8 +143,7 @@ namespace BECore {
         vkDestroyShaderModule(device, vertModule, nullptr);
         vkDestroyShaderModule(device, fragModule, nullptr);
 
-        if (result != VK_SUCCESS) {
-            LOG_ERROR("Vulkan: vkCreateGraphicsPipelines failed with VkResult {}", static_cast<int>(result));
+        if (!VulkanSucceeded(result, "vkCreateGraphicsPipelines")) {
             return VK_NULL_HANDLE;
         }
         return pipeline;

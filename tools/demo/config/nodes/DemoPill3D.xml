@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!-- A capsule of the 3D physics scene, standing along Y: 0.5 m across and 1 m from end to end. The engine draws no capsule: the picture is a rounded box of that size whose radius is half its width,
+     and the collider is the exact capsule -->
+<node contentVersion="8" name="DemoPill3D">
+  <components>
+    <component type="TransformComponent" />
+    <component type="MeshRendererComponent" shape="RoundedBox" radius="0.25" segments="8">
+      <size x="0.5" y="1" z="0.5" />
+      <material>
+        <tint r="60" g="170" b="170" a="255" />
+      </material>
+    </component>
+    <component type="RigidBodyComponent" />
+    <component type="CapsuleColliderComponent" radius="0.25" height="1" axis="Y" restitution="0.2" />
+  </components>
+</node>

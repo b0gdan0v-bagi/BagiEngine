@@ -22,11 +22,14 @@ namespace BECore::Fuzz {
             {"WebUi", &FuzzWebUi, "web_ui", 15},
             {"UiTables", &FuzzUiTables, "ui_tables", 2},
             {"PanelAsset", &FuzzPanelAsset, "panel_asset", 4},
+            {"ClipFile", &FuzzClipFile, "clip", 2},
             {"UiGeometry", &FuzzUiGeometry, "ui_geometry", 8},
             {"AudioWav", &FuzzAudioWav, "audio_wav", 1},
             {"AudioFlac", &FuzzAudioFlac, "audio_flac", 1},
             {"Glb", &FuzzGlb, "glb", 1},
             {"JpegSides", &FuzzJpegSides, "jpeg", 1},
+            {"Skeleton", &FuzzSkeleton, "skeleton", 2},
+            {"ShaderBinary", &FuzzShaderBinary, "shader_binary", 1},
         };
         return targets;
     }
