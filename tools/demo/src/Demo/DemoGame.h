@@ -12,8 +12,8 @@ namespace BECore::Demo {
 
     /**
      * @brief The IGame of BagiDemo: no rules, only which scene shows (and the object count of a stress scene, which is the scene's own state): at the start the demo's own, with DemoBoardNames::flag
-     * the board's or with DemoPhysicsNames::flag the physics one, then the one its dropdown or the control API asks for. Everything else the demo does is a component of a scene, so what a person
-     * edits in the editor is what runs.
+     * the board's or with DemoPhysicsNames::flag or DemoPhysics3DNames::flag a physics one, then the one its dropdown or the control API asks for. Everything else the demo does is a component of a
+     * scene, so what a person edits in the editor is what runs.
      */
     class DemoGame : public IGame, public SubscriptionHolder {
         BE_CLASS(DemoGame)

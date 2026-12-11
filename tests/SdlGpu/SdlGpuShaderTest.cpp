@@ -1,3 +1,4 @@
+#include <BECore/Renderer/Shader/BackendShaderIds.h>
 #include <CoreSdlGpu/SdlGpuFormats.h>
 #include <CoreSdlGpu/SdlGpuImGuiPipeline.h>
 #include <CoreSdlGpu/SdlGpuShaderTable.h>
@@ -33,6 +34,22 @@ namespace BECore::Tests {
                 ExpectSdlShader(*backend.GetSdlDevice(), driver, SdlGpuShaderStage::Fragment, shader->fragment);
             }
             EXPECT_FALSE(FindSdlGpuShader("NoSuchShader"_intern, driver));
+        });
+    }
+
+    TEST(SdlGpuShaderTest, TheContentShadersOfTheModuleHaveBothStagesOnEveryDriver) {
+        ForEachSdlGpuBackend(kSide, kSide, [](SdlGpuRendererBackend&, SdlGpuDriver driver) {
+            const bool metal = driver == SdlGpuDriver::Metal;
+            for (const SdlGpuShaderStage stage : {SdlGpuShaderStage::Vertex, SdlGpuShaderStage::Fragment}) {
+                const Optional<SdlGpuShaderCode> code = FindSdlGpuStage(BackendShaderIds::imGui, driver, stage);
+                ASSERT_TRUE(code);
+                EXPECT_FALSE(code->code.empty());
+                EXPECT_STREQ(code->entryPoint, !metal ? "main" : (stage == SdlGpuShaderStage::Vertex ? "vsMain" : "fsMain"));
+            }
+            EXPECT_TRUE(FindSdlGpuStage(BackendShaderIds::emptyFragment, driver, SdlGpuShaderStage::Fragment));
+            EXPECT_FALSE(FindSdlGpuStage("NoSuchShader"_intern, driver, SdlGpuShaderStage::Vertex));
+            // A depth-only shader's stage the library has none of is no stage, not an empty one
+            EXPECT_FALSE(FindSdlGpuStage(ShaderIds::shadowDepth3D, driver, SdlGpuShaderStage::Fragment));
         });
     }
 

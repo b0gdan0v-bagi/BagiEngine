@@ -1,7 +1,10 @@
+#include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/ShaderInterface.h>
+#include <BECore/ShaderTestSupport.h>
+#include <Common/EngineEnvironment.h>
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
@@ -324,8 +327,10 @@ namespace BECore::Tests {
     }
 
     TEST(GpuInterfacePipelineTest, AShaderInputMayComeFromEitherLayout) {
-        const ShaderInterface* lit = FindShaderInterface("Lit3D"_intern);
-        ASSERT_NE(lit, nullptr);
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        EngineEnvironment::EnsureCoreServices();
+        const Optional<ShaderInterface> lit = FindShaderInterface("Lit3D"_intern);
+        ASSERT_TRUE(lit.has_value());
         PipelineDesc desc = MakeLitDesc();
         // The last attribute of MakeLitDesc(), location 2
         desc.vertexLayout.attributeCount = 2;
@@ -941,9 +946,11 @@ namespace BECore::Tests {
     }
 
     TEST(GpuInterfaceStorageTest, StorageComesWithAFrameBlockAndTheStrideTheShaderReads) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        EngineEnvironment::EnsureCoreServices();
         PipelineDesc desc = Renderer3D::MakeSkinnedLitPipelineDesc();
-        const ShaderInterface* declared = FindShaderInterface(desc.shader);
-        ASSERT_NE(declared, nullptr);
+        const Optional<ShaderInterface> declared = FindShaderInterface(desc.shader);
+        ASSERT_TRUE(declared.has_value());
         EXPECT_TRUE(ValidatePipelineDesc(desc));
         EXPECT_TRUE(ValidatePipelineShader(desc, *declared));
 
@@ -951,6 +958,30 @@ namespace BECore::Tests {
         EXPECT_FALSE(ValidatePipelineShader(desc, *declared));
         desc.frameConstantsSize = 0;
         EXPECT_FALSE(ValidatePipelineDesc(desc));
+    }
+
+    TEST(GpuInterfaceStorageTest, EveryShaderTheEngineDrawsWithDeclaresWhatItsPipelineDescriptionSays) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        EngineEnvironment::EnsureCoreServices();
+        const Vector<PipelineDesc> descs{GpuPainter2D::MakePipelineDesc(BlendMode::Alpha),
+                                         Renderer3D::MakeLitPipelineDesc(),
+                                         Renderer3D::MakeShadowedLitPipelineDesc(),
+                                         Renderer3D::MakeShadowDepthPipelineDesc(),
+                                         Renderer3D::MakeInstancedLitPipelineDesc(),
+                                         Renderer3D::MakeInstancedShadowedLitPipelineDesc(),
+                                         Renderer3D::MakeInstancedShadowDepthPipelineDesc(),
+                                         Renderer3D::MakeInstancedSurfaceLitPipelineDesc(),
+                                         Renderer3D::MakeInstancedSurfaceShadowedLitPipelineDesc(),
+                                         Renderer3D::MakeSkinnedLitPipelineDesc(),
+                                         Renderer3D::MakeSkinnedShadowedLitPipelineDesc(),
+                                         Renderer3D::MakeSkinnedShadowDepthPipelineDesc()};
+        for (const PipelineDesc& desc : descs) {
+            const Optional<ShaderInterface> declared = FindShaderInterface(desc.shader);
+            ASSERT_TRUE(declared.has_value()) << desc.shader.CStr();
+            EXPECT_TRUE(ValidatePipelineDesc(desc)) << desc.shader.CStr();
+            const GpuValidation valid = ValidatePipelineShader(desc, *declared);
+            EXPECT_TRUE(valid.has_value()) << desc.shader.CStr() << ": " << (valid ? "" : valid.error().c_str());
+        }
     }
 
     TEST(RendererGpuDeviceTest, ARendererWithoutADeviceAnswersNull) {

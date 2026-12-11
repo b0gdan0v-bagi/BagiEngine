@@ -620,6 +620,7 @@ namespace BECore::Fuzz {
         AddUiSeeds(seeds);
         AddJsonSeeds(seeds);
         AddClipSeeds(seeds);
+        AddShaderSeeds(seeds);
         return seeds;
     }
 

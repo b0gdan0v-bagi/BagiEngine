@@ -3,6 +3,7 @@
 #include <BECore/RefCounted/New.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <Common/EngineEnvironment.h>
 #include <Common/FrameCapture.h>
 #include <CoreWebGl/WebGlRendererBackend.h>
 #include <GLES3/gl3.h>
@@ -39,6 +40,8 @@ namespace BECore::Tests {
 
     /// Runs @p body with a backend started off screen with a back buffer of @p width x @p height, expects no GL error of it and destroys it
     inline void WithWebGlBackend(uint32_t width, uint32_t height, FunctionRef<void(WebGlRendererBackend& backend)> body) {
+        // The shader library of the core services is where the backend finds its programs
+        EngineEnvironment::EnsureCoreServices();
         const IntrusivePtr<WebGlRendererBackend> backend = New<WebGlRendererBackend>();
         ASSERT_TRUE(backend->InitializeOffscreen(width, height)) << "the backend did not start";
         body(*backend);

@@ -55,6 +55,16 @@ def test_the_mode_and_the_threads_of_the_physics_scene_are_passed_only_when_aske
     assert not any(flag.startswith("--stress-physics") for flag in stress_frames.stress_flags(make_args("--scene=physics")))
 
 
+def test_the_shape_and_the_floor_of_the_physics3d_scene_are_passed_only_when_asked_for():
+    flags = stress_frames.stress_flags(make_args("--scene=physics3d", "--physics-shape=hull", "--physics-floor=mesh"))
+    assert {"--stress-scene=physics3d", "--stress-physics-shape=hull", "--stress-physics-floor=mesh"} <= set(flags)
+    assert not any(flag.startswith("--stress-physics") for flag in stress_frames.stress_flags(make_args("--scene=physics3d")))
+
+
+def test_the_physics3d_scene_needs_no_gpu_backend():
+    assert stress_frames.parse_args(["--exe", "BagiStress", "--scene", "physics3d"]).backend == stress_frames.DEFAULT_BACKEND
+
+
 @pytest.mark.parametrize("scene", ["cubes", "crowd"])
 def test_a_3d_scene_runs_on_a_backend_with_3d_and_the_shadow_can_be_left_out(scene):
     for backend in stress_frames.BACKENDS_3D:
@@ -93,9 +103,10 @@ def test_the_step_bound_has_slack_over_the_run_of_the_game():
 
 def test_the_step_bound_of_the_physics_scene_allows_for_the_waits_until_it_is_ready():
     cap = stress_frames.PHYSICS_READY_FRAMES
-    assert stress_frames.step_bound(make_args("--scene=physics", "--frames=600", "--warmup=30")) == 630 + cap + stress_frames.STEP_SLACK_FRAMES
+    for scene in ("physics", "physics3d"):
+        assert stress_frames.step_bound(make_args(f"--scene={scene}", "--frames=600", "--warmup=30")) == 630 + cap + stress_frames.STEP_SLACK_FRAMES
     steps = stress_frames.MAX_RAMP_FRAMES // stress_frames.RAMP_STEP_FRAMES
-    assert stress_frames.step_bound(make_args("--scene=physics", "--ramp")) == stress_frames.MAX_RAMP_FRAMES + steps * cap + stress_frames.STEP_SLACK_FRAMES
+    assert stress_frames.step_bound(make_args("--scene=physics3d", "--ramp")) == stress_frames.MAX_RAMP_FRAMES + steps * cap + stress_frames.STEP_SLACK_FRAMES
 
 
 def test_the_last_line_that_starts_with_a_brace_is_the_line():
@@ -134,6 +145,13 @@ def test_the_physics_arguments_reach_the_game(fake_stress_exe):
     assert result.returncode == 0, result.stderr
     flags = json.loads(result.stdout)["flags"]
     assert {"--stress-scene=physics", "--stress-physics-mode=settled", "--stress-physics-threads=1", "--stress-churn=5"} <= set(flags)
+
+
+def test_the_physics3d_arguments_reach_the_game(fake_stress_exe):
+    result = run_script(fake_stress_exe, "--scene", "physics3d", "--physics-shape", "mixed", "--physics-floor", "mesh", "--frames", "50", "--warmup", "0")
+    assert result.returncode == 0, result.stderr
+    flags = json.loads(result.stdout)["flags"]
+    assert {"--stress-scene=physics3d", "--stress-physics-shape=mixed", "--stress-physics-floor=mesh"} <= set(flags)
 
 
 def test_a_ramp_prints_the_ramp_line(fake_stress_exe):

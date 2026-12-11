@@ -61,7 +61,7 @@ namespace BECore {
         virtual void BuildJoint(PhysicsJointBuilder& builder) const = 0;
 
     private:
-        template <typename Record>
+        template <typename Record, bool kIn3D>
         friend class PhysicsRecords;
 
         BE_REFLECT_FIELD String _bodyA;

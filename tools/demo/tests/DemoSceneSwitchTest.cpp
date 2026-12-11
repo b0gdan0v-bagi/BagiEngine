@@ -80,4 +80,16 @@ namespace BECore::Demo::Tests {
         ASSERT_NO_FATAL_FAILURE(ExpectShowsTheActiveScene());
     }
 
+    TEST_F(DemoSceneSwitchTest, AChoiceSwitchesToThe3DPhysicsSceneAndBack) {
+        LoadScene();
+        Update();
+
+        ASSERT_NO_FATAL_FAILURE(Choose(DemoPhysics3DNames::scene));
+        ASSERT_EQ(GetScene().GetName(), DemoPhysics3DNames::scene);
+        ASSERT_NO_FATAL_FAILURE(ExpectShowsTheActiveScene());
+
+        ASSERT_NO_FATAL_FAILURE(Choose(DemoNames::scene));
+        ASSERT_EQ(GetScene().GetName(), DemoNames::scene);
+    }
+
 }  // namespace BECore::Demo::Tests

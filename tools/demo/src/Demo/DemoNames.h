@@ -67,6 +67,18 @@ namespace BECore::Demo {
         static constexpr auto ballPrefab = "nodes/DemoBall"_intern;
     };
 
+    /// The names of the 3D physics scene: shared by the command line, its content and the tests
+    struct DemoPhysics3DNames {
+        static constexpr auto scene = "DemoPhysics3D"_intern;
+        static constexpr StringView flag = "--physics3d";
+        static constexpr auto portionAction = "DemoPhysics3DPortion"_intern;
+        // The node files of what the field pours
+        static constexpr auto ballPrefab = "nodes/DemoBall3D"_intern;
+        static constexpr auto cratePrefab = "nodes/DemoCrate3D"_intern;
+        static constexpr auto pillPrefab = "nodes/DemoPill3D"_intern;
+        static constexpr auto crystalPrefab = "nodes/DemoCrystal3D"_intern;
+    };
+
     /// The names of the scene dropdown: shared by its screen document, its component, the game and the tests
     struct DemoSwitcherNames {
         static constexpr auto element = "SceneSwitcher"_intern;
@@ -95,6 +107,7 @@ namespace BECore::Demo {
             {Stress::StressNames::cube.View(), 1, 1, false},         // one cube: no count
             {Stress::StressNames::cubes.View(), 200, 2000},          // instances of one mesh
             {Stress::StressNames::crowd.View(), 12, 100},            // animated characters
+            {Stress::StressNames::physics3d.View(), 100, 600},       // objects in a box in 3D
             {Stress::StressNames::rmlui.View(), 8, 60, true, true},  // documents, each its own RmlUi context
         };
         static constexpr auto countVar = "demoStressCount"_intern;

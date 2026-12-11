@@ -184,6 +184,26 @@ namespace BECore::Stress::Tests {
         }
     }
 
+    TEST(StressSettingsTest, TheThreeDPhysicsFlagsAreRead) {
+        EXPECT_EQ(Parse({"--stress-scene=Physics3D"})->scene, StressScene::Physics3D);
+        const auto defaults = Parse({});
+        EXPECT_EQ(defaults->load.physicsShape, StressPhysicsShape::Sphere);
+        EXPECT_EQ(defaults->load.physicsFloor, StressPhysicsFloor::Box);
+        EXPECT_EQ(Parse({"--stress-physics-shape=sphere"})->load.physicsShape, StressPhysicsShape::Sphere);
+        EXPECT_EQ(Parse({"--stress-physics-shape=box"})->load.physicsShape, StressPhysicsShape::Box);
+        EXPECT_EQ(Parse({"--stress-physics-shape=Capsule"})->load.physicsShape, StressPhysicsShape::Capsule);
+        EXPECT_EQ(Parse({"--stress-physics-shape=hull"})->load.physicsShape, StressPhysicsShape::Hull);
+        EXPECT_EQ(Parse({"--stress-physics-shape=MIXED"})->load.physicsShape, StressPhysicsShape::Mixed);
+        EXPECT_EQ(Parse({"--stress-physics-floor=mesh"})->load.physicsFloor, StressPhysicsFloor::Mesh);
+        EXPECT_EQ(Parse({"--stress-physics-floor=box"})->load.physicsFloor, StressPhysicsFloor::Box);
+        for (const char* wrong : {"--stress-physics-shape=cone", "--stress-physics-shape=", "--stress-physics-shape"}) {
+            ExpectErrorNaming({wrong}, "--stress-physics-shape");
+        }
+        for (const char* wrong : {"--stress-physics-floor=ice", "--stress-physics-floor=", "--stress-physics-floor"}) {
+            ExpectErrorNaming({wrong}, "--stress-physics-floor");
+        }
+    }
+
     TEST(StressSettingsTest, AnUnknownChoiceNamesItsFlagAndTheChoices) {
         ExpectErrorNaming({"--stress-scene=3d"}, "--stress-scene");
         ExpectErrorNaming({"--stress-measure=wall"}, "--stress-measure");
@@ -225,6 +245,9 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(ToFlagValue(StressLanguage::Ru), "ru");
         EXPECT_EQ(ToFlagValue(StressMeasure::Cpu), "cpu");
         EXPECT_EQ(ToFlagValue(StressPhysicsMode::Settled), "settled");
+        EXPECT_EQ(ToFlagValue(StressPhysicsShape::Capsule), "capsule");
+        EXPECT_EQ(ToFlagValue(StressPhysicsFloor::Mesh), "mesh");
+        EXPECT_EQ(ToFlagValue(StressScene::Physics3D), "physics3d");
         EXPECT_EQ(ToFlagValue(StressMeasure::Frame), "frame");
         EXPECT_FALSE(ParseScene("").has_value());
         EXPECT_FALSE(ParseScene("sprite").has_value());

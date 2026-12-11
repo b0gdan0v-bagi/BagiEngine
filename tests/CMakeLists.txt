@@ -80,7 +80,7 @@ target_include_directories(BagiBox2dDeterminismScene PUBLIC ${BOX2D_SHARED_DIR})
 target_link_libraries(BagiBox2dDeterminismScene PUBLIC box2d)
 target_compile_options(BagiBox2dDeterminismScene PRIVATE ${BE_DETERMINISTIC_FLOAT_OPTION})
 
-be_add_game_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomStoreModule RoomServerModule RuntimeModule BagiFuzzTargets BagiNativeProgramSet box2d BagiBox2dDeterminismScene)
+be_add_game_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomStoreModule RoomServerModule RuntimeModule BagiFuzzTargets BagiNativeProgramSet box2d Jolt BagiBox2dDeterminismScene)
 
 # The physics tests build Box2D's inputs with its inline math, so they follow its float rule
 file(GLOB PHYSICS_TEST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/BECore/Physics/*.cpp")

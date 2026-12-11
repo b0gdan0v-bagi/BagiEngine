@@ -3,6 +3,8 @@
 #include <BECore/Cook/ContentCooker.h>
 #include <BECore/File/Path.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Renderer/Shader/ShaderCache.h>
+#include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <cstddef>
@@ -42,8 +44,12 @@ namespace BECore {
     /// the files `IsSkippedByCook` names are listed too, so that both can report them
     Vector<Path> ListContentFiles(const Path& layer, String& error);
 
-    /// True for a file of a layer that a release never reads (Markdown, the notes a developer keeps beside the configs): the cook writes nothing for it and `VerifyCooked` refuses it in a cooked layer
+    /// True for a file of a layer that a release never reads (Markdown, the notes a developer keeps beside the configs, a shader's `.slang` source and `.slangh` include, which its `.shaderbin`
+    /// replaces): the cook writes nothing for it and `VerifyCooked` refuses it in a cooked layer
     bool IsSkippedByCook(const Path& file);
+
+    /// Finds the shader tools, called once per cook and only when a layer holds a `.shader`; the engine's own is `FindShaderToolPaths`, a test gives its own to cook with none
+    using ShaderToolLocator = Optional<ShaderToolPaths> (*)();
 
     /**
      * @brief Cooks the `config` folders of @p fs into `<outDir>/layer<k>/config/`, one output folder per source layer (k = 0 for the lowest)
@@ -61,6 +67,10 @@ namespace BECore {
      *   cooker asks) and written as `<stem>.bin` with a content stamp. Any finding, a file that does not parse or a cooker that wrote
      *   nothing makes the file `Failed` and no `.bin` is left for it; its `.xml` is never copied (a `.xml` beside a `.bin` of one stem
      *   is an error of `ConfigManager`).
+     * - A `shaders/<Name>.shader` is compiled into every form (`Renderer/Shader/CLAUDE.md`) and written as `shaders/<Name>.shaderbin`, listed `Cooked`. Its source and its
+     *   includes are looked up in every layer of @p fs, top first. A descriptor that fails in any form is `Failed` with the form, the stage and the tool's message, and writes
+     *   nothing; a layer that holds a descriptor when @p locateShaderTools finds no `slangc` has one `Failed` row for all of them. A `.shader` and a `.shaderbin` of one stem
+     *   in one layer is `Failed`.
      * - A file `IsSkippedByCook` names is not written and is listed as `Skipped`.
      * - Every other file is copied byte for byte and listed as `Copied`: a config no cooker claims (a by-hand reader, a game's own),
      *   other file types. Files whose name starts with a dot are left out.
@@ -70,8 +80,12 @@ namespace BECore {
      * the output. An @p outDir inside a `config` or `assets` layer (it would be scanned as content) or a layer inside @p outDir (the
      * removal would delete the source) is refused before anything is touched.
      *
+     * The tools write into `<outDir>/.shader-work`, which the cook removes at its end. With @p shaderCache the compiles go through it (the same bytes as without; a
+     * second cook of the same inputs runs no tool); none, the default, is hermetic.
+     *
      * @param registry The cookers; the engine's own is `ContentCookRegistry::GetInstance()`
      */
-    CookReport CookContent(const FileSystem& fs, const Path& outDir, const ContentCookRegistry& registry);
+    CookReport CookContent(const FileSystem& fs, const Path& outDir, const ContentCookRegistry& registry, ShaderToolLocator locateShaderTools = &FindShaderToolPaths,
+                           ShaderCache* shaderCache = nullptr);
 
 }  // namespace BECore
