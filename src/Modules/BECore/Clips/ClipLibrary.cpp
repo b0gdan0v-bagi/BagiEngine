@@ -32,6 +32,32 @@ namespace BECore {
                     problems.push_back(Format("Clip '{}': track {} has a path of {} bytes, at most {}", documentName, index, track.path.size(), ClipLimits::kMaxPathBytes));
                 }
             }
+            if (clip.events.size() > ClipLimits::kMaxEvents) {
+                problems.push_back(Format("Clip '{}': {} events, at most {}", documentName, clip.events.size(), ClipLimits::kMaxEvents));
+            }
+            for (size_t index = 0; index < clip.events.size(); ++index) {
+                const ClipEventKey& event = clip.events[index];
+                if (event.name.empty()) {
+                    problems.push_back(Format("Clip '{}': event {} has no name", documentName, index));
+                } else if (event.name.size() > ClipLimits::kMaxEventNameBytes) {
+                    problems.push_back(Format("Clip '{}': event {} has a name of {} bytes, at most {}", documentName, index, event.name.size(), ClipLimits::kMaxEventNameBytes));
+                }
+            }
+            if (clip.subTracks.size() > ClipLimits::kMaxSubTracks) {
+                problems.push_back(Format("Clip '{}': {} sub-tracks, at most {}", documentName, clip.subTracks.size(), ClipLimits::kMaxSubTracks));
+            }
+            for (size_t index = 0; index < clip.subTracks.size(); ++index) {
+                const ClipSubTrack& subTrack = clip.subTracks[index];
+                if (subTrack.clip.empty()) {
+                    problems.push_back(Format("Clip '{}': sub-track {} has no clip name", documentName, index));
+                } else if (subTrack.clip.size() > ClipLimits::kMaxClipNameBytes) {
+                    problems.push_back(Format("Clip '{}': sub-track {} has a clip name of {} bytes, at most {}", documentName, index, subTrack.clip.size(), ClipLimits::kMaxClipNameBytes));
+                }
+                if (!(subTrack.speed >= ClipLimits::kMinSubTrackSpeed && subTrack.speed <= ClipLimits::kMaxSubTrackSpeed)) {
+                    problems.push_back(
+                        Format("Clip '{}': sub-track {} has a speed of {}, from {} to {}", documentName, index, subTrack.speed, ClipLimits::kMinSubTrackSpeed, ClipLimits::kMaxSubTrackSpeed));
+                }
+            }
             return problems;
         }
 

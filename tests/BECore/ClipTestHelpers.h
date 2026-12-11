@@ -42,6 +42,22 @@ namespace BECore::Tests {
         return key;
     }
 
+    inline ClipEventKey EventKey(StringView name, float time, float value = 0.0f) {
+        ClipEventKey event;
+        event.name = String(name);
+        event.time = time;
+        event.value = value;
+        return event;
+    }
+
+    inline ClipSubTrack SubTrack(StringView clip, float start = 0.0f, float speed = 1.0f) {
+        ClipSubTrack subTrack;
+        subTrack.clip = String(clip);
+        subTrack.start = start;
+        subTrack.speed = speed;
+        return subTrack;
+    }
+
     inline ClipTrack Track(StringView path, ClipTrackKind kind, std::initializer_list<ClipKey> keys) {
         ClipTrack track;
         track.path = String(path);

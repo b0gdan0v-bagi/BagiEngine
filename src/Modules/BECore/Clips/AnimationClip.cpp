@@ -42,6 +42,22 @@ namespace BECore {
             track.kind = ValidEnum(track.kind, ClipTrackKind::Float);
         }
 
+        void SanitizeEvent(ClipEventKey& event) {
+            using namespace ClipLimits;
+            event.time = ClampFinite(event.time, 0.0f, kMaxTime, 0.0f);
+            event.value = ClampFinite(event.value, -kMaxValue, kMaxValue, 0.0f);
+        }
+
+        void SanitizeSubTrack(ClipSubTrack& subTrack) {
+            using namespace ClipLimits;
+            subTrack.kind = ValidEnum(subTrack.kind, ClipSubTrackKind::Clip);
+            subTrack.start = ClampFinite(subTrack.start, 0.0f, kMaxTime, 0.0f);
+            // A speed outside the bounds is a mistake of the file, not a request for the nearest bound
+            if (!std::isfinite(subTrack.speed) || subTrack.speed < kMinSubTrackSpeed || subTrack.speed > kMaxSubTrackSpeed) {
+                subTrack.speed = 1.0f;
+            }
+        }
+
     }  // namespace
 
     float AnimationClip::Duration() const {
@@ -50,6 +66,12 @@ namespace BECore {
             if (!track.keys.empty()) {
                 duration = std::max(duration, track.keys.back().time);
             }
+        }
+        for (const ClipEventKey& event : events) {
+            duration = std::max(duration, event.time);
+        }
+        for (const ClipSubTrack& subTrack : subTracks) {
+            duration = std::max(duration, subTrack.start);
         }
         return duration;
     }
@@ -62,6 +84,24 @@ namespace BECore {
             SanitizeTrack(track);
         }
         tracks.erase(eastl::remove_if(tracks.begin(), tracks.end(), [](const ClipTrack& track) { return track.keys.empty() || track.path.size() > ClipLimits::kMaxPathBytes; }), tracks.end());
+        if (events.size() > ClipLimits::kMaxEvents) {
+            events.resize(ClipLimits::kMaxEvents);
+        }
+        for (ClipEventKey& event : events) {
+            SanitizeEvent(event);
+        }
+        events.erase(eastl::remove_if(events.begin(), events.end(), [](const ClipEventKey& event) { return event.name.empty() || event.name.size() > ClipLimits::kMaxEventNameBytes; }), events.end());
+        //-NoStd: events at one time keep their written order; one sort per loaded clip, never per frame
+        eastl::stable_sort(events.begin(), events.end(), [](const ClipEventKey& left, const ClipEventKey& right) { return left.time < right.time; });
+        if (subTracks.size() > ClipLimits::kMaxSubTracks) {
+            subTracks.resize(ClipLimits::kMaxSubTracks);
+        }
+        for (ClipSubTrack& subTrack : subTracks) {
+            SanitizeSubTrack(subTrack);
+        }
+        subTracks.erase(
+            eastl::remove_if(subTracks.begin(), subTracks.end(), [](const ClipSubTrack& subTrack) { return subTrack.clip.empty() || subTrack.clip.size() > ClipLimits::kMaxClipNameBytes; }),
+            subTracks.end());
         repeat = std::clamp(repeat, 1, ClipLimits::kMaxRepeat);
         if (frameClass.has_value()) {
             frameClass = ValidEnum(*frameClass, AnimationFrameClass::FiniteEffect);

@@ -1,5 +1,6 @@
 // An animation clip file read into `AnimationClip` (BECore/Clips): what each form reads to, the cooked form, sanitizing, and every refusal with the name it says.
 
+#include <BECore/ClipTestHelpers.h>
 #include <BECore/Clips/AnimationClip.h>
 #include <BECore/Clips/ClipLibrary.h>
 #include <BECore/Config/ConfigManager.h>
@@ -55,6 +56,12 @@ namespace BECore::Tests {
       </keys>
     </track>
   </tracks>
+  <events>
+    <event name="Hit" time="0.5" value="3"/>
+  </events>
+  <subTracks>
+    <subTrack kind="Clip" clip="Sparkle" start="0.25" speed="2"/>
+  </subTracks>
 </Clip>)";
 
         constexpr StringView kName = "ClipLoadTestClip";
@@ -254,6 +261,151 @@ namespace BECore::Tests {
         const AnimationClip safe = clip.Sanitized();
         EXPECT_EQ(safe.tracks.size(), ClipLimits::kMaxTracks);
         EXPECT_EQ(safe.tracks[0].keys.size(), ClipLimits::kMaxKeysPerTrack);
+    }
+
+    TEST_F(AnimationClipLoadTest, EventsAndSubTracksReadFromXmlAndFromACookedConfig) {
+        const auto loaded = LoadXml(kExampleClip);
+        ASSERT_TRUE(loaded.has_value()) << Lines(loaded.error()).c_str();
+        ASSERT_EQ(loaded->events.size(), 1U);
+        EXPECT_EQ(loaded->events[0].name, "Hit");
+        EXPECT_EQ(loaded->events[0].time, 0.5f);
+        EXPECT_EQ(loaded->events[0].value, 3.0f);
+        ASSERT_EQ(loaded->subTracks.size(), 1U);
+        EXPECT_EQ(loaded->subTracks[0].kind, ClipSubTrackKind::Clip);
+        EXPECT_EQ(loaded->subTracks[0].clip, "Sparkle");
+        EXPECT_EQ(loaded->subTracks[0].start, 0.25f);
+        EXPECT_EQ(loaded->subTracks[0].speed, 2.0f);
+
+        const auto cooked = LoadBin(StampedContentBytes(AnimationClip::GetStaticTypeName(), *loaded), "ClipLoadTestCookedEvents");
+        ASSERT_TRUE(cooked.has_value()) << Lines(cooked.error()).c_str();
+        EXPECT_EQ(BytesOf(*cooked), BytesOf(*loaded));
+        EXPECT_EQ(At(cooked->events, 0).name, "Hit");
+        EXPECT_EQ(At(cooked->subTracks, 0).clip, "Sparkle");
+    }
+
+    TEST_F(AnimationClipLoadTest, TheListWrappersTakeChildrenOfAnyNameAndAMissingSpeedIsOne) {
+        const auto loaded = LoadXml(R"(<Clip><events><item name="A" time="1"/><item name="B" time="0"/></events><subTracks><item clip="Other"/></subTracks></Clip>)");
+        ASSERT_TRUE(loaded.has_value()) << Lines(loaded.error()).c_str();
+        ASSERT_EQ(loaded->events.size(), 2U);
+        EXPECT_EQ(loaded->events[0].name, "B") << "sorted by time";
+        ASSERT_EQ(loaded->subTracks.size(), 1U);
+        EXPECT_EQ(loaded->subTracks[0].speed, 1.0f);
+        EXPECT_EQ(loaded->subTracks[0].start, 0.0f);
+    }
+
+    TEST_F(AnimationClipLoadTest, AClipWithNeitherEventsNorSubTracksIsAsItWas) {
+        const auto loaded = LoadXml(R"(<Clip repeat="3"><tracks><track path="a" kind="Float"><keys><key time="2"/></keys></track></tracks></Clip>)");
+        ASSERT_TRUE(loaded.has_value()) << Lines(loaded.error()).c_str();
+        EXPECT_TRUE(loaded->events.empty());
+        EXPECT_TRUE(loaded->subTracks.empty());
+        EXPECT_FLOAT_EQ(loaded->Duration(), 2.0f);
+    }
+
+    TEST_F(AnimationClipLoadTest, SanitizingSortsAndClampsEventsAndSubTracks) {
+        constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
+        AnimationClip clip;
+        clip.events = {EventKey("late", 3.0f),
+                       EventKey("nan", kNaN, 5.0f),
+                       EventKey("first", 1.0f, 1.0f),
+                       EventKey("second", 1.0f, 2.0f),
+                       EventKey("far", 1.0e9f, 1.0e9f),
+                       EventKey("", 0.0f),
+                       EventKey(String(ClipLimits::kMaxEventNameBytes + 1, 'n'), 0.0f)};
+        clip.subTracks = {SubTrack("Slow", 1.0f, 0.0f),
+                          SubTrack("Nan", kNaN, kNaN),
+                          SubTrack("Fast", 2.0f, 1000.0f),
+                          SubTrack("Ok", 1.0e9f, 0.5f),
+                          SubTrack(""),
+                          SubTrack(String(ClipLimits::kMaxClipNameBytes + 1, 'c'))};
+        clip.subTracks[0].kind = static_cast<ClipSubTrackKind>(200);
+
+        const AnimationClip safe = clip.Sanitized();
+        EXPECT_EQ(clip.events.size(), 7U) << "Sanitized leaves the original alone";
+        ASSERT_EQ(safe.events.size(), 5U) << "an event with no name and one with a name past the limit are dropped";
+        EXPECT_EQ(safe.events[0].name, "nan");
+        EXPECT_EQ(safe.events[0].time, 0.0f);
+        EXPECT_EQ(safe.events[1].name, "first");
+        EXPECT_EQ(safe.events[2].name, "second") << "equal times keep their order";
+        EXPECT_EQ(safe.events[3].name, "late");
+        EXPECT_EQ(safe.events[4].time, ClipLimits::kMaxTime);
+        EXPECT_EQ(safe.events[4].value, ClipLimits::kMaxValue);
+
+        ASSERT_EQ(safe.subTracks.size(), 4U);
+        EXPECT_EQ(safe.subTracks[0].speed, 1.0f);
+        EXPECT_EQ(safe.subTracks[0].kind, ClipSubTrackKind::Clip);
+        EXPECT_EQ(safe.subTracks[1].start, 0.0f);
+        EXPECT_EQ(safe.subTracks[1].speed, 1.0f);
+        EXPECT_EQ(safe.subTracks[2].speed, 1.0f);
+        EXPECT_EQ(safe.subTracks[3].start, ClipLimits::kMaxTime);
+        EXPECT_EQ(safe.subTracks[3].speed, 0.5f);
+        EXPECT_FLOAT_EQ(safe.Duration(), ClipLimits::kMaxTime);
+    }
+
+    TEST_F(AnimationClipLoadTest, DurationCoversEventsAndTheStartOfSubTracks) {
+        AnimationClip clip = ClipOf({FloatTrack("a", {Key(0.0f, 0.0f), Key(1.0f, 1.0f)})});
+        EXPECT_FLOAT_EQ(clip.Duration(), 1.0f);
+        clip.events.push_back(EventKey("e", 2.0f));
+        EXPECT_FLOAT_EQ(clip.Duration(), 2.0f);
+        clip.subTracks.push_back(SubTrack("c", 4.0f));
+        EXPECT_FLOAT_EQ(clip.Duration(), 4.0f);
+    }
+
+    TEST_F(AnimationClipLoadTest, SanitizingCutsEventsAndSubTracksBeyondTheLimits) {
+        AnimationClip clip;
+        for (size_t i = 0; i < ClipLimits::kMaxEvents + 3; ++i) {
+            clip.events.push_back(EventKey("e", 0.0f));
+        }
+        for (size_t i = 0; i < ClipLimits::kMaxSubTracks + 3; ++i) {
+            clip.subTracks.push_back(SubTrack("c"));
+        }
+        const AnimationClip safe = clip.Sanitized();
+        EXPECT_EQ(safe.events.size(), ClipLimits::kMaxEvents);
+        EXPECT_EQ(safe.subTracks.size(), ClipLimits::kMaxSubTracks);
+    }
+
+    TEST_F(AnimationClipLoadTest, EventsAndSubTracksOverTheLimitsOrMalformedAreRefusedOncePerCause) {
+        String events = "<Clip><events>";
+        for (size_t i = 0; i <= ClipLimits::kMaxEvents; ++i) {
+            events += "<event name=\"e\" time=\"0\"/>";
+        }
+        events += "</events></Clip>";
+        const Vector<String> manyEvents = RefusalOf(events);
+        ASSERT_EQ(manyEvents.size(), 1U) << Lines(manyEvents).c_str();
+        EXPECT_TRUE(Says(manyEvents[0], "257 events, at most 256")) << manyEvents[0].c_str();
+
+        String subTracks = "<Clip><subTracks>";
+        for (size_t i = 0; i <= ClipLimits::kMaxSubTracks; ++i) {
+            subTracks += "<subTrack clip=\"c\"/>";
+        }
+        subTracks += "</subTracks></Clip>";
+        const Vector<String> manySubTracks = RefusalOf(subTracks);
+        ASSERT_EQ(manySubTracks.size(), 1U) << Lines(manySubTracks).c_str();
+        EXPECT_TRUE(Says(manySubTracks[0], "33 sub-tracks, at most 32")) << manySubTracks[0].c_str();
+
+        const Vector<String> nameless = RefusalOf(R"(<Clip><events><event time="1"/></events></Clip>)");
+        ASSERT_EQ(nameless.size(), 1U) << Lines(nameless).c_str();
+        EXPECT_TRUE(Says(nameless[0], "event 0 has no name")) << nameless[0].c_str();
+
+        const Vector<String> longName = RefusalOf(Format(R"(<Clip><events><event name="{}"/></events></Clip>)", String(ClipLimits::kMaxEventNameBytes + 1, 'n')));
+        ASSERT_EQ(longName.size(), 1U) << Lines(longName).c_str();
+        EXPECT_TRUE(Says(longName[0], "event 0 has a name of 65 bytes, at most 64")) << longName[0].c_str();
+
+        const Vector<String> noClip = RefusalOf(R"(<Clip><subTracks><subTrack start="1"/></subTracks></Clip>)");
+        ASSERT_EQ(noClip.size(), 1U) << Lines(noClip).c_str();
+        EXPECT_TRUE(Says(noClip[0], "sub-track 0 has no clip name")) << noClip[0].c_str();
+
+        const Vector<String> longClip = RefusalOf(Format(R"(<Clip><subTracks><subTrack clip="{}"/></subTracks></Clip>)", String(ClipLimits::kMaxClipNameBytes + 1, 'c')));
+        ASSERT_EQ(longClip.size(), 1U) << Lines(longClip).c_str();
+        EXPECT_TRUE(Says(longClip[0], "sub-track 0 has a clip name of 257 bytes, at most 256")) << longClip[0].c_str();
+
+        const Vector<String> speed = RefusalOf(R"(<Clip><subTracks><subTrack clip="c" speed="0"/><subTrack clip="c" speed="1000"/><subTrack clip="c" speed="2"/></subTracks></Clip>)");
+        ASSERT_EQ(speed.size(), 2U) << Lines(speed).c_str();
+        EXPECT_TRUE(Says(speed[0], "sub-track 0 has a speed of 0")) << speed[0].c_str();
+        EXPECT_TRUE(Says(speed[1], "sub-track 1 has a speed of 1000")) << speed[1].c_str();
+
+        const Vector<String> kind = RefusalOf(R"(<Clip><subTracks><subTrack clip="c" kind="Sound"/></subTracks></Clip>)");
+        ASSERT_EQ(kind.size(), 1U) << Lines(kind).c_str();
+        EXPECT_TRUE(Says(kind[0], "subTracks[0].kind")) << kind[0].c_str();
     }
 
     TEST_F(AnimationClipLoadTest, AWrongDocumentElementIsRefused) {

@@ -4,7 +4,7 @@ An `AnimationClip` is a file of tracks of keys that write fields of the componen
 
 | File | Purpose |
 |------|---------|
-| `AnimationClip.h/.cpp` | `AnimationClip`, `ClipTrack`, `ClipKey`, `ClipTrackKind`, `ClipLimits`, `Sanitize()` / `Sanitized()`, `Duration()` |
+| `AnimationClip.h/.cpp` | `AnimationClip`, `ClipTrack`, `ClipKey`, `ClipTrackKind`, `ClipEventKey`, `ClipSubTrack`, `ClipLimits`, `Sanitize()` / `Sanitized()`, `Duration()` |
 | `ClipLibrary.h/.cpp` | `ReadClip(deserializer, name)`, `ReadClipConfig(configs, name)`, `LoadClip(configName)` / `LoadClip(configs, configName)` |
 | `../Scene/Components/AnimationPlayerComponent.h/.cpp` | The owner of a clip in a scene, see "The component" |
 | `ClipPlayer.h/.cpp` | `PlayClip(tweens, root, clip, options, report)`, `CheckClip(root, clip)`, `ParseClipPath`, `ClipPlayOptions`, `ClipBindReport`, `ClipTrackFault` |
@@ -44,19 +44,26 @@ A clip is a config (`config/<Name>.xml`, the key of `LoadClip` is the file stem;
       </keys>
     </track>
   </tracks>
+  <events>
+    <event name="Hit" time="0.5" value="3"/>
+  </events>
+  <subTracks>
+    <subTrack kind="Clip" clip="Sparkle" start="0.25" speed="2"/>
+  </subTracks>
 </Clip>
 ```
 
 - **Times are seconds from the start of the clip**, numbers are in the units of the field they write (a `Color` is 0..255 per channel). `repeat` runs the whole clip that many times, `yoyo` runs every second run backwards, `loop` runs until cancelled (`repeat` is then unused). `frameClass` is optional: not written, a `loop` is `DecorativeLoop` and any other clip `FiniteEffect`.
 - **A key holds a value for each kind and reads only its track's**: `value` for `Float` (and the x of `Vec2`), `valueY` for the y of `Vec2`, `on` for `Bool`, the child `<color r g b a/>` for `Color`. The other fields of a key are ignored, so an editor may keep one key shape.
 - **`ease` is the curve of the stretch that starts at that key** (`EaseType`, `Linear` by default); the last key's is unused. Two keys at one time are a step: the later one wins from that time on. The keys of a track are sorted by time (equal times keep their order).
-- **`Duration()`** is the latest key time of any track. A track holds its last key after its last time and, on playback, its first key before its first time (`ClipPlayer`).
+- **`events`** are named moments (`name`, `time`, `value`) and **`subTracks`** other clips by config name (`kind` = `Clip`, `clip`, `start`, `speed`: nested clip seconds per second, 0.001 to 100); both lists are optional and sorted or clamped like keys (events by time; a nameless event or sub-track is dropped). They play from stage 4 on (WP 2 and 3 of it).
+- **`Duration()`** is the latest key time of any track, event time and sub-track `start` (the length of a nested clip is known only to the player). A track holds its last key after its last time and, on playback, its first key before its first time (`ClipPlayer`).
 - The array wrappers (`<tracks>`, `<keys>`) take children of any name; the tools write `<item>`.
 
 ## Loading
 
 - `LoadClip` is `ReadClipConfig` (the same refusals, nothing logged: what `content_validate` asks) plus one `LOG_ERROR` per message. It refuses with one message per problem, `Clip '<config>': <where>: <what>`, and never stops the program: a missing config, an XML one whose document element is not `Clip`, a cooked one stamped as another type (a read by name would take it for an empty clip), and every error of the strict read (a malformed number or boolean, an unknown enum name such as a track `kind`, an unknown key: the read sets the diagnostics to `Error` itself, whatever `ConfigManager::GetDiagnostics()` says). The result is `std::expected<AnimationClip, Vector<String>>`: no default clip stands in for a refused one.
-- **Limits** (`ClipLimits`: a clip file is content and reaches the fuzz targets): a file with more tracks, keys of a track or path bytes than the limits, or a track with no key, is refused; `Sanitize()` is what a clip built in code gets, and the loader calls it last: not finite numbers become the default, times and numbers are clamped, `repeat` is at least 1.
+- **Limits** (`ClipLimits`: a clip file is content and reaches the fuzz targets): a file with more tracks, keys of a track, path bytes, events (256) or sub-tracks (32) than the limits, a track with no key, an event or a sub-track with no name, or a sub-track `speed` out of bounds, is refused; `Sanitize()` is what a clip built in code gets, and the loader calls it last: not finite numbers become the default, times and numbers are clamped, `repeat` is at least 1.
 - **Cooking:** the cook copies a clip unless the game registers `CookableConfig<AnimationClip>{"<Stem>"}` for its stem (`Cook/CLAUDE.md`, "Registering a config"); a cooked clip is checked by its content stamp. The engine registers none: it has no clip content yet.
 
 ## Playing

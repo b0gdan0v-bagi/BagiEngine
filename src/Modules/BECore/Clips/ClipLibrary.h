@@ -13,8 +13,8 @@ namespace BECore {
      * @brief Reads a clip document and sanitizes it; a refusal carries one message per problem, each naming @p documentName
      *
      * The read is strict (a malformed number or boolean, an unknown enum name and an unknown key are errors) and any error refuses the
-     * whole document. Beyond that a clip is refused for what `Sanitize()` would silently cut: more tracks, keys or path bytes than
-     * `ClipLimits`, and a track with no key. What the deserializer collected is left in it.
+     * whole document. Beyond that a clip is refused for what `Sanitize()` would silently cut: more tracks, keys, path bytes, events or
+     * sub-tracks than `ClipLimits`, a track with no key, an event or a sub-track with no name, and a sub-track whose speed is out of bounds. What the deserializer collected is left in it.
      */
     [[nodiscard]] std::expected<AnimationClip, Vector<String>> ReadClip(IDeserializer& deserializer, StringView documentName);
 
