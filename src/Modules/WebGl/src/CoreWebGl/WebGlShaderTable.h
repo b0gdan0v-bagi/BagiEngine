@@ -19,7 +19,7 @@ namespace BECore {
     };
 
     struct WebGlShader {
-        const ShaderInterface* declared = nullptr;
+        ShaderInterface declared;
         WebGlShaderSources sources;  ///< an empty fragment stage where the shader declares none: GL links no program without one
     };
 

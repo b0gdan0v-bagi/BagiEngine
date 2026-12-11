@@ -16,7 +16,7 @@ namespace BECore {
     /// A shader of the build: its SPIR-V and what it declares. The Frame block is the uniform buffer at set 0, binding 0, the Draw block the
     /// push constants, texture slot n a combined image sampler at set 1 + n, binding 0
     struct VulkanShaderInfo {
-        const ShaderInterface* declared = nullptr;
+        ShaderInterface declared;
         VulkanShaderStage vertex;
         VulkanShaderStage fragment;  ///< no code for a shader without a fragment stage
     };

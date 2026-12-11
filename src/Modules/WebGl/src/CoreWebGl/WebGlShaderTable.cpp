@@ -77,12 +77,12 @@ namespace BECore {
     }  // namespace
 
     Optional<WebGlShader> FindWebGlShader(ShaderId id) {
-        const ShaderInterface* declared = FindShaderInterface(id);
+        const Optional<ShaderInterface> declared = FindShaderInterface(id);
         const Optional<WebGlShaderSources> sources = FindSources(id);
         if (!declared || !sources) {
             return {};
         }
-        return WebGlShader{declared, *sources};
+        return WebGlShader{*declared, *sources};
     }
 
     WebGlShaderSources GetWebGlImGuiShaderSources() {

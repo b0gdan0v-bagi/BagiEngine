@@ -24,7 +24,7 @@ namespace BECore {
     };
 
     struct SdlGpuShader {
-        const ShaderInterface* declared = nullptr;
+        ShaderInterface declared;
         SdlGpuShaderCode vertex;
         SdlGpuShaderCode fragment;  ///< an empty stage of this module's own where the shader declares none
     };

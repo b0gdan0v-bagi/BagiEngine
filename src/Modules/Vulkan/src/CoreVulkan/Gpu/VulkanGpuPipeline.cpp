@@ -75,7 +75,7 @@ namespace BECore {
         if (shader == nullptr) {
             return std::unexpected(Refusal(desc, "the build has no such shader"));
         }
-        const ShaderInterface& declared = *shader->declared;
+        const ShaderInterface& declared = shader->declared;
         if (const GpuValidation valid = ValidatePipelineShader(desc, declared); !valid) {
             return std::unexpected(Refusal(desc, valid.error()));
         }

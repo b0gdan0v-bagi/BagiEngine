@@ -82,15 +82,16 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST(ShaderReflectionTest, EveryShippedShaderReflectsToTheHandWrittenInterface) {
+    TEST(ShaderReflectionTest, EveryShippedShaderReflectsAndTheLibraryGivesThatInterface) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        EngineEnvironment::EnsureCoreServices();
         const TestTempFolder work("ShaderReflectionTest");
         for (const ShaderId id : BuildShaders()) {
-            const ShaderInterface* expected = FindShaderInterface(id);
-            ASSERT_NE(expected, nullptr) << id.CStr();
             const auto reflected = ReflectShader(MakeEngineShaderRequest(ShippedDescriptor(id.ToStringView()), work.PathOf(".")));
             ASSERT_TRUE(reflected.has_value()) << id.CStr() << ": " << reflected.error().c_str();
-            ExpectSameInterface(*expected, reflected->ToInterface(), id.CStr());
+            const Optional<ShaderInterface> fromLibrary = FindShaderInterface(id);
+            ASSERT_TRUE(fromLibrary.has_value()) << id.CStr();
+            ExpectSameInterface(reflected->ToInterface(), *fromLibrary, id.CStr());
         }
     }
 
@@ -140,7 +141,8 @@ namespace BECore::Tests {
         const auto compiled = CompileShader("Draw2D", MakeEngineShaderRequest(ShippedDescriptor("Draw2D"), work.PathOf(".")));
         const CompiledShader& shader = Require(compiled);
         EXPECT_EQ(shader.name, "Draw2D");
-        ExpectSameInterface(*FindShaderInterface(ShaderIds::draw2D), shader.reflection.ToInterface(), "Draw2D");
+        const auto reflected = ReflectShader(MakeEngineShaderRequest(ShippedDescriptor("Draw2D"), work.PathOf(".")));
+        ExpectSameInterface(Require(reflected).ToInterface(), shader.reflection.ToInterface(), "Draw2D");
         EXPECT_TRUE(shader.blobs.Has(ShaderForm::Metal, ShaderStage::Fragment));
     }
 

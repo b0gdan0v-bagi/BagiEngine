@@ -166,14 +166,14 @@ namespace BECore {
 
     Optional<SdlGpuShader> FindSdlGpuShader(ShaderId id, SdlGpuDriver driver) {
         const bool metal = driver == SdlGpuDriver::Metal;
-        const ShaderInterface* declared = FindShaderInterface(id);
+        const Optional<ShaderInterface> declared = FindShaderInterface(id);
         const Optional<StageCodes> codes = metal ? FindMetal(id) : FindSpirv(id);
         if (!declared || !codes) {
             return {};
         }
         const uint32_t uniforms = CountUniformSlots(*declared);
         SdlGpuShader shader;
-        shader.declared = declared;
+        shader.declared = *declared;
         shader.vertex = {codes->vertex, metal ? kMetalVertexEntryPoint : kSpirvEntryPoint, 0, uniforms, declared->storageStride != 0 ? 1u : 0u};
         shader.fragment = {codes->fragment, metal ? kMetalFragmentEntryPoint : kSpirvEntryPoint};
         if (declared->fragmentStage) {
