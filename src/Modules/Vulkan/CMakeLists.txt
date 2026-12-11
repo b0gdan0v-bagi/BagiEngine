@@ -5,9 +5,9 @@
 # Links against the vendored Vulkan loader from external/Vulkan-Loader/.
 # See external/Vulkan-Loader/README.md for instructions on populating the binaries.
 #
-# Shaders are compiled to SPIR-V (shaders/*.glsl by glslc; the .slang files of the renderer above the backends by slangc; both from
-# VULKAN_SDK or PATH) and then embedded as constexpr uint32_t[] headers (the engine's cmake/BagiShaders.cmake).
-# Generated headers land in ${CMAKE_CURRENT_BINARY_DIR}/shaders/.
+# The engine's shaders are content the backend reads through ShaderLibrary at run time. The one build step is shaders/imgui.vert.glsl,
+# the vertex shader imgui_impl_vulkan takes as it is: glslc (from VULKAN_SDK or PATH) makes SPIR-V of it and cmake/SpvToHeader.cmake embeds
+# it as a constexpr uint32_t[] header in ${CMAKE_CURRENT_BINARY_DIR}/shaders/.
 
 get_filename_component(PROJECT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}" DIRECTORY)
 get_filename_component(PROJECT_ROOT "${PROJECT_ROOT}" DIRECTORY)
@@ -107,7 +107,16 @@ file(MAKE_DIRECTORY "${_SHADER_BIN_DIR}")
 
 # <BASE_NAME>_<STAGE>.spv -> <BASE_NAME>_<STAGE>_spv.h
 function(embed_spv STAGE BASE_NAME VAR_NAME)
-    be_embed_shader(spirv "${_SHADER_BIN_DIR}/${BASE_NAME}_${STAGE}.spv" "${_SHADER_BIN_DIR}/${BASE_NAME}_${STAGE}_spv.h" ${VAR_NAME})
+    set(_SPV_FILE "${_SHADER_BIN_DIR}/${BASE_NAME}_${STAGE}.spv")
+    set(_SPV_HEADER "${_SHADER_BIN_DIR}/${BASE_NAME}_${STAGE}_spv.h")
+    set(_SPV_SCRIPT "${PROJECT_ROOT}/cmake/SpvToHeader.cmake")
+    add_custom_command(
+        OUTPUT "${_SPV_HEADER}"
+        COMMAND "${CMAKE_COMMAND}" "-DINPUT=${_SPV_FILE}" "-DOUTPUT=${_SPV_HEADER}" "-DVAR_NAME=${VAR_NAME}" -P "${_SPV_SCRIPT}"
+        DEPENDS "${_SPV_FILE}" "${_SPV_SCRIPT}"
+        COMMENT "Generating ${BASE_NAME}_${STAGE}_spv.h"
+        VERBATIM
+    )
 endfunction()
 
 # Helper macro: GLSL -> SPV -> C++ header

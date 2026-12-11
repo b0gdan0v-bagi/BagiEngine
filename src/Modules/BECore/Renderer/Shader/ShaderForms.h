@@ -22,8 +22,7 @@ namespace BECore {
     /// Every form, in the order of the enum: what a cook makes and a verify expects
     inline constexpr Array<ShaderForm, kShaderFormCount> kAllShaderForms{ShaderForm::VulkanSpirv, ShaderForm::SdlSpirv, ShaderForm::Metal, ShaderForm::GlslEs};
 
-    /// The tools' arguments of each form. They reproduce the steps of `cmake/BagiShaders.cmake` and the three backend modules, which stay the
-    /// source of the shipped shaders until stage 3 of `shader-assets` removes them and makes this file the one place.
+    /// The tools' arguments of each form: the one place that says how a shader becomes a blob of a backend.
     namespace ShaderFormArguments {
 
         inline constexpr StringView kVulkanSpirvProfile = "spirv_1_3";

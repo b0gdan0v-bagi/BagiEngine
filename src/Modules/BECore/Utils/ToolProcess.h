@@ -40,7 +40,7 @@ namespace BECore {
     [[nodiscard]] std::expected<ToolResult, String> RunTool(Span<const StringView> argv, const ToolRunLimits& limits = {});
 
     /**
-     * @brief Where a command line tool of the shader pipeline (`slangc`, `spirv-cross`) is, as `cmake/BagiShaders.cmake` looks for it.
+     * @brief Where a command line tool of the shader pipeline (`slangc`, `spirv-cross`) is.
      *
      * `<VULKAN_SDK>/bin/<name>` (`Bin\<name>.exe` on Windows) when that file is there, else @p name itself for the OS to find on `PATH`. A candidate is
      * taken when `<candidate> -version` starts and ends (its exit code is not read: `spirv-cross` prints its version and exits with a usage error).

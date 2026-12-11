@@ -32,7 +32,7 @@
 
 ## Tool processes
 
-`ToolProcess.h`: `RunTool(argv, limits)` runs a program to its end over SDL's process API and gives its exit code, standard output and standard error; `FindShaderTool(name)` finds `slangc` or `spirv-cross` as `cmake/BagiShaders.cmake` does (`VULKAN_SDK`, then `PATH`). The shader cook and the shader library are its callers.
+`ToolProcess.h`: `RunTool(argv, limits)` runs a program to its end over SDL's process API and gives its exit code, standard output and standard error; `FindShaderTool(name)` finds `slangc` or `spirv-cross` (`VULKAN_SDK`, then `PATH`). The shader cook and the shader library are its callers.
 
 - **No shell:** `argv` is the program and its arguments as they are, so a path with a space or a quote needs no escaping and no text of a content file can become a command.
 - **Bounded:** a tool that runs past `timeoutMs` or writes past `maxOutputBytes` (each output on its own) is killed and refused, so a hung or runaway compiler ends a cook with a message. The two outputs are polled together; draining one to its end first would hang a tool that fills the other pipe.

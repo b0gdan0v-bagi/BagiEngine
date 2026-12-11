@@ -746,8 +746,6 @@ add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/SDL)
 
 # Optional: path to Vulkan SDK (Windows). If set and Lib/vulkan-1.lib exists, used for linking; else vendored external/Vulkan-Loader is used.
 set(VULKAN_SDK "C:/VulkanSDK/1.4.341.1" CACHE PATH "Path to Vulkan SDK (optional; used for loader on Windows)")
-# The shader steps of the GPU backends
-include(${BAGI_ENGINE_DIR}/cmake/BagiShaders.cmake)
 if(ENGINE_WITH_VULKAN)
     add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Vulkan)
 endif()
