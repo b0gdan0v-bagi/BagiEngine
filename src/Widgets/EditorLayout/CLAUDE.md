@@ -28,7 +28,7 @@ A web build with `BE_WITH_EDITOR` (preset `web-editor`) runs the same editor. `E
 - **Shortcuts.** SDL's key handler lets a Cmd chord through to the browser while a text field has the keyboard (Cmd+S would open the browser's save dialog), so a capture-phase `keydown` listener calls `preventDefault` for Ctrl or Cmd with the keys of `EditorBrowserKeys` (the default hotkeys, not a rebound one). C, V and X are never taken: the clipboard's own handler needs the browser's gesture.
 - **Mac.** ImGui is compiled without `__APPLE__`, so on a Mac page `ConfigMacOSXBehaviors` is set and Cmd works as the editor's `Ctrl`. A browser there tells no release of a key let go while Cmd is held, so the release of Cmd releases every other key in ImGui (the next press of the same chord would be lost). Ctrl+Shift+E and Ctrl+Shift+P are read from SDL and stay the physical Ctrl, as on a desktop Mac.
 - **Clipboard.** ImGui's callbacks go to `CoreManager::GetClipboard()` through `BrowserClipboardBridge`. A browser read answers later, so the paste asks first and the bridge presses the chord again when the text is there; a refusal changes nothing in the field.
-- **Limits.** Ctrl+W, T, N and Q (with or without Shift) belong to the browser and are refused as hotkeys (`IsBrowserKeptChord`); so do some Cmd chords of a Mac, which no page can take. `Auto` gives Desktop in a browser (`Phone` is the default of Android and iOS builds only), so a phone browser chooses Phone itself (View > Layout, the bar, Preferences); its touch input is not done yet ("The Phone layout").
+- **Limits.** Ctrl+W, T, N and Q (with or without Shift) belong to the browser and are refused as hotkeys (`IsBrowserKeptChord`); so do some Cmd chords of a Mac, which no page can take. `Auto` gives Desktop in a browser (`Phone` is the default of Android and iOS builds only), so a phone browser chooses Phone itself (View > Layout, the bar, Preferences); what a finger does is "Touch input" of "The Phone layout".
 - **Left as on a desktop.** File > Quit ends the game and leaves the page stopped until a reload. The Profiler's notes name desktop presets.
 
 ## The Phone layout
@@ -46,9 +46,23 @@ One panel at a time under a bar of commands, for a phone-sized screen; the Deskt
   | floating asset, asset inspector window, "UI Findings", a game's panel | fills the area under the bar, keeps its title bar and close button (the way back to the page) |
   | modal (reload notice, discard confirmation, a game command's form, a Dialogs `PanelPopup`), command palette | at most the work area less `kPhonePopupMarginEm` (`ConstrainNextPopup`, `PhonePopupWidth`, `PhonePopupWrapPos`, `PhonePopupHeight`); a popup open while the display shrinks is not refitted |
   | toast | at most the work width |
-- **Touch sizes.** `EditorLayoutWidget` sets `ImGuiSizeProfile::Touch` with the layout (`Pointer` in Desktop and when it dies); `ImGuiWidget` applies it before `NewFrame` (`widgets-module.md`, "Theme"). Only sizes: touch input is not done.
+- **Touch sizes.** `EditorLayoutWidget` sets `ImGuiSizeProfile::Touch` with the layout (`Pointer` in Desktop and when it dies); `ImGuiWidget` applies it before `NewFrame` (`widgets-module.md`, "Theme"). Only sizes: what a finger does is "Touch input".
 - **The desktop layout is kept aside.** On the switch to Phone `WorkspaceSwitcher` stores the ImGui layout and the open flags of the workspace once, then stores nothing and sets no ini file while Phone is in force, so `workspaces.json` and `imgui.ini` keep what Desktop wrote; the switch back applies it as a pending layout. Panels opened or closed in Phone are not carried back to Desktop. Saving a layout in Phone (`SaveCurrentLayoutAs`) saves that stored desktop layout, or answers an error when none is stored, never ImGui's merged tree of the pages.
-- **The bar.** `PhoneBarPanel.xml` (a `Bar` over `PhoneBarModel`, with `MainToolbarModel` and `MainMenuModel` as sources of the same asset) replaces the menu bar and the toolbar: a panel list (every panel that is not Hidden, open or closed), the current title, Play / Stop, Pause and a `more` dropdown (Undo, Redo, the palette and the layout choice as three buttons) that fit 360 units at the `Touch` sizes with no sideways scroll; a pick in either dropdown closes it (`closePopup` of the cell). `PhoneLayoutSizesTest` draws the whole layout at six phone and narrow-window sizes. `phone.open` (argument: a panel id) opens a closed panel and makes it the page; a Hidden or unknown id does nothing. A game with its own `WidgetsConfig.xml` adds the asset line before `EditorLayoutWidget`.
+- **The bar.** `PhoneBarPanel.xml` (a `Bar` over `PhoneBarModel`, with `MainToolbarModel` and `MainMenuModel` as sources of the same asset) replaces the menu bar and the toolbar: a panel list (every panel that is not Hidden, open or closed), the current title, Play / Stop, Pause and a `more` dropdown (Undo, Redo, the palette and the layout choice as three buttons) that fit 360 units at the `Touch` sizes with no sideways scroll (a bar that does not fit is dragged sideways by a finger and draws no scrollbar); a pick in either dropdown closes it (`closePopup` of the cell). `phone.open` (argument: a panel id) opens a closed panel and makes it the page; a Hidden or unknown id does nothing. A game with its own `WidgetsConfig.xml` adds the asset line before `EditorLayoutWidget`.
+
+### Touch input
+
+What a finger needs beyond a mouse is behind `io.MouseSource == TouchScreen` (SDL turns the first finger into a mouse tagged `SDL_TOUCH_MOUSEID`), so a touch laptop in Desktop has it too and a mouse is unchanged; only the sizes and the tooltip delay follow the `Touch` profile. `TouchGesture` (no ImGui) tells the three gestures apart and `ImGuiTouchInput` (owned by `ImGuiWidget`, stepped right after `ImGui::NewFrame`) applies them.
+
+| Gesture | What ImGui sees |
+|---------|-----------------|
+| tap | a click, as ImGui already makes it |
+| drag past the threshold | scrolls the innermost window under the finger that can scroll, locked for the drag; a click-type item under the press (`Selectable`, tree row, `Button`) is let go with no click; an item that keeps the drag (a slider or drag that has edited, a scrollbar, a window move or resize, a text field) is not scrolled over |
+| long press | a right click at the pointer, so every `BeginPopupContext*` opens as it is; the press is let go with no click |
+| lift | the pointer leaves ImGui, so nothing stays hovered and no tooltip is stuck |
+| held still (tooltip) | `IsItemHovered(ForTooltip)` turns true after the long-press time in `Touch`; a readout that follows the pointer shows while the finger is down |
+
+A drag on a row scrolls, so **drag and drop does not start by touch**; the context menu is the way. There is no momentum after the lift.
 
 ## Whose folder
 
