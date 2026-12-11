@@ -1,0 +1,51 @@
+#pragma once
+
+#include <BECore/Types/Types.h>
+#include <cstdint>
+#include <expected>
+
+namespace BECore {
+
+    /// Default time a tool may run, long enough for the largest shader of the engine and short enough to end a hung compiler in a cook
+    inline constexpr uint32_t kDefaultToolTimeoutMs = 120'000;
+
+    /// Default size of each of the two outputs of a tool
+    inline constexpr size_t kDefaultToolOutputBytes = 1024 * 1024;
+
+    struct ToolRunLimits {
+        uint32_t timeoutMs = kDefaultToolTimeoutMs;
+        /// Of standard output and of standard error each; a tool that writes more is stopped and refused
+        size_t maxOutputBytes = kDefaultToolOutputBytes;
+    };
+
+    struct ToolResult {
+        int exitCode = 0;
+        String standardOutput;
+        String standardError;
+    };
+
+    /**
+     * @brief Runs a program to its end and collects its output.
+     *
+     * No shell: @p argv[0] is the program, a name without a folder is looked up on `PATH` by the OS, and the other entries reach it as they are, so
+     * a path with a space or a quote needs no escaping. The tool has no standard input. Its two outputs are read as they come, so a tool that fills
+     * one pipe never blocks the other.
+     *
+     * A non-zero exit code is a result, not an error: the caller reads the exit code and the text of the tool. An error is a program that could not
+     * be started, one that ran past @p limits.timeoutMs or wrote more than @p limits.maxOutputBytes (either is killed first), and a platform
+     * without processes (the web, a phone).
+     *
+     * Main thread or a worker; blocks the caller until the tool ends.
+     */
+    [[nodiscard]] std::expected<ToolResult, String> RunTool(Span<const StringView> argv, const ToolRunLimits& limits = {});
+
+    /**
+     * @brief Where a command line tool of the shader pipeline (`slangc`, `spirv-cross`) is, as `cmake/BagiShaders.cmake` looks for it.
+     *
+     * `<VULKAN_SDK>/bin/<name>` (`Bin\<name>.exe` on Windows) when that file is there, else @p name itself for the OS to find on `PATH`. A candidate is
+     * taken when `<candidate> -version` starts and ends (its exit code is not read: `spirv-cross` prints its version and exits with a usage error).
+     * No tool, or a platform without processes: nullopt.
+     */
+    [[nodiscard]] Optional<String> FindShaderTool(StringView name);
+
+}  // namespace BECore
