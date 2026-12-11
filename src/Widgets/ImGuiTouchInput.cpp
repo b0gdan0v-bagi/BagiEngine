@@ -136,6 +136,12 @@ namespace BECore {
         io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
     }
 
+    void ImGuiTouchInput::KeepPress() {
+        if (ImGui::GetIO().MouseSource == ImGuiMouseSource_TouchScreen && ImGui::IsItemActive()) {
+            ImGui::SetActiveIdUsingAllKeyboardKeys();
+        }
+    }
+
     void ImGuiTouchInput::OnSDLEvent(ImGuiIO& io, const SDL_Event& event) {
         if (event.type != SDL_EVENT_MOUSE_BUTTON_UP || event.button.which != SDL_TOUCH_MOUSEID || event.button.button != SDL_BUTTON_LEFT) {
             return;

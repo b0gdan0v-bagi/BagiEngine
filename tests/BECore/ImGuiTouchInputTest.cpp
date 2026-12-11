@@ -30,6 +30,7 @@ namespace BECore::Tests {
         /// Past kTouchLongPressSeconds at the frame length, the press frame not counted
         constexpr int kHoldFrames = 40;
         constexpr int kPopupFrames = 6;
+        constexpr float kPadHeight = 150.0f;
         constexpr const char* kContextPopup = "ctx##touch";
         constexpr ImGuiWindowFlags kPageFlags = ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize;
 
@@ -205,7 +206,28 @@ namespace BECore::Tests {
                 ImGui::End();
             }
 
+            /// A pad that uses its own drag (the viewport's image) above rows that would scroll the page; it asks for its press when @c padKeepsPress
+            void DrawPadAndRows() {
+                ImGui::SetNextWindowPos(kPagePos);
+                ImGui::SetNextWindowSize(kPageSize);
+                ImGui::Begin("Page", nullptr, kPageFlags);
+                ImGui::InvisibleButton("pad", {kPageSize.x - 20.0f, kPadHeight});
+                if (padKeepsPress) {
+                    ImGuiTouchInput::KeepPress();
+                }
+                padActive = ImGui::IsItemActive();
+                padCenter = Center();
+                for (int i = 0; i < kRows; ++i) {
+                    ImGui::TextUnformatted("a line of text");
+                }
+                pageScrollY = ImGui::GetScrollY();
+                ImGui::End();
+            }
+
             ImGuiTouchInput touch;
+            bool padKeepsPress = true;
+            bool padActive = false;
+            ImVec2 padCenter{0.0f, 0.0f};
             MoveOnlyFunction<void()> content;
             ImVec2 finger{0.0f, 0.0f};
             ImVec2 firstRow{0.0f, 0.0f};
@@ -711,6 +733,50 @@ namespace BECore::Tests {
         FingerDown(firstRow);
         Frames(kShortHoldFrames);
         EXPECT_TRUE(tooltipReady) << "the Pointer style keeps ImGui's short delay";
+    }
+
+    TEST_F(ImGuiTouchInputTest, AFingerDragOnAnItemThatKeepsItsPressScrollsNothingAndTheItemStaysActive) {
+        content = [this] { DrawPadAndRows(); };
+        Frames(2);
+        const ImVec2 start{padCenter.x, padCenter.y + 40.0f};
+
+        FingerDown(start);
+        FingerMoveTo({start.x, start.y - 60.0f});
+        EXPECT_TRUE(padActive);
+        EXPECT_FLOAT_EQ(pageScrollY, 0.0f);
+
+        FingerMoveTo({start.x + 30.0f, start.y - 100.0f});
+        EXPECT_TRUE(padActive);
+        EXPECT_FLOAT_EQ(pageScrollY, 0.0f);
+        FingerUp();
+        EXPECT_FALSE(padActive);
+    }
+
+    TEST_F(ImGuiTouchInputTest, TheSameDragOnAPadThatAsksForNothingIsAScroll) {
+        content = [this] { DrawPadAndRows(); };
+        padKeepsPress = false;
+        Frames(2);
+        const ImVec2 start{padCenter.x, padCenter.y + 40.0f};
+
+        FingerDown(start);
+        FingerMoveTo({start.x, start.y - 60.0f});
+
+        EXPECT_NEAR(pageScrollY, 60.0f, kScrollTolerance);
+    }
+
+    TEST_F(ImGuiTouchInputTest, KeepPressChangesNothingForAMouse) {
+        content = [this] { DrawPadAndRows(); };
+        Frames(2);
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
+        io.AddMousePosEvent(padCenter.x, padCenter.y);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        Drain();
+        Frames(2);
+
+        ASSERT_TRUE(padActive);
+        EXPECT_EQ(ImGui::GetCurrentContext()->ActiveIdUsingNavDirMask, 0u);
+        EXPECT_FALSE(ImGui::GetCurrentContext()->ActiveIdUsingAllKeyboardKeys);
     }
 
 }  // namespace BECore::Tests

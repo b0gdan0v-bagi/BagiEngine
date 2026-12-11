@@ -24,6 +24,15 @@ namespace BECore {
         /// pointer leaving, so no item stays hovered under a lifted finger. Every other event, and a real mouse, is left alone
         static void OnSDLEvent(ImGuiIO& io, const SDL_Event& event);
 
+        /**
+         * @brief Called right after an item that uses its own finger drag (the viewport's image pans the camera with it): while the item is active under a
+         * touch screen, the press is the item's, so `Update` neither releases the item nor looks for a window to scroll. Nothing for a mouse.
+         *
+         * A call at the item and not a list of ids in the adapter: the adapter stays ignorant of the editor's widgets, and `ItemKeepsDrag` already reads the
+         * keys an item claims to tell a drag-type item from a click-type one.
+         */
+        static void KeepPress();
+
         [[nodiscard]] TouchPhase GetPhase() const {
             return _gesture.GetPhase();
         }
