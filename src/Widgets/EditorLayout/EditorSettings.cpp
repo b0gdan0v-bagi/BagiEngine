@@ -34,6 +34,10 @@ namespace BECore {
         constexpr StringView kViewportInputModeKey = "viewportInputMode";
         constexpr StringView kInputModePlayName = "play";
         constexpr StringView kInputModeEditName = "edit";
+        constexpr StringView kLayoutKey = "layout";
+        constexpr StringView kLayoutAutoName = "auto";
+        constexpr StringView kLayoutDesktopName = "desktop";
+        constexpr StringView kLayoutPhoneName = "phone";
         constexpr StringView kExternalEditorKey = "externalEditor";
         constexpr StringView kConsoleHistoryKey = "consoleHistory";
         constexpr unsigned char kUtf8ContinuationMask = 0xC0;
@@ -170,6 +174,38 @@ namespace BECore {
                 mode = ViewportInputMode::Edit;
             } else {
                 WarnWrongType(kPreferencesFileName, key, "play or edit");
+            }
+        }
+
+        // The layout choice as it is written in the file
+        StringView LayoutChoiceName(EditorLayoutChoice choice) {
+            switch (choice) {
+                case EditorLayoutChoice::Desktop:
+                    return kLayoutDesktopName;
+                case EditorLayoutChoice::Phone:
+                    return kLayoutPhoneName;
+                case EditorLayoutChoice::Auto:
+                    break;
+            }
+            return kLayoutAutoName;
+        }
+
+        // The layout choice of the file: left in @p choice when absent, a warning and Auto when the text is not one of the three names
+        void ReadLayoutChoice(JsonView object, StringView key, EditorLayoutChoice& choice) {
+            if (!FindParam(object, key)) {
+                return;
+            }
+            const Optional<String> name = GetParamString(object, key);
+            const StringView text = name ? StringView(name->data(), name->size()) : StringView();
+            if (text == kLayoutDesktopName) {
+                choice = EditorLayoutChoice::Desktop;
+            } else if (text == kLayoutPhoneName) {
+                choice = EditorLayoutChoice::Phone;
+            } else if (text == kLayoutAutoName) {
+                choice = EditorLayoutChoice::Auto;
+            } else {
+                choice = EditorLayoutChoice::Auto;
+                WarnWrongType(kPreferencesFileName, key, "auto, desktop or phone");
             }
         }
 
@@ -389,7 +425,8 @@ namespace BECore {
             return;
         }
         const JsonView content(tape, 0);
-        _extraPreferences.Assign(content, {kVersionKey, kFontScaleKey, kViewportGridKey, kViewportGridStepKey, kViewportPreviewKey, kViewportInputModeKey, kExternalEditorKey, kConsoleHistoryKey});
+        _extraPreferences.Assign(content,
+                                 {kVersionKey, kFontScaleKey, kViewportGridKey, kViewportGridStepKey, kViewportPreviewKey, kViewportInputModeKey, kLayoutKey, kExternalEditorKey, kConsoleHistoryKey});
 
         EditorPreferences preferences;
         if (FindParam(content, kFontScaleKey)) {
@@ -415,6 +452,7 @@ namespace BECore {
             }
         }
         ReadInputMode(content, kViewportInputModeKey, preferences.viewportInputMode);
+        ReadLayoutChoice(content, kLayoutKey, preferences.layout);
         ReadString(content, kExternalEditorKey, preferences.externalEditor);
         ReadStringArray(content, kConsoleHistoryKey, preferences.consoleHistory);
         _preferences = ClampPreferences(preferences);
@@ -531,6 +569,7 @@ namespace BECore {
         const JsonMemberMap preview = ViewportPreviewMembers(_preferences.viewportPreview, _extraViewportPreview);
         content.SetWith(kViewportPreviewKey, [&](JsonWriter& writer) { preview.Write(writer); });
         SetValue(content, kViewportInputModeKey, InputModeName(_preferences.viewportInputMode));
+        SetValue(content, kLayoutKey, LayoutChoiceName(_preferences.layout));
         SetValue(content, kExternalEditorKey, StringView(_preferences.externalEditor.data(), _preferences.externalEditor.size()));
         SetStrings(content, kConsoleHistoryKey, _preferences.consoleHistory);
         return Save(_directory / kPreferencesFileName, content, _preferencesUnreadable);
