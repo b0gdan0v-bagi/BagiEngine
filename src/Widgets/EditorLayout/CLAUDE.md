@@ -62,7 +62,23 @@ What a finger needs beyond a mouse is behind `io.MouseSource == TouchScreen` (SD
 | lift | the pointer leaves ImGui, so nothing stays hovered and no tooltip is stuck |
 | held still (tooltip) | `IsItemHovered(ForTooltip)` turns true after the long-press time in `Touch`; a readout that follows the pointer shows while the finger is down |
 
+**The viewport** keeps its own press (`ViewportTouchCamera`, pure, stepped by `ViewportWidget`; Edit target only, Play and the Alt flip pass fingers to the game): one finger pans, two fingers pinch about their midpoint, and a **tap clicks at the release** (a mouse clicks at the press: a press that turns into a pan must not select). There is no rubber band by touch, and a press that began on a gizmo handle keeps its drag. `ImGuiTouchInput::KeepPress()` called after the image's item stops the adapter from releasing the item or scrolling a window under it; the second finger's place comes from `ViewportFingers` (SDL's finger events).
+
 A drag on a row scrolls, so **drag and drop does not start by touch**; the context menu is the way. A tree row is chosen on the release by a finger (`IsTreeRowChosen`, `ImGuiTheme.h`), on the press by a mouse: a press chooses nothing until it is known not to be a scroll. There is no momentum after the lift.
+
+### Soft keyboard
+
+Every layout (`ImGuiSoftKeyboard`, owned by `ImGuiWidget`). ImGui's IME hook (`Platform_SetImeDataFn`, the SDL backend's one runs second) gives a request of the field's line; `DecideTextInput` starts, moves or stops `IMainWindow` text input once per change and never stops it while a game's field holds the text focus. `IMainWindow::GetKeyboardInset()` (window units, 0 by default) shrinks the main viewport's work area through `Platform_GetWindowWorkAreaInsets`, so Phone pages, popups, palette and toasts follow with no change of theirs; a step then scrolls the field's window until the field is inside (when it starts typing and when the inset changes, not every frame). In a browser the page's hidden `<input>` types into ImGui through `ImGuiWebTextSink` (`SDLWebTextInput`, `SDL/CLAUDE.md`), and the inset is read from `visualViewport`. A native host answers 0: SDL's text input area keeps the field visible there. An open popup is not refitted when the keyboard opens.
+
+### A panel asset in each layout
+
+| | Desktop | Phone |
+|---|---------|-------|
+| window | docked, title bar, saved by `imgui.ini` | the current page, no title bar, no docking (`BeginPhonePage`, `PhonePanelTable`) |
+| blocks | all | those without `visible="!layout.phone"` (`EditorLayoutSource`) |
+| sizes | `ImGuiSizeProfile::Pointer` | `Touch` (rows, padding, scrollbars: `ImGuiTheme.h`) |
+| tooltip, menu | hover, right click | held still, long press (`TouchGesture`) |
+| popups | as placed | inside the work area less the inset (`PhoneWindowPlacement.h`) |
 
 ## Whose folder
 
