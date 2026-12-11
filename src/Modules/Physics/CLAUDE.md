@@ -114,7 +114,7 @@ Every vector field and accessor of a component is 3D (`PhysicsVec3`: a zero z is
 ## Hooks (`Box2dRuntime`)
 
 - Allocator, assert and log hooks, set once for the process before `main`. A block Box2D made before the allocator hook would be freed by the wrong function, so a static initializer that calls Box2D calls `Box2dRuntime::Install()` first.
-- **Box2D's blocks are recycled**, since it takes and gives back blocks under any churn (the island of a new body, one that splits or falls asleep): the global aligned `operator new` is asked only when the list of the size class is empty, and what is kept goes back only with the free that leaves Box2D no block (the last world gone). A warmed-up churn allocates nothing.
+- **Box2D's blocks are recycled**, since it takes and gives back blocks under any churn (the island of a new body, one that splits or falls asleep): the global aligned `operator new` is asked only when the size class's list is empty, and what is kept goes back only with the free that leaves Box2D no block (the last world gone). A warmed-up churn allocates nothing.
 - The allocation tracker (`box2d`) sees only what comes from the heap; `GetMemoryStats()` counts what Box2D asked for too, in every build.
 - A Box2D assertion is an engine assertion. Where engine asserts are off, Box2D traps instead, and upstream keeps its assertions in `RelWithDebInfo` (`B2_ENABLE_ASSERT`), so in the profile build a refused input ends the process; in `Release` Box2D has none.
 
@@ -134,7 +134,7 @@ The same steps give the same bits on every platform and with any number of worke
 - every source that includes a Box2D header compiles with `BE_DETERMINISTIC_FLOAT_OPTION` (`cmake/BagiEngine.cmake`; Box2D's inline math compiles in the includer), and never with fast math;
 - Box2D keeps upstream's SIMD choice and single precision (`src/Modules/box2d/CMakeLists.txt`); on the web that is WebAssembly SIMD, so every page needs a browser that has it (`tools/web/CLAUDE.md`).
 
-The other modules are compiled with floating-point contraction, so a value that must be bit-equal across platforms is computed inside this module: every number that reaches Box2D or a transform comes from the local values of the transforms, composed with Box2D's inline math (`Internal/PhysicsPose`), never from the world cache of `TransformComponent`, `Mat4`, `Affine2D` or the trigonometry of libm. There are two references. `Box2dDeterminismTest` expects the numbers of `box2d/shared/determinism.h` (Box2D and the bridge); `PhysicsDeterminismTest` those of `tests/BECore/Physics/data/DeterminismReference.txt` for `DeterminismScene.xml`. A miss means the build or the math changed, not that a number needs updating; the file is replaced by hand, from the lines the failing test prints, only when the scene changed on purpose. It was taken on arm64 macOS: a Windows or x86 build giving the same lines is the cross-platform proof (the engine tests do not run on the web or Android).
+The other modules are compiled with floating-point contraction, so a value that must be bit-equal across platforms is computed inside this module: every number that reaches Box2D or a transform comes from the local values of the transforms, composed with Box2D's inline math (`Internal/PhysicsPose`), never from the world cache of `TransformComponent`, `Mat4`, `Affine2D` or the trigonometry of libm. There are two references. `Box2dDeterminismTest` expects the numbers of `box2d/shared/determinism.h` (Box2D and the bridge); `PhysicsDeterminismTest` those of `tests/BECore/Physics/data/DeterminismReference.txt` for `DeterminismScene.xml`. A miss means the build or the math changed, not that a number needs updating; the file is replaced by hand, from the lines the failing test prints, only when the scene changed on purpose. It was taken on arm64 macOS: a Windows or x86 build giving the same lines is the cross-platform proof.
 
 ## A new Box2D tag
 
@@ -142,4 +142,4 @@ The other modules are compiled with floating-point contraction, so a value that 
 
 ## Tests
 
-`tests/BECore/Physics/`, in `BagiEngineTests` (suites `Physics*`, `Box2d*`, `Jolt*`). Allocations are counted only in `macos-profile`, Box2D's blocks in every build. Box2D grows a worker's lists when that worker first has such work, so a case that expects Box2D to ask for no block under changing contacts steps one thread.
+`tests/BECore/Physics/`, in `BagiEngineTests` (suites `Physics*`, `Box2d*`, `Jolt*`). Allocations count only in `macos-profile`, Box2D's blocks in every build; the 3D step: `PhysicsAllocation3DTest`. Box2D grows a worker's lists at that worker's first such work, so a case that expects no Box2D block under changing contacts steps one thread.
