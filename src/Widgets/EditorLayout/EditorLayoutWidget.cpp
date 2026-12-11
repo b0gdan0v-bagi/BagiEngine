@@ -249,7 +249,7 @@ namespace BECore {
             }
         }
         _phonePages.SetOpenPanels(Span<const PoolString>(_openPanels.data(), _openPanels.size()));
-        SetPhonePageArea(_phonePages.GetCurrent(), 0.0f);
+        SetPhonePageArea(_phonePages.GetCurrent(), GetActiveEditorLayout() == EditorLayoutKind::Phone ? MainToolbar::GetHeight() : 0.0f);
     }
 
     void EditorLayoutWidget::Update() {
@@ -280,7 +280,10 @@ namespace BECore {
         ImGui::Begin("##EditorRoot", nullptr, hostFlags);
         ImGui::PopStyleVar(3);
 
-        if (!phone) {
+        if (phone) {
+            DrawPhoneBar();
+            CloseItemGap();
+        } else {
             DrawMenuBar();
             MainToolbar::Draw();
             CloseItemGap();
@@ -346,6 +349,10 @@ namespace BECore {
 
     EditorLayoutKind EditorLayoutWidget::GetLayoutKind() const {
         return GetActiveEditorLayout();
+    }
+
+    PhoneLayoutModel* EditorLayoutWidget::GetPhonePages() {
+        return &_phonePages;
     }
 
     void EditorLayoutWidget::NotifyPreferencesChanged() {
@@ -459,6 +466,18 @@ namespace BECore {
             }
         }
         ImGui::EndPopup();
+    }
+
+    void EditorLayoutWidget::DrawPhoneBar() {
+        // The height the page windows start under (SyncPhonePages)
+        constexpr ImGuiWindowFlags barFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoSavedSettings;
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, GetImGuiPalette().panelBg);
+        const bool visible = ImGui::BeginChild("##PhoneBar", ImVec2(0.0f, MainToolbar::GetHeight()), ImGuiChildFlags_AlwaysUseWindowPadding, barFlags);
+        ImGui::PopStyleColor();
+        if (visible) {
+            PanelBarsRegistry::Draw("PhoneBarPanel");
+        }
+        ImGui::EndChild();
     }
 
     void EditorLayoutWidget::DrawMenuBar() {

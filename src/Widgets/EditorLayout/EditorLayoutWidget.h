@@ -64,6 +64,7 @@ namespace BECore {
         [[nodiscard]] const EditorPlayModel* GetPlayModel() const override;
         [[nodiscard]] Optional<EditorWorkspace> GetActiveWorkspace() const override;
         [[nodiscard]] EditorLayoutKind GetLayoutKind() const override;
+        [[nodiscard]] PhoneLayoutModel* GetPhonePages() override;
         /// Needs an ImGui context: the text is ImGui's ini of the moment
         std::expected<void, String> SaveCurrentLayoutAs(StringView name) override;
         void LoadLayout(StringView name) override;
@@ -92,6 +93,8 @@ namespace BECore {
         void SyncPhonePages();
 
         void DrawMenuBar();
+        /// The asset `PhoneBarPanel` in a child of the host window, in place of the menu bar and the toolbar of the Desktop layout
+        void DrawPhoneBar();
         /// The once-per-load modal that says what a browser editor keeps, or, when the kept edits are from another build, what to do about it; opened on the first Update after Initialize took the
         /// notice
         void DrawReloadNotice();

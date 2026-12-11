@@ -36,6 +36,7 @@ namespace BECore {
                 {kViewLayoutAuto, "Layout: Auto", std::nullopt, false},
                 {kViewLayoutDesktop, "Layout: Desktop", std::nullopt, false},
                 {kViewLayoutPhone, "Layout: Phone", std::nullopt, false},
+                {kPhoneOpen, "Phone: Open Page", std::nullopt, false},
                 {kWorkspaceScene, "Workspace: Scene", std::nullopt, true},
                 {kWorkspaceUI, "Workspace: UI", std::nullopt, true},
                 {kWorkspaceAnimation, "Workspace: Animation", std::nullopt, true},

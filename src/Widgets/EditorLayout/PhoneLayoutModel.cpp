@@ -64,9 +64,19 @@ namespace BECore {
     }
 
     void PhoneLayoutModel::FillView(PhonePagesView& view) const {
+        FillPages(view, Span<const PoolString>(_pages.data(), _pages.size()));
+    }
+
+    void PhoneLayoutModel::FillView(PhonePagesView& view, Span<const PoolString> panels) const {
+        Vector<PoolString> offered;
+        Offer(panels, offered);
+        FillPages(view, Span<const PoolString>(offered.data(), offered.size()));
+    }
+
+    void PhoneLayoutModel::FillPages(PhonePagesView& view, Span<const PoolString> pages) const {
         view.pages.clear();
         view.title.clear();
-        for (const PoolString& id : _pages) {
+        for (const PoolString& id : pages) {
             PhonePageRow& page = view.pages.emplace_back();
             const PhonePanelRow* const row = FindPhonePanelRow(id);
             page.id = String(id.ToStringView());
@@ -79,18 +89,22 @@ namespace BECore {
         }
     }
 
-    void PhoneLayoutModel::RebuildPages() {
-        _pages.clear();
+    void PhoneLayoutModel::Offer(Span<const PoolString> ids, Vector<PoolString>& pages) {
+        pages.clear();
         for (const PhonePanelRow& row : GetPhonePanelTable()) {
-            if (row.policy != PhonePolicy::Hidden && Contains(_open, row.id)) {
-                _pages.push_back(row.id);
+            if (row.policy != PhonePolicy::Hidden && Contains(ids, row.id)) {
+                pages.push_back(row.id);
             }
         }
-        for (const PoolString& id : _open) {
-            if (FindPhonePanelRow(id) == nullptr && !Contains(_pages, id)) {
-                _pages.push_back(id);
+        for (const PoolString& id : ids) {
+            if (FindPhonePanelRow(id) == nullptr && !Contains(pages, id)) {
+                pages.push_back(id);
             }
         }
+    }
+
+    void PhoneLayoutModel::RebuildPages() {
+        Offer(Span<const PoolString>(_open.data(), _open.size()), _pages);
     }
 
     void PhoneLayoutModel::KeepCurrentOffered() {

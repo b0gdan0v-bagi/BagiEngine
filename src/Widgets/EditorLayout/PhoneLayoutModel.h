@@ -60,7 +60,12 @@ namespace BECore {
         /// Writes the pages and the current title into @p view, keeping its storage
         void FillView(PhonePagesView& view) const;
 
+        /// The same for every panel in @p panels, open or not: the bar lists the closed ones too, since choosing one opens it. A Hidden panel is left out
+        void FillView(PhonePagesView& view, Span<const PoolString> panels) const;
+
     private:
+        void FillPages(PhonePagesView& view, Span<const PoolString> pages) const;
+        static void Offer(Span<const PoolString> ids, Vector<PoolString>& pages);
         void RebuildPages();
         void KeepCurrentOffered();
 

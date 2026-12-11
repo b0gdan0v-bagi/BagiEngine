@@ -206,6 +206,27 @@ namespace BECore::Tests {
         EXPECT_TRUE(HasDockSpace());
     }
 
+    TEST_F(EditorLayoutSwitchTest, ThePhoneBarIsDrawnInPlaceOfTheMenuBarAndTheToolbarAndNotInTheDesktopLayout) {
+        SetDefaultEditorLayout(EditorLayoutKind::Phone);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Frame();
+        Frame();
+        const auto barDrawn = [] {
+            for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
+                if (window->Name != nullptr && std::strstr(window->Name, "PhoneBar") != nullptr && window->LastFrameActive == ImGui::GetFrameCount()) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        EXPECT_TRUE(barDrawn());
+
+        EditorCommandEvent::Emit(EditorCommandIds::kViewLayoutDesktop);
+        Frame();
+        Frame();
+        EXPECT_FALSE(barDrawn());
+    }
+
     TEST_F(EditorLayoutSwitchTest, ARunInPhoneStoresNoWorkspaceFile) {
         WriteFile(_directory / kPreferencesFileName, R"({"version":1,"layout":"phone"})");
         ASSERT_NO_FATAL_FAILURE(Start());
