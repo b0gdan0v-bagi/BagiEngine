@@ -16,7 +16,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kChildPrefix = "child/";
         constexpr StringView kComponentPrefix = "component/";
 
         /// The targets of a clip, one list per kind of track; a setter holds the whole and an index
@@ -65,8 +64,8 @@ namespace BECore {
 
     std::expected<ClipPathParts, String> ParseClipPath(StringView path) {
         ClipPathParts parts;
-        while (path.starts_with(kChildPrefix)) {
-            path.remove_prefix(kChildPrefix.size());
+        while (path.starts_with(ClipBinding::kChildPrefix)) {
+            path.remove_prefix(ClipBinding::kChildPrefix.size());
             const size_t end = path.find('/');
             if (end == StringView::npos || end == 0) {
                 return std::unexpected(String(end == 0 ? "a child name is empty" : "a child segment has no 'component/' after it"));
@@ -149,6 +148,12 @@ namespace BECore {
             }
             for (size_t index = 0; index < clip.subTracks.size(); ++index) {
                 const ClipSubTrack& subTrack = clip.subTracks[index];
+                if (subTrack.kind == ClipSubTrackKind::Particle) {
+                    if (const auto emitter = ClipBinding::ResolveParticleTarget(root, StringView(subTrack.target.data(), subTrack.target.size())); !emitter.has_value()) {
+                        faults.push_back(ClipTrackFault{.track = ClipTrackFault::kNone, .path = subTrack.target, .reason = emitter.error(), .clip = String(clipName), .subTrack = index});
+                    }
+                    continue;
+                }
                 if (subTrack.kind != ClipSubTrackKind::Clip) {
                     continue;
                 }

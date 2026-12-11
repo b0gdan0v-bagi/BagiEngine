@@ -14,8 +14,10 @@
 #include <BECore/Math/Vec2.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Reflection/CompiledPath.h>
 #include <BECore/Reflection/TypedRef.h>
+#include <BECore/Scene/Components/ParticleEmitterComponent.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Types/Types.h>
@@ -24,6 +26,7 @@
 
 namespace BECore::ClipBinding {
 
+    inline constexpr StringView kChildPrefix = "child/";
     inline constexpr StringView kUnnamedClip = "(unnamed)";
     inline constexpr StringView kNoKeyReason = "the track has no key";
 
@@ -72,6 +75,40 @@ namespace BECore::ClipBinding {
             node = found;
         }
         return node;
+    }
+
+    /// The emitter of the node @p target names below @p root (`child/<name>[/child/<name>]*`, empty is @p root itself), or why there is none. The
+    /// one resolution of a `Particle` sub-track, so `PlayClip` and `CheckClip` cannot drift. Reads the tree only
+    inline std::expected<IntrusivePtr<ParticleEmitterComponent>, String> ResolveParticleTarget(const SceneNode& root, StringView target) {
+        ClipPathParts parts;
+        for (StringView rest = target; !rest.empty();) {
+            if (!rest.starts_with(kChildPrefix)) {
+                return std::unexpected(String("the target must be empty or 'child/<name>[/child/<name>]*'"));
+            }
+            rest.remove_prefix(kChildPrefix.size());
+            const size_t end = rest.find('/');
+            const StringView childName = rest.substr(0, end);
+            if (childName.empty()) {
+                return std::unexpected(String("a child name is empty"));
+            }
+            parts.children.push_back(childName);
+            if (end == StringView::npos) {
+                break;
+            }
+            rest.remove_prefix(end + 1);
+            if (rest.empty()) {
+                return std::unexpected(String("the target ends with a '/'"));
+            }
+        }
+        const auto node = FindNode(root, parts);
+        if (!node.has_value()) {
+            return std::unexpected(node.error());
+        }
+        IntrusivePtr<ParticleEmitterComponent> emitter = (*node)->GetComponent<ParticleEmitterComponent>();
+        if (!emitter) {
+            return std::unexpected(String("the node has no ParticleEmitterComponent"));
+        }
+        return emitter;
     }
 
     inline StringView TopLevelField(StringView property) {
@@ -186,6 +223,59 @@ namespace BECore::ClipBinding {
     template <typename TSink>
     ClipBindReport BindClip(Timeline& timeline, TSink& sink, const SceneNode& root, const AnimationClip& clip, StringView name, BindScope& scope, float timeScale = 1.0f, size_t depth = 0);
 
+    /// What the setter of a `Particle` sub-track writes to: the emitter plays while the progress of the stretch is inside (0, 1) and the gate
+    /// is open. It stops an emitter it started when it dies, which is when the timeline does, however that ends: a clip cancelled in the middle of
+    /// its stretch would leave a looping effect running for ever. Never `Clear()`s: the particles alive finish
+    template <typename TGate>
+    class ParticleStretch : public RefCountedNonAtomic {
+    public:
+        ParticleStretch(IntrusivePtr<ParticleEmitterComponent> emitter, TGate gate) : _emitter(std::move(emitter)), _gate(std::move(gate)) {}
+
+        ~ParticleStretch() override {
+            if (_emitting) {
+                _emitter->Stop();
+            }
+        }
+
+        void Apply(float progress) {
+            const bool want = progress > 0.0f && progress < 1.0f && _gate();
+            if (want == _emitting) {
+                return;
+            }
+            _emitting = want;
+            if (want) {
+                _emitter->Play();
+            } else {
+                _emitter->Stop();
+            }
+        }
+
+    private:
+        IntrusivePtr<ParticleEmitterComponent> _emitter;
+        TGate _gate;
+        bool _emitting = false;
+    };
+
+    /// A tween over 0 to 1 for the stretch `start` to `start + length` of @p subTrack, times @p timeScale, whose setter starts and stops the
+    /// emitter at its edges. A tween, not two callbacks: a `yoyo`'s backward leg runs it mirrored, so the stop would come before the start
+    template <typename TSink>
+    void BindParticleSubTrack(Timeline& timeline, TSink& sink, const SceneNode& root, const ClipSubTrack& subTrack, StringView name, size_t index, float timeScale, ClipBindReport& counts) {
+        auto emitter = ResolveParticleTarget(root, StringView(subTrack.target.data(), subTrack.target.size()));
+        if (!emitter.has_value()) {
+            ++counts.subSkipped;
+            LOG_ERROR("Clip '{}': sub-track {} ('{}'): {}", name.empty() ? kUnnamedClip : name, index, subTrack.target, emitter.error());
+            return;
+        }
+        auto stretch = New<ParticleStretch<decltype(sink.MakeGate())>>(std::move(*emitter), sink.MakeGate());
+        const auto setter = [stretch](const float& progress) { stretch->Apply(progress); };
+        // A hold before the stretch, as a track has one: a `Seek` back to before it must stop the emitter
+        if (subTrack.start > 0.0f) {
+            timeline.Insert<float>(0.0f, 0.0f, 0.0f, {.duration = subTrack.start * timeScale}, setter);
+        }
+        timeline.Insert<float>(subTrack.start * timeScale, 0.0f, 1.0f, {.duration = subTrack.length * timeScale}, setter);
+        ++counts.particles;
+    }
+
     /// One sub-timeline per sub-track of @p clip, inserted at `start` times @p timeScale and bound through the same @p sink and @p root, so a
     /// nested clip writes through the layer of its parent. A sub-track that cannot be played is one `LOG_ERROR`, `Clip '<name>': sub-track <i>
     /// ('<clip>'): <why>`, and skipped. Adds what the nested clips bound to @p counts
@@ -193,6 +283,10 @@ namespace BECore::ClipBinding {
     void BindSubTracks(Timeline& timeline, TSink& sink, const SceneNode& root, const AnimationClip& clip, StringView name, BindScope& scope, float timeScale, size_t depth, ClipBindReport& counts) {
         for (size_t index = 0; index < clip.subTracks.size(); ++index) {
             const ClipSubTrack& subTrack = clip.subTracks[index];
+            if (subTrack.kind == ClipSubTrackKind::Particle) {
+                BindParticleSubTrack(timeline, sink, root, subTrack, name, index, timeScale, counts);
+                continue;
+            }
             if (subTrack.kind != ClipSubTrackKind::Clip) {
                 continue;
             }
@@ -209,6 +303,7 @@ namespace BECore::ClipBinding {
             counts.skipped += inner.skipped;
             counts.events += inner.events;
             counts.nested += 1 + inner.nested;
+            counts.particles += inner.particles;
             counts.subSkipped += inner.subSkipped;
             timeline.Insert(subTrack.start * timeScale, std::move(sub));
         }

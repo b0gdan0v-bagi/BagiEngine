@@ -30,11 +30,12 @@ namespace BECore {
         size_t skipped = 0;
         size_t events = 0;      ///< the events of the clip and of the nested ones, all bound
         size_t nested = 0;      ///< the nested clips bound, at any depth
-        size_t subSkipped = 0;  ///< the sub-tracks that are not played: unreadable, too deep, past the count, a speed out of bounds
+        size_t particles = 0;   ///< the `Particle` sub-tracks bound, of the clip and of the nested ones
+        size_t subSkipped = 0;  ///< the sub-tracks that are not played: unreadable, too deep, past the count, a speed out of bounds, a target that does not resolve
     };
 
     /// A track or a sub-track that `PlayClip` would skip, with the reason `PlayClip` logs. A track fault has `subTrack == kNone`, its index in
-    /// `track` and its path in `path`. A sub-track fault has `track == kNone`, its index in `subTrack` and the config name it names in `path`.
+    /// `track` and its path in `path`. A sub-track fault has `track == kNone`, its index in `subTrack` and what it names (the config name, the particle target) in `path`.
     /// `clip` is the config name of the nested clip the track or sub-track is in, empty for the clip given to `CheckClip`
     struct ClipTrackFault {
         static constexpr size_t kNone = static_cast<size_t>(-1);
