@@ -817,14 +817,15 @@ namespace BECore::Tests {
         EXPECT_TRUE(TryLocate(ButtonId("Go")).has_value()) << "the last good asset is not drawn below the banner";
     }
 
-    TEST_F(PanelAssetGameCommandTest, WithNoGameTheNameIsLetThroughAndTheRegistryMovingChecksTheAssetAgain) {
+    TEST_F(PanelAssetGameCommandTest, WithNoGameTheNameIsAnIssueUntilAGameThatRegistersItStarts) {
         // The scenes are being edited: no game is active
         GameManager::GetInstance().Shutdown();
         ASSERT_FALSE(GameManager::GetInstance().GetEditorTools().IsActive());
         ASSERT_NO_FATAL_FAILURE(Start(Format(kGameAsset, kDeal)));
-        EXPECT_TRUE(_widget->GetHolder().Issues().empty());
-        ASSERT_NO_FATAL_FAILURE(ClickGo("Deal"));
-        EXPECT_TRUE(_recorder.ids.empty()) << "a click on a name no registry has does nothing";
+        ASSERT_EQ(_widget->GetHolder().Issues().size(), 1U);
+        EXPECT_NE(_widget->GetHolder().Issues().front().message.find("unknown command"), String::npos);
+        EXPECT_FALSE(TryLocate(ButtonId("Deal")).has_value()) << "a first load that failed shows the banner alone";
+        EXPECT_TRUE(_recorder.ids.empty());
 
         const uint32_t before = _widget->GetHolder().Version();
         GameManager::GetInstance().Initialize();

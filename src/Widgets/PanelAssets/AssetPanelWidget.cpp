@@ -66,14 +66,7 @@ namespace BECore {
         return _configs != nullptr ? *_configs : CoreManager::GetConfigManager();
     }
 
-    void AssetPanelWidget::SetGameTools(const GameEditorTools* tools) {
-        _gameTools = tools;
-    }
-
     const GameEditorTools* AssetPanelWidget::GameTools() const {
-        if (_gameTools != nullptr) {
-            return _gameTools;
-        }
         return GameManager::IsInstanceCreated() ? &GameManager::GetInstance().GetEditorTools() : nullptr;
     }
 
@@ -87,9 +80,8 @@ namespace BECore {
             return true;
         }
         _namesGameCommand = true;
-        // The registry is empty while the scenes are edited, so a game's panel would show a banner there for no fault of its file
         const GameEditorTools* tools = GameTools();
-        return tools == nullptr || !tools->IsActive() || tools->FindCommand(name);
+        return tools != nullptr && tools->FindCommand(name);
     }
 
     void AssetPanelWidget::LoadAsset() {

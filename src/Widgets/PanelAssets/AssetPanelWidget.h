@@ -52,7 +52,8 @@ namespace BECore {
      *
      * **Game commands.** A command a button, a menu item or a field names may be a row of the editor's table or, while a game is active, a command that game registered
      * (`GameEditorTools::AddCommand`, `<prefix>.<name>`); the load checks it against the registry of that moment, so the asset is loaded again when the registry's version moves.
-     * With no game active such a name is not checked and a click on it does nothing. The asset's own `command` stays an editor row.
+     * With no game active (the registry is empty while the scenes are edited) such a name is an `unknown command` issue, and the asset turns valid when a game that registers it starts. The asset's
+     * own `command` stays an editor row.
      *
      * **Not offered.** An asset whose `command` the editor's host does not offer (`EditorHost.h`) is a panel the host cannot run: it stays closed, makes no model and no
      * window, and its command does nothing.
@@ -75,9 +76,6 @@ namespace BECore {
 
         /// The config manager the asset is read from; the one of `CoreManager` unless a test sets another. It must outlive the widget
         void SetConfigManager(const ConfigManager& configs);
-
-        /// The registry that decides which game commands a button may name; the active game's (`GameManager`) unless a test sets another. It must outlive the widget
-        void SetGameTools(const GameEditorTools* tools);
 
         /// Names the config to read, as the `asset` attribute does; call before `Initialize`
         void SetAsset(StringView name);
@@ -134,7 +132,7 @@ namespace BECore {
         [[nodiscard]] const GameEditorTools* GameTools() const;
         /// 0 without a registry
         [[nodiscard]] uint64_t RegistryVersion() const;
-        /// The load's predicate: an editor command, or, while a game is active, one of its registered commands; with no game active a name is let through
+        /// The load's predicate: an editor command, or, while a game is active, one of its registered commands
         bool IsKnownCommand(StringView name);
 
         BE_REFLECT_FIELD String _asset;
@@ -144,7 +142,6 @@ namespace BECore {
         PanelDrawResult _result;
         Vector<ModelEntry> _models;
         const ConfigManager* _configs = nullptr;
-        const GameEditorTools* _gameTools = nullptr;
         /// The last load found a command name that is no row of the editor's table, so the registry's moves can change its verdict
         bool _namesGameCommand = false;
         uint64_t _seenRegistryVersion = 0;
