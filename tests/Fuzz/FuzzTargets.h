@@ -112,6 +112,11 @@ namespace BECore::Fuzz {
     /// what follows an accepted file and an accepted start of a file change nothing
     void FuzzJpegSides(const uint8_t* data, size_t size);
 
+    /// ReadSkeletonData (BECore/Skeleton2D) over the bytes as an XML and as a binary file: a refusal is a line for the log; a skeleton that passes
+    /// plays through a two-track SkeletonAnimator with a cross-fade, every pose is whole and every vertex buffer is filled or untouched; the result is
+    /// judged finite only for numbers that cannot overflow (the validator bounds sizes, not magnitudes)
+    void FuzzSkeleton(const uint8_t* data, size_t size);
+
     /// ReadShaderBinary (BECore/Renderer/Shader): a shader whose interface and blobs agree, written back as the very bytes it was read from; every
     /// other file is a refusal that is a line for the log
     void FuzzShaderBinary(const uint8_t* data, size_t size);

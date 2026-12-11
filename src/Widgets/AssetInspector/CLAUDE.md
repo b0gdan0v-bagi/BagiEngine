@@ -11,7 +11,7 @@ The window of one asset, opened by a double click in the Asset Browser. Editor o
 `AssetInspectorRegistry` says which type a file gets. A type is an id, an `AssetKind` or a file name suffix (`.deck.json`), and a factory.
 
 - **Lookup:** the longest suffix the file name ends in (ASCII case ignored) wins over the kind. Of two registrations for the same suffix or the same kind the later wins, and a registered one wins over a built-in, so a game replaces the engine's. A file no type takes has a window with the common part alone.
-- **Built-in types** are added by one function in `AssetInspectorRegistry.cpp` that the first lookup calls (a static initializer in a file nothing refers to is dropped by the linker).
+- **Built-in types** are added by one function in `AssetInspectorRegistry.cpp` that the first lookup calls (a static initializer in a file nothing refers to is dropped by the linker). One is a built-in of a suffix (`.skeleton.xml`, `AddBuiltInSuffix`) and adds no extension to the Asset Browser, which `RegisterSuffix` would.
 - **A game's kind of file** is registered from a static initializer or at start-up, under `#if BE_WITH_EDITOR`, in a module that links `RuntimeModule`; the translation unit must be linked in, as for a field drawer (`src/Widgets/FieldDrawers/CLAUDE.md`, "A game's drawer"):
 
 ```cpp
@@ -86,6 +86,9 @@ They edit nothing, and what they cannot load is a warning line (`AssetInspectorT
 - **Model** (`ModelAssetInspector` over the pure `ModelPreview`, `.glb`): the counts, the import warnings, the clips to play and scrub, and the model in the pose, turned by a drag. No scene or component: the preview has its own `ModelAnimator`, `Renderer3D` and GPU form of the model, and draws into its target as the UI document does, by the same rules for the target.
   - The model's GPU form and the `Renderer3D` go after `IRenderer::WaitIdle` (a change of the file, another renderer, the end of the window). A renderer that refuses the model or a target is not asked again in every frame; without 3D the reason stands in place of the picture and the rest works.
   - It plays by the editor's frame time, only in frames that draw the window: game time stands still while the editor edits.
+- **Skeleton** (`SkeletonAssetInspector` over the pure `SkeletonPreview`, `.skeleton.xml` by suffix, so under `assets/` and `config/` alike): the counts, the sprites the Sprite Library has no picture for as warning lines, the clips to play and scrub, the skins as checkboxes (skin 0 is always on), the events the last steps passed, and the skeleton in the pose. No scene or component: the preview has its own animator, pose, `SkeletonSpriteSet` bound through the `TextureLibrary` and target, drawn as the UI document is, by the same rules for the target.
+  - The picture is fitted once to the bounds of the setup pose (per read, skin set and bind), never per frame, so a clip that leaves them is cut and a walk does not breathe. The sprites are rebound when the library's revision moves, and let go after `IRenderer::WaitIdle` (a change of the file, another renderer, the end of the window). A skeleton whose setup pose draws nothing says why in place of the picture.
+  - `.skeleton.bin` is not registered: the suffix's last extension, `.bin`, would put every binary file into the Asset Browser; a binary skeleton is cooked from the xml. It plays by the editor's frame time, only in frames that draw the window.
 
 ## Control API
 

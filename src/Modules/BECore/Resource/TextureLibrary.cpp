@@ -110,6 +110,7 @@ namespace BECore {
     }
 
     void TextureLibrary::AddOrUpdate(SpriteEntry entry) {
+        ++_revision;
         ReserveIndex(_entries.size() + 1);
         const size_t slot = FindSlot(entry.name);
         if (_slots[slot] != kFreeSlot) {
@@ -125,6 +126,7 @@ namespace BECore {
         if (entry == nullptr) {
             return;
         }
+        ++_revision;
         _entries.erase(_entries.begin() + (entry - _entries.data()));
         RebuildIndex(_entries.size());
     }
@@ -140,6 +142,7 @@ namespace BECore {
         if (GetSprite(to) != nullptr) {
             return false;
         }
+        ++_revision;
         _entries[static_cast<size_t>(entry - _entries.data())].name = to;
         RebuildIndex(_entries.size());
         return true;
@@ -189,6 +192,7 @@ namespace BECore {
     }
 
     void TextureLibrary::Clear() {
+        ++_revision;
         _entries.clear();
         _slots.clear();
     }
