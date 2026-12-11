@@ -25,6 +25,7 @@ These are included directly via `add_subdirectory()`:
 | pugixml | `src/Modules/pugixml/` | XML parsing |
 | ImGui | `src/Modules/imgui/` | Immediate mode GUI |
 | Box2D | `src/Modules/box2d/` | Box2D 3.2.0, 2D physics (MIT): static target `box2d`, built only for a target that links it (`EXCLUDE_FROM_ALL`). The wrapper `CMakeLists.txt` pins its options and builds the unedited upstream tree `box2d/` through upstream's own CMake file, which carries the determinism and SIMD flags. Version, files taken and update: its `README.md` |
+| Jolt Physics | `src/Modules/JoltPhysics/` | Jolt 5.7.0, 3D physics (MIT): static target `Jolt`, built only for a target that links it (`EXCLUDE_FROM_ALL`). The wrapper `CMakeLists.txt` includes upstream's `Jolt/Jolt.cmake` (not `Build/CMakeLists.txt`), pins its options, and keeps every SIMD option OFF because the PCH of `BECoreModule` rejects other target features. Version, files taken, pinned options and update: its `README.md` |
 | fmt | `src/Modules/fmt/` | Formatting library |
 | stb | `src/Modules/stb/` | `stb_truetype.h` for glyph metrics and rasterization (INTERFACE target `stb`; the implementation is compiled only in `BECore/Text/Font.cpp`; trusted font files only) |
 | RmlUi | `src/Modules/RmlUi/` | RmlUi 6.3 core (MIT), the third candidate for authoring UI screens. STATIC target `rmlui_core` (alias `RmlUi::Core`), added only when `ENGINE_UI_RMLUI=ON` and after the `ENGINE_NO_EXCEPTIONS` block (like GoogleTest). Its CMake file replaces the upstream ones; `RMLUI_FONT_ENGINE` is `none` by default (the host installs `RmlUiFontEngine` over the engine's `Font`, so no FreeType is needed) or `freetype` (RmlUi's own engine, needs FreeType installed; the host does not use it). The module `RmlUiHost` (`src/Modules/RmlUiHost/`) is its host |
@@ -63,7 +64,7 @@ The Emscripten SDK of the `web-*` presets is not in the tree: `python CI/scripts
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/EABase)
 
 # 2. SDL3 (git submodule), then SDL_image, then Vulkan-Headers
-# 3. Other vendored libraries: pugixml, imgui, fmt, stb, dr_libs, box2d
+# 3. Other vendored libraries: pugixml, imgui, fmt, stb, dr_libs, box2d, Jolt
 # 4. GoogleTest (if ENGINE_BUILD_TESTS) -- after the ENGINE_NO_EXCEPTIONS block, see below
 # 5. Reflection functions (add_reflection_target, be_add_game_reflection)
 # 6. Engine modules (BECore first!)

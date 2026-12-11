@@ -88,7 +88,7 @@ Parallel loops run in worker folders (`todo-loop`, "Parallel workers"; `tools/to
 
 ## Zones nobody edits
 
-The vendored code: `src/Modules/EABase/`, `box2d/`, `fmt/`, `imgui/`, `pugixml/`, `RmlUi/`, `stb/`, `tracy/`, and `external/`.
+The vendored code: `src/Modules/EABase/`, `box2d/`, `JoltPhysics/`, `fmt/`, `imgui/`, `pugixml/`, `RmlUi/`, `stb/`, `tracy/`, and `external/`.
 
 ## Classifier
 

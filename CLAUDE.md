@@ -28,14 +28,14 @@ BECore → Events → TaskSystem → Physics → RemoteControl → SDL → Vulka
 ```
 `BECore` includes headers of Events, TaskSystem and the SDL3 **library** (input types, files), never of the SDL module or of any module above it.
 
-**Stack:** CMake 3.31+ / Ninja, SDL3, ImGui, EASTL, pugixml, stb, dr_flac, fmt, Box2D, GoogleTest.
+**Stack:** CMake 3.31+ / Ninja, SDL3, ImGui, EASTL, pugixml, stb, dr_flac, fmt, Box2D, Jolt, GoogleTest.
 
 ```
 src/Application/  the application loop (RuntimeModule)
 src/Widgets/      editor panels and frame widgets, no game UI (.claude/rules/widgets-module.md)
-src/Modules/      engine modules (Physics/: Box2D's hooks and task bridge); RoomStore, RoomServer only with ENGINE_WITH_REMOTE_CONTROL,
+src/Modules/      engine modules (Physics/: Box2D's and Jolt's hooks and task bridges); RoomStore, RoomServer only with ENGINE_WITH_REMOTE_CONTROL,
                   RmlUiHost only with ENGINE_UI_RMLUI
-                  vendored, never edited, left out of searches: EABase, box2d, fmt, imgui, pugixml, RmlUi, stb, dr_libs, tracy
+                  vendored, never edited, left out of searches: EABase, box2d, JoltPhysics, fmt, imgui, pugixml, RmlUi, stb, dr_libs, tracy
 config/, assets/  engine content; a game's file of the same name wins (FileSystem/CLAUDE.md)
 tools/            Python and helper tools (tools/CLAUDE.md)
 ```
