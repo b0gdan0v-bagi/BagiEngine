@@ -312,6 +312,50 @@ namespace BECore::Tests {
         EXPECT_EQ(log.Count(LogLevel::Error, {"Tiny", "slangc was not found"}), 1u);
     }
 
+    TEST(ShaderLibraryTest, ACompileLeavesNoWorkFolderInTheCache) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        CookTestTree tree;
+        tree.Write(0, "shaders/Tiny.shader", kTinyDescriptor);
+        tree.Write(0, "shaders/Tiny.slang", TinySource(false));
+        WriteTinyBindings(tree, 0);
+        const Path folder = tree.Root() / "cache";
+        ShaderCache cache(folder);
+        ShaderLibrary library;
+        Vector<String> findings;
+        library.IndexForRun(tree.Sources(), &cache, findings);
+
+        EXPECT_NE(library.Resolve(PoolString::Intern(kTiny)), nullptr);
+
+        size_t folders = 0;
+        size_t files = 0;
+        static_cast<void>(WalkDirectory(folder.View(), WalkMode::Folder, [&](StringView, FileKind kind) {
+            folders += kind == FileKind::Directory ? 1 : 0;
+            files += kind == FileKind::File ? 1 : 0;
+            return true;
+        }));
+        EXPECT_EQ(folders, 0u) << "the library is never destroyed in a program, so a work folder must go with its compile";
+        EXPECT_EQ(files, 1u);
+    }
+
+    TEST(ShaderLibraryTest, ACacheFolderThatCannotBeMadeStillLetsTheShaderCompile) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        CookTestTree tree;
+        tree.Write(0, "shaders/Tiny.shader", kTinyDescriptor);
+        tree.Write(0, "shaders/Tiny.slang", TinySource(false));
+        WriteTinyBindings(tree, 0);
+        WriteFile(tree.Root() / "blocked", StringView("a file where a folder is needed"));
+        ShaderCache cache(tree.Root() / "blocked" / "cache");
+        ShaderLibrary library;
+        Vector<String> findings;
+        library.IndexForRun(tree.Sources(), &cache, findings);
+        LogRecorder log;
+
+        EXPECT_NE(library.Resolve(PoolString::Intern(kTiny)), nullptr);
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Tiny"}), 0u);
+    }
+
     TEST(ShaderLibraryTest, RefreshSeesALayerMountedLater) {
         CookTestTree tree;
         WriteCooked(tree, 0, "Early.shaderbin", MakeCooked("Early", 64));

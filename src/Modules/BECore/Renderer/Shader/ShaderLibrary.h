@@ -32,7 +32,8 @@ namespace BECore {
     /// What a compile of descriptors needs besides the content: the tools, a folder for their output and the forms to make
     struct ShaderCompileEnvironment {
         ShaderToolPaths tools;
-        /// Exists and is the caller's alone while the library or the cook compiles: one shader at a time uses it
+        /// Exists and is the caller's alone while the library or the cook compiles: one shader at a time uses it; empty in a run's environment, where
+        /// the library makes one per compile
         String workFolder;
         Vector<ShaderForm> forms{kAllShaderForms.begin(), kAllShaderForms.end()};
     };
@@ -68,7 +69,6 @@ namespace BECore {
     class ShaderLibrary {
     public:
         ShaderLibrary() = default;
-        ~ShaderLibrary();
         ShaderLibrary(const ShaderLibrary&) = delete;
         ShaderLibrary& operator=(const ShaderLibrary&) = delete;
 
@@ -107,8 +107,8 @@ namespace BECore {
          */
         void Index(const FileSystem& fs, ShaderCache* cache, ShaderCompileEnvironment environment, Vector<String>& findings);
 
-        /// `Index` for a program that runs: the tools of `FindShaderToolPaths`, `DesktopRunForms()` and a work folder below the cache's own, all made
-        /// at the first compile, so a process that compiles nothing starts no tool
+        /// `Index` for a program that runs: the tools of `FindShaderToolPaths` and `DesktopRunForms()` are found at the first compile, so a process
+        /// that compiles nothing starts no tool, and each compile works in a folder of its own that is removed when it is done
         void IndexForRun(const FileSystem& fs, ShaderCache* cache, Vector<String>& findings);
 
         /**
@@ -133,9 +133,7 @@ namespace BECore {
         const FileSystem* _fs = nullptr;
         ShaderCache* _cache = nullptr;
         ShaderCompileEnvironment _environment;
-        bool _runEnvironment = false;
         bool _environmentMade = false;
-        String _ownWorkFolder;
     };
 
 }  // namespace BECore

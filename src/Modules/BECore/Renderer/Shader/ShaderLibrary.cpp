@@ -6,6 +6,7 @@
 #include <BECore/Renderer/Shader/ShaderDescriptor.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <SDL3/SDL_platform_defines.h>
+#include <SDL3/SDL_stdinc.h>
 
 namespace BECore {
 
@@ -63,6 +64,63 @@ namespace BECore {
         }
 
         constexpr StringView kWorkFolderPrefix = "work-";
+        constexpr StringView kTempWorkFolder = "BagiEngineShaderWork";
+
+        /// The temp folder of the OS from its environment (the file layer knows none), empty when there is none
+        Path SystemTempFolder() {
+            for (const char* name : {"TMPDIR", "TEMP", "TMP"}) {
+                if (const char* value = SDL_getenv(name); value != nullptr && value[0] != '\0') {
+                    return Path(StringView(value));
+                }
+            }
+#if defined(SDL_PLATFORM_WINDOWS)
+            return {};
+#else
+            return Path(StringView("/tmp"));
+#endif
+        }
+
+        /// A folder `work-<unique>` for the tools of one compile, removed with the object. The cache folder is tried first and the system temp
+        /// folder when that is unusable, so a compile without a cache still has a place to work. The process never destroys its library, so a
+        /// folder owned by the library would be left behind by every run.
+        class ScopedWorkFolder {
+        public:
+            /// Makes nothing when @p wanted is false
+            ScopedWorkFolder(bool wanted, const Path& cacheFolder) {
+                if (!wanted) {
+                    return;
+                }
+                if (!cacheFolder.Empty()) {
+                    Make(cacheFolder);
+                }
+                if (_folder.empty()) {
+                    if (const Path temp = SystemTempFolder(); !temp.Empty()) {
+                        Make(temp / kTempWorkFolder);
+                    }
+                }
+            }
+            ~ScopedWorkFolder() {
+                if (!_folder.empty()) {
+                    static_cast<void>(RemoveTree(_folder));
+                }
+            }
+            ScopedWorkFolder(const ScopedWorkFolder&) = delete;
+            ScopedWorkFolder& operator=(const ScopedWorkFolder&) = delete;
+
+            [[nodiscard]] const String& Folder() const {
+                return _folder;
+            }
+
+        private:
+            void Make(const Path& parent) {
+                const String folder = String((parent / Format("{}{}", kWorkFolderPrefix, ShaderCache::UniqueName())).View());
+                if (CreateDirectories(folder)) {
+                    _folder = folder;
+                }
+            }
+
+            String _folder;
+        };
 
         /// The shader of the descriptor file @p file, compiled through @p cache when there is one; the error is findings, each starting with the file
         std::expected<CompiledShader, Vector<String>> CompileDescriptorFile(const FileSystem& fs, StringView name, const String& file, const ShaderCompileEnvironment& environment,
@@ -210,12 +268,6 @@ namespace BECore {
         }
     }
 
-    ShaderLibrary::~ShaderLibrary() {
-        if (!_ownWorkFolder.empty()) {
-            static_cast<void>(RemoveTree(_ownWorkFolder));
-        }
-    }
-
     void ShaderLibrary::IndexDescriptors(const FileSystem& fs) {
         _descriptors.clear();
         for (const auto& [name, virtualPath] : EnumerateShaders(fs, ShaderContent::kDescriptorExtension)) {
@@ -227,7 +279,6 @@ namespace BECore {
         _fs = &fs;
         _cache = cache;
         _environment = std::move(environment);
-        _runEnvironment = false;
         _environmentMade = true;
         LoadCooked(fs, findings);
         IndexDescriptors(fs);
@@ -235,7 +286,6 @@ namespace BECore {
 
     void ShaderLibrary::IndexForRun(const FileSystem& fs, ShaderCache* cache, Vector<String>& findings) {
         Index(fs, cache, {}, findings);
-        _runEnvironment = true;
         _environmentMade = false;
     }
 
@@ -249,18 +299,22 @@ namespace BECore {
             _environment.tools = std::move(*tools);
         }
         _environment.forms = DesktopRunForms();
-        if (_cache != nullptr && !_cache->Folder().Empty()) {
-            const String folder = String((_cache->Folder() / Format("{}{}", kWorkFolderPrefix, ShaderCache::UniqueName())).View());
-            if (CreateDirectories(folder)) {
-                _ownWorkFolder = folder;
-                _environment.workFolder = folder;
-            }
-        }
         return _environment;
     }
 
     const CompiledShader* ShaderLibrary::CompileDescriptor(ShaderId id, const String& virtualPath) {
-        auto compiled = CompileDescriptorFile(*_fs, id.ToStringView(), virtualPath, EnvironmentForCompile(), _cache);
+        const ShaderCompileEnvironment& environment = EnvironmentForCompile();
+        // An environment without a work folder (a run's) gets one per compile; with no tool there is nothing to work for
+        const bool needsWork = environment.workFolder.empty() && !environment.tools.slangc.empty();
+        const ScopedWorkFolder work(needsWork, _cache != nullptr ? _cache->Folder() : Path());
+        ShaderCompileEnvironment withWork;
+        const ShaderCompileEnvironment* used = &environment;
+        if (!work.Folder().empty()) {
+            withWork = environment;
+            withWork.workFolder = work.Folder();
+            used = &withWork;
+        }
+        auto compiled = CompileDescriptorFile(*_fs, id.ToStringView(), virtualPath, *used, _cache);
         if (!compiled) {
             for (const String& finding : compiled.error()) {
                 LOG_ERROR("Shader '{}' cannot be built: {}", id.ToStringView(), finding);
