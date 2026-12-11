@@ -41,3 +41,10 @@ A shader is content: `config/shaders/<Name>.shader` is its descriptor, `<Name>.s
 - **One shader, one set of bytes:** the table is in the order of `(form, stage)` and each blob starts where the one before ends, so a repeated entry, an overlap, a gap and trailing bytes are all refusals, and the writer gives back the file that was read. The write is deterministic, which the cook relies on to give the same bytes twice.
 - A form the file lacks is allowed (a cook of fewer forms; `ShaderBlobs::Find` says null), but a form present has a vertex blob, and a fragment blob exactly when the reflection says the shader has a fragment stage.
 - A version mismatch says which side is older. The version moves with the layout and nothing else: the code of a blob is the tools' business.
+
+## `ShaderLibrary`
+
+`ShaderLibrary` holds `CompiledShader`s by `ShaderId` (the file stem). It is not a service and no backend reads it yet (stage 2 of `shader-assets`). Two ways to fill it, both through the `FileSystem` layers, and a problem with one file is a finding (`<virtual path>: <message>`) while the others still load:
+
+- `LoadCooked` reads every `config/shaders/<Name>.shaderbin` (direct children of the folder only; the top layer's file of a name wins; a file whose name is not its stem is refused).
+- `CompileDescriptors` compiles the `.shader` files whose name has no shader yet, so a cooked shader is never compiled again. `MakeShaderCompileRequest` (the cook uses it too) resolves the source through the layers, top first, and passes the `shaders` folder of every layer, top first, as the include folders: a game replaces a source or an include by shipping a file of the same name, and a source of an upper layer includes what a lower one holds. Missing tools are one finding for all the shaders (`CheckShaderCompileEnvironment`), not one each.

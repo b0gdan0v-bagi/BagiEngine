@@ -19,6 +19,9 @@ namespace BECore {
     inline constexpr size_t kShaderFormCount = EnumUtils<ShaderForm>::Count();
     inline constexpr size_t kShaderStageCount = EnumUtils<ShaderStage>::Count();
 
+    /// Every form, in the order of the enum: what a cook makes and a verify expects
+    inline constexpr Array<ShaderForm, kShaderFormCount> kAllShaderForms{ShaderForm::VulkanSpirv, ShaderForm::SdlSpirv, ShaderForm::Metal, ShaderForm::GlslEs};
+
     /// The tools' arguments of each form. They reproduce the steps of `cmake/BagiShaders.cmake` and the three backend modules, which stay the
     /// source of the shipped shaders until stage 3 of `shader-assets` removes them and makes this file the one place.
     namespace ShaderFormArguments {
