@@ -2,7 +2,7 @@
 
 ## Overview
 
-2D physics over Box2D (`src/Modules/box2d/`): the components of a scene's physics world, and under them the process-wide hooks and a bridge from Box2D's tasks to a `ThreadPool`. **Only this module includes Box2D and Jolt** (and its tests; Jolt's side: `src/Physics/Jolt/CLAUDE.md`). BECore knows nothing of it, and a game uses `PhysicsWorld2D.h`, `PhysicsContacts.h`, `PhysicsDebugDraw.h`, `PhysicsSimulation.h`, `ColliderHandles.h`, `PhysicsVec3.h` and `Components/`, which include no `box2d/` header (`box2d` is linked `PRIVATE`); the headers that do are in `Internal/`, for the sources of this module and its tests. Links `BECoreModule` and `TaskSystemModule`; `RuntimeModule` links it, and every executable of `be_link_engine` links it `WHOLE_ARCHIVE`.
+2D physics over Box2D (`src/Modules/box2d/`) and 3D over Jolt, through the same components: the components of a scene's physics world, and under them the process-wide hooks and a bridge from Box2D's tasks to a `ThreadPool`. **Only this module includes Box2D and Jolt** (and its tests; Jolt's side: `src/Physics/Jolt/CLAUDE.md`). BECore knows nothing of it, and a game uses `PhysicsWorld2D.h`, `PhysicsContacts.h`, `PhysicsDebugDraw.h`, `PhysicsSimulation.h`, `ColliderHandles.h`, `PhysicsVec3.h` and `Components/`, which include no `box2d/` header (`box2d` is linked `PRIVATE`); the headers that do are in `Internal/`, for the sources of this module and its tests. Links `BECoreModule` and `TaskSystemModule`.
 
 ## World (`PhysicsWorld2D`)
 
@@ -63,7 +63,7 @@ A `JointComponent` (revolute, prismatic, distance, weld) joins the bodies of two
 - It is refused as `NotPlaying` while the scenes are edited (it would move the authored scene outside the undo history), `NotPaused`, or `NoWorld` (no active scene or world component, the running one disabled, or Box2D has no place for a world). `CheckStep()` asks the same without building anything, so it cannot foresee the last.
 - `MakeReport()` reads the world of the active scene, 2D or 3D; without a built one every number is 0. `contacts` counts the pairs Box2D tracks, touching or only close (3D: the pairs of solid shapes in touch, sensors not counted), not the entries of `GetContacts()`.
 - The control methods `physics_pause {paused?}` and `physics_step {}` (`PhysicsSimulationControl`, registered by `Application`) answer the report. A `paused` that is no boolean is `invalid_params`; a refused step is `not_playing`, `not_paused` or `no_world`. The step runs inside the call, a safe point of the frame, so under `--manual-clock` it needs no `step` of the game.
-- The editor's Physics panel (`src/Widgets/PhysicsPanel/`) shows the report and drives both; its Step waits for the next `NewFrameEvent`, outside the widgets' update, and its model resumes the physics when it dies, so the Game mode is never left frozen.
+- The editor's Physics panel (`src/Widgets/PhysicsPanel/`) shows the report and drives both; its Step waits for the next `NewFrameEvent`, outside the widgets' update, and its model resumes the physics when it dies.
 
 ## Contacts
 
@@ -103,7 +103,7 @@ A `JointComponent` (revolute, prismatic, distance, weld) joins the bodies of two
 
 `ColliderHandles.h` gives an editor the grips of a box, sphere or capsule collider (no other, subclasses neither) and the sizes a drag gives.
 
-- The outline is of the shape a world would make now, read from the components through `ColliderShapeBuilder` and the placement of the step, so it needs no world. Enabled flags are not asked; where no shape would be made there are no handles. An editor asks every frame, so a refusal formats no message and allocates nothing.
+- The outline is of the shape a world would make now, from the components (`ColliderShapeBuilder`, the step's placement), so it needs no world. Enabled flags are not asked; where no shape would be made there are no handles. An editor asks every frame, so a refusal formats no message and allocates nothing.
 - A box stays symmetric about its centre and `offset` is never written. A round shape that a capsule has become keeps the handles of both its sizes.
 - A drag never stores 0, which means "fit the box of the node", and never less than still gives a shape. The sizes it does not drag keep their stored bits, a 0 included, so a cancel is exact.
 
@@ -134,7 +134,7 @@ The same steps give the same bits on every platform and with any number of worke
 - every source that includes a Box2D header compiles with `BE_DETERMINISTIC_FLOAT_OPTION` (`cmake/BagiEngine.cmake`; Box2D's inline math compiles in the includer), and never with fast math;
 - Box2D keeps upstream's SIMD choice and single precision (`src/Modules/box2d/CMakeLists.txt`); on the web that is WebAssembly SIMD, so every page needs a browser that has it (`tools/web/CLAUDE.md`).
 
-The other modules are compiled with floating-point contraction, so a value that must be bit-equal across platforms is computed inside this module: every number that reaches Box2D or a transform comes from the local values of the transforms, composed with Box2D's inline math (`Internal/PhysicsPose`), never from the world cache of `TransformComponent`, `Mat4`, `Affine2D` or the trigonometry of libm. There are two references. `Box2dDeterminismTest` expects the numbers of `box2d/shared/determinism.h` (Box2D and the bridge); `PhysicsDeterminismTest` those of `tests/BECore/Physics/data/DeterminismReference.txt` for `DeterminismScene.xml`. A miss means the build or the math changed, not that a number needs updating; the file is replaced by hand, from the lines the failing test prints, only when the scene changed on purpose. It was taken on arm64 macOS: a Windows or x86 build giving the same lines is the cross-platform proof.
+The other modules are compiled with floating-point contraction, so a value that must be bit-equal across platforms is computed inside this module: every number that reaches Box2D or a transform comes from the local values of the transforms, composed with Box2D's inline math (`Internal/PhysicsPose`), never from the world cache of `TransformComponent`, `Mat4`, `Affine2D` or the trigonometry of libm. There are three references. `Box2dDeterminismTest` expects the numbers of `box2d/shared/determinism.h` (Box2D and the bridge); `PhysicsDeterminismTest` and `PhysicsDeterminism3DTest` those of `tests/BECore/Physics/data/DeterminismReference.txt` and `Determinism3DReference.txt` for their scenes (the 3D world: `Jolt/CLAUDE.md`). A miss means the build or the math changed, not that a number needs updating; a file is replaced by hand, from the lines the failing test prints, only when its scene changed on purpose. They were taken on arm64 macOS: a Windows or x86 build giving the same lines is the cross-platform proof.
 
 ## A new Box2D tag
 
