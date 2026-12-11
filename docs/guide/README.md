@@ -34,10 +34,11 @@ A guide for a person who is new to the engine. Each page is one task, done from 
 19. [A tutorial](tutorial.md): play the demo's tour, read the steps that describe it, put its screen on a scene, write the C++ that answers for the game, keep the progress, and play the tour from a Python script.
 20. [A board](board.md): play the demo's board of tiles and pieces, read the zones, the node files and the view a game publishes, wire the pointer in data, write a layout of your own, and see what a game does to move onto it.
 21. [An animated 3D model](animated-model.md): take a character from a `.glb` file, look at it in the editor, make it walk and wave in a 3D scene, send an event at each step, and answer a click in C++.
+22. [Animation clips](animation-clips.md): make a badge pulse from a file of tracks, with an event, a clip inside a clip, a particle effect and a sound on the same line of time, and see what a mistyped path leaves in the log.
 
 ## Where to start
 
-**You make scenes and screens (a designer, an artist).** Start with "Run the demo", then "Your first scene", "A UI screen", "A prefab and its overrides", "A tween and a timeline", "Config and reflection", "Input actions", "The editor" and "Where the data lives", and "An animated 3D model" when your game has 3D characters.
+**You make scenes and screens (a designer, an artist).** Start with "Run the demo", then "Your first scene", "A UI screen", "A prefab and its overrides", "A tween and a timeline", "Animation clips", "Config and reflection", "Input actions", "The editor" and "Where the data lives", and "An animated 3D model" when your game has 3D characters.
 
 **You write Python (tools, bots, tests).** "Run the demo" shows the game you will drive, then "The C++ rules" for the code you will read next to it, then "Config and reflection", "Input actions", "The control API from Python" and "Test a game", and "Where the data lives" when you touch content.
 
