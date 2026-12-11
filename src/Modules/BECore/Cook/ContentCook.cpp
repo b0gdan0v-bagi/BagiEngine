@@ -3,10 +3,12 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Cook/ContentRootRead.h>
 #include <BECore/Cook/DocumentCook.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Reflection/BinarySerializer.h>
+#include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Reflection/SchemaHash.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneLoader.h>
@@ -60,6 +62,16 @@ namespace BECore {
             row.path = String(path);
             row.outcome = CookOutcome::Failed;
             row.messages.push_back(eastl::move(message));
+        }
+
+        void FailRoot(CookReport& report, size_t layer, const ContentRoot& root, StringView path, String message) {
+            Fail(report, layer, path, eastl::move(message));
+            report.rows.back().mount = String(root.mount);
+        }
+
+        bool IsDirectory(const Path& path) {
+            const Optional<FileInfo> info = GetFileInfo(path);
+            return info.has_value() && info->kind == FileKind::Directory;
         }
 
         bool IsBinaryOrXml(const Path& path) {
@@ -187,6 +199,70 @@ namespace BECore {
             }
         }
 
+        /// Cooks the document @p file of @p root, read from @p source, into @p target; nothing is written when a finding is made
+        void CookDocument(const ContentRoot& root, const ContentRootFile& file, const Path& source, const Path& target, Vector<String>& findings) {
+            const ContentRootDocument document{{}, source, 0, file.kind.typeIndex, file.kind.name, false};
+            auto opened = OpenContentRootDocument(root, document);
+            if (!opened) {
+                findings.push_back(eastl::move(opened.error()));
+                return;
+            }
+            const ContentCooker& cooker = root.types[file.kind.typeIndex].cooker;
+            BinarySerializer writer;
+            cooker.cook(cooker, opened->Reader(), writer, findings);
+            opened->Finish(findings);
+            if (findings.empty()) {
+                SaveCooked(writer, target, findings);
+            }
+        }
+
+        /// The cook of the files below the folder of @p root in one layer of its mount
+        void CookRootLayer(const ContentRoot& root, size_t layerIndex, const Path& layer, const Path& outDir, CookReport& report) {
+            const Path folder = layer / root.folder;
+            if (!IsDirectory(folder)) {
+                return;
+            }
+            String listError;
+            const Vector<ContentRootFile> files = ListContentRootFiles(root, folder, listError);
+            if (!listError.empty()) {
+                FailRoot(report, layerIndex, root, root.folder, eastl::move(listError));
+                return;
+            }
+            const Path outFolder = CookedContentRootFolder(outDir, layerIndex, root);
+            // A failure here shows again as the failure of the first file that needs the folder
+            static_cast<void>(CreateDirectories(outFolder));
+
+            for (const ContentRootFile& file : files) {
+                CookRow row;
+                row.layer = layerIndex;
+                row.mount = String(root.mount);
+                row.path = Format("{}/{}", root.folder, file.relative.View());
+
+                bool cooked = false;
+                if (IsSkippedByCook(file.relative)) {
+                    row.outcome = CookOutcome::Skipped;
+                    report.rows.push_back(eastl::move(row));
+                    continue;
+                }
+                if (file.kind.kind == ContentPathKind::Misplaced) {
+                    row.messages.push_back(file.kind.reason);
+                } else if (file.bothForms) {
+                    row.messages.push_back("a source document and a cooked one of this name are in one layer: the loader refuses both, keep one");
+                } else if (file.kind.kind == ContentPathKind::Xml) {
+                    CookDocument(root, file, folder / file.relative, outFolder / file.cookedForm, row.messages);
+                    cooked = true;
+                } else {
+                    CopyOne(folder / file.relative, outFolder / file.relative, row.messages);
+                }
+                if (!row.messages.empty()) {
+                    row.outcome = CookOutcome::Failed;
+                } else {
+                    row.outcome = cooked ? CookOutcome::Cooked : CookOutcome::Copied;
+                }
+                report.rows.push_back(eastl::move(row));
+            }
+        }
+
         void CookLayer(const FileSystem& fs, size_t layerIndex, const Path& layer, const Path& outDir, const ContentCookRegistry& registry, CookReport& report) {
             String listError;
             const Vector<Path> files = ListContentFiles(layer, listError);
@@ -286,6 +362,42 @@ namespace BECore {
         return PathExtension(file.View()) == kMarkdownExtension;
     }
 
+    Vector<ContentRootFile> ListContentRootFiles(const ContentRoot& root, const Path& folder, String& error) {
+        Vector<ContentRootFile> result;
+        const String binarySuffix = BinarySuffixOf(root.suffix);
+        // Which of the two forms each document has, so both files of a document can say so
+        HashMap<String, uint8_t> forms;
+        constexpr uint8_t kXmlForm = 1;
+        constexpr uint8_t kBinaryForm = 2;
+        for (const Path& relative : ListContentFiles(folder, error)) {
+            ContentRootFile file;
+            file.kind = ClassifyContentPath(root, relative.View());
+            if (file.kind.kind == ContentPathKind::Other && !file.kind.reason.empty()) {
+                continue;
+            }
+            if (file.kind.kind == ContentPathKind::Xml || file.kind.kind == ContentPathKind::Binary) {
+                forms[Format("{}/{}", file.kind.typeIndex, file.kind.name)] |= file.kind.kind == ContentPathKind::Xml ? kXmlForm : kBinaryForm;
+            }
+            if (file.kind.kind == ContentPathKind::Xml) {
+                String cooked(relative.View().substr(0, relative.View().size() - root.suffix.size()));
+                cooked += binarySuffix;
+                file.cookedForm = Path(cooked);
+            }
+            file.relative = relative;
+            result.push_back(eastl::move(file));
+        }
+        for (ContentRootFile& file : result) {
+            if (file.kind.kind == ContentPathKind::Xml || file.kind.kind == ContentPathKind::Binary) {
+                file.bothForms = forms[Format("{}/{}", file.kind.typeIndex, file.kind.name)] == (kXmlForm | kBinaryForm);
+            }
+        }
+        return result;
+    }
+
+    Path CookedContentRootFolder(const Path& cookedDir, size_t layer, const ContentRoot& root) {
+        return cookedDir / Format("{}{}", kLayerFolderPrefix, layer) / root.mount / root.folder;
+    }
+
     bool CookReport::Ok() const {
         return Count(CookOutcome::Failed) == 0;
     }
@@ -301,7 +413,14 @@ namespace BECore {
     String CookReport::ToText() const {
         String text;
         for (const CookRow& row : rows) {
-            const String where = row.path.empty() ? Format("layer{}", row.layer) : Format("layer{}/{}/{}", row.layer, kConfigFolder, row.path);
+            // A row with no path (an unusable folder) names its layer, and its mount unless that is `config`
+            String where = Format("layer{}", row.layer);
+            if (row.mount != kConfigFolder || !row.path.empty()) {
+                where += Format("/{}", row.mount);
+            }
+            if (!row.path.empty()) {
+                where += Format("/{}", row.path);
+            }
             if (row.outcome != CookOutcome::Failed) {
                 text += Format("{}: {}\n", EnumUtils<CookOutcome>::ToString(row.outcome), where);
                 continue;
@@ -314,7 +433,7 @@ namespace BECore {
         return text;
     }
 
-    CookReport CookContent(const FileSystem& fs, const Path& outDir, const ContentCookRegistry& registry) {
+    CookReport CookContent(const FileSystem& fs, const Path& outDir, const ContentCookRegistry& registry, const ContentRootRegistry& roots) {
         CookReport report;
         const Vector<Path> layers = fs.GetMountLayers(MountPoints::config);
         if (layers.empty()) {
@@ -325,6 +444,13 @@ namespace BECore {
         Vector<Path> guarded = layers;
         for (const Path& layer : fs.GetMountLayers(MountPoints::assets)) {
             guarded.push_back(layer);
+        }
+        for (const ContentRoot& root : roots.All()) {
+            if (root.mount != MountPoints::assets.View()) {
+                for (const Path& layer : fs.GetMountLayers(PoolString::Intern(root.mount))) {
+                    guarded.push_back(layer);
+                }
+            }
         }
         for (const Path& layer : guarded) {
             if (IsInside(outDir, layer)) {
@@ -343,6 +469,15 @@ namespace BECore {
 
         for (size_t layerIndex = 0; layerIndex < layers.size(); ++layerIndex) {
             CookLayer(fs, layerIndex, layers[layerIndex], outDir, registry, report);
+        }
+        for (const ContentRoot& root : roots.All()) {
+            const Vector<Path> rootLayers = fs.GetMountLayers(PoolString::Intern(root.mount));
+            if (rootLayers.empty()) {
+                FailRoot(report, 0, root, "", Format("the file system has no '{}' layer for the content root '{}'", root.mount, root.name));
+            }
+            for (size_t layerIndex = 0; layerIndex < rootLayers.size(); ++layerIndex) {
+                CookRootLayer(root, layerIndex, rootLayers[layerIndex], outDir, report);
+            }
         }
         return report;
     }

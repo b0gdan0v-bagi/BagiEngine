@@ -1,6 +1,7 @@
 #include "ConfigManager.h"
 
 #include <BECore/Application/CommandLine.h>
+#include <BECore/Cook/ContentRootRead.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
@@ -73,8 +74,9 @@ namespace BECore {
             return PathExtension(path.View()) == kBinaryExtension;
         }
 
-        /// The content of the `.bin` at @p path once it is a valid document with a stamp that this program accepts, or the reason it is not
-        std::expected<BinaryContent, String> LoadCheckedBinary(const Path& path) {
+        /// The content of the `.bin` at @p path once it is a valid document with a stamp that this program accepts (and, when @p expectedType
+        /// is not empty, a stamp of that type), or the reason it is not
+        std::expected<BinaryContent, String> LoadCheckedBinary(const Path& path, StringView expectedType = {}) {
             auto content = LoadContentFile(path);
             if (!content) {
                 return content;
@@ -89,6 +91,9 @@ namespace BECore {
             const auto stamp = CheckContentStamp(reader, path.View());
             if (!stamp) {
                 return std::unexpected(stamp.error());
+            }
+            if (!expectedType.empty() && stamp->rootType != expectedType) {
+                return std::unexpected(Format("{}: the file holds a {}, its folder holds {}; cook the content again", path.View(), stamp->rootType, expectedType));
             }
             return content;
         }
@@ -548,6 +553,61 @@ namespace BECore {
             }
             filesToLoad.push_back({eastl::move(paths[i]), names[i]});
         }
+    }
+
+    void ConfigManager::LoadContentRoots(const ContentRootRegistry& roots) {
+        BE_PROFILE_SCOPE("ConfigManager::LoadContentRoots");
+        ASSERT(_initialized.load(std::memory_order_acquire));
+        for (const ContentRoot& root : roots.All()) {
+            const PoolString rootName = PoolString::Intern(root.name);
+            {
+                LockGuard lock(_writeMutex);
+                if (eastl::find(_loadedRoots.begin(), _loadedRoots.end(), rootName) != _loadedRoots.end()) {
+                    continue;
+                }
+                _loadedRoots.push_back(rootName);
+            }
+            const ContentRootListing listing = ListContentRootDocuments(GetFileSystem(), root);
+            for (const String& error : listing.errors) {
+                LOG_ERROR("[ConfigManager] Content root '{}': {}", root.name, error);
+            }
+            size_t added = 0;
+            for (const ContentRootDocument& document : listing.documents) {
+                const PoolString name = PoolString::Intern(Format("{}/{}/{}", root.name, root.types[document.typeIndex].folder, document.name));
+                added += AddContentDocument(root, document, name) ? 1 : 0;
+            }
+            LOG_INFO("[ConfigManager] Content root '{}': {} documents", root.name, added);
+        }
+    }
+
+    bool ConfigManager::AddContentDocument(const ContentRoot& root, const ContentRootDocument& document, PoolString name) {
+        ConfigEntry entry;
+        entry.filePath = document.realPath;
+        if (document.binary) {
+            auto content = LoadCheckedBinary(document.realPath, root.types[document.typeIndex].cooker.rootType);
+            if (!content) {
+                LOG_ERROR("[ConfigManager] Failed to load content document: {} from {}: {}", name.ToStringView(), document.realPath.View(), content.error());
+                return false;
+            }
+            entry.content = eastl::move(*content);
+            entry.binary = true;
+        } else {
+            WithConfigText(document.realPath, [&entry](StringView text) {
+                entry.doc = ParseConfigText(text);
+                entry.fileHash = HashFileText(text);
+            });
+            if (!entry.doc) {
+                LOG_ERROR("[ConfigManager] Failed to load content document: {} from {}", name.ToStringView(), document.realPath.View());
+                return false;
+            }
+        }
+        LockGuard lock(_writeMutex);
+        if (_configs.find(name) != _configs.end()) {
+            LOG_ERROR("[ConfigManager] Content document '{}' from {}: a config of this name is loaded, the document is not", name.ToStringView(), document.realPath.View());
+            return false;
+        }
+        _configs[name] = eastl::move(entry);
+        return true;
     }
 
     Task<void> ConfigManager::LoadConfigAsync(Path path, PoolString name) {
