@@ -36,6 +36,22 @@ namespace BECore::Tests {
         });
     }
 
+    TEST(SdlGpuShaderTest, TheContentShadersOfTheModuleHaveBothStagesOnEveryDriver) {
+        ForEachSdlGpuBackend(kSide, kSide, [](SdlGpuRendererBackend&, SdlGpuDriver driver) {
+            const bool metal = driver == SdlGpuDriver::Metal;
+            for (const SdlGpuShaderStage stage : {SdlGpuShaderStage::Vertex, SdlGpuShaderStage::Fragment}) {
+                const Optional<SdlGpuShaderCode> code = FindSdlGpuStage("ImGui"_intern, driver, stage);
+                ASSERT_TRUE(code);
+                EXPECT_FALSE(code->code.empty());
+                EXPECT_STREQ(code->entryPoint, !metal ? "main" : (stage == SdlGpuShaderStage::Vertex ? "vsMain" : "fsMain"));
+            }
+            EXPECT_TRUE(FindSdlGpuStage("EmptyFragment"_intern, driver, SdlGpuShaderStage::Fragment));
+            EXPECT_FALSE(FindSdlGpuStage("NoSuchShader"_intern, driver, SdlGpuShaderStage::Vertex));
+            // A depth-only shader's stage the library has none of is no stage, not an empty one
+            EXPECT_FALSE(FindSdlGpuStage(ShaderIds::shadowDepth3D, driver, SdlGpuShaderStage::Fragment));
+        });
+    }
+
     TEST(SdlGpuShaderTest, TheImGuiPipelineIsMadeOnEveryDriver) {
         ForEachSdlGpuBackend(kSide, kSide, [](SdlGpuRendererBackend& backend, SdlGpuDriver driver) {
             ASSERT_NE(backend.GetSdlDevice(), nullptr);
