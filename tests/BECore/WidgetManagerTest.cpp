@@ -1,5 +1,7 @@
 #include "WidgetManagerTest.h"
 
+#include <BECore/Application/CommandLine.h>
+#include <BECore/Application/RunMode.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -7,6 +9,7 @@
 #include <BECore/Widgets/WidgetList.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Generated/WidgetManagerTest.gen.hpp>
@@ -76,6 +79,41 @@ namespace BECore::Tests {
 
         EXPECT_EQ(_manager.GetMode(), RunMode::Game);
         EXPECT_EQ(LifecycleWidget::log, (Log{"create:1"}));
+    }
+
+    TEST_F(WidgetManagerTest, CreateRequestedWidgetsGameCreatesTheGameSet) {
+        _manager.CreateRequestedWidgets(RunMode::Game);
+
+        EXPECT_EQ(_manager.GetMode(), RunMode::Game);
+        EXPECT_EQ(LifecycleWidget::log, (Log{"create:1"}));
+    }
+
+    TEST_F(WidgetManagerTest, CreateRequestedWidgetsResolvesEditorForTheBuild) {
+        LogRecorder recorder;
+
+        _manager.CreateRequestedWidgets(RunMode::Editor);
+        LogEvent::Flush();
+
+        if constexpr (kEditorBuilt) {
+            EXPECT_EQ(_manager.GetMode(), RunMode::Editor);
+            EXPECT_EQ(LifecycleWidget::log, (Log{"create:2", "create:3"}));
+            EXPECT_EQ(recorder.Count(LogLevel::Warning, {"BE_WITH_EDITOR"}), 0u);
+        } else {
+            EXPECT_EQ(_manager.GetMode(), RunMode::Game);
+            EXPECT_EQ(LifecycleWidget::log, (Log{"create:1"}));
+            EXPECT_EQ(recorder.Count(LogLevel::Warning, {"BE_WITH_EDITOR"}), 1u);
+        }
+        EXPECT_EQ(recorder.Count(LogLevel::Info, {"Run mode: ", kEditorBuilt ? "Editor" : "Game"}), 1u);
+    }
+
+    // The caller settled the mode (Application::Initialize applies the flags): the manager neither re-reads the flags nor the file
+    TEST_F(WidgetManagerTest, CreateRequestedWidgetsIgnoresTheCommandLine) {
+        CoreManager::GetCommandLine().Set(Vector<String>{String("--game")});
+
+        _manager.CreateRequestedWidgets(RunMode::Editor);
+        CoreManager::GetCommandLine().Set(Vector<String>{});
+
+        EXPECT_EQ(_manager.GetMode(), kEditorBuilt ? RunMode::Editor : RunMode::Game);
     }
 
     TEST_F(WidgetManagerTest, WidgetsAreDestroyedWithTheirManager) {

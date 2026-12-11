@@ -19,7 +19,7 @@
 #include <EASTL/vector.h>
 #include <EASTL/variant.h>
 
-// Стандартные библиотеки C++
+// C++ standard library
 #include <algorithm>
 #include <atomic>
 #include <cassert>

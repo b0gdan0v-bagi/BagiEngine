@@ -52,8 +52,8 @@ namespace BECore {
         return _height;
     }
 
-    void VulkanTexture::SetLoaded(PoolString path, VulkanTexturePipeline& pipeline, VkDevice device, VkDescriptorPool descriptorPool, VkImage image, VkDeviceMemory memory,
-                                  VkImageView imageView, VkDescriptorSet descriptorSet, uint32_t width, uint32_t height, uint32_t mipLevels) {
+    void VulkanTexture::SetLoaded(PoolString path, VulkanTexturePipeline& pipeline, VkDevice device, VkDescriptorPool descriptorPool, VkImage image, VkDeviceMemory memory, VkImageView imageView,
+                                  VkDescriptorSet descriptorSet, uint32_t width, uint32_t height, uint32_t mipLevels) {
         pipeline.Adopt(*this);
         _pipeline = &pipeline;
         _path = path;

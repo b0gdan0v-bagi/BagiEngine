@@ -64,7 +64,7 @@ namespace BECore {
             }
         }
 
-        enum class Phase : uint8_t { Idle, Connecting, Ready, Failed, Cancelled };
+        CORE_ENUM(Phase, uint8_t, Idle, Connecting, Ready, Failed, Cancelled)
 
         /**
          * Everything the blocks of Network.framework touch. It is counted (atomic: the system's queue and the stream's thread are

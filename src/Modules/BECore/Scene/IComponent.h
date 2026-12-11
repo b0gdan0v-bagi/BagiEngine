@@ -176,8 +176,8 @@ namespace BECore {
          * its node (SceneNode::RemoveComponent, RemoveChild); a node that only moves stays. For every other event the connection is
          * permanent and only the call is filtered, so switching the active scene never connects or disconnects anything.
          *
-         * Connecting from inside a handler of another event is undefined behavior; a component that a handler adds to a node registers in an update
-         * list without harm and is first called in the next pass.
+         * Connecting or disconnecting from inside a handler is tolerated, but the order of delivery after it is not a contract (Events/CLAUDE.md);
+         * a component that a handler adds to a node registers in an update list without harm and is first called in the next pass.
          */
         template <typename Event, auto Handler, typename T>
         void SubscribeInScene(T* instance) {

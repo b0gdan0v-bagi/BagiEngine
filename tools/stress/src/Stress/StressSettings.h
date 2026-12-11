@@ -141,4 +141,8 @@ namespace BECore::Stress {
     Optional<StressScene> ParseScene(StringView text);
     Optional<StressLanguage> ParseLanguage(StringView text);
 
+    /// Every value `ParseScene` / `ParseLanguage` takes, as `a, b, c`, for an error message
+    String SceneChoices();
+    String LanguageChoices();
+
 }  // namespace BECore::Stress

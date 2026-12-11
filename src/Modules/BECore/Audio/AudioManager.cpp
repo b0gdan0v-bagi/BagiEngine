@@ -60,7 +60,7 @@ namespace BECore {
         _settings = std::move(settings);
         ClampSettings(_settings);
         ++_levelsRevision;
-        // A second Initialize subscribes again: drop the old connections first so the holder keeps two
+        // A second Initialize subscribes the four handlers again: UnsubscribeAll() first keeps the holder from holding duplicates
         UnsubscribeAll();
         Subscribe<AudioEvents::PlaySoundEvent, &AudioManager::OnPlaySound>(this);
         Subscribe<AudioEvents::StopAllSoundsEvent, &AudioManager::OnStopAllSounds>(this);

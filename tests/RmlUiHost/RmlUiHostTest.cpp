@@ -1171,6 +1171,16 @@ body { width: 100%; height: 100%; font-family: "PT Sans"; font-size: 20dp; color
         EXPECT_NE(doc->GetDocument()->GetElementById("other"), nullptr);
     }
 
+    TEST_F(RmlUiHostTest, ASecondMarkupReplacesTheFirst) {
+        auto doc = Doc("Main");
+        ASSERT_TRUE(doc->SetMarkup(Document(R"(<div id="first"></div>)")));
+
+        ASSERT_TRUE(doc->SetMarkup(Document(R"(<div id="second"></div>)")));
+
+        EXPECT_EQ(doc->GetDocument()->GetElementById("first"), nullptr);
+        EXPECT_NE(doc->GetDocument()->GetElementById("second"), nullptr);
+    }
+
     TEST_F(RmlUiHostTest, AComponentWithoutASourceHasNothingToReload) {
         auto doc = Doc("Main");
         ASSERT_TRUE(doc->SetMarkup(Document(R"(<div id="box"></div>)")));

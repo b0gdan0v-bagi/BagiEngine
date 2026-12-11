@@ -18,6 +18,8 @@ namespace BECore {
             return event.text.size() + event.reason.size();
         }
 
+        CORE_ENUM(QueueOutcome, uint8_t, Refused, Queued, Overflow)
+
     }  // namespace
 
     WebSocketClient::~WebSocketClient() {
@@ -113,8 +115,7 @@ namespace BECore {
     }
 
     bool WebSocketClient::QueueFrame(uint8_t opcode, Vector<uint8_t> payload, bool isClose, const EndOfConnection* endIfQueued) {
-        enum class Outcome : uint8_t { Refused, Queued, Overflow };
-        Outcome outcome = Outcome::Refused;
+        QueueOutcome outcome = QueueOutcome::Refused;
         {
             LockGuard lock(_mutex);
             if (_state != WebSocketClientState::Open || _aborted) {
@@ -123,7 +124,7 @@ namespace BECore {
             const size_t bytes = payload.size() + kFrameOverheadBytes;
             if (_outboxBytes + bytes > _settings.maxOutboxBytes) {
                 // A frame that could never fit is the caller's mistake and is only refused; a frame that would fit an empty queue, but not this one, means the server does not read
-                outcome = bytes > _settings.maxOutboxBytes || _outbox.empty() ? Outcome::Refused : Outcome::Overflow;
+                outcome = bytes > _settings.maxOutboxBytes || _outbox.empty() ? QueueOutcome::Refused : QueueOutcome::Overflow;
             } else {
                 _outboxBytes += bytes;
                 if (endIfQueued != nullptr) {
@@ -133,16 +134,16 @@ namespace BECore {
                     _state = WebSocketClientState::Closing;  // nothing may follow the close frame
                 }
                 _outbox.push_back(OutgoingFrame{opcode, std::move(payload), isClose});
-                outcome = Outcome::Queued;
+                outcome = QueueOutcome::Queued;
             }
         }
-        if (outcome == Outcome::Overflow) {
+        if (outcome == QueueOutcome::Overflow) {
             LOG_WARNING("{}: the server does not read its messages, the connection is dropped", _settings.logName);
             AbortConnection(WebSocketCloseCode::kAbnormalClosure, "the server does not read the messages sent to it");
-        } else if (outcome == Outcome::Queued) {
+        } else if (outcome == QueueOutcome::Queued) {
             _wake.notify_one();
         }
-        return outcome == Outcome::Queued;
+        return outcome == QueueOutcome::Queued;
     }
 
     void WebSocketClient::AbortConnection(uint16_t code, StringView reason) {

@@ -75,7 +75,7 @@ namespace BECore {
             return;
         }
 
-        // From the tail: a field of nodes that shrinks removes the last child, and that is then no walk of the whole list
+        // Searched from the tail: removing the last child, the common case, finds it at once
         const auto reverseIt = eastl::find_if(_children.rbegin(), _children.rend(), [child](const IntrusivePtr<SceneNode>& node) { return node.Get() == child; });
 
         if (reverseIt != _children.rend()) {
@@ -155,7 +155,7 @@ namespace BECore {
     }
 
     void SceneNode::RemoveComponent(PoolString typeName) {
-        auto it = eastl::find_if(_components.begin(), _components.end(), [&typeName](const IntrusivePtr<IComponent>& comp) { return PoolString::Intern(comp->GetTypeMeta().typeName) == typeName; });
+        auto it = eastl::find_if(_components.begin(), _components.end(), [name = typeName.ToStringView()](const IntrusivePtr<IComponent>& comp) { return comp->GetTypeMeta().typeName == name; });
 
         if (it != _components.end()) {
             // The component may die with the list's reference, and its destructor must find the node as it is after the removal

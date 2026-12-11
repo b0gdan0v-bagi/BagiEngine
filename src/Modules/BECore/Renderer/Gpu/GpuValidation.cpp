@@ -30,7 +30,9 @@ namespace BECore {
             }
             for (uint32_t i = 0; i < layout.attributeCount; ++i) {
                 const VertexAttribute& attribute = layout.attributes[i];
-                if (attribute.offset + VertexFormatSize(attribute.format) > layout.stride) {
+                // The offset is compared against the room left, so a huge offset cannot wrap the sum
+                const uint32_t size = VertexFormatSize(attribute.format);
+                if (size > layout.stride || attribute.offset > layout.stride - size) {
                     return std::unexpected(Format("the {} attribute at location {} does not fit the stride of {} bytes", what, attribute.location, layout.stride));
                 }
                 if (layout.FindAttribute(attribute.location) != &attribute) {
@@ -156,7 +158,7 @@ namespace BECore {
             if (desc.depth->texture == nullptr) {
                 return std::unexpected(String("the pass has a depth attachment without a texture"));
             }
-            if (desc.depth->clearValue < 0.0f || desc.depth->clearValue > 1.0f) {
+            if (!(desc.depth->clearValue >= 0.0f && desc.depth->clearValue <= 1.0f)) {
                 return std::unexpected(Format("the depth clear value {} is outside 0 to 1", desc.depth->clearValue));
             }
         }

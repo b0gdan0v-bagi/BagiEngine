@@ -3,18 +3,11 @@
 #include <BECore/Logger/LogEvent.h>
 #include <CoreVulkan/Gpu/VulkanGpuRenderPasses.h>
 #include <CoreVulkan/VulkanDevice.h>
+#include <CoreVulkan/VulkanResult.h>
 
 namespace BECore {
 
     namespace {
-
-        bool Made(VkResult result, StringView what) {
-            if (result != VK_SUCCESS) {
-                LOG_ERROR("VulkanOffscreenOutput: {} failed with VkResult {}", what, static_cast<int>(result));
-                return false;
-            }
-            return true;
-        }
 
         // Memory of the wanted kind for the requirements of an image or a buffer
         bool Allocate(const VulkanDevice& device, const VkMemoryRequirements& requirements, VkMemoryPropertyFlags properties, VkDeviceMemory& memory) {
@@ -26,7 +19,7 @@ namespace BECore {
                 LOG_ERROR("VulkanOffscreenOutput: no suitable memory type");
                 return false;
             }
-            return Made(vkAllocateMemory(device.GetDevice(), &allocInfo, nullptr, &memory), "vkAllocateMemory");
+            return VulkanSucceeded(vkAllocateMemory(device.GetDevice(), &allocInfo, nullptr, &memory), "vkAllocateMemory");
         }
 
         VkImageSubresourceRange ColorRange() {
@@ -70,13 +63,14 @@ namespace BECore {
         imageInfo.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
         imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
         imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        if (!Made(vkCreateImage(device.GetDevice(), &imageInfo, nullptr, &_image), "vkCreateImage")) {
+        if (!VulkanSucceeded(vkCreateImage(device.GetDevice(), &imageInfo, nullptr, &_image), "vkCreateImage")) {
             return false;
         }
 
         VkMemoryRequirements requirements{};
         vkGetImageMemoryRequirements(device.GetDevice(), _image, &requirements);
-        if (!Allocate(device, requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, _imageMemory) || !Made(vkBindImageMemory(device.GetDevice(), _image, _imageMemory, 0), "vkBindImageMemory")) {
+        if (!Allocate(device, requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, _imageMemory) ||
+            !VulkanSucceeded(vkBindImageMemory(device.GetDevice(), _image, _imageMemory, 0), "vkBindImageMemory")) {
             return false;
         }
 
@@ -86,7 +80,7 @@ namespace BECore {
         viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
         viewInfo.format = kFormat;
         viewInfo.subresourceRange = ColorRange();
-        return Made(vkCreateImageView(device.GetDevice(), &viewInfo, nullptr, &_imageView), "vkCreateImageView");
+        return VulkanSucceeded(vkCreateImageView(device.GetDevice(), &viewInfo, nullptr, &_imageView), "vkCreateImageView");
     }
 
     bool VulkanOffscreenOutput::CreateRenderPass(VkDevice device) {
@@ -105,7 +99,7 @@ namespace BECore {
         framebufferInfo.width = _extent.width;
         framebufferInfo.height = _extent.height;
         framebufferInfo.layers = 1;
-        return Made(vkCreateFramebuffer(device, &framebufferInfo, nullptr, &_framebuffer), "vkCreateFramebuffer");
+        return VulkanSucceeded(vkCreateFramebuffer(device, &framebufferInfo, nullptr, &_framebuffer), "vkCreateFramebuffer");
     }
 
     void VulkanOffscreenOutput::RecordFrameBarrier(VkCommandBuffer cmd) const {

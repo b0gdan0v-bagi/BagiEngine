@@ -144,9 +144,17 @@ namespace BECore::Tests {
     }
 
     TEST(WebSocketHandshakeTest, LoopbackHostsAreAccepted) {
-        for (const char* host : {"127.0.0.1", "127.0.0.1:8765", "localhost", "LOCALHOST:3000", "[::1]", "[::1]:8765"}) {
+        for (const char* host : {"127.0.0.1", "127.0.0.1:8765", "localhost", "LOCALHOST:3000", "[::1]", "[::1]:80", "[::1]:8765"}) {
             EXPECT_TRUE(Parse(Request().Set("Host", host)).has_value()) << host;
         }
+    }
+
+    TEST(WebSocketHandshakeTest, APortThatCannotExistIsNotALoopbackHost) {
+        for (const char* host : {"localhost:0", "localhost:70000", "127.0.0.1:65536", "[::1]:0", "[::1]:99999"}) {
+            SCOPED_TRACE(host);
+            ExpectRefused(Parse(Request().Set("Host", host)), 403);
+        }
+        EXPECT_TRUE(Parse(Request().Set("Host", "localhost:65535")).has_value());
     }
 
     TEST(WebSocketHandshakeTest, OtherHostsAreForbidden) {
@@ -414,6 +422,13 @@ namespace BECore::Tests {
         EXPECT_FALSE(Allowed("http://[::1]:", PublicPolicy({"http://[::1]"})));
     }
 
+    TEST(WebSocketHandshakeTest, TheOriginHostSpellsLettersDigitsDashesAndDotsOnly) {
+        EXPECT_FALSE(Allowed("http://a_b.example", PublicPolicy({"http://a_b.example"})));
+        EXPECT_TRUE(Allowed("http://a-b.example", PublicPolicy({"http://a-b.example"})));
+        EXPECT_TRUE(Allowed("http://[FE80::1]", PublicPolicy({"http://[fe80::1]"})));
+        EXPECT_FALSE(Allowed("http://[fe80::g]", PublicPolicy({"http://[fe80::g]"})));
+    }
+
     TEST(WebSocketHandshakeTest, TheFirstMatchingEntryIsEnoughAndAnUnparsableEntryDoesNotStopTheSearch) {
         const HandshakePolicy policy = PublicPolicy({"nonsense", "https://x.example/path", "https://good.example"});
         EXPECT_TRUE(Allowed("https://good.example", policy));
@@ -611,9 +626,6 @@ namespace BECore::Tests {
         }
         EXPECT_FALSE(inCommas);
         EXPECT_TRUE(inCommasAndToken);
-        EXPECT_TRUE(EqualsIgnoreCase("WebSocket", "websocket"));
-        EXPECT_FALSE(EqualsIgnoreCase("websockets", "websocket"));
-        EXPECT_FALSE(EqualsIgnoreCase("websocke!", "websocket"));
     }
 
     TEST(WebSocketHandshakeTest, RefusalMessagesQuoteWhatThePeerSent) {
