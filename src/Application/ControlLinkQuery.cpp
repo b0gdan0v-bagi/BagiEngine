@@ -1,5 +1,6 @@
 #include "ControlLinkQuery.h"
 
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 
 namespace BECore {
@@ -20,11 +21,6 @@ namespace BECore {
                    eastl::all_of(text.begin(), text.end(), [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-'; });
         }
 
-        [[nodiscard]] bool IsPort(StringView text) {
-            const Optional<uint16_t> port = StringUtils::ParseNumber<uint16_t>(text);
-            return port && *port != 0;
-        }
-
         /// A browser drops tabs and newlines before it parses an address and refuses a fragment, so only plain printable text is judged. The authority has to
         /// be exactly a loopback host and at most a port: a user name, a longer host name and a backslash all fail that
         [[nodiscard]] bool IsLoopbackAddress(StringView address) {
@@ -36,7 +32,7 @@ namespace BECore {
             for (const StringView host : kLoopbackHosts) {
                 if (authority.starts_with(host)) {
                     const StringView rest = authority.substr(host.size());
-                    return rest.empty() || (rest.front() == ':' && IsPort(rest.substr(1)));
+                    return rest.empty() || (rest.front() == ':' && AsciiText::IsPort(rest.substr(1)));
                 }
             }
             return false;
@@ -74,7 +70,7 @@ namespace BECore {
         settings.token = String(*token);
         if (!address) {
             settings.address = Format("{}localhost:{}", kScheme, kDefaultLinkPort);
-        } else if (IsPort(*address)) {
+        } else if (AsciiText::IsPort(*address)) {
             settings.address = Format("{}localhost:{}", kScheme, *address);
         } else if (IsLoopbackAddress(*address)) {
             settings.address = String(*address);

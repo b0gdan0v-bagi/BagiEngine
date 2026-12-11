@@ -36,7 +36,7 @@ namespace BECore {
         std::chrono::milliseconds closeTimeout{2000};
 
         /// A longer message of the server closes the connection with 1009, at the frame header, before it is buffered
-        size_t maxMessageBytes = 1024 * 1024;
+        size_t maxMessageBytes = kWebSocketDefaultMaxMessageBytes;
 
         /// What the send queue may hold; SendText() says no above it (and a queue that does not drain drops the connection)
         size_t maxOutboxBytes = 1024 * 1024;

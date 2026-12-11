@@ -30,6 +30,11 @@ namespace BECore::Tests {
             }
         }
 
+        [[nodiscard]] SceneSelectionRead ReadSelection() override {
+            ++selectionReads;
+            return selection;
+        }
+
         /// Makes @p name the one selected node of a scene with no unsaved changes
         void SelectOne(StringView name) {
             inspected = SceneInspectedNode{};
@@ -40,6 +45,9 @@ namespace BECore::Tests {
         }
 
         SceneInspectedNode inspected;
+        /// What `ReadSelection` answers
+        SceneSelectionRead selection;
+        size_t selectionReads = 0;
         /// Every call, in order, also the ones the host refused
         Vector<String> renames;
         Vector<int32_t> layers;

@@ -245,6 +245,20 @@ namespace BECore::Stress::Tests {
         ExpectRefused(R"({"scene":1,"type":"set_scene"})", "invalid_params");
     }
 
+    TEST_F(StressGameControlTest, TheErrorOfABadSceneOrLanguageNamesEveryValueThereIs) {
+        const auto scene = PerformActionText(control, SetScene("3d"));
+        ASSERT_FALSE(scene.has_value());
+        for (const StressScene value : EnumUtils<StressScene>::Values()) {
+            EXPECT_NE(scene.error().message.find(ToFlagValue(value).data()), String::npos) << ToFlagValue(value).data() << " in: " << scene.error().message.c_str();
+        }
+
+        const auto language = PerformActionText(control, SetLanguage("de"));
+        ASSERT_FALSE(language.has_value());
+        for (const StressLanguage value : EnumUtils<StressLanguage>::Values()) {
+            EXPECT_NE(language.error().message.find(ToFlagValue(value).data()), String::npos) << ToFlagValue(value).data() << " in: " << language.error().message.c_str();
+        }
+    }
+
     TEST_F(StressGameControlTest, ATypeThatIsNotAStringIsInvalidParamsAndAnUnknownOneIsIllegal) {
         ExpectRefused("{}", "invalid_params");
         ExpectRefused("null", "invalid_params");

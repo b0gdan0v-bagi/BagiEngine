@@ -32,6 +32,33 @@ namespace BECore {
         StringView refusalMessage;
     };
 
+    /// The most nodes `ReadSelection` describes; the rest is only counted
+    inline constexpr size_t kMaxReadSelectedNodes = 32;
+
+    /// A selected node as a reader of the selection needs it: copies, so the reader may keep it after the tree changes
+    struct SceneSelectedNode {
+        uint64_t id = 0;
+        /// The `scene_tree` path of the node; empty when no path names it (the scene root, a node past the limits of a path)
+        String path;
+        String name;
+        /// The type names of its components, in their order
+        Vector<String> components;
+    };
+
+    /// The selection of the Scene Editor at one call (`ISceneEditorHost::ReadSelection`)
+    struct SceneSelectionRead {
+        /// The active scene's name; empty without a scene and in remote mode
+        String scene;
+        /// Every selected node, also those past `kMaxReadSelectedNodes` that `nodes` leaves out
+        size_t count = 0;
+        /// In selection order, the primary last; when `count` is over the cap, the last `kMaxReadSelectedNodes`, so the primary is kept
+        Vector<SceneSelectedNode> nodes;
+        /// The canvas element selected in the "UI elements" section: its node (the primary's) path and its name
+        bool hasUIElement = false;
+        String uiNode;
+        String uiName;
+    };
+
     /**
      * @brief What the panel assets of the Scene Editor need of `SceneEditorWidget`: the inspected node and the two edits of its frame
      *
@@ -51,6 +78,13 @@ namespace BECore {
 
         /// Sets the draw layer of the inspected node, which leaves the scene unsaved; nothing for no selection, a locked node or a read-only layer
         virtual void SetInspectedLayer(int32_t layer) = 0;
+
+        /**
+         * @brief The nodes selected now, checked against the active scene at this call; nothing in remote mode (the local selection is dropped there) or without a scene.
+         *
+         * A read, not an event: `SceneSelectionChangedEvent` carries frame-valid pointers, a reader that asks later (a control call) needs copies.
+         */
+        [[nodiscard]] virtual SceneSelectionRead ReadSelection() = 0;
     };
 
     class SceneEditorHostRegistry;

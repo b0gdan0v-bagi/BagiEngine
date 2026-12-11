@@ -92,6 +92,9 @@
       asset="ActivityPanel" />
     <widget
       type="AssetPanelWidget"
+      asset="AgentChatPanel" />
+    <widget
+      type="AssetPanelWidget"
       asset="HistoryPanel" />
     <widget
       type="AssetPanelWidget"

@@ -38,7 +38,7 @@ namespace BECore::Stress {
     RampController::RampController(StressMeasure measure, double budgetMs, uint32_t maxFrames) : _measure(measure), _budgetMs(budgetMs), _maxFrames(maxFrames) {}
 
     RampNext RampController::OnFrame(const StressSample& sample) {
-        if (_phase == Phase::Done) {
+        if (_phase == RampPhase::Done) {
             return {_count, true};
         }
         ++_result.frames;
@@ -68,12 +68,12 @@ namespace BECore::Stress {
         if (_stepCount == _lo) {
             _loMeans = _stepMeans;
         }
-        return {_count, _phase == Phase::Done};
+        return {_count, _phase == RampPhase::Done};
     }
 
     void RampController::OnStepEnd(bool passed) {
         switch (_phase) {
-            case Phase::Growing:
+            case RampPhase::Growing:
                 if (passed) {
                     _lo = _count;
                     if (_count == kMaxCount) {
@@ -86,15 +86,15 @@ namespace BECore::Stress {
                     Finish(0, true);  // even the start does not fit
                 } else {
                     _hi = _count;
-                    _phase = Phase::Bisecting;
+                    _phase = RampPhase::Bisecting;
                     Narrow();
                 }
                 break;
-            case Phase::Bisecting:
+            case RampPhase::Bisecting:
                 (passed ? _lo : _hi) = _count;
                 Narrow();
                 break;
-            case Phase::Verifying:
+            case RampPhase::Verifying:
                 if (passed) {
                     Finish(_count, true);
                 } else if (_stepDowns >= kMaxStepDowns) {
@@ -106,14 +106,14 @@ namespace BECore::Stress {
                     Show(_count - _stepDown);
                 }
                 break;
-            case Phase::Done:
+            case RampPhase::Done:
                 break;
         }
     }
 
     void RampController::Narrow() {
         if (_hi - _lo <= Resolution(_lo)) {
-            _phase = Phase::Verifying;
+            _phase = RampPhase::Verifying;
             _stepDown = Resolution(_lo);
             Show(_lo);
         } else {
@@ -129,7 +129,7 @@ namespace BECore::Stress {
     }
 
     void RampController::Finish(uint32_t count, bool verified) {
-        _phase = Phase::Done;
+        _phase = RampPhase::Done;
         _result.objectsAt60fps = count;
         _result.verified = verified;
         if (count != 0) {

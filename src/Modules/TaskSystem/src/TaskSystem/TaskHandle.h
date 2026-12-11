@@ -184,11 +184,6 @@ namespace BECore {
             }
         }
 
-        void MarkFailed(TaskError error = TaskError::Exception) {
-            _error.store(error, std::memory_order_release);
-            SetStatus(TaskStatus::Failed);
-        }
-
     protected:
         IntrusivePtr<RefCountedAtomic> Abandon() override {
             Cancel();  // a task that has already finished keeps its result

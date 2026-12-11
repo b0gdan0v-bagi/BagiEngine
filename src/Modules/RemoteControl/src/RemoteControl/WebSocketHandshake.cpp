@@ -1,5 +1,6 @@
 #include "WebSocketHandshake.h"
 
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/Base64.h>
 #include <RemoteControl/Sha1.h>
 
@@ -13,8 +14,6 @@ namespace BECore {
         constexpr StringView kRequestLineSuffixHttp10 = " HTTP/1.0";
         constexpr StringView kHealthBody = "ok";
         constexpr size_t kClientKeyLength = 24;  // 16 random bytes in base64 with padding
-        constexpr size_t kMaxPortDigits = 5;
-        constexpr uint32_t kMaxPort = 65535;
         constexpr int kNoPort = -1;
         constexpr int kDefaultHttpPort = 80;
         constexpr int kDefaultHttpsPort = 443;
@@ -34,19 +33,8 @@ namespace BECore {
 
         using Headers = HashMap<String, String>;
 
-        char AsciiLower(char letter) {
-            return (letter >= 'A' && letter <= 'Z') ? static_cast<char>(letter - 'A' + 'a') : letter;
-        }
-
         HandshakeError Refuse(int status, String message) {
             return HandshakeError{status, std::move(message)};
-        }
-
-        bool IsPort(StringView text) {
-            if (text.empty() || text.size() > kMaxPortDigits) {
-                return false;
-            }
-            return std::all_of(text.begin(), text.end(), [](char digit) { return digit >= '0' && digit <= '9'; });
         }
 
         /// `127.0.0.1`, `localhost` or `[::1]`, each optionally followed by `:port` (the form of a Host header and of an Origin authority)
@@ -59,19 +47,19 @@ namespace BECore {
                 }
                 host = authority.substr(0, close + 1);
                 const StringView rest = authority.substr(close + 1);
-                if (!rest.empty() && !(rest.starts_with(':') && IsPort(rest.substr(1)))) {
+                if (!rest.empty() && !(rest.starts_with(':') && AsciiText::IsPort(rest.substr(1)))) {
                     return false;
                 }
             } else {
                 const size_t colon = authority.find(':');
                 if (colon != StringView::npos) {
-                    if (!IsPort(authority.substr(colon + 1))) {
+                    if (!AsciiText::IsPort(authority.substr(colon + 1))) {
                         return false;
                     }
                     host = authority.substr(0, colon);
                 }
             }
-            return EqualsIgnoreCase(host, "127.0.0.1") || EqualsIgnoreCase(host, "localhost") || host == "[::1]";
+            return AsciiText::EqualsIgnoreCase(host, "127.0.0.1") || AsciiText::EqualsIgnoreCase(host, "localhost") || host == "[::1]";
         }
 
         /// `http://127.0.0.1:3000` and `https://localhost`; a path after the authority is tolerated. The `null` origin of a file page is not loopback.
@@ -95,16 +83,7 @@ namespace BECore {
         };
 
         bool IsSchemeCharacter(char letter, bool first) {
-            const char lower = AsciiLower(letter);
-            if (lower >= 'a' && lower <= 'z') {
-                return true;
-            }
-            return !first && ((letter >= '0' && letter <= '9') || letter == '+' || letter == '-' || letter == '.');
-        }
-
-        bool IsHostCharacter(char letter) {
-            const char lower = AsciiLower(letter);
-            return (lower >= 'a' && lower <= 'z') || (letter >= '0' && letter <= '9') || letter == '-' || letter == '.';
+            return AsciiText::IsAlpha(letter) || (!first && (AsciiText::IsDigit(letter) || letter == '+' || letter == '-' || letter == '.'));
         }
 
         /// A registered name, an IPv4 address or an IPv6 literal in brackets (hex digits, ':' and '.'); never empty
@@ -117,12 +96,9 @@ namespace BECore {
                     return false;
                 }
                 const StringView inside = host.substr(1, host.size() - 2);
-                return std::all_of(inside.begin(), inside.end(), [](char letter) {
-                    const char lower = AsciiLower(letter);
-                    return (lower >= 'a' && lower <= 'f') || (letter >= '0' && letter <= '9') || letter == ':' || letter == '.';
-                });
+                return std::all_of(inside.begin(), inside.end(), [](char letter) { return AsciiText::IsHexDigit(letter) || letter == ':' || letter == '.'; });
             }
-            return std::all_of(host.begin(), host.end(), IsHostCharacter);
+            return std::all_of(host.begin(), host.end(), AsciiText::IsHostCharacter);
         }
 
         int DefaultPortOf(StringView scheme) {
@@ -177,21 +153,15 @@ namespace BECore {
             }
 
             ParsedOrigin parsed;
-            parsed.scheme = LowerAscii(scheme);
-            parsed.host = LowerAscii(host);
+            parsed.scheme = AsciiText::ToLowerString(scheme);
+            parsed.host = AsciiText::ToLowerString(host);
             parsed.port = DefaultPortOf(parsed.scheme);
             if (hasPort) {
-                if (!IsPort(port)) {
+                const Optional<uint16_t> value = AsciiText::ParsePort(port);
+                if (!value) {
                     return std::nullopt;
                 }
-                uint32_t value = 0;
-                for (const char digit : port) {
-                    value = value * 10 + static_cast<uint32_t>(digit - '0');
-                }
-                if (value == 0 || value > kMaxPort) {
-                    return std::nullopt;
-                }
-                parsed.port = static_cast<int>(value);
+                parsed.port = *value;
             }
             return parsed;
         }
@@ -232,8 +202,8 @@ namespace BECore {
                 if (colon == StringView::npos || colon == 0) {
                     return Refuse(400, "a header line has no name or no colon");
                 }
-                const String name = LowerAscii(line.substr(0, colon));
-                const StringView value = TrimHeaderValue(line.substr(colon + 1));
+                const String name = AsciiText::ToLowerString(line.substr(0, colon));
+                const StringView value = AsciiText::TrimBlanks(line.substr(colon + 1));
 
                 auto found = headers.find(name);
                 if (found == headers.end()) {
@@ -292,10 +262,7 @@ namespace BECore {
             if (colons < kMinIpv6Colons || colons > kMaxIpv6Colons) {
                 return false;
             }
-            return std::all_of(text.begin(), text.end(), [](char letter) {
-                const char lower = AsciiLower(letter);
-                return (lower >= 'a' && lower <= 'f') || (letter >= '0' && letter <= '9') || letter == ':' || letter == '.';
-            });
+            return std::all_of(text.begin(), text.end(), [](char letter) { return AsciiText::IsHexDigit(letter) || letter == ':' || letter == '.'; });
         }
 
         StringView ReasonPhrase(int status) {
@@ -317,19 +284,6 @@ namespace BECore {
 
     }  // namespace
 
-    String LowerAscii(StringView text) {
-        String lowered;
-        lowered.reserve(text.size());
-        for (const char letter : text) {
-            lowered.push_back(AsciiLower(letter));
-        }
-        return lowered;
-    }
-
-    bool EqualsIgnoreCase(StringView left, StringView right) {
-        return left.size() == right.size() && std::equal(left.begin(), left.end(), right.begin(), [](char a, char b) { return AsciiLower(a) == AsciiLower(b); });
-    }
-
     String QuoteForMessage(StringView text) {
         String quoted;
         quoted.reserve(std::min(text.size(), kMaxQuotedBytes) + 3);
@@ -342,21 +296,11 @@ namespace BECore {
         return quoted;
     }
 
-    StringView TrimHeaderValue(StringView text) {
-        while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) {
-            text.remove_prefix(1);
-        }
-        while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) {
-            text.remove_suffix(1);
-        }
-        return text;
-    }
-
     bool HeaderHasToken(StringView value, StringView token) {
         while (!value.empty()) {
             const size_t comma = value.find(',');
-            const StringView item = TrimHeaderValue(value.substr(0, comma));
-            if (EqualsIgnoreCase(item, token)) {
+            const StringView item = AsciiText::TrimBlanks(value.substr(0, comma));
+            if (AsciiText::EqualsIgnoreCase(item, token)) {
                 return true;
             }
             if (comma == StringView::npos) {
@@ -378,7 +322,7 @@ namespace BECore {
         if (policy.loopbackOnly) {
             return IsLoopbackOrigin(origin);
         }
-        const bool isNull = EqualsIgnoreCase(origin, kNullOrigin);
+        const bool isNull = AsciiText::EqualsIgnoreCase(origin, kNullOrigin);
         const Optional<ParsedOrigin> parsed = isNull ? std::nullopt : ParseOrigin(origin);
         for (const String& entry : policy.allowedOrigins) {
             const StringView allowed(entry.data(), entry.size());
@@ -386,7 +330,7 @@ namespace BECore {
                 return true;
             }
             if (isNull) {
-                if (EqualsIgnoreCase(allowed, kNullOrigin)) {
+                if (AsciiText::EqualsIgnoreCase(allowed, kNullOrigin)) {
                     return true;
                 }
                 continue;
@@ -489,11 +433,11 @@ namespace BECore {
             rest = rest.substr(0, comma);
         }
         const size_t comma = rest.rfind(',');
-        const StringView entry = TrimHeaderValue(comma == StringView::npos ? rest : rest.substr(comma + 1));
+        const StringView entry = AsciiText::TrimBlanks(comma == StringView::npos ? rest : rest.substr(comma + 1));
         if (entry.empty() || entry.size() > kMaxForwardedAddressBytes || !(IsDottedIpv4(entry) || IsIpv6Literal(entry))) {
             return {};
         }
-        return LowerAscii(entry);
+        return AsciiText::ToLowerString(entry);
     }
 
     bool IsHealthCheckRequest(StringView requestText, const HandshakePolicy& policy) {

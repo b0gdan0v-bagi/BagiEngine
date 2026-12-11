@@ -184,9 +184,10 @@ namespace BECore {
         InstallCRTDebugHooks();
 
         {
-            // For scope before
-            auto tempTestSync = New<BECore::OutputSink>();
-            tempTestSync->Initialize();
+            // The logger and the assert handlers are built from the config these loads read: until then this sink
+            // and handler cover them, and the end of the scope drops them for the configured ones to take over
+            auto tempSink = New<BECore::OutputSink>();
+            tempSink->Initialize();
             auto stackTraceHandler = New<BECore::StackTraceHandler>();
             stackTraceHandler->Initialize();
 
@@ -262,9 +263,9 @@ namespace BECore {
         RegisterPlayControl(*_controlService, *_playSession, *_time, [] { return GetWidgetManager().GetMode(); });
     }
 
-    void CoreManager::OnApplicationInit(PassKey<Application>) {
+    void CoreManager::OnApplicationInit(PassKey<Application>, RunMode requested) {
         BE_PROFILE_SCOPE("CoreManager::OnApplicationInit");
-        _widgetManager->CreateWidgets();
+        _widgetManager->CreateRequestedWidgets(requested);
         // SceneConfig with its node files. A build that edits reads them through the images, which then hold what the scenes were made from
         _sceneManager = kEditorBuilt ? LoadSceneManagerFromConfig(*_configManager, *_nodeFileImages) : LoadSceneManagerFromConfig();
         _sceneManager->Initialize();

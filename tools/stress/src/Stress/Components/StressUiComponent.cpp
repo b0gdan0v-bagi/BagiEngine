@@ -32,21 +32,37 @@ namespace BECore::Stress {
             return;
         }
         const StressState& state = context->GetState();
-        if (state.Version() == _builtVersion) {
-            return;
-        }
+        const bool stateMoved = state.Version() != _builtVersion;
         if (!_canvas) {
+            if (!stateMoved) {
+                return;
+            }
             _canvas = GetNode().GetComponent<UICanvasComponent>();
             if (!_canvas) {
                 LOG_ERROR("StressUiComponent: its node has no UICanvasComponent; no labels are shown");
                 return;
             }
         }
+        // The canvas's size is read every frame (a few fields): a change of the reference size has no StressState version
+        const FieldView view = CanvasView(*_canvas, GetScene());
+        if (!stateMoved && view == _builtView) {
+            return;
+        }
         _builtVersion = state.Version();
         ApplyLanguage(state.GetLanguage());
-        if (state.GetCount() != _builtCount) {
-            Rebuild(*_canvas, state.GetCount());
+        if (state.GetCount() != _builtCount || view != _builtView) {
+            Rebuild(*_canvas, state.GetCount(), view);
         }
+    }
+
+    FieldView StressUiComponent::CanvasView(const UICanvasComponent& canvas, const Scene& scene) {
+        // A Screen canvas that scales with the screen works in its reference size (a window of another aspect shows more or less of it around);
+        // the canvas has no accessor for its bounds before its first layout, which runs after this update. The other modes
+        // have no size of their own that is known here (a pixel size follows the window), so the scene's view stands in.
+        if (canvas._space == CanvasSpace::Screen && canvas._scaleMode == CanvasScaleMode::ScaleWithScreen) {
+            return FieldView{canvas._referenceWidth, canvas._referenceHeight};
+        }
+        return FieldView{scene.GetViewWidth(), scene.GetViewHeight()};
     }
 
     void StressUiComponent::ApplyLanguage(StressLanguage language) {
@@ -61,13 +77,12 @@ namespace BECore::Stress {
         }
     }
 
-    void StressUiComponent::Rebuild(UICanvasComponent& canvas, uint32_t count) {
-        const Scene& scene = GetScene();
-        const UiGrid grid = MakeGrid(count, FieldView{scene.GetViewWidth(), scene.GetViewHeight()});
+    void StressUiComponent::Rebuild(UICanvasComponent& canvas, uint32_t count, const FieldView& view) {
+        const UiGrid grid = MakeGrid(count, view);
         const size_t target = count;
         auto& rootChildren = canvas.GetRoot().children;
 
-        // The labels are the last children of the root: a shrink takes them off its tail
+        // The labels are the last children of the root: a shrink takes them off its tail (a child is owned by `children` alone, UIElement::AddChild)
         if (_labels.size() > target) {
             rootChildren.resize(rootChildren.size() - (_labels.size() - target));
             _labels.resize(target);
@@ -87,7 +102,7 @@ namespace BECore::Stress {
             _labels.push_back(std::move(label));
         }
 
-        // The grid depends on the count, so every label gets its cell again (once, not per frame)
+        // The grid depends on the count and on the view, so every label gets its cell again (once, not per frame)
         for (size_t i = 0; i < _labels.size(); ++i) {
             Place(_labels[i], static_cast<uint32_t>(i), grid);
         }
@@ -99,6 +114,7 @@ namespace BECore::Stress {
         CoreManager::GetUIVars().Set(Ids::count, count);
         CoreManager::GetUIVars().Set(Ids::last, count == 0 ? 0u : count - 1);
         _builtCount = count;
+        _builtView = view;
     }
 
     void StressUiComponent::Place(Label& label, uint32_t index, const UiGrid& grid) const {

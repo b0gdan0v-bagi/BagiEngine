@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/PoolString/PoolString.h>
+#include <BECore/Random/Rng.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
 
@@ -25,6 +26,8 @@ namespace BECore {
 
     private:
         void OnAction(const InputEvents::ActionEvent& e);
+
+        Rng _rng;
     };
 
 }  // namespace BECore

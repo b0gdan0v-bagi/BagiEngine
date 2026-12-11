@@ -89,13 +89,7 @@ namespace BECore::Stress::Tests {
 
         /// The run component of the scene on show
         StressRunComponent& Run() const {
-            for (const auto& node : _manager->GetActiveScene()->GetRootNode().GetChildren()) {
-                if (node->GetName() == "Run"_intern) {
-                    return *node->GetComponent<StressRunComponent>();
-                }
-            }
-            ADD_FAILURE() << "no node Run";
-            return *Field("StressEntities").GetComponent<StressRunComponent>();
+            return *Node(*_manager->GetActiveScene(), "Run"_intern).GetComponent<StressRunComponent>();
         }
 
         /// A measuring run of the physics scene on one thread, @p extra saying which
