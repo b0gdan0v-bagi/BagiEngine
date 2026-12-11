@@ -154,7 +154,10 @@ namespace BECore {
                     }
                     continue;
                 }
-                if (subTrack.kind != ClipSubTrackKind::Clip) {
+                if (subTrack.kind == ClipSubTrackKind::Sound) {
+                    if (Optional<String> problem = ClipBinding::SoundTargetProblem(StringView(subTrack.target.data(), subTrack.target.size()))) {
+                        faults.push_back(ClipTrackFault{.track = ClipTrackFault::kNone, .path = subTrack.target, .reason = std::move(*problem), .clip = String(clipName), .subTrack = index});
+                    }
                     continue;
                 }
                 auto nested = ClipBinding::AdmitNestedClip(scope, subTrack, depth + 1);

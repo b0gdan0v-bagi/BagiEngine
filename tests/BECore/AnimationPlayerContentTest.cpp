@@ -269,6 +269,7 @@ namespace BECore::Tests {
         EXPECT_EQ(log.heard[0].name, "Hit"_intern);
         EXPECT_EQ(log.heard[0].value, 3.0f);
         EXPECT_EQ(log.heard[0].node, "Pulser"_intern);
+        EXPECT_EQ(log.heard[0].clip, "<embedded>"_intern);
         Frames(1);
         EXPECT_EQ(SpeedOf(node), 4.0f) << "0.75 seconds: half of the nested run";
         EXPECT_EQ(log.heard.size(), 1U);
@@ -317,6 +318,52 @@ namespace BECore::Tests {
         ASSERT_EQ(clip.subTracks.size(), 1U);
         EXPECT_EQ(clip.subTracks[0].speed, 2.0f);
         EXPECT_EQ(clip.subTracks[0].clip, "Ramp");
+    }
+
+    TEST_F(AnimationPlayerContentTest, ASavedInstanceWithParticleAndSoundSubTracksWritesThemWholeAndLoadsBackEqual) {
+        constexpr const char* kClip =
+            R"(<clip><subTracks><subTrack kind="Particle" target="child/Sparks" start="0.5" length="1"/><subTrack kind="Sound" target="sounds/Blip.wav" start="0.25" volume="0.8"/></subTracks></clip>)";
+        WriteNodeFile("Pulser", ProbeAnd(PlayerElement(R"(playOnStart="false")", kClip)));
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Pulser" name="Pulser"/>)"));
+        const IntrusivePtr<SceneNode> live = NodeNamed("Pulser");
+        ASSERT_TRUE(Write(Player(live), "clip.subTracks[0].length", Num(2.0)));
+        ASSERT_TRUE(Write(Player(live), "clip.subTracks[1].volume", Num(0.5)));
+
+        NodeFileLoader loader = MakeFileSystemNodeLoader(_fileSystem);
+        pugi::xml_document saved;
+        pugi::xml_node nodesEl = saved.append_child("nodes");
+        String reason;
+        ASSERT_TRUE(BuildNodeReference(*live, loader, nodesEl, reason)) << reason.c_str();
+        const String text = XmlText(nodesEl);
+        EXPECT_NE(text.find(R"(<patch-set at-path="clip"><subTracks>)"), String::npos) << text.c_str();
+        EXPECT_EQ(text.find("subTracks["), String::npos) << text.c_str();
+
+        pugi::xml_document scene;
+        ASSERT_TRUE(scene.load_string(SceneConfigText(XmlText(nodesEl.first_child())).c_str()));
+        const IntrusivePtr<SceneManager> reloaded = LoadSceneManager(XmlNode{scene.document_element()}, loader);
+        ASSERT_TRUE(reloaded);
+        reloaded->Initialize();
+        const IntrusivePtr<SceneNode> again = Require(reloaded->GetSceneByName("Main"_intern)).GetRootNode().GetChildren().front();
+        EXPECT_EQ(ComponentTexts(*again), ComponentTexts(*live));
+        const AnimationClip& clip = again->GetComponent<AnimationPlayerComponent>()->_clip;
+        ASSERT_EQ(clip.subTracks.size(), 2U);
+        EXPECT_EQ(clip.subTracks[0].kind, ClipSubTrackKind::Particle);
+        EXPECT_EQ(clip.subTracks[0].target, "child/Sparks");
+        EXPECT_EQ(clip.subTracks[0].length, 2.0f);
+        EXPECT_EQ(clip.subTracks[1].kind, ClipSubTrackKind::Sound);
+        EXPECT_EQ(clip.subTracks[1].target, "sounds/Blip.wav");
+        EXPECT_EQ(clip.subTracks[1].volume, 0.5f);
+    }
+
+    TEST_F(AnimationPlayerContentTest, ContentValidateNamesTheTargetOfAParticleAndASoundSubTrackThatDoNotResolve) {
+        constexpr const char* kClip = R"(<clip><subTracks><subTrack kind="Particle" target="child/Ghost" length="1"/><subTrack kind="Sound" target="no/such/Sound.wav"/></subTracks></clip>)";
+        WriteNodeFile("Pulser", ProbeAnd(PlayerElement(R"(playOnStart="false")", kClip)));
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Pulser"/>)"));
+        const ContentValidateAnswer answer = Validate();
+        EXPECT_EQ(BriefsOf(answer), (Vector<String>{"Error Component Pulser|AnimationPlayerComponent|clip", "Error Component Pulser|AnimationPlayerComponent|clip"}));
+        ASSERT_EQ(answer.findings.size(), 2U);
+        EXPECT_NE(answer.findings[0].message.find("sub-track 0 ('child/Ghost'): there is no child 'Ghost'"), String::npos) << answer.findings[0].message.c_str();
+        EXPECT_NE(answer.findings[1].message.find("sub-track 1 ('no/such/Sound.wav'): there is no such sound file"), String::npos) << answer.findings[1].message.c_str();
     }
 
     TEST_F(AnimationPlayerContentTest, EventsThatShareANameAreWrittenWholeAndLoadBackEqual) {

@@ -30,8 +30,9 @@ namespace BECore {
         size_t skipped = 0;
         size_t events = 0;      ///< the events of the clip and of the nested ones, all bound
         size_t nested = 0;      ///< the nested clips bound, at any depth
+        size_t sounds = 0;      ///< the `Sound` sub-tracks bound, of the clip and of the nested ones
         size_t particles = 0;   ///< the `Particle` sub-tracks bound, of the clip and of the nested ones
-        size_t subSkipped = 0;  ///< the sub-tracks that are not played: unreadable, too deep, past the count, a speed out of bounds, a target that does not resolve
+        size_t subSkipped = 0;  ///< the sub-tracks that are not played: unreadable, too deep, past the count, a speed out of bounds, a target that does not resolve, a sound that cannot be loaded
     };
 
     /// A track or a sub-track that `PlayClip` would skip, with the reason `PlayClip` logs. A track fault has `subTrack == kNone`, its index in

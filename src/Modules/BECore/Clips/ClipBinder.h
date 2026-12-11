@@ -6,9 +6,13 @@
 // plain player and the mixer resolve a path the same way, log the same text and build the same timeline. A sink says where a sample goes.
 
 #include <BECore/Animation/Timeline.h>
+#include <BECore/Audio/AudioClip.h>
+#include <BECore/Audio/AudioManager.h>
 #include <BECore/Clips/AnimationClip.h>
 #include <BECore/Clips/ClipEvents.h>
 #include <BECore/Clips/ClipPlayer.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/Logger.h>
 #include <BECore/Math/Color.h>
 #include <BECore/Math/Vec2.h>
@@ -17,6 +21,7 @@
 #include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Reflection/CompiledPath.h>
 #include <BECore/Reflection/TypedRef.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNode.h>
@@ -109,6 +114,14 @@ namespace BECore::ClipBinding {
             return std::unexpected(String("the node has no ParticleEmitterComponent"));
         }
         return emitter;
+    }
+
+    /// Why the sound file @p target cannot be played, or nothing: the one test `PlayClip` and `CheckClip` share (a file is looked for, not decoded)
+    inline Optional<String> SoundTargetProblem(StringView target) {
+        if (!CoreManager::GetFileSystem().Exists(target)) {
+            return String("there is no such sound file");
+        }
+        return {};
     }
 
     inline StringView TopLevelField(StringView property) {
@@ -256,6 +269,33 @@ namespace BECore::ClipBinding {
         bool _emitting = false;
     };
 
+    /// A callback at `start` times @p timeScale that plays the sound of @p subTrack once, as an event fires: once per iteration, mirrored on a
+    /// `yoyo`'s backward leg, never on a `Seek`, and not from a muted layer. The clip is loaded here, so that a frame never decodes. The sound
+    /// is a one-shot of the effects bus and is never stopped by the clip
+    template <typename TSink>
+    void BindSoundSubTrack(Timeline& timeline, TSink& sink, const ClipSubTrack& subTrack, StringView name, size_t index, float timeScale, ClipBindReport& counts) {
+        const StringView target(subTrack.target.data(), subTrack.target.size());
+        Optional<String> problem = SoundTargetProblem(target);
+        ResourceHandle<AudioClip> clip;
+        if (!problem) {
+            clip = CoreManager::GetResourceManager().Load<AudioClip>(target);
+            if (!clip || clip->GetState() == ResourceState::Failed) {
+                problem = String("the sound file cannot be loaded");
+            }
+        }
+        if (problem) {
+            ++counts.subSkipped;
+            LOG_ERROR("Clip '{}': sub-track {} ('{}'): {}", name.empty() ? kUnnamedClip : name, index, subTrack.target, *problem);
+            return;
+        }
+        timeline.InsertCallback(subTrack.start * timeScale, [clip = clip.GetPtr(), gate = sink.MakeGate(), volume = subTrack.volume] {
+            if (gate()) {
+                CoreManager::GetAudio().Play(*clip, AudioBus::Sfx, volume);
+            }
+        });
+        ++counts.sounds;
+    }
+
     /// A tween over 0 to 1 for the stretch `start` to `start + length` of @p subTrack, times @p timeScale, whose setter starts and stops the
     /// emitter at its edges. A tween, not two callbacks: a `yoyo`'s backward leg runs it mirrored, so the stop would come before the start
     template <typename TSink>
@@ -287,7 +327,8 @@ namespace BECore::ClipBinding {
                 BindParticleSubTrack(timeline, sink, root, subTrack, name, index, timeScale, counts);
                 continue;
             }
-            if (subTrack.kind != ClipSubTrackKind::Clip) {
+            if (subTrack.kind == ClipSubTrackKind::Sound) {
+                BindSoundSubTrack(timeline, sink, subTrack, name, index, timeScale, counts);
                 continue;
             }
             const StringView nestedName(subTrack.clip.data(), subTrack.clip.size());
@@ -304,6 +345,7 @@ namespace BECore::ClipBinding {
             counts.events += inner.events;
             counts.nested += 1 + inner.nested;
             counts.particles += inner.particles;
+            counts.sounds += inner.sounds;
             counts.subSkipped += inner.subSkipped;
             timeline.Insert(subTrack.start * timeScale, std::move(sub));
         }
