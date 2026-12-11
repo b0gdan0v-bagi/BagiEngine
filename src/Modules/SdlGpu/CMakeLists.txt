@@ -5,7 +5,7 @@ be_add_module(SdlGpu LINK BECoreModule EventsModule SDLModule)
 # Vulkan driver makes a Vulkan 1.0 instance), and on Apple the Metal source SDL compiles at run time (.claude/rules/cmake-rules.md,
 # "Shaders")
 set(_SHADER_BIN_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
-set(_SLANG_SRC_DIR "${BAGI_ENGINE_DIR}/src/Modules/BECore/Renderer/Render3D/Shaders")
+set(_SLANG_SRC_DIR "${BAGI_ENGINE_DIR}/config/shaders")
 set(_SHADER_HEADERS "")
 file(MAKE_DIRECTORY "${_SHADER_BIN_DIR}")
 
@@ -54,9 +54,9 @@ compile_sdl_shader(frag "${_SLANG_SRC_DIR}/Lit3D.slang" fsMain lit3d_skinned_sha
 compile_sdl_shader(vert "${_SLANG_SRC_DIR}/ShadowDepth3D.slang" vsMain shadow_depth3d_skinned ShadowDepth3DSkinnedVert SKINNED INSTANCED)
 compile_sdl_shader(vert "${_SLANG_SRC_DIR}/Draw2D.slang" vsMain draw2d Draw2DVert)
 compile_sdl_shader(frag "${_SLANG_SRC_DIR}/Draw2D.slang" fsMain draw2d Draw2DFrag)
-compile_sdl_shader(frag "${CMAKE_CURRENT_SOURCE_DIR}/shaders/EmptyFragment.slang" fsMain empty EmptyFrag)
-compile_sdl_shader(vert "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ImGui.slang" vsMain imgui ImGuiVert)
-compile_sdl_shader(frag "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ImGui.slang" fsMain imgui ImGuiFrag)
+compile_sdl_shader(frag "${_SLANG_SRC_DIR}/EmptyFragment.slang" fsMain empty EmptyFrag)
+compile_sdl_shader(vert "${_SLANG_SRC_DIR}/ImGui.slang" vsMain imgui ImGuiVert)
+compile_sdl_shader(frag "${_SLANG_SRC_DIR}/ImGui.slang" fsMain imgui ImGuiFrag)
 
 add_custom_target(SdlGpuShaders DEPENDS ${_SHADER_HEADERS})
 set_target_properties(SdlGpuShaders PROPERTIES FOLDER "Modules")

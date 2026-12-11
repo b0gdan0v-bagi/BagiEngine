@@ -93,7 +93,7 @@ ctest --preset macos-debug -j1                                   # one at a time
 - **Skip rule:** a driver that answers `SdlGpuError::NoDriver` is passed over, and only a machine where none offers a device skips, with `kNoSdlGpuDeviceMessage`; nothing else may print it, and every case needs a device.
 - The devices are in SDL's debug mode: Metal's validation layer ends the process on a bad call, SDL's own checks are asserts (`SDL_ASSERT=abort` in the entry and set by the support for a run by hand), and the entry fails on a `Validation Error` line of the Vulkan driver's layer.
 
-`BagiWebGlTests` (`tests/WebGl/`, over `WebGlModule`) is gtest compiled by Emscripten into a page, so it needs the SDK and a browser and **no ctest preset runs it**: run it after a change of that module, of `Render3D/Shaders/`, of `IGpuDevice` or of the shared cases. From the engine root, with a Python that has Playwright (`tools/web/tests/CLAUDE.md`):
+`BagiWebGlTests` (`tests/WebGl/`, over `WebGlModule`) is gtest compiled by Emscripten into a page, so it needs the SDK and a browser and **no ctest preset runs it**: run it after a change of that module, of `config/shaders/`, of `IGpuDevice` or of the shared cases. From the engine root, with a Python that has Playwright (`tools/web/tests/CLAUDE.md`):
 
 ```bash
 cmake --preset web-release-single-thread -B build/web-gl-tests -DENGINE_WEB_GL_TESTS=ON

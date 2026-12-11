@@ -34,7 +34,7 @@ namespace BECore {
         /// slangc calls SPIR-V 1.0 too old; it is the version SDL's Vulkan instance takes, so the warning is silenced
         inline constexpr StringView kSpirv10Warning = "50011";
 
-        /// The macros of `Shaders/ShaderBindings.slangh`: the binding layout of a stage of SDL's GPU API, and the Draw block as a uniform buffer
+        /// The macros of `config/shaders/ShaderBindings.slangh`: the binding layout of a stage of SDL's GPU API, and the Draw block as a uniform buffer
         /// for a translation that cannot take a push constant
         inline constexpr StringView kSdlVertexDefine = "BAGI_SDL_VERTEX";
         inline constexpr StringView kSdlFragmentDefine = "BAGI_SDL_FRAGMENT";

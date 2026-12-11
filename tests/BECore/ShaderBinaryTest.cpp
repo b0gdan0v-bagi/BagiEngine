@@ -108,8 +108,8 @@ namespace BECore::Tests {
             ShaderDescriptor descriptor;
         };
         const Row rows[] = {
-            {"Draw2D", MakeDescriptor("Draw2D.slang", "vsMain", "fsMain")},
-            {"Lit3DSkinned", MakeDescriptor("Lit3D.slang", "vsMain", "fsMain", {"SKINNED", "SURFACE", "INSTANCED"}, {"BAGI_STORAGE_TEXTURE", "BAGI_STORAGE_ROW_TEXELS=1024"})},
+            {"Draw2D", ShippedDescriptor("Draw2D")},
+            {"Lit3DSkinned", ShippedDescriptor("Lit3DSkinned")},
         };
         for (const Row& row : rows) {
             const auto compiled = CompileShader(row.name, MakeEngineShaderRequest(row.descriptor, work.PathOf(".")));

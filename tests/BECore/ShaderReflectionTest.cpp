@@ -12,35 +12,20 @@ namespace BECore::Tests {
 
     namespace {
 
-        struct ShaderRow {
-            ShaderId id;
-            StringView source;
-            bool hasFragment;
-            Vector<String> defines;
-            Vector<String> webGlDefines;
-        };
-
-        /// The shaders of the build, with the macros the module `CMakeLists.txt` lines give each
-        Vector<ShaderRow> BuildShaders() {
-            const Vector<String> skinnedWebGl{"BAGI_STORAGE_TEXTURE", Format("BAGI_STORAGE_ROW_TEXELS={}", ShaderFormArguments::kWebGlStorageRowTexels)};
-            return {
-                {ShaderIds::draw2D, "Draw2D.slang", true, {}, {}},
-                {ShaderIds::lit3D, "Lit3D.slang", true, {}, {}},
-                {ShaderIds::lit3DShadowed, "Lit3D.slang", true, {"SHADOWED"}, {}},
-                {ShaderIds::shadowDepth3D, "ShadowDepth3D.slang", false, {}, {}},
-                {ShaderIds::lit3DInstanced, "Lit3D.slang", true, {"INSTANCED"}, {}},
-                {ShaderIds::lit3DShadowedInstanced, "Lit3D.slang", true, {"SHADOWED", "INSTANCED"}, {}},
-                {ShaderIds::shadowDepth3DInstanced, "ShadowDepth3D.slang", false, {"INSTANCED"}, {}},
-                {ShaderIds::lit3DSurfaceInstanced, "Lit3D.slang", true, {"SURFACE", "INSTANCED"}, {}},
-                {ShaderIds::lit3DSurfaceShadowedInstanced, "Lit3D.slang", true, {"SURFACE", "SHADOWED", "INSTANCED"}, {}},
-                {ShaderIds::lit3DSkinned, "Lit3D.slang", true, {"SKINNED", "SURFACE", "INSTANCED"}, skinnedWebGl},
-                {ShaderIds::lit3DSkinnedShadowed, "Lit3D.slang", true, {"SKINNED", "SURFACE", "SHADOWED", "INSTANCED"}, skinnedWebGl},
-                {ShaderIds::shadowDepth3DSkinned, "ShadowDepth3D.slang", false, {"SKINNED", "INSTANCED"}, skinnedWebGl},
-            };
-        }
-
-        ShaderDescriptor DescriptorOf(const ShaderRow& row) {
-            return MakeDescriptor(row.source, "vsMain", row.hasFragment ? "fsMain" : "", row.defines, row.webGlDefines);
+        /// The shaders of `ShaderIds`, each a descriptor of `config/shaders`
+        Vector<ShaderId> BuildShaders() {
+            return {ShaderIds::draw2D,
+                    ShaderIds::lit3D,
+                    ShaderIds::lit3DShadowed,
+                    ShaderIds::shadowDepth3D,
+                    ShaderIds::lit3DInstanced,
+                    ShaderIds::lit3DShadowedInstanced,
+                    ShaderIds::shadowDepth3DInstanced,
+                    ShaderIds::lit3DSurfaceInstanced,
+                    ShaderIds::lit3DSurfaceShadowedInstanced,
+                    ShaderIds::lit3DSkinned,
+                    ShaderIds::lit3DSkinnedShadowed,
+                    ShaderIds::shadowDepth3DSkinned};
         }
 
         void ExpectSameInterface(const ShaderInterface& expected, const ShaderInterface& actual, const char* name) {
@@ -97,22 +82,32 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST(ShaderReflectionTest, EveryShaderOfTheBuildReflectsToItsHandWrittenInterface) {
+    TEST(ShaderReflectionTest, EveryShippedShaderReflectsToTheHandWrittenInterface) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         const TestTempFolder work("ShaderReflectionTest");
-        for (const ShaderRow& row : BuildShaders()) {
-            const ShaderInterface* expected = FindShaderInterface(row.id);
-            ASSERT_NE(expected, nullptr) << row.id.CStr();
-            const auto reflected = ReflectShader(MakeEngineShaderRequest(DescriptorOf(row), work.PathOf(".")));
-            ASSERT_TRUE(reflected.has_value()) << row.id.CStr() << ": " << reflected.error().c_str();
-            ExpectSameInterface(*expected, reflected->ToInterface(), row.id.CStr());
+        for (const ShaderId id : BuildShaders()) {
+            const ShaderInterface* expected = FindShaderInterface(id);
+            ASSERT_NE(expected, nullptr) << id.CStr();
+            const auto reflected = ReflectShader(MakeEngineShaderRequest(ShippedDescriptor(id.ToStringView()), work.PathOf(".")));
+            ASSERT_TRUE(reflected.has_value()) << id.CStr() << ": " << reflected.error().c_str();
+            ExpectSameInterface(*expected, reflected->ToInterface(), id.CStr());
+        }
+    }
+
+    TEST(ShaderReflectionTest, TheStorageRowOfTheShippedSkinnedShadersIsTheOneTheWebGlDeviceFills) {
+        const String expected = Format("BAGI_STORAGE_ROW_TEXELS={}", ShaderFormArguments::kWebGlStorageRowTexels);
+        for (const ShaderId id : Vector<ShaderId>{ShaderIds::lit3DSkinned, ShaderIds::lit3DSkinnedShadowed, ShaderIds::shadowDepth3DSkinned}) {
+            const ShaderDescriptor descriptor = ShippedDescriptor(id.ToStringView());
+            ASSERT_EQ(descriptor.webGlDefines.size(), 2u) << id.CStr();
+            EXPECT_EQ(descriptor.webGlDefines[0], "BAGI_STORAGE_TEXTURE") << id.CStr();
+            EXPECT_EQ(descriptor.webGlDefines[1], expected) << id.CStr();
         }
     }
 
     TEST(ShaderReflectionTest, ReflectionLeavesNothingInTheWorkFolder) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         const TestTempFolder work("ShaderReflectionTest");
-        const auto reflected = ReflectShader(MakeEngineShaderRequest(MakeDescriptor("Draw2D.slang", "vsMain", "fsMain"), work.PathOf(".")));
+        const auto reflected = ReflectShader(MakeEngineShaderRequest(ShippedDescriptor("Draw2D"), work.PathOf(".")));
         ASSERT_TRUE(reflected.has_value());
         size_t files = 0;
         [[maybe_unused]] const auto walked = WalkDirectory(work.PathOf("."), WalkMode::Folder, [&](StringView, FileKind) {
@@ -125,7 +120,7 @@ namespace BECore::Tests {
     TEST(ShaderReflectionTest, ADepthOnlyShaderHasNoFragmentStageAndNoTexture) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         const TestTempFolder work("ShaderReflectionTest");
-        const auto reflected = ReflectShader(MakeEngineShaderRequest(MakeDescriptor("ShadowDepth3D.slang", "vsMain", ""), work.PathOf(".")));
+        const auto reflected = ReflectShader(MakeEngineShaderRequest(ShippedDescriptor("ShadowDepth3D"), work.PathOf(".")));
         const ShaderReflection& shader = Require(reflected);
         EXPECT_FALSE(shader.fragmentStage);
         EXPECT_EQ(shader.textureSlots, 0u);
@@ -135,14 +130,14 @@ namespace BECore::Tests {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         // Lit3D declares its base colour for both stages and reads it in the fragment stage alone: the slot count is the fragment's
         const TestTempFolder work("ShaderReflectionTest");
-        const auto reflected = ReflectShader(MakeEngineShaderRequest(MakeDescriptor("Lit3D.slang", "vsMain", "fsMain"), work.PathOf(".")));
+        const auto reflected = ReflectShader(MakeEngineShaderRequest(ShippedDescriptor("Lit3D"), work.PathOf(".")));
         EXPECT_EQ(Require(reflected).textureSlots, 1u);
     }
 
     TEST(ShaderReflectionTest, CompileShaderGivesTheNameTheInterfaceAndTheCode) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         const TestTempFolder work("ShaderReflectionTest");
-        const auto compiled = CompileShader("Draw2D", MakeEngineShaderRequest(MakeDescriptor("Draw2D.slang", "vsMain", "fsMain"), work.PathOf(".")));
+        const auto compiled = CompileShader("Draw2D", MakeEngineShaderRequest(ShippedDescriptor("Draw2D"), work.PathOf(".")));
         const CompiledShader& shader = Require(compiled);
         EXPECT_EQ(shader.name, "Draw2D");
         ExpectSameInterface(*FindShaderInterface(ShaderIds::draw2D), shader.reflection.ToInterface(), "Draw2D");
@@ -153,7 +148,7 @@ namespace BECore::Tests {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         const TestTempFolder work("ShaderReflectionTest");
         const String source = work.Write("Broken.slang", "this is not slang {");
-        ShaderCompileRequest request = MakeEngineShaderRequest(MakeDescriptor("Draw2D.slang", "vsMain", "fsMain"), work.PathOf("."));
+        ShaderCompileRequest request = MakeEngineShaderRequest(ShippedDescriptor("Draw2D"), work.PathOf("."));
         request.sourcePath = source;
         const auto reflected = ReflectShader(request);
         ASSERT_FALSE(reflected.has_value());

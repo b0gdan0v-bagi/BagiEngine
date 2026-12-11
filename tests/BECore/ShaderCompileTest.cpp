@@ -48,7 +48,7 @@ namespace BECore::Tests {
     TEST(ShaderCompileTest, Draw2DIsCompiledIntoEveryFormAndStage) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         const TestTempFolder work("ShaderCompileTest");
-        const auto compiled = CompileShaderForms(MakeEngineShaderRequest(MakeDescriptor("Draw2D.slang", "vsMain", "fsMain"), work.PathOf(".")));
+        const auto compiled = CompileShaderForms(MakeEngineShaderRequest(ShippedDescriptor("Draw2D"), work.PathOf(".")));
         const ShaderBlobs& blobs = Require(compiled);
 
         for (const ShaderStage stage : {ShaderStage::Vertex, ShaderStage::Fragment}) {
@@ -75,7 +75,7 @@ namespace BECore::Tests {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         // SDL fixes the sets of each stage, so the stage define must change the code against the default layout
         const TestTempFolder work("ShaderCompileTest");
-        ShaderCompileRequest request = MakeEngineShaderRequest(MakeDescriptor("Draw2D.slang", "vsMain", "fsMain"), work.PathOf("."));
+        ShaderCompileRequest request = MakeEngineShaderRequest(ShippedDescriptor("Draw2D"), work.PathOf("."));
         request.forms = {ShaderForm::VulkanSpirv, ShaderForm::SdlSpirv};
         const auto compiled = CompileShaderForms(request);
         const ShaderBlobs& blobs = Require(compiled);
@@ -104,7 +104,7 @@ namespace BECore::Tests {
     TEST(ShaderCompileTest, AShaderWithoutAFragmentEntryHasNoFragmentBlob) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         const TestTempFolder work("ShaderCompileTest");
-        const auto compiled = CompileShaderForms(MakeEngineShaderRequest(MakeDescriptor("ShadowDepth3D.slang", "vsMain", ""), work.PathOf(".")));
+        const auto compiled = CompileShaderForms(MakeEngineShaderRequest(ShippedDescriptor("ShadowDepth3D"), work.PathOf(".")));
         const ShaderBlobs& blobs = Require(compiled);
         for (size_t form = 0; form < kShaderFormCount; ++form) {
             EXPECT_TRUE(blobs.Has(static_cast<ShaderForm>(form), ShaderStage::Vertex));
@@ -134,7 +134,7 @@ namespace BECore::Tests {
     TEST(ShaderCompileTest, ASuccessfulCompileLeavesNothingBehindEither) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         const TestTempFolder work("ShaderCompileTest");
-        const auto compiled = CompileShaderForms(MakeEngineShaderRequest(MakeDescriptor("ShadowDepth3D.slang", "vsMain", ""), work.PathOf(".")));
+        const auto compiled = CompileShaderForms(MakeEngineShaderRequest(ShippedDescriptor("ShadowDepth3D"), work.PathOf(".")));
         EXPECT_TRUE(compiled.has_value());
         EXPECT_EQ(CountFiles(work.PathOf(".")), 0u);
     }

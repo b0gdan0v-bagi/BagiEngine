@@ -1,7 +1,9 @@
 #pragma once
 
 #include <BECore/File/Path.h>
+#include <BECore/Format/Format.h>
 #include <BECore/Renderer/Shader/ShaderCompile.h>
+#include <BECore/Renderer/Shader/ShaderDescriptor.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/ToolProcess.h>
@@ -12,9 +14,16 @@
 
 namespace BECore::Tests {
 
-    /// The shader sources the engine's backends compile at build time
+    /// The engine's own shaders: the descriptors, sources and includes of `config/shaders`
     inline Path EngineShaderFolder() {
-        return Path(BagiContentRoots::kEngine) / "src/Modules/BECore/Renderer/Render3D/Shaders";
+        return Path(BagiContentRoots::kEngine) / "config/shaders";
+    }
+
+    /// The shipped descriptor of the engine's shader @p name (`Lit3DSkinned`), read as the library reads it; a file that does not read fails the test
+    inline ShaderDescriptor ShippedDescriptor(StringView name) {
+        const auto descriptor = ReadShaderDescriptor(ReadFile(EngineShaderFolder() / Format("{}.shader", name)).c_str());
+        EXPECT_TRUE(descriptor.has_value()) << String(name).c_str();
+        return descriptor ? *descriptor : ShaderDescriptor{};
     }
 
     /// slangc and spirv-cross of this machine, looked up once; empty without slangc. A test that needs them skips itself, as the GPU tests do
@@ -29,7 +38,7 @@ namespace BECore::Tests {
     }                                                                                                                                                                                                  \
     static_assert(true)
 
-    /// A request for @p source of the engine's shader folder (`Draw2D.slang`), compiled in @p workFolder
+    /// A request for the source of @p descriptor in the engine's shader folder, compiled in @p workFolder
     inline ShaderCompileRequest MakeEngineShaderRequest(ShaderDescriptor descriptor, const String& workFolder) {
         ShaderCompileRequest request;
         request.sourcePath = String((EngineShaderFolder() / descriptor.source).View());

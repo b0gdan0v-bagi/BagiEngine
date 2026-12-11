@@ -52,7 +52,7 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 - SDL reads none of those counts back from the code: a wrong count shows only when a pipeline is made or a draw reads the resource.
 - SDL numbers uniform slots from 0 per stage, as `ConstantsSlot`; both stages of a shader with a `Draw` block are told of two slots, whether they read both or not.
 - A storage buffer of the SPIR-V 1.0 form is a `BufferBlock` of the `Uniform` class, as `slangc` writes a `StructuredBuffer`: the `StorageBuffer` class would need an extension SDL's Vulkan instance does not enable.
-- A shader without a fragment stage gets the module's empty one (`shaders/EmptyFragment.slang`).
+- A shader without a fragment stage gets the module's empty one (`config/shaders/EmptyFragment.slang`).
 - A new shader: its `compile_sdl_shader` lines (`CMakeLists.txt`) and its rows in `SdlGpuShaderTable.cpp`, beside the shared ones (`../Vulkan/src/CoreVulkan/Gpu/CLAUDE.md`, "Shader table").
 
 ## Life
@@ -81,7 +81,7 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 
 The `RenderEvents::ImGui*Event` are served in a window alone, with the upstream `imgui_impl_sdlgpu3` (`src/Modules/imgui/`, unedited; `SdlGpuRendererBackendImGui.cpp`). ImGui goes into the back buffer, in a pass after the upload of its draw data, which SDL records outside any pass.
 
-- **Colour:** ImGui means sRGB values and every target here encodes on write, so it is drawn with a pipeline of the engine (`shaders/ImGui.slang`, the upstream shaders with the vertex colour made linear): one for the back buffer, one for the swapchain format of the windows outside the main one.
+- **Colour:** ImGui means sRGB values and every target here encodes on write, so it is drawn with a pipeline of the engine (`config/shaders/ImGui.slang`, the upstream shaders with the vertex colour made linear): one for the back buffer, one for the swapchain format of the windows outside the main one.
 - **Those windows** are drawn by a handler of the backend that replaces the upstream `Renderer_RenderWindow`, which knows only the upstream pipeline. It submits before the frame does, so a render target shown there is the one of the last frame, as on Vulkan.
 - `Destroy()` stops ImGui's backends first, when nothing else has.
 

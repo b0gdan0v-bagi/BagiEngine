@@ -14,9 +14,7 @@ target_compile_definitions(WebGlModule PUBLIC BAGI_STORAGE_ROW_TEXELS=${_STORAGE
 # The shaders as GLSL ES 3.00, embedded into headers of the build folder: slangc writes SPIR-V in the layout of BAGI_UNIFORM_DRAW,
 # spirv-cross translates it (.claude/rules/cmake-rules.md, "Shaders")
 set(_SHADER_BIN_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
-set(_SLANG_SRC_DIR "${BAGI_ENGINE_DIR}/src/Modules/BECore/Renderer/Render3D/Shaders")
-# ImGui's shader and the empty fragment shader are the SDL GPU module's: compiled from there, so there is one source of each
-set(_SDL_GPU_SHADER_DIR "${BAGI_ENGINE_DIR}/src/Modules/SdlGpu/shaders")
+set(_SLANG_SRC_DIR "${BAGI_ENGINE_DIR}/config/shaders")
 set(_SHADER_HEADERS "")
 file(MAKE_DIRECTORY "${_SHADER_BIN_DIR}")
 
@@ -56,9 +54,9 @@ compile_webgl_shader(frag "${_SLANG_SRC_DIR}/Lit3D.slang" fsMain lit3d_skinned_s
 compile_webgl_shader(vert "${_SLANG_SRC_DIR}/ShadowDepth3D.slang" vsMain shadow_depth3d_skinned ShadowDepth3DSkinnedVert ${_SKINNED} INSTANCED)
 compile_webgl_shader(vert "${_SLANG_SRC_DIR}/Draw2D.slang" vsMain draw2d Draw2DVert)
 compile_webgl_shader(frag "${_SLANG_SRC_DIR}/Draw2D.slang" fsMain draw2d Draw2DFrag)
-compile_webgl_shader(frag "${_SDL_GPU_SHADER_DIR}/EmptyFragment.slang" fsMain empty EmptyFrag)
-compile_webgl_shader(vert "${_SDL_GPU_SHADER_DIR}/ImGui.slang" vsMain imgui ImGuiVert)
-compile_webgl_shader(frag "${_SDL_GPU_SHADER_DIR}/ImGui.slang" fsMain imgui ImGuiFrag)
+compile_webgl_shader(frag "${_SLANG_SRC_DIR}/EmptyFragment.slang" fsMain empty EmptyFrag)
+compile_webgl_shader(vert "${_SLANG_SRC_DIR}/ImGui.slang" vsMain imgui ImGuiVert)
+compile_webgl_shader(frag "${_SLANG_SRC_DIR}/ImGui.slang" fsMain imgui ImGuiFrag)
 
 add_custom_target(WebGlShaders DEPENDS ${_SHADER_HEADERS})
 set_target_properties(WebGlShaders PROPERTIES FOLDER "Modules")

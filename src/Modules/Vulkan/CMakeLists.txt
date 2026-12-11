@@ -101,7 +101,7 @@ message(STATUS "VulkanModule: using glslc at '${_GLSLC}'")
 
 set(_SHADER_SRC_DIR  "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 set(_SHADER_BIN_DIR  "${CMAKE_CURRENT_BINARY_DIR}/shaders")
-set(_SLANG_SRC_DIR   "${PROJECT_ROOT}/src/Modules/BECore/Renderer/Render3D/Shaders")
+set(_SLANG_SRC_DIR   "${PROJECT_ROOT}/config/shaders")
 
 file(MAKE_DIRECTORY "${_SHADER_BIN_DIR}")
 

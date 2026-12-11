@@ -1,6 +1,6 @@
 # Shader: a shader as content
 
-A shader is content: `config/shaders/<Name>.shader` is its descriptor, `<Name>.slang` and `*.slangh` are its source and includes. The highest layer's file of a name wins, as for every content file, so a game can ship a shader without editing the engine. Stage 1 of `shader-assets` builds this pipeline beside the CMake shader steps; the backends do not read it yet and the engine's own shaders are still in `Render3D/Shaders/` (`.claude/rules/rendering-module.md`, "Generic GPU interface and 3D").
+A shader is content: `config/shaders/<Name>.shader` is its descriptor, `<Name>.slang` and `*.slangh` are its source and includes. The highest layer's file of a name wins, as for every content file, so a game can ship a shader without editing the engine. The engine's own shaders are in `config/shaders/` too: one `.shader` per `ShaderIds` name, the `ImGui` and `EmptyFragment` of the SDL GPU module (names private to it: a `PipelineDesc` cannot name them), and the sources `Draw2D`, `Lit3D`, `ShadowDepth3D`, `ImGui`, `EmptyFragment` with the includes `ShaderBindings.slangh` and `Skinning.slangh`. The backends still compile from there at build time and read the library from stage 2 on (`.claude/rules/rendering-module.md`, "Generic GPU interface and 3D"). `EmptyFragment.slang` has a stand-in `vsMain` because a descriptor needs a vertex entry; no backend takes it.
 
 ## The descriptor
 
@@ -31,7 +31,7 @@ A shader is content: `config/shaders/<Name>.shader` is its descriptor, `<Name>.s
 
 - **Keys read** (`slangc` 2026.18, reflection version 1.1): `parameters[]` with `binding.kind` and `type.kind` (`constantBuffer` at `descriptorTableSlot` set 0 binding 0 is the frame block, a `pushConstantBuffer` the draw block, the size is `type.elementVarLayout.binding.size`); `entryPoints[0].parameters[]`, the `varyingInput` bindings walked field by field in declaration order (`index`, `count` for a matrix or an array), are the vertex locations; `entryPoints[0].bindings[]` with `used` says what the entry reads: the `texture2D` parameters of the fragment entry are the texture slots (in a space after 0, counted from 0 with no gap, at most `kMaxShaderTextureSlots`), the `structuredBuffer` of the vertex entry gives `storageStride`. The parameters list holds every global, used or not, so only `used` tells a texture that the vertex stage declares and does not read (the plain `Lit3D`) from one it reads.
 - **A document that lacks a key it reads is a refusal that names the key** (`ParseShaderReflection`, which takes the two texts and runs no tool); so is a layout that is not the engine's (a texture outside `BAGI_TEXTURE`, a gap or an excess in the slots, two storage buffers). The text is a tool's output, never an assert.
-- `ShaderReflectionTest` compares the interface of every shader of `ShaderIds` with `FindShaderInterface`, whose hand table is the oracle until stage 2 retires it. `CompileShader(name, request)` is `ReflectShader` and `CompileShaderForms` of one request, giving a `CompiledShader`.
+- `ShaderReflectionTest` compares the interface of every shipped descriptor of `ShaderIds` with `FindShaderInterface`, whose hand table is the oracle until stage 2 retires it. `CompileShader(name, request)` is `ReflectShader` and `CompileShaderForms` of one request, giving a `CompiledShader`.
 
 ## The `.shaderbin` container
 

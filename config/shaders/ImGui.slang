@@ -2,7 +2,7 @@
 // on write, so the vertex stage makes the colour linear (as the Vulkan module's imgui.vert.glsl). The inputs, the block and the sampler are
 // those of the upstream shaders, so ImGui_ImplSDLGPU3_RenderDrawData() draws with a pipeline of these
 
-#include "../../BECore/Renderer/Render3D/Shaders/ShaderBindings.slangh"
+#include "ShaderBindings.slangh"
 
 // What the upstream backend pushes into vertex uniform slot 0
 struct ImGuiConstants {

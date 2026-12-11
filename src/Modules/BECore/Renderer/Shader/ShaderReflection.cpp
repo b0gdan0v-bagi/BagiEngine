@@ -32,7 +32,7 @@ namespace BECore {
         constexpr StringView kTexturePrefix = "texture";
         constexpr StringView kStructuredBuffer = "structuredBuffer";
 
-        /// `BAGI_TEXTURE(slot)` is index 0 of the space after the frame's (`Shaders/ShaderBindings.slangh`)
+        /// `BAGI_TEXTURE(slot)` is index 0 of the space after the frame's (`config/shaders/ShaderBindings.slangh`)
         constexpr int64_t kFirstTextureSpace = 1;
 
         /// How deep a vertex input struct may nest; slangc flattens what a shader declares in practice, and a document that goes deeper is not one
