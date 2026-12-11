@@ -3,10 +3,13 @@
 #include <BECore/Types/Types.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Internal/PhysicsContactSend.h>
+#include <Physics/Internal/PhysicsLayers.h>
 #include <Physics/Internal/PhysicsRecords.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Jolt/ColliderShapeBuilder3D.h>
+#include <Physics/Jolt/ColliderTag3D.h>
 #include <Physics/Jolt/JoltWorld.h>
+#include <Physics/Jolt/PhysicsContactListener3D.h>
 #include <Physics/Jolt/PhysicsPose3D.h>
 #include <cstdint>
 
@@ -40,6 +43,7 @@ namespace BECore {
         ColliderComponent* component = nullptr;
         RigidBodyComponent* owner = nullptr;  // as the tree was when its structure was last read
         JPH::ShapeRefC shape;                 // null while it has none
+        UniquePtr<ColliderTag3D> tag;         // the user data of its leaf shape: made with the first shape and kept at its address while the record lives
         PhysicsMaterial material;             // as last checked
         ColliderPlacement3D built;            // with shape: what the last try to make the shape was for
         bool stale = true;                    // to be made again whatever its placement says
@@ -51,9 +55,12 @@ namespace BECore {
         Vector<PhysicsWorld3DComponent*> worlds;  // in the order they registered; the first one runs the world
         PhysicsRecords<PhysicsBodyRecord3D, true> bodies;
         PhysicsRecords<PhysicsColliderRecord3D, true> colliders;
+        PhysicsContactListener3D listener;  // before the world: the system holds a pointer to it, so it goes first
         JoltWorld world;
-        PhysicsWorld3DValues built;     // of the built world: a change of one of them builds it anew
-        PhysicsContactArrays contacts;  // of the last step, by kind
+        PhysicsLayers layers;                          // cleared with the world
+        Vector<UniquePtr<ColliderTag3D>> retiredTags;  // of removed colliders, whose shapes a body may hold until the next sync
+        PhysicsWorld3DValues built;                    // of the built world: a change of one of them builds it anew
+        PhysicsContactArrays contacts;                 // of the last step, by kind
         uint64_t stepCount = 0;
         uint32_t threads = 0;              // PhysicsWorld3D::SetThreadCount()
         uint64_t seenMoveCount = 0;        // Scene::GetMoveCount() when the structure was last read

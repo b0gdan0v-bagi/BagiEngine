@@ -105,6 +105,8 @@ namespace BECore {
         SyncPhysicsBodies3D(state, deltaTime);
         SyncPhysicsColliders3D(state);
         SyncPhysicsBodyShapes3D(state);
+        // The bodies hold the shapes of the colliders that are there now, so nothing points to these any more
+        state.retiredTags.clear();
         if (state.broadPhaseFresh) {
             // Jolt's advice for the bodies a world starts with
             state.broadPhaseFresh = false;
@@ -133,6 +135,7 @@ namespace BECore {
         world.pool = pool;
         world.gravity = ToJolt(state.built.gravity);
         state.world.Build(world);
+        state.world.GetSystem().SetContactListener(&state.listener);
         state.updateErrorReported = false;
         state.broadPhaseFresh = true;
         LogPhysicsProblems(settings, problems);
@@ -153,6 +156,9 @@ namespace BECore {
         for (PhysicsColliderRecord3D& record : state.colliders.GetAll()) {
             record = PhysicsColliderRecord3D{record.component};
         }
+        state.retiredTags.clear();
+        state.layers.Clear();
+        state.listener.SetLayersUsed(false);
         state.structureStale = true;
     }
 
@@ -229,6 +235,11 @@ namespace BECore {
     }
 
     void PhysicsWorld3D::RemoveCollider(ColliderComponent& component, PassKey<ColliderComponent>) {
+        PhysicsColliderRecord3D& record = _state->colliders.Get(component);
+        if (record.tag != nullptr) {
+            // A body may hold the shape, and Jolt reads the tag through it, until the next step has taken the shape from the body
+            _state->retiredTags.push_back(eastl::move(record.tag));
+        }
         _state->colliders.Remove(component);
     }
 

@@ -98,6 +98,12 @@ namespace BECore {
         /// leaves no segment
         void AddCapsule(float radius, float height, CapsuleAxis axis);
 
+        /// The user data of the leaf shape of every shape made from now on (inside the RotatedTranslatedShape, so that the sub shape of a body's compound
+        /// gives it back); 0 is none
+        void SetLeafUserData(uint64_t userData) {
+            _userData = userData;
+        }
+
         /// True once BuildShape() asked for a shape, even one that was refused; a collider that never asks has none in 3D
         [[nodiscard]] bool WasAsked() const {
             return _asked;
@@ -120,6 +126,7 @@ namespace BECore {
         float _density = 0.0f;
         ComponentProblems* _problems = nullptr;  // null where nobody is told
         bool _asked = false;
+        uint64_t _userData = 0;
         JPH::ShapeRefC _shape;
     };
 

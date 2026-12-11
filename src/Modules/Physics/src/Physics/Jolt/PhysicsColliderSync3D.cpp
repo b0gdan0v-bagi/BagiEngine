@@ -17,11 +17,18 @@ namespace BECore {
             record.reported = found;
         }
 
-        void MakeShape(PhysicsColliderRecord3D& record, const ColliderPlacement3D& placement) {
-            const ColliderComponent& component = *record.component;
+        void MakeShape(PhysicsWorld3DState& state, PhysicsColliderRecord3D& record, const ColliderPlacement3D& placement) {
+            ColliderComponent& component = *record.component;
             ComponentProblems problems;
             record.material = CheckMaterial(component, problems);
+            if (record.tag == nullptr) {
+                record.tag = MakeUnique<ColliderTag3D>();
+            }
+            record.tag->collider = &component;
+            record.tag->category = state.layers.GetBit(component.GetCollisionLayer());
+            record.tag->mask = state.layers.GetMask(component.GetCollisionMask());
             ColliderShapeBuilder3D builder(placement, record.material.density, problems);
+            builder.SetLeafUserData(reinterpret_cast<uint64_t>(record.tag.get()));
             if (component.IsSensor()) {
                 ReportSensorWithoutShape3D(problems);
             } else if (CheckOffset(component.GetOffset(), problems)) {
@@ -57,7 +64,7 @@ namespace BECore {
             if (record.stale || !(*placement == record.built)) {
                 record.stale = false;
                 record.built = *placement;
-                MakeShape(record, *placement);
+                MakeShape(state, record, *placement);
             }
             if (record.shape != nullptr) {
                 if (owner->nextShapes.empty()) {
@@ -70,9 +77,15 @@ namespace BECore {
     }  // namespace
 
     void SyncPhysicsColliders3D(PhysicsWorld3DState& state) {
+        bool layersUsed = false;
         for (PhysicsColliderRecord3D& record : state.colliders.GetAll()) {
             Sync(state, record);
+            if (record.shape != nullptr) {
+                const ColliderComponent& component = *record.component;
+                layersUsed = layersUsed || !component.GetCollisionLayer().Empty() || !component.GetCollisionMask().empty();
+            }
         }
+        state.listener.SetLayersUsed(layersUsed);
     }
 
 }  // namespace BECore

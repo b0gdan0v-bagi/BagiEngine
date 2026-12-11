@@ -49,9 +49,12 @@ namespace BECore {
                 return;
             }
             size_t kept = 0;
-            for (const Record& record : _records) {
-                if (record.component != nullptr) {
-                    _records[kept++] = record;
+            for (size_t i = 0; i < _records.size(); ++i) {
+                if (_records[i].component != nullptr) {
+                    if (kept != i) {
+                        _records[kept] = eastl::move(_records[i]);
+                    }
+                    ++kept;
                 }
             }
             _records.resize(kept);

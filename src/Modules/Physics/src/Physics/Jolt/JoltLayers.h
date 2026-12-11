@@ -11,7 +11,7 @@
 namespace BECore {
 
     /// The object layers of a world: a body that never moves does not meet another one, and a moving one meets every other (layers and masks of
-    /// the colliders come later)
+    /// the colliders are checked per shape by PhysicsContactListener3D)
     namespace JoltObjectLayers {
 
         inline constexpr JPH::ObjectLayer kNonMoving = 0;

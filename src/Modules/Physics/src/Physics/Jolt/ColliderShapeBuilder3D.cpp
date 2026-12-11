@@ -101,6 +101,7 @@ namespace BECore {
 
     void ColliderShapeBuilder3D::Place(JPH::Ref<JPH::ConvexShape> convex, const JPH::Quat& inner) {
         convex->SetDensity(_density);
+        convex->SetUserData(_userData);
         const JPH::Quat turn = (_placement.node.rotation * inner).Normalized();
         const JPH::Vec3 centre = _placement.Centre();
         if (centre == JPH::Vec3::sZero() && turn == JPH::Quat::sIdentity()) {
