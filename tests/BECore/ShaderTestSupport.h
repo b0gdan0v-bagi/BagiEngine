@@ -2,6 +2,7 @@
 
 #include <BECore/File/Path.h>
 #include <BECore/Renderer/Shader/ShaderCompile.h>
+#include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <Common/CookTestSupport.h>
@@ -18,18 +19,7 @@ namespace BECore::Tests {
 
     /// slangc and spirv-cross of this machine, looked up once; empty without slangc. A test that needs them skips itself, as the GPU tests do
     inline const Optional<ShaderToolPaths>& TestShaderTools() {
-        static const Optional<ShaderToolPaths> tools = [] -> Optional<ShaderToolPaths> {
-            Optional<String> slangc = FindShaderTool("slangc");
-            if (!slangc) {
-                return std::nullopt;
-            }
-            ShaderToolPaths paths;
-            paths.slangc = std::move(*slangc);
-            if (Optional<String> spirvCross = FindShaderTool("spirv-cross")) {
-                paths.spirvCross = std::move(*spirvCross);
-            }
-            return paths;
-        }();
+        static const Optional<ShaderToolPaths> tools = FindShaderToolPaths();
         return tools;
     }
 

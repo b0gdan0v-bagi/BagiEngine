@@ -23,7 +23,7 @@ namespace BECore {
         ShaderToolPaths tools;
         /// A folder that exists and is this compile's alone while it runs: the tools write their output there, and the compile removes every file it made
         String workFolder;
-        Vector<ShaderForm> forms{ShaderForm::VulkanSpirv, ShaderForm::SdlSpirv, ShaderForm::Metal, ShaderForm::GlslEs};
+        Vector<ShaderForm> forms{kAllShaderForms.begin(), kAllShaderForms.end()};
     };
 
     /**

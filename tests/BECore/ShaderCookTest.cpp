@@ -171,6 +171,14 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(FindRow(report, 0, "shaders/Tiny.shaderbin")).outcome, CookOutcome::Failed);
     }
 
+    TEST_F(ShaderCookTest, AShaderbinOfASourceLayerWithoutADescriptorFails) {
+        _tree.Write(0, "shaders/Lone.shaderbin", "garbage");
+
+        const CookReport report = CookContent(_tree.Sources(), _tree.Out(), _registry, &NoTools);
+        EXPECT_EQ(Require(FindRow(report, 0, "shaders/Lone.shaderbin")).outcome, CookOutcome::Failed);
+        EXPECT_FALSE(report.Ok());
+    }
+
     TEST_F(ShaderCookTest, VerifyRefusesWhatTheCookDoesNotWrite) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         WriteTiny();

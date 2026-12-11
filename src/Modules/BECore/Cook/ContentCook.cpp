@@ -325,6 +325,12 @@ namespace BECore {
                         report.rows.push_back(eastl::move(row));
                         continue;
                     }
+                    if (!isDescriptor && !entry.descriptor) {
+                        row.outcome = CookOutcome::Failed;
+                        row.messages.push_back("a .shaderbin has no .shader in this layer: the cook writes the .shaderbin from the .shader, so this file would ship unread");
+                        report.rows.push_back(eastl::move(row));
+                        continue;
+                    }
                 }
                 if (isDescriptor) {
                     String missing;
