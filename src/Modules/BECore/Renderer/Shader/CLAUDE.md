@@ -1,0 +1,26 @@
+# Shader: a shader as content
+
+A shader is content: `config/shaders/<Name>.shader` is its descriptor, `<Name>.slang` and `*.slangh` are its source and includes. The highest layer's file of a name wins, as for every content file, so a game can ship a shader without editing the engine. Stage 1 of `shader-assets` builds this pipeline beside the CMake shader steps; the backends do not read it yet and the engine's own shaders are still in `Render3D/Shaders/` (`.claude/rules/rendering-module.md`, "Generic GPU interface and 3D").
+
+## The descriptor
+
+`ShaderDescriptor` (`BE_CLASS`, read strictly by `ReadShaderDescriptor`: an unknown key, a repeated element, a malformed value or a bad field is a finding with its line). The name of the shader is the file stem, not a field.
+
+```xml
+<Shader source="Lit3D.slang" vertexEntry="vsMain" fragmentEntry="fsMain">
+  <defines><item value="SHADOWED"/><item value="INSTANCED"/></defines>
+</Shader>
+```
+
+- `source` is a file name in `config/shaders/`, never a path: nothing a content file says reaches another folder. `fragmentEntry` empty is a depth-only shader.
+- `defines` are `NAME` or `NAME=value`, for every form; `webGlDefines` are added for the GLSL ES form only (the skinned shaders' `BAGI_STORAGE_TEXTURE` and `BAGI_STORAGE_ROW_TEXELS=<n>`, with `n` the row width the WebGL device fills: `ShaderFormArguments::kWebGlStorageRowTexels`). A shader with variants is one descriptor per variant over one source. A per-form table was not added: the 14 shaders differ per form in nothing else.
+- `FindShaderDescriptorFindings` holds the rules for a descriptor built in code too, and the compile calls it.
+
+## The forms
+
+`ShaderForm` is what a backend takes: `VulkanSpirv` (SPIR-V 1.3, default binding layout), `SdlSpirv` (1.0, the sets SDL's GPU API fixes per stage, chosen by `BAGI_SDL_VERTEX` / `BAGI_SDL_FRAGMENT`), `Metal` (source, entries keep their names) and `GlslEs` (SPIR-V 1.0 with `BAGI_UNIFORM_DRAW`, then `spirv-cross` to ES 3.00, the interface renamed `bagiVarying<n>`). All with `-matrix-layout-column-major`. `CompileShaderForms` makes one `slangc` run per form and stage (the entry is named per run, since `-o` follows its `-entry`) and one `spirv-cross` run per stage of the GLSL ES form; every argument is named once in `ShaderForms.h` and reproduces `cmake/BagiShaders.cmake` and the backend `CMakeLists.txt` files (the compiled bytes of `Draw2D` and a skinned shadowed `Lit3D` equal what the CMake steps wrote, in the Vulkan, SDL and Metal forms). Why those flags: `.claude/rules/rendering-module.md` (the push constant, the `buffer` blocks, the varying names) and `cmake/BagiShaders.cmake`.
+
+- **Why processes, not a linked Slang:** the build already needs `slangc` and `spirv-cross` (`FindShaderTool` finds them as CMake does); a linked Slang is a vendored dependency with a licence row and a large build, and the web and a phone never compile. A compile in a program that has no tools (a release without a cook) is an error that says so.
+- **The cook makes every form on every host,** Metal source too (CMake makes it on Apple only), so one cooked folder serves every platform.
+- **The work folder** belongs to one compile while it runs: the tools write there and the compile removes every file it named, on success and on failure. The caller makes the folder and gives each concurrent compile its own.
+- **Errors** name the form, the stage and the tool's message (`GlslEs Fragment stage of Lit3D.slang: slangc exited with 1: ...`), cut at `kMaxToolMessageChars`. `RunTool` (`Utils/CLAUDE.md`, "Tool processes") bounds the time and the output of each run.
