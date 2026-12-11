@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<PanelAsset id="AgentChat" title="Chat" command="view.agentChat" open="false" width="480" height="560">
+  <sources>
+    <item name="chat" model="AgentChatPanelModel"/>
+  </sources>
+  <elements>
+    <element type="PanelText" id="serviceReady" icon="plug" bind="chat.serviceText" style="Success" visible="chat.serviceLine == Ready"/>
+    <element type="PanelText" id="serviceBusy" icon="loader" bind="chat.serviceText" style="Disabled" visible="chat.serviceLine == Busy"/>
+    <element type="PanelText" id="serviceNotConfigured" icon="circle-alert" bind="chat.serviceText" style="Warning" wrap="true" visible="chat.serviceLine == NotConfigured"/>
+    <element type="PanelText" id="serviceStarting" icon="loader" bind="chat.serviceText" style="Disabled" visible="chat.serviceLine == Starting"/>
+    <element type="PanelText" id="serviceNotConnected" icon="unplug" bind="chat.serviceText" style="Warning" visible="chat.serviceLine == NotConnected"/>
+    <element type="PanelText" id="controlFailed" text="The control API did not start (the Console says why)." style="Error" visible="chat.serviceLine == NotConnected and chat.controlFailed"/>
+    <element type="PanelButton" id="startService" icon="power" text="Start the agent" command="agentChat.service" argument="start" tooltipBind="chat.startTip" visible="chat.canStart"/>
+    <element type="PanelText" id="bridgeError" bind="chat.bridgeError" style="Error" wrap="true" visible="chat.hasBridgeError"/>
+    <element type="PanelText" id="byHand" bind="chat.byHandText" style="Disabled" wrap="true" visible="chat.hasByHand"/>
+    <element type="PanelButton" id="disconnect" icon="unplug" text="Disconnect" command="agentChat.service" argument="disconnect" visible="chat.canDisconnect" tooltip="Stop the agent (a turn in work fails); Start the agent runs it again"/>
+    <element type="PanelEmptyState" id="nothing" icon="send" text="Type a message below and press Enter" visible="!chat.hasMessages"/>
+    <element type="PanelSlot" id="transcript" name="agentChatTranscript" visible="chat.hasMessages"/>
+    <element type="PanelText" id="usage" bind="chat.usageText" style="Disabled" wrap="true" visible="chat.hasUsage"/>
+    <element type="PanelInput" id="input" bind="chat.input" hint="Message" submitCommand="agentChat.send" tooltip="Enter sends the message"/>
+    <element type="PanelRow" id="buttons">
+      <elements>
+        <element type="PanelButton" id="send" icon="send" text="Send" command="agentChat.send" enableWhen="chat.canSend" tooltip="Send the message to the agent (a message sent while the agent is not connected waits for it)"/>
+        <element type="PanelButton" id="stop" icon="square" text="Stop" command="agentChat.stop" enableWhen="chat.canStop" tooltip="Stop the turn in work"/>
+        <element type="PanelButton" id="attach" icon="mouse-pointer-click" text="Attach selection" command="agentChat.attachSelection" enableWhen="chat.canAttach" tooltip="Add the nodes selected in the Scene Editor to the message"/>
+        <element type="PanelButton" id="revert" icon="undo-2" text="Revert turn" command="agentChat.revert" enableWhen="chat.canRevert" tooltip="Undo the agent's last turn, when it is the newest step of the scene's history (Undo and the History panel reach the rest)"/>
+        <element type="PanelButton" id="clear" icon="trash-2" text="Clear" command="agentChat.clear" enableWhen="chat.canClear" tooltip="Forget the conversation (not while a turn is in work)"/>
+        <element type="PanelText" id="queued" text="Waiting for the agent to take the message" style="Disabled" visible="chat.queued"/>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>

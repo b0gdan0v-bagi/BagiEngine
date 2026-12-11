@@ -121,6 +121,10 @@ Its custom inspector draws the sprite, the texture and the source rect; the othe
 - A step (`sceneEditor.selectionBack`, `sceneEditor.selectionForward`) finds the node with `FindNodeByRuntimeId`, makes it the whole selection, reveals it and brings the window to the front like a select request. It is not a new selection, so what is ahead stays.
 - The chords are ordinary rows of the command table. While a text field has the keyboard ImGui keeps the arrows for it (Option+arrows move by word on macOS), so the widget needs no guard; `SelectionChordTest` holds that.
 
+## Reading the selection
+
+`ISceneEditorHost::ReadSelection()` returns the selection as copies (`SceneSelectionRead`: the scene name, the nodes in selection order with id, name, `scene_tree` path and component types, the primary last, and the selected canvas element), pruned against the active scene at the call and empty in remote mode. It is a read and not `SceneSelectionChangedEvent` because that event's pointers are valid for the frame of the event, and a caller that asks later (`editor_selection`, the Chat panel's Attach button) must neither keep a node nor see a dead one. A model asks `SceneEditorHostRegistry` per call, as for the inspected node. The method is `editor_selection` (`.claude/rules/control-editor-api.md`), registered by the widget in `Initialize`.
+
 ## Breadcrumbs
 
 `DrawBreadcrumbs` (`Breadcrumbs.h`) is the path of the primary node, from the scene's root, at the top of `##inspector`. The widget draws it itself, above the inspector bar, so a game without that asset has it too; nothing without a selection.

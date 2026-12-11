@@ -2,6 +2,7 @@
 
 #include <BECore/Board/BoardPreview.h>
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Control/ControlService.h>
 #include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlayEvents.h>
 #include <BECore/Edit/PlaySession.h>
@@ -34,6 +35,7 @@
 #include <Widgets/SceneEditor/Breadcrumbs.h>
 #include <Widgets/SceneEditor/ComponentCard.h>
 #include <Widgets/SceneEditor/ComponentInspectors.h>
+#include <Widgets/SceneEditor/EditorSelectionControl.h>
 #include <Widgets/SceneEditor/FieldHelpEvents.h>
 #include <Widgets/SceneEditor/HierarchyPanel.h>
 #include <Widgets/SceneEditor/PrefabOverridesInspector.h>
@@ -128,6 +130,9 @@ namespace BECore {
     SceneEditorWidget::SceneEditorWidget() = default;
 
     SceneEditorWidget::~SceneEditorWidget() {
+        if (_controlRegistered) {
+            UnregisterEditorSelectionControl(*_control);
+        }
         if (SceneManager* const sceneManager = CoreManager::FindSceneManager()) {
             sceneManager->ClearEditorFlags();
         }
@@ -160,6 +165,11 @@ namespace BECore {
                                                                 _nodeFileSync != nullptr ? *_nodeFileSync : CoreManager::GetNodeFileSync());
         _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); });
         _hostHandle = SceneEditorHostRegistry::GetInstance().Register(*this);
+        if (_control == nullptr) {
+            _control = &CoreManager::GetControlService();
+        }
+        RegisterEditorSelectionControl(*_control);
+        _controlRegistered = true;
         _componentsSlot = PanelSlots::GetInstance().Register(kComponentsSlot, [this] {
             // Not under the node's id the bar is drawn with: which cards are open stays from node to node
             ImGui::PushOverrideID(ImGui::GetCurrentWindow()->GetID("##sceneComponents"));
@@ -338,17 +348,53 @@ namespace BECore {
         _announcedUIScene = nullptr;
     }
 
-    void SceneEditorWidget::CollectSelectedIds(Vector<uint64_t>& out) {
-        out.clear();
+    bool SceneEditorWidget::PruneSelection() {
         // Of another scene than the adopted one nothing is selected, and what is kept of it may be gone
         if (_lastScene == nullptr || _lastScene != FindActiveScene() || FindRemote() != nullptr) {
-            return;
+            return false;
         }
         _selection.Prune(*_lastScene);
         _hierarchy.selected = _selection.Primary();
+        return true;
+    }
+
+    void SceneEditorWidget::CollectSelectedIds(Vector<uint64_t>& out) {
+        out.clear();
+        if (!PruneSelection()) {
+            return;
+        }
         for (const SceneNode* const node : _selection.Nodes()) {
             out.push_back(node->GetRuntimeId());
         }
+    }
+
+    SceneSelectionRead SceneEditorWidget::ReadSelection() {
+        SceneSelectionRead read;
+        if (FindRemote() != nullptr) {
+            return read;
+        }
+        const Scene* const active = FindActiveScene();
+        if (active == nullptr) {
+            return read;
+        }
+        read.scene = String(active->GetName().ToStringView());
+        if (!PruneSelection()) {
+            return read;
+        }
+        const Span<SceneNode* const> nodes = _selection.Nodes();
+        read.count = nodes.size();
+        const size_t first = nodes.size() > kMaxReadSelectedNodes ? nodes.size() - kMaxReadSelectedNodes : 0;
+        read.nodes.reserve(nodes.size() - first);
+        for (size_t at = first; at < nodes.size(); ++at) {
+            read.nodes.push_back(DescribeSelectedNode(*nodes[at]));
+        }
+        const SceneNode* const primary = _selection.Primary();
+        if (primary != nullptr && primary == _uiSelectionNode && _selectedUIElement) {
+            read.hasUIElement = true;
+            read.uiNode = read.nodes.back().path;
+            read.uiName = String(_selectedUIElement->name.ToStringView());
+        }
+        return read;
     }
 
     void SceneEditorWidget::NoteUnsavedRects(Scene& scene) {

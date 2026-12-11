@@ -2,6 +2,8 @@
 
 #include <BECore/File/Path.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
 
 struct SDL_DateTime;
 
@@ -20,6 +22,38 @@ namespace BECore {
 
     /// A name in @p directory that no file has: `viewport-YYYYMMDD-HHMMSS.png` of @p time, then with `-2`, `-3`, ... before the extension
     [[nodiscard]] Path FreeViewportCapturePath(const Path& directory, const SDL_DateTime& time);
+
+    /// Sets the alpha of every pixel of @p image to 255: the viewport shows the colours, and the alpha a target collects from blending would make them see-through
+    void MakeCaptureOpaque(PixelBuffer& image);
+
+    /**
+     * @brief The one capture the Viewport holds until its next scene pass takes it: the hotkey's, which saves a file, or a control call's
+     *
+     * The widget takes the request after the pass it draws (`Take`) and refuses what no pass served at the end of its `Update` (`Refuse`), so a request never survives an
+     * `Update` and a picture is never taken later, when nobody expects it. Main thread only.
+     */
+    class ViewportCaptureSlot {
+    public:
+        /// Tells the owner of a request why it was dropped, without a picture
+        using RefuseFn = MoveOnlyFunction<void(StringView reason)>;
+
+        /// Holds @p onImage, which the renderer calls once with the target, and @p onRefused; false (nothing held) when a request waits already
+        [[nodiscard]] bool Request(CaptureCallback onImage, RefuseFn onRefused);
+
+        [[nodiscard]] bool IsWaiting() const {
+            return static_cast<bool>(_onImage);
+        }
+
+        /// The held request's callback, which the scene pass hands to the renderer; empty when none waits
+        [[nodiscard]] CaptureCallback Take();
+
+        /// Drops the held request and tells its owner @p reason; nothing when none waits
+        void Refuse(StringView reason);
+
+    private:
+        CaptureCallback _onImage;
+        RefuseFn _onRefused;
+    };
 
     /**
      * @brief The CaptureCallback of the viewport: writes the image into ViewportCaptureDirectory() and tells the outcome by a toast and the log.
