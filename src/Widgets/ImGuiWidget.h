@@ -5,6 +5,7 @@
 #include <BECore/Widgets/IWidget.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
+#include <Widgets/ImGuiTouchInput.h>
 
 struct SDL_Window;
 
@@ -60,6 +61,7 @@ namespace BECore {
         ImGuiFonts _fonts;
         float _appliedWindowScale = 0.0f;
         ImGuiSizeProfile _appliedProfile = ImGuiSizeProfile::Pointer;
+        ImGuiTouchInput _touchInput;
         FrameToken _frameToken;  // ImGui reads its input, lays out and animates in every frame: frames on demand run at the full rate while this widget lives
     };
 

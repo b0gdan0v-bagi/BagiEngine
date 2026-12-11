@@ -1,0 +1,460 @@
+// The touch adapter of ImGuiWidget in an ImGui context with no backend: events go through ImGui's own input queue (which trickles one change per frame), and
+// the adapter is stepped right after NewFrame as the widget does.
+
+#include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
+#include <Widgets/ImGuiTouchInput.h>
+#include <imgui.h>
+#include <imgui_internal.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr ImVec2 kDisplaySize{800.0f, 600.0f};
+        constexpr float kFrameSeconds = 1.0f / 60.0f;
+        constexpr int kSettleFrames = 3;
+        constexpr int kMaxDrainFrames = 30;
+        constexpr int kRows = 40;
+        constexpr ImVec2 kPagePos{20.0f, 20.0f};
+        constexpr ImVec2 kPageSize{300.0f, 200.0f};
+        /// A finger moves this far in a frame: well under the threshold, so a drag has several steps
+        constexpr float kStepUnits = 6.0f;
+        constexpr float kMouseDragThreshold = 6.0f;
+        constexpr float kScrollTolerance = 0.5f;
+        constexpr size_t kFieldSize = 64;
+        constexpr int kLinesAbove = 3;
+        constexpr ImGuiWindowFlags kPageFlags = ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize;
+
+        class ImGuiTouchInputTest : public ::testing::Test {
+        protected:
+            static void SetUpTestSuite() {
+                EngineEnvironment::EnsureCoreServices();
+            }
+
+            void SetUp() override {
+                ImGui::CreateContext();
+                ImGuiIO& io = ImGui::GetIO();
+                io.DisplaySize = kDisplaySize;
+                io.IniFilename = nullptr;
+                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+                io.Fonts->AddFontDefault();
+                content = [this] { DrawRows(); };
+                for (int i = 0; i < kSettleFrames; ++i) {
+                    RunFrame();
+                }
+            }
+
+            void TearDown() override {
+                ImGui::DestroyContext();
+            }
+
+            void RunFrame() {
+                ImGuiIO& io = ImGui::GetIO();
+                io.DeltaTime = kFrameSeconds;
+                ImGui::NewFrame();
+                touch.Update(io);
+                content();
+                ImGui::Render();
+            }
+
+            /// A page of selectable rows: the one window most tests drag
+            void DrawRows() {
+                ImGui::SetNextWindowPos(kPagePos);
+                ImGui::SetNextWindowSize(kPageSize);
+                ImGui::Begin("Page", nullptr, kPageFlags);
+                for (int i = 0; i < kRows; ++i) {
+                    if (ImGui::Selectable(Format("row {}", i).c_str())) {
+                        ++rowClicks;
+                        lastClickedRow = i;
+                    }
+                    if (i == 0) {
+                        firstRow = Center();
+                    }
+                }
+                pageScrollY = ImGui::GetScrollY();
+                ImGui::End();
+            }
+
+            static ImVec2 Center() {
+                const ImVec2 min = ImGui::GetItemRectMin();
+                const ImVec2 max = ImGui::GetItemRectMax();
+                return {(min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f};
+            }
+
+            [[nodiscard]] static bool QueueEmpty() {
+                return ImGui::GetCurrentContext()->InputEventsQueue.Size == 0;
+            }
+
+            /// Frames until ImGui has taken the whole queue
+            void Drain() {
+                for (int frames = 0; !QueueEmpty() && frames < kMaxDrainFrames; ++frames) {
+                    RunFrame();
+                }
+                ASSERT_TRUE(QueueEmpty());
+            }
+
+            void Frames(int count) {
+                for (int i = 0; i < count; ++i) {
+                    RunFrame();
+                }
+            }
+
+            void FingerDown(ImVec2 at) {
+                ImGuiIO& io = ImGui::GetIO();
+                io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+                io.AddMousePosEvent(at.x, at.y);
+                io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+                Drain();
+                finger = at;
+            }
+
+            /// Moves the finger to @p to in steps of @p step units, one frame each
+            void FingerMoveTo(ImVec2 to, float step = kStepUnits) {
+                ImGuiIO& io = ImGui::GetIO();
+                const float dx = to.x - finger.x;
+                const float dy = to.y - finger.y;
+                const float length = std::sqrt(dx * dx + dy * dy);
+                const int steps = std::max(1, static_cast<int>(std::ceil(length / step)));
+                for (int i = 1; i <= steps; ++i) {
+                    const float t = static_cast<float>(i) / static_cast<float>(steps);
+                    io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+                    io.AddMousePosEvent(finger.x + dx * t, finger.y + dy * t);
+                    Drain();
+                }
+                finger = to;
+            }
+
+            void FingerUp() {
+                ImGuiIO& io = ImGui::GetIO();
+                io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+                io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+                Drain();
+                RunFrame();
+            }
+
+            ImGuiTouchInput touch;
+            MoveOnlyFunction<void()> content;
+            ImVec2 finger{0.0f, 0.0f};
+            ImVec2 firstRow{0.0f, 0.0f};
+            int rowClicks = 0;
+            int lastClickedRow = -1;
+            float pageScrollY = 0.0f;
+        };
+
+    }  // namespace
+
+    TEST_F(ImGuiTouchInputTest, ADragOverAListScrollsByTheTravelOfTheFingerAndClicksNoRow) {
+        FingerDown(firstRow);
+        FingerMoveTo({firstRow.x, firstRow.y + 60.0f});
+        // The list moves with the finger: down is toward the start, but the list is at the start, so drag up
+        EXPECT_FLOAT_EQ(pageScrollY, 0.0f);
+        FingerUp();
+
+        const ImVec2 start{firstRow.x, firstRow.y + 100.0f};
+        FingerDown(start);
+        FingerMoveTo({start.x, start.y - 60.0f});
+        EXPECT_NEAR(pageScrollY, 60.0f, kScrollTolerance);
+        FingerUp();
+        EXPECT_EQ(rowClicks, 0);
+        EXPECT_NEAR(pageScrollY, 60.0f, kScrollTolerance);
+    }
+
+    TEST_F(ImGuiTouchInputTest, ATapOnARowIsAClick) {
+        FingerDown(firstRow);
+        Frames(2);
+        FingerUp();
+        EXPECT_EQ(rowClicks, 1);
+        EXPECT_EQ(lastClickedRow, 0);
+    }
+
+    TEST_F(ImGuiTouchInputTest, AMouseDragScrollsNothingAndGivesTheMouseItsThresholdBack) {
+        ImGuiIO& io = ImGui::GetIO();
+        EXPECT_FLOAT_EQ(io.MouseDragThreshold, kMouseDragThreshold);
+        FingerDown(firstRow);
+        EXPECT_FLOAT_EQ(io.MouseDragThreshold, kTouchDragThresholdUnits);
+        FingerUp();
+
+        io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
+        io.AddMousePosEvent(firstRow.x, firstRow.y + 100.0f);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        Drain();
+        finger = {firstRow.x, firstRow.y + 100.0f};
+        EXPECT_FLOAT_EQ(io.MouseDragThreshold, kMouseDragThreshold);
+        for (int i = 1; i <= 10; ++i) {
+            io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
+            io.AddMousePosEvent(finger.x, finger.y - kStepUnits * static_cast<float>(i));
+            Drain();
+        }
+        EXPECT_FLOAT_EQ(pageScrollY, 0.0f);
+        EXPECT_EQ(touch.GetPhase(), TouchPhase::Idle);
+    }
+
+    TEST_F(ImGuiTouchInputTest, AWindowMovesByItsTitleBarOnlyWhileTheSourceIsAFinger) {
+        ImGuiIO& io = ImGui::GetIO();
+        io.ConfigWindowsMoveFromTitleBarOnly = false;
+        FingerDown(firstRow);
+        EXPECT_TRUE(io.ConfigWindowsMoveFromTitleBarOnly);
+        FingerUp();
+        io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
+        // ImGui drops a position event that does not move the pointer
+        io.AddMousePosEvent(firstRow.x + 1.0f, firstRow.y);
+        Drain();
+        EXPECT_FALSE(io.ConfigWindowsMoveFromTitleBarOnly);
+    }
+
+    TEST_F(ImGuiTouchInputTest, ADragOnTheEmptyAreaOfAMovableWindowScrollsItAndDoesNotMoveIt) {
+        ImVec2 pos;
+        content = [&] {
+            ImGui::SetNextWindowPos(kPagePos, ImGuiCond_Once);
+            ImGui::SetNextWindowSize(kPageSize);
+            ImGui::Begin("Movable", nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize);
+            for (int i = 0; i < kRows; ++i) {
+                ImGui::TextUnformatted("a line of text");
+            }
+            pos = ImGui::GetWindowPos();
+            pageScrollY = ImGui::GetScrollY();
+            ImGui::End();
+        };
+        Frames(2);
+        const ImVec2 body{kPagePos.x + 50.0f, kPagePos.y + 120.0f};
+        FingerDown(body);
+        FingerMoveTo({body.x, body.y - 50.0f});
+        EXPECT_NEAR(pageScrollY, 50.0f, kScrollTolerance);
+        EXPECT_FLOAT_EQ(pos.x, kPagePos.x);
+        EXPECT_FLOAT_EQ(pos.y, kPagePos.y);
+        FingerUp();
+    }
+
+    TEST_F(ImGuiTouchInputTest, ADragOnTheTitleBarMovesTheWindowAndScrollsNothing) {
+        ImVec2 pos;
+        ImVec2 title;
+        content = [&] {
+            ImGui::SetNextWindowPos(kPagePos, ImGuiCond_Once);
+            ImGui::SetNextWindowSize(kPageSize);
+            ImGui::Begin("Movable", nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize);
+            for (int i = 0; i < kRows; ++i) {
+                ImGui::TextUnformatted("a line of text");
+            }
+            pos = ImGui::GetWindowPos();
+            title = ImVec2(pos.x + 60.0f, pos.y + ImGui::GetCurrentWindow()->TitleBarHeight * 0.5f);
+            pageScrollY = ImGui::GetScrollY();
+            ImGui::End();
+        };
+        Frames(2);
+        FingerDown(title);
+        FingerMoveTo({title.x + 40.0f, title.y + 40.0f});
+        FingerUp();
+        EXPECT_GT(pos.x, kPagePos.x + 20.0f);
+        EXPECT_GT(pos.y, kPagePos.y + 20.0f);
+        EXPECT_FLOAT_EQ(pageScrollY, 0.0f);
+    }
+
+    TEST_F(ImGuiTouchInputTest, ADragOnADragFloatEditsItAndScrollsNothing) {
+        float value = 0.0f;
+        ImVec2 drag;
+        content = [&] {
+            ImGui::SetNextWindowPos(kPagePos);
+            ImGui::SetNextWindowSize(kPageSize);
+            ImGui::Begin("Page", nullptr, kPageFlags);
+            // Lines above the field: a finger can go up from it, and a page scrolled by mistake would move
+            for (int i = 0; i < kLinesAbove; ++i) {
+                ImGui::TextUnformatted("a line of text");
+            }
+            ImGui::DragFloat("##value", &value, 1.0f);
+            drag = Center();
+            for (int i = 0; i < kRows; ++i) {
+                ImGui::TextUnformatted("a line of text");
+            }
+            pageScrollY = ImGui::GetScrollY();
+            ImGui::End();
+        };
+        Frames(2);
+        FingerDown(drag);
+        FingerMoveTo({drag.x + 60.0f, drag.y - 30.0f});
+        FingerUp();
+        EXPECT_GT(value, 0.0f);
+        EXPECT_FLOAT_EQ(pageScrollY, 0.0f);
+    }
+
+    TEST_F(ImGuiTouchInputTest, AFastFlickOnADragFloatStillEditsIt) {
+        float value = 0.0f;
+        ImVec2 drag;
+        content = [&] {
+            ImGui::SetNextWindowPos(kPagePos);
+            ImGui::SetNextWindowSize(kPageSize);
+            ImGui::Begin("Page", nullptr, kPageFlags);
+            // Lines above the field: a finger can go up from it, and a page scrolled by mistake would move
+            for (int i = 0; i < kLinesAbove; ++i) {
+                ImGui::TextUnformatted("a line of text");
+            }
+            ImGui::DragFloat("##value", &value, 1.0f);
+            drag = Center();
+            for (int i = 0; i < kRows; ++i) {
+                ImGui::TextUnformatted("a line of text");
+            }
+            pageScrollY = ImGui::GetScrollY();
+            ImGui::End();
+        };
+        Frames(2);
+        FingerDown(drag);
+        // The whole travel in one frame: ImGui's drag has not seen the finger move when the adapter decides
+        FingerMoveTo({drag.x + 40.0f, drag.y - 40.0f}, 80.0f);
+        FingerUp();
+        EXPECT_GT(value, 0.0f);
+        EXPECT_FLOAT_EQ(pageScrollY, 0.0f);
+    }
+
+    TEST_F(ImGuiTouchInputTest, ADragOnTheScrollbarIsImGuisOwnAndTheAdapterAddsNothing) {
+        ImVec2 grab;
+        content = [&] {
+            ImGui::SetNextWindowPos(kPagePos);
+            ImGui::SetNextWindowSize(kPageSize);
+            ImGui::Begin("Page", nullptr, kPageFlags);
+            for (int i = 0; i < kRows; ++i) {
+                ImGui::TextUnformatted("a line of text");
+            }
+            pageScrollY = ImGui::GetScrollY();
+            const ImGuiWindow* window = ImGui::GetCurrentWindow();
+            grab = {window->InnerRect.Max.x + ImGui::GetStyle().ScrollbarSize * 0.5f, window->InnerRect.Min.y + 12.0f};
+            ImGui::End();
+        };
+        Frames(2);
+        constexpr float kTravel = 30.0f;
+        FingerDown(grab);
+        FingerMoveTo({grab.x, grab.y + kTravel});
+        FingerUp();
+        // The grab covers a fraction of the track, so the page moves several times the finger's travel; scrolling by the adapter would have moved it back
+        EXPECT_GT(pageScrollY, kTravel * 2.0f);
+    }
+
+    TEST_F(ImGuiTouchInputTest, ATextFieldKeepsItsPress) {
+        char field[kFieldSize] = "text of a field";
+        ImVec2 fieldAt;
+        content = [&] {
+            ImGui::SetNextWindowPos(kPagePos);
+            ImGui::SetNextWindowSize(kPageSize);
+            ImGui::Begin("Page", nullptr, kPageFlags);
+            ImGui::InputText("##field", field, kFieldSize);
+            fieldAt = Center();
+            for (int i = 0; i < kRows; ++i) {
+                ImGui::TextUnformatted("a line of text");
+            }
+            pageScrollY = ImGui::GetScrollY();
+            ImGui::End();
+        };
+        Frames(2);
+        FingerDown({fieldAt.x - 40.0f, fieldAt.y});
+        FingerMoveTo({fieldAt.x - 40.0f, fieldAt.y + 60.0f});
+        EXPECT_FLOAT_EQ(pageScrollY, 0.0f);
+        FingerUp();
+        EXPECT_FLOAT_EQ(pageScrollY, 0.0f);
+    }
+
+    TEST_F(ImGuiTouchInputTest, ADragOnATreeRowScrollsAndDoesNotToggleItOnTheRelease) {
+        bool open = false;
+        ImVec2 row;
+        content = [&] {
+            ImGui::SetNextWindowPos(kPagePos);
+            ImGui::SetNextWindowSize(kPageSize);
+            ImGui::Begin("Page", nullptr, kPageFlags);
+            open = ImGui::TreeNodeEx("node", ImGuiTreeNodeFlags_SpanFullWidth | ImGuiTreeNodeFlags_NoTreePushOnOpen);
+            row = Center();
+            for (int i = 0; i < kRows; ++i) {
+                ImGui::TextUnformatted("a line of text");
+            }
+            pageScrollY = ImGui::GetScrollY();
+            ImGui::End();
+        };
+        Frames(2);
+        const ImVec2 start{row.x + 60.0f, row.y};
+        // A tap toggles the row: the test would pass for a row that never opens
+        FingerDown(start);
+        Frames(2);
+        FingerUp();
+        Frames(2);
+        ASSERT_TRUE(open);
+        FingerDown(start);
+        Frames(2);
+        FingerUp();
+        Frames(2);
+        ASSERT_FALSE(open);
+
+        FingerDown(start);
+        FingerMoveTo({start.x, start.y + 60.0f});
+        FingerMoveTo({start.x, start.y - 40.0f});
+        FingerUp();
+        Frames(2);
+        EXPECT_FALSE(open);
+        EXPECT_GT(pageScrollY, 0.0f);
+    }
+
+    TEST_F(ImGuiTouchInputTest, TheDragGoesToTheInnerChildThatCanScrollAndToItsParentWhenTheChildCannot) {
+        float parentScroll = 0.0f;
+        float childScroll = 0.0f;
+        int childRows = kRows;
+        ImVec2 childRowAt;
+        content = [&] {
+            ImGui::SetNextWindowPos(kPagePos);
+            ImGui::SetNextWindowSize(kPageSize);
+            ImGui::Begin("Page", nullptr, kPageFlags);
+            ImGui::BeginChild("List", ImVec2(0.0f, 100.0f), ImGuiChildFlags_Borders);
+            for (int i = 0; i < childRows; ++i) {
+                ImGui::TextUnformatted("a line of the list");
+                if (i == 0) {
+                    childRowAt = Center();
+                }
+            }
+            childScroll = ImGui::GetScrollY();
+            ImGui::EndChild();
+            for (int i = 0; i < kRows; ++i) {
+                ImGui::TextUnformatted("a line of the page");
+            }
+            parentScroll = ImGui::GetScrollY();
+            ImGui::End();
+        };
+        Frames(3);
+        const ImVec2 inChild{childRowAt.x, childRowAt.y + 40.0f};
+        FingerDown(inChild);
+        FingerMoveTo({inChild.x, inChild.y - 30.0f});
+        FingerUp();
+        EXPECT_NEAR(childScroll, 30.0f, kScrollTolerance);
+        EXPECT_FLOAT_EQ(parentScroll, 0.0f);
+
+        // A child whose content fits cannot scroll: the page under it does
+        childRows = 3;
+        Frames(3);
+        FingerDown(inChild);
+        FingerMoveTo({inChild.x, inChild.y - 30.0f});
+        FingerUp();
+        EXPECT_NEAR(parentScroll, 30.0f, kScrollTolerance);
+    }
+
+    TEST_F(ImGuiTouchInputTest, TheWindowStaysLockedWhenTheFingerCrossesIntoAnother) {
+        float scrollA = 0.0f;
+        float scrollB = 0.0f;
+        content = [&] {
+            for (const bool second : {false, true}) {
+                ImGui::SetNextWindowPos({second ? 340.0f : 20.0f, 20.0f});
+                ImGui::SetNextWindowSize(kPageSize);
+                ImGui::Begin(second ? "B" : "A", nullptr, kPageFlags);
+                for (int i = 0; i < kRows; ++i) {
+                    ImGui::TextUnformatted("a line of text");
+                }
+                (second ? scrollB : scrollA) = ImGui::GetScrollY();
+                ImGui::End();
+            }
+        };
+        Frames(2);
+        const ImVec2 start{200.0f, 150.0f};
+        FingerDown(start);
+        FingerMoveTo({start.x, start.y - 20.0f});
+        // Over the second window, still dragging up
+        FingerMoveTo({400.0f, start.y - 20.0f});
+        FingerMoveTo({400.0f, start.y - 50.0f});
+        FingerUp();
+        EXPECT_NEAR(scrollA, 50.0f, kScrollTolerance);
+        EXPECT_FLOAT_EQ(scrollB, 0.0f);
+    }
+
+}  // namespace BECore::Tests

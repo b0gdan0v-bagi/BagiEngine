@@ -219,6 +219,8 @@ namespace BECore {
         ImGuiIO& io = ImGui::GetIO();
         io.DeltaTime = ImGuiFrameSeconds(CoreManager::GetControlService().IsManualClock(), CoreManager::GetTime().GetDeltaTime(), io.DeltaTime);
         ImGui::NewFrame();
+        // Before any window of the frame begins: a finger's drag is decided with the frame's input and before an item has read it
+        _touchInput.Update(io);
     }
 
     void ImGuiWidget::OnSDLEvent(const SDLEvents::SDLEventWrapper& event) const {
