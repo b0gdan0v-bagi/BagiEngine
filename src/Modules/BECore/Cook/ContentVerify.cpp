@@ -9,6 +9,9 @@
 #include <BECore/Reflection/SchemaHash.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
+#include <BECore/Renderer/Shader/ShaderBinary.h>
+#include <BECore/Renderer/Shader/ShaderDescriptor.h>
+#include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeFiles.h>
@@ -153,7 +156,13 @@ namespace BECore {
                     row.layer = _layerIndex;
                     row.path = String(relative.View());
                     const bool isXml = PathExtension(relative.View()) == kXmlExtension;
-                    const Path cookedForm = isXml ? relative.ReplaceExtension(kBinaryExtension) : relative;
+                    const bool isShader = ShaderContent::IsShaderFile(relative.View(), ShaderContent::kDescriptorExtension);
+                    Path cookedForm = relative;
+                    if (isXml) {
+                        cookedForm = relative.ReplaceExtension(kBinaryExtension);
+                    } else if (isShader) {
+                        cookedForm = relative.ReplaceExtension(ShaderContent::kBinaryExtension);
+                    }
                     const auto asBinary = cookedMatched.find(String(cookedForm.View()));
                     const auto asCopy = cookedMatched.find(String(relative.View()));
                     if (IsSkippedByCook(relative)) {
@@ -162,18 +171,27 @@ namespace BECore {
                             row.messages.push_back("the cook skips this file, so a release must not ship it: remove it from the cooked layer");
                         }
                         row.outcome = row.messages.empty() ? CookOutcome::Skipped : CookOutcome::Failed;
-                    } else if (isXml && asBinary != cookedMatched.end()) {
+                    } else if ((isXml || isShader) && asBinary != cookedMatched.end()) {
                         asBinary->second = true;
                         if (asCopy != cookedMatched.end()) {
                             asCopy->second = true;
-                            row.messages.push_back("the cooked layer has both the .xml and the .bin of this file: ConfigManager refuses both");
+                            row.messages.push_back(isShader ? "the cooked layer has both the .shader and the .shaderbin of this file: the cook writes only the .shaderbin"
+                                                            : "the cooked layer has both the .xml and the .bin of this file: ConfigManager refuses both");
+                        } else if (isShader) {
+                            VerifyCookedShader(relative, row.messages);
                         } else {
                             VerifyCookedFile(relative, row.messages);
                         }
                         row.outcome = row.messages.empty() ? CookOutcome::Cooked : CookOutcome::Failed;
                     } else if (asCopy != cookedMatched.end()) {
                         asCopy->second = true;
-                        VerifyCopy(relative, row.messages);
+                        if (isShader) {
+                            row.messages.push_back("a .shader is compiled into a .shaderbin, never copied: the cooked layer has the descriptor itself");
+                        } else if (ShaderContent::IsShaderFile(relative.View(), ShaderContent::kBinaryExtension)) {
+                            row.messages.push_back("a .shaderbin is written from a .shader, never copied: the cooked layer has the file itself");
+                        } else {
+                            VerifyCopy(relative, row.messages);
+                        }
                         row.outcome = row.messages.empty() ? CookOutcome::Copied : CookOutcome::Failed;
                     } else {
                         row.messages.push_back("the file is not in the cooked layer");
@@ -196,6 +214,42 @@ namespace BECore {
                     messages.push_back(Format("the {} file cannot be read", source ? "cooked" : "source"));
                 } else if (*source != *copy) {
                     messages.push_back(Format("the copy differs from its source ({} bytes against {})", copy->size(), source->size()));
+                }
+            }
+
+            /// Reads the `.shaderbin` the cook made of the descriptor @p relative and checks it holds what the cook makes: the shader of that name, every form, and the
+            /// stages the descriptor names. It runs no tool, so a verify needs none
+            void VerifyCookedShader(const Path& relative, Vector<String>& messages) const {
+                const Path cookedFile = _cookedLayer / relative.ReplaceExtension(ShaderContent::kBinaryExtension);
+                const std::expected<Vector<uint8_t>, String> bytes = ReadFileBytes(cookedFile.View(), kMaxShaderBinaryBytes);
+                if (!bytes) {
+                    messages.push_back(Format("the cooked file cannot be read: {}", bytes.error()));
+                    return;
+                }
+                const std::expected<CompiledShader, String> shader = ReadShaderBinary(Span<const uint8_t>(bytes->data(), bytes->size()));
+                if (!shader) {
+                    messages.push_back(Format("the cooked file is refused: {}", shader.error()));
+                    return;
+                }
+                const StringView stem = PathStem(relative.View());
+                if (shader->name != stem) {
+                    messages.push_back(Format("the cooked file holds the shader '{}', not '{}'", shader->name, stem));
+                }
+                for (const ShaderForm form : kAllShaderForms) {
+                    if (!shader->blobs.Has(form, ShaderStage::Vertex)) {
+                        messages.push_back(Format("the cooked file has no {} form", EnumUtils<ShaderForm>::ToString(form)));
+                    }
+                }
+                const std::expected<String, String> text = ReadTextFile((_sourceLayer / relative).View(), ShaderContent::kMaxDescriptorBytes);
+                if (!text) {
+                    messages.push_back(Format("the source descriptor cannot be read: {}", text.error()));
+                    return;
+                }
+                const auto descriptor = ReadShaderDescriptor(*text);
+                if (!descriptor) {
+                    messages.push_back(Format("the source descriptor does not read: {}", descriptor.error().front()));
+                } else if (descriptor->HasFragmentStage() != shader->reflection.fragmentStage) {
+                    messages.push_back("the cooked file and the descriptor disagree on whether the shader has a fragment stage");
                 }
             }
 

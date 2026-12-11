@@ -6,11 +6,12 @@
 
 namespace BECore {
 
-    /// The most texture slots a shader of the build declares
+    /// The most texture slots a shader declares
     constexpr uint32_t kMaxShaderTextureSlots = 3;
+    static_assert(kMaxShaderTextureSlots <= kMaxTextureSlots, "a shader declares no slot the interface of the device lacks");
 
-    /// What a shader of the build declares, whatever backend compiled it: what a PipelineDesc has to match, and what a backend needs to know
-    /// of the code it embeds
+    /// What a shader declares, whatever backend compiled it: what a PipelineDesc has to match, and what a backend needs to know of the code it
+    /// takes. Read from the shader's reflection (`Renderer/Shader/CLAUDE.md`, "The interface"), never written by hand
     struct ShaderInterface {
         uint32_t frameConstantsSize = 0;       ///< bytes of ConstantsSlot::Frame, 0 for none
         uint32_t drawConstantsSize = 0;        ///< bytes of ConstantsSlot::Draw, 0 for none
@@ -20,7 +21,9 @@ namespace BECore {
         uint32_t storageStride = 0;            ///< bytes of an element of the storage block the vertex stage reads, 0 for none
     };
 
-    /// The interface of the shader @p id, or null when the build has no shader of that name
-    [[nodiscard]] const ShaderInterface* FindShaderInterface(ShaderId id);
+    /// The interface of the shader @p id of `CoreManager::GetShaderLibrary()`, compiling it on its first use, or nothing when no layer has a shader of
+    /// that name or it does not compile. By value: `vertexLocations` points into the library, so the interface is valid until the library is
+    /// cleared or refreshed
+    [[nodiscard]] Optional<ShaderInterface> FindShaderInterface(ShaderId id);
 
 }  // namespace BECore

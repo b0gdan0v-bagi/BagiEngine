@@ -19,8 +19,9 @@ worktree of the same repository, found through git) or the environment (`--env-d
 Nothing of them reaches the log or git: the passwords go to apksigner through its `env:` form, the token into one header.
 
 The version code is the number of commits of HEAD (`git rev-list --count`): it grows with every commit of the base branch with no store
-or network to ask, and Android installs an update only over a lower one. The APK is `build/android-release/apk/<Target>.apk` (the
-artifact of the `apk` job); the last line is `BUILD_VERSION=<code>`.
+or network to ask, and Android installs an update only over a lower one. The phone has no shader tools, so the build first cooks the target's shaders with this OS's desktop release preset
+(tools/web/shader_cook.py) and configures with -DENGINE_ANDROID_SHADER_DIR=<the cook>; --shader-dir names a cook that exists.
+The APK is `build/android-release/apk/<Target>.apk` (the artifact of the `apk` job); the last line is `BUILD_VERSION=<code>`.
 
 The run that gates an APK (tools/alltests) is the suite `apk` where the repository declares the test preset `<p>-apk`, else the
 full run; a green full run satisfies both.
@@ -56,11 +57,13 @@ sys.path.insert(0, str(TOOLS_DIR / "alltests"))
 import alltests  # noqa: E402
 import alltests_results  # noqa: E402
 import android_apk  # noqa: E402
+import shader_cook  # noqa: E402
 import site_upload  # noqa: E402
 from publish_gate import (ALLTESTS_SCRIPT, BACKGROUND_LOG, PUBLISH_FILE_VARIABLE, PublishError, check_publish,  # noqa: E402,F401
                           declared_suite, owner_checkout, recorded_result, require_publishable, start_alltests, start_background_tests)
 
 PRESET = "android-release"
+SHADER_DIR_DEFINITION = "-DENGINE_ANDROID_SHADER_DIR="
 # The test suite that gates an APK in a repository that declares it
 TEST_SUITE = "apk"
 DEFAULT_SITE = "engine.bagiz.dev"
@@ -132,10 +135,24 @@ def publish_file(root: Path, apk: Path, site: str, page: str, env_dir: Path, are
     return f"published: https://{site}/{page}/ ({name})"
 
 
-def run_cmake(root: Path, target: str, runner: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> None:
-    for command in (["cmake", "--preset", PRESET], ["cmake", "--build", "--preset", PRESET, "--target", target]):
+def run_cmake(root: Path, target: str, shader_dir: Path | None = None,
+              runner: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> None:
+    """The phone has no shader tool: a desktop build cooks the shaders first (`shader_dir`: a cook that exists, so none is run), and the
+    configure hands their folder to the bundle (cmake/BagiAndroid.cmake)."""
+
+    def run_step(command: list[str], folder: Path) -> int:
         print("$ " + " ".join(command), flush=True)
-        if runner(command, cwd=root, check=False).returncode != 0:
+        return runner(command, cwd=folder, check=False).returncode
+
+    try:
+        if shader_dir is None:
+            shader_dir = shader_cook.cook_shader_dir(root, target, shader_cook.host_preset(), run_step)
+        else:
+            shader_cook.check_cooked(shader_dir, target)
+    except shader_cook.ShaderCookError as error:
+        raise TargetError(str(error)) from None
+    for command in (["cmake", "--preset", PRESET, f"{SHADER_DIR_DEFINITION}{shader_dir}"], ["cmake", "--build", "--preset", PRESET, "--target", target]):
+        if run_step(command, root) != 0:
             raise TargetError(f"{' '.join(command)} failed (the lines above)")
 
 
@@ -171,6 +188,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         help=f"also upload the APK to this app page of the site (gated by the test suite {TEST_SUITE} where the repository declares it, else the full run)")
     parser.add_argument("--publish-file", nargs="?", const="", metavar="APK",
                         help=f"publish this ready APK (no path: ${PUBLISH_FILE_VARIABLE}) instead of building one; needs --publish")
+    parser.add_argument("--shader-dir", type=Path, help=f"a folder a desktop cook wrote (<desktop build>/cooked/<target>): its shaders go into the APK and no cook is run (default: this OS's {shader_cook.COOK_CONFIG} preset cooks <target>{shader_cook.COOK_SUFFIX} first)")
     parser.add_argument("--no-tests", action="store_true", help="start no test run after the build (a pipeline has one as a job of its own)")
     parser.add_argument("--area", default="engine", help="the todo area of the test run a build or --publish-file starts (a game names its own)")
     parser.add_argument("--site", default=DEFAULT_SITE)
@@ -204,7 +222,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         short = alltests_results.git(root, "rev-parse", "--short=7", "HEAD")
         # A clean worktree of a CI job has no venv, and the Python cmake falls back to lacks the reflection generator's packages
         alltests.link_venvs(owner_checkout(root), root)
-        run_cmake(root, args.target)
+        run_cmake(root, args.target, args.shader_dir.resolve() if args.shader_dir else None)
         apk = build_signed_apk(root, args.target, secrets, package=args.package, label=args.label, orientation=args.orientation,
                                code=code, name=f"{code}-{short}", sdk=args.sdk)
         if args.publish:

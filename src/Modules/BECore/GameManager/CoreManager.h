@@ -52,6 +52,8 @@ namespace BECore {
     class UIFileDocumentSource;
     class SceneEditHistory;
     class SceneManager;
+    class ShaderCache;
+    class ShaderLibrary;
     class TaskManager;
     class TestManager;
     class UIBoxTextureCache;
@@ -138,6 +140,11 @@ namespace BECore {
 
         static TextureLibrary& GetTextureLibrary() {
             return *GetInstance()._textureLibrary;
+        }
+
+        /// The compiled shaders by name, filled lazily (`Renderer/Shader/CLAUDE.md`); a backend asks `Resolve()` of it
+        static ShaderLibrary& GetShaderLibrary() {
+            return *GetInstance()._shaderLibrary;
         }
 
         static FontAtlasLibrary& GetFontAtlasLibrary() {
@@ -324,8 +331,8 @@ namespace BECore {
         void OnApplicationDeinit(PassKey<Application>);
 
     private:
-        // FileSystem, TaskManager, ConfigManager, Logger, AssertHandlers, ResourceManager, TextureLibrary, FontAtlasLibrary, UIEnvironment, UIStrings, UIThemes, the audio settings, the builtin
-        // control methods
+        // FileSystem, TaskManager, ConfigManager, Logger, AssertHandlers, ShaderLibrary, ResourceManager, TextureLibrary, FontAtlasLibrary, UIEnvironment, UIStrings, UIThemes, the audio settings, the
+        // builtin control methods
         void InitializeCoreServices();
 
         // Game time of the delayed tasks, tasks, tweens and the scene update: everything a Held frame leaves out. Does nothing for FrameKind::Held
@@ -380,6 +387,8 @@ namespace BECore {
         UniquePtr<ActionsLibrary> _actionsLibrary;  // before _sceneManager: the components of the scenes add to it
         IntrusivePtr<SceneManager> _sceneManager;
         UniquePtr<DrawWriteLedger> _drawWriteLedger;  // after _sceneManager: the elements it holds go as those of the scenes do
+        UniquePtr<ShaderCache> _shaderCache;          // before _shaderLibrary: the library keeps a pointer to it
+        UniquePtr<ShaderLibrary> _shaderLibrary;
         UniquePtr<TextureLibrary> _textureLibrary;
         UniquePtr<FontAtlasLibrary> _fontAtlasLibrary;
         UniquePtr<UIBoxTextureCache> _uiBoxTextureCache;

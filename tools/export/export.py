@@ -36,6 +36,7 @@ import dev  # noqa: E402
 import package_desktop  # noqa: E402
 import package_web  # noqa: E402
 import scenes  # noqa: E402
+import shader_cook  # noqa: E402
 import serve as web_server  # noqa: E402
 
 EXIT_OK = 0
@@ -55,12 +56,14 @@ DESKTOP = "desktop"
 WEB = "web"
 # The content folders of a web page: empty for the sources, else what takes the place of their config/ (cmake/BagiWeb.cmake)
 WEB_CONTENT_DEFINITION = "-DENGINE_WEB_COOKED_DIR="
+# The page has no shader tools: the shaders a desktop build cooked (tools/web/shader_cook.py), kept by both configures
+WEB_SHADER_DEFINITION = shader_cook.WEB_SHADER_DIR_DEFINITION
 CANCEL_WORD = b"cancel"
 POLL_SECONDS = 0.05
 # From the polite signal to the kill. Whoever cancels this script waits longer than this before killing it, or the build outlives it
 KILL_GRACE_SECONDS = 5.0
 STDIN_CHUNK = 4096
-PRESET_PREFIXES = {"Darwin": "macos-", "Windows": "windows-clang-"}
+PRESET_PREFIXES = shader_cook.PRESET_PREFIXES
 CACHE_NAME = "CMakeCache.txt"
 CACHE_SOURCE_KEY = "CMAKE_HOME_DIRECTORY:INTERNAL="
 
@@ -213,17 +216,17 @@ def preset_for(config: str, system: str) -> str:
     return PRESET_PREFIXES[system] + config
 
 
-def configure_command(preset: str, build_dir: Path, definition: str) -> list[str]:
+def configure_command(preset: str, build_dir: Path, *definitions: str) -> list[str]:
     # -B: never the preset's own folder, which holds the program that may be running this export
-    return ["cmake", "--preset", preset, "-B", str(build_dir), definition]
+    return ["cmake", "--preset", preset, "-B", str(build_dir), *definitions]
 
 
-def build_commands(build_dir: Path, preset: str, target: str, platform_name: str) -> list[list[str]]:
-    """The commands of the steps `configure` and `build`."""
+def build_commands(build_dir: Path, preset: str, target: str, platform_name: str, shader_dir: Path | None = None) -> list[list[str]]:
+    """The commands of the steps `configure` and `build`; `shader_dir` is the cooked shaders of a web page."""
     # Web: the folder an earlier export left in the cache is cleared. Desktop: nothing of the tests is exported
-    definition = WEB_CONTENT_DEFINITION if platform_name == WEB else "-DENGINE_BUILD_TESTS=OFF"
+    definitions = (WEB_CONTENT_DEFINITION, f"{WEB_SHADER_DEFINITION}{shader_dir}") if platform_name == WEB else ("-DENGINE_BUILD_TESTS=OFF",)
     commands = [
-        configure_command(preset, build_dir, definition),
+        configure_command(preset, build_dir, *definitions),
         ["cmake", "--build", str(build_dir), "--target", target],
     ]
     return commands
@@ -259,11 +262,21 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
         cancel.check()
         say(f"== step {number}/{len(STEPS)}: {STEPS[number - 1]}")
 
-    configure, build = build_commands(build_dir, preset, target, args.platform)
-
     announce(1)
     if web and not args.dry_run and not build_and_deploy.is_sdk_installed(emsdk_dir):
         raise ExportError(build_and_deploy.SDK_MISSING_MESSAGE)
+    shader_dir = None
+    if web:
+        # The page has no shader tools: a desktop build of the game cooks them first, in the project's own build folder of that preset
+        try:
+            if args.shader_dir:
+                shader_dir = args.shader_dir.resolve()
+                shader_cook.check_cooked(shader_dir, target)
+            else:
+                shader_dir = shader_cook.cook_shader_dir(project, target, shader_cook.host_preset(system), run, args.dry_run)
+        except shader_cook.ShaderCookError as error:
+            raise ExportError(str(error)) from None
+    configure, build = build_commands(build_dir, preset, target, args.platform, shader_dir)
     run_step("configure", configure)
     if web:
         content = build_dir / package_web.CONTENT_FOLDER
@@ -276,7 +289,8 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
                 say(f"would copy the config/ folders into {content}{without}")
             else:
                 package_web.stage_content(manifest, content, args.exclude_scene, cancel.check)
-            run_step("configure", configure_command(preset, build_dir, WEB_CONTENT_DEFINITION + content.as_posix()))
+            run_step("configure", configure_command(preset, build_dir, WEB_CONTENT_DEFINITION + content.as_posix(),
+                                                    f"{WEB_SHADER_DEFINITION}{shader_dir}"))
 
     announce(2)
     run_step("build", build)
@@ -370,6 +384,8 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     build.add_argument("--platform", choices=(DESKTOP, WEB), default=DESKTOP, help="what to export for (default desktop)")
     build.add_argument("--out", type=Path, help="the package folder (default <project>/dist/<target>-[web-]<config>)")
     build.add_argument("--preset", help="the configure preset (default: the host's Ninja preset of --config, or web-<config>)")
+    build.add_argument("--shader-dir", type=Path, help="web: a folder a desktop cook wrote (<desktop build>/cooked/<target>): its shaders go "
+                       "into the page and no cook is run (default: this OS's release preset cooks <target>Cook first)")
     build.add_argument("--exclude-scene", action="append", default=[], metavar="NAME",
                        help="a scene of SceneConfig.xml the package leaves out; once per scene")
     build.add_argument("--cancel-on-stdin-close", action="store_true", help="give up on a `cancel` line or the end of stdin")

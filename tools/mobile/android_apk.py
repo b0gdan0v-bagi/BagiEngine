@@ -43,6 +43,11 @@ ENGINE_FOLDER = "engine"
 GAME_FOLDER = "game"
 PLATFORM_FOLDER = "platform"
 MOUNT_FOLDERS = ("config", "assets")
+# A phone has no shader tool: a desktop cook's `layer<k>/config/shaders/<Name>.shaderbin` stands for a descriptor's sources
+SHADER_FOLDER = "shaders"
+SHADER_SOURCE_SUFFIXES = (".slang", ".slangh")
+SHADER_DESCRIPTOR_SUFFIX = ".shader"
+SHADER_COOKED_SUFFIX = ".shaderbin"
 NOTICES_NAME = "THIRD_PARTY_NOTICES.txt"
 
 # The Java side of SDL comes from its own Android project template, the engine's activity on top
@@ -86,6 +91,8 @@ class GameBuild:
     game_root: Path
     notices: Path
     libraries: tuple[Path, ...]
+    # The folder of a desktop cook (<desktop build>/cooked/<Target>); None in a description from before the field
+    shader_dir: Path | None = None
 
 
 def read_build(path: Path) -> GameBuild:
@@ -105,6 +112,7 @@ def read_build(path: Path) -> GameBuild:
             game_root=Path(data["gameRoot"]),
             notices=Path(data["notices"]),
             libraries=tuple(Path(item) for item in data["libraries"]),
+            shader_dir=Path(data["shaderDir"]) if data.get("shaderDir") else None,
         )
     except (KeyError, TypeError, ValueError) as error:
         raise ApkError(f"{path}: a field is missing or wrong: {error}") from error
@@ -125,15 +133,50 @@ def _files_below(folder: Path) -> Iterable[Path]:
                 yield Path(current) / name
 
 
+def _shader_descriptors(root: Path) -> list[str]:
+    folder = root / "config" / SHADER_FOLDER
+    return sorted(file.stem for file in folder.glob("*" + SHADER_DESCRIPTOR_SUFFIX)) if folder.is_dir() else []
+
+
+def _cooked_shaders(build: GameBuild, roots: list[tuple[str, Path]]) -> dict[str, Path]:
+    """The `.shaderbin` files of the desktop cook, by their path below the bundle folder. `roots` are the layers that have a config/,
+    lowest first: the cook numbers its layers the same way. The engine's folder is required, the game's only when it has descriptors."""
+    descriptors = {name: _shader_descriptors(root) for name, root in roots}
+    cook = f"cmake --build <desktop preset> --target {build.target}Cook"
+    if build.shader_dir is None:
+        if any(descriptors.values()):
+            raise ApkError(f"the shaders of {build.target} are descriptors and the build has no cooked shaders: run `{cook}` and configure the "
+                           f"Android build with -DENGINE_ANDROID_SHADER_DIR=<desktop build>/cooked/{build.target}")
+        return {}
+    sources: dict[str, Path] = {}
+    for layer, (name, _) in enumerate(roots):
+        folder = build.shader_dir / f"layer{layer}" / "config" / SHADER_FOLDER
+        if not folder.is_dir():
+            if name == ENGINE_FOLDER or descriptors[name]:
+                raise ApkError(f"{folder} does not exist: {build.shader_dir} is no cook of {build.target}; run `{cook}`")
+            continue
+        missing = [stem for stem in descriptors[name] if not (folder / (stem + SHADER_COOKED_SUFFIX)).is_file()]
+        if missing:
+            raise ApkError(f"the cook {build.shader_dir} has no {SHADER_COOKED_SUFFIX} of the {name} shaders {', '.join(missing)}: run `{cook}`")
+        for file in sorted(folder.glob("*" + SHADER_COOKED_SUFFIX)):
+            sources[f"{CONTENT_FOLDER}/{name}/config/{SHADER_FOLDER}/{file.name}"] = file
+    return sources
+
+
 def bundle_sources(build: GameBuild) -> dict[str, Path]:
     """Every file of the bundle by its path below the bundle folder; a later layer of the platform overlay wins over an earlier one."""
     sources: dict[str, Path] = {}
-    for name, root in ((ENGINE_FOLDER, build.engine_root), (GAME_FOLDER, build.game_root)):
+    all_roots = ((ENGINE_FOLDER, build.engine_root), (GAME_FOLDER, build.game_root))
+    for name, root in all_roots:
         for mount in MOUNT_FOLDERS:
             folder = root / mount
             if folder.is_dir():
                 for file in _files_below(folder):
-                    sources[f"{CONTENT_FOLDER}/{name}/{mount}/{file.relative_to(folder).as_posix()}"] = file
+                    relative = file.relative_to(folder).as_posix()
+                    if mount == "config" and relative.startswith(SHADER_FOLDER + "/") and relative.endswith(SHADER_SOURCE_SUFFIXES):
+                        continue
+                    sources[f"{CONTENT_FOLDER}/{name}/{mount}/{relative}"] = file
+    sources.update(_cooked_shaders(build, [(name, root) for name, root in all_roots if (root / "config").is_dir()]))
     # The phone's settings: the engine's mobile/config, then the game's own mobile/config over it, file by file
     for overlay in (build.engine_root / "mobile" / "config", build.game_root / "mobile" / "config"):
         if overlay.is_dir():

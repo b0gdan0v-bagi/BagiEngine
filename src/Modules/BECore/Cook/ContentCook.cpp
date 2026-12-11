@@ -9,6 +9,7 @@
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/SchemaHash.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Renderer/Shader/ShaderBinary.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <EASTL/sort.h>
@@ -20,6 +21,7 @@ namespace BECore {
         constexpr StringView kXmlExtension = ".xml";
         constexpr StringView kBinaryExtension = ".bin";
         constexpr StringView kMarkdownExtension = ".md";
+        constexpr StringView kShaderWorkFolder = ".shader-work";
         constexpr StringView kLayerFolderPrefix = "layer";
         constexpr StringView kConfigFolder = "config";
         /// The editor keeps its window layout in `config/` so that it survives a clean build; it is the developer's state, not content, and a cook must not ship it
@@ -91,6 +93,103 @@ namespace BECore {
                 return false;
             }
             return true;
+        }
+
+        /// Which of `<stem>.shader` and `<stem>.shaderbin` a layer holds in `shaders/`: the cook writes the second from the first
+        struct ShaderStemFiles {
+            bool descriptor = false;
+            bool binary = false;
+        };
+
+        HashMap<String, ShaderStemFiles> ScanShaderStems(const Vector<Path>& files) {
+            HashMap<String, ShaderStemFiles> stems;
+            for (const Path& file : files) {
+                if (ShaderContent::IsShaderFile(file.View(), ShaderContent::kDescriptorExtension)) {
+                    stems[String(PathStem(file.View()))].descriptor = true;
+                } else if (ShaderContent::IsShaderFile(file.View(), ShaderContent::kBinaryExtension)) {
+                    stems[String(PathStem(file.View()))].binary = true;
+                }
+            }
+            return stems;
+        }
+
+        /// The tools and the work folder of the shader compiles of one cook, found when the first descriptor needs them
+        class ShaderCook {
+        public:
+            ShaderCook(const Path& outDir, ShaderToolLocator locate, ShaderCache* cache) : _workFolder(outDir / kShaderWorkFolder), _locate(locate), _cache(cache) {}
+
+            ~ShaderCook() {
+                if (_workMade) {
+                    static_cast<void>(RemoveTree(_workFolder.View()));
+                }
+            }
+
+            ShaderCook(const ShaderCook&) = delete;
+            ShaderCook& operator=(const ShaderCook&) = delete;
+
+            ShaderCache* Cache() const {
+                return _cache;
+            }
+
+            /// What compiles a descriptor, or null with the reason in @p error
+            const ShaderCompileEnvironment* Environment(String& error) {
+                if (!_resolved) {
+                    _resolved = true;
+                    if (const Optional<ShaderToolPaths> tools = _locate()) {
+                        _environment.tools = *tools;
+                    }
+                    _environment.workFolder = String(_workFolder.View());
+                    _error = CheckShaderCompileEnvironment(_environment);
+                    if (_error.empty()) {
+                        if (const std::expected<void, String> made = CreateDirectories(_workFolder.View()); !made) {
+                            _error = Format("cannot make '{}': {}", _workFolder.View(), made.error());
+                        } else {
+                            _workMade = true;
+                        }
+                    }
+                }
+                error = _error;
+                return _error.empty() ? &_environment : nullptr;
+            }
+
+        private:
+            Path _workFolder;
+            ShaderToolLocator _locate;
+            ShaderCache* _cache;
+            bool _resolved = false;
+            bool _workMade = false;
+            String _error;
+            ShaderCompileEnvironment _environment;
+        };
+
+        /// Compiles the descriptor @p source into every form and writes the container to @p target; the findings get what is wrong, and nothing is written then
+        void CookShader(const FileSystem& fs, const Path& source, const Path& target, const ShaderCompileEnvironment& environment, ShaderCache* cache, Vector<String>& findings) {
+            const std::expected<String, String> text = ReadTextFile(source.View(), ShaderContent::kMaxDescriptorBytes);
+            if (!text) {
+                findings.push_back(text.error());
+                return;
+            }
+            const std::expected<ShaderCompileRequest, Vector<String>> request = MakeShaderCompileRequest(fs, {}, *text, environment);
+            if (!request) {
+                for (const String& finding : request.error()) {
+                    findings.push_back(finding);
+                }
+                return;
+            }
+            const std::expected<CompiledShader, String> compiled = CompileShaderCached(cache, PathStem(source.View()), *text, *request);
+            if (!compiled) {
+                findings.push_back(compiled.error());
+                return;
+            }
+            String error;
+            if (!MakeParentFolder(target, error)) {
+                findings.push_back(eastl::move(error));
+                return;
+            }
+            const Vector<uint8_t> bytes = WriteShaderBinary(*compiled);
+            if (const std::expected<void, String> written = WriteFileAtomically(target.View(), Span<const uint8_t>(bytes.data(), bytes.size()), WriteDurability::Flushed); !written) {
+                findings.push_back(Format("cannot write '{}': {}", target.View(), written.error()));
+            }
         }
 
         /// Writes the stream of @p writer to @p target, making the folder above it; the findings get the reason it could not
@@ -187,7 +286,7 @@ namespace BECore {
             }
         }
 
-        void CookLayer(const FileSystem& fs, size_t layerIndex, const Path& layer, const Path& outDir, const ContentCookRegistry& registry, CookReport& report) {
+        void CookLayer(const FileSystem& fs, size_t layerIndex, const Path& layer, const Path& outDir, const ContentCookRegistry& registry, ShaderCook& shaders, CookReport& report) {
             String listError;
             const Vector<Path> files = ListContentFiles(layer, listError);
             if (!listError.empty()) {
@@ -195,6 +294,8 @@ namespace BECore {
                 return;
             }
             const HashMap<String, StemFiles> stems = ScanStems(files);
+            const HashMap<String, ShaderStemFiles> shaderStems = ScanShaderStems(files);
+            bool noShaderTools = false;
             const Path outLayer = outDir / Format("{}{}", kLayerFolderPrefix, layerIndex) / kConfigFolder;
             // A failure here shows again as the failure of the first file that needs the folder
             static_cast<void>(CreateDirectories(outLayer));
@@ -218,6 +319,39 @@ namespace BECore {
                         report.rows.push_back(eastl::move(row));
                         continue;
                     }
+                }
+
+                const bool isDescriptor = ShaderContent::IsShaderFile(relative.View(), ShaderContent::kDescriptorExtension);
+                if (isDescriptor || ShaderContent::IsShaderFile(relative.View(), ShaderContent::kBinaryExtension)) {
+                    const ShaderStemFiles& entry = shaderStems.find(String(PathStem(relative.View())))->second;
+                    if (entry.descriptor && entry.binary) {
+                        row.outcome = CookOutcome::Failed;
+                        row.messages.push_back("a .shader and a .shaderbin of this stem are in one layer: the cook writes the .shaderbin from the .shader, keep one");
+                        report.rows.push_back(eastl::move(row));
+                        continue;
+                    }
+                    if (!isDescriptor && !entry.descriptor) {
+                        row.outcome = CookOutcome::Failed;
+                        row.messages.push_back("a .shaderbin has no .shader in this layer: the cook writes the .shaderbin from the .shader, so this file would ship unread");
+                        report.rows.push_back(eastl::move(row));
+                        continue;
+                    }
+                }
+                if (isDescriptor) {
+                    String missing;
+                    const ShaderCompileEnvironment* environment = shaders.Environment(missing);
+                    if (environment == nullptr) {
+                        // One row for the layer: every descriptor of it would say the same
+                        if (!noShaderTools) {
+                            noShaderTools = true;
+                            Fail(report, layerIndex, "", Format("the layer has shaders to compile and cannot: {}", missing));
+                        }
+                        continue;
+                    }
+                    CookShader(fs, source, (outLayer / relative).ReplaceExtension(ShaderContent::kBinaryExtension), *environment, shaders.Cache(), row.messages);
+                    row.outcome = row.messages.empty() ? CookOutcome::Cooked : CookOutcome::Failed;
+                    report.rows.push_back(eastl::move(row));
+                    continue;
                 }
 
                 bool cooked = false;
@@ -283,7 +417,8 @@ namespace BECore {
     }
 
     bool IsSkippedByCook(const Path& file) {
-        return PathExtension(file.View()) == kMarkdownExtension;
+        const StringView extension = PathExtension(file.View());
+        return extension == kMarkdownExtension || extension == ShaderContent::kSourceExtension || extension == ShaderContent::kIncludeExtension;
     }
 
     bool CookReport::Ok() const {
@@ -314,7 +449,7 @@ namespace BECore {
         return text;
     }
 
-    CookReport CookContent(const FileSystem& fs, const Path& outDir, const ContentCookRegistry& registry) {
+    CookReport CookContent(const FileSystem& fs, const Path& outDir, const ContentCookRegistry& registry, ShaderToolLocator locateShaderTools, ShaderCache* shaderCache) {
         CookReport report;
         const Vector<Path> layers = fs.GetMountLayers(MountPoints::config);
         if (layers.empty()) {
@@ -341,8 +476,9 @@ namespace BECore {
             return report;
         }
 
+        ShaderCook shaders(outDir, locateShaderTools, shaderCache);
         for (size_t layerIndex = 0; layerIndex < layers.size(); ++layerIndex) {
-            CookLayer(fs, layerIndex, layers[layerIndex], outDir, registry, report);
+            CookLayer(fs, layerIndex, layers[layerIndex], outDir, registry, shaders, report);
         }
         return report;
     }

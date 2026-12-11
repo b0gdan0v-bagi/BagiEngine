@@ -619,6 +619,7 @@ namespace BECore::Fuzz {
         AddRoomAndControlSeeds(seeds);
         AddUiSeeds(seeds);
         AddJsonSeeds(seeds);
+        AddShaderSeeds(seeds);
         return seeds;
     }
 
