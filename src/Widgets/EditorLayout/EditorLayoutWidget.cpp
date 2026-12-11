@@ -172,6 +172,7 @@ namespace BECore {
 
     void EditorLayoutWidget::ApplyLayout() {
         SetActiveEditorLayout(_wantedLayout);
+        _layoutSource.Set(_wantedLayout);
         // ImGuiWidget puts the profile in force before its NewFrame, the next one after this
         SetActiveImGuiSizeProfile(_wantedLayout == EditorLayoutKind::Phone ? ImGuiSizeProfile::Touch : ImGuiSizeProfile::Pointer);
         _workspaces->SetPhone(_wantedLayout == EditorLayoutKind::Phone);

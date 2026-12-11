@@ -8,6 +8,7 @@
 #include <Widgets/EditorLayout/EditorBrowserInput.h>
 #include <Widgets/EditorLayout/EditorChordText.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorLayoutSource.h>
 #include <Widgets/EditorLayout/EditorPlayModel.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
@@ -125,6 +126,7 @@ namespace BECore {
         PhoneLayoutModel _phonePages;
         Vector<PoolString> _openPanels;  // scratch of SyncPhonePages
         EditorLayoutKind _wantedLayout = EditorLayoutKind::Desktop;
+        EditorLayoutSource _layoutSource;  // the panel source `layout`: the assets that simplify themselves in the Phone layout read it
 
         EditorLayoutHostHandle _hostHandle;
         bool _preferencesNotified = false;  // NotifyPreferencesChanged waits here for the next Update

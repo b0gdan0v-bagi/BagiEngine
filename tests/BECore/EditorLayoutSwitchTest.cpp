@@ -4,6 +4,9 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/ScopedEditorVariable.h>
+#include <BECore/Widgets/PanelAssets/PanelBindingReader.h>
+#include <BECore/Widgets/PanelAssets/PanelCondition.h>
+#include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
@@ -42,6 +45,14 @@ namespace BECore::Tests {
             bool _open;
             EditorPanelHandle _handle;
         };
+
+        /// The bool of the global panel source `layout`, read as an asset's `visible` reads it; false when it cannot be read
+        bool SourceSays(StringView term) {
+            const auto parsed = ParsePanelCondition(term);
+            PanelBindingReader reader;
+            String scratch;
+            return parsed && EvaluatePanelCondition(reader, PanelDataSources::GetInstance(), *parsed, false, scratch);
+        }
 
     }  // namespace
 
@@ -206,6 +217,28 @@ namespace BECore::Tests {
         ASSERT_EQ(GetActiveImGuiSizeProfile(), ImGuiSizeProfile::Touch);
         _widget.Reset();
         EXPECT_EQ(GetActiveImGuiSizeProfile(), ImGuiSizeProfile::Pointer);
+    }
+
+    TEST_F(EditorLayoutSwitchTest, TheLayoutSourceOfThePanelAssetsFollowsTheLayoutCommand) {
+        SetDefaultEditorLayout(EditorLayoutKind::Desktop);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Frame();
+        EXPECT_FALSE(SourceSays("layout.phone"));
+        EXPECT_TRUE(PanelDataSources::GetInstance().Contains("layout"));
+
+        EditorCommandEvent::Emit(EditorCommandIds::kViewLayoutPhone);
+        Frame();
+        Frame();
+        EXPECT_TRUE(SourceSays("layout.phone"));
+        EXPECT_FALSE(SourceSays("layout.desktop"));
+
+        EditorCommandEvent::Emit(EditorCommandIds::kViewLayoutDesktop);
+        Frame();
+        Frame();
+        EXPECT_FALSE(SourceSays("layout.phone"));
+
+        _widget.Reset();
+        EXPECT_FALSE(PanelDataSources::GetInstance().Contains("layout"));
     }
 
     TEST_F(EditorLayoutSwitchTest, ThePhoneLayoutHasNoMenuBarAndNoDockSpaceAndTheDesktopLayoutHasBoth) {

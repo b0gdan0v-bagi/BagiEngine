@@ -22,14 +22,14 @@
       </elements>
     </element>
     <element type="PanelSlot" id="frames" name="profilerFrames" visible="profiler.hasFrames"/>
-    <element type="PanelSection" id="timeline" title="Timeline">
+    <element type="PanelSection" id="timeline" title="Timeline" visible="!layout.phone">
       <elements>
         <element type="PanelText" id="timelineNote" text="Zones are recorded with ENGINE_PROFILER=ON (a *-profile-editor preset)" visible="!profiler.zonesRecorded"/>
         <element type="PanelText" id="openedFrame" bind="profiler.openedText" visible="profiler.zonesRecorded and profiler.spikeOpened"/>
         <element type="PanelSlot" id="timelineSlot" name="profilerTimeline" visible="profiler.zonesRecorded"/>
       </elements>
     </element>
-    <element type="PanelSection" id="zones" title="Zones" visible="profiler.zonesRecorded">
+    <element type="PanelSection" id="zones" title="Zones" visible="profiler.zonesRecorded and !layout.phone">
       <elements>
         <element type="PanelRow" id="zoneControls">
           <elements>
@@ -41,7 +41,7 @@
         <element type="PanelSlot" id="zonesSlot" name="profilerZones"/>
       </elements>
     </element>
-    <element type="PanelSection" id="spikes" title="Spikes" defaultOpen="false" visible="profiler.zonesRecorded">
+    <element type="PanelSection" id="spikes" title="Spikes" defaultOpen="false" visible="profiler.zonesRecorded and !layout.phone">
       <elements>
         <element type="PanelRow" id="spikeSettings">
           <elements>
@@ -67,7 +67,7 @@
         <element type="PanelSlot" id="memorySlot" name="profilerMemory"/>
       </elements>
     </element>
-    <element type="PanelSection" id="zoneAllocs" title="Allocations per zone" defaultOpen="false" visible="profiler.allocTracked">
+    <element type="PanelSection" id="zoneAllocs" title="Allocations per zone" defaultOpen="false" visible="profiler.allocTracked and !layout.phone">
       <elements>
         <element type="PanelRow" id="zoneAllocControls">
           <elements>
@@ -80,7 +80,7 @@
         <element type="PanelSlot" id="zoneAllocsSlot" name="profilerZoneAllocs"/>
       </elements>
     </element>
-    <element type="PanelSection" id="trace" title="Chrome trace" defaultOpen="false" visible="profiler.traceFileSupported">
+    <element type="PanelSection" id="trace" title="Chrome trace" defaultOpen="false" visible="profiler.traceFileSupported and !layout.phone">
       <elements>
         <element type="PanelText" id="traceNote" text="Zones are recorded with ENGINE_PROFILER=ON (a *-profile-editor preset)" visible="!profiler.zonesRecorded"/>
         <element type="PanelButton" id="traceRecord" text="Record" command="profiler.trace" argument="record" width="6" visible="profiler.zonesRecorded and !profiler.recording"/>

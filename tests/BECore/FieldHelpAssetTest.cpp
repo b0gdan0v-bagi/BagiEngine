@@ -11,6 +11,7 @@
 #include <Common/TestFiles.h>
 #include <Generated/FieldHelpPanelTestModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorLayoutSource.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
@@ -156,6 +157,8 @@ namespace BECore::Tests {
             ConfigManager _manager{_configFiles};
             ImGuiFontBuffers _buffers;
             ImGuiFonts _fonts;
+            /// The layout the asset reads (`layout.phone`): Desktop, so the six-column table is the one drawn
+            EditorLayoutSource _layoutSource;
             ImGuiItemIndex _index;
             IntrusivePtr<AssetPanelWidget> _widget;
         };

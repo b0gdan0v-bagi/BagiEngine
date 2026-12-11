@@ -7,7 +7,8 @@
 
 namespace BECore {
 
-    /// What a panel is in the Phone layout: Shown as the asset draws it, Simplified drawn with the blocks that need room left out, Hidden neither offered nor drawn
+    /// What a panel is in the Phone layout: Shown as the asset draws it, Simplified drawn with the blocks that need room left out, Hidden neither offered nor drawn.
+    /// A Simplified asset hides those blocks with `visible="!layout.phone"` (the source `layout`, EditorLayoutSource.h)
     CORE_ENUM(PhonePolicy, uint8_t, Shown, Simplified, Hidden)
 
     /// A panel of the engine as the Phone layout lists it: the id it registers under (or the id of its asset), the name the bar shows, a Lucide icon name (IconTable.h) and its policy
