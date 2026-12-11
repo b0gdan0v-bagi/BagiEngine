@@ -25,6 +25,7 @@
 #include <Physics/Components/ColliderComponent.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
 #include <Widgets/Feedback/TouchHighlights.h>
@@ -782,12 +783,19 @@ namespace BECore {
             _edits.Release();
             return;
         }
-        ImGui::SetNextWindowSize(ImVec2(kDefaultWindowWidth, kDefaultWindowHeight), ImGuiCond_FirstUseEver);
+        // The Phone layout draws one page at a time: another page is on screen, so this window has no focus and no `End`; a reveal waits for the page
+        ImGuiWindowFlags flags = ImGuiWindowFlags_None;
+        if (!BeginPhonePage(EditorPanelIds::kSceneEditor, PhoneWindowRole::Page, flags)) {
+            _focusArrival.Reset();
+            _edits.Release();
+            return;
+        }
+        SetNextDesktopWindowSize(ImVec2(kDefaultWindowWidth, kDefaultWindowHeight));
         if (_focusRequested) {
             ImGui::SetNextWindowFocus();
             _focusRequested = false;
         }
-        const bool shown = ImGui::Begin("Scene Editor", &_open);
+        const bool shown = ImGui::Begin("Scene Editor", &_open, flags);
         if (_focusArrival.Update()) {
             EditorUndoRegistry::GetInstance().FocusScene();
         }

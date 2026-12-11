@@ -23,6 +23,7 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorHost.h>
+#include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/Icons/IconsLucide.h>
@@ -247,27 +248,41 @@ namespace BECore {
     }
 
     void ViewportWidget::DrawRemoteWindow(RemoteSession& session) {
-        ImGui::SetNextWindowSize({800.0f, 600.0f}, ImGuiCond_FirstUseEver);
-        if (BeginViewportWindow()) {
+        bool drawn = false;
+        if (!BeginViewportWindow(drawn)) {
+            return;
+        }
+        if (drawn) {
             _remoteView.Draw(session);
         }
         ImGui::End();
     }
 
-    bool ViewportWidget::BeginViewportWindow() {
+    bool ViewportWidget::BeginViewportWindow(bool& drawn) {
         // While a field of the game is typed into, its keys must not move ImGui's navigation as well: a space would press the button the arrows reached
-        const ImGuiWindowFlags flags = TextInput().HasFocus() ? ImGuiWindowFlags_NoNavInputs : ImGuiWindowFlags_None;
-        const bool shown = ImGui::Begin("Viewport", &_open, flags);
+        ImGuiWindowFlags flags = TextInput().HasFocus() ? ImGuiWindowFlags_NoNavInputs : ImGuiWindowFlags_None;
+        // The Phone layout draws one page at a time: another page is on screen, so this window has no focus and no `End`
+        if (!BeginPhonePage(EditorPanelIds::kViewport, PhoneWindowRole::Page, flags)) {
+            _focusArrival.Reset();
+            drawn = false;
+            return false;
+        }
+        SetNextDesktopWindowSize({800.0f, 600.0f});
+        drawn = ImGui::Begin("Viewport", &_open, flags);
         if (_focusArrival.Update()) {
             EditorUndoRegistry::GetInstance().FocusScene();
         }
-        return shown;
+        return true;
     }
 
     void ViewportWidget::DrawViewportWindow() {
-        ImGui::SetNextWindowSize({800.0f, 600.0f}, ImGuiCond_FirstUseEver);
         // Without an image there is nothing to point at: a press or a drag left running would resume when it comes back
-        if (!BeginViewportWindow()) {
+        bool drawn = false;
+        if (!BeginViewportWindow(drawn)) {
+            DropLocalInput();
+            return;
+        }
+        if (!drawn) {
             DropLocalInput();
             ImGui::End();
             return;

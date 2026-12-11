@@ -8,16 +8,42 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Events/RenderEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/EditorLayoutWidget.h>
+#include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
+#include <Widgets/EditorLayout/PhoneWindowPlacement.h>
+#include <Widgets/EditorLayout/Workspaces.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 namespace BECore::Tests {
+
+    namespace {
+
+        /// A docked panel that is only a flag, registered as the editor's panels are
+        class FlagPanel : public IEditorPanel {
+        public:
+            FlagPanel(PoolString id, bool open) : _open(open), _handle(EditorPanelRegistry::GetInstance().Register(id, *this)) {}
+
+            [[nodiscard]] bool IsOpen() const override {
+                return _open;
+            }
+            void SetOpen(bool open) override {
+                _open = open;
+            }
+
+        private:
+            bool _open;
+            EditorPanelHandle _handle;
+        };
+
+    }  // namespace
 
     /// The real layout widget over a folder of its own in an ImGui context with no backend: the layout commands and the stored choice, with no second widget made
     class EditorLayoutSwitchTest : public ::testing::Test {
@@ -66,9 +92,39 @@ namespace BECore::Tests {
 
         void Frame() {
             ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
+            // What ImGuiWidget does before its NewFrame: a change of layout is put in force there
+            RenderEvents::ImGuiNewFrameEvent::Emit();
             ImGui::NewFrame();
             _widget->Update();
             ImGui::Render();
+        }
+
+        /// Whether the window of the docked panel @p id is drawn in a frame of the widget: what BeginPhonePage says in the frame after its Update
+        bool IsDrawnAsPage(PoolString id) {
+            ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
+            RenderEvents::ImGuiNewFrameEvent::Emit();
+            ImGui::NewFrame();
+            _widget->Update();
+            ImGuiWindowFlags flags = ImGuiWindowFlags_None;
+            const bool drawn = BeginPhonePage(id, PhoneWindowRole::Page, flags);
+            if (drawn) {
+                ImGui::Begin("##Probe", nullptr, flags);
+                ImGui::End();
+            }
+            ImGui::Render();
+            return drawn;
+        }
+
+        /// Whether the host window submitted its dock space in the last frame (ImGui keeps the node of one that is no longer submitted)
+        static bool HasDockSpace() {
+            ImGuiWindow* const host = ImGui::FindWindowByName("##EditorRoot");
+            const ImGuiDockNode* const node = host != nullptr ? ImGui::DockBuilderGetNode(host->GetID("MainDockSpace")) : nullptr;
+            return node != nullptr && node->LastFrameActive == ImGui::GetFrameCount();
+        }
+
+        static bool HasMenuBar() {
+            const ImGuiWindow* const host = ImGui::FindWindowByName("##EditorRoot");
+            return host != nullptr && (host->Flags & ImGuiWindowFlags_MenuBar) != 0;
         }
 
         [[nodiscard]] EditorLayoutChoice StoredChoice() const {
@@ -127,6 +183,59 @@ namespace BECore::Tests {
         Frame();
         EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Phone);
         EXPECT_EQ(StoredChoice(), EditorLayoutChoice::Auto);
+    }
+
+    TEST_F(EditorLayoutSwitchTest, ThePhoneLayoutHasNoMenuBarAndNoDockSpaceAndTheDesktopLayoutHasBoth) {
+        SetDefaultEditorLayout(EditorLayoutKind::Desktop);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Frame();
+        EXPECT_TRUE(HasMenuBar());
+        EXPECT_TRUE(HasDockSpace());
+
+        EditorCommandEvent::Emit(EditorCommandIds::kViewLayoutPhone);
+        Frame();
+        Frame();
+        ASSERT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Phone);
+        EXPECT_FALSE(HasMenuBar());
+        EXPECT_FALSE(HasDockSpace());
+
+        EditorCommandEvent::Emit(EditorCommandIds::kViewLayoutDesktop);
+        Frame();
+        Frame();
+        EXPECT_TRUE(HasMenuBar());
+        EXPECT_TRUE(HasDockSpace());
+    }
+
+    TEST_F(EditorLayoutSwitchTest, ARunInPhoneStoresNoWorkspaceFile) {
+        WriteFile(_directory / kPreferencesFileName, R"({"version":1,"layout":"phone"})");
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Frame();
+        Frame();
+        ASSERT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Phone);
+
+        _widget.Reset();
+
+        EXPECT_FALSE(GetFileInfo(_directory / kWorkspacesFileName)) << "no dock tree was made, so none is written";
+    }
+
+    TEST_F(EditorLayoutSwitchTest, APanelThatIsOpenedInPhoneBecomesThePageAndTheViewportIsItAtTheStart) {
+        WriteFile(_directory / kPreferencesFileName, R"({"version":1,"layout":"phone"})");
+        FlagPanel viewport(EditorPanelIds::kViewport, true);
+        FlagPanel sceneEditor(EditorPanelIds::kSceneEditor, true);
+        FlagPanel console(EditorPanelIds::kConsole, false);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Frame();
+
+        EXPECT_TRUE(IsDrawnAsPage(EditorPanelIds::kViewport));
+        EXPECT_FALSE(IsDrawnAsPage(EditorPanelIds::kSceneEditor));
+        EXPECT_FALSE(IsDrawnAsPage(EditorPanelIds::kConsole));
+
+        console.SetOpen(true);
+        EXPECT_TRUE(IsDrawnAsPage(EditorPanelIds::kConsole));
+        EXPECT_FALSE(IsDrawnAsPage(EditorPanelIds::kViewport));
+
+        console.SetOpen(false);
+        EXPECT_TRUE(IsDrawnAsPage(EditorPanelIds::kViewport)) << "the closing of the page falls back to the Viewport";
     }
 
 }  // namespace BECore::Tests

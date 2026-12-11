@@ -6,6 +6,7 @@
 #include <Generated/AssetPanelWidget.gen.hpp>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorHost.h>
+#include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelDrawSupport.h>
 #include <imgui.h>
@@ -34,6 +35,11 @@ namespace BECore {
         /// The flags of the window of an asset that is no `Dialogs` host and no `Bar`; null (nothing read yet) is a docked one
         ImGuiWindowFlags PanelWindowFlags(const PanelAsset* asset) {
             return asset != nullptr && asset->window == PanelWindowKind::Floating ? ImGuiWindowFlags_NoDocking : ImGuiWindowFlags_None;
+        }
+
+        /// A broken first load has no kind and is drawn like a floating window, so its banner shows in the Phone layout whatever the current page is
+        PhoneWindowRole PhoneRoleOf(const PanelAsset* asset) {
+            return asset == nullptr || asset->window == PanelWindowKind::Floating ? PhoneWindowRole::Floating : PhoneWindowRole::Page;
         }
 
     }  // namespace
@@ -88,6 +94,7 @@ namespace BECore {
                 _fade.Snap(_open);
             }
             _windowTitle = Format("{}###{}", _asset, _asset);
+            _pageId = PoolString::Intern(StringView(_asset));
             _hasTitleBinding = false;
             return;
         }
@@ -111,6 +118,7 @@ namespace BECore {
         }
         _preparedVersion = _holder.Version();
         _windowTitle = Format("{}###{}", asset->title, asset->id);
+        _pageId = PoolString::Intern(StringView(asset->id));
         _titleText = asset->title;
         _hasTitleBinding = false;
         if (!asset->titleBind.empty()) {
@@ -296,13 +304,17 @@ namespace BECore {
             ImGui::SetNextWindowSize(kDialogsHostSize);
         } else {
             flags = PanelWindowFlags(asset);
-            if (asset != nullptr && (asset->width > 0.0f || asset->height > 0.0f)) {
-                ImGui::SetNextWindowSize(ImVec2(asset->width, asset->height), ImGuiCond_FirstUseEver);
-            }
             _fade.Advance(true, ImGui::GetIO().DeltaTime, kPanelFadeSeconds);
         }
         _result.Clear();
-        {
+        // The Phone layout draws one page at a time; the window of another stays open and its models go on, like those of a closed dock tab
+        if (!dialogs && !BeginPhonePage(_pageId, PhoneRoleOf(asset), flags)) {
+            // No window has the focus now, so the next one it has is a new arrival
+            _focusArrival.Reset();
+        } else {
+            if (!dialogs && asset != nullptr && (asset->width > 0.0f || asset->height > 0.0f)) {
+                SetNextDesktopWindowSize(ImVec2(asset->width, asset->height));
+            }
             // A dialog is not faded: its host draws nothing, and the alpha would reach its modals
             const ScopedAlpha alpha(dialogs ? 1.0f : _fade.Alpha());
             // No close button on a host that is always open
@@ -337,10 +349,16 @@ namespace BECore {
         if (_fade.IsHidden()) {
             return;
         }
+        const PanelAsset* const asset = _holder.Current().Get();
+        ImGuiWindowFlags flags = PanelWindowFlags(asset) | ImGuiWindowFlags_NoInputs;
+        // In the Phone layout a window that is not the page is not faded either
+        if (!BeginPhonePage(_pageId, PhoneRoleOf(asset), flags)) {
+            return;
+        }
         const ScopedAlpha alpha(_fade.Alpha());
         // Only keeps the close button drawn: the window takes no input, so nothing clears it
         bool shown = true;
-        if (ImGui::Begin(_windowTitle.c_str(), &shown, PanelWindowFlags(_holder.Current().Get()) | ImGuiWindowFlags_NoInputs)) {
+        if (ImGui::Begin(_windowTitle.c_str(), &shown, flags)) {
             // The models are not updated any more, so nothing of theirs is read. The room stays, or the scroll of the window would be lost
             ImGui::Dummy(ImVec2(_contentWidth, _contentHeight));
         }

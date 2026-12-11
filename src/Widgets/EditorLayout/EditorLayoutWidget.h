@@ -13,6 +13,7 @@
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
 #include <Widgets/EditorLayout/LayoutStore.h>
 #include <Widgets/EditorLayout/MainToolbar.h>
+#include <Widgets/EditorLayout/PhoneLayoutModel.h>
 #include <Widgets/EditorLayout/StatusBar.h>
 #include <Widgets/EditorLayout/WorkspaceSwitcher.h>
 #include <Widgets/Feedback/ToastOverlay.h>
@@ -31,6 +32,9 @@ namespace BECore {
     // flashes of what the control API touched (TouchHighlights), which the panels read.
     // Must be registered after ImGuiWidget and the `Bar` assets it draws (`MainToolbarPanel`, `MainMenuPanel`: their models update before
     // this widget draws them) and before the other editor windows, so they dock into this space.
+    //
+    // In the Phone layout (EditorLayoutKind.h) it draws no menu bar, toolbar, dock space or status bar: the windows of the panels fill the area one page at a time
+    // (PhoneWindowPlacement.h), and it tells PhoneLayoutModel in every frame which panels are open, so a panel that was opened becomes the page.
     //
     // In a browser it also shows, once per page load, what of the changes made here is kept (EditorHost.h), asks before `editLayer.discard` drops them and runs `editLayer.export` (a toast with the
     // page's answer).
@@ -79,9 +83,13 @@ namespace BECore {
         /// Stores the choice of a `view.layout*` command and has the next `Update` apply it
         void ChooseLayout(EditorLayoutChoice choice);
 
-        /// Sets the font scale of ImGui (the colours and sizes are ImGuiTheme.h's, not a preference) and the layout in force (`SetActiveEditorLayout`, which the panels read
-        /// every frame). Called at start and when the preferences change, not every frame.
+        /// Sets the font scale of ImGui (the colours and sizes are ImGuiTheme.h's, not a preference) and takes the layout the preferences ask for (`_wantedLayout`).
+        /// Called at start and when the preferences change, not every frame.
         void ApplyPreferences(const EditorPreferences& preferences);
+        /// Puts `_wantedLayout` in force (`SetActiveEditorLayout`, which the panels read every frame) and tells the workspaces. At start, and between two frames after that
+        void ApplyLayout();
+        /// Tells the Phone layout which panels are open, and the windows which page is current (`SetPhonePageArea`)
+        void SyncPhonePages();
 
         void DrawMenuBar();
         /// The once-per-load modal that says what a browser editor keeps, or, when the kept edits are from another build, what to do about it; opened on the first Update after Initialize took the
@@ -111,6 +119,9 @@ namespace BECore {
         GameEditorPanels _gamePanels;
 
         Optional<WorkspaceSwitcher> _workspaces;
+        PhoneLayoutModel _phonePages;
+        Vector<PoolString> _openPanels;  // scratch of SyncPhonePages
+        EditorLayoutKind _wantedLayout = EditorLayoutKind::Desktop;
 
         EditorLayoutHostHandle _hostHandle;
         bool _preferencesNotified = false;  // NotifyPreferencesChanged waits here for the next Update
