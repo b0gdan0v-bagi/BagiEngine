@@ -255,6 +255,7 @@ class SdkTest(WebTargetTestCase):
 class ShaderCookTest(WebTargetTestCase):
     def test_a_folder_named_by_the_option_is_taken_and_nothing_is_cooked(self):
         cooked = self.temp / "mine"
+        (cooked / shader_cook.ENGINE_SHADERS).mkdir(parents=True)
         code, _, err, runner = self.run_target(self.main, "--shader-dir", str(cooked))
         self.assertEqual(code, 0, err)
         configure, build, package = runner.commands

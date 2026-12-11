@@ -124,7 +124,7 @@ def uncommitted(root: Path) -> list[str]:
 def build_commands(root: Path, engine: Path, target: deploy_targets.Target, commits: bool, cook: list[list[str]],
                    shader_dir: Path) -> list[list[str]]:
     """The commands that cook the shaders (`cook`, none for a folder that is cooked already), then configure, build, package."""
-    configure = ["cmake", "--preset", target.preset, f"{build_and_deploy.SHADER_DIR_DEFINITION}{shader_dir}"]
+    configure = ["cmake", "--preset", target.preset, f"{shader_cook.WEB_SHADER_DIR_DEFINITION}{shader_dir}"]
     package = build_and_deploy.package_command(root, target.preset, target.game, root / build_and_deploy.output_folder(target.preset),
                                                outputs(root, target.name).dist, engine / "tools" / "web", commits=commits)
     return [*cook, configure, ["cmake", "--build", "--preset", target.preset, "--target", target.game], package]
@@ -492,7 +492,7 @@ def run(argv: Sequence[str] | None = None, runner: Callable[..., subprocess.Comp
                 publish(root, engine, target, tar, environ, runner, which, upload, gate, tests, recorded)
             return EXIT_OK
         version = build_version(root)
-        build(root, engine, target, runner, environ, args.dry_run, args.smoke, args.shader_dir and args.shader_dir.resolve())
+        build(root, engine, target, runner, environ, args.dry_run, args.smoke, args.shader_dir)
         if args.dry_run:
             print(f"dry run: the version would be {version}; nothing was run or written", flush=True)
             return EXIT_OK

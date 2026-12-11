@@ -66,10 +66,15 @@ class CookTest(unittest.TestCase):
             shader_cook.host_preset("Linux")
         self.assertIn("--shader-dir", str(caught.exception))
 
-    def test_a_folder_that_is_given_is_taken_as_it_is_with_nothing_to_run(self):
+    def test_a_folder_that_is_given_is_checked_and_made_absolute_with_nothing_to_run(self):
         given = self.project / "cook"
+        (given / shader_cook.ENGINE_SHADERS).mkdir(parents=True)
 
         self.assertEqual(shader_cook.plan(self.project, "BagiDemo", given, "Linux"), ([], given))
+
+    def test_a_given_folder_that_is_no_cook_stops_the_plan(self):
+        with self.assertRaises(shader_cook.ShaderCookError):
+            shader_cook.plan(self.project, "BagiDemo", self.project / "not-a-cook", "Linux")
 
 
 if __name__ == "__main__":

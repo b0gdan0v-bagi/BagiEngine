@@ -260,7 +260,7 @@ def build_commands(root: Path, product: dict, preset: str, configure: bool) -> l
         commands += shader_cook.cook_commands(targets[0], host)
         shader_dir = shader_cook.cooked_dir(root, targets[0], host)
     if configure or not (root / "build" / preset / "CMakeCache.txt").is_file():
-        commands.append(["cmake", "--preset", preset] + ([f"-DENGINE_WEB_SHADER_DIR={shader_dir}"] if shader_dir else []))
+        commands.append(["cmake", "--preset", preset] + ([f"{shader_cook.WEB_SHADER_DIR_DEFINITION}{shader_dir}"] if shader_dir else []))
     if targets:
         commands.append(["cmake", "--build", "--preset", preset, "--target", *targets])
     commands += [expand(step, root, preset) for step in product.get("after", [])]

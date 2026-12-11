@@ -106,6 +106,7 @@ class DeployTestCase(unittest.TestCase):
         self.fake_checkout = FakeCheckout(deploy_checkout.Checkout(self.checkout_dir, GREEN_COMMIT, self.engine, OTHER_COMMIT))
         # The shaders: a cook that exists, which a plain run names; a run of a target cooks them on a host that has a desktop preset
         self.shaders = Path(self._temp.name).resolve() / "cooked"
+        (self.shaders / shader_cook.ENGINE_SHADERS).mkdir(parents=True)
         host = unittest.mock.patch.object(shader_cook, "host_system", return_value="Darwin")
         host.start()
         self.addCleanup(host.stop)

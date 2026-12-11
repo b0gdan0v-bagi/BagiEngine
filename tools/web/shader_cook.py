@@ -22,6 +22,8 @@ COOKED_FOLDER = "cooked"
 # The first layer of a cook is the engine's, and the engine always has shaders
 ENGINE_SHADERS = Path("layer0") / "config" / "shaders"
 SHADER_DIR_OPTION = "--shader-dir"
+# The cache variable that names the cooked shaders of a page (cmake/BagiWeb.cmake)
+WEB_SHADER_DIR_DEFINITION = "-DENGINE_WEB_SHADER_DIR="
 
 # A command run in a folder; its exit code
 Runner = Callable[[list[str], Path], int]
@@ -62,8 +64,10 @@ def check_cooked(folder: Path, game: str) -> None:
 
 def plan(project: Path, game: str, shader_dir: Path | None, system: str | None = None) -> tuple[list[list[str]], Path]:
     """(the commands that cook the shaders, the folder that holds them): none to run when `shader_dir` names a folder that is cooked
-    already. Nothing is run and the folder is not looked at."""
+    already, which is made absolute and checked (`check_cooked`: a folder that is no cook stops a dry run too). Nothing is run."""
     if shader_dir is not None:
+        shader_dir = shader_dir.resolve()
+        check_cooked(shader_dir, game)
         return [], shader_dir
     preset = host_preset(system)
     return cook_commands(game, preset), cooked_dir(project, game, preset)

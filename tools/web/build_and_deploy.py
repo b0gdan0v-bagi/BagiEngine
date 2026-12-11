@@ -86,8 +86,6 @@ SDK_FILES = (setup_emsdk.TOOLCHAIN_FILE, setup_emsdk.COMPILER_DRIVER, setup_emsd
 # alltests.py: 0 green, 3 red (a result is recorded), 1 an error (nothing is recorded)
 ALLTESTS_EXIT_RED = 3
 SETUP_EMSDK_SCRIPT = Path("CI") / "scripts" / "setup_emsdk.py"
-# The cache variable that names the cooked shaders of a page (cmake/BagiWeb.cmake)
-SHADER_DIR_DEFINITION = "-DENGINE_WEB_SHADER_DIR="
 SDK_MISSING_MESSAGE = "the Emscripten SDK is not installed: run: python CI/scripts/setup_emsdk.py (in a game: python engine/CI/scripts/setup_emsdk.py)"
 # The suffix of the presets of the single-thread page (CMakePresets.json: web-release-single-thread, web-debug-single-thread)
 SINGLE_THREAD_SUFFIX = "-single-thread"
@@ -251,7 +249,7 @@ def plan_commands(args: argparse.Namespace, source_dir: Path, dist: Path, stage_
     steps = [Step([sys.executable, str(setup_sdk)], source_dir)] if setup_sdk else []
     steps += [Step(command, source_dir) for command in cook]
     steps += [
-        Step(["cmake", "--preset", preset, f"{SHADER_DIR_DEFINITION}{shader_dir}"], source_dir),
+        Step(["cmake", "--preset", preset, f"{shader_cook.WEB_SHADER_DIR_DEFINITION}{shader_dir}"], source_dir),
         Step(["cmake", "--build", "--preset", preset, "--target", args.game], source_dir),
         Step(package, source_dir, stage="package"),
     ]

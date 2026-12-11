@@ -57,7 +57,7 @@ WEB = "web"
 # The content folders of a web page: empty for the sources, else what takes the place of their config/ (cmake/BagiWeb.cmake)
 WEB_CONTENT_DEFINITION = "-DENGINE_WEB_COOKED_DIR="
 # The page has no shader tools: the shaders a desktop build cooked (tools/web/shader_cook.py), kept by both configures
-WEB_SHADER_DEFINITION = build_and_deploy.SHADER_DIR_DEFINITION
+WEB_SHADER_DEFINITION = shader_cook.WEB_SHADER_DIR_DEFINITION
 CANCEL_WORD = b"cancel"
 POLL_SECONDS = 0.05
 # From the polite signal to the kill. Whoever cancels this script waits longer than this before killing it, or the build outlives it
@@ -269,7 +269,11 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
     if web:
         # The page has no shader tools: a desktop build of the game cooks them first, in the project's own build folder of that preset
         try:
-            shader_dir = args.shader_dir or shader_cook.cook_shader_dir(project, target, shader_cook.host_preset(system), run, args.dry_run)
+            if args.shader_dir:
+                shader_dir = args.shader_dir.resolve()
+                shader_cook.check_cooked(shader_dir, target)
+            else:
+                shader_dir = shader_cook.cook_shader_dir(project, target, shader_cook.host_preset(system), run, args.dry_run)
         except shader_cook.ShaderCookError as error:
             raise ExportError(str(error)) from None
     configure, build = build_commands(build_dir, preset, target, args.platform, shader_dir)

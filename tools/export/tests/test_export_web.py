@@ -10,6 +10,7 @@ from export_support import TARGET, tree, write
 import export
 
 import build_and_deploy
+import shader_cook
 
 SCENES = '<SceneManager><scenes><scene name="Menu"/><scene name="Level"/></scenes></SceneManager>'
 
@@ -95,6 +96,7 @@ def test_a_web_export_cooks_the_shaders_then_configures_builds_and_packages(tmp_
 def test_a_host_with_no_desktop_preset_needs_the_folder_of_a_cook(tmp_path, capsys):
     game = FakeWebGame(tmp_path)
     cooked = tmp_path / "cooked"
+    (cooked / shader_cook.ENGINE_SHADERS).mkdir(parents=True)
 
     assert export.main(["build", "--project", str(game.project), "--target", TARGET, "--config", "debug", "--platform", "web"],
                        runner=game, system="Linux", emsdk_dir=game.emsdk) == 1

@@ -3,7 +3,8 @@
 `apk_target.py` builds, signs and publishes the APK of a game (below, "Build targets"). `android_apk.py` (standard library only) packs the APK of a game from an `android-*` build and runs it on a device or an emulator. The build side, the bundle and the overlay are in `mobile/CLAUDE.md`.
 
 ```bash
-cmake --preset android-debug && cmake --build --preset android-debug --target BagiDemo
+cmake --build --preset macos-debug --target BagiDemoCook      # a phone has no slangc: this OS's desktop build cooks the shaders
+cmake --preset android-debug -DENGINE_ANDROID_SHADER_DIR=build/macos-debug/cooked/BagiDemo && cmake --build --preset android-debug --target BagiDemo
 python3 tools/mobile/android_apk.py build --manifest build/android-debug/android/BagiDemo.json      # build/android-debug/apk/BagiDemo.apk
 python3 tools/mobile/android_apk.py run --apk build/android-debug/apk/BagiDemo.apk --screenshot <scratch>/demo.png
 ```

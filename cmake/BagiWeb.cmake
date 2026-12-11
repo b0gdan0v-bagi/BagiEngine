@@ -368,9 +368,14 @@ function(be_web_configure_target TARGET_NAME)
         ${_cooked} ${_shaders} MISSING _missing_layers)
     if(_missing_layers)
         string(REPLACE ";" "\n  " _missing_text "${_missing_layers}")
+        # The whole config/ of ENGINE_WEB_COOKED_DIR is read back by a desktop run of the same type set; shaders alone need no such condition
+        set(_same_type_set "")
+        if(ENGINE_WEB_COOKED_DIR)
+            set(_same_type_set " (for ENGINE_WEB_COOKED_DIR a build of the same type set, no editor)")
+        endif()
         message(FATAL_ERROR "ENGINE_WEB_COOKED_DIR=${ENGINE_WEB_COOKED_DIR} ENGINE_WEB_SHADER_DIR=${ENGINE_WEB_SHADER_DIR} lack:\n  ${_missing_text}\n"
-            "Cook the content with a desktop build of the same type set (no editor): cmake --build <desktop preset> --target ${TARGET_NAME}Cook, "
-            "then pass <desktop build>/cooked/${TARGET_NAME}")
+            "Cook with a desktop build: cmake --build <desktop preset> --target ${TARGET_NAME}Cook, then pass <desktop build>/cooked/${TARGET_NAME}"
+            "${_same_type_set}")
     endif()
     # The Slang sources are not for a page
     be_web_exclude_args(OUT _excludes)
