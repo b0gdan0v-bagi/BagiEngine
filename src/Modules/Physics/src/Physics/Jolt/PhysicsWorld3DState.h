@@ -62,7 +62,7 @@ namespace BECore {
         Vector<PhysicsWorld3DComponent*> worlds;  // in the order they registered; the first one runs the world
         PhysicsRecords<PhysicsBodyRecord3D, true> bodies;
         PhysicsRecords<PhysicsColliderRecord3D, true> colliders;
-        ModelShapeCache3D modelShapes;      // before the world: what it cooked is restored into shapes the world's bodies hold
+        ModelShapeCache3D modelShapes;      // a restored shape never refers to it, so the order is free
         PhysicsContactListener3D listener;  // before the world: the system holds a pointer to it, so it goes first
         JoltWorld world;
         PhysicsLayers layers;                          // cleared with the world

@@ -39,6 +39,8 @@ namespace BECore {
 
         using ColliderComponent::BuildShape;
         void BuildShape(ColliderShapeBuilder& builder) const override;
+        /// Pure so that the generator takes the class as abstract and registers no bare one in the factory
+        void BuildShape(ColliderShapeBuilder3D& builder) const override = 0;
 
     private:
         BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(Model)) PoolString _model;

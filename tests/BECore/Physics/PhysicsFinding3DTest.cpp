@@ -133,7 +133,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "NoModel", "model", "'model' is empty"), 1u);
         EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "Lost", "model", "does not load"), 1u);
-        EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "FlatHull", "model", "the hull has no volume"), 1u) << "the message is Jolt's reason";
+        EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "FlatHull", "model", "the hull has no volume"), 1u) << "the engine's own check of the hull";
         EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "EmptyHull", "model", "no vertices"), 1u);
         EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "EmptyMesh", "model", "no triangles"), 1u);
         EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "DynamicMesh", "", "a mesh has no mass, so a dynamic body cannot take it"), 1u);
