@@ -109,6 +109,105 @@ def test_a_subject_of_the_most_characters_is_taken(game, monkeypatch):
     assert run(game, count="1") == ci_generate.EXIT_OK
 
 
+def write_subject_file(tmp_path, content):
+    path = tmp_path / "subject.txt"
+    path.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+    return path
+
+
+def provenance_of(game):
+    return json.loads(next(out_of(game).glob("*.artgen.json")).read_text(encoding="utf-8"))
+
+
+def test_the_subject_file_joins_title_and_body_into_one_line(game, tmp_path, monkeypatch):
+    monkeypatch.delenv(ci_generate.SUBJECT_ENV, raising=False)
+    path = write_subject_file(tmp_path, "\ufeffБелый конь\n\nс  длинной\tгривой,\r\nна лугу\n")
+    assert run(game, "--subject-file", str(path), "--seed", "1", count="1") == ci_generate.EXIT_OK
+    assert provenance_of(game)["subject"] == "Белый конь с длинной гривой, на лугу"
+
+
+def test_a_title_alone_is_the_subject(game, tmp_path, monkeypatch):
+    monkeypatch.delenv(ci_generate.SUBJECT_ENV, raising=False)
+    path = write_subject_file(tmp_path, "white knight\n\n")
+    assert run(game, "--subject-file", str(path), count="1") == ci_generate.EXIT_OK
+    assert provenance_of(game)["subject"] == "white knight"
+
+
+def test_the_file_wins_over_the_variable(game, subject, tmp_path):
+    path = write_subject_file(tmp_path, "black queen")
+    assert run(game, "--subject-file", str(path), count="1") == ci_generate.EXIT_OK
+    assert provenance_of(game)["subject"] == "black queen"
+
+
+def test_a_bad_variable_does_not_refuse_a_file_run(game, tmp_path, monkeypatch):
+    monkeypatch.setenv(ci_generate.SUBJECT_ENV, "x" * (ci_generate.MAX_SUBJECT + 1))
+    path = write_subject_file(tmp_path, "black queen")
+    assert run(game, "--subject-file", str(path), count="1") == ci_generate.EXIT_OK
+
+
+def test_the_subject_file_reaches_the_provenance_verbatim_from_a_subprocess(game, tmp_path):
+    path = write_subject_file(tmp_path, SUBJECT + "\n\nbody")
+    env = {key: value for key, value in os.environ.items() if key != ci_generate.SUBJECT_ENV}
+    done = subprocess.run(
+        [sys.executable, str(ARTGEN_DIR / "ci_generate.py"), "--game-root", str(game), "--preset", "wood", "--count", "1",
+         "--seed", "1", "--generator", "fake", "--subject-file", str(path)],
+        env=env, capture_output=True, text=True, timeout=120,
+    )
+    assert done.returncode == 0, done.stderr
+    assert provenance_of(game)["subject"] == SUBJECT + " body"
+
+
+@pytest.mark.parametrize("content", [
+    b"", b"  \n\t\r\n ", b"\xef\xbb\xbf", b"caf\xe9", b"a\x00b", b"bell\x07", b"form\x0cfeed", b"esc\x1b[0m",
+    b"x" * (ci_generate.MAX_FILE_BYTES + 1),
+], ids=["empty", "whitespace", "bom-only", "not-utf8", "nul", "bell", "form-feed", "escape", "over-64-KiB"])
+def test_a_bad_subject_file_is_refused_and_writes_nothing(game, tmp_path, capsys, content):
+    path = write_subject_file(tmp_path, content)
+    assert run(game, "--subject-file", str(path)) == ci_generate.EXIT_REFUSED
+    assert capsys.readouterr().err.startswith("error: --subject-file ") and not (game / "artgen" / "out").exists()
+
+
+def test_a_missing_subject_file_is_refused(game, tmp_path, capsys):
+    assert run(game, "--subject-file", str(tmp_path / "none.txt")) == ci_generate.EXIT_REFUSED
+    assert "cannot be read" in capsys.readouterr().err and not (game / "artgen" / "out").exists()
+
+
+def test_a_file_of_the_most_bytes_is_taken(game, tmp_path):
+    words = ("word " * ci_generate.MAX_FILE_BYTES).encode()[:ci_generate.MAX_FILE_BYTES]
+    assert run(game, "--subject-file", str(write_subject_file(tmp_path, words)), count="1") == ci_generate.EXIT_OK
+
+
+def test_a_text_of_the_most_characters_is_not_cut(game, tmp_path, capsys):
+    text = "ab " * 166 + "ab"
+    assert len(text) == ci_generate.MAX_FILE_SUBJECT
+    assert run(game, "--subject-file", str(write_subject_file(tmp_path, text)), count="1") == ci_generate.EXIT_OK
+    assert "subject cut" not in capsys.readouterr().out
+    assert provenance_of(game)["subject"] == text
+
+
+def test_a_longer_text_is_cut_at_the_last_space_and_says_so(game, tmp_path, capsys):
+    text = "ab " * 166 + "abcd efgh"
+    assert run(game, "--subject-file", str(write_subject_file(tmp_path, text)), count="1") == ci_generate.EXIT_OK
+    out = capsys.readouterr().out
+    cut = "ab " * 165 + "ab"
+    assert provenance_of(game)["subject"] == cut and not cut.endswith(" ")
+    line = f"subject cut: the text has {len(text)} characters, the first {len(cut)} are used"
+    assert line in out.splitlines()
+    assert not PROGRESS_LINE.search(line)
+
+
+def test_a_space_at_the_limit_ends_the_cut_text(tmp_path):
+    text = "x" * (ci_generate.MAX_FILE_SUBJECT - 1) + "y tail"
+    subject, whole = ci_generate.subject_from_file(write_subject_file(tmp_path, text))
+    assert subject == text[:ci_generate.MAX_FILE_SUBJECT] and whole == len(text)
+
+
+def test_a_text_without_a_space_is_cut_hard(tmp_path):
+    text = "x" * (ci_generate.MAX_FILE_SUBJECT + 40)
+    subject, whole = ci_generate.subject_from_file(write_subject_file(tmp_path, text))
+    assert subject == "x" * ci_generate.MAX_FILE_SUBJECT and whole == len(text)
+
+
 @pytest.mark.parametrize("count", ["0", "17", "abc", "4; x", "", "-1", "2.5", " 4", "1e1", "٣"])
 def test_a_bad_count_is_refused_and_writes_nothing(game, subject, capsys, count):
     assert run(game, count=count) == ci_generate.EXIT_REFUSED

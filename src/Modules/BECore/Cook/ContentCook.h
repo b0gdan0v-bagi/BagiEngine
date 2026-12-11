@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Cook/ContentCooker.h>
+#include <BECore/Cook/ContentRoot.h>
 #include <BECore/File/Path.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Renderer/Shader/ShaderCache.h>
@@ -16,8 +17,9 @@ namespace BECore {
 
     /// One file of a source layer and what became of it
     struct CookRow {
-        size_t layer = 0;  ///< Position in `FileSystem::GetMountLayers("config")`, 0 the lowest
-        String path;       ///< Relative to the layer's `config` folder, with `/`
+        size_t layer = 0;         ///< Position in `FileSystem::GetMountLayers(mount)`, 0 the lowest
+        String mount = "config";  ///< The mount point of the layer: `config` for a config, the root's mount for a document of a content root
+        String path;              ///< Relative to the layer of `mount`, with `/` (for a content root it starts with the root's folder)
         CookOutcome outcome = CookOutcome::Copied;
         Vector<String> messages;  ///< Why a file failed, one finding per entry (`<path in the document>: <message>`); empty otherwise
     };
@@ -51,8 +53,23 @@ namespace BECore {
     /// Finds the shader tools, called once per cook and only when a layer holds a `.shader`; the engine's own is `FindShaderToolPaths`, a test gives its own to cook with none
     using ShaderToolLocator = Optional<ShaderToolPaths> (*)();
 
+    /// One file below the folder of a content root in one layer, as the cook, its verify and the loader see it
+    struct ContentRootFile {
+        Path relative;           ///< Relative to the root's folder, with `/`
+        ContentPathClass kind;   ///< `ClassifyContentPath` of `relative`
+        Path cookedForm;         ///< For an `Xml` document: `relative` with the binary suffix, where the cook writes it; empty otherwise
+        bool bothForms = false;  ///< The layer holds both the source and the cooked form of this document: the cook and the loader refuse both
+    };
+
+    /// The files of @p folder (the root's folder inside one layer) in the order of `ListContentFiles`, classified by @p root; the files of a hidden folder are left out (no content). The reason goes
+    /// to
+    /// @p error when the folder cannot be listed
+    Vector<ContentRootFile> ListContentRootFiles(const ContentRoot& root, const Path& folder, String& error);
+
+    /// `<cookedDir>/layer<layer>/<mount>/<folder>`: where the cook writes the documents of @p root that the layer @p layer of its mount holds
+    Path CookedContentRootFolder(const Path& cookedDir, size_t layer, const ContentRoot& root);
     /**
-     * @brief Cooks the `config` folders of @p fs into `<outDir>/layer<k>/config/`, one output folder per source layer (k = 0 for the lowest)
+     * @brief Cooks the `config` folders of @p fs into `<outDir>/layer<k>/config/`, one output folder per source layer (k = 0 for the lowest), and the content roots into `<outDir>/layer<k>/<mount>/`
      *
      * Each layer is walked recursively in sorted order, so the report and the bytes are the same for the same inputs. The output keeps
      * the relative paths, and a cooked layer replaces its source layer in the same place: the upper layer still wins, and the rule of
@@ -75,6 +92,11 @@ namespace BECore {
      * - Every other file is copied byte for byte and listed as `Copied`: a config no cooker claims (a by-hand reader, a game's own),
      *   other file types. Files whose name starts with a dot are left out.
      * - A `.xml` and a `.bin` of one stem in one source layer is `Failed`, as `ConfigManager` refuses it.
+     * - Every root of @p roots is cooked the same way per layer of its mount into `<outDir>/layer<k>/<mount>/<folder>/` (`k` counts the
+     *   layers of that mount): a document is read by `OpenContentXml` (strict), cooked by its type folder's cooker and written as
+     *   `<name>.asset.bin`; only the part the root names is written. A `.asset.xml` outside a type folder, both forms of one document in one
+     *   layer and any finding of the read make the file `Failed`; a `*.md` is `Skipped` and any other file is `Copied`. A row's `mount` and
+     *   `path` (starting with the root's folder) say where it is.
      *
      * The cook owns `<outDir>/layer*`: it removes them first, so a file of an earlier cook that is gone from the source is gone from
      * the output. An @p outDir inside a `config` or `assets` layer (it would be scanned as content) or a layer inside @p outDir (the
@@ -84,8 +106,9 @@ namespace BECore {
      * second cook of the same inputs runs no tool); none, the default, is hermetic.
      *
      * @param registry The cookers; the engine's own is `ContentCookRegistry::GetInstance()`
+     * @param roots The content roots of the program (those of a game are in the process registry)
      */
     CookReport CookContent(const FileSystem& fs, const Path& outDir, const ContentCookRegistry& registry, ShaderToolLocator locateShaderTools = &FindShaderToolPaths,
-                           ShaderCache* shaderCache = nullptr);
+                           ShaderCache* shaderCache = nullptr, const ContentRootRegistry& roots = ContentRootRegistry::GetInstance());
 
 }  // namespace BECore

@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<PanelAsset id="ClosePopupColumnBad" title="Bad">
+  <elements>
+    <element type="PanelTable" id="outside" source="s.pages">
+      <columns>
+        <column id="page" type="Selectable" field="title" closePopup="true"/>
+      </columns>
+    </element>
+    <element type="PanelDropdown" id="pages" icon="menu">
+      <elements>
+        <element type="PanelTable" id="pageList" source="s.pages">
+          <columns>
+            <column id="name" type="Text" field="title" closePopup="true"/>
+          </columns>
+        </element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>

@@ -78,7 +78,7 @@ namespace BECore {
                     changed = true;
                 }
             }
-            if (ImGui::IsItemHovered()) {
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
                 ImGui::SetTooltip("Switch px / %% (the layout stays); needs a parent with a size");
             }
             ImGui::SameLine();
@@ -183,7 +183,7 @@ namespace BECore {
             }
             const char* label = element.name.Empty() ? "(unnamed)" : element.name.CStr();
             const bool open = ImGui::TreeNodeEx(&element, flags, "%s", label);
-            if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) {
+            if (IsTreeRowChosen()) {
                 selected = IntrusivePtr<UIElement>(&element);
             }
             if (open) {

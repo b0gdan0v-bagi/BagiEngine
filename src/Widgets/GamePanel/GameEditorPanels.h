@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
 
@@ -21,7 +22,8 @@ namespace BECore {
 
     private:
         struct Window {
-            String label;  // the title and the id, as ImGui::Begin takes them
+            String label;   // the title and the id, as ImGui::Begin takes them
+            PoolString id;  // the panel's id, which the Phone layout asks about
             bool shown = false;
         };
 

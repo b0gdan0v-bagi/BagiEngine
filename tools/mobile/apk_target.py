@@ -35,6 +35,9 @@ that tested the file gets the same bytes. A commit with no result gets the run h
 folder, or starts one, and the file goes up only when it is green; a red result, old or new, refuses. The last line is
 `published: <url> (<versionName>)`.
 
+The APK is checked for the NDK's licence texts (tools/mobile/android_notices.py) after it is built and before a ready file is gated or
+uploaded; the engine's build appends them, so a pipeline needs no step of its own.
+
 Exit codes: 0 ok, 1 a failure (one line names it), 2 a bad argument, 77 no SDK, NDK, JDK or tool.
 """
 
@@ -57,6 +60,7 @@ sys.path.insert(0, str(TOOLS_DIR / "alltests"))
 import alltests  # noqa: E402
 import alltests_results  # noqa: E402
 import android_apk  # noqa: E402
+import android_notices  # noqa: E402
 import shader_cook  # noqa: E402
 import site_upload  # noqa: E402
 from publish_gate import (ALLTESTS_SCRIPT, BACKGROUND_LOG, PUBLISH_FILE_VARIABLE, PublishError, check_publish,  # noqa: E402,F401
@@ -121,6 +125,13 @@ def version_code(root: Path) -> int:
     return code
 
 
+def check_notices(apk: Path) -> None:
+    problems = android_notices.verify(apk)
+    if problems:
+        raise TargetError("\n".join(problems) + "\nthe engine's build appends the NDK's licence texts to the notices file: rebuild the target "
+                          "(cmake --build --preset " + PRESET + " --target <Target>) so its POST_BUILD step runs")
+
+
 def publish_file(root: Path, apk: Path, site: str, page: str, env_dir: Path, area: str, environ: Mapping[str, str] = os.environ,
                  gate=alltests_results.check, tests: Callable[[Path, str, str], str] = start_alltests,
                  recorded: Callable[[Path, str], dict | None] = recorded_result, upload=site_upload.upload) -> str:
@@ -129,6 +140,7 @@ def publish_file(root: Path, apk: Path, site: str, page: str, env_dir: Path, are
         raise TargetError(f"not published: the APK {apk} does not exist")
     if apk.stat().st_size > android_apk.MAX_APK_BYTES:
         raise TargetError(f"not published: {apk} is {apk.stat().st_size} bytes, more than {android_apk.MAX_APK_BYTES}")
+    check_notices(apk)
     require_publishable(root, area, environ, gate, tests, recorded, suite=declared_suite(root, TEST_SUITE))
     answer = publish(apk, site, page, env_dir, environ, upload)
     name = answer.get("versionName") or environ.get(BUILD_VERSION_VARIABLE) or version_code(root)
@@ -167,6 +179,7 @@ def build_signed_apk(root: Path, target: str, secrets: Secrets, *, package: str 
     android_apk.build_apk(game, options, tools, signing)
     if out.stat().st_size > android_apk.MAX_APK_BYTES:
         raise TargetError(f"{out} is {out.stat().st_size} bytes, more than the {android_apk.MAX_APK_BYTES} the todo store takes")
+    check_notices(out)
     return out
 
 

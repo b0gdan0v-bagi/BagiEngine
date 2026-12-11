@@ -45,7 +45,7 @@ namespace BECore {
         }
         // Only what is really on screen: not before the first layout, nor while an earlier change waits
         Optional<WorkspaceState> shown;
-        if (_started && !_model.IsPending()) {
+        if (_started && !_phone && !_model.IsPending()) {
             shown = CaptureScreen();
         }
         if (Optional<WorkspaceState> answer = _model.SwitchTo(target, shown ? &*shown : nullptr)) {
@@ -76,7 +76,7 @@ namespace BECore {
 
     void WorkspaceSwitcher::ApplyPending() {
         // ImGui reads imgui.ini in its first NewFrame, which would replace a layout loaded before it
-        if (!_started || !_pending) {
+        if (!_started || _phone || !_pending) {
             return;
         }
         ApplyOpenFlags(_pending->open);
@@ -90,6 +90,38 @@ namespace BECore {
             _model.MarkApplied();
         }
         _pending.reset();
+    }
+
+    void WorkspaceSwitcher::SetPhone(bool phone) {
+        if (phone == _phone) {
+            return;
+        }
+        const bool hasContext = ImGui::GetCurrentContext() != nullptr;
+        if (phone) {
+            // Only what is really on screen, as in SwitchTo
+            if (_started && !_model.IsPending() && hasContext) {
+                NoteOpenFlags();
+                _model.StoreLayout(StringView(CaptureLayoutText()));
+                _model.Save();
+            }
+            _phone = true;
+            if (hasContext) {
+                // The pages take their windows out of the dock nodes, which then merge, and ImGui would write that tree to imgui.ini; the file keeps the desktop layout instead.
+                // When this is the start of the run, ImGui has not read imgui.ini yet and reads nothing: Desktop restores the stored layout
+                ImGuiIO& io = ImGui::GetIO();
+                _iniFilename = io.IniFilename;
+                io.IniFilename = nullptr;
+            }
+            return;
+        }
+        _phone = false;
+        if (hasContext) {
+            ImGui::GetIO().IniFilename = _iniFilename;
+        }
+        // A change that waited since before Phone, or came during it, is shown by ApplyPending as it is
+        if (_started && !_pending && !_model.IsPending()) {
+            SetPending(_model.Restore());
+        }
     }
 
     void WorkspaceSwitcher::Update(ImGuiID dockspaceId, ImVec2 size) {
@@ -142,8 +174,13 @@ namespace BECore {
         }
     }
 
+    StringView WorkspaceSwitcher::GetStoredLayout() const {
+        const WorkspaceState* const stored = _model.FindStored(_model.GetActive());
+        return stored != nullptr ? StringView(stored->layout) : StringView();
+    }
+
     void WorkspaceSwitcher::Shutdown() {
-        if (!_started || _model.IsPending()) {
+        if (!_started || _phone || _model.IsPending()) {
             return;
         }
         _model.StoreLayout(StringView(CaptureLayoutText()));

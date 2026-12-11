@@ -59,6 +59,19 @@ Entry: `shader-assets`. Bump: minor.
 
 - `be_compile_slang`, `be_translate_glsl_es`, `TextToHeader.cmake` and `BagiShaders.cmake` are gone: shaders are no longer compiled at build time. Adapt: describe the shader as a descriptor and cook it with the shader tools, set `ENGINE_WEB_SHADER_DIR` / `ENGINE_ANDROID_SHADER_DIR` for a web or Android build.
 
+## 0.46.4 - 2026-12-11 - The engine puts the NDK's licence texts into every APK's notices
+
+Entry: `engine-apk-ndk-notices`. Bump: patch.
+
+### Added
+
+- `tools/mobile/android_notices.py`: `append` adds the NDK's licence texts (LLVM runtime, bionic crt objects; cpufeatures in Debug) to an Android notices file, `verify` checks an APK carries them.
+
+### Changed
+
+- `be_add_third_party_notices` on Android appends the NDK's licence texts to the game's `THIRD_PARTY_NOTICES.txt` after the bundler's step; a missing text or an empty `ANDROID_NDK_ROOT` fails the build. Adapt: a game that appended the texts itself (Mahjong's `tools/android_notices.py` and its POST_BUILD step) drops its own step.
+- `apk_target.py` verifies the APK's notices after a build and before a `--publish-file` gate or upload, and refuses an APK without the texts. Adapt: drop a pipeline's own `verify` step of the APK.
+
 ## 0.46.3 - 2026-12-11 - Physics: Jolt Physics is not vendored; no 3D physics library in the build
 
 Entry: `physics-jolt-vendor`. Bump: patch.
@@ -66,6 +79,15 @@ Entry: `physics-jolt-vendor`. Bump: patch.
 ### Added
 
 - Jolt Physics 5.7.0 is vendored in `src/Modules/JoltPhysics` and linked by the Physics module; `Physics/Jolt/JoltRuntime.h` routes Jolt's allocator, trace and assert hooks to the engine's, and `Physics/Jolt/JoltJobSystem.h` runs Jolt's jobs on the engine's `ThreadPool`. No 3D world uses it yet. Adapt: nothing.
+
+## 0.46.2 - 2026-12-11 - Art generation CI: the subject comes from a file, and the pipeline block adds the todo line
+
+Entry: `artgen-ci-subject-file`. Bump: patch.
+
+### Added
+
+- `ci_generate.py --subject-file FILE`: the subject of a CI art run is read from a file.
+- `artgen.py pipeline --todo-tag TAG`: the generated `[pipelines.artgen]` block carries the todo line for its tag, and `pipeline --check` accepts that form.
 
 ## 0.46.1 - 2026-12-11 - Editor: no agent chat: Claude cannot be asked from the editor to change the scene and assets (chat panel, sidecar over the control API)
 
@@ -95,6 +117,18 @@ Entry: `review-low-runtime`. Bump: minor.
 - `TaskStatus::Failed`, `TaskError::Timeout`, `TaskError::InvalidState` and `TaskSystem/TaskStatistics.h` are gone (nothing set or read them). Adapt: drop the cases and the include.
 - `Room::AddMember` and `RoomHub::AdmitMember` lose their unused `now` argument. Adapt: drop the argument.
 - `InstallWebCanvasResize` and `GetWebSafeArea` of `CoreSDL/SDLWebCanvas.h` become the class `WebCanvas` that `SDLMainWindow` owns. Adapt: a game that called them goes through `SDLMainWindow`.
+
+## 0.45.31 - 2026-12-11 - Game content roots: registry, cook and verify, typed editing in the Config Editor
+
+Entry: `content-root-cook-typed-edit`. Bump: patch.
+
+### Added
+
+- `ContentRoot` and its registry (`BECore/Cook/ContentRoot.h`): a game registers a content root outside `config/` (a folder of documents whose type comes from the folder, not the file stem) with a folder-to-type map; `ContentRootRead` reads its documents strictly.
+- `--cook` cooks the documents of a registered root into the pack under `layer<k>/<mount>`, and `--cook-verify` reads them back and compares them.
+- `ConfigManager::LoadContentRoots`: a release build loads the cooked `.bin` of a root, a dev build the XML, with the same content either way.
+- The Config Editor lists and edits the documents of a content root as reflected objects (typed fields, lists).
+- `Games/CLAUDE.md`: the page of the game contract says how a game registers a content root.
 
 ## 0.45.30 - 2026-12-10 - Android GLES 3.0 backend draws nothing after the system takes the GL context
 

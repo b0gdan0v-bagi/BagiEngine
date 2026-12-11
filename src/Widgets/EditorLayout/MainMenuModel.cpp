@@ -29,12 +29,22 @@ namespace BECore {
         _scanned = true;
     }
 
+    void MainMenuModel::ReadLayoutChoice() {
+        IEditorLayoutHost* host = EditorLayoutHostRegistry::GetInstance().Get();
+        const EditorSettings* settings = host != nullptr ? host->GetSettings() : nullptr;
+        const EditorLayoutChoice choice = settings != nullptr ? settings->GetPreferences().layout : EditorLayoutChoice::Auto;
+        _view.layoutIsAuto = settings != nullptr && choice == EditorLayoutChoice::Auto;
+        _view.layoutIsDesktop = settings != nullptr && choice == EditorLayoutChoice::Desktop;
+        _view.layoutIsPhone = settings != nullptr && choice == EditorLayoutChoice::Phone;
+    }
+
     void MainMenuModel::Update() {
         const IUndoTarget& target = EditorUndoRegistry::GetInstance().GetTarget();
         const bool takesSteps = target.TakesSteps();
         _view.canUndo = takesSteps && target.GetHistory().CanUndo();
         _view.canRedo = takesSteps && target.GetHistory().CanRedo();
 
+        ReadLayoutChoice();
         IEditorLayoutHost* host = FindHost();
         if (host != nullptr && !_scanned) {
             Rescan(*host);

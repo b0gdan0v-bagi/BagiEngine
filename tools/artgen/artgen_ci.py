@@ -2,6 +2,10 @@
 The `artgen` pipeline of a game's pipelines.toml (tools/artgen/ci/CLAUDE.md): `block()` writes it from the game's presets and
 `check()` says what of an existing file no longer fits the presets or the script, so a game's own test can hold it (`artgen.py
 pipeline --check`). Standard library only; reading TOML needs Python 3.11 (`tomllib`), writing does not.
+
+The block has two forms. In the env form the param `subject` is free text and the job `generate` reads it from `env.ARTGEN_SUBJECT`.
+With a `todo_tag` the param carries `todo = { area = "artgen", tag = ... }` (a typed text or `todo:<id>` of an open entry): its raw
+value is `todo:<id>`, so the job reads the text from the file the CI writes, `${params.subject.file}`, and has no `env`.
 """
 
 import json
@@ -24,7 +28,13 @@ PICTURES_DAYS = 30
 COUNT_OPTIONS = ["1", "2", "4", "8", "16"]
 DEFAULT_COUNT = "4"
 SUBJECT_PARAM = "${params.subject}"
-# The parameters a step may name: the subject is free text and goes through the environment only
+# The file of a param that has `todo`: UTF-8 text of the entry, written by the CI; the only way a todo param reaches a step
+SUBJECT_FILE_PARAM = "${params.subject.file}"
+SUBJECT_FILE_ARGS = f"--subject-file {SUBJECT_FILE_PARAM}"
+# The area of the todo store whose entries are the subjects, and the CI's rule for a `tag`
+TODO_AREA = "artgen"
+TODO_TAG = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+# The parameters a step may name: the subject is free text and goes through the environment (or the file of a todo param) only
 STEP_PARAMS = ("preset", "count")
 PARAM_USE = re.compile(r"\$\{params\.([^}]*)\}")
 PIPELINE_NAME = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -69,16 +79,32 @@ def _array(values):
     return "[" + ", ".join(_quote(value) for value in values) + "]"
 
 
-def block(game_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, title=None):
-    """The TOML of the pipeline `pipeline` for the game at `game_root`: one preset option per local preset of the game."""
+def _tag_problem(tag):
+    return None if isinstance(tag, str) and TODO_TAG.fullmatch(tag) else f"the todo tag must be 1 to 40 of a-z 0-9 - and start with a letter or a digit, not {tag!r}"
+
+
+def block(game_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, title=None, todo_tag=None):
+    """The TOML of the pipeline `pipeline` for the game at `game_root`: one preset option per local preset of the game. With
+    `todo_tag` the subject is a todo param of the area TODO_AREA and that tag, read from its file (the module docstring)."""
     if not PIPELINE_NAME.match(pipeline):
         raise PipelineError(f"the pipeline name must be 1 or more of A-Z a-z 0-9 _ -, not {pipeline!r}")
+    if todo_tag is not None and _tag_problem(todo_tag):
+        raise PipelineError(_tag_problem(todo_tag))
     presets = local_presets(game_root)
     if not presets:
         raise PipelineError("the game has no ComfyUI preset of its own in artgen/presets/: a pipeline needs one to offer")
     title = title or Path(game_root).resolve().name
     base = f"pipelines.{pipeline}"
     step = f"${{python}} {engine_dir}/{SCRIPT} --game-root . --preset ${{params.preset}} --count ${{params.count}}"
+    if todo_tag is None:
+        subject_title = "Subject (free text: what to draw or to sound)"
+        subject_extra = []
+        job_subject = [f"env = {{ {SUBJECT_ENV} = {_quote(SUBJECT_PARAM)} }}"]
+    else:
+        subject_title = f"Subject (free text, or an open entry of the area {TODO_AREA} with the tag {todo_tag})"
+        subject_extra = [f"todo = {{ area = {_quote(TODO_AREA)}, tag = {_quote(todo_tag)} }}"]
+        job_subject = []
+        step = f"{step} {SUBJECT_FILE_ARGS}"
     return "\n".join([
         f"[{base}]",
         f"title = {_quote(f'{title}: generate art or sounds on the GPU, pick the good ones')}",
@@ -91,8 +117,9 @@ def block(game_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, t
         f"options = {_array(presets)}",
         "",
         f"[{base}.params.subject]",
-        'title = "Subject (free text: what to draw or to sound)"',
+        f"title = {_quote(subject_title)}",
         'default = ""',
+        *subject_extra,
         "",
         f"[{base}.params.count]",
         f'title = "How many ({COUNT_OPTIONS[0]} to {COUNT_OPTIONS[-1]})"',
@@ -103,7 +130,7 @@ def block(game_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, t
         'title = "Generate on ComfyUI"',
         f"runs-on = {_array([MACHINE_LABEL])}",
         f"timeout-minutes = {TIMEOUT_MINUTES}",
-        f"env = {{ {SUBJECT_ENV} = {_quote(SUBJECT_PARAM)} }}",
+        *job_subject,
         f"steps = [{_quote(step)}]",
         f"artifacts = {{ art = {{ path = {_quote(ARTIFACT['path'])}, kind = {_quote(ARTIFACT['kind'])} }} }}",
         "",
@@ -146,7 +173,8 @@ def _check_count_param(param, key, problems):
             problems.append(f"{key}.options: {option!r} is not a whole number from 1 to 16")
 
 
-def _check_steps(job, key, problems):
+def _check_steps(job, key, problems, todo=False, reads_file=False):
+    """The `${params.X}` of the steps. `todo`: the subject param has `todo`; `reads_file`: this is the job that may name its file."""
     steps = job.get("steps", [])
     if not isinstance(steps, list) or not all(isinstance(step, str) for step in steps):
         problems.append(f"{key}.steps: must be a list of commands")
@@ -154,23 +182,34 @@ def _check_steps(job, key, problems):
     for step in steps:
         for name in PARAM_USE.findall(step):
             if name == "subject":
-                problems.append(f"{key}.steps: ${{params.subject}} is spliced into a command ({step!r}): it goes through env.{SUBJECT_ENV}")
+                how = f"read {SUBJECT_FILE_PARAM}" if todo else f"it goes through env.{SUBJECT_ENV}"
+                problems.append(f"{key}.steps: ${{params.subject}} is spliced into a command ({step!r}): {how}")
+            elif name == "subject.file":
+                if not todo:
+                    problems.append(f"{key}.steps: {SUBJECT_FILE_PARAM} needs `todo` on params.subject: the CI refuses the file of a param without it ({step!r})")
+                elif not reads_file:
+                    problems.append(f"{key}.steps: {SUBJECT_FILE_PARAM} is named outside the generate job: one node names a todo param ({step!r})")
             elif name not in STEP_PARAMS:
                 problems.append(f"{key}.steps: ${{params.{name}}} is not one of {', '.join(STEP_PARAMS)} ({step!r})")
     return steps
 
 
-def _check_generate(job, key, engine_dir, problems):
+def _check_generate(job, key, engine_dir, problems, todo=False):
     if MACHINE_LABEL not in (job.get("runs-on") if isinstance(job.get("runs-on"), list) else []):
         problems.append(f"{key}.runs-on: must hold \"{MACHINE_LABEL}\", the machine with ComfyUI")
     if type(job.get("timeout-minutes")) is not int:
         problems.append(f"{key}.timeout-minutes: missing (a run must end)")
-    if _table(job, "env") is None or job["env"].get(SUBJECT_ENV) != SUBJECT_PARAM:
+    if todo:
+        if SUBJECT_ENV in (_table(job, "env") or {}):
+            problems.append(f"{key}.env.{SUBJECT_ENV}: must be absent: a second naming of a todo param would carry `todo:<id>`, the text is in {SUBJECT_FILE_PARAM}")
+    elif _table(job, "env") is None or job["env"].get(SUBJECT_ENV) != SUBJECT_PARAM:
         problems.append(f"{key}.env.{SUBJECT_ENV}: must be exactly \"{SUBJECT_PARAM}\"")
-    steps = _check_steps(job, key, problems)
+    steps = _check_steps(job, key, problems, todo, reads_file=True)
     script = f"{engine_dir}/{SCRIPT}"
     if not any(script in step for step in steps):
         problems.append(f"{key}.steps: no step runs {script}")
+    if todo and not any(SUBJECT_FILE_ARGS in step for step in steps):
+        problems.append(f"{key}.steps: no step has `{SUBJECT_FILE_ARGS}`: the todo param is read from its file")
     artifacts = _table(job, "artifacts")
     if not artifacts:
         problems.append(f"{key}.artifacts: missing, the images are not handed on")
@@ -182,18 +221,42 @@ def _check_generate(job, key, engine_dir, problems):
         problems.append(f"{key}.long-run: a generation is a job of the CI, not a long run")
 
 
-def _check_pick(job, key, problems):
+def _check_pick(job, key, problems, todo=False):
     if job.get("needs") != ["generate"]:
         problems.append(f"{key}.needs: must be [\"generate\"]")
     if not isinstance(job.get("gate"), str) or not job["gate"].strip():
         problems.append(f"{key}.gate: missing, nobody picks")
-    _check_steps(job, key, problems)
+    _check_steps(job, key, problems, todo)
 
 
-def check(pipelines_file, game_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE):
+def _check_subject_param(param, key, todo_tag, problems):
+    """Whether the param is a todo param (the form of the block); its `todo` table is held, and `todo_tag` demanded when given."""
+    if "todo" not in param:
+        if todo_tag is not None:
+            problems.append(f"{key}.todo: missing, the pipeline must read todo entries of the tag '{todo_tag}' (`artgen.py pipeline --todo-tag {todo_tag}` prints it)")
+        return False
+    todo = param["todo"]
+    if not isinstance(todo, dict):
+        problems.append(f"{key}.todo: must be a table {{ area = \"{TODO_AREA}\", tag = ... }}")
+        return True
+    if todo.get("area") != TODO_AREA:
+        problems.append(f"{key}.todo.area: must be \"{TODO_AREA}\", not {todo.get('area')!r}")
+    tag = todo.get("tag")
+    if _tag_problem(tag):
+        problems.append(f"{key}.todo.tag: {_tag_problem(tag)}")
+    elif todo_tag is not None and tag != todo_tag:
+        problems.append(f"{key}.todo.tag: is {tag!r}, the pipeline must read the tag {todo_tag!r}")
+    return True
+
+
+def check(pipelines_file, game_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, todo_tag=None):
     """What of the file's pipeline `pipeline` does not fit the game's presets and the script, one sentence each, naming its key; an
-    empty list when it holds. `engine_dir` is where the game's steps find the script."""
+    empty list when it holds. `engine_dir` is where the game's steps find the script. The form is the file's own (a `todo` on the
+    param `subject` or none); `todo_tag` also demands the todo form with exactly that tag."""
     import tomllib
+
+    if todo_tag is not None and _tag_problem(todo_tag):
+        return [_tag_problem(todo_tag)]
 
     path = Path(pipelines_file)
     try:
@@ -216,15 +279,16 @@ def check(pipelines_file, game_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEF
         _check_preset_param(params["preset"], game_root, f"{base}.params.preset", problems)
     if _table(params, "count"):
         _check_count_param(params["count"], f"{base}.params.count", problems)
+    todo = _check_subject_param(params["subject"], f"{base}.params.subject", todo_tag, problems) if _table(params, "subject") else False
     for name in ("generate", "pick"):
         job = _table(jobs, name)
         if job is None:
             problems.append(f"{base}.jobs.{name}: missing")
         elif name == "generate":
-            _check_generate(job, f"{base}.jobs.{name}", engine_dir, problems)
+            _check_generate(job, f"{base}.jobs.{name}", engine_dir, problems, todo)
         else:
-            _check_pick(job, f"{base}.jobs.{name}", problems)
+            _check_pick(job, f"{base}.jobs.{name}", problems, todo)
     for name, job in jobs.items():
         if name not in ("generate", "pick") and isinstance(job, dict):
-            _check_steps(job, f"{base}.jobs.{name}", problems)
+            _check_steps(job, f"{base}.jobs.{name}", problems, todo)
     return problems

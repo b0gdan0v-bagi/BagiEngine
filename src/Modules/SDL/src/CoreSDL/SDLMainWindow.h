@@ -29,6 +29,8 @@ namespace BECore {
         void StartTextInput(const TextInputRequest& request) override;
         void StopTextInput() override;
         [[nodiscard]] bool IsTextInputActive() const override;
+        /// A browser page reads it from the page's visual viewport; a native host answers 0: SDL's own text input area keeps the field in view there
+        [[nodiscard]] float GetKeyboardInset() const override;
         bool IsHeadless() const override {
             return _headless;
         }

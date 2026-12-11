@@ -457,9 +457,9 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(settings.SavePreferences());
         const JsonFile file = ReadJsonFile("preferences.json");
-        // The keys the old file had keep their values, the four of later builds are added, and nothing else is
+        // The keys the old file had keep their values, the five of later builds are added, and nothing else is
         ASSERT_TRUE(file.Root().IsObject());
-        EXPECT_EQ(file.Root().Size(), 10u);
+        EXPECT_EQ(file.Root().Size(), 11u);
         EXPECT_EQ(Under(file, {"version"}).AsInt64(), 1);
         EXPECT_EQ(TextUnder(file, {"theme"}), "Classic");
         EXPECT_EQ(Under(file, {"fontScale"}).AsDouble(), 1.5);
@@ -471,6 +471,7 @@ namespace BECore::Tests {
         EXPECT_EQ(TextUnder(file, {"externalEditor"}), "");
         EXPECT_TRUE(Under(file, {"externalEditor"}).IsString());
         EXPECT_TRUE(Under(file, {"consoleHistory"}).IsArray());
+        EXPECT_EQ(TextUnder(file, {"layout"}), "auto");
     }
 
     TEST_F(EditorSettingsTest, TheViewportInputModeIsPlayWhenTheKeyIsMissing) {
@@ -503,6 +504,57 @@ namespace BECore::Tests {
             EXPECT_EQ(settings.GetPreferences().viewportInputMode, ViewportInputMode::Play) << text;
             EXPECT_EQ(settings.GetPreferences().fontScale, 1.5f) << text;
         }
+    }
+
+    TEST_F(EditorSettingsTest, TheLayoutIsAutoWhenTheKeyIsMissing) {
+        WriteFile("preferences.json", R"({"version":1,"fontScale":1.5})");
+        EditorSettings settings(_directory);
+        settings.Load();
+        EXPECT_EQ(settings.GetPreferences().layout, EditorLayoutChoice::Auto);
+    }
+
+    TEST_F(EditorSettingsTest, TheLayoutRoundTripsAsAWord) {
+        struct Case {
+            EditorLayoutChoice choice;
+            const char* word;
+        };
+        for (const auto& [choice, word] : {Case{EditorLayoutChoice::Auto, "auto"}, Case{EditorLayoutChoice::Desktop, "desktop"}, Case{EditorLayoutChoice::Phone, "phone"}}) {
+            EditorPreferences changed;
+            changed.layout = choice;
+            EditorSettings writer(_directory);
+            writer.SetPreferences(changed);
+            ASSERT_TRUE(writer.SavePreferences());
+            EXPECT_EQ(TextUnder(ReadJsonFile("preferences.json"), {"layout"}), word);
+
+            EditorSettings reader(_directory);
+            reader.Load();
+            EXPECT_EQ(reader.GetPreferences().layout, choice) << word;
+            EXPECT_EQ(reader.GetPreferences(), changed) << word;
+        }
+        EditorPreferences phone;
+        phone.layout = EditorLayoutChoice::Phone;
+        EXPECT_NE(phone, EditorPreferences{});
+    }
+
+    TEST_F(EditorSettingsTest, AnUnknownLayoutGivesAutoAndTheOtherFieldsStay) {
+        for (const char* text : {R"("tablet")", R"("")", "3", "true", R"("Phone")"}) {
+            WriteFile("preferences.json", Format(R"({{"version":1,"fontScale":1.5,"layout":{}}})", text));
+            EditorSettings settings(_directory);
+            settings.Load();
+            EXPECT_EQ(settings.GetPreferences().layout, EditorLayoutChoice::Auto) << text;
+            EXPECT_EQ(settings.GetPreferences().fontScale, 1.5f) << text;
+        }
+    }
+
+    TEST_F(EditorSettingsTest, AnUnknownKeyBesideTheLayoutSurvivesASave) {
+        WriteFile("preferences.json", R"({"version":1,"layout":"phone","futureOption":7})");
+        EditorSettings settings(_directory);
+        settings.Load();
+        EXPECT_EQ(settings.GetPreferences().layout, EditorLayoutChoice::Phone);
+        ASSERT_TRUE(settings.SavePreferences());
+        const JsonFile file = ReadJsonFile("preferences.json");
+        EXPECT_EQ(TextUnder(file, {"layout"}), "phone");
+        EXPECT_EQ(Under(file, {"futureOption"}).AsInt64(), 7);
     }
 
     // ---- The Console: externalEditor and consoleHistory
@@ -636,6 +688,7 @@ namespace BECore::Tests {
   ],
   "externalEditor": "code -g {file}:{line}",
   "fontScale": 1.100000023841858,
+  "layout": "auto",
   "theme": "Classic",
   "version": 1,
   "viewportGrid": false,

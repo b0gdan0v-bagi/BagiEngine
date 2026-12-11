@@ -122,4 +122,21 @@ namespace BECore::Tests {
         bool _inCommand = false;
     };
 
+    /// A model as a game would write it: a `BE_CLASS` of its own with a reflected field, and no command of the editor's table
+    class GameStylePanelModel : public IPanelModel {
+        BE_CLASS(GameStylePanelModel)
+    public:
+        GameStylePanelModel() {
+            ++created;
+        }
+
+        bool RunCommand(StringView /*id*/, StringView /*argument*/) override {
+            return false;
+        }
+
+        inline static int created = 0;
+
+        BE_REFLECT_FIELD String status = "Dealt 7";
+    };
+
 }  // namespace BECore::Tests

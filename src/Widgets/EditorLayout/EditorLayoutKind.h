@@ -1,0 +1,29 @@
+#pragma once
+
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <cstdint>
+
+namespace BECore {
+
+    /// How the editor's windows are arranged: Desktop is the dock space with its menu bar and status bar, Phone shows one panel at a time under a bar of commands
+    CORE_ENUM(EditorLayoutKind, uint8_t, Desktop, Phone)
+
+    /// What the person chose in the preferences: Auto follows the build (DefaultEditorLayout), the others force a layout
+    CORE_ENUM(EditorLayoutChoice, uint8_t, Auto, Desktop, Phone)
+
+    /// The layout of this build when the choice is Auto: Phone on an Android or iOS build, Desktop elsewhere, unless SetDefaultEditorLayout chose another
+    [[nodiscard]] EditorLayoutKind DefaultEditorLayout();
+
+    /// For tests of the Phone layout on a desktop. Set it before the layout widget is made: it resolves the stored choice at its first Update
+    void SetDefaultEditorLayout(EditorLayoutKind kind);
+
+    /// The layout @p choice stands for: Desktop and Phone themselves, Auto the default of the build
+    [[nodiscard]] EditorLayoutKind ResolveEditorLayout(EditorLayoutChoice choice);
+
+    /// The layout in force. A panel reads it every frame to decide how to draw its window; only the layout widget sets it (main thread)
+    [[nodiscard]] EditorLayoutKind GetActiveEditorLayout();
+
+    void SetActiveEditorLayout(EditorLayoutKind kind);
+
+}  // namespace BECore

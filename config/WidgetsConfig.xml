@@ -15,6 +15,9 @@
       type="AssetPanelWidget"
       asset="ViewportToolbarPanel" />
     <widget
+      type="AssetPanelWidget"
+      asset="PhoneBarPanel" />
+    <widget
       type="EditorLayoutWidget" />
     <widget
       type="AssetPanelWidget"

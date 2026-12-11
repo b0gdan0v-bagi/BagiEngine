@@ -5,7 +5,7 @@ built on the engine contains the rows marked **ships** (always) or **ships if** 
 and OFL ask that their notice goes with the binary, so a released game carries the licence files named in the column `Licence file`.
 A row marked **ships on the web** is part of a web page only ("Web builds"): no desktop or Android build contains it.
 The rows marked **build only** are tools or test code that never reach a player.
-What an APK takes from the NDK is in no table: whoever releases one also reads "Android builds".
+What an APK takes from the NDK is in no table: the engine's build appends those texts to the notices file ("Android builds").
 
 `CI/scripts/check_third_party_notices.py` (ctest `BagiThirdPartyNotices`) holds this file to the tree: every folder of `external/`,
 every module of `src/Modules/` without a `CLAUDE.md` of its own (the engine's own modules have one), every font of `assets/fonts/` and
@@ -86,8 +86,9 @@ have no licence header or file of their own: they are part of SDL, under `extern
 text is in the APK's notices file.
 
 That file lies in the APK as `assets/THIRD_PARTY_NOTICES.txt`. No screen of the engine shows it (`unzip -p <apk>
-assets/THIRD_PARTY_NOTICES.txt` reads it out of the package), and it does not name the NDK's pieces above: whoever releases an APK takes
-the NDK's licence texts along with it, from the files named here.
+assets/THIRD_PARTY_NOTICES.txt` reads it out of the package), and the engine's build appends the NDK's pieces above to it, whatever the game
+(`be_add_third_party_notices`, `tools/mobile/android_notices.py`): the texts of the files named here, cpufeatures for a Debug build only, and a missing file
+fails the build. A game does nothing for them.
 
 ## System libraries of the room server
 

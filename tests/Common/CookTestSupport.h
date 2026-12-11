@@ -7,6 +7,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Format/Format.h>
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/SceneTestSupport.h>
@@ -48,6 +49,24 @@ namespace BECore::Tests {
         /// Writes @p text as the file @p relative of the source layer @p layer
         void Write(size_t layer, StringView relative, StringView text) const {
             WriteFile(SourceConfig(layer) / relative, text);
+        }
+
+        /// The layer @p layer of the mount point @p mount besides `config`: `source<k>/<mount>`
+        Path SourceRoot(size_t layer, StringView mount) const {
+            return _root / Format("source{}", layer) / mount;
+        }
+
+        /// Mounts `source<k>/<mount>` of every layer: the mount point of a content root (call it before the first `WriteIn`)
+        void MountSources(StringView mount) {
+            for (size_t layer = 0; layer < kLayers; ++layer) {
+                MakeDirectory(SourceRoot(layer, mount));
+                EXPECT_TRUE(_sources.Mount(PoolString::Intern(mount), SourceRoot(layer, mount)));
+            }
+        }
+
+        /// Writes @p text as the file @p relative of the layer @p layer of the mount point @p mount
+        void WriteIn(size_t layer, StringView mount, StringView relative, StringView text) const {
+            WriteFile(SourceRoot(layer, mount) / relative, text);
         }
 
         const FileSystem& Sources() const {

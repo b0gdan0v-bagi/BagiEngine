@@ -19,6 +19,7 @@
 namespace BECore {
 
     class ConfigManager;
+    class GameEditorTools;
 
     /**
      * @brief The editor panel of one panel asset (`<widget type="AssetPanelWidget" asset="FileChangesPanel"/>`): reads the file, hosts its models, draws it
@@ -48,6 +49,11 @@ namespace BECore {
      * bar calls `PanelBarsRegistry::Draw(<asset name>)`, which is `DrawBar` here. The open flag is forced true and the asset's `command` is ignored, as for `Dialogs`. The
      * models' `EndUpdate` comes at the end of `DrawBar`, or in the next `Update` when nobody drew the bar in between. A bad reload shows as one error line above the bar.
      * The widget must be listed before the window that draws it in `WidgetsConfig.xml`, so the models update before the draw.
+     *
+     * **Game commands.** A command a button, a menu item or a field names may be a row of the editor's table or, while a game is active, a command that game registered
+     * (`GameEditorTools::AddCommand`, `<prefix>.<name>`); the load checks it against the registry of that moment, so the asset is loaded again when the registry's version moves.
+     * With no game active (the registry is empty while the scenes are edited) such a name is an `unknown command` issue, and the asset turns valid when a game that registers it starts. The asset's
+     * own `command` stays an editor row.
      *
      * **Not offered.** An asset whose `command` the editor's host does not offer (`EditorHost.h`) is a panel the host cannot run: it stays closed, makes no model and no
      * window, and its command does nothing.
@@ -123,6 +129,11 @@ namespace BECore {
         void EndBarFrame();
         void SyncTitle();
         [[nodiscard]] const ConfigManager& Configs() const;
+        [[nodiscard]] const GameEditorTools* GameTools() const;
+        /// 0 without a registry
+        [[nodiscard]] uint64_t RegistryVersion() const;
+        /// The load's predicate: an editor command, or, while a game is active, one of its registered commands
+        bool IsKnownCommand(StringView name);
 
         BE_REFLECT_FIELD String _asset;
         PanelAssetHolder _holder;
@@ -131,7 +142,12 @@ namespace BECore {
         PanelDrawResult _result;
         Vector<ModelEntry> _models;
         const ConfigManager* _configs = nullptr;
+        /// The last load found a command name that is no row of the editor's table, so the registry's moves can change its verdict
+        bool _namesGameCommand = false;
+        uint64_t _seenRegistryVersion = 0;
         String _windowTitle;
+        /// The id the Phone layout knows the window by: the asset's `id`, for a broken first load the name of the file
+        PoolString _pageId;
         /// The text the title was last made from (the asset's `title` or the bound one)
         String _titleText;
         String _titleScratch;

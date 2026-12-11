@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<PanelAsset id="PhoneBar" title="Phone bar" open="true" window="Bar">
+  <sources>
+    <item name="bar" model="PhoneBarModel"/>
+    <item name="play" model="MainToolbarModel"/>
+    <item name="menu" model="MainMenuModel"/>
+  </sources>
+  <elements>
+    <element type="PanelRow" id="buttons">
+      <elements>
+        <element type="PanelDropdown" id="pages" icon="menu" tooltip="Panels: show one of them">
+          <elements>
+            <element type="PanelTable" id="pageList" source="bar.pages">
+              <columns>
+                <item type="Selectable" id="page" field="title" selectedField="current" command="phone.open" argument="id" closePopup="true"/>
+              </columns>
+            </element>
+          </elements>
+        </element>
+        <element type="PanelText" id="title" bind="bar.title"/>
+        <element type="PanelButton" id="play" icon="play" visible="play.stopped" fill="Accent" command="game.play" tooltip="Play: run the game on the edited scenes"/>
+        <element type="PanelButton" id="stop" icon="square" visible="!play.stopped" command="game.play" tooltip="Stop: end the game and bring the scenes back as they were at Play"/>
+        <element type="PanelButton" id="pause" icon="pause" enableWhen="play.canPause" fill="Muted" fillWhen="play.paused" command="game.pause" tooltip="Pause or resume the game"/>
+        <element type="PanelDropdown" id="more" icon="ellipsis" tooltip="More: undo, redo, the command palette and the layout of the editor's windows">
+          <elements>
+            <element type="PanelButton" id="undo" icon="undo-2" text="Undo" width="12" enableWhen="menu.canUndo" command="edit.undo" closePopup="true"/>
+            <element type="PanelButton" id="redo" icon="redo-2" text="Redo" width="12" enableWhen="menu.canRedo" command="edit.redo" closePopup="true"/>
+            <element type="PanelButton" id="palette" icon="search" text="Command palette" width="12" command="view.commandPalette" closePopup="true"/>
+            <element type="PanelButton" id="layoutAuto" icon="smartphone" text="Layout: Auto" width="12" command="view.layoutAuto" closePopup="true"/>
+            <element type="PanelButton" id="layoutDesktop" icon="monitor" text="Layout: Desktop" width="12" command="view.layoutDesktop" closePopup="true"/>
+            <element type="PanelButton" id="layoutPhone" icon="smartphone" text="Layout: Phone" width="12" command="view.layoutPhone" closePopup="true"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>

@@ -19,22 +19,22 @@ The image generator of the games' art is **ComfyUI**, today on the owner's Windo
 | `artgen_providers.py` | The providers a preset can name (`SPECS`, `spec_of`) and a run's generators (`Providers`, `make_providers`) |
 | `artgen_spend.py` | What a paid provider may spend: limits, the day ledger, `cost` (`gemini/CLAUDE.md`, "Spend") |
 | `artgen_reference.py` | The reference of a run: `MODES` (`init`, `style`, `structure`), `parse_reference`, `reference_of`, `resolve_image` |
-| `artgen_alpha.py`, `artgen_checks.py` | A PNG without PIL (`read_alpha`: `None` when it has no alpha; `read_colour`) and the checks of a cut-out over its alpha (`DEFAULTS`: every threshold and what it means; `check_png`: the verdict) |
+| `artgen_alpha.py`, `artgen_checks.py` | A PNG without PIL (`read_alpha`: `None` when it has no alpha; `read_colour`) and the checks of a cut-out over its alpha (`DEFAULTS`, `check_png`) |
 | `artgen_jpeg.py`, `artgen_cutout.py` | A JPEG decoder and the cut-out of a key background, for a generator that paints no alpha (`gemini/CLAUDE.md`) |
 | `artgen_gemini.py`, `artgen_gemini_api.py` | The Gemini provider (its spec, price and files) and its API client (key, status); the API's facts are `gemini/model.json` |
 | `artgen_generators.py` | The provider-neutral interface (`ProviderSpec`, `Capabilities`, `Generator`, `Job`, `Session`, `Output`), `FakeGenerator` (tests, `--generator fake`) |
-| `artgen_comfyui.py` | The ComfyUI provider: its spec, its workflows (`load_workflow`, `find_workflows`, `effective_workflow`, `Workflow.describe`), `ComfyUIPlan` (what a job is for it, from files alone), `build_graph`, `models_of`, `ComfyUIGenerator` (the server's client) |
-| `ci_generate.py`, `artgen_ci.py` | The CI generation step (local providers, `[k/n]` lines; it starts and stops ComfyUI) and a game's pipeline block with its check (`ci/CLAUDE.md`) |
+| `artgen_comfyui.py` | The ComfyUI provider: its spec, its workflows (`load_workflow`, `find_workflows`, `effective_workflow`, `Workflow.describe`), `ComfyUIPlan`, `build_graph`, `models_of`, `ComfyUIGenerator` (the server's client) |
+| `ci_generate.py`, `artgen_ci.py` | The CI generation step (local providers, `[k/n]` lines; the subject from `ARTGEN_SUBJECT` or `--subject-file`; it starts and stops ComfyUI) and a game's pipeline block, env or todo form, with its check (`ci/CLAUDE.md`) |
 | `artgen_picks.py`, `artgen_import.py` | The picks of a CI run: download by `bagi-ci`, their names, the Accept through the game's own headless editor (`ci/CLAUDE.md`) |
 | `ci/` | `ci/CLAUDE.md`: the CI contract, for a game's owner (only that file) |
-| `presets/` | The engine's starter presets (`sprite`, `icon`, `sfx`; `sprite_gemini` and `icon_gemini` on Gemini), so a game without presets can generate at once |
+| `presets/` | The engine's starter presets (`sprite`, `icon`, `sfx`; `sprite_gemini` and `icon_gemini` on Gemini) |
 | `artgen_ws.py` | A WebSocket client for ComfyUI's progress stream (the codec of `tools/control/bagi_control_client.py`) |
 | `workflows/` | The engine's ComfyUI workflows and their input maps (`workflows/CLAUDE.md`) |
-| `tests/` | pytest over fakes (ComfyUI with a WebSocket stream, Gemini, platforms, a download server); `conftest.py` keeps it off the cloud |
+| `tests/` | pytest over fakes; `conftest.py` keeps it off the cloud |
 
 ## In the CI
 
-A game's `pipelines.toml` has a pipeline `artgen` (printed by `artgen.py pipeline`): a `generate` job on a machine labelled `comfyui` (ComfyUI installed, not running: the job starts and stops it) runs `ci_generate.py` into `artgen/out/ci`, a `pick` gate follows, and `artgen.py accept --ci-run N` takes the marked files into the game through the editor's Accept. The contract and the game's check are in `ci/CLAUDE.md`.
+A game's `pipelines.toml` has a pipeline `artgen` (printed by `artgen.py pipeline`): a `generate` job on a machine labelled `comfyui` (ComfyUI installed, not running: the job starts and stops it) runs `ci_generate.py` into `artgen/out/ci`, a `pick` gate follows, and `artgen.py accept --ci-run N` takes the marked files into the game through the editor's Accept. `pipeline --todo-tag <game>` prints the form whose subject may be an open todo entry, read from its file. The contract and the game's check are in `ci/CLAUDE.md`.
 
 ## Setup and models
 

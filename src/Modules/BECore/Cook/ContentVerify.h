@@ -2,6 +2,7 @@
 
 #include <BECore/Cook/ContentCook.h>
 #include <BECore/Cook/ContentCooker.h>
+#include <BECore/Cook/ContentRoot.h>
 #include <BECore/File/Path.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Types/Types.h>
@@ -34,9 +35,16 @@ namespace BECore {
      * of its texts proves nothing about that state. Every layer is checked on its own, so a file that an upper layer shadows is checked
      * too. It needs the core services (`ConfigManager` loads on `TaskManager`) and, as the cook, the types of the program that ships.
      *
+     * The documents of every root of @p roots are checked the same way, per layer of the root's mount, in
+     * `<cookedDir>/layer<k>/<mount>/<folder>/`: the `.asset.bin` is opened by `OpenContentBinary` (its refusal is the row's message) and
+     * the object it holds prints as the object read from the `.asset.xml` (`OpenContentXml`, so the findings of the strict read are
+     * the row's too). A document with no cooked file, a cooked file with no source, a `*.md` in the cooked layer, a copy that differs and
+     * a missing cooked folder are `Failed`; a row's `mount` says which mount its layer is of.
+     *
      * @param registry The cookers the cook used (the engine's own is `ContentCookRegistry::GetInstance()`)
+     * @param roots The content roots the cook used
      */
-    CookReport VerifyCooked(const FileSystem& sourceFs, const Path& cookedDir, const ContentCookRegistry& registry);
+    CookReport VerifyCooked(const FileSystem& sourceFs, const Path& cookedDir, const ContentCookRegistry& registry, const ContentRootRegistry& roots = ContentRootRegistry::GetInstance());
 
     /// The longest line `DescribeDifference` quotes; a longer one is cut and ends in `...`
     inline constexpr size_t kMaxQuotedLineLength = 160;

@@ -1,0 +1,97 @@
+#include "PhoneWindowPlacement.h"
+
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
+#include <Widgets/EditorLayout/PhonePanelTable.h>
+
+namespace BECore {
+
+    namespace {
+
+        struct PageArea {
+            PoolString currentPage;
+            float barHeight = 0.0f;
+        };
+
+        PageArea& CurrentArea() {
+            static PageArea area;
+            return area;
+        }
+
+        constexpr ImGuiWindowFlags kPhoneWindowFlags =
+            ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings;
+
+    }  // namespace
+
+    void SetPhonePageArea(PoolString currentPage, float barHeight) {
+        PageArea& area = CurrentArea();
+        area.currentPage = currentPage;
+        area.barHeight = barHeight;
+    }
+
+    void ClearPhonePageArea() {
+        CurrentArea() = {};
+    }
+
+    bool BeginPhonePage(PoolString panelId, PhoneWindowRole role, ImGuiWindowFlags& flags) {
+        if (GetActiveEditorLayout() != EditorLayoutKind::Phone) {
+            return true;
+        }
+        const PageArea& area = CurrentArea();
+        if (GetPhonePolicy(panelId) == PhonePolicy::Hidden || (role == PhoneWindowRole::Page && panelId != area.currentPage)) {
+            return false;
+        }
+        const ImGuiViewport* const viewport = ImGui::GetMainViewport();
+        // A window that was dragged out into a window of its own comes back with the position
+        ImGui::SetNextWindowViewport(viewport->ID);
+        ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x, viewport->WorkPos.y + area.barHeight));
+        ImGui::SetNextWindowSize(ImVec2(viewport->WorkSize.x, eastl::max(0.0f, viewport->WorkSize.y - area.barHeight)));
+        // A window the dock layout holds stays in its node otherwise, whatever the flags say
+        ImGui::SetNextWindowDockID(0, ImGuiCond_Always);
+        flags |= kPhoneWindowFlags;
+        if (role == PhoneWindowRole::Page) {
+            flags |= ImGuiWindowFlags_NoTitleBar;
+        }
+        return true;
+    }
+
+    void SetNextDesktopWindowSize(ImVec2 size) {
+        if (GetActiveEditorLayout() != EditorLayoutKind::Phone) {
+            ImGui::SetNextWindowSize(size, ImGuiCond_FirstUseEver);
+        }
+    }
+
+    void ConstrainNextPopup() {
+        if (GetActiveEditorLayout() != EditorLayoutKind::Phone) {
+            return;
+        }
+        const ImVec2 workSize = ImGui::GetMainViewport()->WorkSize;
+        const float margin = ImGui::GetFontSize() * kPhonePopupMarginEm;
+        ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(eastl::max(0.0f, workSize.x - 2.0f * margin), eastl::max(0.0f, workSize.y - 2.0f * margin)));
+    }
+
+    float PhonePopupWidth(float desktopWidth) {
+        if (GetActiveEditorLayout() != EditorLayoutKind::Phone) {
+            return desktopWidth;
+        }
+        const float margin = ImGui::GetFontSize() * kPhonePopupMarginEm;
+        return eastl::min(desktopWidth, eastl::max(0.0f, ImGui::GetMainViewport()->WorkSize.x - 2.0f * margin));
+    }
+
+    float PhonePopupWrapPos(float desktopWidth) {
+        if (GetActiveEditorLayout() != EditorLayoutKind::Phone) {
+            return desktopWidth;
+        }
+        return eastl::max(0.0f, PhonePopupWidth(desktopWidth) - ImGui::GetStyle().WindowPadding.x);
+    }
+
+    float PhonePopupHeight(float desktopHeight) {
+        if (GetActiveEditorLayout() != EditorLayoutKind::Phone) {
+            return desktopHeight;
+        }
+        const ImGuiViewport* const viewport = ImGui::GetMainViewport();
+        const float margin = ImGui::GetFontSize() * kPhonePopupMarginEm;
+        const float bottom = viewport->WorkPos.y + viewport->WorkSize.y - margin - ImGui::GetStyle().WindowPadding.y;
+        return eastl::min(desktopHeight, eastl::max(ImGui::GetTextLineHeightWithSpacing(), bottom - ImGui::GetCursorScreenPos().y));
+    }
+
+}  // namespace BECore

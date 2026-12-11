@@ -263,6 +263,14 @@ namespace BECore {
         return _window != nullptr && SDL_TextInputActive(_window);
     }
 
+    float SDLMainWindow::GetKeyboardInset() const {
+#ifdef __EMSCRIPTEN__
+        return WebKeyboardInsetUnits(static_cast<float>(GetWidth()));
+#else
+        return 0.0f;
+#endif
+    }
+
     std::expected<void, String> SDLMainWindow::Simulate(const WindowSimulation& simulation) {
         if (!_headless) {
             return std::unexpected(String("this window is a real window, only a headless window can be simulated"));
