@@ -132,6 +132,8 @@ namespace BECore {
         Vector<ModelEntry> _models;
         const ConfigManager* _configs = nullptr;
         String _windowTitle;
+        /// The id the Phone layout knows the window by: the asset's `id`, for a broken first load the name of the file
+        PoolString _pageId;
         /// The text the title was last made from (the asset's `title` or the bound one)
         String _titleText;
         String _titleScratch;

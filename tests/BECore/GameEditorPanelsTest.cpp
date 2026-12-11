@@ -7,6 +7,8 @@
 #include <Common/Require.h>
 #include <Games/GameEditorTools.h>
 #include <Games/GameManager.h>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
+#include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/GamePanel/GameCommandRunner.h>
 #include <Widgets/GamePanel/GameEditorCommands.h>
 #include <Widgets/GamePanel/GameEditorPanels.h>
@@ -22,6 +24,10 @@ namespace BECore::Tests {
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr float kSideShare = 0.3f;
         constexpr int kSettleFrames = 4;
+        constexpr float kBarHeight = 48.0f;
+        // The size of a panel the ImGui settings do not know yet
+        constexpr float kFirstUseWidth = 360.0f;
+        constexpr float kFirstUseHeight = 240.0f;
         constexpr const char* kHostName = "##Host";
         constexpr const char* kCentreName = "Centre";
         // The ids of the two panels' windows: part of the layout a user saved
@@ -66,6 +72,8 @@ namespace BECore::Tests {
             }
 
             void TearDown() override {
+                SetActiveEditorLayout(EditorLayoutKind::Desktop);
+                ClearPhonePageArea();
                 ImGui::DestroyContext();
                 GameManager::GetInstance().Shutdown();
             }
@@ -222,6 +230,49 @@ namespace BECore::Tests {
         Frame();
         EXPECT_EQ(_stateDraws, state + 1);
         EXPECT_EQ(_handsDraws, hands);
+    }
+
+    TEST_F(GameEditorPanelsTest, InDesktopAPanelHasTheSizeItAlwaysHad) {
+        Settle();
+
+        const ImGuiWindow* const state = ImGui::FindWindowByName(kStateWindow);
+        ASSERT_NE(state, nullptr);
+        EXPECT_EQ(state->Size.x, kFirstUseWidth);
+        EXPECT_EQ(state->Size.y, kFirstUseHeight);
+    }
+
+    TEST_F(GameEditorPanelsTest, InPhoneEveryOpenPanelFillsTheAreaUnderTheBarAndItsCloseButtonClosesIt) {
+        SetActiveEditorLayout(EditorLayoutKind::Phone);
+        SetPhonePageArea({}, kBarHeight);
+        Settle();
+
+        for (const char* name : {kStateWindow, kHandsWindow}) {
+            const ImGuiWindow* const window = ImGui::FindWindowByName(name);
+            ASSERT_NE(window, nullptr) << name;
+            EXPECT_EQ(window->Pos.x, 0.0f) << name;
+            EXPECT_EQ(window->Pos.y, kBarHeight) << name;
+            EXPECT_EQ(window->Size.x, kDisplaySize.x) << name;
+            EXPECT_EQ(window->Size.y, kDisplaySize.y - kBarHeight) << name;
+            EXPECT_FALSE(window->Flags & ImGuiWindowFlags_NoTitleBar) << name;
+            EXPECT_EQ(window->DockNode, nullptr) << name;
+        }
+        const int state = _stateDraws;
+        const int hands = _handsDraws;
+        Frame();
+        EXPECT_EQ(_stateDraws, state + 1);
+        EXPECT_EQ(_handsDraws, hands + 1);
+
+        // The button at the right end of the title bar is the way back to the page
+        const ImGuiWindow* const window = ImGui::FindWindowByName(kHandsWindow);
+        const ImRect title = window->TitleBarRect();
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(title.Max.x - ImGui::GetStyle().FramePadding.x - ImGui::GetFontSize() * 0.5f, title.GetCenter().y);
+        Frame();
+        io.AddMouseButtonEvent(0, true);
+        Frame();
+        io.AddMouseButtonEvent(0, false);
+        Frame();
+        EXPECT_FALSE(Tools().GetPanels()[1]->open);
     }
 
     TEST_F(GameEditorPanelsTest, ADockedPanelKeepsItsDockWhileAnotherGameIsActive) {

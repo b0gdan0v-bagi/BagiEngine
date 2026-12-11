@@ -51,6 +51,13 @@ namespace BECore {
         inline constexpr auto kViewPreferences = "view.preferences"_intern;
         inline constexpr auto kViewResetLayout = "view.resetLayout"_intern;
         inline constexpr auto kViewSaveLayout = "view.saveLayout"_intern;
+        /// Choose the layout of the editor's windows (EditorLayoutKind.h): follow the build, the desktop dock space, or one panel at a time. EditorLayoutWidget stores the
+        /// choice in the preferences and applies it in its next Update. No default chord; every host offers them
+        inline constexpr auto kViewLayoutAuto = "view.layoutAuto"_intern;
+        inline constexpr auto kViewLayoutDesktop = "view.layoutDesktop"_intern;
+        inline constexpr auto kViewLayoutPhone = "view.layoutPhone"_intern;
+        /// Shows the panel the argument names (its id) as the page of the Phone layout, opening it when it is closed; nothing for a Hidden or unknown id. PhoneBarModel owns it
+        inline constexpr auto kPhoneOpen = "phone.open"_intern;
         /// Each shows one workspace (Workspaces.h)
         inline constexpr auto kWorkspaceScene = "workspace.scene"_intern;
         inline constexpr auto kWorkspaceUI = "workspace.ui"_intern;

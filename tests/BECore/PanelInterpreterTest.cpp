@@ -9,6 +9,8 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Generated/PanelInterpreterProbe.gen.hpp>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
+#include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
@@ -25,6 +27,7 @@ namespace BECore::Tests {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr ImVec2 kHostSize{400.0f, 300.0f};
+        constexpr ImVec2 kPhoneDisplay{360.0f, 640.0f};
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr const char* kHostName = "##Host";
         /// The mouse is moved over the host window in steps of this many pixels when a control is looked for
@@ -361,6 +364,18 @@ namespace BECore::Tests {
       <elements><element type="PanelMenuItem" id="open" text="Open" command="probe.open"/></elements>
     </element>
     <element type="PanelMenuItem" id="stray" text="Stray" command="probe.stray"/>
+  </elements>
+</PanelAsset>)";
+
+        constexpr const char* kLongDialog = R"(
+<PanelAsset id="Long" title="Long">
+  <elements>
+    <element type="PanelPopup" id="dialog" title="Long" open="probe.dialog">
+      <elements>
+        <element type="PanelText" id="question" text="A question with a text far wider than the screen of a phone, which cannot wrap"/>
+        <element type="PanelButton" id="yes" text="Yes" command="probe.yes"/>
+      </elements>
+    </element>
   </elements>
 </PanelAsset>)";
 
@@ -1245,6 +1260,23 @@ namespace BECore::Tests {
         EXPECT_FALSE(AnyPopupOpen());
         ClickAt(outside);
         EXPECT_EQ(lastCommand, "probe.outside");
+    }
+
+    TEST_F(PanelInterpreterTest, InPhoneAPopupStaysInsideTheWorkAreaWhateverItsContentAsksFor) {
+        const EditorLayoutKind layout = GetActiveEditorLayout();
+        SetActiveEditorLayout(EditorLayoutKind::Phone);
+        ImGui::GetIO().DisplaySize = kPhoneDisplay;
+        Load(kLongDialog);
+        probe.dialog = true;
+        Settle();
+        SetActiveEditorLayout(layout);
+
+        const ImGuiWindow* const popup = ImGui::FindWindowByName("Long##dialog");
+        ASSERT_NE(popup, nullptr);
+        const float margin = ImGui::GetFontSize() * kPhonePopupMarginEm;
+        EXPECT_GE(popup->Pos.x, margin - 1.0f);
+        EXPECT_LE(popup->Pos.x + popup->Size.x, kPhoneDisplay.x - margin + 1.0f);
+        EXPECT_LE(popup->Pos.y + popup->Size.y, kPhoneDisplay.y - margin + 1.0f);
     }
 
     TEST_F(PanelInterpreterTest, APopupOpensAgainWhenItsBoolTurnsTrueAgain) {
@@ -2540,6 +2572,35 @@ namespace BECore::Tests {
   </elements>
 </PanelAsset>)";
 
+        constexpr const char* kCellDropdown = R"(
+<PanelAsset id="CellDropdown" title="Cell dropdown">
+  <elements>
+    <element type="PanelRow" id="bar">
+      <elements>
+        <element type="PanelDropdown" id="menu" text="Menu">
+          <elements>
+            <element type="PanelTable" id="stay" source="probe.rows" header="false">
+              <columns>
+                <column type="Button" id="act" field="name" command="probe.stay" argument="name"/>
+              </columns>
+            </element>
+            <element type="PanelTable" id="close" source="probe.rows" header="false">
+              <columns>
+                <column type="Button" id="act" field="name" command="probe.close" argument="name" closePopup="true"/>
+              </columns>
+            </element>
+            <element type="PanelTable" id="pick" source="probe.rows" header="false">
+              <columns>
+                <column type="Selectable" id="name" field="name" command="probe.pick" argument="name" closePopup="true"/>
+              </columns>
+            </element>
+          </elements>
+        </element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>)";
+
     }  // namespace
 
     TEST_F(PanelInterpreterTest, AProgressBarFillsItsFractionClampedAndShowsItsOverlayOrAQuestionMark) {
@@ -2621,6 +2682,44 @@ namespace BECore::Tests {
         Settle();
         ASSERT_NE(DropdownPopup("bar", "saveAs"), nullptr);
         EXPECT_EQ(TimesNoted("probe.opened"), 2);
+    }
+
+    TEST_F(PanelInterpreterTest, ATableCellWithClosePopupClosesItsDropdownAndEmitsItsCommandAndOneWithoutLeavesItOpen) {
+        Load(kCellDropdown);
+        const ImGuiID button = DropdownButtonId("bar", "menu", "Menu##menu");
+        const auto open = [&]() -> const ImGuiWindow* {
+            if (DropdownPopup("bar", "menu") == nullptr) {
+                ClickAt(Locate(button));
+                Settle();
+            }
+            return DropdownPopup("bar", "menu");
+        };
+        const auto cell = [](const ImGuiWindow& popup, const char* table, const char* column, const char* label) {
+            const ImGuiID row = Chain(popup.ID, {table, "table"});
+            const int index = 1;
+            return Chain(ImHashData(&index, sizeof(index), row), {column, label});
+        };
+
+        const ImGuiWindow* popup = open();
+        ASSERT_NE(popup, nullptr);
+        ClickAt(LocateInWindow(cell(*popup, "stay", "act", "beta##act"), *popup));
+        Settle();
+        EXPECT_EQ(lastCommand, "probe.stay");
+        EXPECT_NE(DropdownPopup("bar", "menu"), nullptr) << "a cell with no `closePopup` leaves the popup open";
+
+        ClickAt(LocateInWindow(cell(*popup, "close", "act", "beta##act"), *popup));
+        Settle();
+        EXPECT_EQ(lastCommand, "probe.close");
+        EXPECT_EQ(lastArgument, "beta");
+        EXPECT_EQ(DropdownPopup("bar", "menu"), nullptr);
+
+        popup = open();
+        ASSERT_NE(popup, nullptr);
+        ClickAt(LocateInWindow(cell(*popup, "pick", "name", "beta##select"), *popup));
+        Settle();
+        EXPECT_EQ(lastCommand, "probe.pick");
+        EXPECT_EQ(lastArgument, "beta");
+        EXPECT_EQ(DropdownPopup("bar", "menu"), nullptr);
     }
 
     TEST_F(PanelInterpreterTest, ASteadyFrameOfAProgressAnOpenTreeAndAnOpenDropdownAllocatesNothing) {

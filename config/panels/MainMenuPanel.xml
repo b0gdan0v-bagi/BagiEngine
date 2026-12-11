@@ -66,6 +66,14 @@
           </elements>
         </element>
         <element type="PanelMenuItem" id="resetLayout" text="Reset to Defaults" command="view.resetLayout"/>
+        <element type="PanelSeparator" id="layoutKindLine"/>
+        <element type="PanelMenu" id="layoutKind" title="Layout">
+          <elements>
+            <element type="PanelMenuItem" id="layoutAuto" text="Auto" command="view.layoutAuto" enableWhen="!menu.layoutIsAuto"/>
+            <element type="PanelMenuItem" id="layoutDesktop" text="Desktop" command="view.layoutDesktop" enableWhen="!menu.layoutIsDesktop"/>
+            <element type="PanelMenuItem" id="layoutPhone" text="Phone" command="view.layoutPhone" enableWhen="!menu.layoutIsPhone"/>
+          </elements>
+        </element>
       </elements>
     </element>
   </elements>

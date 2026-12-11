@@ -492,6 +492,12 @@ namespace BECore {
                     RelativePath(where, "labelField", column.labelField);
                     RelativePath(where, "argument", column.argument);
                     RelativePath(where, "tooltipField", column.tooltipField);
+                    if (column.closePopup && column.type != PanelColumnType::Button && column.type != PanelColumnType::Selectable) {
+                        _issues.Add(where, "closePopup is for a Button or Selectable column");
+                    }
+                    if (column.closePopup && _dropdownDepth == 0) {
+                        _issues.Add(where, "closePopup is for a column of a table inside a dropdown");
+                    }
                 }
             }
 

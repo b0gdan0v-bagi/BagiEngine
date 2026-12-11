@@ -15,9 +15,11 @@
 #include <Games/GameManager.h>
 #include <Generated/EditorLayoutWidget.gen.hpp>
 #include <Widgets/EditorLayout/EditorHost.h>
+#include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/EditorPlayCommands.h>
 #include <Widgets/EditorLayout/GitBranch.h>
 #include <Widgets/EditorLayout/HotkeyDispatch.h>
+#include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/ImGuiLayoutText.h>
@@ -37,6 +39,7 @@ namespace BECore {
         constexpr const char* kDiscardEditsId = "Discard My Edits###discardEdits";
         // The width of the text of a notice, in the height of the font
         constexpr float kNoticeWrapEm = 32.0f;
+        constexpr StringView kNoPhoneLayoutToSave = "The Phone layout has no dock layout to save; switch to Desktop first";
         constexpr const char* kDiscardEditsText = "Discard everything you changed in this page? The page reloads with the content it came with. Export Changes first if you want to keep them.";
 
         /// Where the search for the engine's repository starts: the folder above the lowest layer of the `config` mount (the engine's own
@@ -73,6 +76,21 @@ namespace BECore {
             return std::nullopt;
         }
 
+        /// The choice a `view.layout*` command stands for; nothing for another command
+        Optional<EditorLayoutChoice> LayoutChoiceOfCommand(PoolString id) {
+            using namespace EditorCommandIds;
+            if (id == kViewLayoutAuto) {
+                return EditorLayoutChoice::Auto;
+            }
+            if (id == kViewLayoutDesktop) {
+                return EditorLayoutChoice::Desktop;
+            }
+            if (id == kViewLayoutPhone) {
+                return EditorLayoutChoice::Phone;
+            }
+            return std::nullopt;
+        }
+
         /// Moves the cursor back over the gap ImGui leaves after an item, so the bars and the dock space touch
         void CloseItemGap() {
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y);
@@ -86,6 +104,9 @@ namespace BECore {
             _workspaces->Shutdown();
         }
         TouchHighlights::GetInstance().Reset();
+        SetActiveEditorLayout(DefaultEditorLayout());
+        SetActiveImGuiSizeProfile(ImGuiSizeProfile::Pointer);
+        ClearPhonePageArea();
         GamePause& pause = CoreManager::GetPause();
         if (pause.IsPaused() && !CoreManager::GetControlService().IsManualClock()) {
             pause.SetPaused(false);
@@ -104,6 +125,7 @@ namespace BECore {
         _settings.emplace(userDirectory);
         _settings->Load();
         ApplyPreferences(_settings->GetPreferences());
+        ApplyLayout();
         _statusBar.SetBranch(ReadGitBranch(BranchSearchStart()));
         _statusBar.StartHardwareMonitor();
         if (GetEditorHost() == EditorHostKind::Browser) {
@@ -145,6 +167,16 @@ namespace BECore {
 
     void EditorLayoutWidget::ApplyPreferences(const EditorPreferences& preferences) {
         ImGui::GetStyle().FontScaleMain = preferences.fontScale;
+        // Put in force by ApplyLayout: at once at start, else before the next ImGui::NewFrame
+        _wantedLayout = ResolveEditorLayout(preferences.layout);
+    }
+
+    void EditorLayoutWidget::ApplyLayout() {
+        SetActiveEditorLayout(_wantedLayout);
+        _layoutSource.Set(_wantedLayout);
+        // ImGuiWidget puts the profile in force before its NewFrame, the next one after this
+        SetActiveImGuiSizeProfile(_wantedLayout == EditorLayoutKind::Phone ? ImGuiSizeProfile::Touch : ImGuiSizeProfile::Pointer);
+        _workspaces->SetPhone(_wantedLayout == EditorLayoutKind::Phone);
     }
 
     void EditorLayoutWidget::OnCommand(const EditorCommandEvent& event) {
@@ -155,6 +187,8 @@ namespace BECore {
             CoreManager::GetWidgetManager().RequestToggle();
         } else if (event.commandId == kViewResetLayout) {
             _workspaces->Reset();
+        } else if (const Optional<EditorLayoutChoice> choice = LayoutChoiceOfCommand(event.commandId)) {
+            ChooseLayout(*choice);
         } else if (const Optional<EditorWorkspace> workspace = WorkspaceOfCommand(event.commandId)) {
             _workspaces->SwitchTo(*workspace);
         } else if (event.commandId == kViewCommandPalette) {
@@ -168,6 +202,14 @@ namespace BECore {
         } else {
             RunEditorPlayCommand(event.commandId, event.argument);
         }
+    }
+
+    void EditorLayoutWidget::ChooseLayout(EditorLayoutChoice choice) {
+        EditorPreferences preferences = _settings->GetPreferences();
+        preferences.layout = choice;
+        _settings->SetPreferences(preferences);
+        _settings->SavePreferences();
+        NotifyPreferencesChanged();
     }
 
     void EditorLayoutWidget::OnViewportPreviewChanged(const ViewportPreviewChangedEvent& event) {
@@ -195,7 +237,24 @@ namespace BECore {
     }
 
     void EditorLayoutWidget::OnImGuiNewFrame() {
+        // Between frames, so the workspaces store the screen of the layout that ends and show the one that begins before any window is drawn in it
+        if (_wantedLayout != GetActiveEditorLayout()) {
+            ApplyLayout();
+        }
         _workspaces->ApplyPending();
+    }
+
+    void EditorLayoutWidget::SyncPhonePages() {
+        const EditorPanelRegistry& registry = EditorPanelRegistry::GetInstance();
+        _openPanels.clear();
+        for (const EditorPanelRegistry::Entry& entry : registry.GetEntries()) {
+            // Of two panels of one id only the first counts
+            if (registry.Find(entry.id) == entry.panel && entry.panel->IsOpen()) {
+                _openPanels.push_back(entry.id);
+            }
+        }
+        _phonePages.SetOpenPanels(Span<const PoolString>(_openPanels.data(), _openPanels.size()));
+        SetPhonePageArea(_phonePages.GetCurrent(), GetActiveEditorLayout() == EditorLayoutKind::Phone ? MainToolbar::GetHeight() : 0.0f);
     }
 
     void EditorLayoutWidget::Update() {
@@ -203,6 +262,9 @@ namespace BECore {
         _playModel = ReadEditorPlayModel();
         // Before the panels that draw them, which come after this widget
         TouchHighlights::GetInstance().Update(ImGui::GetIO().DeltaTime);
+        // Before the panels, which read the current page when they draw their windows
+        SyncPhonePages();
+        const bool phone = GetActiveEditorLayout() == EditorLayoutKind::Phone;
 
         // Cover the entire OS window work-area with a borderless, decoration-less host.
         ImGuiViewport* mainViewport = ImGui::GetMainViewport();
@@ -210,8 +272,12 @@ namespace BECore {
         ImGui::SetNextWindowSize(mainViewport->WorkSize);
         ImGui::SetNextWindowViewport(mainViewport->ID);
 
-        constexpr ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-                                               ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_MenuBar;
+        // The Phone layout has no menu bar and no dock space: the page's window lies over the host
+        ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus |
+                                     ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoBackground;
+        if (!phone) {
+            hostFlags |= ImGuiWindowFlags_MenuBar;
+        }
 
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
@@ -219,9 +285,14 @@ namespace BECore {
         ImGui::Begin("##EditorRoot", nullptr, hostFlags);
         ImGui::PopStyleVar(3);
 
-        DrawMenuBar();
-        MainToolbar::Draw();
-        CloseItemGap();
+        if (phone) {
+            DrawPhoneBar();
+            CloseItemGap();
+        } else {
+            DrawMenuBar();
+            MainToolbar::Draw();
+            CloseItemGap();
+        }
         DispatchEditorHotkeys(_settings->GetHotkeys());
         GameEditorTools* const gameTools = ActiveGameTools();
         _gameCommands.Sync(gameTools);
@@ -233,20 +304,22 @@ namespace BECore {
         DrawReloadNotice();
         DrawDiscardEditsModal();
 
-        // It takes what the status bar leaves; the bars are children of the host, so no dock node can overlap them
-        const float dockHeight = eastl::max(0.0f, ImGui::GetContentRegionAvail().y - StatusBar::GetHeight());
-        const ImGuiID dockspaceId = ImGui::GetID("MainDockSpace");
+        if (!phone) {
+            // It takes what the status bar leaves; the bars are children of the host, so no dock node can overlap them
+            const float dockHeight = eastl::max(0.0f, ImGui::GetContentRegionAvail().y - StatusBar::GetHeight());
+            const ImGuiID dockspaceId = ImGui::GetID("MainDockSpace");
 
-        _workspaces->Update(dockspaceId, ImVec2(mainViewport->WorkSize.x, dockHeight));
+            _workspaces->Update(dockspaceId, ImVec2(mainViewport->WorkSize.x, dockHeight));
 
-        ImGui::DockSpace(dockspaceId, ImVec2(0.0f, dockHeight), ImGuiDockNodeFlags_None);
-        CloseItemGap();
-        _statusBar.Draw();
+            ImGui::DockSpace(dockspaceId, ImVec2(0.0f, dockHeight), ImGuiDockNodeFlags_None);
+            CloseItemGap();
+            _statusBar.Draw();
+        }
 
         ImGui::End();
         // After the host, so their windows dock into its space
         _gamePanels.Draw(gameTools);
-        _toasts.Draw(StatusBar::GetHeight());
+        _toasts.Draw(phone ? 0.0f : StatusBar::GetHeight());
 
         // The panels' Initialize ran before the first Update, so they hear the stored preferences now
         bool preferencesChanged = !_preferencesAnnounced;
@@ -279,6 +352,10 @@ namespace BECore {
         return _workspaces ? Optional<EditorWorkspace>(_workspaces->GetActive()) : std::nullopt;
     }
 
+    PhoneLayoutModel* EditorLayoutWidget::GetPhonePages() {
+        return &_phonePages;
+    }
+
     void EditorLayoutWidget::NotifyPreferencesChanged() {
         _preferencesNotified = true;
     }
@@ -302,8 +379,9 @@ namespace BECore {
             ImGui::OpenPopup(kReloadNoticeId);
         }
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+        ConstrainNextPopup();
         if (ImGui::BeginPopupModal(_reloadNoticeLabel.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
-            ImGui::PushTextWrapPos(ImGui::GetFontSize() * kNoticeWrapEm);
+            ImGui::PushTextWrapPos(PhonePopupWrapPos(ImGui::GetFontSize() * kNoticeWrapEm));
             ImGui::TextUnformatted(_reloadNoticeText.data(), _reloadNoticeText.data() + _reloadNoticeText.size());
             if (_reloadNoticeOffersBase) {
                 ImGui::Spacing();
@@ -350,6 +428,7 @@ namespace BECore {
             ImGui::OpenPopup(kDiscardEditsId);
         }
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+        ConstrainNextPopup();
         if (!ImGui::BeginPopupModal(kDiscardEditsId, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
             return;
         }
@@ -368,7 +447,7 @@ namespace BECore {
                     break;
             }
         }
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * kNoticeWrapEm);
+        ImGui::PushTextWrapPos(PhonePopupWrapPos(ImGui::GetFontSize() * kNoticeWrapEm));
         if (_discardRunning) {
             ImGui::TextUnformatted("Discarding...");
         } else if (!_discardError.empty()) {
@@ -390,6 +469,18 @@ namespace BECore {
             }
         }
         ImGui::EndPopup();
+    }
+
+    void EditorLayoutWidget::DrawPhoneBar() {
+        // The height the page windows start under (SyncPhonePages). A bar wider than the screen is moved sideways by a finger's drag (ImGuiTouchInput) and draws no scrollbar
+        constexpr ImGuiWindowFlags barFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoSavedSettings;
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, GetImGuiPalette().panelBg);
+        const bool visible = ImGui::BeginChild("##PhoneBar", ImVec2(0.0f, MainToolbar::GetHeight()), ImGuiChildFlags_AlwaysUseWindowPadding, barFlags);
+        ImGui::PopStyleColor();
+        if (visible) {
+            PanelBarsRegistry::Draw("PhoneBarPanel");
+        }
+        ImGui::EndChild();
     }
 
     void EditorLayoutWidget::DrawMenuBar() {
@@ -425,11 +516,21 @@ namespace BECore {
     }
 
     std::expected<void, String> EditorLayoutWidget::SaveCurrentLayoutAs(StringView name) {
-        size_t size = 0;
-        const char* text = ImGui::SaveIniSettingsToMemory(&size);
-        // SaveIniSettingsToMemory cancels the pending write of imgui.ini
-        ImGui::MarkIniSettingsDirty();
-        const auto result = _layouts->Save(name, StringView(text, size));
+        StringView layout;
+        if (GetActiveEditorLayout() == EditorLayoutKind::Phone) {
+            // The tree on screen is the merge of the pages, which is nobody's layout
+            layout = _workspaces->GetStoredLayout();
+            if (layout.empty()) {
+                return std::unexpected(String(kNoPhoneLayoutToSave));
+            }
+        } else {
+            size_t size = 0;
+            const char* text = ImGui::SaveIniSettingsToMemory(&size);
+            // SaveIniSettingsToMemory cancels the pending write of imgui.ini
+            ImGui::MarkIniSettingsDirty();
+            layout = StringView(text, size);
+        }
+        const auto result = _layouts->Save(name, layout);
         if (!result) {
             LOG_ERROR("Editor: cannot save layout '{}': {}", name, result.error().detail);
             return std::unexpected(result.error().detail);

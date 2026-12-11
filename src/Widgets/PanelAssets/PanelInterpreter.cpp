@@ -6,7 +6,9 @@
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/IconTable.h>
+#include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/ImGuiFonts.h>
+#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelDrawSupport.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -663,6 +665,7 @@ namespace BECore {
         if (rising && !ImGui::IsPopupOpen(_label.c_str())) {
             ImGui::OpenPopup(_label.c_str());
         }
+        ConstrainNextPopup();
         if (!ImGui::BeginPopupModal(_label.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
             return;
         }
@@ -1147,8 +1150,11 @@ namespace BECore {
         // The label is the text of the cell and a suffix, so an empty cell is still an item
         _label.assign(text.data(), text.size());
         _label.append(kSelectableSuffix);
-        const bool clicked = ImGui::Selectable(_label.c_str(), ReadRowFlag(list, row, column.selectedField));
+        const bool clicked = ImGui::Selectable(_label.c_str(), ReadRowFlag(list, row, column.selectedField), ImGuiSelectableFlags_None, TouchRowSize());
         RowTooltip(column.tooltip, list, row, column.tooltipField);
+        if (clicked && column.closePopup && _inDropdown) {
+            ImGui::CloseCurrentPopup();
+        }
         if (clicked && !column.command.empty()) {
             StringView argument;
             if (ReadArgument(list, row, column.argument, argument)) {
@@ -1186,6 +1192,9 @@ namespace BECore {
         }
         RowTooltip(column.tooltip, list, row, column.tooltipField);
         ImGui::EndDisabled();
+        if (clicked && readable && column.closePopup && _inDropdown) {
+            ImGui::CloseCurrentPopup();
+        }
         if (clicked && readable && !column.command.empty()) {
             NoteClick(column.command, argument);
         }

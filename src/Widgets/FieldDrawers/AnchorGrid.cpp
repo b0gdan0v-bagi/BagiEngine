@@ -59,7 +59,7 @@ namespace BECore {
                         clicked = &preset;
                     }
                     DrawCell(*draw, origin, preset, current == &preset, ImGui::IsItemHovered());
-                    if (ImGui::IsItemHovered()) {
+                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
                         ImGui::SetTooltip("%s", UIAnchorPresets::Name(preset));
                     }
                     ImGui::PopID();

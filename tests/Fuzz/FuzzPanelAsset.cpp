@@ -477,6 +477,9 @@ namespace BECore::Fuzz {
                     RelativePath(column.labelField);
                     RelativePath(column.argument);
                     RelativePath(column.tooltipField);
+                    if (column.closePopup && ((column.type != PanelColumnType::Button && column.type != PanelColumnType::Selectable) || _dropdownDepth == 0)) {
+                        Fail();
+                    }
                 }
             }
 

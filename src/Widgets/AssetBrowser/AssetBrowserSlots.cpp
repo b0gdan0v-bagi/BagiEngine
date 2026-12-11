@@ -48,7 +48,7 @@ namespace BECore {
         const StringView selected = _model.GetView().folder;
         constexpr ImGuiTreeNodeFlags kFlags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_SpanAvailWidth;
         const auto noteClick = [this](PoolString folder) {
-            if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) {
+            if (IsTreeRowChosen()) {
                 _model.NoteFolderClick(folder);
             }
         };

@@ -161,6 +161,20 @@ namespace BECore::Tests {
         EXPECT_LE(RightmostVertex(*toasts), toasts->Pos.x + toasts->Size.x + kAntiAliasFringe);
     }
 
+    TEST_F(ToastOverlayTest, ACardIsNeverWiderThanTheWorkAreaOfAPhone) {
+        constexpr ImVec2 kPhoneDisplay{360.0f, 640.0f};
+        ImGui::GetIO().DisplaySize = kPhoneDisplay;
+        EditorToastEvent::Emit(ToastLevel::Warning, "A toast with a text long enough to be wider than a phone");
+        RunFrame();
+        RunFrame();
+
+        const ImGuiWindow* const toasts = DrawnToasts();
+        ASSERT_NE(toasts, nullptr);
+        EXPECT_GE(toasts->Pos.x, 0.0f);
+        EXPECT_LE(toasts->Pos.x + toasts->Size.x, kPhoneDisplay.x);
+        EXPECT_LE(toasts->Pos.y + toasts->Size.y, kPhoneDisplay.y - kBottomInset);
+    }
+
     TEST_F(ToastOverlayTest, ASteadyFrameWithNoToastAllocatesNothing) {
         for (int i = 0; i < kWarmUpFrames; ++i) {
             RunFrame();

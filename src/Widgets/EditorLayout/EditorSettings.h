@@ -4,6 +4,7 @@
 #include <BECore/File/Path.h>
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UIPreview.h>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/HotkeyMap.h>
 #include <Widgets/Viewport/ViewportInput.h>
 #include <cstdint>
@@ -32,6 +33,8 @@ namespace BECore {
         String externalEditor;
         /// The commands typed in the Console, oldest first
         Vector<String> consoleHistory;
+        /// The layout of the editor's windows; stored as "auto", "desktop" or "phone"
+        EditorLayoutChoice layout = EditorLayoutChoice::Auto;
 
         [[nodiscard]] bool operator==(const EditorPreferences& other) const = default;
     };
@@ -87,7 +90,7 @@ namespace BECore {
      * The viewport's preview choice is one object, `viewportPreview`, in `preferences.json`; its device is stored by name, and a
      * name this build lacks gives the Free shape, never another device. `viewportInputMode` is `"play"` or `"edit"`; a file without
      * the key (an older build) or with another text reads Play. `externalEditor` is a string and `consoleHistory` an array of strings;
-     * a wrong type gives the empty default.
+     * a wrong type gives the empty default. `layout` is `"auto"`, `"desktop"` or `"phone"`; a file without the key or with another text reads Auto.
      *
      * Save writes atomically (`WriteFileAtomically`, `File/File.h`). On failure it keeps the old file, logs the error and returns false; the
      * text is in GetLastSaveError(). With an empty directory it returns false with that text and logs nothing: whoever found no folder has

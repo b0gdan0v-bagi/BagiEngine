@@ -44,7 +44,24 @@ namespace BECore {
          */
         void Update(ImGuiID dockspaceId, ImVec2 size);
 
-        /// Stores the layout on screen, while the ImGui context is alive; nothing before the first Update or while a change is not on screen yet
+        /**
+         * @brief Tells that the Phone layout is in force (or is over): it shows one panel at a time and no dock space
+         *
+         * The change comes between frames, before ApplyPending. On the way into Phone the layout text and the open flags on screen are stored first, as for a switch of the
+         * workspace. While Phone lasts nothing of the screen is stored (no layout text, no open flag, not at Shutdown) and ImGui gets no file name for `imgui.ini`: the pages
+         * leave their dock nodes, which then merge, and neither file may keep that. A run that ends in Phone leaves both files as the last Desktop run wrote them.
+         *
+         * A SwitchTo, Reset or LoadLayout in Phone is remembered and shown when Phone ends. On the way out the stored layout is shown again, the ready one when none is
+         * stored; the panels opened or closed in Phone are not carried back. A start in Phone builds no dock tree and ImGui reads no `imgui.ini`: the first Update in
+         * Desktop starts the switcher.
+         */
+        void SetPhone(bool phone);
+
+        /// The layout text stored for the active workspace (empty: none). In Phone it is what Desktop left, the one thing a saved layout may hold then;
+        /// valid until the next change of the workspace or its layout
+        [[nodiscard]] StringView GetStoredLayout() const;
+
+        /// Stores the layout on screen, while the ImGui context is alive; nothing before the first Update, while a change is not on screen yet or in Phone
         void Shutdown();
 
     private:
@@ -57,6 +74,8 @@ namespace BECore {
         bool _started = false;
         bool _buildReady = false;  // the applied state has no layout text: the next Update builds the ready one
         bool _checkTree = false;   // a loaded text may hold no tree for the dock space
+        bool _phone = false;
+        const char* _iniFilename = nullptr;  // ImGui's own, put back when Phone ends
     };
 
 }  // namespace BECore

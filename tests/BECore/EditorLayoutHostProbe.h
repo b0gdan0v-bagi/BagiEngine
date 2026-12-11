@@ -3,6 +3,7 @@
 #include <BECore/File/Path.h>
 #include <BECore/Types/Types.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
+#include <Widgets/EditorLayout/PhoneLayoutModel.h>
 
 namespace BECore::Tests {
 
@@ -32,6 +33,10 @@ namespace BECore::Tests {
             return workspace;
         }
 
+        [[nodiscard]] PhoneLayoutModel* GetPhonePages() override {
+            return &phonePages;
+        }
+
         std::expected<void, String> SaveCurrentLayoutAs(StringView name) override {
             if (!layouts) {
                 return std::unexpected(String("no layouts folder"));
@@ -57,6 +62,8 @@ namespace BECore::Tests {
         bool hasPlayModel = true;
         /// The active workspace the toolbar reads; none plays a host without workspaces
         Optional<EditorWorkspace> workspace = EditorWorkspace::Scene;
+        /// The pages the Phone bar lists and changes
+        PhoneLayoutModel phonePages;
         /// The names `LoadLayout` was asked for, in order
         Vector<String> loadedLayouts;
         int preferencesNotified = 0;

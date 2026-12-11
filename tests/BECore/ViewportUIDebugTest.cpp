@@ -10,16 +10,21 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
+#include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/Viewport/ViewportUIDebug.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 namespace BECore::Tests {
 
     namespace {
 
         constexpr ImVec2 kDisplaySize{800.0f, 600.0f};
+        constexpr float kBarHeight = 48.0f;
+        constexpr const char* kFindingsWindow = "UI Findings";
 
         constexpr StringView kKey = "test.viewportUIDebug.label";
 
@@ -64,6 +69,8 @@ namespace BECore::Tests {
             }
 
             void TearDown() override {
+                SetActiveEditorLayout(EditorLayoutKind::Desktop);
+                ClearPhonePageArea();
                 _overlays.Release();
                 ImGui::DestroyContext();
                 SetActiveImGuiFonts({});
@@ -99,6 +106,20 @@ namespace BECore::Tests {
                 const int drawn = drawList.VtxBuffer.Size - before;
                 ImGui::Render();
                 return drawn;
+            }
+
+            /// One frame that draws the overlays and then the findings window, as the viewport does; returns whether the window stays open
+            bool FindingsFrame() {
+                ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
+                ImGui::NewFrame();
+                const ViewportFrame frame{.imageMin = {0.0f, 0.0f}, .imageMax = kDisplaySize, .origin = {0.0f, 0.0f}, .end = kDisplaySize};
+                PreviewOverlays overlays;
+                overlays.findings = true;
+                _overlays.Collect(_manager->GetActiveScene(), [](const SceneNode*) { return true; });
+                _overlays.Draw(*ImGui::GetBackgroundDrawList(), frame, overlays, false, false, {});
+                const bool open = _overlays.DrawFindingsWindow();
+                ImGui::Render();
+                return open;
             }
 
             IntrusivePtr<UICanvasComponent> Canvas() const {
@@ -137,6 +158,38 @@ namespace BECore::Tests {
         EXPECT_EQ(HighlightVertices(), 0);
 
         strings.Clear();
+    }
+
+    TEST_F(ViewportUIDebugTest, TheFindingsWindowKeepsItsSizeInDesktopAndFillsTheAreaUnderTheBarInPhone) {
+        for (int i = 0; i < 3; ++i) {
+            EXPECT_TRUE(FindingsFrame());
+        }
+        const ImGuiWindow* const window = ImGui::FindWindowByName(kFindingsWindow);
+        ASSERT_NE(window, nullptr);
+        EXPECT_EQ(window->Size.x, 420.0f);
+        EXPECT_EQ(window->Size.y, 300.0f);
+
+        SetActiveEditorLayout(EditorLayoutKind::Phone);
+        SetPhonePageArea({}, kBarHeight);
+        for (int i = 0; i < 3; ++i) {
+            EXPECT_TRUE(FindingsFrame());
+        }
+
+        EXPECT_EQ(window->Pos.x, 0.0f);
+        EXPECT_EQ(window->Pos.y, kBarHeight);
+        EXPECT_EQ(window->Size.x, kDisplaySize.x);
+        EXPECT_EQ(window->Size.y, kDisplaySize.y - kBarHeight);
+        EXPECT_FALSE(window->Flags & ImGuiWindowFlags_NoTitleBar);
+
+        // The button at the right end of the title bar is the way back to the page
+        const ImRect title = window->TitleBarRect();
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(title.Max.x - ImGui::GetStyle().FramePadding.x - ImGui::GetFontSize() * 0.5f, title.GetCenter().y);
+        EXPECT_TRUE(FindingsFrame());
+        io.AddMouseButtonEvent(0, true);
+        EXPECT_TRUE(FindingsFrame());
+        io.AddMouseButtonEvent(0, false);
+        EXPECT_FALSE(FindingsFrame());
     }
 
 }  // namespace BECore::Tests

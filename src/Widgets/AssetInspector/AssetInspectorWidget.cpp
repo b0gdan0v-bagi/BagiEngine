@@ -8,7 +8,9 @@
 #include <Widgets/AssetInspector/AssetInspectorText.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
+#include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
 #include <imgui.h>
@@ -101,6 +103,11 @@ namespace BECore {
     }
 
     void AssetInspectorWidget::PlaceWindow(AssetInspectorWindow& window) {
+        // The Phone layout puts every window over the page area and never docks it
+        if (GetActiveEditorLayout() == EditorLayoutKind::Phone) {
+            window.placeLike.clear();
+            return;
+        }
         const ImGuiWindow* const replaced = window.placeLike.empty() ? nullptr : ImGui::FindWindowByName(window.placeLike.c_str());
         window.placeLike.clear();
         if (replaced != nullptr) {
@@ -115,7 +122,7 @@ namespace BECore {
         const ImVec2 corner = ImGui::GetMainViewport()->WorkPos;
         const float offset = em * (kFirstWindowEm + kCascadeEm * static_cast<float>(window.ordinal % kCascadeLength));
         ImGui::SetNextWindowPos(ImVec2(corner.x + offset, corner.y + offset), ImGuiCond_FirstUseEver);
-        ImGui::SetNextWindowSize(ImVec2(em * kWindowWidthEm, em * kWindowHeightEm), ImGuiCond_FirstUseEver);
+        SetNextDesktopWindowSize(ImVec2(em * kWindowWidthEm, em * kWindowHeightEm));
     }
 
     void AssetInspectorWidget::Update() {
@@ -137,30 +144,33 @@ namespace BECore {
     }
 
     void AssetInspectorWidget::DrawWindow(AssetInspectorWindow& window, PoolString& focused) {
-        PlaceWindow(window);
-        if (window.focusRequested) {
-            // Of a docked window this selects its tab too
-            ImGui::SetNextWindowFocus();
-            window.focusRequested = false;
-        }
-
-        bool open = true;
         const bool unsaved = window.inspector && window.inspector->HasUnsavedEdits();
-        const bool shown = ImGui::Begin(window.title.c_str(), &open, unsaved ? ImGuiWindowFlags_UnsavedDocument : ImGuiWindowFlags_None);
-        if (shown) {
-            // A collapsed window can have the focus too: it arrives when the window shows
-            if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
-                focused = window.path;
-                if (window.inspector && _focusedPath != window.path) {
-                    window.inspector->OnFocusGained();
+        ImGuiWindowFlags flags = unsaved ? ImGuiWindowFlags_UnsavedDocument : ImGuiWindowFlags_None;
+        bool open = true;
+        bool shown = false;
+        if (BeginPhonePage(window.path, PhoneWindowRole::Floating, flags)) {
+            PlaceWindow(window);
+            if (window.focusRequested) {
+                // Of a docked window this selects its tab too
+                ImGui::SetNextWindowFocus();
+                window.focusRequested = false;
+            }
+            shown = ImGui::Begin(window.title.c_str(), &open, flags);
+            if (shown) {
+                // A collapsed window can have the focus too: it arrives when the window shows
+                if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
+                    focused = window.path;
+                    if (window.inspector && _focusedPath != window.path) {
+                        window.inspector->OnFocusGained();
+                    }
+                }
+                DrawCommonPart(window);
+                if (window.inspector) {
+                    window.inspector->Draw();
                 }
             }
-            DrawCommonPart(window);
-            if (window.inspector) {
-                window.inspector->Draw();
-            }
+            ImGui::End();
         }
-        ImGui::End();
         if (!open) {
             AssetInspectorHost::Close(window);
         }
