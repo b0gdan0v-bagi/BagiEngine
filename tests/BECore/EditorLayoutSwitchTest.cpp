@@ -17,6 +17,7 @@
 #include <Widgets/EditorLayout/EditorLayoutWidget.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
+#include <Widgets/EditorLayout/LayoutStore.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/EditorLayout/Workspaces.h>
 #include <Widgets/ImGuiFonts.h>
@@ -281,6 +282,49 @@ namespace BECore::Tests {
         Frame();
         Frame();
         EXPECT_FALSE(barDrawn());
+    }
+
+    TEST_F(EditorLayoutSwitchTest, InPhoneALayoutIsSavedAsTheDesktopLayoutThatWasStoredOnTheWayIn) {
+        SetDefaultEditorLayout(EditorLayoutKind::Desktop);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Frame();
+        Frame();
+        EditorCommandEvent::Emit(EditorCommandIds::kViewLayoutPhone);
+        Frame();
+        Frame();
+        ASSERT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Phone);
+        Workspaces stored(_directory);
+        stored.Load();
+        const WorkspaceState* const state = stored.FindStored(stored.GetActive());
+        ASSERT_NE(state, nullptr);
+        ASSERT_TRUE(LooksLikeLayoutText(StringView(state->layout)));
+
+        ASSERT_TRUE(_widget->SaveCurrentLayoutAs("mine"));
+        for (int i = 0; i < 3; ++i) {
+            Frame();
+        }
+        ASSERT_TRUE(_widget->SaveCurrentLayoutAs("again"));
+
+        const auto first = _widget->GetLayouts()->Load("mine");
+        const auto second = _widget->GetLayouts()->Load("again");
+        ASSERT_TRUE(first);
+        ASSERT_TRUE(second);
+        EXPECT_EQ(*first, state->layout);
+        EXPECT_EQ(*second, state->layout) << "the pages that came and went in Phone are not part of it";
+    }
+
+    TEST_F(EditorLayoutSwitchTest, InPhoneWithNoDesktopLayoutStoredASaveFailsAndWritesNoFile) {
+        WriteFile(_directory / kPreferencesFileName, R"({"version":1,"layout":"phone"})");
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Frame();
+        Frame();
+        ASSERT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Phone);
+
+        const auto result = _widget->SaveCurrentLayoutAs("mine");
+
+        ASSERT_FALSE(result);
+        EXPECT_EQ(result.error(), "The Phone layout has no dock layout to save; switch to Desktop first");
+        EXPECT_FALSE(_widget->GetLayouts()->Load("mine"));
     }
 
     TEST_F(EditorLayoutSwitchTest, ARunInPhoneStoresNoWorkspaceFile) {

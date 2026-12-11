@@ -57,6 +57,10 @@ namespace BECore {
          */
         void SetPhone(bool phone);
 
+        /// The layout text stored for the active workspace (empty: none). In Phone it is what Desktop left, the one thing a saved layout may hold then;
+        /// valid until the next change of the workspace or its layout
+        [[nodiscard]] StringView GetStoredLayout() const;
+
         /// Stores the layout on screen, while the ImGui context is alive; nothing before the first Update, while a change is not on screen yet or in Phone
         void Shutdown();
 

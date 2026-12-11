@@ -39,6 +39,7 @@ namespace BECore {
         constexpr const char* kDiscardEditsId = "Discard My Edits###discardEdits";
         // The width of the text of a notice, in the height of the font
         constexpr float kNoticeWrapEm = 32.0f;
+        constexpr StringView kNoPhoneLayoutToSave = "The Phone layout has no dock layout to save; switch to Desktop first";
         constexpr const char* kDiscardEditsText = "Discard everything you changed in this page? The page reloads with the content it came with. Export Changes first if you want to keep them.";
 
         /// Where the search for the engine's repository starts: the folder above the lowest layer of the `config` mount (the engine's own
@@ -515,11 +516,21 @@ namespace BECore {
     }
 
     std::expected<void, String> EditorLayoutWidget::SaveCurrentLayoutAs(StringView name) {
-        size_t size = 0;
-        const char* text = ImGui::SaveIniSettingsToMemory(&size);
-        // SaveIniSettingsToMemory cancels the pending write of imgui.ini
-        ImGui::MarkIniSettingsDirty();
-        const auto result = _layouts->Save(name, StringView(text, size));
+        StringView layout;
+        if (GetActiveEditorLayout() == EditorLayoutKind::Phone) {
+            // The tree on screen is the merge of the pages, which is nobody's layout
+            layout = _workspaces->GetStoredLayout();
+            if (layout.empty()) {
+                return std::unexpected(String(kNoPhoneLayoutToSave));
+            }
+        } else {
+            size_t size = 0;
+            const char* text = ImGui::SaveIniSettingsToMemory(&size);
+            // SaveIniSettingsToMemory cancels the pending write of imgui.ini
+            ImGui::MarkIniSettingsDirty();
+            layout = StringView(text, size);
+        }
+        const auto result = _layouts->Save(name, layout);
         if (!result) {
             LOG_ERROR("Editor: cannot save layout '{}': {}", name, result.error().detail);
             return std::unexpected(result.error().detail);

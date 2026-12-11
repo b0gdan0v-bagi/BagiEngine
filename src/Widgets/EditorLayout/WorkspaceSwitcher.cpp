@@ -174,6 +174,11 @@ namespace BECore {
         }
     }
 
+    StringView WorkspaceSwitcher::GetStoredLayout() const {
+        const WorkspaceState* const stored = _model.FindStored(_model.GetActive());
+        return stored != nullptr ? StringView(stored->layout) : StringView();
+    }
+
     void WorkspaceSwitcher::Shutdown() {
         if (!_started || _phone || _model.IsPending()) {
             return;

@@ -9,6 +9,7 @@
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
+#include <Widgets/EditorLayout/LayoutStore.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/EditorLayout/WorkspaceLayouts.h>
 #include <Widgets/EditorLayout/WorkspaceSwitcher.h>
@@ -236,6 +237,20 @@ namespace BECore::Tests {
         EXPECT_FALSE(IsDrawn(kSceneEditor)) << "not the current page";
         EXPECT_FALSE(IsDrawn(kConfigEditor));
         EXPECT_TRUE(Panel(kSceneEditor).open) << "a page that is not drawn stays open";
+    }
+
+    TEST_F(PhoneWindowPlacementTest, TheStoredLayoutIsWhatDesktopLeftAndStaysWhilePhoneLasts) {
+        Settle();
+        EXPECT_TRUE(_switcher->GetStoredLayout().empty()) << "nothing is stored while the layout is on screen";
+
+        ChooseLayout(EditorLayoutKind::Phone);
+        const String stored(_switcher->GetStoredLayout());
+        ASSERT_FALSE(stored.empty());
+        EXPECT_TRUE(LooksLikeLayoutText(StringView(stored)));
+
+        _page = kSceneEditor;
+        Settle();
+        EXPECT_EQ(String(_switcher->GetStoredLayout()), stored);
     }
 
     TEST_F(PhoneWindowPlacementTest, ThePanelsTheTableHidesAreNotDrawnWhateverThePage) {
