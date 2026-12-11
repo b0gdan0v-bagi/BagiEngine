@@ -4,8 +4,9 @@ The scenarios of tools/control/tests/smoke.py and one of the demo's own on the m
 switches back, the physics debug draw goes on and off, the physics is paused and resumed, and none of it leaves a Warning or Error in the log. A second
 scenario shows every stress scene the build lists in `get_state.scenes` (the dropdown and `switch_scene`; `StressRmlUi` only where the RmlUi host is built), sets
 its object count where it has one and reads it back, and then goes back to `DemoScene`. Its log holds no Warning or Error but the by-design errors of a renderer with
-no 3D: when headless, each of the three lines of NO_3D_ERRORS exactly once (they are logged once per process however often the scene shows), with `--window` a GPU
+no 3D: when headless, each line of NO_3D_ERRORS exactly once (they are logged once per process however often the scene shows), with `--window` a GPU
 may draw the scenes, so each is allowed up to once. Exit codes as smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
+A third scenario shows the 3D physics scene, pours with its button, and pauses and steps its world; its log holds the by-design 3D error and nothing else.
 """
 
 import os
@@ -23,16 +24,24 @@ DEMO_SCENE = "DemoScene"
 BOARD_SCENE = "BoardScene"
 SWITCHER = "SceneSwitcher"
 SWITCH_ACTION = "DemoSwitchScene"
+PHYSICS_3D_SCENE = "DemoPhysics3D"
+PHYSICS_3D_BUTTON = "Physics3DPortion"  # pours a portion in the 3D physics scene
+PHYSICS_3D_STATIC_BODIES = 5  # the terrain and four walls
 BOARD_BUTTON = "BoardStep"  # an element only the board scene has
 DEMO_BUTTON = "Burst"  # and one only the demo scene has
 STRESS_PREFIX = "Stress"
 STRESS_SCENES_2D = ["StressSprites", "StressEntities", "StressUi", "StressPhysics"]
-STRESS_SCENES_3D = ["StressCube", "StressCubes", "StressCrowd"]
+STRESS_SCENES_3D = ["StressCube", "StressCubes", "StressCrowd", "StressPhysics3D"]
 UNCOUNTED_SCENE = "StressCube"  # shows one cube: its panel is hidden, the state has no count, there is no set_count
 STRESS_PLATE = "StressPlate"  # the plate of the panel, which holds the count slider
 STRESS_PANEL = "StressCount"  # the slider of the count every other stress scene has
 # What a renderer with no 3D logs when a 3D scene shows (tools/stress/tests/stress_smoke.py: CUBE_NO_3D, CUBES_NO_3D, CROWD_NO_3D)
-NO_3D_ERRORS = ["Scene 'StressCube': cannot draw in 3D", "StressCubesComponent: cannot draw in 3D", "Scene 'StressCrowd': cannot draw in 3D"]
+NO_3D_ERRORS = [
+    "Scene 'StressCube': cannot draw in 3D",
+    "StressCubesComponent: cannot draw in 3D",
+    "Scene 'StressCrowd': cannot draw in 3D",
+    "Scene 'StressPhysics3D': cannot draw in 3D",  # its `meshes` are set in the demo's copy
+]
 
 
 def check_shown(client: BagiControlClient, scene: str, element: str) -> None:
@@ -99,6 +108,39 @@ def check_shown_without_count(client: BagiControlClient, scene: str) -> None:
     check("count" not in state and "maxCount" not in state, f"the state of {scene} has a count: {state}")
 
 
+def check_physics_3d_scene(client: BagiControlClient, headless: bool) -> None:
+    """The 3D physics scene: the button pours, the world is built and its pause and step answer, and the by-design error of a renderer with no 3D is the only line logged."""
+    mark = client.call("log_mark")["mark"]
+    client.call("step", {"frames": 2})
+    client.call("perform_action", {"type": "switch_scene", "scene": PHYSICS_3D_SCENE})
+    client.call("step", {"frames": 2})
+    check_shown(client, PHYSICS_3D_SCENE, PHYSICS_3D_BUTTON)
+
+    chosen = client.call("ui_click", {"name": PHYSICS_3D_BUTTON})
+    check(chosen["action"] == "DemoPhysics3DPortion", f"the button answered {chosen}")
+    client.call("step", {"frames": 60})
+    report = client.call("physics_pause", {"paused": True})
+    check(report["built"] is True and report["paused"] is True, f"physics_pause of the 3D scene answered {report}")
+    check(report["bodies"] > PHYSICS_3D_STATIC_BODIES, f"the portion made no body: {report}")
+    stepped = client.call("physics_step")
+    check(stepped["steps"] == report["steps"] + 1, f"physics_step answered {stepped} after {report}")
+    # The 3D world draws no debug shapes yet: the switch is the process's and it answers as in 2D
+    for enabled in (True, False):
+        answer = client.call("physics_debug_draw", {"enabled": enabled})
+        check(answer["enabled"] is enabled, f"physics_debug_draw answered {answer} to enabled={enabled}")
+        client.call("step")
+    client.call("physics_pause", {"paused": False})
+
+    client.call("perform_action", {"type": "switch_scene", "scene": DEMO_SCENE})
+    client.call("step", {"frames": 2})
+    check_shown(client, DEMO_SCENE, DEMO_BUTTON)
+    lines = [line["message"] for line in client.call("log_since", {"mark": mark})["lines"]]
+    unexpected = [line for line in lines if "Scene 'DemoPhysics3D': cannot draw in 3D" not in line]
+    check(not unexpected, f"the 3D physics scene logged: {unexpected}")
+    count = len(lines) - len(unexpected)
+    check(count <= 1 and (count == 1 or not headless), f"expected the by-design 3D error once, the log has it {count} times: {lines}")
+
+
 def check_stress_scenes(client: BagiControlClient, headless: bool) -> None:
     """Every stress scene of `get_state.scenes` is shown by the dropdown and by `switch_scene`, takes a count where it has one and reads it back."""
     stress = [scene for scene in client.call("get_state")["state"]["scenes"] if scene.startswith(STRESS_PREFIX)]
@@ -146,4 +188,5 @@ def check_stress_scenes(client: BagiControlClient, headless: bool) -> None:
 
 if __name__ == "__main__":
     sys.exit(run_smoke(__doc__, [*SCENARIOS, ("scene switch", ["--manual-clock"], check_scene_switch),
+                                     ("physics 3d scene", ["--manual-clock"], check_physics_3d_scene),
                                      ("stress scenes", ["--manual-clock"], check_stress_scenes)]))

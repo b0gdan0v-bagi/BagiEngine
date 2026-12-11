@@ -8,19 +8,23 @@ namespace BECore::Stress {
     namespace {
 
 #ifdef STRESS_WITH_RMLUI
-        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "physics", "cubes", "crowd", "rmlui"};
+        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "physics", "cubes", "crowd", "physics3d", "rmlui"};
 #else
-        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "physics", "cubes", "crowd"};
+        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "physics", "cubes", "crowd", "physics3d"};
 #endif
         constexpr StringView kLanguageNames[] = {"en", "ru"};
         constexpr StringView kMeasureNames[] = {"work", "cpu", "frame"};
         constexpr StringView kPhysicsModeNames[] = {"settled", "shaken"};
+        constexpr StringView kPhysicsShapeNames[] = {"sphere", "box", "capsule", "hull", "mixed"};
+        constexpr StringView kPhysicsFloorNames[] = {"box", "mesh"};
 
         // The tables are indexed by the enum value (ToFlagValue, Parse*): a value added to an enum without a name would read past the end
         static_assert(std::size(kSceneNames) == EnumUtils<StressScene>::Count());
         static_assert(std::size(kLanguageNames) == EnumUtils<StressLanguage>::Count());
         static_assert(std::size(kMeasureNames) == EnumUtils<StressMeasure>::Count());
         static_assert(std::size(kPhysicsModeNames) == EnumUtils<StressPhysicsMode>::Count());
+        static_assert(std::size(kPhysicsShapeNames) == EnumUtils<StressPhysicsShape>::Count());
+        static_assert(std::size(kPhysicsFloorNames) == EnumUtils<StressPhysicsFloor>::Count());
 
         /// The names as the text of an error: `a, b, c`
         String JoinNames(Span<const StringView> names) {
@@ -131,6 +135,8 @@ namespace BECore::Stress {
             CheckBareFlag(commandLine, StressFlags::kMix),
             ReadChoice(commandLine, StressFlags::kPhysicsMode, kPhysicsModeNames, settings.load.physicsMode),
             ReadNumber(commandLine, StressFlags::kPhysicsThreads, 1, kMaxPhysicsThreads, settings.load.physicsThreads),
+            ReadChoice(commandLine, StressFlags::kPhysicsShape, kPhysicsShapeNames, settings.load.physicsShape),
+            ReadChoice(commandLine, StressFlags::kPhysicsFloor, kPhysicsFloorNames, settings.load.physicsFloor),
         };
         for (const auto& error : errors) {
             if (error) {
@@ -168,6 +174,18 @@ namespace BECore::Stress {
 
     StringView ToFlagValue(StressPhysicsMode mode) {
         return kPhysicsModeNames[static_cast<size_t>(mode)];
+    }
+
+    StringView ToFlagValue(StressPhysicsShape shape) {
+        return kPhysicsShapeNames[static_cast<size_t>(shape)];
+    }
+
+    StringView ToFlagValue(StressPhysicsFloor floor) {
+        return kPhysicsFloorNames[static_cast<size_t>(floor)];
+    }
+
+    bool IsPhysicsScene(StressScene scene) {
+        return scene == StressScene::Physics || scene == StressScene::Physics3D;
     }
 
     Optional<StressScene> ParseScene(StringView text) {

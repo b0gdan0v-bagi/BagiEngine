@@ -20,12 +20,15 @@ namespace BECore::Demo::Tests {
         constexpr const char* kSwitcherRef = "nodes/SceneSwitcher";
         // The one attribute the demo's copy has and BagiStress's has not: it makes the entity nodes of `StressEntities` draw a marker, which BagiStress leaves
         // undrawn so that its benchmarks measure the update alone
+        // and likewise `meshes="true"` makes `StressPhysics3DComponent` draw its objects, which BagiStress measures without
         constexpr const char* kMarkersComponent = "StressEntitiesComponent";
         constexpr const char* kMarkersAttribute = "markers";
+        constexpr const char* kMeshesComponent = "StressPhysics3DComponent";
+        constexpr const char* kMeshesAttribute = "meshes";
         constexpr const char* kMarkersValue = "true";
         constexpr const char* kStressSource = "tools/stress/config/SceneConfig.xml";
         // Files that BagiStress and BagiDemo both ship, relative to the `assets` folder of each
-        constexpr const char* kCopiedAssets[] = {"models/crowd_figure.glb", "ui/stress_rmlui.rml", "ui/stress_rmlui.rcss"};
+        constexpr const char* kCopiedAssets[] = {"models/crowd_figure.glb", "models/physics_gem.glb", "models/physics_floor.glb", "ui/stress_rmlui.rml", "ui/stress_rmlui.rcss"};
 
         Path EngineTool(const char* tool) {
             return Path(BagiContentRoots::kEngine) / "tools" / tool;
@@ -53,9 +56,11 @@ namespace BECore::Demo::Tests {
             return name == DemoStressNames::stateNode.View() || ref == kPanelRef || ref == kSwitcherRef;
         }
 
-        /// The attribute `markers="true"` of a StressEntitiesComponent: only that pair, on no other component and with no other name or value
+        /// The attribute `markers="true"` of a StressEntitiesComponent and `meshes="true"` of a StressPhysics3DComponent: only those pairs, on no other component and with no other name or value
         bool IsMarkersOfTheDemo(pugi::xml_node element, pugi::xml_attribute attribute) {
-            return StringView(element.attribute(kTypeAttribute).value()) == kMarkersComponent && StringView(attribute.name()) == kMarkersAttribute && StringView(attribute.value()) == kMarkersValue;
+            const StringView type = element.attribute(kTypeAttribute).value();
+            const bool named = (type == kMarkersComponent && StringView(attribute.name()) == kMarkersAttribute) || (type == kMeshesComponent && StringView(attribute.name()) == kMeshesAttribute);
+            return named && StringView(attribute.value()) == kMarkersValue;
         }
 
         /// The children of @p element that are elements, and for the `nodes` of a scene (when @p skipAdded) without the three nodes the demo adds

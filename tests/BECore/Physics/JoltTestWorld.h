@@ -4,15 +4,12 @@
 // Jolt.h comes first: every other Jolt header relies on what it defines
 // clang-format off
 #include <Jolt/Jolt.h>
-#include <Jolt/Core/Factory.h>
 #include <Jolt/Core/TempAllocator.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/PhysicsSystem.h>
-#include <Jolt/RegisterTypes.h>
 // clang-format on
-#include <BECore/Memory/Immortal.h>
 #include <BECore/Types/Types.h>
 #include <Physics/Jolt/JoltJobSystem.h>
 #include <Physics/Jolt/JoltRuntime.h>
@@ -27,18 +24,6 @@ namespace BECore::Tests {
 
     }  // namespace JoltLayers
 
-    /// What a world needs once per process: Jolt's type registry. Never undone, since a world may outlive a case
-    inline void EnsureJoltTypes() {
-        struct Types {
-            Types() {
-                JoltRuntime::Install();
-                JPH::Factory::sInstance = new JPH::Factory();
-                JPH::RegisterTypes();
-            }
-        };
-        static const Immortal<Types> types;
-    }
-
     /// A Jolt world stepped by a JoltJobSystem it does not own: a floor, spheres and boxes, and the poses of its bodies as bits
     class JoltTestWorld {
     public:
@@ -48,7 +33,7 @@ namespace BECore::Tests {
         static constexpr float kBoxHalfExtent = 0.5f;
 
         explicit JoltTestWorld(JoltJobSystem& jobs) : _jobs(jobs), _tempAllocator(kTempBytes) {
-            EnsureJoltTypes();
+            JoltRuntime::EnsureTypes();
             _system.Init(kMaxBodies, 0, kMaxBodyPairs, kMaxContactConstraints, _broadPhaseLayers, _objectVsBroadPhase, _objectVsObject);
         }
         JoltTestWorld(const JoltTestWorld&) = delete;

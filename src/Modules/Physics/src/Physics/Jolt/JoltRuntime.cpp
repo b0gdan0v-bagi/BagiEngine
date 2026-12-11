@@ -5,7 +5,10 @@
 #include <Jolt/Jolt.h>
 #include <Jolt/Core/Memory.h>
 #include <Jolt/Core/IssueReporting.h>
+#include <Jolt/Core/Factory.h>
+#include <Jolt/RegisterTypes.h>
 // clang-format on
+#include <BECore/Memory/Immortal.h>
 #include <cstdarg>
 #include <cstdio>
 #include <new>
@@ -129,6 +132,17 @@ namespace BECore {
 
     void JoltRuntime::Install() {
         [[maybe_unused]] static const bool installed = (SetHooks(), true);
+    }
+
+    void JoltRuntime::EnsureTypes() {
+        struct Types {
+            Types() {
+                Install();
+                JPH::Factory::sInstance = new JPH::Factory();
+                JPH::RegisterTypes();
+            }
+        };
+        static const Immortal<Types> types;
     }
 
     JoltMemoryStats JoltRuntime::GetMemoryStats() {

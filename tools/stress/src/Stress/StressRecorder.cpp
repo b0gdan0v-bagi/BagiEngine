@@ -304,7 +304,9 @@ namespace BECore::Stress {
         line.AddBool("interleave", context.interleave);
         line.AddBool("manualClock", context.manualClock);
         line.AddBool("mix", context.load.mix);
+        line.AddText("physicsFloor", ToFlagValue(context.load.physicsFloor));
         line.AddText("physicsMode", ToFlagValue(context.load.physicsMode));
+        line.AddText("physicsShape", ToFlagValue(context.load.physicsShape));
         line.AddInteger("physicsThreads", context.physicsThreads);
         line.AddText("platform", context.target.platform);
         line.AddNumber("presentMs", summary.stages.presentMs);

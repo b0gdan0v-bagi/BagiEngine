@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!-- A crystal of the 3D physics scene: the convex hull of assets/models/demo_crystal.glb (1 m tall, 0.6 m across) at a scale of 0.8, which the hull collider takes from the renderer of the node and the
+     picture draws -->
+<node contentVersion="8" name="DemoCrystal3D">
+  <components>
+    <component type="TransformComponent" scaleX="0.8" scaleY="0.8" scaleZ="0.8" />
+    <component type="ModelRendererComponent" model="assets/models/demo_crystal.glb" />
+    <component type="RigidBodyComponent" />
+    <component type="ConvexHullColliderComponent" restitution="0.2" />
+  </components>
+</node>

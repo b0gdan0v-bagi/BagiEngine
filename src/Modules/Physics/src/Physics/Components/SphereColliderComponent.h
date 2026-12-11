@@ -29,6 +29,7 @@ namespace BECore {
         }
 
         void BuildShape(ColliderShapeBuilder& builder) const override;
+        void BuildShape(ColliderShapeBuilder3D& builder) const override;
 
     private:
         BE_REFLECT_FIELD float _radius = 0.0f;

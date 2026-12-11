@@ -7,6 +7,7 @@
 #include <Events/ApplicationEvents.h>
 #include <Physics/PhysicsSimulation.h>
 #include <SDL3/SDL_platform.h>
+#include <Stress/Components/StressPhysics3DComponent.h>
 #include <Stress/Components/StressRunComponent.h>
 #include <Stress/RampController.h>
 #include <Stress/StressNames.h>
@@ -93,8 +94,8 @@ namespace BECore::Stress::Tests {
         }
 
         /// A measuring run of the physics scene on one thread, @p extra saying which
-        void StartPhysicsRun(const Vector<String>& extra) {
-            Vector<String> arguments = {"--stress-scene=physics", "--stress-physics-threads=1"};
+        void StartPhysicsRun(const Vector<String>& extra, const char* scene = "physics") {
+            Vector<String> arguments = {Format("--stress-scene={}", scene), "--stress-physics-threads=1"};
             arguments.insert(arguments.end(), extra.begin(), extra.end());
             StartGame(arguments);
             Run().SetLineSink([this](const String& line) { _lines.push_back(line); });
@@ -517,6 +518,30 @@ namespace BECore::Stress::Tests {
         EXPECT_GT(GetParamNumber(parsed.Root(), "contacts").value_or(0.0), 0.0);
         EXPECT_GT(GetParamNumber(parsed.Root(), "stepMs").value_or(0.0), 0.0);
         EXPECT_GT(GetParamNumber(parsed.Root(), "stepMsP50").value_or(0.0), 0.0);
+    }
+
+    TEST_F(StressRunTest, TheLineOfThe3DPhysicsSceneCarriesItsWorldAndWhatItWasAskedToLoad) {
+        StartPhysicsRun({"--stress-count=60", "--stress-physics-shape=box", "--stress-physics-floor=mesh", Format("--stress-frames={}", kFrames), Format("--stress-warmup={}", kWarmup)}, "physics3d");
+        // The models are not mounted here: the mesh collider reads from the sources like the scene's own test does
+        const Path models = ShippedSceneConfig().Parent().Parent() / "assets" / "models";
+        Node(*_manager->GetActiveScene(), "Field"_intern)
+            .GetComponent<StressPhysics3DComponent>()
+            ->SetModelSources(PoolString::Intern((models / "physics_gem.glb").View()), PoolString::Intern((models / "physics_floor.glb").View()));
+
+        ASSERT_NO_FATAL_FAILURE(FramesUntilReady());
+        EXPECT_TRUE(_lines.empty());
+        FramesUntilDone(kFastMs);
+
+        ASSERT_EQ(_lines.size(), 1u);
+        const BECore::Tests::JsonDoc parsed(_lines[0]);
+        ASSERT_TRUE(parsed.IsParsed()) << _lines[0].c_str();
+        EXPECT_EQ(GetParamString(parsed.Root(), "scene").value_or(""), "physics3d");
+        EXPECT_EQ(GetParamString(parsed.Root(), "physicsShape").value_or(""), "box");
+        EXPECT_EQ(GetParamString(parsed.Root(), "physicsFloor").value_or(""), "mesh");
+        EXPECT_EQ(GetParamInt(parsed.Root(), "physicsThreads").value_or(0), 1) << "the threads of the 3D world, as built";
+        EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "awakeBodies").value_or(0.0), 61.0) << "the objects and the box";
+        EXPECT_GT(GetParamNumber(parsed.Root(), "contacts").value_or(0.0), 0.0);
+        EXPECT_GT(GetParamNumber(parsed.Root(), "stepMs").value_or(0.0), 0.0);
     }
 
     TEST_F(StressRunTest, TheSettledPileIsMeasuredAsleep) {
