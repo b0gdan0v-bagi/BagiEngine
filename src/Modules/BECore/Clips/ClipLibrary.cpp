@@ -11,8 +11,27 @@ namespace BECore {
 
         constexpr StringView kDocumentElement = "Clip";
 
+        /// The refusal of @p problems, each one log line that quotes the file: a control character becomes '?' and a long message is cut
+        std::unexpected<Vector<String>> Refusal(Vector<String> problems) {
+            constexpr char kReplacement = '?';
+            constexpr unsigned char kLastControl = 0x1F;
+            constexpr unsigned char kDelete = 0x7F;
+            for (String& message : problems) {
+                if (message.size() > ClipLimits::kMaxProblemBytes) {
+                    message.resize(ClipLimits::kMaxProblemBytes);
+                }
+                for (char& letter : message) {
+                    const auto byte = static_cast<unsigned char>(letter);
+                    if (byte <= kLastControl || byte == kDelete) {
+                        letter = kReplacement;
+                    }
+                }
+            }
+            return std::unexpected(std::move(problems));
+        }
+
         std::expected<AnimationClip, Vector<String>> Refuse(StringView documentName, StringView what) {
-            return std::unexpected(Vector<String>{Format("Clip '{}': {}", documentName, what)});
+            return Refusal(Vector<String>{Format("Clip '{}': {}", documentName, what)});
         }
 
         /// What `Sanitize` would cut or drop without a word, said once per cause
@@ -92,13 +111,25 @@ namespace BECore {
             for (const DeserializeError& error : deserializer.GetErrors()) {
                 problems.push_back(Format("Clip '{}': {}{}{}", documentName, error.path, error.path.empty() ? "" : ": ", error.errorMessage));
             }
-            return std::unexpected(std::move(problems));
+            return Refusal(std::move(problems));
         }
         if (Vector<String> problems = LimitProblems(clip, documentName); !problems.empty()) {
-            return std::unexpected(std::move(problems));
+            return Refusal(std::move(problems));
         }
         clip.Sanitize();
         return clip;
+    }
+
+    std::expected<AnimationClip, Vector<String>> ReadCookedClip(IDeserializer& deserializer, StringView documentName) {
+        // A cooked document has no element name: its content stamp says what it was cooked as, and read by name another type would pass for an empty clip
+        const auto stamp = ReadContentStamp(deserializer);
+        if (!stamp.has_value()) {
+            return Refuse(documentName, stamp.error());
+        }
+        if (const StringView expected = AnimationClip::GetStaticTypeName(); StringView(stamp->rootType) != expected) {
+            return Refuse(documentName, Format("the cooked config holds a '{}', not a '{}'", stamp->rootType, expected));
+        }
+        return ReadClip(deserializer, documentName);
     }
 
     std::expected<AnimationClip, Vector<String>> ReadClipConfig(const ConfigManager& configs, StringView configName) {
@@ -106,16 +137,10 @@ namespace BECore {
         if (!deserializer) {
             return Refuse(configName, "there is no such config");
         }
-        // A cooked document has no element name: its content stamp says what it was cooked as, and read by name another type would pass for an empty clip
         if (configs.IsBinaryConfig(configName)) {
-            const auto stamp = ReadContentStamp(*deserializer);
-            if (!stamp.has_value()) {
-                return Refuse(configName, stamp.error());
-            }
-            if (const StringView expected = AnimationClip::GetStaticTypeName(); StringView(stamp->rootType) != expected) {
-                return Refuse(configName, Format("the cooked config holds a '{}', not a '{}'", stamp->rootType, expected));
-            }
-        } else if (const StringView element = configs.GetConfig(configName).Name(); element != kDocumentElement) {
+            return ReadCookedClip(*deserializer, configName);
+        }
+        if (const StringView element = configs.GetConfig(configName).Name(); element != kDocumentElement) {
             return Refuse(configName, Format("the document element is '{}', not '{}'", element, kDocumentElement));
         }
         return ReadClip(*deserializer, configName);

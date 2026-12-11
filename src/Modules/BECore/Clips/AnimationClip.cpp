@@ -54,8 +54,8 @@ namespace BECore {
             subTrack.start = ClampFinite(subTrack.start, 0.0f, kMaxTime, 0.0f);
             subTrack.length = ClampFinite(subTrack.length, 0.0f, kMaxTime, 0.0f);
             subTrack.volume = ClampFinite(subTrack.volume, 0.0f, 1.0f, 1.0f);
-            // A speed outside the bounds is a mistake of the file, not a request for the nearest bound
-            if (subTrack.kind == ClipSubTrackKind::Clip && !IsValidSubTrackSpeed(subTrack.speed)) {
+            // A speed outside the bounds is a mistake of the file, not a request for the nearest bound; the kinds that ignore it get 1 as well, so it is a number a text can write
+            if (!IsValidSubTrackSpeed(subTrack.speed)) {
                 subTrack.speed = 1.0f;
             }
         }

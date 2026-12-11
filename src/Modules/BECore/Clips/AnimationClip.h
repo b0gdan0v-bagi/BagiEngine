@@ -26,6 +26,7 @@ namespace BECore {
         inline constexpr size_t kMaxEventNameBytes = 64;
         inline constexpr size_t kMaxClipNameBytes = 256;  ///< the config name of a nested clip
         inline constexpr size_t kMaxTargetBytes = 256;    ///< the length of a sub-track's `target`
+        inline constexpr size_t kMaxProblemBytes = 512;   ///< a message of a refused clip file: it quotes the file's text and ends up in a log line
         /// The bounds of a sub-track's `speed`; `AnimationPlayerComponent`'s `speed` has the same
         inline constexpr float kMinSubTrackSpeed = 0.001f;
         inline constexpr float kMaxSubTrackSpeed = 100.0f;
@@ -120,7 +121,7 @@ namespace BECore {
          * limit, is dropped (a cut path would write another field). Tracks and keys beyond the limits are cut off: the loader refuses such
          * a file before it gets here. Events are stable-sorted by time; an event with an empty or too long name is dropped, and so is a
          * sub-track with a too long `target`, a `Clip` with an empty or too long clip name, a `Particle` whose `length` is not above 0 and a
-         * `Sound` with no `target`. A `Clip`'s `speed` outside its bounds becomes 1; `length` is clamped, a `volume` that is not finite is 1.
+         * `Sound` with no `target`. A `speed` outside its bounds becomes 1, in a sub-track of any kind; `length` is clamped, a `volume` that is not finite is 1.
          */
         void Sanitize();
 

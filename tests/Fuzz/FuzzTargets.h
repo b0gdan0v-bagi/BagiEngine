@@ -90,6 +90,10 @@ namespace BECore::Fuzz {
     /// writes and reads back
     void FuzzPanelAsset(const uint8_t* data, size_t size);
 
+    /// A clip file (`ReadClip`, BECore/Clips) as XML text or a cooked document: tidy refusals, the same twice, an accepted clip within `ClipLimits` and unchanged by `Sanitized()`, a round trip
+    /// through `XmlSerializer`, and `CheckClip` over a tree local to the call
+    void FuzzClipFile(const uint8_t* data, size_t size);
+
     /// The numbers of a content file in the pure UI geometry (box mesh, nine-slice, rect and stack layout, canvas scale and layout), as raw float bits: bounded results, no NaN or infinity
     void FuzzUiGeometry(const uint8_t* data, size_t size);
 

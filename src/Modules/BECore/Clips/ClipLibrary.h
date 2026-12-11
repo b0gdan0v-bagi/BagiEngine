@@ -18,6 +18,9 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<AnimationClip, Vector<String>> ReadClip(IDeserializer& deserializer, StringView documentName);
 
+    /// `ReadClip` of a cooked document: its content stamp must name an `AnimationClip`, else it is refused
+    [[nodiscard]] std::expected<AnimationClip, Vector<String>> ReadCookedClip(IDeserializer& deserializer, StringView documentName);
+
     /// `ReadClip` of the config @p configName of @p configs (`config/<name>.xml`, or a cooked `.bin`), nothing logged. A config that is not
     /// there is a refusal, and so is one that is no clip: an XML one whose document element is not `Clip`, a cooked one of another type
     [[nodiscard]] std::expected<AnimationClip, Vector<String>> ReadClipConfig(const ConfigManager& configs, StringView configName);

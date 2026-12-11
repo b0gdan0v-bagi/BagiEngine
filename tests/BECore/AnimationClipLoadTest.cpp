@@ -400,13 +400,20 @@ namespace BECore::Tests {
         EXPECT_EQ(clip.Sanitized().Sanitized().subTracks.size(), 5U);
     }
 
-    TEST_F(AnimationClipLoadTest, TheSpeedRuleAppliesToNestedClipsOnly) {
+    TEST_F(AnimationClipLoadTest, ASpeedOutOfBoundsIsRefusedForNestedClipsOnlyAndSanitizedToOneForEveryKind) {
         constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
         AnimationClip clip;
         ClipSubTrack particle = ParticleSubTrack("", 0.0f, 1.0f);
-        particle.speed = 1000.0f;
-        clip.subTracks = {particle};
-        EXPECT_EQ(clip.Sanitized().subTracks.at(0).speed, 1000.0f);
+        particle.speed = -std::numeric_limits<float>::infinity();  // a text cannot write it, so a clip that was read must not hold it
+        ClipSubTrack sound = SoundSubTrack("a.wav", 0.0f);
+        sound.speed = 1000.0f;
+        clip.subTracks = {particle, sound};
+        const AnimationClip safe = clip.Sanitized();
+        EXPECT_EQ(safe.subTracks.at(0).speed, 1.0f);
+        EXPECT_EQ(safe.subTracks.at(1).speed, 1.0f);
+        const auto quiet = LoadXml(R"(<Clip><subTracks><subTrack kind="Particle" length="1" speed="1000"/></subTracks></Clip>)");
+        ASSERT_TRUE(quiet.has_value()) << Lines(quiet.error()).c_str();
+        EXPECT_EQ(quiet->subTracks.at(0).speed, 1.0f);
         EXPECT_TRUE(ClipLimits::IsValidSubTrackSpeed(ClipLimits::kMinSubTrackSpeed));
         EXPECT_TRUE(ClipLimits::IsValidSubTrackSpeed(ClipLimits::kMaxSubTrackSpeed));
         EXPECT_FALSE(ClipLimits::IsValidSubTrackSpeed(0.0f));
@@ -518,6 +525,18 @@ namespace BECore::Tests {
         const Vector<String> key = RefusalOf(R"(<Clip repat="3"><tracks/></Clip>)");
         ASSERT_EQ(key.size(), 1U) << Lines(key).c_str();
         EXPECT_TRUE(Says(key[0], "repat")) << key[0].c_str();
+    }
+
+    TEST_F(AnimationClipLoadTest, AMessageThatQuotesTheFileIsOneShortLine) {
+        const Vector<String> lines = RefusalOf("<Clip><tracks><track path=\"a&#10;b&#1;\" kind=\"Float\"/></tracks></Clip>");
+        ASSERT_EQ(lines.size(), 1U) << Lines(lines).c_str();
+        EXPECT_TRUE(Says(lines[0], "track 0 ('a?b?') has no key")) << lines[0].c_str();
+
+        const Vector<String> longLines = RefusalOf(Format(R"(<Clip><tracks><track path="a" kind="{}"/></tracks></Clip>)", String(ClipLimits::kMaxProblemBytes * 2, 'p')));
+        ASSERT_FALSE(longLines.empty());
+        for (const String& line : longLines) {
+            EXPECT_LE(line.size(), ClipLimits::kMaxProblemBytes);
+        }
     }
 
     TEST_F(AnimationClipLoadTest, ATrackWithNoKeyAndOneOverTheLimitsAreRefused) {

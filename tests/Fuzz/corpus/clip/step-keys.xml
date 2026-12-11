@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<Clip repeat="1" yoyo="false" loop="false">
+  <tracks>
+    <item path="component/TransformComponent/x" kind="Float">
+      <keys>
+        <item time="0.5" ease="Linear" value="3" valueY="0" on="false">
+          <color r="255" g="255" b="255" a="255" />
+        </item>
+        <item time="0.5" ease="Linear" value="9" valueY="0" on="false">
+          <color r="255" g="255" b="255" a="255" />
+        </item>
+        <item time="0" ease="Linear" value="1" valueY="0" on="false">
+          <color r="255" g="255" b="255" a="255" />
+        </item>
+      </keys>
+    </item>
+  </tracks>
+  <events />
+  <subTracks />
+</Clip>
