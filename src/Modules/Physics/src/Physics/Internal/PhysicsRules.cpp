@@ -13,7 +13,9 @@
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Internal/PhysicsPose.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
+#include <Physics/Jolt/PhysicsWorld3DState.h>
 #include <Physics/PhysicsWorld2D.h>
+#include <Physics/PhysicsWorld3D.h>
 #include <TaskSystem/ThreadPool.h>
 #include <cmath>
 
@@ -221,14 +223,30 @@ namespace BECore {
         return nullptr;
     }
 
+    PhysicsWorldKind FindWorldKind(const Scene* scene) {
+        if (scene == nullptr) {
+            return PhysicsWorldKind::None;
+        }
+        const PhysicsWorld2D* const world2D = scene->FindSystem<PhysicsWorld2D>();
+        if (world2D != nullptr && !world2D->GetState().worlds.empty()) {
+            return PhysicsWorldKind::TwoD;
+        }
+        const PhysicsWorld3D* const world3D = scene->FindSystem<PhysicsWorld3D>();
+        return world3D != nullptr && !world3D->GetState().worlds.empty() ? PhysicsWorldKind::ThreeD : PhysicsWorldKind::None;
+    }
+
     float FindUnitsPerMeter(const SceneNode& node) {
         const Scene* const scene = node.TryGetScene();
-        const PhysicsWorld2D* const world = scene != nullptr ? scene->FindSystem<PhysicsWorld2D>() : nullptr;
-        if (world == nullptr || world->GetState().worlds.empty()) {
-            return PhysicsLimits::kDefaultUnitsPerMeter;
-        }
         ComponentProblems ignored;  // the world component reports its own
-        return CheckWorldValues(*world->GetState().worlds.front(), ignored).unitsPerMeter;
+        switch (FindWorldKind(scene)) {
+            case PhysicsWorldKind::None:
+                break;
+            case PhysicsWorldKind::TwoD:
+                return CheckWorldValues(*scene->FindSystem<PhysicsWorld2D>()->GetState().worlds.front(), ignored).unitsPerMeter;
+            case PhysicsWorldKind::ThreeD:
+                return CheckWorld3DValues(*scene->FindSystem<PhysicsWorld3D>()->GetState().worlds.front(), ignored).unitsPerMeter;
+        }
+        return PhysicsLimits::kDefaultUnitsPerMeter;
     }
 
     Optional<b2Transform> ToBodyPose(const PhysicsBodyInputs& inputs, float unitsPerMeter) {

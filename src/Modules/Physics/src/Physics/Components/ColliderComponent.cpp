@@ -9,6 +9,7 @@
 #include <Physics/Internal/PhysicsPose.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
+#include <Physics/Jolt/ColliderShapeBuilder3D.h>
 #include <Physics/PhysicsWorld2D.h>
 #include <Physics/PhysicsWorld3D.h>
 #include <cmath>
@@ -34,6 +35,23 @@ namespace BECore {
             }
         }
 
+        /// What the 3D world makes of @p collider on @p node, in the body of @p origin: the findings of its placement and of the shape it asks for
+        void ReportShape3D(const ColliderComponent& collider, const SceneNode& origin, const SceneNode& node, const PhysicsMaterial& material, ComponentProblems& problems) {
+            const Optional<PhysicsFrame3D> above = ComposeAbove3D(origin);
+            const Optional<ColliderPlacement3D> placement = PlaceCollider3D(origin, above.value_or(PhysicsFrame3D{}), node, collider.GetOffset(), FindUnitsPerMeter(node));
+            if (!placement) {
+                ReportUnevenPlacement3D(problems);
+            } else if (collider.IsSensor()) {
+                ReportSensorWithoutShape3D(problems);
+            } else if (CheckOffset(collider.GetOffset(), problems)) {
+                ColliderShapeBuilder3D builder(*placement, material.density, problems);
+                collider.BuildShape(builder);
+                if (!builder.WasAsked()) {
+                    ReportFlatShape3D(problems);
+                }
+            }
+        }
+
     }  // namespace
 
     void ColliderComponent::BuildShape(ColliderShapeBuilder3D& /*builder*/) const {}
@@ -51,7 +69,7 @@ namespace BECore {
     }
 
     void ColliderComponent::ReportProblems(const SceneNode& node, ComponentProblems& problems) const {
-        static_cast<void>(CheckMaterial(*this, problems));
+        const PhysicsMaterial material = CheckMaterial(*this, problems);
         if (std::isnan(_hitActionMinSpeed)) {
             problems.Add(ContentSeverity::Warning, "hitActionMinSpeed", "'hitActionMinSpeed' is not a number: no hit sends 'hitAction'");
         } else if (_hitActionMinSpeed < 0.0f) {
@@ -63,6 +81,11 @@ namespace BECore {
         }
         // Without a body the geometry is checked as if the node had one of its own; a scale refused above the body is the body's finding
         const SceneNode& origin = bodyNode != nullptr ? *bodyNode : node;
+        const Scene* const scene = node.TryGetScene();
+        if (FindWorldKind(scene) == PhysicsWorldKind::ThreeD) {
+            ReportShape3D(*this, origin, node, material, problems);
+            return;
+        }
         const PhysicsFrame above = ComposeAbove(origin).value_or(PhysicsFrame{});
         Optional<ColliderPlacement> placement = PlaceCollider(origin, above, node, _offset, FindUnitsPerMeter(node));
         if (!placement) {
@@ -73,7 +96,6 @@ namespace BECore {
             ColliderShapeBuilder builder(*placement, problems);
             BuildShape(builder);
         }
-        const Scene* const scene = node.TryGetScene();
         if (const PhysicsWorld2D* const world = scene != nullptr ? scene->FindSystem<PhysicsWorld2D>() : nullptr) {
             ReportUnknownLayers(*this, *world, problems);
         }

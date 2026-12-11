@@ -73,7 +73,16 @@ namespace BECore {
         problems.Add(ContentSeverity::Error, {}, "a scale from the collider up to the body, the body's own included, is not even and positive: no shape is made");
     }
 
+    void ReportSensorWithoutShape3D(ComponentProblems& problems) {
+        problems.Add(ContentSeverity::Warning, "sensor", "a sensor has no shape in a 3D world yet: it takes no part");
+    }
+
+    void ReportFlatShape3D(ComponentProblems& problems) {
+        problems.Add(ContentSeverity::Error, {}, "a 2D shape: this scene has a 3D world, which makes no shape of it");
+    }
+
     void ColliderShapeBuilder3D::Refuse(StringView field, FunctionRef<String()> message) {
+        _asked = true;
         if (_problems != nullptr) {
             _problems->Add(ContentSeverity::Error, field, message());
         }
@@ -102,6 +111,7 @@ namespace BECore {
     }
 
     void ColliderShapeBuilder3D::AddSphere(float radius) {
+        _asked = true;
         const float metres = radius * _placement.MetresPerUnit();
         if (!std::isfinite(metres) || !IsWithinReach(metres)) {
             Refuse("radius", [] { return OutOfReach("radius"); });
@@ -113,6 +123,7 @@ namespace BECore {
     }
 
     void ColliderShapeBuilder3D::AddBox(Vec3 size) {
+        _asked = true;
         const float metresPerUnit = _placement.MetresPerUnit();
         const JPH::Vec3 half(0.5f * std::abs(size.x) * metresPerUnit, 0.5f * std::abs(size.y) * metresPerUnit, 0.5f * std::abs(size.z) * metresPerUnit);
         const float least = half.ReduceMin();
@@ -127,6 +138,7 @@ namespace BECore {
     }
 
     void ColliderShapeBuilder3D::AddCapsule(float radius, float height, CapsuleAxis axis) {
+        _asked = true;
         if (height < 0.0f) {
             Refuse("height", [&] { return Format("'height' is {}, below 0: no shape is made", height); });
             return;

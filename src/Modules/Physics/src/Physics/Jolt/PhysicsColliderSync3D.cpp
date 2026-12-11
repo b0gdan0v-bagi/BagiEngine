@@ -23,9 +23,12 @@ namespace BECore {
             record.material = CheckMaterial(component, problems);
             ColliderShapeBuilder3D builder(placement, record.material.density, problems);
             if (component.IsSensor()) {
-                problems.Add(ContentSeverity::Warning, "sensor", "a sensor has no shape in a 3D world yet: it takes no part");
+                ReportSensorWithoutShape3D(problems);
             } else if (CheckOffset(component.GetOffset(), problems)) {
                 component.BuildShape(builder);
+                if (!builder.WasAsked()) {
+                    ReportFlatShape3D(problems);
+                }
             }
             Report(record, problems);
             record.shape = builder.GetShape();

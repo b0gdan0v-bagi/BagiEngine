@@ -97,7 +97,7 @@ A `JointComponent` (revolute, prismatic, distance, weld) joins the bodies of two
 - Layers of the options: shape outlines in Box2D's colours, which tell the body type and sleep apart; contact points and normals; the boxes of the broad phase; joints, however they were made.
 - Box2D's callbacks fill a buffer of triangles that the world keeps (`Internal/PhysicsDebugGeometry`), drawn by one `DrawGeometry()` call outside the draw counters, so the frame statistics stay those of the scene.
 - The control method `physics_debug_draw {enabled?, shapes?, bounds?, contacts?, joints?}` (`PhysicsDebugControl`, registered by `Application`) sets what is given and answers every option; a given one that is no boolean is `invalid_params` and changes nothing.
-- The editor's switches are "Physics" and its layers in the `Overlays` dropdown of the viewport: the same options, so each side sees what the other set. Nothing turns them off when the editor is left for the Game mode.
+- The editor's switches are "Physics" and its layers in the `Overlays` dropdown of the viewport: the same options, so each side sees what the other set.
 - No text is shown. Box2D finds bodies by their shapes in the render output, so a joint or a contact of bodies with none there is left out.
 - While a scene has no Box2D world (never stepped, or dropped) the `shapes` layer outlines the colliders from the components, placed by the functions of the step; what a world would refuse is left out and nothing is logged or changed. There are no contacts, AABBs, joints or sleep state then, and a dynamic body shows as awake.
 
@@ -111,7 +111,7 @@ A `JointComponent` (revolute, prismatic, distance, weld) joins the bodies of two
 
 ## 3D-ready data
 
-Every vector field and accessor of a component is 3D (`PhysicsVec3`: a zero z is not written), so a 3D world can read the same content. The 2D world reads x and y of a vector, z of an angular velocity, the sign of z of a hinge's axis and the heading of a rotation.
+Every vector field and accessor of a component is 3D (`PhysicsVec3`: a zero z is not written), so the 3D world reads the same content (`src/Physics/Jolt/CLAUDE.md`, "3D world"). The 2D world reads x and y of a vector, z of an angular velocity, the sign of z of a hinge's axis and the heading of a rotation.
 
 ## Hooks (`Box2dRuntime`)
 

@@ -24,6 +24,7 @@ namespace BECore {
     class PhysicsWorld2DComponent;
     class PhysicsWorld3DComponent;
     class RigidBodyComponent;
+    class Scene;
     class SceneNode;
     class ThreadPool;
     struct RigidBodySettings;
@@ -111,6 +112,9 @@ namespace BECore {
     /// Why a RigidBodyComponent has no body in the world
     CORE_ENUM(PhysicsBodyRefusal, uint8_t, None, NoTransform, UnevenScaleAbove, MovingBodyAbove, OutOfReach)
 
+    /// Which kind of world simulates a scene: the one whose world component the scene has, and 2D where it has both
+    CORE_ENUM(PhysicsWorldKind, uint8_t, None, TwoD, ThreeD)
+
     /// Why a joint component has no joint in the world; A and B are the side of the field that says why
     CORE_ENUM(PhysicsJointRefusal, uint8_t, None, NoNodeA, NoNodeB, NoBodyA, NoBodyB, SameBody, BadAnchorA, BadAnchorB, BadAxis)
 
@@ -162,7 +166,10 @@ namespace BECore {
     /// The nearest node above @p node with a body that is not static; null without one
     [[nodiscard]] const SceneNode* FindMovingBodyNodeAbove(const SceneNode& node);
 
-    /// The units per metre of the world of the scene of @p node, the default one for a node of a scene without a world and of no scene
+    /// The kind of world that simulates @p scene; None for a scene without a world component and for no scene (a node file)
+    [[nodiscard]] PhysicsWorldKind FindWorldKind(const Scene* scene);
+
+    /// The units per metre of the world of the scene of @p node, the default one of the 2D world for a node of a scene without a world and of no scene
     [[nodiscard]] float FindUnitsPerMeter(const SceneNode& node);
 
     /// Where a body of @p inputs stands, in metres; empty when that is farther than Box2D takes, or is not a number

@@ -60,6 +60,12 @@ namespace BECore {
     /// The error for a collider that PlaceCollider3D() gives no placement
     void ReportUnevenPlacement3D(ComponentProblems& problems);
 
+    /// The warning for a sensor, which a 3D world makes no shape of yet
+    void ReportSensorWithoutShape3D(ComponentProblems& problems);
+
+    /// The error for a collider whose BuildShape() gave a ColliderShapeBuilder3D no request: a 2D shape
+    void ReportFlatShape3D(ComponentProblems& problems);
+
     /**
      * @brief Makes the Jolt shape of a collider: ColliderComponent::BuildShape() gives it in the scene units of its node, before any scale
      *
@@ -92,6 +98,11 @@ namespace BECore {
         /// leaves no segment
         void AddCapsule(float radius, float height, CapsuleAxis axis);
 
+        /// True once BuildShape() asked for a shape, even one that was refused; a collider that never asks has none in 3D
+        [[nodiscard]] bool WasAsked() const {
+            return _asked;
+        }
+
         /// The shape; null where none was made
         [[nodiscard]] const JPH::ShapeRefC& GetShape() const {
             return _shape;
@@ -108,6 +119,7 @@ namespace BECore {
         const ColliderPlacement3D& _placement;
         float _density = 0.0f;
         ComponentProblems* _problems = nullptr;  // null where nobody is told
+        bool _asked = false;
         JPH::ShapeRefC _shape;
     };
 

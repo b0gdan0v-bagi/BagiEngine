@@ -7,6 +7,7 @@
 #include <Physics/Internal/PhysicsPose.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
+#include <Physics/Jolt/PhysicsPose3D.h>
 #include <Physics/PhysicsWorld2D.h>
 #include <Physics/PhysicsWorld3D.h>
 
@@ -43,12 +44,21 @@ namespace BECore {
 
     void RigidBodyComponent::ReportProblems(const SceneNode& node, ComponentProblems& problems) const {
         const auto refuse = [&node, &problems](PhysicsBodyRefusal refusal, StringView field) { problems.Add(ContentSeverity::Error, field, DescribeBodyRefusal(refusal, node)); };
-        if (node.FindTransform() == nullptr) {
-            refuse(PhysicsBodyRefusal::NoTransform, {});
-        }
+        // A node file is in no scene and cannot say what the scene of an instance holds
+        const Scene* const scene = node.TryGetScene();
+        const PhysicsWorldKind kind = FindWorldKind(scene);
         const float unitsPerMeter = FindUnitsPerMeter(node);
         const TransformComponent* const transform = node.FindTransform();
-        if (const Optional<PhysicsFrame> above = ComposeAbove(node); !above) {
+        if (transform == nullptr) {
+            refuse(PhysicsBodyRefusal::NoTransform, {});
+        }
+        if (kind == PhysicsWorldKind::ThreeD) {
+            if (const Optional<PhysicsFrame3D> above = ComposeAbove3D(node); !above) {
+                refuse(PhysicsBodyRefusal::UnevenScaleAbove, {});
+            } else if (transform != nullptr && !ToBodyPose3D(ReadBodyInputs3D(*transform, *above), unitsPerMeter)) {
+                refuse(PhysicsBodyRefusal::OutOfReach, {});
+            }
+        } else if (const Optional<PhysicsFrame> above = ComposeAbove(node); !above) {
             refuse(PhysicsBodyRefusal::UnevenScaleAbove, {});
         } else if (transform != nullptr && !ToBodyPose(ReadBodyInputs(node, *transform, *above), unitsPerMeter)) {
             refuse(PhysicsBodyRefusal::OutOfReach, {});
@@ -56,12 +66,13 @@ namespace BECore {
         if (_bodyType == RigidBodyType::Dynamic && FindMovingBodyNodeAbove(node) != nullptr) {
             refuse(PhysicsBodyRefusal::MovingBodyAbove, "bodyType");
         }
-        static_cast<void>(CheckBodyValues(GetSettings(), unitsPerMeter, problems));
-        // A node file is in no scene and cannot say what the scene of an instance holds
-        const Scene* const scene = node.TryGetScene();
-        const PhysicsWorld2D* const world = scene != nullptr ? scene->FindSystem<PhysicsWorld2D>() : nullptr;
-        if (scene != nullptr && (world == nullptr || world->GetState().worlds.empty())) {
-            problems.Add(ContentSeverity::Warning, {}, "the scene has no PhysicsWorld2DComponent, so nothing is simulated");
+        if (kind == PhysicsWorldKind::ThreeD) {
+            static_cast<void>(CheckBodyValues3D(GetSettings(), unitsPerMeter, problems));
+        } else {
+            static_cast<void>(CheckBodyValues(GetSettings(), unitsPerMeter, problems));
+        }
+        if (scene != nullptr && kind == PhysicsWorldKind::None) {
+            problems.Add(ContentSeverity::Warning, {}, "the scene has no PhysicsWorld2DComponent or PhysicsWorld3DComponent, so nothing is simulated");
         }
     }
 
