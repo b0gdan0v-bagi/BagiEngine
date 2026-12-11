@@ -1,6 +1,6 @@
 # Jolt side of the Physics module
 
-The engine's side of Jolt Physics (`src/Modules/JoltPhysics/`; its `README.md` says what was taken and which options are pinned): process-wide hooks and a job system on the `ThreadPool`. Only this module and its tests include a Jolt header (`Jolt` is linked `PRIVATE`); no public header of the module does. Nothing here is a world yet: `physics-world-3d` builds on it. The folder has its own file because `../../../CLAUDE.md` is at its size limit; fold it in once that has room.
+The engine's side of Jolt Physics (`src/Modules/JoltPhysics/`; its `README.md` says what was taken and which options are pinned): process-wide hooks and a job system on the `ThreadPool`. Only this module and its tests include a Jolt header (`Jolt` is linked `PRIVATE`); no public header of the module does. `JoltWorld` is the engine's `PhysicsSystem` (with its job system and temp allocator); `physics-world-3d` builds the scene's world on it. The folder has its own file because `../../../CLAUDE.md` is at its size limit; fold it in once that has room.
 
 Each Jolt include block sits between `// clang-format off` and `// clang-format on` with `<Jolt/Jolt.h>` first: Jolt requires it, and the formatter sorts `<Jolt/Core/...>` before it.
 

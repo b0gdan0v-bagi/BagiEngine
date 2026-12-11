@@ -24,6 +24,10 @@ namespace BECore {
         /// main and from JoltJobSystem's constructor, and code that calls Jolt earlier calls it itself
         static void Install();
 
+        /// Makes Jolt's factory and registers its shape and constraint types, once per process; thread-safe, and after Install(). Needed before the
+        /// first world: a body cannot make a shape without them. Never undone, since a world may outlive the code that asked
+        static void EnsureTypes();
+
         [[nodiscard]] static JoltMemoryStats GetMemoryStats();
     };
 
