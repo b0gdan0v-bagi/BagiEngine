@@ -22,6 +22,7 @@ A shader is content: `config/shaders/<Name>.shader` is its descriptor, `<Name>.s
 
 - **Why processes, not a linked Slang:** the build already needs `slangc` and `spirv-cross` (`FindShaderTool` finds them as CMake does); a linked Slang is a vendored dependency with a licence row and a large build, and the web and a phone never compile. A compile in a program that has no tools (a release without a cook) is an error that says so.
 - **The cook makes every form on every host,** Metal source too (CMake makes it on Apple only), so one cooked folder serves every platform.
+- **Who reads `GlslEs`:** the WebGl device, through `FindGlslEsProgram(library, id)` (`GlslEsProgram.h`): the two stage texts as views into the blobs (no terminator, so GL gets the length), and for a shader with no fragment stage the fragment text of `EmptyFragment`. A shader with no `GlslEs` blob is one `LOG_ERROR` and no program: only a cook makes that form.
 - **The work folder** belongs to one compile while it runs: the tools write there and the compile removes every file it named, on success and on failure. The caller makes the folder and gives each concurrent compile its own.
 - **Errors** name the form, the stage and the tool's message (`GlslEs Fragment stage of Lit3D.slang: slangc exited with 1: ...`), cut at `kMaxToolMessageChars`. `RunTool` (`Utils/CLAUDE.md`, "Tool processes") bounds the time and the output of each run.
 
