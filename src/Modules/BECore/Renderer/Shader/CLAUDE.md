@@ -13,7 +13,7 @@ A shader is content: `config/shaders/<Name>.shader` is its descriptor, `<Name>.s
 ```
 
 - `source` is a file name in `config/shaders/`, never a path: nothing a content file says reaches another folder. `fragmentEntry` empty is a depth-only shader.
-- `defines` are `NAME` or `NAME=value`, for every form; `webGlDefines` are added for the GLSL ES form only (the skinned shaders' `BAGI_STORAGE_TEXTURE` and `BAGI_STORAGE_ROW_TEXELS=<n>`, with `n` the row width the WebGL device fills: `ShaderFormArguments::kWebGlStorageRowTexels`). A shader with variants is one descriptor per variant over one source. A per-form table was not added: the 14 shaders differ per form in nothing else.
+- `defines` are `NAME` or `NAME=value`, for every form; `webGlDefines` are added for the GLSL ES form only (the skinned shaders' `BAGI_STORAGE_TEXTURE` and `BAGI_STORAGE_ROW_TEXELS=<n>`, with `n` the row width the WebGL device fills: `ShaderFormArguments::kWebGlStorageRowTexels`). A shader with variants is one descriptor per variant over one source. A per-form table was not added: the 12 shaders of `ShaderIds` differ per form in nothing else.
 - `FindShaderDescriptorFindings` holds the rules for a descriptor built in code too, and the compile calls it.
 
 ## The forms
