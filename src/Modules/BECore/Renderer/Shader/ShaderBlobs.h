@@ -29,6 +29,8 @@ namespace BECore {
             return Find(form, stage) != nullptr;
         }
 
+        [[nodiscard]] bool operator==(const ShaderBlobs&) const = default;
+
     private:
         Array<Array<Optional<Vector<uint8_t>>, kShaderStageCount>, kShaderFormCount> _code;
     };

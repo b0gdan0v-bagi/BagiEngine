@@ -13,6 +13,8 @@ namespace BECore {
         String name;
         ShaderReflection reflection;
         ShaderBlobs blobs;
+
+        [[nodiscard]] bool operator==(const CompiledShader&) const = default;
     };
 
     /// `ReflectShader` and `CompileShaderForms` of one request: a shader whose interface cannot be read is not a compiled one
