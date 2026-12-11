@@ -189,4 +189,35 @@ namespace BECore {
         }
     }
 
+    bool ImGuiWebTextSink::HasFocus() const {
+        return ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantTextInput && !CoreManager::GetUIInput().GetTextInput().HasFocus();
+    }
+
+    void ImGuiWebTextSink::Text(StringView utf8) {
+        const String text(utf8.data(), utf8.size());  // AddInputCharactersUTF8 wants a terminated string
+        ImGui::GetIO().AddInputCharactersUTF8(text.c_str());
+    }
+
+    void ImGuiWebTextSink::Composition(StringView /*composition*/) {}
+
+    void ImGuiWebTextSink::Backspace() {
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddKeyEvent(ImGuiKey_Backspace, true);
+        io.AddKeyEvent(ImGuiKey_Backspace, false);
+    }
+
+    void ImGuiWebTextSink::Enter() {
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddKeyEvent(ImGuiKey_Enter, true);
+        io.AddKeyEvent(ImGuiKey_Enter, false);
+    }
+
+    void ImGuiWebTextSink::Closed() {
+        _closed = true;
+    }
+
+    bool ImGuiWebTextSink::TakeClosed() {
+        return std::exchange(_closed, false);
+    }
+
 }  // namespace BECore

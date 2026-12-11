@@ -14,13 +14,33 @@ namespace BECore {
     inline constexpr int kWebTextCodeEnter = 3;
     inline constexpr int kWebTextCodeClosed = 4;  ///< the input lost the browser's focus though the game did not take it: the keyboard was closed
 
+    /// Where the events of the page's hidden input end up: a text field of the game (UITextInput) or of ImGui. Main thread.
+    class IWebTextSink {
+    public:
+        virtual ~IWebTextSink() = default;
+
+        /// A field of this sink holds the text focus; the poll takes nothing from the page while it is false
+        [[nodiscard]] virtual bool HasFocus() const = 0;
+
+        virtual void Text(StringView utf8) = 0;
+        virtual void Composition(StringView composition) = 0;
+        virtual void Backspace() = 0;
+        virtual void Enter() = 0;
+
+        /// The keyboard is closed: the field has nothing to type into any more
+        virtual void Closed() = 0;
+    };
+
     /**
-     * @brief Gives one event of the page's hidden input to the focused text field.
+     * @brief Gives one event of the page's hidden input to the focused text field of @p sink.
      *
      * Text and keys are keyboard input and are dropped when @p keyboardReachesGame is false. A closed keyboard takes the text focus
      * either way: a field that kept it would have no keyboard to be typed into. A code that is none of the above changes nothing.
      * Pure, so it runs, and is tested, on every platform.
      */
+    void RouteWebTextEvent(IWebTextSink& sink, int code, StringView text, bool keyboardReachesGame);
+
+    /// The same for the focused field of the game's @p input
     void RouteWebTextEvent(UITextInput& input, int code, StringView text, bool keyboardReachesGame);
 
 #ifdef __EMSCRIPTEN__
@@ -39,9 +59,12 @@ namespace BECore {
     [[nodiscard]] float WebKeyboardInsetUnits(float windowWidthUnits);
 
     /**
-     * @brief Routes what the hidden input queued since the last frame; costs nothing while no field is focused.
+     * @brief Routes what the hidden input queued since the last frame; costs nothing while @p sink has no field focused.
      * @return true when there was something, which is input of the person
      */
+    bool PollWebTextInput(IWebTextSink& sink, bool keyboardReachesGame);
+
+    /// The same for the focused field of the game's @p input
     bool PollWebTextInput(UITextInput& input, bool keyboardReachesGame);
 #endif
 

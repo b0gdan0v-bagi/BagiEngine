@@ -42,6 +42,61 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    namespace {
+
+        /// Writes each call down as one word, so a test reads the order the router made them in
+        class RecordingSink final : public IWebTextSink {
+        public:
+            [[nodiscard]] bool HasFocus() const override {
+                return true;
+            }
+
+            void Text(StringView utf8) override {
+                calls.push_back("text:" + String(utf8.data(), utf8.size()));
+            }
+
+            void Composition(StringView composition) override {
+                calls.push_back("composition:" + String(composition.data(), composition.size()));
+            }
+
+            void Backspace() override {
+                calls.emplace_back("backspace");
+            }
+
+            void Enter() override {
+                calls.emplace_back("enter");
+            }
+
+            void Closed() override {
+                calls.emplace_back("closed");
+            }
+
+            Vector<String> calls;
+        };
+
+    }  // namespace
+
+    TEST(SDLWebTextInputSinkTest, EveryCodeReachesTheSinkInItsOwnCall) {
+        RecordingSink sink;
+        RouteWebTextEvent(sink, kWebTextCodeText, "a", true);
+        RouteWebTextEvent(sink, kWebTextCodeComposition, "ни", true);
+        RouteWebTextEvent(sink, kWebTextCodeBackspace, {}, true);
+        RouteWebTextEvent(sink, kWebTextCodeEnter, {}, true);
+        RouteWebTextEvent(sink, kWebTextCodeClosed, {}, true);
+        RouteWebTextEvent(sink, -1, "x", true);
+
+        EXPECT_EQ(sink.calls, (Vector<String>{"text:a", "composition:ни", "backspace", "enter", "closed"}));
+    }
+
+    TEST(SDLWebTextInputSinkTest, ASinkGetsNoKeyboardInputWhenItDoesNotReachTheGameButStillTheClose) {
+        RecordingSink sink;
+        RouteWebTextEvent(sink, kWebTextCodeText, "a", false);
+        RouteWebTextEvent(sink, kWebTextCodeBackspace, {}, false);
+        RouteWebTextEvent(sink, kWebTextCodeClosed, {}, false);
+
+        EXPECT_EQ(sink.calls, (Vector<String>{"closed"}));
+    }
+
     class SDLWebTextInputTest : public ::testing::Test {
     protected:
         void SetUp() override {

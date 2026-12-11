@@ -64,6 +64,7 @@ namespace BECore {
         ImGuiSizeProfile _appliedProfile = ImGuiSizeProfile::Pointer;
         ImGuiTouchInput _touchInput;
         ImGuiSoftKeyboard _softKeyboard;
+        ImGuiWebTextSink _webText;
         FrameToken _frameToken;  // ImGui reads its input, lays out and animates in every frame: frames on demand run at the full rate while this widget lives
     };
 

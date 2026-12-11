@@ -356,4 +356,101 @@ namespace BECore::Tests {
         EXPECT_NEAR(ImGui::GetMainViewport()->WorkSize.y, kDisplaySize.y, kTolerance);
     }
 
+    namespace {
+
+        String TextOf(const Array<char, kFieldSize>& field) {
+            return String(field.data());
+        }
+
+    }  // namespace
+
+    TEST_F(ImGuiSoftKeyboardFieldTest, TextTypedThroughTheSinkAppearsInTheFocusedField) {
+        ImGuiWebTextSink sink;
+        EXPECT_FALSE(sink.HasFocus());
+        ClickField(3);
+        Frames();
+        ASSERT_TRUE(sink.HasFocus());
+        RouteWebTextEvent(sink, kWebTextCodeText, "ab", true);
+        RouteWebTextEvent(sink, kWebTextCodeText, "в", true);
+        Frames();
+        EXPECT_EQ(TextOf(_fields[3]), "abв");
+        EXPECT_EQ(TextOf(_fields[2]), "");
+    }
+
+    TEST_F(ImGuiSoftKeyboardFieldTest, BackspaceThroughTheSinkDeletesOneCharacter) {
+        ImGuiWebTextSink sink;
+        ClickField(3);
+        Frames();
+        RouteWebTextEvent(sink, kWebTextCodeText, "abc", true);
+        Frames();
+        RouteWebTextEvent(sink, kWebTextCodeBackspace, {}, true);
+        Frames();
+        EXPECT_EQ(TextOf(_fields[3]), "ab");
+    }
+
+    TEST_F(ImGuiSoftKeyboardFieldTest, EnterThroughTheSinkEndsASingleLineField) {
+        ImGuiWebTextSink sink;
+        ClickField(3);
+        Frames();
+        RouteWebTextEvent(sink, kWebTextCodeText, "ab", true);
+        Frames();
+        ASSERT_NE(ImGui::GetActiveID(), 0u);
+        RouteWebTextEvent(sink, kWebTextCodeEnter, {}, true);
+        Frames();
+        EXPECT_EQ(ImGui::GetActiveID(), 0u);
+        EXPECT_FALSE(sink.HasFocus());
+        EXPECT_EQ(TextOf(_fields[3]), "ab");
+    }
+
+    TEST_F(ImGuiSoftKeyboardFieldTest, ACompositionIsNotTypedUntilItIsCommitted) {
+        ImGuiWebTextSink sink;
+        ClickField(3);
+        Frames();
+        RouteWebTextEvent(sink, kWebTextCodeComposition, "ни", true);
+        Frames();
+        EXPECT_EQ(TextOf(_fields[3]), "");
+        RouteWebTextEvent(sink, kWebTextCodeComposition, "", true);
+        RouteWebTextEvent(sink, kWebTextCodeText, "ни", true);
+        Frames();
+        EXPECT_EQ(TextOf(_fields[3]), "ни");
+    }
+
+    TEST_F(ImGuiSoftKeyboardFieldTest, AClosedKeyboardIsAskedForOnceAndLeavesTheTextAlone) {
+        ImGuiWebTextSink sink;
+        ClickField(3);
+        Frames();
+        RouteWebTextEvent(sink, kWebTextCodeText, "ab", true);
+        Frames();
+        EXPECT_FALSE(sink.TakeClosed());
+        RouteWebTextEvent(sink, kWebTextCodeClosed, {}, true);
+        EXPECT_TRUE(sink.TakeClosed());
+        EXPECT_FALSE(sink.TakeClosed());
+        ImGui::ClearActiveID();
+        Frames();
+        EXPECT_FALSE(sink.HasFocus());
+        EXPECT_EQ(TextOf(_fields[3]), "ab");
+    }
+
+    TEST_F(ImGuiSoftKeyboardFieldTest, NothingIsTypedWhenTheKeyboardDoesNotReachTheGame) {
+        ImGuiWebTextSink sink;
+        ClickField(3);
+        Frames();
+        RouteWebTextEvent(sink, kWebTextCodeText, "ab", false);
+        RouteWebTextEvent(sink, kWebTextCodeBackspace, {}, false);
+        Frames();
+        EXPECT_EQ(TextOf(_fields[3]), "");
+        EXPECT_NE(ImGui::GetActiveID(), 0u);
+    }
+
+    TEST_F(ImGuiSoftKeyboardFieldTest, AFieldOfTheGameKeepsThePagesInput) {
+        ImGuiWebTextSink sink;
+        RecordingTextHandler gameField;
+        CoreManager::GetUIInput().GetTextInput().Focus(gameField);
+        ClickField(3);
+        Frames();
+        EXPECT_TRUE(ImGui::GetIO().WantTextInput);
+        EXPECT_FALSE(sink.HasFocus());
+        CoreManager::GetUIInput().GetTextInput().Release(gameField);
+    }
+
 }  // namespace BECore::Tests

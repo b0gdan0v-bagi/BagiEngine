@@ -4,6 +4,7 @@
 #include <BECore/Math/Vec2.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <CoreSDL/SDLWebTextInput.h>
 #include <cstdint>
 #include <imgui.h>
 
@@ -79,6 +80,30 @@ namespace BECore {
         ImGuiPlatformImeData _field;
         float _inset = 0.0f;  ///< what the work-area hook answered last, in window units
         int _scrollFramesLeft = 0;
+    };
+
+    /**
+     * @brief Takes the events of the page's hidden input for ImGui's text field: the way a browser's soft keyboard types into the editor.
+     *
+     * Text goes to ImGui's character queue, Backspace and Enter are a key press. A composition is not shown (ImGui has no preedit display) and its text arrives
+     * when it is committed. A closed keyboard cannot clear the field's activity from the middle of a frame, so it is kept for TakeClosed, which the widget asks
+     * right after `NewFrame`. Works on the current ImGui context; main thread.
+     */
+    class ImGuiWebTextSink final : public IWebTextSink {
+    public:
+        /// A field of ImGui wants text and no field of the game holds the text focus (a game field owns the page's input then)
+        [[nodiscard]] bool HasFocus() const override;
+        void Text(StringView utf8) override;
+        void Composition(StringView composition) override;
+        void Backspace() override;
+        void Enter() override;
+        void Closed() override;
+
+        /// true once after the keyboard closed; the caller ends the field's activity (`ImGui::ClearActiveID`), which leaves it with what was typed
+        [[nodiscard]] bool TakeClosed();
+
+    private:
+        bool _closed = false;
     };
 
 }  // namespace BECore

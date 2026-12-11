@@ -10,6 +10,9 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Time/Time.h>
 #include <CoreSDL/SDLMainWindow.h>
+#ifdef __EMSCRIPTEN__
+#include <CoreSDL/SDLWebTextInput.h>
+#endif
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Events/SDLEvents.h>
@@ -221,7 +224,14 @@ namespace BECore {
         ApplyWindowScale();
         ImGuiIO& io = ImGui::GetIO();
         io.DeltaTime = ImGuiFrameSeconds(CoreManager::GetControlService().IsManualClock(), CoreManager::GetTime().GetDeltaTime(), io.DeltaTime);
+#ifdef __EMSCRIPTEN__
+        // Before NewFrame, which reads the characters and keys the page's keyboard typed; the keyboard reaches ImGui's field, so no game gate holds it back
+        PollWebTextInput(_webText, true);
+#endif
         ImGui::NewFrame();
+        if (_webText.TakeClosed() && io.WantTextInput) {
+            ImGui::ClearActiveID();
+        }
         // Before any window of the frame begins: a finger's drag is decided with the frame's input and before an item has read it
         _touchInput.Update(io);
         _softKeyboard.Update();

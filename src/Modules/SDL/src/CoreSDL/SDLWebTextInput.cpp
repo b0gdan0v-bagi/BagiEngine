@@ -21,9 +21,45 @@ extern "C" EMSCRIPTEN_KEEPALIVE void BagiWebTextInputWake() {
 
 namespace BECore {
 
-    void RouteWebTextEvent(UITextInput& input, int code, StringView text, bool keyboardReachesGame) {
+    namespace {
+
+        class UITextInputSink final : public IWebTextSink {
+        public:
+            explicit UITextInputSink(UITextInput& input) : _input(input) {}
+
+            [[nodiscard]] bool HasFocus() const override {
+                return _input.HasFocus();
+            }
+
+            void Text(StringView utf8) override {
+                _input.DispatchText(utf8);
+            }
+
+            void Composition(StringView composition) override {
+                _input.DispatchTextEditing(composition);
+            }
+
+            void Backspace() override {
+                _input.DispatchKeyDown(SDLK_BACKSPACE, SDL_KMOD_NONE, false);
+            }
+
+            void Enter() override {
+                _input.DispatchKeyDown(SDLK_RETURN, SDL_KMOD_NONE, false);
+            }
+
+            void Closed() override {
+                _input.Blur();
+            }
+
+        private:
+            UITextInput& _input;
+        };
+
+    }  // namespace
+
+    void RouteWebTextEvent(IWebTextSink& sink, int code, StringView text, bool keyboardReachesGame) {
         if (code == kWebTextCodeClosed) {
-            input.Blur();
+            sink.Closed();
             return;
         }
         if (!keyboardReachesGame) {
@@ -31,20 +67,25 @@ namespace BECore {
         }
         switch (code) {
             case kWebTextCodeText:
-                input.DispatchText(text);
+                sink.Text(text);
                 break;
             case kWebTextCodeComposition:
-                input.DispatchTextEditing(text);
+                sink.Composition(text);
                 break;
             case kWebTextCodeBackspace:
-                input.DispatchKeyDown(SDLK_BACKSPACE, SDL_KMOD_NONE, false);
+                sink.Backspace();
                 break;
             case kWebTextCodeEnter:
-                input.DispatchKeyDown(SDLK_RETURN, SDL_KMOD_NONE, false);
+                sink.Enter();
                 break;
             default:
                 break;
         }
+    }
+
+    void RouteWebTextEvent(UITextInput& input, int code, StringView text, bool keyboardReachesGame) {
+        UITextInputSink sink(input);
+        RouteWebTextEvent(sink, code, text, keyboardReachesGame);
     }
 
 #ifdef __EMSCRIPTEN__
@@ -255,8 +296,8 @@ namespace BECore {
         return KeyboardInsetUnits(static_cast<float>(measures[0]), static_cast<float>(measures[1]), static_cast<float>(measures[2]), windowWidthUnits);
     }
 
-    bool PollWebTextInput(UITextInput& input, bool keyboardReachesGame) {
-        if (!input.HasFocus()) {
+    bool PollWebTextInput(IWebTextSink& sink, bool keyboardReachesGame) {
+        if (!sink.HasFocus()) {
             return false;
         }
         bool any = false;
@@ -264,9 +305,14 @@ namespace BECore {
         for (int code = TakePageTextEvent(); code != kNoWebTextEvent; code = TakePageTextEvent()) {
             any = true;
             CopyPageText(text);
-            RouteWebTextEvent(input, code, StringView(text.data(), text.size()), keyboardReachesGame);
+            RouteWebTextEvent(sink, code, StringView(text.data(), text.size()), keyboardReachesGame);
         }
         return any;
+    }
+
+    bool PollWebTextInput(UITextInput& input, bool keyboardReachesGame) {
+        UITextInputSink sink(input);
+        return PollWebTextInput(sink, keyboardReachesGame);
     }
 #endif
 
