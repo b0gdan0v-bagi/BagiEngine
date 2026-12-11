@@ -57,6 +57,9 @@ namespace BECore {
      */
     [[nodiscard]] Optional<ColliderPlacement3D> PlaceCollider3D(const SceneNode& bodyNode, const PhysicsFrame3D& aboveBody, const SceneNode& node, const Vec3& offset, float unitsPerMeter);
 
+    /// The error for a collider that PlaceCollider3D() gives no placement
+    void ReportUnevenPlacement3D(ComponentProblems& problems);
+
     /**
      * @brief Makes the Jolt shape of a collider: ColliderComponent::BuildShape() gives it in the scene units of its node, before any scale
      *

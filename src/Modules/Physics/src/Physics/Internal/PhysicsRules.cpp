@@ -118,6 +118,20 @@ namespace BECore {
         return CheckPhysicsValue(velocity.z, -PhysicsLimits::kMaxAngularSpeed, PhysicsLimits::kMaxAngularSpeed, 0.0f, "angularVelocity", problems);
     }
 
+    Vec3 CheckLinearVelocity3D(const Vec3& velocity, float unitsPerMeter, ComponentProblems& problems) {
+        const float most = PhysicsLimits::kMaxSpeed * unitsPerMeter;
+        const float x = CheckPhysicsValue(velocity.x, -most, most, 0.0f, "linearVelocity", problems);
+        const float y = CheckPhysicsValue(velocity.y, -most, most, 0.0f, "linearVelocity", problems);
+        const float z = CheckPhysicsValue(velocity.z, -most, most, 0.0f, "linearVelocity", problems);
+        return {x / unitsPerMeter, y / unitsPerMeter, z / unitsPerMeter};
+    }
+
+    Vec3 CheckAngularVelocity3D(const Vec3& velocity, ComponentProblems& problems) {
+        const float most = PhysicsLimits::kMaxAngularSpeed;
+        return {CheckPhysicsValue(velocity.x, -most, most, 0.0f, "angularVelocity", problems), CheckPhysicsValue(velocity.y, -most, most, 0.0f, "angularVelocity", problems),
+                CheckPhysicsValue(velocity.z, -most, most, 0.0f, "angularVelocity", problems)};
+    }
+
     float CheckLinearDamping(float damping, ComponentProblems& problems) {
         return CheckPhysicsValue(damping, 0.0f, PhysicsLimits::kMaxDamping, 0.0f, "linearDamping", problems);
     }
@@ -134,6 +148,16 @@ namespace BECore {
         PhysicsBodyValues values;
         values.linearVelocity = CheckLinearVelocity(settings.linearVelocity, unitsPerMeter, problems);
         values.angularVelocity = CheckAngularVelocity(settings.angularVelocity, problems);
+        values.linearDamping = CheckLinearDamping(settings.linearDamping, problems);
+        values.angularDamping = CheckAngularDamping(settings.angularDamping, problems);
+        values.gravityScale = CheckGravityScale(settings.gravityScale, problems);
+        return values;
+    }
+
+    PhysicsBodyValues3D CheckBodyValues3D(const RigidBodySettings& settings, float unitsPerMeter, ComponentProblems& problems) {
+        PhysicsBodyValues3D values;
+        values.linearVelocity = CheckLinearVelocity3D(settings.linearVelocity, unitsPerMeter, problems);
+        values.angularVelocity = CheckAngularVelocity3D(settings.angularVelocity, problems);
         values.linearDamping = CheckLinearDamping(settings.linearDamping, problems);
         values.angularDamping = CheckAngularDamping(settings.angularDamping, problems);
         values.gravityScale = CheckGravityScale(settings.gravityScale, problems);

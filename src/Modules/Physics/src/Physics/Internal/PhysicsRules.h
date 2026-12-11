@@ -92,6 +92,15 @@ namespace BECore {
         float gravityScale = 1.0f;
     };
 
+    /// The numbers of a body as Jolt takes them: lengths in metres, the angular velocity in rad/s about each axis
+    struct PhysicsBodyValues3D {
+        Vec3 linearVelocity;
+        Vec3 angularVelocity;
+        float linearDamping = 0.0f;
+        float angularDamping = 0.0f;
+        float gravityScale = 1.0f;
+    };
+
     /// The numbers of the surface and the matter of a shape as Box2D takes them
     struct PhysicsMaterial {
         float density = 0.0f;
@@ -121,9 +130,13 @@ namespace BECore {
     [[nodiscard]] PhysicsWorldValues CheckWorldValues(const PhysicsWorld2DComponent& component, ComponentProblems& problems);
     [[nodiscard]] PhysicsWorld3DValues CheckWorld3DValues(const PhysicsWorld3DComponent& component, ComponentProblems& problems);
     [[nodiscard]] PhysicsBodyValues CheckBodyValues(const RigidBodySettings& settings, float unitsPerMeter, ComponentProblems& problems);
+    [[nodiscard]] PhysicsBodyValues3D CheckBodyValues3D(const RigidBodySettings& settings, float unitsPerMeter, ComponentProblems& problems);
     /// @p velocity in scene units per second, the answer in metres per second
     [[nodiscard]] b2Vec2 CheckLinearVelocity(const Vec3& velocity, float unitsPerMeter, ComponentProblems& problems);
     [[nodiscard]] float CheckAngularVelocity(const Vec3& velocity, ComponentProblems& problems);
+    /// The 3D twins: @p velocity in scene units per second, the answer in metres per second, all three components
+    [[nodiscard]] Vec3 CheckLinearVelocity3D(const Vec3& velocity, float unitsPerMeter, ComponentProblems& problems);
+    [[nodiscard]] Vec3 CheckAngularVelocity3D(const Vec3& velocity, ComponentProblems& problems);
     [[nodiscard]] float CheckLinearDamping(float damping, ComponentProblems& problems);
     [[nodiscard]] float CheckAngularDamping(float damping, ComponentProblems& problems);
     [[nodiscard]] float CheckGravityScale(float scale, ComponentProblems& problems);

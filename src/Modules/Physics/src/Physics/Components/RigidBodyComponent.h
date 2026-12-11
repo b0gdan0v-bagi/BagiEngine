@@ -39,7 +39,8 @@ namespace BECore {
      * positive, nor a dynamic one below a body that is not static. A write of the transform or of the box from outside teleports the body; a
      * kinematic body whose parents alone moved is driven after them. The flag of IComponent::IsEnabled() takes the body out of the simulation.
      * Velocities are in scene units per second, the angular one in radians per second; a 2D world reads x and y of the first and z of the second,
-     * a 3D one all three components of both.
+     * a 3D one all three components of both. A 3D world makes the Jolt body once the node has a collider with a shape, takes it out of the simulation
+     * while the component is disabled, and gives a body whose shapes have no density (`density` 0) a mass of 1 kg and no gravity.
      */
     class RigidBodyComponent : public IComponent {
         BE_CLASS(RigidBodyComponent, ICON = weight, CATEGORY = physics)

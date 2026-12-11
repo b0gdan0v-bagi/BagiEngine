@@ -4,7 +4,9 @@
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Internal/PhysicsRecords.h>
 #include <Physics/Internal/PhysicsRules.h>
+#include <Physics/Jolt/ColliderShapeBuilder3D.h>
 #include <Physics/Jolt/JoltWorld.h>
+#include <Physics/Jolt/PhysicsPose3D.h>
 #include <cstdint>
 
 namespace BECore {
@@ -16,12 +18,31 @@ namespace BECore {
         RigidBodyComponent* component = nullptr;
         RigidBodyType type = RigidBodyType::Dynamic;  // as the structure was last read: a write of the type reads it again
         bool underMovingBody = false;                 // as the tree was when its structure was last read
+        JPH::BodyID body;                             // invalid while Jolt has none
+        PhysicsBodyInputs3D seen;                     // of the node, as last taken from it or written into it
+        BodyPose3D pose;                              // of the body in metres, as last given to it or read from it
+        RigidBodySettings applied;                    // the fields as the body last took them
+        JPH::Vec3 ownVelocity = JPH::Vec3::sZero();   // with ownSpin: of a driven kinematic body, given back after the step
+        JPH::Vec3 ownSpin = JPH::Vec3::sZero();
+        Vector<JPH::ShapeRefC> shapes;                          // what the shape of the Jolt body is made of
+        Vector<JPH::ShapeRefC> nextShapes;                      // the shapes of the colliders of this step, in the order of their records; scratch of the sync
+        PhysicsMaterial material;                               // of the first collider with a shape, which is the body's: Jolt keeps friction and restitution per body
+        PhysicsBodyRefusal refused = PhysicsBodyRefusal::None;  // why there is no body, and that was logged
+        bool massless = false;                                  // no shape has a density: the body gets a mass of 1 kg and no gravity, and is moved by what pushes it
+        bool driven = false;                                    // carried to a target in this step
+        bool wake = false;                                      // moved or reshaped from outside: what touches it wakes after the step
+        bool reported = false;                                  // a value out of range was logged
+        bool noRoom = false;                                    // Jolt has no room for another body, and that was logged
     };
 
     struct PhysicsColliderRecord3D {
         ColliderComponent* component = nullptr;
         RigidBodyComponent* owner = nullptr;  // as the tree was when its structure was last read
+        JPH::ShapeRefC shape;                 // null while it has none
+        PhysicsMaterial material;             // as last checked
+        ColliderPlacement3D built;            // with shape: what the last try to make the shape was for
         bool stale = true;                    // to be made again whatever its placement says
+        bool reported = false;                // what keeps it from being what was written was logged
     };
 
     /// What a PhysicsWorld3D holds
@@ -34,6 +55,7 @@ namespace BECore {
         uint64_t stepCount = 0;
         uint32_t threads = 0;              // PhysicsWorld3D::SetThreadCount()
         uint64_t seenMoveCount = 0;        // Scene::GetMoveCount() when the structure was last read
+        bool broadPhaseFresh = false;      // a world just built: its first bodies are put in order once they are made
         bool structureStale = true;        // bodies or colliders came, left or changed their type: who owns what is read again
         bool conflictReported = false;     // the scene has both kinds of world component, and that was logged
         bool updateErrorReported = false;  // Jolt dropped contacts of a step, and that was logged

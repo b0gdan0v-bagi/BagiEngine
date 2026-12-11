@@ -9,10 +9,6 @@ namespace BECore {
 
     namespace {
 
-        JPH::Vec3 ToJolt(const Vec3& value) {
-            return JPH::Vec3(value.x, value.y, value.z);
-        }
-
         /// The turn @p rotation stands for; a quaternion that has no direction (zero, or not a number) is no turn
         JPH::Quat ToJoltRotation(const Quat& rotation) {
             const float length = std::sqrt(rotation.x * rotation.x + rotation.y * rotation.y + rotation.z * rotation.z + rotation.w * rotation.w);
@@ -81,10 +77,13 @@ namespace BECore {
         return {inputs.above.Apply(ToJolt(inputs.position)), (inputs.above.rotation * ToJoltRotation(inputs.rotation)).Normalized()};
     }
 
+    void WritePosition3D(const PhysicsFrame3D& above, const JPH::Vec3& position, TransformComponent& transform) {
+        transform.SetPosition(ToVec3(above.Invert(position)));
+    }
+
     void WritePose3D(const PhysicsFrame3D& above, const BodyPose3D& pose, TransformComponent& transform) {
-        const JPH::Vec3 position = above.Invert(pose.position);
         const JPH::Quat rotation = (above.rotation.Conjugated() * pose.rotation).Normalized();
-        transform.SetPosition({position.GetX(), position.GetY(), position.GetZ()});
+        WritePosition3D(above, pose.position, transform);
         transform.SetRotation({rotation.GetX(), rotation.GetY(), rotation.GetZ(), rotation.GetW()});
     }
 

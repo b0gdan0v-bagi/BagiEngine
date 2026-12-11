@@ -24,6 +24,14 @@ namespace BECore {
     class SceneNode;
     class TransformComponent;
 
+    [[nodiscard]] inline JPH::Vec3 ToJolt(const Vec3& value) {
+        return JPH::Vec3(value.x, value.y, value.z);
+    }
+
+    [[nodiscard]] inline Vec3 ToVec3(const JPH::Vec3& value) {
+        return {value.GetX(), value.GetY(), value.GetZ()};
+    }
+
     /// A map of space that turns, scales evenly and moves: v -> position + scale * (rotation v)
     struct PhysicsFrame3D {
         JPH::Vec3 position = JPH::Vec3::sZero();
@@ -89,6 +97,9 @@ namespace BECore {
 
     /// Moves and turns @p transform so that its node stands at @p pose, in scene units, in the scene: the whole rotation is written
     void WritePose3D(const PhysicsFrame3D& above, const BodyPose3D& pose, TransformComponent& transform);
+
+    /// Moves @p transform so that its node stands at @p position, in scene units, in the scene; the rotation stays as it is
+    void WritePosition3D(const PhysicsFrame3D& above, const JPH::Vec3& position, TransformComponent& transform);
 
     /// Where a body of @p inputs stands, in metres; empty when that is farther than Jolt takes, or is not a number
     [[nodiscard]] Optional<BodyPose3D> ToBodyPose3D(const PhysicsBodyInputs3D& inputs, float unitsPerMeter);

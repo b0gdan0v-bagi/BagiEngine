@@ -8,19 +8,13 @@
 #include <Physics/Components/PhysicsWorld3DComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
+#include <Physics/Jolt/PhysicsBodySync3D.h>
+#include <Physics/Jolt/PhysicsColliderSync3D.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
 #include <Physics/PhysicsWorld2D.h>
 #include <TaskSystem/TaskManager.h>
 
 namespace BECore {
-
-    namespace {
-
-        JPH::Vec3 ToJolt(const Vec3& value) {
-            return JPH::Vec3(value.x, value.y, value.z);
-        }
-
-    }  // namespace
 
     PhysicsWorld3D::PhysicsWorld3D(Scene& scene) : _scene(scene), _state(MakeUnique<PhysicsWorld3DState>()) {}
 
@@ -102,11 +96,21 @@ namespace BECore {
             Build(component);
         }
         ReadStructure();
+        SyncPhysicsBodies3D(state, deltaTime);
+        SyncPhysicsColliders3D(state);
+        SyncPhysicsBodyShapes3D(state);
+        if (state.broadPhaseFresh) {
+            // Jolt's advice for the bodies a world starts with
+            state.broadPhaseFresh = false;
+            state.world.GetSystem().OptimizeBroadPhase();
+        }
         const JPH::EPhysicsUpdateError error = state.world.Step(deltaTime);
         if (error != JPH::EPhysicsUpdateError::None && !state.updateErrorReported) {
             state.updateErrorReported = true;
             LOG_ERROR("Physics: the Jolt world of the scene '{}' ran out of room in a step (error {}): it drops contacts, raise 'maxBodies'", _scene.GetName().CStr(), static_cast<uint32_t>(error));
         }
+        SettlePhysicsBodies3D(state);
+        WritePhysicsBodies3D(state);
         ++state.stepCount;
         return true;
     }
@@ -124,6 +128,7 @@ namespace BECore {
         world.gravity = ToJolt(state.built.gravity);
         state.world.Build(world);
         state.updateErrorReported = false;
+        state.broadPhaseFresh = true;
         LogPhysicsProblems(settings, problems);
         // The order of creation is part of the result: the same content builds the same world, however its components came to register
         SortRecordsByTree();
@@ -151,8 +156,29 @@ namespace BECore {
     }
 
     void PhysicsWorld3D::RemoveBody(RigidBodyComponent& component, PassKey<RigidBodyComponent>) {
+        DestroyPhysicsBody3D(*_state, _state->bodies.Get(component));
         _state->bodies.Remove(component);
         _state->structureStale = true;
+    }
+
+    void PhysicsWorld3D::ApplyEnabled(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) {
+        if (IsBuilt()) {
+            SwitchPhysicsBody3D(*_state, _state->bodies.Get(component), component.IsEnabled());
+        }
+    }
+
+    void PhysicsWorld3D::ApplyLinearVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) {
+        PhysicsBodyRecord3D& record = _state->bodies.Get(component);
+        if (IsBuilt()) {
+            ApplyPhysicsBodyField3D(*_state, record, "linearVelocity");
+        }
+    }
+
+    void PhysicsWorld3D::ApplyAngularVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) {
+        PhysicsBodyRecord3D& record = _state->bodies.Get(component);
+        if (IsBuilt()) {
+            ApplyPhysicsBodyField3D(*_state, record, "angularVelocity");
+        }
     }
 
     void PhysicsWorld3D::ApplyField(const RigidBodyComponent& component, StringView field, PassKey<RigidBodyComponent>) {
@@ -161,18 +187,34 @@ namespace BECore {
         if (field.empty() ? component.GetBodyType() != record.type : field == "bodyType") {
             _state->structureStale = true;
         }
+        if (IsBuilt()) {
+            ApplyPhysicsBodyField3D(*_state, record, field);
+        }
     }
 
-    Optional<Vec3> PhysicsWorld3D::FindLinearVelocity(const RigidBodyComponent&, PassKey<RigidBodyComponent>) const {
-        return {};
+    Optional<Vec3> PhysicsWorld3D::FindLinearVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) const {
+        const PhysicsWorld3DState& state = *_state;
+        const JPH::BodyID body = state.bodies.Get(component).body;
+        const JPH::BodyInterface& bodies = state.world.GetSystem().GetBodyInterfaceNoLock();
+        if (body.IsInvalid() || !bodies.IsAdded(body)) {
+            return {};
+        }
+        return ToVec3(bodies.GetLinearVelocity(body)) * state.built.unitsPerMeter;
     }
 
-    Optional<Vec3> PhysicsWorld3D::FindAngularVelocity(const RigidBodyComponent&, PassKey<RigidBodyComponent>) const {
-        return {};
+    Optional<Vec3> PhysicsWorld3D::FindAngularVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) const {
+        const PhysicsWorld3DState& state = *_state;
+        const JPH::BodyID body = state.bodies.Get(component).body;
+        const JPH::BodyInterface& bodies = state.world.GetSystem().GetBodyInterfaceNoLock();
+        if (body.IsInvalid() || !bodies.IsAdded(body)) {
+            return {};
+        }
+        return ToVec3(bodies.GetAngularVelocity(body));
     }
 
-    bool PhysicsWorld3D::IsAwake(const RigidBodyComponent&, PassKey<RigidBodyComponent>) const {
-        return false;
+    bool PhysicsWorld3D::IsAwake(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) const {
+        const JPH::BodyID body = _state->bodies.Get(component).body;
+        return !body.IsInvalid() && _state->world.GetSystem().GetBodyInterfaceNoLock().IsActive(body);
     }
 
     void PhysicsWorld3D::AddCollider(ColliderComponent& component, PassKey<ColliderComponent>) {

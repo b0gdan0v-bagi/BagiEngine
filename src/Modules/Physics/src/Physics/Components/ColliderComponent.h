@@ -52,13 +52,14 @@ namespace BECore {
         [[nodiscard]] float GetDensity() const {
             return _density;
         }
+        /// In a 3D world a body has one friction and one restitution, those of its first collider that has a shape
         [[nodiscard]] float GetFriction() const {
             return _friction;
         }
         [[nodiscard]] float GetRestitution() const {
             return _restitution;
         }
-        /// True for a shape that pushes nothing and nothing pushes
+        /// True for a shape that pushes nothing and nothing pushes; a 3D world makes no shape of one yet, and warns
         [[nodiscard]] bool IsSensor() const {
             return _sensor;
         }

@@ -50,9 +50,14 @@ namespace BECore {
 
         void AddBody(RigidBodyComponent& component, PassKey<RigidBodyComponent>);
         void RemoveBody(RigidBodyComponent& component, PassKey<RigidBodyComponent>);
+        /// After the body was switched on or off: it leaves the simulation, or comes back with the velocities of its fields
+        void ApplyEnabled(const RigidBodyComponent& component, PassKey<RigidBodyComponent>);
+        /// After the field was written through its setter: the live body takes it
+        void ApplyLinearVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>);
+        void ApplyAngularVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>);
         /// After a field of the body was written, @p field its name, empty when the writer does not say which
         void ApplyField(const RigidBodyComponent& component, StringView field, PassKey<RigidBodyComponent>);
-        /// Empty while the component has no Jolt body that is switched on
+        /// In scene units per second; empty while the component has no Jolt body that is switched on
         [[nodiscard]] Optional<Vec3> FindLinearVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) const;
         [[nodiscard]] Optional<Vec3> FindAngularVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) const;
         [[nodiscard]] bool IsAwake(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) const;

@@ -69,6 +69,10 @@ namespace BECore {
         return placement;
     }
 
+    void ReportUnevenPlacement3D(ComponentProblems& problems) {
+        problems.Add(ContentSeverity::Error, {}, "a scale from the collider up to the body, the body's own included, is not even and positive: no shape is made");
+    }
+
     void ColliderShapeBuilder3D::Refuse(StringView field, FunctionRef<String()> message) {
         if (_problems != nullptr) {
             _problems->Add(ContentSeverity::Error, field, message());

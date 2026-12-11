@@ -69,6 +69,9 @@ namespace BECore {
         if (_world != nullptr) {
             _world->ApplyEnabled(*this, {});
         }
+        if (_world3D != nullptr) {
+            _world3D->ApplyEnabled(*this, {});
+        }
     }
 
     Vec3 RigidBodyComponent::GetLinearVelocity() const {
@@ -89,6 +92,9 @@ namespace BECore {
         if (_world != nullptr) {
             _world->ApplyLinearVelocity(*this, {});
         }
+        if (_world3D != nullptr) {
+            _world3D->ApplyLinearVelocity(*this, {});
+        }
     }
 
     Vec3 RigidBodyComponent::GetAngularVelocity() const {
@@ -108,6 +114,9 @@ namespace BECore {
         _angularVelocity = velocity;
         if (_world != nullptr) {
             _world->ApplyAngularVelocity(*this, {});
+        }
+        if (_world3D != nullptr) {
+            _world3D->ApplyAngularVelocity(*this, {});
         }
     }
 
