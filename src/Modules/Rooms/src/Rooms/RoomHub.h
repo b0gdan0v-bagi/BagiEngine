@@ -148,7 +148,7 @@ namespace BECore {
         /// of the verifier, or its refusal. Spends nothing: AdmitMember does, and the same handler calls both, or one ticket admits twice
         [[nodiscard]] std::expected<Optional<RoomTicketClaims>, ControlError> CheckTicket(StringView ticket);
         /// Room::AddMember under the account of @p claims, which CheckTicket gave. The ticket is spent only when the room took the member
-        [[nodiscard]] std::expected<RoomMemberJoined, ControlError> AdmitMember(Room& room, StringView name, const Optional<RoomTicketClaims>& claims, RoomTime now);
+        [[nodiscard]] std::expected<RoomMemberJoined, ControlError> AdmitMember(Room& room, StringView name, const Optional<RoomTicketClaims>& claims);
 
         void HandleCreate(ConnectionId id, Connection& connection, const CreateRoomMessage& message, RoomTime now);
         void HandleJoin(ConnectionId id, Connection& connection, const JoinRoomMessage& message, RoomTime now);

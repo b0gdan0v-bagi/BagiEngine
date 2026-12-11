@@ -25,6 +25,7 @@ namespace BECore {
             return {_points.data(), _points.size()};
         }
 
+        using ColliderComponent::BuildShape;
         void BuildShape(ColliderShapeBuilder& builder) const override;
 
     private:

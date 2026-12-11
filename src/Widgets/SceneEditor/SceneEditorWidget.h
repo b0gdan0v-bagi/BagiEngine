@@ -34,6 +34,7 @@ namespace BECore {
 
     class ConfigManager;
     class ContentDocuments;
+    class ControlService;
     class NodeFileImages;
     class NodeFileSync;
     class PrefabOverridesInspector;
@@ -89,6 +90,11 @@ namespace BECore {
             _nodeFileSync = &sync;
         }
 
+        /// `editor_selection` is registered on @p service in place of the program's, for a test that owns a `ControlService`; before Initialize, and it outlives the widget
+        void SetControlService(ControlService& service) {
+            _control = &service;
+        }
+
         /// The scene and the node files with unsaved changes, for `editor_state` (`.claude/rules/control-editor-api.md`); nothing without an active scene
         void AppendDocuments(Vector<EditorDocumentState>& out);
         void Update() override;
@@ -104,6 +110,7 @@ namespace BECore {
         [[nodiscard]] SceneInspectedNode GetInspected() const override;
         void RenameInspected(StringView name) override;
         void SetInspectedLayer(int32_t layer) override;
+        [[nodiscard]] SceneSelectionRead ReadSelection() override;
 
     private:
         bool _open = true;  // the window's close button and its `view.*` command; a closed panel is skipped like a hidden dock tab
@@ -150,6 +157,10 @@ namespace BECore {
 
         /// Lets go of what the hierarchy panel, the UI element selection and the cards keep of the tree, and forgets what was announced, so the next announcement is made whatever it holds
         void ForgetTreePointers();
+
+        /// Drops the selected nodes that are no longer in the adopted scene and makes the primary the selected one; false (nothing selected) when the adopted scene is not the active one or in remote
+        /// mode
+        bool PruneSelection();
 
         /// Replaces @p out with the runtime ids of the selected nodes of the adopted scene that are alive, the primary last; none in remote mode
         void CollectSelectedIds(Vector<uint64_t>& out);
@@ -292,6 +303,7 @@ namespace BECore {
         RemoteSceneView _remoteView;
         bool _showsRemote = false;                  // the local selection was dropped for the remote mode that is on
         ConfigManager* _configManager = nullptr;    // null: the program's
+        ControlService* _control = nullptr;         // null: the program's; where `editor_selection` is registered
         IntrusivePtr<UIElement> _inexactUIElement;  // the element whose last edit the layout limits kept from being exact (the inspector warns)
         bool _focusRequested = false;               // a reveal was asked for: the window comes to the front on the next Update (never inside the event), so a background dock tab shows the hierarchy
 
@@ -302,8 +314,9 @@ namespace BECore {
 
         EditorDocumentsHandle _documents;   // the source of `editor_state`, ends with the widget
         SceneEditorHostHandle _hostHandle;  // ends with the widget, so a model never reaches a dead one
-        PanelSlotHandle _componentsSlot;    // the same for the inspector bar's slot
-        EditorPanelHandle _panelHandle;     // the workspaces open and close the panel through it
+        bool _controlRegistered = false;
+        PanelSlotHandle _componentsSlot;  // the same for the inspector bar's slot
+        EditorPanelHandle _panelHandle;   // the workspaces open and close the panel through it
     };
 
 }  // namespace BECore

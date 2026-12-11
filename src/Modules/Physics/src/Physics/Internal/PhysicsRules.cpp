@@ -1,5 +1,6 @@
 #include "PhysicsRules.h"
 
+#include <BECore/Application/ApplicationConfig.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
@@ -8,10 +9,14 @@
 #include <Physics/Components/ColliderComponent.h>
 #include <Physics/Components/JointComponent.h>
 #include <Physics/Components/PhysicsWorld2DComponent.h>
+#include <Physics/Components/PhysicsWorld3DComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Internal/PhysicsPose.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
+#include <Physics/Jolt/PhysicsWorld3DState.h>
 #include <Physics/PhysicsWorld2D.h>
+#include <Physics/PhysicsWorld3D.h>
+#include <TaskSystem/ThreadPool.h>
 #include <cmath>
 
 namespace BECore {
@@ -21,6 +26,15 @@ namespace BECore {
         float CheckDensity(float density, ComponentProblems& problems) {
             const float least = density > 0.0f ? PhysicsLimits::kMinDensity : 0.0f;
             return CheckPhysicsValue(density, least, PhysicsLimits::kMaxDensity, 1.0f, "density", problems);
+        }
+
+        /// Not above 0 is no scale at all, where one past a bound is that bound
+        float CheckUnitsPerMeter(float units, float fallback, ComponentProblems& problems) {
+            if (units > 0.0f) {
+                return CheckPhysicsValue(units, PhysicsLimits::kMinUnitsPerMeter, PhysicsLimits::kMaxUnitsPerMeter, fallback, "unitsPerMeter", problems);
+            }
+            problems.Add(ContentSeverity::Error, "unitsPerMeter", Format("'unitsPerMeter' is {}, not above 0: it is taken as {}", units, fallback));
+            return fallback;
         }
 
         PhysicsJointRefusal FindJointTarget(SceneNode& root, StringView path, String& segmentBuffer, PhysicsJointRefusal noNode, PhysicsJointRefusal noBody, RigidBodyComponent*& body) {
@@ -51,13 +65,7 @@ namespace BECore {
         const Vec3 gravity = component.GetGravity();
         values.gravity.x = CheckPhysicsValue(gravity.x, -PhysicsLimits::kMaxGravity, PhysicsLimits::kMaxGravity, 0.0f, "gravity", problems);
         values.gravity.y = CheckPhysicsValue(gravity.y, -PhysicsLimits::kMaxGravity, PhysicsLimits::kMaxGravity, PhysicsLimits::kDefaultGravity, "gravity", problems);
-        // Not above 0 is no scale at all, where one past a bound is that bound
-        const float units = component.GetUnitsPerMeter();
-        if (units > 0.0f) {
-            values.unitsPerMeter = CheckPhysicsValue(units, PhysicsLimits::kMinUnitsPerMeter, PhysicsLimits::kMaxUnitsPerMeter, PhysicsLimits::kDefaultUnitsPerMeter, "unitsPerMeter", problems);
-        } else {
-            problems.Add(ContentSeverity::Error, "unitsPerMeter", Format("'unitsPerMeter' is {}, not above 0: it is taken as {}", units, values.unitsPerMeter));
-        }
+        values.unitsPerMeter = CheckUnitsPerMeter(component.GetUnitsPerMeter(), values.unitsPerMeter, problems);
         const int32_t subSteps = component.GetSubSteps();
         values.subSteps = eastl::clamp(subSteps, PhysicsLimits::kMinSubSteps, PhysicsLimits::kMaxSubSteps);
         if (values.subSteps != subSteps) {
@@ -70,6 +78,40 @@ namespace BECore {
         return values;
     }
 
+    PhysicsWorld3DValues CheckWorld3DValues(const PhysicsWorld3DComponent& component, ComponentProblems& problems) {
+        PhysicsWorld3DValues values;
+        const Vec3 gravity = component.GetGravity();
+        values.gravity.x = CheckPhysicsValue(gravity.x, -PhysicsLimits::kMaxGravity, PhysicsLimits::kMaxGravity, 0.0f, "gravity", problems);
+        values.gravity.y = CheckPhysicsValue(gravity.y, -PhysicsLimits::kMaxGravity, PhysicsLimits::kMaxGravity, -PhysicsLimits::kDefaultGravity, "gravity", problems);
+        values.gravity.z = CheckPhysicsValue(gravity.z, -PhysicsLimits::kMaxGravity, PhysicsLimits::kMaxGravity, 0.0f, "gravity", problems);
+        values.unitsPerMeter = CheckUnitsPerMeter(component.GetUnitsPerMeter(), values.unitsPerMeter, problems);
+        const int32_t steps = component.GetCollisionSteps();
+        values.collisionSteps = eastl::clamp(steps, PhysicsLimits::kMinCollisionSteps, PhysicsLimits::kMaxCollisionSteps);
+        if (values.collisionSteps != steps) {
+            problems.Add(ContentSeverity::Error, "collisionSteps",
+                         Format("'collisionSteps' is {}, outside {} to {}: it is taken as {}", steps, PhysicsLimits::kMinCollisionSteps, PhysicsLimits::kMaxCollisionSteps, values.collisionSteps));
+        }
+        const uint32_t bodies = component.GetMaxBodies();
+        values.maxBodies = eastl::clamp(bodies, uint32_t{1}, PhysicsLimits::kMaxBodies);
+        if (values.maxBodies != bodies) {
+            problems.Add(ContentSeverity::Error, "maxBodies", Format("'maxBodies' is {}, outside {} to {}: it is taken as {}", bodies, 1, PhysicsLimits::kMaxBodies, values.maxBodies));
+        }
+        const float mostSpeed = PhysicsLimits::kMaxSpeed * values.unitsPerMeter;
+        const float hitSpeed = CheckPhysicsValue(component.GetHitSpeedThreshold(), 0.0f, mostSpeed, PhysicsLimits::kDefaultHitSpeed3D, "hitSpeedThreshold", problems);
+        values.hitSpeedThreshold = hitSpeed / values.unitsPerMeter;
+        return values;
+    }
+
+    uint32_t RequestedPhysicsThreads(uint32_t requested, const ThreadPool* pool) {
+        if (requested == 0) {
+            requested = LoadApplicationConfig().config._physicsThreads;
+        }
+        if (requested == 0) {
+            requested = pool != nullptr ? static_cast<uint32_t>(pool->GetThreadCount()) + 1 : 1;
+        }
+        return requested;
+    }
+
     b2Vec2 CheckLinearVelocity(const Vec3& velocity, float unitsPerMeter, ComponentProblems& problems) {
         const float most = PhysicsLimits::kMaxSpeed * unitsPerMeter;
         const float x = CheckPhysicsValue(velocity.x, -most, most, 0.0f, "linearVelocity", problems);
@@ -79,6 +121,20 @@ namespace BECore {
 
     float CheckAngularVelocity(const Vec3& velocity, ComponentProblems& problems) {
         return CheckPhysicsValue(velocity.z, -PhysicsLimits::kMaxAngularSpeed, PhysicsLimits::kMaxAngularSpeed, 0.0f, "angularVelocity", problems);
+    }
+
+    Vec3 CheckLinearVelocity3D(const Vec3& velocity, float unitsPerMeter, ComponentProblems& problems) {
+        const float most = PhysicsLimits::kMaxSpeed * unitsPerMeter;
+        const float x = CheckPhysicsValue(velocity.x, -most, most, 0.0f, "linearVelocity", problems);
+        const float y = CheckPhysicsValue(velocity.y, -most, most, 0.0f, "linearVelocity", problems);
+        const float z = CheckPhysicsValue(velocity.z, -most, most, 0.0f, "linearVelocity", problems);
+        return {x / unitsPerMeter, y / unitsPerMeter, z / unitsPerMeter};
+    }
+
+    Vec3 CheckAngularVelocity3D(const Vec3& velocity, ComponentProblems& problems) {
+        const float most = PhysicsLimits::kMaxAngularSpeed;
+        return {CheckPhysicsValue(velocity.x, -most, most, 0.0f, "angularVelocity", problems), CheckPhysicsValue(velocity.y, -most, most, 0.0f, "angularVelocity", problems),
+                CheckPhysicsValue(velocity.z, -most, most, 0.0f, "angularVelocity", problems)};
     }
 
     float CheckLinearDamping(float damping, ComponentProblems& problems) {
@@ -103,6 +159,16 @@ namespace BECore {
         return values;
     }
 
+    PhysicsBodyValues3D CheckBodyValues3D(const RigidBodySettings& settings, float unitsPerMeter, ComponentProblems& problems) {
+        PhysicsBodyValues3D values;
+        values.linearVelocity = CheckLinearVelocity3D(settings.linearVelocity, unitsPerMeter, problems);
+        values.angularVelocity = CheckAngularVelocity3D(settings.angularVelocity, problems);
+        values.linearDamping = CheckLinearDamping(settings.linearDamping, problems);
+        values.angularDamping = CheckAngularDamping(settings.angularDamping, problems);
+        values.gravityScale = CheckGravityScale(settings.gravityScale, problems);
+        return values;
+    }
+
     PhysicsMaterial CheckMaterial(const ColliderComponent& component, ComponentProblems& problems) {
         PhysicsMaterial material;
         material.density = CheckDensity(component.GetDensity(), problems);
@@ -121,6 +187,15 @@ namespace BECore {
         }
         problems.Add(ContentSeverity::Error, "offset", "'offset' is not a number: no shape is made");
         return false;
+    }
+
+    void NumberPhysicsComponents(const SceneNode& node, HashMap<const IComponent*, uint32_t>& order) {
+        for (const auto& component : node.GetComponents()) {
+            order.emplace(component.Get(), static_cast<uint32_t>(order.size()));
+        }
+        for (const auto& child : node.GetChildren()) {
+            NumberPhysicsComponents(*child, order);
+        }
     }
 
     RigidBodyComponent* FindBodyComponent(const SceneNode& node) {
@@ -151,14 +226,30 @@ namespace BECore {
         return nullptr;
     }
 
+    PhysicsWorldKind FindWorldKind(const Scene* scene) {
+        if (scene == nullptr) {
+            return PhysicsWorldKind::None;
+        }
+        const PhysicsWorld2D* const world2D = scene->FindSystem<PhysicsWorld2D>();
+        if (world2D != nullptr && !world2D->GetState().worlds.empty()) {
+            return PhysicsWorldKind::TwoD;
+        }
+        const PhysicsWorld3D* const world3D = scene->FindSystem<PhysicsWorld3D>();
+        return world3D != nullptr && !world3D->GetState().worlds.empty() ? PhysicsWorldKind::ThreeD : PhysicsWorldKind::None;
+    }
+
     float FindUnitsPerMeter(const SceneNode& node) {
         const Scene* const scene = node.TryGetScene();
-        const PhysicsWorld2D* const world = scene != nullptr ? scene->FindSystem<PhysicsWorld2D>() : nullptr;
-        if (world == nullptr || world->GetState().worlds.empty()) {
-            return PhysicsLimits::kDefaultUnitsPerMeter;
-        }
         ComponentProblems ignored;  // the world component reports its own
-        return CheckWorldValues(*world->GetState().worlds.front(), ignored).unitsPerMeter;
+        switch (FindWorldKind(scene)) {
+            case PhysicsWorldKind::None:
+                break;
+            case PhysicsWorldKind::TwoD:
+                return CheckWorldValues(*scene->FindSystem<PhysicsWorld2D>()->GetState().worlds.front(), ignored).unitsPerMeter;
+            case PhysicsWorldKind::ThreeD:
+                return CheckWorld3DValues(*scene->FindSystem<PhysicsWorld3D>()->GetState().worlds.front(), ignored).unitsPerMeter;
+        }
+        return PhysicsLimits::kDefaultUnitsPerMeter;
     }
 
     Optional<b2Transform> ToBodyPose(const PhysicsBodyInputs& inputs, float unitsPerMeter) {

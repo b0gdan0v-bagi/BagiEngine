@@ -30,8 +30,12 @@ namespace BECore::Stress::Tests {
 
         /// The scenes the app ships, from the source tree: the app's own content is not mounted in the test environment. Not through `__FILE__`, which
         /// is relative to the build folder under a ccache base_dir, and the benchmarks run the executable from the repository root
+        static Path ShippedConfig(const char* name) {
+            return Path(BagiContentRoots::kEngine) / "tools" / "stress" / "config" / name;
+        }
+
         static Path ShippedSceneConfig() {
-            return Path(BagiContentRoots::kEngine) / "tools" / "stress" / "config" / "SceneConfig.xml";
+            return ShippedConfig("SceneConfig.xml");
         }
 
         void StartGame(const Vector<String>& arguments = {}) {
@@ -87,15 +91,24 @@ namespace BECore::Stress::Tests {
             return *_manager->GetSceneByName(PoolString::Intern(name));
         }
 
-        /// The node `Field` of the scene @p sceneName
-        SceneNode& Field(const char* sceneName) const {
-            for (const auto& node : GetScene(sceneName).GetRootNode().GetChildren()) {
-                if (node->GetName() == "Field"_intern) {
+        /// The child of the root of @p scene named @p name; a failure and the root when there is none
+        static SceneNode& Node(Scene& scene, PoolString name) {
+            for (const auto& node : scene.GetRootNode().GetChildren()) {
+                if (node->GetName() == name) {
                     return *node;
                 }
             }
-            ADD_FAILURE() << "no node Field in " << sceneName;
-            return GetScene(sceneName).GetRootNode();
+            ADD_FAILURE() << "no node " << name.CStr() << " in " << scene.GetName().CStr();
+            return scene.GetRootNode();
+        }
+
+        SceneNode& Node(const char* sceneName, PoolString name) const {
+            return Node(GetScene(sceneName), name);
+        }
+
+        /// The node `Field` of the scene @p sceneName
+        SceneNode& Field(const char* sceneName) const {
+            return Node(sceneName, "Field"_intern);
         }
 
         IntrusivePtr<BECore::Tests::RecordingRenderer> _renderer;

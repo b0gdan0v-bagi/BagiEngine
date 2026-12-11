@@ -2,8 +2,8 @@
 
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
-#include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/IRenderTarget.h>
+#include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/TexelContent.h>
 #include <BECore/Utils/PassKey.h>
 #include <CoreVulkan/Gpu/VulkanGpuDevice.h>
@@ -95,32 +95,10 @@ namespace BECore {
             return static_cast<float>(_currentExtent.height);
         }
 
-        // Vulkan handles exposed for imgui_impl_vulkan integration
-        VkInstance GetVkInstance() const {
-            return _device.GetInstance();
-        }
-        VkPhysicalDevice GetVkPhysicalDevice() const {
-            return _device.GetPhysicalDevice();
-        }
         VkDevice GetVkDevice() const {
             return _device.GetDevice();
         }
-        VkQueue GetVkGraphicsQueue() const {
-            return _device.GetGraphicsQueue();
-        }
-        VkRenderPass GetVkRenderPass() const {
-            return GetBackBufferRenderPass();
-        }
-        uint32_t GetGraphicsQueueFamily() const {
-            return _device.GetQueueFamilies().graphicsFamily;
-        }
-        uint32_t GetCurrentImageIndex() const {
-            return _currentImageIndex;
-        }
         VkCommandBuffer GetCurrentCommandBuffer() const;
-        uint32_t GetMinImageCount() const {
-            return kMaxFramesInFlight;
-        }
 
         VkCommandPool GetCommandPool() const {
             return _commandPool;

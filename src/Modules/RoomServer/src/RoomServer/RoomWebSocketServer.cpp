@@ -71,10 +71,10 @@ namespace BECore {
             if (draining) {
                 connection->QueueClose(WebSocketCloseCode::kGoingAway, kStoppingReason);
             }
-            PushEvent(EventKind::Opened, connection->GetId(), _passAddress ? connection->GetClientAddress() : String());
+            PushEvent(RoomServerEventKind::Opened, connection->GetId(), _passAddress ? connection->GetClientAddress() : String());
         };
         handler.onMessage = [this](const WebSocketHandler::ConnectionPtr& connection, WebSocketMessageView message) {
-            return PushEvent(EventKind::Message, connection->GetId(), String(message.GetText()));
+            return PushEvent(RoomServerEventKind::Message, connection->GetId(), String(message.GetText()));
         };
         handler.onClosed = [this](const WebSocketHandler::ConnectionPtr& connection) {
             {
@@ -82,7 +82,7 @@ namespace BECore {
                 _connections.erase(connection->GetId());
             }
             _connectionsChanged.notify_all();
-            PushEvent(EventKind::Closed, connection->GetId(), {});
+            PushEvent(RoomServerEventKind::Closed, connection->GetId(), {});
         };
         return handler;
     }
@@ -184,7 +184,7 @@ namespace BECore {
         }
     }
 
-    bool RoomWebSocketServer::PushEvent(EventKind kind, ConnectionId connection, String text) {
+    bool RoomWebSocketServer::PushEvent(RoomServerEventKind kind, ConnectionId connection, String text) {
         const size_t size = text.size();
         {
             UniqueLock lock(_queueMutex);
@@ -240,7 +240,7 @@ namespace BECore {
             for (size_t i = 0; i < batch.size(); ++i) {
                 const Event& event = batch[i];
                 switch (event.kind) {
-                    case EventKind::Opened: {
+                    case RoomServerEventKind::Opened: {
                         BE_PROFILE_SCOPE("Room open");
                         const RoomTime now = Now();
                         if (const auto opened = FindConnection(event.connection)) {
@@ -249,12 +249,12 @@ namespace BECore {
                         hub.OnConnected(event.connection, now, event.text);
                         break;
                     }
-                    case EventKind::Message: {
+                    case RoomServerEventKind::Message: {
                         BE_PROFILE_SCOPE("Room message");
                         hub.OnMessage(event.connection, event.text, Now());
                         break;
                     }
-                    case EventKind::Closed: {
+                    case RoomServerEventKind::Closed: {
                         BE_PROFILE_SCOPE("Room close");
                         liveness.erase(event.connection);
                         hub.OnDisconnected(event.connection, Now());

@@ -113,6 +113,10 @@ namespace BECore::Fuzz {
     /// judged finite only for numbers that cannot overflow (the validator bounds sizes, not magnitudes)
     void FuzzSkeleton(const uint8_t* data, size_t size);
 
+    /// ReadShaderBinary (BECore/Renderer/Shader): a shader whose interface and blobs agree, written back as the very bytes it was read from; every
+    /// other file is a refusal that is a line for the log
+    void FuzzShaderBinary(const uint8_t* data, size_t size);
+
     /// The schema FuzzSaveEnvelope loads with; the save seeds are named after its versions (current, oldest, one outside each end)
     inline constexpr SaveSchema kFuzzSaveSchema{"FuzzGame", 3, 2};
 

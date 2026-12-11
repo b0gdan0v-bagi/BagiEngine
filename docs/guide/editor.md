@@ -26,6 +26,7 @@ At the top of the window, next to the menus, four buttons switch **workspaces**:
 | **Asset Browser** | hidden; docked in the `UI` and `Animation` workspaces | the content files as folders and a grid of pictures, with a search and a filter by kind | nothing; it can also rename and delete a file |
 | **Asset window** | opens on a double click in the Asset Browser, floating; one for each file | the path, the kind and the real file, the content files that name it, and below them what the kind of file has: a config's fields, a picture, a sound, a font, a UI screen, a 3D model | nothing; a config's window writes that config's file, on Save |
 | **Particle Editor** | hidden; `View` menu | the effect of the picked node's `ParticleEmitterComponent` as rows, with a live preview in the viewport and a list of presets | the scene's effect on Save of the Scene Editor; a preset of your own goes into the game's file `GameParticlePresets.xml` |
+| **Chat** | hidden; `View` menu, Agent Chat | a conversation with an agent that edits the content of the game for you (below) | nothing itself; the agent's edits are changes of the scene, unsaved until you ask it to save |
 | **Console** | hidden; `Ctrl+Shift+L` | the log, with filters, and a command line | nothing |
 | **Game** | hidden; `Ctrl+Shift+G` | the state, the actions and the fields that the running game offers | nothing |
 
@@ -54,6 +55,39 @@ There are more windows, and each is one menu item away: the Profiler (`Ctrl+Shif
 The Theme Editor (`View` menu) edits the theme file of the game, `UIThemes.xml`. Pick a theme in the list and it becomes the theme of the running game; each colour token of it has a swatch and the four channels, and a change recolours the open screens at once. A token that the theme does not define itself shows the default theme's colour and is marked `(default)`: editing it defines the token in this theme. **Duplicate** adds a theme with the colours of the shown one under the name you typed. **Save** changes only what you edited, so the order and the comments of the file stay; **Revert** puts the file's colours back. If the file has `<contrast text="text" on="plate" min="4.5"/>` lines, the panel shows the ratio of each pair in the shown theme and marks the ones below their minimum with `Fail`; the lines belong to the game, and a file with none says so. The panel adds no token and deletes none, because the tokens are the names your screens use.
 
 The Physics window (`View` menu) shows how many bodies the physics world of the scene has, how many are awake, its contacts and how long a step took; until the world has made its first step it says `No physics world is built`. **Pause** holds the physics alone while the rest of the game goes on, and a second click lets it run again. **Step** moves the paused physics on by one fixed step while a game plays, so you can watch a collision one step at a time. Switching to the game (`Ctrl+Shift+E`) resumes the physics.
+
+### The Chat panel
+
+The Chat panel (`View` menu, Agent Chat) is a conversation with an agent that changes the content of the game for you: "add a node called Fountain under the root and give it a red sprite". The agent is not part of the editor. It is a small program in `tools/agentchat/` that talks to a model and edits the game through the editor's control API, the same API the [control chapter](control-api.md) describes, so everything it does shows in the Activity window under the name `agentchat`. This part of the page was read from the code and its notes, not run with a logged-in account: the agent itself needs one, and the check of the repository runs it against a fake.
+
+- **Start the agent** runs that program (and turns the control API on if it is off). The line above the transcript says when it is ready. **Disconnect** ends it. Until it is ready a message waits in the panel and is sent when it connects.
+- **Send** (or Enter) sends the line. **Stop** ends the turn in work, **Clear** empties the conversation when no turn is in work. **Attach selection** adds the paths of the selected nodes to your line, so you can say "this one".
+- **One turn is one step of the History window.** All the scene changes the agent makes while it answers one message are a single step labelled `agent: <the start of your message>`, written by `agentchat`. **Undo** takes the whole turn back, and so does **Revert turn**, which is enabled only when that step is the newest one and nothing of yours is on top of it. A turn that changes nothing leaves no step. If you press Stop in the middle, what the agent had done stays as one step you can take back. If the agent saves the scene in the same turn, or undoes something, the turn is two steps, because the editor refuses those two while the step is being made.
+- **Nothing is saved until you ask.** The agent saves the scene or a file only when you tell it to. It cannot run a shell command, read your files outside the game's own docs, use git, or start or stop programs.
+- **Images.** The agent can make pictures through the Generate window, only with a preset that costs nothing, and its accept is the Accept button of that window, with the open form's settings.
+- **The last line** under the transcript says what the turn used: `Last turn: 120 tokens in, 34 out, $0.0123`, with the numbers the model's program reported. On a subscription the dollar number is that program's own figure, not a bill.
+- **The settings** are in `local.json` next to `local.example.json` in `tools/agentchat/` (git-ignored; copy the example). `backend` is `claude_code` (the `claude` program, logged in with your subscription) or `agent_sdk` (an API key, which bills the API); `fake` echoes your text and needs neither.
+
+<!-- source: tools/agentchat/local.example.json -->
+```json
+{
+  "backend": "claude_code",
+  "python": "",
+  "claude_code": {
+    "command": "claude",
+    "model": "",
+    "maxBudgetUsd": null
+  },
+  "agent_sdk": {
+    "apiKey": "",
+    "model": "",
+    "maxTurns": 30,
+    "maxBudgetUsd": null
+  }
+}
+```
+
+Your message is passed to the agent's tool program as a label, cut to its first 100 bytes, so it is visible in the process list of your machine while the turn runs.
 
 ### The editors of a field
 

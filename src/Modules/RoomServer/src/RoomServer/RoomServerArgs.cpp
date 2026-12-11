@@ -1,5 +1,6 @@
 #include "RoomServerArgs.h"
 
+#include <BECore/Utils/AsciiText.h>
 #include <RoomStore/MakeRoomStore.h>
 #include <Rooms/RoomCode.h>
 
@@ -19,24 +20,8 @@ namespace BECore {
         constexpr const char* kDeleteAccountFlag = "--delete-account";
 
         /// The settings that take a value, by the flag and the environment variable that set them
-        enum class Option : uint8_t {
-            Port,
-            Bind,
-            Origin,
-            MaxConnections,
-            MaxPerAddress,
-            MaxRoomsPerAddress,
-            LobbyTimeout,
-            TrustedProxyHops,
-            ComputerDelay,
-            ReconnectGrace,
-            PingInterval,
-            StatsInterval,
-            TurnLimit,
-            MinHostTurnLimit,
-            MaxHostTurnLimit,
-            ShutdownGrace
-        };
+        CORE_ENUM(Option, uint8_t, Port, Bind, Origin, MaxConnections, MaxPerAddress, MaxRoomsPerAddress, LobbyTimeout, TrustedProxyHops, ComputerDelay, ReconnectGrace, PingInterval, StatsInterval,
+                  TurnLimit, MinHostTurnLimit, MaxHostTurnLimit, ShutdownGrace)
 
         struct OptionInfo {
             Option option;
@@ -44,7 +29,7 @@ namespace BECore {
             const char* variable;
         };
 
-        constexpr size_t kOptionCount = static_cast<size_t>(Option::ShutdownGrace) + 1;  // ShutdownGrace stays the last Option
+        constexpr size_t kOptionCount = EnumUtils<Option>::Count();
 
         constexpr Array<OptionInfo, kOptionCount> kOptions{
             OptionInfo{Option::Port, "--port", "PORT"},
@@ -75,15 +60,6 @@ namespace BECore {
                 }
             }
             return nullptr;
-        }
-
-        StringView Trim(StringView text) {
-            constexpr StringView kBlanks = " \t\r\n";
-            const size_t first = text.find_first_not_of(kBlanks);
-            if (first == StringView::npos) {
-                return {};
-            }
-            return text.substr(first, text.find_last_not_of(kBlanks) - first + 1);
         }
 
         std::expected<int64_t, String> ParseNumber(StringView name, StringView text, int64_t min, int64_t max) {
@@ -286,7 +262,7 @@ namespace BECore {
                 StringView rest = value;
                 while (!rest.empty()) {
                     const size_t comma = rest.find(',');
-                    const StringView item = Trim(rest.substr(0, comma));
+                    const StringView item = AsciiText::TrimWhitespace(rest.substr(0, comma));
                     rest = comma == StringView::npos ? StringView() : rest.substr(comma + 1);
                     if (item.empty()) {
                         continue;

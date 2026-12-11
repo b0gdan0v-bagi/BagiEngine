@@ -28,6 +28,7 @@ namespace BECore::Fuzz {
             {"Glb", &FuzzGlb, "glb", 1},
             {"JpegSides", &FuzzJpegSides, "jpeg", 1},
             {"Skeleton", &FuzzSkeleton, "skeleton", 2},
+            {"ShaderBinary", &FuzzShaderBinary, "shader_binary", 1},
         };
         return targets;
     }

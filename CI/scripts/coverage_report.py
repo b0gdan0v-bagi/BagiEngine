@@ -26,7 +26,7 @@ import tempfile
 from pathlib import Path
 
 DEFAULT_PRESET = "macos-coverage"
-VENDORED_MODULES = ("EABase", "RmlUi", "box2d", "dr_libs", "fmt", "imgui", "pugixml", "stb", "tracy")
+VENDORED_MODULES = ("EABase", "RmlUi", "box2d", "JoltPhysics", "dr_libs", "fmt", "imgui", "pugixml", "stb", "tracy")
 PROFILE_FOLDER = "profraw"
 PROFILE_PATTERN = "*.profraw"
 # The first bytes of a Mach-O (64 bit, 32 bit, universal), an ELF and a PE file

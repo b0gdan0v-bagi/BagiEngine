@@ -7,6 +7,10 @@
 #include <Stress/StressSettings.h>
 #include <Stress/UiField.h>
 
+namespace BECore {
+    class Scene;
+}
+
 namespace BECore::SceneEvents {
     struct SceneUpdateEvent;
 }
@@ -18,9 +22,9 @@ namespace BECore::Stress {
      *        in English and Russian.
      *
      * The labels are `UIElement` + `UITextComponent` children of the canvas's root, made when `StressState::Version()` moved; the kept labels get their
-     * cells again, because the grid changes with the count. The canvas is invalidated once after the change. A language change is one
-     * `UIStrings::SetLanguage`: the strings' own version rewords the `{#key}` labels, no label is touched. A steady frame does nothing here.
-     * Does nothing without a stress context (`FindStressContext`).
+     * cells again, because the grid changes with the count and with the canvas's size (`CanvasView`), which is checked every frame. The canvas is invalidated once after the change. A language change
+     * is one `UIStrings::SetLanguage`: the strings' own version rewords the `{#key}` labels, no label is touched. A steady frame does nothing here. Does nothing without a stress context
+     * (`FindStressContext`).
      */
     class StressUiComponent : public IComponent {
         BE_CLASS(StressUiComponent, CATEGORY = logic)
@@ -48,8 +52,10 @@ namespace BECore::Stress {
 
         void OnUpdate(const SceneEvents::SceneUpdateEvent& event);
 
-        /// Brings the labels to @p count (appends or removes from the tail) and places all of them on the grid
-        void Rebuild(UICanvasComponent& canvas, uint32_t count);
+        /// The rectangle of canvas units the labels are placed in
+        static FieldView CanvasView(const UICanvasComponent& canvas, const Scene& scene);
+        /// Brings the labels to @p count (appends or removes from the tail; the removal is `UIElement::children` shrinking) and places all of them on the grid of @p view
+        void Rebuild(UICanvasComponent& canvas, uint32_t count, const FieldView& view);
         void Place(Label& label, uint32_t index, const UiGrid& grid) const;
         /// Makes @p language the language of the string table, once per change
         void ApplyLanguage(StressLanguage language);
@@ -58,6 +64,7 @@ namespace BECore::Stress {
         IntrusivePtr<UICanvasComponent> _canvas;
         uint64_t _builtVersion = 0;  // the StressState version the labels were last brought to; 0 is never a version
         uint32_t _builtCount = kNothingBuilt;
+        FieldView _builtView;
         bool _languageApplied = false;
         StressLanguage _builtLanguage = StressLanguage::En;
     };

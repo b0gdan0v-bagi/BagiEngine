@@ -6,7 +6,7 @@ Turns a game into a folder that runs without the sources or the build: a desktop
 
 ```bash
 export.py build (--exe <path> | --project <dir> --target <name>) --config debug|release [--platform desktop|web]
-                [--out <dir>] [--preset <p>] [--exclude-scene <name>]... [--cancel-on-stdin-close] [--dry-run]
+                [--out <dir>] [--preset <p>] [--shader-dir <dir>] [--exclude-scene <name>]... [--cancel-on-stdin-close] [--dry-run]
 export.py run --dir <package>
 export.py serve --dir <web package> [--port <p>] [--open] [--cancel-on-stdin-close]
 ```
@@ -37,10 +37,10 @@ Exit codes: 0 ok, 1 failed, 2 a wrong command line (no result line), 3 cancelled
 
 ## Web target
 
-- **Steps:** `configure` clears `ENGINE_WEB_COOKED_DIR`, reads the manifest and checks the output folder before the long build; `package` runs `tools/web/package.py` as a child (so a cancel stops it) with `--game`, `--single-thread` for a preset whose name holds `-single-thread`, and `--app <project>/web/app.json` when that file exists. The package is what it writes plus the marker, whose first line is `index.html`.
+- **Steps:** `configure` first cooks the shaders (the release preset of this OS builds `<target>Cook` in `<project>/build/<preset>`, `tools/web/shader_cook.py`; `--shader-dir <folder>` takes a cook that exists, and a host with no desktop preset needs it), then clears `ENGINE_WEB_COOKED_DIR` and passes the cooked folder as `ENGINE_WEB_SHADER_DIR` (the second configure keeps it: the staged copies are XML), reads the manifest and checks the output folder before the long build; `package` runs `tools/web/package.py` as a child (so a cancel stops it) with `--game`, `--single-thread` for a preset whose name holds `-single-thread`, and `--app <project>/web/app.json` when that file exists. The package is what it writes plus the marker, whose first line is `index.html`.
 - It needs the machine's Emscripten SDK of the version the engine pins (`CI/scripts/setup_emsdk.py`); without it the export fails before the configure.
 - **Scenes left out:** the `config/` of the engine and the game are copied to `<build folder>/export-content/layer<k>/config` (numbered as a cook's output, times kept), the scenes are cut there, and a second configure points `ENGINE_WEB_COOKED_DIR` at it. That variable already replaces those two folders in the page's content, so CMake needs no option of its own; the first configure of every export empties it, or an earlier export's content would stay in the cache. A game with `web/config/SceneConfig.xml` is refused: the page reads that file over the copies, so the scene would ship.
-- The page ships XML in both configurations: a cook needs a desktop build with the same types.
+- The page ships XML (plus the cooked `.shaderbin` files of its shaders) in both configurations: a cook of the whole `config/` needs a desktop build with the same types.
 - It does not go through `tools/web/build_and_deploy.py`: that script takes no build folder, so the content override would stay in the cache of the developer's `build/web-*`.
 
 ## Package layout (desktop)

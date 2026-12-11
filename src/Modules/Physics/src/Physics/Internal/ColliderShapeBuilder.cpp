@@ -105,6 +105,10 @@ namespace BECore {
         Refuse(field, [&] { return Format("'{}' of 0 fits the box of the node, which has no RectComponent: no shape is made", field); });
     }
 
+    void ColliderShapeBuilder::RefuseThreeDimensional() {
+        Refuse({}, [] { return String("a 3D shape: this scene has a 2D world, which makes no shape of it"); });
+    }
+
     void ColliderShapeBuilder::AddCircle(float radius) {
         if (_placement.IsFlat()) {
             return;

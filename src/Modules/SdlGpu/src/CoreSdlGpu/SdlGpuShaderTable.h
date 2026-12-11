@@ -14,7 +14,7 @@ namespace BECore {
 
     CORE_ENUM(SdlGpuShaderStage, uint8_t, Vertex, Fragment)
 
-    /// One stage of a shader of the build in the form a driver takes, with the resources SDL_CreateGPUShader() is told of
+    /// One stage of a shader in the form a driver takes, with the resources SDL_CreateGPUShader() is told of
     struct SdlGpuShaderCode {
         Span<const uint8_t> code;  ///< Metal source (without a closing zero in the size) or SPIR-V
         const char* entryPoint = "";
@@ -24,13 +24,17 @@ namespace BECore {
     };
 
     struct SdlGpuShader {
-        const ShaderInterface* declared = nullptr;
+        ShaderInterface declared;
         SdlGpuShaderCode vertex;
-        SdlGpuShaderCode fragment;  ///< an empty stage of this module's own where the shader declares none
+        SdlGpuShaderCode fragment;  ///< the content shader `EmptyFragment` where the shader declares no fragment stage
     };
 
-    /// The shader @p id of the build in the form of @p driver. Nothing when the build has no shader of that name, or no form for the driver
-    /// (Metal source is built on Apple only)
+    /// The code of the stage @p stage of the library's shader @p id in the form of @p driver, with no resource counts: they are the caller's to say.
+    /// Nothing when the library has no such shader or stage. The bytes live in the library, until it is refreshed (`Shader/CLAUDE.md`)
+    [[nodiscard]] Optional<SdlGpuShaderCode> FindSdlGpuStage(ShaderId id, SdlGpuDriver driver, SdlGpuShaderStage stage);
+
+    /// The shader @p id of the library in the form of @p driver (Metal source or SDL's SPIR-V). Nothing when no layer has a shader of that name
+    /// or it has no code for the driver; the shader is compiled on this first ask when nothing is cooked
     [[nodiscard]] Optional<SdlGpuShader> FindSdlGpuShader(ShaderId id, SdlGpuDriver driver);
 
     /// The SDL_GPUShaderFormat of the code @p driver takes

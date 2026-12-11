@@ -458,6 +458,22 @@ namespace BECore::Tests {
         EXPECT_PRED2(ColorsEqual, quadB->_color, kInitialColor);
     }
 
+    TEST_F(SceneEventsTest, TheRandomColorIsOpaqueAndEachActionPicksAnother) {
+        ASSERT_NO_FATAL_FAILURE(LoadScenes(kColorScenesXml));
+        auto quad = GetProbeComponent<QuadRendererComponent>("A"_intern);
+        ASSERT_TRUE(quad);
+
+        InputEvents::ActionEvent::Emit("AnyAction"_intern);
+        const Color first = quad->_color;
+        InputEvents::ActionEvent::Emit("AnyAction"_intern);
+        const Color second = quad->_color;
+
+        EXPECT_EQ(first.a, 255);
+        EXPECT_EQ(second.a, 255);
+        EXPECT_FALSE(ColorsEqual(first, kInitialColor));
+        EXPECT_FALSE(ColorsEqual(second, first));
+    }
+
     // The view change event: decided in Draw(), announced in Update()
 
     class SceneViewChangedEventTest : public SceneEventsTest {

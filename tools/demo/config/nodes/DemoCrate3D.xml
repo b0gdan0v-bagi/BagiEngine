@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!-- A crate of the 3D physics scene: a box of 0.7 m on every side, drawn and collided as the same box -->
+<node contentVersion="8" name="DemoCrate3D">
+  <components>
+    <component type="TransformComponent" />
+    <component type="MeshRendererComponent" shape="Box">
+      <size x="0.7" y="0.7" z="0.7" />
+      <material>
+        <tint r="176" g="128" b="78" a="255" />
+      </material>
+    </component>
+    <component type="RigidBodyComponent" />
+    <component type="BoxColliderComponent" restitution="0.1">
+      <size x="0.7" y="0.7" z="0.7" />
+    </component>
+  </components>
+</node>

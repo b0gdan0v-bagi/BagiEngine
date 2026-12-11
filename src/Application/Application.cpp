@@ -179,7 +179,7 @@ namespace BECore {
         }
 #endif
 
-        // The run mode of this run: a flag beats the file's `mode` (WidgetManager::CreateWidgets reads it the same way)
+        // The run mode of this run: a flag beats the file's `mode` (CoreManager::OnApplicationInit hands it to the widgets)
         const auto requestedMode = RequestedRunMode(load.config._mode, _arguments);
         if (!requestedMode) {
             LOG_ERROR("Run mode: {}", requestedMode.error());
@@ -233,13 +233,13 @@ namespace BECore {
             return false;
         }
 
-        // Resolved without the warning: CreateWidgets resolves and warns once. After the config is final and before the widgets, so what they create can watch
+        // Resolved without the warning: the widgets resolve and warn once. After the config is final and before the widgets, so what they create can watch
         const RunMode resolvedMode = kEditorBuilt ? config._mode : RunMode::Game;
         const bool watchFiles = ShouldWatchFiles(config._fileWatch, resolvedMode, kAssertsOn, kIsWeb);
         CoreManager::GetInstance().StartFileWatching({}, watchFiles);
         LOG_INFO("File watching: {}", watchFiles ? "on" : "off");
 
-        CoreManager::GetInstance().OnApplicationInit({});
+        CoreManager::GetInstance().OnApplicationInit({}, config._mode);
 
         // A program with the editor starts with its scenes edited. The Game mode plays them without being asked, a replay or a recording needs the game too
         if constexpr (kEditorBuilt) {

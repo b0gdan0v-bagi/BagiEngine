@@ -10,6 +10,7 @@
 #include <Generated/StressRunComponent.gen.hpp>
 #include <Physics/PhysicsSimulation.h>
 #include <Physics/PhysicsWorld2D.h>
+#include <Physics/PhysicsWorld3D.h>
 #include <SDL3/SDL_platform.h>
 #include <Stress/StressContext.h>
 #include <Stress/StressGame.h>
@@ -149,6 +150,12 @@ namespace BECore::Stress {
     }
 
     uint32_t StressRunComponent::GetPhysicsThreads() const {
+        // Both systems are in every physics scene (the bodies register with each), so the scene on show says which world runs
+        const StressContext* const stress = FindStressContext(GetScene());
+        if (stress != nullptr && stress->GetState().GetScene() == StressScene::Physics3D) {
+            const PhysicsWorld3D* const physics3D = GetScene().FindSystem<PhysicsWorld3D>();
+            return physics3D != nullptr ? physics3D->GetThreadCount() : 0;
+        }
         const PhysicsWorld2D* const physics = GetScene().FindSystem<PhysicsWorld2D>();
         return physics != nullptr ? physics->GetThreadCount() : 0;
     }

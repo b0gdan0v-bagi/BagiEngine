@@ -3,6 +3,7 @@
     python3 tools/perf/stress_frames.py --exe build/macos-release/bin/BagiStress --scene sprites --count 2000 --frames 3000
     python3 tools/perf/stress_frames.py --exe ... --scene ui --ramp
     python3 tools/perf/stress_frames.py --exe ... --scene physics --count 5000 --physics-mode settled --physics-threads 1
+    python3 tools/perf/stress_frames.py --exe ... --scene physics3d --count 5000 --physics-shape mixed --physics-floor mesh
     python3 tools/perf/stress_frames.py --exe ... --scene sprites --count 2000 --frames 600 --trace trace.json
 
 Starts the game `--headless --control --manual-clock` with the `--stress-*` flags (`tools/stress/CLAUDE.md`), steps it in chunks of
@@ -18,8 +19,8 @@ before it exits: that is not an error here but the line `skip: <the game's own w
 `perf.py` reports as a skipped benchmark. Any other early exit stays an error. `--no-batching` passes `--stress-no-batching`, `--budget-ms`
 passes `--stress-budget-ms` (the frame time a `--ramp` holds; the game checks the value). `--sprite-size`, `--world`, `--churn` and `--mix`,
 the loads of the `sprites` scene (`tools/stress/src/Stress/CLAUDE.md`; `--churn` of the `physics` scene too), and `--physics-mode` and
-`--physics-threads` of the `physics` scene are passed only when given and checked by the game too. A run of `physics` is stepped further: its
-scene is measured only once it is ready, which the ramp waits for at every step.
+`--physics-threads` of the `physics` scene, and `--physics-shape` and `--physics-floor` of `physics3d`, are passed only when given and checked by the
+game too. A run of `physics` or `physics3d` is stepped further: its scene is measured only once it is ready, which the ramp waits for at every step.
 
 `--scene cubes` and `crowd` are 3D, so they take `--backend vulkan` or `sdl-gpu-api` and are refused on the others (`--no-shadow` passes
 `--stress-no-shadow`). A game that finds no 3D on a backend that should have it quits without a line, which is an error with its words.
@@ -37,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 from bagi_control_client import ConnectionClosed, ControlError  # noqa: E402
 from game_process import BACKEND_UNAVAILABLE_MARKER, GameLaunchError, GameProcess, build_game_command, free_port  # noqa: E402
 
-SCENES = ("sprites", "entities", "ui", "physics", "cubes", "crowd")
+SCENES = ("sprites", "entities", "ui", "physics", "cubes", "crowd", "physics3d")
 SCENES_3D = ("cubes", "crowd")
 BACKENDS = ("software", "sdl-gpu", "sdl-gpu-api", "vulkan")
 BACKENDS_3D = ("sdl-gpu-api", "vulkan")
@@ -47,6 +48,9 @@ LOG_PREFIX_RE = re.compile(r"^\[[^\]]*\]\s*\[[^\]]*\]\s*")  # "[Error] [12:00:00
 EXIT_SKIPPED = 77  # the convention of the smokes (tools/control/CLAUDE.md); perf.py reads it
 MEASURES = ("work", "cpu")
 PHYSICS_MODES = ("settled", "shaken")
+PHYSICS_SHAPES = ("sphere", "box", "capsule", "hull", "mixed")
+PHYSICS_FLOORS = ("box", "mesh")
+PHYSICS_SCENES = ("physics", "physics3d")
 STEP_DT = 1.0 / 60.0
 DEFAULT_CHUNK = 60  # frames per `step`: a second of game time
 # The defaults of StressSettings (Stress/StressSettings.h): the bound of the steps needs warmup and frames even when the flags are not given
@@ -59,7 +63,7 @@ DEFAULT_TIMEOUT_SECONDS = 600.0
 STEP_SLACK_FRAMES = 600
 MAX_RAMP_FRAMES = 20000  # kMaxRampFrames of Stress/RampController.h: the game's own hard stop of a ramp
 RAMP_STEP_FRAMES = 40  # kSettleFrames + kMeasureFrames: the frames of one step of a ramp
-# kSettledReadySteps of Stress/Components/StressPhysicsComponent.h: the longest the `physics` scene waits to be ready, a fixed step a frame here
+# kSettledReadySteps and kSettled3DReadySteps of Stress/Components/StressPhysics*Component.h: the longest a physics scene waits to be ready, a fixed step a frame here
 PHYSICS_READY_FRAMES = 600
 EXIT_WAIT_SECONDS = 10.0  # how long the game gets to exit after its connection closed
 
@@ -101,6 +105,10 @@ def stress_flags(args: argparse.Namespace) -> list[str]:
         flags.append(f"--stress-physics-mode={args.physics_mode}")
     if args.physics_threads is not None:
         flags.append(f"--stress-physics-threads={args.physics_threads}")
+    if args.physics_shape is not None:
+        flags.append(f"--stress-physics-shape={args.physics_shape}")
+    if args.physics_floor is not None:
+        flags.append(f"--stress-physics-floor={args.physics_floor}")
     if args.no_shadow:
         flags.append("--stress-no-shadow")
     if args.trace:
@@ -135,7 +143,7 @@ def unavailable_reason(log_path: Path) -> str | None:
 def step_bound(args: argparse.Namespace) -> int:
     """The most frames the script steps before it gives up: the game's own run, what it waits for outside of it and the slack."""
     run_frames = MAX_RAMP_FRAMES if args.ramp else args.warmup + args.frames
-    if args.scene == "physics":
+    if args.scene in PHYSICS_SCENES:
         # The waits are not among the ramp's frames: one at every step it can run
         run_frames += PHYSICS_READY_FRAMES * (MAX_RAMP_FRAMES // RAMP_STEP_FRAMES if args.ramp else 1)
     return run_frames + STEP_SLACK_FRAMES
@@ -226,10 +234,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--no-batching", action="store_true", help="turn the 2D batcher off for the run (--stress-no-batching)")
     parser.add_argument("--sprite-size", help="the side of every sprite of the sprites scene (the game's default: 16..48 by sprite)")
     parser.add_argument("--world", help="views per side of the field of the sprites scene, with an emulated camera (the game's default: 1)")
-    parser.add_argument("--churn", help="objects replaced by new ones every frame in the sprites scene, every fixed step in the physics scene (the game's default: none)")
+    parser.add_argument("--churn", help="objects replaced by new ones every frame in the sprites scene, every fixed step in the physics scenes (the game's default: none)")
     parser.add_argument("--mix", action="store_true", help="make the objects of the sprites scene sprites, texts, shapes and particle emitters on several layers")
-    parser.add_argument("--physics-mode", choices=PHYSICS_MODES, help="what the balls of the physics scene do (the game's default: shaken)")
-    parser.add_argument("--physics-threads", help="threads of the physics world of the physics scene (the game's default: the engine's setting)")
+    parser.add_argument("--physics-mode", choices=PHYSICS_MODES, help="what the balls of the physics scenes do (the game's default: shaken)")
+    parser.add_argument("--physics-threads", help="threads of the physics world of the physics scenes (the game's default: the engine's setting)")
+    parser.add_argument("--physics-shape", choices=PHYSICS_SHAPES, help="the shape of the objects of the physics3d scene (the game's default: sphere)")
+    parser.add_argument("--physics-floor", choices=PHYSICS_FLOORS, help="what the floor of the physics3d scene is made of (the game's default: box)")
     parser.add_argument("--no-shadow", action="store_true", help="draw a 3D scene without its shadow map (--stress-no-shadow)")
     parser.add_argument("--chunk", type=int, default=DEFAULT_CHUNK, help=f"frames per step (default {DEFAULT_CHUNK})")
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_SECONDS, help=f"seconds the whole run may take (default {DEFAULT_TIMEOUT_SECONDS:g})")

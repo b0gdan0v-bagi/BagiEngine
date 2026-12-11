@@ -41,6 +41,8 @@
 #include <BECore/Profiler/ProfilerControl.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Renderer/Shader/ShaderCache.h>
+#include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
@@ -110,10 +112,10 @@ namespace BECore {
           _eventsProviderManager(MakeUnique<EventsProviderManager>()), _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()),
           _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()), _uiInput(MakeUnique<UIInput>()), _uiEnvironment(MakeUnique<UIEnvironment>()),
           _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()), _tutorials(MakeUnique<TutorialHub>()), _actionsLibrary(MakeUnique<ActionsLibrary>()),
-          _drawWriteLedger(MakeUnique<DrawWriteLedger>()), _textureLibrary(MakeUnique<TextureLibrary>()), _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()),
-          _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<GamePause>()), _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()),
-          _tweenManager(MakeUnique<TweenManager>(*_frameDemand)), _frameStats(MakeUnique<FrameStatsCollector>()), _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())),
-          _controlService(MakeUnique<ControlService>()) {}
+          _drawWriteLedger(MakeUnique<DrawWriteLedger>()), _shaderCache(MakeUnique<ShaderCache>()), _shaderLibrary(MakeUnique<ShaderLibrary>()), _textureLibrary(MakeUnique<TextureLibrary>()),
+          _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()), _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<GamePause>()),
+          _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()), _tweenManager(MakeUnique<TweenManager>(*_frameDemand)), _frameStats(MakeUnique<FrameStatsCollector>()),
+          _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())), _controlService(MakeUnique<ControlService>()) {}
 
     CoreManager::~CoreManager() = default;
 
@@ -179,9 +181,10 @@ namespace BECore {
         InstallCRTDebugHooks();
 
         {
-            // For scope before
-            auto tempTestSync = New<BECore::OutputSink>();
-            tempTestSync->Initialize();
+            // The logger and the assert handlers are built from the config these loads read: until then this sink
+            // and handler cover them, and the end of the scope drops them for the configured ones to take over
+            auto tempSink = New<BECore::OutputSink>();
+            tempSink->Initialize();
             auto stackTraceHandler = New<BECore::StackTraceHandler>();
             stackTraceHandler->Initialize();
 
@@ -195,6 +198,14 @@ namespace BECore {
 
         _assertHandlerManager = MakeFromConfig<AssertHandlerManager>(ConfigNames::assertHandlers.View());
         _assertHandlerManager->Initialize();
+
+        // Only an index: a shader is compiled by the first Resolve of it (Renderer/Shader/CLAUDE.md, "ShaderLibrary")
+        _shaderCache = MakeUnique<ShaderCache>(ShaderCache::DefaultFolder());
+        Vector<String> shaderFindings;
+        _shaderLibrary->IndexForRun(*_fileSystem, _shaderCache.get(), shaderFindings);
+        for (const String& finding : shaderFindings) {
+            LOG_ERROR("Shader library: {}", finding);
+        }
         _resourceManager->Initialize();
         _textureLibrary->Initialize();
         _fontAtlasLibrary->Initialize();
@@ -257,9 +268,9 @@ namespace BECore {
         RegisterPlayControl(*_controlService, *_playSession, *_time, [] { return GetWidgetManager().GetMode(); });
     }
 
-    void CoreManager::OnApplicationInit(PassKey<Application>) {
+    void CoreManager::OnApplicationInit(PassKey<Application>, RunMode requested) {
         BE_PROFILE_SCOPE("CoreManager::OnApplicationInit");
-        _widgetManager->CreateWidgets();
+        _widgetManager->CreateRequestedWidgets(requested);
         // SceneConfig with its node files. A build that edits reads them through the images, which then hold what the scenes were made from
         _sceneManager = kEditorBuilt ? LoadSceneManagerFromConfig(*_configManager, *_nodeFileImages) : LoadSceneManagerFromConfig();
         _sceneManager->Initialize();

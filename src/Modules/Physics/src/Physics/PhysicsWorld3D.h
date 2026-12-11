@@ -1,0 +1,92 @@
+#pragma once
+
+#include <BECore/Math/Vec3.h>
+#include <BECore/Scene/SceneSystem.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/PassKey.h>
+#include <Physics/PhysicsContacts.h>
+#include <cstdint>
+
+namespace BECore {
+
+    class ColliderComponent;
+    class PhysicsWorld3DComponent;
+    class RigidBodyComponent;
+    class Scene;
+    struct PhysicsWorld3DState;
+
+    /**
+     * @brief The 3D physics of one scene: from the first step until the world component leaves, the Jolt world made of its components
+     * (`Physics/Jolt/CLAUDE.md`)
+     *
+     * A physics component makes it as it is attached, as it does the PhysicsWorld2D, so the order of the nodes of a scene does not matter. It steps for
+     * the first PhysicsWorld3DComponent of the scene; without one nothing is simulated, and a scene that has a PhysicsWorld2DComponent is simulated in 2D
+     * only.
+     */
+    class PhysicsWorld3D final : public SceneSystem {
+    public:
+        explicit PhysicsWorld3D(Scene& scene);
+        ~PhysicsWorld3D() override;
+
+        /// True while there is a Jolt world
+        [[nodiscard]] bool IsBuilt() const;
+
+        /// The contacts of one kind that the last step saw, valid until the next step or until the world is dropped, which empties them
+        [[nodiscard]] Span<const PhysicsContact> GetContacts(PhysicsContactKind kind) const;
+
+        /// How many steps were simulated; it never goes back
+        [[nodiscard]] uint64_t GetStepCount() const;
+
+        /// The threads each world built from now on asks for in place of the setting `physicsThreads`; 0 gives the setting back
+        void SetThreadCount(uint32_t threads);
+        /// The threads the built world steps with, which may be fewer than were asked for; 0 while there is no world
+        [[nodiscard]] uint32_t GetThreadCount() const;
+
+        /// How many shapes of hulls and meshes were cooked from their models since the system was made: what a spawn of model colliders costs the main thread
+        [[nodiscard]] uint32_t GetModelCookCount() const;
+
+        /// For the module and its tests: the type is in Physics/Jolt/
+        [[nodiscard]] const PhysicsWorld3DState& GetState() const;
+
+        void AddWorld(PhysicsWorld3DComponent& component, PassKey<PhysicsWorld3DComponent>);
+        void RemoveWorld(PhysicsWorld3DComponent& component, PassKey<PhysicsWorld3DComponent>);
+        /// After a field of @p component was written: the world is dropped when a value that is built into it changed, else it takes the rest as it is
+        void ApplySettings(const PhysicsWorld3DComponent& component, PassKey<PhysicsWorld3DComponent>);
+        /// False when nothing was stepped: @p component is not the running one, or the scene is simulated in 2D
+        bool Step(const PhysicsWorld3DComponent& component, float deltaTime, PassKey<PhysicsWorld3DComponent>);
+
+        void AddBody(RigidBodyComponent& component, PassKey<RigidBodyComponent>);
+        void RemoveBody(RigidBodyComponent& component, PassKey<RigidBodyComponent>);
+        /// After the body was switched on or off: it leaves the simulation, or comes back with the velocities of its fields
+        void ApplyEnabled(const RigidBodyComponent& component, PassKey<RigidBodyComponent>);
+        /// After the field was written through its setter: the live body takes it
+        void ApplyLinearVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>);
+        void ApplyAngularVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>);
+        /// After a field of the body was written, @p field its name, empty when the writer does not say which
+        void ApplyField(const RigidBodyComponent& component, StringView field, PassKey<RigidBodyComponent>);
+        /// In scene units per second; empty while the component has no Jolt body that is switched on
+        [[nodiscard]] Optional<Vec3> FindLinearVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) const;
+        [[nodiscard]] Optional<Vec3> FindAngularVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) const;
+        [[nodiscard]] bool IsAwake(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) const;
+
+        void AddCollider(ColliderComponent& component, PassKey<ColliderComponent>);
+        void RemoveCollider(ColliderComponent& component, PassKey<ColliderComponent>);
+        /// After a field of the collider was written from outside: its shape is made anew at the next step
+        void ApplyChange(const ColliderComponent& component, PassKey<ColliderComponent>);
+
+    private:
+        /// Makes the Jolt world with the settings of @p settings
+        void Build(const PhysicsWorld3DComponent& settings);
+        /// Destroys the Jolt world; the components stay registered
+        void Drop();
+        /// True when the scene has a 2D world component, which wins; logs that once while it is so
+        bool IsRunIn2D();
+        void SortRecordsByTree();
+        /// Reads again who owns each collider and what stands above each body, after a change of the components or a move of a node
+        void ReadStructure();
+
+        Scene& _scene;
+        UniquePtr<PhysicsWorld3DState> _state;
+    };
+
+}  // namespace BECore

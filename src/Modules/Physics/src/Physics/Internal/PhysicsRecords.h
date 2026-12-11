@@ -13,8 +13,10 @@ namespace BECore {
      * @brief The records a physics world keeps for the components of one kind, in the order they registered
      *
      * The component holds the index of its record. A record that left stays as a hole (its component null) until Compact(), so a removal moves nothing.
+     * A body or a collider is registered with the 2D and the 3D world of its scene at once, so it keeps one index for each: @p kIn3D picks
+     * `_physicsRecord3D` in place of `_physicsRecord`.
      */
-    template <typename Record>
+    template <typename Record, bool kIn3D = false>
     class PhysicsRecords {
     public:
         using Component = std::remove_pointer_t<decltype(Record::component)>;
@@ -24,21 +26,21 @@ namespace BECore {
             if (_holes > _records.size() / 2) {
                 Compact();
             }
-            component._physicsRecord = static_cast<uint32_t>(_records.size());
+            IndexOf(component) = static_cast<uint32_t>(_records.size());
             _records.push_back(Record{&component});
         }
 
         void Remove(const Component& component) {
-            _records[component._physicsRecord] = Record{};
+            _records[IndexOf(component)] = Record{};
             ++_holes;
         }
 
         /// The record of @p component, which is registered here
         [[nodiscard]] Record& Get(const Component& component) {
-            return _records[component._physicsRecord];
+            return _records[IndexOf(component)];
         }
         [[nodiscard]] const Record& Get(const Component& component) const {
-            return _records[component._physicsRecord];
+            return _records[IndexOf(component)];
         }
 
         /// Closes the holes; the order stays
@@ -47,9 +49,12 @@ namespace BECore {
                 return;
             }
             size_t kept = 0;
-            for (const Record& record : _records) {
-                if (record.component != nullptr) {
-                    _records[kept++] = record;
+            for (size_t i = 0; i < _records.size(); ++i) {
+                if (_records[i].component != nullptr) {
+                    if (kept != i) {
+                        _records[kept] = eastl::move(_records[i]);
+                    }
+                    ++kept;
                 }
             }
             _records.resize(kept);
@@ -72,9 +77,18 @@ namespace BECore {
         }
 
     private:
+        template <typename T>
+        static auto& IndexOf(T& component) {
+            if constexpr (kIn3D) {
+                return component._physicsRecord3D;
+            } else {
+                return component._physicsRecord;
+            }
+        }
+
         void WriteIndices() {
             for (size_t i = 0; i < _records.size(); ++i) {
-                _records[i].component->_physicsRecord = static_cast<uint32_t>(i);
+                IndexOf(*_records[i].component) = static_cast<uint32_t>(i);
             }
         }
 

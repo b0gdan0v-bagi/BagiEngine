@@ -12,7 +12,7 @@
 namespace BECore {
 
     bool WebGlTextureLoader::CanLoad(StringView extension) const {
-        if (extension != ".bmp" && extension != ".png" && extension != ".jpg" && extension != ".jpeg") {
+        if (!IsImageFileExtension(extension)) {
             return false;
         }
         const auto& renderer = CoreManager::GetRenderer();

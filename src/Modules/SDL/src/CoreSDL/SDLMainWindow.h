@@ -5,6 +5,7 @@
 #include <BECore/MainWindow/WindowSimulation.h>
 #include <BECore/Math/Rect.h>
 #include <BECore/Types/Types.h>
+#include <CoreSDL/SDLWebCanvas.h>
 #include <Events/SubscriptionHolder.h>
 #include <SDL3/SDL.h>
 
@@ -84,8 +85,6 @@ namespace BECore {
         }
 
     private:
-        void RenderPresent() const;
-
         /// A headless window is asked for its simulation; the SDL window of the dummy driver is in output pixels, not in window units
         [[nodiscard]] bool IsSimulated() const {
             return _headless && _window != nullptr;
@@ -105,6 +104,10 @@ namespace BECore {
         Optional<float> _startDensity;
         /// The state of a headless window while it exists: the answers of GetWidth(), GetHeight(), GetPixelDensity() and GetSafeArea()
         WindowSimulation _simulation;
+#ifdef __EMSCRIPTEN__
+        /// The page handlers hold its address until the window is destroyed, which the destructor does before this member goes
+        WebCanvas _webCanvas;
+#endif
     };
 
 }  // namespace BECore

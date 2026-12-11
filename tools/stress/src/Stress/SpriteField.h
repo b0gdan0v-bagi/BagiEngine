@@ -14,6 +14,8 @@ namespace BECore::Stress {
     struct FieldView {
         float width = 1920.0f;
         float height = 1080.0f;
+
+        [[nodiscard]] bool operator==(const FieldView&) const = default;
     };
 
     inline constexpr float kSpriteMinSize = 16.0f;

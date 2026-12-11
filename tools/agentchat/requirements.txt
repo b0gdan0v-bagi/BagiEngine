@@ -1,0 +1,5 @@
+# The tool server (agentchat_mcp.py) needs mcp, as tools/control/requirements.txt; CI/setup_venv.* installs it from there.
+mcp>=2.0,<3
+# Only the agent_sdk backend (an API key) needs the SDK; the claude_code backend runs the `claude` program instead.
+claude-agent-sdk
+pytest>=7.0.0

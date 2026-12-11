@@ -8,6 +8,11 @@
             "type": "command",
             "command": "for f in \"$CLAUDE_PROJECT_DIR/engine/.claude/hooks/bagi-session-start.sh\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/bagi-session-start.sh\"; do [ -f \"$f\" ] && { sh \"$f\"; break; }; done; exit 0",
             "timeout": 20
+          },
+          {
+            "type": "command",
+            "command": "case \"$CLAUDE_PROJECT_DIR\" in *.workers/w*) for f in \"$CLAUDE_PROJECT_DIR/engine/tools/todo/worker.py\" \"$CLAUDE_PROJECT_DIR/tools/todo/worker.py\"; do [ -f \"$f\" ] && { python3 \"$f\" awake-hold >/dev/null 2>&1; break; }; done;; esac; exit 0",
+            "timeout": 10
           }
         ]
       }

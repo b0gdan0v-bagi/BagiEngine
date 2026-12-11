@@ -77,7 +77,7 @@ namespace BECore {
         bool OnMouseWheel(const SDL_MouseWheelEvent& event) override;
         void OnPointerLeave(uint32_t which) override;
 
-        /// Replaces the document with this markup (tests, generated screens). @return false when RmlUi refused it
+        /// Replaces the document with this markup (tests, generated screens). @return false when RmlUi refused it; the old document stays then, as after a failed Reload()
         bool SetMarkup(const String& markup);
 
         /// Loads the document of `source` again now, replacing the one on screen (the data model and the component's fields stay; the state of the old document's elements, such as hover, does not).
