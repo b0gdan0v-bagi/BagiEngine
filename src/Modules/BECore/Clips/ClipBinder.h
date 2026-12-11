@@ -27,6 +27,18 @@ namespace BECore::ClipBinding {
     inline constexpr StringView kUnnamedClip = "(unnamed)";
     inline constexpr StringView kNoKeyReason = "the track has no key";
 
+    /// What one play shares between a clip and the clips it names: where a nested clip is read from, and how many were asked for. One counter
+    /// for the whole play, so that a fan-out and a clip that names itself are cut by the same limit
+    struct BindScope {
+        const ConfigManager* configs = nullptr;  ///< null: the game's (`CoreManager::GetConfigManager()`, asked at the first nested clip)
+        size_t nestedAsked = 0;
+    };
+
+    /// The clip @p subTrack names, or why it is not played: a speed out of bounds, a depth past `ClipLimits::kMaxNestingDepth` (@p depth is the
+    /// nested clip's own), more than `kMaxNestedPerPlay` asked for in this play, or a config that cannot be read. `BindClip` and `CheckClip`
+    /// both ask it, so that what the check says is what the play does. Nothing is logged
+    [[nodiscard]] std::expected<AnimationClip, String> AdmitNestedClip(BindScope& scope, const ClipSubTrack& subTrack, size_t depth);
+
     /// One field a track writes: the component is held so the field outlives the node's membership of the scene
     template <typename T>
     struct TrackTarget {
@@ -171,10 +183,39 @@ namespace BECore::ClipBinding {
         return clip.events.size();
     }
 
-    /// Binds every track and event of @p clip into @p timeline (one `LOG_ERROR` per track that cannot be, `Clip '<name>': track <i> ('<path>'): <why>`)
-    /// and sets the timeline's repeat, yoyo and frame class from the clip. @p timeScale multiplies every time of the clip (see `AddValueTrack`)
     template <typename TSink>
-    ClipBindReport BindClip(Timeline& timeline, TSink& sink, const SceneNode& root, const AnimationClip& clip, StringView name, float timeScale = 1.0f) {
+    ClipBindReport BindClip(Timeline& timeline, TSink& sink, const SceneNode& root, const AnimationClip& clip, StringView name, BindScope& scope, float timeScale = 1.0f, size_t depth = 0);
+
+    /// One sub-timeline per sub-track of @p clip, inserted at `start` times @p timeScale and bound through the same @p sink and @p root, so a
+    /// nested clip writes through the layer of its parent. A sub-track that cannot be played is one `LOG_ERROR`, `Clip '<name>': sub-track <i>
+    /// ('<clip>'): <why>`, and skipped. Adds what the nested clips bound to @p counts
+    template <typename TSink>
+    void BindSubTracks(Timeline& timeline, TSink& sink, const SceneNode& root, const AnimationClip& clip, StringView name, BindScope& scope, float timeScale, size_t depth, ClipBindReport& counts) {
+        for (size_t index = 0; index < clip.subTracks.size(); ++index) {
+            const ClipSubTrack& subTrack = clip.subTracks[index];
+            const StringView nestedName(subTrack.clip.data(), subTrack.clip.size());
+            auto nested = AdmitNestedClip(scope, subTrack, depth + 1);
+            if (!nested.has_value()) {
+                ++counts.subSkipped;
+                LOG_ERROR("Clip '{}': sub-track {} ('{}'): {}", name.empty() ? kUnnamedClip : name, index, nestedName, nested.error());
+                continue;
+            }
+            Timeline sub;
+            const ClipBindReport inner = BindClip(sub, sink, root, *nested, nestedName, scope, timeScale / subTrack.speed, depth + 1);
+            counts.resolved += inner.resolved;
+            counts.skipped += inner.skipped;
+            counts.events += inner.events;
+            counts.nested += 1 + inner.nested;
+            counts.subSkipped += inner.subSkipped;
+            timeline.Insert(subTrack.start * timeScale, std::move(sub));
+        }
+    }
+
+    /// Binds every track, event and sub-track of @p clip into @p timeline (one `LOG_ERROR` per track that cannot be, `Clip '<name>': track <i>
+    /// ('<path>'): <why>`) and sets the timeline's repeat and yoyo from the clip, and its frame class when @p depth is 0 (a nested clip's run is
+    /// a part of its parent's). @p timeScale multiplies every time of the clip (see `AddValueTrack`); @p depth is 0 for the clip a player plays
+    template <typename TSink>
+    ClipBindReport BindClip(Timeline& timeline, TSink& sink, const SceneNode& root, const AnimationClip& clip, StringView name, BindScope& scope, float timeScale, size_t depth) {
         ClipBindReport counts;
         for (size_t index = 0; index < clip.tracks.size(); ++index) {
             const ClipTrack& track = clip.tracks[index];
@@ -191,13 +232,14 @@ namespace BECore::ClipBinding {
             }
         }
         counts.events = BindEvents(timeline, sink, root, clip, name, timeScale);
+        BindSubTracks(timeline, sink, root, clip, name, scope, timeScale, depth, counts);
         if (clip.loop) {
             timeline.RepeatForever();
         } else {
             timeline.Repeat(clip.repeat);
         }
         timeline.Yoyo(clip.yoyo);
-        if (clip.frameClass.has_value()) {
+        if (depth == 0 && clip.frameClass.has_value()) {
             timeline.SetFrameClass(*clip.frameClass);
         }
         return counts;

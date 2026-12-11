@@ -3,6 +3,8 @@
 #include <BECore/Animation/Timeline.h>
 #include <BECore/Animation/TweenManager.h>
 #include <BECore/Clips/ClipBinder.h>
+#include <BECore/Clips/ClipLibrary.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Math/Vec2.h>
 #include <BECore/Reflection/CompiledPath.h>
@@ -85,47 +87,91 @@ namespace BECore {
         return parts;
     }
 
-    Vector<ClipTrackFault> CheckClip(const SceneNode& root, const AnimationClip& clip) {
-        Vector<ClipTrackFault> faults;
-        for (size_t index = 0; index < clip.tracks.size(); ++index) {
-            const ClipTrack& track = clip.tracks[index];
-            const StringView path(track.path.data(), track.path.size());
+    std::expected<AnimationClip, String> ClipBinding::AdmitNestedClip(BindScope& scope, const ClipSubTrack& subTrack, size_t depth) {
+        if (!(subTrack.speed >= ClipLimits::kMinSubTrackSpeed && subTrack.speed <= ClipLimits::kMaxSubTrackSpeed)) {
+            return std::unexpected(Format("the speed {} is not in {} to {}", subTrack.speed, ClipLimits::kMinSubTrackSpeed, ClipLimits::kMaxSubTrackSpeed));
+        }
+        if (depth > ClipLimits::kMaxNestingDepth) {
+            return std::unexpected(Format("clips are nested deeper than {} levels (does a clip name itself?)", ClipLimits::kMaxNestingDepth));
+        }
+        if (scope.nestedAsked >= ClipLimits::kMaxNestedPerPlay) {
+            return std::unexpected(Format("a play holds at most {} nested clips", ClipLimits::kMaxNestedPerPlay));
+        }
+        ++scope.nestedAsked;
+        const ConfigManager& configs = scope.configs != nullptr ? *scope.configs : CoreManager::GetConfigManager();
+        auto loaded = ReadClipConfig(configs, StringView(subTrack.clip.data(), subTrack.clip.size()));
+        if (!loaded.has_value()) {
             String reason;
-            if (track.keys.empty()) {
-                reason = String(ClipBinding::kNoKeyReason);
-            } else {
-                // Only whether it resolves is wanted: the target, and the component it holds, are dropped at once
-                const auto failure = [&reason](const auto& target) {
-                    if (!target.has_value()) {
-                        reason = target.error();
+            for (const String& message : loaded.error()) {
+                reason += reason.empty() ? "" : "; ";
+                reason += message;
+            }
+            return std::unexpected(std::move(reason));
+        }
+        return std::move(*loaded);
+    }
+
+    namespace {
+
+        /// The faults of @p clip's tracks, then of its sub-tracks and, for each that plays, of the nested clip, in the order `BindClip` binds them
+        void CheckInto(Vector<ClipTrackFault>& faults, const SceneNode& root, const AnimationClip& clip, StringView clipName, ClipBinding::BindScope& scope, size_t depth) {
+            for (size_t index = 0; index < clip.tracks.size(); ++index) {
+                const ClipTrack& track = clip.tracks[index];
+                const StringView path(track.path.data(), track.path.size());
+                String reason;
+                if (track.keys.empty()) {
+                    reason = String(ClipBinding::kNoKeyReason);
+                } else {
+                    // Only whether it resolves is wanted: the target, and the component it holds, are dropped at once
+                    const auto failure = [&reason](const auto& target) {
+                        if (!target.has_value()) {
+                            reason = target.error();
+                        }
+                    };
+                    switch (track.kind) {
+                        case ClipTrackKind::Float:
+                            failure(ClipBinding::ResolveTarget<float>(root, path));
+                            break;
+                        case ClipTrackKind::Bool:
+                            failure(ClipBinding::ResolveTarget<bool>(root, path));
+                            break;
+                        case ClipTrackKind::Color:
+                            failure(ClipBinding::ResolveTarget<Color>(root, path));
+                            break;
+                        case ClipTrackKind::Vec2:
+                            failure(ClipBinding::ResolveTarget<Vec2>(root, path));
+                            break;
                     }
-                };
-                switch (track.kind) {
-                    case ClipTrackKind::Float:
-                        failure(ClipBinding::ResolveTarget<float>(root, path));
-                        break;
-                    case ClipTrackKind::Bool:
-                        failure(ClipBinding::ResolveTarget<bool>(root, path));
-                        break;
-                    case ClipTrackKind::Color:
-                        failure(ClipBinding::ResolveTarget<Color>(root, path));
-                        break;
-                    case ClipTrackKind::Vec2:
-                        failure(ClipBinding::ResolveTarget<Vec2>(root, path));
-                        break;
+                }
+                if (!reason.empty()) {
+                    faults.push_back(ClipTrackFault{.track = index, .path = track.path, .reason = std::move(reason), .clip = String(clipName)});
                 }
             }
-            if (!reason.empty()) {
-                faults.push_back(ClipTrackFault{index, track.path, std::move(reason)});
+            for (size_t index = 0; index < clip.subTracks.size(); ++index) {
+                const ClipSubTrack& subTrack = clip.subTracks[index];
+                auto nested = ClipBinding::AdmitNestedClip(scope, subTrack, depth + 1);
+                if (nested.has_value()) {
+                    CheckInto(faults, root, *nested, StringView(subTrack.clip.data(), subTrack.clip.size()), scope, depth + 1);
+                } else {
+                    faults.push_back(ClipTrackFault{.track = ClipTrackFault::kNone, .path = subTrack.clip, .reason = std::move(nested.error()), .clip = String(clipName), .subTrack = index});
+                }
             }
         }
+
+    }  // namespace
+
+    Vector<ClipTrackFault> CheckClip(const SceneNode& root, const AnimationClip& clip, const ConfigManager* configs) {
+        Vector<ClipTrackFault> faults;
+        ClipBinding::BindScope scope{configs};
+        CheckInto(faults, root, clip, {}, scope, 0);
         return faults;
     }
 
     IntrusivePtr<TweenHandle> PlayClip(TweenManager& tweens, SceneNode& root, const AnimationClip& clip, ClipPlayOptions options, ClipBindReport* report) {
         PlainSink sink{New<BoundClip>()};
         Timeline timeline;
-        const ClipBindReport counts = ClipBinding::BindClip(timeline, sink, root, clip, options.name);
+        ClipBinding::BindScope scope{options.configs};
+        const ClipBindReport counts = ClipBinding::BindClip(timeline, sink, root, clip, options.name, scope);
         if (report != nullptr) {
             *report = counts;
         }

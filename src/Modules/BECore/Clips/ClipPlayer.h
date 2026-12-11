@@ -10,6 +10,7 @@
 
 namespace BECore {
 
+    class ConfigManager;
     class SceneNode;
     class TweenManager;
 
@@ -18,21 +19,31 @@ namespace BECore {
         float delay = 0.0f;                   ///< seconds before the clip starts, as `Play`'s
         MoveOnlyFunction<void()> onComplete;  ///< as `Play`'s
         MoveOnlyFunction<void()> onCancel;    ///< as `Play`'s
-        StringView name;                      ///< the clip in a log line (the config name); only read during the call
+        StringView name;                      ///< the clip in a log line (the config name), and what its events call it; only read during the call
+        /// Where the clips a sub-track names are read from; null is the game's (`CoreManager::GetConfigManager()`). Only read during the call
+        const ConfigManager* configs = nullptr;
     };
 
-    /// What `PlayClip` made of the tracks: each is bound or skipped with one `LOG_ERROR`
+    /// What `PlayClip` made of the tracks: each is bound or skipped with one `LOG_ERROR`. The nested clips' tracks and events are counted too
     struct ClipBindReport {
         size_t resolved = 0;
         size_t skipped = 0;
-        size_t events = 0;  ///< the events of the clip, all bound
+        size_t events = 0;      ///< the events of the clip and of the nested ones, all bound
+        size_t nested = 0;      ///< the nested clips bound, at any depth
+        size_t subSkipped = 0;  ///< the sub-tracks that are not played: unreadable, too deep, past the count, a speed out of bounds
     };
 
-    /// A track that `PlayClip` would skip: its index in the clip, its path and the reason `PlayClip` logs
+    /// A track or a sub-track that `PlayClip` would skip, with the reason `PlayClip` logs. A track fault has `subTrack == kNone`, its index in
+    /// `track` and its path in `path`. A sub-track fault has `track == kNone`, its index in `subTrack` and the config name it names in `path`.
+    /// `clip` is the config name of the nested clip the track or sub-track is in, empty for the clip given to `CheckClip`
     struct ClipTrackFault {
+        static constexpr size_t kNone = static_cast<size_t>(-1);
+
         size_t track = 0;
         String path;
         String reason;
+        String clip;
+        size_t subTrack = kNone;
     };
 
     /// A track path split into its parts; the views point into the text that was parsed
@@ -68,7 +79,10 @@ namespace BECore {
      *
      * The same resolution as `PlayClip` (they share one function), run without a manager, a timeline, a write or a log line; it only reads the
      * tree, so a node that is not in a scene is as good as one that is. What `PlayClip` finds at play time, `content_validate` finds here.
+     * It follows the sub-tracks by the rules and the counters of a play: a nested clip that is not played is a fault of its sub-track, the
+     * tracks of one that is are checked against the same @p root, and a clip that names itself shows as the depth refusal. @p configs is
+     * `ClipPlayOptions::configs`.
      */
-    [[nodiscard]] Vector<ClipTrackFault> CheckClip(const SceneNode& root, const AnimationClip& clip);
+    [[nodiscard]] Vector<ClipTrackFault> CheckClip(const SceneNode& root, const AnimationClip& clip, const ConfigManager* configs = nullptr);
 
 }  // namespace BECore

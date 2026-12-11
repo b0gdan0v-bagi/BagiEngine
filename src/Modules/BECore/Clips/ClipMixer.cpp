@@ -306,7 +306,8 @@ namespace BECore {
 
         MixedSink sink{*this, *layer};
         Timeline timeline;
-        const ClipBindReport counts = ClipBinding::BindClip(timeline, sink, root, clip, options.name);
+        ClipBinding::BindScope scope{options.configs};
+        const ClipBindReport counts = ClipBinding::BindClip(timeline, sink, root, clip, options.name, scope);
         if (report != nullptr) {
             *report = counts;
         }
