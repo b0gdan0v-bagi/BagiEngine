@@ -223,7 +223,7 @@ namespace BECore {
             }
             const float rowRight = ImGui::GetItemRectMax().x;
             const float rowTop = ImGui::GetItemRectMin().y;
-            if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) {
+            if (IsTreeRowChosen()) {
                 source.Click(row, ImGui::GetIO().KeyCtrl ? kSelectionModifierCtrl : 0);
             }
             if (node != nullptr) {

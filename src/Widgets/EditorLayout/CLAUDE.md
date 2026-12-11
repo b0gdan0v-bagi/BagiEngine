@@ -62,7 +62,7 @@ What a finger needs beyond a mouse is behind `io.MouseSource == TouchScreen` (SD
 | lift | the pointer leaves ImGui, so nothing stays hovered and no tooltip is stuck |
 | held still (tooltip) | `IsItemHovered(ForTooltip)` turns true after the long-press time in `Touch`; a readout that follows the pointer shows while the finger is down |
 
-A drag on a row scrolls, so **drag and drop does not start by touch**; the context menu is the way. There is no momentum after the lift.
+A drag on a row scrolls, so **drag and drop does not start by touch**; the context menu is the way. A tree row is chosen on the release by a finger (`IsTreeRowChosen`, `ImGuiTheme.h`), on the press by a mouse: a press chooses nothing until it is known not to be a scroll. There is no momentum after the lift.
 
 ## Whose folder
 

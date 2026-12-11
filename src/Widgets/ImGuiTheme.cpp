@@ -192,6 +192,12 @@ namespace BECore {
             return profile;
         }
 
+        /// The row whose arrow the press in progress has opened or closed: its release must not choose the row
+        ImGuiID& RowToggledByPress() {
+            static ImGuiID id = 0;
+            return id;
+        }
+
     }  // namespace
 
     const ImGuiPalette& GetImGuiPalette() {
@@ -216,6 +222,24 @@ namespace BECore {
 
     ImGuiTreeNodeFlags TouchTreeNodeFlags() {
         return GetActiveImGuiSizeProfile() == ImGuiSizeProfile::Touch ? ImGuiTreeNodeFlags_FramePadding : ImGuiTreeNodeFlags_None;
+    }
+
+    bool IsTreeRowChosen() {
+        if (ImGui::GetIO().MouseSource != ImGuiMouseSource_TouchScreen) {
+            return ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen();
+        }
+        const ImGuiID row = ImGui::GetItemID();
+        ImGuiID& toggledRow = RowToggledByPress();
+        if (ImGui::IsItemToggledOpen()) {
+            toggledRow = row;
+            return false;
+        }
+        if (!ImGui::IsItemDeactivated()) {
+            return false;
+        }
+        const bool afterToggle = toggledRow == row;
+        toggledRow = 0;
+        return !afterToggle && ImGui::IsMouseReleased(ImGuiMouseButton_Left) && ImGui::IsItemHovered();
     }
 
     void ApplyImGuiTheme(ImGuiStyle& style, float uiScale, ImGuiSizeProfile profile) {

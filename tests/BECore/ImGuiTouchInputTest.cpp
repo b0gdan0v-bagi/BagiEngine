@@ -177,10 +177,40 @@ namespace BECore::Tests {
                 ImGui::End();
             }
 
+            /// Tree rows the way the hierarchy draws them: the first has a child, the rest are leaves, and a row is chosen through IsTreeRowChosen
+            void DrawTreeRows() {
+                ImGui::SetNextWindowPos(kPagePos);
+                ImGui::SetNextWindowSize(kPageSize);
+                ImGui::Begin("Page", nullptr, kPageFlags);
+                constexpr ImGuiTreeNodeFlags kRowFlags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_SpanAvailWidth;
+                for (int i = 0; i < kRows; ++i) {
+                    const bool parent = i == 0;
+                    const ImGuiTreeNodeFlags leafFlags = ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
+                    const bool open = ImGui::TreeNodeEx(Format("node {}", i).c_str(), parent ? kRowFlags : kRowFlags | leafFlags);
+                    if (IsTreeRowChosen()) {
+                        ++rowClicks;
+                        lastClickedRow = i;
+                    }
+                    if (i == 0) {
+                        firstRow = Center();
+                        firstRowArrow = {ImGui::GetItemRectMin().x + ImGui::GetFontSize() * 0.5f, firstRow.y};
+                        firstRowOpen = open;
+                    }
+                    if (open && parent) {
+                        ImGui::TreeNodeEx("child", ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen);
+                        ImGui::TreePop();
+                    }
+                }
+                pageScrollY = ImGui::GetScrollY();
+                ImGui::End();
+            }
+
             ImGuiTouchInput touch;
             MoveOnlyFunction<void()> content;
             ImVec2 finger{0.0f, 0.0f};
             ImVec2 firstRow{0.0f, 0.0f};
+            ImVec2 firstRowArrow{0.0f, 0.0f};
+            bool firstRowOpen = false;
             int rowClicks = 0;
             int lastClickedRow = -1;
             float pageScrollY = 0.0f;
@@ -190,6 +220,14 @@ namespace BECore::Tests {
             bool anyItemHovered = false;
             bool tooltipReady = false;
         };
+
+        SDL_Event TouchUp(SDL_MouseID which, Uint8 button = SDL_BUTTON_LEFT) {
+            SDL_Event event{};
+            event.type = SDL_EVENT_MOUSE_BUTTON_UP;
+            event.button.which = which;
+            event.button.button = button;
+            return event;
+        }
 
     }  // namespace
 
@@ -215,6 +253,55 @@ namespace BECore::Tests {
         FingerUp();
         EXPECT_EQ(rowClicks, 1);
         EXPECT_EQ(lastClickedRow, 0);
+    }
+
+    TEST_F(ImGuiTouchInputTest, ADragFromATreeRowScrollsAndChoosesNoRow) {
+        content = [this] { DrawTreeRows(); };
+        Frames(2);
+        const ImVec2 start{firstRow.x, firstRow.y + 100.0f};
+        FingerDown(start);
+        FingerMoveTo({start.x, start.y - 60.0f});
+        EXPECT_NEAR(pageScrollY, 60.0f, kScrollTolerance);
+        FingerUp();
+        EXPECT_EQ(rowClicks, 0);
+    }
+
+    TEST_F(ImGuiTouchInputTest, ATapOnATreeRowChoosesItOnceAtTheRelease) {
+        content = [this] { DrawTreeRows(); };
+        Frames(2);
+        FingerDown(firstRow);
+        Frames(2);
+        EXPECT_EQ(rowClicks, 0) << "a finger may still turn into a scroll";
+        FingerUp();
+        EXPECT_EQ(rowClicks, 1);
+    }
+
+    TEST_F(ImGuiTouchInputTest, ATapOnTheArrowOfATreeRowOpensItAndChoosesNothing) {
+        content = [this] { DrawTreeRows(); };
+        Frames(2);
+        ASSERT_FALSE(firstRowOpen);
+        FingerDown(firstRowArrow);
+        Frames(2);
+        FingerUp();
+        Frames(2);
+        EXPECT_TRUE(firstRowOpen);
+        EXPECT_EQ(rowClicks, 0);
+    }
+
+    TEST_F(ImGuiTouchInputTest, AMousePressOnATreeRowChoosesItAtOnce) {
+        content = [this] { DrawTreeRows(); };
+        Frames(2);
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
+        io.AddMousePosEvent(firstRow.x, firstRow.y);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        Drain();
+        EXPECT_EQ(rowClicks, 1);
+        io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        Drain();
+        Frames(2);
+        EXPECT_EQ(rowClicks, 1);
     }
 
     TEST_F(ImGuiTouchInputTest, AMouseDragScrollsNothingAndGivesTheMouseItsThresholdBack) {
@@ -566,14 +653,6 @@ namespace BECore::Tests {
         Frames(kPopupFrames);
         EXPECT_TRUE(popupOpen);
         EXPECT_EQ(touch.GetPhase(), TouchPhase::Idle);
-    }
-
-    SDL_Event TouchUp(SDL_MouseID which, Uint8 button = SDL_BUTTON_LEFT) {
-        SDL_Event event{};
-        event.type = SDL_EVENT_MOUSE_BUTTON_UP;
-        event.button.which = which;
-        event.button.button = button;
-        return event;
     }
 
     TEST_F(ImGuiTouchInputTest, AfterATouchUpNoItemStaysHoveredAndThePointerIsInvalid) {

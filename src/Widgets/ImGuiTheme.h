@@ -58,6 +58,11 @@ namespace BECore {
     /// The flags that make a tree node row as tall as a frame in the Touch profile (a node's own vertical padding is the small one without them), none in Pointer
     [[nodiscard]] ImGuiTreeNodeFlags TouchTreeNodeFlags();
 
+    /// True on the frame the user chose the tree row just submitted, and not for a press on its arrow. A mouse chooses on the press; a finger on the release
+    /// of a press the row still holds, because a press that turns into a scroll is let go by ImGuiTouchInput only after it passed the threshold. Call it
+    /// right after the row's TreeNodeEx, on every frame.
+    [[nodiscard]] bool IsTreeRowChosen();
+
     /// Sets the whole style: colours from the palette, rounding, padding and spacing from named constants of @p profile, all sizes scaled
     /// by @p uiScale (0, a negative or a non-finite value counts as 1). It starts from a fresh ImGuiStyle, so applying it
     /// again at a new scale or profile does not scale twice, and keeps only the font fields of @p style (FontSizeBase, FontScaleMain,
