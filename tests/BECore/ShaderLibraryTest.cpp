@@ -1,6 +1,7 @@
 #include <BECore/Renderer/Shader/ShaderBinary.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/ShaderTestSupport.h>
+#include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 
@@ -194,6 +195,141 @@ namespace BECore::Tests {
         EXPECT_EQ(library.Find("Bad"_intern), nullptr);
         ASSERT_EQ(findings.size(), 1u);
         EXPECT_NE(findings.front().find("config/shaders/Bad.shader: VulkanSpirv Vertex stage of Bad.slang"), String::npos) << findings.front().c_str();
+    }
+
+    TEST(ShaderLibraryTest, ResolveCompilesADescriptorOnceAndKeepsTheShader) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        CookTestTree tree;
+        tree.Write(0, "shaders/Tiny.shader", kTinyDescriptor);
+        tree.Write(0, "shaders/Tiny.slang", TinySource(false));
+        WriteTinyBindings(tree, 0);
+        ShaderLibrary library;
+        Vector<String> findings;
+        library.Index(tree.Sources(), nullptr, MakeEnvironment(tree), findings);
+
+        EXPECT_TRUE(findings.empty());
+        EXPECT_EQ(library.Count(), 0u) << "indexing compiles nothing";
+        const CompiledShader* first = library.Resolve(PoolString::Intern(kTiny));
+        const CompiledShader* second = library.Resolve(PoolString::Intern(kTiny));
+
+        ASSERT_NE(first, nullptr);
+        EXPECT_EQ(first, second);
+        EXPECT_EQ(first->reflection.frameConstantsSize, 64u);
+        EXPECT_EQ(library.Count(), 1u);
+    }
+
+    TEST(ShaderLibraryTest, ACompileGoesThroughTheCache) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        CookTestTree tree;
+        tree.Write(0, "shaders/Tiny.shader", kTinyDescriptor);
+        tree.Write(0, "shaders/Tiny.slang", TinySource(false));
+        WriteTinyBindings(tree, 0);
+        const Path folder = tree.Root() / "cache";
+        ShaderCache cache(folder);
+        CompiledShader fromFirst;
+        {
+            ShaderLibrary library;
+            Vector<String> findings;
+            library.Index(tree.Sources(), &cache, MakeEnvironment(tree), findings);
+            fromFirst = Require(library.Resolve(PoolString::Intern(kTiny)));
+        }
+        size_t entries = 0;
+        static_cast<void>(WalkDirectory(folder.View(), WalkMode::Folder, [&](StringView, FileKind kind) {
+            entries += kind == FileKind::File ? 1 : 0;
+            return true;
+        }));
+
+        ShaderLibrary second;
+        Vector<String> findings;
+        second.Index(tree.Sources(), &cache, MakeEnvironment(tree), findings);
+
+        EXPECT_EQ(entries, 1u);
+        EXPECT_EQ(Require(second.Resolve(PoolString::Intern(kTiny))), fromFirst);
+    }
+
+    TEST(ShaderLibraryTest, ACookedShaderIsPreferredToItsDescriptor) {
+        CookTestTree tree;
+        WriteCooked(tree, 0, "Tiny.shaderbin", MakeCooked(kTiny, 64));
+        tree.Write(0, "shaders/Tiny.shader", kTinyDescriptor);
+        ShaderLibrary library;
+        Vector<String> findings;
+        LogRecorder log;
+
+        // No tools in this environment: a compile would be an error in the log and no shader
+        library.Index(tree.Sources(), nullptr, {}, findings);
+        const CompiledShader* resolved = library.Resolve(PoolString::Intern(kTiny));
+        LogEvent::Flush();
+
+        ASSERT_NE(resolved, nullptr);
+        EXPECT_EQ(resolved->blobs.Find(ShaderForm::VulkanSpirv, ShaderStage::Vertex)->size(), 4u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Tiny"}), 0u);
+    }
+
+    TEST(ShaderLibraryTest, AnUnknownNameIsNullAndSaysNothing) {
+        CookTestTree tree;
+        tree.Write(0, "shaders/Tiny.shader", kTinyDescriptor);
+        ShaderLibrary library;
+        Vector<String> findings;
+        library.Index(tree.Sources(), nullptr, {}, findings);
+        LogRecorder log;
+
+        EXPECT_EQ(library.Resolve("NotThere"_intern), nullptr);
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Error, {"NotThere"}), 0u);
+    }
+
+    TEST(ShaderLibraryTest, AShaderThatDoesNotCompileIsNullAndLoggedOnce) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        CookTestTree tree;
+        tree.Write(0, "shaders/Bad.shader", R"(<Shader source="Bad.slang" vertexEntry="vsMain" fragmentEntry="fsMain"/>)");
+        tree.Write(0, "shaders/Bad.slang", "this is not slang");
+        ShaderLibrary library;
+        Vector<String> findings;
+        library.Index(tree.Sources(), nullptr, MakeEnvironment(tree), findings);
+        LogRecorder log;
+
+        EXPECT_EQ(library.Resolve("Bad"_intern), nullptr);
+        EXPECT_EQ(library.Resolve("Bad"_intern), nullptr);
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Bad", "VulkanSpirv Vertex stage"}), 1u);
+    }
+
+    TEST(ShaderLibraryTest, WithoutSlangcADescriptorIsNullAndOneLogLine) {
+        CookTestTree tree;
+        tree.Write(0, "shaders/Tiny.shader", kTinyDescriptor);
+        tree.Write(0, "shaders/Tiny.slang", TinySource(false));
+        ShaderLibrary library;
+        Vector<String> findings;
+        library.Index(tree.Sources(), nullptr, {}, findings);
+        LogRecorder log;
+
+        EXPECT_EQ(library.Resolve(PoolString::Intern(kTiny)), nullptr);
+        EXPECT_EQ(library.Resolve(PoolString::Intern(kTiny)), nullptr);
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Tiny", "slangc was not found"}), 1u);
+    }
+
+    TEST(ShaderLibraryTest, RefreshSeesALayerMountedLater) {
+        CookTestTree tree;
+        WriteCooked(tree, 0, "Early.shaderbin", MakeCooked("Early", 64));
+        const Path lateConfig = tree.Root() / "late" / "config";
+        const Vector<uint8_t> late = WriteShaderBinary(MakeCooked("Late", 32));
+        WriteFile(lateConfig / "shaders/Late.shaderbin", StringView(reinterpret_cast<const char*>(late.data()), late.size()));
+        FileSystem layers;
+        ASSERT_TRUE(layers.Mount(MountPoints::config, tree.SourceConfig(0)));
+        ShaderLibrary library;
+        Vector<String> findings;
+        library.Index(layers, nullptr, {}, findings);
+        EXPECT_EQ(library.Resolve("Late"_intern), nullptr);
+
+        ASSERT_TRUE(layers.Mount(MountPoints::config, lateConfig));
+        library.Refresh();
+
+        EXPECT_NE(library.Resolve("Late"_intern), nullptr);
+        EXPECT_NE(library.Resolve("Early"_intern), nullptr);
     }
 
 }  // namespace BECore::Tests

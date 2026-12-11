@@ -119,13 +119,6 @@ namespace BECore {
             return text;
         }
 
-        /// A name no other process or thread uses, for the file a write is made into before it is renamed to its place
-        String UniquePartName() {
-            static const String processTag = Format("{:x}{:x}{:x}", SDL_GetPerformanceCounter(), SDL_GetTicksNS(), SDL_rand_bits());
-            static std::atomic<uint32_t> counter{0};
-            return Format("{}.{}{}", processTag, counter.fetch_add(1), kPartExtension);
-        }
-
         bool IsSafeName(StringView name) {
             return !name.empty() && name.find('/') == StringView::npos && name.find('\\') == StringView::npos;
         }
@@ -189,6 +182,12 @@ namespace BECore {
         return key.Hex();
     }
 
+    String ShaderCache::UniqueName() {
+        static const String processTag = Format("{:x}{:x}{:x}", SDL_GetPerformanceCounter(), SDL_GetTicksNS(), SDL_rand_bits());
+        static std::atomic<uint32_t> counter{0};
+        return Format("{}.{}", processTag, counter.fetch_add(1));
+    }
+
     String ShaderCache::PathOf(StringView name, StringView key) const {
         return String((_folder / Format("{}-{}{}", name, key, kShaderCacheExtension)).View());
     }
@@ -212,7 +211,7 @@ namespace BECore {
 
     void ShaderCache::Store(const String& finalPath, const CompiledShader& shader) {
         const Vector<uint8_t> bytes = WriteShaderBinary(shader);
-        const String partPath = String((_folder / UniquePartName()).View());
+        const String partPath = String((_folder / Format("{}{}", UniqueName(), kPartExtension)).View());
         auto written = WriteFileAtomically(partPath, Span<const uint8_t>(bytes.data(), bytes.size()), WriteDurability::Flushed);
         if (written) {
             written = RenameFile(partPath, finalPath);

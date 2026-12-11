@@ -44,10 +44,12 @@ A shader is content: `config/shaders/<Name>.shader` is its descriptor, `<Name>.s
 
 ## `ShaderLibrary`
 
-`ShaderLibrary` holds `CompiledShader`s by `ShaderId` (the file stem). It is not a service and no backend reads it yet (stage 2 of `shader-assets`). Two ways to fill it, both through the `FileSystem` layers, and a problem with one file is a finding (`<virtual path>: <message>`) while the others still load:
+`ShaderLibrary` holds `CompiledShader`s by `ShaderId` (the file stem) and is the service a backend asks (`CoreManager::GetShaderLibrary()`; no backend reads it yet, stage 2 of `shader-assets` is on its way). Two ways to fill it, both through the `FileSystem` layers, and a problem with one file is a finding (`<virtual path>: <message>`) while the others still load:
 
 - `LoadCooked` reads every `config/shaders/<Name>.shaderbin` (direct children of the folder only; the top layer's file of a name wins; a file whose name is not its stem is refused).
 - `CompileDescriptors` compiles the `.shader` files whose name has no shader yet, so a cooked shader is never compiled again. `MakeShaderCompileRequest` (the cook uses it too) resolves the source through the layers, top first, and passes the `shaders` folder of every layer, top first, as the include folders: a game replaces a source or an include by shipping a file of the same name, and a source of an upper layer includes what a lower one holds. Missing tools are one finding for all the shaders (`CheckShaderCompileEnvironment`), not one each.
+
+**The service is lazy.** `InitializeCoreServices` calls `IndexForRun`: `LoadCooked` and the names of the descriptors of every layer, nothing compiled and no tool started (12 shaders are about 100 tool runs, 15 s cold, and most of the test processes and every headless run never draw 3D). `Resolve(id)` is `Find`, else the descriptor of that name compiled through the cache (`ShaderCache::GetOrCompile`) and added, else null. A name no layer has is null and silent; a descriptor that does not build is one `LOG_ERROR` (name, form, stage, tool message) and is remembered as failed, so a frame does not run the tools again. The environment of a run is made at the first compile: `FindShaderToolPaths`, `DesktopRunForms()` (`VulkanSpirv`, `SdlSpirv`, and `Metal` on Apple; not `GlslEs`, which a desktop never takes, while a cooked file has every form) and a work folder `work-<unique>` inside the cache folder, removed with the library. `Index(fs, cache, environment, findings)` is the same with an environment given (a test's). `Refresh()` empties the library and indexes again, so a layer mounted since is seen; a pointer from `Resolve` is valid until then. The cook does not use the service (it has its own environment). Main thread only.
 
 ## Cache
 

@@ -5,6 +5,7 @@
 #include <BECore/Renderer/Shader/ShaderBinary.h>
 #include <BECore/Renderer/Shader/ShaderDescriptor.h>
 #include <BECore/Utils/ToolProcess.h>
+#include <SDL3/SDL_platform_defines.h>
 
 namespace BECore {
 
@@ -61,6 +62,37 @@ namespace BECore {
             return folders;
         }
 
+        constexpr StringView kWorkFolderPrefix = "work-";
+
+        /// The shader of the descriptor file @p file, compiled through @p cache when there is one; the error is findings, each starting with the file
+        std::expected<CompiledShader, Vector<String>> CompileDescriptorFile(const FileSystem& fs, StringView name, const String& file, const ShaderCompileEnvironment& environment,
+                                                                            ShaderCache* cache) {
+            if (const String missing = CheckShaderCompileEnvironment(environment); !missing.empty()) {
+                return std::unexpected(Vector<String>{Format("{}: {}", file, missing)});
+            }
+            auto text = ReadTextFile(fs.ResolvePath(file).View(), ShaderContent::kMaxDescriptorBytes);
+            if (!text) {
+                return std::unexpected(Vector<String>{Format("{}: {}", file, text.error())});
+            }
+            auto request = MakeShaderCompileRequest(fs, file, *text, environment);
+            if (!request) {
+                return std::unexpected(std::move(request.error()));
+            }
+            const auto compile = [&]() -> std::expected<CompiledShader, String> { return CompileShader(name, *request); };
+            std::expected<CompiledShader, String> compiled;
+            const Optional<String> versions = cache != nullptr ? QueryShaderToolVersions(environment.tools, Span<const ShaderForm>(environment.forms.data(), environment.forms.size())) : std::nullopt;
+            if (versions) {
+                const Optional<String> key = ShaderCache::Key(*text, *request, *versions);
+                compiled = cache->GetOrCompile(name, key.value_or(String()), compile);
+            } else {
+                compiled = compile();
+            }
+            if (!compiled) {
+                return std::unexpected(Vector<String>{Format("{}: {}", file, compiled.error())});
+            }
+            return std::move(*compiled);
+        }
+
     }  // namespace
 
     bool ShaderContent::IsShaderFile(StringView relative, StringView extension) {
@@ -70,6 +102,14 @@ namespace BECore {
         }
         const StringView name = relative.substr(folder.size());
         return name.find('/') == StringView::npos && PathExtension(name) == extension && !PathStem(name).empty();
+    }
+
+    Vector<ShaderForm> DesktopRunForms() {
+        Vector<ShaderForm> forms{ShaderForm::VulkanSpirv, ShaderForm::SdlSpirv};
+#if defined(SDL_PLATFORM_APPLE)
+        forms.push_back(ShaderForm::Metal);
+#endif
+        return forms;
     }
 
     Optional<ShaderToolPaths> FindShaderToolPaths() {
@@ -167,25 +207,104 @@ namespace BECore {
             return;
         }
         for (const auto& [name, virtualPath] : wanted) {
-            const String file(virtualPath.ToStringView());
-            auto text = ReadTextFile(fs.ResolvePath(file).View(), ShaderContent::kMaxDescriptorBytes);
-            if (!text) {
-                findings.push_back(Format("{}: {}", file, text.error()));
-                continue;
-            }
-            auto request = MakeShaderCompileRequest(fs, file, *text, environment);
-            if (!request) {
-                for (String& finding : request.error()) {
+            auto compiled = CompileDescriptorFile(fs, name, String(virtualPath.ToStringView()), environment, nullptr);
+            if (!compiled) {
+                for (String& finding : compiled.error()) {
                     findings.push_back(std::move(finding));
                 }
                 continue;
             }
-            auto compiled = CompileShader(name, *request);
-            if (!compiled) {
-                findings.push_back(Format("{}: {}", file, compiled.error()));
-                continue;
-            }
             Add(std::move(*compiled));
+        }
+    }
+
+    ShaderLibrary::~ShaderLibrary() {
+        if (!_ownWorkFolder.empty()) {
+            static_cast<void>(RemoveTree(_ownWorkFolder));
+        }
+    }
+
+    void ShaderLibrary::IndexDescriptors(const FileSystem& fs) {
+        _descriptors.clear();
+        for (const auto& [name, virtualPath] : EnumerateShaders(fs, ShaderContent::kDescriptorExtension)) {
+            _descriptors[PoolString::Intern(name)] = String(virtualPath.ToStringView());
+        }
+    }
+
+    void ShaderLibrary::Index(const FileSystem& fs, ShaderCache* cache, ShaderCompileEnvironment environment, Vector<String>& findings) {
+        _fs = &fs;
+        _cache = cache;
+        _environment = std::move(environment);
+        _runEnvironment = false;
+        _environmentMade = true;
+        LoadCooked(fs, findings);
+        IndexDescriptors(fs);
+    }
+
+    void ShaderLibrary::IndexForRun(const FileSystem& fs, ShaderCache* cache, Vector<String>& findings) {
+        Index(fs, cache, {}, findings);
+        _runEnvironment = true;
+        _environmentMade = false;
+    }
+
+    const ShaderCompileEnvironment& ShaderLibrary::EnvironmentForCompile() {
+        if (_environmentMade) {
+            return _environment;
+        }
+        _environmentMade = true;
+        _environment = {};
+        if (Optional<ShaderToolPaths> tools = FindShaderToolPaths()) {
+            _environment.tools = std::move(*tools);
+        }
+        _environment.forms = DesktopRunForms();
+        if (_cache != nullptr && !_cache->Folder().Empty()) {
+            const String folder = String((_cache->Folder() / Format("{}{}", kWorkFolderPrefix, ShaderCache::UniqueName())).View());
+            if (CreateDirectories(folder)) {
+                _ownWorkFolder = folder;
+                _environment.workFolder = folder;
+            }
+        }
+        return _environment;
+    }
+
+    const CompiledShader* ShaderLibrary::CompileDescriptor(ShaderId id, const String& virtualPath) {
+        auto compiled = CompileDescriptorFile(*_fs, id.ToStringView(), virtualPath, EnvironmentForCompile(), _cache);
+        if (!compiled) {
+            for (const String& finding : compiled.error()) {
+                LOG_ERROR("Shader '{}' cannot be built: {}", id.ToStringView(), finding);
+            }
+            return nullptr;
+        }
+        Add(std::move(*compiled));
+        return Find(id);
+    }
+
+    const CompiledShader* ShaderLibrary::Resolve(ShaderId id) {
+        if (const CompiledShader* found = Find(id)) {
+            return found;
+        }
+        const auto descriptor = _descriptors.find(id);
+        if (_fs == nullptr || descriptor == _descriptors.end() || _failed.find(id) != _failed.end()) {
+            return nullptr;
+        }
+        const CompiledShader* compiled = CompileDescriptor(id, descriptor->second);
+        if (compiled == nullptr) {
+            _failed[id] = true;
+        }
+        return compiled;
+    }
+
+    void ShaderLibrary::Refresh() {
+        if (_fs == nullptr) {
+            return;
+        }
+        _shaders.clear();
+        _failed.clear();
+        Vector<String> findings;
+        LoadCooked(*_fs, findings);
+        IndexDescriptors(*_fs);
+        for (const String& finding : findings) {
+            LOG_ERROR("Shader library: {}", finding);
         }
     }
 

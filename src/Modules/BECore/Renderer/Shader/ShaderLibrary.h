@@ -5,6 +5,7 @@
 #include <BECore/PoolString/PoolStringMap.h>
 #include <BECore/Renderer/Gpu/GpuTypes.h>
 #include <BECore/Renderer/Shader/CompiledShader.h>
+#include <BECore/Renderer/Shader/ShaderCache.h>
 #include <BECore/Renderer/Shader/ShaderCompile.h>
 #include <BECore/Types/Types.h>
 #include <expected>
@@ -36,6 +37,10 @@ namespace BECore {
         Vector<ShaderForm> forms{kAllShaderForms.begin(), kAllShaderForms.end()};
     };
 
+    /// The forms a desktop program takes and a run without a cook makes: the GLSL ES form only serves the web and a phone, which never compile, and
+    /// a cooked file has every form
+    [[nodiscard]] Vector<ShaderForm> DesktopRunForms();
+
     /// `slangc` and `spirv-cross` as `FindShaderTool` finds them; nullopt without `slangc` (the other may be empty, and a compile of the GLSL ES form says so)
     [[nodiscard]] Optional<ShaderToolPaths> FindShaderToolPaths();
 
@@ -53,14 +58,20 @@ namespace BECore {
                                                                                                const ShaderCompileEnvironment& environment);
 
     /**
-     * @brief The compiled shaders of a program by name, from cooked files or compiled from descriptors
+     * @brief The compiled shaders of a program by name, from cooked files or compiled from descriptors; the service behind the backends
      *
-     * Not a service: nothing in the engine reads it yet (stage 2 of `shader-assets`). A problem with a file is a finding, one line starting with the
-     * virtual path of the file, and the other shaders still load. Main thread; a pointer from `Find` lives until the shader is replaced by `Add` or
-     * the library is cleared.
+     * A service (`CoreManager::GetShaderLibrary()`) filled lazily: `Index` only reads the cooked files and notes the names of the descriptors, and a
+     * shader with no cooked file is compiled by the first `Resolve` of it, through the cache. Most processes never draw 3D, and the engine's shaders
+     * are about a hundred tool runs. A problem with a file is a finding, one line starting with the virtual path of the file, and the other shaders
+     * still load. Main thread; a pointer from `Find` or `Resolve` lives until the shader is replaced by `Add`, or the library is cleared or refreshed.
      */
     class ShaderLibrary {
     public:
+        ShaderLibrary() = default;
+        ~ShaderLibrary();
+        ShaderLibrary(const ShaderLibrary&) = delete;
+        ShaderLibrary& operator=(const ShaderLibrary&) = delete;
+
         /// Takes @p shader under its name, replacing a shader of that name
         void Add(CompiledShader shader);
 
@@ -88,8 +99,43 @@ namespace BECore {
          */
         void CompileDescriptors(const FileSystem& fs, const ShaderCompileEnvironment& environment, Vector<String>& findings);
 
+        /**
+         * @brief Makes the library lazy over @p fs: `LoadCooked`, and the names of the descriptors of every layer are kept for `Resolve`
+         *
+         * @p fs outlives the library. @p cache, which may be null, is where a compile is kept (it outlives the library too). A later `Resolve`
+         * compiles with @p environment.
+         */
+        void Index(const FileSystem& fs, ShaderCache* cache, ShaderCompileEnvironment environment, Vector<String>& findings);
+
+        /// `Index` for a program that runs: the tools of `FindShaderToolPaths`, `DesktopRunForms()` and a work folder below the cache's own, all made
+        /// at the first compile, so a process that compiles nothing starts no tool
+        void IndexForRun(const FileSystem& fs, ShaderCache* cache, Vector<String>& findings);
+
+        /**
+         * @brief The shader of @p id: the library's own, else the descriptor of that name compiled and added, else null
+         *
+         * An unknown name is null and says nothing. A descriptor that does not compile, or that cannot be compiled here, is one `LOG_ERROR` (the
+         * name, the form, the stage and the tool's message) and is remembered as failed, so a frame that asks again does not run the tools again.
+         */
+        [[nodiscard]] const CompiledShader* Resolve(ShaderId id);
+
+        /// Empties the library and indexes again over the same file system, so a layer mounted since is seen; findings are logged
+        void Refresh();
+
     private:
+        [[nodiscard]] const CompiledShader* CompileDescriptor(ShaderId id, const String& virtualPath);
+        [[nodiscard]] const ShaderCompileEnvironment& EnvironmentForCompile();
+        void IndexDescriptors(const FileSystem& fs);
+
         UnorderedPoolMap<CompiledShader> _shaders;
+        UnorderedPoolMap<String> _descriptors;
+        UnorderedPoolMap<bool> _failed;
+        const FileSystem* _fs = nullptr;
+        ShaderCache* _cache = nullptr;
+        ShaderCompileEnvironment _environment;
+        bool _runEnvironment = false;
+        bool _environmentMade = false;
+        String _ownWorkFolder;
     };
 
 }  // namespace BECore
