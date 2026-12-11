@@ -12,6 +12,7 @@
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Jolt/PhysicsContacts3D.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
 #include <cmath>
 
@@ -131,6 +132,11 @@ namespace BECore {
         }
 
         void Teleport(PhysicsWorld3DState& state, PhysicsBodyRecord3D& record, const BodyPose3D& pose) {
+            // Jolt tells nothing of the pairs of a body that does not move by itself (asleep or static), so they end where it is taken from
+            const JPH::Body* const body = FindJoltBody(state, record);
+            if (body != nullptr && !body->IsActive()) {
+                KeepPhysicsPairsOf(state, record.body);
+            }
             // What rested on the body where it was
             WakeAround(state, record);
             Bodies(state).SetPositionAndRotation(record.body, pose.position, pose.rotation, ToActivation(record.applied.bodyType));
@@ -215,13 +221,21 @@ namespace BECore {
         /// Gives the body of @p record the mass of its shape and the degrees of freedom of its settings
         void ApplyMass(PhysicsWorld3DState& state, PhysicsBodyRecord3D& record) {
             JPH::Body* const body = FindJoltBody(state, record);
-            body->GetMotionProperties()->SetMassProperties(ToDegreesOfFreedom(record.applied.fixedRotation), MassOf(*body->GetShape(), record.massless));
+            // A static body made to be switched to a moving one has the properties too, though Jolt asserts when they are asked for in the usual way
+            JPH::MotionProperties* const motion = body->GetMotionPropertiesUnchecked();
+            if (motion != nullptr) {
+                motion->SetMassProperties(ToDegreesOfFreedom(record.applied.fixedRotation), MassOf(*body->GetShape(), record.massless));
+            }
             ComponentProblems ignored;  // the fields were checked when they were taken
             Bodies(state).SetGravityFactor(record.body, GravityFactorOf(record, CheckGravityScale(record.applied.gravityScale, ignored)));
         }
 
         void ReshapeBody(PhysicsWorld3DState& state, PhysicsBodyRecord3D& record, const JPH::Shape& shape) {
             JPH::BodyInterface& bodies = Bodies(state);
+            // What Jolt says of the pairs of the old shape names sub shapes that may be other ones now
+            KeepPhysicsPairsOf(state, record.body);
+            // What rests on the body meets the new shape in this step
+            WakeAround(state, record);
             bodies.SetShape(record.body, &shape, false, JPH::EActivation::DontActivate);
             ApplyMass(state, record);
             bodies.SetFriction(record.body, record.material.friction);
@@ -239,6 +253,7 @@ namespace BECore {
             return;
         }
         JPH::BodyInterface& bodies = Bodies(state);
+        KeepPhysicsPairsOf(state, record.body);
         if (bodies.IsAdded(record.body)) {
             // What rested on it
             WakeAround(state, record);
@@ -370,6 +385,7 @@ namespace BECore {
         }
         JPH::BodyInterface& bodies = Bodies(state);
         if (!enabled) {
+            KeepPhysicsPairsOf(state, record.body);
             if (bodies.IsAdded(record.body)) {
                 WakeAround(state, record);
                 bodies.RemoveBody(record.body);

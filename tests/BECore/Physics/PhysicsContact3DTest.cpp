@@ -1,0 +1,244 @@
+// What a step of a 3D physics scene saw of the touches of solid shapes: the arrays of the world, and who they name
+
+// Jolt.h comes first: every other Jolt header relies on what it defines
+// clang-format off
+#include <Jolt/Jolt.h>
+#include <Jolt/Physics/Body/Body.h>
+// clang-format on
+#include <BECore/Physics/PhysicsSceneTestSupport3D.h>
+#include <Common/Printers.h>
+#include <Physics/Components/BoxColliderComponent.h>
+#include <Physics/Components/PhysicsWorld3DComponent.h>
+#include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Components/SphereColliderComponent.h>
+#include <bit>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr float kRest = 0.05f;  // how far a resting shape may sit from where its sides touch, in metres: Jolt lets shapes overlap by its slop
+        constexpr float kPlace = 1.0e-2f;
+        constexpr int kSettle3D = 5 * kStepsPerSecond;
+
+        /// A box of 1 by 1 by 1 metres at (@p x, @p y, 0)
+        String Crate(StringView name, float x, float y) {
+            return Format(R"(<node name="{}"><components><component type="TransformComponent" x="{}" y="{}"/><component type="RigidBodyComponent"/>
+                <component type="BoxColliderComponent"><size x="1" y="1" z="1"/></component></components></node>)",
+                          name, x, y);
+        }
+
+        class PhysicsContact3DTest : public PhysicsContactScene3DTest {
+        protected:
+            /// Every contact of the last step as lines, floats by their bits: equal text is equal arrays
+            String Dump() const {
+                String lines;
+                for (const PhysicsContactKind kind : {PhysicsContactKind::EndTouch, PhysicsContactKind::BeginTouch, PhysicsContactKind::Hit}) {
+                    for (const PhysicsContact& contact : Contacts(kind)) {
+                        lines += Format("{} {}>{} {:08x} {:08x} {:08x} {:08x} {:08x} {:08x} {:08x}\n", EnumUtils<PhysicsContactKind>::ToString(kind).data(), NameOf(contact.a).c_str(),
+                                        NameOf(contact.b).c_str(), std::bit_cast<uint32_t>(contact.point.x), std::bit_cast<uint32_t>(contact.point.y), std::bit_cast<uint32_t>(contact.point.z),
+                                        std::bit_cast<uint32_t>(contact.normal.x), std::bit_cast<uint32_t>(contact.normal.y), std::bit_cast<uint32_t>(contact.normal.z),
+                                        std::bit_cast<uint32_t>(contact.approachSpeed));
+                    }
+                }
+                return lines;
+            }
+
+            bool IsAsleep(StringView node) const {
+                const JPH::BodyID id = Physics3D().GetState().bodies.Get(Component<RigidBodyComponent>(node)).body;
+                const JPH::Body* const body = id.IsInvalid() ? nullptr : JoltSystem().GetBodyLockInterfaceNoLock().TryGetBody(id);
+                return body != nullptr && !body->IsActive();
+            }
+
+            /// Steps @p steps and counts the contacts of @p kind that came
+            size_t CountWhileStepping(PhysicsContactKind kind, int steps) {
+                size_t count = 0;
+                for (int i = 0; i < steps; ++i) {
+                    Step();
+                    count += Contacts(kind).size();
+                }
+                return count;
+            }
+        };
+
+    }  // namespace
+
+    TEST_F(PhysicsContact3DTest, ATouchBeginsWithItsPlaceAndEndsWhenTheShapesPart) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld3D, ContactFloor3D(), ContactBall3D("Ball", 1.0f, 3.0f))));
+        ASSERT_NO_FATAL_FAILURE(StepUntil(PhysicsContactKind::BeginTouch));
+        const PhysicsContact begin = Only(PhysicsContactKind::BeginTouch, "Ball", "Floor");
+        EXPECT_EQ(begin.a.bodyNode.Get(), &Node("Ball"));
+        EXPECT_EQ(begin.a.collider.Get(), &Component<SphereColliderComponent>("Ball"));
+        EXPECT_FALSE(begin.a.sensor);
+        EXPECT_NEAR(begin.point.x, 1.0f, kRest);
+        EXPECT_NEAR(begin.point.y, 0.0f, 2.0f * kRest);
+        EXPECT_NEAR(begin.point.z, 0.0f, kRest);
+        EXPECT_NEAR(begin.normal.y, -1.0f, kPlace) << "from the ball down to the floor";
+
+        EXPECT_EQ(CountWhileStepping(PhysicsContactKind::BeginTouch, kStepsPerSecond), 0u) << "a touch begins once";
+        EXPECT_TRUE(IsAsleep("Ball")) << "the case needs the touch to outlive the sleep of the ball";
+        EXPECT_TRUE(Contacts(PhysicsContactKind::EndTouch).empty());
+
+        Require(Node("Ball").FindTransform()).SetPosition({1.0f, 4.0f, 0.0f});
+        ASSERT_NO_FATAL_FAILURE(StepUntil(PhysicsContactKind::EndTouch, 2));
+        const PhysicsContact end = Only(PhysicsContactKind::EndTouch, "Ball", "Floor");
+        EXPECT_EQ(end.point.y, 0.0f);
+        EXPECT_EQ(end.normal.y, 0.0f);
+        EXPECT_EQ(end.a.collider.Get(), &Component<SphereColliderComponent>("Ball"));
+    }
+
+    TEST_F(PhysicsContact3DTest, OnlyAMeetingFasterThanTheThresholdIsAHit) {
+        // The ball that falls 3.5 metres lands at about 8 m/s; the low one falls 2 centimetres
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}", kWorld3D, ContactFloor3D(), ContactBall3D("Ball", 0.0f, 4.0f), ContactBall3D("Low", 4.0f, 0.52f))));
+        Vector<String> hit;
+        float speed = 0.0f;
+        for (int i = 0; i < 3 * kStepsPerSecond; ++i) {
+            Step();
+            for (const PhysicsContact& contact : Contacts(PhysicsContactKind::Hit)) {
+                const bool aIsFloor = NameOf(contact.a) == "Floor";
+                hit.push_back(NameOf(aIsFloor ? contact.b : contact.a));
+                speed = contact.approachSpeed;
+                EXPECT_NEAR(contact.point.y, 0.0f, 0.1f);
+                EXPECT_NEAR(contact.normal.y, aIsFloor ? 1.0f : -1.0f, kPlace);
+            }
+        }
+        ASSERT_EQ(hit.size(), 1u);
+        EXPECT_EQ(hit[0], "Ball");
+        EXPECT_GT(speed, 7.0f);
+        EXPECT_LT(speed, 9.0f);
+    }
+
+    TEST_F(PhysicsContact3DTest, AWriteOfTheThresholdReachesTheLiveWorld) {
+        constexpr StringView kDeafWorld = R"(<node name="World3D"><components><component type="PhysicsWorld3DComponent" hitSpeedThreshold="100"/></components></node>)";
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kDeafWorld, ContactFloor3D(), ContactBall3D("Ball", 0.0f, 4.0f))));
+        Step();
+        const JPH::PhysicsSystem* const built = &JoltSystem();
+        Component<PhysicsWorld3DComponent>("World3D").SetHitSpeedThreshold(1.0f);
+        ASSERT_NO_FATAL_FAILURE(StepUntil(PhysicsContactKind::Hit));
+        EXPECT_EQ(&JoltSystem(), built) << "no new world";
+
+        Require(Node("Ball").FindTransform()).SetPosition({0.0f, 4.0f, 0.0f});
+        Component<RigidBodyComponent>("Ball").SetLinearVelocity({});
+        Component<PhysicsWorld3DComponent>("World3D").SetHitSpeedThreshold(100.0f);
+        EXPECT_EQ(CountWhileStepping(PhysicsContactKind::Hit, 3 * kStepsPerSecond), 0u);
+    }
+
+    TEST_F(PhysicsContact3DTest, ARemovedBodyEndsItsTouchUnderItsOwnNameThoughANewBodyTookItsPlace) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld3D, ContactFloor3D(), ContactBall3D("Old", 0.0f, 0.5f))));
+        ASSERT_NO_FATAL_FAILURE(StepUntil(PhysicsContactKind::BeginTouch, 4));
+        const IntrusivePtr<SceneNode> old(&Node("Old"));
+        const IntrusivePtr<ColliderComponent> collider(&Component<SphereColliderComponent>("Old"));
+
+        Main().GetRootNode().RemoveChild(old.Get());
+        Insert(ContactBall3D("New", 0.0f, 0.5f));
+        Step();
+
+        const PhysicsContact end = Only(PhysicsContactKind::EndTouch, "Old", "Floor");
+        EXPECT_EQ(end.a.node.Get(), old.Get());
+        EXPECT_EQ(end.a.bodyNode.Get(), old.Get());
+        EXPECT_EQ(end.a.collider.Get(), collider.Get());
+        Only(PhysicsContactKind::BeginTouch, "New", "Floor");
+
+        Step();
+        EXPECT_TRUE(Contacts(PhysicsContactKind::EndTouch).empty());
+    }
+
+    TEST_F(PhysicsContact3DTest, ARemadeShapeEndsAndBeginsItsTouchesInOneStep) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld3D, ContactFloor3D(), ContactBall3D("Ball", 0.0f, 3.0f))));
+        ASSERT_NO_FATAL_FAILURE(StepUntil(PhysicsContactKind::BeginTouch));
+        Step(kStepsPerSecond);
+
+        for (ColliderComponent* const remade :
+             {static_cast<ColliderComponent*>(&Component<BoxColliderComponent>("Floor")), static_cast<ColliderComponent*>(&Component<SphereColliderComponent>("Ball"))}) {
+            remade->OnPropertyWritten("friction");
+            Step();
+            Only(PhysicsContactKind::EndTouch, "Ball", "Floor");
+            Only(PhysicsContactKind::BeginTouch, "Ball", "Floor");
+        }
+    }
+
+    TEST_F(PhysicsContact3DTest, ADisabledBodyEndsItsTouchesNextStepAndBeginsThemWhenSwitchedOn) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld3D, ContactFloor3D(), ContactBall3D("Ball", 0.0f, 0.5f))));
+        ASSERT_NO_FATAL_FAILURE(StepUntil(PhysicsContactKind::BeginTouch, 4));
+        Step(kStepsPerSecond);
+
+        Component<RigidBodyComponent>("Ball").SetEnabled(false);
+        Step();
+        Only(PhysicsContactKind::EndTouch, "Ball", "Floor");
+
+        Component<RigidBodyComponent>("Ball").SetEnabled(true);
+        ASSERT_NO_FATAL_FAILURE(StepUntil(PhysicsContactKind::BeginTouch, 4));
+        Only(PhysicsContactKind::BeginTouch, "Ball", "Floor");
+    }
+
+    TEST_F(PhysicsContact3DTest, ASleepingStackKeepsItsTouchesAndEndsThemWhenItIsRemoved) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}{}", kWorld3D, ContactFloor3D(), Crate("Low", 0.0f, 0.5f), Crate("Middle", 0.0f, 1.5f), Crate("High", 0.0f, 2.5f))));
+        size_t begins = 0;
+        size_t ends = 0;
+        for (int i = 0; i < kSettle3D; ++i) {
+            Step();
+            begins += Contacts(PhysicsContactKind::BeginTouch).size();
+            ends += Contacts(PhysicsContactKind::EndTouch).size();
+        }
+        ASSERT_TRUE(IsAsleep("High")) << "the case needs a stack that sleeps";
+        EXPECT_EQ(begins, 3u) << "the floor and the two joints";
+        EXPECT_EQ(ends, 0u) << "Jolt's word that a sleeping pair is lost is not the world's";
+
+        for (const StringView name : {"Low", "Middle", "High"}) {
+            Main().GetRootNode().RemoveChild(&Node(name));
+        }
+        Step();
+        EXPECT_EQ(Contacts(PhysicsContactKind::EndTouch).size(), 3u);
+        Step();
+        EXPECT_TRUE(Contacts(PhysicsContactKind::EndTouch).empty());
+    }
+
+    TEST_F(PhysicsContact3DTest, APausedWorldKeepsItsContactsAndADroppedOneHasNoneAndReportsNoEnds) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld3D, ContactFloor3D(), ContactBall3D("Ball", 0.0f, 0.5f))));
+        ASSERT_NO_FATAL_FAILURE(StepUntil(PhysicsContactKind::BeginTouch, 4));
+        const uint64_t steps = Physics3D().GetStepCount();
+
+        Component<PhysicsWorld3DComponent>("World3D").SetEnabled(false);
+        Step(3);
+        EXPECT_EQ(Physics3D().GetStepCount(), steps);
+        EXPECT_EQ(Contacts(PhysicsContactKind::BeginTouch).size(), 1u);
+
+        Component<PhysicsWorld3DComponent>("World3D").SetUnitsPerMeter(2.0f);
+        ASSERT_FALSE(Physics3D().IsBuilt());
+        EXPECT_EQ(Physics3D().GetStepCount(), steps);
+        EXPECT_TRUE(Contacts(PhysicsContactKind::BeginTouch).empty());
+
+        Component<PhysicsWorld3DComponent>("World3D").SetEnabled(true);
+        Step();
+        EXPECT_TRUE(Contacts(PhysicsContactKind::EndTouch).empty()) << "the new world has no memory of the old one";
+    }
+
+    TEST_F(PhysicsContact3DTest, TheArraysOfAPileOfBoxesAreEqualEntryByEntryWithOneThreadAndWithFour) {
+        String nodes = Format("{}{}", kWorld3D, ContactFloor3D());
+        for (int i = 0; i < 12; ++i) {
+            const float offset = static_cast<float>(i);
+            nodes += Crate(Format("Crate{}", i), 0.35f * static_cast<float>(i % 3), 0.6f + 1.05f * offset);
+        }
+        const auto run = [&](uint32_t threads) {
+            Load(nodes);
+            Physics3D().SetThreadCount(threads);
+            String log;
+            for (int i = 0; i < 4 * kStepsPerSecond; ++i) {
+                Step();
+                log += Dump();
+            }
+            return log;
+        };
+        const String single = run(1);
+        EXPECT_NE(single.find("BeginTouch"), String::npos);
+        EXPECT_NE(single.find("EndTouch"), String::npos) << "the pile shifts as it falls, so pairs come and go";
+#if !BE_SINGLE_THREAD
+        const String again = run(1);
+        EXPECT_EQ(again, single);
+        const String pooled = run(4);
+        EXPECT_GT(Physics3D().GetThreadCount(), 1u);
+        EXPECT_EQ(pooled, single);
+#endif
+    }
+
+}  // namespace BECore::Tests

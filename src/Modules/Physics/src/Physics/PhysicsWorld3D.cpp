@@ -10,6 +10,7 @@
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <Physics/Jolt/PhysicsBodySync3D.h>
 #include <Physics/Jolt/PhysicsColliderSync3D.h>
+#include <Physics/Jolt/PhysicsContacts3D.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
 #include <Physics/PhysicsWorld2D.h>
 #include <TaskSystem/TaskManager.h>
@@ -112,6 +113,7 @@ namespace BECore {
             state.broadPhaseFresh = false;
             state.world.GetSystem().OptimizeBroadPhase();
         }
+        state.listener.SetHitSpeed(state.built.hitSpeedThreshold);
         const JPH::EPhysicsUpdateError error = state.world.Step(deltaTime);
         if (error != JPH::EPhysicsUpdateError::None && !state.updateErrorReported) {
             state.updateErrorReported = true;
@@ -119,7 +121,11 @@ namespace BECore {
         }
         SettlePhysicsBodies3D(state);
         WritePhysicsBodies3D(state);
+        ReadPhysicsContacts3D(state);
         ++state.stepCount;
+        const uint64_t step = state.stepCount;
+        // A step made by a handler sends its own contacts, and a world that was dropped has none to send
+        SendPhysicsContacts(state.contacts, [this, step]() { return IsBuilt() && _state->stepCount == step; });
         return true;
     }
 
@@ -135,6 +141,7 @@ namespace BECore {
         world.pool = pool;
         world.gravity = ToJolt(state.built.gravity);
         state.world.Build(world);
+        state.listener.SetTouching(state.touching);
         state.world.GetSystem().SetContactListener(&state.listener);
         state.updateErrorReported = false;
         state.broadPhaseFresh = true;
@@ -159,6 +166,7 @@ namespace BECore {
         state.retiredTags.clear();
         state.layers.Clear();
         state.listener.SetLayersUsed(false);
+        ClearPhysicsContacts3D(state);
         state.structureStale = true;
     }
 
