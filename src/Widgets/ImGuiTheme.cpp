@@ -48,6 +48,17 @@ namespace BECore {
         constexpr float kTabBarOverlineSize = 2.0f;
         constexpr float kDockingSeparatorSize = 2.0f;
 
+        // The Touch profile replaces these sizes (same unit): a frame is about 40 high with the font factor, a scrollbar and a grab are wide enough for a fingertip
+        constexpr ImVec2 kTouchWindowPadding{12.0f, 10.0f};
+        constexpr ImVec2 kTouchFramePadding{12.0f, 12.0f};
+        constexpr ImVec2 kTouchItemSpacing{10.0f, 10.0f};
+        constexpr ImVec2 kTouchItemInnerSpacing{8.0f, 8.0f};
+        constexpr ImVec2 kTouchCellPadding{8.0f, 10.0f};
+        constexpr float kTouchIndentSpacing = 24.0f;
+        constexpr float kTouchScrollbarSize = 24.0f;
+        constexpr float kTouchGrabMinSize = 28.0f;
+        constexpr ImVec2 kTouchExtraPadding{6.0f, 6.0f};  ///< Widens the hit area of an item beyond its rectangle
+
         // Alphas of the colours that are meant to let what is behind show through
         constexpr float kDockingPreviewAlpha = 0.70f;
         constexpr float kTextSelectionAlpha = 0.45f;
@@ -140,7 +151,7 @@ namespace BECore {
             c[ImGuiCol_ModalWindowDimBg] = WithAlpha(p.windowBg, kDimAlpha);
         }
 
-        void ApplySizes(ImGuiStyle& style) {
+        void ApplySizes(ImGuiStyle& style, ImGuiSizeProfile profile) {
             style.WindowRounding = kWindowRounding;
             style.ChildRounding = kChildRounding;
             style.FrameRounding = kFrameRounding;
@@ -158,6 +169,23 @@ namespace BECore {
             style.GrabMinSize = kGrabMinSize;
             style.TabBarOverlineSize = kTabBarOverlineSize;
             style.DockingSeparatorSize = kDockingSeparatorSize;
+
+            if (profile == ImGuiSizeProfile::Touch) {
+                style.WindowPadding = kTouchWindowPadding;
+                style.FramePadding = kTouchFramePadding;
+                style.ItemSpacing = kTouchItemSpacing;
+                style.ItemInnerSpacing = kTouchItemInnerSpacing;
+                style.CellPadding = kTouchCellPadding;
+                style.IndentSpacing = kTouchIndentSpacing;
+                style.ScrollbarSize = kTouchScrollbarSize;
+                style.GrabMinSize = kTouchGrabMinSize;
+                style.TouchExtraPadding = kTouchExtraPadding;
+            }
+        }
+
+        ImGuiSizeProfile& ActiveProfile() {
+            static ImGuiSizeProfile profile = ImGuiSizeProfile::Pointer;
+            return profile;
         }
 
     }  // namespace
@@ -166,7 +194,19 @@ namespace BECore {
         return kPalette;
     }
 
-    void ApplyImGuiTheme(ImGuiStyle& style, float uiScale) {
+    float GetImGuiFontFactor(ImGuiSizeProfile profile) {
+        return profile == ImGuiSizeProfile::Touch ? kTouchFontFactor : 1.0f;
+    }
+
+    ImGuiSizeProfile GetActiveImGuiSizeProfile() {
+        return ActiveProfile();
+    }
+
+    void SetActiveImGuiSizeProfile(ImGuiSizeProfile profile) {
+        ActiveProfile() = profile;
+    }
+
+    void ApplyImGuiTheme(ImGuiStyle& style, float uiScale, ImGuiSizeProfile profile) {
         if (!std::isfinite(uiScale) || uiScale <= 0.0f) {
             uiScale = 1.0f;
         }
@@ -177,7 +217,7 @@ namespace BECore {
 
         style = ImGuiStyle();
         ApplyColours(style);
-        ApplySizes(style);
+        ApplySizes(style, profile);
         style.ScaleAllSizes(uiScale);
 
         style.FontSizeBase = fontSizeBase;

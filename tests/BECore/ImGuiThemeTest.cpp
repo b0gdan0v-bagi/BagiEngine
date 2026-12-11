@@ -1,4 +1,5 @@
 #include <Common/Printers.h>
+#include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <cmath>
 
@@ -23,6 +24,22 @@ namespace BECore::Tests {
             return a.WindowPadding.x == b.WindowPadding.x && a.WindowPadding.y == b.WindowPadding.y && a.FramePadding.x == b.FramePadding.x && a.ItemSpacing.y == b.ItemSpacing.y &&
                    a.FrameRounding == b.FrameRounding && a.PopupRounding == b.PopupRounding && a.ScrollbarSize == b.ScrollbarSize && a.GrabMinSize == b.GrabMinSize &&
                    a.IndentSpacing == b.IndentSpacing;
+        }
+
+        bool SameVec(const ImVec2& a, const ImVec2& b) {
+            return a.x == b.x && a.y == b.y;
+        }
+
+        /// Every size the profiles differ in, not the few SameSizes compares
+        bool SameProfileSizes(const ImGuiStyle& a, const ImGuiStyle& b) {
+            return SameVec(a.WindowPadding, b.WindowPadding) && SameVec(a.FramePadding, b.FramePadding) && SameVec(a.ItemSpacing, b.ItemSpacing) && SameVec(a.ItemInnerSpacing, b.ItemInnerSpacing) &&
+                   SameVec(a.CellPadding, b.CellPadding) && SameVec(a.TouchExtraPadding, b.TouchExtraPadding) && a.IndentSpacing == b.IndentSpacing && a.ScrollbarSize == b.ScrollbarSize &&
+                   a.GrabMinSize == b.GrabMinSize && a.FrameRounding == b.FrameRounding;
+        }
+
+        /// Text height of a frame at scale 1: the UI font at the factor of the profile and the padding above and below
+        float FrameHeight(const ImGuiStyle& style, ImGuiSizeProfile profile) {
+            return kUiFontSize * GetImGuiFontFactor(profile) + 2.0f * style.FramePadding.y;
         }
 
     }  // namespace
@@ -137,6 +154,77 @@ namespace BECore::Tests {
             ApplyImGuiTheme(style, scale);
             EXPECT_TRUE(SameSizes(style, reference)) << "scale " << scale;
         }
+    }
+
+    TEST(ImGuiThemeTest, ThePointerProfileIsTheStockLookAndTheTwoArgumentCallIsPointer) {
+        ImGuiStyle plain;
+        ApplyImGuiTheme(plain, 1.5f);
+        ImGuiStyle pointer;
+        ApplyImGuiTheme(pointer, 1.5f, ImGuiSizeProfile::Pointer);
+
+        EXPECT_TRUE(SameProfileSizes(plain, pointer));
+        EXPECT_FLOAT_EQ(GetImGuiFontFactor(ImGuiSizeProfile::Pointer), 1.0f);
+        EXPECT_EQ(GetActiveImGuiSizeProfile(), ImGuiSizeProfile::Pointer);
+    }
+
+    TEST(ImGuiThemeTest, TheTouchProfileHasFingerSizedFramesScrollbarsAndGrabs) {
+        ImGuiStyle pointer;
+        ApplyImGuiTheme(pointer, 1.0f, ImGuiSizeProfile::Pointer);
+        ImGuiStyle touch;
+        ApplyImGuiTheme(touch, 1.0f, ImGuiSizeProfile::Touch);
+
+        EXPECT_GE(FrameHeight(touch, ImGuiSizeProfile::Touch), 40.0f);
+        EXPECT_GE(touch.ScrollbarSize, 20.0f);
+        EXPECT_GE(touch.GrabMinSize, 24.0f);
+        EXPECT_GT(GetImGuiFontFactor(ImGuiSizeProfile::Touch), 1.0f);
+        EXPECT_GT(touch.ItemSpacing.x, pointer.ItemSpacing.x);
+        EXPECT_GT(touch.ItemSpacing.y, pointer.ItemSpacing.y);
+        EXPECT_GT(touch.ItemInnerSpacing.x, pointer.ItemInnerSpacing.x);
+        EXPECT_GT(touch.CellPadding.x, pointer.CellPadding.x);
+        EXPECT_GT(touch.CellPadding.y, pointer.CellPadding.y);
+        EXPECT_GT(touch.IndentSpacing, pointer.IndentSpacing);
+        EXPECT_GT(touch.TouchExtraPadding.x, pointer.TouchExtraPadding.x);
+        EXPECT_FLOAT_EQ(touch.FrameRounding, pointer.FrameRounding) << "rounding and colours do not change with the profile";
+        EXPECT_TRUE(SameColour(touch.Colors[ImGuiCol_WindowBg], pointer.Colors[ImGuiCol_WindowBg]));
+    }
+
+    TEST(ImGuiThemeTest, TheTouchSizesScaleWithTheUiScale) {
+        ImGuiStyle one;
+        ApplyImGuiTheme(one, 1.0f, ImGuiSizeProfile::Touch);
+        ImGuiStyle two;
+        ApplyImGuiTheme(two, 2.0f, ImGuiSizeProfile::Touch);
+
+        EXPECT_FLOAT_EQ(two.FramePadding.y, one.FramePadding.y * 2.0f);
+        EXPECT_FLOAT_EQ(two.ScrollbarSize, one.ScrollbarSize * 2.0f);
+        EXPECT_FLOAT_EQ(two.GrabMinSize, one.GrabMinSize * 2.0f);
+        EXPECT_FLOAT_EQ(two.TouchExtraPadding.x, one.TouchExtraPadding.x * 2.0f);
+    }
+
+    TEST(ImGuiThemeTest, SwitchingTheProfileBackAndForthLeavesNoTraceOfTheOther) {
+        ImGuiStyle once;
+        ApplyImGuiTheme(once, 1.5f, ImGuiSizeProfile::Touch);
+        ImGuiStyle fresh;
+        ApplyImGuiTheme(fresh, 1.5f, ImGuiSizeProfile::Pointer);
+
+        ImGuiStyle style;
+        ApplyImGuiTheme(style, 1.5f, ImGuiSizeProfile::Touch);
+        ApplyImGuiTheme(style, 1.5f, ImGuiSizeProfile::Pointer);
+        EXPECT_TRUE(SameProfileSizes(style, fresh)) << "Pointer after Touch is a fresh Pointer";
+        ApplyImGuiTheme(style, 1.5f, ImGuiSizeProfile::Touch);
+        EXPECT_TRUE(SameProfileSizes(style, once)) << "Touch, Pointer, Touch is one Touch";
+    }
+
+    TEST(ImGuiThemeTest, TheFontFieldsAreKeptInTheTouchProfileToo) {
+        ImGuiStyle style;
+        style.FontSizeBase = 14.0f;
+        style.FontScaleMain = 1.25f;
+        style.FontScaleDpi = 1.5f;
+
+        ApplyImGuiTheme(style, 2.0f, ImGuiSizeProfile::Touch);
+
+        EXPECT_FLOAT_EQ(style.FontSizeBase, 14.0f);
+        EXPECT_FLOAT_EQ(style.FontScaleMain, 1.25f);
+        EXPECT_FLOAT_EQ(style.FontScaleDpi, 1.5f);
     }
 
 }  // namespace BECore::Tests

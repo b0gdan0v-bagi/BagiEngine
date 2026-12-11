@@ -86,7 +86,8 @@ namespace BECore {
         /// Sets the font scale of ImGui (the colours and sizes are ImGuiTheme.h's, not a preference) and takes the layout the preferences ask for (`_wantedLayout`).
         /// Called at start and when the preferences change, not every frame.
         void ApplyPreferences(const EditorPreferences& preferences);
-        /// Puts `_wantedLayout` in force (`SetActiveEditorLayout`, which the panels read every frame) and tells the workspaces. At start, and between two frames after that
+        /// Puts `_wantedLayout` in force (`SetActiveEditorLayout`, which the panels read every frame, and the size profile of the theme) and tells the workspaces. At start, and between two frames
+        /// after that
         void ApplyLayout();
         /// Tells the Phone layout which panels are open, and the windows which page is current (`SetPhonePageArea`)
         void SyncPhonePages();

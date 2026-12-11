@@ -197,13 +197,15 @@ namespace BECore {
             return;
         }
         const float scale = FontScaleFor(window->GetDisplayScale(), window->GetPixelDensity());
-        if (scale == _appliedWindowScale) {
+        const ImGuiSizeProfile profile = GetActiveImGuiSizeProfile();
+        if (scale == _appliedWindowScale && profile == _appliedProfile) {
             return;
         }
         _appliedWindowScale = scale;
+        _appliedProfile = profile;
         ImGuiStyle& style = ImGui::GetStyle();
-        style.FontScaleDpi = scale;
-        ApplyImGuiTheme(style, scale);
+        style.FontScaleDpi = scale * GetImGuiFontFactor(profile);
+        ApplyImGuiTheme(style, scale, profile);
     }
 
     void ImGuiWidget::OnNewFrame() {

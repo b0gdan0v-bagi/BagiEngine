@@ -184,6 +184,30 @@ namespace BECore::Tests {
         EXPECT_EQ(StoredChoice(), EditorLayoutChoice::Auto);
     }
 
+    TEST_F(EditorLayoutSwitchTest, TheSizeProfileOfTheThemeFollowsTheLayoutAndTheDestructorGivesItBack) {
+        SetDefaultEditorLayout(EditorLayoutKind::Desktop);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Frame();
+        EXPECT_EQ(GetActiveImGuiSizeProfile(), ImGuiSizeProfile::Pointer);
+
+        EditorCommandEvent::Emit(EditorCommandIds::kViewLayoutPhone);
+        Frame();
+        Frame();
+        EXPECT_EQ(GetActiveImGuiSizeProfile(), ImGuiSizeProfile::Touch);
+
+        EditorCommandEvent::Emit(EditorCommandIds::kViewLayoutDesktop);
+        Frame();
+        Frame();
+        EXPECT_EQ(GetActiveImGuiSizeProfile(), ImGuiSizeProfile::Pointer);
+
+        EditorCommandEvent::Emit(EditorCommandIds::kViewLayoutPhone);
+        Frame();
+        Frame();
+        ASSERT_EQ(GetActiveImGuiSizeProfile(), ImGuiSizeProfile::Touch);
+        _widget.Reset();
+        EXPECT_EQ(GetActiveImGuiSizeProfile(), ImGuiSizeProfile::Pointer);
+    }
+
     TEST_F(EditorLayoutSwitchTest, ThePhoneLayoutHasNoMenuBarAndNoDockSpaceAndTheDesktopLayoutHasBoth) {
         SetDefaultEditorLayout(EditorLayoutKind::Desktop);
         ASSERT_NO_FATAL_FAILURE(Start());
