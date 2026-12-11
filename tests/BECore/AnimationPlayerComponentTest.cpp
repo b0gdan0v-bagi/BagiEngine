@@ -469,6 +469,25 @@ namespace BECore::Tests {
         EXPECT_EQ(Probe(big)._speed, 1.0f) << "the clip that plays is the sanitized one";
     }
 
+    TEST_F(AnimationPlayerComponentTest, ReportProblemsSaysOnceWhenEventsOrSubTracksAreCut) {
+        Load(PlayerNode("Many", R"(playOnStart="false")"));
+        const IntrusivePtr<SceneNode> node = NodeNamed("Many");
+        for (size_t i = 0; i <= ClipLimits::kMaxEvents; ++i) {
+            Player(node)._clip.events.push_back(EventKey("Tick", 0.0f));
+        }
+        for (size_t i = 0; i <= ClipLimits::kMaxSubTracks; ++i) {
+            Player(node)._clip.subTracks.push_back(SubTrack("ClipThatIsNotThere"));
+        }
+        ComponentProblems problems;
+        Player(node).ReportProblems(*node, problems);
+        size_t cut = 0;
+        for (const auto& problem : problems.GetAll()) {
+            cut += problem.message.find("the rest are cut") != String::npos ? 1 : 0;
+        }
+        EXPECT_EQ(cut, 2U) << "one finding for the events and one for the sub-tracks";
+        EXPECT_EQ(problems.GetAll().size(), 2U + ClipLimits::kMaxSubTracks) << "the sub-tracks that play are each a finding, those past the limit are not";
+    }
+
     TEST_F(AnimationPlayerComponentTest, EveryMethodIsReflectedAndCallableByName) {
         Load(PlayerNode("A", R"(playOnStart="false")", ClipText(kRampTracks)));
         const IntrusivePtr<SceneNode> node = NodeNamed("A");

@@ -36,12 +36,22 @@ namespace BECore {
             return text;
         }
 
-        /// One problem per fault of @p clip below @p node, under @p field
+        /// A clip with a track, an event or a sub-track plays something; one with none of them plays nothing
+        bool HasContent(const AnimationClip& clip) {
+            return !clip.tracks.empty() || !clip.events.empty() || !clip.subTracks.empty();
+        }
+
+        /// One problem per fault of @p clip below @p node, under @p field. A fault of a nested clip says which clip it is in
         void ReportFaults(const SceneNode& node, const AnimationClip& clip, StringView field, ComponentProblems& problems) {
             for (const ClipTrackFault& fault : CheckClip(node, clip)) {
-                // Past the limit the track is cut when the clip plays, so what it says is of no use
-                if (fault.track < ClipLimits::kMaxTracks) {
-                    problems.Add(ContentSeverity::Error, field, "track {} ('{}'): {}"_format(fault.track, fault.path, fault.reason));
+                const String where = fault.clip.empty() ? String() : " of clip '{}'"_format(fault.clip);
+                if (fault.subTrack != ClipTrackFault::kNone) {
+                    // Past the limit the sub-track is cut when the clip plays, so what it says is of no use
+                    if (!fault.clip.empty() || fault.subTrack < ClipLimits::kMaxSubTracks) {
+                        problems.Add(ContentSeverity::Error, field, "sub-track {} ('{}'){}: {}"_format(fault.subTrack, fault.path, where, fault.reason));
+                    }
+                } else if (!fault.clip.empty() || fault.track < ClipLimits::kMaxTracks) {
+                    problems.Add(ContentSeverity::Error, field, "track {} ('{}'){}: {}"_format(fault.track, fault.path, where, fault.reason));
                 }
             }
         }
@@ -93,12 +103,18 @@ namespace BECore {
             ReportFaults(node, *loaded, kClipNameField, problems);
             return;
         }
-        if (_clip.tracks.empty()) {
-            problems.Add(ContentSeverity::Warning, kClipField, "the component has neither a clipName nor a clip with tracks: it plays nothing");
+        if (!HasContent(_clip)) {
+            problems.Add(ContentSeverity::Warning, kClipField, "the component has neither a clipName nor a clip with tracks, events or sub-tracks: it plays nothing");
             return;
         }
         if (_clip.tracks.size() > ClipLimits::kMaxTracks) {
             problems.Add(ContentSeverity::Error, kClipField, "the clip has {} tracks, at most {} play: the rest are cut"_format(_clip.tracks.size(), ClipLimits::kMaxTracks));
+        }
+        if (_clip.events.size() > ClipLimits::kMaxEvents) {
+            problems.Add(ContentSeverity::Error, kClipField, "the clip has {} events, at most {} play: the rest are cut"_format(_clip.events.size(), ClipLimits::kMaxEvents));
+        }
+        if (_clip.subTracks.size() > ClipLimits::kMaxSubTracks) {
+            problems.Add(ContentSeverity::Error, kClipField, "the clip has {} sub-tracks, at most {} play: the rest are cut"_format(_clip.subTracks.size(), ClipLimits::kMaxSubTracks));
         }
         ReportFaults(node, _clip, kClipField, problems);
     }
@@ -114,10 +130,10 @@ namespace BECore {
                 return nullptr;
             }
             _resolved = std::move(*loaded);
-        } else if (!_clip.tracks.empty()) {
+        } else if (HasContent(_clip)) {
             _resolved = _clip.Sanitized();
         } else {
-            LOG_ERROR("AnimationPlayerComponent of node '{}' has neither a clipName nor a clip with tracks", GetNode().GetName().ToStringView());
+            LOG_ERROR("AnimationPlayerComponent of node '{}' has neither a clipName nor a clip with tracks, events or sub-tracks", GetNode().GetName().ToStringView());
             return nullptr;
         }
         return &*_resolved;

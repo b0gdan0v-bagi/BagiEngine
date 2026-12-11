@@ -3,6 +3,7 @@
 // the override merge and the diff of a save carry them.
 
 #include <BECore/Animation/TweenManager.h>
+#include <BECore/ClipEventLog.h>
 #include <BECore/ClipTestHelpers.h>
 #include <BECore/ClipTestTypes.h>
 #include <BECore/Clips/ClipPlayer.h>
@@ -252,6 +253,123 @@ namespace BECore::Tests {
         const ContentValidateAnswer answer = Validate();
         ASSERT_EQ(BriefsOf(answer), Vector<String>{"Error Component Cut|AnimationPlayerComponent|clip"});
         EXPECT_NE(MessageOf(answer, "Error Component Cut|AnimationPlayerComponent|clip").find("there is no child 'Part'"), String::npos);
+    }
+
+    TEST_F(AnimationPlayerContentTest, ANodeFileWithEventsAndSubTracksPlaysFiresOnceAndASubscriberMayStopIt) {
+        WriteClipConfig("Ramp", RampTracks(8));
+        constexpr const char* kClip = R"(<clip><events><event name="Hit" time="0.5" value="3"/></events><subTracks><subTrack clip="Ramp" start="0.25"/></subTracks></clip>)";
+        WriteNodeFile("Pulser", ProbeAnd(PlayerElement("", kClip)));
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Pulser"/>)"));
+        const IntrusivePtr<SceneNode> node = NodeNamed("Pulser");
+        EventLog log;
+
+        Frames(2);
+        EXPECT_EQ(SpeedOf(node), 2.0f) << "the nested ramp starts at 0.25: a quarter of its run at 0.5";
+        ASSERT_EQ(log.heard.size(), 1U);
+        EXPECT_EQ(log.heard[0].name, "Hit"_intern);
+        EXPECT_EQ(log.heard[0].value, 3.0f);
+        EXPECT_EQ(log.heard[0].node, "Pulser"_intern);
+        Frames(1);
+        EXPECT_EQ(SpeedOf(node), 4.0f) << "0.75 seconds: half of the nested run";
+        EXPECT_EQ(log.heard.size(), 1U);
+
+        Player(node).Play();
+        log.then = [&] { Player(node).Stop(); };
+        Frames(2);
+        EXPECT_EQ(log.heard.size(), 2U);
+        const float stopped = SpeedOf(node);
+        Frames(4);
+        EXPECT_EQ(log.heard.size(), 2U);
+        EXPECT_EQ(SpeedOf(node), stopped) << "Stop() inside the handler ended the clip, nested part included";
+        EXPECT_FALSE(Player(node).IsPlaying());
+    }
+
+    TEST_F(AnimationPlayerContentTest, ASavedInstanceWithEditedEventsAndSubTracksLoadsBackEqualAndAListWithNoKeyGoesWhole) {
+        WriteClipConfig("Ramp", RampTracks(8));
+        constexpr const char* kClip = R"(<clip><events><event name="Hit" time="0.5" value="3"/></events><subTracks><subTrack clip="Ramp" start="0.25"/></subTracks></clip>)";
+        WriteNodeFile("Pulser", ProbeAnd(PlayerElement(R"(playOnStart="false")", kClip)));
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Pulser" name="Pulser"/>)"));
+        const IntrusivePtr<SceneNode> live = NodeNamed("Pulser");
+        ASSERT_TRUE(Write(Player(live), "clip.events[0].value", Num(5.0)));
+        ASSERT_TRUE(Write(Player(live), "clip.subTracks[0].speed", Num(2.0)));
+
+        NodeFileLoader loader = MakeFileSystemNodeLoader(_fileSystem);
+        pugi::xml_document saved;
+        pugi::xml_node nodesEl = saved.append_child("nodes");
+        String reason;
+        ASSERT_TRUE(BuildNodeReference(*live, loader, nodesEl, reason)) << reason.c_str();
+        const String text = XmlText(nodesEl);
+        // An event is told by its name, so one patch names it; a sub-track has no name and goes whole inside one patch of the clip
+        EXPECT_NE(text.find(R"(at-path="clip.events[Hit]")"), String::npos) << text.c_str();
+        EXPECT_NE(text.find(R"(<patch-set at-path="clip"><subTracks>)"), String::npos) << text.c_str();
+        EXPECT_EQ(text.find("subTracks["), String::npos) << text.c_str();
+
+        pugi::xml_document scene;
+        ASSERT_TRUE(scene.load_string(SceneConfigText(XmlText(nodesEl.first_child())).c_str()));
+        const IntrusivePtr<SceneManager> reloaded = LoadSceneManager(XmlNode{scene.document_element()}, loader);
+        ASSERT_TRUE(reloaded);
+        reloaded->Initialize();
+        const IntrusivePtr<SceneNode> again = Require(reloaded->GetSceneByName("Main"_intern)).GetRootNode().GetChildren().front();
+        EXPECT_EQ(ComponentTexts(*again), ComponentTexts(*live));
+        const AnimationClip& clip = again->GetComponent<AnimationPlayerComponent>()->_clip;
+        ASSERT_EQ(clip.events.size(), 1U);
+        EXPECT_EQ(clip.events[0].value, 5.0f);
+        ASSERT_EQ(clip.subTracks.size(), 1U);
+        EXPECT_EQ(clip.subTracks[0].speed, 2.0f);
+        EXPECT_EQ(clip.subTracks[0].clip, "Ramp");
+    }
+
+    TEST_F(AnimationPlayerContentTest, EventsThatShareANameAreWrittenWholeAndLoadBackEqual) {
+        constexpr const char* kClip = R"(<clip><events><event name="Hit" time="0.25"/><event name="Hit" time="0.5"/></events></clip>)";
+        WriteNodeFile("Pulser", ProbeAnd(PlayerElement(R"(playOnStart="false")", kClip)));
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Pulser" name="Pulser"/>)"));
+        const IntrusivePtr<SceneNode> live = NodeNamed("Pulser");
+        ASSERT_TRUE(Write(Player(live), "clip.events[1].value", Num(7.0)));
+
+        NodeFileLoader loader = MakeFileSystemNodeLoader(_fileSystem);
+        pugi::xml_document saved;
+        pugi::xml_node nodesEl = saved.append_child("nodes");
+        String reason;
+        ASSERT_TRUE(BuildNodeReference(*live, loader, nodesEl, reason)) << reason.c_str();
+        EXPECT_EQ(XmlText(nodesEl).find("events["), String::npos) << XmlText(nodesEl).c_str();
+
+        pugi::xml_document scene;
+        ASSERT_TRUE(scene.load_string(SceneConfigText(XmlText(nodesEl.first_child())).c_str()));
+        const IntrusivePtr<SceneManager> reloaded = LoadSceneManager(XmlNode{scene.document_element()}, loader);
+        ASSERT_TRUE(reloaded);
+        reloaded->Initialize();
+        const IntrusivePtr<SceneNode> again = Require(reloaded->GetSceneByName("Main"_intern)).GetRootNode().GetChildren().front();
+        EXPECT_EQ(ComponentTexts(*again), ComponentTexts(*live));
+        const AnimationClip& clip = again->GetComponent<AnimationPlayerComponent>()->_clip;
+        ASSERT_EQ(clip.events.size(), 2U);
+        EXPECT_EQ(clip.events[1].value, 7.0f);
+    }
+
+    TEST_F(AnimationPlayerContentTest, ContentValidateFollowsNestedClipsAndNamesTheClipAndTheSubTrack) {
+        WriteClipConfig("Ghost", R"(<tracks><track path="child/ghost/component/ClipProbe/speed" kind="Float"><keys><key time="0" value="0"/></keys></track></tracks>)");
+        WriteClipConfig("Ramp", RampTracks(8));
+        Write("config/ByName.xml", R"(<Clip><subTracks><subTrack clip="Ramp"/><subTrack clip="Ghost" start="1"/></subTracks></Clip>)");
+        WriteNodeFile("Fine", ProbeAnd(PlayerElement("", R"(<clip><subTracks><subTrack clip="Ramp"/></subTracks></clip>)")));
+        WriteNodeFile("Nested", ProbeAnd(PlayerElement("", R"(<clip><subTracks><subTrack clip="Ghost"/></subTracks></clip>)")));
+        WriteNodeFile("Absent", ProbeAnd(PlayerElement("", R"(<clip><subTracks><subTrack clip="NoSuchClip"/></subTracks></clip>)")));
+        WriteNodeFile("ByName", ProbeAnd(PlayerElement(R"(clipName="ByName")")));
+        ASSERT_NO_FATAL_FAILURE(Start(Format("{}{}{}{}", Reference("Fine", "Fine"), Reference("Nested", "Nested"), Reference("Absent", "Absent"), Reference("ByName", "ByName"))));
+
+        const ContentValidateAnswer answer = Validate();
+        EXPECT_EQ(BriefsOf(answer), (Vector<String>{"Error Component Nested|AnimationPlayerComponent|clip", "Error Component Absent|AnimationPlayerComponent|clip",
+                                                    "Error Component ByName|AnimationPlayerComponent|clipName"}));
+        EXPECT_NE(MessageOf(answer, "Error Component Nested|AnimationPlayerComponent|clip").find("track 0 ('child/ghost/component/ClipProbe/speed') of clip 'Ghost': there is no child 'ghost'"),
+                  String::npos);
+        const String absent = MessageOf(answer, "Error Component Absent|AnimationPlayerComponent|clip");
+        EXPECT_NE(absent.find("sub-track 0 ('NoSuchClip'): "), String::npos) << absent.c_str();
+        EXPECT_NE(MessageOf(answer, "Error Component ByName|AnimationPlayerComponent|clipName").find("of clip 'Ghost'"), String::npos);
+    }
+
+    TEST_F(AnimationPlayerContentTest, AClipOfOnlyEventsOrSubTracksIsNeitherEmptyForTheComponentNorAWarning) {
+        WriteNodeFile("Only", ProbeAnd(PlayerElement("", R"(<clip><events><event name="Hit" time="0.5"/></events></clip>)")));
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Only"/>)"));
+        EXPECT_TRUE(BriefsOf(Validate()).empty());
+        EXPECT_TRUE(Player(NodeNamed("Only")).IsPlaying());
     }
 
     /// The component's own XML through the reflection writer and reader, with no scene
