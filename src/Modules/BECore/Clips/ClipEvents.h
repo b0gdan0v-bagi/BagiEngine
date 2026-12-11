@@ -17,7 +17,9 @@ namespace BECore::AnimationEvents {
         BE_EVENT(ClipEvent)
         BE_REFLECT_FIELD PoolString name;  ///< the event's own name
         BE_REFLECT_FIELD float value = 0.0f;
-        BE_REFLECT_FIELD PoolString clip;  ///< the config name of the clip the event is in (a nested clip's own name); empty for an embedded clip
+        /// The config name of the clip the event is in (a nested clip's own name); `<embedded>` for an AnimationPlayerComponent's own clip;
+        /// empty when the player was given no name
+        BE_REFLECT_FIELD PoolString clip;
         BE_REFLECT_FIELD PoolString node;  ///< the name of the node the clip plays on
 
         ClipEvent() = default;

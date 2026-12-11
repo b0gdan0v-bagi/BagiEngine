@@ -56,7 +56,7 @@ namespace BECore {
         BE_REFLECT_FIELD Vector<ClipKey> keys;
     };
 
-    /// A named moment of the clip: `AnimationEvents::AnimationClipEvent` is sent when the clip's time passes it (`Clips/CLAUDE.md`, "Events")
+    /// A named moment of the clip: `AnimationEvents::ClipEvent` (`ClipEvents.h`) is sent when the clip's time passes it (`Clips/CLAUDE.md`, "Events")
     struct ClipEventKey {
         BE_CLASS(ClipEventKey)
 
