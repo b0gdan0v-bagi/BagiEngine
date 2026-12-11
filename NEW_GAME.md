@@ -157,7 +157,7 @@ Ask the owner first (a key is the owner's). Make the game's own key once (`keyto
 
 The page `<name>-android` must exist on the site first (a commit in BagiEngineSite). Details: `engine/tools/mobile/CLAUDE.md`, "Build targets".
 
-Before an APK is released: its third-party notices lie in it as `assets/THIRD_PARTY_NOTICES.txt`, and no screen of the engine shows them. The NDK's licence texts named in `engine/THIRD_PARTY_NOTICES.md`, "Android builds", are not in that file, so they go with the release by another way.
+Before an APK is released: its third-party notices lie in it as `assets/THIRD_PARTY_NOTICES.txt`, and no screen of the engine shows them. The file carries the NDK's licence texts of `engine/THIRD_PARTY_NOTICES.md`, "Android builds": the engine's build appends them and `apk_target.py` checks them (also on a `--publish-file`), so the game and its pipeline need no step for them.
 
 ### A web page from the CI (optional)
 
