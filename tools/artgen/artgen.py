@@ -10,7 +10,7 @@ The art generation service on the command line (tools/artgen/CLAUDE.md). Standar
                                             [--reference-image <path> [--reference-mode init] [--reference-weight 0.4]]
     python3 tools/artgen/artgen.py check    <png>... [--preset <name or file> [--game-root <game repository>]] [--json]
     python3 tools/artgen/artgen.py pipeline --game-root <game repository> [--engine-dir engine] [--name artgen] [--title T]
-                                            [--check <pipelines.toml>]
+                                            [--todo-tag TAG] [--check <pipelines.toml>]
     python3 tools/artgen/artgen.py accept   --ci-run <N> --game-root <game repository> [--exe <the game's Debug editor>]
                                             [--into <folder>] [--name a,b,c] [--replace] [--dry-run] [--bagi-ci <program>]
 
@@ -20,6 +20,9 @@ channel, 1 when one fails or cannot be read, 2 for a file or preset that cannot 
 `pipeline` prints the pipeline block `artgen` of a game's pipelines.toml from the game's own ComfyUI presets (tools/artgen/ci/CLAUDE.md;
 `--title` names the game, the folder's name by default); with `--check FILE` it says instead what of the file no longer fits the
 presets or ci_generate.py, one line each (exit 1), or `ok` (exit 0), and exits 77 below Python 3.11 (reading TOML needs `tomllib`).
+`--todo-tag TAG` prints the todo form instead: the subject is free text or an open todo entry of the area `artgen` with that tag, read
+from its file (`--subject-file`); a bad tag is an error (exit 1). With `--check` it demands the todo form with that tag; the check
+holds either form without it.
 
 `accept` takes the picks marked in run N of the owner's CI (tools/artgen/ci/CLAUDE.md) into the game: `bagi-ci picks N --into <folder>`
 (default `<game root>/artgen/out/ci-N`) downloads them, each gets a name (`<subject>_<n>`, or `--name a,b,c` in the order of the list)
@@ -198,10 +201,10 @@ def cmd_pipeline(args):
         if sys.version_info < (3, 11):
             print("skipped: reading pipelines.toml needs Python 3.11")
             return EXIT_SKIPPED
-        problems = artgen_ci.check(args.check, args.game_root, args.engine_dir, args.name)
+        problems = artgen_ci.check(args.check, args.game_root, args.engine_dir, args.name, args.todo_tag)
         print("\n".join(problems) if problems else "ok")
         return EXIT_FAILED if problems else EXIT_OK
-    print(artgen_ci.block(args.game_root, args.engine_dir, args.name, args.title), end="")
+    print(artgen_ci.block(args.game_root, args.engine_dir, args.name, args.title, args.todo_tag), end="")
     return EXIT_OK
 
 
@@ -315,6 +318,7 @@ def main(argv=None):
     pipeline.add_argument("--engine-dir", default="engine", help="where the game's CI steps find the engine (default engine)")
     pipeline.add_argument("--name", default="artgen", help="the pipeline's name in pipelines.toml (default artgen)")
     pipeline.add_argument("--title", help="the game's name in the pipeline's title (default: the game folder's name)")
+    pipeline.add_argument("--todo-tag", metavar="TAG", help="the subject may be an open todo entry of the area artgen with this tag (printed form; with --check, demanded)")
     pipeline.add_argument("--check", metavar="FILE", help="check this pipelines.toml against the presets instead of printing the block")
     accept = sub.add_parser("accept", help="take the picks of a CI run into the game through the editor's Accept")
     accept.add_argument("--ci-run", type=int, required=True, metavar="N", help="the run of the CI server (bagi-ci picks N)")
