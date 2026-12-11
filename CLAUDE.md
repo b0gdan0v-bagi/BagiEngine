@@ -33,7 +33,7 @@ BECore → Events → TaskSystem → Physics → RemoteControl → SDL → Vulka
 ```
 src/Application/  the application loop (RuntimeModule)
 src/Widgets/      editor panels and frame widgets, no game UI (.claude/rules/widgets-module.md)
-src/Modules/      engine modules (Physics/: Box2D's hooks and task bridge); RoomStore, RoomServer only with ENGINE_WITH_REMOTE_CONTROL,
+src/Modules/      engine modules (Physics/: Box2D's and Jolt's hooks and task bridges); RoomStore, RoomServer only with ENGINE_WITH_REMOTE_CONTROL,
                   RmlUiHost only with ENGINE_UI_RMLUI
                   vendored, never edited, left out of searches: EABase, box2d, JoltPhysics, fmt, imgui, pugixml, RmlUi, stb, dr_libs, tracy
 config/, assets/  engine content; a game's file of the same name wins (FileSystem/CLAUDE.md)

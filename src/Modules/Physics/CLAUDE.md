@@ -2,7 +2,7 @@
 
 ## Overview
 
-2D physics over Box2D (`src/Modules/box2d/`): the components of a scene's physics world, and under them the process-wide hooks and a bridge from Box2D's tasks to a `ThreadPool`. **Only this module includes Box2D** (and its tests). BECore knows nothing of it, and a game uses `PhysicsWorld2D.h`, `PhysicsContacts.h`, `PhysicsDebugDraw.h`, `PhysicsSimulation.h`, `ColliderHandles.h`, `PhysicsVec3.h` and `Components/`, which include no `box2d/` header (`box2d` is linked `PRIVATE`); the headers that do are in `Internal/`, for the sources of this module and its tests. Links `BECoreModule` and `TaskSystemModule`; `RuntimeModule` links it, and every executable of `be_link_engine` links it `WHOLE_ARCHIVE`.
+2D physics over Box2D (`src/Modules/box2d/`): the components of a scene's physics world, and under them the process-wide hooks and a bridge from Box2D's tasks to a `ThreadPool`. **Only this module includes Box2D and Jolt** (and its tests; Jolt's side: `src/Physics/Jolt/CLAUDE.md`). BECore knows nothing of it, and a game uses `PhysicsWorld2D.h`, `PhysicsContacts.h`, `PhysicsDebugDraw.h`, `PhysicsSimulation.h`, `ColliderHandles.h`, `PhysicsVec3.h` and `Components/`, which include no `box2d/` header (`box2d` is linked `PRIVATE`); the headers that do are in `Internal/`, for the sources of this module and its tests. Links `BECoreModule` and `TaskSystemModule`; `RuntimeModule` links it, and every executable of `be_link_engine` links it `WHOLE_ARCHIVE`.
 
 ## World (`PhysicsWorld2D`)
 
@@ -116,7 +116,7 @@ Every vector field and accessor of a component is 3D (`PhysicsVec3`: a zero z is
 ## Hooks (`Box2dRuntime`)
 
 - Allocator, assert and log hooks, set once for the process before `main`. A block Box2D made before the allocator hook would be freed by the wrong function, so a static initializer that calls Box2D calls `Box2dRuntime::Install()` first.
-- **Box2D's blocks are recycled**, since it takes and gives back blocks under any churn (the island of a new body, one that splits or falls asleep): the global aligned `operator new` is asked only when the list of the size class is empty, and what is kept goes back only with the free that leaves Box2D no block (the last world gone). A churn allocates nothing once each class has been at its peak.
+- **Box2D's blocks are recycled**, since it takes and gives back blocks under any churn (the island of a new body, one that splits or falls asleep): the global aligned `operator new` is asked only when the list of the size class is empty, and what is kept goes back only with the free that leaves Box2D no block (the last world gone). A warmed-up churn allocates nothing.
 - The allocation tracker (`box2d`) sees only what comes from the heap; `GetMemoryStats()` counts what Box2D asked for too, in every build.
 - A Box2D assertion is an engine assertion. Where engine asserts are off, Box2D traps instead, and upstream keeps its assertions in `RelWithDebInfo` (`B2_ENABLE_ASSERT`), so in the profile build a refused input ends the process; in `Release` Box2D has none.
 
@@ -144,4 +144,4 @@ The other modules are compiled with floating-point contraction, so a value that 
 
 ## Tests
 
-`tests/BECore/Physics/`, in `BagiEngineTests` (suites `Physics*`, `Box2d*`). Allocations are counted only in `macos-profile`, Box2D's blocks in every build. Box2D grows a worker's lists when that worker first has such work, so a case that expects Box2D to ask for no block under changing contacts steps one thread.
+`tests/BECore/Physics/`, in `BagiEngineTests` (suites `Physics*`, `Box2d*`, `Jolt*`). Allocations are counted only in `macos-profile`, Box2D's blocks in every build. Box2D grows a worker's lists when that worker first has such work, so a case that expects Box2D to ask for no block under changing contacts steps one thread.

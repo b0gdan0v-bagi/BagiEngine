@@ -69,6 +69,17 @@ else()
 endif()
 target_compile_options(Jolt PRIVATE ${BE_DETERMINISTIC_FLOAT_OPTION})
 
+# Jolt.cmake hands -pthread to every includer, and clang refuses a translation unit that has it when the precompiled header of BECoreModule
+# does not ("POSIX thread support was disabled in PCH file"). Jolt itself keeps it; the link option stays for the includers
+get_target_property(JOLT_INTERFACE_OPTIONS Jolt INTERFACE_COMPILE_OPTIONS)
+if(JOLT_INTERFACE_OPTIONS)
+    list(REMOVE_ITEM JOLT_INTERFACE_OPTIONS -pthread)
+    set_target_properties(Jolt PROPERTIES INTERFACE_COMPILE_OPTIONS "${JOLT_INTERFACE_OPTIONS}")
+    if(NOT WIN32 AND NOT EMSCRIPTEN)
+        target_compile_options(Jolt PRIVATE -pthread)
+    endif()
+endif()
+
 # The output directory is named because this folder is added before BagiEngine.cmake sets the engine's output directories; built only
 # for a target that links it, as box2d
 set_target_properties(Jolt PROPERTIES
