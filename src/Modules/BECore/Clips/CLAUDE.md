@@ -51,7 +51,7 @@ A clip is a config (`config/<Name>.xml`, the key of `LoadClip` is the file stem;
   <subTracks>
     <subTrack kind="Clip" clip="Sparkle" start="0.25" speed="2"/>
     <subTrack kind="Particle" target="child/Sparks" start="0.5" length="1"/>
-    <subTrack kind="Sound" target="sounds/Blip.wav" start="0.25" volume="0.8"/>
+    <subTrack kind="Sound" target="assets/sounds/Blip.wav" start="0.25" volume="0.8"/>
   </subTracks>
 </Clip>
 ```
@@ -66,7 +66,7 @@ A clip is a config (`config/<Name>.xml`, the key of `LoadClip` is the file stem;
 ## Loading
 
 - `LoadClip` is `ReadClipConfig` (the same refusals, nothing logged: what `content_validate` asks) plus one `LOG_ERROR` per message. It refuses with one message per problem, `Clip '<config>': <where>: <what>`, and never stops the program: a missing config, a document element that is not `Clip`, a cooked one stamped as another type, and every error of the strict read (a malformed number or boolean, an unknown enum name or key, whatever `ConfigManager::GetDiagnostics()` says). No default clip stands in for a refused one.
-- **Limits** (`ClipLimits`: a clip file is content and reaches the fuzz targets): a file with more tracks, keys of a track, path bytes, events (256) or sub-tracks (32) than the limits, a track with no key, an event or a `Clip` sub-track with no name, a `Clip` `speed` out of bounds, a `Particle` with a `length` not above 0, a `Sound` with no `target` or a `target` over 256 bytes, is refused; `Sanitize()` (what a code-built clip gets, and the loader's last step) turns a not finite number into the default (a `speed` out of bounds of any kind is 1), clamps the rest and makes `repeat` at least 1. A message is one line of at most `kMaxProblemBytes`: a control character of the file becomes `?`.
+- **Limits** (`ClipLimits`: a clip file is content and reaches the fuzz targets): a file with more tracks, keys of a track, path bytes, events (256) or sub-tracks (32) than the limits, a track with no key, an event or a `Clip` sub-track with no name, a `Clip` `speed` out of bounds, a `Particle` with a `length` not above 0, a `Sound` with no `target`, or any `target` over the byte limit, is refused; `Sanitize()` (what a code-built clip gets, and the loader's last step) turns a not finite number into the default (a `speed` out of bounds of any kind is 1), clamps the rest and makes `repeat` at least 1. A message is one line of at most `kMaxProblemBytes`: a control character of the file becomes `?`.
 - **Cooking:** a clip is copied unless the game registers `CookableConfig<AnimationClip>{"<Stem>"}` (`Cook/CLAUDE.md`).
 
 ## Playing

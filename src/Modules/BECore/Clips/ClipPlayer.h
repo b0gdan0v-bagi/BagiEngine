@@ -36,7 +36,7 @@ namespace BECore {
     };
 
     /// A track or a sub-track that `PlayClip` would skip, with the reason `PlayClip` logs. A track fault has `subTrack == kNone`, its index in
-    /// `track` and its path in `path`. A sub-track fault has `track == kNone`, its index in `subTrack` and what it names (the config name, the particle target) in `path`.
+    /// `track` and its path in `path`. A sub-track fault has `track == kNone`, its index in `subTrack` and what it names (the config name, the particle target, the sound file) in `path`.
     /// `clip` is the config name of the nested clip the track or sub-track is in, empty for the clip given to `CheckClip`
     struct ClipTrackFault {
         static constexpr size_t kNone = static_cast<size_t>(-1);
