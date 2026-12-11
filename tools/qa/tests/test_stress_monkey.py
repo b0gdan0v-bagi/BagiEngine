@@ -59,6 +59,13 @@ def test_no_move_goes_to_a_3d_scene(module, scene):
     assert sorted(move.params.get("scene", "") for move in kept) == sorted(["", *SCENES])
 
 
+def test_the_physics_scenes_are_walked_because_they_draw_no_3d_headless(module):
+    to_it = [Move(KIND_ACTION, PERFORM_ACTION_METHOD, {"type": "set_scene", "scene": scene}, f"set_scene {scene}") for scene in ("physics", "physics3d")]
+    kept = module.monkey_moves(answer(scenes=[*SCENES, "physics", "physics3d"]), to_it)
+    assert all(move in kept for move in to_it)
+    assert {move.params["scene"] for move in kept if move.kind == KIND_RESET} == {*SCENES, "physics", "physics3d"}
+
+
 def test_without_scenes_the_moves_are_only_filtered(module):
     moves = [set_count(7), set_count(5000), set_count(1)]
     assert [move.params["count"] for move in module.monkey_moves(answer(scenes=[]), moves)] == [1, 7]
