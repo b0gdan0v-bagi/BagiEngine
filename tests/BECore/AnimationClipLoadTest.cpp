@@ -62,7 +62,7 @@ namespace BECore::Tests {
   <subTracks>
     <subTrack kind="Clip" clip="Sparkle" start="0.25" speed="2"/>
     <subTrack kind="Particle" target="child/Sparks" start="0.5" length="1"/>
-    <subTrack kind="Sound" target="sounds/Blip.wav" start="0.25" volume="0.8"/>
+    <subTrack kind="Sound" target="assets/sounds/Blip.wav" start="0.25" volume="0.8"/>
   </subTracks>
 </Clip>)";
 
@@ -282,7 +282,7 @@ namespace BECore::Tests {
         EXPECT_EQ(loaded->subTracks[1].start, 0.5f);
         EXPECT_EQ(loaded->subTracks[1].length, 1.0f);
         EXPECT_EQ(loaded->subTracks[2].kind, ClipSubTrackKind::Sound);
-        EXPECT_EQ(loaded->subTracks[2].target, "sounds/Blip.wav");
+        EXPECT_EQ(loaded->subTracks[2].target, "assets/sounds/Blip.wav");
         EXPECT_EQ(loaded->subTracks[2].volume, 0.8f);
 
         const auto cooked = LoadBin(StampedContentBytes(AnimationClip::GetStaticTypeName(), *loaded), "ClipLoadTestCookedEvents");
@@ -291,7 +291,7 @@ namespace BECore::Tests {
         EXPECT_EQ(At(cooked->events, 0).name, "Hit");
         EXPECT_EQ(At(cooked->subTracks, 0).clip, "Sparkle");
         EXPECT_EQ(At(cooked->subTracks, 1).kind, ClipSubTrackKind::Particle);
-        EXPECT_EQ(At(cooked->subTracks, 2).target, "sounds/Blip.wav");
+        EXPECT_EQ(At(cooked->subTracks, 2).target, "assets/sounds/Blip.wav");
     }
 
     TEST_F(AnimationClipLoadTest, TheKindsOfASubTrackKeepTheirNumbersInACookedClip) {
