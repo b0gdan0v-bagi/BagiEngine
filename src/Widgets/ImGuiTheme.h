@@ -51,6 +51,13 @@ namespace BECore {
 
     void SetActiveImGuiSizeProfile(ImGuiSizeProfile profile);
 
+    /// The size a Selectable row of a list or a table asks for: a frame high in the Touch profile (a finger needs a target as tall as a button), the text's own
+    /// height (0) in Pointer. Needs a frame in progress (it reads the style).
+    [[nodiscard]] ImVec2 TouchRowSize();
+
+    /// The flags that make a tree node row as tall as a frame in the Touch profile (a node's own vertical padding is the small one without them), none in Pointer
+    [[nodiscard]] ImGuiTreeNodeFlags TouchTreeNodeFlags();
+
     /// Sets the whole style: colours from the palette, rounding, padding and spacing from named constants of @p profile, all sizes scaled
     /// by @p uiScale (0, a negative or a non-finite value counts as 1). It starts from a fresh ImGuiStyle, so applying it
     /// again at a new scale or profile does not scale twice, and keeps only the font fields of @p style (FontSizeBase, FontScaleMain,

@@ -472,8 +472,8 @@ namespace BECore {
     }
 
     void EditorLayoutWidget::DrawPhoneBar() {
-        // The height the page windows start under (SyncPhonePages)
-        constexpr ImGuiWindowFlags barFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoSavedSettings;
+        // The height the page windows start under (SyncPhonePages). A bar wider than the screen is moved sideways by a finger's drag (ImGuiTouchInput) and draws no scrollbar
+        constexpr ImGuiWindowFlags barFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoSavedSettings;
         ImGui::PushStyleColor(ImGuiCol_ChildBg, GetImGuiPalette().panelBg);
         const bool visible = ImGui::BeginChild("##PhoneBar", ImVec2(0.0f, MainToolbar::GetHeight()), ImGuiChildFlags_AlwaysUseWindowPadding, barFlags);
         ImGui::PopStyleColor();

@@ -210,6 +210,14 @@ namespace BECore {
         ActiveProfile() = profile;
     }
 
+    ImVec2 TouchRowSize() {
+        return GetActiveImGuiSizeProfile() == ImGuiSizeProfile::Touch ? ImVec2(0.0f, ImGui::GetFrameHeight()) : ImVec2(0.0f, 0.0f);
+    }
+
+    ImGuiTreeNodeFlags TouchTreeNodeFlags() {
+        return GetActiveImGuiSizeProfile() == ImGuiSizeProfile::Touch ? ImGuiTreeNodeFlags_FramePadding : ImGuiTreeNodeFlags_None;
+    }
+
     void ApplyImGuiTheme(ImGuiStyle& style, float uiScale, ImGuiSizeProfile profile) {
         if (!std::isfinite(uiScale) || uiScale <= 0.0f) {
             uiScale = 1.0f;

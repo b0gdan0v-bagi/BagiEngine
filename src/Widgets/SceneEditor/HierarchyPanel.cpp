@@ -183,7 +183,8 @@ namespace BECore {
             SceneNode* const node = source.EditableNode(row);
             const size_t childCount = source.GetChildCount(row);
 
-            ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_AllowOverlap;
+            ImGuiTreeNodeFlags flags =
+                ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_AllowOverlap | TouchTreeNodeFlags();
             if (childCount == 0) {
                 flags |= ImGuiTreeNodeFlags_Leaf;
             }

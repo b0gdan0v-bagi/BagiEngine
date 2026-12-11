@@ -8,7 +8,6 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameControlTest.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/ScopedEditorVariable.h>
@@ -29,6 +28,7 @@
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
+#include <Widgets/ImGuiTouchInput.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -72,6 +72,21 @@ namespace BECore::Tests {
     <element type="PanelButton" id="go" text="A button with a rather long label" command="fileChanges.rescan"/>
   </elements>
 </PanelAsset>)";
+
+        /// A bar with one button far wider than any of the displays
+        constexpr const char* kWideBar = R"(<PanelAsset id="PhoneBar" title="Phone bar" open="true" window="Bar">
+  <elements>
+    <element type="PanelRow" id="buttons">
+      <elements>
+        <element type="PanelButton" id="wide" text="A button wider than a phone" width="90" command="fileChanges.rescan"/>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>)";
+        constexpr float kDragUnits = 120.0f;
+        constexpr float kFingerStepUnits = 6.0f;
+        constexpr float kScrollTolerance = 1.0f;
+        constexpr int kMaxDrainFrames = 30;
 
         Path ShippedBar() {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "PhoneBarPanel.xml";
@@ -206,6 +221,10 @@ namespace BECore::Tests {
             ImGui::GetIO().DeltaTime = kFrameSeconds;
             RenderEvents::ImGuiNewFrameEvent::Emit();
             ImGui::NewFrame();
+            // The widget steps the adapter right after NewFrame, before any window of the frame begins
+            if (_stepTouch) {
+                _touch.Update(ImGui::GetIO());
+            }
             // Read where SyncPhonePages reads it: ImGui's font size outside a frame is not the one inside
             _barHeight = MainToolbar::GetHeight();
             _layout->Update();
@@ -262,6 +281,16 @@ namespace BECore::Tests {
             return nullptr;
         }
 
+        /// Frames until ImGui has taken the whole input queue (it takes one change per frame)
+        void Drain() {
+            for (int frames = 0; ImGui::GetCurrentContext()->InputEventsQueue.Size != 0 && frames < kMaxDrainFrames; ++frames) {
+                Frame();
+            }
+            ASSERT_EQ(ImGui::GetCurrentContext()->InputEventsQueue.Size, 0);
+        }
+
+        ImGuiTouchInput _touch;
+        bool _stepTouch = false;
         ImVec2 _size;
         float _barHeight = 0.0f;
         EditorLayoutKind _defaultLayout = EditorLayoutKind::Desktop;
@@ -315,6 +344,39 @@ namespace BECore::Tests {
         EXPECT_EQ(bar->ScrollMax.x, 0.0f) << "the bar scrolls sideways";
         EXPECT_EQ(bar->ScrollMax.y, 0.0f);
         EXPECT_LE(BarHeight(), _size.y);
+    }
+
+    TEST_P(PhoneLayoutSizesTest, ABarWiderThanTheDisplayMovesSidewaysUnderAFingersDragAndDrawsNoScrollbar) {
+        WriteFile(_configDirectory / "PhoneBarPanel.xml", kWideBar);
+        ASSERT_TRUE(_manager.ReloadConfig(PoolString::Intern(kBarAsset)));
+        _bar.Reset();
+        _bar = StartAsset(kBarAsset);
+        _stepTouch = true;
+        Settle();
+        const ImGuiWindow* const bar = BarWindow();
+        ASSERT_NE(bar, nullptr);
+        ASSERT_GT(bar->ScrollMax.x, 0.0f) << "the bar is not wider than the display";
+        EXPECT_FALSE(bar->ScrollbarX);
+
+        ImGuiIO& io = ImGui::GetIO();
+        const float y = bar->Pos.y + bar->Size.y * 0.5f;
+        const float x = _size.x * 0.5f;
+        io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+        io.AddMousePosEvent(x, y);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        ASSERT_NO_FATAL_FAILURE(Drain());
+        for (float travelled = kFingerStepUnits; travelled <= kDragUnits; travelled += kFingerStepUnits) {
+            io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+            io.AddMousePosEvent(x - travelled, y);
+            ASSERT_NO_FATAL_FAILURE(Drain());
+        }
+        io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        ASSERT_NO_FATAL_FAILURE(Drain());
+        Settle();
+
+        EXPECT_NEAR(BarWindow()->Scroll.x, kDragUnits, kScrollTolerance);
+        EXPECT_EQ(BarWindow()->Scroll.y, 0.0f);
     }
 
     TEST_P(PhoneLayoutSizesTest, AFloatingAssetAnInspectorWindowAndAGamesPanelsAreInsideTheDisplayUnderTheBar) {
