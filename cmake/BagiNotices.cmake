@@ -15,6 +15,8 @@
 #       A web build (ENGINE_TARGET_WEB) passes `--platform web`: the rows only a page carries are in its file and in no other.
 #       The tables and the script are link dependencies of <target>, so an edit of a table writes the file again; the script writes
 #       only when the text changed. Without Python the build gets one warning and no file.
+#       Android (ENGINE_TARGET_ANDROID, not PER_TARGET): a second step then appends the NDK's licence texts, which lie outside any
+#       checkout (tools/mobile/android_notices.py); a missing text fails the build.
 #
 #   be_third_party_notices_file(<var> <target> [PER_TARGET])
 #       Sets <var> to the generator expression of the file be_add_third_party_notices writes for <target> (the ctest entry reads it).
@@ -29,6 +31,7 @@
 
 get_filename_component(BE_NOTICES_ENGINE_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 set(BE_NOTICES_SCRIPT "${BE_NOTICES_ENGINE_DIR}/CI/scripts/third_party_notices_bundle.py")
+set(BE_NOTICES_ANDROID_SCRIPT "${BE_NOTICES_ENGINE_DIR}/tools/mobile/android_notices.py")
 set(BE_NOTICES_FILE_NAME "THIRD_PARTY_NOTICES.txt")
 set(BE_NOTICES_PLATFORM_ARGS "")
 if(ENGINE_TARGET_WEB)
@@ -89,4 +92,17 @@ function(be_add_third_party_notices TARGET_NAME)
         COMMENT "Writing the third-party notices of ${TARGET_NAME}"
         VERBATIM)
     set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS ${_DEPENDS})
+
+    if(ENGINE_TARGET_ANDROID AND NOT ARG_PER_TARGET)
+        if(NOT ANDROID_NDK_ROOT)
+            message(FATAL_ERROR "be_add_third_party_notices(${TARGET_NAME}): ANDROID_NDK_ROOT is empty, the NDK's licence texts cannot be "
+                                "found (cmake/android/BagiAndroidToolchain.cmake sets it)")
+        endif()
+        # POST_BUILD steps run in the order they were added: the bundler's step above writes the file this one appends to
+        add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
+            COMMAND ${Python3_EXECUTABLE} "${BE_NOTICES_ANDROID_SCRIPT}" append --notices "${_OUT}" --ndk "${ANDROID_NDK_ROOT}" --build-type "${CMAKE_BUILD_TYPE}"
+            COMMENT "Adding the NDK's licence texts to the third-party notices of ${TARGET_NAME}"
+            VERBATIM)
+        set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS "${BE_NOTICES_ANDROID_SCRIPT}")
+    endif()
 endfunction()
