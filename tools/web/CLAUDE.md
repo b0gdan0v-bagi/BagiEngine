@@ -20,6 +20,7 @@ Python tools for the browser build (CMake side: `cmake/BagiWeb.cmake`, presets `
 
 - The four files are the same for both configurations: emcc 4.0.23 writes no `<game>.worker.js`.
 - `.data` holds `config/` and `assets/` of the engine, the game and the web overlay, plus the game's `web/config/`. It is packed at **link time**: every content file is in `LINK_DEPENDS`, and a sorted list per folder in a stamp under `web-content/`, so an edited file relinks by its time and an added or deleted one by the stamp.
+- **Shaders come from a desktop cook.** The page has no `slangc`, so `config/shaders` holds the `.shaderbin` files of `-DENGINE_WEB_SHADER_DIR=<desktop build>/cooked/<Game>` (or of `ENGINE_WEB_COOKED_DIR`) and the descriptors, and no `.slang` source; a configure with neither variable stops (`cmake/BagiWeb.cmake`).
 - **`-O2` stays the default** (`BE_WEB_OPTIMIZATION`): `-Oz` saves a little download and costs run time.
 - **The page needs WebAssembly SIMD** (Chrome 91, Firefox 89, Safari 16.4): Box2D's solver is SIMD in every page.
 - A Debug `.wasm` is tens of MB; brotli 11 takes minutes on it, so package it with a Python without `brotli`.

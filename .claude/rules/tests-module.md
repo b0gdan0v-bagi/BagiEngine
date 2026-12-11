@@ -96,7 +96,8 @@ ctest --preset macos-debug -j1                                   # one at a time
 `BagiWebGlTests` (`tests/WebGl/`, over `WebGlModule`) is gtest compiled by Emscripten into a page, so it needs the SDK and a browser and **no ctest preset runs it**: run it after a change of that module, of `config/shaders/`, of `IGpuDevice` or of the shared cases. From the engine root, with a Python that has Playwright (`tools/web/tests/CLAUDE.md`):
 
 ```bash
-cmake --preset web-release-single-thread -B build/web-gl-tests -DENGINE_WEB_GL_TESTS=ON
+cmake --build --preset macos-debug --target BagiDemoCook          # the page has no shader tool: a desktop cook gives it the .shaderbin files
+cmake --preset web-release-single-thread -B build/web-gl-tests -DENGINE_WEB_GL_TESTS=ON -DENGINE_WEB_SHADER_DIR=$PWD/build/macos-debug/cooked/BagiDemo
 cmake --build build/web-gl-tests --target BagiWebGlTests
 python tools/web/tests/web_gl_tests.py --build build/web-gl-tests/bin
 ```
