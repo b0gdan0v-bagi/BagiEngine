@@ -1,5 +1,6 @@
 #include "ImGuiTheme.h"
 
+#include <Widgets/TouchGesture.h>
 #include <cmath>
 
 namespace BECore {
@@ -180,6 +181,9 @@ namespace BECore {
                 style.ScrollbarSize = kTouchScrollbarSize;
                 style.GrabMinSize = kTouchGrabMinSize;
                 style.TouchExtraPadding = kTouchExtraPadding;
+                // A finger has no hover: a tooltip opens when it is held still as long as it takes to be a right click
+                style.HoverDelayNormal = kTouchLongPressSeconds;
+                style.HoverFlagsForTooltipMouse = ImGuiHoveredFlags_Stationary | ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled;
             }
         }
 

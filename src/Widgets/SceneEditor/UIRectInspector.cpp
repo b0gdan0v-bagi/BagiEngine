@@ -78,7 +78,7 @@ namespace BECore {
                     changed = true;
                 }
             }
-            if (ImGui::IsItemHovered()) {
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
                 ImGui::SetTooltip("Switch px / %% (the layout stays); needs a parent with a size");
             }
             ImGui::SameLine();

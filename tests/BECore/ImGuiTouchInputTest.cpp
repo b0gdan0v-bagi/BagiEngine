@@ -5,6 +5,7 @@
 #include <Common/Printers.h>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_mouse.h>
+#include <Widgets/ImGuiTheme.h>
 #include <Widgets/ImGuiTouchInput.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -165,6 +166,17 @@ namespace BECore::Tests {
                 ImGui::End();
             }
 
+            /// One button that asks for a tooltip the way the editor's help texts do
+            void DrawTooltipButton() {
+                ImGui::SetNextWindowPos(kPagePos);
+                ImGui::SetNextWindowSize(kPageSize);
+                ImGui::Begin("Page", nullptr, kPageFlags);
+                ImGui::Button("help target");
+                firstRow = Center();
+                tooltipReady = ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip);
+                ImGui::End();
+            }
+
             ImGuiTouchInput touch;
             MoveOnlyFunction<void()> content;
             ImVec2 finger{0.0f, 0.0f};
@@ -176,6 +188,7 @@ namespace BECore::Tests {
             bool popupOpen = false;
             bool popupSeen = false;
             bool anyItemHovered = false;
+            bool tooltipReady = false;
         };
 
     }  // namespace
@@ -597,6 +610,28 @@ namespace BECore::Tests {
         EXPECT_TRUE(QueueEmpty());
         ImGuiTouchInput::OnSDLEvent(io, TouchUp(SDL_TOUCH_MOUSEID));
         EXPECT_FALSE(QueueEmpty());
+    }
+
+    TEST_F(ImGuiTouchInputTest, ATooltipOfTheTouchProfileWaitsForTheLongPressAndThePointerProfileDoesNot) {
+        constexpr int kShortHoldFrames = 12;
+        constexpr int kLongHoldFrames = 36;
+        content = [this] { DrawTooltipButton(); };
+        Frames(2);
+
+        ApplyImGuiTheme(ImGui::GetStyle(), 1.0f, ImGuiSizeProfile::Touch);
+        Frames(2);
+        FingerDown(firstRow);
+        Frames(kShortHoldFrames);
+        EXPECT_FALSE(tooltipReady) << "0.2 s of a finger is not a long press";
+        Frames(kLongHoldFrames - kShortHoldFrames);
+        EXPECT_TRUE(tooltipReady) << "0.6 s of a finger is";
+        FingerUp();
+
+        ApplyImGuiTheme(ImGui::GetStyle(), 1.0f, ImGuiSizeProfile::Pointer);
+        Frames(2);
+        FingerDown(firstRow);
+        Frames(kShortHoldFrames);
+        EXPECT_TRUE(tooltipReady) << "the Pointer style keeps ImGui's short delay";
     }
 
 }  // namespace BECore::Tests

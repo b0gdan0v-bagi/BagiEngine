@@ -1,6 +1,7 @@
 #include <Common/Printers.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
+#include <Widgets/TouchGesture.h>
 #include <cmath>
 
 namespace BECore::Tests {
@@ -212,6 +213,21 @@ namespace BECore::Tests {
         EXPECT_TRUE(SameProfileSizes(style, fresh)) << "Pointer after Touch is a fresh Pointer";
         ApplyImGuiTheme(style, 1.5f, ImGuiSizeProfile::Touch);
         EXPECT_TRUE(SameProfileSizes(style, once)) << "Touch, Pointer, Touch is one Touch";
+    }
+
+    TEST(ImGuiThemeTest, ATouchTooltipOpensAfterTheLongPressAndAPointerOneKeepsImGuisDefault) {
+        const ImGuiStyle stock;
+        ImGuiStyle style;
+        ApplyImGuiTheme(style, 1.0f, ImGuiSizeProfile::Touch);
+
+        EXPECT_NE(style.HoverFlagsForTooltipMouse & ImGuiHoveredFlags_Stationary, 0);
+        EXPECT_NE(style.HoverFlagsForTooltipMouse & ImGuiHoveredFlags_DelayNormal, 0);
+        EXPECT_EQ(style.HoverFlagsForTooltipMouse & ImGuiHoveredFlags_DelayShort, 0);
+        EXPECT_FLOAT_EQ(style.HoverDelayNormal, kTouchLongPressSeconds);
+
+        ApplyImGuiTheme(style, 1.0f, ImGuiSizeProfile::Pointer);
+        EXPECT_EQ(style.HoverFlagsForTooltipMouse, stock.HoverFlagsForTooltipMouse);
+        EXPECT_FLOAT_EQ(style.HoverDelayNormal, stock.HoverDelayNormal);
     }
 
     TEST(ImGuiThemeTest, TheFontFieldsAreKeptInTheTouchProfileToo) {
