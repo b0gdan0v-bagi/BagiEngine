@@ -6,10 +6,6 @@ namespace BECore {
 
     namespace {
 
-        bool IsFinite(Vec2 v) {
-            return std::isfinite(v.x) && std::isfinite(v.y);
-        }
-
         float Distance(Vec2 a, Vec2 b) {
             return std::hypot(a.x - b.x, a.y - b.y);
         }
@@ -40,6 +36,10 @@ namespace BECore {
         }
 
         if (!finger.down) {
+            // The busy flag is measured before the gizmos of this frame run, so a press they took can be busy only on the release frame
+            if (_active && input.busy) {
+                _taken = true;
+            }
             ViewportTouchResult result;
             result.tap = _active && !_taken && !_pinched && _gesture.GetPhase() == TouchPhase::Pending;
             result.taken = _active && !result.tap;
@@ -48,7 +48,7 @@ namespace BECore {
         }
 
         const bool twoFingers = input.fingerCount >= 2;
-        if (!std::isfinite(finger.x) || !std::isfinite(finger.y) || !std::isfinite(finger.seconds) || (twoFingers && (!IsFinite(input.first) || !IsFinite(input.second)))) {
+        if (!std::isfinite(finger.x) || !std::isfinite(finger.y) || !std::isfinite(finger.seconds) || (twoFingers && (!input.first.IsFinite() || !input.second.IsFinite()))) {
             ViewportTouchResult unchanged;
             unchanged.panning = _active && !_taken && (_pinched || _gesture.GetPhase() == TouchPhase::Scrolling);
             unchanged.taken = _active && (_taken || _pinched || _gesture.GetPhase() != TouchPhase::Pending);

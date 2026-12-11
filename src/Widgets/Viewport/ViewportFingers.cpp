@@ -1,15 +1,10 @@
 #include "ViewportFingers.h"
 
 #include <SDL3/SDL_events.h>
-#include <cmath>
 
 namespace BECore {
 
     namespace {
-
-        bool IsFinite(Vec2 v) {
-            return std::isfinite(v.x) && std::isfinite(v.y);
-        }
 
         size_t PlaceOf(uint32_t which) {
             return which - kFingerPointerBase;
@@ -38,7 +33,7 @@ namespace BECore {
         }
 
         const Vec2 place{origin.x + finger.x * size.x, origin.y + finger.y * size.y};
-        if (!IsFinite(place)) {
+        if (!place.IsFinite()) {
             return;
         }
         if (event.type == SDL_EVENT_FINGER_DOWN) {

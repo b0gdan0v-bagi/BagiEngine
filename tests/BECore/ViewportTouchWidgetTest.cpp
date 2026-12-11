@@ -315,6 +315,17 @@ namespace BECore::Tests {
         EXPECT_TRUE(_receiver.clicks.empty());
     }
 
+    TEST_F(ViewportTouchWidgetTest, AQuickTapOnTheMoveHandleIsNoEditClick) {
+        SelectBox();
+        Frames(2);
+        const ImVec2 handle{_imageMin.x + 400.0f, _imageMin.y + 400.0f};
+
+        FingerDown(handle);
+        FingerUp();
+
+        EXPECT_TRUE(_receiver.clicks.empty());
+    }
+
     TEST_F(ViewportTouchWidgetTest, TheSameDragWithNothingSelectedPansTheCamera) {
         const ImVec2 spot{_imageMin.x + 400.0f, _imageMin.y + 400.0f};
 

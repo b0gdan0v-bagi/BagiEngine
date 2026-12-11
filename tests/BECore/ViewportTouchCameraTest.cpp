@@ -208,6 +208,13 @@ namespace BECore::Tests {
         EXPECT_FALSE(Release().tap);
     }
 
+    TEST_F(ViewportTouchCameraTest, APressThatIsBusyOnlyOnTheReleaseFrameIsNoTap) {
+        Press(kStart);
+        input.busy = true;
+
+        EXPECT_FALSE(Release().tap);
+    }
+
     TEST_F(ViewportTouchCameraTest, APressOffTheImageIsIgnoredUntilTheFingerIsUp) {
         EXPECT_FALSE(Press(kStart, false).panning);
         input.pressOnImage = true;
