@@ -42,6 +42,9 @@ namespace BECore::Fuzz {
     /// The seeds of skeleton (FuzzSkeletonSeeds.cpp): the helper skeleton of the tests as XML and as binary
     void AddSkeletonSeeds(Vector<FuzzSeedFile>& seeds);
 
+    /// The seeds of clip and one of scene (FuzzClipSeeds.cpp); MakeGeneratedSeeds adds them to its own
+    void AddClipSeeds(Vector<FuzzSeedFile>& seeds);
+
     /// The seeds of shader_binary (FuzzShaderSeeds.cpp); MakeGeneratedSeeds adds them to its own
     void AddShaderSeeds(Vector<FuzzSeedFile>& seeds);
 

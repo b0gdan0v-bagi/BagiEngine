@@ -12,7 +12,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 | `SceneNode` | `FACTORY_BASE`, XML element `node`: `_name`, `_layer` (attribute `layer`, default 0), `_components`, children. No deserializing into a node that has a scene (`FindTransform()`). **`IsGenerated()`** (never in a file): true for a node made at run time; Save and `DuplicateNode` skip it with its subtree, since its maker makes it again (`SceneNode.h`) |
 | `NodeBox` | `NodeBox.h`: a node's box in scene space (position in the parent's space when written); code reaches a node's size, pivot and corners through it. The size and pivot are the `RectComponent`'s (without one: none), and a write of them never adds a component, so loaded content keeps its form |
 | `ScenePick` | Picks by a point or a box, selection outlines: the viewport and `scene_pick` |
-| `IComponent` | `FACTORY_BASE` and `SubscriptionHolder` (`Events/CLAUDE.md`); `GetNode()`, and `GetScene()`, which is the node's scene ("Component lifecycle") |
+| `IComponent` | `FACTORY_BASE` and `SubscriptionHolder` (`Events/CLAUDE.md`); `GetNode()`, `GetScene()` (the node's scene; "Component lifecycle") |
 | `SceneNodeFiles` | The expansion of `<node ref>` and the node loaders. `SceneNodeInstance`: one node to and from XML |
 
 ## XML shape
@@ -53,7 +53,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 
 `NodeFileDocument`: a node file edited as data for the `doc_*` methods (`.claude/rules/control-document-api.md`), over `XmlFileDocument`. Nested instances are expanded for a request, kept as `<node ref>` when saved. A save patches the file as "Saving" does (`PatchNodeElement`, removals too); a change on disk of it or of a file it nests is read, the unsaved fields moved onto it, and it reaches edited scenes (`Edit/CLAUDE.md`, "A changed node file").
 
-For a window over it: `GetRevision()` moves exactly when the current form does (no I/O), `PeekHistory()` reads no file, `MakeView()` is a detached node of the current form (null before the first read), and `SetMany(where, writes)` writes several leaves as one step, or none when one is refused. `ChangeForm(where, change, label)` splices into the form of one node (`NodeFileStructure`), one step; refused below a `<node ref>` and when it would not load as written. `NodeFileWrites` turns the difference of a live component or node and the file's into those writes (a leaf no path names is refused; `onlyFields` limits it). `GetFileText()` / `RestoreFileText()` give and put back the file's bytes: the layout a save drops.
+For a window over it: `GetRevision()` moves exactly when the current form does (no I/O), `PeekHistory()` reads no file, `MakeView()` is a detached node of the current form, and `SetMany(where, writes)` writes several leaves as one step, or none when one is refused. `ChangeForm(where, change, label)` splices into the form of one node, one step; refused below a `<node ref>` and when it would not load as written. `NodeFileWrites` turns the difference of a live component or node and the file's into those writes. `GetFileText()` / `RestoreFileText()` give and put back the file's bytes: the layout a save drops.
 
 ## Editing the tree
 
@@ -143,6 +143,7 @@ A scene says how big its picture is in scene units: `<scene type="Scene" name="G
 | `UICanvasComponent` | `_space`, `_visible`, `_elements`, ... | A canvas of in-game UI (`UI/CLAUDE.md`) |
 | `ParticleEmitterComponent` | `_effect`, `_playOnStart`, `_burstAction` | Plays a `ParticleEffect` at the node, one `DrawGeometry` batch (`Particles/CLAUDE.md`) |
 | `SkeletonComponent` | `_skeleton`, `_skins`, `_clip`, `_loop`, `_speed` | Plays a `.skeleton.xml` at the node's box and draws it; `state` is readonly and never saved (`Skeleton2D/CLAUDE.md`, "The component") |
+| `AnimationPlayerComponent` | `_clipName`, `_clip`, `_playOnStart`, `_speed` | A clip by name or in the file, and layers, on its node (`Clips/CLAUDE.md`) |
 
 ## Adding a component
 
