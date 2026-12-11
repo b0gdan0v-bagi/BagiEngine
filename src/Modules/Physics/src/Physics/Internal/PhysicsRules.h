@@ -22,8 +22,10 @@ namespace BECore {
     class IComponent;
     class JointComponent;
     class PhysicsWorld2DComponent;
+    class PhysicsWorld3DComponent;
     class RigidBodyComponent;
     class SceneNode;
+    class ThreadPool;
     struct RigidBodySettings;
 
     namespace PhysicsLimits {
@@ -35,6 +37,13 @@ namespace BECore {
         inline constexpr float kDefaultUnitsPerMeter = 100.0f;
         inline constexpr float kMinUnitsPerMeter = 1.0e-3f;
         inline constexpr float kMaxUnitsPerMeter = 1.0e6f;
+        /// The 3D world is in metres by default: scene units of 3D content are metres
+        inline constexpr float kDefaultUnitsPerMeter3D = 1.0f;
+        inline constexpr int32_t kMinCollisionSteps = 1;
+        inline constexpr int32_t kMaxCollisionSteps = 64;
+        inline constexpr uint32_t kDefaultMaxBodies = 10240;
+        /// Jolt reserves tables for this many bodies at the build, and its pair and contact queues are a multiple of it
+        inline constexpr uint32_t kMaxBodies = 262144;
         inline constexpr int32_t kMinSubSteps = 1;
         inline constexpr int32_t kMaxSubSteps = 64;
         inline constexpr float kDefaultGravity = 9.81f;
@@ -62,6 +71,14 @@ namespace BECore {
         float unitsPerMeter = PhysicsLimits::kDefaultUnitsPerMeter;
         int32_t subSteps = PhysicsLimits::kMinSubSteps;
         float hitSpeedThreshold = 0.0f;  // in metres per second
+    };
+
+    /// The settings of a 3D world as Jolt takes them
+    struct PhysicsWorld3DValues {
+        Vec3 gravity{0.0f, -PhysicsLimits::kDefaultGravity, 0.0f};  // in metres per second squared
+        float unitsPerMeter = PhysicsLimits::kDefaultUnitsPerMeter3D;
+        int32_t collisionSteps = PhysicsLimits::kMinCollisionSteps;
+        uint32_t maxBodies = PhysicsLimits::kDefaultMaxBodies;
     };
 
     /// The numbers of a body as Box2D takes them, lengths in metres
@@ -100,6 +117,7 @@ namespace BECore {
     [[nodiscard]] float CheckPhysicsValue(float value, float least, float most, float fallback, StringView field, ComponentProblems& problems);
 
     [[nodiscard]] PhysicsWorldValues CheckWorldValues(const PhysicsWorld2DComponent& component, ComponentProblems& problems);
+    [[nodiscard]] PhysicsWorld3DValues CheckWorld3DValues(const PhysicsWorld3DComponent& component, ComponentProblems& problems);
     [[nodiscard]] PhysicsBodyValues CheckBodyValues(const RigidBodySettings& settings, float unitsPerMeter, ComponentProblems& problems);
     /// @p velocity in scene units per second, the answer in metres per second
     [[nodiscard]] b2Vec2 CheckLinearVelocity(const Vec3& velocity, float unitsPerMeter, ComponentProblems& problems);
@@ -112,6 +130,10 @@ namespace BECore {
     [[nodiscard]] bool IsUsableOffset(const Vec3& offset);
     /// False, with the error, for an offset that is not a place
     [[nodiscard]] bool CheckOffset(const Vec3& offset, ComponentProblems& problems);
+
+    /// The threads a new world asks for: @p requested, else the setting `physicsThreads`, else those of @p pool and the one that steps; each kind of world
+    /// then clamps it to what its engine takes
+    [[nodiscard]] uint32_t RequestedPhysicsThreads(uint32_t requested, const ThreadPool* pool);
 
     /// The first RigidBodyComponent of @p node, null without one
     [[nodiscard]] RigidBodyComponent* FindBodyComponent(const SceneNode& node);

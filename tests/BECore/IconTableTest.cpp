@@ -23,6 +23,7 @@
 #include <Physics/Components/Chain2DColliderComponent.h>
 #include <Physics/Components/DistanceJointComponent.h>
 #include <Physics/Components/PhysicsWorld2DComponent.h>
+#include <Physics/Components/PhysicsWorld3DComponent.h>
 #include <Physics/Components/Polygon2DColliderComponent.h>
 #include <Physics/Components/PrismaticJointComponent.h>
 #include <Physics/Components/RevoluteJointComponent.h>
@@ -249,7 +250,7 @@ namespace BECore::Tests {
             CapsuleColliderComponent::GetStaticTypeMeta(), Polygon2DColliderComponent::GetStaticTypeMeta(),
             Chain2DColliderComponent::GetStaticTypeMeta(), RevoluteJointComponent::GetStaticTypeMeta(),
             PrismaticJointComponent::GetStaticTypeMeta(),  DistanceJointComponent::GetStaticTypeMeta(),
-            WeldJointComponent::GetStaticTypeMeta(),
+            WeldJointComponent::GetStaticTypeMeta(),       PhysicsWorld3DComponent::GetStaticTypeMeta(),
         };
         for (const ClassMeta& meta : metas) {
             EXPECT_FALSE(meta.icon.empty()) << meta.typeName.data();

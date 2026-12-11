@@ -1,6 +1,5 @@
 #include "PhysicsWorld2D.h"
 
-#include <BECore/Application/ApplicationConfig.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Profiler/Profiler.h>
 #include <BECore/Scene/Scene.h>
@@ -22,15 +21,9 @@ namespace BECore {
 
     namespace {
 
-        /// The threads a new world asks for: @p requested, else the setting `physicsThreads`, else those of @p pool and the one that steps
+        /// The threads a new world asks for, as many as Box2D takes
         int32_t WorldThreads(uint32_t requested, const ThreadPool* pool) {
-            if (requested == 0) {
-                requested = LoadApplicationConfig().config._physicsThreads;
-            }
-            if (requested == 0) {
-                requested = pool != nullptr ? static_cast<uint32_t>(pool->GetThreadCount()) + 1 : 1;
-            }
-            return static_cast<int32_t>(eastl::min(requested, static_cast<uint32_t>(B2_MAX_WORKERS)));
+            return static_cast<int32_t>(eastl::min(RequestedPhysicsThreads(requested, pool), static_cast<uint32_t>(B2_MAX_WORKERS)));
         }
 
         /// A number for each component below @p node, in tree order: a node's own, then its children's
