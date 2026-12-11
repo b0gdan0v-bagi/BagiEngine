@@ -99,8 +99,52 @@ namespace BECore::Tests {
         return MeshGlb(corners, kIndices);
     }
 
+    /// The octahedron whose points are @p reach from the origin on each axis, 8 triangles facing out: a closed shape whose contacts change when it turns, unlike a cube's
+    inline String GemGlb(float reach) {
+        const float points[] = {reach, 0, 0, -reach, 0, 0, 0, reach, 0, 0, -reach, 0, 0, 0, reach, 0, 0, -reach};
+        Vector<uint16_t> indices;
+        for (int sx = 0; sx < 2; ++sx) {
+            for (int sy = 0; sy < 2; ++sy) {
+                for (int sz = 0; sz < 2; ++sz) {
+                    const uint16_t x = static_cast<uint16_t>(sx);
+                    const uint16_t y = static_cast<uint16_t>(2 + sy);
+                    const uint16_t z = static_cast<uint16_t>(4 + sz);
+                    // Counter-clockwise seen from outside when the signs of the three axes multiply to +1, the other way round when to -1
+                    const bool positive = ((sx + sy + sz) % 2) == 0;
+                    const uint16_t face[] = {x, positive ? y : z, positive ? z : y};
+                    indices.insert(indices.end(), face, face + 3);
+                }
+            }
+        }
+        return MeshGlb(points, indices);
+    }
+
+    /// Terrain of 20 by 20 metres facing up, 10 triangles: a 3 by 3 grid that rises toward +Z (0 at z = -10, 1.5 m at the far corner) and a separate 6 by 6 m pad 0.8 m above the
+    /// ground at x and z from -8 to -2, whose edge is a step down
+    inline String BumpsGlb() {
+        constexpr float kGrid[] = {-10.0f, 0.0f, 10.0f};
+        constexpr float kHeights[3][3] = {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.5f}, {0.5f, 1.0f, 1.5f}};
+        Vector<float> points;
+        for (int z = 0; z < 3; ++z) {
+            for (int x = 0; x < 3; ++x) {
+                points.insert(points.end(), {kGrid[x], kHeights[z][x], kGrid[z]});
+            }
+        }
+        Vector<uint16_t> indices;
+        // A quad with corners a (x0, z0), b (x1, z0), c (x1, z1), d (x0, z1) is the triangles a d c and a c b: both face up
+        const auto quad = [&indices](uint16_t a, uint16_t b, uint16_t c, uint16_t d) { indices.insert(indices.end(), {a, d, c, a, c, b}); };
+        for (uint16_t z = 0; z < 2; ++z) {
+            for (uint16_t x = 0; x < 2; ++x) {
+                quad(static_cast<uint16_t>(3 * z + x), static_cast<uint16_t>(3 * z + x + 1), static_cast<uint16_t>(3 * (z + 1) + x + 1), static_cast<uint16_t>(3 * (z + 1) + x));
+            }
+        }
+        points.insert(points.end(), {-8.0f, 0.8f, -8.0f, -2.0f, 0.8f, -8.0f, -2.0f, 0.8f, -2.0f, -8.0f, 0.8f, -2.0f});
+        quad(9, 10, 11, 12);
+        return MeshGlb(points, indices);
+    }
+
     /// A 3D scene with the models of `ModelFile()` mounted as `physics_models/<name>`: box.glb (a cube of 1 m), big.glb (a cube of 2 m), floor.glb (two triangles, 20 by 20 m, in the
-    /// plane y = 0, facing up), flat.glb (one triangle), empty.glb (a node with no mesh)
+    /// plane y = 0, facing up), flat.glb (one triangle), empty.glb (a node with no mesh), gem.glb (an octahedron 1 m across) and bumps.glb (`BumpsGlb()`)
     class PhysicsModelScene3DTest : public PhysicsContactScene3DTest {
     protected:
         void SetUp() override {
@@ -115,6 +159,8 @@ namespace BECore::Tests {
             WriteModel("big.glb", CubeGlb(2.0f));
             WriteModel("floor.glb", MeshGlb(kFloor, kFloorTriangles));
             WriteModel("flat.glb", MeshGlb(kTriangle, kTriangleIndices));
+            WriteModel("gem.glb", GemGlb(0.5f));
+            WriteModel("bumps.glb", BumpsGlb());
             GlbBuilder none;
             const Vector<uint8_t> file = none.Build(R"("nodes":[{}])");
             WriteModel("empty.glb", String(reinterpret_cast<const char*>(file.data()), file.size()));

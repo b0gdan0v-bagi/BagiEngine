@@ -30,7 +30,7 @@ The same steps give the same bits with any number of workers and on every platfo
 - every source that includes a Jolt header compiles with `BE_DETERMINISTIC_FLOAT_OPTION` (`cmake/BagiEngine.cmake`; Jolt's inline math compiles in the includer), `JPH_CROSS_PLATFORM_DETERMINISTIC` comes from the `Jolt` target, and never fast math;
 - no `-m` instruction-set flag reaches the module: clang rejects a source whose target features differ from the precompiled header of `BECoreModule`, so the wrapper pins every `USE_*` option off (x86 stays on SSE2, the web page runs scalar code).
 
-The one reference is `JoltJobSystemTest`: equal bits with no pool, two and four workers. There is no golden number yet; a miss means the build or the bridge is wrong, not that a number needs updating.
+Two references: `JoltJobSystemTest` (the job system over Jolt alone: equal bits with no pool, two and four workers) and `PhysicsDeterminism3DTest` (the engine's 3D world: `data/Determinism3DReference.txt`, the bits of every body, of every shape, a hull, a mesh, a sensor and layers after 600 steps on 1 and 8 threads, from a snapshot and from the binary scene, and the contact arrays of every step). A miss means the build or the math is wrong, not that a number needs updating.
 
 ## 3D world (`PhysicsWorld3D`)
 
