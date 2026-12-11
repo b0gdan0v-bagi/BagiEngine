@@ -147,7 +147,6 @@ namespace BECore::Tests {
         Frame();
 
         EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Phone);
-        EXPECT_EQ(_widget->GetLayoutKind(), EditorLayoutKind::Phone);
     }
 
     TEST_F(EditorLayoutSwitchTest, AnAutoChoiceFollowsTheDefaultOfTheBuild) {

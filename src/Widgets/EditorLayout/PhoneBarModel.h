@@ -26,6 +26,9 @@ namespace BECore {
 
     private:
         PhonePagesView _view;
+        // Kept between frames: Update runs every frame and must not allocate once their storage has grown
+        Vector<PoolString> _panels;
+        Vector<PoolString> _offered;
     };
 
 }  // namespace BECore

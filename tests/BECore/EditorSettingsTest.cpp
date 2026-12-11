@@ -457,7 +457,7 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(settings.SavePreferences());
         const JsonFile file = ReadJsonFile("preferences.json");
-        // The keys the old file had keep their values, the four of later builds are added, and nothing else is
+        // The keys the old file had keep their values, the five of later builds are added, and nothing else is
         ASSERT_TRUE(file.Root().IsObject());
         EXPECT_EQ(file.Root().Size(), 11u);
         EXPECT_EQ(Under(file, {"version"}).AsInt64(), 1);
@@ -471,6 +471,7 @@ namespace BECore::Tests {
         EXPECT_EQ(TextUnder(file, {"externalEditor"}), "");
         EXPECT_TRUE(Under(file, {"externalEditor"}).IsString());
         EXPECT_TRUE(Under(file, {"consoleHistory"}).IsArray());
+        EXPECT_EQ(TextUnder(file, {"layout"}), "auto");
     }
 
     TEST_F(EditorSettingsTest, TheViewportInputModeIsPlayWhenTheKeyIsMissing) {

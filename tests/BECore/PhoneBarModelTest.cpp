@@ -1,4 +1,5 @@
 #include <BECore/EditorLayoutHostProbe.h>
+#include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -92,6 +93,11 @@ namespace BECore::Tests {
         EXPECT_EQ(Id(view.pages[0].id), "Viewport");
         EXPECT_EQ(Id(view.pages[1].id), "Console");
         EXPECT_EQ(Id(view.pages[2].id), "GameOwnPanel") << "a panel the table lacks comes after the table's";
+    }
+
+    TEST_F(PhoneBarModelTest, AnUpdateOfAnUnchangedEditorAllocatesNothing) {
+        _model->Update();
+        ExpectNoAllocations([&] { _model->Update(); });
     }
 
     TEST_F(PhoneBarModelTest, TheViewFollowsTheCurrentPageOfTheLayoutModel) {

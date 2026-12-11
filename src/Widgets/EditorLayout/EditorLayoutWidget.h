@@ -63,7 +63,6 @@ namespace BECore {
         [[nodiscard]] LayoutStore* GetLayouts() override;
         [[nodiscard]] const EditorPlayModel* GetPlayModel() const override;
         [[nodiscard]] Optional<EditorWorkspace> GetActiveWorkspace() const override;
-        [[nodiscard]] EditorLayoutKind GetLayoutKind() const override;
         [[nodiscard]] PhoneLayoutModel* GetPhonePages() override;
         /// Needs an ImGui context: the text is ImGui's ini of the moment
         std::expected<void, String> SaveCurrentLayoutAs(StringView name) override;

@@ -13,16 +13,18 @@ namespace BECore {
     }
 
     void PhoneBarModel::Update() {
-        const PhoneLayoutModel* const pages = EditorLayoutHostRegistry::GetInstance().Get() != nullptr ? EditorLayoutHostRegistry::GetInstance().Get()->GetPhonePages() : nullptr;
+        IEditorLayoutHost* const host = EditorLayoutHostRegistry::GetInstance().Get();
+        const PhoneLayoutModel* const pages = host != nullptr ? host->GetPhonePages() : nullptr;
         if (pages == nullptr) {
             _view = PhonePagesView{};
             return;
         }
-        Vector<PoolString> panels;
+        _panels.clear();
         for (const EditorPanelRegistry::Entry& entry : EditorPanelRegistry::GetInstance().GetEntries()) {
-            panels.push_back(entry.id);
+            _panels.push_back(entry.id);
         }
-        pages->FillView(_view, Span<const PoolString>(panels.data(), panels.size()));
+        PhoneLayoutModel::Offer(Span<const PoolString>(_panels.data(), _panels.size()), _offered);
+        pages->FillView(_view, Span<const PoolString>(_offered.data(), _offered.size()));
     }
 
     bool PhoneBarModel::RunCommand(StringView id, StringView argument) {

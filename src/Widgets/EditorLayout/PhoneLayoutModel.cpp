@@ -63,17 +63,7 @@ namespace BECore {
         return true;
     }
 
-    void PhoneLayoutModel::FillView(PhonePagesView& view) const {
-        FillPages(view, Span<const PoolString>(_pages.data(), _pages.size()));
-    }
-
-    void PhoneLayoutModel::FillView(PhonePagesView& view, Span<const PoolString> panels) const {
-        Vector<PoolString> offered;
-        Offer(panels, offered);
-        FillPages(view, Span<const PoolString>(offered.data(), offered.size()));
-    }
-
-    void PhoneLayoutModel::FillPages(PhonePagesView& view, Span<const PoolString> pages) const {
+    void PhoneLayoutModel::FillView(PhonePagesView& view, Span<const PoolString> pages) const {
         view.pages.clear();
         view.title.clear();
         for (const PoolString& id : pages) {

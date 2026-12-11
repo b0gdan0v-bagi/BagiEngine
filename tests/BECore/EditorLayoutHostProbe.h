@@ -33,10 +33,6 @@ namespace BECore::Tests {
             return workspace;
         }
 
-        [[nodiscard]] EditorLayoutKind GetLayoutKind() const override {
-            return layoutKind;
-        }
-
         [[nodiscard]] PhoneLayoutModel* GetPhonePages() override {
             return &phonePages;
         }
@@ -66,8 +62,6 @@ namespace BECore::Tests {
         bool hasPlayModel = true;
         /// The active workspace the toolbar reads; none plays a host without workspaces
         Optional<EditorWorkspace> workspace = EditorWorkspace::Scene;
-        /// The layout the host says is in force
-        EditorLayoutKind layoutKind = EditorLayoutKind::Desktop;
         /// The pages the Phone bar lists and changes
         PhoneLayoutModel phonePages;
         /// The names `LoadLayout` was asked for, in order

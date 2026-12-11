@@ -2,7 +2,6 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/Singleton.h>
-#include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/EditorPlayModel.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/LayoutStore.h>
@@ -38,10 +37,6 @@ namespace BECore {
         /// The workspace the editor is in, also while it is still on its way to the screen; nothing when the host has none. The host changes it by the commands
         /// `workspace.*`, so a model only reads it
         [[nodiscard]] virtual Optional<EditorWorkspace> GetActiveWorkspace() const = 0;
-
-        /// The layout in force (Desktop or Phone), which the host resolved from the stored choice. The host changes it by the commands `view.layout*`, so a model only
-        /// asks
-        [[nodiscard]] virtual EditorLayoutKind GetLayoutKind() const = 0;
 
         /// The pages of the Phone layout and the one that is current; null when the host has none. The Phone bar's model changes the page through it
         [[nodiscard]] virtual PhoneLayoutModel* GetPhonePages() = 0;

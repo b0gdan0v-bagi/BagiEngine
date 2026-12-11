@@ -139,7 +139,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(model.Open(kConsole));
 
         PhonePagesView view;
-        model.FillView(view);
+        model.FillView(view, model.GetPages());
 
         ASSERT_EQ(view.pages.size(), 3u);
         EXPECT_EQ(view.pages[0].id, "Viewport");

@@ -57,15 +57,18 @@ namespace BECore {
             return {_pages.data(), _pages.size()};
         }
 
-        /// Writes the pages and the current title into @p view, keeping its storage
-        void FillView(PhonePagesView& view) const;
+        /**
+         * @brief Writes @p pages (ids as `GetPages` or `Offer` give them) and the title of the current one into @p view, keeping its storage
+         *
+         * The bar passes every panel it lists, open or not, since choosing a closed one opens it.
+         */
+        void FillView(PhonePagesView& view, Span<const PoolString> pages) const;
 
-        /// The same for every panel in @p panels, open or not: the bar lists the closed ones too, since choosing one opens it. A Hidden panel is left out
-        void FillView(PhonePagesView& view, Span<const PoolString> panels) const;
+        /// Writes into @p pages the panels of @p ids the Phone layout offers: the table's order first, then the others as given; a Hidden panel is left out.
+        /// @p pages keeps its storage, so a caller that holds it allocates nothing in a steady frame
+        static void Offer(Span<const PoolString> ids, Vector<PoolString>& pages);
 
     private:
-        void FillPages(PhonePagesView& view, Span<const PoolString> pages) const;
-        static void Offer(Span<const PoolString> ids, Vector<PoolString>& pages);
         void RebuildPages();
         void KeepCurrentOffered();
 

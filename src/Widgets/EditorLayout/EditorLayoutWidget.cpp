@@ -347,10 +347,6 @@ namespace BECore {
         return _workspaces ? Optional<EditorWorkspace>(_workspaces->GetActive()) : std::nullopt;
     }
 
-    EditorLayoutKind EditorLayoutWidget::GetLayoutKind() const {
-        return GetActiveEditorLayout();
-    }
-
     PhoneLayoutModel* EditorLayoutWidget::GetPhonePages() {
         return &_phonePages;
     }
