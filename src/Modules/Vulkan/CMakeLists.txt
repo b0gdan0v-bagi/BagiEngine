@@ -79,7 +79,8 @@ else()
 endif()
 
 # =============================================================================
-# Shader compilation: GLSL / Slang -> SPIR-V -> embedded C++ header
+# Shader compilation: ImGui's GLSL vertex shader -> SPIR-V -> embedded C++ header. The engine's own shaders are `config/shaders` content that
+# ShaderLibrary compiles or loads cooked (Renderer/Shader/CLAUDE.md)
 # =============================================================================
 
 # Locate glslc: prefer VULKAN_SDK bin directory, then fall back to system PATH.
@@ -101,7 +102,6 @@ message(STATUS "VulkanModule: using glslc at '${_GLSLC}'")
 
 set(_SHADER_SRC_DIR  "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 set(_SHADER_BIN_DIR  "${CMAKE_CURRENT_BINARY_DIR}/shaders")
-set(_SLANG_SRC_DIR   "${PROJECT_ROOT}/config/shaders")
 
 file(MAKE_DIRECTORY "${_SHADER_BIN_DIR}")
 
@@ -127,66 +127,8 @@ macro(compile_shader STAGE BASE_NAME VAR_NAME)
     embed_spv(${STAGE} ${BASE_NAME} ${VAR_NAME})
 endmacro()
 
-# One entry point of <_SLANG_SRC_DIR>/<SLANG_NAME>.slang -> SPV -> C++ header, named as compile_shader names them. Further arguments are
-# preprocessor macros to define, for a variant of one source under a BASE_NAME of its own.
-function(compile_slang_shader STAGE SLANG_NAME ENTRY BASE_NAME VAR_NAME)
-    be_compile_slang(spirv
-        SOURCE "${_SLANG_SRC_DIR}/${SLANG_NAME}.slang"
-        ENTRY ${ENTRY}
-        OUTPUT "${_SHADER_BIN_DIR}/${BASE_NAME}_${STAGE}.spv"
-        DEFINES ${ARGN}
-        DEPENDS "${_SLANG_SRC_DIR}/ShaderBindings.slangh" "${_SLANG_SRC_DIR}/Skinning.slangh")
-
-    embed_spv(${STAGE} ${BASE_NAME} ${VAR_NAME})
-endfunction()
-
 compile_shader(vert imgui kImGuiVertSpv)
-compile_slang_shader(vert Lit3D vsMain lit3d kLit3DVertSpv)
-compile_slang_shader(frag Lit3D fsMain lit3d kLit3DFragSpv)
-compile_slang_shader(vert Lit3D vsMain lit3d_shadowed kLit3DShadowedVertSpv SHADOWED)
-compile_slang_shader(frag Lit3D fsMain lit3d_shadowed kLit3DShadowedFragSpv SHADOWED)
-compile_slang_shader(vert ShadowDepth3D vsMain shadow_depth3d kShadowDepth3DVertSpv)
-compile_slang_shader(vert Lit3D vsMain lit3d_instanced kLit3DInstancedVertSpv INSTANCED)
-compile_slang_shader(frag Lit3D fsMain lit3d_instanced kLit3DInstancedFragSpv INSTANCED)
-compile_slang_shader(vert Lit3D vsMain lit3d_shadowed_instanced kLit3DShadowedInstancedVertSpv SHADOWED INSTANCED)
-compile_slang_shader(frag Lit3D fsMain lit3d_shadowed_instanced kLit3DShadowedInstancedFragSpv SHADOWED INSTANCED)
-compile_slang_shader(vert ShadowDepth3D vsMain shadow_depth3d_instanced kShadowDepth3DInstancedVertSpv INSTANCED)
-compile_slang_shader(vert Lit3D vsMain lit3d_surface_instanced kLit3DSurfaceInstancedVertSpv SURFACE INSTANCED)
-compile_slang_shader(frag Lit3D fsMain lit3d_surface_instanced kLit3DSurfaceInstancedFragSpv SURFACE INSTANCED)
-compile_slang_shader(vert Lit3D vsMain lit3d_surface_shadowed_instanced kLit3DSurfaceShadowedInstancedVertSpv SURFACE SHADOWED INSTANCED)
-compile_slang_shader(frag Lit3D fsMain lit3d_surface_shadowed_instanced kLit3DSurfaceShadowedInstancedFragSpv SURFACE SHADOWED INSTANCED)
-compile_slang_shader(vert Lit3D vsMain lit3d_skinned kLit3DSkinnedVertSpv SKINNED SURFACE INSTANCED)
-compile_slang_shader(frag Lit3D fsMain lit3d_skinned kLit3DSkinnedFragSpv SKINNED SURFACE INSTANCED)
-compile_slang_shader(vert Lit3D vsMain lit3d_skinned_shadowed kLit3DSkinnedShadowedVertSpv SKINNED SURFACE SHADOWED INSTANCED)
-compile_slang_shader(frag Lit3D fsMain lit3d_skinned_shadowed kLit3DSkinnedShadowedFragSpv SKINNED SURFACE SHADOWED INSTANCED)
-compile_slang_shader(vert ShadowDepth3D vsMain shadow_depth3d_skinned kShadowDepth3DSkinnedVertSpv SKINNED INSTANCED)
-compile_slang_shader(vert Draw2D vsMain draw2d kDraw2DVertSpv)
-compile_slang_shader(frag Draw2D fsMain draw2d kDraw2DFragSpv)
 
-add_custom_target(VulkanShaders
-    DEPENDS
-        "${_SHADER_BIN_DIR}/imgui_vert_spv.h"
-        "${_SHADER_BIN_DIR}/lit3d_vert_spv.h"
-        "${_SHADER_BIN_DIR}/lit3d_frag_spv.h"
-        "${_SHADER_BIN_DIR}/lit3d_shadowed_vert_spv.h"
-        "${_SHADER_BIN_DIR}/lit3d_shadowed_frag_spv.h"
-        "${_SHADER_BIN_DIR}/shadow_depth3d_vert_spv.h"
-        "${_SHADER_BIN_DIR}/lit3d_instanced_vert_spv.h"
-        "${_SHADER_BIN_DIR}/lit3d_instanced_frag_spv.h"
-        "${_SHADER_BIN_DIR}/lit3d_shadowed_instanced_vert_spv.h"
-        "${_SHADER_BIN_DIR}/lit3d_shadowed_instanced_frag_spv.h"
-        "${_SHADER_BIN_DIR}/shadow_depth3d_instanced_vert_spv.h"
-        "${_SHADER_BIN_DIR}/lit3d_surface_instanced_vert_spv.h"
-        "${_SHADER_BIN_DIR}/lit3d_surface_instanced_frag_spv.h"
-        "${_SHADER_BIN_DIR}/lit3d_surface_shadowed_instanced_vert_spv.h"
-        "${_SHADER_BIN_DIR}/lit3d_surface_shadowed_instanced_frag_spv.h"
-        "${_SHADER_BIN_DIR}/lit3d_skinned_vert_spv.h"
-        "${_SHADER_BIN_DIR}/lit3d_skinned_frag_spv.h"
-        "${_SHADER_BIN_DIR}/lit3d_skinned_shadowed_vert_spv.h"
-        "${_SHADER_BIN_DIR}/lit3d_skinned_shadowed_frag_spv.h"
-        "${_SHADER_BIN_DIR}/shadow_depth3d_skinned_vert_spv.h"
-        "${_SHADER_BIN_DIR}/draw2d_vert_spv.h"
-        "${_SHADER_BIN_DIR}/draw2d_frag_spv.h"
-)
+add_custom_target(VulkanShaders DEPENDS "${_SHADER_BIN_DIR}/imgui_vert_spv.h")
 set_target_properties(VulkanShaders PROPERTIES FOLDER "Modules")
 add_dependencies(VulkanModule VulkanShaders)
