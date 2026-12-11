@@ -73,10 +73,6 @@ namespace BECore {
         problems.Add(ContentSeverity::Error, {}, "a scale from the collider up to the body, the body's own included, is not even and positive: no shape is made");
     }
 
-    void ReportSensorWithoutShape3D(ComponentProblems& problems) {
-        problems.Add(ContentSeverity::Warning, "sensor", "a sensor has no shape in a 3D world yet: it takes no part");
-    }
-
     void ReportFlatShape3D(ComponentProblems& problems) {
         problems.Add(ContentSeverity::Error, {}, "a 2D shape: this scene has a 3D world, which makes no shape of it");
     }

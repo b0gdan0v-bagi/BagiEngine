@@ -11,6 +11,7 @@
 #include <Physics/Jolt/PhysicsBodySync3D.h>
 #include <Physics/Jolt/PhysicsColliderSync3D.h>
 #include <Physics/Jolt/PhysicsContacts3D.h>
+#include <Physics/Jolt/PhysicsSensors3D.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
 #include <Physics/PhysicsWorld2D.h>
 #include <TaskSystem/TaskManager.h>
@@ -122,6 +123,7 @@ namespace BECore {
         SettlePhysicsBodies3D(state);
         WritePhysicsBodies3D(state);
         ReadPhysicsContacts3D(state);
+        UpdatePhysicsSensors3D(state);
         ++state.stepCount;
         const uint64_t step = state.stepCount;
         // A step made by a handler sends its own contacts, and a world that was dropped has none to send
@@ -164,9 +166,11 @@ namespace BECore {
             record = PhysicsColliderRecord3D{record.component};
         }
         state.retiredTags.clear();
+        state.emptyShape = nullptr;
         state.layers.Clear();
         state.listener.SetLayersUsed(false);
         ClearPhysicsContacts3D(state);
+        ClearPhysicsSensors3D(state);
         state.structureStale = true;
     }
 
@@ -244,6 +248,7 @@ namespace BECore {
 
     void PhysicsWorld3D::RemoveCollider(ColliderComponent& component, PassKey<ColliderComponent>) {
         PhysicsColliderRecord3D& record = _state->colliders.Get(component);
+        EndPhysicsSensorVisitors3D(*_state, record);
         if (record.tag != nullptr) {
             // A body may hold the shape, and Jolt reads the tag through it, until the next step has taken the shape from the body
             _state->retiredTags.push_back(eastl::move(record.tag));

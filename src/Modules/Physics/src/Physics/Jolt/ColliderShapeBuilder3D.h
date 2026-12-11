@@ -60,9 +60,6 @@ namespace BECore {
     /// The error for a collider that PlaceCollider3D() gives no placement
     void ReportUnevenPlacement3D(ComponentProblems& problems);
 
-    /// The warning for a sensor, which a 3D world makes no shape of yet
-    void ReportSensorWithoutShape3D(ComponentProblems& problems);
-
     /// The error for a collider whose BuildShape() gave a ColliderShapeBuilder3D no request: a 2D shape
     void ReportFlatShape3D(ComponentProblems& problems);
 

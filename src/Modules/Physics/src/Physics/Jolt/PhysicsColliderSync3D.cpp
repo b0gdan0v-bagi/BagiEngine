@@ -29,16 +29,17 @@ namespace BECore {
             record.tag->mask = state.layers.GetMask(component.GetCollisionMask());
             ColliderShapeBuilder3D builder(placement, record.material.density, problems);
             builder.SetLeafUserData(reinterpret_cast<uint64_t>(record.tag.get()));
-            if (component.IsSensor()) {
-                ReportSensorWithoutShape3D(problems);
-            } else if (CheckOffset(component.GetOffset(), problems)) {
+            if (CheckOffset(component.GetOffset(), problems)) {
                 component.BuildShape(builder);
                 if (!builder.WasAsked()) {
                     ReportFlatShape3D(problems);
                 }
             }
             Report(record, problems);
-            record.shape = builder.GetShape();
+            // A sensor's shape stays out of its body's, so that it adds no mass and pushes nothing
+            const bool sensor = component.IsSensor();
+            record.shape = sensor ? JPH::ShapeRefC() : builder.GetShape();
+            record.sensorShape = sensor ? builder.GetShape() : JPH::ShapeRefC();
         }
 
         void Sync(PhysicsWorld3DState& state, PhysicsColliderRecord3D& record) {
@@ -46,12 +47,14 @@ namespace BECore {
             PhysicsBodyRecord3D* const owner = record.owner != nullptr ? &state.bodies.Get(*record.owner) : nullptr;
             if (owner == nullptr || !component.IsEnabled() || owner->refused != PhysicsBodyRefusal::None) {
                 record.shape = nullptr;
+                record.sensorShape = nullptr;
                 record.stale = true;
                 return;
             }
             const Optional<ColliderPlacement3D> placement = PlaceCollider3D(record.owner->GetNode(), owner->seen.above, component.GetNode(), component.GetOffset(), state.built.unitsPerMeter);
             if (!placement) {
                 record.shape = nullptr;
+                record.sensorShape = nullptr;
                 record.stale = true;
                 // Asked at every step while it lasts, which then allocates nothing
                 if (!record.reported) {
@@ -71,6 +74,9 @@ namespace BECore {
                     owner->material = record.material;
                 }
                 owner->nextShapes.push_back(record.shape);
+            }
+            if (record.sensorShape != nullptr) {
+                ++owner->nextSensors;
             }
         }
 

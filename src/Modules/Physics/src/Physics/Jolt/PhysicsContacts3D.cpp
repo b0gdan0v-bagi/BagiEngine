@@ -28,21 +28,6 @@ namespace BECore {
             return body != nullptr && !body->IsStatic() && !body->IsActive();
         }
 
-        /// The side of the shape that @p sub names on @p bodyId; false when the body or the shape is not what the world made
-        bool FindSide(const PhysicsWorld3DState& state, const JPH::BodyID& bodyId, const JPH::SubShapeID& sub, PhysicsContactSide& side) {
-            const JPH::Body* const body = state.world.GetSystem().GetBodyLockInterfaceNoLock().TryGetBody(bodyId);
-            if (body == nullptr) {
-                return false;
-            }
-            const ColliderTag3D* const tag = reinterpret_cast<const ColliderTag3D*>(static_cast<uintptr_t>(body->GetShape()->GetSubShapeUserData(sub)));
-            const RigidBodyComponent* const owner = reinterpret_cast<const RigidBodyComponent*>(static_cast<uintptr_t>(body->GetUserData()));
-            if (tag == nullptr || tag->collider == nullptr || owner == nullptr) {
-                return false;
-            }
-            side = {IntrusivePtr<ColliderComponent>(tag->collider), IntrusivePtr<SceneNode>(&tag->collider->GetNode()), IntrusivePtr<SceneNode>(&owner->GetNode()), false};
-            return true;
-        }
-
         Vector<PhysicsTouch3D>::iterator FindTouch(Vector<PhysicsTouch3D>& touching, const PhysicsPairKey3D& key) {
             const auto found = eastl::lower_bound(touching.begin(), touching.end(), key, [](const PhysicsTouch3D& touch, const PhysicsPairKey3D& wanted) { return touch.key < wanted; });
             return found != touching.end() && found->key == key ? found : touching.end();
@@ -102,7 +87,7 @@ namespace BECore {
                 PhysicsTouch3D fresh;
                 if (begins) {
                     fresh.key = noted.key;
-                    if (!FindSide(state, noted.body1, noted.sub1, fresh.a) || !FindSide(state, noted.body2, noted.sub2, fresh.b)) {
+                    if (!FindPhysicsContactSide3D(state, noted.body1, noted.sub1, fresh.a) || !FindPhysicsContactSide3D(state, noted.body2, noted.sub2, fresh.b)) {
                         continue;
                     }
                 }
@@ -131,6 +116,20 @@ namespace BECore {
         }
 
     }  // namespace
+
+    bool FindPhysicsContactSide3D(const PhysicsWorld3DState& state, const JPH::BodyID& bodyId, const JPH::SubShapeID& sub, PhysicsContactSide& side) {
+        const JPH::Body* const body = state.world.GetSystem().GetBodyLockInterfaceNoLock().TryGetBody(bodyId);
+        if (body == nullptr) {
+            return false;
+        }
+        const ColliderTag3D* const tag = FindColliderTag3D(*body, sub);
+        const RigidBodyComponent* const owner = reinterpret_cast<const RigidBodyComponent*>(static_cast<uintptr_t>(body->GetUserData()));
+        if (tag == nullptr || tag->collider == nullptr || owner == nullptr) {
+            return false;
+        }
+        side = {IntrusivePtr<ColliderComponent>(tag->collider), IntrusivePtr<SceneNode>(&tag->collider->GetNode()), IntrusivePtr<SceneNode>(&owner->GetNode()), false};
+        return true;
+    }
 
     void ReadPhysicsContacts3D(PhysicsWorld3DState& state) {
         for (Vector<PhysicsContact>& contacts : state.contacts) {

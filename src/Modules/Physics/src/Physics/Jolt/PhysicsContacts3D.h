@@ -3,11 +3,16 @@
 // clang-format off
 #include <Jolt/Jolt.h>
 #include <Jolt/Physics/Body/BodyID.h>
+#include <Jolt/Physics/Collision/Shape/SubShapeID.h>
 // clang-format on
+#include <Physics/PhysicsContacts.h>
 
 namespace BECore {
 
     struct PhysicsWorld3DState;
+
+    /// The side of the shape that @p sub names on the body @p bodyId, as the world made them; false when the body or the shape is not one of them
+    bool FindPhysicsContactSide3D(const PhysicsWorld3DState& state, const JPH::BodyID& bodyId, const JPH::SubShapeID& sub, PhysicsContactSide& side);
 
     /// After a step: turns what the listener noted into the contacts of the world (`state.contacts`) and keeps who is in touch. Ends come first (the pairs
     /// of KeepPhysicsPairsOf, then those Jolt lost), then begins and hits, each kind in the order of the pair's shapes, so the arrays do not depend on the

@@ -273,18 +273,14 @@ namespace BECore::Tests {
     TEST_F(PhysicsBody3DTest, ARefusedBodyAndAnUnevenColliderAreReportedOnceEach) {
         constexpr StringView kWarped = R"(<node name="Warped"><components><component type="TransformComponent" y="3" scaleX="1" scaleY="2" scaleZ="1"/><component type="RigidBodyComponent"/>
             <component type="SphereColliderComponent" radius="0.5"/></components></node>)";
-        constexpr StringView kSensor = R"(<node name="Zone"><components><component type="TransformComponent" y="3"/><component type="RigidBodyComponent" bodyType="Static"/>
-            <component type="SphereColliderComponent" radius="0.5" sensor="true"/></components></node>)";
-        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld3D, kWarped, kSensor)));
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kWorld3D, kWarped)));
         LogRecorder log;
 
         Step(4);
         LogEvent::Flush();
 
         EXPECT_FALSE(HasJoltBody("Warped"));
-        EXPECT_FALSE(HasJoltBody("Zone"));
         EXPECT_EQ(log.Count(LogLevel::Error, {"Warped", "not even and positive"}), 1u);
-        EXPECT_EQ(log.Count(LogLevel::Warning, {"Zone", "sensor"}), 1u);
 
         Insert(
             R"(<node name="Hull"><components><component type="TransformComponent" y="9"/><component type="RigidBodyComponent"/><component type="SphereColliderComponent" radius="0.5"/></components><children>

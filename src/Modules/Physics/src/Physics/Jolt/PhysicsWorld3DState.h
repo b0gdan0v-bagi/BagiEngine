@@ -11,6 +11,7 @@
 #include <Physics/Jolt/JoltWorld.h>
 #include <Physics/Jolt/PhysicsContactListener3D.h>
 #include <Physics/Jolt/PhysicsPose3D.h>
+#include <Physics/Jolt/PhysicsSensors3D.h>
 #include <cstdint>
 
 namespace BECore {
@@ -30,6 +31,7 @@ namespace BECore {
         JPH::Vec3 ownSpin = JPH::Vec3::sZero();
         Vector<JPH::ShapeRefC> shapes;                          // what the shape of the Jolt body is made of
         Vector<JPH::ShapeRefC> nextShapes;                      // the shapes of the colliders of this step, in the order of their records; scratch of the sync
+        uint32_t nextSensors = 0;                               // the sensor colliders of this step that have a shape; scratch of the sync. A body with only these has an EmptyShape
         PhysicsMaterial material;                               // of the first collider with a shape, which is the body's: Jolt keeps friction and restitution per body
         PhysicsBodyRefusal refused = PhysicsBodyRefusal::None;  // why there is no body, and that was logged
         bool massless = false;                                  // no shape has a density: the body gets a mass of 1 kg and no gravity, and is moved by what pushes it
@@ -42,7 +44,9 @@ namespace BECore {
     struct PhysicsColliderRecord3D {
         ColliderComponent* component = nullptr;
         RigidBodyComponent* owner = nullptr;  // as the tree was when its structure was last read
-        JPH::ShapeRefC shape;                 // null while it has none
+        JPH::ShapeRefC shape;                 // of a solid collider: null while it has none
+        JPH::ShapeRefC sensorShape;           // of a sensor: not in its body, which has no mass or response for it; null while it has none
+        Vector<PhysicsVisitor3D> visitors;    // what the sensor has in it, sorted by (body, sub shape)
         UniquePtr<ColliderTag3D> tag;         // the user data of its leaf shape: made with the first shape and kept at its address while the record lives
         PhysicsMaterial material;             // as last checked
         ColliderPlacement3D built;            // with shape: what the last try to make the shape was for
@@ -61,6 +65,10 @@ namespace BECore {
         Vector<UniquePtr<ColliderTag3D>> retiredTags;  // of removed colliders, whose shapes a body may hold until the next sync
         PhysicsWorld3DValues built;                    // of the built world: a change of one of them builds it anew
         PhysicsContactArrays contacts;                 // of the last step, by kind
+        JPH::ShapeRefC emptyShape;                     // of the bodies that have sensors only
+        Vector<PhysicsVisitor3D> pendingSensorEnds;    // visitors of sensors that were removed: ended by the next update of the sensors
+        Vector<PhysicsVisitor3D> keptVisitors;         // scratch of the update of the sensors
+        Vector<PhysicsSensorHit3D> sensorHits;         // scratch of the update of the sensors
         Vector<PhysicsTouch3D> touching;               // the pairs of solid shapes in touch, sorted by key; changed only outside a step
         Vector<PhysicsTouch3D> pendingEnds;            // pairs whose body was taken away or reshaped: ended by the next read of the contacts
         Vector<PhysicsRawContact3D> noted;             // scratch of the read of the contacts

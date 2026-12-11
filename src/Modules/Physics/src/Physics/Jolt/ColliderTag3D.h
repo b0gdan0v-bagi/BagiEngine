@@ -1,5 +1,11 @@
 #pragma once
 
+// Jolt.h comes first: every other Jolt header relies on what it defines
+// clang-format off
+#include <Jolt/Jolt.h>
+#include <Jolt/Physics/Body/Body.h>
+#include <Jolt/Physics/Collision/Shape/Shape.h>
+// clang-format on
 #include <cstdint>
 
 namespace BECore {
@@ -17,5 +23,10 @@ namespace BECore {
         uint64_t category = 0;  // the bit of the collider's layer
         uint64_t mask = 0;      // the bits of the layers it meets
     };
+
+    /// The tag of the leaf shape of @p body that @p id names; null for a shape that carries none
+    inline const ColliderTag3D* FindColliderTag3D(const JPH::Body& body, const JPH::SubShapeID& id) {
+        return reinterpret_cast<const ColliderTag3D*>(static_cast<uintptr_t>(body.GetShape()->GetSubShapeUserData(id)));
+    }
 
 }  // namespace BECore

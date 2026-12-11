@@ -8,6 +8,7 @@
 #include <Jolt/Physics/Body/BodyInterface.h>
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayer.h>
 #include <Jolt/Physics/Collision/ObjectLayer.h>
+#include <Jolt/Physics/Collision/Shape/EmptyShape.h>
 // clang-format on
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNode.h>
@@ -58,7 +59,8 @@ namespace BECore {
         /// A body whose shapes have no mass is given 1 kg and no gravity: Jolt takes no body without a mass, and Box2D leaves such a body weightless
         JPH::MassProperties MassOf(const JPH::Shape& shape, bool& massless) {
             JPH::MassProperties mass = shape.GetMassProperties();
-            massless = !(mass.mMass > 0.0f);
+            // An EmptyShape claims a mass of 1 kg for itself, which a body that has only sensors must not have
+            massless = shape.GetSubType() == JPH::EShapeSubType::Empty || !(mass.mMass > 0.0f);
             if (massless) {
                 mass.SetMassAndInertiaOfSolidBox(JPH::Vec3::sReplicate(1.0f), 1.0f);
             }
@@ -269,6 +271,7 @@ namespace BECore {
     void SyncPhysicsBodies3D(PhysicsWorld3DState& state, float deltaTime) {
         for (PhysicsBodyRecord3D& record : state.bodies.GetAll()) {
             record.nextShapes.clear();
+            record.nextSensors = 0;
             const PhysicsBodyRefusal refusal = Sync(state, record, deltaTime);
             if (refusal != PhysicsBodyRefusal::None) {
                 DestroyPhysicsBody3D(state, record);
@@ -287,8 +290,15 @@ namespace BECore {
                 continue;
             }
             if (record.nextShapes.empty()) {
-                DestroyPhysicsBody3D(state, record);
-                continue;
+                if (record.nextSensors == 0) {
+                    DestroyPhysicsBody3D(state, record);
+                    continue;
+                }
+                // The body takes part for its sensors, which are not in it: it moves, and meets nothing
+                if (state.emptyShape == nullptr) {
+                    state.emptyShape = new JPH::EmptyShape();
+                }
+                record.nextShapes.push_back(state.emptyShape);
             }
             const bool made = !record.body.IsInvalid();
             if (made && record.nextShapes == record.shapes) {

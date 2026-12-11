@@ -13,11 +13,6 @@ namespace BECore {
 
     namespace {
 
-        /// The tag of the leaf shape of @p body that @p id names; null for a shape that carries none
-        const ColliderTag3D* FindTag(const JPH::Body& body, const JPH::SubShapeID& id) {
-            return reinterpret_cast<const ColliderTag3D*>(static_cast<uintptr_t>(body.GetShape()->GetSubShapeUserData(id)));
-        }
-
         PhysicsPairKey3D MakeKey(const JPH::BodyID& body1, const JPH::SubShapeID& sub1, const JPH::BodyID& body2, const JPH::SubShapeID& sub2) {
             return {body1.GetIndexAndSequenceNumber(), sub1.GetValue(), body2.GetIndexAndSequenceNumber(), sub2.GetValue()};
         }
@@ -39,8 +34,8 @@ namespace BECore {
         if (!_layersUsed) {
             return JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
         }
-        const ColliderTag3D* const first = FindTag(body1, result.mSubShapeID1);
-        const ColliderTag3D* const second = FindTag(body2, result.mSubShapeID2);
+        const ColliderTag3D* const first = FindColliderTag3D(body1, result.mSubShapeID1);
+        const ColliderTag3D* const second = FindColliderTag3D(body2, result.mSubShapeID2);
         if (first == nullptr || second == nullptr) {
             return JPH::ValidateResult::AcceptContact;
         }

@@ -46,7 +46,7 @@ namespace BECore::Tests {
         EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "Hull", "", "not even"), 0u);
     }
 
-    TEST_F(PhysicsFinding3DTest, A2DShapeASensorAndAValueOutOfRangeAreFoundOnce) {
+    TEST_F(PhysicsFinding3DTest, A2DShapeAndAValueOutOfRangeAreFoundOnceAndASensorIsNoFinding) {
         constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
         const String flat = Node3D("Flat", "", R"(<component type="RigidBodyComponent"/><component type="Polygon2DColliderComponent"/>)");
         const String zone = Node3D("Zone", "", Format(R"(<component type="RigidBodyComponent" bodyType="Static"/><component type="SphereColliderComponent" radius="0.5" sensor="true"/>)"));
@@ -56,7 +56,7 @@ namespace BECore::Tests {
         const ContentFindings findings = Validate();
 
         EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "Flat", "", "a 2D shape: this scene has a 3D world"), 1u);
-        EXPECT_EQ(CountFindings(findings, ContentSeverity::Warning, "Zone", "sensor", "no shape in a 3D world yet"), 1u);
+        EXPECT_EQ(CountFindings(findings, ContentSeverity::Warning, "Zone", "sensor", ""), 0u);
         EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "Fast", "linearVelocity", "taken as 0"), 1u);
     }
 

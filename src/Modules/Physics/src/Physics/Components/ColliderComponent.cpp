@@ -41,8 +41,6 @@ namespace BECore {
             const Optional<ColliderPlacement3D> placement = PlaceCollider3D(origin, above.value_or(PhysicsFrame3D{}), node, collider.GetOffset(), FindUnitsPerMeter(node));
             if (!placement) {
                 ReportUnevenPlacement3D(problems);
-            } else if (collider.IsSensor()) {
-                ReportSensorWithoutShape3D(problems);
             } else if (CheckOffset(collider.GetOffset(), problems)) {
                 ColliderShapeBuilder3D builder(*placement, material.density, problems);
                 collider.BuildShape(builder);
