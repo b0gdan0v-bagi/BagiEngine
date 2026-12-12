@@ -219,7 +219,7 @@ def set_window(
 def editor_state() -> dict[str, Any]:
     """The unsaved changes of the editor panels (a game launched with editor=True): {anyDirty, documents} sorted by `id`.
 
-    A document is {id, kind, name, dirty, path, file}: kind is scene, nodeFile, config, library or uiDocument; `dirty` is what the panel's Save button (or
+    A document is {id, kind, name, dirty, path, file}: kind is scene, nodeFile, config, library, uiDocument or material; `dirty` is what the panel's Save button (or
     the doc_save method, for a document no panel holds) would write; `path` is the virtual path (config/SceneConfig.xml) and `file` the real file a save
     writes (the copy in the content_overlay of launch_game, when one was given). A game in the Game run mode is an error that says to launch with
     editor=True.
@@ -695,7 +695,7 @@ def content_validate(document: str | None = None, cook: bool | None = None) -> d
 def doc_list(kind: str | None = None) -> dict[str, Any]:
     """Lists the content documents the editor can edit: {documents: [{dirty, file, id, kind, name, open, path}]} sorted by id.
 
-    kind keeps one kind (scene, nodeFile, config, library, uiDocument). Editor run mode only. Contract: .claude/rules/control-document-api.md. Errors: not_editor,
+    kind keeps one kind (scene, nodeFile, config, library, uiDocument, material). Editor run mode only. Contract: .claude/rules/control-document-api.md. Errors: not_editor,
     invalid_params.
     """
     return session.call("doc_list", given(kind=kind))

@@ -9,6 +9,10 @@ paths:
   - "src/Modules/BECore/Scene/NodeFileDocument*"
   - "src/Modules/BECore/Widgets/XmlFileDocument*"
   - "src/Modules/BECore/UI/UIFileDocument*"
+  - "src/Modules/BECore/Renderer/Material/MaterialDocument*"
+  - "src/Modules/BECore/Renderer/Material/MaterialEdits*"
+  - "tests/BECore/MaterialDocumentTest.cpp"
+  - "tests/BECore/DocumentControlMaterialTest.cpp"
   - "tests/BECore/UIFileDocumentTest.cpp"
   - "tests/BECore/DocumentControlUIFileTest.cpp"
   - "tests/BECore/NodeFileDocumentTest.cpp"
@@ -116,6 +120,30 @@ A **row** is `{dirty, file, id, kind, name, open, path}`: a row of `editor_state
 - **A change of the file** on disk is taken in at the next operation and drops the unsaved edits and the steps; the next `doc_save` notes it. While the file is gone or does not load, every operation is `not_editable` and the edits wait.
 - **`editor_state`** has a row for a document with unsaved edits.
 - **`doc_save`** changes the edited fields in the file and keeps the rest of it (`save_failed` rather than a rewrite when that does not load as the document); with nothing unsaved it writes nothing. The file leaves the resource cache, so a later load reads it. Canvases keep their elements: `notes` count those of the active scene whose `source` is the file.
+
+## Materials (kind `material`)
+
+`MaterialDocumentSource` (`BECore/Renderer/Material/`, every build, registered by `CoreManager`); a document is a `MaterialDocument` over the file, its edits are `MaterialEdits.h`. The file and its values: `src/Modules/BECore/Renderer/Material/CLAUDE.md`.
+
+- **Files:** the `.material.xml` files of the `assets` and `config` mount points and the open documents; the id is `material:<virtual path>`. A material under `config/` is this kind's row alone, neither a `config` nor a `nodeFile`.
+- **`doc_open`** takes the virtual path of one, spelled as the disk spells it. A file that does not read is `not_editable`, with the line, and no document is kept. A document stays open, with its edits, until the program ends.
+- **The address** is `path` alone, by names, never by an index. The shader is the asset's, the engine's lit surface for an empty one. Values are those of the file (a colour is sRGB from 0 to 1).
+
+| `path` | Value |
+|--------|-------|
+| `shader` | a shader of the library by name, `""` the lit surface; another name is `out_of_range` |
+| `cull`, `blend` | the name of the enum value |
+| `depthTest`, `depthWrite` | a boolean |
+| `parameters.<name>` | a number, for a parameter of one component (more: `not_a_value`). `""` takes the item out, so the parameter has the shader's default again |
+| `parameters.<name>.x` `.y` `.z` `.w`, or `.r` `.g` `.b` `.a` | a number, within the components of the parameter |
+| `textures.<name>.texturePath`, `.spriteId` | a text, a new one too; an item left with neither is taken out |
+
+- **Names** are the parameters and textures of the shader and those the file lists besides; any other is `not_found`, as is `shadowMap`, which is the renderer's. A parameter the file does not set reads as the shader's default, and a write of one component starts its item from it. With a shader that is missing or does not build, the names the file lists stay editable.
+- **Snapshot:** with no path `{blend, cull, depthTest, depthWrite, parameters, shader, textures}` and `shaderError` when the shader has no interface. `parameters` and `textures` are objects by name over every name of the address: `{color, components, set, x, y, z, w}` (the components the parameter has) and `{set, spriteId, texturePath}`, `set` whether the file lists it, `unknown: true` for a name the shader does not have. With a path, what it names.
+- **A write** is one step of the document's own history, which `undo` with the document's id takes back.
+- **A change of the file** on disk is taken in at the next operation: the unsaved fields and items stay over it, the steps are dropped. While the file is gone or does not read, every operation is `not_editable` and the edits wait.
+- **`editor_state`** has a row for a document with unsaved edits.
+- **`doc_save`** patches the edited fields and items into the file, the items by name, and keeps the rest of it with its comments and order (`save_failed` rather than a rewrite when that does not load as the document); with nothing unsaved it writes nothing.
 
 ## A new kind of document
 

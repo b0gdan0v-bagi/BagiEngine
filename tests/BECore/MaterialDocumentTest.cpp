@@ -10,6 +10,7 @@
 #include <BECore/Widgets/ContentFindings.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/FreshText.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -150,7 +151,8 @@ namespace BECore::Tests {
     }
 
     TEST_F(MaterialDocumentTest, ARefusedWriteChangesNothing) {
-        EXPECT_EQ(Set("shader", "NoSuchShader"), "out_of_range");
+        const String stranger = FreshText("NoSuchShader");
+        EXPECT_EQ(Set("shader", stranger.c_str()), "out_of_range");
         EXPECT_EQ(Set("shader", 1.0), "type_mismatch");
         EXPECT_EQ(Set("cull", "Sideways"), "out_of_range");
         EXPECT_EQ(Set("parameters.speed", "fast"), "type_mismatch");
@@ -159,7 +161,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Set("parameters.unheardOf", 1.0), "not_found");
         EXPECT_EQ(Set("textures.shadowMap.texturePath", "assets/a.png"), "not_found");
         EXPECT_EQ(Set("textures.unheardOf.spriteId", "Foam"), "not_found");
-        EXPECT_FALSE(PoolString::Find(StringView("NoSuchShader")).has_value());
+        EXPECT_FALSE(PoolString::Find(StringView(stranger)).has_value());
 
         EXPECT_FALSE(_document->HasUnsavedEdits());
         EXPECT_EQ(_document->PeekHistory().GetStepCount(), 0u);
