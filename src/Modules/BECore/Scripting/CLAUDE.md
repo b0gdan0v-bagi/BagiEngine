@@ -1,6 +1,6 @@
 # Scripting: reflected objects for a script language
 
-`IScriptHost` is what a script binding is written against; `ScriptHost` is its one implementation, over `TypeRegistry`, the `ControlRoots` of the control API and the by-name layer of `Reflection/`. It knows no language: a binding turns its values into `ScriptValue` and back and holds no reflection code. Everything a script gives (name, path, value, handle) is data: a `ScriptError` (the names of `PropertyErrorCode` and `CallStatus`, then the host's own), never an assert, nothing interned. Main thread, synchronous.
+`IScriptHost` is what a script binding is written against; `ScriptHost` is its one implementation, over `TypeRegistry`, the `ControlRoots` of the control API and the by-name layer of `Reflection/`. It knows no language: a binding turns its values into `ScriptValue` and back and holds no reflection code. Everything a script gives (name, path, value, handle) is data: a `ScriptError` (the names of `PropertyErrorCode`, `CallStatus` and `EventByNameStatus`, then the host's own), never an assert, nothing interned. Main thread, synchronous.
 
 ## Values
 
@@ -37,6 +37,10 @@ A `ScriptHandle` is a slot and a generation; no address leaves the host, and a r
 - numbers follow `SetProperty`; more arguments than parameters, a missing one that is no `Optional`, another kind of value or a math value of another type are `bad_arguments`, with the argument's name in the message. `monostate` leaves an `Optional` out.
 
 A method may call back into the host: reader and writer are of one call, and the shared text buffer is written only after the method returned. A `void` method and an empty `Optional` give `monostate`.
+
+## Events
+
+`Subscribe` is `EventSubscriptions::Subscribe` for the object of a handle, here because no address leaves the host. A `readonly` or const object is `const_object`, a `hidden` handle `hidden`. The binding owns the `EventSubscriptions`; a subscription lasts as long as the object's member does, whatever happens to the handle. Global events need no host.
 
 ## Allocations
 

@@ -73,6 +73,18 @@ namespace BECore {
         Tick(kFixedUpdate, &ScriptInstance::hasFixedUpdate, event.deltaTime);
     }
 
+    void ScriptComponent::Deliver(ScriptInstance& instance, const LuauRef& function, const EventView& event) {
+        if (!IsEnabled() || !IsSceneActive()) {
+            return;
+        }
+        // The handler may remove this component or change its script: both live until it returns
+        const IntrusivePtr<ScriptComponent> keep(this);
+        const IntrusivePtr<ScriptInstance> held(&instance);
+        if (const auto called = instance.CallWithEvent(function, event); !called) {
+            Fail(&instance, instance.GetPath(), called.error());
+        }
+    }
+
     void ScriptComponent::Tick(StringView method, bool ScriptInstance::* has, float deltaTime) {
         if (_failed) {
             return;
@@ -118,8 +130,12 @@ namespace BECore {
     void ScriptComponent::StopScript() {
         // Taken first: whatever `stop` does finds no instance to call or to stop again
         const IntrusivePtr<ScriptInstance> instance = std::move(_instance);
-        if (instance && !_failed) {
-            CallIfPresent(*instance, kStop);
+        if (instance) {
+            // Before `stop`: an instance that is leaving hears no event
+            instance->Close();
+            if (!_failed) {
+                CallIfPresent(*instance, kStop);
+            }
         }
     }
 
@@ -153,6 +169,9 @@ namespace BECore {
         if (instance == _instance.Get() && path == StringView(_script)) {
             _error = String(message);
             _failed = true;
+            if (_instance) {
+                _instance->Close();
+            }
         }
     }
 

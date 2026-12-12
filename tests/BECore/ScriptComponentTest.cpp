@@ -18,6 +18,7 @@
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/TestFiles.h>
+#include <Events/InputEvents.h>
 #include <Generated/ScriptComponentTest.gen.hpp>
 #include <LuauHost/ScriptComponent.h>
 #include <gtest/gtest.h>
@@ -31,6 +32,10 @@ namespace BECore::Tests {
     void ScriptProbeComponent::RemoveNode() {
         SceneNode& node = GetNode();
         node.GetParent()->RemoveChild(&node);
+    }
+
+    void ScriptProbeComponent::Act(const String& value) {
+        InputEvents::ActionEvent::Emit("Poke"_intern, PoolString::Intern(value));
     }
 
     namespace {
@@ -77,7 +82,8 @@ namespace BECore::Tests {
 
             void Load(StringView nodes) {
                 XmlDeserializer reader;
-                ASSERT_TRUE(reader.LoadFromString(SceneConfigText(Format("{}{}", kLogNode, nodes))));
+                ASSERT_TRUE(reader.LoadFromString(Format(
+                    R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>{}{}</nodes></scene><scene type="Scene" name="Other"><nodes/></scene></scenes></SceneManager>)", kLogNode, nodes)));
                 _manager = New<SceneManager>();
                 _manager->Deserialize(reader);
                 ASSERT_FALSE(reader.HasErrors());
@@ -381,18 +387,151 @@ function S:update(dt)
     t.x = t.x + dt
     t.y = self:find("Log", "ScriptProbeComponent").number
 end
-function S:fixedUpdate(dt) end)");
+function S:fixedUpdate(dt) end
+function S:start() self:on("ActionEvent", function(self, event) self.heard = event.action end) end)");
         Load(ScriptNode("Actor", "steady.luau"));
         for (int i = 0; i < 4; ++i) {
             Frame();
         }
+        const PoolString action = "Poke"_intern;
+        InputEvents::ActionEvent::Emit(action);
         ASSERT_EQ(Script("Actor")._error, "");
 
-        ExpectNoAllocations([this] {
+        ExpectNoAllocations([this, action] {
             for (int i = 0; i < 16; ++i) {
+                InputEvents::ActionEvent::Emit(action);
                 Frame();
             }
         });
+    }
+
+    TEST_F(ScriptComponentTest, AGlobalEventReachesItsHandlerWithItsFields) {
+        WriteScript("click.luau", R"(
+function S:start() self:on("ActionEvent", self.onAction) end
+function S:onAction(event) self:note(event.action .. "=" .. event.value) end)");
+        Load(ScriptNode("Actor", "click.luau"));
+        InputEvents::ActionEvent::Emit("Early"_intern);
+        Frame();
+
+        InputEvents::ActionEvent::Emit("Jump"_intern, "high"_intern);
+        EXPECT_EQ(TakeNotes(), "Jump=high") << Script("Actor")._error.c_str();
+    }
+
+    TEST_F(ScriptComponentTest, AnObjectsEventArrivesAsScriptValues) {
+        WriteScript("poke.luau", R"(
+function S:start()
+    self:on(self:find("Log", "ScriptProbeComponent"), "poked", function(self, e)
+        self:note(table.concat({e.count, e.text, e.mood, type(e.place), e.place.y, e.tint.g, e.part.depth, type(e.part.at), e.part.at.x}, " "))
+        self:note(table.concat({#e.values, e.values[2], type(e.path[1]), e.path[1].y}, " "))
+    end)
+end)");
+        Load(ScriptNode("Actor", "poke.luau"));
+        Frame();
+
+        Log()._poked.Emit(ScriptPoke{.count = 3,
+                                     .text = "hi",
+                                     .mood = ScriptMood::Loud,
+                                     .place = {1.0f, 2.0f, 3.0f},
+                                     .tint = {10, 20, 30, 40},
+                                     .part = {.depth = 7, .at = {4.0f, 5.0f}},
+                                     .values = {8, 9},
+                                     .path = {{6.0f, 11.0f}}});
+        EXPECT_EQ(TakeNotes(), "3 hi Loud vector 2 20 7 vector 4 2 9 vector 11") << Script("Actor")._error.c_str();
+    }
+
+    TEST_F(ScriptComponentTest, OnlyAnEnabledComponentOfTheActiveSceneHearsAnEventAndNoneAfterItLeft) {
+        WriteScript("click.luau", R"(
+function S:start() self:on("ActionEvent", function(self, event) self:note(event.action) end) end)");
+        Load(ScriptNode("Actor", "click.luau"));
+        Frame();
+        const IntrusivePtr<ScriptProbeComponent> log = Node("Log").GetComponent<ScriptProbeComponent>();
+
+        Script("Actor").SetEnabled(false);
+        InputEvents::ActionEvent::Emit("Disabled"_intern);
+        Script("Actor").SetEnabled(true);
+        InputEvents::ActionEvent::Emit("Enabled"_intern);
+        EXPECT_EQ(TakeNotes(*log), "Enabled");
+
+        _manager->SetActiveScene("Other"_intern);
+        InputEvents::ActionEvent::Emit("Inactive"_intern);
+        _manager->SetActiveScene("Main"_intern);
+        EXPECT_EQ(TakeNotes(*log), "");
+
+        const IntrusivePtr<ScriptComponent> component = Node("Actor").GetComponent<ScriptComponent>();
+        Node("Actor").RemoveComponent("ScriptComponent"_intern);
+        InputEvents::ActionEvent::Emit("Detached"_intern);
+        EXPECT_EQ(TakeNotes(*log), "");
+    }
+
+    TEST_F(ScriptComponentTest, ASubscriptionToAnUnknownEventIsAnError) {
+        WriteScript("global.luau", "function S:start() self:on('NoSuchEvent', function() end) end");
+        WriteScript("member.luau", "function S:start() self:on(self:find('Log', 'ScriptProbeComponent'), 'nothing', function() end) end");
+        Load(Format("{}{}", ScriptNode("Global", "global.luau"), ScriptNode("Member", "member.luau")));
+        Frame();
+        EXPECT_TRUE(Has(Script("Global")._error, "script_component/global.luau:2: unknown_event")) << Script("Global")._error.c_str();
+        EXPECT_TRUE(Has(Script("Member")._error, "script_component/member.luau:2: unknown_event")) << Script("Member")._error.c_str();
+    }
+
+    TEST_F(ScriptComponentTest, AMethodAScriptCallsRunsTheHandlerOfAnotherScript) {
+        WriteScript("hear.luau", R"(
+function S:start() self:on("ActionEvent", function(self, event) self:note(event.value) end) end)");
+        WriteScript("act.luau", R"(
+function S:update()
+    self.frames = (self.frames or 0) + 1
+    if self.frames == 2 then
+        local probe = self:find("Log", "ScriptProbeComponent")
+        probe:Act("direct")
+        coroutine.wrap(function() probe:Act("coroutine") end)()
+    end
+end)");
+        Load(Format("{}{}", ScriptNode("Hear", "hear.luau"), ScriptNode("Act", "act.luau")));
+        Frame();
+        Frame();
+        EXPECT_EQ(TakeNotes(), "direct coroutine") << Script("Act")._error.c_str();
+    }
+
+    TEST_F(ScriptComponentTest, AHandlerMayEndItsInstanceAndAFailingOneStopsIt) {
+        WriteScript("quit.luau", R"(
+function S:start()
+    self:on("ActionEvent", function(self)
+        local log = self:find("Log", "ScriptProbeComponent")
+        self:component("ScriptProbeComponent"):RemoveScript()
+        log:Note("quit")
+    end)
+end)");
+        WriteScript("fail.luau", R"(
+function S:start() self:on("ActionEvent", function() error("in a handler") end) end
+function S:update() self:note("update") end)");
+        Load(Format("{}{}", ScriptNode("Quit", "quit.luau", R"(<component type="ScriptProbeComponent"/>)"), ScriptNode("Fail", "fail.luau")));
+        Frame();
+        TakeNotes();
+
+        InputEvents::ActionEvent::Emit("Poke"_intern);
+        InputEvents::ActionEvent::Emit("Poke"_intern);
+        Frame();
+        EXPECT_EQ(TakeNotes(), "quit");
+        EXPECT_TRUE(Has(Script("Fail")._error, "script_component/fail.luau:3: in a handler")) << Script("Fail")._error.c_str();
+    }
+
+    TEST_F(ScriptComponentTest, TheSceneMayDieInsideAHandler) {
+        WriteScript("drop.luau", R"(
+function S:start()
+    self:on("ActionEvent", function(self)
+        self:component("ScriptProbeComponent"):Drop()
+        print("still running, transform " .. tostring(self:component("TransformComponent")))
+    end)
+end)");
+        Load(ScriptNode("Actor", "drop.luau", R"(<component type="ScriptProbeComponent"/>)"));
+        Frame();
+        const IntrusivePtr<ScriptProbeComponent> probe = Node("Actor").GetComponent<ScriptProbeComponent>();
+        probe->onDrop = [this] { _manager.Reset(); };
+        LogRecorder log;
+
+        InputEvents::ActionEvent::Emit("Poke"_intern);
+        LogEvent::Flush();
+        EXPECT_FALSE(_manager);
+        EXPECT_NE(log.Find(LogLevel::Info, {"still running, transform nil"}), nullptr);
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u);
     }
 
 }  // namespace BECore::Tests

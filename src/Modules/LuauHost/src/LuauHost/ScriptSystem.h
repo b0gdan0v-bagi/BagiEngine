@@ -5,6 +5,7 @@
 #include <BECore/Scene/SceneSystem.h>
 #include <BECore/Scripting/ScriptHost.h>
 #include <BECore/Types/Types.h>
+#include <Events/EventsByName.h>
 #include <LuauHost/LuauRef.h>
 #include <LuauHost/LuauVm.h>
 #include <cstddef>
@@ -52,6 +53,14 @@ namespace BECore {
         [[nodiscard]] std::expected<void, String> Call(StringView method);
         [[nodiscard]] std::expected<void, String> Call(StringView method, double argument);
 
+        /// Calls a handler of `self:on` with the instance and the fields of the event
+        [[nodiscard]] std::expected<void, String> CallWithEvent(const LuauRef& function, const EventView& event);
+
+        /// `self:on`: `stale_handle` once the instance is closed
+        [[nodiscard]] std::expected<void, ScriptError> Subscribe(Optional<ScriptHandle> object, StringView event, LuauRef handler);
+        /// Ends the subscriptions for good: no event reaches the instance any more. From a handler too
+        void Close();
+
         [[nodiscard]] const String& GetPath() const {
             return _class->GetPath();
         }
@@ -71,6 +80,9 @@ namespace BECore {
         LuauRef _self;
         ScriptComponent& _owner;
         uint32_t _id = 0;
+        bool _closed = false;
+        /// Last, so ended first: its handlers call into the members above
+        EventSubscriptions _events;
     };
 
     /// The VM of one scene's scripts with the host they reach objects through, their classes and the components they asked for
@@ -90,6 +102,7 @@ namespace BECore {
         void ReleaseHandles();
 
         std::expected<Optional<ScriptHandle>, ScriptError> FindComponent(uint32_t instance, Optional<StringView> path, StringView type) override;
+        std::expected<void, ScriptError> Subscribe(uint32_t instance, Optional<ScriptHandle> object, StringView event, LuauRef handler) override;
 
     private:
         friend class ScriptClass;

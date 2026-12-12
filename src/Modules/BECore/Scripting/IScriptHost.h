@@ -6,6 +6,7 @@
 #include <BECore/Scripting/IScriptObject.h>
 #include <BECore/Scripting/ScriptValue.h>
 #include <BECore/Types/Types.h>
+#include <Events/EventsByName.h>
 #include <expected>
 
 namespace BECore {
@@ -87,6 +88,14 @@ namespace BECore {
          * method. The method may call back into the host.
          */
         [[nodiscard]] virtual std::expected<ScriptValue, ScriptError> Call(ScriptHandle handle, StringView method, Span<const ScriptValue> arguments) = 0;
+
+        /**
+         * @brief Subscribes @p handler in @p subscriptions to the event member @p event of the object of @p handle
+         *
+         * As `EventSubscriptions::Subscribe` of an object, with its codes: the subscription follows the object's member and ends
+         * with the object, not with the handle. A `hidden` handle is `hidden`.
+         */
+        [[nodiscard]] virtual std::expected<void, ScriptError> Subscribe(ScriptHandle handle, StringView event, EventSubscriptions& subscriptions, EventSubscriptions::Handler handler) = 0;
 
     protected:
         IScriptHost() = default;

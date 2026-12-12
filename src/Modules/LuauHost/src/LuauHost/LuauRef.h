@@ -29,6 +29,7 @@ namespace BECore {
         }
 
     private:
+        friend class LuauBinding;
         friend class LuauVm;
 
         LuauRef(lua_State* state, int id) : _state(state), _id(id) {}

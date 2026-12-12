@@ -11,6 +11,7 @@ struct lua_State;
 
 namespace BECore {
 
+    class EventView;
     class LuauBinding;
 
     /// What a VM has taken from the heap
@@ -23,11 +24,14 @@ namespace BECore {
         size_t heapBytes = 0;
     };
 
-    /// What answers the methods an instance has besides its class's own, `component` and `find`; an instance is named by the number it was made with
+    /// What answers the methods an instance has besides its class's own, `component`, `find` and `on`; an instance is named by the number it was made with
     class ILuauInstanceHost {
     public:
         /// The component @p type of the node of @p instance, or of the node at @p path of its scene when a path is given; empty for none
         [[nodiscard]] virtual std::expected<Optional<ScriptHandle>, ScriptError> FindComponent(uint32_t instance, Optional<StringView> path, StringView type) = 0;
+
+        /// Calls @p handler on each event @p event, a global one or the member @p event of @p object, while @p instance lives
+        [[nodiscard]] virtual std::expected<void, ScriptError> Subscribe(uint32_t instance, Optional<ScriptHandle> object, StringView event, LuauRef handler) = 0;
 
     protected:
         ~ILuauInstanceHost() = default;
@@ -61,8 +65,8 @@ namespace BECore {
         /**
          * @brief A new table that reads @p scriptClass through `__index`, so that a write to the instance never reaches the class
          *
-         * With an instance host and a non-zero @p id it also has `self:component(type)` and `self:find(path, type)`, asked of the
-         * host under @p id; a member of the class wins over them.
+         * With an instance host and a non-zero @p id it also has `self:component(type)`, `self:find(path, type)` and
+         * `self:on(...)` (CLAUDE.md), asked of the host under @p id; a member of the class wins over them.
          */
         [[nodiscard]] std::expected<LuauRef, String> NewInstance(const LuauRef& scriptClass, uint32_t id = 0);
 
@@ -73,6 +77,9 @@ namespace BECore {
         [[nodiscard]] std::expected<void, String> CallMethod(const LuauRef& object, StringView method);
         [[nodiscard]] std::expected<void, String> CallMethod(const LuauRef& object, StringView method, double argument);
         [[nodiscard]] std::expected<void, String> CallMethod(const LuauRef& object, StringView method, const LuauRef& argument);
+
+        /// `function(self, payload)`, the payload being the table of the reflected fields of @p event
+        [[nodiscard]] std::expected<void, String> CallWithEvent(const LuauRef& function, const LuauRef& self, const EventView& event);
 
         /// `object:method()` with its first result kept; empty when it is `nil` or there is none
         [[nodiscard]] std::expected<LuauRef, String> CallForValue(const LuauRef& object, StringView method);
@@ -121,6 +128,7 @@ namespace BECore {
         int _trampoline = 0;
         int _lookup = 0;
         int _define = 0;
+        int _deliver = 0;
     };
 
 }  // namespace BECore

@@ -35,6 +35,26 @@ namespace BECore {
         IntrusivePtr<IComponent> _component;
     };
 
+    namespace {
+
+        std::unexpected<ScriptError> InstanceGone() {
+            return std::unexpected(ScriptError{ScriptStatus::stale_handle, String("the script instance has ended")});
+        }
+
+        /// The handler of one subscription
+        struct EventHandler {
+            // First, so destroyed last: a subscription that ends while it runs goes after its instance, and its function still needs the VM
+            IntrusivePtr<ScriptRuntime> runtime;
+            LuauRef function;
+            ScriptInstance* instance = nullptr;
+
+            void operator()(const EventView& event) const {
+                instance->GetOwner().Deliver(*instance, function, event);
+            }
+        };
+
+    }  // namespace
+
     std::expected<String, String> ReadScriptSource(StringView path) {
         // A path from content: `ResolvePath` alone would take an absolute one
         if (!IsConfinedVirtualPath(path)) {
@@ -76,6 +96,30 @@ namespace BECore {
 
     std::expected<void, String> ScriptInstance::Call(StringView method, double argument) {
         return _runtime->GetVm().CallMethod(_self, method, argument);
+    }
+
+    std::expected<void, String> ScriptInstance::CallWithEvent(const LuauRef& function, const EventView& event) {
+        return _runtime->GetVm().CallWithEvent(function, _self, event);
+    }
+
+    std::expected<void, ScriptError> ScriptInstance::Subscribe(Optional<ScriptHandle> object, StringView event, LuauRef handler) {
+        if (_closed) {
+            return InstanceGone();
+        }
+        EventHandler deliver{_runtime, std::move(handler), this};
+        ScriptHost& host = _runtime->_host;
+        if (object) {
+            return host.Subscribe(*object, event, _events, std::move(deliver));
+        }
+        if (auto subscribed = _events.Subscribe(event, std::move(deliver), host.Registry()); !subscribed) {
+            return std::unexpected(ScriptError{EnumUtils<ScriptStatus>::FromString(EnumUtils<EventByNameStatus>::ToString(subscribed.error().status)), std::move(subscribed.error().message)});
+        }
+        return {};
+    }
+
+    void ScriptInstance::Close() {
+        _closed = true;
+        _events.UnsubscribeAll();
     }
 
     ScriptRuntime::ScriptRuntime() : _host(CoreManager::GetControlService().Roots()), _vm(_host, this) {}
@@ -124,7 +168,7 @@ namespace BECore {
     std::expected<Optional<ScriptHandle>, ScriptError> ScriptRuntime::FindComponent(uint32_t instance, Optional<StringView> path, StringView type) {
         const auto found = _instances.find(instance);
         if (found == _instances.end()) {
-            return std::unexpected(ScriptError{ScriptStatus::stale_handle, String("the script instance is gone")});
+            return InstanceGone();
         }
         SceneNode* node = found->second->GetOwner().TryGetNode();
         Scene* const scene = node != nullptr ? node->TryGetScene() : nullptr;
@@ -147,6 +191,14 @@ namespace BECore {
             return std::unexpected(std::move(handle.error()));
         }
         return Optional<ScriptHandle>(*handle);
+    }
+
+    std::expected<void, ScriptError> ScriptRuntime::Subscribe(uint32_t instance, Optional<ScriptHandle> object, StringView event, LuauRef handler) {
+        const auto found = _instances.find(instance);
+        if (found == _instances.end()) {
+            return InstanceGone();
+        }
+        return found->second->Subscribe(object, event, std::move(handler));
     }
 
     std::expected<ScriptHandle, ScriptError> ScriptRuntime::HandleOf(IComponent& component) {

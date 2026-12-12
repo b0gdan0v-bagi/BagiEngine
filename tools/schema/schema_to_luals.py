@@ -55,6 +55,31 @@ vector = {}
 function vector.create(x, y, z) end
 """
 
+# What LuauHost gives every script instance besides its class's members
+SCRIPT_SELF = """---The methods of a script's instance: annotate the class of a script with `---@class Name : ScriptSelf`.
+---@class ScriptSelf
+local ScriptSelf = {}
+
+---The component of that type of its own node, nil when there is none.
+---@generic T
+---@param type `T`
+---@return T|nil
+function ScriptSelf:component(type) end
+
+---The component of another node of the scene, by its path from the scene's root.
+---@generic T
+---@param path string
+---@param type `T`
+---@return T|nil
+function ScriptSelf:find(path, type) end
+
+---Calls the handler on each event while the instance lives: a global one by name, or an event member of an object.
+---@overload fun(self: ScriptSelf, object: any, member: string, handler: fun(self: any, event: table))
+---@param event string
+---@param handler fun(self: any, event: table)
+function ScriptSelf:on(event, handler) end
+"""
+
 BAGI_ROOT_DOC = "---The object of a root of the control API; it follows the root (a restarted game is the new game).\n"
 
 BAGI_ACCESS = """---A field, or a path with indexes and keys such as "items[2].name".
@@ -205,7 +230,7 @@ def build_stubs(schema: dict[str, Any]) -> str:
     """The text of the stubs file; the same schema gives the same text, whatever the order of its types and roots."""
     check_version(schema)
     types = {entry["name"]: entry for entry in schema.get("types", [])}
-    blocks = [HEADER, VECTOR_LIBRARY, math_classes()]
+    blocks = [HEADER, VECTOR_LIBRARY, math_classes(), SCRIPT_SELF]
     blocks += [class_block(types[name], types) for name in sorted(types)]
     blocks.append(bagi_library(schema.get("roots", []), types))
     return "\n".join(blocks)

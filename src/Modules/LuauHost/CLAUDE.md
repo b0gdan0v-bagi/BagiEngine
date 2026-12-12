@@ -17,7 +17,7 @@ function Spin:restore(state) end
 return Spin
 ```
 
-The VM knows none of these names. C++ loads the class (`LoadClass`), makes instances of it (`NewInstance`: a table that reads the class through `__index`, so a write to `self` stays in the instance; with an `ILuauInstanceHost` and a number also the methods of "The component") and calls methods by name; which methods there are (`HasMethod`, inherited ones too) is a question to ask once, not each frame. What C++ keeps (a class, an instance, a returned value) is a `LuauRef`, released when dropped; the VM outlives it. `CheckSyntax` compiles without running, and needs no VM.
+The VM knows none of these names. C++ loads the class (`LoadClass`), makes instances of it (`NewInstance`: a table that reads the class through `__index`, so a write to `self` stays in the instance; with an `ILuauInstanceHost` and a number also the methods of "The component" and "Events") and calls methods by name; which methods there are (`HasMethod`, inherited ones too) is a question to ask once, not each frame. What C++ keeps (a class, an instance, a returned value) is a `LuauRef`, released when dropped; the VM outlives it. `CheckSyntax` compiles without running, and needs no VM.
 
 Every method of `LuauVm` may be called while a script runs (a handler run by a method the script called, from a coroutine too): the call goes on the thread that is in C++ now (`LuauBinding::Running`), which also keeps endless re-entry a "stack overflow" error. A method called from C++ cannot yield.
 
@@ -33,7 +33,7 @@ Every method of `LuauVm` may be called while a script runs (a handler run by a m
 - A hook may remove its own component or node through a method it calls: both live until the call returns, then nothing more of it runs. The VM outlives its scene while a call is on the stack.
 - `content_validate` reports a missing script file and a syntax error (`ReportProblems`, nothing runs), in node files too.
 
-An instance reaches components by two methods of its own; a member of the class of the same name wins:
+An instance reaches components by two methods of its own; a member of the class of the same name wins (of `on` too):
 
 ```lua
 self:component("TransformComponent")               -- of its node; nil when there is none
@@ -41,6 +41,21 @@ self:find("Board/Door", "AudioSourceComponent")    -- of another node of the sce
 ```
 
 Such a component is one value however it was asked for. A write through it calls the component's `OnPropertyWritten`, and may write `PoolString` fields; a component that left the live tree is `stale_handle`. The `game` root stays as registered.
+
+## Events
+
+```lua
+function Door:start()
+    self:on("ActionEvent", self.onAction)                                  -- a global event by its name
+    self:on(self:find("Board", "BoardComponent"), "changed", self.onChange) -- an event member of an object
+end
+function Door:onAction(event) end                                          -- event.action, event.value
+```
+
+- The handler is `fn(self, event)`; `event` is a new table of the payload's reflected fields (`PushLuauTable`), a copy: writing it changes nothing.
+- It is called while the component is enabled and its scene active; an event that arrives otherwise is lost, not queued. Unlike a hook it also runs while the game is paused, when something emits then.
+- The subscriptions end with the instance, before its `stop` and at its error, so a subscription belongs in `start`; a restart subscribes anew. A handler may end its own instance.
+- What can be subscribed is what `EventSubscriptions` can (`Events/CLAUDE.md`), with its names as the error codes; a failing handler is an error of the instance, as of a hook.
 
 ## Script API
 
@@ -82,10 +97,10 @@ A `vector` and a table do not say which math value they are: the field, the path
 
 ## Lua errors are longjmp
 
-The VM is built with `LUA_USE_LONGJMP`: `lua_error`, `luaL_error` and `luaL_check*` jump over C++ destructors. So every `lua_CFunction` that reaches C++ state is `LuauBinding::Shell` around a member that pushes the message and returns `kRaise`; its locals die with the return and only the shell raises. Do not call a raising function anywhere else, but in the plain functions of `LuauVm.cpp` (error handler, call trampoline, method installer, `print`), which hold no object with a destructor. Outside a protected call (the methods of `LuauVm`) an error is a panic, so nothing there may raise: a script can freeze the globals.
+The VM is built with `LUA_USE_LONGJMP`: `lua_error`, `luaL_error` and `luaL_check*` jump over C++ destructors. So every `lua_CFunction` that reaches C++ state is `LuauBinding::Shell` around a member that pushes the message and returns `kRaise`; its locals die with the return and only the shell raises. Do not call a raising function anywhere else, but in the plain functions of `LuauVm.cpp` (error handler, call trampoline, method installer, event delivery, `print`), which hold no object with a destructor that frees anything (the delivery builds its table with `LuauTableWriter`, where only a memory error can jump). Outside a protected call (the methods of `LuauVm`) an error is a panic, so nothing there may raise: a script can freeze the globals.
 
 ## Allocations
 
-**Where the zero-allocation line is:** the script tier allocates in the VM and collects garbage; the engine side of a hook call allocates nothing in a steady frame; a scene with no script pays nothing. After the first use, reading, writing and calling scalars and `vector` values through cached objects, `self:component`, `self:find` and calling a method of an instance allocate nothing in the engine or in the VM. A table of a math value and a text allocate in the VM; a refusal allocates in both.
+**Where the zero-allocation line is:** the script tier allocates in the VM and collects garbage; the engine side of a hook call allocates nothing in a steady frame; a scene with no script pays nothing. After the first use, reading, writing and calling scalars and `vector` values through cached objects, `self:component`, `self:find` and calling a method of an instance allocate nothing in the engine or in the VM. A table of a math value, a text and the table of an event allocate in the VM; a refusal allocates in both.
 
 Tests: `tests/BECore/LuauHostTest.cpp` (the binding), `LuauScriptTest.cpp` (classes and calls) and `ScriptComponentTest.cpp`; the engine's allocation counts need `macos-profile`, the VM's do not.

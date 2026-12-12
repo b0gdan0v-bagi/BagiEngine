@@ -6,6 +6,8 @@
 
 namespace BECore {
 
+    class EventView;
+    class LuauRef;
     class ScriptInstance;
 
     namespace SceneEvents {
@@ -39,6 +41,9 @@ namespace BECore {
         [[nodiscard]] bool WantsInspectorWrites() const override {
             return true;
         }
+
+        /// An event reached a handler of @p instance: it runs while the component is enabled and its scene active
+        void Deliver(ScriptInstance& instance, const LuauRef& function, const EventView& event);
 
     private:
         void OnUpdate(const SceneEvents::SceneUpdateEvent& event);

@@ -46,6 +46,7 @@ namespace BECore {
         std::expected<void, ScriptError> Set(ScriptHandle handle, ScriptPropertyId property, const ScriptValue& value) override;
         std::expected<void, ScriptError> Set(ScriptHandle handle, StringView path, const ScriptValue& value) override;
         std::expected<ScriptValue, ScriptError> Call(ScriptHandle handle, StringView method, Span<const ScriptValue> arguments) override;
+        std::expected<void, ScriptError> Subscribe(ScriptHandle handle, StringView event, EventSubscriptions& subscriptions, EventSubscriptions::Handler handler) override;
 
     private:
         struct Slot {

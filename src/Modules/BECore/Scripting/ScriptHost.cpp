@@ -648,4 +648,20 @@ namespace BECore {
         return &local;
     }
 
+    std::expected<void, ScriptError> ScriptHost::Subscribe(ScriptHandle handle, StringView event, EventSubscriptions& subscriptions, EventSubscriptions::Handler handler) {
+        const auto target = Resolve(handle);
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        if (target->hidden) {
+            return Refuse(ScriptStatus::hidden, Format("event '{}': the object is hidden", ShownName(event)));
+        }
+        TypedRef object = target->object;
+        object.isConst = object.isConst || target->readOnly;
+        if (auto subscribed = subscriptions.Subscribe(object, event, std::move(handler), _registry); !subscribed) {
+            return Refuse(EnumUtils<ScriptStatus>::FromString(EnumUtils<EventByNameStatus>::ToString(subscribed.error().status)), std::move(subscribed.error().message));
+        }
+        return {};
+    }
+
 }  // namespace BECore

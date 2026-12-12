@@ -1,7 +1,9 @@
 #include "LuauVm.h"
 
 #include <BECore/Reflection/MethodCall.h>
+#include <Events/EventsByName.h>
 #include <LuauHost/LuauBinding.h>
+#include <LuauHost/LuauTableWriter.h>
 #include <cctype>
 #include <cstdlib>
 #include <lua.h>
@@ -115,6 +117,20 @@ namespace BECore {
             return 0;
         }
 
+        /// The event of a delivery, as `Deliver` takes it
+        struct Payload {
+            const EventView* event = nullptr;
+            const TypeRegistry* registry = nullptr;
+        };
+
+        /// `(payload, function, self)` calls `function(self, table)`, the table built inside the protected call
+        int Deliver(lua_State* state) {
+            const auto* payload = static_cast<const Payload*>(lua_touserdata(state, 1));
+            PushLuauTable(state, payload->event->Type(), payload->event->Address(), *payload->registry);
+            lua_call(state, 2, 0);
+            return 0;
+        }
+
         /// `print`: the arguments as Luau's own writes them, into the engine log
         int Print(lua_State* state) {
             const int count = lua_gettop(state);
@@ -165,6 +181,7 @@ namespace BECore {
         _trampoline = Reference(_state, &Trampoline, "bagi.call");
         _lookup = Reference(_state, &Lookup, "bagi.lookup");
         _define = Reference(_state, &Define, "bagi.define");
+        _deliver = Reference(_state, &Deliver, "bagi.deliver");
         _binding->Install(_state);
     }
 
@@ -292,6 +309,20 @@ namespace BECore {
         }
         lua_getref(frame->thread, argument._id);
         return FinishMethod(*frame, 1);
+    }
+
+    std::expected<void, String> LuauVm::CallWithEvent(const LuauRef& function, const LuauRef& self, const EventView& event) {
+        const auto frame = Enter();
+        if (!frame) {
+            return std::unexpected(frame.error());
+        }
+        lua_State* thread = frame->thread;
+        Payload payload{&event, &_binding->Host().Registry()};
+        lua_getref(thread, _deliver);
+        lua_pushlightuserdata(thread, &payload);
+        lua_getref(thread, function._id);
+        lua_getref(thread, self._id);
+        return Finish(*frame, Protected(*frame, 3, 0));
     }
 
     std::expected<LuauRef, String> LuauVm::CallForValue(const LuauRef& object, StringView method) {
