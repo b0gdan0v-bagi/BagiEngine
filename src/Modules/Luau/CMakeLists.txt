@@ -20,6 +20,11 @@ function(luau_add_library name folder)
     target_include_directories(${name} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/${folder}/include)
     target_compile_features(${name} PUBLIC cxx_std_17)
     target_compile_options(${name} PRIVATE ${LUAU_WARNINGS_OFF})
+    # Optimised on the web in Debug too: the unoptimised frames of the interpreter and the parser are so big that the browser's call
+    # stack ends before Luau's limit of nested C calls does, and a runaway recursion of a script kills the page instead of being its error
+    if(EMSCRIPTEN)
+        target_compile_options(${name} PRIVATE -O2)
+    endif()
     # The output directory is named because this folder is added before BagiEngine.cmake sets the engine's output directories;
     # built only for a target that links it
     set_target_properties(${name} PROPERTIES

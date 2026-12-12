@@ -3,7 +3,6 @@
 #include <BECore/Reflection/ISerializer.h>
 #include <BECore/Reflection/MathTypes.h>
 #include <BECore/Reflection/TypeDesc.h>
-#include <BECore/Types/Types.h>
 #include <lua.h>
 #include <lualib.h>
 
