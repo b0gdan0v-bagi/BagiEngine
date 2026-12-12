@@ -363,7 +363,10 @@ class TabClient(BagiControlClient):
     def receive_message(self, timeout: float | None = None) -> dict[str, Any]:
         """The answer to the request under way. Anything else from the page ends this connection."""
         try:
-            message = json.loads(self.receive_text(timeout))
+            text = self.receive_text(timeout)
+            message = json.loads(text)
+            if "\\ud" in text or "\\uD" in text:  # an escaped lone surrogate reads, but no response can carry it
+                json.dumps(message, ensure_ascii=False).encode("utf-8")
         except (ValueError, RecursionError):
             message = None
         asked = self._next_id - 1

@@ -76,8 +76,8 @@ def selected_game(games: Any) -> str | None:
         return None
     if games.get("active"):
         return games["active"]
-    listed = games.get("games") or []
-    return listed[0].get("name") if len(listed) == 1 else None
+    listed = games.get("games")
+    return listed[0].get("name") if isinstance(listed, list) and len(listed) == 1 and isinstance(listed[0], dict) else None
 
 
 def pointer_equals(pointer: str, equals: Any) -> dict[str, Any]:
@@ -557,7 +557,9 @@ class GameSession:
 
     def _describe(self, port: int) -> dict[str, Any]:
         games = self._call_raw("list_games")
-        return {"port": port, "status": self._call_raw("status"), "game": selected_game(games), "activeGame": games.get("active"), "games": games.get("games", [])}
+        members = games if isinstance(games, dict) else {}  # the other end of a tab link is a page, which may answer any shape
+        status = self._call_raw("status")
+        return {"port": port, "status": status, "game": selected_game(games), "activeGame": members.get("active"), "games": members.get("games", [])}
 
     @classmethod
     def _wait_timeout(cls, method: str, params: dict[str, Any] | None) -> float | None:

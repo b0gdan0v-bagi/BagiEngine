@@ -56,7 +56,7 @@ An upgrade goes through, in this order: the path below `root_path` (`/link` alon
 
 - **One tab per user.** A newer one replaces it (1008 `replaced`): refusing the newer would lock a user out behind a half-open connection, since a page does not retry after 1008.
 - **Close codes of a link:** 1008 `bad_hello`, `flood` (messages that answer no request, pushes included, over a number per minute; they are dropped) or `replaced`; 1002 `bad_message`; 1009 `too_big`; 1013 `busy` (the last room was taken meanwhile); 1001 `stopping`.
-- **A call without its tab** (none linked, gone, replaced) fails at once; one that gets no answer in time (a hidden tab runs no frame) fails as for a desktop editor. An answer that is not the answer of the request under way drops that channel alone.
+- **A call without its tab** (none linked, gone, replaced) fails at once; one that gets no answer in time (a hidden tab runs no frame) fails as for a desktop editor. An answer that is not the answer of the request under way, or one no response can carry (a lone surrogate), drops that channel alone.
 - **A request over the control API's limit** as it goes to the page (JSON escaping grows it) is refused and not sent: the page's transport would drop the whole link.
 - The limits are `TabLimits` of `agentremote_link.py` (the keyword `tab_limits` of the factory).
 - **One process** holds the tabs, in memory: a second one behind the same address would not see them.
@@ -73,9 +73,12 @@ An upgrade goes through, in this order: the path below `root_path` (`/link` alon
 
 ## Fuzzing
 
-`tests/agentremote_fuzz.py` (ctest `BagiAgentRemoteFuzz`, every run) sends the app requests in process over a fake editor: the seeds of `tests/corpus/`, then mutations of them, the same ones every run; `BAGI_FUZZ_ITERATIONS` lengthens a run and files as arguments replay those alone. A finding is an exception out of the app, a 5xx, no whole answer, an editor reached without the token, the token in a log line, or a good call no longer answered at the end.
+`tests/agentremote_fuzz.py` (ctest `BagiAgentRemoteFuzz`, every run) drives the app in process, with no socket and no WebSocket library: HTTP requests over a fake editor (`tests/corpus/`), then tab links while a call of the page's user waits and a second user's tab is linked (`tests/corpus/link/`, `agentremote_fuzz_link.py`). Each half replays its seeds and then mutations of them, the same ones every run; `BAGI_FUZZ_ITERATIONS` lengthens a run and files as arguments replay those alone.
 
-A seed is a request as text: `METHOD target`, header lines, an empty line, the body; `@TOKEN@` is the live token. A seed named `<x>.no-token` must get 401 and another must get past the gate, but for `fix-<what>`, the input of a finding: each fix adds one.
+- **A finding of a request:** an exception out of the app, a 5xx, no whole answer, an editor reached without the token, the token in a log line, a good call no longer answered at the end.
+- **A finding of a link:** an exception out of the app, an error of the tab's client that is not one of its own, a call or a link that does not end in time, a status other than 200, a link without the session and the allowed `Origin`, a second user's tab that gets more than its own call, a token or a session in a log line, a good link no longer served at the end.
+
+A request seed is text: `METHOD target`, header lines, an empty line, the body; `@TOKEN@` is the live token, and a seed named `<x>.no-token` must get 401 where another must get past the gate. The form of a link seed is in the docstring of `agentremote_fuzz_link.py`; `<x>.refused` must not link and another must. `fix-<what>` is the input of a finding: each fix adds one.
 
 ## Mounting
 
