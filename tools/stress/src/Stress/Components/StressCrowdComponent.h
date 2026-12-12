@@ -21,7 +21,8 @@ namespace BECore::Stress {
      * TransformComponent, a ModelRendererComponent and an AnimatorComponent, so the load is what a game would pay for them.
      *
      * Nodes are made and removed only when `StressState::Version()` moved. Camera, light and floor are the scene file's; the light loses its
-     * shadow under `--stress-no-shadow`. Does nothing without a stress context (`FindStressContext`).
+     * shadow under `--stress-no-shadow`, and the scene's 3D passes draw what is out of view too under `--stress-no-culling`. Does nothing without
+     * a stress context (`FindStressContext`).
      */
     class StressCrowdComponent : public IComponent {
         BE_CLASS(StressCrowdComponent, CATEGORY = animation)
@@ -51,6 +52,7 @@ namespace BECore::Stress {
         void Rebuild(uint32_t count);
         void Spawn(uint32_t index, uint32_t count);
         void DropShadow();
+        void DropCulling();
 
         Vector<Character> _characters;
         PoolString _model = defaultModel;

@@ -4,6 +4,7 @@
 #include <BECore/Scene/Spatial/AnimatorComponent.h>
 #include <BECore/Scene/Spatial/DirectionalLightComponent.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
+#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <Events/SceneEvents.h>
 #include <Generated/StressCrowdComponent.gen.hpp>
 #include <Stress/CrowdField.h>
@@ -39,8 +40,13 @@ namespace BECore::Stress {
         if (context == nullptr || context->GetState().Version() == _builtVersion) {
             return;
         }
-        if (_builtVersion == 0 && context->GetSettings().noShadow) {
-            DropShadow();
+        if (_builtVersion == 0) {
+            if (context->GetSettings().noShadow) {
+                DropShadow();
+            }
+            if (context->GetSettings().noCulling) {
+                DropCulling();
+            }
         }
         _builtVersion = context->GetState().Version();
         Rebuild(context->GetState().GetCount());
@@ -92,6 +98,13 @@ namespace BECore::Stress {
             animator->SetTime(placement.startTime, CrowdNames::upperBody);
         }
         _characters.push_back(std::move(character));
+    }
+
+    void StressCrowdComponent::DropCulling() {
+        // The system is there: the camera of the scene file made it
+        if (SceneSpatialSystem* const spatial = GetScene().FindSystem<SceneSpatialSystem>()) {
+            spatial->SetCullingEnabled(false);
+        }
     }
 
     void StressCrowdComponent::DropShadow() {

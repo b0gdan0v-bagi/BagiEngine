@@ -162,6 +162,39 @@ namespace BECore::Stress::Tests {
         }
     }
 
+    TEST_F(StressCubesTest, InAWorldOfViewsTheCubesOutOfViewAreLeftOutAndCounted) {
+        constexpr uint32_t kWide = 400;
+        StartCubes({"--stress-world=4"});
+        const auto device = GiveADevice();
+        SetCount(kWide);
+        Update();
+        _renderer->TakeRenderCounters();  // what was counted before this frame
+
+        Draw();
+
+        const RenderCounters counters = _renderer->TakeRenderCounters();
+        EXPECT_GT(counters.culledInstances, 0u) << "the field reaches past the view";
+        EXPECT_GT(counters.culledShadowInstances, kWide / 2) << "and most of it is out of the light's box";
+        const size_t instances = 2 * (kWide + 1);  // the cubes and the floor, once per pass
+        EXPECT_EQ(InstancesFrom(*device, 0) + counters.culledInstances + counters.culledShadowInstances, instances);
+    }
+
+    TEST_F(StressCubesTest, WithoutCullingTheWholeWorldIsDrawn) {
+        constexpr uint32_t kWide = 400;
+        StartCubes({"--stress-world=4", "--stress-no-culling"});
+        const auto device = GiveADevice();
+        SetCount(kWide);
+        Update();
+        _renderer->TakeRenderCounters();  // what was counted before this frame
+
+        Draw();
+
+        const RenderCounters counters = _renderer->TakeRenderCounters();
+        EXPECT_EQ(counters.culledInstances, 0u);
+        EXPECT_EQ(counters.culledShadowInstances, 0u);
+        EXPECT_EQ(InstancesFrom(*device, 0), 2 * (kWide + 1));
+    }
+
     TEST_F(StressCubesTest, ASteadyUpdateAllocatesNothing) {
         StartCubes();
         const auto device = GiveADevice();

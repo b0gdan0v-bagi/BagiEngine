@@ -41,6 +41,9 @@ namespace BECore::Stress::Tests {
                                          "cpuMs",
                                          "cpuMsP50",
                                          "cpuMsP99",
+                                         "culledInstances",
+                                         "culledShadowInstances",
+                                         "culling",
                                          "drawCalls",
                                          "drawMs",
                                          "drawMsP50",
@@ -99,7 +102,7 @@ namespace BECore::Stress::Tests {
             context.load.physicsMode = StressPhysicsMode::Settled;
             context.load.physicsThreads = 8;
             context.physicsThreads = 3;
-            context.target = {.backend = "sdl-gpu-api", .platform = "macOS", .shadow = true};
+            context.target = {.backend = "sdl-gpu-api", .platform = "macOS", .shadow = true, .culling = true};
             return context;
         }
 
@@ -197,6 +200,24 @@ namespace BECore::Stress::Tests {
         EXPECT_DOUBLE_EQ(summary.batchBreaks[+BatchBreak::Clip], 1.0);
         EXPECT_DOUBLE_EQ(summary.geometryUploadBytes, 2000.0);
         EXPECT_DOUBLE_EQ(summary.textureUploadBytes, 32.0);
+    }
+
+    TEST(StressRecorderTest, EveryCulledKeyOfTheLineIsTheMeanOfItsOwnCounterOfTheFrames) {
+        StressRecorder recorder;
+        recorder.Reserve(2);
+        FrameStats stats;
+        stats.draws.culledInstances = 10;
+        stats.draws.culledShadowInstances = 2;
+        recorder.Add(SampleOf(stats));
+        stats.draws.culledInstances = 30;
+        stats.draws.culledShadowInstances = 4;
+        recorder.Add(SampleOf(stats));
+
+        const BECore::Tests::JsonDoc parsed(FormatJsonLine(recorder.Summarize(), Context()));
+
+        ASSERT_TRUE(parsed.IsParsed());
+        EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "culledInstances").value_or(0.0), 20.0);
+        EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "culledShadowInstances").value_or(0.0), 3.0);
     }
 
     TEST(StressRecorderTest, MoreSamplesThanReservedAreIgnoredNotGrown) {
@@ -456,6 +477,7 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(GetParamString(parsed.Root(), "backend").value_or(""), "sdl-gpu-api");
         EXPECT_EQ(GetParamString(parsed.Root(), "platform").value_or(""), "macOS");
         EXPECT_EQ(GetParamBool(parsed.Root(), "shadow"), Optional(true));
+        EXPECT_EQ(GetParamBool(parsed.Root(), "culling"), Optional(true));
         EXPECT_EQ(GetParamInt(parsed.Root(), "count").value_or(0), 300);
         EXPECT_EQ(GetParamInt(parsed.Root(), "frames").value_or(0), 100);
         EXPECT_EQ(GetParamInt(parsed.Root(), "warmup").value_or(0), 30);

@@ -33,6 +33,11 @@ namespace BECore::Stress {
         /// The renderer to draw on, with the mesh and the checker made for it; null while there is nothing to draw with
         IRenderer* Prepare();
 
+        /// Renderer3D::SetCullingEnabled() of the renderer of this stage
+        void SetCullingEnabled(bool enabled) {
+            _renderer3D.SetCullingEnabled(enabled);
+        }
+
         /// Draws the scene into the whole output over what is there; a failure is logged and not tried again on this renderer
         void Render(IRenderer& renderer, PoolString passName);
 

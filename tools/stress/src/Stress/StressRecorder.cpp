@@ -61,6 +61,8 @@ namespace BECore::Stress {
         sample.drawCalls = stats.draws.drawCalls;
         sample.primitives = stats.draws.primitives;
         sample.triangles = stats.draws.triangles;
+        sample.culledInstances = stats.draws.culledInstances;
+        sample.culledShadowInstances = stats.draws.culledShadowInstances;
         sample.textureSwitches = stats.draws.textureSwitches;
         sample.batchBreaks = stats.draws.batchBreaks;
         sample.geometryUploadBytes = stats.draws.geometryUploadBytes;
@@ -164,6 +166,8 @@ namespace BECore::Stress {
         double drawCalls = 0.0;
         double primitives = 0.0;
         double triangles = 0.0;
+        double culledInstances = 0.0;
+        double culledShadowInstances = 0.0;
         double textureSwitches = 0.0;
         double allocCount = 0.0;
         double allocBytes = 0.0;
@@ -176,6 +180,8 @@ namespace BECore::Stress {
             drawCalls += sample.drawCalls;
             primitives += static_cast<double>(sample.primitives);
             triangles += static_cast<double>(sample.triangles);
+            culledInstances += sample.culledInstances;
+            culledShadowInstances += sample.culledShadowInstances;
             textureSwitches += sample.textureSwitches;
             for (size_t i = 0; i < kBatchBreakCount; ++i) {
                 summary.batchBreaks[i] += sample.batchBreaks[i];
@@ -192,6 +198,8 @@ namespace BECore::Stress {
         summary.drawCalls = drawCalls / n;
         summary.primitives = primitives / n;
         summary.triangles = triangles / n;
+        summary.culledInstances = culledInstances / n;
+        summary.culledShadowInstances = culledShadowInstances / n;
         summary.textureSwitches = textureSwitches / n;
         for (double& breaks : summary.batchBreaks) {
             breaks /= n;
@@ -290,6 +298,9 @@ namespace BECore::Stress {
         line.AddNumber("cpuMs", summary.cpuMs);
         line.AddNumber("cpuMsP50", summary.cpuMsP50);
         line.AddNumber("cpuMsP99", summary.cpuMsP99);
+        line.AddNumber("culledInstances", summary.culledInstances);
+        line.AddNumber("culledShadowInstances", summary.culledShadowInstances);
+        line.AddBool("culling", context.target.culling);
         line.AddNumber("drawCalls", summary.drawCalls);
         line.AddNumber("drawMs", summary.stages.drawMs);
         line.AddNumber("drawMsP50", summary.stagesP50.drawMs);

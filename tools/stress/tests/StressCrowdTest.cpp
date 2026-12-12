@@ -56,6 +56,23 @@ namespace BECore::Stress::Tests {
             return *GetScene("StressCrowd").FindSystem<SceneSpatialSystem>();
         }
 
+        /// The instances the draws of one more frame take, in both passes
+        size_t InstancesOfAFrame() {
+            const size_t before = _device->draws.size();
+            Update();
+            Draw();
+            size_t instances = 0;
+            for (size_t draw = before; draw < _device->draws.size(); ++draw) {
+                instances += _device->draws[draw].instanceCount;
+            }
+            return instances;
+        }
+
+        /// Moves the first character where neither the camera nor the light sees it; after the first update, which makes the crowd
+        void SendOneCharacterFarAway() {
+            Characters()[0]->GetComponent<TransformComponent>()->SetPosition(Vec3{1000.0f, 0.0f, 0.0f});
+        }
+
         size_t DrawsOfAFrame() {
             const size_t before = _device->draws.size();
             Update();
@@ -84,6 +101,22 @@ namespace BECore::Stress::Tests {
         StartCrowd({"--stress-no-shadow"});
 
         EXPECT_EQ(DrawsOfAFrame(), kUnshadowedDraws);
+    }
+
+    TEST_F(StressCrowdTest, ACharacterOutOfViewIsLeftOutOfBothPasses) {
+        StartCrowd();
+        Update();
+        SendOneCharacterFarAway();
+
+        EXPECT_EQ(InstancesOfAFrame(), 2 * kCount) << "the floor and the others, once per pass";
+    }
+
+    TEST_F(StressCrowdTest, WithoutCullingACharacterOutOfViewIsDrawn) {
+        StartCrowd({"--stress-no-culling"});
+        Update();
+        SendOneCharacterFarAway();
+
+        EXPECT_EQ(InstancesOfAFrame(), 2 * (kCount + 1));
     }
 
     TEST_F(StressCrowdTest, TheCharactersAndTheirPosesFollowTheCount) {
