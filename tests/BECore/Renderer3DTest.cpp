@@ -138,6 +138,31 @@ namespace BECore::Tests {
         EXPECT_EQ(device.buffersCreated, 0u);
     }
 
+    TEST(Renderer3DMeshTest, AMeshKnowsTheBoxOfItsVerticesAndAnInstanceMovesIt) {
+        RecordingGpuDevice device;
+        const IntrusivePtr<Mesh> cube = Mesh::Create(device, MakeUnitCube());
+        ASSERT_TRUE(cube);
+        const Aabb rest = Require(cube->GetBounds());
+        EXPECT_EQ(rest.min, (Vec3{-0.5f, -0.5f, -0.5f}));
+        EXPECT_EQ(rest.max, (Vec3{0.5f, 0.5f, 0.5f}));
+
+        const Mat4 model = Mat4::Translation({10.0f, 0.0f, 0.0f}) * Mat4::Scale({2.0f, 4.0f, -6.0f});
+        const Aabb placed = Require(WorldBounds(MeshInstance{cube.Get(), Material{}, model}));
+        EXPECT_EQ(placed.min, (Vec3{9.0f, -2.0f, -3.0f}));
+        EXPECT_EQ(placed.max, (Vec3{11.0f, 2.0f, 3.0f}));
+    }
+
+    TEST(Renderer3DMeshTest, AMeshMadeFromBuffersHasNoBox) {
+        RecordingGpuDevice device;
+        const IntrusivePtr<Mesh> cube = Mesh::Create(device, MakeUnitCube());
+        ASSERT_TRUE(cube);
+        const IntrusivePtr<Mesh> bare = New<Mesh>(IntrusivePtr<IGpuBuffer>(&cube->GetVertexBuffer()), IntrusivePtr<IGpuBuffer>(&cube->GetIndexBuffer()), cube->IndexCount());
+
+        EXPECT_FALSE(bare->GetBounds().has_value());
+        EXPECT_FALSE(WorldBounds(MeshInstance{bare.Get(), Material{}, Mat4::Identity()}).has_value());
+        EXPECT_FALSE(WorldBounds(MeshInstance{}).has_value());
+    }
+
     TEST(Renderer3DCameraTest, ProjectsWhatIsInFrontInsideTheClipVolume) {
         const Camera3D camera;  // at (0, 0, 5) looking at the origin
         const Mat4 viewProjection = camera.ProjectionMatrix(kAspect) * camera.ViewMatrix();

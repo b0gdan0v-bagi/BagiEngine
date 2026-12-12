@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Mat4.h>
 #include <BECore/Model/ModelData.h>
+#include <BECore/Renderer/Render3D/JointBounds.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <cstdint>
@@ -12,15 +13,11 @@
  */
 namespace BECore {
 
-    /// The vertices of a primitive that one joint moves, at rest
-    struct ModelJointBounds {
-        uint32_t joint = 0;  ///< into the joints of the skin, so into its palette
-        ModelBounds bounds;
-    };
-
     struct ModelPrimitiveBounds {
-        ModelBounds rest;                 ///< of every vertex
-        Vector<ModelJointBounds> joints;  ///< of a skinned primitive: only the joints that move a vertex with a weight above 0
+        ModelBounds rest;  ///< of every vertex
+        /// Of a skinned primitive: only the joints that move a vertex with a weight above 0, each an index into the joints of the skin, so into
+        /// its palette
+        Vector<JointBounds> joints;
     };
 
     /// Parallel to ModelData::meshes, and each to the primitives of its mesh
@@ -39,9 +36,6 @@ namespace BECore {
      */
     void VisitPosedBounds(const ModelData& model, const ModelMeshBounds& bounds, Span<const Mat4> world, Span<const Vector<Mat4>> palettes,
                           FunctionRef<void(const Mat4& matrix, const ModelBounds& bounds)> visit);
-
-    /// The axis-aligned box around @p bounds moved by the affine @p matrix
-    [[nodiscard]] ModelBounds TransformBounds(const Mat4& matrix, const ModelBounds& bounds);
 
     /// The axis-aligned box around every box VisitPosedBounds() gives, in the space of the model; none when it gives none. Allocates nothing
     [[nodiscard]] Optional<ModelBounds> ComputePosedBounds(const ModelData& model, const ModelMeshBounds& bounds, Span<const Mat4> world, Span<const Vector<Mat4>> palettes);

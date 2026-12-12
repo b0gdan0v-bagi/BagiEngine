@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Math/Aabb.h>
 #include <BECore/Math/Mat4.h>
 #include <BECore/Math/Quat.h>
 #include <BECore/Math/Vec3.h>
@@ -34,10 +35,7 @@ namespace BECore {
     };
 
     /// An axis-aligned box in the space of the mesh
-    struct ModelBounds {
-        Vec3 min;
-        Vec3 max;
-    };
+    using ModelBounds = Aabb;
 
     struct ModelMesh {
         Vector<ModelPrimitive> primitives;  ///< empty when the file's primitives are all of a kind that is not read

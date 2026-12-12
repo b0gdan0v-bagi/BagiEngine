@@ -4,14 +4,6 @@ namespace BECore {
 
     namespace {
 
-        /// How many joints a ModelSkinInfluence can name
-        constexpr size_t kJointIndices = size_t{std::numeric_limits<uint8_t>::max()} + 1;
-
-        void Extend(ModelBounds& bounds, const Vec3& point) {
-            bounds.min = {std::min(bounds.min.x, point.x), std::min(bounds.min.y, point.y), std::min(bounds.min.z, point.z)};
-            bounds.max = {std::max(bounds.max.x, point.x), std::max(bounds.max.y, point.y), std::max(bounds.max.z, point.z)};
-        }
-
         ModelPrimitiveBounds ComputePrimitiveBounds(const ModelPrimitive& primitive) {
             ModelPrimitiveBounds result;
             const Vector<Vertex3D>& vertices = primitive.mesh.vertices;
@@ -19,24 +11,18 @@ namespace BECore {
                 return result;
             }
             result.rest = {vertices.front().position, vertices.front().position};
-            Array<uint16_t, kJointIndices> slots{};  // 1 + the place of a joint in result.joints, 0 for a joint not seen
+            JointBoundsBuilder joints(result.joints);
             for (size_t i = 0; i < vertices.size(); ++i) {
                 const Vec3& position = vertices[i].position;
-                Extend(result.rest, position);
+                result.rest.Extend(position);
                 if (primitive.influences.empty()) {
                     continue;
                 }
                 const ModelSkinInfluence& influence = primitive.influences[i];
                 for (size_t k = 0; k < kInfluencesPerVertex; ++k) {
-                    if (!(influence.weights[k] > 0.0f)) {
-                        continue;
+                    if (influence.weights[k] > 0.0f) {
+                        joints.Add(influence.joints[k], position);
                     }
-                    uint16_t& slot = slots[influence.joints[k]];
-                    if (slot == 0) {
-                        result.joints.push_back({influence.joints[k], {position, position}});
-                        slot = static_cast<uint16_t>(result.joints.size());
-                    }
-                    Extend(result.joints[slot - 1].bounds, position);
                 }
             }
             return result;
@@ -70,7 +56,7 @@ namespace BECore {
                 const ModelPrimitiveBounds& primitive = bounds[*node.mesh][p];
                 if (node.skin && !primitives[p].influences.empty()) {
                     const Vector<Mat4>& palette = palettes[*node.skin];
-                    for (const ModelJointBounds& joint : primitive.joints) {
+                    for (const JointBounds& joint : primitive.joints) {
                         visit(palette[joint.joint], joint.bounds);
                     }
                 } else {
@@ -78,15 +64,6 @@ namespace BECore {
                 }
             }
         }
-    }
-
-    ModelBounds TransformBounds(const Mat4& matrix, const ModelBounds& bounds) {
-        const Vec3 center = matrix.TransformPoint((bounds.min + bounds.max) * 0.5f);
-        const Vec3 half = (bounds.max - bounds.min) * 0.5f;
-        // Along each axis the box reaches as far as its three half axes do together
-        const auto reach = [&matrix, &half](size_t row) { return std::abs(matrix(row, 0)) * half.x + std::abs(matrix(row, 1)) * half.y + std::abs(matrix(row, 2)) * half.z; };
-        const Vec3 around{reach(0), reach(1), reach(2)};
-        return {center - around, center + around};
     }
 
     Optional<ModelBounds> ComputePosedBounds(const ModelData& model, const ModelMeshBounds& bounds, Span<const Mat4> world, Span<const Vector<Mat4>> palettes) {
@@ -97,8 +74,7 @@ namespace BECore {
                 result = moved;
                 return;
             }
-            Extend(*result, moved.min);
-            Extend(*result, moved.max);
+            result->Extend(moved);
         });
         return result;
     }
