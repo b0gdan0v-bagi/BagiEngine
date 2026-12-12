@@ -8,6 +8,51 @@ namespace BECore {
     void ScriptProfiler::Reset() {
         _functions.clear();
         _byPath.clear();
+        // The rows stay: a zone's site lives in each
+        for (const UniquePtr<ScriptHookProfile>& row : _hooks) {
+            row->calls = 0;
+            row->totalTicks = 0;
+            row->maxTicks = 0;
+        }
+    }
+
+    ScriptHookProfile& ScriptProfiler::HookOf(StringView path, StringView hook) {
+        const PoolString file = PoolString::Intern(path);
+        const PoolString method = PoolString::Intern(hook);
+        for (const UniquePtr<ScriptHookProfile>& row : _hooks) {
+            if (row->path == file && row->hook == method) {
+                return *row;
+            }
+        }
+        UniquePtr<ScriptHookProfile> row = MakeUnique<ScriptHookProfile>();
+        row->path = file;
+        row->hook = method;
+#if BE_PROFILER
+        const PoolString zone = PoolString::Intern("{}:{}"_format(path, hook));
+        row->zone = ProfileSite{zone.CStr(), method.CStr(), file.CStr(), 0, 0};
+#endif
+        return *_hooks.emplace_back(std::move(row));
+    }
+
+    ScriptHookScope::ScriptHookScope(ScriptHookProfile& hook)
+#if BE_PROFILER
+        : _zone(hook.zone)
+#endif
+    {
+        if (ScriptProfiler::IsRecording()) {
+            _counted = &hook;
+            _begin = ProfilerClock::Now();
+        }
+    }
+
+    ScriptHookScope::~ScriptHookScope() {
+        if (_counted == nullptr) {
+            return;
+        }
+        const uint64_t taken = ProfilerClock::Now() - _begin;
+        ++_counted->calls;
+        _counted->totalTicks += taken;
+        _counted->maxTicks = std::max(_counted->maxTicks, taken);
     }
 
     void ScriptProfiler::EnterVm(lua_State* thread) {

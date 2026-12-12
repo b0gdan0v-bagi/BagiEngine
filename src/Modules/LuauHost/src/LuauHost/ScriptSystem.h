@@ -10,6 +10,7 @@
 #include <Events/EventsByName.h>
 #include <LuauHost/LuauRef.h>
 #include <LuauHost/LuauVm.h>
+#include <LuauHost/ScriptProfiler.h>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -66,7 +67,12 @@ namespace BECore {
             return _version;
         }
 
-        [[nodiscard]] std::expected<bool, String> HasMethod(StringView name) const;
+        [[nodiscard]] std::expected<bool, String> HasMethod(ScriptHook hook) const;
+
+        /// The profile row of @p hook of this file, looked up once
+        [[nodiscard]] ScriptHookProfile& ProfileOf(ScriptHook hook);
+        /// Of the handlers of this file for the events of the type @p event
+        [[nodiscard]] ScriptHookProfile& ProfileOf(const TypeInfo& event);
 
         /// @p user is told of each read that changed the code or the read error
         void AddUser(ScriptComponent& user);
@@ -83,6 +89,9 @@ namespace BECore {
         String _readError;
         LuauRef _table;
         uint32_t _version = 0;
+        /// Null until first asked for
+        Array<ScriptHookProfile*, EnumUtils<ScriptHook>::Count()> _hookProfiles{};
+        HashMap<const TypeInfo*, ScriptHookProfile*> _eventProfiles;
         Vector<ScriptComponent*> _users;
         /// Last, so ended first: its callback reads the file into the members above
         FileWatchHandle _watch;
@@ -94,12 +103,13 @@ namespace BECore {
         ScriptInstance(IntrusivePtr<ScriptRuntime> runtime, ScriptComponent& owner, IntrusivePtr<ScriptClass> scriptClass, LuauRef self, uint32_t id);
         ~ScriptInstance() override;
 
-        [[nodiscard]] std::expected<bool, String> HasMethod(StringView name);
-        [[nodiscard]] std::expected<void, String> Call(StringView method);
-        [[nodiscard]] std::expected<void, String> Call(StringView method, double argument);
-        [[nodiscard]] std::expected<void, String> Call(StringView method, const LuauRef& argument);
+        // Each call of a hook or a handler is counted by the script profile
+        [[nodiscard]] std::expected<bool, String> HasMethod(ScriptHook hook);
+        [[nodiscard]] std::expected<void, String> Call(ScriptHook hook);
+        [[nodiscard]] std::expected<void, String> Call(ScriptHook hook, double argument);
+        [[nodiscard]] std::expected<void, String> Call(ScriptHook hook, const LuauRef& argument);
         /// The first result of the method, empty for `nil`
-        [[nodiscard]] std::expected<LuauRef, String> CallForValue(StringView method);
+        [[nodiscard]] std::expected<LuauRef, String> CallForValue(ScriptHook hook);
 
         /// Calls a handler of `self:on` with the instance and the fields of the event
         [[nodiscard]] std::expected<void, String> CallWithEvent(const LuauRef& function, const EventView& event);

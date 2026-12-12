@@ -1,11 +1,18 @@
-// The profile of script time (LuauHost): which functions the VM's safepoints charge. Asserted by samples, never by time.
+// The profile of script time (LuauHost): which functions the VM's safepoints charge, and the calls counted per script file and hook.
+// Asserted by samples and calls, never by time.
 
+#include <BECore/Profiler/Backends/ChromeTraceBackend.h>
+#include <BECore/Profiler/Profiler.h>
+#include <BECore/ScriptSceneFixture.h>
 #include <BECore/ScriptTestTypes.h>
 #include <BECore/Scripting/ScriptHost.h>
+#include <Common/AllocCheck.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Events/InputEvents.h>
 #include <LuauHost/LuauVm.h>
 #include <LuauHost/ScriptProfiler.h>
+#include <LuauHost/ScriptSystem.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -80,6 +87,66 @@ namespace BECore::Tests {
             local function cold() return 1 end
             function T:update() cold(); hot() end
             return T)";
+
+        /// Every hook the component calls, each leaving a note
+        constexpr StringView kAllHooks = R"(
+function S:start() self:note("start"); self:on("ActionEvent", function(self) self:note("ActionEvent") end) end
+function S:update() self:note("update") end
+function S:fixedUpdate() self:note("fixedUpdate") end
+function S:stop() self:note("stop") end
+function S:save() self:note("save"); return {} end
+function S:restore() self:note("restore") end)";
+
+        class ScriptProfileHookTest : public ScriptSceneTest {
+        protected:
+            ScriptProfileHookTest() : ScriptSceneTest("script_profile") {}
+
+            void SetUp() override {
+                ScriptSceneTest::SetUp();
+                ScriptProfiler::GetInstance().Reset();
+                ScriptProfiler::GetInstance().SetEnabled(true);
+            }
+
+            void TearDown() override {
+                ScriptProfiler::GetInstance().SetEnabled(false);
+                ScriptProfiler::GetInstance().Reset();
+                ScriptSceneTest::TearDown();
+            }
+
+            uint64_t Calls(const char* script, StringView hook) {
+                const String path = VirtualPath(script);
+                uint64_t calls = 0;
+                for (const auto& row : ScriptProfiler::GetInstance().GetHooks()) {
+                    if (row->path.ToStringView() == StringView(path) && row->hook.ToStringView() == hook) {
+                        calls += row->calls;
+                        EXPECT_LE(row->maxTicks, row->totalTicks);
+                    }
+                }
+                return calls;
+            }
+
+            size_t Rows(const char* script) {
+                const String path = VirtualPath(script);
+                size_t rows = 0;
+                for (const auto& row : ScriptProfiler::GetInstance().GetHooks()) {
+                    rows += row->path.ToStringView() == StringView(path) ? 1 : 0;
+                }
+                return rows;
+            }
+
+            /// How often the script noted @p hook since the notes were last taken
+            uint64_t Noted(StringView hook) {
+                uint64_t count = 0;
+                for (const String& note : Log().notes) {
+                    count += StringView(note) == hook ? 1 : 0;
+                }
+                return count;
+            }
+
+            ScriptRuntime& Runtime() {
+                return Require(Script("Actor").TryGetScene()).GetOrMakeSystem<ScriptSystem>().GetRuntime();
+            }
+        };
 
     }  // namespace
 
@@ -173,5 +240,75 @@ namespace BECore::Tests {
         Call(_vm, self, "update");
         EXPECT_EQ(Samples("hot"), samples);
     }
+
+    TEST_F(ScriptProfileHookTest, EachHookAndHandlerIsCountedPerFile) {
+        WriteScript("hooks.luau", kAllHooks);
+        Load(ScriptNode("Actor", "hooks.luau"));
+        Frame();
+        Frame();
+        InputEvents::ActionEvent::Emit("Poke"_intern);
+        Script("Actor").OnPropertyWritten("script");
+
+        ASSERT_EQ(Script("Actor")._error, "");
+        for (const StringView hook : {"start", "update", "fixedUpdate", "stop", "ActionEvent"}) {
+            EXPECT_GT(Noted(hook), 0u) << String(hook).c_str();
+            EXPECT_EQ(Calls("hooks.luau", hook), Noted(hook)) << String(hook).c_str();
+        }
+    }
+
+    TEST_F(ScriptProfileHookTest, AReloadKeepsOneRowPerFileAndHook) {
+        WriteScript("swap.luau", kAllHooks);
+        Load(ScriptNode("Actor", "swap.luau"));
+        Frame();
+        const IntrusivePtr<ScriptClass> scriptClass = Runtime().GetClass(VirtualPath("swap.luau"));
+        WriteScript("swap.luau", Format("{}\n-- changed", kAllHooks));
+        ASSERT_EQ(Runtime().Reload(*scriptClass), ScriptReadResult::Swapped);
+        Frame();
+        // Written again, the component drops the class; the next one of the path counts into the same rows
+        Script("Actor").OnPropertyWritten("script");
+        Frame();
+
+        ASSERT_EQ(Script("Actor")._error, "");
+        for (const StringView hook : {"start", "update", "fixedUpdate", "stop", "save", "restore"}) {
+            EXPECT_EQ(Calls("swap.luau", hook), Noted(hook)) << String(hook).c_str();
+        }
+        EXPECT_EQ(Calls("swap.luau", "start"), 3u);
+        EXPECT_EQ(Rows("swap.luau"), 6u);
+    }
+
+    TEST_F(ScriptProfileHookTest, ASteadyFrameWithProfilingOnAllocatesNothing) {
+        WriteScript("steady.luau", R"(
+function S:start() self:on("ActionEvent", function(self) end) end
+function S:update(dt) local t = self:component("TransformComponent"); t.x = t.x + dt end)");
+        Load(ScriptNode("Actor", "steady.luau"));
+        const PoolString action = "Poke"_intern;
+        for (int i = 0; i < 4; ++i) {
+            InputEvents::ActionEvent::Emit(action);
+            Frame();
+        }
+        ASSERT_EQ(Script("Actor")._error, "");
+
+        ExpectNoAllocations([this, action] {
+            for (int i = 0; i < 16; ++i) {
+                InputEvents::ActionEvent::Emit(action);
+                Frame();
+            }
+        });
+    }
+
+#if BE_PROFILER
+    TEST_F(ScriptProfileHookTest, ATraceHoldsAZoneNamedAfterTheScriptAndHook) {
+        WriteScript("zone.luau", "function S:update() end");
+        Load(ScriptNode("Actor", "zone.luau"));
+        // Static: a pool thread may still hold a backend that was installed
+        static ChromeTraceBackend recorder;
+        Profiler::SetBackend(&recorder);
+        Frame();
+        Profiler::SetBackend(nullptr);
+
+        const String trace = recorder.WriteJson();
+        EXPECT_TRUE(Has(trace, Format("\"{}:update\"", VirtualPath("zone.luau")))) << trace.c_str();
+    }
+#endif
 
 }  // namespace BECore::Tests

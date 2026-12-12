@@ -3,6 +3,7 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Types/Types.h>
+#include <LuauHost/ScriptProfiler.h>
 #include <cstdint>
 
 namespace BECore {
@@ -53,8 +54,8 @@ namespace BECore {
     private:
         void OnUpdate(const SceneEvents::SceneUpdateEvent& event);
         void OnFixedUpdate(const SceneEvents::SceneFixedUpdateEvent& event);
-        /// Starts the script when nothing runs, then calls the frame hook @p method when the instance has it
-        void Tick(StringView method, bool ScriptInstance::* has, float deltaTime);
+        /// Starts the script when nothing runs, then calls the frame hook @p hook when the instance has it
+        void Tick(ScriptHook hook, bool ScriptInstance::* has, float deltaTime);
         /// Makes an instance and calls `start`, then `restore` with @p state when it is not empty
         void Start(const LuauRef& state);
         /// Drops the instance, with `stop` when it did not fail
@@ -67,10 +68,10 @@ namespace BECore {
         void ReleaseClass();
         /// Makes `error` the read error of the class, else the one of the run
         void ShowError();
-        /// Calls @p method of @p instance when it has one; false once it failed
-        bool CallIfPresent(ScriptInstance& instance, StringView method);
-        /// Whether @p instance has @p method; a failing lookup is an error of the instance
-        bool Has(ScriptInstance& instance, StringView method);
+        /// Calls @p hook of @p instance when it has one; false once it failed
+        bool CallIfPresent(ScriptInstance& instance, ScriptHook hook);
+        /// Whether @p instance has @p hook; a failing lookup is an error of the instance
+        bool Has(ScriptInstance& instance, ScriptHook hook);
         /// Logs the error; it stops this component only when @p instance and @p path are still what it runs
         void Fail(const ScriptInstance* instance, StringView path, StringView message);
 

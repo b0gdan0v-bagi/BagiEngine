@@ -87,8 +87,24 @@ namespace BECore {
         }
     }
 
-    std::expected<bool, String> ScriptClass::HasMethod(StringView name) const {
-        return _runtime->GetVm().HasMethod(_table, name);
+    std::expected<bool, String> ScriptClass::HasMethod(ScriptHook hook) const {
+        return _runtime->GetVm().HasMethod(_table, EnumUtils<ScriptHook>::ToString(hook));
+    }
+
+    ScriptHookProfile& ScriptClass::ProfileOf(ScriptHook hook) {
+        ScriptHookProfile*& profile = _hookProfiles[static_cast<size_t>(hook)];
+        if (profile == nullptr) {
+            profile = &ScriptProfiler::GetInstance().HookOf(_path, EnumUtils<ScriptHook>::ToString(hook));
+        }
+        return *profile;
+    }
+
+    ScriptHookProfile& ScriptClass::ProfileOf(const TypeInfo& event) {
+        ScriptHookProfile*& profile = _eventProfiles[&event];
+        if (profile == nullptr) {
+            profile = &ScriptProfiler::GetInstance().HookOf(_path, event.Name());
+        }
+        return *profile;
     }
 
     void ScriptClass::AddUser(ScriptComponent& user) {
@@ -108,27 +124,32 @@ namespace BECore {
         _runtime->_instances.erase(_id);
     }
 
-    std::expected<bool, String> ScriptInstance::HasMethod(StringView name) {
-        return _runtime->GetVm().HasMethod(_self, name);
+    std::expected<bool, String> ScriptInstance::HasMethod(ScriptHook hook) {
+        return _runtime->GetVm().HasMethod(_self, EnumUtils<ScriptHook>::ToString(hook));
     }
 
-    std::expected<void, String> ScriptInstance::Call(StringView method) {
-        return _runtime->GetVm().CallMethod(_self, method);
+    std::expected<void, String> ScriptInstance::Call(ScriptHook hook) {
+        const ScriptHookScope scope(_class->ProfileOf(hook));
+        return _runtime->GetVm().CallMethod(_self, EnumUtils<ScriptHook>::ToString(hook));
     }
 
-    std::expected<void, String> ScriptInstance::Call(StringView method, double argument) {
-        return _runtime->GetVm().CallMethod(_self, method, argument);
+    std::expected<void, String> ScriptInstance::Call(ScriptHook hook, double argument) {
+        const ScriptHookScope scope(_class->ProfileOf(hook));
+        return _runtime->GetVm().CallMethod(_self, EnumUtils<ScriptHook>::ToString(hook), argument);
     }
 
-    std::expected<void, String> ScriptInstance::Call(StringView method, const LuauRef& argument) {
-        return _runtime->GetVm().CallMethod(_self, method, argument);
+    std::expected<void, String> ScriptInstance::Call(ScriptHook hook, const LuauRef& argument) {
+        const ScriptHookScope scope(_class->ProfileOf(hook));
+        return _runtime->GetVm().CallMethod(_self, EnumUtils<ScriptHook>::ToString(hook), argument);
     }
 
-    std::expected<LuauRef, String> ScriptInstance::CallForValue(StringView method) {
-        return _runtime->GetVm().CallForValue(_self, method);
+    std::expected<LuauRef, String> ScriptInstance::CallForValue(ScriptHook hook) {
+        const ScriptHookScope scope(_class->ProfileOf(hook));
+        return _runtime->GetVm().CallForValue(_self, EnumUtils<ScriptHook>::ToString(hook));
     }
 
     std::expected<void, String> ScriptInstance::CallWithEvent(const LuauRef& function, const EventView& event) {
+        const ScriptHookScope scope(_class->ProfileOf(event.Type()));
         return _runtime->GetVm().CallWithEvent(function, _self, event);
     }
 
