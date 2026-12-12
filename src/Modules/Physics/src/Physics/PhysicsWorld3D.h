@@ -10,6 +10,7 @@
 namespace BECore {
 
     class ColliderComponent;
+    class IRenderer;
     class PhysicsWorld3DComponent;
     class RigidBodyComponent;
     class Scene;
@@ -27,6 +28,9 @@ namespace BECore {
     public:
         explicit PhysicsWorld3D(Scene& scene);
         ~PhysicsWorld3D() override;
+
+        /// The wireframes of `PhysicsDebugDraw`, while it is on, over a scene that this world simulates
+        void DrawOverlay(IRenderer& renderer) override;
 
         /// True while there is a Jolt world
         [[nodiscard]] bool IsBuilt() const;

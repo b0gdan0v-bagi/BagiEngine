@@ -41,6 +41,8 @@ namespace BECore {
         PhysicsPairKey3D key;
         PhysicsContactSide a;
         PhysicsContactSide b;
+        Vec3 point;          // in scene units: where the touch began, or where a step last saw it while the listener kept places
+        Vec3 normal;         // from a to b, of the same moment as the point
         bool ended = false;  // scratch of the read of a step
     };
 
@@ -83,8 +85,13 @@ namespace BECore {
             _hitSpeed = speed;
         }
 
-        /// Moves what the last step noted to @p out, which it clears first
-        void Take(Vector<PhysicsRawContact3D>& out);
+        /// Whether where a pair that touches already is now is kept too, for the debug draw; set between steps. What is noted is the same either way
+        void SetKeepPlaces(bool keep) {
+            _keepPlaces = keep;
+        }
+
+        /// Moves what the last step noted to @p noted and the places it kept to @p places, in the order they came; clears both first
+        void Take(Vector<PhysicsRawContact3D>& noted, Vector<PhysicsRawContact3D>& places);
 
         /// Forgets what was noted
         void Clear();
@@ -99,10 +106,12 @@ namespace BECore {
         bool IsTouching(const PhysicsPairKey3D& key) const;
 
         Mutex _mutex{BE_LOCK_SITE("Physics contacts 3D")};
-        Vector<PhysicsRawContact3D> _noted;  // under _mutex
+        Vector<PhysicsRawContact3D> _noted;   // under _mutex
+        Vector<PhysicsRawContact3D> _places;  // under _mutex
         const Vector<PhysicsTouch3D>* _touching = nullptr;
         float _hitSpeed = 0.0f;
         bool _layersUsed = false;
+        bool _keepPlaces = false;
     };
 
 }  // namespace BECore
