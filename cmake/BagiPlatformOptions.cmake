@@ -109,8 +109,8 @@ if(ENGINE_TARGET_ANDROID)
     message(STATUS "Target: Android (${ANDROID_ABI}, API ${ANDROID_PLATFORM_LEVEL}), Vulkan, SDL GPU, remote control and tests are forced off, WebGL (GLES 3.0) on")
 endif()
 
-# BE_CONTROL_LINK: the page may dial the control bridge of this machine (.claude/rules/control-web-link.md). Whoever holds the other end drives the
-# game, so only the web Debug build has the code and no option adds it to a page that is shipped
+# BE_CONTROL_LINK: the page may dial the control bridge of this machine or the gateway of its own host (.claude/rules/control-web-link.md). Whoever
+# holds the other end drives the game, so only the web Debug build has the code and no option adds it to a page that is shipped
 if(ENGINE_TARGET_WEB AND CMAKE_BUILD_TYPE STREQUAL "Debug")
     add_compile_definitions(BE_CONTROL_LINK=1)
     message(STATUS "Control link: ENABLED (web Debug)")

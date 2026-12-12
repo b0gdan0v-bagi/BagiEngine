@@ -90,8 +90,50 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(ControlLinkQueryTest, ControlHostAloneAsksForTheHostedLink) {
+        const Optional<ControlLinkSettings> hosted = Parsed("?fullscreen=0&control=host");
+        ASSERT_TRUE(hosted.has_value());
+        EXPECT_TRUE(hosted->hosted);
+        EXPECT_TRUE(hosted->address.empty());
+        EXPECT_TRUE(hosted->token.empty());
+        EXPECT_FALSE(hosted->manualClock);
+
+        for (const StringView query : {"control=host&controlToken=abc", "controlToken=abc&control=host", "control=host&controlToken", "control=host&controlClock=manual", "control=host&controlClock",
+                                       "control=HOST", "control=host/"}) {
+            EXPECT_FALSE(ParseControlLinkQuery(query).has_value()) << String(query).c_str();
+        }
+    }
+
+    TEST(ControlLinkQueryTest, AHostedPageDialsItsOwnHost) {
+        struct Page {
+            StringView protocol;
+            StringView host;
+            StringView address;
+        };
+        for (const Page& page :
+             {Page{"https:", "engine.example.com", "wss://engine.example.com/agent/link"}, Page{"https:", "engine.example.com:8443", "wss://engine.example.com:8443/agent/link"},
+              Page{"http:", "localhost", "ws://localhost/agent/link"}, Page{"http:", "127.0.0.1:8080", "ws://127.0.0.1:8080/agent/link"}, Page{"http:", "[::1]:8080", "ws://[::1]:8080/agent/link"}}) {
+            const auto address = HostedControlLinkAddress(page.protocol, page.host);
+            ASSERT_TRUE(address.has_value()) << String(page.host).c_str();
+            EXPECT_EQ(*address, page.address);
+        }
+    }
+
+    TEST(ControlLinkQueryTest, AHostedPageDialsNothingElse) {
+        struct Page {
+            StringView protocol;
+            StringView host;
+        };
+        for (const Page& page :
+             {Page{"http:", "engine.example.com"}, Page{"http:", "localhost.example.com"}, Page{"http:", "192.168.0.2:8080"}, Page{"http:", ""}, Page{"https:", ""}, Page{"https:", "user@example.com"},
+              Page{"https:", "example.com/path"}, Page{"https:", "exam ple.com"}, Page{"file:", ""}, Page{"file:", "localhost"}, Page{"ws:", "localhost"}}) {
+            EXPECT_FALSE(HostedControlLinkAddress(page.protocol, page.host).has_value()) << String(page.protocol).c_str() << String(page.host).c_str();
+        }
+    }
+
     TEST(ControlLinkQueryTest, AnErrorNeverHoldsTheToken) {
-        for (const StringView query : {"controlToken=hush.hush", "controlToken=hush&control=ws://hush.example.com", "controlToken=hush&controlClock=hush"}) {
+        for (const StringView query : {"controlToken=hush.hush", "controlToken=hush&control=ws://hush.example.com", "controlToken=hush&controlClock=hush", "controlToken=hush&control=host",
+                                       "control=hush", "control=host&controlClock=hush"}) {
             const auto parsed = ParseControlLinkQuery(query);
             ASSERT_FALSE(parsed.has_value()) << String(query).c_str();
             EXPECT_EQ(parsed.error().find("hush"), String::npos) << parsed.error().c_str();
@@ -172,6 +214,18 @@ namespace BECore::Tests {
         Poll();
         ASSERT_EQ(_transports.Last().sent.size(), 1u);
         EXPECT_EQ(_transports.Last().sent[0], R"({"bagiControlLink":1,"token":"secret_Token-1"})");
+    }
+
+    TEST_F(ControlLinkTest, TheHostedHelloHasNoToken) {
+        ControlLinkSettings settings;
+        settings.address = "wss://engine.example.com/agent/link";
+        settings.hosted = true;
+        _link = MakeUnique<ControlLink>(_service, std::move(settings), _transports.Factory());
+
+        Open();
+        EXPECT_EQ(_transports.Last().url, "wss://engine.example.com/agent/link");
+        ASSERT_EQ(_transports.Last().sent.size(), 1u);
+        EXPECT_EQ(_transports.Last().sent[0], R"({"bagiControlLink":1})");
     }
 
     TEST_F(ControlLinkTest, AnswersOnTheChannelOfTheRequest) {

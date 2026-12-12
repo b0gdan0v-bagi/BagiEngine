@@ -9,11 +9,12 @@ paths:
   - "tools/web/tests/test_web_game.py"
   - "tests/BECore/ControlLinkTest.cpp"
   - "src/Modules/RoomClient/src/RoomClient/EmscriptenRoomTransport.*"
+  - "tools/agentremote/agentremote_link.py"
 ---
 
-# The control link: a game in a browser page and the bridge on this machine
+# The control link: a game in a browser page, and the bridge or a host's gateway
 
-A page cannot listen on a port, so the direction is reversed: the page dials `tools/control/bagi_bridge.py` on the same machine, and the bridge offers the control endpoint of a desktop game (`src/Modules/RemoteControl/CLAUDE.md`), so `BagiControlClient`, `GameSession.connect` and the MCP server need nothing of their own. The bridge parses no JSON but the hello: requests and answers pass byte for byte. A change of the protocol changes the bridge, the page's end of the link and the remote gateway's end (`tools/agentremote/agentremote_link.py`) together.
+A page cannot listen on a port, so the direction is reversed: the page dials `tools/control/bagi_bridge.py` on the same machine, and the bridge offers the control endpoint of a desktop game (`src/Modules/RemoteControl/CLAUDE.md`), so `BagiControlClient`, `GameSession.connect` and the MCP server need nothing of their own. A hosted page dials the gateway of its own host instead ("The hosted mode"). The bridge parses no JSON but the hello: requests and answers pass byte for byte. A change of the protocol changes the bridge, the page's end of the link and the remote gateway's end (`tools/agentremote/agentremote_link.py`) together.
 
 ```bash
 python3 tools/control/bagi_bridge.py [--control-port 8765] [--page-port 8766] [--token T] [--origin URL ...]
@@ -51,7 +52,7 @@ The page retries after every close but 1008: after 1 s, doubling to 10 s, and fr
 ```
 
 - **Only a web Debug build dials** (`web-debug`, `web-editor`; `BE_CONTROL_LINK`, `cmake/BagiPlatformOptions.cmake`). No option adds it to another build.
-- `controlToken` is the switch. Without `control` the page dials the bridge's default page port; `controlClock=manual` is what `--manual-clock` is to a desktop game, from the first frame on. Values are taken as written (no percent-decoding) and the first of a repeated parameter counts. A query that cannot be read is one warning: the page does not dial and keeps the real clock.
+- `controlToken` is the switch of the bridge, `control=host` that of the hosted mode. Without `control` the page dials the bridge's default page port; `controlClock=manual` is what `--manual-clock` is to a desktop game, from the first frame on. Values are taken as written (no percent-decoding) and the first of a repeated parameter counts. A query that cannot be read is one warning: the page does not dial and keeps the real clock.
 
 `ControlLink` (`src/Application/`; the browser's half is `ControlLinkPage`) is polled once a frame, before `ControlService::Drain()`, the idle pass of the manual clock included, and runs on any `IRoomTransport`, so `ControlLinkTest` drives it on the desktop over the rooms' fake one.
 
@@ -90,6 +91,15 @@ It serves the dist with `serve.py`, runs the bridge on the control port with a t
 
 Run in headless Chromium and Playwright's WebKit with `BagiStress` and the `BagiDemo` editor page; Safari itself, a headed window and a hosted `https` page have not run.
 
+## The hosted mode
+
+`?control=host` makes the page dial the gateway its own host mounts at `/agent` (`tools/agentremote/CLAUDE.md`, "The tab link"). With `controlToken` or `controlClock` the query cannot be read.
+
+- **Address:** `wss://<the page's location.host>/agent/link`. The path is a constant and nothing of the address comes from the query. An `http:` page dials `ws://` for a loopback host alone.
+- **Hello:** `{"bagiControlLink":1}` with no `token`: the session cookie the browser sends with the upgrade says whose page it is.
+- **Refused before the accept** (another path, `Host`, `Origin`, no room for a tab): the page sees a failed dial and retries.
+- **Closed with 1008**, so the page stops: `sign_in` (no session), `bad_hello`, `flood`, and `replaced` (a newer tab of the same user wins, where the bridge refuses the newer page). Every other close is retried.
+
 ## The control side
 
 - **The port listens only while a page is linked.** When the page goes, the listener closes and every client is closed with 1001, so a client sees what it sees of a desktop game that is not running or has quit. It opens again for the next page.
@@ -100,8 +110,9 @@ Run in headless Chromium and Playwright's WebKit with `BagiStress` and the `Bagi
 
 The link gives whoever holds the other end the whole control API of the page's game.
 
-- Both listeners bind 127.0.0.1 only.
-- The page dials a loopback `ws://` address only (`localhost`, `127.0.0.1`, `[::1]`): anyone can craft a link to a hosted page, and it must not hand the game to their machine.
+- Both listeners of the bridge bind 127.0.0.1 only.
+- The query names a loopback `ws://` address only (`localhost`, `127.0.0.1`, `[::1]`), and the one other address a page dials is its own host's: anyone can craft a link to a hosted page, and it must not hand the game to their machine.
+- A hosted link stands on the host's session, on an `Origin` the gateway requires and matches exactly (a foreign page's upgrade carries the cookie too) and on the fixed path. A crafted link can at most link a signed-in user's page to that user's own tokens.
 - A page is linked only when all of these hold: `Host` names the loopback (DNS rebinding); `Origin` is there and is an `http(s)` page of the loopback or one named with `--origin` (scheme, host and port exact), else 403; the hello has the token, compared with `hmac.compare_digest`. `Origin` keeps foreign sites out, not programs, and any local development server is a loopback origin: the token is what makes it the page the person opened.
 - The token is random unless `--token` gives it. The bridge prints it once, in the page query, and logs it nowhere.
 - The control side has no token, as the desktop server: any local process may connect.
