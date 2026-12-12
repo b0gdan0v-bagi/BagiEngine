@@ -6,6 +6,7 @@
 #include <Common/AllocCheck.h>
 #include <Common/LogRecorder.h>
 #include <Physics/Components/BoxColliderComponent.h>
+#include <Physics/Components/DistanceJointComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <cmath>
 
@@ -44,6 +45,17 @@ namespace BECore::Tests {
             return std::hypot(gap.x, gap.y);
         }
 
+        /// A world with no gravity, so a joined body stays where it was authored, with the attributes @p attributes
+        String StillWorld(StringView attributes = {}) {
+            return Format(R"(<node name="World3D"><components><component type="PhysicsWorld3DComponent" {}><gravity x="0" y="0" z="0"/></component></components></node>)", attributes);
+        }
+
+        /// A joint of the kind @p kind between the bodies of two nodes, with the elements @p children
+        String JointNode(StringView name, StringView kind, StringView bodyA, StringView bodyB, StringView attributes = {}, StringView children = {}) {
+            return Format(R"(<node name="{}"><components><component type="{}JointComponent" bodyA="{}" bodyB="{}" {}>{}</component></components></node>)", name, kind, bodyA, bodyB, attributes,
+                          children);
+        }
+
         /// The vertices are the 12 edges of the box about @p center with the half sides given, as the camera shows it: all of them and nothing else
         void ExpectWireBox(const Vector<GeometryVertex>& vertices, const Vec3& center, const Vec3& halfX, const Vec3& halfY, const Vec3& halfZ) {
             Array<Vec2, 8> corners;
@@ -76,6 +88,36 @@ namespace BECore::Tests {
                 }
             }
             return near;
+        }
+
+        struct DrawnLine {
+            Vec2 from;
+            Vec2 to;
+        };
+
+        /// The line each quad of @p color draws; a point is a line across itself
+        Vector<DrawnLine> LinesOf(const Vector<GeometryVertex>& vertices, b2HexColor color) {
+            Vector<DrawnLine> lines;
+            for (size_t i = 0; i + 3 < vertices.size(); i += 4) {
+                const auto middle = [&](size_t a, size_t b) { return Vec2{vertices[i + a].x + vertices[i + b].x, vertices[i + a].y + vertices[i + b].y} * 0.5f; };
+                if (IsColor(vertices[i].color, color)) {
+                    lines.push_back({middle(0, 3), middle(1, 2)});
+                }
+            }
+            return lines;
+        }
+
+        /// Whether a line or a point of @p color passes where the camera shows @p place
+        bool IsDrawnAt(const Vector<GeometryVertex>& vertices, const Vec3& place, b2HexColor color) {
+            const Vector<DrawnLine> lines = LinesOf(vertices, color);
+            return eastl::any_of(lines.begin(), lines.end(), [&place](const auto& line) { return DistanceToSegment(Project(place), line.from, line.to) <= kLineReach; });
+        }
+
+        /// Whether a line of @p color runs from where the camera shows @p from to where it shows @p to
+        bool IsLineDrawn(const Vector<GeometryVertex>& vertices, const Vec3& from, const Vec3& to, b2HexColor color) {
+            const auto isAt = [](const Vec2& end, const Vec3& place) { return std::hypot(end.x - Project(place).x, end.y - Project(place).y) <= kLineReach; };
+            const Vector<DrawnLine> lines = LinesOf(vertices, color);
+            return eastl::any_of(lines.begin(), lines.end(), [&](const auto& line) { return isAt(line.from, from) && isAt(line.to, to); });
         }
 
         /// The one contact drawn, alone: a point where the camera shows @p place and a normal straight up from it, as from a floor listed before what rests on it
@@ -119,6 +161,12 @@ namespace BECore::Tests {
             /// A 3D scene with a camera and @p nodes
             void LoadSeen(StringView nodes) {
                 Load(Format("{}{}{}", kWorld3D, kCamera, nodes));
+            }
+
+            /// A scene of joints and bodies with no gravity, built by one step
+            void LoadJoined(StringView nodes, StringView worldAttributes = {}) {
+                Load(Format("{}{}{}", StillWorld(worldAttributes), kCamera, nodes));
+                Step();
             }
 
             Vector<GeometryVertex> Draw() {
@@ -384,13 +432,148 @@ namespace BECore::Tests {
 #endif
     }
 
+    TEST_F(PhysicsDebugDraw3DTest, AJointShowsWithItsLayerAloneAndGoesAtOnceWhenDisabledOrRemoved) {
+        const ScopedDebugDraw debug;
+        debug->shapes = false;
+        debug->contacts = false;
+        ASSERT_NO_FATAL_FAILURE(LoadSeen(Format("{}{}{}", BodyNode("Pivot", -3.0f, 0.0f, "Static", {}), BodyNode("Bob", 3.0f, 0.0f, "Static", {}), JointNode("Joint", "Distance", "Pivot", "Bob"))));
+        EXPECT_TRUE(Draw().empty());
+        Step();
+
+        const Vector<GeometryVertex> joined = Draw();
+        EXPECT_TRUE(IsDrawnAt(joined, {}, b2_colorWhite));
+        debug->joints = false;
+        EXPECT_TRUE(Draw().empty());
+        debug->joints = true;
+
+        Component<DistanceJointComponent>("Joint").SetEnabled(false);
+        EXPECT_TRUE(Draw().empty());
+        Component<DistanceJointComponent>("Joint").SetEnabled(true);
+        ASSERT_FALSE(Draw().empty());
+
+        Main().GetRootNode().RemoveChild(&Node("Joint"));
+        EXPECT_TRUE(Draw().empty());
+    }
+
+    TEST_F(PhysicsDebugDraw3DTest, EveryKindOfJointShowsItsAnchorsInItsColours) {
+        const ScopedDebugDraw debug;
+        debug->shapes = false;
+        debug->contacts = false;
+        const String hinge = Format("{}{}{}", BodyNode("HingeA", -6.0f, 3.0f, "Static", {}), BodyNode("HingeB", -5.0f, 3.0f, "Dynamic", {}),
+                                    JointNode("Hinge", "Revolute", "HingeA", "HingeB", {}, R"(<axis x="0" y="1" z="0"/><anchorB x="-1"/>)"));
+        const String slider = Format("{}{}{}", BodyNode("SliderA", 3.0f, 3.0f, "Static", {}), BodyNode("SliderB", 5.0f, 3.0f, "Dynamic", {}),
+                                     JointNode("Slider", "Prismatic", "SliderA", "SliderB", {}, R"(<axis x="1" y="0" z="0"/>)"));
+        const String distance = Format("{}{}{}", BodyNode("RodA", -6.0f, -3.0f, "Static", {}), BodyNode("RodB", -2.0f, -3.0f, "Dynamic", {}), JointNode("Rod", "Distance", "RodA", "RodB"));
+        const String weld = Format("{}{}{}", BodyNode("WeldA", 3.0f, -3.0f, "Static", {}), BodyNode("WeldB", 7.0f, -3.0f, "Dynamic", {}),
+                                   JointNode("Weld", "Weld", "WeldA", "WeldB", {}, R"(<anchorA x="2"/><anchorB x="-2"/>)"));
+        ASSERT_NO_FATAL_FAILURE(LoadJoined(Format("{}{}{}{}", hinge, slider, distance, weld)));
+
+        const Vector<GeometryVertex> vertices = Draw();
+
+        EXPECT_TRUE(IsDrawnAt(vertices, {-6.0f, 3.0f, 0.0f}, b2_colorGold));
+        EXPECT_TRUE(IsDrawnAt(vertices, {-6.0f, 3.2f, 0.0f}, b2_colorGray)) << "the axis of the hinge";
+        EXPECT_TRUE(IsDrawnAt(vertices, {-6.0f, 2.8f, 0.0f}, b2_colorGray));
+        EXPECT_TRUE(IsDrawnAt(vertices, {-5.8f, 3.0f, 0.0f}, b2_colorBlue)) << "the arm of body B";
+
+        EXPECT_TRUE(IsDrawnAt(vertices, {3.0f, 3.0f, 0.0f}, b2_colorGray));
+        EXPECT_TRUE(IsDrawnAt(vertices, {5.0f, 3.0f, 0.0f}, b2_colorBlue));
+        EXPECT_TRUE(IsDrawnAt(vertices, {4.5f, 3.0f, 0.0f}, b2_colorDimGray));
+        EXPECT_TRUE(IsLineDrawn(vertices, {2.0f, 3.0f, 0.0f}, {4.0f, 3.0f, 0.0f}, b2_colorGray)) << "the axis of the slider";
+
+        EXPECT_TRUE(IsLineDrawn(vertices, {-6.0f, -3.0f, 0.0f}, {-2.0f, -3.0f, 0.0f}, b2_colorWhite));
+
+        EXPECT_TRUE(IsLineDrawn(vertices, {3.0f, -3.0f, 0.0f}, {5.0f, -3.0f, 0.0f}, b2_colorDarkOrange));
+        EXPECT_TRUE(IsLineDrawn(vertices, {5.0f, -3.0f, 0.0f}, {7.0f, -3.0f, 0.0f}, b2_colorDarkCyan));
+        EXPECT_TRUE(IsDrawnAt(vertices, {5.25f, -3.0f, 0.125f}, b2_colorDarkOrange)) << "the box of body A";
+    }
+
+    TEST_F(PhysicsDebugDraw3DTest, AnAnchorOfATurnedBodyWithAnOffsetColliderIsDrawnWhereItWasAuthored) {
+        const ScopedDebugDraw debug;
+        debug->shapes = false;
+        // A quarter turn about Z, so the centre of mass is 2 above the node and the anchor 1 above it
+        const String bob = BodyNode("Bob", 2.0f, 0.0f, "Dynamic", R"(<component type="BoxColliderComponent"><size x="1" y="1" z="1"/><offset x="2"/></component>)",
+                                    R"(<rotation x="0" y="0" z="0.70710678" w="0.70710678"/>)");
+        ASSERT_NO_FATAL_FAILURE(LoadJoined(Format("{}{}{}", BodyNode("Pivot", -4.0f, 1.0f, "Static", {}), bob, JointNode("Rod", "Distance", "Pivot", "Bob", {}, R"(<anchorB x="1"/>)"))));
+
+        EXPECT_TRUE(IsLineDrawn(Draw(), {-4.0f, 1.0f, 0.0f}, {2.0f, 1.0f, 0.0f}, b2_colorWhite));
+    }
+
+    TEST_F(PhysicsDebugDraw3DTest, TheArmsOfAHingeLimitStandAtItsAnglesFromTheZeroOfTheJoint) {
+        const ScopedDebugDraw debug;
+        debug->shapes = false;
+        // Body B is authored a quarter turn ahead of body A, which is the zero all the same
+        const String nodes = Format("{}{}{}", BodyNode("Pivot", 0.0f, 0.0f, "Static", {}), BodyNode("Arm", 0.0f, 0.0f, "Dynamic", {}, R"(<rotation x="0" y="0" z="0.70710678" w="0.70710678"/>)"),
+                                    JointNode("Hinge", "Revolute", "Pivot", "Arm", R"(enableLimit="true" lowerAngle="-45" upperAngle="90")"));
+        ASSERT_NO_FATAL_FAILURE(LoadJoined(nodes, R"(unitsPerMeter="10")"));
+        // A quarter of a metre
+        constexpr float kArm = 2.5f;
+        const float diagonal = kArm * std::sqrt(0.5f);
+
+        const Vector<GeometryVertex> zero = Draw();
+
+        EXPECT_TRUE(IsLineDrawn(zero, {}, {diagonal, -diagonal, 0.0f}, b2_colorGreen));
+        EXPECT_TRUE(IsLineDrawn(zero, {}, {0.0f, kArm, 0.0f}, b2_colorRed));
+        EXPECT_TRUE(IsLineDrawn(zero, {}, {kArm, 0.0f, 0.0f}, b2_colorBlue));
+
+        // An eighth of a turn further: the arm of body B follows it, the limit stays with body A
+        Require(Node("Arm").FindTransform()).SetRotation({0.0f, 0.0f, 0.9238795f, 0.3826834f});
+        Step();
+        const Vector<GeometryVertex> turned = Draw();
+
+        EXPECT_TRUE(IsLineDrawn(turned, {}, {diagonal, diagonal, 0.0f}, b2_colorBlue));
+        EXPECT_TRUE(IsLineDrawn(turned, {}, {0.0f, kArm, 0.0f}, b2_colorRed));
+    }
+
+    TEST_F(PhysicsDebugDraw3DTest, TheEndsOfASliderLimitStandAlongItsAxisFromTheAnchorOfBodyA) {
+        const ScopedDebugDraw debug;
+        debug->shapes = false;
+        const String nodes = Format("{}{}{}", BodyNode("Rail", 0.0f, 0.0f, "Static", {}), BodyNode("Cart", 3.0f, 0.0f, "Dynamic", {}),
+                                    JointNode("Slider", "Prismatic", "Rail", "Cart", R"(enableLimit="true" lowerTranslation="-8" upperTranslation="5")", R"(<axis x="1" y="0" z="0"/>)"));
+        ASSERT_NO_FATAL_FAILURE(LoadJoined(nodes, R"(unitsPerMeter="10")"));
+
+        const Vector<GeometryVertex> vertices = Draw();
+
+        EXPECT_TRUE(IsDrawnAt(vertices, {-8.0f, 0.0f, 0.0f}, b2_colorGreen));
+        EXPECT_FALSE(IsDrawnAt(vertices, {5.0f, 0.0f, 0.0f}, b2_colorGreen));
+        EXPECT_TRUE(IsDrawnAt(vertices, {5.0f, 0.0f, 0.0f}, b2_colorRed));
+        EXPECT_FALSE(IsDrawnAt(vertices, {-8.0f, 0.0f, 0.0f}, b2_colorRed));
+        EXPECT_TRUE(IsLineDrawn(vertices, {-8.0f, 0.0f, 0.0f}, {5.0f, 0.0f, 0.0f}, b2_colorGray));
+    }
+
+    TEST_F(PhysicsDebugDraw3DTest, ADistanceLimitShowsOnlyTheBoundsThatWereWritten) {
+        const ScopedDebugDraw debug;
+        debug->shapes = false;
+        const auto spring = [](StringView name, StringView bodyA, StringView bodyB, StringView bounds) {
+            return JointNode(name, "Distance", bodyA, bodyB, Format(R"(enableSpring="true" springHertz="2" enableLimit="true" {})", bounds));
+        };
+        const String nodes =
+            Format("{}{}{}{}{}{}", BodyNode("Both", -5.0f, 3.0f, "Static", {}), BodyNode("BothBob", 0.0f, 3.0f, "Dynamic", {}), spring("Two", "Both", "BothBob", R"(minLength="2" maxLength="8")"),
+                   BodyNode("Upper", -5.0f, -3.0f, "Static", {}), BodyNode("UpperBob", 0.0f, -3.0f, "Dynamic", {}), spring("One", "Upper", "UpperBob", R"(maxLength="8")"));
+        ASSERT_NO_FATAL_FAILURE(LoadJoined(nodes));
+
+        const Vector<GeometryVertex> vertices = Draw();
+
+        EXPECT_TRUE(IsDrawnAt(vertices, {-3.0f, 3.0f, 0.0f}, b2_colorLightGreen));
+        EXPECT_TRUE(IsDrawnAt(vertices, {3.0f, 3.0f, 0.0f}, b2_colorRed));
+        EXPECT_TRUE(IsLineDrawn(vertices, {-3.0f, 3.0f, 0.0f}, {3.0f, 3.0f, 0.0f}, b2_colorGray));
+        EXPECT_TRUE(IsDrawnAt(vertices, {3.0f, -3.0f, 0.0f}, b2_colorRed));
+        EXPECT_FALSE(IsDrawnAt(vertices, {-5.0f, -3.0f, 0.0f}, b2_colorLightGreen));
+        EXPECT_FALSE(IsDrawnAt(vertices, {1.0f, -3.0f, 0.0f}, b2_colorGray));
+    }
+
     TEST_F(PhysicsDebugDraw3DTest, ASteadyFrameAllocatesNothing) {
         const ScopedDebugDraw debug;
         debug->bounds = true;
         // The ball rests on the floor from the first step, so the frames of the built world draw a contact too
-        const String nodes = Format("{}{}{}{}{}", ContactFloor3D(), ContactBall3D("Ball", -6.0f, 0.5f), BodyNode("Sphere", -3.0f, 0.0f, "Static", kSphere),
-                                    BodyNode("Hull", 0.0f, 0.0f, "Static", Format(R"(<component type="ConvexHullColliderComponent" model="{}"/>)", ModelFile("gem.glb"))),
-                                    BodyNode("Mesh", 3.0f, 0.0f, "Static", Format(R"(<component type="MeshColliderComponent" model="{}"/>)", ModelFile("big.glb"))));
+        const String shapes = Format("{}{}{}{}{}", ContactFloor3D(), ContactBall3D("Ball", -6.0f, 0.5f), BodyNode("Sphere", -3.0f, 0.0f, "Static", kSphere),
+                                     BodyNode("Hull", 0.0f, 0.0f, "Static", Format(R"(<component type="ConvexHullColliderComponent" model="{}"/>)", ModelFile("gem.glb"))),
+                                     BodyNode("Mesh", 3.0f, 0.0f, "Static", Format(R"(<component type="MeshColliderComponent" model="{}"/>)", ModelFile("big.glb"))));
+        const String bodies = Format("{}{}", BodyNode("Pivot", -2.0f, 5.0f, "Static", {}), BodyNode("Bob", 2.0f, 5.0f, "Dynamic", {}));
+        const String joints =
+            Format("{}{}{}{}", JointNode("Hinge", "Revolute", "Pivot", "Bob", R"(enableLimit="true" lowerAngle="-45" upperAngle="45")", R"(<anchorB x="-4"/>)"),
+                   JointNode("Slider", "Prismatic", "Pivot", "Bob", R"(enableLimit="true" lowerTranslation="-1" upperTranslation="5")", R"(<axis x="1" y="0" z="0"/>)"),
+                   JointNode("Spring", "Distance", "Pivot", "Bob", R"(enableSpring="true" springHertz="2" enableLimit="true" minLength="1" maxLength="6")"), JointNode("Weld", "Weld", "Pivot", "Bob"));
+        const String nodes = Format("{}{}{}", shapes, bodies, joints);
         ASSERT_NO_FATAL_FAILURE(LoadSeen(nodes));
         const auto frame = [this] {
             _renderer->ClearCalls();
@@ -406,6 +589,9 @@ namespace BECore::Tests {
         warm();
         const AllocCount built = CountAllocations(frame);
         ASSERT_FALSE(_renderer->calls.empty());
+        for (const b2HexColor color : {b2_colorGreen, b2_colorDimGray, b2_colorLightGreen, b2_colorDarkOrange}) {
+            EXPECT_GT(CountColor(_renderer->calls.front().vertices, color), 0u);
+        }
 
         if (!AllocTracker::kEnabled) {
             GTEST_SKIP() << kNoAllocTracker;
