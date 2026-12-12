@@ -1,0 +1,531 @@
+#include "ScriptHost.h"
+
+#include <BECore/Reflection/LeafConvert.h>
+#include <BECore/Reflection/MethodCall.h>
+#include <BECore/Reflection/PropertyAccess.h>
+#include <cmath>
+
+namespace BECore {
+
+    namespace {
+
+        std::unexpected<ScriptError> Refuse(ScriptStatus code, String message) {
+            return std::unexpected(ScriptError{code, std::move(message)});
+        }
+
+        /// The library's refusal under the same name
+        std::unexpected<ScriptError> Refuse(PropertyError error) {
+            const ScriptStatus code = EnumUtils<ScriptStatus>::FromString(EnumUtils<PropertyErrorCode>::ToString(error.code));
+            return Refuse(code, std::move(error.message));
+        }
+
+        std::unexpected<ScriptError> RefusePath(ScriptStatus code, StringView path, StringView reason) {
+            return Refuse(code, Format("path '{}': {}", ShownName(path), reason));
+        }
+
+        /// The value a by-name write takes; empty for a value it does not take
+        Optional<PropertyValue> ToPropertyValue(const ScriptValue& value) {
+            if (const bool* flag = std::get_if<bool>(&value)) {
+                return PropertyValue(std::in_place_type<bool>, *flag);
+            }
+            if (const int64_t* signedValue = std::get_if<int64_t>(&value)) {
+                return PropertyValue(std::in_place_type<int64_t>, *signedValue);
+            }
+            if (const uint64_t* unsignedValue = std::get_if<uint64_t>(&value)) {
+                return PropertyValue(std::in_place_type<uint64_t>, *unsignedValue);
+            }
+            if (const double* number = std::get_if<double>(&value)) {
+                return PropertyValue(std::in_place_type<double>, *number);
+            }
+            if (const StringView* text = std::get_if<StringView>(&value)) {
+                return PropertyValue(std::in_place_type<String>, String(text->data(), text->size()));
+            }
+            return std::nullopt;
+        }
+
+        std::unexpected<ScriptError> RefuseValue(StringView path) {
+            return RefusePath(ScriptStatus::unsupported_type, path, "no value and a handle cannot be written");
+        }
+
+        /// Why a math value does not go where @p path leads: what a read of the path says, or a mismatch with the leaf it gives
+        std::unexpected<ScriptError> RefuseMath(TypedRef object, StringView path) {
+            auto read = GetProperty(object, path);
+            if (!read) {
+                return Refuse(std::move(read.error()));
+            }
+            return RefusePath(ScriptStatus::type_mismatch, path, "the field does not take a math value");
+        }
+
+        ScriptValue ReadMath(MathType type, const void* address) {
+            switch (type) {
+                case MathType::Vec2:
+                    return *static_cast<const Vec2*>(address);
+                case MathType::Vec3:
+                    return *static_cast<const Vec3*>(address);
+                case MathType::Vec4:
+                    return *static_cast<const Vec4*>(address);
+                case MathType::IVec2:
+                    return *static_cast<const IVec2*>(address);
+                case MathType::Quat:
+                    return *static_cast<const Quat*>(address);
+                case MathType::Rect:
+                    return *static_cast<const Rect*>(address);
+                case MathType::Color:
+                    return *static_cast<const Color*>(address);
+            }
+            return {};
+        }
+
+        /// Takes the components a math value writes of itself and keeps the first that a field of these attributes refuses
+        class ComponentCheck {
+        public:
+            explicit ComponentCheck(const FieldAttributes& attributes) : _attributes(attributes) {}
+
+            template <typename T>
+            void WriteAttribute(StringView /*name*/, T component) {
+                if (_refusal) {
+                    return;
+                }
+                if constexpr (std::is_floating_point_v<T>) {
+                    if (!std::isfinite(component)) {
+                        _refusal = LeafRefusal{PropertyErrorCode::out_of_range, "the number is not finite"};
+                        return;
+                    }
+                }
+                if (const auto inside = CheckLeafRange(_attributes, static_cast<double>(component)); !inside) {
+                    _refusal = inside.error();
+                }
+            }
+
+            [[nodiscard]] const Optional<LeafRefusal>& Refusal() const {
+                return _refusal;
+            }
+
+        private:
+            const FieldAttributes& _attributes;
+            Optional<LeafRefusal> _refusal;
+        };
+
+        /// The subobject of the type a property was resolved in
+        Optional<TypedRef> BaseOf(TypedRef object, const CompiledPath& compiled, const TypeRegistry& registry) {
+            const TypedRef base = object.type->Hash() == compiled.root->Hash() ? object : object.Base(*compiled.root, registry);
+            if (!base) {
+                return std::nullopt;
+            }
+            return base;
+        }
+
+        std::unexpected<ScriptError> RefuseType(const TypedRef& object, const CompiledPath& compiled, StringView path) {
+            return Refuse(ScriptStatus::type_mismatch, Format("path '{}': the object is a '{}', the property was resolved for '{}'", ShownName(path), object.type->Name(), compiled.root->Name()));
+        }
+
+    }  // namespace
+
+    std::expected<ScriptHandle, ScriptError> ScriptHost::Root(StringView name) {
+        const ControlRoot* root = _roots.Find(name);
+        if (root == nullptr) {
+            return Refuse(ScriptStatus::unknown_root, Format("there is no root '{}'", ShownName(name)));
+        }
+        if (!(root->resolve ? root->resolve() : TypedRef{})) {
+            return Refuse(ScriptStatus::no_object, Format("the root '{}' has no object now", ShownName(name)));
+        }
+        if (const auto found = _rootSlots.find(name); found != _rootSlots.end()) {
+            return HandleOf(found->second);
+        }
+        const uint32_t index = AllocateSlot();
+        _slots[index].kind = ScriptSlotKind::Root;
+        _slots[index].name.assign(name.data(), name.size());
+        _rootSlots.emplace(_slots[index].name, index);
+        return HandleOf(index);
+    }
+
+    std::expected<ScriptHandle, ScriptError> ScriptHost::Attach(TypedRef object, bool allowInterning) {
+        if (!object) {
+            return Refuse(ScriptStatus::no_object, "there is no object to attach");
+        }
+        const uint32_t index = AllocateSlot();
+        _slots[index].kind = ScriptSlotKind::Attached;
+        _slots[index].object = object;
+        _slots[index].allowInterning = allowInterning;
+        return HandleOf(index);
+    }
+
+    std::expected<void, ScriptError> ScriptHost::Detach(ScriptHandle handle) {
+        if (!IsAlive(handle)) {
+            return Refuse(ScriptStatus::stale_handle, "the handle is of no live object");
+        }
+        Release(handle.slot);
+        return {};
+    }
+
+    std::expected<ScriptHandle, ScriptError> ScriptHost::Child(ScriptHandle parent, StringView path) {
+        const auto target = Resolve(parent);
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        if (path.empty()) {
+            return parent;
+        }
+        for (const uint32_t child : _slots[parent.slot].children) {
+            if (StringView(_slots[child].name) == path) {
+                if (const auto resolved = ResolveChildSlot(child); !resolved) {
+                    return std::unexpected(resolved.error());
+                }
+                return HandleOf(child);
+            }
+        }
+        auto found = ResolveObject(target->object, path, _registry);
+        if (!found) {
+            return Refuse(std::move(found.error()));
+        }
+        const uint32_t index = AllocateSlot();
+        Slot& slot = _slots[index];
+        slot.kind = ScriptSlotKind::Child;
+        slot.name.assign(path.data(), path.size());
+        slot.parent = parent.slot;
+        slot.parentType = target->object.type;
+        slot.type = found->object.type;
+        slot.offset = static_cast<size_t>(static_cast<const char*>(found->object.object) - static_cast<const char*>(target->object.object));
+        slot.readOnly = found->readOnly;
+        slot.hidden = found->hidden;
+        _slots[parent.slot].children.push_back(index);
+        return HandleOf(index);
+    }
+
+    std::expected<const TypeInfo*, ScriptError> ScriptHost::TypeOf(ScriptHandle handle) {
+        const auto target = Resolve(handle);
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        return target->object.type;
+    }
+
+    std::expected<ScriptPropertyId, ScriptError> ScriptHost::ResolveProperty(const TypeInfo& type, StringView path) {
+        if (const Optional<uint32_t> found = FindProperty(type, path)) {
+            return ScriptPropertyId{*found};
+        }
+        if (_properties.size() >= kMaxCachedProperties) {
+            return RefusePath(ScriptStatus::too_many_paths, path, "the host holds as many properties as it keeps, use the path");
+        }
+        auto compiled = CompilePath(type, path, _registry);
+        if (!compiled) {
+            return Refuse(std::move(compiled.error()));
+        }
+        return ScriptPropertyId{KeepProperty(type, path, std::move(*compiled))};
+    }
+
+    std::expected<ScriptValue, ScriptError> ScriptHost::Get(ScriptHandle handle, ScriptPropertyId property) {
+        const auto target = Resolve(handle);
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        if (property.index >= _properties.size()) {
+            return Refuse(ScriptStatus::not_found, "there is no property of that id");
+        }
+        return GetValue(handle, *target, *_properties[property.index]);
+    }
+
+    std::expected<ScriptValue, ScriptError> ScriptHost::Get(ScriptHandle handle, StringView path) {
+        const auto target = Resolve(handle);
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        CachedProperty local;
+        if (const CachedProperty* property = Compiled(*target->object.type, path, local)) {
+            return GetValue(handle, *target, *property);
+        }
+        // No fixed part: a bad path, or a member of a math value, which the read by name reaches
+        return FromRead(GetProperty(target->object, path));
+    }
+
+    std::expected<void, ScriptError> ScriptHost::Set(ScriptHandle handle, ScriptPropertyId property, const ScriptValue& value) {
+        const auto target = Resolve(handle);
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        if (property.index >= _properties.size()) {
+            return Refuse(ScriptStatus::not_found, "there is no property of that id");
+        }
+        return SetValue(*target, *_properties[property.index], value);
+    }
+
+    std::expected<void, ScriptError> ScriptHost::Set(ScriptHandle handle, StringView path, const ScriptValue& value) {
+        const auto target = Resolve(handle);
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        CachedProperty local;
+        if (const CachedProperty* property = Compiled(*target->object.type, path, local)) {
+            return SetValue(*target, *property, value);
+        }
+
+        // The attributes under the handle's object are the visitor's to check, those on the way to it are the handle's
+        if (target->object.isConst) {
+            return RefusePath(ScriptStatus::read_only, path, "the object is const");
+        }
+        if (target->hidden) {
+            return RefusePath(ScriptStatus::hidden, path, "a hidden field cannot be written");
+        }
+        if (target->readOnly) {
+            return RefusePath(ScriptStatus::read_only, path, "the field is read-only");
+        }
+        if (MathTypeOfValue(value)) {
+            return RefuseMath(target->object, path);
+        }
+        const Optional<PropertyValue> converted = ToPropertyValue(value);
+        if (!converted) {
+            return RefuseValue(path);
+        }
+        if (auto written = SetProperty(target->object, path, *converted, SetOptions{target->allowInterning}); !written) {
+            return Refuse(std::move(written.error()));
+        }
+        return {};
+    }
+
+    std::expected<ScriptValue, ScriptError> ScriptHost::GetValue(ScriptHandle handle, const Target& target, const CachedProperty& property) {
+        const CompiledPath& compiled = property.compiled;
+        const Optional<TypedRef> base = BaseOf(target.object, compiled, _registry);
+        if (!base) {
+            return RefuseType(target.object, compiled, property.path);
+        }
+
+        if (compiled.IsFixed()) {
+            const TypeDesc& type = *compiled.type;
+            const char* address = static_cast<const char*>(base->ConstAddress()) + compiled.offset;
+            if (const Optional<MathType> math = MathTypeOf(type)) {
+                return ReadMath(*math, address);
+            }
+            switch (type.kind) {
+                case TypeKind::String:
+                    if (type.interns) {
+                        return ScriptValue(reinterpret_cast<const PoolString*>(address)->ToStringView());
+                    }
+                    if (type.isEngineString) {
+                        const String& text = *reinterpret_cast<const String*>(address);
+                        return ScriptValue(StringView(text.data(), text.size()));
+                    }
+                    break;
+                case TypeKind::Object:
+                    if (_registry.Find(type.ObjectHash()) != nullptr) {
+                        const auto child = Child(handle, property.path);
+                        if (!child) {
+                            return std::unexpected(child.error());
+                        }
+                        return ScriptValue(*child);
+                    }
+                    break;
+                case TypeKind::List:
+                case TypeKind::Map:
+                case TypeKind::Pointer:
+                    return RefusePath(ScriptStatus::not_a_value, property.path, "a list, a map or a pointer is not a value: name one of its members");
+                default:
+                    break;
+            }
+        }
+        return FromRead(ReadCompiled(compiled, *base, _registry));
+    }
+
+    std::expected<void, ScriptError> ScriptHost::SetValue(const Target& target, const CachedProperty& property, const ScriptValue& value) {
+        const CompiledPath& compiled = property.compiled;
+        const Optional<TypedRef> base = BaseOf(target.object, compiled, _registry);
+        if (!base) {
+            return RefuseType(target.object, compiled, property.path);
+        }
+
+        // Before any way of writing: what a write continues with sees only the attributes under the object it is given
+        if (base->isConst) {
+            return RefusePath(ScriptStatus::read_only, property.path, "the object is const");
+        }
+        if (target.hidden || compiled.hidden) {
+            return RefusePath(ScriptStatus::hidden, property.path, "a hidden field cannot be written");
+        }
+        if (target.readOnly || compiled.readOnly) {
+            return RefusePath(ScriptStatus::read_only, property.path, "the field is read-only");
+        }
+
+        const Optional<MathType> math = MathTypeOfValue(value);
+        if (math) {
+            const Optional<MathType> field = compiled.IsFixed() ? MathTypeOf(*compiled.type) : std::nullopt;
+            if (!field) {
+                return RefuseMath(*base, property.path);
+            }
+            if (*field != *math) {
+                return RefusePath(ScriptStatus::type_mismatch, property.path, "the field is a math value of another type");
+            }
+            char* address = static_cast<char*>(base->object) + compiled.offset;
+            Optional<LeafRefusal> refusal;
+            VisitMathValue(value, [&](const auto& given) {
+                ComponentCheck check(compiled.leaf);
+                given.Serialize(check);
+                refusal = check.Refusal();
+                if (!refusal) {
+                    *reinterpret_cast<std::remove_cvref_t<decltype(given)>*>(address) = given;
+                }
+            });
+            if (refusal) {
+                return RefusePath(EnumUtils<ScriptStatus>::FromString(EnumUtils<PropertyErrorCode>::ToString(refusal->code)), property.path, refusal->reason);
+            }
+            return {};
+        }
+
+        const Optional<PropertyValue> converted = ToPropertyValue(value);
+        if (!converted) {
+            return RefuseValue(property.path);
+        }
+        if (auto written = WriteCompiled(compiled, *base, *converted, SetOptions{target.allowInterning}, _registry); !written) {
+            return Refuse(std::move(written.error()));
+        }
+        return {};
+    }
+
+    std::expected<ScriptValue, ScriptError> ScriptHost::FromRead(std::expected<PropertyValue, PropertyError> read) {
+        if (!read) {
+            return Refuse(std::move(read.error()));
+        }
+        return std::visit(
+            [this](auto& value) -> ScriptValue {
+                using T = std::remove_cvref_t<decltype(value)>;
+                if constexpr (std::is_same_v<T, String>) {
+                    _scratch = std::move(value);
+                    return ScriptValue(std::in_place_type<StringView>, _scratch.data(), _scratch.size());
+                } else {
+                    return ScriptValue(std::in_place_type<T>, value);
+                }
+            },
+            *read);
+    }
+
+    bool ScriptHost::IsAlive(ScriptHandle handle) const {
+        return handle.slot < _slots.size() && _slots[handle.slot].kind != ScriptSlotKind::Free && _slots[handle.slot].generation == handle.generation;
+    }
+
+    ScriptHandle ScriptHost::HandleOf(uint32_t index) const {
+        return ScriptHandle{index, _slots[index].generation};
+    }
+
+    uint32_t ScriptHost::AllocateSlot() {
+        if (!_freeSlots.empty()) {
+            const uint32_t index = _freeSlots.back();
+            _freeSlots.pop_back();
+            return index;
+        }
+        _slots.emplace_back();
+        return static_cast<uint32_t>(_slots.size() - 1);
+    }
+
+    void ScriptHost::Release(uint32_t index) {
+        // Moved out: a child released below finds nothing to take itself out of
+        const Vector<uint32_t> children = std::move(_slots[index].children);
+        for (const uint32_t child : children) {
+            Release(child);
+        }
+
+        Slot& slot = _slots[index];
+        if (slot.kind == ScriptSlotKind::Root) {
+            _rootSlots.erase(slot.name);
+        } else if (slot.kind == ScriptSlotKind::Child) {
+            Vector<uint32_t>& siblings = _slots[slot.parent].children;
+            for (size_t i = 0; i < siblings.size(); ++i) {
+                if (siblings[i] == index) {
+                    siblings.erase(siblings.begin() + i);
+                    break;
+                }
+            }
+        }
+        const uint32_t next = slot.generation + 1;
+        slot = Slot{};
+        // 0 is the generation of no handle
+        slot.generation = next != 0 ? next : 1;
+        _freeSlots.push_back(index);
+    }
+
+    std::expected<ScriptHost::Target, ScriptError> ScriptHost::Resolve(ScriptHandle handle) {
+        if (!IsAlive(handle)) {
+            return Refuse(ScriptStatus::stale_handle, "the handle is of no live object");
+        }
+        const Slot& slot = _slots[handle.slot];
+        switch (slot.kind) {
+            case ScriptSlotKind::Root: {
+                const ControlRoot* root = _roots.Find(slot.name);
+                if (root == nullptr) {
+                    return Refuse(ScriptStatus::unknown_root, Format("there is no root '{}'", ShownName(slot.name)));
+                }
+                const bool allowInterning = root->allowInterning;
+                const TypedRef object = root->resolve ? root->resolve() : TypedRef{};
+                if (!object) {
+                    return Refuse(ScriptStatus::no_object, "the root has no object now");
+                }
+                return Target{object, false, false, allowInterning};
+            }
+            case ScriptSlotKind::Attached:
+                return Target{slot.object, false, false, slot.allowInterning};
+            case ScriptSlotKind::Child:
+                return ResolveChildSlot(handle.slot);
+            case ScriptSlotKind::Free:
+                break;
+        }
+        return Refuse(ScriptStatus::stale_handle, "the handle is of no live object");
+    }
+
+    std::expected<ScriptHost::Target, ScriptError> ScriptHost::ResolveChildSlot(uint32_t index) {
+        auto target = Resolve(HandleOf(_slots[index].parent));
+        if (!target) {
+            return target;
+        }
+        Slot& slot = _slots[index];
+        if (slot.parentType != target->object.type) {
+            auto found = ResolveObject(target->object, slot.name, _registry);
+            if (!found) {
+                return Refuse(std::move(found.error()));
+            }
+            slot.parentType = target->object.type;
+            slot.type = found->object.type;
+            slot.offset = static_cast<size_t>(static_cast<const char*>(found->object.object) - static_cast<const char*>(target->object.object));
+            slot.readOnly = found->readOnly;
+            slot.hidden = found->hidden;
+        }
+        target->object = TypedRef{static_cast<char*>(target->object.object) + slot.offset, slot.type, target->object.isConst};
+        target->readOnly = target->readOnly || slot.readOnly;
+        target->hidden = target->hidden || slot.hidden;
+        return target;
+    }
+
+    Optional<uint32_t> ScriptHost::FindProperty(const TypeInfo& type, StringView path) const {
+        const auto paths = _propertyIds.find(&type);
+        if (paths == _propertyIds.end()) {
+            return std::nullopt;
+        }
+        const auto found = paths->second.find(path);
+        if (found == paths->second.end()) {
+            return std::nullopt;
+        }
+        return found->second;
+    }
+
+    uint32_t ScriptHost::KeepProperty(const TypeInfo& type, StringView path, CompiledPath compiled) {
+        const auto index = static_cast<uint32_t>(_properties.size());
+        auto property = MakeUnique<CachedProperty>();
+        property->path.assign(path.data(), path.size());
+        property->compiled = std::move(compiled);
+        _propertyIds[&type].emplace(property->path, index);
+        _properties.push_back(std::move(property));
+        return index;
+    }
+
+    const ScriptHost::CachedProperty* ScriptHost::Compiled(const TypeInfo& type, StringView path, CachedProperty& local) {
+        if (const Optional<uint32_t> found = FindProperty(type, path)) {
+            return _properties[*found].get();
+        }
+        auto compiled = CompilePath(type, path, _registry);
+        if (!compiled) {
+            return nullptr;
+        }
+        if (_properties.size() < kMaxCachedProperties) {
+            return _properties[KeepProperty(type, path, std::move(*compiled))].get();
+        }
+        local.path.assign(path.data(), path.size());
+        local.compiled = std::move(*compiled);
+        return &local;
+    }
+
+}  // namespace BECore

@@ -1,0 +1,69 @@
+#pragma once
+
+#include <BECore/Reflection/MathTypes.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <cstdint>
+#include <type_traits>
+#include <variant>
+
+namespace BECore {
+
+    /// A reference of a script to an object of a script host. It holds no address; generation 0 names no object
+    struct ScriptHandle {
+        uint32_t slot = 0;
+        uint32_t generation = 0;
+
+        [[nodiscard]] constexpr bool operator==(const ScriptHandle&) const = default;
+
+        [[nodiscard]] constexpr explicit operator bool() const {
+            return generation != 0;
+        }
+    };
+
+    /**
+     * @brief A value that crosses the boundary of a script host; `monostate` is no value
+     *
+     * A `StringView` that a host gives views the object's own text or a buffer of the host: it is valid until the next call of the host.
+     */
+    using ScriptValue = Variant<std::monostate, bool, int64_t, uint64_t, double, StringView, Vec2, Vec3, Vec4, IVec2, Quat, Rect, Color, ScriptHandle>;
+
+    /// Why a script host refused: the names of `PropertyErrorCode` and `CallStatus` as they are, then the host's own
+    CORE_ENUM(ScriptStatus, uint8_t, invalid_path, too_long, not_found, not_a_value, type_mismatch, out_of_range, read_only, hidden, interning, no_visitor, not_fixed, not_a_list, unknown_type,
+              component_exists, unknown_method, not_callable, const_object, bad_arguments, stale_handle, unknown_root, no_object, unsupported_type, too_many_paths)
+
+    struct ScriptError {
+        ScriptStatus code = ScriptStatus::not_found;
+        String message;
+    };
+
+    /// A property of a type, resolved once by `IScriptHost::ResolveProperty`; it means nothing to another host
+    struct ScriptPropertyId {
+        uint32_t index = 0;
+
+        [[nodiscard]] constexpr bool operator==(const ScriptPropertyId&) const = default;
+    };
+
+    /// Calls @p visitor with the math value that the `ScriptValue` @p value holds; false when it holds none
+    template <typename TValue, typename TVisitor>
+    bool VisitMathValue(TValue& value, TVisitor&& visitor) {
+        return std::visit(
+            [&visitor](auto& held) {
+                if constexpr (MathValue<std::remove_cvref_t<decltype(held)>>) {
+                    visitor(held);
+                    return true;
+                } else {
+                    return false;
+                }
+            },
+            value);
+    }
+
+    /// Which math type @p value holds, or none
+    [[nodiscard]] inline Optional<MathType> MathTypeOfValue(const ScriptValue& value) {
+        Optional<MathType> type;
+        VisitMathValue(value, [&type](const auto& held) { type = MathTypeOf(DescribeType<std::remove_cvref_t<decltype(held)>>()); });
+        return type;
+    }
+
+}  // namespace BECore
