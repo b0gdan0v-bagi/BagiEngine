@@ -26,8 +26,18 @@ A `ScriptHandle` is a slot and a generation; no address leaves the host, and a r
 - A math value is written whole and only to a field held by value (`range` applies to each component): behind a list, a map or an optional it is refused as a read of the path is.
 - A `PoolString` is written only when the root or the attach allows interning.
 
+## Calls
+
+`Call` is `CallMethod` with two adapters that live here, so a binding writes none: `ScriptArgumentReader` (parameter `i` is `arguments[i]`, read by its declared name) and `ScriptResultWriter`. **A refused call never runs the method**, and everything that can refuse is checked before it:
+
+- a parameter or a result must be a bool, a number, a text, an enum by name, a math value or an `Optional` of one, else `unsupported_type`; the result type is checked too, so that no method runs and loses what it gives;
+- a non-const method through a `hidden` or `readonly` handle is `hidden` / `read_only`, on a const object `const_object`; a `PoolString` parameter without interning allowed is `interning`, as in the control API (`MethodInterns`, kept per method because it allocates);
+- numbers follow `SetProperty`; more arguments than parameters, a missing one that is no `Optional`, another kind of value or a math value of another type are `bad_arguments`, with the argument's name in the message. `monostate` leaves an `Optional` out.
+
+A method may call back into the host: reader and writer are of one call, and the shared text buffer is written only after the method returned. A `void` method and an empty `Optional` give `monostate`.
+
 ## Allocations
 
-After the first use of a path, `Get` and `Set` of a bool, a number or a math value on a fixed path (by id and by path text) allocate nothing, through a child handle too. Error texts, texts written, members of math values and paths behind a list or an optional may allocate.
+After the first use of a path, `Get` and `Set` of a bool, a number or a math value on a fixed path (by id and by path text) allocate nothing, through a child handle too; so does `Call` of a method with scalar or math arguments and result. Error texts, texts written, members of math values and paths behind a list or an optional may allocate.
 
-Tests: `tests/BECore/ScriptHostTest.cpp` (types in `ScriptTestTypes.h`); the allocation case counts in `macos-profile` only.
+Tests: `tests/BECore/ScriptHostTest.cpp` and `ScriptCallTest.cpp` (types in `ScriptTestTypes.h`); the allocation cases count in `macos-profile` only.

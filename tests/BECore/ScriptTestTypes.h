@@ -53,6 +53,162 @@ namespace BECore::ScriptTestData {
         BE_REFLECT_FIELD String name;
     };
 
+    /// One method for each kind of parameter and of result; a call that runs counts itself, so a refused one leaves `calls` as it was
+    struct ScriptTool {
+        BE_CLASS(ScriptTool)
+
+        BE_REFLECT_FIELD int32_t calls = 0;
+
+        /// Run by `Wrap` before it returns, so a test can call back into the host
+        void (*inner)(void*) = nullptr;
+        void* context = nullptr;
+
+        BE_FUNCTION bool Not(bool flag) {
+            ++calls;
+            return !flag;
+        }
+
+        BE_FUNCTION int32_t Add(int32_t first, int32_t second) {
+            ++calls;
+            return first + second;
+        }
+
+        BE_FUNCTION uint64_t Widen(uint8_t small, uint64_t big) {
+            ++calls;
+            return small + big;
+        }
+
+        BE_FUNCTION int64_t Negate(int16_t value) {
+            ++calls;
+            return -static_cast<int64_t>(value);
+        }
+
+        BE_FUNCTION float Half(float value) {
+            ++calls;
+            return value / 2.0f;
+        }
+
+        BE_FUNCTION double Twice(double value) {
+            ++calls;
+            return value * 2.0;
+        }
+
+        BE_FUNCTION String Echo(const String& text) {
+            ++calls;
+            return text;
+        }
+
+        BE_FUNCTION String Wrap(const String& text) {
+            ++calls;
+            if (inner != nullptr) {
+                inner(context);
+            }
+            return text;
+        }
+
+        BE_FUNCTION uint64_t Length(const FixedString<4, false>& text) {
+            ++calls;
+            return text.size();
+        }
+
+        BE_FUNCTION ScriptMode Next(ScriptMode mode) {
+            ++calls;
+            return mode == ScriptMode::Idle ? ScriptMode::Walk : ScriptMode::Run;
+        }
+
+        BE_FUNCTION Vec2 Planar(const Vec2& value) {
+            ++calls;
+            return {value.y, value.x};
+        }
+
+        BE_FUNCTION Vec3 Sum(const Vec3& first, Vec3 second) {
+            ++calls;
+            return first + second;
+        }
+
+        BE_FUNCTION Vec4 Weights(const Vec4& value) {
+            ++calls;
+            return value;
+        }
+
+        BE_FUNCTION IVec2 Cell(const IVec2& value) {
+            ++calls;
+            return value;
+        }
+
+        BE_FUNCTION Quat Turn(const Quat& value) {
+            ++calls;
+            return value;
+        }
+
+        BE_FUNCTION Rect Area(const Rect& value) {
+            ++calls;
+            return value;
+        }
+
+        BE_FUNCTION Color Tint(const Color& value) {
+            ++calls;
+            return value;
+        }
+
+        BE_FUNCTION Optional<int32_t> Maybe(const Optional<int32_t>& value) {
+            ++calls;
+            return value;
+        }
+
+        BE_FUNCTION Optional<Vec3> MaybeSpot(const Optional<Vec3>& value) {
+            ++calls;
+            return value;
+        }
+
+        BE_FUNCTION void Touch() {
+            ++calls;
+        }
+
+        BE_FUNCTION int32_t Count() const {
+            return calls;
+        }
+
+        BE_FUNCTION void Name(const PoolString& name) {
+            ++calls;
+            named = name;
+        }
+
+        BE_FUNCTION PoolString Named() const {
+            return named;
+        }
+
+        BE_FUNCTION void Take(const Vector<int32_t>& numbers) {
+            calls += static_cast<int32_t>(numbers.size()) + 1;
+        }
+
+        BE_FUNCTION Vector<int32_t> List() {
+            ++calls;
+            return {};
+        }
+
+        BE_FUNCTION ScriptItem Item() {
+            ++calls;
+            return {};
+        }
+
+        BE_FUNCTION ScriptTool* Self() {
+            ++calls;
+            return this;
+        }
+
+        PoolString named;
+    };
+
+    /// Tools held by value, the guarded ones too
+    struct ScriptWorkshop {
+        BE_CLASS(ScriptWorkshop)
+
+        BE_REFLECT_FIELD ScriptTool tool;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) ScriptTool frozen;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(hidden) ScriptTool buried;
+    };
+
     /// One field of each kind a script can reach, the guarded ones, and objects held by value
     struct ScriptBox {
         BE_CLASS(ScriptBox)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Reflection/MathTypes.h>
+#include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <cstdint>
@@ -64,6 +65,26 @@ namespace BECore {
         Optional<MathType> type;
         VisitMathValue(value, [&type](const auto& held) { type = MathTypeOf(DescribeType<std::remove_cvref_t<decltype(held)>>()); });
         return type;
+    }
+
+    /// The value a write or a conversion by name takes (a text is copied); empty for `monostate`, a math value and a handle
+    [[nodiscard]] inline Optional<PropertyValue> ToPropertyValue(const ScriptValue& value) {
+        if (const bool* flag = std::get_if<bool>(&value)) {
+            return PropertyValue(std::in_place_type<bool>, *flag);
+        }
+        if (const int64_t* signedValue = std::get_if<int64_t>(&value)) {
+            return PropertyValue(std::in_place_type<int64_t>, *signedValue);
+        }
+        if (const uint64_t* unsignedValue = std::get_if<uint64_t>(&value)) {
+            return PropertyValue(std::in_place_type<uint64_t>, *unsignedValue);
+        }
+        if (const double* number = std::get_if<double>(&value)) {
+            return PropertyValue(std::in_place_type<double>, *number);
+        }
+        if (const StringView* text = std::get_if<StringView>(&value)) {
+            return PropertyValue(std::in_place_type<String>, String(text->data(), text->size()));
+        }
+        return std::nullopt;
     }
 
 }  // namespace BECore

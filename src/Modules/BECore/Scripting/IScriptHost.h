@@ -67,6 +67,15 @@ namespace BECore {
         [[nodiscard]] virtual std::expected<void, ScriptError> Set(ScriptHandle handle, ScriptPropertyId property, const ScriptValue& value) = 0;
         [[nodiscard]] virtual std::expected<void, ScriptError> Set(ScriptHandle handle, StringView path, const ScriptValue& value) = 0;
 
+        /**
+         * @brief Calls a `BE_FUNCTION` method, parameter `i` taking `arguments[i]`; the result, `monostate` for none
+         *
+         * A parameter or a result is a bool, a number, a text, an enum by name, a math value or an `Optional` of one; a method with
+         * another is `unsupported_type`. An `Optional` parameter may be left out or be `monostate`. A refused call does not run the
+         * method. The method may call back into the host.
+         */
+        [[nodiscard]] virtual std::expected<ScriptValue, ScriptError> Call(ScriptHandle handle, StringView method, Span<const ScriptValue> arguments) = 0;
+
     protected:
         IScriptHost() = default;
         IScriptHost(const IScriptHost&) = default;

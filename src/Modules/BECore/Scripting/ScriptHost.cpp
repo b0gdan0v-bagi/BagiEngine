@@ -1,8 +1,11 @@
 #include "ScriptHost.h"
 
+#include <BECore/Control/ReflectionControl.h>
 #include <BECore/Reflection/LeafConvert.h>
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/Reflection/PropertyAccess.h>
+#include <BECore/Scripting/ScriptArgumentReader.h>
+#include <BECore/Scripting/ScriptResultWriter.h>
 #include <cmath>
 
 namespace BECore {
@@ -21,26 +24,6 @@ namespace BECore {
 
         std::unexpected<ScriptError> RefusePath(ScriptStatus code, StringView path, StringView reason) {
             return Refuse(code, Format("path '{}': {}", ShownName(path), reason));
-        }
-
-        /// The value a by-name write takes; empty for a value it does not take
-        Optional<PropertyValue> ToPropertyValue(const ScriptValue& value) {
-            if (const bool* flag = std::get_if<bool>(&value)) {
-                return PropertyValue(std::in_place_type<bool>, *flag);
-            }
-            if (const int64_t* signedValue = std::get_if<int64_t>(&value)) {
-                return PropertyValue(std::in_place_type<int64_t>, *signedValue);
-            }
-            if (const uint64_t* unsignedValue = std::get_if<uint64_t>(&value)) {
-                return PropertyValue(std::in_place_type<uint64_t>, *unsignedValue);
-            }
-            if (const double* number = std::get_if<double>(&value)) {
-                return PropertyValue(std::in_place_type<double>, *number);
-            }
-            if (const StringView* text = std::get_if<StringView>(&value)) {
-                return PropertyValue(std::in_place_type<String>, String(text->data(), text->size()));
-            }
-            return std::nullopt;
         }
 
         std::unexpected<ScriptError> RefuseValue(StringView path) {
@@ -105,6 +88,43 @@ namespace BECore {
             const FieldAttributes& _attributes;
             Optional<LeafRefusal> _refusal;
         };
+
+        /// Whether a `ScriptValue` carries a value of @p type
+        bool IsScriptScalar(const TypeDesc& type) {
+            switch (type.kind) {
+                case TypeKind::Bool:
+                case TypeKind::Int8:
+                case TypeKind::Int16:
+                case TypeKind::Int32:
+                case TypeKind::Int64:
+                case TypeKind::UInt8:
+                case TypeKind::UInt16:
+                case TypeKind::UInt32:
+                case TypeKind::UInt64:
+                case TypeKind::Float:
+                case TypeKind::Double:
+                case TypeKind::String:
+                case TypeKind::Enum:
+                    return true;
+                default:
+                    return MathTypeOf(type).has_value();
+            }
+        }
+
+        /// A parameter or a result: a scalar, a text, an enum, a math value, or an `Optional` of one
+        bool IsScriptType(const TypeDesc& type) {
+            return IsScriptScalar(type.kind == TypeKind::Optional ? *type.element : type);
+        }
+
+        /// Whether every parameter of @p method and its result cross as a `ScriptValue`
+        bool CrossesScripts(const MethodDesc& method) {
+            for (const ParamDesc& param : method.params) {
+                if (!IsScriptType(*param.type)) {
+                    return false;
+                }
+            }
+            return method.result->kind == TypeKind::Void || IsScriptType(*method.result);
+        }
 
         /// The subobject of the type a property was resolved in
         Optional<TypedRef> BaseOf(TypedRef object, const CompiledPath& compiled, const TypeRegistry& registry) {
@@ -280,6 +300,52 @@ namespace BECore {
             return Refuse(std::move(written.error()));
         }
         return {};
+    }
+
+    std::expected<ScriptValue, ScriptError> ScriptHost::Call(ScriptHandle handle, StringView method, Span<const ScriptValue> arguments) {
+        const auto target = Resolve(handle);
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        const MethodRef found = _registry.FindMethod(*target->object.type, method);
+        if (!found) {
+            return Refuse(ScriptStatus::unknown_method, Format("type '{}' has no method '{}'", target->object.type->Name(), ShownName(method)));
+        }
+        const MethodDesc& desc = *found.method;
+        if (!desc.callable || desc.invoke == nullptr) {
+            return Refuse(ScriptStatus::not_callable, Format("method '{}' cannot be called by name", desc.name));
+        }
+        // Before the call: the method must not run and lose what it gives
+        if (!CrossesScripts(desc)) {
+            return Refuse(ScriptStatus::unsupported_type, Format("method '{}' takes or gives a value that a script does not carry", desc.name));
+        }
+        if (!desc.isConst && target->hidden) {
+            return Refuse(ScriptStatus::hidden, Format("method '{}' changes the object, and the object is hidden", desc.name));
+        }
+        if (!desc.isConst && target->readOnly) {
+            return Refuse(ScriptStatus::read_only, Format("method '{}' changes the object, and the object is read-only", desc.name));
+        }
+        if (!target->allowInterning && Interns(desc)) {
+            return Refuse(ScriptStatus::interning, Format("method '{}' takes a PoolString: it interns the text and the pool never frees", desc.name));
+        }
+
+        // Both are of this call alone: the method may call back into the host
+        ScriptArgumentReader reader(desc, arguments);
+        ScriptResultWriter writer(*desc.result, _scratch);
+        if (const auto ran = CallMethod(target->object, method, reader, writer, _registry); !ran) {
+            return Refuse(EnumUtils<ScriptStatus>::FromString(EnumUtils<CallStatus>::ToString(ran.error().status)), ran.error().message);
+        }
+        return writer.Value();
+    }
+
+    bool ScriptHost::Interns(const MethodDesc& method) {
+        const auto found = _methodInterns.find(&method);
+        if (found != _methodInterns.end()) {
+            return found->second;
+        }
+        const bool interns = MethodInterns(method, _registry);
+        _methodInterns.emplace(&method, interns);
+        return interns;
     }
 
     std::expected<ScriptValue, ScriptError> ScriptHost::GetValue(ScriptHandle handle, const Target& target, const CachedProperty& property) {

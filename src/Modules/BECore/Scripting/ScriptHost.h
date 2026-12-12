@@ -43,6 +43,7 @@ namespace BECore {
         std::expected<ScriptValue, ScriptError> Get(ScriptHandle handle, StringView path) override;
         std::expected<void, ScriptError> Set(ScriptHandle handle, ScriptPropertyId property, const ScriptValue& value) override;
         std::expected<void, ScriptError> Set(ScriptHandle handle, StringView path, const ScriptValue& value) override;
+        std::expected<ScriptValue, ScriptError> Call(ScriptHandle handle, StringView method, Span<const ScriptValue> arguments) override;
 
     private:
         struct Slot {
@@ -94,6 +95,8 @@ namespace BECore {
 
         std::expected<ScriptValue, ScriptError> GetValue(ScriptHandle handle, const Target& target, const CachedProperty& property);
         std::expected<void, ScriptError> SetValue(const Target& target, const CachedProperty& property, const ScriptValue& value);
+        /// `MethodInterns`, asked once per method: it allocates
+        bool Interns(const MethodDesc& method);
         /// A value as a by-name read gave it; a text moves into the scratch
         std::expected<ScriptValue, ScriptError> FromRead(std::expected<PropertyValue, PropertyError> read);
 
@@ -107,6 +110,8 @@ namespace BECore {
         /// By id. Held by pointer: a property in use stays where it is while others are added
         Vector<UniquePtr<CachedProperty>> _properties;
         HashMap<const TypeInfo*, Map<String, uint32_t>> _propertyIds;
+
+        HashMap<const MethodDesc*, bool> _methodInterns;
 
         /// The text of the last value that had to be made
         String _scratch;
