@@ -34,8 +34,9 @@ namespace BECore {
      *
      * Every file is a whole `.shaderbin` under the name `<Name>-<key>.shaderbin` (`Shader/CLAUDE.md`, "Cache"). It is written by a rename, so
      * a reader sees a whole file or none, and several processes may fill one folder at once. A file that does not read back as the shader is
-     * a miss and is replaced. The engine never deletes an entry. Safe to call from several threads. A cache with no folder (the web, a phone,
-     * a folder that cannot be written) compiles every time.
+     * a miss and is replaced. A rename the OS refuses (Windows: the entry is open) drops the new file and the cache stays on. The engine never
+     * deletes an entry. Safe to call from several threads. A cache with no folder (the web, a phone, a folder that cannot be written) compiles
+     * every time.
      */
     class ShaderCache {
     public:
