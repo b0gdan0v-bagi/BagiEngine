@@ -140,6 +140,30 @@ namespace BECore {
             return vertices;
         }
 
+        /// The level of @p lod that the size on screen of @p full, what level 0 draws, asks for; `levels.size() + 1` when it is below the last
+        size_t LevelOf(const ModelLod& lod, const Camera3D& view, Span<const MeshInstance> full) {
+            Optional<Aabb> around;
+            for (const MeshInstance& instance : full) {
+                if (const Optional<Aabb> box = WorldBounds(instance)) {
+                    if (around) {
+                        around->Extend(*box);
+                    } else {
+                        around = box;
+                    }
+                }
+            }
+            if (!around) {
+                return 0;
+            }
+            const float size = view.ScreenSize((around->min + around->max) * 0.5f, (around->max - around->min).Length() * 0.5f);
+            size_t level = 0;
+            // A size that is not a number is below nothing: such a model is shown in full
+            while (level < lod.screenSizes.size() && size < lod.screenSizes[level]) {
+                ++level;
+            }
+            return level;
+        }
+
         /// Uploads the forms of @p primitive that @p use asks for; false when one could not be
         bool MakeMeshes(IGpuDevice& device, const ModelPrimitive& primitive, const MeshUse& use, ModelRenderPrimitive& made) {
             const MeshData& data = primitive.mesh;
@@ -186,20 +210,42 @@ namespace BECore {
         return New<ModelRenderData>(std::move(meshes));
     }
 
-    void ModelRenderData::AppendInstances(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances) const {
+    void ModelRenderData::AppendInstances(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances,
+                                          const Camera3D* view) const {
         for (size_t i = 0; i < model.nodes.size(); ++i) {
             const ModelNode& node = model.nodes[i];
             if (!node.mesh || node.isLowerLevel) {
                 continue;
             }
-            for (const ModelRenderPrimitive& primitive : _meshes[*node.mesh]) {
-                if (node.skin && primitive.skinned) {
-                    // The joints alone place a skinned mesh: the transform of its node is not part of it (ModelPose.h)
-                    const Vector<Mat4>& palette = palettes[*node.skin];
-                    instances.push_back(MeshInstance{primitive.skinned.Get(), primitive.material, modelMatrix, {palette.data(), palette.size()}});
-                } else if (primitive.rigid) {
-                    instances.push_back(MeshInstance{primitive.rigid.Get(), primitive.material, modelMatrix * world[i]});
+            const size_t first = instances.size();
+            AppendNode(node, world[i], palettes, modelMatrix, instances);
+            if (view == nullptr || !node.lod) {
+                continue;
+            }
+            // Level 0 is measured as it would be drawn, and taken back when another level stands for it
+            const ModelLod& lod = model.lods[*node.lod];
+            const size_t level = LevelOf(lod, *view, {instances.data() + first, instances.size() - first});
+            if (level == 0) {
+                continue;
+            }
+            instances.erase(instances.begin() + first, instances.end());
+            if (level <= lod.levels.size()) {
+                const ModelNode& stand = model.nodes[lod.levels[level - 1]];
+                if (stand.mesh) {
+                    AppendNode(stand, world[i], palettes, modelMatrix, instances);
                 }
+            }
+        }
+    }
+
+    void ModelRenderData::AppendNode(const ModelNode& shape, const Mat4& nodeWorld, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances) const {
+        for (const ModelRenderPrimitive& primitive : _meshes[*shape.mesh]) {
+            if (shape.skin && primitive.skinned) {
+                // The joints alone place a skinned mesh: the transform of its node is not part of it (ModelPose.h)
+                const Vector<Mat4>& palette = palettes[*shape.skin];
+                instances.push_back(MeshInstance{primitive.skinned.Get(), primitive.material, modelMatrix, {palette.data(), palette.size()}});
+            } else if (primitive.rigid) {
+                instances.push_back(MeshInstance{primitive.rigid.Get(), primitive.material, modelMatrix * nodeWorld});
             }
         }
     }

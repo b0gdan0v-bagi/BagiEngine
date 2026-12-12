@@ -4,6 +4,7 @@
 #include <BECore/Model/ModelData.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
+#include <BECore/Renderer/Render3D/Camera3D.h>
 #include <BECore/Renderer/Render3D/Material.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
@@ -59,10 +60,15 @@ namespace BECore {
          * @param world ComputeWorldMatrices() of the pose: one per node
          * @param palettes ComputeSkinPalette() of the pose: one per skin. The instances point into them (MeshInstance::joints)
          * @param modelMatrix model to world, for the whole model
+         * @param view who looks, to choose among the levels of detail (ModelData::lods) by the size on screen; null draws level 0
          */
-        void AppendInstances(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances) const;
+        void AppendInstances(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances,
+                             const Camera3D* view = nullptr) const;
 
     private:
+        /// What draws the mesh and skin of @p shape at the place @p nodeWorld of the model
+        void AppendNode(const ModelNode& shape, const Mat4& nodeWorld, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances) const;
+
         Vector<Primitives> _meshes;
     };
 

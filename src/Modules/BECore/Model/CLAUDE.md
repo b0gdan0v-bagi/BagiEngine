@@ -61,6 +61,8 @@ Picking tests boxes, not triangles, so it needs no GPU and costs little: `Comput
 
 One `ModelRenderData` per model and renderer holds the meshes and textures; everything that shows the model shares it, and `AppendInstances()` turns a pose into the `MeshInstance`s of a `Scene3D`. Release it before the renderer dies, and with textures only after `IRenderer::WaitIdle()`. Images are decoded and their mips built where it is made, on the main thread.
 
+Given a camera, `AppendInstances()` draws of a node with levels the one its **screen size** asks for: the share of the picture's height that the diameter of the sphere around level 0 (the world box of its primitives, in the pose) covers (`Camera3D::ScreenSize()`). That is the first level whose value of `screenSizes` the size reaches, and nothing below the last. Without a camera, as in the asset preview, it is level 0. There is no margin at a threshold.
+
 - A primitive gets only the forms its nodes ask for: skinned for a node with a skin, rigid for a node without one (and for a primitive without influences). A skinned instance takes the model's matrix and its skin's palette, a rigid one the model's matrix times its node's.
 - `Opaque` ignores alpha: the tint's is 255, and so is that of an image only opaque materials show (one that a masked or blended material shows too keeps its own). `Mask` is a cutout, and one with a cutoff of 0 is `Opaque`. `Blend` has a tint alpha below 255, so it is drawn in list order, unsorted.
 - A cutout casts a solid shadow, and textures clamp to the edge, like every engine texture.

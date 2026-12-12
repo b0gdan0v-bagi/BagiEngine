@@ -1,4 +1,4 @@
-// Levels of detail of a model (`MSFT_lod`): what is read of a file, and who sees only level 0
+// Levels of detail of a model (`MSFT_lod`): what is read of a file, who sees only level 0, and which level is drawn
 
 #include <BECore/Model/GltfImport.h>
 #include <BECore/Model/GltfLods.h>
@@ -12,6 +12,8 @@
 #include <Common/Require.h>
 #include <Common/TestText.h>
 #include <gtest/gtest.h>
+#include <limits>
+#include <numbers>
 
 namespace BECore::Tests {
 
@@ -50,6 +52,34 @@ namespace BECore::Tests {
                 }
             }
             return false;
+        }
+
+        /// A renderer with a device and what a model is on it
+        struct Drawn {
+            explicit Drawn(const ModelData& model) {
+                renderer.SetGpuDevice(New<RecordingGpuDevice>());
+                std::expected<IntrusivePtr<ModelRenderData>, String> made = ModelRenderData::Create(renderer, model);
+                if (!made) {
+                    ADD_FAILURE() << made.error().c_str();
+                    return;
+                }
+                data = std::move(*made);
+            }
+
+            const Mesh* Rigid(size_t mesh) const {
+                return At(At(data->Meshes(), mesh), 0).rigid.Get();
+            }
+
+            RecordingRenderer renderer;
+            IntrusivePtr<ModelRenderData> data;
+        };
+
+        /// A camera that looks along -Z from @p distance before @p point
+        Camera3D Before(const Vec3& point, float distance) {
+            Camera3D camera;
+            camera.position = point + Vec3{0.0f, 0.0f, distance};
+            camera.target = point;
+            return camera;
         }
 
     }  // namespace
@@ -153,6 +183,98 @@ namespace BECore::Tests {
 
         ASSERT_FALSE(model.has_value());
         EXPECT_TRUE(Contains(model.error(), "KHR_draco_mesh_compression")) << model.error().c_str();
+    }
+
+    TEST(ModelLodTest, TheScreenSizeIsTheShareOfTheHeightThatASphereCovers) {
+        Camera3D camera;
+        camera.position = {0.0f, 0.0f, 10.0f};
+        camera.fovYRadians = std::numbers::pi_v<float> * 0.5f;  // at a distance d the picture is 2 d high
+
+        EXPECT_NEAR(camera.ScreenSize({}, 2.0f), 0.2f, 1e-6f);
+        // Beside the view as before it: the direction is not asked
+        EXPECT_NEAR(camera.ScreenSize({0.0f, 10.0f, 10.0f}, 2.0f), 0.2f, 1e-6f);
+        EXPECT_EQ(camera.ScreenSize({0.0f, 0.0f, 9.0f}, 2.0f), std::numeric_limits<float>::max()) << "the camera is inside";
+    }
+
+    TEST(ModelLodTest, TheSizeOnScreenChoosesTheLevelAndBelowTheLastNothingIsDrawn) {
+        const ModelData model =
+            Require(ImportNodes(R"({"mesh":0,"translation":[3,0,0],"extensions":{"MSFT_lod":{"ids":[1,2]}},"extras":{"MSFT_screencoverage":[0.5,0.2,0.1]}},{"mesh":1},{"mesh":2})"));
+        const Drawn drawn(model);
+        ASSERT_TRUE(drawn.data);
+        ModelPose pose;
+        ResetToRest(model, pose);
+        Vector<Mat4> world;
+        ComputeWorldMatrices(model, pose, world);
+        const auto append = [&](const Camera3D* view, const Mat4& modelMatrix) {
+            Vector<MeshInstance> instances;
+            drawn.data->AppendInstances(model, {world.data(), world.size()}, {}, modelMatrix, instances, view);
+            return instances;
+        };
+        // The box of level 0 is (3, 0, 0) to (4, 1, 0); from d before its middle its size is about 1.22 / d
+        const Vec3 middle{3.5f, 0.5f, 0.0f};
+        const auto expectDrawn = [&](float distance, size_t mesh) {
+            const Camera3D view = Before(middle, distance);
+            const Vector<MeshInstance> instances = append(&view, Mat4::Identity());
+            ASSERT_EQ(instances.size(), 1u) << distance;
+            EXPECT_EQ(instances[0].mesh, drawn.Rigid(mesh)) << distance;
+            EXPECT_EQ(instances[0].model.TransformPoint({}), Vec3(3.0f, 0.0f, 0.0f)) << "at the place of level 0, from " << distance;
+        };
+        expectDrawn(0.1f, 0);
+        expectDrawn(2.0f, 0);
+        expectDrawn(4.0f, 1);
+        expectDrawn(8.0f, 2);
+
+        const Camera3D far = Before(middle, 20.0f);
+        EXPECT_TRUE(append(&far, Mat4::Identity()).empty());
+        ASSERT_EQ(append(nullptr, Mat4::Identity()).size(), 1u);
+        EXPECT_EQ(append(nullptr, Mat4::Identity())[0].mesh, drawn.Rigid(0));
+        // The size is the model's in the world: ten times as large it fills the same view from there
+        const Camera3D farFromLarge = Before(middle * 10.0f, 20.0f);
+        const Vector<MeshInstance> large = append(&farFromLarge, Mat4::Scale({10.0f, 10.0f, 10.0f}));
+        ASSERT_EQ(large.size(), 1u);
+        EXPECT_EQ(large[0].mesh, drawn.Rigid(0));
+    }
+
+    TEST(ModelLodTest, ASkinnedModelIsMeasuredInItsPoseAndItsLevelTakesItsOwnSkin) {
+        ModelData model;
+        for (uint32_t i = 0; i < 2; ++i) {
+            ModelPrimitive primitive;
+            primitive.mesh.vertices.resize(3);
+            primitive.mesh.vertices[1].position = {1.0f, 0.0f, 0.0f};
+            primitive.mesh.vertices[2].position = {0.0f, 1.0f, 0.0f};
+            primitive.mesh.indices = {0, 1, 2};
+            primitive.influences.resize(3, ModelSkinInfluence{{0, 0, 0, 0}, {1.0f, 0.0f, 0.0f, 0.0f}});
+            model.meshes.push_back(ModelMesh{{std::move(primitive)}, {}});
+            ModelNode node;
+            node.mesh = i;
+            node.skin = i;
+            model.nodes.push_back(std::move(node));
+        }
+        model.skins.resize(2);
+        model.nodes[0].lod = 0u;
+        model.nodes[1].isLowerLevel = true;
+        model.lods.push_back(ModelLod{{1}, {0.5f, 0.0f}});
+        const Drawn drawn(model);
+        ASSERT_TRUE(drawn.data);
+        const Vector<Mat4> world(2, Mat4::Identity());
+        const Camera3D view = Before({0.5f, 0.5f, 0.0f}, 2.0f);
+        Vector<MeshInstance> instances;
+        const auto append = [&](const Vector<Vector<Mat4>>& palettes) {
+            instances.clear();
+            drawn.data->AppendInstances(model, {world.data(), world.size()}, {palettes.data(), palettes.size()}, Mat4::Identity(), instances, &view);
+        };
+
+        const Vector<Vector<Mat4>> rest{{Mat4::Identity()}, {Mat4::Identity()}};
+        append(rest);
+        ASSERT_EQ(instances.size(), 1u);
+        EXPECT_EQ(instances[0].mesh, At(At(drawn.data->Meshes(), 0), 0).skinned.Get());
+
+        // The joint of level 0 takes it far away, where the other level stands for it
+        const Vector<Vector<Mat4>> gone{{Mat4::Translation({0.0f, 0.0f, -50.0f})}, {Mat4::Identity()}};
+        append(gone);
+        ASSERT_EQ(instances.size(), 1u);
+        EXPECT_EQ(instances[0].mesh, At(At(drawn.data->Meshes(), 1), 0).skinned.Get());
+        EXPECT_EQ(instances[0].joints.data(), gone[1].data());
     }
 
 }  // namespace BECore::Tests

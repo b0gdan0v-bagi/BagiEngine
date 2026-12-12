@@ -107,6 +107,10 @@ namespace BECore {
         ++_fillCount;
 
         const Camera3DComponent* const camera = FindShown(_cameras);
+        // Made before the models are appended: their level of detail depends on where they are seen from
+        if (camera != nullptr) {
+            _scene3D.camera = camera->MakeCamera();
+        }
         IGpuDevice* device = nullptr;
         bool deviceAsked = false;
         // What a shown component is drawn on; null when nothing can be. Asked for only once there is something to draw
@@ -164,7 +168,8 @@ namespace BECore {
                 shared = &MakeModel(renderer, resource);
             }
             if (shared->data) {
-                shared->data->AppendInstances(resource->GetData(), component->GetNodeMatrices(), component->GetSkinPalettes(), GetSpatialWorld(component->GetNode()), _scene3D.instances);
+                shared->data->AppendInstances(resource->GetData(), component->GetNodeMatrices(), component->GetSkinPalettes(), GetSpatialWorld(component->GetNode()), _scene3D.instances,
+                                              &_scene3D.camera);
             }
         }
         DropUnused(renderer);
@@ -172,7 +177,6 @@ namespace BECore {
             return false;
         }
 
-        _scene3D.camera = camera->MakeCamera();
         const DirectionalLightComponent* const light = FindShown(_lights);
         _scene3D.light = light != nullptr ? light->MakeLight() : DirectionalLight{};
         _scene3D.ambient = light != nullptr ? light->MakeAmbient() : Ambient{};
