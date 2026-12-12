@@ -1,0 +1,7 @@
+POST /mcp
+host: 127.0.0.1:8767
+authorization: Bearer @TOKEN@
+accept: application/json, text/event-stream
+content-type: application/json
+
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"mcp","version":"0.1.0"}}}
