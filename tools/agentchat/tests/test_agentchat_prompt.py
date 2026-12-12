@@ -48,3 +48,13 @@ def test_the_prompt_names_the_rules():
     for rule in ("code", "git", "shell", "read before you write", "do not save unless", "free", "only when the person asks", "language"):
         assert rule in text, rule
     assert "`scene_save`" in prompt() and "`doc_save`" in prompt()
+
+
+def test_the_model_is_told_how_a_script_is_attached_and_that_undo_does_not_take_a_write_back():
+    text = prompt()
+    scripts = text[text.index("## Scripts") : text.index("## Saving")]
+    for name in ("script_list", "script_read", "script_write", "scene_add_component", "scene_set", "script_log", "undo"):
+        assert f"`{name}`" in scripts, name
+    for rule in ("`ScriptComponent`", "a node holds one", "Read before you overwrite", "on disk at once", "name every file you wrote"):
+        assert rule in scripts, rule
+    assert "The only code you write is Luau scripts" in text

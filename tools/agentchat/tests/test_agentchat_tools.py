@@ -62,7 +62,8 @@ def test_the_content_tools_are_these_and_no_more():
     expected = (
         "scene_tree scene_get scene_set scene_set_node scene_add_node scene_remove_node scene_move_node scene_rename_node scene_add_component "
         "scene_remove_component scene_list_insert scene_list_remove scene_snapshot scene_put undo redo history "
-        "scene_save content_validate doc_list doc_open doc_get doc_set doc_snapshot doc_save list_types describe_type schema editor_state"
+        "scene_save content_validate doc_list doc_open doc_get doc_set doc_snapshot doc_save list_types describe_type schema editor_state "
+        "script_list script_read script_write script_reload script_log"
     ).split()
     assert len(CONTENT_TOOLS) == len(set(CONTENT_TOOLS))
     assert sorted(CONTENT_TOOLS) == sorted(expected)
@@ -93,6 +94,11 @@ def test_every_method_of_the_editors_write_gate_that_is_a_content_tool_is_a_scen
     gate = set(re.findall(r'"([a-z_]+)"', body[: body.index("};")]))
     assert gate, "the list was not found: the test needs an update"
     assert (gate & set(CONTENT_TOOLS)) <= set(SCENE_WRITE_TOOLS), sorted((gate & set(CONTENT_TOOLS)) - set(SCENE_WRITE_TOOLS))
+
+
+def test_a_script_file_is_no_scene_write_and_ends_no_group():
+    scripts = {name for name in CONTENT_TOOLS if name.startswith("script_")}
+    assert scripts and not scripts & set(SCENE_WRITE_TOOLS + GROUP_ENDING_TOOLS)
 
 
 def test_the_artgen_tools_are_these():

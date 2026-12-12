@@ -9,6 +9,7 @@ SERVER_NAME = "bagi"
 TOOL_PREFIX = f"mcp__{SERVER_NAME}__"
 
 # The content editing tools of tools/control/bagi_mcp.py (tools/control/CLAUDE.md, "Content editing") and the readers a model needs before it writes.
+# The `script_*` ones are the only way the agent writes code: a `.luau` under assets/, which the editor's own path check holds it to.
 # No screenshot: it is the editor window; the Viewport's picture is `viewport_screenshot` of the context tools.
 CONTENT_TOOLS = (
     "scene_tree",
@@ -40,6 +41,11 @@ CONTENT_TOOLS = (
     "describe_type",
     "schema",
     "editor_state",
+    "script_list",
+    "script_read",
+    "script_write",
+    "script_reload",
+    "script_log",
 )
 
 # The tools that write the scene (or a document the scenes read): the editor's call gate gives them to the owner of an open edit group alone, so the

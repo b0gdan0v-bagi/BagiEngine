@@ -42,6 +42,7 @@ CLIENT_NAME = "agentchat"
 INSTRUCTIONS = """\
 Edits the content of a running BagiEngine editor (the scene, node files, screens, configs, the sprite library) through its control API.
 Read first (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. The edits of a turn are one step of the editor's history: the server opens it at your first edit and commits it when the turn ends or before undo, redo and the saves.
+Scripts: script_list, script_read, script_write (a Luau file under assets/, on disk at once and outside that step), script_reload, script_log.
 Images come from the editor's art session: generate_image starts a run of a free preset, generate_status shows it, accept_image takes a variant into the sprite library.
 Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture), view_variant (a picture of a variant of the run), game_docs (the game's markdown docs, read only).
 """
