@@ -27,11 +27,17 @@ namespace BECore {
      */
     [[nodiscard]] Path PrepareConfigWrite(const FileSystem& fileSystem, const Path& file);
 
+    /// Whether the file at @p relativePath (from a layer's root, `/` separators) is a node file, which takes its stem only when no config has it
+    [[nodiscard]] bool IsNodeFilePath(StringView relativePath);
+
     /**
      * @brief Loads and caches every XML and every cooked `.bin` config of the `config` mount layers by file stem
      *
      * Reached through CoreManager::GetConfigManager(). Every accessor asserts that Initialize() ran. Layering and the
      * editor calls: `Config/CLAUDE.md`.
+     *
+     * A node file (IsNodeFilePath) is a config too, but a name looked up is meant for a config: it yields its stem to any file
+     * that is not a node file, whatever the layers of the two.
      *
      * A `.bin` is a stamped binary document (`CheckContentStamp`), read through CreateDeserializer() only. What is XML-only for it:
      * GetConfig() (an invalid node), SaveConfig(), SaveConfigText(), ReloadConfig() and the hot reload of a changed file.
@@ -52,10 +58,11 @@ namespace BECore {
         /**
          * @brief Scans every layer for `.xml` and `.bin` files, loads them in parallel and blocks until done; a second call is a no-op
          *
-         * The upper layer wins whatever the extension. A stem that has both a `.xml` and a `.bin` in one layer is one `LOG_ERROR`
-         * naming both files and the config is absent: no layer's file is used, because a lower layer's file under an error would be
-         * a stale config nobody notices. A `.bin` that is unreadable, damaged, unstamped or stamped for another layout is one
-         * `LOG_ERROR` and the config is absent, like an XML that does not parse.
+         * Node files and the other configs are counted apart. Within one kind the upper layer wins whatever the extension, and a stem
+         * that has both a `.xml` and a `.bin` in one layer is one `LOG_ERROR` naming both files and no layer's file of that kind is
+         * used, because a lower layer's file under an error would be a stale config nobody notices. A node file is then added for a
+         * stem that no config has, a config in that error included. A `.bin` that is unreadable, damaged, unstamped or stamped for
+         * another layout is one `LOG_ERROR` and the config is absent, like an XML that does not parse.
          */
         void Initialize();
 
@@ -161,8 +168,18 @@ namespace BECore {
         /// @p failure, when given, gets the reason of a file that could not be read or parsed (not for a text that is the same)
         bool ReloadFromDisk(PoolString name, bool skipIfSame, String* failure);
 
-        /// The `.xml` and `.bin` files of @p dir by stem. A stem with both is logged and added to @p conflicted instead of @p filesToLoad
-        void ScanDirectory(const Path& dir, Vector<Pair<Path, PoolString>>& filesToLoad, Vector<PoolString>& conflicted) const;
+        /// The files of one kind, node files or the other configs, of the layers scanned so far
+        struct ScannedFiles {
+            Vector<Pair<Path, PoolString>> files;  ///< one per stem, the one added last
+            HashMap<PoolString, size_t> indexOfStem;
+            Vector<PoolString> conflicted;  ///< stems with a `.xml` and a `.bin` in one layer
+
+            void Add(Path path, PoolString name);
+            bool IsConflicted(PoolString name) const;
+        };
+
+        /// Adds the `.xml` and `.bin` files of the layer @p dir by stem. A stem with both among one kind is logged and added to its `conflicted` instead
+        void ScanDirectory(const Path& dir, ScannedFiles& configs, ScannedFiles& nodeFiles) const;
 
         Task<void> LoadConfigAsync(Path path, PoolString name);
 

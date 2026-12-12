@@ -75,11 +75,17 @@ namespace BECore {
             bool binary = false;
         };
 
+        /// What `ScanStems` counts the file at @p relative by: the stem, with node files apart from the other configs as `ConfigManager` keeps them
+        String StemKey(const Path& relative) {
+            const StringView stem = PathStem(relative.View());
+            return IsNodeFilePath(relative.View()) ? Format("/{}", stem) : String(stem);
+        }
+
         HashMap<String, StemFiles> ScanStems(const Vector<Path>& files) {
             HashMap<String, StemFiles> stems;
             for (const Path& file : files) {
                 if (IsBinaryOrXml(file)) {
-                    StemFiles& entry = stems[String(PathStem(file.View()))];
+                    StemFiles& entry = stems[StemKey(file)];
                     (PathExtension(file.View()) == kXmlExtension ? entry.xml : entry.binary) = true;
                 }
             }
@@ -312,7 +318,7 @@ namespace BECore {
                     continue;
                 }
                 if (IsBinaryOrXml(relative)) {
-                    const StemFiles& entry = stems.find(String(PathStem(relative.View())))->second;
+                    const StemFiles& entry = stems.find(StemKey(relative))->second;
                     if (entry.xml && entry.binary) {
                         row.outcome = CookOutcome::Failed;
                         row.messages.push_back("a .xml and a .bin of this stem are in one layer: ConfigManager refuses both, keep one");
