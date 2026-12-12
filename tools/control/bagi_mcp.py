@@ -817,6 +817,59 @@ def schema() -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
+def script_list() -> dict[str, Any]:
+    """The Luau script files under assets/: {scripts: [virtual path]}, sorted."""
+    return session.call("script_list", {})
+
+
+@server.tool()
+@reports_errors
+def script_read(path: str) -> dict[str, Any]:
+    """The text of a script file: {path, text}.
+
+    path: its virtual path, assets/...luau, as script_list gives it; nothing else is read. Errors: invalid_params (not such a path), unknown_script (no such file).
+    """
+    return session.call("script_read", {"path": path})
+
+
+@server.tool()
+@reports_errors
+def script_write(path: str, text: str) -> dict[str, Any]:
+    """Writes a whole Luau script file, new or over the old one, and answers {path, file, created, swapped, error?}.
+
+    path: assets/...luau (folders are made). text: the whole file, at most 64 KiB; script_read first when the file exists. The file is on disk at once:
+    it is no edit of the scene, so undo and edit_rollback do not take it back. created: there was no such file. swapped: a running or loaded script took
+    the new code. error: why the text does not compile or cannot replace the running code ("path:line: message"); the file is written all the same, so
+    fix it and write again. A script runs only when a ScriptComponent's field `script` names it (scene_add_component, scene_set) and the scene plays.
+    Errors: invalid_params (the path or the size; nothing is written), write_failed.
+    """
+    return session.call("script_write", {"path": path, "text": text})
+
+
+@server.tool()
+@reports_errors
+def script_reload(path: str | None = None) -> dict[str, Any]:
+    """Reads the changed script files again and replaces the running code: {scripts: [{path, swapped, error?}]}.
+
+    Only the scripts that a ScriptComponent has started, or failed to start, are listed; a new component reads the file anyway, and script_write has
+    reloaded what it wrote. path: that one script only. swapped: the call replaced the code. Errors: invalid_params, unknown_script (no scene holds that path).
+    """
+    return session.call("script_reload", given(path=path))
+
+
+@server.tool()
+@reports_errors
+def script_log(mark: int | None = None) -> dict[str, Any]:
+    """What scripts printed and their errors (with file and line): {lines: [{sequence, level, message}], next, dropped}.
+
+    log_since does not keep the info lines of print; this does. mark: the `next` of an earlier answer, for the lines since then; without it every kept
+    line. dropped: how many lines since the mark are no longer kept. Errors: invalid_params.
+    """
+    return session.call("script_log", given(mark=mark))
+
+
+@server.tool()
+@reports_errors
 def click_at(
     x: float, y: float, space: str = "output", button: str = "left", which: int | None = None
 ) -> dict[str, Any]:

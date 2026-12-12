@@ -16,6 +16,7 @@ from agentchat_tools import (
     DENIED_BUILT_INS,
     GROUP_ENDING_TOOLS,
     SCENE_WRITE_TOOLS,
+    SCRIPT_TOOLS,
     TOOL_PREFIX,
 )
 
@@ -62,7 +63,8 @@ def test_the_content_tools_are_these_and_no_more():
     expected = (
         "scene_tree scene_get scene_set scene_set_node scene_add_node scene_remove_node scene_move_node scene_rename_node scene_add_component "
         "scene_remove_component scene_list_insert scene_list_remove scene_snapshot scene_put undo redo history "
-        "scene_save content_validate doc_list doc_open doc_get doc_set doc_snapshot doc_save list_types describe_type schema editor_state"
+        "scene_save content_validate doc_list doc_open doc_get doc_set doc_snapshot doc_save list_types describe_type schema editor_state "
+        "script_list script_read script_write script_reload script_log"
     ).split()
     assert len(CONTENT_TOOLS) == len(set(CONTENT_TOOLS))
     assert sorted(CONTENT_TOOLS) == sorted(expected)
@@ -74,13 +76,13 @@ def test_the_model_has_no_group_tools_the_tool_server_owns_the_turns_group():
         assert f"{TOOL_PREFIX}{name}" not in ALLOWED_TOOLS
 
 
-def test_the_tools_that_write_the_scene_and_the_ones_that_end_a_group_are_these_content_tools():
+def test_the_tools_that_write_the_scene_and_the_ones_that_end_a_group_are_these():
     assert list(SCENE_WRITE_TOOLS) == (
         "scene_set scene_set_node scene_add_node scene_remove_node scene_move_node scene_rename_node scene_add_component "
         "scene_remove_component scene_list_insert scene_list_remove scene_put doc_set"
     ).split()
-    assert set(SCENE_WRITE_TOOLS) <= set(CONTENT_TOOLS) and set(GROUP_ENDING_TOOLS) <= set(CONTENT_TOOLS)
-    assert GROUP_ENDING_TOOLS == ("undo", "redo", "scene_save", "doc_save")
+    assert set(SCENE_WRITE_TOOLS) <= set(CONTENT_TOOLS) and set(GROUP_ENDING_TOOLS) <= set(CONTENT_TOOLS + SCRIPT_TOOLS)
+    assert GROUP_ENDING_TOOLS == ("undo", "redo", "scene_save", "doc_save", "script_run")
     assert not set(SCENE_WRITE_TOOLS) & set(GROUP_ENDING_TOOLS)
     assert "accept_image" not in SCENE_WRITE_TOOLS, "it writes assets and the library, no scene command"
 
@@ -95,8 +97,17 @@ def test_every_method_of_the_editors_write_gate_that_is_a_content_tool_is_a_scen
     assert (gate & set(CONTENT_TOOLS)) <= set(SCENE_WRITE_TOOLS), sorted((gate & set(CONTENT_TOOLS)) - set(SCENE_WRITE_TOOLS))
 
 
+def test_a_script_file_is_no_scene_write_and_ends_no_group():
+    scripts = {name for name in CONTENT_TOOLS if name.startswith("script_")}
+    assert scripts and not scripts & set(SCENE_WRITE_TOOLS + GROUP_ENDING_TOOLS)
+
+
 def test_the_artgen_tools_are_these():
     assert ARTGEN_TOOLS == ("generate_image", "generate_status", "accept_image")
+
+
+def test_the_script_tools_are_these():
+    assert SCRIPT_TOOLS == ("script_guide", "script_run")
 
 
 def test_the_context_tools_are_these():
@@ -108,6 +119,7 @@ def test_no_tool_that_runs_or_drives_a_game_is_allowed():
         assert name not in CONTENT_TOOLS
         assert name not in ARTGEN_TOOLS
         assert name not in CONTEXT_TOOLS
+        assert name not in SCRIPT_TOOLS
         assert f"{TOOL_PREFIX}{name}" not in ALLOWED_TOOLS
 
 
@@ -116,7 +128,7 @@ def test_the_viewport_has_a_picture_of_its_own_and_the_window_screenshot_stays_o
 
 
 def test_the_allowed_names_are_the_prefixed_tools():
-    assert ALLOWED_TOOLS == tuple(f"mcp__bagi__{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS)
+    assert ALLOWED_TOOLS == tuple(f"mcp__bagi__{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS + SCRIPT_TOOLS + CONTEXT_TOOLS)
 
 
 def test_the_built_in_tools_of_claude_code_are_denied():

@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from fake_control_server import FakeControlServer, FakeError
 
-from agentchat_tools import ARTGEN_TOOLS, CONTENT_TOOLS, CONTEXT_TOOLS, GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS
+from agentchat_tools import ARTGEN_TOOLS, CONTENT_TOOLS, CONTEXT_TOOLS, GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SCRIPT_TOOLS
 
 mcp = pytest.importorskip("mcp")
 
@@ -105,7 +105,7 @@ def wait_for_request(fake: FakeControlServer, method: str) -> None:
 def test_the_served_tools_are_the_allowlist_and_each_content_tool_is_a_tool_of_bagi_mcp():
     served = [tool.name for tool in listed_tools()]
 
-    assert sorted(served) == sorted(CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS)
+    assert sorted(served) == sorted(CONTENT_TOOLS + ARTGEN_TOOLS + SCRIPT_TOOLS + CONTEXT_TOOLS)
     for name in CONTENT_TOOLS:
         assert callable(getattr(bagi_mcp, name, None)), name
     assert not {"edit_begin", "edit_commit", "edit_rollback"} & set(served), "the server owns the turn's group, the model has no group tool"
@@ -165,6 +165,32 @@ def test_the_turn_is_one_group_the_server_opens_before_the_first_write_and_commi
     methods = [method for method, _ in after_connect(fake)]
     assert methods == ["scene_tree", "edit_begin", "scene_add_node", "history", "scene_add_node", "edit_commit"], "the commit is the last request"
     assert ("edit_begin", {"label": "agent: add two nodes"}) in after_connect(fake)
+
+
+def test_the_turns_group_is_committed_before_a_run_plays_and_the_run_stops():
+    def editor(method: str, params: dict | None):
+        if method == "status":
+            return {"frame": 1, "manualClock": True, "runMode": "Editor", "playState": "Edit"}
+        if method == "script_log":
+            return {"next": 1, "dropped": 0, "lines": []}
+        if method == "scene_tree":
+            return {"nodes": [], "truncated": False}
+        return game(method, params)
+
+    fake = FakeControlServer(editor)
+    port = fake.start()
+
+    async def steps(client):
+        return [await client.call_tool("scene_add_node", {"name": "A"}), await client.call_tool("script_run", {"frames": 3})]
+
+    try:
+        added, ran = drive(port, steps)
+    finally:
+        fake.stop()
+
+    assert not added.is_error and not ran.is_error, ran.content
+    methods = [method for method, _ in after_connect(fake) if method != "status"]
+    assert methods == ["edit_begin", "scene_add_node", "edit_commit", "script_log", "play", "step", "step", "scene_tree", "stop", "script_log"]
 
 
 def test_a_turn_that_only_reads_opens_no_group_and_commits_none():

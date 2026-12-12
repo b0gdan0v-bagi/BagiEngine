@@ -101,6 +101,16 @@ ROWS = [
     ("list_types", {"base": "IComponent", "recursive": False, "creatable": True}, "list_types", {"base": "IComponent", "recursive": False, "creatable": True}),
     ("describe_type", {"name": "TransformComponent"}, "describe_type", {"name": "TransformComponent"}),
     ("schema", {}, "schema", {}),
+    ("script_list", {}, "script_list", {}),
+    ("script_read", {"path": "assets/scripts/door.luau"}, "script_read", {"path": "assets/scripts/door.luau"}),
+    ("script_write", {"path": "assets/scripts/door.luau", "text": "return {}\n"}, "script_write", {"path": "assets/scripts/door.luau", "text": "return {}\n"}),
+    # an empty text is a file too: it is sent, not left out
+    ("script_write", {"path": "assets/a.luau", "text": ""}, "script_write", {"path": "assets/a.luau", "text": ""}),
+    ("script_reload", {}, "script_reload", {}),
+    ("script_reload", {"path": "assets/scripts/door.luau"}, "script_reload", {"path": "assets/scripts/door.luau"}),
+    ("script_log", {}, "script_log", {}),
+    # mark 0 is a mark: it is sent
+    ("script_log", {"mark": 0}, "script_log", {"mark": 0}),
 ]
 
 # (tool, arguments, the code the game refuses with); the refusal reaches the model as the text of the error
