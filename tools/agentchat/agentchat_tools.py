@@ -72,11 +72,14 @@ GROUP_ENDING_TOOLS = ("undo", "redo", "scene_save", "doc_save")
 # The tools of agentchat_artgen.py over the editor's art session
 ARTGEN_TOOLS = ("generate_image", "generate_status", "accept_image")
 
+# The tools of agentchat_scripts.py: what writing a script needs beyond the control methods of CONTENT_TOOLS
+SCRIPT_TOOLS = ("script_guide",)
+
 # What the agent may ask for besides editing: the editor's selection and the Viewport's picture (control methods of the same names),
 # a picture of a variant of the current art run and the game's docs (agentchat_files.py)
 CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot", "view_variant", "game_docs")
 
-ALLOWED_TOOLS = tuple(f"{TOOL_PREFIX}{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS)
+ALLOWED_TOOLS = tuple(f"{TOOL_PREFIX}{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS + SCRIPT_TOOLS + CONTEXT_TOOLS)
 
 # Every built-in tool of Claude Code that reads or writes files, runs a program, reaches the network or starts another agent
 DENIED_BUILT_INS = (

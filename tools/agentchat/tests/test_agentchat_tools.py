@@ -16,6 +16,7 @@ from agentchat_tools import (
     DENIED_BUILT_INS,
     GROUP_ENDING_TOOLS,
     SCENE_WRITE_TOOLS,
+    SCRIPT_TOOLS,
     TOOL_PREFIX,
 )
 
@@ -105,6 +106,10 @@ def test_the_artgen_tools_are_these():
     assert ARTGEN_TOOLS == ("generate_image", "generate_status", "accept_image")
 
 
+def test_the_script_tools_are_these():
+    assert SCRIPT_TOOLS == ("script_guide",)
+
+
 def test_the_context_tools_are_these():
     assert CONTEXT_TOOLS == ("editor_selection", "viewport_screenshot", "view_variant", "game_docs")
 
@@ -114,6 +119,7 @@ def test_no_tool_that_runs_or_drives_a_game_is_allowed():
         assert name not in CONTENT_TOOLS
         assert name not in ARTGEN_TOOLS
         assert name not in CONTEXT_TOOLS
+        assert name not in SCRIPT_TOOLS
         assert f"{TOOL_PREFIX}{name}" not in ALLOWED_TOOLS
 
 
@@ -122,7 +128,7 @@ def test_the_viewport_has_a_picture_of_its_own_and_the_window_screenshot_stays_o
 
 
 def test_the_allowed_names_are_the_prefixed_tools():
-    assert ALLOWED_TOOLS == tuple(f"mcp__bagi__{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS)
+    assert ALLOWED_TOOLS == tuple(f"mcp__bagi__{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS + SCRIPT_TOOLS + CONTEXT_TOOLS)
 
 
 def test_the_built_in_tools_of_claude_code_are_denied():

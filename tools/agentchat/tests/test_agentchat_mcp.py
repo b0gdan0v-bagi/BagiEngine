@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from fake_control_server import FakeControlServer, FakeError
 
-from agentchat_tools import ARTGEN_TOOLS, CONTENT_TOOLS, CONTEXT_TOOLS, GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS
+from agentchat_tools import ARTGEN_TOOLS, CONTENT_TOOLS, CONTEXT_TOOLS, GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SCRIPT_TOOLS
 
 mcp = pytest.importorskip("mcp")
 
@@ -105,7 +105,7 @@ def wait_for_request(fake: FakeControlServer, method: str) -> None:
 def test_the_served_tools_are_the_allowlist_and_each_content_tool_is_a_tool_of_bagi_mcp():
     served = [tool.name for tool in listed_tools()]
 
-    assert sorted(served) == sorted(CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS)
+    assert sorted(served) == sorted(CONTENT_TOOLS + ARTGEN_TOOLS + SCRIPT_TOOLS + CONTEXT_TOOLS)
     for name in CONTENT_TOOLS:
         assert callable(getattr(bagi_mcp, name, None)), name
     assert not {"edit_begin", "edit_commit", "edit_rollback"} & set(served), "the server owns the turn's group, the model has no group tool"

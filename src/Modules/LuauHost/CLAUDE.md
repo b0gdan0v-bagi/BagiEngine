@@ -92,7 +92,7 @@ bagi.set(player, "slots[0]", 3)
 
 An error is the string `<chunk>:<line>: <ScriptStatus name>: <message>`, caught by `pcall`. A run error that reaches C++ is `<chunk>:<line>: message` followed by the stack trace; an error value with no position, or that is no string, gets the line that raised it.
 
-An editor completes and type-checks scripts from LuaLS stubs of the running game's schema (`tools/schema/CLAUDE.md`), so a change of this API or of the value table changes `tools/schema/schema_to_luals.py` too:
+An editor completes and type-checks scripts from LuaLS stubs of the running game's schema (`tools/schema/CLAUDE.md`), so a change of this API or of the value table changes `tools/schema/schema_to_luals.py` too, and the Chat agent's guide `tools/agentchat/script_guide.md`, which also retells the lifecycle, the events and the errors above:
 
 ```bash
 python3 tools/schema/export_schema.py --preset macos-debug --game BagiStress --out build/schema.json

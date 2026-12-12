@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 
 import agentchat_artgen  # noqa: E402
 import agentchat_files  # noqa: E402
+import agentchat_scripts  # noqa: E402
 import bagi_mcp  # noqa: E402
 from agentchat_group import DEFAULT_LABEL, TurnGroup  # noqa: E402
 from agentchat_tools import CONTENT_TOOLS, GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME  # noqa: E402
@@ -42,7 +43,7 @@ CLIENT_NAME = "agentchat"
 INSTRUCTIONS = """\
 Edits the content of a running BagiEngine editor (the scene, node files, screens, configs, the sprite library) through its control API.
 Read first (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. The edits of a turn are one step of the editor's history: the server opens it at your first edit and commits it when the turn ends or before undo, redo and the saves.
-Scripts: script_list, script_read, script_write (a Luau file under assets/, on disk at once and outside that step), script_reload, script_log.
+Scripts: script_guide (the API, read it first), script_list, script_read, script_write (a Luau file under assets/, on disk at once and outside that step), script_reload, script_log.
 Images come from the editor's art session: generate_image starts a run of a free preset, generate_status shows it, accept_image takes a variant into the sprite library.
 Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture), view_variant (a picture of a variant of the run), game_docs (the game's markdown docs, read only).
 """
@@ -142,6 +143,23 @@ def make_artgen_tools(link: EditorLink) -> dict[str, Callable[..., Any]]:
     return {"generate_image": generate_image, "generate_status": generate_status, "accept_image": accept_image}
 
 
+def make_script_tools(link: EditorLink) -> dict[str, Callable[..., Any]]:
+    """The script tools over the link's control calls; the logic is agentchat_scripts.py's."""
+
+    guarded = functools.partial(reports_refusals, link)
+
+    @guarded
+    def script_guide(type: str = "") -> str:
+        """The guide of the Luau script API of this game; read it before you write a script.
+
+        With no type: how a script runs, a worked example, and the roots, global events and components this game has, with their fields.
+        type: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
+        """
+        return agentchat_scripts.script_guide(link.session.call, type)
+
+    return {"script_guide": script_guide}
+
+
 def make_context_tools(link: EditorLink) -> dict[str, Callable[..., Any]]:
     """The four context tools. The two control methods are called as they are; the files tools and their refusals are agentchat_files.py's."""
 
@@ -196,6 +214,8 @@ def make_server(host: str, port: int, label: str = DEFAULT_LABEL) -> tuple[MCPSe
     for name in CONTENT_TOOLS:
         server.add_tool(link.wrap(getattr(bagi_mcp, name), name), name=name)
     for name, tool in make_artgen_tools(link).items():
+        server.add_tool(tool, name=name)
+    for name, tool in make_script_tools(link).items():
         server.add_tool(tool, name=name)
     for name, tool in make_context_tools(link).items():
         server.add_tool(tool, name=name)
