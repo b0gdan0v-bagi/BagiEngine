@@ -21,7 +21,8 @@ namespace BECore {
 
     struct WebGlShader {
         ShaderInterface declared;
-        WebGlShaderSources sources;  ///< the fragment text of `EmptyFragment` where the shader declares no fragment stage: GL links no program without one
+        WebGlShaderSources sources;       ///< the fragment text of `EmptyFragment` where the shader declares no fragment stage: GL links no program without one
+        Span<const String> textureNames;  ///< the name of each texture slot; the view lives as long as the sources
     };
 
     /// The shader @p id of the library's `GlslEs` blobs (`FindGlslEsProgram`). Nothing when no layer has it or no cook made its `GlslEs` form; the

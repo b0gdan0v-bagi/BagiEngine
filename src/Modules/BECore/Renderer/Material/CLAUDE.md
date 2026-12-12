@@ -67,3 +67,5 @@ Each declares what `config/shaders/Lit3D.slang` compiled the same way does, as f
 - a fragment stage;
 - the material block, the same in every member: the values are laid out by `<name>`. Its type is `DrawConstants` (`../Shader/CLAUDE.md`);
 - textures, bound by their names in any slots: `shadowMap` gets the shadow map; a name the material does not set takes the instance's `texture` or `normalMap` for `baseColor` and `normalMap`, else white.
+
+`tests/Common/GpuMaterialCases.h` is a worked example: a surface shader with its descriptor and material, drawn by every GPU backend.

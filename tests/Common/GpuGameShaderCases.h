@@ -38,13 +38,13 @@ float4 fsMain() : SV_Target {
 }
 )";
 
-    /// A game's `config` layer with the shader `GameSolid`, on top of the engine's on the global file system for as long as the object lives
+    /// A game's `config` layer with a shader, `GameSolid` unless named, on top of the engine's on the global file system for as long as the object lives
     class GameShaderLayer {
     public:
-        GameShaderLayer() : _folder("GameShaderLayer") {
+        explicit GameShaderLayer(StringView name = "GameSolid", StringView descriptor = kDescriptor, StringView source = kSource) : _folder("GameShaderLayer") {
             EngineEnvironment::EnsureCoreServices();
-            _folder.Write("game/config/shaders/GameSolid.shader", String(kDescriptor));
-            _folder.Write("game/config/shaders/GameSolid.slang", String(kSource));
+            _folder.Write(Format("game/config/shaders/{}.shader", name).c_str(), String(descriptor));
+            _folder.Write(Format("game/config/shaders/{}.slang", name).c_str(), String(source));
             FileSystem& fs = CoreManager::GetFileSystem();
             _engineLayers = fs.GetMountLayers(MountPoints::config);
             mounted = fs.Mount(MountPoints::config, Path(_folder.PathOf("game/config")));
