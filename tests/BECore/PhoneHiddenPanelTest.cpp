@@ -1,4 +1,4 @@
-// The command of a panel the Phone layout hides (AssetPanelWidget::OnCommand): an open flag nobody sees is refused with a toast.
+// The command of a panel a paged layout has no window for (AssetPanelWidget::OnCommand): an open flag nobody sees is refused with a toast.
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/FileSystem.h>
@@ -58,6 +58,8 @@ namespace BECore::Tests {
             WriteAsset("Export", "Floating", "view.export");
             WriteAsset("Generate", "Docked", "view.generate");
             WriteAsset("Console", "Docked", "view.console");
+            WriteAsset("AgentChat", "Docked", "view.agentChat");
+            WriteAsset("History", "Floating", "view.history");
             ASSERT_TRUE(_fileSystem.Mount(MountPoints::config, _dir));
             _manager.Initialize();
             ImGui::CreateContext();
@@ -128,6 +130,32 @@ namespace BECore::Tests {
         EXPECT_TRUE(exportPanel.IsOpen());
         EditorCommandEvent::Emit(EditorCommandIds::kViewExport);
         EXPECT_FALSE(exportPanel.IsOpen());
+        EXPECT_TRUE(_toasts.texts.empty());
+    }
+
+    TEST_F(PhoneHiddenPanelTest, InChatAnotherDockedPanelAndAPanelThePhoneHidesStayClosedAndSaySo) {
+        AssetPanelWidget& console = Make("Console");
+        AssetPanelWidget& exportPanel = Make("Export");
+        SetActiveEditorLayout(EditorLayoutKind::Chat);
+
+        EditorCommandEvent::Emit(EditorCommandIds::kViewConsole);
+        EditorCommandEvent::Emit(EditorCommandIds::kViewExport);
+
+        EXPECT_FALSE(console.IsOpen());
+        EXPECT_FALSE(exportPanel.IsOpen());
+        EXPECT_EQ(_toasts.texts, (Vector<String>{"Console is not available in the Chat layout; open the editor", "Export is not available in the Chat layout; open the editor"}));
+    }
+
+    TEST_F(PhoneHiddenPanelTest, InChatTheChatAndAShownFloatingPanelToggle) {
+        AssetPanelWidget& chat = Make("AgentChat");
+        AssetPanelWidget& history = Make("History");
+        SetActiveEditorLayout(EditorLayoutKind::Chat);
+
+        EditorCommandEvent::Emit(EditorCommandIds::kViewAgentChat);
+        EditorCommandEvent::Emit(EditorCommandIds::kViewHistory);
+
+        EXPECT_TRUE(chat.IsOpen());
+        EXPECT_TRUE(history.IsOpen());
         EXPECT_TRUE(_toasts.texts.empty());
     }
 

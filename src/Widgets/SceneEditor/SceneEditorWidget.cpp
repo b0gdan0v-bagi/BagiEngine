@@ -251,7 +251,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnCommand(const EditorCommandEvent& event) {
-        if (event.commandId == EditorCommandIds::kViewSceneEditor) {
+        if (event.commandId == EditorCommandIds::kViewSceneEditor && (_open || !RefusePanelInLayout(EditorPanelIds::kSceneEditor, PhoneWindowRole::Page, "Scene Editor"))) {
             _open = !_open;
         }
         // The same rule as the Save button: nothing to save while there are no unsaved changes, and nothing while the game plays on the scene

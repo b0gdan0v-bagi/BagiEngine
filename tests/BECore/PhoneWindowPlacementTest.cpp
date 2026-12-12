@@ -136,7 +136,7 @@ namespace BECore::Tests {
             ImGui::GetIO().DeltaTime = kFrameSeconds;
             if (_wanted != GetActiveEditorLayout()) {
                 SetActiveEditorLayout(_wanted);
-                _switcher->SetPhone(_wanted == EditorLayoutKind::Phone);
+                _switcher->SetPaged(_wanted == EditorLayoutKind::Phone);
             }
             _switcher->ApplyPending();
             ImGui::NewFrame();

@@ -34,9 +34,9 @@ A web build with `BE_WITH_EDITOR` (preset `web-editor`) runs the same editor. `E
 
 ## The Phone layout
 
-One panel at a time under a bar of commands, for a phone-sized screen; the Desktop layout (dock space, menu bar, toolbar, status bar) is the other `EditorLayoutKind`.
+One panel at a time under a bar of commands, for a phone-sized screen. The other `EditorLayoutKind`s are Desktop (dock space, menu bar, toolbar, status bar) and Chat (below).
 
-- **The choice.** `EditorLayoutChoice` (`Auto`, `Desktop`, `Phone`) is the preference `layout`; `Auto` is `DefaultEditorLayout()`, `Phone` on an Android or iOS build and `Desktop` elsewhere. `view.layoutAuto|layoutDesktop|layoutPhone` (View > Layout, the palette, the bar's last dropdown, Preferences > General) store it, and `EditorLayoutWidget` puts it in force at the next `ImGuiNewFrameEvent`, so no window is half in the old layout; `GetActiveEditorLayout()` is what the panels read each frame.
+- **The choice.** `EditorLayoutChoice` (`Auto`, `Desktop`, `Phone`, `Chat`) is the preference `layout`; `Auto` is `DefaultEditorLayout()`, `Phone` on an Android or iOS build and `Desktop` elsewhere. `view.layoutAuto|layoutDesktop|layoutPhone|layoutChat` (View > Layout, the palette, the bar's last dropdown, Preferences > General) store it, and `EditorLayoutWidget` puts it in force at the next `ImGuiNewFrameEvent`, so no window is half in the old layout; `GetActiveEditorLayout()` is what the panels read each frame.
 - **One page.** `PhoneLayoutModel` (no ImGui) keeps the current page, fed with the open panels from `EditorPanelRegistry` in every `Update`; a panel that turns open becomes the page, one frame after its flag turns, and a closed page falls back to the Viewport. The page is state of the process, not written to a file. `PhonePanelTable` is the one table of what a panel is in Phone: `Shown`, `Simplified` (drawn as `Shown`, minus the blocks its asset hides with `visible="!layout.phone"`: the global source `layout` of `EditorLayoutSource`, set with the layout; a host without it shows every block) or `Hidden` (not listed, not drawn); a panel it lacks, a game's, is `Shown`.
 - **The same assets in both layouts.** A docked panel asks `BeginPhonePage` before its `Begin`: in Phone only the current page is drawn, over the area under the bar with no title bar, no docking and no saved settings; the others draw nothing, and their models, open flags and focus arrival go on as for a collapsed window. A floating asset window fills the same area while it is open and keeps its close button; a Hidden one is open but not drawn. A command that would open a Hidden panel is refused with a toast, so no open flag stays that nobody sees.
 - **What each window is in Phone.**
@@ -80,6 +80,15 @@ Every layout (`ImGuiSoftKeyboard`, owned by `ImGuiWidget`). ImGui's IME hook (`P
 | sizes | `ImGuiSizeProfile::Pointer` | `Touch` (rows, padding, scrollbars: `ImGuiTheme.h`) |
 | tooltip, menu | hover, right click | held still, long press (`TouchGesture`) |
 | popups | as placed | inside the work area less the inset (`PhoneWindowPlacement.h`) |
+
+## The Chat layout
+
+The game's picture and the Agent Chat and nothing else. It is paged like Phone (`IsPagedLayout`): no menu bar, toolbar, dock space or status bar, the desktop layout kept aside, and floating windows, popups and toasts as in "The Phone layout".
+
+- **Places.** `SplitChatView` (`ChatViewLayout.h`, pure): the chat on the right of a wide display, under the game on a tall one. The shape is the display's, so a soft keyboard, which shrinks only the work area, never flips the layout.
+- **Sizes** are `Touch` on a tall or phone-sized display, `Pointer` otherwise, checked between frames.
+- **Its two panels** (`GetChatViewPanels`) are opened by the layout widget on the way in and get their earlier open flags back on the way out, so the desktop never sees them. A command that would open another docked panel is refused with a toast: a window that opens itself by a command asks `RefusePanelInLayout`.
+- **Assets.** A block that Phone hides (`visible="!layout.phone"`) shows here; `layout.chat` is the term of this layout.
 
 ## Whose folder
 

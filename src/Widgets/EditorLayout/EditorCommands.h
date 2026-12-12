@@ -56,6 +56,7 @@ namespace BECore {
         inline constexpr auto kViewLayoutAuto = "view.layoutAuto"_intern;
         inline constexpr auto kViewLayoutDesktop = "view.layoutDesktop"_intern;
         inline constexpr auto kViewLayoutPhone = "view.layoutPhone"_intern;
+        inline constexpr auto kViewLayoutChat = "view.layoutChat"_intern;
         /// Shows the panel the argument names (its id) as the page of the Phone layout, opening it when it is closed; nothing for a Hidden or unknown id. PhoneBarModel owns it
         inline constexpr auto kPhoneOpen = "phone.open"_intern;
         /// Each shows one workspace (Workspaces.h)
