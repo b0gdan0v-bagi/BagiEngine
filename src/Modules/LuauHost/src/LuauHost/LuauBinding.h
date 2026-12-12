@@ -32,6 +32,11 @@ namespace BECore {
             return _host;
         }
 
+        /// The thread that is in a function of the binding now, a coroutine's own; null when none is
+        [[nodiscard]] lua_State* Running() const {
+            return _running;
+        }
+
     private:
         struct Field {
             const FieldDesc* desc = nullptr;
@@ -66,6 +71,7 @@ namespace BECore {
         void PushMember(lua_State* state, const TypeMembers& members);
 
         IScriptHost& _host;
+        lua_State* _running = nullptr;
         HashMap<const TypeInfo*, UniquePtr<TypeMembers>> _types;
         /// Per handle slot, the generation of the object value the cache table holds; 0 for none
         Vector<uint32_t> _generations;

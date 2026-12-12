@@ -2,6 +2,7 @@
 
 #include <BECore/Reflection/MethodCall.h>
 #include <LuauHost/LuauBinding.h>
+#include <cctype>
 #include <cstdlib>
 #include <lua.h>
 #include <luacode.h>
@@ -18,11 +19,135 @@ namespace BECore {
 
         constexpr size_t kBytesPerKilobyte = 1024;
 
+        /// The stack slots an entry of the VM pushes: the handler, the function, its arguments and results
+        constexpr int kEntrySlots = 8;
+
+        // The functions below are plain `lua_CFunction`s with no C++ object that a longjmp could skip (CLAUDE.md)
+
+        /// Whether @p message starts with `<source>:<line>`
+        bool StartsWithPosition(StringView message, StringView source) {
+            return message.size() > source.size() + 1 && message.substr(0, source.size()) == source && message[source.size()] == ':' &&
+                   std::isdigit(static_cast<unsigned char>(message[source.size() + 1])) != 0;
+        }
+
+        /// The error handler: `chunk:line: message`, then the stack. A message with a position of a running chunk keeps it
+        int Traceback(lua_State* state) {
+            if (lua_isstring(state, 1) == 0) {
+                lua_pushstring(state, "the error value is a ");
+                lua_pushstring(state, lua_typename(state, lua_type(state, 1)));
+                lua_concat(state, 2);
+                lua_replace(state, 1);
+            }
+            size_t size = 0;
+            const char* text = lua_tolstring(state, 1, &size);
+            const StringView message(text, size);
+
+            // By level: the name of a long chunk sits in the record itself, so a copy of it would dangle
+            int innermost = 0;
+            bool positioned = false;
+            lua_Debug frame = {};
+            for (int level = 1; !positioned && lua_getinfo(state, level, "sl", &frame) != 0; ++level) {
+                if (frame.currentline <= 0) {
+                    continue;
+                }
+                positioned = StartsWithPosition(message, frame.short_src);
+                innermost = innermost != 0 ? innermost : level;
+            }
+            int parts = 0;
+            if (!positioned && innermost != 0 && lua_getinfo(state, innermost, "sl", &frame) != 0) {
+                lua_pushstring(state, frame.short_src);
+                lua_pushstring(state, ":");
+                lua_pushinteger(state, frame.currentline);
+                lua_pushstring(state, ": ");
+                parts += 4;
+            }
+            lua_pushvalue(state, 1);
+            // The first line of the trace is this handler
+            const char* trace = std::strchr(lua_debugtrace(state), '\n');
+            ++parts;
+            if (trace != nullptr && trace[1] != '\0') {
+                const size_t length = std::strlen(trace);
+                lua_pushlstring(state, trace, trace[length - 1] == '\n' ? length - 1 : length);
+                ++parts;
+            }
+            lua_concat(state, parts);
+            return 1;
+        }
+
+        /// `(object, name, ...)` calls `object[name](object, ...)`, the lookup inside the protected call
+        int Trampoline(lua_State* state) {
+            const int count = lua_gettop(state);
+            lua_pushvalue(state, 2);
+            lua_gettable(state, 1);
+            if (!lua_isfunction(state, -1)) {
+                lua_pushstring(state, "there is no method '");
+                lua_pushvalue(state, 2);
+                lua_pushstring(state, "'");
+                lua_concat(state, 3);
+                lua_error(state);
+            }
+            lua_insert(state, 1);
+            lua_remove(state, 3);
+            lua_call(state, count - 1, 1);
+            return 1;
+        }
+
+        /// `(object, name)`: whether `object[name]` is a function
+        int Lookup(lua_State* state) {
+            lua_gettable(state, 1);
+            lua_pushboolean(state, lua_isfunction(state, -1) ? 1 : 0);
+            return 1;
+        }
+
+        /// `print`: the arguments as Luau's own writes them, into the engine log
+        int Print(lua_State* state) {
+            const int count = lua_gettop(state);
+            luaL_checkstack(state, 2 * count + 1, "print");
+            for (int i = 1; i <= count; ++i) {
+                if (i > 1) {
+                    lua_pushstring(state, "\t");
+                }
+                luaL_tolstring(state, i, nullptr);
+            }
+            if (count == 0) {
+                lua_pushstring(state, "");
+            } else {
+                lua_concat(state, 2 * count - 1);
+            }
+            size_t size = 0;
+            const char* text = lua_tolstring(state, -1, &size);
+            LOG_INFO("{}", StringView(text, size));
+            return 0;
+        }
+
+        int Reference(lua_State* state, lua_CFunction function, const char* name) {
+            lua_pushcfunction(state, function, name);
+            const int id = lua_ref(state, -1);
+            lua_pop(state, 1);
+            return id;
+        }
+
+        /// Compiles @p source and pushes the function of the chunk, or the message of why there is none
+        int Load(lua_State* state, StringView chunkName, StringView source) {
+            size_t size = 0;
+            char* bytecode = luau_compile(source.data(), source.size(), nullptr, &size);
+            // '=' keeps the name as it is in the messages
+            const String chunk = Format("={}", chunkName);
+            const int status = luau_load(state, chunk.c_str(), bytecode, size, 0);
+            std::free(bytecode);
+            return status;
+        }
+
     }  // namespace
 
     LuauVm::LuauVm(IScriptHost& host) : _binding(MakeUnique<LuauBinding>(host)) {
         _state = lua_newstate(&LuauVm::Allocate, this);
         luaL_openlibs(_state);
+        lua_pushcfunction(_state, &Print, "print");
+        lua_setglobal(_state, "print");
+        _traceback = Reference(_state, &Traceback, "bagi.traceback");
+        _trampoline = Reference(_state, &Trampoline, "bagi.call");
+        _lookup = Reference(_state, &Lookup, "bagi.lookup");
         _binding->Install(_state);
     }
 
@@ -31,41 +156,161 @@ namespace BECore {
     }
 
     std::expected<void, String> LuauVm::Run(StringView chunkName, StringView source) {
-        size_t size = 0;
-        char* bytecode = luau_compile(source.data(), source.size(), nullptr, &size);
-        // '=' keeps the name as it is in the messages
-        const String chunk = Format("={}", chunkName);
-        const int top = lua_gettop(_state);
-        int status = luau_load(_state, chunk.c_str(), bytecode, size, 0);
-        std::free(bytecode);
-        if (status == LUA_OK) {
-            status = lua_pcall(_state, 0, 0, 0);
+        const auto frame = Enter();
+        if (!frame) {
+            return std::unexpected(frame.error());
         }
-        return Finish(status, top);
+        int status = Load(frame->thread, chunkName, source);
+        if (status == LUA_OK) {
+            status = Protected(*frame, 0, 0);
+        }
+        return Finish(*frame, status);
     }
 
     std::expected<void, String> LuauVm::CallGlobal(StringView name) {
-        const int top = lua_gettop(_state);
-        lua_pushlstring(_state, name.data(), name.size());
-        lua_rawget(_state, LUA_GLOBALSINDEX);
-        if (!lua_isfunction(_state, -1)) {
-            lua_settop(_state, top);
+        const auto frame = Enter();
+        if (!frame) {
+            return std::unexpected(frame.error());
+        }
+        lua_pushlstring(frame->thread, name.data(), name.size());
+        lua_rawget(frame->thread, LUA_GLOBALSINDEX);
+        if (!lua_isfunction(frame->thread, -1)) {
+            lua_settop(frame->thread, frame->top);
             return std::unexpected(Format("there is no function '{}'", ShownName(name)));
         }
-        return Finish(lua_pcall(_state, 0, 0, 0), top);
+        return Finish(*frame, Protected(*frame, 0, 0));
+    }
+
+    std::expected<LuauRef, String> LuauVm::LoadClass(StringView chunkName, StringView source) {
+        const auto frame = Enter();
+        if (!frame) {
+            return std::unexpected(frame.error());
+        }
+        int status = Load(frame->thread, chunkName, source);
+        if (status == LUA_OK) {
+            status = Protected(*frame, 0, 1);
+        }
+        if (status != LUA_OK) {
+            return std::unexpected(Finish(*frame, status).error());
+        }
+        if (!lua_istable(frame->thread, -1)) {
+            String error = Format("{}: the chunk returns a {}, not the table of the script's class", chunkName, lua_typename(frame->thread, lua_type(frame->thread, -1)));
+            lua_settop(frame->thread, frame->top);
+            return std::unexpected(std::move(error));
+        }
+        LuauRef scriptClass = Keep(frame->thread);
+        lua_settop(frame->thread, frame->top);
+        return scriptClass;
+    }
+
+    std::expected<LuauRef, String> LuauVm::NewInstance(const LuauRef& scriptClass) {
+        const auto frame = Enter();
+        if (!frame) {
+            return std::unexpected(frame.error());
+        }
+        lua_State* thread = frame->thread;
+        lua_getref(thread, scriptClass._id);
+        if (!lua_istable(thread, -1)) {
+            lua_settop(thread, frame->top);
+            return std::unexpected(String("there is no class to make an instance of"));
+        }
+        lua_createtable(thread, 0, 0);
+        lua_createtable(thread, 0, 1);
+        lua_pushvalue(thread, -3);
+        lua_setfield(thread, -2, "__index");
+        lua_setmetatable(thread, -2);
+        LuauRef instance = Keep(thread);
+        lua_settop(thread, frame->top);
+        return instance;
+    }
+
+    std::expected<bool, String> LuauVm::HasMethod(const LuauRef& object, StringView name) {
+        const auto frame = Enter();
+        if (!frame) {
+            return std::unexpected(frame.error());
+        }
+        lua_State* thread = frame->thread;
+        lua_getref(thread, _lookup);
+        lua_getref(thread, object._id);
+        lua_pushlstring(thread, name.data(), name.size());
+        const int status = Protected(*frame, 2, 1);
+        if (status != LUA_OK) {
+            return std::unexpected(Finish(*frame, status).error());
+        }
+        const bool has = lua_toboolean(thread, -1) != 0;
+        lua_settop(thread, frame->top);
+        return has;
+    }
+
+    std::expected<void, String> LuauVm::CallMethod(const LuauRef& object, StringView method) {
+        const auto frame = EnterMethod(object, method);
+        if (!frame) {
+            return std::unexpected(frame.error());
+        }
+        return FinishMethod(*frame, 0);
+    }
+
+    std::expected<void, String> LuauVm::CallMethod(const LuauRef& object, StringView method, double argument) {
+        const auto frame = EnterMethod(object, method);
+        if (!frame) {
+            return std::unexpected(frame.error());
+        }
+        lua_pushnumber(frame->thread, argument);
+        return FinishMethod(*frame, 1);
+    }
+
+    std::expected<void, String> LuauVm::CallMethod(const LuauRef& object, StringView method, const LuauRef& argument) {
+        const auto frame = EnterMethod(object, method);
+        if (!frame) {
+            return std::unexpected(frame.error());
+        }
+        lua_getref(frame->thread, argument._id);
+        return FinishMethod(*frame, 1);
+    }
+
+    std::expected<LuauRef, String> LuauVm::CallForValue(const LuauRef& object, StringView method) {
+        const auto frame = EnterMethod(object, method);
+        if (!frame) {
+            return std::unexpected(frame.error());
+        }
+        const int status = Protected(*frame, 2, 1);
+        if (status != LUA_OK) {
+            return std::unexpected(Finish(*frame, status).error());
+        }
+        LuauRef value = Keep(frame->thread);
+        lua_settop(frame->thread, frame->top);
+        return value;
+    }
+
+    Optional<String> LuauVm::CheckSyntax(StringView chunkName, StringView source) {
+        // A state of its own: a loaded chunk is dropped unrun, and no VM is needed to check a file
+        lua_State* state = luaL_newstate();
+        Optional<String> error;
+        if (Load(state, chunkName, source) != LUA_OK) {
+            size_t size = 0;
+            const char* text = lua_tolstring(state, -1, &size);
+            error = String(text, size);
+        }
+        lua_close(state);
+        return error;
     }
 
     std::expected<void, String> LuauVm::SetGlobal(StringView name, ScriptHandle object) {
         if (auto type = _binding->Host().TypeOf(object); !type) {
             return std::unexpected(std::move(type.error().message));
         }
+        const auto frame = Enter();
+        if (!frame) {
+            return std::unexpected(frame.error());
+        }
+        lua_State* thread = frame->thread;
         // A script can freeze the globals, and a write outside a protected call would then panic
-        if (lua_getreadonly(_state, LUA_GLOBALSINDEX) != 0) {
+        if (lua_getreadonly(thread, LUA_GLOBALSINDEX) != 0) {
             return std::unexpected(Format("the globals are frozen: '{}' is not set", ShownName(name)));
         }
-        lua_pushlstring(_state, name.data(), name.size());
-        _binding->PushObject(_state, object);
-        lua_rawset(_state, LUA_GLOBALSINDEX);
+        lua_pushlstring(thread, name.data(), name.size());
+        _binding->PushObject(thread, object);
+        lua_rawset(thread, LUA_GLOBALSINDEX);
         return {};
     }
 
@@ -105,21 +350,59 @@ namespace BECore {
         return grown;
     }
 
-    std::expected<void, String> LuauVm::Finish(int status, int top) {
+    std::expected<LuauVm::Frame, String> LuauVm::Enter() {
+        lua_State* thread = _binding->Running() != nullptr ? _binding->Running() : _state;
+        if (lua_checkstack(thread, kEntrySlots) == 0) {
+            return std::unexpected(String("the script stack is full"));
+        }
+        return Frame{thread, lua_gettop(thread)};
+    }
+
+    std::expected<LuauVm::Frame, String> LuauVm::EnterMethod(const LuauRef& object, StringView method) {
+        auto frame = Enter();
+        if (frame) {
+            lua_getref(frame->thread, _trampoline);
+            lua_getref(frame->thread, object._id);
+            lua_pushlstring(frame->thread, method.data(), method.size());
+        }
+        return frame;
+    }
+
+    int LuauVm::Protected(const Frame& frame, int arguments, int results) {
+        lua_State* thread = frame.thread;
+        lua_getref(thread, _traceback);
+        lua_insert(thread, -(arguments + 2));
+        return lua_pcall(thread, arguments, results, lua_gettop(thread) - arguments - 1);
+    }
+
+    std::expected<void, String> LuauVm::Finish(const Frame& frame, int status) {
+        lua_State* thread = frame.thread;
         if (status == LUA_OK) {
-            lua_settop(_state, top);
+            lua_settop(thread, frame.top);
             return {};
         }
         String error;
-        if (lua_type(_state, -1) == LUA_TSTRING) {
+        if (lua_type(thread, -1) == LUA_TSTRING) {
             size_t size = 0;
-            const char* text = lua_tolstring(_state, -1, &size);
+            const char* text = lua_tolstring(thread, -1, &size);
             error.assign(text, size);
         } else {
-            error = Format("the error value is a {}", lua_typename(_state, lua_type(_state, -1)));
+            error = Format("the error value is a {}", lua_typename(thread, lua_type(thread, -1)));
         }
-        lua_settop(_state, top);
+        lua_settop(thread, frame.top);
         return std::unexpected(std::move(error));
+    }
+
+    std::expected<void, String> LuauVm::FinishMethod(const Frame& frame, int arguments) {
+        // The object and the name come before the arguments
+        return Finish(frame, Protected(frame, arguments + 2, 0));
+    }
+
+    LuauRef LuauVm::Keep(lua_State* thread) {
+        if (lua_isnil(thread, -1)) {
+            return {};
+        }
+        return LuauRef(_state, lua_ref(thread, -1));
     }
 
 }  // namespace BECore

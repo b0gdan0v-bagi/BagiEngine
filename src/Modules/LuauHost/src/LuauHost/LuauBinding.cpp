@@ -57,7 +57,9 @@ namespace BECore {
     template <int (LuauBinding::*TImpl)(lua_State*)>
     int LuauBinding::Shell(lua_State* state) {
         auto* binding = static_cast<LuauBinding*>(lua_callbacks(state)->userdata);
+        lua_State* const outer = std::exchange(binding->_running, state);
         const int results = (binding->*TImpl)(state);
+        binding->_running = outer;
         if (results == kRaise) {
             lua_error(state);
         }
