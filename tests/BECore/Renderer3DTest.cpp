@@ -138,6 +138,31 @@ namespace BECore::Tests {
         EXPECT_EQ(device.buffersCreated, 0u);
     }
 
+    TEST(Renderer3DMeshTest, AMeshKnowsTheBoxOfItsVerticesAndAnInstanceMovesIt) {
+        RecordingGpuDevice device;
+        const IntrusivePtr<Mesh> cube = Mesh::Create(device, MakeUnitCube());
+        ASSERT_TRUE(cube);
+        const Aabb rest = Require(cube->GetBounds());
+        EXPECT_EQ(rest.min, (Vec3{-0.5f, -0.5f, -0.5f}));
+        EXPECT_EQ(rest.max, (Vec3{0.5f, 0.5f, 0.5f}));
+
+        const Mat4 model = Mat4::Translation({10.0f, 0.0f, 0.0f}) * Mat4::Scale({2.0f, 4.0f, -6.0f});
+        const Aabb placed = Require(WorldBounds(MeshInstance{cube.Get(), Material{}, model}));
+        EXPECT_EQ(placed.min, (Vec3{9.0f, -2.0f, -3.0f}));
+        EXPECT_EQ(placed.max, (Vec3{11.0f, 2.0f, 3.0f}));
+    }
+
+    TEST(Renderer3DMeshTest, AMeshMadeFromBuffersHasNoBox) {
+        RecordingGpuDevice device;
+        const IntrusivePtr<Mesh> cube = Mesh::Create(device, MakeUnitCube());
+        ASSERT_TRUE(cube);
+        const IntrusivePtr<Mesh> bare = New<Mesh>(IntrusivePtr<IGpuBuffer>(&cube->GetVertexBuffer()), IntrusivePtr<IGpuBuffer>(&cube->GetIndexBuffer()), cube->IndexCount());
+
+        EXPECT_FALSE(bare->GetBounds().has_value());
+        EXPECT_FALSE(WorldBounds(MeshInstance{bare.Get(), Material{}, Mat4::Identity()}).has_value());
+        EXPECT_FALSE(WorldBounds(MeshInstance{}).has_value());
+    }
+
     TEST(Renderer3DCameraTest, ProjectsWhatIsInFrontInsideTheClipVolume) {
         const Camera3D camera;  // at (0, 0, 5) looking at the origin
         const Mat4 viewProjection = camera.ProjectionMatrix(kAspect) * camera.ViewMatrix();
@@ -741,10 +766,111 @@ namespace BECore::Tests {
         f.renderer.SetGpuDevice(device);
         f.scene.instances[0].mesh = cube.Get();
         f.scene.instances.push_back(MeshInstance{cube.Get(), Material{.alphaCutoff = 0.5f}, Mat4::Identity()});
+        f.scene.instances.push_back(MeshInstance{cube.Get(), Material{}, Mat4::Translation(Vec3{100.0f, 0.0f, 0.0f})});
         f.scene.light.shadow = TestShadow();
 
         EXPECT_FALSE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
         EXPECT_TRUE(device->commands.empty());
+        EXPECT_EQ(f.renderer.TakeRenderCounters().culledInstances, 0u) << "a refusal records nothing";
+    }
+
+    namespace {
+
+        // Against the fixture's camera, which looks from (0, 0, 5) at the origin: the picture is about 7.7 wide there
+        constexpr Vec3 kFarAside{100.0f, 0.0f, 0.0f};
+        constexpr Vec3 kOnTheRightEdge{4.2f, 0.0f, 0.0f};
+        constexpr Vec3 kBehindTheCamera{0.0f, 0.0f, 10.0f};
+
+        MeshInstance At(const IntrusivePtr<Mesh>& mesh, const Vec3& place, Color tint = Color{255, 255, 255, 255}) {
+            return MeshInstance{mesh.Get(), Material{{}, tint}, Mat4::Translation(place)};
+        }
+
+        /// Where the instances of @p draw are
+        Vector<float> PlacesX(const RecordedDraw& draw) {
+            Vector<float> places;
+            for (uint32_t i = 0; i < draw.instanceCount; ++i) {
+                places.push_back((draw.InstanceAs<InstanceData>(i).model * Vec4{0.0f, 0.0f, 0.0f, 1.0f}).x);
+            }
+            return places;
+        }
+
+    }  // namespace
+
+    TEST(Renderer3DCullingTest, OnlyWhatReachesTheViewIsDrawnAndTheRestIsCounted) {
+        Renderer3DFixture f;
+        f.scene.instances.push_back(At(f.cube, kFarAside));
+        f.scene.instances.push_back(At(f.cube, kOnTheRightEdge));
+        f.scene.instances.push_back(MeshInstance{nullptr, Material{}, Mat4::Translation(kFarAside)});
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+
+        ASSERT_EQ(f.device->draws.size(), 1u);
+        EXPECT_EQ(PlacesX(f.device->draws[0]), (Vector<float>{0.0f, kOnTheRightEdge.x}));
+        const RenderCounters counted = f.renderer.TakeRenderCounters();
+        EXPECT_EQ(counted.culledInstances, 1u);
+        EXPECT_EQ(counted.culledShadowInstances, 0u) << "nothing casts a shadow";
+    }
+
+    TEST(Renderer3DCullingTest, EachPassDrawsWhatItLooksThrough) {
+        Renderer3DFixture f;
+        // The light's box is behind the camera: the cube at the origin is in the picture alone, the one there in the shadow map alone
+        f.scene.light.shadow = DirectionalShadow{.center = kBehindTheCamera, .radius = 2.0f};
+        f.scene.instances.push_back(At(f.cube, kBehindTheCamera + Vec3{0.5f, 0.0f, 0.0f}));
+        f.scene.instances.push_back(At(f.cube, kFarAside));
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+
+        EXPECT_TRUE(f.device->errors.empty()) << f.device->errors.front().c_str();
+        EXPECT_EQ(f.device->CountCommands(GpuCommandKind::AddFrameInstances), 1u);
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        EXPECT_EQ(PlacesX(f.device->draws[0]), Vector<float>{0.5f});
+        EXPECT_EQ(PlacesX(f.device->draws[1]), Vector<float>{0.0f});
+        const RenderCounters counted = f.renderer.TakeRenderCounters();
+        EXPECT_EQ(counted.culledInstances, 2u);
+        EXPECT_EQ(counted.culledShadowInstances, 2u);
+    }
+
+    TEST(Renderer3DCullingTest, TranslucentInstancesKeepListOrderAroundACulledOne) {
+        Renderer3DFixture f;
+        const IntrusivePtr<Mesh> other = Mesh::Create(*f.device, MakeUnitCube());
+        const Color translucent{255, 255, 255, 128};
+        f.scene.instances = {At(f.cube, Vec3{1.0f, 0.0f, 0.0f}, translucent), At(other, kFarAside, translucent), At(f.cube, Vec3{-1.0f, 0.0f, 0.0f}, translucent), At(other, Vec3{}, translucent)};
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        EXPECT_EQ(PlacesX(f.device->draws[0]), (Vector<float>{1.0f, -1.0f}));
+        EXPECT_EQ(PlacesX(f.device->draws[1]), Vector<float>{0.0f});
+    }
+
+    TEST(Renderer3DCullingTest, WithEverythingCulledBothPassesStillOpenAndNoBlockIsAdded) {
+        Renderer3DFixture f;
+        f.scene.light.shadow = DirectionalShadow{.radius = 2.0f};
+        f.scene.instances[0].model = Mat4::Translation(kFarAside);
+        PassDesc base;
+        base.clearColor = Color{10, 20, 30, 255};
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, base).has_value());
+
+        EXPECT_TRUE(f.device->errors.empty()) << f.device->errors.front().c_str();
+        EXPECT_EQ(f.device->CountCommands(GpuCommandKind::AddFrameInstances), 0u);
+        EXPECT_TRUE(f.device->draws.empty());
+        const auto passes = f.device->CommandsOf(GpuCommandKind::BeginPass);
+        ASSERT_EQ(passes.size(), 2u);
+        EXPECT_EQ(passes[1]->pass.colorLoadOp, PassLoadOp::Clear);
+        EXPECT_EQ(f.device->CountCommands(GpuCommandKind::EndPass), 2u);
+    }
+
+    TEST(Renderer3DCullingTest, SwitchedOffEveryInstanceIsDrawnAndNoneCounted) {
+        Renderer3DFixture f;
+        f.scene.light.shadow = DirectionalShadow{.radius = 2.0f};
+        f.scene.instances.push_back(At(f.cube, kFarAside));
+        f.renderer3D.SetCullingEnabled(false);
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        for (const RecordedDraw& draw : f.device->draws) {
+            EXPECT_EQ(draw.instanceCount, 2u);
+        }
+        const RenderCounters counted = f.renderer.TakeRenderCounters();
+        EXPECT_EQ(counted.culledInstances, 0u);
+        EXPECT_EQ(counted.culledShadowInstances, 0u);
     }
 
     TEST(Renderer3DShadowTest, TheMatrixOfTheLightPutsTheSphereIntoTheMap) {

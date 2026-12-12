@@ -50,7 +50,7 @@ namespace BECore {
             const Vector<JPH::Mat44> world = ComposeNodes(model);
             for (size_t index = 0; index < model.nodes.size(); ++index) {
                 const ModelNode& node = model.nodes[index];
-                if (!node.mesh) {
+                if (!node.mesh || node.isLowerLevel) {
                     continue;
                 }
                 const bool skinned = node.skin.has_value();

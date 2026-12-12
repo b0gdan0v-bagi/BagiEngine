@@ -19,15 +19,18 @@ namespace BECore {
 
     }  // namespace
 
-    void PhysicsContactListener3D::Take(Vector<PhysicsRawContact3D>& out) {
-        out.clear();
+    void PhysicsContactListener3D::Take(Vector<PhysicsRawContact3D>& noted, Vector<PhysicsRawContact3D>& places) {
+        noted.clear();
+        places.clear();
         LockGuard lock(_mutex);
-        out.swap(_noted);
+        noted.swap(_noted);
+        places.swap(_places);
     }
 
     void PhysicsContactListener3D::Clear() {
         LockGuard lock(_mutex);
         _noted.clear();
+        _places.clear();
     }
 
     JPH::ValidateResult PhysicsContactListener3D::OnContactValidate(const JPH::Body& body1, const JPH::Body& body2, JPH::RVec3Arg /*baseOffset*/, const JPH::CollideShapeResult& result) {
@@ -82,11 +85,20 @@ namespace BECore {
         // The velocities are those of before the contact is solved; body 2 lies on the side the normal points to
         noted.approachSpeed = (body1.GetPointVelocity(noted.point) - body2.GetPointVelocity(noted.point)).Dot(noted.normal);
         // A pair that touches already and does not hit is no news, which keeps a pile at rest from filling the buffer
-        if (kind == PhysicsRawContactKind::Persisted && IsTouching(noted.key) && !(noted.approachSpeed > 0.0f && noted.approachSpeed >= _hitSpeed)) {
+        const bool touching = IsTouching(noted.key);
+        const bool news = kind != PhysicsRawContactKind::Persisted || !touching || (noted.approachSpeed > 0.0f && noted.approachSpeed >= _hitSpeed);
+        // Apart from the news, so that the contact arrays are made of the same records whether places are kept or not
+        const bool place = _keepPlaces && touching;
+        if (!news && !place) {
             return;
         }
         LockGuard lock(_mutex);
-        _noted.push_back(noted);
+        if (news) {
+            _noted.push_back(noted);
+        }
+        if (place) {
+            _places.push_back(noted);
+        }
     }
 
     bool PhysicsContactListener3D::IsTouching(const PhysicsPairKey3D& key) const {

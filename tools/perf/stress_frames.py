@@ -18,12 +18,12 @@ time limit) is an error with the end of the game's log on stderr and exit code 1
 before it exits: that is not an error here but the line `skip: <the game's own words>` on stdout and exit code 77 (`EXIT_SKIPPED`), which
 `perf.py` reports as a skipped benchmark. Any other early exit stays an error. `--no-batching` passes `--stress-no-batching`, `--budget-ms`
 passes `--stress-budget-ms` (the frame time a `--ramp` holds; the game checks the value). `--sprite-size`, `--world`, `--churn` and `--mix`,
-the loads of the `sprites` scene (`tools/stress/src/Stress/CLAUDE.md`; `--churn` of the `physics` scene too), and `--physics-mode` and
+the loads of the `sprites` scene (`tools/stress/src/Stress/CLAUDE.md`; `--churn` of the `physics` scene and `--world` of `cubes` too), and `--physics-mode` and
 `--physics-threads` of the `physics` scene, and `--physics-shape` and `--physics-floor` of `physics3d`, are passed only when given and checked by the
 game too. A run of `physics` or `physics3d` is stepped further: its scene is measured only once it is ready, which the ramp waits for at every step.
 
 `--scene cubes` and `crowd` are 3D, so they take `--backend vulkan` or `sdl-gpu-api` and are refused on the others (`--no-shadow` passes
-`--stress-no-shadow`). A game that finds no 3D on a backend that should have it quits without a line, which is an error with its words.
+`--stress-no-shadow`, `--no-culling` passes `--stress-no-culling`, `--lod` of `crowd` passes `--stress-lod`). A game that finds no 3D on a backend that should have it quits without a line, which is an error with its words.
 """
 
 import argparse
@@ -111,6 +111,10 @@ def stress_flags(args: argparse.Namespace) -> list[str]:
         flags.append(f"--stress-physics-floor={args.physics_floor}")
     if args.no_shadow:
         flags.append("--stress-no-shadow")
+    if args.no_culling:
+        flags.append("--stress-no-culling")
+    if args.lod:
+        flags.append("--stress-lod")
     if args.trace:
         flags.append(f"--trace={Path(args.trace).resolve()}")
     return flags
@@ -233,7 +237,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--backend", choices=BACKENDS, default=DEFAULT_BACKEND, help="the renderer: software (headless, default) or a GPU backend in a hidden window; a machine without it skips")
     parser.add_argument("--no-batching", action="store_true", help="turn the 2D batcher off for the run (--stress-no-batching)")
     parser.add_argument("--sprite-size", help="the side of every sprite of the sprites scene (the game's default: 16..48 by sprite)")
-    parser.add_argument("--world", help="views per side of the field of the sprites scene, with an emulated camera (the game's default: 1)")
+    parser.add_argument("--world", help="views per side of the field of the sprites scene, with an emulated camera, and of the cubes scene (the game's default: 1)")
     parser.add_argument("--churn", help="objects replaced by new ones every frame in the sprites scene, every fixed step in the physics scenes (the game's default: none)")
     parser.add_argument("--mix", action="store_true", help="make the objects of the sprites scene sprites, texts, shapes and particle emitters on several layers")
     parser.add_argument("--physics-mode", choices=PHYSICS_MODES, help="what the balls of the physics scenes do (the game's default: shaken)")
@@ -241,6 +245,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--physics-shape", choices=PHYSICS_SHAPES, help="the shape of the objects of the physics3d scene (the game's default: sphere)")
     parser.add_argument("--physics-floor", choices=PHYSICS_FLOORS, help="what the floor of the physics3d scene is made of (the game's default: box)")
     parser.add_argument("--no-shadow", action="store_true", help="draw a 3D scene without its shadow map (--stress-no-shadow)")
+    parser.add_argument("--no-culling", action="store_true", help="draw what is out of a 3D scene's view too (--stress-no-culling)")
+    parser.add_argument("--lod", action="store_true", help="show the figure of the crowd scene with its levels of detail (--stress-lod)")
     parser.add_argument("--chunk", type=int, default=DEFAULT_CHUNK, help=f"frames per step (default {DEFAULT_CHUNK})")
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_SECONDS, help=f"seconds the whole run may take (default {DEFAULT_TIMEOUT_SECONDS:g})")
     parser.add_argument("--trace", help="record a Chrome trace into this file (a profile build)")

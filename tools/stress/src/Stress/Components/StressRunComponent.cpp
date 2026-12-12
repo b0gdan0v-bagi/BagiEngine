@@ -170,7 +170,10 @@ namespace BECore::Stress {
             target.backend = BackendNameOf(renderer->GetTypeMeta().typeName, renderer->GetGeometryDetail());
         }
         target.platform = SDL_GetPlatform();
-        target.shadow = IsLoadIn3D(stress.GetState().GetScene()) && !stress.GetSettings().noShadow;
+        const bool loadIn3D = IsLoadIn3D(stress.GetState().GetScene());
+        target.shadow = loadIn3D && !stress.GetSettings().noShadow;
+        target.culling = loadIn3D && !stress.GetSettings().noCulling;
+        target.lod = stress.GetState().GetScene() == StressScene::Crowd && stress.GetSettings().lod;
         return target;
     }
 

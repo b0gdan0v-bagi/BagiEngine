@@ -36,7 +36,8 @@ namespace BECore {
 
     void PhysicsWorld2D::DrawOverlay(IRenderer& renderer) {
         const PhysicsDebugDrawOptions& options = PhysicsDebugDraw::GetInstance().GetOptions();
-        if (options.enabled) {
+        // The 3D world draws its own scenes: the preview of this one would outline them flat
+        if (options.enabled && FindWorldKind(&_scene) != PhysicsWorldKind::ThreeD) {
             DrawPhysicsDebug(*_state, options, renderer);
         }
     }

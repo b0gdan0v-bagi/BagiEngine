@@ -131,6 +131,16 @@ namespace BECore::Tests {
         EXPECT_TRUE(AnyLineContains(lines, "ImGui draw calls 9"));
     }
 
+    TEST(FrameStatsTextTest, WhatCullingLeftOutHasALineOnlyWhenThereIsSome) {
+        FrameStats frame = SampleFrame();
+        EXPECT_FALSE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Culled"));
+        frame.draws.culledShadowInstances = 4;
+        EXPECT_TRUE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Culled 0  Culled from the shadow map 4"));
+        frame.draws.culledInstances = 9;
+        frame.draws.culledShadowInstances = 0;
+        EXPECT_TRUE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Culled 9  Culled from the shadow map 0"));
+    }
+
     TEST(FrameStatsTextTest, OnlyAHeldFrameSaysPaused) {
         FrameStats frame = SampleFrame();
         EXPECT_FALSE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "paused"));

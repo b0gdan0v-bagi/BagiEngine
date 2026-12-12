@@ -1,4 +1,5 @@
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Model/GltfImport.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Spatial/AnimatorComponent.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
@@ -6,6 +7,7 @@
 #include <Common/AllocCheck.h>
 #include <Common/LogRecorder.h>
 #include <Common/RecordingGpuDevice.h>
+#include <Common/TestFiles.h>
 #include <CoreSDL/ImageFile.h>
 #include <Stress/Components/StressCrowdComponent.h>
 #include <Stress/CrowdField.h>
@@ -24,6 +26,10 @@ namespace BECore::Stress::Tests {
         constexpr size_t kShadowedDraws = 4;
         constexpr size_t kUnshadowedDraws = 2;
         constexpr float kAspect = 16.0f / 9.0f;
+        // Of the figure's body: a box a joint, and the two boxes of its last level of detail
+        constexpr uint32_t kBoxIndices = 36;
+        constexpr uint32_t kFullIndices = 19 * kBoxIndices;
+        constexpr uint32_t kLastLevelIndices = 2 * kBoxIndices;
 
     }  // namespace
 
@@ -43,9 +49,28 @@ namespace BECore::Stress::Tests {
             _device = New<RecordingGpuDevice>();
             _renderer->SetGpuDevice(_device);
             _renderer->SetImageDecoder(&DecodePngOrJpegImage);
-            // The app's own content is not mounted in the test environment: the figure is read from the sources
-            const Path model = ShippedSceneConfig().Parent().Parent() / "assets" / "models" / "crowd_figure.glb";
-            Field("StressCrowd").GetComponent<StressCrowdComponent>()->SetModelSource(PoolString::Intern(model.View()));
+            // The app's own content is not mounted in the test environment: the figures are read from the sources
+            Field("StressCrowd")
+                .GetComponent<StressCrowdComponent>()
+                ->SetModelSources(PoolString::Intern(ShippedModel("crowd_figure.glb").View()), PoolString::Intern(ShippedModel("crowd_figure_lod.glb").View()));
+        }
+
+        static Path ShippedModel(const char* name) {
+            return ShippedSceneConfig().Parent().Parent() / "assets" / "models" / name;
+        }
+
+        /// The instances of the draws of one more frame that take @p indices indices each, in both passes
+        size_t InstancesOfIndices(uint32_t indices) {
+            const size_t before = _device->draws.size();
+            Update();
+            Draw();
+            size_t instances = 0;
+            for (size_t draw = before; draw < _device->draws.size(); ++draw) {
+                if (_device->draws[draw].indexCount == indices) {
+                    instances += _device->draws[draw].instanceCount;
+                }
+            }
+            return instances;
         }
 
         auto Characters() const {
@@ -54,6 +79,23 @@ namespace BECore::Stress::Tests {
 
         SceneSpatialSystem& System() const {
             return *GetScene("StressCrowd").FindSystem<SceneSpatialSystem>();
+        }
+
+        /// The instances the draws of one more frame take, in both passes
+        size_t InstancesOfAFrame() {
+            const size_t before = _device->draws.size();
+            Update();
+            Draw();
+            size_t instances = 0;
+            for (size_t draw = before; draw < _device->draws.size(); ++draw) {
+                instances += _device->draws[draw].instanceCount;
+            }
+            return instances;
+        }
+
+        /// Moves the first character where neither the camera nor the light sees it; after the first update, which makes the crowd
+        void SendOneCharacterFarAway() {
+            Characters()[0]->GetComponent<TransformComponent>()->SetPosition(Vec3{1000.0f, 0.0f, 0.0f});
         }
 
         size_t DrawsOfAFrame() {
@@ -84,6 +126,55 @@ namespace BECore::Stress::Tests {
         StartCrowd({"--stress-no-shadow"});
 
         EXPECT_EQ(DrawsOfAFrame(), kUnshadowedDraws);
+    }
+
+    TEST_F(StressCrowdTest, ACharacterOutOfViewIsLeftOutOfBothPasses) {
+        StartCrowd();
+        Update();
+        SendOneCharacterFarAway();
+
+        EXPECT_EQ(InstancesOfAFrame(), 2 * kCount) << "the floor and the others, once per pass";
+    }
+
+    TEST_F(StressCrowdTest, WithoutCullingACharacterOutOfViewIsDrawn) {
+        StartCrowd({"--stress-no-culling"});
+        Update();
+        SendOneCharacterFarAway();
+
+        EXPECT_EQ(InstancesOfAFrame(), 2 * (kCount + 1));
+    }
+
+    TEST_F(StressCrowdTest, TheFigureWithLevelsImportsCleanWithTwoLevelsOfFewerTriangles) {
+        const Vector<uint8_t> file = BECore::Tests::ReadFileBytes(ShippedModel("crowd_figure_lod.glb"));
+
+        const std::expected<ModelData, String> model = ImportGlb({file.data(), file.size()});
+
+        ASSERT_TRUE(model.has_value()) << model.error().c_str();
+        EXPECT_TRUE(model->warnings.empty()) << model->warnings.front().c_str();
+        ASSERT_EQ(model->lods.size(), 1u);
+        const ModelLod& lod = model->lods.front();
+        ASSERT_EQ(lod.levels.size(), 2u);
+        EXPECT_EQ(lod.screenSizes.back(), 0.0f) << "no character is ever dropped";
+        const auto indicesOf = [&model](const ModelNode& node) { return model->meshes[*node.mesh].primitives.front().mesh.indices.size(); };
+        size_t shown = 0;
+        for (const ModelNode& node : model->nodes) {
+            if (node.lod) {
+                shown = indicesOf(node);
+            }
+        }
+        EXPECT_EQ(shown, kFullIndices);
+        EXPECT_LT(indicesOf(model->nodes[lod.levels[0]]), shown);
+        EXPECT_LT(indicesOf(model->nodes[lod.levels[1]]), indicesOf(model->nodes[lod.levels[0]]));
+    }
+
+    TEST_F(StressCrowdTest, UnderTheLodFlagASmallCharacterIsDrawnInALowerLevel) {
+        StartCrowd({"--stress-lod"});
+
+        EXPECT_EQ(InstancesOfIndices(kFullIndices), 2 * kCount) << "a crowd this small is near enough for the whole figure";
+        Characters()[0]->GetComponent<TransformComponent>()->SetScale(Vec3{0.01f, 0.01f, 0.01f});
+
+        EXPECT_EQ(InstancesOfIndices(kLastLevelIndices), 2u) << "the last level, once per pass";
+        EXPECT_EQ(InstancesOfIndices(kFullIndices), 2 * (kCount - 1));
     }
 
     TEST_F(StressCrowdTest, TheCharactersAndTheirPosesFollowTheCount) {

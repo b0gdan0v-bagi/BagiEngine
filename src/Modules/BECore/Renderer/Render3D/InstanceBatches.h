@@ -7,6 +7,10 @@
 
 namespace BECore {
 
+    /// The passes that draw an instance: the bits of one element of the visibility of InstanceBatches::Build()
+    inline constexpr uint8_t kDrawnInPicture = 1;
+    inline constexpr uint8_t kDrawnInShadowMap = 2;
+
     /// One instanced draw: a run of InstanceBatches::Instances() that shares what the pass binds
     struct InstanceBatch {
         Mesh* mesh = nullptr;
@@ -26,16 +30,22 @@ namespace BECore {
      * (so that the shadow pass has one draw for each of the two) and within that by (texture, normal map, surface): each level in the order of its
      * first instance, list order within a group. The others follow in list order, so that blending sees the order of the list.
      *
-     * The order is kept between builds and made again only when the sequence of what decides it changed (mesh, texture, normal map, surface,
-     * sidedness, opaque); otherwise models, tints, rects, params and joint matrices are written in place, and the build allocates nothing.
+     * The order is that of the whole list, kept between builds and made again only when the sequence of what decides it changed (mesh, texture,
+     * normal map, surface, sidedness, opaque). The data and the draws are written at every build from the instances a pass draws, so a build
+     * in which only they, their values or the joint matrices changed allocates nothing. When both passes draw the same instances they share one
+     * run of Instances(), else those of the shadow pass follow those of the lit one.
      *
-     * The joint matrices of the skinned instances are copied into one array, a span once for the skinned instances that follow each other in the
+     * The joint matrices of the skinned instances some pass draws are copied into one array, a span once for those that follow each other in the
      * list with it, and InstanceData::params.x says where an instance's own begin. A skinned instance is always a surface one.
      */
     class InstanceBatches {
     public:
-        /// @return whether the order was made again
-        bool Build(Span<const MeshInstance> instances);
+        /**
+         * @param visibility empty, so that both passes draw every instance, or per instance of the list the passes that draw it
+         * (kDrawnInPicture, kDrawnInShadowMap)
+         * @return whether the order was made again
+         */
+        bool Build(Span<const MeshInstance> instances, Span<const uint8_t> visibility = {});
 
         /// In draw order; both lists of draws are runs of this one array
         [[nodiscard]] Span<const InstanceData> Instances() const {
@@ -81,12 +91,14 @@ namespace BECore {
         [[nodiscard]] bool HasSameKeys(Span<const MeshInstance> instances) const;
         void MakeOrder(Span<const MeshInstance> instances);
         /// Fills `_joints` and says in `_firstJoints` where those of each instance of the list begin
-        void GatherJoints(Span<const MeshInstance> instances);
+        void GatherJoints(Span<const MeshInstance> instances, Span<const uint8_t> visibility);
+        /// Appends the data of @p instance, whose joint matrices begin at @p firstJoint, and returns its place
+        uint32_t AddData(const MeshInstance& instance, uint32_t firstJoint);
         /// Gives every element of `_gathered` the first indices of its groups
         void FindFirsts();
 
         Vector<Key> _keys;
-        Vector<uint32_t> _order;  ///< the list index of each element of _data
+        Vector<uint32_t> _order;  ///< the list indices of the instances with a mesh, in draw order
         Vector<InstanceData> _data;
         Vector<InstanceBatch> _litDraws;
         Vector<InstanceBatch> _shadowDraws;

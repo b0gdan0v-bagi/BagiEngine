@@ -124,11 +124,7 @@ def check_physics_3d_scene(client: BagiControlClient, headless: bool) -> None:
     check(report["bodies"] > PHYSICS_3D_SCENE_BODIES, f"the portion made no body: {report}")
     stepped = client.call("physics_step")
     check(stepped["steps"] == report["steps"] + 1, f"physics_step answered {stepped} after {report}")
-    # The 3D world draws no debug shapes yet: the switch is the process's and it answers as in 2D
-    for enabled in (True, False):
-        answer = client.call("physics_debug_draw", {"enabled": enabled})
-        check(answer["enabled"] is enabled, f"physics_debug_draw answered {answer} to enabled={enabled}")
-        client.call("step")
+    check_physics_debug_draw(client)
     client.call("physics_pause", {"paused": False})
 
     client.call("perform_action", {"type": "switch_scene", "scene": DEMO_SCENE})

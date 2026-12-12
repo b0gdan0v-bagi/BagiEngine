@@ -6,6 +6,7 @@
 #include <BECore/Model/GltfAccessor.h>
 #include <BECore/Model/GltfAnimations.h>
 #include <BECore/Model/GltfJson.h>
+#include <BECore/Model/GltfLods.h>
 #include <BECore/Model/GltfMeshes.h>
 #include <BECore/Model/GltfSkeleton.h>
 #include <BECore/UI/UITidyMessage.h>
@@ -209,13 +210,15 @@ namespace BECore {
             if (!required->IsArray()) {
                 return std::unexpected(String("'extensionsRequired' is not an array"));
             }
-            if (required->Size() == 0) {
-                return {};
+            for (const JsonView item : required->Items()) {
+                if (!item.TextEquals(kGltfLodExtension)) {
+                    String name;
+                    item.ReadText(name);
+                    // The name is the file's and the caller logs the refusal
+                    return std::unexpected(Format("the file requires the extension '{}', which is not supported", UIText::Excerpt(name)));
+                }
             }
-            String name;
-            (*required->Items().begin()).ReadText(name);
-            // The name is the file's and the caller logs the refusal
-            return std::unexpected(Format("the file requires the extension '{}', and none is supported", UIText::Excerpt(name)));
+            return {};
         }
 
     }  // namespace
@@ -252,6 +255,9 @@ namespace BECore {
         const auto nodeOfFile = ImportGltfSkeleton(document, *buffers, model);
         if (!nodeOfFile) {
             return std::unexpected(nodeOfFile.error());
+        }
+        if (const auto imported = ImportGltfLods(document, *nodeOfFile, model); !imported) {
+            return std::unexpected(imported.error());
         }
         if (const auto imported = ImportGltfAnimations(document, *buffers, *nodeOfFile, model); !imported) {
             return std::unexpected(imported.error());

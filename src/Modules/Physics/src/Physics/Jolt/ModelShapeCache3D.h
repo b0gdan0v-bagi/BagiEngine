@@ -45,7 +45,10 @@ namespace BECore {
          */
         [[nodiscard]] Result Find(const IntrusivePtr<ModelResource>& model, ModelShapeKind3D kind, float metresPerUnit);
 
-        /// Drops the entries that Find() was not asked for since the last Prune() (or since the cache was made), and the models they held
+        /// Counts what was cooked of @p model at @p metresPerUnit, of either kind, as asked for, so that Prune() keeps it; makes no shape
+        void Keep(const ModelResource& model, float metresPerUnit);
+
+        /// Drops the entries that neither Find() nor Keep() was asked for since the last Prune() (or since the cache was made), and the models they held
         void Prune();
 
         /// How many shapes were cooked (a failed cook counts) over the life of the cache: what a test reads to see that a model was cooked once

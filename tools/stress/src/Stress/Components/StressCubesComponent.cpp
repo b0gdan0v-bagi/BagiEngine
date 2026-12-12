@@ -12,7 +12,7 @@ namespace BECore::Stress {
 
     namespace {
 
-        // The camera, the light and the shadow hold the whole field, whatever the count
+        // The camera, the light and the shadow hold the whole field of a world of one view, whatever the count
         constexpr Vec3 kCameraPosition{0.0f, 9.5f, 10.5f};
         constexpr Vec3 kCameraTarget{0.0f, -0.5f, 0.0f};
         constexpr Vec3 kLightDirection{0.5f, -1.0f, -0.3f};
@@ -20,7 +20,7 @@ namespace BECore::Stress {
         constexpr float kShadowRadius = 9.0f;
         constexpr uint32_t kShadowResolution = 2048;
         constexpr float kShadowBias = 0.03f;
-        constexpr float kFloorSide = kCubeFieldSide + 2.0f;
+        constexpr float kFloorMargin = 2.0f;  // the floor past the field, both sides together
         constexpr float kFloorThickness = 0.2f;
         constexpr Color kFloorTint{150, 175, 205, 255};
         constexpr double kFullTurnRadians = 2.0 * std::numbers::pi;
@@ -56,17 +56,18 @@ namespace BECore::Stress {
         // No instance: nothing was built yet, or the stage let go of what it had for another renderer
         if (_stage.GetScene().instances.empty() || context->GetState().Version() != _builtVersion) {
             _builtVersion = context->GetState().Version();
-            Build(context->GetState().GetCount(), !context->GetSettings().noShadow);
+            Build(context->GetState().GetCount(), context->GetSettings());
         }
         return renderer;
     }
 
-    void StressCubesComponent::Build(uint32_t count, bool shadow) {
+    void StressCubesComponent::Build(uint32_t count, const StressSettings& settings) {
+        _stage.SetCullingEnabled(!settings.noCulling);
         Scene3D& scene = _stage.GetScene();
         scene.camera.position = kCameraPosition;
         scene.camera.target = kCameraTarget;
         scene.light.direction = kLightDirection;
-        if (shadow) {
+        if (!settings.noShadow) {
             scene.light.shadow = DirectionalShadow{.center = kShadowCenter, .radius = kShadowRadius, .resolution = kShadowResolution, .bias = kShadowBias};
         }
 
@@ -75,11 +76,12 @@ namespace BECore::Stress {
         scene.instances.clear();
         scene.instances.reserve(count + 1);
         for (uint32_t i = 0; i < count; ++i) {
-            const CubePlacement cube = PlaceCube(i, count);
+            const CubePlacement cube = PlaceCube(i, count, settings.load.world);
             _cubes.push_back(cube);
             scene.instances.push_back(MeshInstance{.mesh = _stage.GetMesh(), .material = Material{.texture = _stage.GetChecker(), .tint = cube.tint}});
         }
-        const Mat4 floor = Mat4::Translation(Vec3{0.0f, -0.5f * kFloorThickness, 0.0f}) * Mat4::Scale(Vec3{kFloorSide, kFloorThickness, kFloorSide});
+        const float floorSide = kCubeFieldSide * static_cast<float>(settings.load.world) + kFloorMargin;
+        const Mat4 floor = Mat4::Translation(Vec3{0.0f, -0.5f * kFloorThickness, 0.0f}) * Mat4::Scale(Vec3{floorSide, kFloorThickness, floorSide});
         scene.instances.push_back(MeshInstance{.mesh = _stage.GetMesh(), .material = Material{.tint = kFloorTint}, .model = floor});
         Turn(CoreManager::GetTime().GetTotalTime());
     }

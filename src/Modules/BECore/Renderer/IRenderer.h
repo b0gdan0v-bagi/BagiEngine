@@ -235,6 +235,14 @@ namespace BECore {
             }
         }
 
+        /// Counts the mesh instances a 3D renderer left out of the picture and of the shadow map (RenderCounters), unless the counters are paused
+        void CountCulled(uint32_t instances, uint32_t shadowInstances) {
+            if (_countersPaused == 0) {
+                _counters.culledInstances += instances;
+                _counters.culledShadowInstances += shadowInstances;
+            }
+        }
+
         /// Whether draws are gathered into batches (off by default, a backend turns it on where its result is exact). Turning it off submits the
         /// open batch. The look of the output does not change, only the number of submissions (RenderCounters::drawCalls against primitives).
         void SetBatchingEnabled(bool enabled);

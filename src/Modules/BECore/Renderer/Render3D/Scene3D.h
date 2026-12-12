@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Math/Aabb.h>
 #include <BECore/Math/Mat4.h>
 #include <BECore/Renderer/Render3D/Camera3D.h>
 #include <BECore/Renderer/Render3D/Lighting.h>
@@ -18,6 +19,15 @@ namespace BECore {
         /// Mesh::JointCount() of them; not read for a static mesh. Not owned; alive and unchanged during Renderer3D::Render().
         Span<const Mat4> joints{};
     };
+
+    /// The box of @p instance in the world, in its pose; none without a mesh or when the mesh has none (Mesh::GetBounds()). Allocates nothing
+    [[nodiscard]] inline Optional<Aabb> WorldBounds(const MeshInstance& instance) {
+        const Optional<Aabb> bounds = instance.mesh != nullptr ? instance.mesh->GetBounds(instance.joints) : std::nullopt;
+        if (!bounds) {
+            return std::nullopt;
+        }
+        return TransformBounds(instance.model, *bounds);
+    }
 
     /**
      * @brief Everything one 3D pass draws: a camera, the lights and the instances.

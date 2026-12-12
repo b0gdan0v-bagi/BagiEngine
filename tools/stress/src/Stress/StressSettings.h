@@ -60,6 +60,8 @@ namespace BECore::Stress {
         inline constexpr StringView kInterleave = "--stress-interleave";
         inline constexpr StringView kNoBatching = "--stress-no-batching";
         inline constexpr StringView kNoShadow = "--stress-no-shadow";
+        inline constexpr StringView kNoCulling = "--stress-no-culling";
+        inline constexpr StringView kLod = "--stress-lod";
         inline constexpr StringView kAtlases = "--stress-atlases";
         inline constexpr StringView kLanguage = "--stress-language";
         inline constexpr StringView kSpriteSize = "--stress-sprite-size";
@@ -72,10 +74,10 @@ namespace BECore::Stress {
         inline constexpr StringView kPhysicsFloor = "--stress-physics-floor";
     }  // namespace StressFlags
 
-    /// What loads the `sprites`, `physics` and `physics3d` scenes beyond their plain field; the loads combine, the defaults are the plain field, and the line of a run carries each
+    /// What loads the `sprites`, `cubes`, `physics` and `physics3d` scenes beyond their plain field; the loads combine, the defaults are the plain field, and the line of a run carries each
     struct StressLoad {
         uint32_t spriteSize = 0;  // the side of every sprite (1..kMaxSpriteSize); 0: each has its own, from the spread of SpriteField
-        uint32_t world = 1;       // the field is this many views wide and tall (1..kMaxWorld); above 1 an emulated camera moves over it
+        uint32_t world = 1;       // the field is this many views wide and tall (1..kMaxWorld); above 1 `sprites` moves an emulated camera over it, `cubes` widens field and floor
         uint32_t churn = 0;       // so many of the oldest objects are replaced every update, in `physics` every fixed step (up to kMaxCount; all when it exceeds the count)
         bool mix = false;         // the objects of the field are sprites, texts, shapes and particle emitters (SpriteField's MixKindOf) on several layers
         StressPhysicsMode physicsMode = StressPhysicsMode::Shaken;
@@ -97,6 +99,8 @@ namespace BECore::Stress {
         bool interleave = false;                 // a new atlas and blend mode on every sprite instead of runs (the worst case for a batcher)
         bool noBatching = false;                 // the renderer's 2D batcher is turned off at the first update: the comparison of a GPU backend with and without it
         bool noShadow = false;                   // the scenes `cubes` and `crowd` draw no shadow map
+        bool noCulling = false;                  // the scenes `cubes` and `crowd` also draw what the camera and the light's box cannot see
+        bool lod = false;                        // the scene `crowd` shows its figure with levels of detail
         uint32_t atlases = kDefaultAtlases;
         StressLanguage language = StressLanguage::En;
         StressLoad load;
@@ -122,6 +126,8 @@ namespace BECore::Stress {
      * | --stress-interleave | bare flag |
      * | --stress-no-batching | bare flag |
      * | --stress-no-shadow | bare flag |
+     * | --stress-no-culling | bare flag |
+     * | --stress-lod | bare flag |
      * | --stress-atlases= | kMinAtlases..kMaxAtlases |
      * | --stress-language= | en, ru |
      * | --stress-sprite-size= | 1..kMaxSpriteSize |

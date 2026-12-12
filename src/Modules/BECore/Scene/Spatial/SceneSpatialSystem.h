@@ -47,6 +47,11 @@ namespace BECore {
         /// The 3D passes of the scene, into the whole output over what is there; a reason not to draw is logged once per renderer
         void Draw();
 
+        /// Renderer3D::SetCullingEnabled() of the renderer of these passes
+        void SetCullingEnabled(bool enabled) {
+            _renderer3D.SetCullingEnabled(enabled);
+        }
+
         /**
          * @brief The part of Draw() before it records: reads the components into the scene of the pass, makes the meshes and models it
          * lacks on @p renderer and drops those no renderer component has a use for. A steady frame allocates nothing.

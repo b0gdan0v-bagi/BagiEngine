@@ -8,6 +8,7 @@ namespace BECore {
     namespace {
 
         constexpr uint8_t kOpaqueAlpha = 255;
+        constexpr uint8_t kDrawnInBoth = kDrawnInPicture | kDrawnInShadowMap;
 
         /// An order of addresses, only to bring equal ones together
         uintptr_t AddressOf(const void* pointer) {
@@ -108,15 +109,6 @@ namespace BECore {
                 _order.push_back(i);
             }
         }
-
-        _litDraws.clear();
-        _shadowDraws.clear();
-        for (uint32_t position = 0; position < _order.size(); ++position) {
-            const Key& key = _keys[_order[position]];
-            Append(_litDraws, InstanceBatch{.mesh = key.mesh, .texture = key.texture, .normalMap = key.normalMap, .surface = key.surface, .doubleSided = key.doubleSided, .skinned = key.skinned},
-                   position);
-            Append(_shadowDraws, InstanceBatch{.mesh = key.mesh, .doubleSided = key.doubleSided, .skinned = key.skinned}, position);
-        }
     }
 
     void InstanceBatches::FindFirsts() {
@@ -149,14 +141,14 @@ namespace BECore {
         }
     }
 
-    void InstanceBatches::GatherJoints(Span<const MeshInstance> instances) {
+    void InstanceBatches::GatherJoints(Span<const MeshInstance> instances, Span<const uint8_t> visibility) {
         _joints.clear();
         _firstJoints.assign(instances.size(), 0);
         Span<const Mat4> copied;
         uint32_t copiedAt = 0;
         for (size_t i = 0; i < instances.size(); ++i) {
             const MeshInstance& instance = instances[i];
-            if (instance.mesh == nullptr || instance.mesh->JointCount() == 0) {
+            if (instance.mesh == nullptr || instance.mesh->JointCount() == 0 || (!visibility.empty() && visibility[i] == 0)) {
                 continue;
             }
             if (instance.joints.data() != copied.data() || instance.joints.size() != copied.size()) {
@@ -168,21 +160,52 @@ namespace BECore {
         }
     }
 
-    bool InstanceBatches::Build(Span<const MeshInstance> instances) {
+    uint32_t InstanceBatches::AddData(const MeshInstance& instance, uint32_t firstJoint) {
+        const Material& material = instance.material;
+        const Rect& uv = material.uvRect;
+        // A scale of 0 over the white texture, which stands in for a missing normal map, leaves the surface as it is
+        const Vec4 params{static_cast<float>(firstJoint), material.normalMap ? material.normalScale : 0.0f, eastl::max(material.alphaCutoff, 0.0f), 0.0f};
+        _data.push_back(InstanceData{instance.model, ColorToLinear(material.tint), Vec4{uv.x, uv.y, uv.w, uv.h}, params});
+        return static_cast<uint32_t>(_data.size() - 1);
+    }
+
+    bool InstanceBatches::Build(Span<const MeshInstance> instances, Span<const uint8_t> visibility) {
+        ASSERT(visibility.empty() || visibility.size() == instances.size(), "InstanceBatches: the visibility is per instance");
         const bool reorder = !HasSameKeys(instances);
         if (reorder) {
             MakeOrder(instances);
+            // Room for every instance apart in both passes and for every pose, so that no later view of the same list asks for more
+            _data.reserve(2 * _order.size());
+            _litDraws.reserve(_order.size());
+            _shadowDraws.reserve(_order.size());
+            GatherJoints(instances, {});
         }
-        GatherJoints(instances);
-        _data.resize(_order.size());
-        for (size_t position = 0; position < _order.size(); ++position) {
-            const MeshInstance& instance = instances[_order[position]];
-            const Material& material = instance.material;
-            const Rect& uv = material.uvRect;
-            // A scale of 0 over the white texture, which stands in for a missing normal map, leaves the surface as it is
-            const float firstJoint = static_cast<float>(_firstJoints[_order[position]]);
-            const Vec4 params{firstJoint, material.normalMap ? material.normalScale : 0.0f, eastl::max(material.alphaCutoff, 0.0f), 0.0f};
-            _data[position] = InstanceData{instance.model, ColorToLinear(material.tint), Vec4{uv.x, uv.y, uv.w, uv.h}, params};
+        GatherJoints(instances, visibility);
+        _data.clear();
+        _litDraws.clear();
+        _shadowDraws.clear();
+
+        const auto passesOf = [visibility](uint32_t index) { return visibility.empty() ? kDrawnInBoth : visibility[index]; };
+        const bool sameSet = eastl::all_of(_order.begin(), _order.end(), [&passesOf](uint32_t index) { return passesOf(index) == 0 || passesOf(index) == kDrawnInBoth; });
+        const auto shadowDrawOf = [](const Key& key) { return InstanceBatch{.mesh = key.mesh, .doubleSided = key.doubleSided, .skinned = key.skinned}; };
+        for (const uint32_t index : _order) {
+            if ((passesOf(index) & kDrawnInPicture) == 0) {
+                continue;
+            }
+            const Key& key = _keys[index];
+            const uint32_t position = AddData(instances[index], _firstJoints[index]);
+            Append(_litDraws, InstanceBatch{.mesh = key.mesh, .texture = key.texture, .normalMap = key.normalMap, .surface = key.surface, .doubleSided = key.doubleSided, .skinned = key.skinned},
+                   position);
+            if (sameSet) {
+                Append(_shadowDraws, shadowDrawOf(key), position);
+            }
+        }
+        if (!sameSet) {
+            for (const uint32_t index : _order) {
+                if ((passesOf(index) & kDrawnInShadowMap) != 0) {
+                    Append(_shadowDraws, shadowDrawOf(_keys[index]), AddData(instances[index], _firstJoints[index]));
+                }
+            }
         }
         return reorder;
     }

@@ -40,6 +40,8 @@ One `TransformComponent` places both kinds. 3D reads its world matrix: right-han
 - It covers the **whole output**, not the scene's view (the camera's aspect is the output's), over the frame's clear colour. **Every 2D layer, negative ones too, is over it.**
 - Takes part: enabled, on a node that is visible and not hidden by the editor, up to the root. The first such camera and light in registration order (the order of the file at a load, then of adding) are used; code switches with `SetEnabled()`. No camera: no 3D pass and one warning. No light: the defaults of `Scene3D`.
 - Meshes, then models, each in registration order, drawn as `InstanceBatches` groups them. Translucent ones (a tint alpha below 255) are **not sorted by distance**.
+- A model with levels of detail draws the one its size seen from the camera asks for, or nothing, in the shadow map too (`Model/CLAUDE.md`, "On the GPU"); picking goes by level 0 whatever is drawn.
+- What a box puts outside the view or the light's box is not drawn there (`Renderer3D`; `SetCullingEnabled()`).
 
 ## Picking
 

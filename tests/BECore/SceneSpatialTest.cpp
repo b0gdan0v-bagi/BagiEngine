@@ -202,15 +202,15 @@ namespace BECore::Tests {
         EXPECT_EQ(PlaceOf(lit[0]->InstanceAs<InstanceData>(1).model), Vec3(3.0f, 2.0f, 3.0f));
         EXPECT_NE(lit[2]->InstanceAs<InstanceData>(0).tint, lit[0]->InstanceAs<InstanceData>(0).tint);
 
-        Node("Group").FindTransform()->SetPosition({10.0f, 0.0f, 0.0f});
+        Node("Group").FindTransform()->SetPosition({3.0f, 0.0f, 0.0f});
         device->draws.clear();
         device->NewFrame();
         Draw();
 
         lit = LitDraws(*device);
         ASSERT_EQ(lit.size(), 3u);
-        EXPECT_EQ(PlaceOf(lit[0]->InstanceAs<InstanceData>(0).model), Vec3(8.0f, 0.0f, 0.0f));
-        EXPECT_EQ(PlaceOf(lit[1]->InstanceAs<InstanceData>(1).model), Vec3(12.0f, 0.0f, 0.0f));
+        EXPECT_EQ(PlaceOf(lit[0]->InstanceAs<InstanceData>(0).model), Vec3(1.0f, 0.0f, 0.0f));
+        EXPECT_EQ(PlaceOf(lit[1]->InstanceAs<InstanceData>(1).model), Vec3(5.0f, 0.0f, 0.0f));
     }
 
     TEST_F(SceneSpatialTest, TheCameraAndTheLightComeFromTheirNodes) {
