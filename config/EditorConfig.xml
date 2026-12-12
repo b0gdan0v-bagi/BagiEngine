@@ -1,0 +1,4 @@
+<?xml version="1.0"?>
+<!-- What a product says about the start of its editor (Widgets/EditorLayout/EditorConfig.h); a game's own file replaces this one whole.
+     layout: what the preference Auto stands for: Auto (the build's own default), Desktop, Phone or Chat. -->
+<root layout="Auto" />

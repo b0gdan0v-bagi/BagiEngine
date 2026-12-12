@@ -26,6 +26,7 @@
 #include <Physics/Components/ColliderComponent.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
@@ -251,7 +252,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnCommand(const EditorCommandEvent& event) {
-        if (event.commandId == EditorCommandIds::kViewSceneEditor) {
+        if (event.commandId == EditorCommandIds::kViewSceneEditor && (_open || !RefusePanelInLayout(EditorPanelIds::kSceneEditor, PhoneWindowRole::Page, "Scene Editor"))) {
             _open = !_open;
         }
         // The same rule as the Save button: nothing to save while there are no unsaved changes, and nothing while the game plays on the scene
@@ -396,6 +397,11 @@ namespace BECore {
             read.uiName = String(_selectedUIElement->name.ToStringView());
         }
         return read;
+    }
+
+    bool SceneEditorWidget::IsNodeAlive(uint64_t id) const {
+        Scene* const active = FindRemote() == nullptr ? FindActiveScene() : nullptr;
+        return active != nullptr && FindNodeByRuntimeId(active->GetRootNode(), id) != nullptr;
     }
 
     void SceneEditorWidget::NoteUnsavedRects(Scene& scene) {
@@ -820,6 +826,18 @@ namespace BECore {
         }
         _showsRemote = remote != nullptr;
 
+        // The Chat layout has no window for this panel, open or not, and its viewport still outlines and its chat cites what is picked
+        if (GetActiveEditorLayout() == EditorLayoutKind::Chat) {
+            _focusArrival.Reset();
+            _edits.Release();
+            // A pick asks for the window: kept, it would open and focus it in the layout that comes next
+            _focusRequested = false;
+            if (remote == nullptr) {
+                SyncUndrawnSelection();
+            }
+            return;
+        }
+
         // A reveal (a pick in the viewport, a request) opens a closed panel too
         if (_focusRequested) {
             _open = true;
@@ -906,6 +924,21 @@ namespace BECore {
         ImGui::EndChild();
 
         ImGui::End();
+    }
+
+    void SceneEditorWidget::SyncUndrawnSelection() {
+        Scene* const scene = FindActiveScene();
+        AdoptScene(scene);
+        if (scene != nullptr) {
+            SyncSelection(*scene);
+            // As the inspector does when it draws: a UI element belongs to the node it was picked on
+            if (_hierarchy.selected != nullptr && _uiSelectionNode != _hierarchy.selected) {
+                ResetUISelection();
+                _uiSelectionNode = _hierarchy.selected;
+            }
+        }
+        AnnounceSelection(scene);
+        AnnounceUIElement(scene);
     }
 
     void SceneEditorWidget::DrawSelectionPath(Scene& scene) {

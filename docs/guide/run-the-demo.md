@@ -30,6 +30,8 @@ The same program has an editor in it. Start it in the editor from the first fram
 build/macos-debug/bin/BagiDemo --editor
 ```
 
+The demo's editor first opens as the game beside a chat with an agent, not as the whole editor. Click **Open editor** in the thin bar at the top. The choice is remembered, so you do it once; `View > Layout > Chat` leads back.
+
 Or press `Ctrl+Shift+E` in a running game to switch between the game and the editor. The game you switch from keeps playing in the editor: press **Stop** in the toolbar to get the scene back as it was loaded. (A debug build has the editor. A release build may not: then `--editor` starts the game and writes one warning to the log.)
 
 ![The editor: the hierarchy of the scene on the left, the viewport with the scene in the middle, the sprite library on the right](img/demo-editor.png)

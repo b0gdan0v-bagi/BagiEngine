@@ -7,7 +7,7 @@
       "site": "engine.bagiz.dev",
       "page": "demo",
       "smoke": {
-        "expect": ["Run mode: Editor"],
+        "expect": ["Run mode: Editor", "Editor layout: Chat"],
         "allow": ["Blocking on the main thread is very dangerous"],
         "click": false,
         "edits": true

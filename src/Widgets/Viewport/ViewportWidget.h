@@ -167,6 +167,8 @@ namespace BECore {
         /// Feeds one frame of the first finger and ViewportFingers to _touchCamera and applies its pan and zoom to _camera. @p panel is the un-zoomed image's rect, @p pressOnImage the
         /// image's hit area is active (read on the frame a press begins)
         ViewportTouchResult StepTouchCamera(const Rect& panel, float baseZoom, bool pressOnImage);
+        /// Ends the drags of the gizmos and the rubber band; the nodes get their start values back
+        void AbortEditDrags(Scene* scene);
 
         // Mouse input of the image as the scene's input, or an edit click (with the selection keys held): @p frame says where the image is, @p hovered is the hover of the
         // hit area, @p pressTaken that a pan or a gizmo took this frame's press, which then is no edit click. @p touchOwnsClick: the pointer is a finger the camera follows, so its press is held

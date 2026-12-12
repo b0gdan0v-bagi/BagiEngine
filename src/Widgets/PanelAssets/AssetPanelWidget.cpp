@@ -8,8 +8,6 @@
 #include <Generated/AssetPanelWidget.gen.hpp>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorHost.h>
-#include <Widgets/EditorLayout/EditorLayoutKind.h>
-#include <Widgets/EditorLayout/PhonePanelTable.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiTheme.h>
@@ -267,9 +265,7 @@ namespace BECore {
         // A `Dialogs` host and a `Bar` are always open: their command, when they have one, reaches the models like any other
         const bool alwaysOpen = asset != nullptr && (asset->window == PanelWindowKind::Dialogs || asset->window == PanelWindowKind::Bar);
         if (asset != nullptr && !alwaysOpen && !asset->command.empty() && id == StringView(asset->command)) {
-            if (!_open && GetActiveEditorLayout() == EditorLayoutKind::Phone && GetPhonePolicy(_pageId) == PhonePolicy::Hidden) {
-                // An open flag of a panel the Phone layout never draws would be one nobody sees
-                EditorToastEvent::Emit(ToastLevel::Info, Format("{} is not available in the Phone layout", asset->title));
+            if (!_open && RefusePanelInLayout(_pageId, PhoneRoleOf(asset), asset->title)) {
                 return;
             }
             _open = !_open;

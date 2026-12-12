@@ -103,8 +103,8 @@ namespace BECore {
     }
 
     void AssetInspectorWidget::PlaceWindow(AssetInspectorWindow& window) {
-        // The Phone layout puts every window over the page area and never docks it
-        if (GetActiveEditorLayout() == EditorLayoutKind::Phone) {
+        // A paged layout puts every window over the page area and never docks it
+        if (IsPagedLayout(GetActiveEditorLayout())) {
             window.placeLike.clear();
             return;
         }
