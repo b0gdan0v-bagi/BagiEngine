@@ -402,9 +402,10 @@ set(BE_EDITOR_WIDGET_FOLDERS "AgentChat|ArtGen|AssetBrowser|AssetInspector|Confi
 # Python Virtual Environment Detection
 # =============================================================================
 # Use Python from .venv/ if it exists, otherwise system Python
-# This ensures all dependencies (clang, jinja2) are available
+# This ensures all dependencies (clang, jinja2) are available. The venv's layout is the host's: WIN32 is false in a web or Android
+# build made on Windows
 
-if(WIN32)
+if(CMAKE_HOST_WIN32)
     set(VENV_PYTHON "${BAGI_ENGINE_DIR}/.venv/Scripts/python.exe")
 else()
     set(VENV_PYTHON "${BAGI_ENGINE_DIR}/.venv/bin/python3")
