@@ -4,6 +4,7 @@
 #include <Events/EventsByName.h>
 #include <LuauHost/LuauBinding.h>
 #include <LuauHost/LuauTableWriter.h>
+#include <LuauHost/ScriptProfiler.h>
 #include <cctype>
 #include <cstdlib>
 #include <lua.h>
@@ -429,6 +430,7 @@ namespace BECore {
         lua_State* thread = frame.thread;
         lua_getref(thread, _traceback);
         lua_insert(thread, -(arguments + 2));
+        ScriptProfiler::EnterVm(thread);
         return lua_pcall(thread, arguments, results, lua_gettop(thread) - arguments - 1);
     }
 
