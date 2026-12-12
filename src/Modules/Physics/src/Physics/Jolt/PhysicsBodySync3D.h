@@ -15,7 +15,7 @@ namespace BECore {
     void SyncPhysicsBodies3D(PhysicsWorld3DState& state, float deltaTime);
 
     /// After the colliders: makes the Jolt body of each that has a shape and is not refused, gives one whose shapes changed the new shape and mass, and takes
-    /// the body of one left with no shape
+    /// the body of one left with no shape that no joint names
     void SyncPhysicsBodyShapes3D(PhysicsWorld3DState& state);
 
     /// What a step leaves to do before its result is read: driven bodies get their own velocity back, and what touches a changed body wakes

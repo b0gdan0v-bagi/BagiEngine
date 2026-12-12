@@ -6,15 +6,18 @@
 #include <BECore/Types/Types.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Internal/PhysicsContactSend.h>
+#include <Physics/Internal/PhysicsJointBuilder.h>
 #include <Physics/Internal/PhysicsLayers.h>
 #include <Physics/Internal/PhysicsRecords.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Internal/PhysicsWireframe3D.h>
 #include <Physics/Jolt/ColliderShapeBuilder3D.h>
 #include <Physics/Jolt/ColliderTag3D.h>
+#include <Physics/Jolt/JoltJointFilter.h>
 #include <Physics/Jolt/JoltWorld.h>
 #include <Physics/Jolt/ModelShapeCache3D.h>
 #include <Physics/Jolt/PhysicsContactListener3D.h>
+#include <Physics/Jolt/PhysicsJointConstraints3D.h>
 #include <Physics/Jolt/PhysicsPose3D.h>
 #include <Physics/Jolt/PhysicsSensors3D.h>
 #include <cstdint>
@@ -22,6 +25,7 @@
 namespace BECore {
 
     class ColliderComponent;
+    class JointComponent;
     class PhysicsWorld3DComponent;
 
     struct PhysicsBodyRecord3D {
@@ -37,6 +41,7 @@ namespace BECore {
         Vector<JPH::ShapeRefC> shapes;                          // what the shape of the Jolt body is made of
         Vector<JPH::ShapeRefC> nextShapes;                      // the shapes of the colliders of this step, in the order of their records; scratch of the sync
         uint32_t nextSensors = 0;                               // the sensor colliders of this step that have a shape; scratch of the sync. A body with only these has an EmptyShape
+        bool jointed = false;                                   // a joint names it, so with no collider it has an EmptyShape too
         PhysicsMaterial material;                               // of the first collider with a shape, which is the body's: Jolt keeps friction and restitution per body
         PhysicsBodyRefusal refused = PhysicsBodyRefusal::None;  // why there is no body, and that was logged
         bool massless = false;                                  // no shape has a density: the body gets a mass of 1 kg and no gravity, and is moved by what pushes it
@@ -70,21 +75,40 @@ namespace BECore {
         PhysicsColliderPreview3D preview;
     };
 
+    struct PhysicsJointRecord3D {
+        JointComponent* component = nullptr;
+        PhysicsJointTargets targets;            // as the tree was when its structure was last read
+        PhysicsJointConstraints3D constraints;  // in the system while there is a joint; they hold pointers to its bodies, so they go before either does
+        Optional<PhysicsJointFrames3D> made;    // what the joint was made of; empty while there is none
+        JPH::BodyID bodyA;                      // the two the zero was taken between, invalid before the first joint
+        JPH::BodyID bodyB;
+        JPH::Quat reference = JPH::Quat::sIdentity();             // body B as body A saw it then: the zero of the joint, kept while the bodies are those two
+        float measuredLength = 0.0f;                              // between the anchors then: the length of a distance joint that was given none
+        PhysicsJointValues values;                                // of the fields as last checked
+        PhysicsJointRefusal refused = PhysicsJointRefusal::None;  // why there is no joint, and that was logged
+        bool stale = true;                                        // written since the fields were checked
+        bool springIgnored = false;                               // the motor and the spring are both enabled, and that was logged
+        bool collides = false;                                    // whether the joined two collide, as the filter last had it
+    };
+
     /// What a PhysicsWorld3D holds
     struct PhysicsWorld3DState {
         Vector<PhysicsWorld3DComponent*> worlds;  // in the order they registered; the first one runs the world
         PhysicsRecords<PhysicsBodyRecord3D, true> bodies;
         PhysicsRecords<PhysicsColliderRecord3D, true> colliders;
+        PhysicsRecords<PhysicsJointRecord3D, true> joints;
+        String pathSegment;                 // scratch of the paths of the joints
         ModelShapeCache3D modelShapes;      // a restored shape never refers to it, so the order is free
         ModelShapeCache3D previewShapes;    // of the debug draw without a world, so that it leaves the cooks of the steps alone
         PhysicsWireframe3D debugWireframe;  // kept for its storage
         PhysicsContactListener3D listener;  // before the world: the system holds a pointer to it, so it goes first
+        JoltJointFilter jointFilter;        // before the world too: its bodies hold it
         JoltWorld world;
         PhysicsLayers layers;                          // cleared with the world
         Vector<UniquePtr<ColliderTag3D>> retiredTags;  // of removed colliders, whose shapes a body may hold until the next sync
         PhysicsWorld3DValues built;                    // of the built world: a change of one of them builds it anew
         PhysicsContactArrays contacts;                 // of the last step, by kind
-        JPH::ShapeRefC emptyShape;                     // of the bodies that have sensors only
+        JPH::ShapeRefC emptyShape;                     // of the bodies that have sensors only, and of jointed ones with no collider
         Vector<PhysicsVisitor3D> pendingSensorEnds;    // visitors of sensors that were removed: ended by the next update of the sensors
         Vector<PhysicsVisitor3D> keptVisitors;         // scratch of the update of the sensors
         Vector<PhysicsSensorHit3D> sensorHits;         // scratch of the update of the sensors
@@ -97,8 +121,9 @@ namespace BECore {
         float stepMs = 0.0f;               // what the Jolt update of the last step took
         uint32_t threads = 0;              // PhysicsWorld3D::SetThreadCount()
         uint64_t seenMoveCount = 0;        // Scene::GetMoveCount() when the structure was last read
+        bool jointFilterStale = false;     // a joint was made, removed or rewritten: the pairs that do not collide are gathered again
         bool broadPhaseFresh = false;      // a world just built: its first bodies are put in order once they are made
-        bool structureStale = true;        // bodies or colliders came, left or changed their type: who owns what is read again
+        bool structureStale = true;        // bodies or colliders came, left or changed their type, a joint came, left or was repathed: who owns what is read again
         bool conflictReported = false;     // the scene has both kinds of world component, and that was logged
         bool updateErrorReported = false;  // Jolt dropped contacts of a step, and that was logged
     };

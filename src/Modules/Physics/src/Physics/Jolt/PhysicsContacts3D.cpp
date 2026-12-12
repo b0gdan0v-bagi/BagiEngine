@@ -130,6 +130,24 @@ namespace BECore {
             }
         }
 
+        /// Takes the touches whose key @p over holds for out of the list, to be ended by the next read
+        template <typename TOver>
+        void KeepPairs(PhysicsWorld3DState& state, const TOver& over) {
+            size_t kept = 0;
+            for (size_t i = 0; i < state.touching.size(); ++i) {
+                PhysicsTouch3D& touch = state.touching[i];
+                if (over(touch.key)) {
+                    state.pendingEnds.push_back(eastl::move(touch));
+                } else {
+                    if (kept != i) {
+                        state.touching[kept] = eastl::move(touch);
+                    }
+                    ++kept;
+                }
+            }
+            state.touching.erase(state.touching.begin() + kept, state.touching.end());
+        }
+
     }  // namespace
 
     bool FindPhysicsContactSide3D(const PhysicsWorld3DState& state, const JPH::BodyID& bodyId, const JPH::SubShapeID& sub, PhysicsContactSide& side) {
@@ -168,19 +186,11 @@ namespace BECore {
 
     void KeepPhysicsPairsOf(PhysicsWorld3DState& state, const JPH::BodyID& body) {
         const uint32_t id = body.GetIndexAndSequenceNumber();
-        size_t kept = 0;
-        for (size_t i = 0; i < state.touching.size(); ++i) {
-            PhysicsTouch3D& touch = state.touching[i];
-            if (touch.key.body1 == id || touch.key.body2 == id) {
-                state.pendingEnds.push_back(eastl::move(touch));
-            } else {
-                if (kept != i) {
-                    state.touching[kept] = eastl::move(touch);
-                }
-                ++kept;
-            }
-        }
-        state.touching.erase(state.touching.begin() + kept, state.touching.end());
+        KeepPairs(state, [id](const PhysicsPairKey3D& key) { return key.body1 == id || key.body2 == id; });
+    }
+
+    void KeepExcludedPhysicsPairs(PhysicsWorld3DState& state) {
+        KeepPairs(state, [&state](const PhysicsPairKey3D& key) { return state.jointFilter.Excludes(key.body1, key.body2); });
     }
 
     void ClearPhysicsContacts3D(PhysicsWorld3DState& state) {

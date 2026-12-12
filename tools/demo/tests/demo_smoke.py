@@ -26,7 +26,7 @@ SWITCHER = "SceneSwitcher"
 SWITCH_ACTION = "DemoSwitchScene"
 PHYSICS_3D_SCENE = "DemoPhysics3D"
 PHYSICS_3D_BUTTON = "Physics3DPortion"  # pours a portion in the 3D physics scene
-PHYSICS_3D_STATIC_BODIES = 5  # the terrain and four walls
+PHYSICS_3D_SCENE_BODIES = 16  # what the scene starts with: the terrain, four walls, the gallows, its figure
 BOARD_BUTTON = "BoardStep"  # an element only the board scene has
 DEMO_BUTTON = "Burst"  # and one only the demo scene has
 STRESS_PREFIX = "Stress"
@@ -121,7 +121,7 @@ def check_physics_3d_scene(client: BagiControlClient, headless: bool) -> None:
     client.call("step", {"frames": 60})
     report = client.call("physics_pause", {"paused": True})
     check(report["built"] is True and report["paused"] is True, f"physics_pause of the 3D scene answered {report}")
-    check(report["bodies"] > PHYSICS_3D_STATIC_BODIES, f"the portion made no body: {report}")
+    check(report["bodies"] > PHYSICS_3D_SCENE_BODIES, f"the portion made no body: {report}")
     stepped = client.call("physics_step")
     check(stepped["steps"] == report["steps"] + 1, f"physics_step answered {stepped} after {report}")
     check_physics_debug_draw(client)

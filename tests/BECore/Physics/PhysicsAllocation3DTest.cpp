@@ -1,11 +1,12 @@
 // A steady step of a 3D world allocates a few blocks that Jolt asks its allocator hook for, and nothing else: the engine's sync, write-back, contacts, sensors, actions, writes from
-// outside and model colliders add none, with any number of bodies. The counts come from the allocation tracker of the macos-profile preset only; the other checks of each case run
+// outside, joints and model colliders add none, with any number of bodies. The counts come from the allocation tracker of the macos-profile preset only; the other checks of each case run
 // everywhere.
 
 #include <BECore/Physics/PhysicsSceneTestSupport3D.h>
 #include <BECore/Scene/SceneNodeInstance.h>
 #include <Common/AllocCheck.h>
 #include <Events/InputEvents.h>
+#include <Physics/Components/RevoluteJointComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Jolt/JoltRuntime.h>
 
@@ -21,6 +22,28 @@ namespace BECore::Tests {
 
         /// The most blocks one step of the scenes below made with no worker, in three runs: all of them Jolt's own, so a Jolt update may move it (`Jolt/CLAUDE.md`, "Job system")
         constexpr uint64_t kJoltStepAllocationBound = 5;
+
+        /// How many constraints JointedNodes() makes: one for each joint, three for the distance joint with a spring, a limit and a motor
+        constexpr size_t kJointConstraints = 8;
+
+        /// A joint of every kind, each with a ball of its own: hung high over the floor from static posts of their own, and one under the ball `Dragged`, which is teleported each step. No
+        /// teleport is added for it, since each one costs blocks of Jolt's: the wake of what touches the body, before and after the step
+        String JointedNodes() {
+            const auto pair = [](StringView name, float x, StringView type, StringView attributes, StringView children = {}) {
+                return Format(R"(<node name="{}Post"><components><component type="TransformComponent" x="{}" y="8" z="-8"/><component type="RigidBodyComponent" bodyType="Static"/></components></node>
+                    <node name="{}Bob"><components><component type="TransformComponent" x="{}" y="8" z="-8"/><component type="RigidBodyComponent"/>
+                    <component type="SphereColliderComponent" radius="0.5"/></components></node>
+                    <node name="{}Joint"><components><component type="{}" bodyA="{}Post" bodyB="{}Bob" {}>{}</component></components></node>)",
+                              name, x, name, x + 0.5f, name, type, name, name, attributes, children);
+            };
+            constexpr StringView kTowed = R"(<node name="TowedBob"><components><component type="TransformComponent" x="5" y="2" z="8"/><component type="RigidBodyComponent"/>
+                <component type="SphereColliderComponent" radius="0.5"/></components></node>
+                <node name="TowedJoint"><components><component type="RevoluteJointComponent" bodyA="Dragged" bodyB="TowedBob"><anchorB x="0" y="3" z="0"/></component></components></node>)";
+            return Format("{}{}{}{}{}{}", pair("Spun", -8.0f, "RevoluteJointComponent", R"(enableMotor="true" motorSpeed="1" maxMotorTorque="100")", R"(<anchorB x="-0.5" y="0" z="0"/>)"), kTowed,
+                          pair("Slid", -2.0f, "PrismaticJointComponent", R"(enableSpring="true" springHertz="2" targetTranslation="1")", R"(<axis x="0" y="1" z="0"/>)"),
+                          pair("Reeled", 1.0f, "DistanceJointComponent", R"(enableSpring="true" springHertz="2" enableLimit="true" maxLength="2" enableMotor="true" maxMotorForce="1")"),
+                          pair("Rigid", 4.0f, "WeldJointComponent", {}), pair("Soft", 7.0f, "WeldJointComponent", R"(linearHertz="2" angularHertz="2")"));
+        }
 
         class ContactCounter : public SubscriptionHolder {
         public:
@@ -104,16 +127,18 @@ namespace BECore::Tests {
                                         i, y, x, y, z, body);
                     }
                 }
+                nodes += JointedNodes();
                 ASSERT_NO_FATAL_FAILURE(Load(nodes));
                 // Blocks that a worker's thread asks for are not on the counter of this one
                 Physics3D().SetThreadCount(1);
             }
 
-            /// What the outside does in one step: the ball is put to another place, its velocity written
+            /// What the outside does in one step: the ball is put to another place, its velocity written, and the motor of a joint is given another speed
             void Drag(int step) {
                 const float other = static_cast<float>(step % 2);
                 Component<TransformComponent>("Dragged").SetPosition({5.0f + other, 5.0f, 8.0f});
                 Component<RigidBodyComponent>("Dragged").SetLinearVelocity({0.0f, 0.0f, other});
+                Component<RevoluteJointComponent>("SpunJoint").SetMotorSpeed(1.0f + other);
             }
 
             /// Steps @p steps with the drag and counts what each allocated
@@ -150,6 +175,7 @@ namespace BECore::Tests {
 
         const StepAllocations seen = MeasureSteps(kSteadySteps, kSettle3D);
 
+        EXPECT_EQ(JoltSystem().GetConstraints().size(), kJointConstraints);
         for (const PhysicsContactKind kind : {PhysicsContactKind::SensorBegin, PhysicsContactKind::SensorEnd, PhysicsContactKind::BeginTouch, PhysicsContactKind::EndTouch, PhysicsContactKind::Hit}) {
             EXPECT_GT(contacts.Count(kind), 0) << EnumUtils<PhysicsContactKind>::ToString(kind).data();
         }

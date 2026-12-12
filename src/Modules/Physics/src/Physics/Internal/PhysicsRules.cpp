@@ -336,9 +336,13 @@ namespace BECore {
                 add("anchorB", "'anchorB' is not a place the physics world takes: no joint is made");
                 break;
             case PhysicsJointRefusal::BadAxis:
-                add("axis", "'axis' gives the 2D world nothing to turn or slide by: no joint is made");
+                add("axis", "'axis' gives the physics world nothing to turn or slide by: no joint is made");
                 break;
         }
+    }
+
+    void ReportIgnoredJointSpring3D(ComponentProblems& problems) {
+        problems.Add(ContentSeverity::Warning, "enableSpring", "a 3D joint has one motor: with 'enableMotor' on, the spring is ignored");
     }
 
     String PhysicsNodePath(const SceneNode& node) {
