@@ -25,6 +25,12 @@ namespace BECore {
         Vector<String> findings;
     };
 
+    /// Writes @p values, as a file writes them (a colour as sRGB), into the block of @p packed where @p parameter lies
+    void WriteParameter(const ShaderParameter& parameter, Array<float, 4> values, PackedMaterial& packed);
+
+    /// The values of @p parameter as the block of @p packed holds them (a colour linear); the components the parameter lacks are zero
+    [[nodiscard]] Array<float, 4> ReadParameter(const ShaderParameter& parameter, const PackedMaterial& packed);
+
     /**
      * @brief The values of @p asset laid out for @p shader
      *

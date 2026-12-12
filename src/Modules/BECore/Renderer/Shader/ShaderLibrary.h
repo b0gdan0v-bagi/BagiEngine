@@ -77,6 +77,9 @@ namespace BECore {
 
         [[nodiscard]] const CompiledShader* Find(ShaderId id) const;
 
+        /// Whether a shader or a descriptor of the name is there, compiled or not; false tells a name nobody has from one that does not build
+        [[nodiscard]] bool Knows(ShaderId id) const;
+
         [[nodiscard]] size_t Count() const {
             return _shaders.size();
         }

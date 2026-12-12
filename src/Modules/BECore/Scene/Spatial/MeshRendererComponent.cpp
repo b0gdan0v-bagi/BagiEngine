@@ -1,8 +1,6 @@
 #include "MeshRendererComponent.h"
 
-#include <BECore/GameManager/CoreManager.h>
-#include <BECore/Resource/ResourceManager.h>
-#include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Renderer/Material/SurfacePicture.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
@@ -15,16 +13,6 @@ namespace BECore {
 
         float FiniteOrZero(float value) {
             return std::isfinite(value) ? value : 0.0f;
-        }
-
-        /// @p source, in texels of @p texture, as a part of it in UV units; the whole texture for an empty rect
-        Rect UvRectOf(const Rect& source, const ITexture& texture) {
-            const float width = texture.GetWidth();
-            const float height = texture.GetHeight();
-            if (source.w <= 0.0f || source.h <= 0.0f || width <= 0.0f || height <= 0.0f) {
-                return {0.0f, 0.0f, 1.0f, 1.0f};
-            }
-            return {source.x / width, source.y / height, source.w / width, source.h / height};
         }
 
     }  // namespace
@@ -85,27 +73,8 @@ namespace BECore {
         if (material.spriteId == loaded.spriteId && material.texturePath == loaded.texturePath) {
             return;
         }
-        loaded = {material.spriteId, material.texturePath};
-
-        PoolString path = material.texturePath;
-        Rect source{};
-        if (!material.spriteId.Empty()) {
-            if (const SpriteEntry* const sprite = CoreManager::GetTextureLibrary().GetSprite(material.spriteId)) {
-                path = sprite->texturePath;
-                source = sprite->srcRect;
-            } else {
-                LOG_ERROR("MeshRendererComponent: sprite '{}' not found in TextureLibrary", material.spriteId.ToStringView());
-            }
-        }
-        if (path.Empty()) {
-            return;
-        }
-        loaded.texture = CoreManager::GetResourceManager().Load<ITexture>(path.ToStringView());
-        if (!loaded.texture) {
-            LOG_ERROR("MeshRendererComponent: failed to load texture '{}'", path.ToStringView());
-            return;
-        }
-        loaded.uvRect = UvRectOf(source, *loaded.texture);
+        SurfacePicture picture = LoadSurfacePicture(material.spriteId, material.texturePath, "MeshRendererComponent");
+        loaded = {material.spriteId, material.texturePath, std::move(picture.texture), picture.uvRect};
     }
 
     Material MeshRendererComponent::MakeMaterial(const MeshRendererMaterial& material, const LoadedTexture& loaded) {

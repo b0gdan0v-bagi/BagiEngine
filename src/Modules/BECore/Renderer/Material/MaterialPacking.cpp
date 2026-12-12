@@ -39,6 +39,28 @@ namespace BECore {
 
     }  // namespace
 
+    void WriteParameter(const ShaderParameter& parameter, Array<float, 4> values, PackedMaterial& packed) {
+        if (parameter.color) {
+            for (uint32_t channel = 0; channel < std::min(parameter.components, kColorChannels); ++channel) {
+                values[channel] = SrgbUnitToLinear(values[channel]);
+            }
+        }
+        const size_t bytes = std::min<size_t>(parameter.components, values.size()) * sizeof(float);
+        ASSERT(parameter.offset + bytes <= packed.constants.size(), "a parameter lies outside the draw block");
+        if (parameter.offset + bytes <= packed.constants.size()) {
+            std::memcpy(packed.constants.data() + parameter.offset, values.data(), bytes);
+        }
+    }
+
+    Array<float, 4> ReadParameter(const ShaderParameter& parameter, const PackedMaterial& packed) {
+        Array<float, 4> values{};
+        const size_t bytes = std::min<size_t>(parameter.components, values.size()) * sizeof(float);
+        if (parameter.offset + bytes <= packed.constants.size()) {
+            std::memcpy(values.data(), packed.constants.data() + parameter.offset, bytes);
+        }
+        return values;
+    }
+
     PackedMaterial PackMaterial(const MaterialAsset& asset, const ShaderReflection& shader) {
         PackedMaterial packed;
         packed.constantsSize = std::min(shader.drawConstantsSize, kMaxDrawConstantsBytes);
@@ -47,16 +69,7 @@ namespace BECore {
             if (const MaterialParameter* set = FindByName(asset.parameters, parameter.name)) {
                 values = {set->x, set->y, set->z, set->w};
             }
-            if (parameter.color) {
-                for (uint32_t channel = 0; channel < std::min(parameter.components, kColorChannels); ++channel) {
-                    values[channel] = SrgbUnitToLinear(values[channel]);
-                }
-            }
-            const size_t bytes = std::min<size_t>(parameter.components, values.size()) * sizeof(float);
-            ASSERT(parameter.offset + bytes <= packed.constants.size(), "a parameter lies outside the draw block");
-            if (parameter.offset + bytes <= packed.constants.size()) {
-                std::memcpy(packed.constants.data() + parameter.offset, values.data(), bytes);
-            }
+            WriteParameter(parameter, values, packed);
         }
         for (size_t slot = 0; slot < std::min(shader.textureNames.size(), packed.textures.size()); ++slot) {
             if (const MaterialTexture* set = FindByName(asset.textures, shader.textureNames[slot])) {

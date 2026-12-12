@@ -7,6 +7,8 @@
 
 namespace BECore {
 
+    class MaterialResource;
+
     /// What a mesh instance looks like: the texture multiplied by the tint. No texture means a white one (Renderer3D supplies it), so the tint alone colors the mesh.
     /// A normal map, an alpha cutoff or `doubleSided` makes it a surface material, drawn by the surface shaders.
     struct Material {
@@ -19,6 +21,9 @@ namespace BECore {
         /// Above 0: a pixel whose texel alpha times tint alpha is below this is not drawn and the rest is opaque, whatever the tint's alpha
         float alphaCutoff = 0.0f;
         bool doubleSided = false;  ///< both sides are drawn, each lit from its own, and cast a shadow
+        /// The material content the renderer takes the shader, state and parameter block from, null for the fields above alone. Set by
+        /// MaterialResource::Apply(); not owned, alive during Renderer3D::Render()
+        const MaterialResource* asset = nullptr;
     };
 
 }  // namespace BECore
