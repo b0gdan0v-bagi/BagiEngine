@@ -125,7 +125,7 @@ else()
     set(BE_DETERMINISTIC_FLOAT_OPTION -ffp-contract=off)
 endif()
 
-# Vendored libraries (pugixml, ImGui, fmt, stb, dr_libs, box2d, Jolt)
+# Vendored libraries (pugixml, ImGui, fmt, stb, dr_libs, box2d, Jolt, Luau)
 message(STATUS "Configuring vendored libraries...")
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/pugixml)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/imgui)
@@ -138,6 +138,7 @@ add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/JoltPhysics)
 if(BE_CCACHE_PCH_LAUNCHER)
     set_target_properties(Jolt PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 endif()
+add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Luau)
 
 # The vendored imgui CMakeLists points at ${CMAKE_SOURCE_DIR}/external/SDL/include, which is only right when
 # the engine is the top-level project. Vendored code is not edited, so add the correct path here.

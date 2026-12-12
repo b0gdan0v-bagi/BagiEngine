@@ -35,6 +35,8 @@ rows to the file. A row that ships without a licence file is a to-do for "Open p
 | `src/Modules/dr_libs` | dr_flac (David Reid) | 0.13.4 | public domain or MIT No Attribution, the user's choice | `src/Modules/dr_libs/dr_flac.h` (end of file) | ships |
 | `src/Modules/box2d` | Box2D (Erin Catto) | 3.2.0 | MIT | `src/Modules/box2d/box2d/LICENSE` | ships |
 | `src/Modules/JoltPhysics` | Jolt Physics (Jorrit Rouwe) | 5.7.0 | MIT | `src/Modules/JoltPhysics/LICENSE` | ships |
+| `src/Modules/Luau` | Luau, the VM and the compiler (Roblox) | 0.750 | MIT | `src/Modules/Luau/LICENSE.txt` | ships if the game links LuauHostModule |
+| `src/Modules/Luau` | The parts of Lua 5.1 inside Luau (Lua.org, PUC-Rio) | those of Luau 0.750 | MIT | `src/Modules/Luau/lua_LICENSE.txt` | ships if the game links LuauHostModule |
 | `src/Modules/tracy` | Tracy Profiler client (Bartosz Taudul) | 0.15.0 | BSD 3-Clause; its `libbacktrace` BSD 3-Clause | `src/Modules/tracy/LICENSE` | ships if `ENGINE_PROFILER_TRACY` (profile builds only) |
 | `src/Widgets/Icons/IconsLucide.h` | IconFontCppHeaders (Juliette Foucaut, Doug Binks) | commit 780f044 | zlib | `src/Widgets/Icons/IconsLucide.h` (its header) | ships with the editor |
 | `external/SDL` | SDL 3 (Sam Lantinga and contributors) | release-3.2.0 | zlib (its `src/hidapi` is used under its BSD option) | `external/SDL/LICENSE.txt` | ships |
