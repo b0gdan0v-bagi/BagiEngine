@@ -43,6 +43,9 @@ namespace BECore {
                        stats.GetStageMs(FrameStage::Wait)));
         give(FormatToN(buffer, kOverlayLineCapacity, "Draw calls {}  Primitives {}  Triangles {}  Texture switches {}", stats.draws.drawCalls, stats.draws.primitives, stats.draws.triangles,
                        stats.draws.textureSwitches));
+        if (stats.draws.culledInstances > 0 || stats.draws.culledShadowInstances > 0) {
+            give(FormatToN(buffer, kOverlayLineCapacity, "Culled {}  Culled from the shadow map {}", stats.draws.culledInstances, stats.draws.culledShadowInstances));
+        }
         if (allocTracking) {
             give(FormatToN(buffer, kOverlayLineCapacity, "Allocations {} ({}) this frame  Live {}  Peak {}", stats.allocCount, FormatBytes(stats.allocBytes), FormatBytes(totals.liveBytes),
                            FormatBytes(totals.peakLiveBytes)));

@@ -92,6 +92,69 @@ namespace BECore::Tests {
         EXPECT_EQ(still->JointCount(), 0u);
     }
 
+    TEST(Renderer3DSkinnedTest, TheBoxOfAPoseHoldsEveryVertexAsTheShaderMovesIt) {
+        const IntrusivePtr<RecordingGpuDevice> device = New<RecordingGpuDevice>();
+        // A bar along X: the root moves one end, the other joint the far end, and the middle is shared
+        Vector<SkinnedVertex3D> vertices;
+        for (const float x : {0.0f, 0.5f, 1.0f, 1.5f, 2.0f}) {
+            for (const float y : {-0.1f, 0.1f}) {
+                SkinnedVertex3D vertex;
+                vertex.position = {x, y, 0.0f};
+                vertex.joints = {0, 1, 2, 0};
+                const float far = x * 0.5f;
+                vertex.weights = {1.0f - far, far, 0.0f, 0.0f};
+                vertices.push_back(vertex);
+            }
+        }
+        const Array<uint32_t, 3> indices{0, 1, 2};
+        const IntrusivePtr<Mesh> bar = Mesh::CreateSkinned(*device, {vertices.data(), vertices.size()}, {indices.data(), indices.size()});
+        ASSERT_TRUE(bar);
+        // The far half turns up about the middle; the third joint moves no vertex, wherever it is
+        const Vec3 middle{1.0f, 0.0f, 0.0f};
+        const Array<Mat4, 3> pose{Mat4::Translation({0.0f, -1.0f, 0.0f}), Mat4::Translation(middle) * Mat4::RotationZ(2.0f) * Mat4::Translation(-middle), Mat4::Translation({100.0f, 0.0f, 0.0f})};
+        const Mat4 model = Mat4::RotationY(0.7f) * Mat4::Translation({3.0f, 0.0f, 0.0f});
+        const Aabb around = Require(WorldBounds(MeshInstance{bar.Get(), Material{}, model, {pose.data(), pose.size()}}));
+
+        constexpr float kSlack = 1e-5f;
+        for (const SkinnedVertex3D& vertex : vertices) {
+            const Array<float, 4> weights{vertex.weights.x, vertex.weights.y, vertex.weights.z, vertex.weights.w};
+            Vec3 skinned;
+            for (size_t i = 0; i < weights.size(); ++i) {
+                skinned = skinned + (pose[vertex.joints[i]] * Vec4{vertex.position, 1.0f}).XYZ() * weights[i];
+            }
+            const Vec3 world = model.TransformPoint(skinned);
+            EXPECT_TRUE(world.x >= around.min.x - kSlack && world.y >= around.min.y - kSlack && world.z >= around.min.z - kSlack) << vertex.position.x;
+            EXPECT_TRUE(world.x <= around.max.x + kSlack && world.y <= around.max.y + kSlack && world.z <= around.max.z + kSlack) << vertex.position.x;
+        }
+        const Aabb local = Require(bar->GetBounds({pose.data(), pose.size()}));
+        EXPECT_LT(local.max.x, 3.0f) << "a joint that moves nothing widens the box";
+        EXPECT_FALSE(bar->GetBounds({pose.data(), pose.size() - 1}).has_value());
+    }
+
+    TEST(Renderer3DSkinnedTest, ThePoseDecidesWhetherAnInstanceIsDrawnAndACulledOneSendsNoJoints) {
+        SkinnedFixture f;
+        const Mat4 aside = Mat4::Translation(Vec3{100.0f, 0.0f, 0.0f});
+        const Vector<Mat4> back(kPoseJoints, Mat4::Translation(Vec3{-100.0f, 0.0f, 0.0f}));
+        f.Add(f.body, 1);
+        f.scene.instances.back().model = aside;
+        f.Add(f.body, 0);
+        ASSERT_TRUE(f.Render().has_value());
+
+        ASSERT_EQ(f.device->draws.size(), 1u);
+        EXPECT_EQ(f.device->draws[0].instanceCount, 1u);
+        EXPECT_EQ(f.device->draws[0].storageBytes.size(), kPoseJoints * sizeof(Mat4));
+        EXPECT_EQ(MoveOf(JointOf(f.device->draws[0], 0, 1)), MoveOf(f.poses[0][1]));
+
+        // The same place, in a pose that reaches back into view
+        f.scene.instances[0].joints = {back.data(), back.size()};
+        ASSERT_TRUE(f.Render().has_value());
+
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        EXPECT_EQ(f.device->draws[1].instanceCount, 2u);
+        EXPECT_EQ(MoveOf(JointOf(f.device->draws[1], 0, 0)), MoveOf(back[0]));
+        EXPECT_TRUE(f.device->errors.empty());
+    }
+
     TEST(Renderer3DSkinnedTest, ACrowdOfOneMeshIsOneDrawPerPassEachInstanceInItsOwnPose) {
         SkinnedFixture f;
         f.scene.light.shadow = DirectionalShadow{};

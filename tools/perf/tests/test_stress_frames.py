@@ -73,6 +73,16 @@ def test_a_3d_scene_runs_on_a_backend_with_3d_and_the_shadow_can_be_left_out(sce
     assert "--stress-no-shadow" not in stress_frames.stress_flags(make_args(f"--scene={scene}", "--backend=vulkan"))
 
 
+def test_culling_is_turned_off_only_when_asked_for():
+    assert "--stress-no-culling" in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan", "--no-culling"))
+    assert "--stress-no-culling" not in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan"))
+
+
+def test_the_levels_of_detail_of_the_crowd_are_asked_for():
+    assert "--stress-lod" in stress_frames.stress_flags(make_args("--scene=crowd", "--backend=vulkan", "--lod"))
+    assert "--stress-lod" not in stress_frames.stress_flags(make_args("--scene=crowd", "--backend=vulkan"))
+
+
 @pytest.mark.parametrize("scene", ["cubes", "crowd"])
 @pytest.mark.parametrize("backend", ["software", "sdl-gpu"])
 def test_a_3d_scene_is_refused_on_a_backend_without_3d(scene, backend, capsys):

@@ -13,7 +13,7 @@
 | `StressPhysics` | `physics` | N balls in a box, a body each |
 | `StressPhysics3D` | `physics3d` | N objects of one shape in a box in 3D, Jolt |
 | `StressCubes` | `cubes` | N lit cubes in 3D, instanced, with a shadow map |
-| `StressCrowd` | `crowd` | N animated characters in 3D with a shadow map |
+| `StressCrowd` | `crowd` | N animated characters in 3D with a shadow map, with levels of detail on a flag |
 | `StressRmlUi` | `rmlui` | N RmlUi documents and a scrollable panel; only with `ENGINE_UI_RMLUI` |
 
 Each scene has a node `Field` for the scene's component and a node `Run` (after it) for `StressRunComponent`. `config/SceneConfig.xml` is kept at the engine's content version by `ContentFilesVersionTest`. `tests/StressSceneFixture.h` puts the shipped scene file on a `RecordingRenderer` with the `StressGame` active: the setup of every scene component's test.
@@ -41,7 +41,7 @@ Each scene has a node `Field` for the scene's component and a node `Run` (after 
 - **Which frames count.** The update reads the `FrameStats` of the **last finished** frame, once per frame id; a held frame is left out. When `StressState::Version()` moves, the frame that builds the nodes, textures and glyphs and the next `warmup` frames are skipped and the samples so far dropped: a change of scene, count or language restarts the run. The samples buffer is reserved then, so recording allocates nothing.
 - **The measured number is `workMs`**: `cpuMs` minus the `Present` and `Wait` stages. `frameMs` is end-to-end: on a manual clock it includes the idle between `step`s, so the line says `manualClock` and nothing gates on it. All are read from `CoreManager::GetFrameStats()`, never from a wall clock.
 - **The stages** come from the same `FrameStats`. `drawMs` is `SceneDraw` minus `Submit`: per-sprite clock reads would cost what they time. `gpuMs` (Vulkan only) is of a frame two before its sample; a 0 is no value, so its statistics cover only the frames that have one.
-- **Percentiles are nearest rank**: a reported p99 is a frame that happened, never an interpolation. `allocsPerFrame` is 0 unless `ENGINE_PROFILER_ALLOC`, and leaves out the driver's (`driverAllocsPerFrame`). Every key is always present, 0 without a value; the draw counters are those of `.claude/rules/rendering-module.md`, "Draw counters".
+- **Percentiles are nearest rank**: a reported p99 is a frame that happened, never an interpolation. `allocsPerFrame` is 0 unless `ENGINE_PROFILER_ALLOC`, and leaves out the driver's (`driverAllocsPerFrame`). Every key is always present, 0 without a value; the draw counters are those of `.claude/rules/rendering-module.md`, "Draw counters" (`culledInstances` and `culledShadowInstances` among them: what `primitives` no longer counts).
 - **stdout:** the line goes out with `fputs` and `fflush`, not as a log line: the perf runner reads the last stdout line that starts with `{` (`tools/perf/CLAUDE.md`). A test gives the component a sink (`SetLineSink`) and a clock (`FrameStatsCollector::SetClock`).
 
 ## Ramp mode

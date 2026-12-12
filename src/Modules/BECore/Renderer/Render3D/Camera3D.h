@@ -4,6 +4,7 @@
 #include <BECore/Math/Ray3.h>
 #include <BECore/Math/Vec2.h>
 #include <cmath>
+#include <limits>
 #include <numbers>
 
 namespace BECore {
@@ -29,6 +30,16 @@ namespace BECore {
         /// View to clip space for a target of @p aspect (width over height): depth 0 to 1, Y up
         [[nodiscard]] Mat4 ProjectionMatrix(float aspect) const {
             return Mat4::Perspective(fovYRadians, aspect, nearPlane, farPlane);
+        }
+
+        /// The share of the picture's height that the diameter of a sphere covers at its distance from the camera, whichever way the camera looks;
+        /// the largest float with the camera inside the sphere
+        [[nodiscard]] float ScreenSize(const Vec3& center, float radius) const {
+            const float distance = (center - position).Length();
+            if (distance <= radius) {
+                return std::numeric_limits<float>::max();
+            }
+            return radius / (distance * std::tan(fovYRadians * 0.5f));
         }
 
         /// The ray from the camera through the point @p ndc of its picture (x and y from -1 to 1, Y up) on a target of @p aspect. Its parameter

@@ -12,8 +12,8 @@ namespace BECore {
         }
 
         uint64_t HeapBytesOf(const ModelData& data) {
-            uint64_t bytes =
-                HeapBytes(data.meshes) + HeapBytes(data.materials) + HeapBytes(data.images) + HeapBytes(data.nodes) + HeapBytes(data.skins) + HeapBytes(data.clips) + HeapBytes(data.warnings);
+            uint64_t bytes = HeapBytes(data.meshes) + HeapBytes(data.materials) + HeapBytes(data.images) + HeapBytes(data.nodes) + HeapBytes(data.skins) + HeapBytes(data.clips) +
+                             HeapBytes(data.lods) + HeapBytes(data.warnings);
             for (const ModelMesh& mesh : data.meshes) {
                 bytes += HeapBytes(mesh.primitives);
                 for (const ModelPrimitive& primitive : mesh.primitives) {
@@ -31,6 +31,9 @@ namespace BECore {
                 for (const ModelChannel& channel : clip.channels) {
                     bytes += HeapBytes(channel.times) + HeapBytes(channel.values);
                 }
+            }
+            for (const ModelLod& lod : data.lods) {
+                bytes += HeapBytes(lod.levels) + HeapBytes(lod.screenSizes);
             }
             for (const String& warning : data.warnings) {
                 bytes += HeapBytes(warning);

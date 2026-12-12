@@ -127,6 +127,8 @@ namespace BECore::Stress {
             CheckBareFlag(commandLine, StressFlags::kInterleave),
             CheckBareFlag(commandLine, StressFlags::kNoBatching),
             CheckBareFlag(commandLine, StressFlags::kNoShadow),
+            CheckBareFlag(commandLine, StressFlags::kNoCulling),
+            CheckBareFlag(commandLine, StressFlags::kLod),
             ReadNumber(commandLine, StressFlags::kAtlases, kMinAtlases, kMaxAtlases, settings.atlases),
             ReadChoice(commandLine, StressFlags::kLanguage, kLanguageNames, settings.language),
             ReadNumber(commandLine, StressFlags::kSpriteSize, 1, kMaxSpriteSize, settings.load.spriteSize),
@@ -149,6 +151,8 @@ namespace BECore::Stress {
         settings.interleave = commandLine.HasFlag(StressFlags::kInterleave);
         settings.noBatching = commandLine.HasFlag(StressFlags::kNoBatching);
         settings.noShadow = commandLine.HasFlag(StressFlags::kNoShadow);
+        settings.noCulling = commandLine.HasFlag(StressFlags::kNoCulling);
+        settings.lod = commandLine.HasFlag(StressFlags::kLod);
         settings.load.mix = commandLine.HasFlag(StressFlags::kMix);
         if (settings.measure == StressMeasure::Frame && !commandLine.FindValue(StressFlags::kBudgetMs)) {
             settings.budgetMs = kDefaultFrameBudgetMs;

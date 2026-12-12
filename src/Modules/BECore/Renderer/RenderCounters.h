@@ -25,6 +25,8 @@ namespace BECore {
         uint64_t geometryUploadBytes = 0;                 // vertex and index data a backend wrote or handed over. Each backend has its own layout, and a draw that hands over
                                                           // none (SDL's immediate quads) adds 0, so the number compares only within one backend
         uint64_t textureUploadBytes = 0;                  // RGBA8 size of every texture filled with pixels; a render target is not filled
+        uint32_t culledInstances = 0;                     // mesh instances the 3D renderer left out of the picture, their box outside the camera's view
+        uint32_t culledShadowInstances = 0;               // and out of the shadow map, their box outside the light's box; 0 without a shadow
 
         [[nodiscard]] uint32_t GetBatchBreaks(BatchBreak reason) const {
             return batchBreaks[+reason];

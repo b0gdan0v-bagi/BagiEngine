@@ -150,10 +150,12 @@ namespace BECore::Stress {
         line.AddBool("capped", result.capped);
         line.AddInteger("churn", context.load.churn);
         line.AddNumber("contacts", result.physics.contacts);
+        line.AddBool("culling", context.target.culling);
         line.AddNumber("drawMs", result.stages.drawMs);
         line.AddInteger("frames", result.frames);
         line.AddNumber("gpuMs", result.stages.gpuMs);
         line.AddBool("interleave", context.interleave);
+        line.AddBool("lod", context.target.lod);
         line.AddBool("manualClock", context.manualClock);
         line.AddText("measure", ToFlagValue(measure));
         line.AddInteger("measureFrames", kMeasureFrames);

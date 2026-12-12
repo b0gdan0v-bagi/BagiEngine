@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Writes sample_rig.glb, the animated model of the engine's tests, the seeds of tests/Fuzz/corpus/glb and crowd_figure.glb, the character of
-BagiStress's crowd (tools/stress/assets/models): the same bytes on every run.
+BagiStress's crowd (tools/stress/assets/models), with crowd_figure_lod.glb, the same with levels of detail: the same bytes on every run.
 
     python3 tests/BECore/ModelData/make_sample_glb.py
 
-Both models are the engine's own work, under the engine's licence (LICENSE); nothing in them comes from elsewhere.
+The models are the engine's own work, under the engine's licence (LICENSE); nothing in them comes from elsewhere.
 
 A square bar 2 units high stands at the origin, skinned to the joints `root` (y 0) and `tip` (y 1) under the node `armature`, its middle half
 blended between them. The node `base` is a plate under it that no joint moves. The clip `bend` turns `tip` by 90 degrees about Z in 1 s;
@@ -326,6 +326,31 @@ def fix_extension_name() -> bytes:
     return glb.bytes()
 
 
+def lod() -> bytes:
+    """Levels of detail: listed with and without screen sizes, everything the reader only warns about, and `MSFT_lod` on a material."""
+    glb = Glb()
+    glb.document["extensionsUsed"] = ["MSFT_lod"]
+    glb.document["extensionsRequired"] = ["MSFT_lod"]
+    positions = glb.accessor("VEC3", FLOAT, [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)], ARRAY_BUFFER, bounds=True)
+    mesh = glb.add("meshes", {"primitives": [{"attributes": {"POSITION": positions}}]})
+    glb.add("materials", {"extensions": {"MSFT_lod": {"ids": [0]}}})
+
+    def levels(ids: list) -> dict:
+        return {"MSFT_lod": {"ids": ids}}
+
+    glb.add("nodes", {"mesh": mesh, "extensions": levels([1, 2]), "extras": {"MSFT_screencoverage": [0.5, 0.2, 0.01]}})
+    glb.add("nodes", {"mesh": mesh})
+    glb.add("nodes", {"mesh": mesh, "children": [3]})
+    glb.add("nodes", {})
+    # A node without a mesh, then a list that does not descend over a level with a transform of its own, then no list
+    glb.add("nodes", {"extensions": levels([5])})
+    glb.add("nodes", {"mesh": mesh})
+    glb.add("nodes", {"mesh": mesh, "extensions": levels([7]), "extras": {"MSFT_screencoverage": [0.1, 0.2]}})
+    glb.add("nodes", {"mesh": mesh, "translation": [1.0, 0.0, 0.0]})
+    glb.add("nodes", {"mesh": mesh, "extensions": levels([1]), "extras": "not an object"})
+    return glb.bytes()
+
+
 # (name, parent, place in the model at rest); a parent stands before its children
 FIGURE_JOINTS = [
     ("root", None, (0.0, 0.0, 0.0)),
@@ -424,23 +449,55 @@ def looping(glb: Glb, name: str, seconds: float, joints: dict, turns: dict, move
     animation(glb, name, channels)
 
 
-def crowd_figure() -> bytes:
+def figure_mid_boxes() -> list:
+    """The boxes of the figure's second level of detail: the torso, the head and two boxes a limb."""
+    places = {name: place for name, _, place in FIGURE_JOINTS}
+    boxes = [("spine", (-0.16, 0.88, -0.095), (0.16, 1.5, 0.095), SHIRT), ("head", (-0.11, 1.54, -0.11), (0.11, 1.84, 0.11), SKIN)]
+
+    def limb(joint: str, half: float, low: float, high: float, color: int) -> None:
+        x = places[joint][0]
+        boxes.append((joint, (x - half, low, -half), (x + half, high, half), color))
+
+    for side in ("L", "R"):
+        limb(f"upperarm.{side}", 0.05, 1.18, 1.47, SHIRT)
+        limb(f"forearm.{side}", 0.042, 0.8, 1.18, SKIN)
+        limb(f"thigh.{side}", 0.07, 0.48, 0.92, TROUSERS)
+        limb(f"shin.{side}", 0.058, 0.0, 0.48, TROUSERS)
+    return boxes
+
+
+def figure_far_boxes() -> list:
+    """The boxes of the figure's last level of detail: one above the hips and one below."""
+    return [("spine", (-0.18, 0.92, -0.1), (0.18, 1.84, 0.1), SHIRT), ("hips", (-0.14, 0.0, -0.08), (0.14, 0.92, 0.08), TROUSERS)]
+
+
+# The screen sizes of the figure's levels: at the count of the crowd's benchmarks the near rows show the whole figure and the far ones the
+# last level; the last value is 0, so no character is ever dropped
+FIGURE_SCREEN_SIZES = (0.016, 0.012, 0.0)
+
+
+def crowd_figure(levels: bool = False) -> bytes:
+    """The character; with `levels`, two lower levels of detail of its body (`MSFT_lod`) on the same skin."""
     glb = Glb()
     image = glb.add("images", {"bufferView": glb.view(png(8, 8, lambda x, y: FIGURE_COLORS[x // 2])), "mimeType": "image/png"})
     glb.add("textures", {"source": image})
     material = glb.add("materials", {"name": "figure", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0.0}})
 
     indices_of = {name: index for index, (name, _, _) in enumerate(FIGURE_JOINTS)}
-    vertices = Vertices()
-    influences = []
-    for joint, low, high, color in figure_boxes():
-        before = len(vertices.positions)
-        add_box(vertices, low, high, ((2 * color + 1) / 8.0, 0.5))
-        influences += [(indices_of[joint], 0, 0, 0)] * (len(vertices.positions) - before)
-    body = primitive(glb, vertices, material)
-    body["attributes"]["JOINTS_0"] = glb.accessor("VEC4", UNSIGNED_BYTE, influences, ARRAY_BUFFER)
-    body["attributes"]["WEIGHTS_0"] = glb.accessor("VEC4", FLOAT, [(1.0, 0.0, 0.0, 0.0)] * len(influences), ARRAY_BUFFER)
-    mesh = glb.add("meshes", {"name": "body", "primitives": [body]})
+
+    def body_mesh(name: str, boxes: list) -> int:
+        vertices = Vertices()
+        influences = []
+        for joint, low, high, color in boxes:
+            before = len(vertices.positions)
+            add_box(vertices, low, high, ((2 * color + 1) / 8.0, 0.5))
+            influences += [(indices_of[joint], 0, 0, 0)] * (len(vertices.positions) - before)
+        body = primitive(glb, vertices, material)
+        body["attributes"]["JOINTS_0"] = glb.accessor("VEC4", UNSIGNED_BYTE, influences, ARRAY_BUFFER)
+        body["attributes"]["WEIGHTS_0"] = glb.accessor("VEC4", FLOAT, [(1.0, 0.0, 0.0, 0.0)] * len(influences), ARRAY_BUFFER)
+        return glb.add("meshes", {"name": name, "primitives": [body]})
+
+    mesh = body_mesh("body", figure_boxes())
 
     places = {name: place for name, _, place in FIGURE_JOINTS}
     joints = {}  # name: (node, translation at rest)
@@ -451,6 +508,10 @@ def crowd_figure() -> bytes:
         if parent:
             glb.document["nodes"][joints[parent][0]].setdefault("children", []).append(node)
     body_node = glb.add("nodes", {"name": "body", "mesh": mesh, "skin": 0})
+    if levels:
+        lower = [glb.add("nodes", {"name": name, "mesh": body_mesh(name, boxes), "skin": 0}) for name, boxes in (("body_mid", figure_mid_boxes()), ("body_far", figure_far_boxes()))]
+        glb.document["extensionsUsed"] = ["MSFT_lod"]
+        glb.document["nodes"][body_node].update({"extensions": {"MSFT_lod": {"ids": lower}}, "extras": {"MSFT_screencoverage": list(FIGURE_SCREEN_SIZES)}})
     glb.document["scenes"] = [{"nodes": [joints["root"][0], body_node]}]
     glb.document["scene"] = 0
 
@@ -493,6 +554,7 @@ SEEDS = {
     "clips": clips,
     "materials": materials,
     "fix-extension-name": fix_extension_name,
+    "lod": lod,
 }
 
 
@@ -501,6 +563,7 @@ def main() -> None:
     models = HERE.parents[2] / "tools" / "stress" / "assets" / "models"
     models.mkdir(parents=True, exist_ok=True)
     (models / "crowd_figure.glb").write_bytes(crowd_figure())
+    (models / "crowd_figure_lod.glb").write_bytes(crowd_figure(levels=True))
     corpus = HERE.parents[1] / "Fuzz" / "corpus" / "glb"
     corpus.mkdir(parents=True, exist_ok=True)
     for name, make in SEEDS.items():
