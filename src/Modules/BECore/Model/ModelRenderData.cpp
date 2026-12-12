@@ -189,7 +189,7 @@ namespace BECore {
     void ModelRenderData::AppendInstances(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances) const {
         for (size_t i = 0; i < model.nodes.size(); ++i) {
             const ModelNode& node = model.nodes[i];
-            if (!node.mesh) {
+            if (!node.mesh || node.isLowerLevel) {
                 continue;
             }
             for (const ModelRenderPrimitive& primitive : _meshes[*node.mesh]) {

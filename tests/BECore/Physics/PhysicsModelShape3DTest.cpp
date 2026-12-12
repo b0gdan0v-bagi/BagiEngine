@@ -98,6 +98,26 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    TEST_F(PhysicsModelShape3DTest, ALowerLevelOfDetailIsNotPartOfTheGeometry) {
+        constexpr Vec3 kPositions[] = {{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}};
+        constexpr uint32_t kIndices[] = {0, 1, 2};
+        ModelData data;
+        ModelMesh mesh;
+        mesh.primitives.push_back(PrimitiveOf(kPositions, kIndices));
+        data.meshes.push_back(std::move(mesh));
+        data.nodes.push_back(NodeOf({}, 0));
+        data.nodes.push_back(NodeOf({}, 0));
+        data.nodes[1].isLowerLevel = true;
+
+        Vector<JPH::Float3> points;
+        AppendModelPoints3D(data, points);
+        ModelTriangles3D triangles;
+        AppendModelTriangles3D(data, triangles);
+
+        EXPECT_EQ(points.size(), 3u);
+        EXPECT_EQ(triangles.indices.size(), 3u);
+    }
+
     TEST_F(PhysicsModelShape3DTest, ANodePlacesItsVerticesByTheRestTransformsOfItsParentsComposedInJoltsMath) {
         constexpr Vec3 kPositions[] = {{1.0f, 0.0f, 0.0f}, {0.0f, 2.0f, 0.0f}, {0.0f, 0.0f, 3.0f}};
         constexpr uint32_t kIndices[] = {0, 1, 2};

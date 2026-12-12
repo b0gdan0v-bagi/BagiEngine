@@ -122,6 +122,23 @@ namespace BECore::Fuzz {
             }
         }
 
+        void CheckLods(const ModelData& model) {
+            for (const ModelNode& node : model.nodes) {
+                FUZZ_CHECK(!node.lod || (*node.lod < model.lods.size() && node.mesh && !node.isLowerLevel));
+                FUZZ_CHECK(!node.parent || !model.nodes[*node.parent].isLowerLevel || node.isLowerLevel);
+            }
+            for (const ModelLod& lod : model.lods) {
+                FUZZ_CHECK(!lod.levels.empty() && lod.screenSizes.size() == lod.levels.size() + 1);
+                for (const uint32_t level : lod.levels) {
+                    FUZZ_CHECK(level < model.nodes.size() && model.nodes[level].isLowerLevel);
+                }
+                for (size_t i = 0; i < lod.screenSizes.size(); ++i) {
+                    FUZZ_CHECK(std::isfinite(lod.screenSizes[i]));
+                    FUZZ_CHECK(i == 0 || lod.screenSizes[i] <= lod.screenSizes[i - 1]);
+                }
+            }
+        }
+
         void CheckClips(const ModelData& model) {
             size_t keys = 0;
             for (const ModelClip& clip : model.clips) {
@@ -223,6 +240,8 @@ namespace BECore::Fuzz {
                 addIndex(node.parent);
                 addIndex(node.mesh);
                 addIndex(node.skin);
+                addIndex(node.lod);
+                digest.Add(node.isLowerLevel);
                 digest.Add(node.rest.translation);
                 digest.Add(node.rest.rotation);
                 digest.Add(node.rest.scale);
@@ -248,6 +267,11 @@ namespace BECore::Fuzz {
                     addVector(channel.times);
                     addVector(channel.values);
                 }
+            }
+            digest.Add(model.lods.size());
+            for (const ModelLod& lod : model.lods) {
+                addVector(lod.levels);
+                addVector(lod.screenSizes);
             }
             for (const String& warning : model.warnings) {
                 digest.AddText(warning);
@@ -277,6 +301,7 @@ namespace BECore::Fuzz {
         CheckMeshes(model);
         CheckMaterials(model, size);
         CheckSkeleton(model);
+        CheckLods(model);
         CheckClips(model);
         FUZZ_CHECK(DigestModel(model) == DigestModel(*second));
         SampleClips(model);

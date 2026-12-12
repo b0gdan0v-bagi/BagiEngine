@@ -10,7 +10,7 @@ A model file is content from anywhere: a bad one is a refusal with a sentence th
 
 | File | Does |
 |------|------|
-| `GltfImport.h` | `ImportGlb()`: the whole file into `ModelData`; the materials and images in its `.cpp`, the meshes in `GltfMeshes.cpp`, nodes and skins in `GltfSkeleton.cpp`, clips in `GltfAnimations.cpp` |
+| `GltfImport.h` | `ImportGlb()`: the whole file into `ModelData`; the materials and images in its `.cpp`, the meshes in `GltfMeshes.cpp`, nodes and skins in `GltfSkeleton.cpp`, levels of detail in `GltfLods.cpp`, clips in `GltfAnimations.cpp` |
 | `GlbContainer.h` | Splits the file into its JSON and BIN chunks; a chunk of an unknown type is skipped |
 | `GltfJson.h` | Checked reads of a member: absent is the default of glTF, a wrong kind is a refusal |
 | `GltfAccessor.h` | `GltfBuffers` over the BIN chunk. An accessor is opened only when every element lies inside its view; its reads then check no bounds, and copy bytes (a file need not align them) |
@@ -25,8 +25,16 @@ Only what the `.glb` itself holds is read. Refused: a buffer with a `uri` or a s
 - `nodes` is the whole hierarchy of the file with **every parent before its children**, so one pass composes it. This is not the file's order: whatever names a node (a skin, a channel) is remapped on import. A file's `scenes` are not read.
 - A skin has at most `kMaxSkinJoints` joints, because its matrices go to a vertex shader in one block and phones and WebGL2 keep those small. A mesh and its skin meet on a node, where the influences are checked against the joints; a skin's joints stay in the file's order, since the influences index that list.
 - A clip animates the translation, rotation and scale of nodes, never one whose transform is a `matrix`. Clips, skins and meshes keep the file's order.
-- Refused: any `extensionsRequired` (the file says it is wrong without it), an index out of range, nodes that are not a forest, an inverse bind matrix count that differs from the joints' (glTF allows more), key times that do not increase. Also a model over `kMaxModelVertices` / `kMaxModelIndices` / `kMaxModelKeys` and images that add up to more than the binary chunk (only overlapping views can): these bound the memory a small file can ask for.
+- Refused: an `extensionsRequired` other than `MSFT_lod` (the file says it is wrong without it), an index out of range, nodes that are not a forest, an inverse bind matrix count that differs from the joints' (glTF allows more), key times that do not increase. Also a model over `kMaxModelVertices` / `kMaxModelIndices` / `kMaxModelKeys` and images that add up to more than the binary chunk (only overlapping views can): these bound the memory a small file can ask for.
 - A warning, not a refusal, for what only looks different: a primitive that is not a triangle list or has no positions, morph targets, `JOINTS_1`, texture coordinates outside 0 to 1 (engine textures clamp), a second set of texture coordinates, an image given by `uri` or in another format, an animation of morph weights or without a node.
+
+## Levels of detail (`GltfLods.h`)
+
+`MSFT_lod` of a node lists the nodes that stand for it where the model is small on screen; `MSFT_screencoverage` in its `extras` gives the sizes. The node with the list is level 0. A listed node and what is below it (`ModelNode::isLowerLevel`) are never drawn, picked or collided with on their own, though their meshes are uploaded: picking, physics and the asset preview see level 0 alone.
+
+- Of a level only the mesh and the skin are used, at the place of the level-0 node, so it is that node a clip animates.
+- Refused: a node that lists itself, levels on a node that is itself a level or below one (so no list leads back), an index out of range or a member of the wrong kind.
+- A warning: levels of a node without a mesh (the listed nodes stay hidden), a level with children or a transform of its own, a coverage list of the wrong length or not descending (the defaults of `GltfLods.h` are used), the extension on a material.
 
 ## Posing (`ModelPose.h`)
 

@@ -326,6 +326,31 @@ def fix_extension_name() -> bytes:
     return glb.bytes()
 
 
+def lod() -> bytes:
+    """Levels of detail: listed with and without screen sizes, everything the reader only warns about, and `MSFT_lod` on a material."""
+    glb = Glb()
+    glb.document["extensionsUsed"] = ["MSFT_lod"]
+    glb.document["extensionsRequired"] = ["MSFT_lod"]
+    positions = glb.accessor("VEC3", FLOAT, [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)], ARRAY_BUFFER, bounds=True)
+    mesh = glb.add("meshes", {"primitives": [{"attributes": {"POSITION": positions}}]})
+    glb.add("materials", {"extensions": {"MSFT_lod": {"ids": [0]}}})
+
+    def levels(ids: list) -> dict:
+        return {"MSFT_lod": {"ids": ids}}
+
+    glb.add("nodes", {"mesh": mesh, "extensions": levels([1, 2]), "extras": {"MSFT_screencoverage": [0.5, 0.2, 0.01]}})
+    glb.add("nodes", {"mesh": mesh})
+    glb.add("nodes", {"mesh": mesh, "children": [3]})
+    glb.add("nodes", {})
+    # A node without a mesh, then a list that does not descend over a level with a transform of its own, then no list
+    glb.add("nodes", {"extensions": levels([5])})
+    glb.add("nodes", {"mesh": mesh})
+    glb.add("nodes", {"mesh": mesh, "extensions": levels([7]), "extras": {"MSFT_screencoverage": [0.1, 0.2]}})
+    glb.add("nodes", {"mesh": mesh, "translation": [1.0, 0.0, 0.0]})
+    glb.add("nodes", {"mesh": mesh, "extensions": levels([1]), "extras": "not an object"})
+    return glb.bytes()
+
+
 # (name, parent, place in the model at rest); a parent stands before its children
 FIGURE_JOINTS = [
     ("root", None, (0.0, 0.0, 0.0)),
@@ -493,6 +518,7 @@ SEEDS = {
     "clips": clips,
     "materials": materials,
     "fix-extension-name": fix_extension_name,
+    "lod": lod,
 }
 
 

@@ -103,6 +103,18 @@ namespace BECore {
         Optional<Mat4> matrix;      ///< the file gave the local transform as a matrix; no clip animates such a node
         Optional<uint32_t> mesh;    ///< into ModelData::meshes
         Optional<uint32_t> skin;    ///< into ModelData::skins; moves the skinned primitives of `mesh`
+        Optional<uint32_t> lod;     ///< into ModelData::lods: this node is level 0 of them
+        /// A level of another node, or below one: it is not drawn, picked or collided with on its own
+        bool isLowerLevel = false;
+    };
+
+    /// The levels of detail of one node (`MSFT_lod`)
+    struct ModelLod {
+        /// Level 1 and lower, into ModelData::nodes: of each only `mesh` and `skin` are used, at the place of the node with the levels
+        Vector<uint32_t> levels;
+        /// One per level with level 0 first, so `levels.size() + 1`, none above the one before it. A level is drawn while the model's size on
+        /// screen reaches its value and no earlier level's; below the last value nothing is
+        Vector<float> screenSizes;
     };
 
     struct ModelSkin {
@@ -141,6 +153,7 @@ namespace BECore {
         Vector<ModelNode> nodes;    ///< the whole hierarchy of the file, every parent before its children; not in the file's order
         Vector<ModelSkin> skins;    ///< the skins of the file, in its order
         Vector<ModelClip> clips;    ///< the animations of the file, in its order
+        Vector<ModelLod> lods;      ///< of the nodes that have a mesh and levels
         Vector<String> warnings;    ///< what the file holds and the engine does not show, each said once
 
         void AddWarning(StringView warning) {

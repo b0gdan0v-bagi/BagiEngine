@@ -45,7 +45,7 @@ namespace BECore {
                           FunctionRef<void(const Mat4& matrix, const ModelBounds& bounds)> visit) {
         for (size_t i = 0; i < model.nodes.size(); ++i) {
             const ModelNode& node = model.nodes[i];
-            if (!node.mesh) {
+            if (!node.mesh || node.isLowerLevel) {
                 continue;
             }
             const Vector<ModelPrimitive>& primitives = model.meshes[*node.mesh].primitives;
