@@ -62,6 +62,11 @@ namespace BECore {
         float length = 0.0f;      // of a distance joint, 0 for the one measured as it is made
         b2Vec2 axis{0.0f, 0.0f};  // of a slider, in the space of the node of body A
         Vec3 direction;           // of a hinge or a slider: the whole axis as written, which the 3D world takes
+
+        /// Whether a 3D world reads no spring: a constraint of a hinge or a slider has one motor there
+        [[nodiscard]] bool IgnoresSpringIn3D() const {
+            return (kind == PhysicsJointKind::Revolute || kind == PhysicsJointKind::Prismatic) && enableMotor && enableSpring;
+        }
     };
 
     /**

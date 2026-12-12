@@ -10,6 +10,7 @@
 #include <Physics/Components/JointComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Internal/PhysicsRules.h>
+#include <Physics/Jolt/PhysicsContacts3D.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
 #include <box2d/constants.h>
 #include <cmath>
@@ -55,8 +56,7 @@ namespace BECore {
             record.values = builder.GetValues();
             record.stale = false;
             // A game may write a motor speed at every step, so this is said only as it appears
-            const bool oneMotor = record.values.kind == PhysicsJointKind::Revolute || record.values.kind == PhysicsJointKind::Prismatic;
-            const bool springIgnored = oneMotor && record.values.enableMotor && record.values.enableSpring;
+            const bool springIgnored = record.values.IgnoresSpringIn3D();
             if (springIgnored && !record.springIgnored) {
                 ReportIgnoredJointSpring3D(problems);
             }
@@ -69,24 +69,6 @@ namespace BECore {
             return left.enableMotor == right.enableMotor && left.motorSpeed == right.motorSpeed && left.maxEffort == right.maxEffort && left.enableSpring == right.enableSpring &&
                    left.hertz == right.hertz && left.dampingRatio == right.dampingRatio && left.target == right.target && left.angularHertz == right.angularHertz &&
                    left.angularDampingRatio == right.angularDampingRatio && left.length == right.length && left.lower == right.lower && left.upper == right.upper;
-        }
-
-        /**
-         * @brief Where the anchor @p anchor of the node of @p body is from the origin of the body, in its space and in metres: the point a collider of
-         * that node with this `offset` is centred on. Empty when that is not a place Jolt takes
-         */
-        Optional<JPH::Vec3> PlaceAnchor(const PhysicsBodyRecord3D& body, const Vec3& anchor, float unitsPerMeter) {
-            const SceneNode& node = body.component->GetNode();
-            const Optional<ColliderPlacement3D> placement = PlaceCollider3D(node, body.seen.above, node, anchor, unitsPerMeter);
-            if (!placement) {
-                return {};
-            }
-            const JPH::Vec3 point = placement->Centre();
-            // Written so that a number that is not one fails the test
-            if (!(std::abs(point.GetX()) <= PhysicsLimits::kMaxMetres && std::abs(point.GetY()) <= PhysicsLimits::kMaxMetres && std::abs(point.GetZ()) <= PhysicsLimits::kMaxMetres)) {
-                return {};
-            }
-            return point;
         }
 
         /// The length a distance joint holds its anchors at
@@ -136,13 +118,14 @@ namespace BECore {
                 Withhold(state, record, PhysicsJointRefusal::BadAxis);
                 return;
             }
-            const Optional<JPH::Vec3> anchorA = PlaceAnchor(bodyA, component.GetAnchorA(), state.built.unitsPerMeter);
-            const Optional<JPH::Vec3> anchorB = PlaceAnchor(bodyB, component.GetAnchorB(), state.built.unitsPerMeter);
+            const Optional<JPH::Vec3> anchorA = PlaceJointAnchor3D(bodyA.component->GetNode(), bodyA.seen.above, component.GetAnchorA(), state.built.unitsPerMeter);
+            const Optional<JPH::Vec3> anchorB = PlaceJointAnchor3D(bodyB.component->GetNode(), bodyB.seen.above, component.GetAnchorB(), state.built.unitsPerMeter);
             if (!anchorA || !anchorB) {
                 Withhold(state, record, !anchorA ? PhysicsJointRefusal::BadAnchorA : PhysicsJointRefusal::BadAnchorB);
                 return;
             }
             record.refused = PhysicsJointRefusal::None;
+            const bool collides = component.CollidesConnected();
             if (record.bodyA != bodyA.body || record.bodyB != bodyB.body) {
                 DropPhysicsJoint3D(state, record);
                 // How the two are turned against each other now is the zero of the joint
@@ -166,19 +149,56 @@ namespace BECore {
                     }
                 }
                 record.made = frames;
+                record.collides = collides;
+                state.jointFilterStale = true;
                 WakeJoined(state, record);
                 return;
             }
             if (driveChanged) {
                 DrivePhysicsConstraints3D(record.constraints, record.values, frames.mid, RestLength(record));
             }
+            const bool collisionChanged = collides != record.collides;
+            if (collisionChanged) {
+                record.collides = collides;
+                state.jointFilterStale = true;
+            }
             // Of a body that was moved or reshaped from outside: waking what touches it does not reach what hangs on it
-            if (driveChanged || bodyA.wake || bodyB.wake) {
+            if (driveChanged || collisionChanged || bodyA.wake || bodyB.wake) {
                 WakeJoined(state, record);
             }
         }
 
+        /// Gives the filter the pairs that are not to collide now, and their bodies the group it asks them by
+        void GatherExcludedPairs(PhysicsWorld3DState& state) {
+            JPH::BodyInterface& bodies = state.world.GetSystem().GetBodyInterfaceNoLock();
+            state.jointFilter.Clear();
+            for (const PhysicsJointRecord3D& record : state.joints.GetAll()) {
+                // One joint that keeps the two apart is enough, whatever another of the same pair says
+                if (record.made && !record.collides) {
+                    state.jointFilter.Exclude(record.bodyA, record.bodyB);
+                    bodies.SetCollisionGroup(record.bodyA, state.jointFilter.GroupOf(record.bodyA));
+                    bodies.SetCollisionGroup(record.bodyB, state.jointFilter.GroupOf(record.bodyB));
+                }
+            }
+            state.jointFilter.Sort();
+            state.jointFilterStale = false;
+            KeepExcludedPhysicsPairs(state);
+        }
+
     }  // namespace
+
+    Optional<JPH::Vec3> PlaceJointAnchor3D(const SceneNode& bodyNode, const PhysicsFrame3D& aboveBody, const Vec3& anchor, float unitsPerMeter) {
+        const Optional<ColliderPlacement3D> placement = PlaceCollider3D(bodyNode, aboveBody, bodyNode, anchor, unitsPerMeter);
+        if (!placement) {
+            return {};
+        }
+        const JPH::Vec3 point = placement->Centre();
+        // Written so that a number that is not one fails the test
+        if (!(std::abs(point.GetX()) <= PhysicsLimits::kMaxMetres && std::abs(point.GetY()) <= PhysicsLimits::kMaxMetres && std::abs(point.GetZ()) <= PhysicsLimits::kMaxMetres)) {
+            return {};
+        }
+        return point;
+    }
 
     void DropPhysicsJoint3D(PhysicsWorld3DState& state, PhysicsJointRecord3D& record) {
         if (!record.made) {
@@ -191,6 +211,7 @@ namespace BECore {
             }
         }
         record.made.reset();
+        state.jointFilterStale = true;
         WakeJoined(state, record);
     }
 
@@ -205,6 +226,9 @@ namespace BECore {
     void SyncPhysicsJoints3D(PhysicsWorld3DState& state) {
         for (PhysicsJointRecord3D& record : state.joints.GetAll()) {
             Sync(state, record);
+        }
+        if (state.jointFilterStale) {
+            GatherExcludedPairs(state);
         }
     }
 

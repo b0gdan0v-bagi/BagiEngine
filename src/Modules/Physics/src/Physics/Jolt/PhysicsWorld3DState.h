@@ -10,6 +10,7 @@
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Jolt/ColliderShapeBuilder3D.h>
 #include <Physics/Jolt/ColliderTag3D.h>
+#include <Physics/Jolt/JoltJointFilter.h>
 #include <Physics/Jolt/JoltWorld.h>
 #include <Physics/Jolt/ModelShapeCache3D.h>
 #include <Physics/Jolt/PhysicsContactListener3D.h>
@@ -74,6 +75,7 @@ namespace BECore {
         PhysicsJointRefusal refused = PhysicsJointRefusal::None;  // why there is no joint, and that was logged
         bool stale = true;                                        // written since the fields were checked
         bool springIgnored = false;                               // the motor and the spring are both enabled, and that was logged
+        bool collides = false;                                    // whether the joined two collide, as the filter last had it
     };
 
     /// What a PhysicsWorld3D holds
@@ -85,6 +87,7 @@ namespace BECore {
         String pathSegment;                 // scratch of the paths of the joints
         ModelShapeCache3D modelShapes;      // a restored shape never refers to it, so the order is free
         PhysicsContactListener3D listener;  // before the world: the system holds a pointer to it, so it goes first
+        JoltJointFilter jointFilter;        // before the world too: its bodies hold it
         JoltWorld world;
         PhysicsLayers layers;                          // cleared with the world
         Vector<UniquePtr<ColliderTag3D>> retiredTags;  // of removed colliders, whose shapes a body may hold until the next sync
@@ -102,6 +105,7 @@ namespace BECore {
         float stepMs = 0.0f;               // what the Jolt update of the last step took
         uint32_t threads = 0;              // PhysicsWorld3D::SetThreadCount()
         uint64_t seenMoveCount = 0;        // Scene::GetMoveCount() when the structure was last read
+        bool jointFilterStale = false;     // a joint was made, removed or rewritten: the pairs that do not collide are gathered again
         bool broadPhaseFresh = false;      // a world just built: its first bodies are put in order once they are made
         bool structureStale = true;        // bodies or colliders came, left or changed their type, a joint came, left or was repathed: who owns what is read again
         bool conflictReported = false;     // the scene has both kinds of world component, and that was logged

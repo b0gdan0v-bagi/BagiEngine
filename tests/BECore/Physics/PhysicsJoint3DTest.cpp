@@ -21,6 +21,8 @@ namespace BECore::Tests {
 
         /// How far a point of a joint may be from where the joint holds it
         constexpr float kHeld = 0.02f;
+        /// How near the centres of two balls of the default size come as they rest against each other: their radii, less what Jolt lets them sink
+        constexpr float kTouching = 0.47f;
         /// The dot of two turns that are the same, short of 1 by what the solver leaves
         constexpr float kSameTurn = 0.999f;
 
@@ -96,7 +98,12 @@ namespace BECore::Tests {
             return Format("{}{}{}{}", kWorld3D, PivotNode("Pivot", 0.0f, 5.0f), BobNode("Bob", 0.0f, 4.0f), HingeNode("Hinge", "Pivot", "Bob", R"(<anchorB x="0" y="1" z="0"/>)"));
         }
 
-        class PhysicsJoint3DTest : public PhysicsScene3DTest {
+        /// A joint that holds nothing: a spring of 0 hertz and no bound, so all it does is keep its two bodies from colliding
+        String LooseNode(StringView name, StringView bodyA, StringView bodyB, StringView attributes = {}) {
+            return DistanceNode(name, bodyA, bodyB, Format(R"(enableSpring="true" {})", attributes));
+        }
+
+        class PhysicsJoint3DTest : public PhysicsContactScene3DTest {
         protected:
             /// How many constraints the built world holds
             size_t Constraints() const {
@@ -156,6 +163,21 @@ namespace BECore::Tests {
             /// How far @p node is from (@p x, 5, 0), where Plumb() has its pivot
             float Hang(StringView node, float x = 0.0f) const {
                 return (PositionOfBody(node) - JPH::Vec3(x, 5.0f, 0.0f)).Length();
+            }
+
+            /// How many contacts of @p kind the next @p steps steps report
+            size_t CountContacts(PhysicsContactKind kind, int steps) {
+                size_t count = 0;
+                for (int i = 0; i < steps; ++i) {
+                    Step();
+                    count += Contacts(kind).size();
+                }
+                return count;
+            }
+
+            /// How far apart the origins of the two bodies are
+            float Between(StringView first, StringView second) const {
+                return (PositionOfBody(second) - PositionOfBody(first)).Length();
             }
 
             void Remove(StringView node) const {
@@ -579,6 +601,80 @@ namespace BECore::Tests {
         EXPECT_NEAR((PositionOfBody("B") - JPH::Vec3(1.0f, 0.0f, 0.0f)).Length(), 0.0f, kHeld);
         EXPECT_GT(std::abs(Against("A", "B").Dot(JPH::Quat(0.0f, 0.0f, kHalfTurnSine, kHalfTurnSine))), kSameTurn);
         EXPECT_EQ(Constraints(), 1u);
+    }
+
+    TEST_F(PhysicsJoint3DTest, JoinedBodiesPassThroughEachOtherUntilTheJointIsRemovedOrLetsThemCollide) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}{}{}{}", kStillWorld, BobNode("A", 0.0f, 0.0f), BobNode("B", 0.3f, 0.0f), LooseNode("Removed", "A", "B"), BobNode("C", 5.0f, 0.0f),
+                                            BobNode("D", 5.3f, 0.0f), LooseNode("Written", "C", "D"))));
+        EXPECT_EQ(CountContacts(PhysicsContactKind::BeginTouch, kStepsPerSecond), 0u);
+        EXPECT_NEAR(Between("A", "B"), 0.3f, kHeld);
+        EXPECT_NEAR(Between("C", "D"), 0.3f, kHeld);
+
+        Remove("Removed");
+        EXPECT_EQ(CountContacts(PhysicsContactKind::BeginTouch, kStepsPerSecond), 1u);
+        EXPECT_GT(Between("A", "B"), kTouching);
+        EXPECT_NEAR(Between("C", "D"), 0.3f, kHeld);
+
+        ASSERT_NO_FATAL_FAILURE(WriteFlag(Component<DistanceJointComponent>("Written"), "collideConnected", true));
+        EXPECT_EQ(CountContacts(PhysicsContactKind::BeginTouch, kStepsPerSecond), 1u);
+        EXPECT_GT(Between("C", "D"), kTouching);
+    }
+
+    TEST_F(PhysicsJoint3DTest, AJointMadeBetweenTouchingBodiesEndsTheirTouchAndRemovingItBeginsItAnew) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld3D, ContactFloor3D(), BobNode("Bob", 0.0f, 0.25f))));
+        ASSERT_EQ(CountContacts(PhysicsContactKind::BeginTouch, 2 * kStepsPerSecond), 1u);
+        ASSERT_FALSE(IsAwake("Bob"));
+
+        Insert(LooseNode("Loose", "Floor", "Bob"));
+        EXPECT_EQ(CountContacts(PhysicsContactKind::EndTouch, 3), 1u);
+
+        Remove("Loose");
+        EXPECT_EQ(CountContacts(PhysicsContactKind::BeginTouch, 3), 1u);
+
+        Insert(LooseNode("Loose", "Floor", "Bob"));
+        Step(kStepsPerSecond);
+        EXPECT_LT(PositionOfBody("Bob").GetY(), -1.0f);
+    }
+
+    TEST_F(PhysicsJoint3DTest, AThirdBodyStillCollidesWithBothOfAJoinedPairAndOneJointThatKeepsThemApartIsEnough) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}{}{}{}{}", kStillWorld, BobNode("A", 0.0f, 0.0f), BobNode("B", 0.3f, 0.0f), LooseNode("Apart", "A", "B"),
+                                            LooseNode("Colliding", "A", "B", R"(collideConnected="true")"), BobNode("C", 0.15f, 0.3f), BobNode("D", 5.0f, 0.0f), LooseNode("Elsewhere", "C", "D"))));
+
+        Step(2 * kStepsPerSecond);
+
+        EXPECT_GT(Between("C", "A"), kTouching);
+        EXPECT_GT(Between("C", "B"), kTouching);
+        EXPECT_LT(Between("A", "B"), kTouching);
+    }
+
+    TEST_F(PhysicsJoint3DTest, ContentValidateListsWhatAThreeDimensionalWorldCannotMakeOfAJoint) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}{}{}{}{}", kWorld3D, PivotNode("Pivot", 0.0f, 5.0f), BobNode("Bob", 0.0f, 4.0f), HingeNode("Good", "Pivot", "Bob", R"(<axis x="1" y="0" z="0"/>)"),
+                                            HingeNode("Flat", "Pivot", "Bob", R"(<axis x="0" y="0" z="0"/>)"), HingeNode("Far", "Pivot", "Bob", R"(<anchorA x="0" y="0" z="1e30"/>)"),
+                                            ArmNode("Both", "Pivot", "Bob", R"(enableMotor="true" enableSpring="true")"),
+                                            SliderNode("Wild", "Pivot", "Bob", R"(lowerTranslation="2" upperTranslation="1" maxMotorForce="-1")", R"(<axis x="0" y="0" z="1"/>)"))));
+
+        const ContentFindings findings = Validate();
+
+        const auto errors = [&findings](StringView node, StringView field, StringView part) { return CountFindings(findings, ContentSeverity::Error, node, field, part); };
+        EXPECT_EQ(errors("Flat", "axis", "no joint"), 1u);
+        EXPECT_EQ(errors("Far", "anchorA", "not a place"), 1u);
+        EXPECT_EQ(errors("Wild", "upperTranslation", "the other way round"), 1u);
+        EXPECT_EQ(errors("Wild", "maxMotorForce", "outside"), 1u);
+        EXPECT_EQ(CountFindings(findings, ContentSeverity::Warning, "Both", "enableSpring", "one motor"), 1u);
+        for (const ContentFinding& finding : findings.GetKept()) {
+            EXPECT_FALSE(finding.node == "Good") << finding.message.c_str();
+        }
+    }
+
+    TEST_F(PhysicsJoint3DTest, ContentValidateOfASceneWithNoWorldReportsOnlyAnAxisThatBothWorldsRefuse) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}{}", PivotNode("Pivot", 0.0f, 5.0f), BobNode("Bob", 0.0f, 4.0f), HingeNode("AlongX", "Pivot", "Bob", R"(<axis x="1" y="0" z="0"/>)"),
+                                            HingeNode("Flat", "Pivot", "Bob", R"(<axis x="0" y="0" z="0"/>)"), ArmNode("Both", "Pivot", "Bob", R"(enableMotor="true" enableSpring="true")"))));
+
+        const ContentFindings findings = Validate();
+
+        EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "AlongX", "axis", "no joint"), 0u);
+        EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "Flat", "axis", "no joint"), 1u);
+        EXPECT_EQ(CountFindings(findings, ContentSeverity::Warning, "Both", "enableSpring", "one motor"), 0u);
     }
 
 }  // namespace BECore::Tests

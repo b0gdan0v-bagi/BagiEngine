@@ -181,6 +181,7 @@ namespace BECore {
         }
         state.retiredTags.clear();
         state.emptyShape = nullptr;
+        state.jointFilter.Clear();
         state.layers.Clear();
         state.stepMs = 0.0f;
         state.listener.SetLayersUsed(false);
