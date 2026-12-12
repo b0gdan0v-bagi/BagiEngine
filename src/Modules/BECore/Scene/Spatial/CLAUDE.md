@@ -67,7 +67,15 @@ What is hit is what the picture shows, to the precision of a box:
 
 ## Materials
 
-`material` and `faceMaterial` are a tint over a texture, named as a sprite renderer names one: a `spriteId` of the `TextureLibrary` (its source rect is what the part shows, so the sprites of an atlas stay one draw) or else a `texturePath`. They are loaded at the attach and on `OnPropertyWritten()`; code that writes a sprite id or a path calls `ReloadTextures()`. A tint is read at every draw.
+`material` and `faceMaterial` are a tint over a texture, named as a sprite renderer names one: a `spriteId` of the `TextureLibrary` (its source rect is what the part shows, so the sprites of an atlas stay one draw) or else a `texturePath`. A tint is read at every draw.
+
+A `materialPath` draws with a material file (`Renderer/Material/CLAUDE.md`), so one file serves many differently tinted objects:
+
+- **A part of a `MeshRendererComponent`:** its tint multiplies the material's, and its sprite or texture, when set, replaces `baseColor`. A face with a material of its own takes nothing from the body's.
+- **`ModelRendererComponent`:** every primitive is drawn with it. Tint, alpha cutoff and sides are the material's and not the model's; a primitive keeps its own base colour or normal map where the material names none (`OverrideMaterials()`).
+- A file that does not load leaves what was there.
+
+Textures and material files are loaded at the attach and on `OnPropertyWritten()`; code that writes one calls `ReloadTextures()`, on a model renderer `ReloadModel()`.
 
 `content_validate` reports a size that draws nothing (`ReportProblems()`) and, as for every `drawer(sprite)` field, an unknown sprite.
 

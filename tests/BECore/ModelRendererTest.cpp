@@ -11,6 +11,7 @@
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/EvictProbe.h>
 #include <Common/GlbBuilder.h>
 #include <Common/LogRecorder.h>
 #include <Common/MathTestSupport.h>
@@ -125,6 +126,12 @@ namespace BECore::Tests {
                 }
             }
             return {};
+        }
+
+        /// Gives the renderer of @p node the material file at @p path, as an inspector's write does
+        void SetMaterial(StringView node, StringView path) const {
+            ModelOf(node)->_materialPath = PoolString::Intern(path);
+            ModelOf(node)->OnPropertyWritten("materialPath");
         }
 
         /// Shows in "First", alone and on the camera's ray, a model whose level 0 is a square about its origin and whose level 1, a triangle
@@ -294,6 +301,50 @@ namespace BECore::Tests {
         LogEvent::Flush();
 
         EXPECT_EQ(log.Count(LogLevel::Error, {"missing.glb"}), 1u);
+    }
+
+    TEST_F(ModelRendererTest, AMaterialFileDrawsEveryPrimitiveAndKeepsTheTexturesItDoesNotName) {
+        const TestTempFolder folder("model_material");
+        const String tinted = folder.Write("tinted.material.xml", R"(<Material><parameters><item name="tint" x="0.5019608" y="1" z="1"/></parameters></Material>)");
+        const EvictProbeSprite sprite("ModelOverride");
+        const String pictured = folder.Write("pictured.material.xml", R"(<Material><textures><item name="baseColor" spriteId="ModelOverride"/></textures></Material>)");
+        const Vector<MeshInstance> own = Fill();
+        ASSERT_EQ(own.size(), 2 * kInstancesPerModel);
+        const uint32_t loads = ModelOf("First")->GetLoadCount();
+
+        SetMaterial("First", tinted);
+        const Vector<MeshInstance> withTint = Fill();
+        SetMaterial("First", pictured);
+        const Vector<MeshInstance> withPicture = Fill();
+        SetMaterial("First", {});
+        const Vector<MeshInstance>& again = Fill();
+
+        ASSERT_EQ(withTint.size(), own.size());
+        ASSERT_EQ(withPicture.size(), own.size());
+        ASSERT_EQ(again.size(), own.size());
+        for (size_t i = 0; i < kInstancesPerModel; ++i) {
+            EXPECT_EQ(withTint[i].material.tint.r, 128) << i;
+            EXPECT_EQ(withTint[i].material.tint.g, 255) << i;
+            EXPECT_EQ(withTint[i].material.texture, own[i].material.texture) << i;
+            EXPECT_EQ(withTint[i].material.normalMap, own[i].material.normalMap) << i;
+            EXPECT_TRUE(withPicture[i].material.texture) << i;
+            EXPECT_NE(withPicture[i].material.texture, own[i].material.texture) << i;
+            EXPECT_EQ(withPicture[i].material.normalMap, own[i].material.normalMap) << i;
+            EXPECT_EQ(again[i].material.texture, own[i].material.texture) << i;
+            EXPECT_EQ(again[i].material.tint.r, own[i].material.tint.r) << i;
+        }
+        for (size_t i = kInstancesPerModel; i < own.size(); ++i) {
+            EXPECT_EQ(withTint[i].material.tint.r, own[i].material.tint.r) << "the other renderer of the model";
+        }
+        EXPECT_EQ(ModelOf("First")->GetLoadCount(), loads) << "a material leaves the pose";
+    }
+
+    TEST_F(ModelRendererTest, ASteadyFrameWithAMaterialFileAllocatesNothing) {
+        const TestTempFolder folder("model_material_steady");
+        SetMaterial("First", folder.Write("steady.material.xml", R"(<Material><parameters><item name="tint" x="0.5"/></parameters></Material>)"));
+        Fill();
+
+        ExpectNoAllocations([&] { System().Fill(*_renderer); });
     }
 
     TEST_F(ModelRendererTest, ASteadyFrameAllocatesNothing) {

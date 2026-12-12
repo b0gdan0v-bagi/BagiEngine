@@ -9,6 +9,9 @@
 
 namespace BECore {
 
+    /// The whole suffix of a material file: what picks its loader and its kind of asset
+    inline constexpr StringView kMaterialFileSuffix = ".material.xml";
+
     /// One `<item>` of a material's `<parameters>`: a value for the shader's parameter of that name, as many of `x y z w` as it has components
     struct MaterialParameter {
         BE_CLASS(MaterialParameter)

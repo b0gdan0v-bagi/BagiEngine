@@ -17,7 +17,7 @@ namespace BECore {
     }  // namespace
 
     bool MaterialLoader::CanLoad(StringView extension) const {
-        return extension == ".material.xml";
+        return extension == kMaterialFileSuffix;
     }
 
     Task<IntrusivePtr<IResource>> MaterialLoader::LoadAsync(PoolString path) {

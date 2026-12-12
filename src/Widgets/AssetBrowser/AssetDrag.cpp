@@ -26,6 +26,7 @@ namespace BECore {
             case AssetKind::UiDocument:
             case AssetKind::Node:
             case AssetKind::Model:
+            case AssetKind::Material:
                 return true;
             case AssetKind::None:
             case AssetKind::Scene:

@@ -9,7 +9,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 `AssetCatalog` (no ImGui, no `CoreManager`, works over any `FileSystem`; `AssetCatalogTest`) holds what the last `Rebuild` found.
 
 - **What is listed.** The files of the mounts `assets` and `config`, every layer, a file of several layers once, whose extension is in the table `kAssetExtensions` (`AssetCatalog.cpp`; the listing and `AssetKindOfName`, which the file watch asks, both read it, so they agree). Anything else (`.ini`, `.bin`, licence texts, temp files) does not exist for the browser, and neither does a `*.artgen.json` sidecar. A new asset extension of the engine is a row of the table; one only a game knows is added by `AddAssetExtension` (a registered suffix of an asset inspector does that), listed as `Other` from the next `Rebuild` on.
-- **Kinds** (`AssetKind`, `BECore/Resource/AssetKind.h`). The name decides, `.ui.xml` before `.xml`. A `.xml` under `config` is told by the file in its top layer: `SceneConfig.xml` is `Scene`, a document element `<node>` is `Node`, anything else, an unreadable file included, is `Config`. A `.xml` under `assets` is `Other`.
+- **Kinds** (`AssetKind`, `BECore/Resource/AssetKind.h`). The name decides, `.ui.xml` and `.material.xml` before `.xml`. A `.xml` under `config` is told by the file in its top layer: `SceneConfig.xml` is `Scene`, a document element `<node>` is `Node`, anything else, an unreadable file included, is `Config`. A `.xml` under `assets` is `Other`.
 - **Files are read only in `Rebuild`** (the XML under `config`); every other call works on what it kept.
 - **Folders** are those that hold a listed file at some depth, so an empty folder is not shown; a parent comes before its children (`PathCompare` order). The empty path is the root above the mounts.
 - **Shown files** (`CollectShown`): with no search and the filter `All`, the files directly in the folder; otherwise every match at any depth below it. The search is a substring of the file name, never of the folders, with ASCII case ignored.
@@ -40,10 +40,10 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 
 `AssetDrag.{h,cpp}` is the whole contract: a panel draws a source with `DrawAssetDragSource` and takes a drop with `AcceptAssetDrop`, and none handles the ImGui payload (`BE_ASSET`) itself (`AssetDropInspectorTest`).
 
-- **Sources.** A tile of the grid, of a draggable kind (`IsDraggableAsset`): `Texture`, `Font`, `Sound`, `UiDocument`, `Node`, `Model`. A path that does not fit the payload starts no drag, because a cut path would name another file.
+- **Sources.** A tile of the grid, of a draggable kind (`IsDraggableAsset`): `Texture`, `Font`, `Sound`, `UiDocument`, `Node`, `Model`, `Material`. A path that does not fit the payload starts no drag, because a cut path would name another file.
 - **Targets** name the kinds they take and no disabled item is one, so a read-only field and a locked node take nothing and show no highlight. A delivered payload is handed out as a copy: ImGui frees its bytes when the target ends.
 - **An inspector field** takes a file when it is a string marked `BE_FIELD_ATTRS(asset(<Kind>))` (a game's field the same way; `reflection-module.md`): `ImGuiPropertyVisitor` writes the virtual path, and draws a picker of that kind's files beside it (`src/Widgets/FieldDrawers/CLAUDE.md`, "Pickers"). An unmarked string takes nothing, since a dropped path would silently spoil a free text. A custom inspector asks for the drop itself, as the sprite renderer's texture field does (not while a sprite id locks it).
-- **The viewport** takes the kinds a scene makes a node of (`MakesSceneNode`: `Texture`, `Font`, `Sound`, `Node`; `widgets-module.md`, "Scene Editor Conventions"). The others have no one obvious component; a `Model` (`.glb`) goes onto an `asset(Model)` field only, because the drop point is a place of the 2D scene and says nothing in 3D.
+- **The viewport** takes the kinds a scene makes a node of (`MakesSceneNode`: `Texture`, `Font`, `Sound`, `Node`; `widgets-module.md`, "Scene Editor Conventions"). The others have no one obvious component; a `Material` is what a renderer draws with and no node, and a `Model` (`.glb`) goes onto an `asset(Model)` field only, because the drop point is a place of the 2D scene and says nothing in 3D.
 
 ## Who uses a file
 
@@ -68,8 +68,8 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 `AssetFileOps.{h,cpp}` (no ImGui; `AssetFileOpsTest`) is the one place that decides and does it. It destroys and moves the owner's files, so a case it cannot be sure of is refused, with a sentence for the user and the disk unchanged. A delete is permanent.
 
 - **Which file** (`ResolveContentRootFile`). An asset of a mount point whose top file lies in that mount folder of `GetRootPath()` itself: a game never changes the engine's file, although the engine's checkout lies below the game's root. No symbolic link between the root and the file. Never with a content overlay, which cannot express a removal.
-- **Which kinds.** `Texture`, `Font`, `Sound`, `UiDocument`, `Node`, `Model` and `Other`. A config and a scene file stay: code reads them by name, which no reference check sees.
-- **A new name** replaces the stem; the folder and the extension (`.ui.xml` and `.ui.html` whole, `AssetRenameStem`) stay. `A-Z a-z 0-9 _ -`, single inner dots too except for a node file, whose reference must stay valid. Refused: a name any layer has (ASCII case ignored, so content stays portable), one that differs from the old only by case, one that makes another kind of file, and a node name some layer holds cooked.
+- **Which kinds.** `Texture`, `Font`, `Sound`, `UiDocument`, `Node`, `Model`, `Material` and `Other`. A config and a scene file stay: code reads them by name, which no reference check sees.
+- **A new name** replaces the stem; the folder and the extension (`.ui.xml`, `.ui.html` and `.material.xml` whole, `AssetRenameStem`) stay. `A-Z a-z 0-9 _ -`, single inner dots too except for a node file, whose reference must stay valid. Refused: a name any layer has (ASCII case ignored, so content stays portable), one that differs from the old only by case, one that makes another kind of file, and a node name some layer holds cooked.
 - **The lower layer.** The answer says when the old path still leads somewhere (`lowerLayerShows`): the engine's file, or a node's cooked form.
 - A sidecar (`*.artgen.json`) stays where it is, and nothing rewrites the content that names the old path.
 

@@ -3,6 +3,7 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Components/TransformComponent.h>
@@ -19,6 +20,7 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/TempPath.h>
 #include <gtest/gtest.h>
 #include <numbers>
 
@@ -47,6 +49,14 @@ namespace BECore::Tests {
 
         constexpr Vec4 kWholeTexture{0.0f, 0.0f, 1.0f, 1.0f};
         constexpr Vec4 kTopRightQuarter{0.5f, 0.0f, 0.5f, 0.5f};
+        constexpr Color kHalfRed{128, 0, 0, 255};
+
+        /// A tint of half the red (128 of 255) over the picture of the tile's face
+        constexpr const char* kHalfFaceMaterial = R"(
+<Material>
+  <parameters><item name="tint" x="0.5019608" y="1" z="1"/></parameters>
+  <textures><item name="baseColor" spriteId="SpatialFace"/></textures>
+</Material>)";
 
     }  // namespace
 
@@ -71,6 +81,7 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _manager.Reset();
+            CoreManager::GetResourceManager().ClearCache();
             CoreManager::GetRendererManager().SetRenderer({});
         }
 
@@ -89,6 +100,13 @@ namespace BECore::Tests {
             _manager->GetSceneByName("Space"_intern)->Draw();
             EXPECT_TRUE(_device->errors.empty()) << _device->errors.front().c_str();
             return _device->draws;
+        }
+
+        /// Gives the body of @p node the material file at @p path, as an inspector's write does
+        void SetMaterial(StringView node, StringView path) const {
+            MeshRendererComponent& mesh = Mesh(node);
+            mesh._material.materialPath = PoolString::Intern(path);
+            mesh.OnPropertyWritten("material");
         }
 
         static InstanceData InstanceOf(const RecordedDraw& draw) {
@@ -149,6 +167,47 @@ namespace BECore::Tests {
         const auto& bare = Draw();
 
         EXPECT_EQ(At(bare, kTileFace).textures[0], At(bare, kTileBody).textures[0]);
+    }
+
+    TEST_F(SceneSpatialMaterialTest, ATintMultipliesTheMaterialFilesAndATextureOfTheComponentReplacesItsOwn) {
+        const TestTempFolder folder("spatialmaterial");
+        const String path = folder.Write("half.material.xml", kHalfFaceMaterial);
+        const ITexture* const ownTexture = At(Draw(), kTileBody).textures[0];
+
+        SetMaterial("Tile", path);
+        const auto& draws = Draw();
+
+        ASSERT_EQ(draws.size(), 4u);
+        EXPECT_EQ(draws[kTileBody].textures[0], ownTexture);
+        EXPECT_EQ(InstanceOf(draws[kTileBody]).uvRect, kWholeTexture);
+        EXPECT_EQ(InstanceOf(draws[kTileBody]).tint, ColorToLinear(kHalfRed));
+        EXPECT_EQ(InstanceOf(draws[kTileFace]).tint, Vec4(0.0f, 0.0f, 1.0f, 1.0f)) << "a face with a material of its own";
+
+        Mesh("Tile")._material.texturePath = {};
+        Mesh("Tile").ReloadTextures();
+        const auto& bare = Draw();
+
+        EXPECT_EQ(At(bare, kTileBody).textures[0], At(bare, kTileFace).textures[0]) << "the material's sprite";
+        EXPECT_EQ(InstanceOf(At(bare, kTileBody)).uvRect, kTopRightQuarter);
+    }
+
+    TEST_F(SceneSpatialMaterialTest, AMaterialFileThatIsNotThereLeavesTheSurfaceAndIsNamedByTheContentCheck) {
+        const Vec4 tint = InstanceOf(At(Draw(), kTileBody)).tint;
+        LogRecorder log;
+
+        SetMaterial("Tile", "assets/no_such_spatial.material.xml");
+        const auto& draws = Draw();
+        Mesh("Tile").OnPropertyWritten({});
+        LogEvent::Flush();
+
+        EXPECT_EQ(InstanceOf(At(draws, kTileBody)).tint, tint);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"no_such_spatial.material.xml"}), 1u);
+        Vector<String> broken;
+        ContentReferenceSources sources;
+        sources.files = &CoreManager::GetFileSystem();
+        FindBrokenReferences([this](IPropertyVisitor& visitor) { Mesh("Tile").AcceptPropertyVisitor(visitor); }, sources,
+                             [&broken](StringView field, StringView /*message*/) { broken.emplace_back(field.data(), field.size()); });
+        EXPECT_NE(std::find(broken.begin(), broken.end(), "material.materialPath"), broken.end());
     }
 
     TEST_F(SceneSpatialMaterialTest, TweensOfPositionAndRotationMoveWhatIsDrawn) {
