@@ -52,9 +52,18 @@ The file of a script is watched while a component that started it, or failed to,
 
 **On a web page** nothing watches files. `script_reload` (over the control link, so a web Debug build) or, in the editor page, a Stop and a new Play read them again, from the page's own file system. The browser's console gets each line of an error's stack trace as an error of its own, so a smoke that expects one allows them all.
 
+## Profiling
+
+`ScriptProfiler` says what of the scripts is hot, over every VM of the process. Off at start; `script_profile` switches it on, in every build, `ENGINE_PROFILER` or not.
+
+- **Hooks:** each `start`, `update`, `fixedUpdate`, `stop`, `save`, `restore` and event handler is counted per script file (a handler's row is named after the event's type): calls, total, longest. A time holds all the call did, a hook it caused included.
+- **Functions:** no sampling thread (the web has none). The VM's interrupt at each safepoint (call, return, loop back edge) charges the time since the last one to the script function on top, so a function's time is its own and an engine call it made is part of it. Engine time between hooks is charged to nothing.
+- **Zones:** with `BE_PROFILER` each call of a hook is a zone `assets/scripts/x.luau:update`, whether `script_profile` is on or not (`Profiler/CLAUDE.md`).
+- **Cost:** off, a hook pays a check of the flag at its entry and the VM has no interrupt. On, every safepoint reads the clock and looks the function up, which inflates tight loops: compare the times with each other, not with a run that had profiling off.
+
 ## Control methods
 
-`ScriptControl.h` holds the contract of `script_list`, `script_read`, `script_write`, `script_reload` and `script_log`.
+`ScriptControl.h` holds the contract of `script_list`, `script_read`, `script_write`, `script_reload`, `script_profile` and `script_log`.
 
 - A write is a file on disk at once: a script is no document with an edit history, and a reload reads the file, so Undo does not take a write back. With `--content-overlay` it goes into the copy. A client writes scripts and nothing else.
 - A text that does not compile is written too: the client mends the file it sees.
@@ -121,4 +130,4 @@ The VM is built with `LUA_USE_LONGJMP`: `lua_error`, `luaL_error` and `luaL_chec
 
 **Where the zero-allocation line is:** the script tier allocates in the VM and collects garbage; the engine side of a hook call allocates nothing in a steady frame; a scene with no script pays nothing. After the first use, reading, writing and calling scalars and `vector` values through cached objects, `self:component`, `self:find` and calling a method of an instance allocate nothing in the engine or in the VM. A table of a math value, a text and the table of an event allocate in the VM; a refusal allocates in both.
 
-Tests: `tests/BECore/LuauHostTest.cpp` (the binding), `LuauScriptTest.cpp` (classes and calls), `ScriptComponentTest.cpp`, `ScriptReloadTest.cpp` and `ScriptControlTest.cpp`; the engine's allocation counts need `macos-profile`, the VM's do not.
+Tests: `tests/BECore/LuauHostTest.cpp` (the binding), `LuauScriptTest.cpp` (classes and calls), `ScriptComponentTest.cpp`, `ScriptReloadTest.cpp`, `ScriptControlTest.cpp` and `ScriptProfileTest.cpp`; the engine's allocation counts need `macos-profile`, the VM's do not.

@@ -19,6 +19,9 @@ namespace BECore {
      * - `script_reload {path?}` to `{scripts: [{path, swapped, error?}]}`: reads the scripts of every scene again. A script here is a file some
      *   ScriptComponent has started, or failed to start; with `path` only that one, else `unknown_script`. `swapped` says the call replaced
      *   the code, which the components take up at their next update; `error` why the file cannot be used.
+     * - `script_profile {enable?, reset?, limit?}` to `{enabled, functions: [{path, name, line, selfMs, samples}], hooks: [{path, hook, calls, totalMs,
+     *   maxMs}]}` (ScriptProfiler): `enable` switches profiling and it stays so; both lists sorted by time, hottest first, at most `limit` rows
+     *   each; with `reset` the record is dropped after the answer. A function's time is its own, a hook's holds everything its call did.
      * - `script_log {mark?}` to `{lines: [{sequence, level, message}], next, dropped}`: the lines of ScriptLog from `mark` on. `next` is the
      *   mark of the next call, `dropped` how many lines since the mark are no longer kept.
      *

@@ -111,6 +111,9 @@ ROWS = [
     ("script_log", {}, "script_log", {}),
     # mark 0 is a mark: it is sent
     ("script_log", {"mark": 0}, "script_log", {"mark": 0}),
+    ("script_profile", {}, "script_profile", {}),
+    # false switches it off: it is sent
+    ("script_profile", {"enable": False, "reset": True, "limit": 5}, "script_profile", {"enable": False, "reset": True, "limit": 5}),
 ]
 
 # (tool, arguments, the code the game refuses with); the refusal reaches the model as the text of the error

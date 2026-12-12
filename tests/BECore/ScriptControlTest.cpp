@@ -139,6 +139,20 @@ namespace BECore::Tests {
             return lines;
         }
 
+        /// The rows of a list of a `script_profile` answer, each as its @p keys joined by spaces
+        Vector<String> ProfileRows(const ControlReply& reply, StringView list, std::initializer_list<StringView> keys) {
+            Vector<String> rows;
+            for (const JsonView row : MemberOf(reply.Result(), list).Items()) {
+                String text;
+                for (const StringView key : keys) {
+                    text += text.empty() ? "" : " ";
+                    text += RawOf(row, key);
+                }
+                rows.push_back(std::move(text));
+            }
+            return rows;
+        }
+
     }  // namespace
 
     TEST_F(ScriptFilesControlTest, AWrittenScriptIsReadBackAndListedWithItsNewFolders) {
@@ -272,6 +286,47 @@ namespace BECore::Tests {
 
         EXPECT_EQ(IntOf(reply.Result(), "dropped"), Optional<int64_t>(kLost));
         EXPECT_EQ(LinesOf(reply).size(), ScriptLog::kCapacity);
+    }
+
+    TEST_F(ScriptControlTest, TheProfileHoldsWhatRanWhileItWasOnUntilAReset) {
+        const ControlReply started = Call("script_profile", R"({"enable":true,"reset":true})");
+        ASSERT_TRUE(started.IsOk()) << started.ErrorMessage().c_str();
+        EXPECT_EQ(BoolOf(started.Result(), "enabled"), Optional<bool>(true));
+
+        WriteScript("hot.luau", "local function spin() local n = 0; for i = 1, 1000 do n += i end end function S:start() end function S:update() spin() end");
+        Load(ScriptNode("Actor", "hot.luau"));
+        Frame();
+        Frame();
+
+        // The answer is taken before the reset
+        const ControlReply ran = Call("script_profile", R"({"reset":true})");
+        const Vector<String> functions = ProfileRows(ran, "functions", {"name", "path"});
+        ASSERT_GE(functions.size(), 2u) << String(ran.Text()).c_str();
+        EXPECT_EQ(functions.front(), R"("spin" "assets/hot.luau")") << "the hottest comes first";
+        Vector<String> hooks = ProfileRows(ran, "hooks", {"path", "hook", "calls"});
+        eastl::sort(hooks.begin(), hooks.end());
+        ASSERT_EQ(hooks.size(), 2u) << String(ran.Text()).c_str();
+        EXPECT_EQ(hooks[0], R"("assets/hot.luau" "start" 1)");
+        EXPECT_EQ(hooks[1], R"("assets/hot.luau" "update" 2)");
+
+        const ControlReply dropped = Call("script_profile");
+        EXPECT_EQ(ProfileRows(dropped, "functions", {"name"}).size(), 0u);
+        EXPECT_EQ(ProfileRows(dropped, "hooks", {"hook"}).size(), 0u);
+
+        Frame();
+        EXPECT_EQ(ProfileRows(Call("script_profile", R"({"limit":1})"), "functions", {"name"}).size(), 1u);
+
+        const ControlReply off = Call("script_profile", R"({"enable":false,"reset":true})");
+        EXPECT_EQ(BoolOf(off.Result(), "enabled"), Optional<bool>(false));
+        Frame();
+        EXPECT_EQ(ProfileRows(Call("script_profile"), "hooks", {"hook"}).size(), 0u);
+    }
+
+    TEST_F(ScriptControlTest, TheProfileRefusesAMistypedParameterAndChangesNothing) {
+        for (const StringView params : {R"({"enable":1})", R"({"enable":true,"reset":"yes"})", R"({"enable":true,"limit":0})"}) {
+            EXPECT_EQ(Call("script_profile", params).ErrorCode(), "invalid_params") << String(params).c_str();
+        }
+        EXPECT_EQ(BoolOf(Call("script_profile").Result(), "enabled"), Optional<bool>(false));
     }
 
 }  // namespace BECore::Tests
