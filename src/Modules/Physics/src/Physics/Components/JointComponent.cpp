@@ -8,6 +8,7 @@
 #include <Physics/Internal/PhysicsPose.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/PhysicsWorld2D.h>
+#include <Physics/PhysicsWorld3D.h>
 
 namespace BECore {
 
@@ -15,6 +16,8 @@ namespace BECore {
         if (Scene* const scene = GetNode().TryGetScene()) {
             _world = &scene->GetOrMakeSystem<PhysicsWorld2D>();
             _world->AddJoint(*this, {});
+            _world3D = &scene->GetOrMakeSystem<PhysicsWorld3D>();
+            _world3D->AddJoint(*this, {});
         }
     }
 
@@ -23,11 +26,18 @@ namespace BECore {
             _world->RemoveJoint(*this, {});
             _world = nullptr;
         }
+        if (_world3D != nullptr) {
+            _world3D->RemoveJoint(*this, {});
+            _world3D = nullptr;
+        }
     }
 
     void JointComponent::OnPropertyWritten(StringView field) {
         if (_world != nullptr) {
             _world->ApplyChange(*this, field, {});
+        }
+        if (_world3D != nullptr) {
+            _world3D->ApplyChange(*this, field, {});
         }
     }
 

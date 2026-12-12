@@ -5,6 +5,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Time/Time.h>
 #include <Physics/Components/ColliderComponent.h>
+#include <Physics/Components/JointComponent.h>
 #include <Physics/Components/PhysicsWorld2DComponent.h>
 #include <Physics/Components/PhysicsWorld3DComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
@@ -12,6 +13,7 @@
 #include <Physics/Jolt/PhysicsBodySync3D.h>
 #include <Physics/Jolt/PhysicsColliderSync3D.h>
 #include <Physics/Jolt/PhysicsContacts3D.h>
+#include <Physics/Jolt/PhysicsJointSync3D.h>
 #include <Physics/Jolt/PhysicsSensors3D.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
 #include <Physics/PhysicsWorld2D.h>
@@ -105,6 +107,7 @@ namespace BECore {
         BE_PROFILE_SCOPE("PhysicsWorld3D::Step");
         state.bodies.Compact();
         state.colliders.Compact();
+        state.joints.Compact();
         if (!IsBuilt()) {
             Build(component);
         }
@@ -112,6 +115,7 @@ namespace BECore {
         SyncPhysicsBodies3D(state, deltaTime);
         SyncPhysicsColliders3D(state);
         SyncPhysicsBodyShapes3D(state);
+        SyncPhysicsJoints3D(state);
         // The bodies hold the shapes of the colliders that are there now, so nothing points to these any more
         state.retiredTags.clear();
         if (state.broadPhaseFresh) {
@@ -171,6 +175,9 @@ namespace BECore {
         }
         for (PhysicsColliderRecord3D& record : state.colliders.GetAll()) {
             record = PhysicsColliderRecord3D{record.component};
+        }
+        for (PhysicsJointRecord3D& record : state.joints.GetAll()) {
+            record = PhysicsJointRecord3D{record.component};
         }
         state.retiredTags.clear();
         state.emptyShape = nullptr;
@@ -268,11 +275,33 @@ namespace BECore {
         _state->colliders.Get(component).stale = true;
     }
 
+    void PhysicsWorld3D::AddJoint(JointComponent& component, PassKey<JointComponent>) {
+        _state->joints.Add(component);
+        _state->structureStale = true;
+    }
+
+    void PhysicsWorld3D::RemoveJoint(JointComponent& component, PassKey<JointComponent>) {
+        DropPhysicsJoint3D(*_state, _state->joints.Get(component));
+        _state->joints.Remove(component);
+        // A body with no collider was there for the joint
+        _state->structureStale = true;
+    }
+
+    void PhysicsWorld3D::ApplyChange(const JointComponent& component, StringView field, PassKey<JointComponent>) {
+        PhysicsJointRecord3D& record = _state->joints.Get(component);
+        record.stale = true;
+        record.refused = PhysicsJointRefusal::None;
+        if (field.empty() || field == "bodyA" || field == "bodyB") {
+            _state->structureStale = true;
+        }
+    }
+
     void PhysicsWorld3D::SortRecordsByTree() {
         HashMap<const IComponent*, uint32_t> order;
         NumberPhysicsComponents(_scene.GetRootNode(), order);
         _state->bodies.Sort(order);
         _state->colliders.Sort(order);
+        _state->joints.Sort(order);
     }
 
     void PhysicsWorld3D::ReadStructure() {
@@ -285,10 +314,19 @@ namespace BECore {
         for (PhysicsBodyRecord3D& record : state.bodies.GetAll()) {
             record.type = record.component->GetBodyType();
             record.underMovingBody = FindMovingBodyNodeAbove(record.component->GetNode()) != nullptr;
+            record.jointed = false;
         }
         for (PhysicsColliderRecord3D& record : state.colliders.GetAll()) {
             const SceneNode* const node = FindBodyNode(record.component->GetNode());
             record.owner = node != nullptr ? FindBodyComponent(*node) : nullptr;
+        }
+        for (PhysicsJointRecord3D& record : state.joints.GetAll()) {
+            record.targets = FindPhysicsJointTargets(_scene.GetRootNode(), *record.component, state.pathSegment);
+            for (const RigidBodyComponent* const body : {record.targets.bodyA, record.targets.bodyB}) {
+                if (body != nullptr) {
+                    state.bodies.Get(*body).jointed = true;
+                }
+            }
         }
     }
 

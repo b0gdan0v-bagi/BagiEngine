@@ -336,7 +336,7 @@ namespace BECore {
                 add("anchorB", "'anchorB' is not a place the physics world takes: no joint is made");
                 break;
             case PhysicsJointRefusal::BadAxis:
-                add("axis", "'axis' gives the 2D world nothing to turn or slide by: no joint is made");
+                add("axis", "'axis' gives the physics world nothing to turn or slide by: no joint is made");
                 break;
         }
     }

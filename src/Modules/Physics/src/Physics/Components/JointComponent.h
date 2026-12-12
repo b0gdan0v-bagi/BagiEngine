@@ -11,6 +11,7 @@ namespace BECore {
 
     class PhysicsJointBuilder;
     class PhysicsWorld2D;
+    class PhysicsWorld3D;
 
     /**
      * @brief The base of a joint of the physics world between the bodies of two nodes of its scene; the node of the component takes no part in it
@@ -70,7 +71,9 @@ namespace BECore {
         BE_REFLECT_FIELD PhysicsVec3 _anchorB;
         BE_REFLECT_FIELD bool _collideConnected = false;
         PhysicsWorld2D* _world = nullptr;  // where this component is registered
-        uint32_t _physicsRecord = 0;       // its record there
+        PhysicsWorld3D* _world3D = nullptr;
+        uint32_t _physicsRecord = 0;    // its record in _world
+        uint32_t _physicsRecord3D = 0;  // and in _world3D
     };
 
 }  // namespace BECore

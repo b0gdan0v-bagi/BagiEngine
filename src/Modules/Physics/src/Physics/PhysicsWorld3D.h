@@ -10,6 +10,7 @@
 namespace BECore {
 
     class ColliderComponent;
+    class JointComponent;
     class PhysicsWorld3DComponent;
     class RigidBodyComponent;
     class Scene;
@@ -74,6 +75,11 @@ namespace BECore {
         /// After a field of the collider was written from outside: its shape is made anew at the next step
         void ApplyChange(const ColliderComponent& component, PassKey<ColliderComponent>);
 
+        void AddJoint(JointComponent& component, PassKey<JointComponent>);
+        void RemoveJoint(JointComponent& component, PassKey<JointComponent>);
+        /// After a field of the joint was written, @p field its name, empty when the writer does not say which
+        void ApplyChange(const JointComponent& component, StringView field, PassKey<JointComponent>);
+
     private:
         /// Makes the Jolt world with the settings of @p settings
         void Build(const PhysicsWorld3DComponent& settings);
@@ -82,7 +88,7 @@ namespace BECore {
         /// True when the scene has a 2D world component, which wins; logs that once while it is so
         bool IsRunIn2D();
         void SortRecordsByTree();
-        /// Reads again who owns each collider and what stands above each body, after a change of the components or a move of a node
+        /// Reads again who owns each collider, which bodies each joint names and what stands above each body, after a change of the components or a move of a node
         void ReadStructure();
 
         Scene& _scene;

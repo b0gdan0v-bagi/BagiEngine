@@ -14,6 +14,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Jolt/PhysicsContacts3D.h>
+#include <Physics/Jolt/PhysicsJointSync3D.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
 #include <cmath>
 
@@ -256,6 +257,7 @@ namespace BECore {
         }
         JPH::BodyInterface& bodies = Bodies(state);
         KeepPhysicsPairsOf(state, record.body);
+        DropPhysicsJointsOf3D(state, record.body);
         if (bodies.IsAdded(record.body)) {
             // What rested on it
             WakeAround(state, record);
@@ -290,11 +292,11 @@ namespace BECore {
                 continue;
             }
             if (record.nextShapes.empty()) {
-                if (record.nextSensors == 0) {
+                if (record.nextSensors == 0 && !record.jointed) {
                     DestroyPhysicsBody3D(state, record);
                     continue;
                 }
-                // The body takes part for its sensors, which are not in it: it moves, and meets nothing
+                // The body takes part for its sensors, which are not in it, or for a joint: it moves, and meets nothing
                 if (state.emptyShape == nullptr) {
                     state.emptyShape = new JPH::EmptyShape();
                 }
@@ -396,6 +398,7 @@ namespace BECore {
         JPH::BodyInterface& bodies = Bodies(state);
         if (!enabled) {
             KeepPhysicsPairsOf(state, record.body);
+            DropPhysicsJointsOf3D(state, record.body);
             if (bodies.IsAdded(record.body)) {
                 WakeAround(state, record);
                 bodies.RemoveBody(record.body);

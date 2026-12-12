@@ -5,6 +5,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <Physics/Internal/PhysicsPose.h>
+#include <Physics/Internal/PhysicsRules.h>
 #include <box2d/math_functions.h>
 #include <cstdint>
 
@@ -42,7 +43,7 @@ namespace BECore {
         float dampingRatio = 0.0f;
     };
 
-    /// The numbers of a joint as Box2D takes them, in metres and radians
+    /// The numbers of a joint as a world takes them, in metres and radians
     struct PhysicsJointValues {
         PhysicsJointKind kind = PhysicsJointKind::Revolute;
         bool badAxis = false;  // there is no joint to make of the axis
@@ -60,16 +61,19 @@ namespace BECore {
         float angularDampingRatio = 0.0f;
         float length = 0.0f;      // of a distance joint, 0 for the one measured as it is made
         b2Vec2 axis{0.0f, 0.0f};  // of a slider, in the space of the node of body A
+        Vec3 direction;           // of a hinge or a slider: the whole axis as written, which the 3D world takes
     };
 
     /**
      * @brief Makes the numbers of a joint: JointComponent::BuildJoint() gives them as they are written
      *
-     * A number out of range is clamped and is an error in the problems. Lengths and linear speeds are written in scene units.
+     * A number out of range is clamped and is an error in the problems. Lengths and linear speeds are written in scene units. @p world is the kind the
+     * numbers are for: the 2D one reads of an axis only what the plane holds, the 3D one all of it, and nothing is mirrored for it.
      */
     class PhysicsJointBuilder {
     public:
-        PhysicsJointBuilder(float unitsPerMeter, ComponentProblems& problems) : _problems(problems), _unitsPerMeter(unitsPerMeter) {}
+        PhysicsJointBuilder(float unitsPerMeter, ComponentProblems& problems, PhysicsWorldKind world = PhysicsWorldKind::TwoD)
+            : _problems(problems), _unitsPerMeter(unitsPerMeter), _in3D(world == PhysicsWorldKind::ThreeD) {}
 
         /// A hinge about @p axis; the angles of the limit and the target are in degrees
         void AddRevolute(const Vec3& axis, const PhysicsJointLimit& limit, const PhysicsJointMotor& motor, const PhysicsJointSpring& spring);
@@ -93,6 +97,7 @@ namespace BECore {
 
         ComponentProblems& _problems;
         float _unitsPerMeter;
+        bool _in3D;
         PhysicsJointValues _values;
     };
 
