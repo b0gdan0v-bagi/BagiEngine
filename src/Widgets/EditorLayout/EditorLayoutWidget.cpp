@@ -234,6 +234,10 @@ namespace BECore {
             _workspaces->Reset();
         } else if (const Optional<EditorLayoutChoice> choice = LayoutChoiceOfCommand(event.commandId)) {
             ChooseLayout(*choice);
+        } else if (event.commandId == kViewOpenEditor) {
+            if (GetActiveEditorLayout() == EditorLayoutKind::Chat) {
+                ChooseLayout(IsChatViewStacked(ImGui::GetIO().DisplaySize) ? EditorLayoutChoice::Phone : EditorLayoutChoice::Desktop);
+            }
         } else if (const Optional<EditorWorkspace> workspace = WorkspaceOfCommand(event.commandId)) {
             _workspaces->SwitchTo(*workspace);
         } else if (event.commandId == kViewCommandPalette) {

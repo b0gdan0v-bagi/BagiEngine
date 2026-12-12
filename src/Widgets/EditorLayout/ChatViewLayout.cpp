@@ -17,15 +17,15 @@ namespace BECore {
         // A window narrower or lower than this is held in a hand
         constexpr float kTouchShorterSide = 600.0f;
 
-        bool IsTall(ImVec2 displaySize) {
-            return displaySize.y > displaySize.x;
-        }
-
     }  // namespace
+
+    bool IsChatViewStacked(ImVec2 displaySize) {
+        return displaySize.y > displaySize.x;
+    }
 
     ChatViewSplit SplitChatView(ImVec2 displaySize, ImVec2 areaPos, ImVec2 areaSize) {
         ChatViewSplit split;
-        if (IsTall(displaySize)) {
+        if (IsChatViewStacked(displaySize)) {
             const float chatMin = eastl::min(kStackedChatMinHeight, areaSize.y);
             const float chatHeight = eastl::max(areaSize.y - ImFloor(areaSize.y * kStackedGameShare), chatMin);
             split.game = {areaPos, ImVec2(areaSize.x, areaSize.y - chatHeight)};
@@ -39,7 +39,7 @@ namespace BECore {
     }
 
     bool ChatViewUsesTouchSizes(ImVec2 displaySize) {
-        return IsTall(displaySize) || eastl::min(displaySize.x, displaySize.y) < kTouchShorterSide;
+        return IsChatViewStacked(displaySize) || eastl::min(displaySize.x, displaySize.y) < kTouchShorterSide;
     }
 
     Span<const PoolString> GetChatViewPanels() {

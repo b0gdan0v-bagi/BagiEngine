@@ -11,6 +11,7 @@
 #include <Widgets/AgentChat/AgentChatLaunch.h>
 #include <Widgets/AgentChat/AgentChatSession.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
@@ -248,13 +249,15 @@ namespace BECore {
         const bool listening = _controlListening;
         const bool connected = line != AgentChatServiceLine::NotConnected && line != AgentChatServiceLine::Starting;
         SetServiceText(_view.serviceText, line, session.GetSidecar());
-        _view.canStart = line == AgentChatServiceLine::NotConnected;
+        // A browser page starts no process: its sidecar, if any, comes over a bridge from outside
+        const bool startsProcesses = GetEditorHost() != EditorHostKind::Browser;
+        _view.canStart = startsProcesses && line == AgentChatServiceLine::NotConnected;
         _view.canDisconnect = connected;
         _view.startTip = listening ? String(kStartBridgeTip) : String(kStartControlTip);
         _view.controlFailed = !listening && _bridgeWaitsForControl;
         // Shown while no sidecar polls and the panel's Start has given none: it failed to start one, or the one it started did not connect
         const bool didNotConnect = _bridgeStartedAt >= 0.0 && _bridgeError.empty() && line == AgentChatServiceLine::NotConnected;
-        _view.hasByHand = line == AgentChatServiceLine::NotConnected && (didNotConnect || !_bridgeError.empty());
+        _view.hasByHand = startsProcesses && line == AgentChatServiceLine::NotConnected && (didNotConnect || !_bridgeError.empty());
         _view.byHandText = didNotConnect
                                ? Format("It did not connect: see {} in the editor's user folder, or run it by hand: python engine/{} --port {}", kBridgeLog, kAgentChatBridgeScript, _controlPort)
                                : Format("Run it by hand: python engine/{} --port {}", kAgentChatBridgeScript, _controlPort);

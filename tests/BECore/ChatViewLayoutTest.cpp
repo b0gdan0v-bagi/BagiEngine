@@ -1,5 +1,6 @@
 // The Chat layout: the split of the screen between the game and the chat, and the real layout widget entering and leaving it.
 
+#include <BECore/Control/ControlService.h>
 #include <BECore/File/File.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/RefCounted/New.h>
@@ -11,6 +12,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/RenderEvents.h>
+#include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/ChatViewLayout.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutWidget.h>
@@ -22,6 +24,9 @@
 #include <Widgets/EditorLayout/Workspaces.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
+#include <Widgets/SceneEditor/SceneEditorWidget.h>
+#include <Widgets/SceneEditor/SceneSelectionEvents.h>
+#include <Widgets/Viewport/ViewportEvents.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -66,6 +71,36 @@ namespace BECore::Tests {
             const char* name;
             bool open;
             EditorPanelHandle handle;
+        };
+
+        /// One node with a rect around the point (350, 350)
+        constexpr const char* kScenesXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Box"><components>
+      <component type="TransformComponent" x="300" y="300"/>
+      <component type="RectComponent" width="200" height="200"/>
+      <component type="QuadRendererComponent"/>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
+        /// What the viewport is told to outline
+        class OutlineRecorder : public SubscriptionHolder {
+        public:
+            OutlineRecorder() {
+                Subscribe<SceneSelectionChangedEvent, &OutlineRecorder::OnSelection>(this);
+            }
+
+            Vector<String> names;
+
+        private:
+            void OnSelection(const SceneSelectionChangedEvent& event) {
+                names.clear();
+                for (const SceneNode* const node : event.nodes) {
+                    names.push_back(String(node->GetName().ToStringView()));
+                }
+            }
         };
 
     }  // namespace
@@ -338,6 +373,59 @@ namespace BECore::Tests {
         EXPECT_FALSE(Panel(kAgentChat).open);
         EXPECT_TRUE(Panel(kViewport).open);
         EXPECT_TRUE(HasDockSpace());
+    }
+
+    TEST_F(ChatViewLayoutTest, OpenEditorStoresDesktopInAWideWindowAndPhoneInATallOne) {
+        WriteFile(_directory / kPreferencesFileName, R"({"version":1,"layout":"chat"})");
+        ASSERT_NO_FATAL_FAILURE(Start(kWideDisplay));
+        Settle();
+        Run(EditorCommandIds::kViewOpenEditor);
+        EXPECT_EQ(StoredChoice(), EditorLayoutChoice::Desktop);
+        EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Desktop);
+
+        ImGui::GetIO().DisplaySize = kTallDisplay;
+        Run(EditorCommandIds::kViewOpenEditor);
+        EXPECT_EQ(StoredChoice(), EditorLayoutChoice::Desktop) << "outside the Chat layout the editor is open already";
+
+        Run(EditorCommandIds::kViewLayoutChat);
+        Run(EditorCommandIds::kViewOpenEditor);
+        EXPECT_EQ(StoredChoice(), EditorLayoutChoice::Phone);
+        EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Phone);
+    }
+
+    TEST_F(ChatViewLayoutTest, AClickOnANodeIsToldToTheViewportThoughNoSceneEditorIsDrawn) {
+        XmlDeserializer scenes;
+        ASSERT_TRUE(scenes.LoadFromString(kScenesXml));
+        const IntrusivePtr<SceneManager> manager = New<SceneManager>();
+        manager->Deserialize(scenes);
+        manager->Initialize();
+        manager->SetActiveScene("Main"_intern);
+        EngineEnvironment::UseSceneManager(manager);
+        WriteFile(_directory / kPreferencesFileName, R"({"version":1,"layout":"chat"})");
+        ASSERT_NO_FATAL_FAILURE(Start(kWideDisplay));
+        ControlService service;
+        const IntrusivePtr<SceneEditorWidget> editor = New<SceneEditorWidget>();
+        editor->SetControlService(service);
+        XmlDeserializer widgetConfig;
+        ASSERT_TRUE(editor->Initialize(widgetConfig));
+        OutlineRecorder outlines;
+        const auto frame = [this, &editor] {
+            Frame();
+            ImGui::NewFrame();
+            editor->Update();
+            ImGui::Render();
+        };
+        frame();
+
+        ViewportEditClickEvent::Emit(350.0f, 350.0f, 0, 0);
+        frame();
+        EXPECT_EQ(outlines.names, (Vector<String>{"Box"}));
+
+        ViewportEditClickEvent::Emit(5.0f, 5.0f, 0, 0);
+        frame();
+        EXPECT_TRUE(outlines.names.empty());
+        EXPECT_EQ(ImGui::FindWindowByName("Scene Editor"), nullptr);
+        EngineEnvironment::UseSceneManager(New<SceneManager>());
     }
 
     TEST_F(ChatViewLayoutTest, AFloatingWindowFillsTheAreaUnderTheBarAndAPopupStaysInside) {

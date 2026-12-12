@@ -4,6 +4,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/FakeControlEndpoint.h>
 #include <BECore/SceneEditorHostProbe.h>
+#include <BECore/ScopedEditorHost.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
@@ -390,6 +391,20 @@ namespace BECore::Tests {
                 model.Update();
             }
         });
+    }
+
+    TEST_F(AgentChatPanelModelTest, ABrowserPageOffersNoStartAndNoCommandLine) {
+        const ScopedEditorHost browser(EditorHostKind::Browser);
+        Listen();
+        launchError = "no interpreter";
+        model.Update();
+        EXPECT_FALSE(model.GetView().canStart);
+
+        ASSERT_TRUE(RunService("start"));
+        model.Update();
+
+        EXPECT_FALSE(model.GetView().canStart);
+        EXPECT_FALSE(model.GetView().hasByHand);
     }
 
     TEST_F(AgentChatPanelModelTest, StartWithTheControlApiOffTurnsItOnAndStartsTheSidecarOnceItListens) {

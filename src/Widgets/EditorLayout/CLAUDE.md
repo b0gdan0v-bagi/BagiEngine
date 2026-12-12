@@ -83,12 +83,15 @@ Every layout (`ImGuiSoftKeyboard`, owned by `ImGuiWidget`). ImGui's IME hook (`P
 
 ## The Chat layout
 
-The game's picture and the Agent Chat and nothing else. It is paged like Phone (`IsPagedLayout`): no menu bar, toolbar, dock space or status bar, the desktop layout kept aside, and floating windows, popups and toasts as in "The Phone layout".
+The game's picture and the Agent Chat under a thin bar. It is paged like Phone (`IsPagedLayout`): no menu bar, toolbar, dock space or status bar, the desktop layout kept aside, and floating windows, popups and toasts as in "The Phone layout".
 
 - **Places.** `SplitChatView` (`ChatViewLayout.h`, pure): the chat on the right of a wide display, under the game on a tall one. The shape is the display's, so a soft keyboard, which shrinks only the work area, never flips the layout.
 - **Sizes** are `Touch` on a tall or phone-sized display, `Pointer` otherwise, checked between frames.
 - **Its two panels** (`GetChatViewPanels`) are opened by the layout widget on the way in and get their earlier open flags back on the way out, so the desktop never sees them. A command that would open another docked panel is refused with a toast: a window that opens itself by a command asks `RefusePanelInLayout`.
 - **Assets.** A block that Phone hides (`visible="!layout.phone"`) shows here; `layout.chat` is the term of this layout.
+- **The bar** is `ChatBarPanel.xml` (`ChatBarModel`, `MainToolbarModel`): Play / Stop, Pause, Point (`viewport.inputMode`) and Open editor (`view.openEditor`: stores Phone in a tall window, Desktop otherwise).
+- **The Viewport** shows the picture: no toolbar rows, grid, gizmo, rubber band or mode badge. It ignores the toolbar's preview choices (shape, safe area, overlays, forced view) but keeps its input mode; the selection outline, clicks and the camera stay.
+- **The selection** is the Scene Editor's, which has no window here: it syncs and announces it undrawn, so a pick is outlined.
 
 ## Whose folder
 

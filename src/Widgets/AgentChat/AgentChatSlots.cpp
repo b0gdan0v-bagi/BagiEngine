@@ -12,8 +12,8 @@ namespace BECore {
 
         constexpr StringView kTranscriptSlotName = "agentChatTranscript";
         constexpr const char* kTranscriptChildId = "##agentChatTranscript";
-        /// The input line and the button row below the transcript; the usage line adds one while the view has it
-        constexpr float kFooterLines = 2.0f;
+        /// The input line and the two button rows below the transcript; the usage line, which wraps, adds its height while the view has it
+        constexpr float kFooterLines = 3.0f;
         /// Closer than this to the end of the list counts as at the bottom
         constexpr float kBottomSlack = 1.0f;
 
@@ -106,7 +106,11 @@ namespace BECore {
         const AgentChatSession& session = _model.GetSession();
         const ImGuiStyle& style = ImGui::GetStyle();
         const ImGuiPalette& palette = GetImGuiPalette();
-        const float footerHeight = kFooterLines * (ImGui::GetFrameHeight() + style.ItemSpacing.y) + (_model.GetView().hasUsage ? ImGui::GetTextLineHeight() + style.ItemSpacing.y : 0.0f);
+        float footerHeight = kFooterLines * (ImGui::GetFrameHeight() + style.ItemSpacing.y);
+        if (const AgentChatPanelView& view = _model.GetView(); view.hasUsage) {
+            const char* const usage = view.usageText.c_str();
+            footerHeight += ImGui::CalcTextSize(usage, usage + view.usageText.size(), false, ImGui::GetContentRegionAvail().x).y + style.ItemSpacing.y;
+        }
         ImGui::BeginChild(kTranscriptChildId, ImVec2(0.0f, -footerHeight), ImGuiChildFlags_Borders);
 
         // The state of the last frame: the list grows below the view, so this frame's text is not in the scroll range yet

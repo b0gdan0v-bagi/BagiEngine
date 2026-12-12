@@ -234,6 +234,8 @@ namespace BECore {
         /// that are no longer in the tree, takes a node that only HierarchyState::selected names (a created, duplicated or revealed one) as the whole selection, and makes the
         /// primary node the selected one
         void SyncSelection(Scene& scene);
+        /// What the window does with the selection while it draws, for a layout that has no window for it
+        void SyncUndrawnSelection();
 
         /// Sends SceneNodeSelectedEvent when the primary node (or the scene it belongs to) differs from the last one announced, and SceneSelectionChangedEvent when the set does
         void AnnounceSelection(const Scene* scene);

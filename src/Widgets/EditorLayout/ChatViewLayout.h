@@ -27,6 +27,9 @@ namespace BECore {
      */
     [[nodiscard]] ChatViewSplit SplitChatView(ImVec2 displaySize, ImVec2 areaPos, ImVec2 areaSize);
 
+    /// Whether the display is taller than wide, where the game is on top of the chat
+    [[nodiscard]] bool IsChatViewStacked(ImVec2 displaySize);
+
     /// Whether the Chat layout draws with the Touch sizes: on a tall display, or one whose shorter side is a phone's
     [[nodiscard]] bool ChatViewUsesTouchSizes(ImVec2 displaySize);
 

@@ -57,6 +57,8 @@ namespace BECore {
         inline constexpr auto kViewLayoutDesktop = "view.layoutDesktop"_intern;
         inline constexpr auto kViewLayoutPhone = "view.layoutPhone"_intern;
         inline constexpr auto kViewLayoutChat = "view.layoutChat"_intern;
+        /// Leaves the Chat layout for the whole editor: Phone in a window taller than wide, Desktop otherwise. EditorLayoutWidget owns it, and it does nothing elsewhere
+        inline constexpr auto kViewOpenEditor = "view.openEditor"_intern;
         /// Shows the panel the argument names (its id) as the page of the Phone layout, opening it when it is closed; nothing for a Hidden or unknown id. PhoneBarModel owns it
         inline constexpr auto kPhoneOpen = "phone.open"_intern;
         /// Each shows one workspace (Workspaces.h)

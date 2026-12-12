@@ -26,6 +26,7 @@
 #include <Physics/Components/ColliderComponent.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
@@ -820,6 +821,16 @@ namespace BECore {
         }
         _showsRemote = remote != nullptr;
 
+        // The Chat layout has no window for this panel, open or not, and its viewport still outlines and its chat cites what is picked
+        if (GetActiveEditorLayout() == EditorLayoutKind::Chat) {
+            _focusArrival.Reset();
+            _edits.Release();
+            if (remote == nullptr) {
+                SyncUndrawnSelection();
+            }
+            return;
+        }
+
         // A reveal (a pick in the viewport, a request) opens a closed panel too
         if (_focusRequested) {
             _open = true;
@@ -906,6 +917,21 @@ namespace BECore {
         ImGui::EndChild();
 
         ImGui::End();
+    }
+
+    void SceneEditorWidget::SyncUndrawnSelection() {
+        Scene* const scene = FindActiveScene();
+        AdoptScene(scene);
+        if (scene != nullptr) {
+            SyncSelection(*scene);
+            // As the inspector does when it draws: a UI element belongs to the node it was picked on
+            if (_hierarchy.selected != nullptr && _uiSelectionNode != _hierarchy.selected) {
+                ResetUISelection();
+                _uiSelectionNode = _hierarchy.selected;
+            }
+        }
+        AnnounceSelection(scene);
+        AnnounceUIElement(scene);
     }
 
     void SceneEditorWidget::DrawSelectionPath(Scene& scene) {
