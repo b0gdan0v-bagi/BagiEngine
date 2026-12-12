@@ -76,7 +76,8 @@ def _serve(store: TokenStore, args: argparse.Namespace) -> int:
         import uvicorn
     except ImportError as error:
         return _fail(f"serve needs `mcp` (no module {error.name}): run it with the repository's .venv (tools/control/requirements.txt)", EXIT_USAGE)
-    app = agentremote_app.create_app(store.verify, allowed_origins=args.origin)
+    hosts = [*agentremote_app.LOOPBACK_HOSTS, *args.public_host]
+    app = agentremote_app.create_app(store.verify, allowed_hosts=hosts, allowed_origins=args.origin)
     try:
         listener = socket.create_server((args.host, args.port))
     except OSError as error:
@@ -105,6 +106,14 @@ def _origin(text: str) -> str:
     return text.rstrip("/")  # a browser's Origin has no path
 
 
+def _public_host(text: str) -> str:
+    """The name of a `Host` header as the gateway compares it: no scheme, path or port, and an IPv6 address in brackets."""
+    bracketed = text.startswith("[") and text.endswith("]")
+    if not text or any(mark in text for mark in "/@ ") or (":" in text and not bracketed):
+        raise argparse.ArgumentTypeError(f"a host is a name alone, without a scheme or a port, not {text!r}")
+    return text
+
+
 def _parser() -> argparse.ArgumentParser:
     store = argparse.ArgumentParser(add_help=False)
     store.add_argument("--store", type=Path, default=DEFAULT_STORE, help="the token file (default %(default)s)")
@@ -127,6 +136,14 @@ def _parser() -> argparse.ArgumentParser:
     serve.add_argument("--port", type=_listen_port, default=DEFAULT_SERVE_PORT, help="default %(default)s")
     serve.add_argument("--host", type=_listen_host, default=LISTEN_HOST, help="only %(default)s is accepted")
     serve.add_argument("--origin", type=_origin, action="append", default=[], metavar="URL", help="a browser origin to admit; repeatable (default: none)")
+    serve.add_argument(
+        "--public-host",
+        type=_public_host,
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="a Host to admit besides the loopback, for a TLS front on this machine; repeatable",
+    )
     serve.set_defaults(run=_serve)
     return parser
 

@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 import subprocess
 import sys
 import threading
@@ -67,6 +68,14 @@ def editors():
 @pytest.fixture
 def store(tmp_path):
     return TokenStore(tmp_path / "tokens.json")
+
+
+def test_the_editor_page_dials_the_path_a_host_serves_the_link_at():
+    source = Path(agentremote_app.__file__).resolve().parents[2] / "src" / "Application" / "ControlLinkQuery.cpp"
+
+    dialled = re.search(r'kHostedPath = "([^"]*)"', source.read_text(encoding="utf-8"))
+
+    assert dialled is not None and dialled[1] == agentremote_app.MOUNT_PATH + agentremote_app.LINK_PATH
 
 
 # "legacy" is the initialize handshake of the 2025 protocol, "auto" the per-request one: the SDK serves them on separate paths

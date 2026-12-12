@@ -1,5 +1,6 @@
 """The command line (agentremote.py): the tokens in process, `serve` as the program it is."""
 
+import contextlib
 import queue
 import subprocess
 import sys
@@ -20,6 +21,22 @@ def run(capsys, store: Path, *arguments: str) -> tuple[int, str, str]:
     code = agentremote.main([*arguments, "--store", str(store)])
     captured = capsys.readouterr()
     return code, captured.out, captured.err
+
+
+@contextlib.contextmanager
+def serving(store: Path, *arguments: str):
+    """`serve` as a program on a free port: yields (the URL of its MCP path, a list that holds its stdout and stderr once it has stopped)."""
+    served = subprocess.Popen(
+        [sys.executable, str(PROGRAM), "serve", "--port", "0", "--store", str(store), *arguments], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+    )
+    lines: queue.Queue[str] = queue.Queue()
+    threading.Thread(target=lambda: lines.put(served.stdout.readline()), daemon=True).start()
+    printed: list[str] = []
+    try:
+        yield lines.get(timeout=TIMEOUT_S).split()[1], printed
+    finally:
+        served.terminate()
+        printed.extend(served.communicate(timeout=TIMEOUT_S))
 
 
 def test_a_token_is_printed_once_listed_without_it_and_revoked(capsys, tmp_path):
@@ -99,24 +116,40 @@ def test_serve_answers_a_token_logs_the_call_and_neither_the_request_nor_the_tok
     editor = FakeControlServer(lambda method, params: {"games": []} if method == "list_games" else {"editor": "alice"})
     store = TokenStore(tmp_path / "tokens.json")
     token, record = store.issue("alice", "127.0.0.1", editor.start())
-    served = subprocess.Popen(
-        [sys.executable, str(PROGRAM), "serve", "--port", "0", "--store", str(store.path)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
-    )
-    lines: queue.Queue[str] = queue.Queue()
-    threading.Thread(target=lambda: lines.put(served.stdout.readline()), daemon=True).start()
     try:
-        url = lines.get(timeout=TIMEOUT_S).split()[1]
-        assert "alice" in answered(post(url, token))
-        assert post(url, "bagi_wrong").status_code == 401
+        with serving(store.path) as (url, printed):
+            assert "alice" in answered(post(url, token))
+            assert post(url, "bagi_wrong").status_code == 401
     finally:
-        served.terminate()
-        output, log = served.communicate(timeout=TIMEOUT_S)
         editor.stop()
 
+    output, log = printed
     assert url.startswith("http://127.0.0.1:") and url.endswith(agentremote.MCP_PATH)
     assert f"token {record.id} tool scene_tree: ok" in log
     assert token not in output + log and "bagi_wrong" not in log
     assert all(" agentremote INFO " in line for line in log.splitlines()), "no access log and no line of the server's or the SDK's own: " + log
+
+
+def test_serve_admits_a_public_host_and_no_other(tmp_path):
+    pytest.importorskip("mcp")
+    from gateway_client import post
+
+    path = tmp_path / "tokens.json"
+    token, _ = TokenStore(path).issue("alice")
+
+    with serving(path, "--public-host", "Gateway.example") as (url, _):
+        assert post(url, token, host="gateway.example:443").status_code == 200
+        assert post(url, token).status_code == 200
+        assert post(url, token, host="other.example").status_code == 421
+        assert post(url, token, host="gateway.example.other.example").status_code == 421
+
+
+@pytest.mark.parametrize("name", ["", "https://gateway.example", "gateway.example:443", "gateway.example/", "a b", "::1"])
+def test_a_public_host_is_a_name_alone(capsys, tmp_path, name):
+    with pytest.raises(SystemExit) as refused:
+        agentremote.main(["serve", "--public-host", name, "--port", "0", "--store", str(tmp_path / "tokens.json")])
+
+    assert refused.value.code == 2 and "a name alone" in capsys.readouterr().err
 
 
 def test_the_printed_path_is_the_one_the_app_serves():

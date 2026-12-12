@@ -32,6 +32,7 @@ from mcp.server.transport_security import TransportSecuritySettings  # noqa: E40
 from mcp.shared.exceptions import MCPError  # noqa: E402
 from mcp_types import INVALID_REQUEST  # noqa: E402
 
+MOUNT_PATH = "/agent"  # where a host mounts the app: the editor page dials MOUNT_PATH + LINK_PATH (ControlLinkQuery.cpp)
 MCP_PATH = "/mcp"
 LINK_PATH = "/link"  # the WebSocket of an editor page
 REASON_SIGN_IN = "sign_in"

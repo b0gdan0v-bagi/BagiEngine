@@ -10,7 +10,7 @@ The agent's tools for a client that speaks MCP over HTTP: an ASGI app that serve
 | `agentremote_app.py` | `create_app(verify, session=...)` and `Gateway`: the checks of a request and of an upgrade, the limits, the MCP app, the `EditorLink`s |
 | `agentremote_tokens.py` | `TokenStore`, `TokenRecord`, `Verifier`; standard library only |
 | `agentremote_link.py` | `TabHub`, the gateway's end of the control link (one linked tab per user), and `TabClient`, a `BagiControlClient` over a tab; standard library only |
-| `tests/` | `.venv/bin/python -m pytest tools/agentremote/tests`: the app under uvicorn over fake control servers and fake pages (behind the bridge, or linked to a host; the latter need `websockets`), and a headless Debug `BagiStress` when it is built |
+| `tests/` | `.venv/bin/python -m pytest tools/agentremote/tests`: the app under uvicorn over fake control servers and fake pages (behind the bridge, or linked to a host; the latter need `websockets`), and a headless Debug `BagiStress` when it is built. `local_host.py` and `web_link_smoke.py`: "Running it" |
 
 ## Running it
 
@@ -20,9 +20,18 @@ The agent's tools for a client that speaks MCP over HTTP: an ASGI app that serve
 2. `python3 tools/agentremote/agentremote.py issue --user NAME --port 8765`, the port being the bridge's control port or the editor's. It prints the token once, and the line that adds the gateway to Claude Code; another client takes the same URL and `Authorization` header.
 3. `.venv/bin/python tools/agentremote/agentremote.py serve [--port N] [--origin URL]` and run that line with the token in it.
 
-`list` shows the tokens and `revoke ID` ends one, also under a running server. All take `--store FILE` (default `local.tokens.json` here, git-ignored). `serve` listens on 127.0.0.1 and refuses any other `--host`: opening the gateway to a network is the owner's step. No browser origin is admitted without `--origin` (command-line agents send none). No log line of uvicorn or the SDK below a warning is printed, and there is no access log.
+`list` shows the tokens and `revoke ID` ends one, also under a running server. All take `--store FILE` (default `local.tokens.json` here, git-ignored). `serve` listens on 127.0.0.1 and refuses any other `--host`: opening the gateway to a network is the owner's step. `--public-host NAME` (repeatable) admits the `Host` a TLS front on this machine passes on. No browser origin is admitted without `--origin` (command-line agents send none). No log line of uvicorn or the SDK below a warning is printed, and there is no access log.
 
 While a tab is closed, calls say the editor is not reachable. The first call after a reload may say so too, when no call came in between: it is the one that finds the old connection dead.
+
+**The hosted link on this machine.** `serve` has no sessions, so no tab links to it. The reference host does what a site does around the gateway, over a packaged web editor build (`tools/web/build_and_deploy.py --preset web-editor` without `--deploy`):
+
+```bash
+.venv/bin/python tools/agentremote/tests/local_host.py --dist build/web-editor-dist    # prints the page to open and a token
+$(python3 CI/scripts/setup_web_venv.py --python) tools/agentremote/tests/web_link_smoke.py --dist build/web-editor-dist
+```
+
+Its one user is whoever reaches it: loopback only, never a server for others. The smoke drives the page in a headless Chromium and needs the web build, so it is no ctest.
 
 ## Tokens
 
@@ -70,4 +79,14 @@ A seed is a request as text: `METHOD target`, header lines, an empty line, the b
 
 ## Mounting
 
-A server that sends the ASGI lifespan events starts the app. A host that mounts it gets none: it enters `run()` for as long as it serves (once per app) and passes its own `allowed_hosts`, `allowed_origins` and `session`.
+The contract of a host, a site with accounts that serves the editor page and the gateway on one origin (`tests/local_host.py` is one in small):
+
+- **Mount at `/agent`** (`MOUNT_PATH`: the page dials `/agent/link` of its own origin) `create_app(verify, session=..., allowed_hosts=..., allowed_origins=...)`. A server that sends the ASGI lifespan events starts the app; a mounted app gets none, so the host enters `run()` for as long as it serves (once per app).
+- **`verify(token)`** answers a `TokenRecord` with **no host and no port** (one with them reaches an endpoint of the server's own machine, and the gateway checks that for its file store alone), or None. `user` is the site's stable account id, the same one `session` answers; `id` is stable and one per token (limits, links and log lines go by it). Store tokens as hashes (`digest`); the host's own page issues and revokes them.
+- **`session(scope)`** answers that account id from the cookie of the upgrade, or None. Both answer approved accounts only, and a lookup that does I/O is `async`.
+- **`allowed_hosts` and `allowed_origins`** are those of the public origin: the defaults admit the loopback and no browser.
+- **The front** passes `Host`, `Origin`, `Authorization`, `Cookie` and the WebSocket upgrade through.
+- **One process** serves the pages and the calls.
+- **The server** takes messages of `TabLimits.page_message_bytes` and pings its WebSockets (uvicorn does both by default, with `websockets` installed), keeps **no access log** and holds the logger of its WebSocket library above DEBUG, where `websockets` writes every header, the cookie included.
+- **Code:** the app imports from `tools/agentremote`, `tools/agentchat`, `tools/control` (its `tests/png_reader.py` too) and `tools/shots` of this repository, side by side; the packages are those of `tools/control/requirements.txt`.
+- **Every page of that origin is trusted with the link:** any script there can open it with the visitor's session and hand its own page to that user's agent. Pages with other people's content or scripts belong on another origin.
