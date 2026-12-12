@@ -23,17 +23,27 @@ namespace BECore {
         size_t heapBytes = 0;
     };
 
+    /// What answers the methods an instance has besides its class's own, `component` and `find`; an instance is named by the number it was made with
+    class ILuauInstanceHost {
+    public:
+        /// The component @p type of the node of @p instance, or of the node at @p path of its scene when a path is given; empty for none
+        [[nodiscard]] virtual std::expected<Optional<ScriptHandle>, ScriptError> FindComponent(uint32_t instance, Optional<StringView> path, StringView type) = 0;
+
+    protected:
+        ~ILuauInstanceHost() = default;
+    };
+
     /**
      * @brief A Luau state whose scripts reach reflected objects through a script host: the global table `bagi` (CLAUDE.md)
      *
-     * The host is borrowed and must outlive the VM. The standard libraries are open and there is no sandbox and no limit on time or
+     * The hosts are borrowed and must outlive the VM. The standard libraries are open and there is no sandbox and no limit on time or
      * memory: run only scripts you trust. A compile error is a value `chunk:line: message`, a run error the same followed by the
      * stack trace. Every method may be called while a script of the VM runs (from a method it called, in a coroutine too).
      * `print` writes to the engine log. Main thread only.
      */
     class LuauVm {
     public:
-        explicit LuauVm(IScriptHost& host);
+        explicit LuauVm(IScriptHost& host, ILuauInstanceHost* instances = nullptr);
         ~LuauVm();
 
         LuauVm(const LuauVm&) = delete;
@@ -48,8 +58,13 @@ namespace BECore {
         /// Compiles @p source, runs it as the chunk @p chunkName and keeps the table it has to return: the class
         [[nodiscard]] std::expected<LuauRef, String> LoadClass(StringView chunkName, StringView source);
 
-        /// A new table that reads @p scriptClass through `__index`, so that a write to the instance never reaches the class
-        [[nodiscard]] std::expected<LuauRef, String> NewInstance(const LuauRef& scriptClass);
+        /**
+         * @brief A new table that reads @p scriptClass through `__index`, so that a write to the instance never reaches the class
+         *
+         * With an instance host and a non-zero @p id it also has `self:component(type)` and `self:find(path, type)`, asked of the
+         * host under @p id; a member of the class wins over them.
+         */
+        [[nodiscard]] std::expected<LuauRef, String> NewInstance(const LuauRef& scriptClass, uint32_t id = 0);
 
         /// Whether `object[name]` is a function, what the class inherits included; a script's `__index` may run
         [[nodiscard]] std::expected<bool, String> HasMethod(const LuauRef& object, StringView name);
@@ -105,6 +120,7 @@ namespace BECore {
         int _traceback = 0;
         int _trampoline = 0;
         int _lookup = 0;
+        int _define = 0;
     };
 
 }  // namespace BECore

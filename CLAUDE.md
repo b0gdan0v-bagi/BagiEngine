@@ -60,7 +60,7 @@ tools/            Python and helper tools (tools/CLAUDE.md)
 - **Comments** say *why* or state a contract, invariant or trap; never restate code, tell history, repeat a constant's value or retell a test; cite a `CLAUDE.md` section only if that heading exists. `CI/scripts/check_comment_only.py` proves a comment-only diff.
 - New code goes in the matching module, after looking at similar code; widely used headers go into `BECore/pch.h`; a new module: `.claude/rules/cmake-rules.md`.
 - `#include "..."` only for a source including its own header; every other include is `<...>` from an include root. A header compiles alone. Ctests `BagiIncludeStyle`, `BagiHeadersStandalone`.
-- **Zero allocations in a steady frame:** rebuild only when a key moved, keep lists as members. Check in `macos-profile` (`Profiler/CLAUDE.md`).
+- **Zero allocations in a steady frame:** rebuild only when a key moved, keep lists as members. Check in `macos-profile` (`Profiler/CLAUDE.md`); for scripts the line is drawn in `LuauHost/CLAUDE.md`.
 
 **DON'T:** `std::string` / `std::string_view` / `fmt::` where the engine types fit (a real boundary says `//-NoStd: <why>`; ctest `BagiTypesCheck`); names like an alias (`Span`, `Map`); `enum class`; C-style casts; `+` string concatenation; unnamed magic numbers; globals; circular module dependencies; abstractions the task does not need.
 

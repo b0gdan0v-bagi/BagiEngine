@@ -20,7 +20,7 @@ namespace BECore {
         constexpr size_t kBytesPerKilobyte = 1024;
 
         /// The stack slots an entry of the VM pushes: the handler, the function, its arguments and results
-        constexpr int kEntrySlots = 8;
+        constexpr int kEntrySlots = 12;
 
         // The functions below are plain `lua_CFunction`s with no C++ object that a longjmp could skip (CLAUDE.md)
 
@@ -99,6 +99,22 @@ namespace BECore {
             return 1;
         }
 
+        /// `(object, name, value, ...)`: makes each value the field `object[name]`, unless the object or what it inherits has one
+        int Define(lua_State* state) {
+            const int count = lua_gettop(state);
+            for (int name = 2; name < count; name += 2) {
+                lua_pushvalue(state, name);
+                lua_gettable(state, 1);
+                if (lua_isnil(state, -1)) {
+                    lua_pushvalue(state, name);
+                    lua_pushvalue(state, name + 1);
+                    lua_rawset(state, 1);
+                }
+                lua_pop(state, 1);
+            }
+            return 0;
+        }
+
         /// `print`: the arguments as Luau's own writes them, into the engine log
         int Print(lua_State* state) {
             const int count = lua_gettop(state);
@@ -140,7 +156,7 @@ namespace BECore {
 
     }  // namespace
 
-    LuauVm::LuauVm(IScriptHost& host) : _binding(MakeUnique<LuauBinding>(host)) {
+    LuauVm::LuauVm(IScriptHost& host, ILuauInstanceHost* instances) : _binding(MakeUnique<LuauBinding>(host, instances)) {
         _state = lua_newstate(&LuauVm::Allocate, this);
         luaL_openlibs(_state);
         lua_pushcfunction(_state, &Print, "print");
@@ -148,6 +164,7 @@ namespace BECore {
         _traceback = Reference(_state, &Traceback, "bagi.traceback");
         _trampoline = Reference(_state, &Trampoline, "bagi.call");
         _lookup = Reference(_state, &Lookup, "bagi.lookup");
+        _define = Reference(_state, &Define, "bagi.define");
         _binding->Install(_state);
     }
 
@@ -203,7 +220,7 @@ namespace BECore {
         return scriptClass;
     }
 
-    std::expected<LuauRef, String> LuauVm::NewInstance(const LuauRef& scriptClass) {
+    std::expected<LuauRef, String> LuauVm::NewInstance(const LuauRef& scriptClass, uint32_t id) {
         const auto frame = Enter();
         if (!frame) {
             return std::unexpected(frame.error());
@@ -221,6 +238,15 @@ namespace BECore {
         lua_setmetatable(thread, -2);
         LuauRef instance = Keep(thread);
         lua_settop(thread, frame->top);
+        if (id != 0) {
+            // Protected: asking the class for a member may run its `__index`
+            lua_getref(thread, _define);
+            lua_getref(thread, instance._id);
+            const int methods = _binding->PushInstanceMethods(thread, id);
+            if (const auto defined = Finish(*frame, Protected(*frame, methods + 1, 0)); !defined) {
+                return std::unexpected(defined.error());
+            }
+        }
         return instance;
     }
 

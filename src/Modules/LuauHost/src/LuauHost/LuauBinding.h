@@ -9,6 +9,8 @@ struct lua_State;
 
 namespace BECore {
 
+    class ILuauInstanceHost;
+
     /**
      * @brief The global `bagi` and the object values of one Lua state, over a script host
      *
@@ -18,12 +20,15 @@ namespace BECore {
      */
     class LuauBinding {
     public:
-        explicit LuauBinding(IScriptHost& host) : _host(host) {}
+        LuauBinding(IScriptHost& host, ILuauInstanceHost* instances) : _host(host), _instances(instances) {}
 
         LuauBinding(const LuauBinding&) = delete;
         LuauBinding& operator=(const LuauBinding&) = delete;
 
         void Install(lua_State* state);
+
+        /// Pushes a name and a function for every built-in method of the instance @p id; returns how many values it pushed, 0 with no instance host
+        int PushInstanceMethods(lua_State* state, uint32_t id);
 
         /// Pushes the object value of @p handle, one and the same for one handle
         void PushObject(lua_State* state, ScriptHandle handle);
@@ -64,6 +69,13 @@ namespace BECore {
         /// A method of an object: the name is the upvalue of the function, so it is looked up in the type the object has now
         int Invoke(lua_State* state);
 
+        /// `self:component(type)`: the number of the instance is the upvalue
+        int Component(lua_State* state);
+        /// `self:find(path, type)`
+        int Find(lua_State* state);
+        /// Pushes what the instance host answers, `nil` for none
+        int PushComponent(lua_State* state, Optional<StringView> path, StringView type);
+
         /// The result of a function that returns @p value
         int Push(lua_State* state, const ScriptValue& value);
         TypeMembers& MembersOf(lua_State* state, const TypeInfo& type);
@@ -71,6 +83,7 @@ namespace BECore {
         void PushMember(lua_State* state, const TypeMembers& members);
 
         IScriptHost& _host;
+        ILuauInstanceHost* _instances = nullptr;
         lua_State* _running = nullptr;
         HashMap<const TypeInfo*, UniquePtr<TypeMembers>> _types;
         /// Per handle slot, the generation of the object value the cache table holds; 0 for none

@@ -4,6 +4,7 @@
 #include <BECore/Reflection/PropertyPath.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <LuauHost/LuauValues.h>
+#include <LuauHost/LuauVm.h>
 #include <lua.h>
 #include <lualib.h>
 #include <new>
@@ -92,6 +93,51 @@ namespace BECore {
         lua_pushcfunction(state, &Shell<&LuauBinding::Set>, "bagi.set");
         lua_setfield(state, -2, "set");
         lua_setglobal(state, "bagi");
+    }
+
+    int LuauBinding::PushInstanceMethods(lua_State* state, uint32_t id) {
+        if (_instances == nullptr) {
+            return 0;
+        }
+        const auto push = [state, id](const char* name, lua_CFunction function) {
+            lua_pushstring(state, name);
+            lua_pushnumber(state, id);
+            lua_pushcclosure(state, function, name, 1);
+        };
+        push("component", &Shell<&LuauBinding::Component>);
+        push("find", &Shell<&LuauBinding::Find>);
+        return 4;
+    }
+
+    int LuauBinding::Component(lua_State* state) {
+        const Optional<StringView> type = ToText(state, 2);
+        if (!lua_istable(state, 1) || !type) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "self:component takes the name of a component type");
+        }
+        return PushComponent(state, std::nullopt, *type);
+    }
+
+    int LuauBinding::Find(lua_State* state) {
+        const Optional<StringView> path = ToText(state, 2);
+        const Optional<StringView> type = ToText(state, 3);
+        if (!lua_istable(state, 1) || !path || !type) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "self:find takes the path of a node and the name of a component type");
+        }
+        return PushComponent(state, path, *type);
+    }
+
+    int LuauBinding::PushComponent(lua_State* state, Optional<StringView> path, StringView type) {
+        const auto instance = static_cast<uint32_t>(lua_tonumber(state, lua_upvalueindex(1)));
+        const auto found = _instances->FindComponent(instance, path, type);
+        if (!found) {
+            return PushError(state, kRaise, found.error().code, found.error().message);
+        }
+        if (!*found) {
+            lua_pushnil(state);
+        } else {
+            PushObject(state, **found);
+        }
+        return 1;
     }
 
     void LuauBinding::PushObject(lua_State* state, ScriptHandle handle) {
