@@ -66,14 +66,15 @@ SCENE_WRITE_TOOLS = (
     "doc_set",
 )
 
-# The tools the editor refuses while a group is open, its owner included: the server commits the turn's group before them
-GROUP_ENDING_TOOLS = ("undo", "redo", "scene_save", "doc_save")
+# The tools the editor refuses while a group is open, its owner included, and `script_run`, whose Play ends a group: the server commits the turn's
+# group before them
+GROUP_ENDING_TOOLS = ("undo", "redo", "scene_save", "doc_save", "script_run")
 
 # The tools of agentchat_artgen.py over the editor's art session
 ARTGEN_TOOLS = ("generate_image", "generate_status", "accept_image")
 
 # The tools of agentchat_scripts.py: what writing a script needs beyond the control methods of CONTENT_TOOLS
-SCRIPT_TOOLS = ("script_guide",)
+SCRIPT_TOOLS = ("script_guide", "script_run")
 
 # What the agent may ask for besides editing: the editor's selection and the Viewport's picture (control methods of the same names),
 # a picture of a variant of the current art run and the game's docs (agentchat_files.py)

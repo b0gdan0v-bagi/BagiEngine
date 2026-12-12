@@ -167,6 +167,32 @@ def test_the_turn_is_one_group_the_server_opens_before_the_first_write_and_commi
     assert ("edit_begin", {"label": "agent: add two nodes"}) in after_connect(fake)
 
 
+def test_the_turns_group_is_committed_before_a_run_plays_and_the_run_stops():
+    def editor(method: str, params: dict | None):
+        if method == "status":
+            return {"frame": 1, "manualClock": True, "runMode": "Editor", "playState": "Edit"}
+        if method == "script_log":
+            return {"next": 1, "dropped": 0, "lines": []}
+        if method == "scene_tree":
+            return {"nodes": [], "truncated": False}
+        return game(method, params)
+
+    fake = FakeControlServer(editor)
+    port = fake.start()
+
+    async def steps(client):
+        return [await client.call_tool("scene_add_node", {"name": "A"}), await client.call_tool("script_run", {"frames": 3})]
+
+    try:
+        added, ran = drive(port, steps)
+    finally:
+        fake.stop()
+
+    assert not added.is_error and not ran.is_error, ran.content
+    methods = [method for method, _ in after_connect(fake) if method != "status"]
+    assert methods == ["edit_begin", "scene_add_node", "edit_commit", "script_log", "play", "step", "step", "scene_tree", "stop", "script_log"]
+
+
 def test_a_turn_that_only_reads_opens_no_group_and_commits_none():
     fake = FakeControlServer(game)
     port = fake.start()

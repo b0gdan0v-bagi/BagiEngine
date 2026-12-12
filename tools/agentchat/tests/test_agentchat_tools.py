@@ -76,13 +76,13 @@ def test_the_model_has_no_group_tools_the_tool_server_owns_the_turns_group():
         assert f"{TOOL_PREFIX}{name}" not in ALLOWED_TOOLS
 
 
-def test_the_tools_that_write_the_scene_and_the_ones_that_end_a_group_are_these_content_tools():
+def test_the_tools_that_write_the_scene_and_the_ones_that_end_a_group_are_these():
     assert list(SCENE_WRITE_TOOLS) == (
         "scene_set scene_set_node scene_add_node scene_remove_node scene_move_node scene_rename_node scene_add_component "
         "scene_remove_component scene_list_insert scene_list_remove scene_put doc_set"
     ).split()
-    assert set(SCENE_WRITE_TOOLS) <= set(CONTENT_TOOLS) and set(GROUP_ENDING_TOOLS) <= set(CONTENT_TOOLS)
-    assert GROUP_ENDING_TOOLS == ("undo", "redo", "scene_save", "doc_save")
+    assert set(SCENE_WRITE_TOOLS) <= set(CONTENT_TOOLS) and set(GROUP_ENDING_TOOLS) <= set(CONTENT_TOOLS + SCRIPT_TOOLS)
+    assert GROUP_ENDING_TOOLS == ("undo", "redo", "scene_save", "doc_save", "script_run")
     assert not set(SCENE_WRITE_TOOLS) & set(GROUP_ENDING_TOOLS)
     assert "accept_image" not in SCENE_WRITE_TOOLS, "it writes assets and the library, no scene command"
 
@@ -107,7 +107,7 @@ def test_the_artgen_tools_are_these():
 
 
 def test_the_script_tools_are_these():
-    assert SCRIPT_TOOLS == ("script_guide",)
+    assert SCRIPT_TOOLS == ("script_guide", "script_run")
 
 
 def test_the_context_tools_are_these():

@@ -53,8 +53,17 @@ def test_the_prompt_names_the_rules():
 def test_the_model_is_told_how_a_script_is_attached_and_that_undo_does_not_take_a_write_back():
     text = prompt()
     scripts = text[text.index("## Scripts") : text.index("## Saving")]
-    for name in ("script_guide", "script_list", "script_read", "script_write", "scene_add_component", "scene_set", "script_log", "undo"):
+    for name in ("script_guide", "script_list", "script_read", "script_write", "scene_add_component", "scene_set", "script_run", "script_log", "undo"):
         assert f"`{name}`" in scripts, name
     for rule in ("before you write a script", "`ScriptComponent`", "a node holds one", "Read before you overwrite", "on disk at once", "name every file you wrote"):
         assert rule in scripts, rule
     assert "The only code you write is Luau scripts" in text
+
+
+def test_the_model_runs_the_game_only_through_the_bounded_run_after_a_script():
+    text = prompt()
+    not_done = text[text.index("## What you do not do") : text.index("## How you change content")]
+    assert "`script_run`" in not_done and "never touch a game the person runs" in not_done
+    scripts = text[text.index("## Scripts") : text.index("## Saving")]
+    assert "After you write or attach a script, check it with `script_run`" in scripts
+    assert "fix the script and run again" in scripts

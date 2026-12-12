@@ -8,7 +8,7 @@ It serves exactly the tools of agentchat_tools.py. The content tools are those o
 control connection of their own named `agentchat`, made at the first call (the editor may start later) and again after a loss.
 
 The server lives for one turn (the model's program starts it per message), so it owns the turn's edit group (agentchat_group.py): it opens the
-group before the first scene write, commits it before `undo`, `redo`, `scene_save` and `doc_save` (the editor refuses those in a group) and when
+group before the first scene write, commits it before `undo`, `redo`, `scene_save`, `doc_save` and `script_run` (the tools of GROUP_ENDING_TOOLS) and when
 its input closes, so a turn that was cut short keeps its edits as one step. The model has no group tools. A connection that ends inside its group
 without the commit (a killed server) is rolled back by the editor.
 """
@@ -43,7 +43,7 @@ CLIENT_NAME = "agentchat"
 INSTRUCTIONS = """\
 Edits the content of a running BagiEngine editor (the scene, node files, screens, configs, the sprite library) through its control API.
 Read first (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. The edits of a turn are one step of the editor's history: the server opens it at your first edit and commits it when the turn ends or before undo, redo and the saves.
-Scripts: script_guide (the API, read it first), script_list, script_read, script_write (a Luau file under assets/, on disk at once and outside that step), script_reload, script_log.
+Scripts: script_guide (the API, read it first), script_list, script_read, script_write (a Luau file under assets/, on disk at once and outside that step), script_reload, script_log, script_run (plays the scene for a moment, stops it, answers errors and log).
 Images come from the editor's art session: generate_image starts a run of a free preset, generate_status shows it, accept_image takes a variant into the sprite library.
 Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture), view_variant (a picture of a variant of the run), game_docs (the game's markdown docs, read only).
 """
@@ -74,6 +74,11 @@ class EditorLink:
             except (SessionError, ControlError, HandshakeError, ConnectionClosed, OSError) as error:
                 raise ToolError(NOT_REACHABLE.format(host=self.host, port=self.port, reason=error)) from error
             self.group.forget()  # the editor rolled back the group of a connection that was lost
+
+    def call(self, method: str, params: dict[str, Any]) -> Any:
+        """A control call that connects again after a loss, for a tool that has to end what it began."""
+        self.ensure_connected()
+        return self.session.call(method, params)
 
     def wrap(self, tool: Callable[..., Any], name: str) -> Callable[..., Any]:
         """The tool with the link made first and, for the tools named in agentchat_tools.py, the turn's group opened or committed first. It keeps the
@@ -157,7 +162,24 @@ def make_script_tools(link: EditorLink) -> dict[str, Callable[..., Any]]:
         """
         return agentchat_scripts.script_guide(link.session.call, type)
 
-    return {"script_guide": script_guide}
+    @guarded
+    def script_run(frames: int = agentchat_scripts.DEFAULT_FRAMES, clicks: list[str] | None = None, watch: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        """Checks the scripts by running the game in the editor for a moment: Play, a few frames, the clicks, `frames` frames, Stop. It always stops.
+
+        frames: 1 to 600, default 120 (two seconds; in an editor with a window they are frames of the real clock, so what grows with time is only
+        near that). clicks: at most 8 names of visible buttons, as the elements of the scene's canvases are named, pressed one after another
+        before the frames. watch: at most 16 of {node, component, path}, fields read at the end of the run as scene_get reads them.
+        Answers {frames, errors: [{node, script, error}], watched: [{node, component, path, value}], log: [{level, message}], dropped}: errors are the
+        script components that failed, log what scripts printed and their errors, dropped how many lines are left out; `unchecked` counts script
+        components over the limit, whose errors are only in the log.
+        Stop brings the scene back as it was before the run, node ids included: what the scripts and the clicks changed is gone. A canvas that comes
+        from a `source` file is read from that file again, so an unsaved edit of its elements is lost. It ends the turn's edit step.
+        Refused when the game already runs (it is the person's) and outside the editor; a click that cannot be made (not_found, not_clickable) ends
+        the run with that error.
+        """
+        return agentchat_scripts.script_run(link.call, frames, clicks, watch)
+
+    return {"script_guide": script_guide, "script_run": script_run}
 
 
 def make_context_tools(link: EditorLink) -> dict[str, Callable[..., Any]]:
@@ -216,7 +238,7 @@ def make_server(host: str, port: int, label: str = DEFAULT_LABEL) -> tuple[MCPSe
     for name, tool in make_artgen_tools(link).items():
         server.add_tool(tool, name=name)
     for name, tool in make_script_tools(link).items():
-        server.add_tool(tool, name=name)
+        server.add_tool(link.wrap(tool, name), name=name)  # for `script_run`, which ends the turn's group
     for name, tool in make_context_tools(link).items():
         server.add_tool(tool, name=name)
     return server, link
