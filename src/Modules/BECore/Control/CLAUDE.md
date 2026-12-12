@@ -117,7 +117,7 @@ Off by default (`--control`, `control="true"`); the command line beats the attri
 | `BECore/Audio/AudioControl` | `audio_state`, `audio_set`; `Audio/CLAUDE.md` |
 | `BECore/Bindings/BindingsControl` | `bindings_state`; `Bindings/CLAUDE.md` |
 | `Physics/Physics*Control` | `physics_debug_draw`, `physics_pause`, `physics_step`; `Physics/CLAUDE.md` |
-| `LuauHost/ScriptControl` | `script_reload` (`{path?}`); `LuauHost/CLAUDE.md`, "Hot reload" |
+| `LuauHost/ScriptControl` | `script_*`; `LuauHost/CLAUDE.md`, "Control methods" |
 | `BECore/Tutorial/TutorialControl` | `tutorial_state`, `tutorial_start` (`{id, replay?}`), `tutorial_advance`, `tutorial_skip`; `Tutorial/CLAUDE.md` |
 | `BECore/Values/Explain/ValueExplainControl` | `explain_value` (`{root, path, context?}`; `Values/Explain/CLAUDE.md`) |
 | `Widgets/AgentChat/AgentChatSession` (editor) | `agentchat_poll`, `_delta`, `_tool`, `_done` (the sidecar's pull and reports), `agentchat_send`, `_stop`, `_clear`, `agentchat_state`; `Widgets/AgentChat/CLAUDE.md` |

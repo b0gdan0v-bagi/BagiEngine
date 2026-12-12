@@ -52,6 +52,14 @@ The file of a script is watched while a component that started it, or failed to,
 
 **On a web page** nothing watches files. `script_reload` (over the control link, so a web Debug build) or, in the editor page, a Stop and a new Play read them again, from the page's own file system. The browser's console gets each line of an error's stack trace as an error of its own, so a smoke that expects one allows them all.
 
+## Control methods
+
+`ScriptControl.h` holds the contract of `script_list`, `script_read`, `script_write`, `script_reload` and `script_log`.
+
+- A write is a file on disk at once: a script is no document with an edit history, and a reload reads the file, so Undo does not take a write back. With `--content-overlay` it goes into the copy. A client writes scripts and nothing else.
+- A text that does not compile is written too: the client mends the file it sees.
+- `script_log` is what `log_since` does not keep: every line this module logged, `print` included. A line is chosen by the folder of its log site, so what another module says about a script is not there.
+
 ## Events
 
 ```lua
@@ -113,4 +121,4 @@ The VM is built with `LUA_USE_LONGJMP`: `lua_error`, `luaL_error` and `luaL_chec
 
 **Where the zero-allocation line is:** the script tier allocates in the VM and collects garbage; the engine side of a hook call allocates nothing in a steady frame; a scene with no script pays nothing. After the first use, reading, writing and calling scalars and `vector` values through cached objects, `self:component`, `self:find` and calling a method of an instance allocate nothing in the engine or in the VM. A table of a math value, a text and the table of an event allocate in the VM; a refusal allocates in both.
 
-Tests: `tests/BECore/LuauHostTest.cpp` (the binding), `LuauScriptTest.cpp` (classes and calls), `ScriptComponentTest.cpp` and `ScriptReloadTest.cpp`; the engine's allocation counts need `macos-profile`, the VM's do not.
+Tests: `tests/BECore/LuauHostTest.cpp` (the binding), `LuauScriptTest.cpp` (classes and calls), `ScriptComponentTest.cpp`, `ScriptReloadTest.cpp` and `ScriptControlTest.cpp`; the engine's allocation counts need `macos-profile`, the VM's do not.
