@@ -213,7 +213,7 @@ namespace BECore {
             for (const PhysicsColliderRecord3D& record : state.colliders.GetAll()) {
                 const ColliderComponent* const collider = record.component;
                 const JPH::Shape* const shape = record.shape != nullptr ? record.shape.GetPtr() : record.sensorShape.GetPtr();
-                if (collider == nullptr || shape == nullptr || !collider->IsEnabled()) {
+                if (collider == nullptr || shape == nullptr || !collider->IsEnabled() || record.character != nullptr) {
                     continue;
                 }
                 // Asked of the tree: the owner the record remembers may have left since the last step

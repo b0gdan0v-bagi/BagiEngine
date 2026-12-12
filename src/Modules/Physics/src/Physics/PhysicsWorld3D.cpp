@@ -10,6 +10,7 @@
 #include <Physics/Components/PhysicsWorld3DComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
+#include <Physics/Jolt/Character/PhysicsCharacters3D.h>
 #include <Physics/Jolt/PhysicsBodySync3D.h>
 #include <Physics/Jolt/PhysicsColliderShapes3D.h>
 #include <Physics/Jolt/PhysicsColliderSync3D.h>
@@ -118,21 +119,24 @@ namespace BECore {
         state.bodies.Compact();
         state.colliders.Compact();
         state.joints.Compact();
+        state.characters.Compact();
         if (!IsBuilt()) {
             Build(component);
         }
         ReadStructure();
         SyncPhysicsBodies3D(state, deltaTime);
+        SyncPhysicsCharacters3D(state);
         SyncPhysicsColliders3D(state);
         SyncPhysicsBodyShapes3D(state);
         SyncPhysicsJoints3D(state);
-        // The bodies hold the shapes of the colliders that are there now, so nothing points to these any more
-        state.retiredTags.clear();
         if (state.broadPhaseFresh) {
             // Jolt's advice for the bodies a world starts with
             state.broadPhaseFresh = false;
             state.world.GetSystem().OptimizeBroadPhase();
         }
+        StepPhysicsCharacters3D(state, deltaTime);
+        // The bodies hold the shapes of the colliders that are there now, so nothing points to these any more
+        state.retiredTags.clear();
         state.listener.SetHitSpeed(state.built.hitSpeedThreshold);
         const PhysicsDebugDrawOptions& debug = PhysicsDebugDraw::GetInstance().GetOptions();
         state.listener.SetKeepPlaces(debug.enabled && debug.contacts);
@@ -181,6 +185,11 @@ namespace BECore {
         if (!IsBuilt()) {
             return;
         }
+        // A character holds its system, so it goes first
+        for (PhysicsCharacterRecord3D& record : state.characters.GetAll()) {
+            record = PhysicsCharacterRecord3D{record.component};
+        }
+        state.nextCharacterId = 1;
         state.world.Reset();
         // A record keeps nothing of a world that is gone
         for (PhysicsBodyRecord3D& record : state.bodies.GetAll()) {
@@ -284,6 +293,12 @@ namespace BECore {
             record.tag->collider = nullptr;
             _state->retiredTags.push_back(eastl::move(record.tag));
         }
+        for (PhysicsCharacterRecord3D& character : _state->characters.GetAll()) {
+            if (character.collider == &component) {
+                DropPhysicsCharacter3D(character);
+                character.collider = nullptr;
+            }
+        }
         _state->colliders.Remove(component);
     }
 
@@ -291,6 +306,79 @@ namespace BECore {
         PhysicsColliderRecord3D& record = _state->colliders.Get(component);
         record.stale = true;
         record.preview.stale = true;
+    }
+
+    void PhysicsWorld3D::AddCharacter(CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) {
+        _state->characters.Add(component);
+        _state->structureStale = true;
+    }
+
+    void PhysicsWorld3D::RemoveCharacter(CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) {
+        DropPhysicsCharacter3D(_state->characters.Get(component));
+        _state->characters.Remove(component);
+        // Its colliders may now belong to a body above
+        _state->structureStale = true;
+    }
+
+    void PhysicsWorld3D::ApplyEnabled(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) {
+        if (!component.IsEnabled()) {
+            DropPhysicsCharacter3D(_state->characters.Get(component));
+        }
+    }
+
+    void PhysicsWorld3D::ApplyChange(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) {
+        _state->characters.Get(component).stale = true;
+    }
+
+    void PhysicsWorld3D::Jump(const CharacterControllerComponent& component, float speed, PassKey<CharacterControllerComponent>) {
+        PhysicsCharacterRecord3D& record = _state->characters.Get(component);
+        if (record.character != nullptr && speed > 0.0f) {
+            record.jumpSpeed = speed;
+        }
+    }
+
+    Vec3 PhysicsWorld3D::FindVelocity(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const {
+        return _state->characters.Get(component).velocity;
+    }
+
+    CharacterGroundState PhysicsWorld3D::FindGroundState(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const {
+        const PhysicsCharacterRecord3D& record = _state->characters.Get(component);
+        if (record.character != nullptr) {
+            switch (record.character->GetGroundState()) {
+                case JPH::CharacterBase::EGroundState::OnGround:
+                    return CharacterGroundState::OnGround;
+                case JPH::CharacterBase::EGroundState::OnSteepGround:
+                    return CharacterGroundState::OnSteepGround;
+                case JPH::CharacterBase::EGroundState::NotSupported:
+                    return CharacterGroundState::NotSupported;
+                case JPH::CharacterBase::EGroundState::InAir:
+                    break;
+            }
+        }
+        return CharacterGroundState::InAir;
+    }
+
+    Vec3 PhysicsWorld3D::FindGroundNormal(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const {
+        const PhysicsCharacterRecord3D& record = _state->characters.Get(component);
+        if (record.character == nullptr || record.character->GetGroundState() == JPH::CharacterBase::EGroundState::InAir) {
+            return {};
+        }
+        return ToVec3(record.character->GetGroundNormal());
+    }
+
+    SceneNode* PhysicsWorld3D::FindGroundNode(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const {
+        return _state->characters.Get(component).ground.Get();
+    }
+
+    void PhysicsWorld3D::ReportCharactersIn2D(PassKey<PhysicsWorld2D>) {
+        for (PhysicsCharacterRecord3D& record : _state->characters.GetAll()) {
+            if (record.component == nullptr || !record.component->IsEnabled() || record.refused == PhysicsCharacterRefusal::TwoDimensional) {
+                continue;
+            }
+            record.refused = PhysicsCharacterRefusal::TwoDimensional;
+            const SceneNode& node = record.component->GetNode();
+            LOG_ERROR("Physics: no character for the node '{}': {}", PhysicsNodePath(node), DescribeCharacterRefusal3D(record.refused, node));
+        }
     }
 
     void PhysicsWorld3D::AddJoint(JointComponent& component, PassKey<JointComponent>) {
@@ -320,6 +408,7 @@ namespace BECore {
         _state->bodies.Sort(order);
         _state->colliders.Sort(order);
         _state->joints.Sort(order);
+        _state->characters.Sort(order);
     }
 
     void PhysicsWorld3D::ReadStructure() {
@@ -335,7 +424,9 @@ namespace BECore {
             record.jointed = false;
         }
         for (PhysicsColliderRecord3D& record : state.colliders.GetAll()) {
-            const SceneNode* const node = FindBodyNode(record.component->GetNode());
+            const SceneNode* const characterNode = FindCharacterNode(record.component->GetNode());
+            record.character = characterNode != nullptr ? FindCharacterComponent(*characterNode) : nullptr;
+            const SceneNode* const node = characterNode == nullptr ? FindBodyNode(record.component->GetNode()) : nullptr;
             record.owner = node != nullptr ? FindBodyComponent(*node) : nullptr;
         }
         for (PhysicsJointRecord3D& record : state.joints.GetAll()) {

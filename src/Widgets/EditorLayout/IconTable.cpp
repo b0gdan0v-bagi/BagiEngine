@@ -42,6 +42,7 @@ namespace BECore {
             {"folder", ICON_LC_FOLDER},
             {"folder-open", ICON_LC_FOLDER_OPEN},
             {"folder-plus", ICON_LC_FOLDER_PLUS},
+            {"footprints", ICON_LC_FOOTPRINTS},
             {"frame", ICON_LC_FRAME},
             {"gamepad-2", ICON_LC_GAMEPAD_2},
             {"globe", ICON_LC_GLOBE},

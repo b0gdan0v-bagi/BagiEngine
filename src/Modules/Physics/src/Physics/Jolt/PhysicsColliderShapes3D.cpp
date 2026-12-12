@@ -49,7 +49,7 @@ namespace BECore {
         }
         // Asked of the tree: the owner the record remembers may have left since the last step
         const SceneNode* const bodyNode = FindBodyNode(collider->GetNode());
-        if (bodyNode == nullptr) {
+        if (bodyNode == nullptr || FindCharacterNode(collider->GetNode()) != nullptr) {
             return {};
         }
         const RigidBodyComponent& body = *FindBodyComponent(*bodyNode);

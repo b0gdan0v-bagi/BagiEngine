@@ -11,6 +11,7 @@
 #include <Physics/Internal/PhysicsRecords.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Internal/PhysicsWireframe3D.h>
+#include <Physics/Jolt/Character/PhysicsCharacters3D.h>
 #include <Physics/Jolt/ColliderShapeBuilder3D.h>
 #include <Physics/Jolt/ColliderTag3D.h>
 #include <Physics/Jolt/JoltJointFilter.h>
@@ -63,16 +64,18 @@ namespace BECore {
 
     struct PhysicsColliderRecord3D {
         ColliderComponent* component = nullptr;
-        RigidBodyComponent* owner = nullptr;  // as the tree was when its structure was last read
-        JPH::ShapeRefC shape;                 // of a solid collider: null while it has none
-        JPH::ShapeRefC sensorShape;           // of a sensor: not in its body, which has no mass or response for it; null while it has none
-        Vector<PhysicsVisitor3D> visitors;    // what the sensor has in it, sorted by (body, sub shape)
-        UniquePtr<ColliderTag3D> tag;         // the user data of its leaf shape: made with the first shape and kept at its address while the record lives
-        PhysicsMaterial material;             // as last checked
-        ColliderPlacement3D built;            // with shape: what the last try to make the shape was for
-        PoolString modelPath;                 // of the model that try took, empty for a shape of sizes: a change of it makes the shape anew
-        bool stale = true;                    // to be made again whatever its placement says
-        bool reported = false;                // what keeps it from being what was written was logged
+        RigidBodyComponent* owner = nullptr;                // as the tree was when its structure was last read
+        CharacterControllerComponent* character = nullptr;  // in place of an owner: of the character node it is on or below; read with `owner`
+        JPH::ShapeRefC shape;                               // of a solid collider: null while it has none
+        JPH::ShapeRefC sensorShape;                         // of a sensor: not in its body, which has no mass or response for it; null while it has none
+        Vector<PhysicsVisitor3D> visitors;                  // what the sensor has in it, sorted by (body, sub shape)
+        UniquePtr<ColliderTag3D> tag;                       // the user data of its leaf shape: made with the first shape and kept at its address while the record lives
+        PhysicsMaterial material;                           // as last checked
+        ColliderPlacement3D built;                          // with shape: what the last try to make the shape was for
+        PoolString modelPath;                               // of the model that try took, empty for a shape of sizes: a change of it makes the shape anew
+        bool stale = true;                                  // to be made again whatever its placement says
+        bool reported = false;                              // what keeps it from being what was written was logged
+        bool leftOutReported = false;                       // that it is no part of its character was logged
         PhysicsColliderPreview3D preview;
     };
 
@@ -98,6 +101,8 @@ namespace BECore {
         PhysicsRecords<PhysicsBodyRecord3D, true> bodies;
         PhysicsRecords<PhysicsColliderRecord3D, true> colliders;
         PhysicsRecords<PhysicsJointRecord3D, true> joints;
+        PhysicsRecords<PhysicsCharacterRecord3D, true> characters;
+        uint32_t nextCharacterId = 1;       // Jolt's id of the next character the world makes
         String pathSegment;                 // scratch of the paths of the joints
         ModelShapeCache3D modelShapes;      // a restored shape never refers to it, so the order is free
         ModelShapeCache3D previewShapes;    // of the shapes made without a world, so that they leave the cooks of the steps alone

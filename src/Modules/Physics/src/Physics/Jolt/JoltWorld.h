@@ -51,6 +51,9 @@ namespace BECore {
         /// asked for would show it
         JPH::EPhysicsUpdateError Step(float deltaTime);
 
+        /// The block a step and the characters take their temporary arrays from; requires a built world
+        [[nodiscard]] JPH::TempAllocator& GetTempAllocator() const;
+
         /// Jolt's own gravity, in metres per second squared
         void SetGravity(const JPH::Vec3& gravity);
 
