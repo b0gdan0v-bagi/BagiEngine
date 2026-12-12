@@ -5,9 +5,12 @@
 #include <BECore/Reflection/PropertyAccess.h>
 #include <Common/LogRecorder.h>
 #include <Physics/Components/PhysicsWorld3DComponent.h>
+#include <Physics/Components/PrismaticJointComponent.h>
+#include <Physics/Components/RevoluteJointComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Components/SphereColliderComponent.h>
 #include <Physics/Components/WeldJointComponent.h>
+#include <cmath>
 
 namespace BECore::Tests {
 
@@ -21,6 +24,13 @@ namespace BECore::Tests {
         constexpr float kSameTurn = 0.999f;
 
         constexpr float kHalfTurnSine = 0.70710678f;
+        constexpr float kDegrees = 180.0f / JPH::JPH_PI;
+        /// How far a resting angle, in degrees, or a resting place may be from a limit or a target
+        constexpr float kAngleHeld = 1.0f;
+
+        /// A world with no gravity whose metre is ten units of the scene
+        constexpr StringView kTenUnits =
+            R"(<node name="World3D"><components><component type="PhysicsWorld3DComponent" unitsPerMeter="10"><gravity x="0" y="0" z="0"/></component></components></node>)";
 
         /// A static body with no collider, which only a joint can name
         String PivotNode(StringView name, float x, float y) {
@@ -29,10 +39,10 @@ namespace BECore::Tests {
         }
 
         /// A dynamic ball at (@p x, @p y, 0), with the attributes @p body of its body and the elements @p fields under it
-        String BobNode(StringView name, float x, float y, StringView body = {}, StringView fields = {}, StringView rotation = {}) {
+        String BobNode(StringView name, float x, float y, StringView body = {}, StringView fields = {}, StringView rotation = {}, float radius = 0.25f) {
             return Format(R"(<node name="{}"><components><component type="TransformComponent" x="{}" y="{}">{}</component><component type="RigidBodyComponent" {}>{}</component>
-                <component type="SphereColliderComponent" radius="0.25"/></components></node>)",
-                          name, x, y, rotation, body, fields);
+                <component type="SphereColliderComponent" radius="{}"/></components></node>)",
+                          name, x, y, rotation, body, fields, radius);
         }
 
         String JointNode(StringView type, StringView name, StringView bodyA, StringView bodyB, StringView children = {}) {
@@ -45,6 +55,30 @@ namespace BECore::Tests {
 
         String WeldNode(StringView name, StringView bodyA, StringView bodyB, StringView children = {}) {
             return JointNode("WeldJointComponent", name, bodyA, bodyB, children);
+        }
+
+        String SliderNode(StringView name, StringView bodyA, StringView bodyB, StringView attributes, StringView axis) {
+            return Format(R"(<node name="{}"><components><component type="PrismaticJointComponent" bodyA="{}" bodyB="{}" {}>{}</component></components></node>)", name, bodyA, bodyB, attributes, axis);
+        }
+
+        /// A hinge of @p bob, half a metre along +X of the pivot @p pivot, with the attributes @p attributes and the axis @p axis
+        String ArmNode(StringView name, StringView pivot, StringView bob, StringView attributes, StringView axis = R"(<axis x="0" y="0" z="1"/>)") {
+            return Format(R"(<node name="{}"><components><component type="RevoluteJointComponent" bodyA="{}" bodyB="{}" {}>{}<anchorB x="-0.5" y="0" z="0"/></component></components></node>)", name,
+                          pivot, bob, attributes, axis);
+        }
+
+        /**
+         * @brief A pivot at (0, @p y, 0) and a ball half a metre along +X of it, as wide as that arm
+         *
+         * A small ball on a long arm turns far easier than it moves, and the solver then stops short of a limit and falls asleep there
+         */
+        String Arm(StringView pivot, StringView bob, float y) {
+            return Format("{}{}", PivotNode(pivot, 0.0f, y), BobNode(bob, 0.5f, y, {}, {}, {}, 0.5f));
+        }
+
+        /// A pivot and a bob on the same place, (@p x, 0, 0), with no collider on the pivot to push the bob off
+        String Rail(StringView pivot, StringView bob, float x) {
+            return Format("{}{}", PivotNode(pivot, x, 0.0f), BobNode(bob, x, 0.0f));
         }
 
         /// A pivot at (0, 5, 0) and a ball hanging a metre below it on a hinge, which is at rest from the start
@@ -88,6 +122,19 @@ namespace BECore::Tests {
             /// Turns the node of @p node by 30 degrees about Z
             void TurnNode(StringView node) const {
                 Require(Node(node).FindTransform()).SetRotation({0.0f, 0.0f, 0.25881905f, 0.96592583f});
+            }
+
+            /// The angle of the arm from (0, @p y, 0) to @p bob in the XY plane, in degrees, right-handed about +Z
+            float ArmAngle(StringView bob, float y = 0.0f) const {
+                const JPH::Vec3 arm = PositionOfBody(bob) - JPH::Vec3(0.0f, y, 0.0f);
+                return std::atan2(arm.GetY(), arm.GetX()) * kDegrees;
+            }
+
+            /// Writes the number field @p field of @p component as the inspector does
+            template <typename T>
+            void Write(T& component, StringView field, double value) const {
+                ASSERT_TRUE(SetProperty(TypedRef::Of(component), field, PropertyValue(value), {}).has_value()) << String(field).c_str();
+                component.OnPropertyWritten(field);
             }
 
             void Remove(StringView node) const {
@@ -255,6 +302,131 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Constraints(), 2u);
         EXPECT_NEAR((PositionOfBody("C") - PositionOfBody("A")).GetX(), 2.0f, kHeld);
+    }
+
+    TEST_F(PhysicsJoint3DTest, APositiveMotorSpeedTurnsRightHandedAboutTheAxisAndSlidesAlongIt) {
+        constexpr StringView kMotor = R"(enableMotor="true" motorSpeed="1" maxMotorTorque="100")";
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}{}", kTenUnits, Arm("Pivot", "Bob", 0.0f), ArmNode("Hinge", "Pivot", "Bob", kMotor, R"(<axis x="0" y="1" z="0"/>)"), Rail("Stop", "Car", 30.0f),
+                                            SliderNode("Slider", "Stop", "Car", R"(enableMotor="true" motorSpeed="5" maxMotorForce="100")", R"(<axis x="0" y="0.6" z="0.8"/>)"))));
+
+        Step(kStepsPerSecond);
+
+        // A radian about +Y takes +X towards -Z
+        const Vec3 bob = Require(Node("Bob").FindTransform()).GetPosition();
+        EXPECT_NEAR(bob.x, 0.5f * std::cos(1.0f), 0.05f);
+        EXPECT_NEAR(bob.y, 0.0f, 0.05f);
+        EXPECT_NEAR(bob.z, -0.5f * std::sin(1.0f), 0.05f);
+        // 5 units a second along the axis, from where it was made
+        const Vec3 car = Require(Node("Car").FindTransform()).GetPosition();
+        EXPECT_NEAR(car.x, 30.0f, 0.05f);
+        EXPECT_NEAR(car.y, 3.0f, 0.2f);
+        EXPECT_NEAR(car.z, 4.0f, 0.2f);
+    }
+
+    TEST_F(PhysicsJoint3DTest, ALimitHoldsASwingAlsoWhereItsRangeDoesNotContainTheZero) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}{}{}{}", kWorld3D, Arm("P1", "Above", 0.0f), ArmNode("H1", "P1", "Above", R"(enableLimit="true" lowerAngle="20" upperAngle="40")"),
+                                            Arm("P2", "Below", 10.0f), ArmNode("H2", "P2", "Below", R"(enableLimit="true" lowerAngle="-40" upperAngle="-20")"), Arm("P3", "Exact", 20.0f),
+                                            ArmNode("H3", "P3", "Exact", R"(enableLimit="true" lowerAngle="30" upperAngle="30")"))));
+
+        Step(3 * kStepsPerSecond);
+
+        // Gravity takes each to the lower end of its range
+        EXPECT_NEAR(ArmAngle("Above"), 20.0f, kAngleHeld);
+        EXPECT_NEAR(ArmAngle("Below", 10.0f), -40.0f, kAngleHeld);
+        EXPECT_NEAR(ArmAngle("Exact", 20.0f), 30.0f, kAngleHeld);
+    }
+
+    TEST_F(PhysicsJoint3DTest, ALimitHoldsASlideAlsoWhereItsRangeDoesNotContainTheZero) {
+        constexpr StringView kUp = R"(<axis x="0" y="1" z="0"/>)";
+        ASSERT_NO_FATAL_FAILURE(
+            Load(Format("{}{}{}{}{}{}{}", kWorld3D, Rail("P1", "Above", 0.0f), SliderNode("S1", "P1", "Above", R"(enableLimit="true" lowerTranslation="1" upperTranslation="2")", kUp),
+                        Rail("P2", "Below", 5.0f), SliderNode("S2", "P2", "Below", R"(enableLimit="true" lowerTranslation="-2" upperTranslation="-1")", kUp), Rail("P3", "Exact", 10.0f),
+                        SliderNode("S3", "P3", "Exact", R"(enableLimit="true" lowerTranslation="1.5" upperTranslation="1.5")", kUp))));
+
+        Step(3 * kStepsPerSecond);
+
+        EXPECT_NEAR(PositionOfBody("Above").GetY(), 1.0f, kHeld);
+        EXPECT_NEAR(PositionOfBody("Below").GetY(), -2.0f, kHeld);
+        EXPECT_NEAR(PositionOfBody("Exact").GetY(), 1.5f, kHeld);
+    }
+
+    TEST_F(PhysicsJoint3DTest, ASpringPullsToItsTargetWithinTheLimitAndAt0HertzPullsNothing) {
+        constexpr StringView kSpring = R"(enableSpring="true" springHertz="2" springDampingRatio="1" targetAngle="45")";
+        constexpr StringView kAlongX = R"(<axis x="1" y="0" z="0"/>)";
+        ASSERT_NO_FATAL_FAILURE(
+            Load(Format("{}{}{}{}{}{}{}{}{}{}{}{}{}", kStillWorld, Arm("P1", "Free", 0.0f), ArmNode("H1", "P1", "Free", kSpring), Arm("P2", "Stopped", 10.0f),
+                        ArmNode("H2", "P2", "Stopped", Format("{} enableLimit=\"true\" lowerAngle=\"-10\" upperAngle=\"30\"", kSpring)), Arm("P3", "Shifted", 20.0f),
+                        ArmNode("H3", "P3", "Shifted", R"(enableSpring="true" springHertz="2" springDampingRatio="1" targetAngle="30" enableLimit="true" lowerAngle="20" upperAngle="40")"),
+                        Arm("P4", "Loose", 30.0f), ArmNode("H4", "P4", "Loose", R"(enableSpring="true" springHertz="0" targetAngle="45")"), Rail("P5", "Car", 40.0f),
+                        SliderNode("S1", "P5", "Car", R"(enableSpring="true" springHertz="2" springDampingRatio="1" targetTranslation="1.5")", kAlongX), Rail("P6", "Bounded", 50.0f),
+                        SliderNode("S2", "P6", "Bounded",
+                                   R"(enableSpring="true" springHertz="2" springDampingRatio="1" targetTranslation="1.5" enableLimit="true" lowerTranslation="1" upperTranslation="2")", kAlongX))));
+
+        Step(4 * kStepsPerSecond);
+
+        EXPECT_NEAR(ArmAngle("Free"), 45.0f, kAngleHeld);
+        EXPECT_NEAR(ArmAngle("Stopped", 10.0f), 30.0f, kAngleHeld);
+        EXPECT_NEAR(ArmAngle("Shifted", 20.0f), 30.0f, kAngleHeld);
+        EXPECT_NEAR(ArmAngle("Loose", 30.0f), 0.0f, kAngleHeld);
+        EXPECT_NEAR(PositionOfBody("Car").GetX(), 41.5f, kHeld);
+        EXPECT_NEAR(PositionOfBody("Bounded").GetX(), 51.5f, kHeld);
+    }
+
+    TEST_F(PhysicsJoint3DTest, ASliderKeepsTheOtherBodyOnItsAxisAndUnturned) {
+        ASSERT_NO_FATAL_FAILURE(
+            Load(Format("{}{}{}{}", kWorld3D, PivotNode("Pivot", 0.0f, 5.0f), BobNode("Car", 0.0f, 5.0f, {}, R"(<linearVelocity x="1" y="2" z="3"/><angularVelocity x="1" y="2" z="3"/>)"),
+                        SliderNode("Slider", "Pivot", "Car", {}, R"(<axis x="1" y="0" z="0"/>)"))));
+
+        Step(kStepsPerSecond);
+
+        EXPECT_GT(PositionOfBody("Car").GetX(), 0.5f);
+        EXPECT_NEAR(PositionOfBody("Car").GetY(), 5.0f, kHeld);
+        EXPECT_NEAR(PositionOfBody("Car").GetZ(), 0.0f, kHeld);
+        EXPECT_GT(std::abs(TurnOfBody("Car").Dot(JPH::Quat::sIdentity())), kSameTurn);
+    }
+
+    TEST_F(PhysicsJoint3DTest, ALimitWrittenByItsFieldAppliesAndTheZeroStays) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kStillWorld, Arm("Pivot", "Bob", 0.0f),
+                                            ArmNode("Hinge", "Pivot", "Bob", R"(enableLimit="true" lowerAngle="-10" upperAngle="30" enableMotor="true" motorSpeed="2" maxMotorTorque="100")"))));
+        Step(kStepsPerSecond);
+        ASSERT_NEAR(ArmAngle("Bob"), 30.0f, kAngleHeld);
+
+        ASSERT_NO_FATAL_FAILURE(Write(Component<RevoluteJointComponent>("Hinge"), "upperAngle", 60.0));
+        Step(kStepsPerSecond);
+
+        EXPECT_NEAR(ArmAngle("Bob"), 60.0f, kAngleHeld);
+        EXPECT_EQ(Constraints(), 1u);
+    }
+
+    TEST_F(PhysicsJoint3DTest, AMotorStartedByItsSetterTurnsASleepingPair) {
+        constexpr StringView kWithTorque =
+            R"(<node name="Hinge"><components><component type="RevoluteJointComponent" bodyA="Pivot" bodyB="Bob" maxMotorTorque="100"><anchorB x="0" y="1" z="0"/></component></components></node>)";
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}", kWorld3D, PivotNode("Pivot", 0.0f, 5.0f), BobNode("Bob", 0.0f, 4.0f), kWithTorque)));
+        Step(2 * kStepsPerSecond);
+        ASSERT_FALSE(IsAwake("Bob"));
+
+        RevoluteJointComponent& hinge = Component<RevoluteJointComponent>("Hinge");
+        hinge.SetMotorSpeed(1.0f);
+        hinge.SetMotorEnabled(true);
+        Step(kStepsPerSecond);
+
+        // A radian about +Z from hanging down
+        EXPECT_NEAR(PositionOfBody("Bob").GetX(), std::sin(1.0f), 0.05f);
+    }
+
+    TEST_F(PhysicsJoint3DTest, WithTheMotorAndTheSpringBothEnabledTheMotorDrivesAndItIsSaidOnce) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kStillWorld, Arm("Pivot", "Bob", 0.0f),
+                                            ArmNode("Hinge", "Pivot", "Bob", R"(enableMotor="true" motorSpeed="1" maxMotorTorque="100" enableSpring="true" springHertz="5" targetAngle="-45")"))));
+        LogRecorder log;
+
+        for (int i = 0; i < kStepsPerSecond; ++i) {
+            Component<RevoluteJointComponent>("Hinge").SetMotorSpeed(1.0f);
+            Step();
+        }
+        LogEvent::Flush();
+
+        EXPECT_NEAR(ArmAngle("Bob"), kDegrees, kAngleHeld);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"Hinge", "the spring is ignored"}), 1u);
     }
 
 }  // namespace BECore::Tests

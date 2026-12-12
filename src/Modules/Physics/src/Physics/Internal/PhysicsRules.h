@@ -206,6 +206,9 @@ namespace BECore {
     /// The error that says why @p joint has no joint; @p refusal is not None
     void ReportPhysicsJointRefusal(PhysicsJointRefusal refusal, const JointComponent& joint, ComponentProblems& problems);
 
+    /// The warning of a hinge or a slider of a 3D world that has both its motor and its spring enabled
+    void ReportIgnoredJointSpring3D(ComponentProblems& problems);
+
     /// The path of @p node, for a message
     [[nodiscard]] String PhysicsNodePath(const SceneNode& node);
 

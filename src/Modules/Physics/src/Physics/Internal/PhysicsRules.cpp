@@ -341,6 +341,10 @@ namespace BECore {
         }
     }
 
+    void ReportIgnoredJointSpring3D(ComponentProblems& problems) {
+        problems.Add(ContentSeverity::Warning, "enableSpring", "a 3D joint has one motor: with 'enableMotor' on, the spring is ignored");
+    }
+
     String PhysicsNodePath(const SceneNode& node) {
         String path;
         AppendSceneNodePath(path, node);

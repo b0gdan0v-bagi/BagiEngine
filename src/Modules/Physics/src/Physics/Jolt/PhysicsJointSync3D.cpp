@@ -46,13 +46,27 @@ namespace BECore {
             record.refused = refusal;
         }
 
+        /// Takes the written fields into the values of @p record
         void CheckValues(PhysicsJointRecord3D& record, float unitsPerMeter) {
             ComponentProblems problems;
             PhysicsJointBuilder builder(unitsPerMeter, problems, PhysicsWorldKind::ThreeD);
             record.component->BuildJoint(builder);
             record.values = builder.GetValues();
             record.stale = false;
+            // A game may write a motor speed at every step, so this is said only as it appears
+            const bool oneMotor = record.values.kind == PhysicsJointKind::Revolute || record.values.kind == PhysicsJointKind::Prismatic;
+            const bool springIgnored = oneMotor && record.values.enableMotor && record.values.enableSpring;
+            if (springIgnored && !record.springIgnored) {
+                ReportIgnoredJointSpring3D(problems);
+            }
+            record.springIgnored = springIgnored;
             LogPhysicsProblems(*record.component, problems);
+        }
+
+        /// True when a live constraint is driven the same by both; what else differs shows in its frames
+        bool IsSameDrive(const PhysicsJointValues& left, const PhysicsJointValues& right) {
+            return left.enableMotor == right.enableMotor && left.motorSpeed == right.motorSpeed && left.maxEffort == right.maxEffort && left.enableSpring == right.enableSpring &&
+                   left.hertz == right.hertz && left.dampingRatio == right.dampingRatio && left.target == right.target;
         }
 
         /**
@@ -105,8 +119,11 @@ namespace BECore {
                 Withhold(state, record, PhysicsJointRefusal::None);
                 return;
             }
+            bool driveChanged = false;
             if (record.stale) {
+                const PhysicsJointValues before = record.values;
                 CheckValues(record, state.built.unitsPerMeter);
+                driveChanged = !IsSameDrive(before, record.values);
             }
             if (record.values.badAxis) {
                 Withhold(state, record, PhysicsJointRefusal::BadAxis);
@@ -127,7 +144,8 @@ namespace BECore {
                 record.reference = (joltA->GetRotation().Conjugated() * joltB->GetRotation()).Normalized();
             }
             // Asked at every step, since a write of an anchor, a scale or a shape (which moves the centre of mass) tells the constraint nothing
-            const PhysicsJointFrames3D frames{*anchorA - joltA->GetShape()->GetCenterOfMass(), *anchorB - joltB->GetShape()->GetCenterOfMass(), UnitAxis(record.values)};
+            PhysicsJointFrames3D frames{*anchorA - joltA->GetShape()->GetCenterOfMass(), *anchorB - joltB->GetShape()->GetCenterOfMass(), UnitAxis(record.values)};
+            SetPhysicsJointRange3D(frames, record.values);
             if (record.constraint == nullptr || !(frames == record.made)) {
                 DropPhysicsJoint3D(state, record);
                 record.constraint = MakePhysicsConstraint3D(record.values, frames, record.reference, *joltA, *joltB);
@@ -135,12 +153,16 @@ namespace BECore {
                     return;
                 }
                 record.made = frames;
+                DrivePhysicsConstraint3D(*record.constraint, record.values, frames.mid);
                 state.world.GetSystem().AddConstraint(record.constraint);
                 WakeJoined(state, record);
                 return;
             }
+            if (driveChanged) {
+                DrivePhysicsConstraint3D(*record.constraint, record.values, frames.mid);
+            }
             // Of a body that was moved or reshaped from outside: waking what touches it does not reach what hangs on it
-            if (bodyA.wake || bodyB.wake) {
+            if (driveChanged || bodyA.wake || bodyB.wake) {
                 WakeJoined(state, record);
             }
         }

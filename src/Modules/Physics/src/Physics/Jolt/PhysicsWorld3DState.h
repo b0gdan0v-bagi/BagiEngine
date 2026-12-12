@@ -72,6 +72,7 @@ namespace BECore {
         PhysicsJointValues values;                                // of the fields as last checked
         PhysicsJointRefusal refused = PhysicsJointRefusal::None;  // why there is no joint, and that was logged
         bool stale = true;                                        // written since the fields were checked
+        bool springIgnored = false;                               // the motor and the spring are both enabled, and that was logged
     };
 
     /// What a PhysicsWorld3D holds
