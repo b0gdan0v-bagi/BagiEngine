@@ -30,7 +30,7 @@ FRAMES_TO_SETTLE = 8 * 60
 
 FIELD_3D = "PhysicsField3D"
 PORTION_3D = "Physics3DPortion"
-STATIC_BODIES_3D = 5  # the terrain and four walls
+SCENE_BODIES_3D = 16  # the terrain, four walls, the gallows and the ten parts of its figure
 PORTION_3D_SIZE = 12
 FIELD_2D = "PhysicsField"
 PORTION_2D = "PhysicsPortion"
@@ -63,7 +63,7 @@ def pour_in_3d(exe: Path) -> None:
     try:
         session.launch(exe=str(exe), extra=["--physics3d"])
         session.step(2, FRAME_SECONDS)
-        assert session.call("physics_pause", {"paused": True})["bodies"] == STATIC_BODIES_3D
+        assert session.call("physics_pause", {"paused": True})["bodies"] == SCENE_BODIES_3D
         session.call("physics_pause", {"paused": False})
 
         press = session.call("ui_click", {"name": PORTION_3D})
@@ -78,7 +78,7 @@ def pour_in_3d(exe: Path) -> None:
         report = session.call("physics_pause", {"paused": True})
         print("world:", report)
         assert report["built"] and report["paused"]
-        assert report["bodies"] == STATIC_BODIES_3D + PORTION_3D_SIZE
+        assert report["bodies"] == SCENE_BODIES_3D + PORTION_3D_SIZE
         assert report["contacts"] > 0
         for node in objects:
             height = position_of(session, node)["y"]

@@ -48,8 +48,9 @@ A left press on the field pours a portion of balls there, the button one near th
 
 `DemoPhysics3D` (3D physics as content, `Physics/Jolt/CLAUDE.md`; a field of 12 by 12 m): a static **mesh** terrain (`assets/models/demo_terrain.glb`: low hills and a ramp up to a shelf at the back, collided as the same model it draws), four wall boxes, a camera above with a shadow, and the node `PhysicsField3D`, the pointer target, holding them and the poured objects. `DemoPhysics3DFieldComponent` pours balls, crates, capsules and crystals (`nodes/DemoBall3D`, `DemoCrate3D`, `DemoPill3D`, `DemoCrystal3D`, the last a **hull** of `demo_crystal.glb`).
 
-- **The click** is the camera's ray through the pointer cut with the plane `y = groundHeight` (the terrain's height: a plane at the starting height put the point of a tilted camera 6 m off) and **floored to whole metres**, the objects starting at `spawnHeight` over it (the whole-unit rule of the 2D scene). The button pours at the ramp; the kinds cycle by tables of whole numbers.
-- **The engine draws no sphere or capsule**, so a ball and a capsule are rounded boxes of the collider's reach (the physics is exact, only the picture is rounded). The two models are written by `assets/make_physics_models.py` and committed. No scenario has a picture of it: a headless run draws no 3D.
+- **The click** is the camera's ray through the pointer cut with the plane `y = groundHeight` (the terrain's height: a plane at the starting height put the point of a tilted camera 6 m off) and **floored to whole metres**, objects starting `spawnHeight` over it (as in 2D). The button pours at the ramp; kinds cycle by tables of whole numbers.
+- **The engine draws no sphere or capsule**, so a ball and a capsule are rounded boxes of the collider's reach (the physics is exact, only the picture is rounded). `assets/make_physics_models.py` writes the two models. No scenario has a picture of it (headless draws no 3D).
+- **`Puppet`**, a jointed figure roped to a gallows, is inline: joint paths start at the scene root.
 
 ## The scene switcher
 

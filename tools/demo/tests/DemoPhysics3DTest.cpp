@@ -12,6 +12,7 @@
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Scene/SceneNodePath.h>
 #include <BECore/UI/UIStrings.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
@@ -23,9 +24,13 @@
 #include <Physics/Components/BoxColliderComponent.h>
 #include <Physics/Components/CapsuleColliderComponent.h>
 #include <Physics/Components/ConvexHullColliderComponent.h>
+#include <Physics/Components/DistanceJointComponent.h>
+#include <Physics/Components/JointComponent.h>
 #include <Physics/Components/MeshColliderComponent.h>
+#include <Physics/Components/RevoluteJointComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Components/SphereColliderComponent.h>
+#include <Physics/Components/WeldJointComponent.h>
 #include <Physics/PhysicsSimulation.h>
 #include <Physics/PhysicsWorld3D.h>
 #include <bit>
@@ -44,8 +49,16 @@ namespace BECore::Demo::Tests {
         constexpr const char* kPortion = "Physics3DPortion";
         constexpr int kSecond = 60;  // fixed steps
         constexpr int kDeterminismSteps = 600;
-        // The static bodies of the scene: the terrain and four walls
-        constexpr int32_t kStaticBodies = 5;
+        // The bodies the scene starts with: the terrain, four walls, the gallows and the ten parts of the figure that hangs from it
+        constexpr int32_t kSceneBodies = 16;
+        constexpr const char* kFigure = "Puppet";
+        constexpr const char* kFigureTorso = "Torso";
+        constexpr int32_t kFigureJoints = 10;
+        constexpr float kFigureRope = 0.5f;  // the most the rope of the figure lets out (config/SceneConfig.xml)
+        // The highest the centre of a part may come to the terrain under the gallows: a hill and half the longest part
+        constexpr float kClearOfTheGround = 0.6f;
+        // How far the solver may leave two anchors that a joint holds together
+        constexpr float kJointSlack = 0.05f;
         constexpr float kPixelsFromTop = 1.0f;
         // The camera of the scene (config/SceneConfig.xml): 13 m up and 12 m in front of the middle, pitched down by 2 * asin(0.390731)
         constexpr float kCameraHeight = 13.0f;
@@ -95,6 +108,33 @@ namespace BECore::Demo::Tests {
                 }
             }
             return lines;
+        }
+
+        /// The joint of a part of the figure, of one of the three kinds it has; none for the gallows
+        const JointComponent* FindJoint(const SceneNode& node) {
+            if (const auto rope = node.GetComponent<DistanceJointComponent>()) {
+                return rope.Get();
+            }
+            if (const auto weld = node.GetComponent<WeldJointComponent>()) {
+                return weld.Get();
+            }
+            return node.GetComponent<RevoluteJointComponent>().Get();
+        }
+
+        /// Where the point @p anchor of @p node, a child of a node at the scene's origin, is in the scene
+        Vec3 ScenePoint(const SceneNode& node, const Vec3& anchor) {
+            const TransformComponent& transform = Require(node.GetComponent<TransformComponent>());
+            return transform.GetPosition() + transform.GetRotation().Rotate(anchor);
+        }
+
+        /// @p scene without the text of the figure, which stands between its node and the panel's; empty when either is missing
+        String WithoutTheFigure(const String& scene) {
+            const size_t from = scene.find("<node name=\"Puppet\">");
+            const size_t to = scene.find("<node name=\"Physics3DPanel\"");
+            if (from == String::npos || to == String::npos || to < from) {
+                return {};
+            }
+            return scene.substr(0, from) + scene.substr(to);
         }
 
         bool IsWhole(float value) {
@@ -199,7 +239,34 @@ namespace BECore::Demo::Tests {
         ASSERT_NE(World(), nullptr);
         EXPECT_TRUE(World()->IsBuilt());
         const PhysicsSimulationReport report = PhysicsSimulation::GetInstance().MakeReport();
-        EXPECT_EQ(report.bodies, kStaticBodies);
+        EXPECT_EQ(report.bodies, kSceneBodies);
+        ExpectNothingLogged();
+    }
+
+    TEST_F(DemoPhysics3DTest, TheHangingFigureSwingsAndStaysTogether) {
+        const TransformComponent& torso = Require(Node(kFigureTorso).GetComponent<TransformComponent>());
+        const Vec3 start = torso.GetPosition();
+        Steps(kSecond / 2);
+        EXPECT_GT((torso.GetPosition() - start).Length(), 0.1f) << "the figure does not move";
+
+        Steps(6 * kSecond);
+
+        int32_t joints = 0;
+        for (const auto& part : Node(kFigure).GetChildren()) {
+            const JointComponent* const joint = FindJoint(*part);
+            if (!joint) {
+                continue;  // the gallows
+            }
+            ++joints;
+            const auto first = FindSceneNodeByPath(GetScene().GetRootNode(), joint->GetBodyA());
+            const auto second = FindSceneNodeByPath(GetScene().GetRootNode(), joint->GetBodyB());
+            ASSERT_TRUE(first && *first && second && *second) << part->GetName().CStr();
+            const float apart = (ScenePoint(**first, joint->GetAnchorA()) - ScenePoint(**second, joint->GetAnchorB())).Length();
+            const float most = part->GetComponent<DistanceJointComponent>() ? kFigureRope + kJointSlack : kJointSlack;
+            EXPECT_LT(apart, most) << part->GetName().CStr();
+            EXPECT_GT(Require(part->GetComponent<TransformComponent>()).GetPosition().y, kClearOfTheGround) << part->GetName().CStr();
+        }
+        EXPECT_EQ(joints, kFigureJoints);
         ExpectNothingLogged();
     }
 
@@ -240,7 +307,7 @@ namespace BECore::Demo::Tests {
         EXPECT_TRUE(HasBelow<MeshColliderComponent>(Node("Terrain")));
         const PhysicsSimulationReport report = PhysicsSimulation::GetInstance().MakeReport();
         EXPECT_TRUE(report.built);
-        EXPECT_EQ(report.bodies, kStaticBodies + _field->_portion) << "a body of the portion was refused";
+        EXPECT_EQ(report.bodies, kSceneBodies + _field->_portion) << "a body of the portion was refused";
         ExpectNothingLogged();
     }
 
@@ -299,7 +366,7 @@ namespace BECore::Demo::Tests {
         EXPECT_EQ(Objects().size(), 8u);
         EXPECT_EQ(first->TryGetScene(), nullptr);
         const PhysicsSimulationReport report = PhysicsSimulation::GetInstance().MakeReport();
-        EXPECT_EQ(report.bodies, kStaticBodies + 8) << "the body of a removed object stayed in the world";
+        EXPECT_EQ(report.bodies, kSceneBodies + 8) << "the body of a removed object stayed in the world";
     }
 
     // The terrain is a model that the mesh collider takes: with no collider the objects would fall for ever, since nothing else is under them
@@ -346,7 +413,8 @@ namespace BECore::Demo::Tests {
         EXPECT_EQ(RunToTheReference(), first) << "a second run of the scene differs from the first";
     }
 
-    // The poured objects are made from node files at run time: the editor's Save would turn each into a node of the scene file
+    // The poured objects are made from node files at run time: the editor's Save would turn each into a node of the scene file.
+    // The figure's bodies have moved since the load, so its nodes are written with their new poses and are left out of the comparison
     TEST_F(DemoPhysics3DTest, ASaveAfterAPourWritesNoneOfTheObjects) {
         const Path dir = BECore::Tests::TestTempDirectory("BagiEngineDemoPhysics3DTest");
         BECore::Tests::MakeEmptyDirectory(dir);
@@ -365,7 +433,9 @@ namespace BECore::Demo::Tests {
         ASSERT_TRUE(document.SaveToFile(saved));
 
         EXPECT_TRUE(notes.empty()) << notes.front().c_str();
-        EXPECT_EQ(BECore::Tests::ReadFile(saved), shipped);
+        const String kept = WithoutTheFigure(shipped);
+        ASSERT_FALSE(kept.empty());
+        EXPECT_EQ(WithoutTheFigure(BECore::Tests::ReadFile(saved)), kept);
         BECore::Tests::RemoveDirectory(dir);
     }
 
