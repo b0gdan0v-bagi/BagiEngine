@@ -12,10 +12,11 @@
 #include <Widgets/AgentChat/AgentChatSession.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
-#include <Widgets/SceneEditor/ISceneEditorHost.h>
+#include <Widgets/Viewport/ViewportEvents.h>
 #include <chrono>
 
 namespace BECore {
@@ -35,6 +36,8 @@ namespace BECore {
         constexpr StringView kNothingToRevertText = "Nothing to revert now: the agent's turn is not the newest step of the open scene's history (use Undo or the History panel)";
         constexpr StringView kNoSelectionText = "Select a node in the Scene Editor first";
         constexpr StringView kAttachOpen = " [selected: ";
+        constexpr StringView kNoRoomForCitationText = "The message has no room for what it is about: shorten it, or drop the citation";
+        constexpr uint8_t kPickButton = 0;  ///< the left button of a mouse, and a tap
         /// Paths named in the attached line; the others are only counted, so a selection of a hundred nodes stays a line
         constexpr size_t kMaxAttachedPaths = 8;
         /// What follows the last path: " (+18446744073709551615 more)]" at the longest
@@ -57,6 +60,15 @@ namespace BECore {
         /// A node's name in the attached line: its `scene_tree` path, or its id when no path names it
         String NameOfSelected(const SceneSelectedNode& node) {
             return node.path.empty() ? Format("id {}", node.id) : node.path;
+        }
+
+        /// The name of the selected node at @p at; the canvas element a pick hit goes with the primary, the last one, when @p element asks for it
+        String CitedName(const SceneSelectionRead& selection, size_t at, bool element) {
+            String name = NameOfSelected(selection.nodes[at]);
+            if (element && selection.hasUIElement && at + 1 == selection.nodes.size()) {
+                AppendFormat(name, " (element {})", selection.uiName);
+            }
+            return name;
         }
 
         /// A message of spaces and line breaks only is no message
@@ -108,13 +120,13 @@ namespace BECore {
             }
         }
 
-        /// The line Attach selection appends, the primary first and then the others from the latest: the paths that fit @p room bytes (at most
-        /// `kMaxAttachedPaths`) and how many are left out; empty when not even one fits
-        String AttachedLine(const SceneSelectionRead& selection, size_t room) {
+        /// The line Attach selection and a citation append, the primary first and then the others from the latest: the paths that fit @p room bytes (at most
+        /// `kMaxAttachedPaths`) and how many are left out; empty when not even one fits. @p element names the canvas element after the primary
+        String AttachedLine(const SceneSelectionRead& selection, size_t room, bool element) {
             String line;
             size_t named = 0;
             for (size_t at = selection.nodes.size(); at > 0 && named < kMaxAttachedPaths; --at) {
-                const String name = NameOfSelected(selection.nodes[at - 1]);
+                const String name = CitedName(selection, at - 1, element);
                 const size_t separator = named == 0 ? 0 : 2;
                 if (kAttachOpen.size() + line.size() + separator + name.size() + kAttachTailReserve > room) {
                     break;
@@ -167,6 +179,7 @@ namespace BECore {
     void AgentChatPanelModel::Initialize() {
         GetSession().RegisterControl(_services.control != nullptr ? *_services.control : CoreManager::GetControlService());
         _slots.Register();
+        Subscribe<ViewportEditClickEvent, &AgentChatPanelModel::OnViewportClick>(this);
         Update();
     }
 
@@ -324,6 +337,7 @@ namespace BECore {
             _stale = false;
             _seen = true;
         }
+        RefreshCitation();
         const bool inWork = session.IsTurnInWork();
         _view.hasMessages = !session.GetMessages().empty();
         _view.queued = session.GetTurn().state == AgentChatTurnState::Queued;
@@ -343,12 +357,80 @@ namespace BECore {
         if (!HasText(_view.input)) {
             return;
         }
-        const std::expected<uint32_t, ControlError> sent = GetSession().Send(StringView(_view.input.data(), _view.input.size()));
+        // A pick of this frame is part of the message too
+        RefreshCitation();
+        String cited;
+        if (_view.hasCitation) {
+            const size_t used = _view.input.size();
+            const size_t room = used < AgentChatSession::kMaxMessageBytes ? AgentChatSession::kMaxMessageBytes - used : 0;
+            const String line = AttachedLine(_citation, room, true);
+            if (line.empty()) {
+                ShowError(kNoRoomForCitationText);
+                return;
+            }
+            cited = _view.input;
+            cited.append(line);
+        }
+        const String& message = _view.hasCitation ? cited : _view.input;
+        const std::expected<uint32_t, ControlError> sent = GetSession().Send(StringView(message.data(), message.size()));
         if (!sent) {
             ShowError(StringView(sent.error().message.data(), sent.error().message.size()));
             return;
         }
         _view.input.clear();
+        DropCitation();
+    }
+
+    void AgentChatPanelModel::OnViewportClick(const ViewportEditClickEvent& event) {
+        // The Scene Editor picks in its own handler of this event, so what it selected is read at the next Update
+        if (event.button == kPickButton && GetActiveEditorLayout() == EditorLayoutKind::Chat) {
+            _pickPending = true;
+        }
+    }
+
+    void AgentChatPanelModel::RefreshCitation() {
+        if (GetActiveEditorLayout() != EditorLayoutKind::Chat) {
+            DropCitation();
+            return;
+        }
+        ISceneEditorHost* const host = SceneEditorHostRegistry::GetInstance().Get();
+        if (_pickPending) {
+            _pickPending = false;
+            SetCitation(host != nullptr ? host->ReadSelection() : SceneSelectionRead{});
+            return;
+        }
+        if (!_view.hasCitation) {
+            return;
+        }
+        for (const SceneSelectedNode& node : _citation.nodes) {
+            if (host == nullptr || !host->IsNodeAlive(node.id)) {
+                DropCitation();
+                return;
+            }
+        }
+    }
+
+    void AgentChatPanelModel::SetCitation(SceneSelectionRead selection) {
+        if (selection.nodes.empty()) {
+            DropCitation();
+            return;
+        }
+        _citation = std::move(selection);
+        _view.hasCitation = true;
+        _view.citationText = Format("About: {}", CitedName(_citation, _citation.nodes.size() - 1, true));
+        if (_citation.count > 1) {
+            AppendFormat(_view.citationText, " +{} more", _citation.count - 1);
+        }
+    }
+
+    void AgentChatPanelModel::DropCitation() {
+        _pickPending = false;
+        if (!_view.hasCitation) {
+            return;
+        }
+        _view.hasCitation = false;
+        _view.citationText.clear();
+        _citation = SceneSelectionRead{};
     }
 
     void AgentChatPanelModel::AttachSelection() {
@@ -360,7 +442,7 @@ namespace BECore {
         }
         const size_t used = _view.input.size();
         const size_t room = used < AgentChatSession::kMaxMessageBytes ? AgentChatSession::kMaxMessageBytes - used : 0;
-        const String line = AttachedLine(selection, room);
+        const String line = AttachedLine(selection, room, false);
         if (line.empty()) {
             ShowError("The message has no room for the selection");
             return;
@@ -375,6 +457,7 @@ namespace BECore {
         const PoolString service = EditorCommandIds::kAgentChatService;
         const PoolString attach = EditorCommandIds::kAgentChatAttachSelection;
         const PoolString revert = EditorCommandIds::kAgentChatRevert;
+        const PoolString dropCitation = EditorCommandIds::kAgentChatDropCitation;
         if (id == send.ToStringView()) {
             SendTyped();
         } else if (id == stop.ToStringView()) {
@@ -382,6 +465,8 @@ namespace BECore {
         } else if (id == clear.ToStringView()) {
             if (!GetSession().Clear()) {
                 ShowError("Stop the turn in work before clearing the conversation");
+            } else {
+                DropCitation();
             }
         } else if (id == service.ToStringView()) {
             RunService(argument);
@@ -389,6 +474,8 @@ namespace BECore {
             AttachSelection();
         } else if (id == revert.ToStringView()) {
             RevertTurn();
+        } else if (id == dropCitation.ToStringView()) {
+            DropCitation();
         } else {
             return false;
         }

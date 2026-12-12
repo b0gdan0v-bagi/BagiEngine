@@ -10,7 +10,7 @@
         <element type="PanelButton" id="play" icon="play" visible="play.stopped" fill="Accent" command="game.play" tooltip="Play: run the game on the edited scenes"/>
         <element type="PanelButton" id="stop" icon="square" visible="!play.stopped" command="game.play" tooltip="Stop: end the game and bring the scenes back as they were at Play"/>
         <element type="PanelButton" id="pause" icon="pause" enableWhen="play.canPause" fill="Muted" fillWhen="play.paused" command="game.pause" tooltip="Pause or resume the game"/>
-        <element type="PanelButton" id="point" icon="mouse-pointer-click" text="Point" enableWhen="!play.stopped" fill="Muted" fillWhen="chat.pointing" command="viewport.inputMode" tooltip="While the game runs: a tap picks a node instead of playing"/>
+        <element type="PanelButton" id="point" icon="mouse-pointer-click" text="Point" enableWhen="!play.stopped" fill="Muted" fillWhen="chat.pointing and !play.stopped" command="viewport.inputMode" tooltip="While the game runs: a tap picks a node instead of playing"/>
         <element type="PanelButton" id="openEditor" icon="layout-dashboard" text="Open editor" command="view.openEditor" tooltip="The whole editor, in the layout that fits this window"/>
       </elements>
     </element>

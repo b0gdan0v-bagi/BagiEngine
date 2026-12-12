@@ -21,6 +21,7 @@
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
+#include <Widgets/Viewport/ViewportEvents.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -44,6 +45,7 @@ namespace BECore::Tests {
         constexpr StringView kDisconnectButton = " Disconnect";
         constexpr StringView kAttachButton = " Attach selection";
         constexpr StringView kRevertButton = " Revert turn";
+        constexpr StringView kDropCitationButton = "##dropCitation";
 
         Path ShippedAssetFile() {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "AgentChatPanel.xml";
@@ -428,12 +430,28 @@ namespace BECore::Tests {
         EXPECT_EQ(window->Size.x, kPhoneDisplay.x);
         EXPECT_EQ(window->ScrollMax.x, 0.0f);
         EXPECT_EQ(Find(kAttachButton), nullptr);
-        for (const StringView button : {kSendButton, kStopButton, kRevertButton, kInputField, kDisconnectButton}) {
+        // A pick is cited by a long path, which wraps beside its button
+        ProbeSceneEditorHost host;
+        const SceneEditorHostHandle hostHandle = SceneEditorHostRegistry::GetInstance().Register(host);
+        SceneSelectedNode node;
+        node.path = "Board/Cells/Row with a long name/Column with a long name/Cell with a long name of its own/Coin";
+        host.selection.count = 1;
+        host.selection.nodes.push_back(node);
+        ViewportEditClickEvent::Emit(1.0f, 1.0f, 0);
+        Settle();
+
+        EXPECT_EQ(window->ScrollMax.x, 0.0f);
+        EXPECT_EQ(window->ScrollMax.y, 0.0f) << "the transcript gives the citation its room";
+        for (const StringView button : {kSendButton, kStopButton, kRevertButton, kInputField, kDisconnectButton, kDropCitationButton}) {
             const ImGuiItemRecord* item = Find(button);
             ASSERT_NE(item, nullptr) << String(button).c_str();
             EXPECT_GE(item->minX, 0.0f) << String(button).c_str();
             EXPECT_LE(item->maxX, kPhoneDisplay.x) << String(button).c_str();
+            EXPECT_LE(item->maxY, kPhoneDisplay.y) << String(button).c_str();
         }
+
+        Click(kDropCitationButton);
+        EXPECT_EQ(Find(kDropCitationButton), nullptr);
         SetActiveEditorLayout(previous);
     }
 

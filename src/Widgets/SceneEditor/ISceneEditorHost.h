@@ -85,6 +85,10 @@ namespace BECore {
          * A read, not an event: `SceneSelectionChangedEvent` carries frame-valid pointers, a reader that asks later (a control call) needs copies.
          */
         [[nodiscard]] virtual SceneSelectionRead ReadSelection() = 0;
+
+        /// Whether the node with the runtime id @p id is in the active scene's tree at this call; false in remote mode. A walk of the tree that allocates nothing,
+        /// for a reader that keeps a `ReadSelection` answer over frames
+        [[nodiscard]] virtual bool IsNodeAlive(uint64_t id) const = 0;
     };
 
     class SceneEditorHostRegistry;

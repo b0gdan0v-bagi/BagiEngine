@@ -399,6 +399,11 @@ namespace BECore {
         return read;
     }
 
+    bool SceneEditorWidget::IsNodeAlive(uint64_t id) const {
+        Scene* const active = FindRemote() == nullptr ? FindActiveScene() : nullptr;
+        return active != nullptr && FindNodeByRuntimeId(active->GetRootNode(), id) != nullptr;
+    }
+
     void SceneEditorWidget::NoteUnsavedRects(Scene& scene) {
         if (!History().IsDirty()) {
             _uiFileSession.Clear();
@@ -825,6 +830,8 @@ namespace BECore {
         if (GetActiveEditorLayout() == EditorLayoutKind::Chat) {
             _focusArrival.Reset();
             _edits.Release();
+            // A pick asks for the window: kept, it would open and focus it in the layout that comes next
+            _focusRequested = false;
             if (remote == nullptr) {
                 SyncUndrawnSelection();
             }

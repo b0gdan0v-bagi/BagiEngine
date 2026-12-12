@@ -116,6 +116,7 @@ namespace BECore {
                 {kAgentChatClear, "Agent Chat: Clear", std::nullopt, false},
                 {kAgentChatService, "Agent Chat: Service (start, disconnect)", std::nullopt, false},
                 {kAgentChatAttachSelection, "Agent Chat: Attach Selection", std::nullopt, false},
+                {kAgentChatDropCitation, "Agent Chat: Drop Citation", std::nullopt, false},
                 {kAgentChatRevert, "Agent Chat: Revert Turn", std::nullopt, false},
                 {kViewHistory, "History", std::nullopt, true},
                 {kHistoryJump, "History: Jump To Step", std::nullopt, false},

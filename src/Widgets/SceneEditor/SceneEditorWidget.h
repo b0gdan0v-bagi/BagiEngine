@@ -111,6 +111,7 @@ namespace BECore {
         void RenameInspected(StringView name) override;
         void SetInspectedLayer(int32_t layer) override;
         [[nodiscard]] SceneSelectionRead ReadSelection() override;
+        [[nodiscard]] bool IsNodeAlive(uint64_t id) const override;
 
     private:
         bool _open = true;  // the window's close button and its `view.*` command; a closed panel is skipped like a hidden dock tab

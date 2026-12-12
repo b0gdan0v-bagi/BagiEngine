@@ -18,6 +18,12 @@
     <element type="PanelEmptyState" id="nothing" icon="send" text="Type a message below and press Enter" visible="!chat.hasMessages"/>
     <element type="PanelSlot" id="transcript" name="agentChatTranscript" visible="chat.hasMessages"/>
     <element type="PanelText" id="usage" bind="chat.usageText" style="Disabled" wrap="true" visible="chat.hasUsage"/>
+    <element type="PanelRow" id="citation" visible="chat.hasCitation">
+      <elements>
+        <element type="PanelButton" id="dropCitation" icon="x" command="agentChat.dropCitation" tooltip="Do not send this with the message"/>
+        <element type="PanelText" id="citationText" bind="chat.citationText" wrap="true"/>
+      </elements>
+    </element>
     <element type="PanelInput" id="input" bind="chat.input" hint="Message" submitCommand="agentChat.send" tooltip="Enter sends the message"/>
     <element type="PanelRow" id="buttons">
       <elements>

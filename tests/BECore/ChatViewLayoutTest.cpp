@@ -416,6 +416,7 @@ namespace BECore::Tests {
             ImGui::Render();
         };
         frame();
+        editor->SetOpen(false);
 
         ViewportEditClickEvent::Emit(350.0f, 350.0f, 0, 0);
         frame();
@@ -425,6 +426,13 @@ namespace BECore::Tests {
         frame();
         EXPECT_TRUE(outlines.names.empty());
         EXPECT_EQ(ImGui::FindWindowByName("Scene Editor"), nullptr);
+
+        // A pick asks for the Scene Editor's window: the layout that comes next is not to get the ask
+        ViewportEditClickEvent::Emit(350.0f, 350.0f, 0, 0);
+        frame();
+        Run(EditorCommandIds::kViewLayoutDesktop);
+        frame();
+        EXPECT_FALSE(editor->IsOpen());
         EngineEnvironment::UseSceneManager(New<SceneManager>());
     }
 

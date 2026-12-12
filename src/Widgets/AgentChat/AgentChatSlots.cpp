@@ -1,5 +1,6 @@
 #include "AgentChatSlots.h"
 
+#include <EASTL/algorithm.h>
 #include <Widgets/AgentChat/AgentChatPanelModel.h>
 #include <Widgets/AgentChat/AgentChatSession.h>
 #include <Widgets/Icons/IconsLucide.h>
@@ -12,7 +13,7 @@ namespace BECore {
 
         constexpr StringView kTranscriptSlotName = "agentChatTranscript";
         constexpr const char* kTranscriptChildId = "##agentChatTranscript";
-        /// The input line and the two button rows below the transcript; the usage line, which wraps, adds its height while the view has it
+        /// The input line and the two button rows below the transcript; the usage line and the citation row, which wrap, add their height while the view has them
         constexpr float kFooterLines = 3.0f;
         /// Closer than this to the end of the list counts as at the bottom
         constexpr float kBottomSlack = 1.0f;
@@ -107,9 +108,18 @@ namespace BECore {
         const ImGuiStyle& style = ImGui::GetStyle();
         const ImGuiPalette& palette = GetImGuiPalette();
         float footerHeight = kFooterLines * (ImGui::GetFrameHeight() + style.ItemSpacing.y);
-        if (const AgentChatPanelView& view = _model.GetView(); view.hasUsage) {
+        const AgentChatPanelView& view = _model.GetView();
+        const float width = ImGui::GetContentRegionAvail().x;
+        if (view.hasUsage) {
             const char* const usage = view.usageText.c_str();
-            footerHeight += ImGui::CalcTextSize(usage, usage + view.usageText.size(), false, ImGui::GetContentRegionAvail().x).y + style.ItemSpacing.y;
+            footerHeight += ImGui::CalcTextSize(usage, usage + view.usageText.size(), false, width).y + style.ItemSpacing.y;
+        }
+        if (view.hasCitation) {
+            // The text wraps beside the square button that drops it
+            const char* const citation = view.citationText.c_str();
+            const float textWidth = width - ImGui::GetFrameHeight() - style.ItemSpacing.x;
+            const float textHeight = ImGui::CalcTextSize(citation, citation + view.citationText.size(), false, textWidth).y + style.FramePadding.y;
+            footerHeight += eastl::max(ImGui::GetFrameHeight(), textHeight) + style.ItemSpacing.y;
         }
         ImGui::BeginChild(kTranscriptChildId, ImVec2(0.0f, -footerHeight), ImGuiChildFlags_Borders);
 
