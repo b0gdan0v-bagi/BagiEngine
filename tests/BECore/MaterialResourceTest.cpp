@@ -183,10 +183,12 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(FloatAt(material->GetConstants(), 4), SrgbUnitToLinear(0.5f));
         EXPECT_EQ(FloatAt(material->GetConstants(), 16), 3.0f);
 
+        // The first use of a literal fills the pool, which is not what is counted
+        const PoolString speed = "speed"_intern;
         ExpectNoAllocations([&] {
             material->Prepare();
             material->Apply(surface);
-            EXPECT_TRUE(material->SetParameter("speed"_intern, {5.0f}));
+            EXPECT_TRUE(material->SetParameter(speed, {5.0f}));
         });
         EXPECT_EQ(FloatAt(material->GetConstants(), 16), 5.0f);
         EXPECT_FALSE(material->SetParameter("unheardOf"_intern, {1.0f}));

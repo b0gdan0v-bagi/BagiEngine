@@ -61,6 +61,16 @@ namespace BECore {
             return _asset;
         }
 
+        /// Whether it is drawn other than the lit surface: by a shader of its own, or in a state the surface pipelines do not have
+        [[nodiscard]] bool HasOwnPipeline() const {
+            return !_shader.Empty() || _asset.cull == CullMode::Front || !_asset.depthTest || KeepsListOrder();
+        }
+
+        /// Whether what it draws depends on what is behind it, so instances of it keep the order of the list: a blend that adds or multiplies, or no depth write
+        [[nodiscard]] bool KeepsListOrder() const {
+            return _asset.blend != BlendMode::Alpha || !_asset.depthWrite;
+        }
+
         /// The shader in use, empty for the lit surface; after Prepare()
         [[nodiscard]] PoolString GetShader() const {
             return _shader;

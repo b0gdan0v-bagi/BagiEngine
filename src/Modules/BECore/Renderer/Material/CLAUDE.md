@@ -40,3 +40,30 @@ A material is a `*.material.xml` file: a shader, the state it is drawn with and 
 - **In memory:** `MaterialResource::Create` and `SetTexture` make one with no file and pictures already there.
 
 `Apply(Material&)` fills the fields the lit surface draws from. What the surface already has is its own: a texture there wins over the material's, and the tint is multiplied. A shader of the material's own reads its values from its block, so `tint`, `normalScale` and `alphaCutoff` of the surface stay. A part of a sprite (`uvRect`) is that of `baseColor`, of `normalMap` when nothing else gives the colour.
+
+## Drawing
+
+`Renderer3D` draws an instance whose `Material::asset` has its own pipeline (`HasOwnPipeline()`: a shader, cull `Front`, a blend that adds or multiplies, a depth test or write off) as a batch of that material, and one without that like any surface.
+
+- **Order:** blend `Add` or `Multiply`, or depth write off, keeps the instances in list order behind the opaque ones (`KeepsListOrder()`). A see-through surface of a shader of its own needs `depthWrite="false"` for that: the renderer does not read its alpha.
+- **Shadows:** the shadow map is drawn with the engine's depth shaders, so a shader that moves vertices or discards pixels casts the shadow of the plain mesh. Cull `None` casts from both sides.
+- **Fallbacks:** a member that is missing, is no surface shader or is refused leaves the lit surface, in the material's state, with the instance's textures. It is tried and logged once per shader and state.
+
+## A surface shader
+
+A family is up to four descriptors (`../Shader/CLAUDE.md`) named after the material's `shader`:
+
+| Name | Draws | Without it |
+|------|-------|------------|
+| `<name>` | static meshes | the material is the lit surface |
+| `<name>Shadowed` | static meshes of a scene with a shadow | `<name>`: the surface receives no shadow |
+| `<name>Skinned` | skinned meshes | the engine's skinned lit shader |
+| `<name>SkinnedShadowed` | skinned meshes of a scene with a shadow | `<name>Skinned`: no shadow |
+
+Each declares what `config/shaders/Lit3D.slang` compiled the same way does, as far as it reads it:
+
+- the `Frame` block: `FrameConstants` (`Renderer3DConstants.h`), in a `Shadowed` one `ShadowedFrameConstants`, whole;
+- vertex inputs at the locations of `Vertex3D` and `InstanceData`, in a `Skinned` one those of `SkinnedVertex3D` and the joint storage of `Skinning.slangh`;
+- a fragment stage;
+- the material block, the same in every member: the values are laid out by `<name>`. Its type is `DrawConstants` (`../Shader/CLAUDE.md`);
+- textures, bound by their names in any slots: `shadowMap` gets the shadow map; a name the material does not set takes the instance's `texture` or `normalMap` for `baseColor` and `normalMap`, else white.
