@@ -51,10 +51,12 @@ namespace BECore {
             return {"Your edits are kept in this browser",
                     "What you change here is kept in this browser for this page, and a reload brings it back. File > Export Changes downloads what you saved as "
                     "a zip for tools/webedit/apply_edits.py. File > Discard My Edits drops it and brings back the content the page came with. "
-                    "Deleting or renaming an asset is not possible yet. The editor's preferences, hotkeys and layouts are kept too, and Discard My Edits leaves them."};
+                    "Deleting or renaming an asset is not possible yet. The editor's preferences, hotkeys and layouts are kept too, and Discard My Edits leaves them. "
+                    "The page asks before it closes with unsaved changes."};
         }
         return {"Nothing is kept", "Nothing you change here is kept: a reload brings back the content the page came with. "
-                                   "This browser refused to store the edits of the page, or the page could not be named. The editor's preferences, hotkeys and layouts start over too."};
+                                   "This browser refused to store the edits of the page, or the page could not be named. The editor's preferences, hotkeys and layouts start over too. "
+                                   "The page asks before it closes with unsaved changes."};
     }
 
     ReloadNoticeContent BaseNoticeText(EditLayerBaseState state) {

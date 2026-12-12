@@ -19,6 +19,7 @@
 #include <Widgets/EditorLayout/EditorPlayCommands.h>
 #include <Widgets/EditorLayout/GitBranch.h>
 #include <Widgets/EditorLayout/HotkeyDispatch.h>
+#include <Widgets/EditorLayout/PageLeaveGuard.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
@@ -134,6 +135,7 @@ namespace BECore {
         if (GetEditorHost() == EditorHostKind::Browser) {
             _browserInput.emplace(CoreManager::GetClipboard(), IsMacBrowserPage());
             ImGui::GetIO().IniSavingRate = kBrowserIniSavingSeconds;
+            InstallPageLeaveGuard();
         }
         _reloadNoticePending = GetReloadNotice().Take(GetEditorHost());
         if (_reloadNoticePending) {
@@ -442,6 +444,7 @@ namespace BECore {
                 case EditLayerDiscardState::Failed:
                     _discardRunning = false;
                     _discardError = ReadEditLayerDiscardError();
+                    SetPageLeaveAllowed(false);  // the page stays, so what is unsaved is asked about again
                     break;
                 case EditLayerDiscardState::Idle:
                     _discardRunning = false;
@@ -463,6 +466,7 @@ namespace BECore {
         if (!_discardRunning) {
             if (_discardError.empty() && ImGui::Button("Discard")) {
                 _discardRunning = true;
+                SetPageLeaveAllowed(true);  // first: a page that stores nothing reloads inside the request
                 RequestEditLayerDiscard();
             }
             if (_discardError.empty()) {
