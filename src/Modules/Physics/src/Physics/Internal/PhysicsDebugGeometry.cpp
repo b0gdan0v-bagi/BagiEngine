@@ -1,21 +1,17 @@
 #include "PhysicsDebugGeometry.h"
 
+#include <Physics/Internal/PhysicsDebugStyle.h>
 #include <cmath>
 
 namespace BECore {
 
     namespace {
 
-        /// The SDL software renderer truncates the corners of a triangle to whole pixels: a narrower line could vanish there
-        constexpr float kLinePixels = 1.5f;
-        /// The segments of a full circle
-        constexpr int kCircleSegments = 24;
         /// In metres, of the two lines of a transform
         constexpr float kAxisLength = 0.2f;
 
         Color ToColor(b2HexColor color) {
-            const uint32_t value = static_cast<uint32_t>(color);
-            return {static_cast<uint8_t>(value >> 16), static_cast<uint8_t>(value >> 8), static_cast<uint8_t>(value), 255};
+            return ToDebugColor(static_cast<uint32_t>(color));
         }
 
         PhysicsDebugGeometry& Buffer(void* context) {
@@ -74,7 +70,7 @@ namespace BECore {
     void PhysicsDebugGeometry::AddLine(b2Vec2 from, b2Vec2 to, b2HexColor color) {
         const b2Vec2 start = ToScene(from);
         const b2Vec2 end = ToScene(to);
-        const b2Vec2 side = b2MulSV(0.5f * kLinePixels * _pixel, b2RightPerp(b2Normalize(b2Sub(end, start))));
+        const b2Vec2 side = b2MulSV(0.5f * kDebugLinePixels * _pixel, b2RightPerp(b2Normalize(b2Sub(end, start))));
         AddQuad(b2Add(start, side), b2Add(end, side), b2Sub(end, side), b2Sub(start, side), ToColor(color));
     }
 
@@ -150,7 +146,7 @@ namespace BECore {
     }
 
     void PhysicsDebugGeometry::AddArc(b2Vec2 center, float radius, b2Vec2 from, float sweep, b2HexColor color) {
-        const int segments = eastl::max(1, static_cast<int>(std::ceil(std::abs(sweep) / (2.0f * B2_PI) * kCircleSegments)));
+        const int segments = eastl::max(1, static_cast<int>(std::ceil(std::abs(sweep) / (2.0f * B2_PI) * kDebugCircleSegments)));
         const b2Rot step = b2MakeRot(sweep / static_cast<float>(segments));
         b2Vec2 direction = from;
         b2Vec2 previous = b2MulAdd(center, radius, direction);
