@@ -92,6 +92,8 @@ namespace BECore::Tests {
         EXPECT_NE(kept.text.find("Export Changes"), StringView::npos);
         EXPECT_NE(lost.text.find("Nothing you change here is kept"), StringView::npos);
         EXPECT_EQ(lost.text.find("Export Changes"), StringView::npos) << "a page that could not be named refuses the export";
+        EXPECT_NE(kept.text.find("layouts are kept too"), StringView::npos);
+        EXPECT_NE(lost.text.find("layouts start over"), StringView::npos);
         // A desktop test with the browser host has no page layer: it reads like a page that keeps nothing
         EXPECT_EQ(ReloadNoticeText(EditLayerState::NotApplicable).text, lost.text);
     }

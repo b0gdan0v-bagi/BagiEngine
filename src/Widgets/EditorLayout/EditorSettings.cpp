@@ -5,6 +5,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
+#include <BECore/FileSystem/EditLayer.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <SDL3/SDL_filesystem.h>
@@ -301,6 +302,10 @@ namespace BECore {
         }
 
         Path PersonDirectory() {
+            // SDL's folder of a browser page is in memory; the page names one that a reload brings back
+            if (Path page = WebEditorFilesDirectory(); !page.Empty()) {
+                return page;
+            }
             if (!PersonDirectoryOverride().Empty()) {
                 return PersonDirectoryOverride();
             }

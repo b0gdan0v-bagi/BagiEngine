@@ -39,8 +39,11 @@ namespace BECore {
         constexpr const char* kDiscardEditsId = "Discard My Edits###discardEdits";
         // The width of the text of a notice, in the height of the font
         constexpr float kNoticeWrapEm = 32.0f;
+        // ImGui's own delay is too long for a page, which is reloaded without a clean exit that would write imgui.ini
+        constexpr float kBrowserIniSavingSeconds = 1.0f;
         constexpr StringView kNoPhoneLayoutToSave = "The Phone layout has no dock layout to save; switch to Desktop first";
-        constexpr const char* kDiscardEditsText = "Discard everything you changed in this page? The page reloads with the content it came with. Export Changes first if you want to keep them.";
+        constexpr const char* kDiscardEditsText = "Discard everything you changed in this page? The page reloads with the content it came with. Export Changes first if you want to keep them. The "
+                                                  "editor's preferences, hotkeys and layouts stay.";
 
         /// Where the search for the engine's repository starts: the folder above the lowest layer of the `config` mount (the engine's own
         /// content), else the working directory
@@ -130,6 +133,7 @@ namespace BECore {
         _statusBar.StartHardwareMonitor();
         if (GetEditorHost() == EditorHostKind::Browser) {
             _browserInput.emplace(CoreManager::GetClipboard(), IsMacBrowserPage());
+            ImGui::GetIO().IniSavingRate = kBrowserIniSavingSeconds;
         }
         _reloadNoticePending = GetReloadNotice().Take(GetEditorHost());
         if (_reloadNoticePending) {
