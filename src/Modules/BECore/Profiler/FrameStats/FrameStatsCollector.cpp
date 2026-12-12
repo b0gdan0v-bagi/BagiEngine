@@ -130,6 +130,8 @@ namespace BECore {
         BE_PROFILE_COUNTER("Primitives", draws.primitives);
         BE_PROFILE_COUNTER("Triangles", draws.triangles);
         BE_PROFILE_COUNTER("Texture switches", draws.textureSwitches);
+        BE_PROFILE_COUNTER("Culled instances", draws.culledInstances);
+        BE_PROFILE_COUNTER("Culled shadow instances", draws.culledShadowInstances);
         BE_PROFILE_COUNTER("Batch breaks: texture", draws.GetBatchBreaks(BatchBreak::Texture));
         BE_PROFILE_COUNTER("Batch breaks: blend", draws.GetBatchBreaks(BatchBreak::Blend));
         BE_PROFILE_COUNTER("Batch breaks: full", draws.GetBatchBreaks(BatchBreak::Full));
