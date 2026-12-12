@@ -47,6 +47,12 @@ In this order, all before the body is read: `Host` (a name of `allowed_hosts`, a
 - **Stateless Streamable HTTP:** there is no MCP session id to steal, and none that outlives a revocation.
 - **No edit group:** an HTTP client has no end of a turn, and an open group locks the scene for the person and every other client. Each write is its own history step.
 
+## Fuzzing
+
+`tests/agentremote_fuzz.py` (ctest `BagiAgentRemoteFuzz`, every run) sends the app requests in process over a fake editor: the seeds of `tests/corpus/`, then mutations of them, the same ones every run; `BAGI_FUZZ_ITERATIONS` lengthens a run and files as arguments replay those alone. A finding is an exception out of the app, a 5xx, no whole answer, an editor reached without the token, the token in a log line, or a good call no longer answered at the end.
+
+A seed is a request as text: `METHOD target`, header lines, an empty line, the body; `@TOKEN@` is the live token. A seed named `<x>.no-token` must get 401 and another must get past the gate, but for `fix-<what>`, the input of a finding: each fix adds one.
+
 ## Mounting
 
 A server that sends the ASGI lifespan events starts the app. A host that mounts it gets none: it enters `run()` for as long as it serves (once per app) and passes its own `allowed_hosts` and `allowed_origins`.

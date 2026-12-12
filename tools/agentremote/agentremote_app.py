@@ -297,7 +297,9 @@ class Gateway:
         async def replay() -> dict:
             return unread.pop() if unread else await receive()
 
-        headers = [(name, value) for name, value in scope["headers"] if name.lower() in FORWARDED_HEADERS or name.lower().startswith(b"mcp-")]
+        # Lower-cased ASCII names alone: the MCP app looks a name up in lower case and raises for one it cannot find that way
+        named = ((name.lower(), value) for name, value in scope["headers"] if name.isascii())
+        headers = [(name, value) for name, value in named if name in FORWARDED_HEADERS or name.startswith(b"mcp-")]
         request = _REQUEST.set(_Request(record.id, link, has_slot))
         try:
             await self._app({**scope, "headers": headers}, replay, send)
