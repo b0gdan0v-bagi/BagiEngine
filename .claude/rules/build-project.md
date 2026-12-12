@@ -46,7 +46,7 @@ The common configure triggers (the skill states them; a repository adds to them 
 
 Engine:
 
-- `glslc`, `slangc` or `spirv-cross not found` (the shader cook of a desktop build needs the last two; a web or Android build takes a desktop cook instead, `tools/web/DEPLOY.md`): install a current Vulkan SDK (it carries all three) or set `VULKAN_SDK` in `CMakeUserPresets.json` (see "Local overrides").
+- `glslc`, `slangc` or `spirv-cross not found` (the shader cook of a desktop build needs the last two; a web or Android build takes a desktop cook instead, `tools/web/DEPLOY.md`): install the Vulkan SDK of `README.md` (it carries all three; a configure takes its folder from the `VULKAN_SDK` its installer sets) or set `VULKAN_SDK` in `CMakeUserPresets.json` (see "Local overrides").
 - Windows, `No MSVC libraries found` or `No Windows 10/11 SDK found` at configure: install the Build Tools with the C++ workload (the message has the command) or name the folders (`cmake/CLAUDE.md`, "The Windows toolchain").
 - A missing submodule (`external/*` not found): `git submodule update --init`. The tests need `external/googletest`: `git submodule update --init external/googletest`.
 - Web, `cmake --preset` (the generate step, not `cmake --build`) reports `Impossible to link target '<Game>' because the link item 'BECoreModule' ... has already occurred with the feature 'WHOLE_ARCHIVE'`: the Emscripten toolchain defines the `WHOLE_ARCHIVE` link feature without attributes; `cmake/BagiWeb.cmake` sets `CMAKE_LINK_LIBRARY_WHOLE_ARCHIVE_ATTRIBUTES` (`OVERRIDE=DEFAULT`) on the web.

@@ -25,7 +25,7 @@ A C++23 game engine on a scene graph of `SceneNode` + components. It runs on SDL
 
 ## Build it
 
-You need CMake 3.31 or newer, Ninja, Clang, Git, Python 3 with Jinja2 (the reflection code is generated at configure) and `glslc` and `slangc` from a current Vulkan SDK, on the `PATH` or in `VULKAN_SDK`. On Windows also the MSVC libraries and the Windows SDK: the Visual Studio Build Tools with the C++ workload, no IDE (`winget install Microsoft.VisualStudio.2022.BuildTools --override "--passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"`).
+You need CMake 3.31 or newer, Ninja, Clang, Git, Python 3 with Jinja2 (the reflection code is generated at configure) and `glslc`, `slangc` and `spirv-cross` from the Vulkan SDK 1.4.363.0 or newer (an older `slangc` writes a shader reflection the cook cannot read), in `VULKAN_SDK` (its installer sets it) or on the `PATH`. On Windows also the MSVC libraries and the Windows SDK: the Visual Studio Build Tools with the C++ workload, no IDE (`winget install Microsoft.VisualStudio.2022.BuildTools --override "--passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"`).
 
 ```bash
 git clone --recurse-submodules https://github.com/b0gdan0v-bagi/BagiEngine.git
