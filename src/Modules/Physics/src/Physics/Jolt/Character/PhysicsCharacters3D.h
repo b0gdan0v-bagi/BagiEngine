@@ -37,6 +37,7 @@ namespace BECore {
         float jumpSpeed = 0.0f;                                           // of a Jump() for the next step, in scene units per second; 0 for none
         PhysicsCharacterRefusal refused = PhysicsCharacterRefusal::None;  // why there is no character, and that was logged
         bool stale = true;                                                // fields written since they were checked
+        bool noRoom = false;                                              // that the world had no body for it, and that was logged
     };
 
     /// What a world finds of a node that holds a CharacterControllerComponent, from the components alone
@@ -57,7 +58,7 @@ namespace BECore {
     /// After the joints and ahead of the Jolt step: makes, reshapes and moves the characters in their order and writes their positions
     void StepPhysicsCharacters3D(PhysicsWorld3DState& state, float deltaTime);
 
-    /// Destroys the character of @p record, which needs the system it was made in
-    void DropPhysicsCharacter3D(PhysicsCharacterRecord3D& record);
+    /// Destroys the character of @p record, which needs the system it was made in, and ends the contacts of its body at the next read of them
+    void DropPhysicsCharacter3D(PhysicsWorld3DState& state, PhysicsCharacterRecord3D& record);
 
 }  // namespace BECore

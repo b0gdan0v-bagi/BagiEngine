@@ -1,13 +1,21 @@
 // The character of a 3D world: how it walks, climbs, falls and jumps, what keeps a node from being one, what takes it out of the world, and that its steps are the same
 // with any number of threads
 
+#include <BECore/Physics/PhysicsDebugDrawTestSupport.h>
 #include <BECore/Physics/PhysicsSceneTestSupport3D.h>
+#include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/ScenePick.h>
 #include <Common/AllocCheck.h>
 #include <Common/LogRecorder.h>
+#include <Common/Printers.h>
+#include <Events/InputEvents.h>
+#include <Physics/Components/BoxColliderComponent.h>
 #include <Physics/Components/CapsuleColliderComponent.h>
 #include <Physics/Components/CharacterControllerComponent.h>
 #include <Physics/Components/PhysicsWorld3DComponent.h>
+#include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Jolt/JoltRuntime.h>
+#include <Physics/PhysicsQueries3D.h>
 
 namespace BECore::Tests {
 
@@ -42,6 +50,35 @@ namespace BECore::Tests {
             return Slab("Ramp", x, y, 8.0f, 1.0f, Format(R"(<rotation x="0" y="0" z="{}" w="{}"/>)", std::sin(0.5f * radians), std::cos(0.5f * radians)));
         }
 
+        /// Keeps the actions heard, as "action value"
+        class ActionRecorder : public SubscriptionHolder {
+        public:
+            ActionRecorder() {
+                Subscribe<InputEvents::ActionEvent, &ActionRecorder::OnAction>(this);
+            }
+
+            Vector<String> heard;
+
+        private:
+            void OnAction(const InputEvents::ActionEvent& event) {
+                heard.push_back(Format("{} {}", event.action.CStr(), event.value.CStr()));
+            }
+        };
+
+        /// A static sensor from x = @p x - 0.5 to @p x + 0.5 that sends "In" and "Out"
+        String Zone(float x) {
+            return Format(R"(<node name="Zone"><components><component type="TransformComponent" x="{}" y="1.1"/><component type="RigidBodyComponent" bodyType="Static"/>
+                <component type="BoxColliderComponent" sensor="true" enterAction="In" exitAction="Out"><size x="1" y="2" z="4"/></component></components></node>)",
+                          x);
+        }
+
+        /// A dynamic cube of side 0.6 at (@p x, @p y, 0)
+        String Crate(float x, float y, float density) {
+            return Format(R"(<node name="Crate"><components><component type="TransformComponent" x="{}" y="{}"/><component type="RigidBodyComponent"/>
+                <component type="BoxColliderComponent" density="{}"><size x="0.6" y="0.6" z="0.6"/></component></components></node>)",
+                          x, y, density);
+        }
+
         class PhysicsCharacter3DTest : public PhysicsModelScene3DTest {
         protected:
             void LoadOnFloor(StringView nodes) {
@@ -58,6 +95,36 @@ namespace BECore::Tests {
 
             void Put(const Vec3& position) const {
                 Require(Node("Hero").FindTransform()).SetPosition(position);
+            }
+
+            float CrateX() const {
+                return Require(Node("Crate").FindTransform()).GetPosition().x;
+            }
+
+            float CrateHeight() const {
+                return Require(Node("Crate").FindTransform()).GetPosition().y;
+            }
+
+            /// "a>b" of each contact of @p kind that names the node Hero on either side
+            Vector<String> OfHero(PhysicsContactKind kind) const {
+                Vector<String> names;
+                for (const PhysicsContact& contact : Contacts(kind)) {
+                    if (NameOf(contact.a) == "Hero" || NameOf(contact.b) == "Hero") {
+                        names.push_back(Format("{}>{}", NameOf(contact.a).c_str(), NameOf(contact.b).c_str()));
+                    }
+                }
+                return names;
+            }
+
+            /// Steps until the hero has a contact of @p kind
+            void StepUntilHero(PhysicsContactKind kind, int most = 5 * kStepsPerSecond) {
+                for (int i = 0; i < most; ++i) {
+                    Step();
+                    if (!OfHero(kind).empty()) {
+                        return;
+                    }
+                }
+                FAIL() << "the hero had no contact of the kind " << EnumUtils<PhysicsContactKind>::ToString(kind).data() << " in " << most << " steps";
             }
 
             /// Walks at @p speed along X for @p seconds
@@ -324,7 +391,7 @@ namespace BECore::Tests {
 
         EXPECT_NEAR(At().y, kHalfHeight, kNear);
         EXPECT_EQ(Hero().GetGroundNode(), &Node("Floor"));
-        EXPECT_EQ(JoltSystem().GetNumBodies(), 1u);  // the floor: the ground node has no shape
+        EXPECT_EQ(JoltSystem().GetNumBodies(), 2u);  // the floor and the hero: the ground node has no shape
         EXPECT_EQ(CountFindings(findings, ContentSeverity::Warning, "Ground/Hero", "", "takes no part"), 2u);
         EXPECT_EQ(CountFindings(findings, ContentSeverity::Warning, "Ground/Hero/Hat", "", "takes no part"), 1u);
         EXPECT_EQ(log.Count(LogLevel::Warning, {"takes no part", "the character of its node"}), 3u);
@@ -430,6 +497,169 @@ namespace BECore::Tests {
         } else {
             GTEST_SKIP() << kNoAllocTracker;
         }
+    }
+
+    TEST_F(PhysicsCharacter3DTest, ASensorSeesItWalkInAndOutAndIsToldWhenItIsTakenOutOfTheWorld) {
+        ActionRecorder actions;
+        ASSERT_NO_FATAL_FAILURE(LoadOnFloor(Format("{}{}", HeroNode(), Zone(2.0f))));
+        const Vector<String> in{"Zone>Hero"};
+
+        Hero().SetMoveVelocity({3.0f, 0.0f, 0.0f});
+        ASSERT_NO_FATAL_FAILURE(StepUntilHero(PhysicsContactKind::SensorBegin));
+        const PhysicsContact begin = Only(PhysicsContactKind::SensorBegin, "Zone", "Hero");
+        EXPECT_EQ(begin.b.bodyNode.Get(), &Node("Hero"));
+        EXPECT_EQ(begin.b.collider.Get(), &Component<CapsuleColliderComponent>("Hero"));
+        ASSERT_NO_FATAL_FAILURE(StepUntilHero(PhysicsContactKind::SensorEnd));
+        EXPECT_EQ(OfHero(PhysicsContactKind::SensorEnd), in);
+        EXPECT_EQ(actions.heard, (Vector<String>{"In Hero", "Out Hero"}));
+
+        Hero().SetMoveVelocity({-3.0f, 0.0f, 0.0f});
+        ASSERT_NO_FATAL_FAILURE(StepUntilHero(PhysicsContactKind::SensorBegin));
+        Hero().SetMoveVelocity({});
+        Hero().SetEnabled(false);
+        Step();
+        EXPECT_EQ(OfHero(PhysicsContactKind::SensorEnd), in) << "disabled";
+        Hero().SetEnabled(true);
+        Step();
+        EXPECT_EQ(OfHero(PhysicsContactKind::SensorBegin), in);
+        Node("Hero").RemoveComponent("CharacterControllerComponent"_intern);
+        Step();
+        EXPECT_EQ(OfHero(PhysicsContactKind::SensorEnd), in) << "removed";
+    }
+
+    TEST_F(PhysicsCharacter3DTest, ADynamicBodyThatTouchesItIsAContactOfBoth) {
+        ActionRecorder actions;
+        const String shape = R"(<component type="BoxColliderComponent" reportContacts="true" enterAction="Bumped" exitAction="Freed"><size x="0.8" y="1.8" z="0.8"/></component>)";
+        ASSERT_NO_FATAL_FAILURE(LoadOnFloor(Format("{}{}", HeroNode(0.0f, kHalfHeight, {}, shape), Crate(0.0f, 2.5f, 10.0f))));
+
+        ASSERT_NO_FATAL_FAILURE(StepUntilHero(PhysicsContactKind::BeginTouch));
+        const PhysicsContact begin = Only(PhysicsContactKind::BeginTouch, "Hero", "Crate");
+        const PhysicsContactSide& hero = NameOf(begin.a) == "Hero" ? begin.a : begin.b;
+        EXPECT_EQ(hero.bodyNode.Get(), &Node("Hero"));
+        EXPECT_EQ(hero.collider.Get(), &Component<BoxColliderComponent>("Hero"));
+        EXPECT_EQ(actions.heard, (Vector<String>{"Bumped Crate"}));
+
+        Node("Hero").RemoveComponent("CharacterControllerComponent"_intern);
+        Step();
+        EXPECT_EQ(OfHero(PhysicsContactKind::EndTouch).size(), 1u);
+        EXPECT_EQ(actions.heard, (Vector<String>{"Bumped Crate", "Freed Crate"}));
+    }
+
+    TEST_F(PhysicsCharacter3DTest, ACrateAsleepOnItsHeadFallsWhenItWalksOrIsPutAway) {
+        const String shape = R"(<component type="BoxColliderComponent"><size x="0.8" y="1.8" z="0.8"/></component>)";
+        for (const bool put : {false, true}) {
+            ASSERT_NO_FATAL_FAILURE(LoadOnFloor(Format("{}{}", HeroNode(0.0f, kHalfHeight, {}, shape), Crate(0.0f, 2.15f, 10.0f))));
+            Step(3 * kStepsPerSecond);
+            ASSERT_NEAR(CrateHeight(), 2.1f, kNear);
+            const JPH::BodyID crate = Physics3D().GetState().bodies.Get(Component<RigidBodyComponent>("Crate")).body;
+            ASSERT_FALSE(JoltSystem().GetBodyInterface().IsActive(crate));
+
+            if (put) {
+                Put({5.0f, kHalfHeight, 0.0f});
+            } else {
+                Hero().SetMoveVelocity({3.0f, 0.0f, 0.0f});
+            }
+            Step(2 * kStepsPerSecond);
+
+            EXPECT_LT(CrateHeight(), 0.5f) << (put ? "put away" : "walked away");
+        }
+    }
+
+    TEST_F(PhysicsCharacter3DTest, PushesACrateAsHardAsMaxPushForceAndNoHarder) {
+        for (const float density : {10.0f, 2000.0f}) {
+            ASSERT_NO_FATAL_FAILURE(LoadOnFloor(Format("{}{}", HeroNode(), Crate(1.0f, 0.3f, density))));
+            Walk(2.0f, 1.5f);
+            if (density < 100.0f) {
+                EXPECT_GT(CrateX(), 1.5f);
+            } else {
+                EXPECT_NEAR(CrateX(), 1.0f, kNear) << "the body the others meet pushes nothing of its own";
+                EXPECT_LT(At().x, 0.45f);
+            }
+        }
+    }
+
+    TEST_F(PhysicsCharacter3DTest, RayCastsAndOverlapsMeetItWhereItIs) {
+        ASSERT_NO_FATAL_FAILURE(LoadOnFloor(HeroNode()));
+        Walk(2.0f, 1.0f);
+        const Vec3 from{-5.0f, kHalfHeight, 0.0f};
+        const Vec3 to{8.0f, kHalfHeight, 0.0f};
+
+        const PhysicsQueryHit hit = Require(Physics3D().RayCast(from, to));
+        EXPECT_EQ(hit.node, &Node("Hero"));
+        EXPECT_EQ(hit.bodyNode, &Node("Hero"));
+        EXPECT_EQ(hit.collider, &Component<CapsuleColliderComponent>("Hero"));
+        EXPECT_NEAR(hit.point.x, At().x - 0.3f, kNear);
+        EXPECT_FALSE(Physics3D().RayCast(from, to, {.ignoreBody = &Node("Hero")}));
+        Vector<PhysicsQueryHit> hits;
+        Physics3D().Overlap(PhysicsQueryShape::Sphere(0.1f), At(), {}, hits);
+        ASSERT_EQ(hits.size(), 1u);
+        EXPECT_EQ(hits[0].node, &Node("Hero"));
+    }
+
+    TEST_F(PhysicsCharacter3DTest, TwoCharactersBlockEachOther) {
+        const String other = R"(<node name="Other"><components><component type="TransformComponent" x="2" y="0.9"/><component type="CharacterControllerComponent"/>
+            <component type="CapsuleColliderComponent" radius="0.3" height="1.8"/></components></node>)";
+        ASSERT_NO_FATAL_FAILURE(LoadOnFloor(Format("{}{}", HeroNode(), other)));
+
+        Walk(2.0f, 2.0f);
+
+        const Vec3 stayed = Require(Node("Other").FindTransform()).GetPosition();
+        EXPECT_NEAR(stayed.x, 2.0f, kNear);
+        EXPECT_NEAR(At().x, stayed.x - 0.6f, 2.0f * kNear);
+        EXPECT_NEAR(At().y, kHalfHeight, kNear);
+    }
+
+    TEST_F(PhysicsCharacter3DTest, InAWorldWithNoRoomForItsBodyItStillWalksAndSaysSoOnce) {
+        LogRecorder log;
+        const StringView world = R"(<node name="World3D"><components><component type="PhysicsWorld3DComponent" maxBodies="1"/></components></node>)";
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", world, ContactFloor3D(), HeroNode())));
+
+        Walk(2.0f, 1.0f);
+
+        LogEvent::Flush();
+        EXPECT_NEAR(At().x, 2.0f, 0.1f);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"no body for the character", "'Hero'", "maxBodies"}), 1u);
+        EXPECT_FALSE(Physics3D().RayCast({-5.0f, kHalfHeight, 0.0f}, {8.0f, kHalfHeight, 0.0f}));
+    }
+
+    TEST_F(PhysicsCharacter3DTest, IsPickedAndOutlinedUnderItsColliderWhileEditingAndPlaying) {
+        // Looks straight down from 10 m with a vertical angle of 90 degrees: +X is right on the 800 by 600 picture
+        const StringView eye = R"(<node name="Eye"><components><component type="TransformComponent" y="10"><rotation x="-0.70710678" y="0" z="0" w="0.70710678"/></component>
+            <component type="Camera3DComponent" fovYDegrees="90" nearPlane="1" farPlane="50"/></components></node>)";
+        const IntrusivePtr<RecordingRenderer> renderer = New<RecordingRenderer>();
+        renderer->width = 800.0f;
+        renderer->height = 600.0f;
+        CoreManager::GetRendererManager().SetRenderer(renderer);
+        const ScopedDebugDraw debug;
+        ASSERT_NO_FATAL_FAILURE(LoadOnFloor(Format("{}{}", eye, HeroNode())));
+        // The middle of the capsule's upper round end lies 8.5 m under the eye
+        const Vec2 top{400.0f, 300.0f};
+        const float radius = 0.3f * 300.0f / 8.5f;
+        const auto outline = [&] {
+            Vector<GeometryVertex> near;
+            for (const GeometryVertex& vertex : DrawDebugFrame(*renderer, Main())) {
+                if (IsColor(vertex.color, b2_colorRoyalBlue)) {
+                    EXPECT_LT(std::hypot(vertex.x - top.x, vertex.y - top.y), radius + 3.0f);
+                    near.push_back(vertex);
+                }
+            }
+            return near;
+        };
+
+        for (const bool built : {false, true}) {
+            if (built) {
+                Step();
+            }
+            ASSERT_EQ(Physics3D().IsBuilt(), built);
+            const Vector<GeometryVertex> drawn = outline();
+            EXPECT_TRUE(eastl::any_of(drawn.begin(), drawn.end(), [&](const GeometryVertex& vertex) { return std::hypot(vertex.x - top.x, vertex.y - top.y) > radius - 3.0f; })) << built;
+            EXPECT_EQ(ScenePick::PickAt(Main(), top.x, top.y).node, &Node("Hero")) << built;
+        }
+
+        Hero().SetEnabled(false);
+        EXPECT_TRUE(outline().empty());
+        EXPECT_NE(ScenePick::PickAt(Main(), top.x, top.y).node, &Node("Hero"));
+        CoreManager::GetRendererManager().SetRenderer({});
     }
 
 }  // namespace BECore::Tests

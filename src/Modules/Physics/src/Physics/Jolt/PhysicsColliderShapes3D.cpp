@@ -1,8 +1,10 @@
 #include "PhysicsColliderShapes3D.h"
 
 #include <BECore/Scene/SceneNode.h>
+#include <Physics/Components/CharacterControllerComponent.h>
 #include <Physics/Components/ColliderComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Jolt/Character/PhysicsCharacters3D.h>
 #include <Physics/Jolt/JoltRuntime.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
 
@@ -40,6 +42,38 @@ namespace BECore {
             preview.shape = builder.GetShape();
         }
 
+        /// The shape of a character where its node stands it; empty for a collider that is not the one the character takes, and where there is no character
+        Optional<PhysicsPlacedShape3D> PlaceCharacterShape(PhysicsWorld3DState& state, PhysicsColliderRecord3D& record, const SceneNode& node, float unitsPerMeter) {
+            const CharacterControllerComponent& character = *FindCharacterComponent(node);
+            const ColliderComponent& collider = *record.component;
+            if (!character.IsEnabled()) {
+                return {};
+            }
+            const PhysicsCharacterCheck3D check = CheckCharacter3D(node, unitsPerMeter);
+            if (check.refusal != PhysicsCharacterRefusal::None || check.collider != &collider) {
+                return {};
+            }
+            const Optional<PhysicsBodyPlace3D> placed = PlaceBodyWithoutWorld3D(node, false, unitsPerMeter);
+            if (!placed) {
+                return {};
+            }
+            const JPH::Shape* shape = nullptr;
+            if (!state.world.IsBuilt()) {
+                const Optional<ColliderPlacement3D> placement = PlaceCollider3D(node, placed->above, node, collider.GetOffset(), unitsPerMeter);
+                if (!placement) {
+                    return {};
+                }
+                UpdatePreview(state, record, *placement);
+                shape = record.preview.shape.GetPtr();
+            } else if (record.character == &character) {
+                shape = record.shape.GetPtr();
+            }
+            if (shape == nullptr) {
+                return {};
+            }
+            return PhysicsPlacedShape3D{shape, placed->pose, nullptr};
+        }
+
     }  // namespace
 
     Optional<PhysicsPlacedShape3D> PlaceColliderShape3D(PhysicsWorld3DState& state, PhysicsColliderRecord3D& record, float unitsPerMeter) {
@@ -48,8 +82,11 @@ namespace BECore {
             return {};
         }
         // Asked of the tree: the owner the record remembers may have left since the last step
+        if (const SceneNode* const characterNode = FindCharacterNode(collider->GetNode())) {
+            return PlaceCharacterShape(state, record, *characterNode, unitsPerMeter);
+        }
         const SceneNode* const bodyNode = FindBodyNode(collider->GetNode());
-        if (bodyNode == nullptr || FindCharacterNode(collider->GetNode()) != nullptr) {
+        if (bodyNode == nullptr) {
             return {};
         }
         const RigidBodyComponent& body = *FindBodyComponent(*bodyNode);

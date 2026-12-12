@@ -11,6 +11,7 @@
 namespace BECore {
 
     class ColliderComponent;
+    class SceneNode;
 
     /**
      * @brief What the contact listener needs to know of a leaf shape: its collider and its place in the layers of the world
@@ -23,6 +24,15 @@ namespace BECore {
         uint64_t category = 0;  // the bit of the collider's layer
         uint64_t mask = 0;      // the bits of the layers it meets
     };
+
+    /// The user data of every body of a 3D world: the node of what it was made for, a RigidBodyComponent or a CharacterControllerComponent
+    inline uint64_t ToBodyUserData3D(SceneNode& node) {
+        return reinterpret_cast<uint64_t>(&node);
+    }
+
+    inline SceneNode* GetBodyNode3D(const JPH::Body& body) {
+        return reinterpret_cast<SceneNode*>(static_cast<uintptr_t>(body.GetUserData()));
+    }
 
     /// The tag of the leaf shape of @p body that @p id names; null for a shape that carries none
     inline const ColliderTag3D* FindColliderTag3D(const JPH::Body& body, const JPH::SubShapeID& id) {

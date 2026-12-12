@@ -19,7 +19,6 @@
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <Physics/Components/ColliderComponent.h>
-#include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Jolt/ColliderTag3D.h>
 #include <Physics/Jolt/PhysicsPose3D.h>
@@ -60,7 +59,7 @@ namespace BECore {
             explicit IgnoredBodyFilter(const SceneNode* node) : _node(node) {}
 
             bool ShouldCollideLocked(const JPH::Body& body) const override {
-                return _node == nullptr || &reinterpret_cast<const RigidBodyComponent*>(static_cast<uintptr_t>(body.GetUserData()))->GetNode() != _node;
+                return _node == nullptr || GetBodyNode3D(body) != _node;
             }
 
         private:
@@ -201,7 +200,7 @@ namespace BECore {
             PhysicsQueryHit hit;
             hit.collider = raw.collider;
             hit.node = &raw.collider->GetNode();
-            hit.bodyNode = &reinterpret_cast<const RigidBodyComponent*>(static_cast<uintptr_t>(body.GetUserData()))->GetNode();
+            hit.bodyNode = GetBodyNode3D(body);
             return hit;
         }
 

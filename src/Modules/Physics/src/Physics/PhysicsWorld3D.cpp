@@ -295,7 +295,7 @@ namespace BECore {
         }
         for (PhysicsCharacterRecord3D& character : _state->characters.GetAll()) {
             if (character.collider == &component) {
-                DropPhysicsCharacter3D(character);
+                DropPhysicsCharacter3D(*_state, character);
                 character.collider = nullptr;
             }
         }
@@ -314,7 +314,7 @@ namespace BECore {
     }
 
     void PhysicsWorld3D::RemoveCharacter(CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) {
-        DropPhysicsCharacter3D(_state->characters.Get(component));
+        DropPhysicsCharacter3D(*_state, _state->characters.Get(component));
         _state->characters.Remove(component);
         // Its colliders may now belong to a body above
         _state->structureStale = true;
@@ -322,7 +322,7 @@ namespace BECore {
 
     void PhysicsWorld3D::ApplyEnabled(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) {
         if (!component.IsEnabled()) {
-            DropPhysicsCharacter3D(_state->characters.Get(component));
+            DropPhysicsCharacter3D(*_state, _state->characters.Get(component));
         }
     }
 

@@ -1,6 +1,6 @@
 # Characters of the 3D world
 
-`CharacterControllerComponent` (`../../Components/`, whose header says what the fields mean) on Jolt's `CharacterVirtual`. A character is no body: it is moved by casts of its shape, once a step, and what it meets is read from the world.
+`CharacterControllerComponent` (`../../Components/`, whose header says what the fields mean) on Jolt's `CharacterVirtual`. A character is no rigid body: it is moved by casts of its shape, once a step, and the rest of the world meets the inner body below.
 
 ## What it is made of
 
@@ -19,3 +19,14 @@ After the joints and before the Jolt step, characters in their order: take the s
 - The ground node is read at the end of the step and held, since a sub shape id does not survive a reshape of its body.
 - `GetVelocity()` is what the step reached, not what was asked.
 - Layers: a `ShapeFilter` reads the `ColliderTag3D` of the leaf shapes, each layer in the other's mask.
+
+## What meets it
+
+A `CharacterVirtual` is nothing to the physics system, so it carries an **inner body**: kinematic, in the moving layer, of the tagged shape of its collider, put where the character is after every move. Sensors, queries (`ignoreBody` takes the character's node), the debug draw's bounds, contacts and their actions therefore see it under its collider, and the body side of each names the character's node. Characters block each other through these bodies.
+
+- **The owner of a body is a node** (`ColliderTag3D.h`): a reader of the user data takes no component from it.
+- **No contact against static or kinematic bodies:** Jolt pairs no kinematic body with them. The ground state says what it stands on.
+- **A hit counts the other body's motion only:** the inner body is set to its place and has no velocity.
+- **Jolt wakes nothing left behind** by a body that is set to its place, so what is in touch is woken when the character moves, is reshaped or leaves (`WakePhysicsPartners()`).
+- **Its ends are the world's to report** (`KeepPhysicsPairsOf()`), before the body is destroyed or reshaped.
+- It counts towards `maxBodies`. With no room there is one error, and the character still moves but nothing meets it.

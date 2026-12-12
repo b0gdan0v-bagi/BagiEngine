@@ -49,14 +49,14 @@ namespace BECore {
     /// Which colliders a query may report
     struct PhysicsQueryFilter {
         Span<const PoolString> layers;          // the layer of the collider is one of these; empty is every layer
-        const SceneNode* ignoreBody = nullptr;  // the node of a RigidBodyComponent whose body is left out: that of the caster
+        const SceneNode* ignoreBody = nullptr;  // a RigidBodyComponent's or CharacterControllerComponent's node, whose body is left out: the caster's
     };
 
     /// One collider a query met. The pointers are valid until the tree or the world changes
     struct PhysicsQueryHit {
         ColliderComponent* collider = nullptr;
         SceneNode* node = nullptr;      // of the collider
-        SceneNode* bodyNode = nullptr;  // of the RigidBodyComponent whose body the shape is on
+        SceneNode* bodyNode = nullptr;  // of the RigidBodyComponent or CharacterControllerComponent whose body the shape is on
         Vec3 point;                     // on the collider
         Vec3 normal;                    // of length 1, out of the collider towards the caster
         float distance = 0.0f;          // how far the cast had gone; 0 for an overlap

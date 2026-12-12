@@ -21,13 +21,13 @@ namespace BECore {
 
     /// The shape of one collider and the body that carries it, placed from the components
     struct PhysicsPlacedShape3D {
-        const JPH::Shape* shape = nullptr;  // in the space of the body
-        BodyPose3D pose;                    // of the body, in metres
-        const RigidBodyComponent* body = nullptr;
+        const JPH::Shape* shape = nullptr;         // in the space of the body
+        BodyPose3D pose;                           // of the body, in metres
+        const RigidBodyComponent* body = nullptr;  // null for the shape of a character
     };
 
     /**
-     * @brief The shape of the collider of @p record, empty where it takes no part: it is disabled, has no enabled body, or a build would make none
+     * @brief The shape of the collider of @p record, empty where it takes no part: it is disabled, has no enabled body or character, or a build makes none
      *
      * With a built world the shape is that of the record, as the last step left it, so nothing is cooked. Without one it is the record's preview,
      * made or made anew when what it is made of changed; no step reads what that writes, and nothing is logged.

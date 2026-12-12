@@ -74,6 +74,11 @@ namespace BECore {
             return ToColor(awake ? b2_colorPink : b2_colorGray);
         }
 
+        /// The game moves a character as it moves a kinematic body
+        Color CharacterColor() {
+            return ShapeColor(RigidBodyType::Kinematic, false, true, false);
+        }
+
         /// Outlines the leaves of the shape of one collider. The engine makes no ScaledShape, so the scale of a leaf is not read
         class OutlineCollector final : public JPH::TransformedShapeCollector {
         public:
@@ -229,13 +234,31 @@ namespace BECore {
                 const Color color = ShapeColor(owner.applied.bodyType, record.sensorShape != nullptr, body->IsActive(), owner.massless);
                 AddShape(state.debugWireframe, *shape, {JPH::Vec3(body->GetPosition()), body->GetRotation()}, state.built.unitsPerMeter, color);
             }
+            for (const PhysicsCharacterRecord3D& record : state.characters.GetAll()) {
+                if (record.character == nullptr) {
+                    continue;
+                }
+                const JPH::CharacterVirtual& character = *record.character;
+                // Jolt holds the shape its padding above the position; asked of the character, one with no body of its own is outlined too
+                const JPH::Vec3 position = JPH::Vec3(character.GetPosition()) + character.GetUp() * character.GetCharacterPadding();
+                AddShape(state.debugWireframe, *record.shape, {position, character.GetRotation()}, state.built.unitsPerMeter, CharacterColor());
+            }
+        }
+
+        void AddBodyBounds(PhysicsWorld3DState& state, const JPH::BodyID& id) {
+            if (const JPH::Body* const body = FindAddedBody(state, id)) {
+                const JPH::AABox& bounds = body->GetWorldSpaceBounds();
+                state.debugWireframe.AddBounds(ToVec3(bounds.mMin) * state.built.unitsPerMeter, ToVec3(bounds.mMax) * state.built.unitsPerMeter, ToColor(b2_colorGold));
+            }
         }
 
         void CollectWorldBounds(PhysicsWorld3DState& state) {
             for (const PhysicsBodyRecord3D& record : state.bodies.GetAll()) {
-                if (const JPH::Body* const body = FindAddedBody(state, record.body)) {
-                    const JPH::AABox& bounds = body->GetWorldSpaceBounds();
-                    state.debugWireframe.AddBounds(ToVec3(bounds.mMin) * state.built.unitsPerMeter, ToVec3(bounds.mMax) * state.built.unitsPerMeter, ToColor(b2_colorGold));
+                AddBodyBounds(state, record.body);
+            }
+            for (const PhysicsCharacterRecord3D& record : state.characters.GetAll()) {
+                if (record.character != nullptr) {
+                    AddBodyBounds(state, record.character->GetInnerBodyID());
                 }
             }
         }
@@ -410,7 +433,8 @@ namespace BECore {
             for (PhysicsColliderRecord3D& record : state.colliders.GetAll()) {
                 if (const Optional<PhysicsPlacedShape3D> placed = PlaceColliderShape3D(state, record, unitsPerMeter)) {
                     // Nothing sleeps without a world, and what has no mass is not known yet
-                    AddShape(state.debugWireframe, *placed->shape, placed->pose, unitsPerMeter, ShapeColor(placed->body->GetBodyType(), record.component->IsSensor(), true, false));
+                    const Color color = placed->body != nullptr ? ShapeColor(placed->body->GetBodyType(), record.component->IsSensor(), true, false) : CharacterColor();
+                    AddShape(state.debugWireframe, *placed->shape, placed->pose, unitsPerMeter, color);
                 }
             }
             PrunePhysicsPreview3D(state);

@@ -15,6 +15,8 @@
 #include <Physics/Components/MeshColliderComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Jolt/ColliderTag3D.h>
+#include <Physics/Jolt/JoltLayers.h>
+#include <Physics/Jolt/PhysicsContacts3D.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
 #include <cfloat>
 
@@ -75,22 +77,41 @@ namespace BECore {
             settings.mID = JPH::CharacterID(state.nextCharacterId++);
             settings.mShape = shape;
             settings.mSupportingVolume = SupportingVolumeOf(*shape);
-            record.character = new JPH::CharacterVirtual(&settings, JPH::RVec3(pose.position), pose.rotation, reinterpret_cast<uint64_t>(record.component), &state.world.GetSystem());
+            // The body the rest of the world meets: a character is none of Jolt's
+            settings.mInnerBodyShape = shape;
+            settings.mInnerBodyLayer = JoltObjectLayers::kMoving;
+            SceneNode& node = record.component->GetNode();
+            record.character = new JPH::CharacterVirtual(&settings, JPH::RVec3(pose.position), pose.rotation, ToBodyUserData3D(node), &state.world.GetSystem());
+            const bool noRoom = record.character->GetInnerBodyID().IsInvalid();
+            if (noRoom && !record.noRoom) {
+                LOG_ERROR("Physics: no body for the character of the node '{}', so nothing else meets it: Jolt has no room for another one, raise 'maxBodies' of the PhysicsWorld3DComponent",
+                          PhysicsNodePath(node));
+            }
+            record.noRoom = noRoom;
             record.shape = shape;
             record.seen = record.inputs;
             record.stale = true;
         }
 
         /// Takes what was written to the node and the shape since the last step
-        void TakeChanges(PhysicsCharacterRecord3D& record, const BodyPose3D& pose, const JPH::ShapeRefC& shape, const CharacterQueries& queries) {
+        void TakeChanges(PhysicsWorld3DState& state, PhysicsCharacterRecord3D& record, const BodyPose3D& pose, const JPH::ShapeRefC& shape, const CharacterQueries& queries) {
             JPH::CharacterVirtual& character = *record.character;
+            const JPH::BodyID body = character.GetInnerBodyID();
             if (shape != record.shape) {
+                if (!body.IsInvalid()) {
+                    WakePhysicsPartners(state, body);
+                    KeepPhysicsPairsOf(state, body);
+                    character.SetInnerBodyShape(shape);
+                }
                 character.SetShape(shape, FLT_MAX, queries.broadPhase, queries.objects, queries.bodies, queries.shapes, queries.allocator);
                 character.SetSupportingVolume(SupportingVolumeOf(*shape));
                 record.shape = shape;
             }
             if (record.inputs == record.seen) {
                 return;
+            }
+            if (!body.IsInvalid()) {
+                WakePhysicsPartners(state, body);
             }
             character.SetRotation(pose.rotation);
             // A teleport; the velocity stays
@@ -163,7 +184,13 @@ namespace BECore {
             record.velocity = ToVec3(moved * (unitsPerMeter / deltaTime));
             ReadGround(state, record);
             TransformComponent* const transform = record.component->GetNode().FindTransform();
-            if (position != before && transform != nullptr) {
+            if (position == before) {
+                return;
+            }
+            if (!character.GetInnerBodyID().IsInvalid()) {
+                WakePhysicsPartners(state, character.GetInnerBodyID());
+            }
+            if (transform != nullptr) {
                 WritePosition3D(record.seen.above, position * unitsPerMeter, *transform);
                 record.seen.position = transform->GetPosition();
             }
@@ -236,13 +263,13 @@ namespace BECore {
         for (PhysicsCharacterRecord3D& record : state.characters.GetAll()) {
             record.collider = nullptr;
             if (!record.component->IsEnabled()) {
-                DropPhysicsCharacter3D(record);
+                DropPhysicsCharacter3D(state, record);
                 continue;
             }
             const SceneNode& node = record.component->GetNode();
             const PhysicsCharacterCheck3D check = CheckCharacter3D(node, state.built.unitsPerMeter);
             if (check.refusal != PhysicsCharacterRefusal::None) {
-                DropPhysicsCharacter3D(record);
+                DropPhysicsCharacter3D(state, record);
                 if (check.refusal != record.refused && check.refusal != PhysicsCharacterRefusal::ColliderDisabled) {
                     LOG_ERROR("Physics: no character for the node '{}': {}", PhysicsNodePath(node), DescribeCharacterRefusal3D(check.refusal, node));
                 }
@@ -261,7 +288,7 @@ namespace BECore {
             }
             const PhysicsColliderRecord3D& shaped = state.colliders.Get(*record.collider);
             if (shaped.shape == nullptr) {  // the collider said why
-                DropPhysicsCharacter3D(record);
+                DropPhysicsCharacter3D(state, record);
                 continue;
             }
             const CharacterQueries queries{{}, {}, {}, CharacterShapeFilter(*shaped.tag), state.world.GetTempAllocator()};
@@ -271,7 +298,7 @@ namespace BECore {
             if (fresh) {
                 Create(state, record, pose, shaped.shape);
             } else {
-                TakeChanges(record, pose, shaped.shape, queries);
+                TakeChanges(state, record, pose, shaped.shape, queries);
             }
             if (record.stale) {
                 ApplyValues(record, state.built.unitsPerMeter);
@@ -287,7 +314,11 @@ namespace BECore {
         }
     }
 
-    void DropPhysicsCharacter3D(PhysicsCharacterRecord3D& record) {
+    void DropPhysicsCharacter3D(PhysicsWorld3DState& state, PhysicsCharacterRecord3D& record) {
+        if (record.character != nullptr && !record.character->GetInnerBodyID().IsInvalid()) {
+            WakePhysicsPartners(state, record.character->GetInnerBodyID());
+            KeepPhysicsPairsOf(state, record.character->GetInnerBodyID());
+        }
         record.character = nullptr;
         record.shape = nullptr;
         record.ground = nullptr;

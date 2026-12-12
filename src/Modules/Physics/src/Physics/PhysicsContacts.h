@@ -17,7 +17,7 @@ namespace BECore {
     struct PhysicsContactSide {
         IntrusivePtr<ColliderComponent> collider;
         IntrusivePtr<SceneNode> node;      // of the collider
-        IntrusivePtr<SceneNode> bodyNode;  // of the RigidBodyComponent whose body the shape was on
+        IntrusivePtr<SceneNode> bodyNode;  // of the RigidBodyComponent or CharacterControllerComponent whose body the shape was on
         bool sensor = false;               // the shape was one, whatever the collider says by now
     };
 
