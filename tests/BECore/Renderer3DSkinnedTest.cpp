@@ -131,6 +131,30 @@ namespace BECore::Tests {
         EXPECT_FALSE(bar->GetBounds({pose.data(), pose.size() - 1}).has_value());
     }
 
+    TEST(Renderer3DSkinnedTest, ThePoseDecidesWhetherAnInstanceIsDrawnAndACulledOneSendsNoJoints) {
+        SkinnedFixture f;
+        const Mat4 aside = Mat4::Translation(Vec3{100.0f, 0.0f, 0.0f});
+        const Vector<Mat4> back(kPoseJoints, Mat4::Translation(Vec3{-100.0f, 0.0f, 0.0f}));
+        f.Add(f.body, 1);
+        f.scene.instances.back().model = aside;
+        f.Add(f.body, 0);
+        ASSERT_TRUE(f.Render().has_value());
+
+        ASSERT_EQ(f.device->draws.size(), 1u);
+        EXPECT_EQ(f.device->draws[0].instanceCount, 1u);
+        EXPECT_EQ(f.device->draws[0].storageBytes.size(), kPoseJoints * sizeof(Mat4));
+        EXPECT_EQ(MoveOf(JointOf(f.device->draws[0], 0, 1)), MoveOf(f.poses[0][1]));
+
+        // The same place, in a pose that reaches back into view
+        f.scene.instances[0].joints = {back.data(), back.size()};
+        ASSERT_TRUE(f.Render().has_value());
+
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        EXPECT_EQ(f.device->draws[1].instanceCount, 2u);
+        EXPECT_EQ(MoveOf(JointOf(f.device->draws[1], 0, 0)), MoveOf(back[0]));
+        EXPECT_TRUE(f.device->errors.empty());
+    }
+
     TEST(Renderer3DSkinnedTest, ACrowdOfOneMeshIsOneDrawPerPassEachInstanceInItsOwnPose) {
         SkinnedFixture f;
         f.scene.light.shadow = DirectionalShadow{};

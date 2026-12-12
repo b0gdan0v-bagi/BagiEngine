@@ -45,7 +45,12 @@ namespace BECore {
          * A skinned mesh is drawn in the pose of its instance's joints, in both passes. The matrices go to the device once per call too; when it
          * has no memory for them (it logs why) the skinned meshes are left out and the rest is drawn.
          *
-         * With a shadow, every instance with a mesh casts it (whatever the alpha of its tint or texture, a cutout as a solid) and receives it.
+         * A pass draws only the instances whose box (WorldBounds()) reaches what it looks through: the camera's frustum in the lit pass, the
+         * light's box in the shadow map; one whose mesh has no box is drawn in both. So the picture is that of the whole list, and what was left
+         * out is counted (IRenderer::CountCulled()). The passes open even when everything is left out.
+         *
+         * With a shadow, every instance with a mesh whose box reaches the light's box casts it (whatever the alpha of its tint or texture, a
+         * cutout as a solid), and every one drawn receives it.
          * @return why nothing was drawn (no device, no size, a shadow of no radius or resolution or of a light without a direction, a skinned
          * mesh with fewer joint matrices than Mesh::JointCount(), a pipeline or a resource that could not be made)
          */
@@ -53,6 +58,11 @@ namespace BECore {
 
         /// Lets go of the device and what was made on it
         void Reset();
+
+        /// Off: both passes draw every instance with a mesh. On by default, and kept by Reset()
+        void SetCullingEnabled(bool enabled) {
+            _cullingEnabled = enabled;
+        }
 
         /// `projection * view` of the shadow map of @p light: from the side the light comes from, an orthographic box of side `2 * radius` and as
         /// deep, with `center` in its middle. @p light must have a direction and @p shadow a radius.
@@ -100,6 +110,14 @@ namespace BECore {
         static constexpr size_t kLitVariantCount = 5;
         static constexpr size_t kShadowVariantCount = 4;  ///< static and skinned, each with and without culling
 
+        /// How many instances each pass leaves out
+        struct CulledCounts {
+            uint32_t picture = 0;
+            uint32_t shadowMap = 0;
+        };
+
+        /// Writes into _visibility the passes that draw each instance of @p scene on a target of @p aspect
+        CulledCounts Cull(const Scene3D& scene, float aspect);
         std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height);
         /// Makes the pipelines the built batches need and have not been made
         std::expected<void, String> PreparePipelines(IGpuDevice& device, bool shadowed);
@@ -114,6 +132,8 @@ namespace BECore {
         IntrusivePtr<IGpuDepthTexture> _shadowMap;
         IntrusivePtr<ITexture> _white;
         InstanceBatches _batches;
+        Vector<uint8_t> _visibility;  ///< per instance of the scene, for InstanceBatches::Build()
+        bool _cullingEnabled = true;
     };
 
 }  // namespace BECore
