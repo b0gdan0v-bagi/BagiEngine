@@ -181,6 +181,15 @@ namespace BECore {
         return restored.Get();
     }
 
+    void ModelShapeCache3D::Keep(const ModelResource& model, float metresPerUnit) {
+        const uint32_t scaleBits = std::bit_cast<uint32_t>(metresPerUnit);
+        for (Entry& entry : _entries) {
+            if (entry.model.Get() == &model && entry.scaleBits == scaleBits) {
+                entry.used = true;
+            }
+        }
+    }
+
     void ModelShapeCache3D::Prune() {
         size_t kept = 0;
         for (size_t index = 0; index < _entries.size(); ++index) {

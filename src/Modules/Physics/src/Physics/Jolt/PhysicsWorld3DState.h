@@ -1,12 +1,15 @@
 #pragma once
 
+#include <BECore/Model/ModelResource.h>
 #include <BECore/PoolString/PoolString.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Types/Types.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Internal/PhysicsContactSend.h>
 #include <Physics/Internal/PhysicsLayers.h>
 #include <Physics/Internal/PhysicsRecords.h>
 #include <Physics/Internal/PhysicsRules.h>
+#include <Physics/Internal/PhysicsWireframe3D.h>
 #include <Physics/Jolt/ColliderShapeBuilder3D.h>
 #include <Physics/Jolt/ColliderTag3D.h>
 #include <Physics/Jolt/JoltWorld.h>
@@ -43,6 +46,15 @@ namespace BECore {
         bool noRoom = false;                                    // Jolt has no room for another body, and that was logged
     };
 
+    /// What the debug draw made of a collider while there is no world (`PhysicsDebugRender3D`); a step reads none of it
+    struct PhysicsColliderPreview3D {
+        JPH::ShapeRefC shape;               // null where a step would make none
+        ColliderPlacement3D placement;      // what the last try to make the shape was for
+        PoolString modelPath;               // of the model that try took
+        IntrusivePtr<ModelResource> model;  // of that path; null for none and for a file that did not load
+        bool stale = true;                  // to be tried again whatever the placement says
+    };
+
     struct PhysicsColliderRecord3D {
         ColliderComponent* component = nullptr;
         RigidBodyComponent* owner = nullptr;  // as the tree was when its structure was last read
@@ -55,6 +67,7 @@ namespace BECore {
         PoolString modelPath;                 // of the model that try took, empty for a shape of sizes: a change of it makes the shape anew
         bool stale = true;                    // to be made again whatever its placement says
         bool reported = false;                // what keeps it from being what was written was logged
+        PhysicsColliderPreview3D preview;
     };
 
     /// What a PhysicsWorld3D holds
@@ -63,6 +76,8 @@ namespace BECore {
         PhysicsRecords<PhysicsBodyRecord3D, true> bodies;
         PhysicsRecords<PhysicsColliderRecord3D, true> colliders;
         ModelShapeCache3D modelShapes;      // a restored shape never refers to it, so the order is free
+        ModelShapeCache3D previewShapes;    // of the debug draw without a world, so that it leaves the cooks of the steps alone
+        PhysicsWireframe3D debugWireframe;  // kept for its storage
         PhysicsContactListener3D listener;  // before the world: the system holds a pointer to it, so it goes first
         JoltWorld world;
         PhysicsLayers layers;                          // cleared with the world

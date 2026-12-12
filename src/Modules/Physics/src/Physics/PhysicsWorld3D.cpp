@@ -12,8 +12,10 @@
 #include <Physics/Jolt/PhysicsBodySync3D.h>
 #include <Physics/Jolt/PhysicsColliderSync3D.h>
 #include <Physics/Jolt/PhysicsContacts3D.h>
+#include <Physics/Jolt/PhysicsDebugRender3D.h>
 #include <Physics/Jolt/PhysicsSensors3D.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
+#include <Physics/PhysicsDebugDraw.h>
 #include <Physics/PhysicsWorld2D.h>
 #include <TaskSystem/TaskManager.h>
 
@@ -23,6 +25,13 @@ namespace BECore {
 
     PhysicsWorld3D::~PhysicsWorld3D() {
         Drop();
+    }
+
+    void PhysicsWorld3D::DrawOverlay(IRenderer& renderer) {
+        const PhysicsDebugDrawOptions& options = PhysicsDebugDraw::GetInstance().GetOptions();
+        if (options.enabled) {
+            DrawPhysicsDebug3D(*_state, _scene, options, renderer);
+        }
     }
 
     bool PhysicsWorld3D::IsBuilt() const {
@@ -155,6 +164,7 @@ namespace BECore {
         state.updateErrorReported = false;
         state.broadPhaseFresh = true;
         LogPhysicsProblems(settings, problems);
+        ReleasePhysicsDebugPreview3D(state);
         // The order of creation is part of the result: the same content builds the same world, however its components came to register
         SortRecordsByTree();
     }
@@ -265,7 +275,9 @@ namespace BECore {
     }
 
     void PhysicsWorld3D::ApplyChange(const ColliderComponent& component, PassKey<ColliderComponent>) {
-        _state->colliders.Get(component).stale = true;
+        PhysicsColliderRecord3D& record = _state->colliders.Get(component);
+        record.stale = true;
+        record.preview.stale = true;
     }
 
     void PhysicsWorld3D::SortRecordsByTree() {
