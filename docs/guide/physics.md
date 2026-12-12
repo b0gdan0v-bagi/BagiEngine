@@ -177,7 +177,7 @@ The shape of a hull is built from the model's points the first time a body needs
 
 A scene with a mesh or a model asks the renderer to draw 3D. On a renderer that has none (a headless game, the software renderer) the engine logs one error for the scene, "cannot draw in 3D", and draws nothing of it. The physics does not care: the bodies fall and bump, the control API reads them, and the click still picks a node.
 
-The one thing you can still see is the physics debug draw. Switch it on with the control method `physics_debug_draw`, or with `Physics` under `Overlays` in the editor's viewport. It draws the colliders, and where they touch, as lines over the scene, seen through the scene's camera. It does so on every renderer, over the meshes where there are any.
+The one thing you can still see is the physics debug draw. Switch it on with the control method `physics_debug_draw`, or with `Physics` under `Overlays` in the editor's viewport. It draws the colliders, where they touch and, once the world has stepped, the joints between bodies, as lines over the scene, seen through the scene's camera. It does so on every renderer, over the meshes where there are any.
 
 The script of this page runs headless for that reason, and it keeps the one error out of its count of problems.
 
