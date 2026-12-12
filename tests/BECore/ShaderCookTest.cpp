@@ -100,7 +100,7 @@ namespace BECore::Tests {
         const ShaderReflection& surface = Require(library.Find("Surface"_intern)).reflection;
         EXPECT_EQ(surface.textureNames, (Vector<String>{"baseColor", "detail"}));
         ASSERT_EQ(surface.parameters.size(), 3u);
-        EXPECT_EQ(surface.parameters[2], (ShaderParameter{.name = "gloss", .offset = 24, .components = 1, .defaultValue = {0.5f}}));
+        EXPECT_EQ(surface.parameters[2], (ShaderParameter{.name = "gloss", .offset = 24, .components = 1, .defaultValue = {0.5f, 0.0f, 0.0f, 1.0f}}));
     }
 
     TEST_F(ShaderCookTest, TheSameInputsGiveTheSameBytes) {

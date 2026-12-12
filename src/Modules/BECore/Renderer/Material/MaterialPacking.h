@@ -1,0 +1,41 @@
+#pragma once
+
+#include <BECore/Renderer/Material/MaterialAsset.h>
+#include <BECore/Renderer/Shader/ShaderReflection.h>
+#include <BECore/Types/Types.h>
+#include <cstdint>
+
+namespace BECore {
+
+    /// The parameters and textures of the engine's lit surface, what a material with no shader may set
+    inline constexpr StringView kTintParameter = "tint";
+    inline constexpr StringView kNormalScaleParameter = "normalScale";
+    inline constexpr StringView kAlphaCutoffParameter = "alphaCutoff";
+    inline constexpr StringView kBaseColorTexture = "baseColor";
+    inline constexpr StringView kNormalMapTexture = "normalMap";
+
+    /// A material as one shader takes it
+    struct PackedMaterial {
+        /// The Draw block: the values of the parameters at their offsets, the rest zero; the first `constantsSize` bytes are the block
+        alignas(kConstantsAlignment) Array<uint8_t, kMaxDrawConstantsBytes> constants{};
+        uint32_t constantsSize = 0;
+        /// By slot; a slot the asset gives no picture has an empty name
+        Array<MaterialTexture, kMaxShaderTextureSlots> textures{};
+        /// The names of the asset that the shader does not have; the asset keeps them, so another shader does not lose their values
+        Vector<String> findings;
+    };
+
+    /**
+     * @brief The values of @p asset laid out for @p shader
+     *
+     * A parameter the asset does not set takes the shader's default, else zero. A colour (the default too) is sRGB as written and linear as
+     * packed, its alpha as written. Allocates nothing when there are no findings.
+     */
+    [[nodiscard]] PackedMaterial PackMaterial(const MaterialAsset& asset, const ShaderReflection& shader);
+
+    /// The interface of the lit surface as a material sees it, for `PackMaterial` of an asset with no shader: `tint` (a colour, white),
+    /// `normalScale` (1), `alphaCutoff` (0) and the textures `baseColor` and `normalMap`. No shader has this block: its values are read back
+    /// by the offsets of `parameters`
+    [[nodiscard]] const ShaderReflection& LitSurfaceReflection();
+
+}  // namespace BECore

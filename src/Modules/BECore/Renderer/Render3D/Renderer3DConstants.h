@@ -97,10 +97,14 @@ namespace BECore {
         constexpr float kClipToUv = 0.5f;  // clip space is two units wide, UV one
     }  // namespace Details
 
-    /// An sRGB byte (0 to 255) as a linear float (0 to 1): the exact piecewise curve of the sRGB standard
-    [[nodiscard]] inline float SrgbToLinear(uint8_t value) {
-        const float encoded = static_cast<float>(value) / Details::kByteMax;
+    /// An sRGB value (0 to 1) as a linear one: the exact piecewise curve of the sRGB standard
+    [[nodiscard]] inline float SrgbUnitToLinear(float encoded) {
         return encoded <= Details::kSrgbLinearCutoff ? encoded / Details::kSrgbLinearDivisor : std::pow((encoded + Details::kSrgbOffset) / Details::kSrgbScale, Details::kSrgbGamma);
+    }
+
+    /// An sRGB byte (0 to 255) as a linear float (0 to 1)
+    [[nodiscard]] inline float SrgbToLinear(uint8_t value) {
+        return SrgbUnitToLinear(static_cast<float>(value) / Details::kByteMax);
     }
 
     /// The inverse of SrgbToLinear(): a linear value (0 to 1) as the nearest sRGB byte

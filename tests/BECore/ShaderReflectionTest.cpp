@@ -276,7 +276,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(reflected.has_value()) << reflected.error().c_str();
         EXPECT_EQ(reflected->textureNames, (Vector<String>{"baseColor", "detail"}));
         EXPECT_EQ(reflected->drawConstantsSize, 48u);
-        EXPECT_EQ(reflected->parameters, (Vector<ShaderParameter>{{.name = "tint", .offset = 0, .components = 4, .defaultValue = {1.0f}, .color = true},
+        EXPECT_EQ(reflected->parameters, (Vector<ShaderParameter>{{.name = "tint", .offset = 0, .components = 4, .defaultValue = {1.0f, 0.0f, 0.0f, 1.0f}, .color = true},
                                                                   {.name = "scale", .offset = 16, .components = 2},
                                                                   {.name = "gloss", .offset = 24, .components = 1}}));
 

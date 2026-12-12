@@ -15,7 +15,8 @@ namespace BECore {
         BE_REFLECT_FIELD float x = 0.0f;
         BE_REFLECT_FIELD float y = 0.0f;
         BE_REFLECT_FIELD float z = 0.0f;
-        BE_REFLECT_FIELD float w = 0.0f;
+        /// Not written is 1, so a colour without its alpha is opaque
+        BE_REFLECT_FIELD float w = 1.0f;
         /// A `float3` or `float4` colour, written as sRGB
         BE_REFLECT_FIELD bool color = false;
     };
