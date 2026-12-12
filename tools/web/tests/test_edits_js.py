@@ -488,7 +488,7 @@ class EditsJsTest(unittest.TestCase):
         """)
 
     @unittest.skipUnless(NODE, "node is not on PATH")
-    def test_files_outside_the_two_folders_and_a_missing_folder_are_not_a_change(self):
+    def test_files_outside_the_watched_folders_and_a_missing_folder_are_not_a_change(self):
         self.run_node(r"""
             const w = load();
             await w.bootPersistent();
@@ -497,6 +497,81 @@ class EditsJsTest(unittest.TestCase):
             w.advance(WATCH * 20 + MAX_WAIT);
             assert.strictEqual(w.writes().length, 0);
             assert.strictEqual(w.warnings.length, 0);
+        """)
+
+    # the editor's own files
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_the_editor_folder_is_inside_the_layer_folder_once_there_is_one(self):
+        self.run_node(r"""
+            const w = load();
+            w.boot();
+            assert.strictEqual(w.edits().editorDirectory, "", "no folder yet");
+            w.answer(0, "Demo");
+            await flushPromises();
+            assert.strictEqual(w.edits().editorDirectory, w.edits().directory + "/editor");
+            // a page that stores nothing still has a folder for the editor to write into
+            const plain = load({noFetch: true});
+            plain.boot();
+            assert.strictEqual(plain.edits().editorDirectory, ROOT + "page/editor");
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_a_change_of_the_editors_files_is_written_to_indexeddb(self):
+        self.run_node(r"""
+            const w = load();
+            await w.bootPersistent();
+            w.write(w.edits().editorDirectory + "/preferences.json", 3);
+            w.advance(WATCH + DELAY);
+            assert.strictEqual(w.writes().length, 1);
+            w.writes()[0].callback(null);
+            w.write(w.edits().editorDirectory + "/layouts/Mine.ini", 5);
+            w.advance(WATCH + DELAY);
+            assert.strictEqual(w.writes().length, 2);
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_the_editors_files_are_no_edit_of_the_layer(self):
+        self.run_node(r"""
+            const w = load();
+            await w.bootWith({engine: "fedcba9"}, () => {
+                w.put(w.edits().editorDirectory + "/imgui.ini", Buffer.from("[Docking]"));
+                w.putRecord({format: 1, commits: {engine: "abc1234"}, contentVersion: 1});
+            });
+            w.edits().noteContentVersion(2);
+            assert.strictEqual(w.edits().baseState, "same", "a layer with settings alone is empty, so it starts from this build");
+            w.edits().exportChanges(2);
+            assert.strictEqual(w.edits().exportState, "failed", "there is nothing to export");
+            assert.strictEqual(w.downloads.length, 0);
+            w.put(w.dir + "/config/A.xml", Buffer.from("<a/>"));
+            w.edits().exportChanges(2);
+            assert.strictEqual(w.edits().exportState, "done", w.edits().exportMessage);
+            w.saveDownload(0, "export.zip");
+            w.edits().discard();
+            assert.ok(!w.exists(w.dir + "/config/A.xml"));
+            assert.ok(w.exists(w.edits().editorDirectory + "/imgui.ini"), "Discard keeps the editor's settings");
+        """, after=lambda scratch: self.assertEqual(list(read_package(scratch / "export.zip").files), ["config/A.xml"]))
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_a_page_that_is_hidden_or_left_writes_what_the_watcher_has_not_seen(self):
+        self.run_node(r"""
+            const w = load();
+            await w.bootPersistent();
+            w.fire(w.windowListeners, "pagehide");
+            assert.strictEqual(w.writes().length, 0, "nothing changed");
+            w.write(w.edits().editorDirectory + "/imgui.ini", 3);
+            w.fire(w.windowListeners, "pagehide");
+            assert.strictEqual(w.writes().length, 1, "at once, with no timer");
+            w.writes()[0].callback(null);
+            w.write(w.dir + "/config/A.xml", 3);
+            w.fire(w.documentListeners, "visibilitychange");
+            assert.strictEqual(w.writes().length, 1, "the page is still visible");
+            w.document.visibilityState = "hidden";
+            w.fire(w.documentListeners, "visibilitychange");
+            assert.strictEqual(w.writes().length, 2);
+            w.writes()[1].callback(null);
+            w.advance(WATCH * 5 + MAX_WAIT);
+            assert.strictEqual(w.writes().length, 2, "the watcher counts what was written as seen");
         """)
 
     # the page's commits

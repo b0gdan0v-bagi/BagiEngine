@@ -35,6 +35,17 @@ namespace BECore {
      */
     [[nodiscard]] Path WebEditLayerDirectory();
 
+    /**
+     * @brief The page's folder for the editor's own files (Module.bagiEdits.editorDirectory), inside the edit layer folder and kept as it is.
+     *
+     * Empty off the web, on a page without the script and while there is no folder. The page does not make the folder: whoever writes
+     * into it does. Main thread only.
+     */
+    [[nodiscard]] Path WebEditorFilesDirectory();
+
+    /// For tests: replace what WebEditorFilesDirectory() reads. An empty function restores the default.
+    void SetWebEditorFilesDirectoryHandler(MoveOnlyFunction<Path()> handler);
+
     /// Whether the editor's edits are kept; see EditLayerState. Main thread only
     [[nodiscard]] EditLayerState GetEditLayerState();
 

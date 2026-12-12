@@ -66,6 +66,17 @@ namespace BECore::Tests {
         EXPECT_TRUE(ReadEditLayerDiscardError().empty());
     }
 
+    TEST_F(EditLayerTest, TheFolderOfTheEditorsFilesIsThePagesAndThereIsNoneOffTheWeb) {
+        EXPECT_TRUE(WebEditorFilesDirectory().Empty());
+
+        SetWebEditorFilesDirectoryHandler([this] { return _layer / "editor"; });
+        const Path named = WebEditorFilesDirectory();
+        SetWebEditorFilesDirectoryHandler({});
+
+        EXPECT_EQ(named, _layer / "editor");
+        EXPECT_TRUE(WebEditorFilesDirectory().Empty());
+    }
+
     TEST_F(EditLayerTest, TheDiscardRequestGoesToTheHandlerAndTheDefaultIsRestoredByAnEmptyOne) {
         int asked = 0;
         SetEditLayerDiscardHandler([&asked] { ++asked; });

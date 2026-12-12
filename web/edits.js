@@ -11,9 +11,11 @@
  *   a refused or slow manifest, a game name that is not [A-Za-z0-9_]+) gives the plain folder /bagi/edits/page in memory: the layer
  *   still keeps the edits apart from the shipped content, but nothing is stored. The start is never stopped.
  * - Module.bagiEdits is the contract with C++, the export and the smoke: state ("persistent" or "memory"), directory (the folder's
- *   mount point; empty until it exists), game (empty when unknown), commits (the engine and game commits of the page's manifest),
- *   markDirty(), flush(callback), discard() with discardState and discardError, exportChanges(contentVersion) with exportState and
- *   exportMessage, and mountPointFor(game, pathname), the pure key.
+ *   mount point; empty until it exists), editorDirectory (directory/editor, empty while directory is), game (empty when unknown),
+ *   commits (the engine and game commits of the page's manifest), markDirty(), flush(callback), discard() with discardState and
+ *   discardError, exportChanges(contentVersion) with exportState and exportMessage, and mountPointFor(game, pathname), the pure key.
+ * - editorDirectory is where C++ keeps the editor's own files (preferences, hotkeys, layouts, imgui.ini). They are written to
+ *   IndexedDB like the edits and are no edit: not exported, not removed by discard, not counted by the record.
  * - The layer records the build its edits were made on: <directory>/base.json, {format, commits, contentVersion}, written once the
  *   layer is known to be empty and C++ has told the content version (noteContentVersion(n), before main()). It is written into the
  *   folder without marking it dirty, so it reaches IndexedDB with the first flush something else causes; a layer that has files and
@@ -23,7 +25,7 @@
  *   exportState ("idle", "done", "failed") and exportMessage (one line) are the outcome when it returns.
  * - The writers are not asked: the script looks at the folder itself, a signature of the names, sizes and times of the files, every
  *   kWatchIntervalMs, and marks it dirty when the signature moved. A writer that goes round the file layer is caught too, and the
- *   C++ frame pays nothing.
+ *   C++ frame pays nothing. When the page is hidden or left it looks once more and writes at once what it had not seen.
  *
  * Checked by tools/web/tests/test_edits_js.py (node, fake FS, fetch and timers).
  */
@@ -40,6 +42,10 @@
     var kPlainFolder = "/bagi/edits/page";
     // The two folders of the content root that the layer holds (FileSystem/CLAUDE.md, "Content overlay")
     var kLayerFolders = ["config", "assets"];
+    // The editor's own files, stored with the layer and no edit of it: neither exported nor discarded
+    var kEditorFolder = "editor";
+    // What a change of is written to IndexedDB
+    var kWatchedFolders = kLayerFolders.concat(kEditorFolder);
     // Written by tools/web/package.py beside the page
     var kManifestName = "manifest.json";
     // The longest the start waits for the manifest
@@ -143,9 +149,9 @@
         }
     }
 
-    // Calls visit(path, info) for everything below the two folders, a folder before what is in it. FS throws when something cannot
+    // Calls visit(path, info) for everything below the named folders, a folder before what is in it. FS throws when something cannot
     // be read: the caller decides what that means
-    function walkLayer(visit) {
+    function walkFolders(folders, visit) {
         function walk(path) {
             var names = FS.readdir(path);
             for (var i = 0; i < names.length; ++i) {
@@ -160,19 +166,19 @@
                 }
             }
         }
-        for (var i = 0; i < kLayerFolders.length; ++i) {
-            var top = folder.directory + "/" + kLayerFolders[i];
+        for (var i = 0; i < folders.length; ++i) {
+            var top = folder.directory + "/" + folders[i];
             if (FS.analyzePath(top).exists) {
                 walk(top);
             }
         }
     }
 
-    // The names, sizes and times of everything below the two folders. null when it cannot be read this time
+    // The names, sizes and times of everything below the watched folders. null when it cannot be read this time
     function takeSignature() {
         var parts = [];
         try {
-            walkLayer(function (path, info) {
+            walkFolders(kWatchedFolders, function (path, info) {
                 var time = info.mtime && info.mtime.getTime ? info.mtime.getTime() : info.mtime;
                 parts.push(path + ":" + info.size + ":" + time);
             });
@@ -182,15 +188,39 @@
         return parts.sort().join("\n");
     }
 
+    // Whether the watched folders differ from the last look, which this one replaces
+    function folderChanged() {
+        var now = takeSignature();
+        if (now === null || now === signature) {
+            return false;
+        }
+        signature = now;
+        return true;
+    }
+
     function watch() {
-        if (discardState !== kStateRunning) {
-            var now = takeSignature();
-            if (now !== null && now !== signature) {
-                signature = now;
-                folder.markDirty();
-            }
+        if (discardState !== kStateRunning && folderChanged()) {
+            folder.markDirty();
         }
         setTimeout(watch, kWatchIntervalMs);
+    }
+
+    // kept_folder.js flushes only what is already marked, and the watcher's next look may never come to a page that goes away
+    function flushUnseenChange() {
+        if (discardState !== kStateRunning && folderChanged()) {
+            folder.flush();
+        }
+    }
+
+    function listenForLeaving() {
+        window.addEventListener("pagehide", flushUnseenChange);
+        if (typeof document !== "undefined") {
+            document.addEventListener("visibilitychange", function () {
+                if (document.visibilityState === "hidden") {
+                    flushUnseenChange();
+                }
+            });
+        }
     }
 
     function recordPath() {
@@ -234,7 +264,7 @@
     function layerHasFiles() {
         var found = false;
         try {
-            walkLayer(function (path, info) {
+            walkFolders(kLayerFolders, function (path, info) {
                 found = found || !FS.isDir(info.mode);
             });
         } catch (error) {
@@ -351,6 +381,7 @@
         // The load itself changed the folder: the first signature is taken after it and is never compared with an earlier one
         signature = takeSignature();
         setTimeout(watch, kWatchIntervalMs);
+        listenForLeaving();
     });
 
     function emptyBelow(path) {
@@ -409,11 +440,11 @@
         record = null;
         armRecord();
         folder.flush(function (error) {
+            signature = takeSignature();  // what the write took, or left for the next one, is not a change the leaving page has to write
             if (error) {
                 // The folder is empty in memory already and kept_folder.js leaves it dirty: the next write stores it empty
                 failDiscard("the edits were taken out of this page and could not be removed from the browser's storage (" + error +
                             "): they are back at a reload unless the next try writes; try Discard again");
-                signature = takeSignature();
                 return;
             }
             discardState = kStateIdle;
@@ -524,7 +555,7 @@
         var files = [];
         var root = folder.directory + "/";
         try {
-            walkLayer(function (path, info) {
+            walkFolders(kLayerFolders, function (path, info) {
                 if (!FS.isDir(info.mode)) {
                     files.push({path: path.slice(root.length), data: FS.readFile(path)});
                 }
@@ -564,6 +595,9 @@
         },
         get directory() {
             return folder.directory;
+        },
+        get editorDirectory() {
+            return folder.directory ? folder.directory + "/" + kEditorFolder : "";
         },
         get game() {
             return game;

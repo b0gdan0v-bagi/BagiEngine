@@ -1069,8 +1069,11 @@ class EditsCheckTest(unittest.TestCase):
 
     def good_persist(self, **changes):
         written = list(range(48))
+        marker = list(range(100, 116))
         values = dict(written=written, state="persistent", flush=None, restarted=True, state_after="persistent",
                       read_back=list(written), restarted_after_discard=True, file_after_discard=False,
+                      marker=marker, editor_directory="/bagi/edits/Demo-_2f/editor", editor_ini=True, leave_prevented=False,
+                      resumed=True, marker_after_reload=list(marker), marker_after_discard=list(marker),
                       empty_export=good_empty_export(), export=good_export(written), apply=good_apply(written),
                       base=web_smoke.EditsBaseView(page_record(), "same", "text"),
                       base_after=web_smoke.EditsBaseView(page_record(), "same", "text"))
@@ -1224,6 +1227,21 @@ class EditsCheckTest(unittest.TestCase):
                 self.assertTrue(problems[0].startswith("(11a) export of an empty layer: "), problems)
                 self.assertIn(text, problems[0])
 
+    def test_each_way_the_editors_own_files_and_the_leaving_of_a_clean_page_can_go_wrong_is_one_reason_of_check_11a(self):
+        cases = {
+            "no ini": (dict(editor_ini=False), "(11a) editor files: no imgui.ini"),
+            "lost at the reload": (dict(marker_after_reload=None), "before the reload is not there after it"),
+            "changed by the reload": (dict(marker_after_reload=[1]), "before the reload is not there after it, or differs"),
+            "lost at the discard": (dict(marker_after_discard=None), "the editor's own files must stay"),
+            "asked on a clean page": (dict(leave_prevented=True), "beforeunload was prevented"),
+            "left in the background": (dict(resumed=False), "stay in the background"),
+        }
+        for name, (changes, text) in cases.items():
+            with self.subTest(name):
+                problems = web_smoke.check_edits(self.good_persist(**changes), self.good_refused())
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(text, problems[0])
+
     def test_a_page_that_could_not_be_driven_is_one_reason_not_one_per_step(self):
         persist = self.good_persist(error="the page has no Module.bagiEdits", empty_export=None, export=None)
         self.assertEqual(len(web_smoke.check_edits(persist, self.good_refused())), 1)
@@ -1273,7 +1291,7 @@ class EditsCheckTest(unittest.TestCase):
     @unittest.skipUnless(NODE, "node is not on PATH")
     def test_the_page_scripts_are_valid_javascript(self):
         for name in ("EDITS_WRITE_SCRIPT", "EDITS_READ_SCRIPT", "EDITS_DISCARD_SCRIPT", "EDITS_DISCARD_STATUS_SCRIPT",
-                     "EDITS_EXPORT_SCRIPT"):
+                     "EDITS_EXPORT_SCRIPT", "EDITS_EDITOR_SCRIPT", "EDITS_MARKER_SCRIPT", "EDITS_LEAVE_SCRIPT"):
             with self.subTest(name), tempfile.TemporaryDirectory() as scratch:
                 path = Path(scratch) / "script.js"
                 path.write_text(f"const f = {getattr(web_smoke, name)};\n", encoding="utf-8")
@@ -1430,13 +1448,16 @@ class FakeEditsPage:
     file when there is one: `export_game` is the game of the page's manifest, `package_game` the game written into the package,
     `no_download` makes none, `export_takes_argument` makes a package of the page's own build and the version given (a page without
     the record), `no_route` a Playwright without page.route. The record of the build is made at each load of an empty layer (the
-    commits of the manifest the route serves) and replaced by the discard."""
+    commits of the manifest the route serves) and replaced by the discard. In editorDirectory: `no_ini` an engine that writes
+    nothing there, `loses_editor_files` / `discards_editor_files` a reload / a discard that loses what is there. `asks_when_clean`
+    a beforeunload that is prevented, `no_resume` an engine that stays in the background."""
 
     def __init__(self, world, init_script):
         self.world = world
         self.persistent = not init_script and world.get("state", "persistent") == "persistent"
         self.canvas = FakeCanvas([STRIPES])
         self.file = None
+        self.marker = None
         self.reloads = 0
         self.marker_set = False
         self.polls_left = 0
@@ -1508,6 +1529,8 @@ class FakeEditsPage:
         self.reloads += 1
         if not (self.world.get("keeps", True) and self.persistent):
             self.file = None
+        if self.world.get("loses_editor_files"):
+            self.marker = None
         self.arm()
 
     def locator(self, selector):
@@ -1520,6 +1543,17 @@ class FakeEditsPage:
         if script == web_smoke.GAME_SHOWN_SCRIPT:
             return True
         state = "persistent" if self.persistent else "memory"
+        if script == web_smoke.EDITS_EDITOR_SCRIPT:
+            if "error" in self.world:
+                return {"error": self.world["error"]}
+            self.marker = list(arg[2])
+            return {"directory": "/bagi/edits/Demo-_2f/editor", "ini": not self.world.get("no_ini")}
+        if script == web_smoke.EDITS_LEAVE_SCRIPT:
+            if not self.world.get("no_resume"):
+                self.handlers["console"](SimpleNamespace(type="log", text="[INFO] Lifecycle: back in the foreground", location={}))
+            return bool(self.world.get("asks_when_clean"))
+        if script == web_smoke.EDITS_MARKER_SCRIPT:
+            return self.marker
         if script == web_smoke.EDITS_WRITE_SCRIPT:
             if "error" in self.world:
                 return {"error": self.world["error"]}
@@ -1550,6 +1584,8 @@ class FakeEditsPage:
             if not self.world.get("discard_works", True):
                 return {"oldDocument": False, "state": "idle", "error": ""}
             self.file = None
+            if self.world.get("discards_editor_files"):
+                self.marker = None
             self.arm()
         return {"oldDocument": False, "state": "idle", "error": ""}
 
@@ -1629,6 +1665,15 @@ class EditsRunTest(unittest.TestCase):
         problems, _ = self.run_checks(timeout=0.05, discard_polls=10**6)
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("did not reload and draw a frame", problems[0])
+
+    def test_the_editors_files_and_the_leaving_of_the_page_are_looked_at_in_the_browser(self):
+        for world, text in (("no_ini", "no imgui.ini"), ("loses_editor_files", "before the reload is not there after it"),
+                            ("discards_editor_files", "must stay"), ("asks_when_clean", "beforeunload was prevented"),
+                            ("no_resume", "stay in the background")):
+            with self.subTest(world):
+                problems, _ = self.run_checks(timeout=0.05, **{world: True})
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(text, problems[0])
 
     def test_the_export_is_asked_of_the_empty_layer_then_after_the_flush_and_the_package_it_downloads_is_judged(self):
         problems, browser = self.run_checks()

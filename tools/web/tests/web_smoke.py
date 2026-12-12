@@ -64,9 +64,11 @@ The checks, in this order:
      draws only when something asks (faults ondemand-busy, ondemand-deaf-resize, ondemand-deaf-visibility, ondemand-stalls).
 
  11. (only with --edits, for the page of a build with the editor) the edit layer of web/edits.js (web/CLAUDE.md), in four runs of a
-     browser of their own, each in a fresh profile. (a) `Module.bagiEdits.state` is "persistent"; `<directory>/config/SmokeEdit.xml` is
-     written through `Module.FS`, `Module.bagiEdits.flush` answers with no error, the page is reloaded and the file is read back byte
-     for byte; then `Module.bagiEdits.discard()` makes the page reload again and the file is gone (a `discardState` "failed" is the
+     browser of their own, each in a fresh profile. (a) the engine writes `imgui.ini` into `Module.bagiEdits.editorDirectory`, a file
+     of the smoke's own written there is read back after the reload and after the discard, and a `beforeunload` of the clean page is
+     not prevented and is followed by the engine coming back from the background; `Module.bagiEdits.state` is "persistent";
+     `<directory>/config/SmokeEdit.xml` is written through `Module.FS`, `Module.bagiEdits.flush` answers with no error, the page is
+     reloaded and the file is read back byte for byte; then `Module.bagiEdits.discard()` makes the page reload again and the file is gone (a `discardState` "failed" is the
      reason, with its text). Also in (a): `Module.bagiEdits.exportChanges` on the empty layer is "failed" with a message and downloads
      nothing; after the flush it downloads a package that tools/webedit/edits_package.py reads, whose game is the page's manifest.json
      game, which holds the file as written and no deleted file, and `exportState` is "done"; `Module.bagiEdits.base`, the record of
@@ -184,6 +186,12 @@ SAVES_REFUSED_SCRIPTS = {
 # longest wait for the flush, and the marker that tells the old document from the one after the reload that discard() makes
 EDITS_FILE_NAME = "config/SmokeEdit.xml"
 EDITS_FLUSH_TIMEOUT_SECONDS = 15.0
+# The editor's own files (Module.bagiEdits.editorDirectory): the one only the engine writes and the longest wait for it, a file of
+# the smoke's own beside it, and the line the engine logs when it comes back from the background a beforeunload put it in
+EDITS_INI_NAME = "imgui.ini"
+EDITS_INI_TIMEOUT_SECONDS = 15.0
+EDITS_MARKER_NAME = "SmokeMarker.txt"
+EDITS_RESUME_PATTERN = r"Lifecycle: back in the foreground"
 EDITS_RELOAD_MARKER = "__bagiSmokeBeforeDiscard"
 # The content version the export is asked for: the argument is only what the page names when it holds no record, so it must differ
 # from the record's (the C++ side reports kContentVersion), or a package that took the argument could not be told from one that took
@@ -402,6 +410,45 @@ EDITS_EXPORT_SCRIPT = """async (contentVersion) => {
         commits: manifest.commits && typeof manifest.commits === "object" ? manifest.commits : {}
     };
 }"""
+EDITS_EDITOR_SCRIPT = """async ([iniName, markerName, bytes, timeoutMs]) => {
+    const edits = window.Module && window.Module.bagiEdits;
+    const FS = window.Module && window.Module.FS;
+    if (!edits || !FS) {
+        return {error: "the page has no Module.bagiEdits or Module.FS"};
+    }
+    const directory = edits.editorDirectory;
+    if (!directory) {
+        return {error: "Module.bagiEdits.editorDirectory is empty"};
+    }
+    const deadline = Date.now() + timeoutMs;
+    while (!FS.analyzePath(directory + "/" + iniName).exists && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const ini = FS.analyzePath(directory + "/" + iniName).exists;
+    try {
+        if (!FS.analyzePath(directory).exists) {
+            FS.mkdir(directory);
+        }
+        FS.writeFile(directory + "/" + markerName, new Uint8Array(bytes));
+    } catch (error) {
+        return {error: "the file could not be written into " + directory + ": " + error};
+    }
+    return {directory: directory, ini: ini};
+}"""
+EDITS_MARKER_SCRIPT = """(name) => {
+    const edits = window.Module && window.Module.bagiEdits;
+    try {
+        return Array.from(window.Module.FS.readFile(edits.editorDirectory + "/" + name));
+    } catch (error) {
+        return null;
+    }
+}"""
+# The event of a page that is about to be left, without leaving it: its handlers say whether the browser has to ask
+EDITS_LEAVE_SCRIPT = """() => {
+    const event = new Event("beforeunload", {cancelable: true});
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+}"""
 # discard() reloads the page when the empty folder is stored; the marker lives only in the old document
 EDITS_DISCARD_SCRIPT = """(marker) => {
     window[marker] = true;
@@ -552,6 +599,13 @@ class EditsPersistRun:
     """Check 11 (a): what the page showed across a write, a flush, a reload, a discard and the reload after it."""
 
     written: list[int] = field(default_factory=list)
+    marker: list[int] = field(default_factory=list)  # written into editorDirectory before the flush
+    editor_directory: str = ""  # Module.bagiEdits.editorDirectory
+    editor_ini: bool | None = None  # the engine wrote EDITS_INI_NAME there (None: not looked at)
+    leave_prevented: bool | None = None  # a beforeunload of the page with nothing unsaved was prevented (None: not dispatched)
+    resumed: bool = False  # the engine logged that it came back from the background
+    marker_after_reload: list[int] | None = None  # None: not there, or not looked at
+    marker_after_discard: list[int] | None = None
     state: str | None = None  # Module.bagiEdits.state before the first reload
     flush: str | None = None  # None: the flush answered with no error, else why not
     restarted: bool = False  # the game drew a frame after the reload
@@ -931,13 +985,16 @@ def check_edits(persist: EditsPersistRun, refused: list[EditsRefusedRun], allow_
                 newer: EditsNewerRun | None = None) -> list[str]:
     """Check 11 on what the browser runs showed: the reasons, empty when Export Changes refuses an empty layer and downloads a
     package of the file written below the layer's folder that names the recorded build, the record is stored with the flush and read
-    back after a reload, the zip applies to a checkout, that file is there after a reload and gone after the discard, the page
-    starts, in state "memory" with its folder, when IndexedDB is refused, and (`newer`, None: not judged) a page of a newer build
-    shows the older record and exports it."""
+    back after a reload, the zip applies to a checkout, that file is there after a reload and gone after the discard, the engine
+    writes the editor's own files into editorDirectory and what is there outlives both, a page with nothing unsaved is not asked
+    about and goes on, the page starts, in state "memory" with its folder, when IndexedDB is refused, and (`newer`, None: not
+    judged) a page of a newer build shows the older record and exports it."""
     allow = allow_console or []
     problems = []
     label = "(11a) reload"
     if not persist.error:
+        problems.extend(check_editor_ini(persist))
+        problems.extend(check_clean_leave(persist))
         problems.extend(check_empty_export(persist.empty_export))
     if persist.error:
         problems.append(f"{label}: {persist.error}")
@@ -963,12 +1020,17 @@ def check_edits(persist: EditsPersistRun, refused: list[EditsRefusedRun], allow_
                         f"{len(persist.written)} written)")
     elif reload_problems := check_base_after_reload(persist):
         problems.extend(reload_problems)
+    elif persist.marker_after_reload != persist.marker:
+        problems.append(f"{label}: the file written into editorDirectory before the reload is not there after it, or differs")
     elif persist.discard_error is not None:
         problems.append(f"(11a) discard: Module.bagiEdits.discard() failed: {persist.discard_error or 'no reason given'}")
     elif not persist.restarted_after_discard:
         problems.append("(11a) discard: the page did not reload and draw a frame after Module.bagiEdits.discard()")
     elif persist.file_after_discard:
         problems.append("(11a) discard: the file is still there after Module.bagiEdits.discard() and the reload")
+    elif persist.marker_after_discard != persist.marker:
+        problems.append("(11a) discard: the file in editorDirectory is not there after Module.bagiEdits.discard(): the editor's "
+                        "own files must stay")
     problems.extend(console_error_problems("(11a):", persist.console, persist.page_errors, allow))
     for run in refused:
         label = f"(11, IndexedDB {run.mode})"
@@ -982,6 +1044,26 @@ def check_edits(persist: EditsPersistRun, refused: list[EditsRefusedRun], allow_
         problems.extend(console_error_problems(label + ":", run.console, run.page_errors, allow))
     if newer is not None:
         problems.extend(check_newer_deploy(newer, allow))
+    return problems
+
+
+def check_editor_ini(persist: EditsPersistRun) -> list[str]:
+    """Check 11 (a): the engine itself writes into Module.bagiEdits.editorDirectory."""
+    if persist.editor_ini:
+        return []
+    return [f"(11a) editor files: no {EDITS_INI_NAME} in Module.bagiEdits.editorDirectory {persist.editor_directory!r} within "
+            f"{EDITS_INI_TIMEOUT_SECONDS:.0f} s, so the engine does not keep its own files there"]
+
+
+def check_clean_leave(persist: EditsPersistRun) -> list[str]:
+    """Check 11 (a), beforeunload of a page with nothing unsaved: not prevented, and the engine goes on."""
+    label = "(11a) leaving a clean page"
+    problems = []
+    if persist.leave_prevented is not False:
+        problems.append(f"{label}: beforeunload was prevented, so the browser would ask about a page with nothing unsaved")
+    if not persist.resumed:
+        problems.append(f"{label}: the console has no '{EDITS_RESUME_PATTERN}' after beforeunload, so a page the person keeps would "
+                        "stay in the background with its frames stopped")
     return problems
 
 
@@ -1904,13 +1986,23 @@ def base_view(answer: dict) -> EditsBaseView:
 
 
 def run_edits_persistence(browser, url: str, options: Options) -> EditsPersistRun:
-    """Check 11 (a): write below the layer's folder, flush, export and apply the zip, reload, read it back, discard, and look for it
-    after the reload."""
-    run = EditsPersistRun(written=edits_file_bytes())
+    """Check 11 (a): wait for the engine's file in editorDirectory and write one of the smoke's own beside it, ask the page whether
+    it may be left, write below the layer's folder, flush, export and apply the zip, reload, read both back, discard, and look for
+    them after the reload."""
+    run = EditsPersistRun(written=edits_file_bytes(), marker=edits_file_bytes())
     page, canvas = open_game_page(browser, url, options, run.console, run.page_errors)
     if not game_draws(page, canvas, options.timeout):
         run.error = "the game did not draw a frame (the module may not have run), so the edit layer was not tried"
         return run
+    editor = page.evaluate(EDITS_EDITOR_SCRIPT, [EDITS_INI_NAME, EDITS_MARKER_NAME, run.marker, EDITS_INI_TIMEOUT_SECONDS * 1000])
+    if "error" in editor:
+        run.error = editor["error"]
+        return run
+    run.editor_directory = editor["directory"]
+    run.editor_ini = editor["ini"]
+    run.leave_prevented = page.evaluate(EDITS_LEAVE_SCRIPT)
+    wait_for_expected_console(page, run, [EDITS_RESUME_PATTERN], options.timeout)
+    run.resumed = not unmatched_patterns(run.console, [EDITS_RESUME_PATTERN])
     downloads = []
     page.on("download", lambda download: downloads.append(download))  # a lambda: Playwright sets an attribute on the handler
     run.empty_export = ask_export(page, None, downloads)
@@ -1934,6 +2026,7 @@ def run_edits_persistence(browser, url: str, options: Options) -> EditsPersistRu
     answer = page.evaluate(EDITS_READ_SCRIPT, EDITS_FILE_NAME)
     run.state_after = answer.get("state")
     run.base_after = base_view(answer)
+    run.marker_after_reload = page.evaluate(EDITS_MARKER_SCRIPT, EDITS_MARKER_NAME)
     if "bytes" in answer:
         run.read_back = answer["bytes"]
     elif run.state_after is None:
@@ -1951,6 +2044,7 @@ def run_edits_persistence(browser, url: str, options: Options) -> EditsPersistRu
     if run.restarted_after_discard:
         answer = page.evaluate(EDITS_READ_SCRIPT, EDITS_FILE_NAME)
         run.file_after_discard = "bytes" in answer
+        run.marker_after_discard = page.evaluate(EDITS_MARKER_SCRIPT, EDITS_MARKER_NAME)
     return run
 
 
@@ -2380,7 +2474,8 @@ def run_smoke(options: Options, playwright_api) -> int:
     if options.edits:
         print("ok: (11) a file written below the edit layer's folder is exported as a package that read_package accepts and that names the "
               "recorded build (an empty layer is refused), the zip applies to a checkout, the record and the file are read back after a "
-              "reload and the file is gone after Discard My Edits; a newer build shows the older record and still exports it; with "
+              "reload and the file is gone after Discard My Edits; the editor's own files stay through both, and a clean page is left "
+              "without a question; a newer build shows the older record and still exports it; with "
               "IndexedDB refused the page still starts, in state memory, with its folder")
         for note in run.edits_notes:
             print(f"note: {note}")
