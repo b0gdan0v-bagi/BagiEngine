@@ -93,6 +93,41 @@ float4 fsMain(VertexOutput input) : SV_Target {{
                       withUv ? "    [[vk::location(1)]] float2 uv : TEXCOORD0;" : "");
     }
 
+    /// A shader with a draw block and two textures; `half` keeps a float out of the parameters, and 40 bytes of fields make a block to be rounded up
+    inline String SurfaceSource() {
+        return String(R"(#include "ShaderBindings.slangh"
+
+struct DrawConstants {
+    float4 tint;
+    float2 scale;
+    float gloss;
+    int layers;
+    half sharpness;
+};
+BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> draw;
+BAGI_TEXTURE(0) Sampler2D baseColor;
+BAGI_TEXTURE(1) Sampler2D detail;
+
+struct VertexOutput {
+    float4 position : SV_Position;
+    [[vk::location(0)]] float2 uv : TEXCOORD0;
+};
+
+[shader("vertex")]
+VertexOutput vsMain([[vk::location(0)]] float2 position : POSITION) {
+    VertexOutput output;
+    output.position = float4(position * draw.scale, 0.0, 1.0);
+    output.uv = position;
+    return output;
+}
+
+[shader("fragment")]
+float4 fsMain(VertexOutput input) : SV_Target {
+    return draw.tint * baseColor.Sample(input.uv) * detail.Sample(input.uv) * (draw.gloss + draw.layers + draw.sharpness);
+}
+)");
+    }
+
     /// The binding macros of the engine's shaders as an include of the layer: what a content shader includes from a lower layer
     inline void WriteTinyBindings(const CookTestTree& tree, size_t layer) {
         tree.Write(layer, "shaders/ShaderBindings.slangh", ReadFile(EngineShaderFolder() / "ShaderBindings.slangh").c_str());

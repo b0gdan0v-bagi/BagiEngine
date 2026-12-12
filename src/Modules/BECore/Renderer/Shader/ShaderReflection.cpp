@@ -31,6 +31,29 @@ namespace BECore {
         constexpr StringView kTexture2D = "texture2D";
         constexpr StringView kTexturePrefix = "texture";
         constexpr StringView kStructuredBuffer = "structuredBuffer";
+        constexpr StringView kElementVarLayout = "elementVarLayout";
+        constexpr StringView kElementType = "elementType";
+        constexpr StringView kElementCount = "elementCount";
+        constexpr StringView kRowCount = "rowCount";
+        constexpr StringView kColumnCount = "columnCount";
+        constexpr StringView kScalarType = "scalarType";
+        constexpr StringView kOffset = "offset";
+        constexpr StringView kSize = "size";
+        constexpr StringView kUniform = "uniform";
+        constexpr StringView kStruct = "struct";
+        constexpr StringView kScalar = "scalar";
+        constexpr StringView kVector = "vector";
+        constexpr StringView kMatrix = "matrix";
+        constexpr StringView kArray = "array";
+        constexpr StringView kFloat32 = "float32";
+        constexpr StringView kInt32 = "int32";
+        constexpr StringView kUint32 = "uint32";
+
+        constexpr uint32_t kWordBytes = 4;
+        /// What a `float3`, a `float4` and a column of a matrix take and align to
+        constexpr uint32_t kRegisterBytes = 16;
+        constexpr uint32_t kMatrixSide = 4;
+        constexpr uint32_t kMinColorComponents = 3;
 
         /// `BAGI_TEXTURE(slot)` is index 0 of the space after the frame's (`config/shaders/ShaderBindings.slangh`)
         constexpr int64_t kFirstTextureSpace = 1;
@@ -162,21 +185,186 @@ namespace BECore {
             return std::nullopt;
         }
 
-        /// The size in bytes of the constant buffer @p parameter declares
-        std::expected<uint32_t, String> ConstantBufferSize(const Document& document, JsonView parameter, StringView what) {
+        constexpr uint32_t AlignUp(uint32_t value, uint32_t alignment) {
+            return (value + alignment - 1) / alignment * alignment;
+        }
+
+        /// The layout of the members of the constant buffer @p parameter declares
+        std::expected<JsonView, String> ElementLayout(const Document& document, JsonView parameter, StringView what) {
             const auto type = document.Need(parameter, kType, what);
             if (!type) {
                 return std::unexpected(type.error());
             }
-            const auto layout = document.Need(*type, "elementVarLayout", what);
-            if (!layout) {
-                return std::unexpected(layout.error());
-            }
-            const auto binding = document.Need(*layout, kBinding, what);
+            return document.Need(*type, kElementVarLayout, what);
+        }
+
+        /// The size in bytes of a constant buffer whose members are laid out as @p layout
+        std::expected<uint32_t, String> ConstantBufferSize(const Document& document, JsonView layout, StringView what) {
+            const auto binding = document.Need(layout, kBinding, what);
             if (!binding) {
                 return std::unexpected(binding.error());
             }
-            return document.NeedU32(*binding, "size", what);
+            return document.NeedU32(*binding, kSize, what);
+        }
+
+        /// What a field of a constant block aligns to and takes in every form: std430 (Vulkan), std140 (SDL GPU, GLSL ES) and Metal's own
+        struct FieldLayout {
+            uint32_t alignment = 0;
+            uint32_t size = 0;
+        };
+
+        /// Whether the scalar @p type is four bytes in every form; a bool and a half are not
+        bool IsWord(JsonView type) {
+            const Optional<JsonView> scalar = type.IsObject() ? type.Find(kScalarType) : std::nullopt;
+            return scalar && (scalar->TextEquals(kFloat32) || scalar->TextEquals(kInt32) || scalar->TextEquals(kUint32));
+        }
+
+        /// The layout of a scalar, vector or matrix field, or nothing when the forms differ on it (or this code does not know that they agree)
+        std::expected<Optional<FieldLayout>, String> ValueLayout(const Document& document, JsonView type) {
+            constexpr StringView kWhat = "the type of a draw block field";
+            if (Document::KindIs(type, kScalar)) {
+                return IsWord(type) ? Optional<FieldLayout>(FieldLayout{kWordBytes, kWordBytes}) : std::nullopt;
+            }
+            const bool isVector = Document::KindIs(type, kVector);
+            if (!isVector && !Document::KindIs(type, kMatrix)) {
+                return Optional<FieldLayout>();
+            }
+            const auto element = document.Need(type, kElementType, kWhat);
+            if (!element) {
+                return std::unexpected(element.error());
+            }
+            if (!IsWord(*element)) {
+                return Optional<FieldLayout>();
+            }
+            if (isVector) {
+                const auto count = document.NeedU32(type, kElementCount, kWhat);
+                if (!count) {
+                    return std::unexpected(count.error());
+                }
+                // Metal gives a float3 the 16 bytes of a float4, so whatever shares them elsewhere lies further there
+                const uint32_t bytes = *count <= 2 ? *count * kWordBytes : kRegisterBytes;
+                return Optional<FieldLayout>(FieldLayout{bytes, bytes});
+            }
+            const auto rows = document.NeedU32(type, kRowCount, kWhat);
+            const auto columns = document.NeedU32(type, kColumnCount, kWhat);
+            if (!rows || !columns) {
+                return std::unexpected(rows ? columns.error() : rows.error());
+            }
+            if (*rows != kMatrixSide || *columns != kMatrixSide) {
+                return Optional<FieldLayout>();
+            }
+            return Optional<FieldLayout>(FieldLayout{kRegisterBytes, kMatrixSide * kRegisterBytes});
+        }
+
+        /// `ValueLayout`, and an array of elements of whole registers: a smaller stride is 16 in std140 alone
+        std::expected<Optional<FieldLayout>, String> SharedLayout(const Document& document, JsonView type) {
+            if (!Document::KindIs(type, kArray)) {
+                return ValueLayout(document, type);
+            }
+            constexpr StringView kWhat = "an array of the draw block";
+            const auto element = document.Need(type, kElementType, kWhat);
+            const auto count = document.NeedU32(type, kElementCount, kWhat);
+            if (!element || !count) {
+                return std::unexpected(element ? count.error() : element.error());
+            }
+            auto layout = ValueLayout(document, *element);
+            if (!layout || !*layout || (*layout)->alignment != kRegisterBytes || *count > kMaxDrawConstantsBytes / (*layout)->size) {
+                return layout ? Optional<FieldLayout>() : std::move(layout);
+            }
+            (*layout)->size *= *count;
+            return layout;
+        }
+
+        /// The components of a `float` .. `float4` field, 0 for every other type
+        std::expected<uint32_t, String> FloatComponents(const Document& document, JsonView type) {
+            constexpr StringView kWhat = "the type of a draw block field";
+            const bool isVector = Document::KindIs(type, kVector);
+            if (!isVector && !Document::KindIs(type, kScalar)) {
+                return 0u;
+            }
+            const auto element = isVector ? document.Need(type, kElementType, kWhat) : std::expected<JsonView, String>(type);
+            if (!element) {
+                return std::unexpected(element.error());
+            }
+            const auto scalar = document.Need(*element, kScalarType, kWhat);
+            if (!scalar) {
+                return std::unexpected(scalar.error());
+            }
+            if (!scalar->TextEquals(kFloat32)) {
+                return 0u;
+            }
+            return isVector ? document.NeedU32(type, kElementCount, kWhat) : std::expected<uint32_t, String>(1u);
+        }
+
+        /// The name of @p object, which a material file has to be able to write
+        std::expected<String, String> MemberName(const Document& document, JsonView object, StringView what) {
+            const auto name = document.Need(object, kName, what);
+            if (!name) {
+                return std::unexpected(name.error());
+            }
+            String text;
+            name->ReadText(text);
+            if (text.empty() || text.size() > kMaxShaderMemberNameBytes) {
+                return document.Refuse(Format("the name of {} is empty or longer than {} bytes", what, kMaxShaderMemberNameBytes));
+            }
+            return text;
+        }
+
+        /// The parameters of the draw block: its float fields, at offsets every form agrees on
+        std::expected<void, String> ReadParameters(const Document& document, JsonView layout, ShaderReflection& reflection) {
+            const auto type = document.Need(layout, kType, "the push constant block");
+            if (!type) {
+                return std::unexpected(type.error());
+            }
+            if (!Document::KindIs(*type, kStruct)) {
+                return {};
+            }
+            const auto fields = document.NeedArray(*type, kFields, "the push constant block");
+            if (!fields) {
+                return std::unexpected(fields.error());
+            }
+            uint32_t end = 0;
+            bool shared = true;  // whether every form still puts the next field at the same byte
+            for (const JsonView field : fields->Items()) {
+                const auto binding = document.Need(field, kBinding, "a draw block field");
+                if (!binding) {
+                    return std::unexpected(binding.error());
+                }
+                if (!Document::KindIs(*binding, kUniform)) {
+                    continue;
+                }
+                const auto fieldType = document.Need(field, kType, "a draw block field");
+                const auto offset = document.NeedU32(*binding, kOffset, "a draw block field");
+                if (!fieldType || !offset) {
+                    return std::unexpected(fieldType ? offset.error() : fieldType.error());
+                }
+                const auto taken = SharedLayout(document, *fieldType);
+                const auto components = FloatComponents(document, *fieldType);
+                if (!taken || !components) {
+                    return std::unexpected(taken ? components.error() : taken.error());
+                }
+                shared = shared && *taken && *offset == AlignUp(end, (*taken)->alignment);
+                if (*components != 0) {
+                    const auto name = MemberName(document, field, "a draw block field");
+                    if (!name) {
+                        return std::unexpected(name.error());
+                    }
+                    if (!shared) {
+                        return document.Refuse(Format(
+                            "the draw block field '{}' is not at the same byte in every shader form: a float3 takes 16 bytes in Metal, and arrays and structs differ too, so give each float3 16 bytes "
+                            "of its own and put the floats before such fields",
+                            *name));
+                    }
+                    if (*offset > reflection.drawConstantsSize || *components * kWordBytes > reflection.drawConstantsSize - *offset) {
+                        return document.Refuse(Format("the draw block field '{}' reaches past the block", *name));
+                    }
+                    reflection.parameters.push_back(ShaderParameter{.name = *name, .offset = *offset, .components = *components});
+                }
+                if (shared) {
+                    end = *offset + (*taken)->size;
+                }
+            }
+            return {};
         }
 
         /// The constant buffers of the shader: the frame block at set 0 binding 0 and the push constant block, either of which may be absent
@@ -192,18 +380,29 @@ namespace BECore {
                 if (!space || !index) {
                     return std::unexpected(space ? index.error() : space.error());
                 }
-                if (Document::KindIs(*binding, kPushConstantBuffer)) {
-                    const auto size = ConstantBufferSize(document, parameter, "the push constant block");
-                    if (!size) {
-                        return std::unexpected(size.error());
-                    }
-                    reflection.drawConstantsSize = *size;
-                } else if (Document::KindIs(*binding, kDescriptorTableSlot) && *space == 0 && *index == 0) {
-                    const auto size = ConstantBufferSize(document, parameter, "the frame block");
-                    if (!size) {
-                        return std::unexpected(size.error());
-                    }
+                const bool isDraw = Document::KindIs(*binding, kPushConstantBuffer);
+                if (!isDraw && !(Document::KindIs(*binding, kDescriptorTableSlot) && *space == 0 && *index == 0)) {
+                    continue;
+                }
+                const StringView what = isDraw ? StringView("the push constant block") : StringView("the frame block");
+                const auto layout = ElementLayout(document, parameter, what);
+                if (!layout) {
+                    return std::unexpected(layout.error());
+                }
+                const auto size = ConstantBufferSize(document, *layout, what);
+                if (!size) {
+                    return std::unexpected(size.error());
+                }
+                if (!isDraw) {
                     reflection.frameConstantsSize = *size;
+                    continue;
+                }
+                if (*size > kMaxDrawConstantsBytes) {
+                    return document.Refuse(Format("the draw block takes {} bytes, over the {} a draw may have", *size, kMaxDrawConstantsBytes));
+                }
+                reflection.drawConstantsSize = AlignUp(*size, kConstantsAlignment);
+                if (auto read = ReadParameters(document, *layout, reflection); !read) {
+                    return read;
                 }
             }
             return {};
@@ -214,7 +413,7 @@ namespace BECore {
             if (!Document::KindIs(binding, kVaryingInput)) {
                 return {};
             }
-            if (Document::KindIs(type, "struct")) {
+            if (Document::KindIs(type, kStruct)) {
                 if (depth >= kMaxInputNesting) {
                     return document.Refuse(String("a vertex input nests structs too deep"));
                 }
@@ -314,7 +513,7 @@ namespace BECore {
                     return std::unexpected(sizes.error());
                 }
                 for (const JsonView size : sizes->Items()) {
-                    if (!Document::KindIs(size, "uniform")) {
+                    if (!Document::KindIs(size, kUniform)) {
                         continue;
                     }
                     const auto value = document.NeedU32(size, "value", "the size of a structured buffer's element");
@@ -323,7 +522,7 @@ namespace BECore {
                         return std::unexpected(value ? alignment.error() : value.error());
                     }
                     const uint32_t step = std::max(*alignment, 1u);
-                    reflection.storageStride = (*value + step - 1) / step * step;
+                    reflection.storageStride = AlignUp(*value, step);
                 }
                 if (reflection.storageStride == 0) {
                     return document.Refuse(String("a structured buffer's element has no uniform size"));
@@ -332,9 +531,9 @@ namespace BECore {
             return {};
         }
 
-        /// The textures the fragment entry reads, as the count of slots from 0 without a gap
-        std::expected<uint32_t, String> ReadTextureSlots(const Document& document, const Vector<JsonView>& used) {
-            Array<bool, kMaxShaderTextureSlots> taken{};
+        /// The names of the textures the fragment entry reads, one per slot from 0 without a gap
+        std::expected<Vector<String>, String> ReadTextureNames(const Document& document, const Vector<JsonView>& used) {
+            Array<String, kMaxShaderTextureSlots> names;
             uint32_t count = 0;
             for (const JsonView parameter : used) {
                 const Optional<JsonView> type = parameter.Find(kType);
@@ -342,13 +541,13 @@ namespace BECore {
                 if (!type || !Document::KindIs(*type, kResource) || !shape || shape->TextEquals(kStructuredBuffer)) {
                     continue;
                 }
-                String parameterName;
-                if (const Optional<JsonView> name = parameter.Find(kName)) {
-                    name->ReadText(parameterName);
+                const auto parameterName = MemberName(document, parameter, "a texture parameter");
+                if (!parameterName) {
+                    return std::unexpected(parameterName.error());
                 }
                 if (!shape->TextEquals(kTexture2D)) {
                     if (shape->Text() && shape->Text()->starts_with(kTexturePrefix)) {
-                        return document.Refuse(Format("the texture '{}' is not a texture2D", parameterName));
+                        return document.Refuse(Format("the texture '{}' is not a texture2D", *parameterName));
                     }
                     continue;
                 }
@@ -362,23 +561,23 @@ namespace BECore {
                     return std::unexpected(space ? index.error() : space.error());
                 }
                 if (!Document::KindIs(*binding, kDescriptorTableSlot) || *index != 0 || *space < kFirstTextureSpace) {
-                    return document.Refuse(Format("the texture '{}' is not declared with BAGI_TEXTURE(slot)", parameterName));
+                    return document.Refuse(Format("the texture '{}' is not declared with BAGI_TEXTURE(slot)", *parameterName));
                 }
                 const uint32_t slot = *space - static_cast<uint32_t>(kFirstTextureSpace);
                 if (slot >= kMaxShaderTextureSlots) {
-                    return document.Refuse(Format("the texture '{}' is in slot {}, and the engine has {} slots", parameterName, slot, kMaxShaderTextureSlots));
+                    return document.Refuse(Format("the texture '{}' is in slot {}, and the engine has {} slots", *parameterName, slot, kMaxShaderTextureSlots));
                 }
-                if (!taken[slot]) {
-                    taken[slot] = true;
+                if (names[slot].empty()) {
+                    names[slot] = *parameterName;
                     ++count;
                 }
             }
             for (uint32_t slot = 0; slot < count; ++slot) {
-                if (!taken[slot]) {
+                if (names[slot].empty()) {
                     return document.Refuse(Format("the texture slots of the fragment entry have a gap at slot {}", slot));
                 }
             }
-            return count;
+            return Vector<String>(names.begin(), names.begin() + count);
         }
 
         constexpr StringView kVertexLabel = "reflection of the vertex entry";
@@ -387,6 +586,21 @@ namespace BECore {
         constexpr StringView kFragmentStage = "fragment";
 
     }  // namespace
+
+    std::expected<void, String> ApplyShaderParameters(Span<const ShaderParameterDescriptor> declared, ShaderReflection& reflection) {
+        for (const ShaderParameterDescriptor& value : declared) {
+            const auto found = std::ranges::find(reflection.parameters, value.name, &ShaderParameter::name);
+            if (found == reflection.parameters.end()) {
+                return std::unexpected(Format("parameter '{}' of the descriptor is no float field of the draw block", value.name));
+            }
+            if (value.color && found->components < kMinColorComponents) {
+                return std::unexpected(Format("parameter '{}' is marked as a colour and has {} components, not 3 or 4", value.name, found->components));
+            }
+            found->defaultValue = {value.x, value.y, value.z, value.w};
+            found->color = value.color;
+        }
+        return {};
+    }
 
     std::expected<ShaderReflection, String> ParseShaderReflection(StringView vertexJson, Optional<StringView> fragmentJson) {
         ShaderReflection reflection;
@@ -419,11 +633,12 @@ namespace BECore {
             if (!fragmentUsed) {
                 return std::unexpected(fragmentUsed.error());
             }
-            const auto slots = ReadTextureSlots(fragment, *fragmentUsed);
-            if (!slots) {
-                return std::unexpected(slots.error());
+            auto textures = ReadTextureNames(fragment, *fragmentUsed);
+            if (!textures) {
+                return std::unexpected(std::move(textures.error()));
             }
-            reflection.textureSlots = *slots;
+            reflection.textureNames = std::move(*textures);
+            reflection.textureSlots = static_cast<uint32_t>(reflection.textureNames.size());
         }
         return reflection;
     }
@@ -465,6 +680,9 @@ namespace BECore {
         auto reflection = ParseShaderReflection(*vertexJson, fragmentJson ? Optional<StringView>(StringView(*fragmentJson)) : std::nullopt);
         if (!reflection) {
             return std::unexpected(Format("{}: {}", sourceName, reflection.error()));
+        }
+        if (auto applied = ApplyShaderParameters({request.descriptor.parameters.data(), request.descriptor.parameters.size()}, *reflection); !applied) {
+            return std::unexpected(Format("{}: {}", sourceName, applied.error()));
         }
         return reflection;
     }
