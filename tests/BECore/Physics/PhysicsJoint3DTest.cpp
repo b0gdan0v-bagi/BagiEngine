@@ -4,6 +4,7 @@
 #include <BECore/Physics/PhysicsSceneTestSupport3D.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <Common/LogRecorder.h>
+#include <Physics/Components/DistanceJointComponent.h>
 #include <Physics/Components/PhysicsWorld3DComponent.h>
 #include <Physics/Components/PrismaticJointComponent.h>
 #include <Physics/Components/RevoluteJointComponent.h>
@@ -59,6 +60,15 @@ namespace BECore::Tests {
 
         String SliderNode(StringView name, StringView bodyA, StringView bodyB, StringView attributes, StringView axis) {
             return Format(R"(<node name="{}"><components><component type="PrismaticJointComponent" bodyA="{}" bodyB="{}" {}>{}</component></components></node>)", name, bodyA, bodyB, attributes, axis);
+        }
+
+        String DistanceNode(StringView name, StringView bodyA, StringView bodyB, StringView attributes = {}) {
+            return Format(R"(<node name="{}"><components><component type="DistanceJointComponent" bodyA="{}" bodyB="{}" {}/></components></node>)", name, bodyA, bodyB, attributes);
+        }
+
+        /// A distance joint from a pivot at (@p x, 5, 0) to a ball @p below metres under it
+        String Plumb(StringView pivot, StringView bob, StringView joint, float x, float below, StringView attributes) {
+            return Format("{}{}{}", PivotNode(pivot, x, 5.0f), BobNode(bob, x, 5.0f - below), DistanceNode(joint, pivot, bob, attributes));
         }
 
         /// A hinge of @p bob, half a metre along +X of the pivot @p pivot, with the attributes @p attributes and the axis @p axis
@@ -135,6 +145,17 @@ namespace BECore::Tests {
             void Write(T& component, StringView field, double value) const {
                 ASSERT_TRUE(SetProperty(TypedRef::Of(component), field, PropertyValue(value), {}).has_value()) << String(field).c_str();
                 component.OnPropertyWritten(field);
+            }
+
+            template <typename T>
+            void WriteFlag(T& component, StringView field, bool value) const {
+                ASSERT_TRUE(SetProperty(TypedRef::Of(component), field, PropertyValue(value), {}).has_value()) << String(field).c_str();
+                component.OnPropertyWritten(field);
+            }
+
+            /// How far @p node is from (@p x, 5, 0), where Plumb() has its pivot
+            float Hang(StringView node, float x = 0.0f) const {
+                return (PositionOfBody(node) - JPH::Vec3(x, 5.0f, 0.0f)).Length();
             }
 
             void Remove(StringView node) const {
@@ -427,6 +448,137 @@ namespace BECore::Tests {
 
         EXPECT_NEAR(ArmAngle("Bob"), kDegrees, kAngleHeld);
         EXPECT_EQ(log.Count(LogLevel::Warning, {"Hinge", "the spring is ignored"}), 1u);
+    }
+
+    TEST_F(PhysicsJoint3DTest, ARodKeepsTheLengthItWasMadeAtAndTheOneWritten) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}", kWorld3D, PivotNode("Pivot", 0.0f, 5.0f), BobNode("Bob", 1.0f, 5.0f),
+                                            DistanceNode("Rod", "Pivot", "Bob", R"(enableLimit="true" maxLength="3" enableMotor="true" motorSpeed="1" maxMotorForce="100")"))));
+        float lowest = 5.0f;
+        for (int i = 0; i < 2 * kStepsPerSecond; ++i) {
+            Step();
+            ASSERT_NEAR(Hang("Bob"), 1.0f, kHeld) << "step " << i;
+            lowest = eastl::min(lowest, PositionOfBody("Bob").GetY());
+        }
+        EXPECT_LT(lowest, 4.2f);
+        EXPECT_EQ(Constraints(), 1u);
+
+        Component<DistanceJointComponent>("Rod").SetLength(2.0f);
+        Step(kStepsPerSecond);
+
+        EXPECT_NEAR(Hang("Bob"), 2.0f, kHeld);
+    }
+
+    TEST_F(PhysicsJoint3DTest, ASpringOfADistanceJointStretchesAndComesBackAsItIsStiffened) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kWorld3D, Plumb("Pivot", "Bob", "Spring", 0.0f, 1.0f, R"(enableSpring="true" springHertz="1" springDampingRatio="1")"))));
+        DistanceJointComponent& spring = Component<DistanceJointComponent>("Spring");
+
+        Step(4 * kStepsPerSecond);
+        // A spring of f hertz under gravity g stretches by g / (2 pi f)^2
+        EXPECT_NEAR(Hang("Bob"), 1.25f, 0.05f);
+
+        ASSERT_NO_FATAL_FAILURE(Write(spring, "springHertz", 4.0));
+        Step(2 * kStepsPerSecond);
+        EXPECT_NEAR(Hang("Bob"), 1.0f, 0.03f);
+
+        ASSERT_NO_FATAL_FAILURE(WriteFlag(spring, "enableSpring", false));
+        Step(kStepsPerSecond);
+        EXPECT_NEAR(Hang("Bob"), 1.0f, 0.005f);
+        EXPECT_EQ(Constraints(), 1u);
+    }
+
+    TEST_F(PhysicsJoint3DTest, ARopeGoesNoFartherThanItsLongestAndPullsNothingWithin) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kWorld3D, Plumb("Pivot", "Bob", "Rope", 0.0f, 1.0f, R"(enableSpring="true" enableLimit="true" maxLength="2")"))));
+
+        Step(kStepsPerSecond / 4);
+        // Falling free
+        EXPECT_NEAR(PositionOfBody("Bob").GetY(), 3.68f, 0.05f);
+
+        for (int i = 0; i < 3 * kStepsPerSecond; ++i) {
+            Step();
+            ASSERT_LT(Hang("Bob"), 2.1f) << "step " << i;
+        }
+        EXPECT_NEAR(Hang("Bob"), 2.0f, kHeld);
+        EXPECT_EQ(Constraints(), 1u);
+    }
+
+    TEST_F(PhysicsJoint3DTest, AMotorOfADistanceJointWindsAtItsSpeedWithNoMoreThanItsForceAndNotPastTheLimit) {
+        constexpr StringView kSpring = R"(enableSpring="true" enableMotor="true")";
+        ASSERT_NO_FATAL_FAILURE(
+            Load(Format("{}{}{}{}{}", kWorld3D, Plumb("P1", "Out", "D1", 0.0f, 1.0f, Format(R"({} motorSpeed="0.5" maxMotorForce="100")", kSpring)),
+                        Plumb("P2", "Up", "D2", 5.0f, 2.0f, Format(R"({} motorSpeed="-0.5" maxMotorForce="100")", kSpring)),
+                        Plumb("P3", "Weak", "D3", 10.0f, 1.0f, Format(R"({} motorSpeed="-0.5" maxMotorForce="0.1")", kSpring)),
+                        Plumb("P4", "Capped", "D4", 15.0f, 1.0f, Format(R"({} motorSpeed="0.5" maxMotorForce="100" springHertz="1" enableLimit="true" maxLength="1.2")", kSpring)))));
+
+        Step(kStepsPerSecond);
+
+        EXPECT_NEAR(Hang("Out"), 1.5f, kHeld);
+        EXPECT_NEAR(Hang("Up", 5.0f), 1.5f, kHeld);
+        // The ball weighs more than the motor has, so it falls
+        EXPECT_GT(Hang("Weak", 10.0f), 2.0f);
+        EXPECT_NEAR(Hang("Capped", 15.0f), 1.2f, kHeld);
+        // A motor alone for each of the first three, and a spring, a limit and a motor for the last
+        EXPECT_EQ(Constraints(), 6u);
+
+        Component<DistanceJointComponent>("D1").SetMotorSpeed(-0.5f);
+        Step(kStepsPerSecond);
+        EXPECT_NEAR(Hang("Out"), 1.0f, kHeld);
+    }
+
+    TEST_F(PhysicsJoint3DTest, AWrittenLengthMovesASleepingPair) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kWorld3D, Plumb("Pivot", "Bob", "Rod", 0.0f, 1.0f, {}))));
+        Step(2 * kStepsPerSecond);
+        ASSERT_FALSE(IsAwake("Bob"));
+
+        Component<DistanceJointComponent>("Rod").SetLength(2.0f);
+        EXPECT_FALSE(IsAwake("Bob"));
+        Step(kStepsPerSecond);
+
+        EXPECT_NEAR(PositionOfBody("Bob").GetY(), 3.0f, kHeld);
+    }
+
+    TEST_F(PhysicsJoint3DTest, ASoftWeldSagsAndASoftnessWrittenBackTo0MakesItRigid) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}{}{}", kWorld3D, PivotNode("P1", 0.0f, 10.0f), BobNode("Hung", 1.0f, 10.0f), WeldNode("Linear", "P1", "Hung", R"(<anchorA x="1" y="0" z="0"/>)"),
+                                            Arm("P2", "Bent", 0.0f), WeldNode("Angular", "P2", "Bent", R"(<anchorB x="-0.5" y="0" z="0"/>)"))));
+        WeldJointComponent& linear = Component<WeldJointComponent>("Linear");
+        WeldJointComponent& angular = Component<WeldJointComponent>("Angular");
+        ASSERT_NO_FATAL_FAILURE(Write(linear, "linearHertz", 1.0));
+        ASSERT_NO_FATAL_FAILURE(Write(linear, "linearDampingRatio", 1.0));
+        ASSERT_NO_FATAL_FAILURE(Write(angular, "angularHertz", 3.0));
+        ASSERT_NO_FATAL_FAILURE(Write(angular, "angularDampingRatio", 1.0));
+
+        Step(4 * kStepsPerSecond);
+
+        // The soft place gives way and the turn stays
+        EXPECT_NEAR(PositionOfBody("Hung").GetY(), 9.75f, 0.05f);
+        EXPECT_GT(std::abs(TurnOfBody("Hung").Dot(JPH::Quat::sIdentity())), kSameTurn);
+        // The soft turn gives way and the place stays
+        EXPECT_LT(ArmAngle("Bent"), -3.0f);
+        EXPECT_GT(ArmAngle("Bent"), -45.0f);
+        EXPECT_NEAR((PointOfBody("Bent", {-0.5f, 0.0f, 0.0f})).Length(), 0.0f, kHeld);
+
+        ASSERT_NO_FATAL_FAILURE(Write(linear, "linearHertz", 0.0));
+        ASSERT_NO_FATAL_FAILURE(Write(angular, "angularHertz", 0.0));
+        Step(2 * kStepsPerSecond);
+
+        EXPECT_NEAR(PositionOfBody("Hung").GetY(), 10.0f, kHeld);
+        EXPECT_NEAR(ArmAngle("Bent"), 0.0f, kAngleHeld);
+        EXPECT_EQ(Constraints(), 2u);
+    }
+
+    TEST_F(PhysicsJoint3DTest, ASoftWeldAuthoredTurnedStaysAtRestWithoutGravity) {
+        const String turned = Format(R"(<rotation x="0" y="0" z="{}" w="{}"/>)", kHalfTurnSine, kHalfTurnSine);
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}", kStillWorld, BobNode("A", 0.0f, 0.0f), BobNode("B", 1.0f, 0.0f, {}, {}, turned),
+                                            WeldNode("Weld", "A", "B", R"(<anchorA x="0.5" y="0" z="0"/><anchorB x="0" y="0.5" z="0"/>)"))));
+        WeldJointComponent& weld = Component<WeldJointComponent>("Weld");
+        ASSERT_NO_FATAL_FAILURE(Write(weld, "linearHertz", 5.0));
+        ASSERT_NO_FATAL_FAILURE(Write(weld, "angularHertz", 5.0));
+
+        Step(kStepsPerSecond);
+
+        EXPECT_NEAR((PositionOfBody("A") - JPH::Vec3::sZero()).Length(), 0.0f, kHeld);
+        EXPECT_NEAR((PositionOfBody("B") - JPH::Vec3(1.0f, 0.0f, 0.0f)).Length(), 0.0f, kHeld);
+        EXPECT_GT(std::abs(Against("A", "B").Dot(JPH::Quat(0.0f, 0.0f, kHalfTurnSine, kHalfTurnSine))), kSameTurn);
+        EXPECT_EQ(Constraints(), 1u);
     }
 
 }  // namespace BECore::Tests

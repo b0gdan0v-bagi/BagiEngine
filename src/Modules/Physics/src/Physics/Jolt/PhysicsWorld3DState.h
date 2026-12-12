@@ -63,12 +63,13 @@ namespace BECore {
 
     struct PhysicsJointRecord3D {
         JointComponent* component = nullptr;
-        PhysicsJointTargets targets;                  // as the tree was when its structure was last read
-        JPH::Ref<JPH::TwoBodyConstraint> constraint;  // in the system while there is one; it holds pointers to its bodies, so it goes before either does
-        PhysicsJointFrames3D made;                    // what the constraint was made of
-        JPH::BodyID bodyA;                            // the two the zero was taken between, invalid before the first joint
+        PhysicsJointTargets targets;            // as the tree was when its structure was last read
+        PhysicsJointConstraints3D constraints;  // in the system while there is a joint; they hold pointers to its bodies, so they go before either does
+        Optional<PhysicsJointFrames3D> made;    // what the joint was made of; empty while there is none
+        JPH::BodyID bodyA;                      // the two the zero was taken between, invalid before the first joint
         JPH::BodyID bodyB;
         JPH::Quat reference = JPH::Quat::sIdentity();             // body B as body A saw it then: the zero of the joint, kept while the bodies are those two
+        float measuredLength = 0.0f;                              // between the anchors then: the length of a distance joint that was given none
         PhysicsJointValues values;                                // of the fields as last checked
         PhysicsJointRefusal refused = PhysicsJointRefusal::None;  // why there is no joint, and that was logged
         bool stale = true;                                        // written since the fields were checked

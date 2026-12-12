@@ -11,6 +11,7 @@
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
+#include <box2d/constants.h>
 #include <cmath>
 
 namespace BECore {
@@ -66,7 +67,8 @@ namespace BECore {
         /// True when a live constraint is driven the same by both; what else differs shows in its frames
         bool IsSameDrive(const PhysicsJointValues& left, const PhysicsJointValues& right) {
             return left.enableMotor == right.enableMotor && left.motorSpeed == right.motorSpeed && left.maxEffort == right.maxEffort && left.enableSpring == right.enableSpring &&
-                   left.hertz == right.hertz && left.dampingRatio == right.dampingRatio && left.target == right.target;
+                   left.hertz == right.hertz && left.dampingRatio == right.dampingRatio && left.target == right.target && left.angularHertz == right.angularHertz &&
+                   left.angularDampingRatio == right.angularDampingRatio && left.length == right.length && left.lower == right.lower && left.upper == right.upper;
         }
 
         /**
@@ -85,6 +87,11 @@ namespace BECore {
                 return {};
             }
             return point;
+        }
+
+        /// The length a distance joint holds its anchors at
+        float RestLength(const PhysicsJointRecord3D& record) {
+            return record.values.length > 0.0f ? record.values.length : record.measuredLength;
         }
 
         /// The unit vector along the axis of a hinge or a slider, whose values are not `badAxis`; zero for a kind that has no axis
@@ -142,24 +149,28 @@ namespace BECore {
                 record.bodyA = bodyA.body;
                 record.bodyB = bodyB.body;
                 record.reference = (joltA->GetRotation().Conjugated() * joltB->GetRotation()).Normalized();
+                // And how far apart the anchors are is the length of a distance joint that was given none, no shorter than a written one can be
+                const JPH::Vec3 between = JPH::Vec3(joltB->GetPosition() - joltA->GetPosition()) + joltB->GetRotation() * *anchorB - joltA->GetRotation() * *anchorA;
+                record.measuredLength = eastl::clamp(between.Length(), B2_LINEAR_SLOP, PhysicsLimits::kMaxMetres);
             }
             // Asked at every step, since a write of an anchor, a scale or a shape (which moves the centre of mass) tells the constraint nothing
             PhysicsJointFrames3D frames{*anchorA - joltA->GetShape()->GetCenterOfMass(), *anchorB - joltB->GetShape()->GetCenterOfMass(), UnitAxis(record.values)};
-            SetPhysicsJointRange3D(frames, record.values);
-            if (record.constraint == nullptr || !(frames == record.made)) {
+            SetPhysicsJointShape3D(frames, record.values);
+            if (!record.made || !(*record.made == frames)) {
                 DropPhysicsJoint3D(state, record);
-                record.constraint = MakePhysicsConstraint3D(record.values, frames, record.reference, *joltA, *joltB);
-                if (record.constraint == nullptr) {
-                    return;
+                MakePhysicsConstraints3D(record.constraints, record.values, frames, record.reference, *joltA, *joltB);
+                DrivePhysicsConstraints3D(record.constraints, record.values, frames.mid, RestLength(record));
+                for (const JPH::Ref<JPH::TwoBodyConstraint>& constraint : record.constraints.parts) {
+                    if (constraint != nullptr) {
+                        state.world.GetSystem().AddConstraint(constraint);
+                    }
                 }
                 record.made = frames;
-                DrivePhysicsConstraint3D(*record.constraint, record.values, frames.mid);
-                state.world.GetSystem().AddConstraint(record.constraint);
                 WakeJoined(state, record);
                 return;
             }
             if (driveChanged) {
-                DrivePhysicsConstraint3D(*record.constraint, record.values, frames.mid);
+                DrivePhysicsConstraints3D(record.constraints, record.values, frames.mid, RestLength(record));
             }
             // Of a body that was moved or reshaped from outside: waking what touches it does not reach what hangs on it
             if (driveChanged || bodyA.wake || bodyB.wake) {
@@ -170,11 +181,16 @@ namespace BECore {
     }  // namespace
 
     void DropPhysicsJoint3D(PhysicsWorld3DState& state, PhysicsJointRecord3D& record) {
-        if (record.constraint == nullptr) {
+        if (!record.made) {
             return;
         }
-        state.world.GetSystem().RemoveConstraint(record.constraint);
-        record.constraint = nullptr;
+        for (JPH::Ref<JPH::TwoBodyConstraint>& constraint : record.constraints.parts) {
+            if (constraint != nullptr) {
+                state.world.GetSystem().RemoveConstraint(constraint);
+                constraint = nullptr;
+            }
+        }
+        record.made.reset();
         WakeJoined(state, record);
     }
 
