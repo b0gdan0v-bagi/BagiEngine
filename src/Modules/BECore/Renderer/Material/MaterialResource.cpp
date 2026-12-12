@@ -53,7 +53,7 @@ namespace BECore {
 
     void MaterialResource::SetTexture(PoolString name, IntrusivePtr<ITexture> texture) {
         ASSERT(!_prepared, "a texture is given before the material is prepared");
-        _pictures.push_back({name, {ResourceHandle<ITexture>(std::move(texture))}});
+        _pictures.push_back({name, {ResourceHandle<ITexture>(std::move(texture))}, true});
     }
 
     const ShaderReflection& MaterialResource::Interface() const {
@@ -92,18 +92,50 @@ namespace BECore {
         }
         _prepared = true;
         ResolveShader();
+        Pack();
+        LoadTextures();
+    }
+
+    void MaterialResource::Pack() {
         if (_shader.Empty() && !_asset.shader.Empty()) {
             // The values were written for a shader that is not there: the lit surface takes the textures alone
             MaterialAsset texturesAlone;
             texturesAlone.textures = _asset.textures;
             _packed = PackMaterial(texturesAlone, LitSurfaceReflection());
-        } else {
-            _packed = PackMaterial(_asset, Interface());
-            for (const String& finding : _packed.findings) {
+            return;
+        }
+        const Vector<String> said = std::move(_packed.findings);
+        _packed = PackMaterial(_asset, Interface());
+        for (const String& finding : _packed.findings) {
+            if (std::ranges::find(said, finding) == said.end()) {
                 LOG_WARNING("Material '{}': {}", _path.ToStringView(), finding);
             }
         }
-        LoadTextures();
+    }
+
+    void MaterialResource::Reload(MaterialAsset asset) {
+        if (_state == ResourceState::Loaded && asset == _asset) {
+            return;
+        }
+        const bool newShader = asset.shader != _asset.shader;
+        const bool newTextures = newShader || asset.textures != _asset.textures;
+        _asset = std::move(asset);
+        _state = ResourceState::Loaded;
+        if (!_prepared) {
+            return;
+        }
+        if (newShader) {
+            _shader = {};
+            _reflection = {};
+            _packed.findings.clear();
+            ResolveShader();
+        }
+        Pack();
+        if (newTextures) {
+            // The resource cache keeps what is let go here, so a draw recorded this frame still has its texture
+            eastl::erase_if(_pictures, [](const NamedPicture& named) { return !named.given; });
+            LoadTextures();
+        }
     }
 
     const SurfacePicture* MaterialResource::FindPicture(StringView name) const {

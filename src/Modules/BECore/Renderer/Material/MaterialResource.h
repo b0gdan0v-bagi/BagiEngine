@@ -45,6 +45,15 @@ namespace BECore {
         void Prepare();
 
         /**
+         * @brief Takes @p asset in place of the one it has, so every holder of this object draws it; main thread
+         *
+         * A `Failed` resource becomes `Loaded`. A prepared one is ready again when the call returns: its values are packed anew, which drops
+         * what SetParameter() wrote, and the shader is resolved and the textures loaded again only when the shader or a texture of the asset
+         * changed. An asset equal to the one there changes nothing.
+         */
+        void Reload(MaterialAsset asset);
+
+        /**
          * @brief Makes @p material show this one: `asset` is set, and the fields of the lit surface are filled, preparing first
          *
          * The tint is multiplied into the one there, a texture already there stays, and cull `None` is `doubleSided`. A normal map lying in another part
@@ -91,6 +100,7 @@ namespace BECore {
         struct NamedPicture {
             PoolString name;
             SurfacePicture picture;
+            bool given = false;  ///< by SetTexture(): no asset loads it, so none replaces it
         };
 
         void SetLoaded(PoolString path, MaterialAsset asset);
@@ -99,6 +109,8 @@ namespace BECore {
         /// The interface the parameter block is laid out by: the shader's, else that of the lit surface
         [[nodiscard]] const ShaderReflection& Interface() const;
         void ResolveShader();
+        /// Lays the values of the asset out for the shader in use; a finding the block before had already is not logged again
+        void Pack();
         void LoadTextures();
         [[nodiscard]] const SurfacePicture* FindPicture(StringView name) const;
         /// The parameter @p name of the block, zeros when the shader has none

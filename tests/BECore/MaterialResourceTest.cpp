@@ -225,4 +225,150 @@ namespace BECore::Tests {
         EXPECT_FALSE(material->SetParameter("unheardOf"_intern, {1.0f}));
     }
 
+    namespace {
+
+        /// A shader with a colour, a float of default 3 and two textures, as its reflection would say it
+        void AddReloadShader(StringView name) {
+            CompiledShader shader;
+            shader.name = String(name);
+            shader.reflection.drawConstantsSize = 32;
+            shader.reflection.parameters = {{.name = "tint", .offset = 0, .components = 4, .color = true}, {.name = "speed", .offset = 16, .components = 1, .defaultValue = {3.0f}}};
+            shader.reflection.textureNames = {"baseColor", "foam"};
+            shader.reflection.textureSlots = 2;
+            CoreManager::GetShaderLibrary().Add(std::move(shader));
+        }
+
+        MaterialParameter ValueOf(PoolString name, float x) {
+            MaterialParameter value;
+            value.name = name;
+            value.x = x;
+            return value;
+        }
+
+        MaterialTexture PictureOf(PoolString name, PoolString texturePath) {
+            MaterialTexture texture;
+            texture.name = name;
+            texture.texturePath = texturePath;
+            return texture;
+        }
+
+    }  // namespace
+
+    TEST_F(MaterialResourceTest, AReloadedValueIsPackedWithoutAskingForTheShaderOrATextureAgain) {
+        AddReloadShader("MaterialReloadValues");
+        MaterialAsset asset;
+        asset.shader = "MaterialReloadValues"_intern;
+        asset.textures.push_back(PictureOf("foam"_intern, "evictprobe/MaterialBase.evictprobe"_intern));
+        const IntrusivePtr<MaterialResource> material = MaterialResource::Create("values.material.xml"_intern, asset);
+        material->Prepare();
+        const IntrusivePtr<IResource> foam = _sprite.Cached();
+        ASSERT_EQ(material->FindTexture("foam"_intern), foam.Get());
+
+        // What a second look would find: another interface under the name, and another texture under the path
+        CompiledShader bare;
+        bare.name = "MaterialReloadValues";
+        CoreManager::GetShaderLibrary().Add(std::move(bare));
+        _sprite.Evict();
+        asset.parameters.push_back(ValueOf("speed"_intern, 5.0f));
+        material->Reload(asset);
+
+        ASSERT_EQ(material->GetConstants().size(), 32u);
+        EXPECT_EQ(FloatAt(material->GetConstants(), 16), 5.0f);
+        EXPECT_EQ(material->FindTexture("foam"_intern), foam.Get());
+        EXPECT_EQ(material->GetAsset(), asset);
+    }
+
+    TEST_F(MaterialResourceTest, AnEqualAssetKeepsWhatWasSetAndAStateAloneIsTaken) {
+        AddReloadShader("MaterialReloadState");
+        MaterialAsset asset;
+        asset.shader = "MaterialReloadState"_intern;
+        const IntrusivePtr<MaterialResource> material = MaterialResource::Create("state.material.xml"_intern, asset);
+        ASSERT_TRUE(material->SetParameter("speed"_intern, {7.0f}));
+
+        material->Reload(asset);
+        EXPECT_EQ(FloatAt(material->GetConstants(), 16), 7.0f);
+
+        asset.cull = CullMode::None;
+        material->Reload(asset);
+        Material surface;
+        material->Apply(surface);
+        EXPECT_TRUE(surface.doubleSided);
+        EXPECT_EQ(FloatAt(material->GetConstants(), 16), 3.0f);
+    }
+
+    TEST_F(MaterialResourceTest, ANewShaderOrTextureIsResolvedAndLoadedWithinTheCall) {
+        AddReloadShader("MaterialReloadShader");
+        const IntrusivePtr<RecordedTexture> given = New<RecordedTexture>(Vector<uint8_t>(4, 255), 1u, 1u);
+        MaterialAsset asset;
+        const IntrusivePtr<MaterialResource> material = MaterialResource::Create("shader.material.xml"_intern, asset);
+        material->SetTexture("baseColor"_intern, given);
+        material->Prepare();
+        ASSERT_TRUE(material->GetShader().Empty());
+
+        asset.shader = "MaterialReloadShader"_intern;
+        asset.textures.push_back(PictureOf("foam"_intern, "evictprobe/MaterialBase.evictprobe"_intern));
+        material->Reload(asset);
+        EXPECT_EQ(material->GetShader(), "MaterialReloadShader"_intern);
+        EXPECT_EQ(material->GetConstants().size(), 32u);
+        ITexture* const first = material->FindTexture("foam"_intern);
+        EXPECT_NE(first, nullptr);
+
+        asset.textures[0].texturePath = "evictprobe/MaterialNormal.evictprobe"_intern;
+        material->Reload(asset);
+        EXPECT_NE(material->FindTexture("foam"_intern), nullptr);
+        EXPECT_NE(material->FindTexture("foam"_intern), first);
+        EXPECT_EQ(material->FindTexture("baseColor"_intern), given.Get()) << "a picture that was given stays";
+
+        asset.textures.clear();
+        material->Reload(asset);
+        EXPECT_EQ(material->FindTexture("foam"_intern), nullptr);
+    }
+
+    TEST_F(MaterialResourceTest, ValueWritesSayNoFindingAndNoMissingShaderAgain) {
+        LogRecorder log;
+        MaterialAsset lit;
+        lit.parameters = {ValueOf("noSuchValue"_intern, 1.0f), ValueOf("normalScale"_intern, 1.0f)};
+        MaterialAsset lost;
+        lost.shader = "NoLayerHasTheReloaded"_intern;
+        const IntrusivePtr<MaterialResource> known = MaterialResource::Create("known.material.xml"_intern, lit);
+        const IntrusivePtr<MaterialResource> gone = MaterialResource::Create("gone.material.xml"_intern, lost);
+        known->Prepare();
+        gone->Prepare();
+
+        lit.parameters[1].x = 2.0f;
+        known->Reload(lit);
+        lost.parameters.push_back(ValueOf("speed"_intern, 2.0f));
+        lost.textures.push_back(PictureOf("baseColor"_intern, "evictprobe/MaterialBase.evictprobe"_intern));
+        gone->Reload(lost);
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"noSuchValue"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"NoLayerHasTheReloaded"}), 1u);
+        EXPECT_NE(gone->FindTexture("baseColor"_intern), nullptr);
+    }
+
+    TEST_F(MaterialResourceTest, AFailedMaterialBecomesLoadedForWhoeverHoldsIt) {
+        const IntrusivePtr<MaterialResource> material = Load("broken.material.xml", R"(<Material colour="red"/>)");
+        ASSERT_EQ(material->GetState(), ResourceState::Failed);
+
+        material->Reload({});
+        Material surface;
+        material->Apply(surface);
+
+        EXPECT_EQ(material->GetState(), ResourceState::Loaded);
+        EXPECT_EQ(surface.asset, material.Get());
+    }
+
+    TEST_F(MaterialResourceTest, AnAssetForAMaterialNobodyDrewAsksForNothing) {
+        LogRecorder log;
+        const IntrusivePtr<MaterialResource> material = MaterialResource::Create("idle.material.xml"_intern, {});
+        MaterialAsset asset;
+        asset.shader = "NoLayerHasTheIdleOne"_intern;
+        material->Reload(asset);
+        LogEvent::Flush();
+
+        EXPECT_EQ(material->GetAsset().shader, "NoLayerHasTheIdleOne"_intern);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"NoLayerHasTheIdleOne"}), 0u);
+    }
+
 }  // namespace BECore::Tests

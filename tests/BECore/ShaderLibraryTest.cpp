@@ -265,6 +265,19 @@ namespace BECore::Tests {
         EXPECT_EQ(log.Count(LogLevel::Error, {"Tiny"}), 0u);
     }
 
+    TEST(ShaderLibraryTest, TheNamesAreTheCompiledAndTheDescribedOnesSortedAndEachOnce) {
+        CookTestTree tree;
+        WriteCooked(tree, 0, "Tiny.shaderbin", MakeCooked(kTiny, 64));
+        tree.Write(0, "shaders/Tiny.shader", kTinyDescriptor);
+        tree.Write(0, "shaders/Zebra.shader", kTinyDescriptor);
+        ShaderLibrary library;
+        Vector<String> findings;
+        library.Index(tree.Sources(), nullptr, {}, findings);
+        library.Add(MakeCooked("Added", 64));
+
+        EXPECT_EQ(library.GetNames(), (Vector<ShaderId>{"Added"_intern, PoolString::Intern(kTiny), "Zebra"_intern}));
+    }
+
     TEST(ShaderLibraryTest, AnUnknownNameIsNullAndSaysNothing) {
         CookTestTree tree;
         tree.Write(0, "shaders/Tiny.shader", kTinyDescriptor);

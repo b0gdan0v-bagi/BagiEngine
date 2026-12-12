@@ -36,7 +36,8 @@ A material is a `*.material.xml` file: a shader, the state it is drawn with and 
 - **Lazy:** a drawer prepares a material at its first use, `Apply` does it too. The reflection is copied, since `ShaderLibrary::Refresh` moves its own.
 - **Fallback:** a shader no layer has, or one that does not build, is the lit surface with the material's textures and its state; its parameter values were written for another block and are not read.
 - **Lifetime:** `Material::asset` is a borrowed pointer, so whoever fills instances holds the resource until the draw is over.
-- **One object per file:** `SetParameter` changes the value for every user of the path.
+- **One object per file:** `SetParameter` and `Reload` change what every user of the path draws.
+- **Reload in place:** `Reload` hands the object a new asset (a `Failed` one becomes `Loaded`), so no holder has to load again, and a prepared one is ready when the call returns. Values and state are packed anew without asking for the shader or a texture; a finding already said is not said again. A texture it lets go stays in the resource cache, so a draw recorded this frame keeps it. What `Apply` copied onto a surface follows at the next `Apply`.
 - **In memory:** `MaterialResource::Create` and `SetTexture` make one with no file and pictures already there.
 
 `Apply(Material&)` fills the fields the lit surface draws from. What the surface already has is its own: a texture there wins over the material's, and the tint is multiplied. A shader of the material's own reads its values from its block, so `tint`, `normalScale` and `alphaCutoff` of the surface stay. One `uvRect` serves both maps: it is the colour's (the normal map's when nothing gives a colour), and a normal map lying in another part of its texture is left out.

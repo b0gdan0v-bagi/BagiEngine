@@ -80,6 +80,9 @@ namespace BECore {
         /// Whether a shader or a descriptor of the name is there, compiled or not; false tells a name nobody has from one that does not build
         [[nodiscard]] bool Knows(ShaderId id) const;
 
+        /// Every name `Knows` answers true for, sorted by text
+        [[nodiscard]] Vector<ShaderId> GetNames() const;
+
         [[nodiscard]] size_t Count() const {
             return _shaders.size();
         }

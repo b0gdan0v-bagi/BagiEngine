@@ -305,6 +305,29 @@ namespace BECore::Tests {
         EXPECT_EQ(f.device->pipelinesCreated, 1u);
     }
 
+    TEST(Renderer3DMaterialTest, AReloadedValueDrawsNewBytesAndNoNewPipelineAndItsFrameAllocatesNothing) {
+        MaterialFixture f;
+        const IntrusivePtr<MaterialResource> water = MakeMaterial(kWater, 1.0f);
+        f.Add(f.SurfaceOf(water));
+        f.Render();
+
+        MaterialAsset asset = water->GetAsset();
+        asset.parameters[0].x = 6.0f;
+        water->Reload(asset);
+        f.Render();
+        ASSERT_EQ(f.Lit().size(), 1u);
+        EXPECT_EQ(SpeedOf(*f.Lit()[0]), 6.0f);
+        EXPECT_EQ(f.device->pipelinesCreated, 1u);
+
+        const IntrusivePtr<QuietFrameDevice> quiet = New<QuietFrameDevice>();
+        f.renderer.SetGpuDevice(quiet);
+        const PassDesc base;
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, base).has_value());
+        asset.parameters[0].x = 8.0f;
+        water->Reload(asset);
+        ExpectNoAllocations([&] { EXPECT_TRUE(f.renderer3D.Render(f.renderer, f.scene, base).has_value()); });
+    }
+
     TEST(Renderer3DMaterialTest, AWarmFrameOfMaterialsAllocatesNothing) {
         MaterialFixture f;
         const IntrusivePtr<QuietFrameDevice> quiet = New<QuietFrameDevice>();

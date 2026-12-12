@@ -22,6 +22,8 @@ namespace BECore {
         BE_REFLECT_FIELD float z = 0.0f;
         /// Not written is 1, so a colour without its alpha is opaque
         BE_REFLECT_FIELD float w = 1.0f;
+
+        [[nodiscard]] bool operator==(const MaterialParameter&) const = default;
     };
 
     /// One `<item>` of a material's `<textures>`: the picture of the shader's texture of that name
@@ -31,6 +33,8 @@ namespace BECore {
         BE_REFLECT_FIELD PoolString name;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(Texture)) PoolString texturePath;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(drawer(sprite)) PoolString spriteId;  ///< of the TextureLibrary, wins over `texturePath`
+
+        [[nodiscard]] bool operator==(const MaterialTexture&) const = default;
     };
 
     /**
@@ -49,6 +53,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool depthWrite = true;
         BE_REFLECT_FIELD Vector<MaterialParameter> parameters;
         BE_REFLECT_FIELD Vector<MaterialTexture> textures;
+
+        [[nodiscard]] bool operator==(const MaterialAsset&) const = default;
     };
 
     /**
