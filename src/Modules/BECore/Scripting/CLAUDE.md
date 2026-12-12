@@ -14,6 +14,7 @@ A `ScriptHandle` is a slot and a generation; no address leaves the host, and a r
 |--------|------|---------------|
 | root | `Root(name)`, the same name gives the same handle | what the root resolves to at **each** access: a restarted game is the new game |
 | attached | `Attach(TypedRef)` by the C++ owner of the object | the given one; the owner calls `Detach` before it dies |
+| followed | `Follow(IScriptObject)`, for an object that may die while a script holds it | what `Resolve()` gives at each access; empty is `stale_handle`. The host keeps the reference until `Detach` |
 | child | `Child(parent, path)`, or a `Get` of an object held by value | found under the parent at each access, again by path when the parent's object is of another type |
 
 `Detach` releases the handle and every child under it. Only fields held by value lead to a child (`ResolveObject`): a list element or a pointee has an address that moves or dies, so it has no handle. `const`, `readonly` and `hidden` met on the way to a child hold for every access through it.
@@ -24,7 +25,8 @@ A `ScriptHandle` is a slot and a generation; no address leaves the host, and a r
 - A member of a math value (`position.x`) has no fixed part: it has no id, and the path forms reach it through `GetProperty` / `SetProperty` on the handle's object.
 - A write follows `SetProperty`: the same conversions, `range`, codes, and a refused one changes nothing. **The `const`, `readonly` and `hidden` check of the whole way comes first**, because what the write continues with (`SetProperty` on an embedded object) does not see the attributes above that object. Keep any new way of writing behind it.
 - A math value is written whole and only to a field held by value (`range` applies to each component): behind a list, a map or an optional it is refused as a read of the path is.
-- A `PoolString` is written only when the root or the attach allows interning.
+- A `PoolString` is written only when the root, the attach or the follow allows interning.
+- The host writes by reflection and calls no hook. A followed object is told (`OnWritten`) of each accepted write through its handle or a child, with the name of its own field the way went through, so that it can redo what depends on the field. A refused write and a `Call` tell it nothing. The host holds the object for the access, so the hook, or a method called through the handle, may `Detach` it.
 
 ## Calls
 

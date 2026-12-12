@@ -3,6 +3,7 @@
 #include <BECore/Reflection/TypeInfo.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/TypedRef.h>
+#include <BECore/Scripting/IScriptObject.h>
 #include <BECore/Scripting/ScriptValue.h>
 #include <BECore/Types/Types.h>
 #include <expected>
@@ -25,6 +26,14 @@ namespace BECore {
 
         /// A handle of an object whose lifetime the caller owns: it must `Detach` before the object dies
         [[nodiscard]] virtual std::expected<ScriptHandle, ScriptError> Attach(TypedRef object, bool allowInterning = false) = 0;
+
+        /**
+         * @brief A handle of an object that may die while the handle lives, and whose owner hears of each write through it
+         *
+         * While `object->Resolve()` is empty every use of the handle and of its children is `stale_handle`. Each call makes a new
+         * handle; `Detach` ends it and drops the reference.
+         */
+        [[nodiscard]] virtual std::expected<ScriptHandle, ScriptError> Follow(IntrusivePtr<IScriptObject> object, bool allowInterning = false) = 0;
 
         /// Ends @p handle and the handles of the objects under it: every later use of them is `stale_handle`
         virtual std::expected<void, ScriptError> Detach(ScriptHandle handle) = 0;
