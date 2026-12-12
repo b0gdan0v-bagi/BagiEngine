@@ -14,6 +14,7 @@ Python 3.10+ tools that drive a game through the control API (`src/Modules/Remot
 | `bagi_play.py` | The scenario player: `play(exe, header, steps, update, lenient)` and the command line |
 | `bagi_reference.py` | `check_reference`: the `reference` expectation of a screenshot; `default_failures_dir` |
 | `bagi_backends.py` | The backend comparison (`PROFILES`, `capture_profile`) |
+| `bagi_equivalence.py` | The equivalence check of two versions of a game on one scenario |
 | `bagi_image.py` | `run_image_diff` (the `image_diff` tool without MCP), `ImageError`; the comparison is `tools/shots/png_diff.py` |
 | `bagi_mcp.py` | The MCP server (stdio), one line per tool over `GameSession`; the only file that needs `mcp` |
 | `bagi_bridge.py` | The bridge for a game in a browser page: the page dials it, and while the page is linked it offers the control endpoint; `Bridge` runs it in a thread |
@@ -66,6 +67,15 @@ A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broke
 ## Comparing backends
 
 `bagi_backends.py <exe> <scenario> --out DIR [--backends software,window] [--threshold N] [--max-share X]` plays the calls on each profile of `PROFILES` without expectations, keeps every screenshot in `DIR/<profile>/` and diffs each with the first available profile. `software` (`--headless`) always runs; `window` uses the config's renderer in a window on the screen, `vulkan` and `sdl-gpu-api` are `--backend=<name>` in a hidden window, and a machine without the display or the driver makes any of these "not available"; `browser` is never started. Informational: exit 0 whatever differs, 1 only when `--max-share` is exceeded, 2 bad input, 77 no executable. `--out` is refused inside a git work tree.
+
+## Equivalence of two versions
+
+`bagi_equivalence.py <exe> <scenario> [--a-setup F] [--b-setup F] [--a-flag=X]... [--b-flag=X]... [--tolerance T] [--ignore POINTER]...` plays the scenario once per side and compares what every call answered: it is how a port (a script rewritten in C++) is held to the original. Expectations are ignored; side A is the reference.
+
+- **A side** is the header's flags plus its own (`--content-overlay=<dir>` gives a side its own content; the tool resolves the folder, which has to exist) and its **setup**, a scenario file played first that must answer no error and is not compared (to swap a component by the scene methods). A setup's header flags are not used, so one that the side lacks is refused.
+- **Compared:** the result, or the error code; numbers within `--tolerance` (a bool is none); `png_base64` as pictures, exactly. The integer `id` members of `scene_*` answers are dropped (they belong to one run); `--ignore` drops an RFC 6901 pointer of every answer.
+- **Against a vacuous pass:** a scenario of `step`, `ping` and `quit` alone is bad input, and a run in which every other call was refused on both sides fails. The pass line counts the answers compared; read after each step what the port has to get right.
+- Exit codes: 0 the same; 1 the first difference (file, line, pointer, both values), a failed side or a Warning or Error in a side's log; 2 bad input; 77 no executable.
 
 ## Naming the game
 
