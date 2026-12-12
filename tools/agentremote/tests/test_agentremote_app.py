@@ -16,6 +16,7 @@ pytest.importorskip("mcp")
 import agentremote_app  # noqa: E402
 import httpx2  # noqa: E402
 from agentchat_tools import REMOTE_TOOLS  # noqa: E402
+from agentremote_link import WINDOW_S  # noqa: E402
 from agentremote_tokens import TokenStore  # noqa: E402
 from gateway_client import ACCEPT, TIMEOUT_S, answered, call_body, post, use  # noqa: E402
 
@@ -170,7 +171,7 @@ def test_requests_and_failed_authentications_per_minute_are_429_until_the_window
     assert [post(url, "bagi_wrong").status_code for _ in range(3)] == [401, 401, 429]
     assert post(url, None).headers["retry-after"] == "60"
     assert answered(post(url, other)), "a live token is not refused for the failures of others"
-    now[0] += agentremote_app.WINDOW_S
+    now[0] += WINDOW_S
     assert post(url, token).status_code == 200 and post(url, "bagi_wrong").status_code == 401
 
 

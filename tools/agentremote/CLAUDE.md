@@ -9,6 +9,7 @@ The agent's tools for a client that speaks MCP over HTTP: an ASGI app that serve
 | `agentremote.py` | The command line: `issue`, `list`, `revoke` (standard library), `serve` (uvicorn) |
 | `agentremote_app.py` | `create_app(verify, ...)` and `Gateway`: the checks, the limits, the MCP app, one `EditorLink` per token |
 | `agentremote_tokens.py` | `TokenStore`, `TokenRecord`, `Verifier`; standard library only |
+| `agentremote_link.py` | `TabHub`, the gateway's end of the control link (one linked tab per user), and `TabClient`, a `BagiControlClient` over a tab; standard library only |
 | `tests/` | `.venv/bin/python -m pytest tools/agentremote/tests`: the app under uvicorn over fake control servers, a fake page behind the bridge, and a headless Debug `BagiStress` when it is built |
 
 ## Running it

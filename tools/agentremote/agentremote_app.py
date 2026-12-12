@@ -8,11 +8,10 @@ Every request is checked before its body is read, and a token's calls go to that
 import contextlib
 import json
 import logging
-import math
 import sys
 import threading
 import time
-from collections import Counter, deque
+from collections import Counter
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agentchat"))
 import agentchat_mcp  # noqa: E402
 import anyio.to_thread  # noqa: E402
 from agentchat_tools import REMOTE_TOOLS  # noqa: E402
+from agentremote_link import RateWindow  # noqa: E402
 from agentremote_tokens import TokenRecord, Verifier  # noqa: E402
 from mcp.server.transport_security import TransportSecuritySettings  # noqa: E402
 from mcp.shared.exceptions import MCPError  # noqa: E402
@@ -37,7 +37,6 @@ CALLS_PER_TOKEN = 4
 # A tool holds a worker thread while it runs, and anyio has 40: below that, hung editors never leave another token's call without a thread
 CALLS_IN_ALL = 32
 FAILED_AUTHS_PER_MINUTE = 30
-WINDOW_S = 60.0
 BUSY_RETRY_S = 1
 
 # What the MCP app gets of a request, with every `mcp-` header of the protocol: no credential, cookie or key reaches it or a tool
@@ -56,25 +55,6 @@ class _Request:
 
 
 _REQUEST: ContextVar[_Request] = ContextVar("agentremote_request")
-
-
-class _Window:
-    """At most `limit` events in any WINDOW_S seconds."""
-
-    def __init__(self, limit: int, clock: Callable[[], float]) -> None:
-        self._limit = limit
-        self._clock = clock
-        self._times: deque[float] = deque()
-
-    def take(self) -> int | None:
-        """Counts one event and answers None, or, when the window is full, the seconds until it has room."""
-        now = self._clock()
-        while self._times and now - self._times[0] >= WINDOW_S:
-            self._times.popleft()
-        if len(self._times) >= self._limit:
-            return max(1, math.ceil(WINDOW_S - (now - self._times[0])))
-        self._times.append(now)
-        return None
 
 
 class _Slots:
@@ -207,8 +187,8 @@ class Gateway:
         self._max_body_bytes = max_body_bytes
         self._requests_per_minute = requests_per_minute
         self._clock = clock
-        self._requests: dict[str, _Window] = {}
-        self._failures = _Window(failed_auths_per_minute, clock)
+        self._requests: dict[str, RateWindow] = {}
+        self._failures = RateWindow(failed_auths_per_minute, clock)
         self._slots = _Slots(calls_per_token, calls_in_all)
         self._links: dict[tuple[str, str, int], agentchat_mcp.EditorLink] = {}
 
@@ -264,7 +244,7 @@ class Gateway:
             if wait is not None:
                 return await _answer(send, 429, _retry_after(wait))
             return await _answer(send, 401, (b"www-authenticate", b"Bearer"))
-        window = self._requests.setdefault(record.id, _Window(self._requests_per_minute, self._clock))
+        window = self._requests.setdefault(record.id, RateWindow(self._requests_per_minute, self._clock))
         wait = window.take()
         if wait is not None:
             return await _answer(send, 429, _retry_after(wait))
