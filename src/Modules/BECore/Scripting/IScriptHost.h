@@ -51,6 +51,9 @@ namespace BECore {
          */
         [[nodiscard]] virtual std::expected<ScriptPropertyId, ScriptError> ResolveProperty(const TypeInfo& type, StringView path) = 0;
 
+        /// The math value a whole write of @p path takes, so that a binding knows what to make of its own value; none for any other path
+        [[nodiscard]] virtual Optional<MathType> MathTypeAt(const TypeInfo& type, StringView path) = 0;
+
         /**
          * @brief Reads a property; an object held by value is its `Child` handle
          *

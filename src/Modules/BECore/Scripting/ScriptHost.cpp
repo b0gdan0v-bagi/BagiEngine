@@ -234,6 +234,15 @@ namespace BECore {
         return ScriptPropertyId{KeepProperty(type, path, std::move(*compiled))};
     }
 
+    Optional<MathType> ScriptHost::MathTypeAt(const TypeInfo& type, StringView path) {
+        CachedProperty local;
+        const CachedProperty* property = Compiled(type, path, local);
+        if (property == nullptr || !property->compiled.IsFixed()) {
+            return std::nullopt;
+        }
+        return MathTypeOf(*property->compiled.type);
+    }
+
     std::expected<ScriptValue, ScriptError> ScriptHost::Get(ScriptHandle handle, ScriptPropertyId property) {
         const auto target = Resolve(handle);
         if (!target) {

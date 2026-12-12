@@ -760,6 +760,9 @@ endif()
 # Game infrastructure (IGame, GameManager). Concrete games live outside the engine and register through it.
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Games)
 
+# The Luau binding of BECore/Scripting; no engine executable links it
+add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/LuauHost)
+
 # Rooms of an online game by code: protocol, room logic, hub (pure code over Games' ISeatedGame; no sockets yet)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Rooms)
 

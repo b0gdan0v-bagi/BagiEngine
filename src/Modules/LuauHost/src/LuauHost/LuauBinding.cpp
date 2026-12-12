@@ -1,0 +1,310 @@
+#include "LuauBinding.h"
+
+#include <BECore/Reflection/MethodCall.h>
+#include <BECore/Reflection/PropertyPath.h>
+#include <BECore/Reflection/TypeRegistry.h>
+#include <LuauHost/LuauValues.h>
+#include <lua.h>
+#include <lualib.h>
+#include <new>
+
+namespace BECore {
+
+    namespace {
+
+        /// Arguments of a method call that need no heap
+        constexpr size_t kInlineArguments = 8;
+
+        constexpr const char* kObjectMetaName = "bagi.object";
+
+        ScriptStatus StatusOf(PropertyErrorCode code) {
+            return EnumUtils<ScriptStatus>::FromString(EnumUtils<PropertyErrorCode>::ToString(code));
+        }
+
+        /// Pushes `chunk:line: code: message`, the line being the script's that called, and returns what makes the shell raise it
+        int PushError(lua_State* state, int raise, ScriptStatus code, StringView message) {
+            luaL_where(state, 1);
+            const String text = Format("{}: {}", EnumUtils<ScriptStatus>::ToString(code), message);
+            lua_pushlstring(state, text.data(), text.size());
+            lua_concat(state, 2);
+            return raise;
+        }
+
+        /// The text in the slot when it is a string; a number is not taken for one
+        Optional<StringView> ToText(lua_State* state, int index) {
+            if (lua_type(state, index) != LUA_TSTRING) {
+                return std::nullopt;
+            }
+            size_t size = 0;
+            const char* text = lua_tolstring(state, index, &size);
+            return StringView(text, size);
+        }
+
+        /// The key in the slot as a message shows it
+        String ShownKey(lua_State* state, int index) {
+            if (const Optional<StringView> key = ToText(state, index)) {
+                return ShownName(*key);
+            }
+            return Format("<a {}>", lua_typename(state, lua_type(state, index)));
+        }
+
+        const TypeDesc& ValueTypeOf(const TypeDesc& type) {
+            return type.kind == TypeKind::Optional ? *type.element : type;
+        }
+
+    }  // namespace
+
+    template <int (LuauBinding::*TImpl)(lua_State*)>
+    int LuauBinding::Shell(lua_State* state) {
+        auto* binding = static_cast<LuauBinding*>(lua_callbacks(state)->userdata);
+        const int results = (binding->*TImpl)(state);
+        if (results == kRaise) {
+            lua_error(state);
+        }
+        return results;
+    }
+
+    void LuauBinding::Install(lua_State* state) {
+        lua_callbacks(state)->userdata = this;
+
+        lua_createtable(state, 0, 3);
+        lua_pushcfunction(state, &Shell<&LuauBinding::Index>, "bagi.__index");
+        lua_setfield(state, -2, "__index");
+        lua_pushcfunction(state, &Shell<&LuauBinding::NewIndex>, "bagi.__newindex");
+        lua_setfield(state, -2, "__newindex");
+        // A script gets this name and not the metatable, so the metamethods run only on objects
+        lua_pushstring(state, kObjectMetaName);
+        lua_setfield(state, -2, "__metatable");
+        _metatable = lua_ref(state, -1);
+        lua_pop(state, 1);
+
+        lua_createtable(state, 0, 0);
+        _objects = lua_ref(state, -1);
+        lua_pop(state, 1);
+
+        lua_createtable(state, 0, 3);
+        lua_pushcfunction(state, &Shell<&LuauBinding::Root>, "bagi.root");
+        lua_setfield(state, -2, "root");
+        lua_pushcfunction(state, &Shell<&LuauBinding::Get>, "bagi.get");
+        lua_setfield(state, -2, "get");
+        lua_pushcfunction(state, &Shell<&LuauBinding::Set>, "bagi.set");
+        lua_setfield(state, -2, "set");
+        lua_setglobal(state, "bagi");
+    }
+
+    void LuauBinding::PushObject(lua_State* state, ScriptHandle handle) {
+        if (handle.slot >= _generations.size()) {
+            _generations.resize(handle.slot + 1, 0);
+        }
+        // Not keyed by a pointer: it has 32 bits on the web
+        const int key = static_cast<int>(handle.slot) + 1;
+        lua_getref(state, _objects);
+        if (_generations[handle.slot] == handle.generation) {
+            lua_rawgeti(state, -1, key);
+        } else {
+            void* memory = lua_newuserdatatagged(state, sizeof(ScriptHandle), kLuauObjectTag);
+            new (memory) ScriptHandle(handle);
+            lua_getref(state, _metatable);
+            lua_setmetatable(state, -2);
+            lua_pushvalue(state, -1);
+            lua_rawseti(state, -3, key);
+            _generations[handle.slot] = handle.generation;
+        }
+        lua_remove(state, -2);
+    }
+
+    int LuauBinding::Push(lua_State* state, const ScriptValue& value) {
+        if (const ScriptHandle* handle = std::get_if<ScriptHandle>(&value)) {
+            PushObject(state, *handle);
+            return 1;
+        }
+        if (const Optional<LeafRefusal> refusal = PushLuauValue(state, value)) {
+            return PushError(state, kRaise, StatusOf(refusal->code), refusal->reason);
+        }
+        return 1;
+    }
+
+    int LuauBinding::Root(lua_State* state) {
+        const Optional<StringView> name = ToText(state, 1);
+        if (!name) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "bagi.root takes the name of a root");
+        }
+        const auto handle = _host.Root(*name);
+        if (!handle) {
+            return PushError(state, kRaise, handle.error().code, handle.error().message);
+        }
+        PushObject(state, *handle);
+        return 1;
+    }
+
+    int LuauBinding::Get(lua_State* state) {
+        const ScriptHandle* object = ToLuauObject(state, 1);
+        const Optional<StringView> path = ToText(state, 2);
+        if (object == nullptr || !path) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "bagi.get takes an object and a path");
+        }
+        const auto value = _host.Get(*object, *path);
+        if (!value) {
+            return PushError(state, kRaise, value.error().code, value.error().message);
+        }
+        return Push(state, *value);
+    }
+
+    int LuauBinding::Set(lua_State* state) {
+        const ScriptHandle* object = ToLuauObject(state, 1);
+        const Optional<StringView> path = ToText(state, 2);
+        if (object == nullptr || !path || lua_gettop(state) < 3) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "bagi.set takes an object, a path and a value");
+        }
+        const auto type = _host.TypeOf(*object);
+        if (!type) {
+            return PushError(state, kRaise, type.error().code, type.error().message);
+        }
+        Optional<MathType> math;
+        if (lua_istable(state, 3) || lua_isvector(state, 3)) {
+            math = _host.MathTypeAt(**type, *path);
+        }
+        const auto value = ReadLuauValue(state, 3, math);
+        if (!value) {
+            return PushError(state, kRaise, StatusOf(value.error().code), Format("path '{}': {}", ShownName(*path), value.error().reason));
+        }
+        if (const auto written = _host.Set(*object, *path, *value); !written) {
+            return PushError(state, kRaise, written.error().code, written.error().message);
+        }
+        return 0;
+    }
+
+    int LuauBinding::Index(lua_State* state) {
+        const ScriptHandle* object = ToLuauObject(state, 1);
+        if (object == nullptr) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "there is no object to index");
+        }
+        const auto type = _host.TypeOf(*object);
+        if (!type) {
+            return PushError(state, kRaise, type.error().code, type.error().message);
+        }
+        TypeMembers& members = MembersOf(state, **type);
+        PushMember(state, members);
+        if (lua_isfunction(state, -1)) {
+            return 1;
+        }
+        if (lua_type(state, -1) != LUA_TNUMBER) {
+            return PushError(state, kRaise, ScriptStatus::not_found, Format("type '{}' has no member '{}'", (*type)->Name(), ShownKey(state, 2)));
+        }
+        Field& field = members.fields[static_cast<size_t>(lua_tointeger(state, -1)) - 1];
+        if (!field.property) {
+            // Refused when the host holds its limit of them: the path form serves then
+            if (const auto property = _host.ResolveProperty(**type, field.desc->name)) {
+                field.property = *property;
+            }
+        }
+        const auto value = field.property ? _host.Get(*object, *field.property) : _host.Get(*object, field.desc->name);
+        if (!value) {
+            return PushError(state, kRaise, value.error().code, value.error().message);
+        }
+        return Push(state, *value);
+    }
+
+    int LuauBinding::NewIndex(lua_State* state) {
+        const ScriptHandle* object = ToLuauObject(state, 1);
+        if (object == nullptr) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "there is no object to write");
+        }
+        const auto type = _host.TypeOf(*object);
+        if (!type) {
+            return PushError(state, kRaise, type.error().code, type.error().message);
+        }
+        TypeMembers& members = MembersOf(state, **type);
+        PushMember(state, members);
+        if (lua_isfunction(state, -1)) {
+            return PushError(state, kRaise, ScriptStatus::read_only, Format("member '{}' is a method and cannot be written", ShownKey(state, 2)));
+        }
+        if (lua_type(state, -1) != LUA_TNUMBER) {
+            return PushError(state, kRaise, ScriptStatus::not_found, Format("type '{}' has no member '{}'", (*type)->Name(), ShownKey(state, 2)));
+        }
+        Field& field = members.fields[static_cast<size_t>(lua_tointeger(state, -1)) - 1];
+        const auto value = ReadLuauValue(state, 3, MathTypeOf(*field.desc->type));
+        if (!value) {
+            return PushError(state, kRaise, StatusOf(value.error().code), Format("path '{}': {}", field.desc->name, value.error().reason));
+        }
+        if (!field.property) {
+            if (const auto property = _host.ResolveProperty(**type, field.desc->name)) {
+                field.property = *property;
+            }
+        }
+        const auto written = field.property ? _host.Set(*object, *field.property, *value) : _host.Set(*object, field.desc->name, *value);
+        if (!written) {
+            return PushError(state, kRaise, written.error().code, written.error().message);
+        }
+        return 0;
+    }
+
+    int LuauBinding::Invoke(lua_State* state) {
+        const Optional<StringView> method = ToText(state, lua_upvalueindex(1));
+        const ScriptHandle* object = ToLuauObject(state, 1);
+        if (object == nullptr) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, Format("method '{}' is called on its object: object:{}(...)", *method, *method));
+        }
+        const auto type = _host.TypeOf(*object);
+        if (!type) {
+            return PushError(state, kRaise, type.error().code, type.error().message);
+        }
+        const MethodRef found = _host.Registry().FindMethod(**type, *method);
+        SmallVector<ScriptValue, kInlineArguments> arguments;
+        if (found) {
+            const Span<const ParamDesc> params = found.method->params;
+            const auto count = static_cast<size_t>(lua_gettop(state) - 1);
+            for (size_t i = 0; i < count; ++i) {
+                if (i >= params.size()) {
+                    // The host counts them and refuses
+                    arguments.push_back(ScriptValue{});
+                    continue;
+                }
+                const auto value = ReadLuauValue(state, static_cast<int>(i) + 2, MathTypeOf(ValueTypeOf(*params[i].type)));
+                if (!value) {
+                    return PushError(state, kRaise, ScriptStatus::bad_arguments, Format("argument '{}': {}", params[i].name, value.error().reason));
+                }
+                arguments.push_back(*value);
+            }
+        }
+        const auto result = _host.Call(*object, *method, Span<const ScriptValue>(arguments.data(), arguments.size()));
+        if (!result) {
+            return PushError(state, kRaise, result.error().code, result.error().message);
+        }
+        return Push(state, *result);
+    }
+
+    LuauBinding::TypeMembers& LuauBinding::MembersOf(lua_State* state, const TypeInfo& type) {
+        if (const auto found = _types.find(&type); found != _types.end()) {
+            return *found->second;
+        }
+        const TypeRegistry& registry = _host.Registry();
+        auto members = MakeUnique<TypeMembers>();
+        lua_createtable(state, 0, 0);
+        for (const TypeInfo* info = &type; info != nullptr; info = info->parentHash != 0 ? registry.Find(info->parentHash) : nullptr) {
+            for (const MethodDesc& method : info->methods) {
+                lua_pushlstring(state, method.name.data(), method.name.size());
+                lua_pushvalue(state, -1);
+                lua_pushcclosure(state, &Shell<&LuauBinding::Invoke>, "bagi.method", 1);
+                lua_rawset(state, -3);
+            }
+        }
+        // After the methods, so a field wins; the ancestors' first, so the nearest declaration wins
+        for (const FieldRef& ref : registry.AllFields(type)) {
+            members->fields.push_back(Field{ref.field, std::nullopt});
+            lua_pushlstring(state, ref.field->name.data(), ref.field->name.size());
+            lua_pushinteger(state, static_cast<int>(members->fields.size()));
+            lua_rawset(state, -3);
+        }
+        members->table = lua_ref(state, -1);
+        lua_pop(state, 1);
+        return *_types.emplace(&type, std::move(members)).first->second;
+    }
+
+    void LuauBinding::PushMember(lua_State* state, const TypeMembers& members) {
+        lua_getref(state, members.table);
+        lua_pushvalue(state, 2);
+        lua_rawget(state, -2);
+    }
+
+}  // namespace BECore

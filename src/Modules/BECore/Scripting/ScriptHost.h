@@ -39,6 +39,7 @@ namespace BECore {
         }
 
         std::expected<ScriptPropertyId, ScriptError> ResolveProperty(const TypeInfo& type, StringView path) override;
+        Optional<MathType> MathTypeAt(const TypeInfo& type, StringView path) override;
         std::expected<ScriptValue, ScriptError> Get(ScriptHandle handle, ScriptPropertyId property) override;
         std::expected<ScriptValue, ScriptError> Get(ScriptHandle handle, StringView path) override;
         std::expected<void, ScriptError> Set(ScriptHandle handle, ScriptPropertyId property, const ScriptValue& value) override;
