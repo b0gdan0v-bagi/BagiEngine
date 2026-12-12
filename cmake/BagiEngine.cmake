@@ -492,6 +492,9 @@ function(be_link_engine TARGET_NAME)
         $<LINK_LIBRARY:WHOLE_ARCHIVE,PhysicsModule>
     )
 
+    # ScriptComponent registers in a static initializer as well: every game can name it in a scene file
+    target_link_libraries(${TARGET_NAME} PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,LuauHostModule>)
+
     # The component of the RmlUi host registers in a static initializer too
     if(TARGET RmlUiHostModule)
         target_link_libraries(${TARGET_NAME} PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,RmlUiHostModule>)
@@ -760,7 +763,7 @@ endif()
 # Game infrastructure (IGame, GameManager). Concrete games live outside the engine and register through it.
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Games)
 
-# The Luau binding of BECore/Scripting; no engine executable links it
+# The Luau binding of BECore/Scripting and ScriptComponent; be_link_engine() links it into every executable
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/LuauHost)
 
 # Rooms of an online game by code: protocol, room logic, hub (pure code over Games' ISeatedGame; no sockets yet)

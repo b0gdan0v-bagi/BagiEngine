@@ -1,8 +1,71 @@
-# LuauHost: the Luau binding of the script host
+# LuauHost: the Luau binding of the script host, and `ScriptComponent`
 
-The one code that includes a header of the vendored Luau (`src/Modules/Luau`). It turns Luau values into `ScriptValue` and back over `IScriptHost` and holds no reflection rule: handles, writes, calls, codes and lifetimes are those of `BECore/Scripting/CLAUDE.md`. Public headers only declare `lua_State`. Only `BagiEngineTests` links it.
+The one code that includes a header of the vendored Luau (`src/Modules/Luau`). It turns Luau values into `ScriptValue` and back over `IScriptHost` and holds no reflection rule: handles, writes, calls, codes and lifetimes are those of `BECore/Scripting/CLAUDE.md`. Public headers only declare `lua_State`. `be_link_engine` links it whole into every executable.
 
-`LuauVm` owns one state over a borrowed host: `Run(chunk, source)`, `CallGlobal(name)` and `SetGlobal(name, handle)` (how C++ gives a script an object it attached). The standard libraries are open and **there is no sandbox and no limit on time or memory**: trusted scripts only. A compile or run error is a value; no script text may make the VM panic or assert. Main thread.
+`LuauVm` owns one state over a borrowed host: `Run(chunk, source)`, `CallGlobal(name)`, `SetGlobal(name, handle)` (how C++ gives a script an object it attached) and the script classes below. The standard libraries are open and **there is no sandbox and no limit on time or memory**: trusted scripts only. `print` writes to the engine log, not to stdout. A compile or run error is a value; no script text may make the VM panic or assert. Main thread.
+
+## Script classes
+
+A script file is a chunk that returns a table, the class:
+
+```lua
+local Spin = { speed = 90 }                 -- the class: defaults
+function Spin:start() end
+function Spin:update(dt) end                -- also fixedUpdate(dt), stop()
+function Spin:save() return {} end          -- optional, with restore: state kept over a reload
+function Spin:restore(state) end
+return Spin
+```
+
+The VM knows none of these names. C++ loads the class (`LoadClass`), makes instances of it (`NewInstance`: a table that reads the class through `__index`, so a write to `self` stays in the instance; with an `ILuauInstanceHost` and a number also the methods of "The component" and "Events") and calls methods by name; which methods there are (`HasMethod`, inherited ones too) is a question to ask once, not each frame. What C++ keeps (a class, an instance, a returned value) is a `LuauRef`, released when dropped; the VM outlives it. `CheckSyntax` compiles without running, and needs no VM.
+
+Every method of `LuauVm` may be called while a script runs (a handler run by a method the script called, from a coroutine too): the call goes on the thread that is in C++ now (`LuauBinding::Running`), which also keeps endless re-entry a "stack overflow" error. A method called from C++ cannot yield.
+
+## The component
+
+`<component type="ScriptComponent" script="assets/scripts/x.luau"/>` runs a script file on its node; `script` is a virtual path. `error` (read only, never saved) holds the last error of the instance, so `scene_get` and the inspector show it.
+
+- One `ScriptSystem` per scene owns the VM, the `ScriptHost` over the roots of the control API and the loaded classes. A class is shared by the components of a path and dropped with the last one, so the file is read again when a new one starts (a Stop and a new Play).
+- **Nothing runs at attach:** the first update of a playing scene loads the file and calls `start`, so editing runs no script. Then `fixedUpdate(dt)` and `update(dt)`, which a disabled component and an inactive scene do not get. Which of the two there are is asked once, after `start`.
+- `stop` is called when a started instance leaves: its component is detached (the death of the scene too) or `script` is written. It runs inside `OnDetached`, so it **must not edit the tree**. Quitting the application destroys no scene, so no `stop` runs then.
+- **An error** (load or a hook) sets `error`, is one `LOG_ERROR` with path and line, and stops that instance with no further call, `stop` included, until `script` is written, the file changes or the component is attached anew. Others and the frame go on. A failing `stop` of an instance that left is only logged.
+- A write of `script` by name stops the instance and starts the new file at the next update, a script's write of its own too; the same text written again restarts. An inspector write does not name its field, so it restarts only on another path.
+- A hook may remove its own component or node through a method it calls: both live until the call returns, then nothing more of it runs. The VM outlives its scene while a call is on the stack.
+- `content_validate` reports a missing script file and a syntax error (`ReportProblems`, nothing runs), in node files too.
+
+An instance reaches components by two methods of its own; a member of the class of the same name wins (of `on` too):
+
+```lua
+self:component("TransformComponent")               -- of its node; nil when there is none
+self:find("Board/Door", "AudioSourceComponent")    -- of another node of the scene, the path from its root
+```
+
+Such a component is one value however it was asked for. A write through it calls the component's `OnPropertyWritten`, and may write `PoolString` fields; a component that left the live tree is `stale_handle`. The `game` root stays as registered.
+
+## Hot reload
+
+The file of a script is watched while a component that started it, or failed to, holds it (`FileWatcher`, so not on the web nor where watching is off). `script_reload` (`{path?}`) reads the files again in every build: it answers `{scripts: [{path, swapped, error?}]}`, with the code `unknown_script` for a path no scene holds. A read acts only on a changed text.
+
+- The new chunk is compiled and run first. When that fails, or the file is gone, the old code keeps running, `error` of each instance says why and the log gets one line; the running text coming back clears it.
+- New code replaces each instance at its next update (a paused or edited scene takes it when it plays): `save()` of the old one when the new class has `restore`, its `stop()`, then a new instance with `start()` and `restore(state)`. Without both methods, or when `save` gives `nil`, it restarts. Subscriptions are the new instance's own.
+- An instance that an error stopped is replaced too, and one whose load failed starts: its `save` is tried, its `stop` is not called. A failing `save` or `restore` is an error of the instance, and the old code is still replaced.
+
+**On a web page** nothing watches files. `script_reload` (over the control link, so a web Debug build) or, in the editor page, a Stop and a new Play read them again, from the page's own file system. The browser's console gets each line of an error's stack trace as an error of its own, so a smoke that expects one allows them all.
+
+## Events
+
+```lua
+function Door:start()
+    self:on("ActionEvent", self.onAction)                                  -- a global event by its name
+    self:on(self:find("Board", "BoardComponent"), "changed", self.onChange) -- an event member of an object
+end
+function Door:onAction(event) end                                          -- event.action, event.value
+```
+
+- The handler is `fn(self, event)`; `event` is a new table of the payload's reflected fields (`PushLuauTable`), a copy: writing it changes nothing.
+- It is called while the component is enabled and its scene active; an event that arrives otherwise is lost, not queued. Unlike a hook it also runs while the game is paused, when something emits then.
+- The subscriptions end with the instance, before its `stop` and at its error, so a subscription belongs in `start`; a restart subscribes anew. A handler may end its own instance.
+- What can be subscribed is what `EventSubscriptions` can (`Events/CLAUDE.md`), with its names as the error codes; a failing handler is an error of the instance, as of a hook.
 
 ## Script API
 
@@ -19,7 +82,7 @@ bagi.set(player, "slots[0]", 3)
 - A field wins over a method of the same name. An unknown member is the error `not_found`, not `nil`.
 - A list, a map or a pointer is `not_a_value` as a member: name an element with `bagi.get` / `bagi.set`.
 
-An error is the string `<chunk>:<line>: <ScriptStatus name>: <message>`, caught by `pcall`.
+An error is the string `<chunk>:<line>: <ScriptStatus name>: <message>`, caught by `pcall`. A run error that reaches C++ is `<chunk>:<line>: message` followed by the stack trace; an error value with no position, or that is no string, gets the line that raised it.
 
 An editor completes and type-checks scripts from LuaLS stubs of the running game's schema (`tools/schema/CLAUDE.md`), so a change of this API or of the value table changes `tools/schema/schema_to_luals.py` too:
 
@@ -44,10 +107,10 @@ A `vector` and a table do not say which math value they are: the field, the path
 
 ## Lua errors are longjmp
 
-The VM is built with `LUA_USE_LONGJMP`: `lua_error`, `luaL_error` and `luaL_check*` jump over C++ destructors. So every `lua_CFunction` is `LuauBinding::Shell` around a member that pushes the message and returns `kRaise`; its locals die with the return and only the shell raises. Do not call a raising function anywhere else. Outside a protected call (the methods of `LuauVm`) an error is a panic, so nothing there may raise: a script can freeze the globals.
+The VM is built with `LUA_USE_LONGJMP`: `lua_error`, `luaL_error` and `luaL_check*` jump over C++ destructors. So every `lua_CFunction` that reaches C++ state is `LuauBinding::Shell` around a member that pushes the message and returns `kRaise`; its locals die with the return and only the shell raises. Do not call a raising function anywhere else, but in the plain functions of `LuauVm.cpp` (error handler, call trampoline, method installer, event delivery, `print`), which hold no object with a destructor that frees anything (the delivery builds its table with `LuauTableWriter`, where only a memory error can jump). Outside a protected call (the methods of `LuauVm`) an error is a panic, so nothing there may raise: a script can freeze the globals.
 
 ## Allocations
 
-After the first use, reading, writing and calling scalars and `vector` values through cached objects allocate nothing in the engine or in the VM. A table of a math value and a text allocate in the VM; a refusal allocates in both.
+**Where the zero-allocation line is:** the script tier allocates in the VM and collects garbage; the engine side of a hook call allocates nothing in a steady frame; a scene with no script pays nothing. After the first use, reading, writing and calling scalars and `vector` values through cached objects, `self:component`, `self:find` and calling a method of an instance allocate nothing in the engine or in the VM. A table of a math value, a text and the table of an event allocate in the VM; a refusal allocates in both.
 
-Tests: `tests/BECore/LuauHostTest.cpp`; the allocation cases count in `macos-profile` only.
+Tests: `tests/BECore/LuauHostTest.cpp` (the binding), `LuauScriptTest.cpp` (classes and calls), `ScriptComponentTest.cpp` and `ScriptReloadTest.cpp`; the engine's allocation counts need `macos-profile`, the VM's do not.

@@ -16,12 +16,13 @@ Luau 0.750 by Roblox (MIT, `LICENSE.txt`; it grew out of Lua 5.1 by Lua.org, PUC
 | `Luau.VM`, `Luau.Compiler` | `BE_DETERMINISTIC_FLOAT_OPTION` | the same arithmetic on every platform, at run time and in the compiler's constant folding |
 | `Luau.VM` | `-fno-math-errno`; with MSVC `cl` `/d2ssa-pre-` on `lvmexecute.cpp` | upstream's own flags for the interpreter |
 | all | warnings off | vendored |
+| all | `-O2` on Emscripten, Debug too | unoptimised, the frames are so big that the browser's call stack ends before Luau's limit of nested C calls: a runaway recursion kills the page instead of being a script error |
 
 Everything else of upstream's options stays at its default: 3-wide float vectors, C++ linkage of the API, no `CodeGen`.
 
 ## Platforms
 
-Only macOS was built when this was vendored.
+macOS and the web (the pinned Emscripten SDK, Debug and Release, run in headless Chromium) are built; Android and Windows have not been.
 
 ## Update
 

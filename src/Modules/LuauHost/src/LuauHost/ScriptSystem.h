@@ -1,0 +1,213 @@
+#pragma once
+
+#include <BECore/FileSystem/FileWatcher.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/RefCounted/RefCounted.h>
+#include <BECore/Scene/SceneSystem.h>
+#include <BECore/Scripting/ScriptHost.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <Events/EventsByName.h>
+#include <LuauHost/LuauRef.h>
+#include <LuauHost/LuauVm.h>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+
+namespace BECore {
+
+    class ComponentScriptObject;
+    class IComponent;
+    class Scene;
+    class ScriptComponent;
+    class ScriptRuntime;
+
+    /// The source of the script at the virtual @p path, or why there is none
+    [[nodiscard]] std::expected<String, String> ReadScriptSource(StringView path);
+
+    /// What reading the file of a class again came to
+    CORE_ENUM(ScriptReadResult, uint8_t, Unchanged, Swapped, Refused, Missing)
+
+    /**
+     * @brief The script file of one path as the components of a scene share it, dropped with the last of them
+     *
+     * It holds the class its chunk gave, or why there is none yet, and watches the file while it lives.
+     */
+    class ScriptClass final : public RefCountedNonAtomic {
+    public:
+        ScriptClass(IntrusivePtr<ScriptRuntime> runtime, String path);
+        ~ScriptClass() override;
+
+        [[nodiscard]] ScriptRuntime& GetRuntime() const {
+            return *_runtime;
+        }
+
+        [[nodiscard]] const String& GetPath() const {
+            return _path;
+        }
+
+        /// Whether a read of the file gave a class
+        [[nodiscard]] bool IsLoaded() const {
+            return static_cast<bool>(_table);
+        }
+
+        /// Empty until IsLoaded(); a later read that fails leaves it as it was
+        [[nodiscard]] const LuauRef& GetTable() const {
+            return _table;
+        }
+
+        /// Why the last read of the file could not be used, empty when it is what runs
+        [[nodiscard]] const String& GetReadError() const {
+            return _readError;
+        }
+
+        /// Goes up each time the code is replaced
+        [[nodiscard]] uint32_t GetVersion() const {
+            return _version;
+        }
+
+        [[nodiscard]] std::expected<bool, String> HasMethod(StringView name) const;
+
+        /// @p user is told of each read that changed the code or the read error
+        void AddUser(ScriptComponent& user);
+        void RemoveUser(ScriptComponent& user);
+
+    private:
+        friend class ScriptRuntime;
+
+        // First, so destroyed last: the table is released into its VM
+        IntrusivePtr<ScriptRuntime> _runtime;
+        String _path;
+        /// The text `_table` was made from
+        String _source;
+        String _readError;
+        LuauRef _table;
+        uint32_t _version = 0;
+        Vector<ScriptComponent*> _users;
+        /// Last, so ended first: its callback reads the file into the members above
+        FileWatchHandle _watch;
+    };
+
+    /// The running script of one component; it keeps the VM it lives in, so a call in progress survives the death of the scene
+    class ScriptInstance final : public RefCountedNonAtomic {
+    public:
+        ScriptInstance(IntrusivePtr<ScriptRuntime> runtime, ScriptComponent& owner, IntrusivePtr<ScriptClass> scriptClass, LuauRef self, uint32_t id);
+        ~ScriptInstance() override;
+
+        [[nodiscard]] std::expected<bool, String> HasMethod(StringView name);
+        [[nodiscard]] std::expected<void, String> Call(StringView method);
+        [[nodiscard]] std::expected<void, String> Call(StringView method, double argument);
+        [[nodiscard]] std::expected<void, String> Call(StringView method, const LuauRef& argument);
+        /// The first result of the method, empty for `nil`
+        [[nodiscard]] std::expected<LuauRef, String> CallForValue(StringView method);
+
+        /// Calls a handler of `self:on` with the instance and the fields of the event
+        [[nodiscard]] std::expected<void, String> CallWithEvent(const LuauRef& function, const EventView& event);
+
+        /// `self:on`: `stale_handle` once the instance is closed
+        [[nodiscard]] std::expected<void, ScriptError> Subscribe(Optional<ScriptHandle> object, StringView event, LuauRef handler);
+        /// Ends the subscriptions for good: no event reaches the instance any more. From a handler too
+        void Close();
+
+        [[nodiscard]] const String& GetPath() const {
+            return _class->GetPath();
+        }
+
+        [[nodiscard]] ScriptComponent& GetOwner() const {
+            return _owner;
+        }
+
+        /// Which of the frame hooks the instance has; asked once, after `start`
+        bool hasUpdate = false;
+        bool hasFixedUpdate = false;
+
+    private:
+        // First, so destroyed last: the references below are released into its VM
+        IntrusivePtr<ScriptRuntime> _runtime;
+        IntrusivePtr<ScriptClass> _class;
+        LuauRef _self;
+        ScriptComponent& _owner;
+        uint32_t _id = 0;
+        bool _closed = false;
+        /// Last, so ended first: its handlers call into the members above
+        EventSubscriptions _events;
+    };
+
+    /// The VM of one scene's scripts with the host they reach objects through, their classes and the components they asked for
+    class ScriptRuntime final : public RefCountedNonAtomic, public ILuauInstanceHost {
+    public:
+        ScriptRuntime();
+        ~ScriptRuntime() override;
+
+        /**
+         * @brief The class of the script at @p path: the one already held, else a new one. The chunk may run here
+         *
+         * A class that is not loaded is read again, so ask IsLoaded() of what comes back. The caller that keeps it adds itself as a user.
+         */
+        [[nodiscard]] IntrusivePtr<ScriptClass> GetClass(StringView path);
+
+        /// Reads the file of @p scriptClass again and replaces the code when the text changed and runs; a failure is logged and keeps the old code
+        ScriptReadResult Reload(ScriptClass& scriptClass);
+
+        /// Appends the classes held, of @p path only when one is given
+        void CollectClasses(Vector<IntrusivePtr<ScriptClass>>& out, Optional<StringView> path) const;
+
+        /// A new instance of @p scriptClass, which has to be loaded, for @p owner
+        [[nodiscard]] std::expected<IntrusivePtr<ScriptInstance>, String> CreateInstance(ScriptComponent& owner, IntrusivePtr<ScriptClass> scriptClass);
+
+        [[nodiscard]] LuauVm& GetVm() {
+            return _vm;
+        }
+
+        /// Ends the handles of the components: a held component holds its instance, which holds this
+        void ReleaseHandles();
+
+        std::expected<Optional<ScriptHandle>, ScriptError> FindComponent(uint32_t instance, Optional<StringView> path, StringView type) override;
+        std::expected<void, ScriptError> Subscribe(uint32_t instance, Optional<ScriptHandle> object, StringView event, LuauRef handler) override;
+
+    private:
+        friend class ScriptClass;
+        friend class ScriptInstance;
+
+        struct Followed {
+            ScriptHandle handle;
+            IntrusivePtr<ComponentScriptObject> object;
+        };
+
+        /// How many handles are kept before the dead ones are first looked for
+        static constexpr size_t kMinPruneSize = 64;
+
+        /// Reload() without the log
+        ScriptReadResult Read(ScriptClass& scriptClass);
+        /// The one handle of @p component
+        [[nodiscard]] std::expected<ScriptHandle, ScriptError> HandleOf(IComponent& component);
+        void PruneHandles();
+
+        ScriptHost _host;
+        LuauVm _vm;
+        /// The classes alive, by path
+        HashMap<String, ScriptClass*> _classes;
+        /// The instances alive, by the number their built-in methods give
+        HashMap<uint32_t, ScriptInstance*> _instances;
+        HashMap<const IComponent*, Followed> _followed;
+        size_t _pruneAt = kMinPruneSize;
+        uint32_t _lastInstance = 0;
+        /// The names of the last node path, kept so that `find` allocates nothing
+        String _segment;
+    };
+
+    /// The scripts of one scene
+    class ScriptSystem final : public SceneSystem {
+    public:
+        explicit ScriptSystem(Scene& scene);
+        ~ScriptSystem() override;
+
+        [[nodiscard]] ScriptRuntime& GetRuntime() {
+            return *_runtime;
+        }
+
+    private:
+        IntrusivePtr<ScriptRuntime> _runtime;
+    };
+
+}  // namespace BECore

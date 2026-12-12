@@ -11,7 +11,7 @@
 
 namespace BECore {
 
-    CORE_ENUM(ScriptSlotKind, uint8_t, Free, Root, Attached, Child)
+    CORE_ENUM(ScriptSlotKind, uint8_t, Free, Root, Attached, Followed, Child)
 
     /**
      * @brief The `IScriptHost` over the reflection and the roots of the control API
@@ -31,6 +31,7 @@ namespace BECore {
 
         std::expected<ScriptHandle, ScriptError> Root(StringView name) override;
         std::expected<ScriptHandle, ScriptError> Attach(TypedRef object, bool allowInterning = false) override;
+        std::expected<ScriptHandle, ScriptError> Follow(IntrusivePtr<IScriptObject> object, bool allowInterning = false) override;
         std::expected<void, ScriptError> Detach(ScriptHandle handle) override;
         std::expected<ScriptHandle, ScriptError> Child(ScriptHandle parent, StringView path) override;
         std::expected<const TypeInfo*, ScriptError> TypeOf(ScriptHandle handle) override;
@@ -45,6 +46,7 @@ namespace BECore {
         std::expected<void, ScriptError> Set(ScriptHandle handle, ScriptPropertyId property, const ScriptValue& value) override;
         std::expected<void, ScriptError> Set(ScriptHandle handle, StringView path, const ScriptValue& value) override;
         std::expected<ScriptValue, ScriptError> Call(ScriptHandle handle, StringView method, Span<const ScriptValue> arguments) override;
+        std::expected<void, ScriptError> Subscribe(ScriptHandle handle, StringView event, EventSubscriptions& subscriptions, EventSubscriptions::Handler handler) override;
 
     private:
         struct Slot {
@@ -55,6 +57,8 @@ namespace BECore {
             String name;
             /// Attached: the object
             TypedRef object;
+            /// Followed: what gives the object
+            IntrusivePtr<IScriptObject> followed;
             bool allowInterning = false;
             /// Child: the slot of the parent
             uint32_t parent = 0;
@@ -74,6 +78,10 @@ namespace BECore {
             bool readOnly = false;
             bool hidden = false;
             bool allowInterning = false;
+            /// Set for a followed object and what is under it: held for the access, told of a write
+            IntrusivePtr<IScriptObject> followed;
+            /// The followed object's own field the way goes through; empty at the object itself
+            StringView followedField;
         };
 
         struct CachedProperty {
@@ -96,6 +104,8 @@ namespace BECore {
 
         std::expected<ScriptValue, ScriptError> GetValue(ScriptHandle handle, const Target& target, const CachedProperty& property);
         std::expected<void, ScriptError> SetValue(const Target& target, const CachedProperty& property, const ScriptValue& value);
+        /// Tells the followed object of @p target, when it has one, of a write of @p path
+        static void NotifyWritten(const Target& target, StringView path);
         /// `MethodInterns`, asked once per method: it allocates
         bool Interns(const MethodDesc& method);
         /// A value as a by-name read gave it; a text moves into the scratch

@@ -40,6 +40,7 @@
 #include <Events/SDLEvents.h>
 #include <Games/GameManager.h>
 #include <Games/ReplayControl.h>
+#include <LuauHost/ScriptControl.h>
 #include <Physics/PhysicsDebugControl.h>
 #include <Physics/PhysicsSimulationControl.h>
 #include <TaskSystem/TaskManager.h>
@@ -250,9 +251,10 @@ namespace BECore {
             }
         }
 
-        // Here and not in CoreManager with the other methods: BECore knows nothing of the physics
+        // Here and not in CoreManager with the other methods: BECore knows nothing of the physics or the scripts
         RegisterPhysicsDebugControl(CoreManager::GetControlService());
         RegisterPhysicsSimulationControl(CoreManager::GetControlService());
+        RegisterScriptControl(CoreManager::GetControlService());
 
         // After OnApplicationInit: the game reads its configs and registers control methods.
         GameManager::GetInstance().Initialize();

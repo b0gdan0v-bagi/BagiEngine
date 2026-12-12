@@ -4,6 +4,7 @@
 #include <BECore/Reflection/PropertyPath.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <LuauHost/LuauValues.h>
+#include <LuauHost/LuauVm.h>
 #include <lua.h>
 #include <lualib.h>
 #include <new>
@@ -57,7 +58,9 @@ namespace BECore {
     template <int (LuauBinding::*TImpl)(lua_State*)>
     int LuauBinding::Shell(lua_State* state) {
         auto* binding = static_cast<LuauBinding*>(lua_callbacks(state)->userdata);
+        lua_State* const outer = std::exchange(binding->_running, state);
         const int results = (binding->*TImpl)(state);
+        binding->_running = outer;
         if (results == kRaise) {
             lua_error(state);
         }
@@ -90,6 +93,68 @@ namespace BECore {
         lua_pushcfunction(state, &Shell<&LuauBinding::Set>, "bagi.set");
         lua_setfield(state, -2, "set");
         lua_setglobal(state, "bagi");
+    }
+
+    int LuauBinding::PushInstanceMethods(lua_State* state, uint32_t id) {
+        if (_instances == nullptr) {
+            return 0;
+        }
+        const auto push = [state, id](const char* name, lua_CFunction function) {
+            lua_pushstring(state, name);
+            lua_pushnumber(state, id);
+            lua_pushcclosure(state, function, name, 1);
+        };
+        push("component", &Shell<&LuauBinding::Component>);
+        push("find", &Shell<&LuauBinding::Find>);
+        push("on", &Shell<&LuauBinding::On>);
+        return 6;
+    }
+
+    int LuauBinding::Component(lua_State* state) {
+        const Optional<StringView> type = ToText(state, 2);
+        if (!lua_istable(state, 1) || !type) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "self:component takes the name of a component type");
+        }
+        return PushComponent(state, std::nullopt, *type);
+    }
+
+    int LuauBinding::Find(lua_State* state) {
+        const Optional<StringView> path = ToText(state, 2);
+        const Optional<StringView> type = ToText(state, 3);
+        if (!lua_istable(state, 1) || !path || !type) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "self:find takes the path of a node and the name of a component type");
+        }
+        return PushComponent(state, path, *type);
+    }
+
+    int LuauBinding::On(lua_State* state) {
+        const ScriptHandle* object = ToLuauObject(state, 2);
+        const int eventSlot = object != nullptr ? 3 : 2;
+        const Optional<StringView> event = ToText(state, eventSlot);
+        if (!lua_istable(state, 1) || !event || !lua_isfunction(state, eventSlot + 1)) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "self:on takes the name of an event, or an object and the name of its event, then a function");
+        }
+        const auto instance = static_cast<uint32_t>(lua_tonumber(state, lua_upvalueindex(1)));
+        LuauRef handler(lua_mainthread(state), lua_ref(state, eventSlot + 1));
+        const auto subscribed = _instances->Subscribe(instance, object != nullptr ? Optional<ScriptHandle>(*object) : Optional<ScriptHandle>{}, *event, std::move(handler));
+        if (!subscribed) {
+            return PushError(state, kRaise, subscribed.error().code, subscribed.error().message);
+        }
+        return 0;
+    }
+
+    int LuauBinding::PushComponent(lua_State* state, Optional<StringView> path, StringView type) {
+        const auto instance = static_cast<uint32_t>(lua_tonumber(state, lua_upvalueindex(1)));
+        const auto found = _instances->FindComponent(instance, path, type);
+        if (!found) {
+            return PushError(state, kRaise, found.error().code, found.error().message);
+        }
+        if (!*found) {
+            lua_pushnil(state);
+        } else {
+            PushObject(state, **found);
+        }
+        return 1;
     }
 
     void LuauBinding::PushObject(lua_State* state, ScriptHandle handle) {

@@ -63,6 +63,11 @@ def test_only_what_a_script_can_call_has_a_stub(stubs):
         assert f":{name}(" not in stubs
 
 
+@pytest.mark.parametrize("line", ["---@class ScriptSelf", "function ScriptSelf:component(type) end", "function ScriptSelf:find(path, type) end", "function ScriptSelf:on(event, handler) end"])
+def test_the_methods_of_a_script_instance_are_named(stubs, line):
+    assert line in lines_of(stubs)
+
+
 def test_a_type_without_methods_declares_no_local(stubs):
     assert "local Weapon" not in stubs
     assert "local Player = {}" in stubs

@@ -89,6 +89,14 @@ namespace BECore {
             Optional<LeafRefusal> _refusal;
         };
 
+        /// The name a path starts with
+        StringView FirstSegment(StringView path) {
+            return path.substr(0, path.find_first_of(".["));
+        }
+
+        /// Longer field names are still passed on, over the heap
+        constexpr size_t kFieldNameCapacity = 64;
+
         /// Whether a `ScriptValue` carries a value of @p type
         bool IsScriptScalar(const TypeDesc& type) {
             switch (type.kind) {
@@ -166,6 +174,17 @@ namespace BECore {
         const uint32_t index = AllocateSlot();
         _slots[index].kind = ScriptSlotKind::Attached;
         _slots[index].object = object;
+        _slots[index].allowInterning = allowInterning;
+        return HandleOf(index);
+    }
+
+    std::expected<ScriptHandle, ScriptError> ScriptHost::Follow(IntrusivePtr<IScriptObject> object, bool allowInterning) {
+        if (!object || !object->Resolve()) {
+            return Refuse(ScriptStatus::no_object, "there is no object to follow");
+        }
+        const uint32_t index = AllocateSlot();
+        _slots[index].kind = ScriptSlotKind::Followed;
+        _slots[index].followed = std::move(object);
         _slots[index].allowInterning = allowInterning;
         return HandleOf(index);
     }
@@ -308,6 +327,7 @@ namespace BECore {
         if (auto written = SetProperty(target->object, path, *converted, SetOptions{target->allowInterning}); !written) {
             return Refuse(std::move(written.error()));
         }
+        NotifyWritten(*target, path);
         return {};
     }
 
@@ -440,6 +460,7 @@ namespace BECore {
             if (refusal) {
                 return RefusePath(EnumUtils<ScriptStatus>::FromString(EnumUtils<PropertyErrorCode>::ToString(refusal->code)), property.path, refusal->reason);
             }
+            NotifyWritten(target, property.path);
             return {};
         }
 
@@ -450,7 +471,18 @@ namespace BECore {
         if (auto written = WriteCompiled(compiled, *base, *converted, SetOptions{target.allowInterning}, _registry); !written) {
             return Refuse(std::move(written.error()));
         }
+        NotifyWritten(target, property.path);
         return {};
+    }
+
+    void ScriptHost::NotifyWritten(const Target& target, StringView path) {
+        if (!target.followed) {
+            return;
+        }
+        const StringView name = target.followedField.empty() ? FirstSegment(path) : target.followedField;
+        // A copy: the owner may call back into the host, which moves the slots a child's way is kept in
+        const FixedString<kFieldNameCapacity, true> field(name.data(), name.size());
+        target.followed->OnWritten(StringView(field.data(), field.size()));
     }
 
     std::expected<ScriptValue, ScriptError> ScriptHost::FromRead(std::expected<PropertyValue, PropertyError> read) {
@@ -496,6 +528,8 @@ namespace BECore {
         }
 
         Slot& slot = _slots[index];
+        // Dropped on return: the object's destructor runs once the slot is free again
+        const IntrusivePtr<IScriptObject> followed = std::move(slot.followed);
         if (slot.kind == ScriptSlotKind::Root) {
             _rootSlots.erase(slot.name);
         } else if (slot.kind == ScriptSlotKind::Child) {
@@ -534,6 +568,14 @@ namespace BECore {
             }
             case ScriptSlotKind::Attached:
                 return Target{slot.object, false, false, slot.allowInterning};
+            case ScriptSlotKind::Followed: {
+                Target target{{}, false, false, slot.allowInterning, slot.followed};
+                target.object = target.followed->Resolve();
+                if (!target.object) {
+                    return Refuse(ScriptStatus::stale_handle, "the object of the handle is gone");
+                }
+                return target;
+            }
             case ScriptSlotKind::Child:
                 return ResolveChildSlot(handle.slot);
             case ScriptSlotKind::Free:
@@ -562,6 +604,9 @@ namespace BECore {
         target->object = TypedRef{static_cast<char*>(target->object.object) + slot.offset, slot.type, target->object.isConst};
         target->readOnly = target->readOnly || slot.readOnly;
         target->hidden = target->hidden || slot.hidden;
+        if (target->followed && target->followedField.empty()) {
+            target->followedField = FirstSegment(slot.name);
+        }
         return target;
     }
 
@@ -601,6 +646,22 @@ namespace BECore {
         local.path.assign(path.data(), path.size());
         local.compiled = std::move(*compiled);
         return &local;
+    }
+
+    std::expected<void, ScriptError> ScriptHost::Subscribe(ScriptHandle handle, StringView event, EventSubscriptions& subscriptions, EventSubscriptions::Handler handler) {
+        const auto target = Resolve(handle);
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        if (target->hidden) {
+            return Refuse(ScriptStatus::hidden, Format("event '{}': the object is hidden", ShownName(event)));
+        }
+        TypedRef object = target->object;
+        object.isConst = object.isConst || target->readOnly;
+        if (auto subscribed = subscriptions.Subscribe(object, event, std::move(handler), _registry); !subscribed) {
+            return Refuse(EnumUtils<ScriptStatus>::FromString(EnumUtils<EventByNameStatus>::ToString(subscribed.error().status)), std::move(subscribed.error().message));
+        }
+        return {};
     }
 
 }  // namespace BECore

@@ -79,6 +79,34 @@ namespace BECore::Tests {
             box.items[1].id = 11;
         }
 
+        /// A box a script follows: gone once `box` is cleared; counts what the host told it and keeps the last name
+        class FollowedBox final : public IScriptObject {
+        public:
+            explicit FollowedBox(ScriptBox& given) : box(&given) {}
+
+            TypedRef Resolve() override {
+                return box != nullptr ? TypedRef::Of(*box) : TypedRef{};
+            }
+
+            void OnWritten(StringView field) override {
+                ++writes;
+                if (onWritten) {
+                    onWritten();
+                }
+                // After the hook ran: the name has to outlive what the hook did to the host
+                last.assign(field.data(), field.size());
+            }
+
+            ScriptBox* box;
+            int32_t writes = 0;
+            FixedString<64, true> last;
+            MoveOnlyFunction<void()> onWritten;
+        };
+
+        StringView LastWritten(const FollowedBox& followed) {
+            return StringView(followed.last.data(), followed.last.size());
+        }
+
         class ScriptHostTest : public ::testing::Test {
         protected:
             ScriptHostTest() {
@@ -424,6 +452,120 @@ namespace BECore::Tests {
         EXPECT_EQ(CodeOf(_host.TypeOf(secondNode)), "stale_handle");
         EXPECT_EQ(Held<int64_t>(_host.Get(HandleOf(_host.Child(second, "node")), "level")), 2);
         EXPECT_EQ(CodeOf(_host.Attach(TypedRef{})), "no_object");
+    }
+
+    TEST_F(ScriptHostTest, AFollowedObjectIsStaleOnceItIsGone) {
+        const auto followed = New<FollowedBox>(_box);
+        const ScriptHandle box = HandleOf(_host.Follow(followed));
+        const ScriptHandle node = HandleOf(_host.Child(box, "node"));
+        const TypeInfo& type = Require(TypeRegistry::GetInstance().Find("ScriptBox"));
+        const auto id = _host.ResolveProperty(type, "i32");
+        ASSERT_TRUE(id.has_value());
+
+        followed->box = nullptr;
+        for (const ScriptHandle handle : {box, node}) {
+            EXPECT_EQ(CodeOf(_host.Get(handle, "level")), "stale_handle");
+            EXPECT_EQ(CodeOf(_host.Get(handle, *id)), "stale_handle");
+            EXPECT_EQ(CodeOf(_host.Set(handle, "level", Int(1))), "stale_handle");
+            EXPECT_EQ(CodeOf(_host.Set(handle, *id, Int(1))), "stale_handle");
+            EXPECT_EQ(CodeOf(_host.Child(handle, "leaf")), "stale_handle");
+            EXPECT_EQ(CodeOf(_host.TypeOf(handle)), "stale_handle");
+            EXPECT_EQ(CodeOf(_host.Call(handle, "Touch", {})), "stale_handle");
+        }
+        EXPECT_EQ(followed->writes, 0);
+        EXPECT_EQ(CodeOf(_host.Follow(followed)), "no_object");
+        EXPECT_EQ(CodeOf(_host.Follow({})), "no_object");
+        EXPECT_TRUE(_host.Detach(box).has_value());
+    }
+
+    TEST_F(ScriptHostTest, AWriteThroughAFollowedHandleNamesTheObjectsOwnField) {
+        const auto followed = New<FollowedBox>(_box);
+        const ScriptHandle box = HandleOf(_host.Follow(followed));
+        const ScriptHandle node = HandleOf(_host.Child(box, "node"));
+        const ScriptHandle leaf = HandleOf(_host.Child(node, "leaf"));
+        const ScriptHandle deep = HandleOf(_host.Child(box, "node.leaf"));
+        const TypeInfo& type = Require(TypeRegistry::GetInstance().Find("ScriptBox"));
+        const auto id = _host.ResolveProperty(type, "node.leaf.value");
+        ASSERT_TRUE(id.has_value());
+
+        int32_t accepted = 0;
+        // The write is an argument, done before the body runs: the writes are counted here
+        const auto told = [&](const std::expected<void, ScriptError>& written, StringView field) {
+            EXPECT_EQ(CodeOf(written), "ok") << String(field).c_str();
+            EXPECT_EQ(followed->writes, ++accepted) << String(field).c_str();
+            EXPECT_EQ(LastWritten(*followed), field);
+            followed->last.clear();
+        };
+        told(_host.Set(box, "i32", Int(1)), "i32");
+        told(_host.Set(box, *id, Int(2)), "node");
+        told(_host.Set(box, "node.leaf.value", Int(3)), "node");
+        told(_host.Set(box, "numbers[1]", Int(4)), "numbers");
+        told(_host.Set(box, "items[1].id", Int(5)), "items");
+        told(_host.Set(box, "spatial", ScriptValue(Vec3{1.0f, 2.0f, 3.0f})), "spatial");
+        told(_host.Set(box, "spatial.y", Number(6.0)), "spatial");
+        told(_host.Set(node, "level", Int(7)), "node");
+        told(_host.Set(leaf, "value", Int(8)), "node");
+        told(_host.Set(leaf, "spot.x", Number(9.0)), "node");
+        told(_host.Set(deep, "spot", ScriptValue(Vec3{1.0f, 1.0f, 1.0f})), "node");
+
+        EXPECT_EQ(CodeOf(_host.Set(box, "locked", Int(1))), "read_only");
+        EXPECT_EQ(CodeOf(_host.Set(box, "health", Int(101))), "out_of_range");
+        EXPECT_EQ(CodeOf(_host.Set(box, "planar", ScriptValue(Vec3{}))), "type_mismatch");
+        EXPECT_EQ(CodeOf(_host.Set(box, "bounded.x", Number(11.0))), "out_of_range");
+        EXPECT_EQ(CodeOf(_host.Set(box, "name", Text("not interned by a follower"))), "interning");
+        EXPECT_EQ(CodeOf(_host.Set(box, "nope", Int(1))), "not_found");
+        EXPECT_EQ(CodeOf(_host.Set(HandleOf(_host.Child(box, "frozen")), "level", Int(1))), "read_only");
+        EXPECT_EQ(followed->writes, accepted) << "a refused write is told to nobody";
+    }
+
+    TEST_F(ScriptHostTest, TheOwnerMayEndTheHandleWhileItIsTold) {
+        auto followed = New<FollowedBox>(_box);
+        const ScriptHandle box = HandleOf(_host.Follow(followed, true));
+        const ScriptHandle node = HandleOf(_host.Child(box, "node"));
+        FollowedBox& object = *followed;
+        followed = {};
+
+        // The host alone holds it now; the hook ends the handle and makes the host's slots move
+        ScriptBox other;
+        object.onWritten = [this, box, &other, &object] {
+            EXPECT_TRUE(_host.Detach(box).has_value());
+            for (int32_t i = 0; i < 64; ++i) {
+                HandleOf(_host.Attach(TypedRef::Of(other)));
+            }
+            EXPECT_EQ(object.GetRefCount(), 1) << "the write holds it until the hook returns";
+        };
+        EXPECT_TRUE(_host.Set(node, "level", Int(3)).has_value());
+        EXPECT_EQ(_box.node.level, 3);
+        EXPECT_EQ(CodeOf(_host.Get(node, "level")), "stale_handle");
+    }
+
+    TEST_F(ScriptHostTest, DetachReleasesTheFollowedObject) {
+        const auto followed = New<FollowedBox>(_box);
+        const ScriptHandle box = HandleOf(_host.Follow(followed));
+        HandleOf(_host.Child(box, "node"));
+        EXPECT_EQ(followed->GetRefCount(), 2);
+        EXPECT_TRUE(_host.Detach(box).has_value());
+        EXPECT_EQ(followed->GetRefCount(), 1);
+    }
+
+    TEST_F(ScriptHostTest, ASteadyWriteThroughAFollowedHandleAllocatesNothing) {
+        const auto followed = New<FollowedBox>(_box);
+        const ScriptHandle box = HandleOf(_host.Follow(followed));
+        const ScriptHandle node = HandleOf(_host.Child(box, "node"));
+        const TypeInfo& type = Require(TypeRegistry::GetInstance().Find("ScriptBox"));
+        const auto id = _host.ResolveProperty(type, "node.leaf.value");
+        ASSERT_TRUE(id.has_value());
+
+        const auto frame = [&] {
+            bool ok = true;
+            ok &= _host.Set(box, "i32", Int(3)).has_value();
+            ok &= _host.Set(box, *id, Int(5)).has_value();
+            ok &= _host.Set(box, "node.leaf.value", Int(4)).has_value();
+            ok &= _host.Set(node, "level", Int(6)).has_value();
+            EXPECT_TRUE(ok);
+        };
+        frame();
+        ExpectNoAllocations(frame);
     }
 
     TEST_F(ScriptHostTest, ARootHandleFollowsTheRoot) {

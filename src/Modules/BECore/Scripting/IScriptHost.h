@@ -3,8 +3,10 @@
 #include <BECore/Reflection/TypeInfo.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/TypedRef.h>
+#include <BECore/Scripting/IScriptObject.h>
 #include <BECore/Scripting/ScriptValue.h>
 #include <BECore/Types/Types.h>
+#include <Events/EventsByName.h>
 #include <expected>
 
 namespace BECore {
@@ -25,6 +27,14 @@ namespace BECore {
 
         /// A handle of an object whose lifetime the caller owns: it must `Detach` before the object dies
         [[nodiscard]] virtual std::expected<ScriptHandle, ScriptError> Attach(TypedRef object, bool allowInterning = false) = 0;
+
+        /**
+         * @brief A handle of an object that may die while the handle lives, and whose owner hears of each write through it
+         *
+         * While `object->Resolve()` is empty every use of the handle and of its children is `stale_handle`. Each call makes a new
+         * handle; `Detach` ends it and drops the reference.
+         */
+        [[nodiscard]] virtual std::expected<ScriptHandle, ScriptError> Follow(IntrusivePtr<IScriptObject> object, bool allowInterning = false) = 0;
 
         /// Ends @p handle and the handles of the objects under it: every later use of them is `stale_handle`
         virtual std::expected<void, ScriptError> Detach(ScriptHandle handle) = 0;
@@ -78,6 +88,14 @@ namespace BECore {
          * method. The method may call back into the host.
          */
         [[nodiscard]] virtual std::expected<ScriptValue, ScriptError> Call(ScriptHandle handle, StringView method, Span<const ScriptValue> arguments) = 0;
+
+        /**
+         * @brief Subscribes @p handler in @p subscriptions to the event member @p event of the object of @p handle
+         *
+         * As `EventSubscriptions::Subscribe` of an object, with its codes: the subscription follows the object's member and ends
+         * with the object, not with the handle. A `hidden` handle is `hidden`.
+         */
+        [[nodiscard]] virtual std::expected<void, ScriptError> Subscribe(ScriptHandle handle, StringView event, EventSubscriptions& subscriptions, EventSubscriptions::Handler handler) = 0;
 
     protected:
         IScriptHost() = default;

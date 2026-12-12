@@ -22,7 +22,7 @@ The second command prints `covered N, not covered M`, one line per file, and wit
 python3 engine/tools/schema/schema_to_luals.py build/schema.json --out build/luals/bagi.d.lua
 ```
 
-Add the folder of the file to `workspace.library` of the Lua language server (`.luarc.json`). The stubs say what a script can do, not everything the schema holds: a method gets a stub only when its parameters and result cross to a script and no field has its name, and a list, a map or a pointer is annotated with its shape though a script reads it by path only. What has no shape of its own (a variant, a `Value<T>`, a self-serializing class) is `any`. The names of the math types come from `object` of their `opaque` desc.
+Add the folder of the file to `workspace.library` of the Lua language server (`.luarc.json`). The stubs say what a script can do, not everything the schema holds: a method gets a stub only when its parameters and result cross to a script and no field has its name, and a list, a map or a pointer is annotated with its shape though a script reads it by path only. What has no shape of its own (a variant, a `Value<T>`, a self-serializing class) is `any`. The names of the math types come from `object` of their `opaque` desc. A script's class annotated `---@class Name : ScriptSelf` gets `self:component`, `self:find` and `self:on`, which the schema does not hold.
 
 ## What the XSD says
 
