@@ -42,6 +42,11 @@ namespace BECore {
         /// Every collider on that segment, nearest first, into @p out, which is emptied and keeps its storage
         void RayCastAll(const Vec3& from, const Vec3& to, const PhysicsQueryFilter& filter, Vector<PhysicsQueryHit>& out) const;
 
+        /// The first collider that @p shape meets as its centre goes from @p from to @p to
+        [[nodiscard]] Optional<PhysicsQueryHit> ShapeCast(const PhysicsQueryShape& shape, const Vec3& from, const Vec3& to, const PhysicsQueryFilter& filter = {}) const;
+        /// Every collider that @p shape touches with its centre at @p center, into @p out as RayCastAll() fills it
+        void Overlap(const PhysicsQueryShape& shape, const Vec3& center, const PhysicsQueryFilter& filter, Vector<PhysicsQueryHit>& out) const;
+
         /// The contacts of one kind that the last step saw, valid until the next step or until the world is dropped, which empties them
         [[nodiscard]] Span<const PhysicsContact> GetContacts(PhysicsContactKind kind) const;
 

@@ -6,8 +6,13 @@
 #include <Jolt/Physics/Body/Body.h>
 #include <Jolt/Physics/Body/BodyFilter.h>
 #include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
 #include <Jolt/Physics/Collision/RayCast.h>
+#include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
+#include <Jolt/Physics/Collision/Shape/SphereShape.h>
+#include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 // clang-format on
 #include <BECore/Scene/SceneNode.h>
@@ -70,21 +75,23 @@ namespace BECore {
             return left.body != right.body ? left.body < right.body : left.sub < right.sub;
         }
 
-        /// Keeps the nearest hit, and lets Jolt skip what is farther
+        /// Keeps @p hit in @p nearest when it is the nearer one, and lets the collector skip what is farther
+        template <typename TCollector>
+        void KeepNearest(TCollector& collector, Optional<PhysicsQueryRawHit3D>& nearest, const PhysicsQueryRawHit3D& hit) {
+            if (!nearest || IsNearer(hit, *nearest)) {
+                nearest = hit;
+                // Just past it, so that an equally near one is still reported
+                collector.UpdateEarlyOutFraction(eastl::min(collector.GetEarlyOutFraction(), eastl::max(std::nextafter(hit.fraction, FLT_MAX), FLT_MIN)));
+            }
+        }
+
         class NearestRayCollector final : public JPH::CastRayCollector {
         public:
             explicit NearestRayCollector(const QueriedColliders& colliders) : _colliders(colliders) {}
 
             void AddHit(const JPH::RayCastResult& result) override {
-                ColliderComponent* const collider = _colliders.Find(result.mBodyID, result.mSubShapeID2);
-                if (collider == nullptr) {
-                    return;
-                }
-                const PhysicsQueryRawHit3D hit{result.mFraction, result.mBodyID.GetIndexAndSequenceNumber(), result.mSubShapeID2.GetValue(), collider};
-                if (!nearest || IsNearer(hit, *nearest)) {
-                    nearest = hit;
-                    // Just past it, so that an equally near one is still reported
-                    UpdateEarlyOutFraction(eastl::min(GetEarlyOutFraction(), eastl::max(std::nextafter(hit.fraction, FLT_MAX), FLT_MIN)));
+                if (ColliderComponent* const collider = _colliders.Find(result.mBodyID, result.mSubShapeID2)) {
+                    KeepNearest(*this, nearest, {result.mFraction, result.mBodyID.GetIndexAndSequenceNumber(), result.mSubShapeID2.GetValue(), collider});
                 }
             }
 
@@ -109,10 +116,49 @@ namespace BECore {
             Vector<PhysicsQueryRawHit3D>& _hits;
         };
 
-        /// Leaves the nearest hit of each collider, in the order of the hits
+        class NearestShapeCollector final : public JPH::CastShapeCollector {
+        public:
+            /// @p against is the normal of a hit that Jolt finds no axis for: that against the cast
+            NearestShapeCollector(const QueriedColliders& colliders, const JPH::Vec3& against) : _colliders(colliders), _against(against) {}
+
+            void AddHit(const JPH::ShapeCastResult& result) override {
+                if (ColliderComponent* const collider = _colliders.Find(result.mBodyID2, result.mSubShapeID2)) {
+                    KeepNearest(*this, nearest,
+                                {result.mFraction, result.mBodyID2.GetIndexAndSequenceNumber(), result.mSubShapeID2.GetValue(), collider, 0.0f, ToVec3(result.mContactPointOn2),
+                                 ToVec3((-result.mPenetrationAxis).NormalizedOr(_against))});
+                }
+            }
+
+            Optional<PhysicsQueryRawHit3D> nearest;
+
+        private:
+            const QueriedColliders& _colliders;
+            JPH::Vec3 _against;
+        };
+
+        class AllOverlapCollector final : public JPH::CollideShapeCollector {
+        public:
+            AllOverlapCollector(const QueriedColliders& colliders, Vector<PhysicsQueryRawHit3D>& hits) : _colliders(colliders), _hits(hits) {}
+
+            void AddHit(const JPH::CollideShapeResult& result) override {
+                if (ColliderComponent* const collider = _colliders.Find(result.mBodyID2, result.mSubShapeID2)) {
+                    _hits.push_back({0.0f, result.mBodyID2.GetIndexAndSequenceNumber(), result.mSubShapeID2.GetValue(), collider, result.mPenetrationDepth, ToVec3(result.mContactPointOn2),
+                                     ToVec3((-result.mPenetrationAxis).NormalizedOr(JPH::Vec3::sAxisY()))});
+                }
+            }
+
+        private:
+            const QueriedColliders& _colliders;
+            Vector<PhysicsQueryRawHit3D>& _hits;
+        };
+
+        /// Leaves one hit of each collider, the nearest and of those the deepest, in the order of the hits
         void KeepNearestPerCollider(Vector<PhysicsQueryRawHit3D>& hits) {
             eastl::sort(hits.begin(), hits.end(), [](const PhysicsQueryRawHit3D& left, const PhysicsQueryRawHit3D& right) {
-                return left.collider != right.collider ? eastl::less<const ColliderComponent*>()(left.collider, right.collider) : IsNearer(left, right);
+                if (left.collider != right.collider) {
+                    return eastl::less<const ColliderComponent*>()(left.collider, right.collider);
+                }
+                return left.depth != right.depth ? left.depth > right.depth : IsNearer(left, right);
             });
             hits.erase(eastl::unique(hits.begin(), hits.end(), [](const PhysicsQueryRawHit3D& left, const PhysicsQueryRawHit3D& right) { return left.collider == right.collider; }), hits.end());
             eastl::sort(hits.begin(), hits.end(), &IsNearer);
@@ -171,6 +217,63 @@ namespace BECore {
             return hit;
         }
 
+        /// The hit of a shape query, its distance 0
+        PhysicsQueryHit MakeShapeHit(const PhysicsWorld3DState& state, const PhysicsQueryRawHit3D& raw) {
+            PhysicsQueryHit hit = MakeHit(*state.world.GetSystem().GetBodyLockInterfaceNoLock().TryGetBody(JPH::BodyID(raw.body)), raw);
+            hit.point = raw.point * state.built.unitsPerMeter;
+            hit.normal = raw.normal;
+            return hit;
+        }
+
+        /// A size of a query shape in metres: empty for one that is not a positive number or is beyond kMaxMetres, and no less than Jolt holds here
+        Optional<float> ToQuerySize(float size, float unitsPerMeter) {
+            const float metres = size / unitsPerMeter;
+            // Written so that a number that is not one fails the test
+            if (!(metres > 0.0f && metres <= PhysicsLimits::kMaxMetres)) {
+                return {};
+            }
+            return eastl::max(metres, PhysicsLimits::kMinShapeMetres);
+        }
+
+        /// Calls @p body with the Jolt shape of @p shape, which lives on the stack; not at all for sizes that make none
+        template <typename TBody>
+        void WithJoltShape(const PhysicsQueryShape& shape, float unitsPerMeter, const TBody& body) {
+            const auto call = [&body](JPH::Shape& built) {
+                built.SetEmbedded();  // so that no reference Jolt takes of it can free it
+                body(built);
+            };
+            if (shape.kind == PhysicsQueryShapeKind::Box) {
+                const Optional<float> x = ToQuerySize(0.5f * shape.size.x, unitsPerMeter);
+                const Optional<float> y = ToQuerySize(0.5f * shape.size.y, unitsPerMeter);
+                const Optional<float> z = ToQuerySize(0.5f * shape.size.z, unitsPerMeter);
+                if (x && y && z) {
+                    // Jolt lowers its rounding of the edges for a thinner box, so no positive size is asserted on
+                    JPH::BoxShape box(JPH::Vec3(*x, *y, *z));
+                    call(box);
+                }
+                return;
+            }
+            const Optional<float> radius = ToQuerySize(shape.radius, unitsPerMeter);
+            if (!radius) {
+                return;
+            }
+            float half = 0.0f;  // of the segment of a capsule
+            if (shape.kind == PhysicsQueryShapeKind::Capsule) {
+                const float height = shape.height / unitsPerMeter;
+                if (!(height >= 0.0f && height <= PhysicsLimits::kMaxMetres)) {
+                    return;
+                }
+                half = 0.5f * height - *radius;
+            }
+            if (half < PhysicsLimits::kMinShapeMetres) {
+                JPH::SphereShape sphere(*radius);
+                call(sphere);
+            } else {
+                JPH::CapsuleShape capsule(half, *radius);
+                call(capsule);
+            }
+        }
+
         void CastRay(const PhysicsWorld3DState& state, const QuerySegment& segment, const PhysicsQueryFilter& filter, JPH::CastRayCollector& collector) {
             const IgnoredBodyFilter ignored(filter.ignoreBody);
             state.world.GetSystem().GetNarrowPhaseQueryNoLock().CastRay(JPH::RRayCast(JPH::RVec3(segment.start), segment.step), JPH::RayCastSettings(), collector, JPH::BroadPhaseLayerFilter(),
@@ -208,6 +311,56 @@ namespace BECore {
         KeepNearestPerCollider(state.queryHits);
         for (const PhysicsQueryRawHit3D& raw : state.queryHits) {
             out.push_back(MakeRayHit(state, *segment, raw));
+        }
+    }
+
+    Optional<PhysicsQueryHit> PhysicsWorld3D::ShapeCast(const PhysicsQueryShape& shape, const Vec3& from, const Vec3& to, const PhysicsQueryFilter& filter) const {
+        const PhysicsWorld3DState& state = *_state;
+        const Optional<QuerySegment> segment = MakeSegment(state, from, to);
+        if (!segment) {
+            return {};
+        }
+        const QueriedColliders colliders(state, filter);
+        NearestShapeCollector collector(colliders, -segment->step.Normalized());
+        WithJoltShape(shape, state.built.unitsPerMeter, [&](const JPH::Shape& jolt) {
+            const JPH::RShapeCast cast(&jolt, JPH::Vec3::sReplicate(1.0f), JPH::RMat44::sRotationTranslation(ToJoltRotation(shape.rotation), JPH::RVec3(segment->start)), segment->step);
+            JPH::ShapeCastSettings settings;
+            // A cast that starts in overlap is a hit whichever way it goes, with the axis that leads out
+            settings.mBackFaceModeConvex = JPH::EBackFaceMode::CollideWithBackFaces;
+            settings.mReturnDeepestPoint = true;
+            const IgnoredBodyFilter ignored(filter.ignoreBody);
+            state.world.GetSystem().GetNarrowPhaseQueryNoLock().CastShape(cast, settings, JPH::RVec3::sZero(), collector, JPH::BroadPhaseLayerFilter(), JPH::ObjectLayerFilter(), ignored);
+        });
+        if (!collector.nearest) {
+            return {};
+        }
+        PhysicsQueryHit hit = MakeShapeHit(state, *collector.nearest);
+        hit.distance = segment->length * collector.nearest->fraction;
+        return hit;
+    }
+
+    void PhysicsWorld3D::Overlap(const PhysicsQueryShape& shape, const Vec3& center, const PhysicsQueryFilter& filter, Vector<PhysicsQueryHit>& out) const {
+        out.clear();
+        PhysicsWorld3DState& state = *_state;
+        if (!state.world.IsBuilt()) {
+            return;
+        }
+        const JPH::Vec3 position = ToJolt(center) / state.built.unitsPerMeter;
+        if (!IsQueryable(position)) {
+            return;
+        }
+        state.queryHits.clear();
+        const QueriedColliders colliders(state, filter);
+        AllOverlapCollector collector(colliders, state.queryHits);
+        WithJoltShape(shape, state.built.unitsPerMeter, [&](const JPH::Shape& jolt) {
+            const IgnoredBodyFilter ignored(filter.ignoreBody);
+            state.world.GetSystem().GetNarrowPhaseQueryNoLock().CollideShape(&jolt, JPH::Vec3::sReplicate(1.0f),
+                                                                             JPH::RMat44::sRotationTranslation(ToJoltRotation(shape.rotation), JPH::RVec3(position)), JPH::CollideShapeSettings(),
+                                                                             JPH::RVec3::sZero(), collector, JPH::BroadPhaseLayerFilter(), JPH::ObjectLayerFilter(), ignored);
+        });
+        KeepNearestPerCollider(state.queryHits);
+        for (const PhysicsQueryRawHit3D& raw : state.queryHits) {
+            out.push_back(MakeShapeHit(state, raw));
         }
     }
 
