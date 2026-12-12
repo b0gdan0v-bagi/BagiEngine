@@ -39,7 +39,7 @@ A material is a `*.material.xml` file: a shader, the state it is drawn with and 
 - **One object per file:** `SetParameter` changes the value for every user of the path.
 - **In memory:** `MaterialResource::Create` and `SetTexture` make one with no file and pictures already there.
 
-`Apply(Material&)` fills the fields the lit surface draws from. What the surface already has is its own: a texture there wins over the material's, and the tint is multiplied. A shader of the material's own reads its values from its block, so `tint`, `normalScale` and `alphaCutoff` of the surface stay. A part of a sprite (`uvRect`) is that of `baseColor`, of `normalMap` when nothing else gives the colour.
+`Apply(Material&)` fills the fields the lit surface draws from. What the surface already has is its own: a texture there wins over the material's, and the tint is multiplied. A shader of the material's own reads its values from its block, so `tint`, `normalScale` and `alphaCutoff` of the surface stay. One `uvRect` serves both maps: it is the colour's (the normal map's when nothing gives a colour), and a normal map lying in another part of its texture is left out.
 
 ## Drawing
 
@@ -47,7 +47,7 @@ A material is a `*.material.xml` file: a shader, the state it is drawn with and 
 
 - **Order:** blend `Add` or `Multiply`, or depth write off, keeps the instances in list order behind the opaque ones (`KeepsListOrder()`). A see-through surface of a shader of its own needs `depthWrite="false"` for that: the renderer does not read its alpha.
 - **Shadows:** the shadow map is drawn with the engine's depth shaders, so a shader that moves vertices or discards pixels casts the shadow of the plain mesh. Cull `None` casts from both sides.
-- **Fallbacks:** a member that is missing, is no surface shader or is refused leaves the lit surface, in the material's state, with the instance's textures. It is tried and logged once per shader and state.
+- **Fallbacks:** a member that is missing, is no surface shader or is refused leaves the lit surface, in the material's state, with the instance's textures. A state the device refuses for the lit surface is drawn in the engine's own. Each is tried and logged once per shader and state.
 
 ## A surface shader
 

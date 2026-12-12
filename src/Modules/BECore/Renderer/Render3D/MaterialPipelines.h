@@ -6,7 +6,6 @@
 #include <BECore/Renderer/Render3D/ShaderInterface.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
-#include <expected>
 
 namespace BECore {
 
@@ -39,9 +38,9 @@ namespace BECore {
         /**
          * @brief The surface pipeline @p desc (the lit variant @p variant) in the state of @p material
          *
-         * Null when that state is what @p desc has already, so the renderer's own pipeline serves. The error is the device's refusal.
+         * Null when the renderer's own pipeline serves: the state is what @p desc has already, or the device refused it.
          */
-        [[nodiscard]] std::expected<IGpuPipeline*, String> FindSurface(IGpuDevice& device, const MaterialResource& material, PipelineDesc desc, size_t variant, bool shadowed, bool doubleSided);
+        [[nodiscard]] IGpuPipeline* FindSurface(IGpuDevice& device, const MaterialResource& material, PipelineDesc desc, size_t variant, bool shadowed, bool doubleSided);
 
         void Clear() {
             _entries.clear();

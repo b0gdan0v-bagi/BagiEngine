@@ -325,6 +325,41 @@ namespace BECore::Tests {
         });
     }
 
+    TEST(Renderer3DMaterialTest, ARefusedStateIsAskedForOnceAndDrawnByTheEnginesPipeline) {
+        MaterialFixture f;
+        f.device->refusePipeline = [](const PipelineDesc& desc) { return desc.blend == BlendMode::Add; };
+        f.Add(f.SurfaceOf(MakeState(CullMode::Back, BlendMode::Add)));
+        LogRecorder log;
+        f.Render();
+        f.Render();
+        LogEvent::Flush();
+
+        ASSERT_EQ(f.Lit().size(), 1u);
+        EXPECT_EQ(ShaderOf(*f.Lit()[0]), "Lit3DInstanced");
+        EXPECT_EQ(f.Lit()[0]->pipeline->GetDesc().blend, BlendMode::Alpha);
+        EXPECT_EQ(f.device->pipelinesRefused, 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"refused by the test"}), 1u);
+    }
+
+    TEST(Renderer3DMaterialTest, ANormalMapLeftOffTheSurfaceIsNotBoundFromTheMaterial) {
+        MaterialFixture f;
+        AddShader("R3dBumpy", false, false, {"baseColor", "normalMap"});
+        const IntrusivePtr<MaterialResource> bumpy = MakeMaterial("R3dBumpy");
+        const IntrusivePtr<ITexture> bumps = New<RecordedTexture>(Vector<uint8_t>(4, 255), 1u, 1u);
+        bumpy->SetTexture("normalMap"_intern, bumps);
+        // The colour is a part of its texture, the material's normal map the whole of its own
+        Material surface;
+        surface.texture = New<RecordedTexture>(Vector<uint8_t>(4, 255), 1u, 1u);
+        surface.uvRect = {0.0f, 0.0f, 0.5f, 0.5f};
+        bumpy->Apply(surface);
+        f.materials.push_back(bumpy);
+        f.Add(surface);
+        f.Render();
+
+        ASSERT_EQ(f.Lit().size(), 1u);
+        EXPECT_NE(f.Lit()[0]->textures[1], bumps.Get());
+    }
+
     TEST(InstanceBatchesMaterialTest, AMaterialWithItsOwnPipelineIsADrawOfItsOwnAndTheShadowPassTakesNoNotice) {
         MaterialFixture f;
         const IntrusivePtr<MaterialResource> water = MakeMaterial(kWater);

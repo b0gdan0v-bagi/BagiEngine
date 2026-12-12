@@ -104,7 +104,7 @@ namespace BECore {
         return LitBinding{.pipeline = entry->pipeline.Get(), .textureNames = entry->textureNames, .textureCount = entry->textureCount, .ownShader = entry->pipeline != nullptr};
     }
 
-    std::expected<IGpuPipeline*, String> MaterialPipelines::FindSurface(IGpuDevice& device, const MaterialResource& material, PipelineDesc desc, size_t variant, bool shadowed, bool doubleSided) {
+    IGpuPipeline* MaterialPipelines::FindSurface(IGpuDevice& device, const MaterialResource& material, PipelineDesc desc, size_t variant, bool shadowed, bool doubleSided) {
         const MaterialAsset& asset = material.GetAsset();
         const CullMode cull = CullOf(material, doubleSided);
         const bool ownCull = cull == CullMode::Front;  // the variant of the batch has the two others
@@ -121,7 +121,9 @@ namespace BECore {
         desc.depthWrite = asset.depthWrite;
         std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
         if (!made) {
-            return std::unexpected(Format("Renderer3D: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
+            LOG_ERROR("Renderer3D: the pipeline {} was refused in the state of a material, which is drawn in the surface's own: {}", desc.shader.ToStringView(), made.error());
+            _entries.push_back(Entry{key});
+            return nullptr;
         }
         return _entries.emplace_back(Entry{key, std::move(*made)}).pipeline.Get();
     }

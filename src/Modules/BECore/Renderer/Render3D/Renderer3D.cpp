@@ -350,11 +350,7 @@ namespace BECore {
                     binding = _materialPipelines.FindOwnShader(device, *material, draw.skinned, shadowed, draw.doubleSided);
                 }
                 if (binding.pipeline == nullptr) {
-                    std::expected<IGpuPipeline*, String> surface = _materialPipelines.FindSurface(device, *material, MakeLitVariantDesc(shadowed, variant), variant, shadowed, draw.doubleSided);
-                    if (!surface) {
-                        return std::unexpected(surface.error());
-                    }
-                    binding.pipeline = *surface;
+                    binding.pipeline = _materialPipelines.FindSurface(device, *material, MakeLitVariantDesc(shadowed, variant), variant, shadowed, draw.doubleSided);
                 }
             }
             if (binding.pipeline == nullptr) {
@@ -404,14 +400,14 @@ namespace BECore {
                 device.SetDepthTexture(slot, *_shadowMap);
                 continue;
             }
-            // The instance's maps are the material's where it has none of its own (MaterialResource::Apply())
+            // The instance's maps are the material's where it has none of its own (MaterialResource::Apply()), which leaves off a normal map
+            // lying elsewhere than the colour: that one is never fetched from the material here
             ITexture* texture = nullptr;
-            if (name == TextureNames::baseColor) {
-                texture = draw.texture;
-            } else if (name == TextureNames::normalMap) {
+            if (name == TextureNames::normalMap) {
                 texture = draw.normalMap;
-            }
-            if (texture == nullptr) {
+            } else if (name == TextureNames::baseColor && draw.texture != nullptr) {
+                texture = draw.texture;
+            } else {
                 texture = material.FindTexture(name);
             }
             device.SetTexture(slot, texture != nullptr ? *texture : *_white);

@@ -306,7 +306,8 @@ namespace BECore::Tests {
     TEST_F(ModelRendererTest, AMaterialFileDrawsEveryPrimitiveAndKeepsTheTexturesItDoesNotName) {
         const TestTempFolder folder("model_material");
         const String tinted = folder.Write("tinted.material.xml", R"(<Material><parameters><item name="tint" x="0.5019608" y="1" z="1"/></parameters></Material>)");
-        const EvictProbeSprite sprite("ModelOverride");
+        // The whole of its texture, as the model's maps are
+        const EvictProbeSprite sprite("ModelOverride", {0.0f, 0.0f, 16.0f, 16.0f});
         const String pictured = folder.Write("pictured.material.xml", R"(<Material><textures><item name="baseColor" spriteId="ModelOverride"/></textures></Material>)");
         const Vector<MeshInstance> own = Fill();
         ASSERT_EQ(own.size(), 2 * kInstancesPerModel);
@@ -337,6 +338,33 @@ namespace BECore::Tests {
             EXPECT_EQ(withTint[i].material.tint.r, own[i].material.tint.r) << "the other renderer of the model";
         }
         EXPECT_EQ(ModelOf("First")->GetLoadCount(), loads) << "a material leaves the pose";
+    }
+
+    TEST_F(ModelRendererTest, AModelsNormalMapAndASpritePartOfAMaterialNeverShareASurface) {
+        const TestTempFolder folder("model_material_part");
+        const EvictProbeSprite part("ModelPart");
+        const String coloured = folder.Write("coloured.material.xml", R"(<Material><textures><item name="baseColor" spriteId="ModelPart"/></textures></Material>)");
+        const String bumped = folder.Write("bumped.material.xml", R"(<Material><textures><item name="normalMap" spriteId="ModelPart"/></textures></Material>)");
+        const Vector<MeshInstance> own = Fill();
+        SetMaterial("First", coloured);
+        const Vector<MeshInstance> withColour = Fill();
+        SetMaterial("First", bumped);
+        const Vector<MeshInstance>& withBumps = Fill();
+
+        ASSERT_EQ(withColour.size(), own.size());
+        ASSERT_EQ(withBumps.size(), own.size());
+        size_t mapped = 0;
+        for (size_t i = 0; i < kInstancesPerModel; ++i) {
+            EXPECT_FALSE(withColour[i].material.normalMap) << i;
+            if (!own[i].material.texture || !own[i].material.normalMap) {
+                continue;
+            }
+            ++mapped;
+            EXPECT_EQ(withBumps[i].material.texture, own[i].material.texture) << i;
+            EXPECT_EQ(withBumps[i].material.normalMap, own[i].material.normalMap) << i;
+            EXPECT_TRUE(withBumps[i].material.uvRect == own[i].material.uvRect) << i;
+        }
+        EXPECT_GT(mapped, 0u) << "the sample has a primitive with a colour and a normal map";
     }
 
     TEST_F(ModelRendererTest, ASteadyFrameWithAMaterialFileAllocatesNothing) {

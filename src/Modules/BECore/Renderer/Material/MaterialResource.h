@@ -47,8 +47,8 @@ namespace BECore {
         /**
          * @brief Makes @p material show this one: `asset` is set, and the fields of the lit surface are filled, preparing first
          *
-         * The tint is multiplied into the one there, a texture already there stays, and cull `None` is `doubleSided`. A material that did not load
-         * leaves @p material as it is. @p material borrows this object.
+         * The tint is multiplied into the one there, a texture already there stays, and cull `None` is `doubleSided`. A normal map lying in another part
+         * of its texture than the colour is not set. A material that did not load leaves @p material as it is. @p material borrows this object.
          */
         void Apply(Material& material);
 

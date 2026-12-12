@@ -89,7 +89,6 @@ namespace BECore {
         }
         _material->Prepare();
         const bool namesBaseColor = _material->FindTexture(Names::baseColor) != nullptr;
-        const bool namesNormalMap = _material->FindTexture(Names::normalMap) != nullptr;
         for (MeshInstance& instance : instances) {
             // Apply() leaves a texture that is there, so what the material names is left out
             Material surface;
@@ -97,11 +96,12 @@ namespace BECore {
                 surface.texture = std::move(instance.material.texture);
                 surface.uvRect = instance.material.uvRect;
             }
-            if (!namesNormalMap) {
-                surface.normalMap = std::move(instance.material.normalMap);
-                surface.normalScale = instance.material.normalScale;
-            }
             _material->Apply(surface);
+            // The model's normal map stays where the material gave none, unless the colour now lies in another part of its texture
+            if (!surface.normalMap && surface.uvRect == instance.material.uvRect) {
+                surface.normalMap = std::move(instance.material.normalMap);
+                surface.normalScale *= instance.material.normalScale;
+            }
             instance.material = std::move(surface);
         }
     }

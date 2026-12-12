@@ -72,7 +72,7 @@ What is hit is what the picture shows, to the precision of a box:
 A `materialPath` draws with a material file (`Renderer/Material/CLAUDE.md`), so one file serves many differently tinted objects:
 
 - **A part of a `MeshRendererComponent`:** its tint multiplies the material's, and its sprite or texture, when set, replaces `baseColor`. A face with a material of its own takes nothing from the body's.
-- **`ModelRendererComponent`:** every primitive is drawn with it. Tint, alpha cutoff and sides are the material's and not the model's; a primitive keeps its own base colour or normal map where the material names none (`OverrideMaterials()`).
+- **`ModelRendererComponent`:** every primitive is drawn with it. Tint, alpha cutoff and sides are the material's and not the model's; a primitive keeps its own base colour or normal map where the material names none (`OverrideMaterials()`). A material's `baseColor` that is a sprite part drops the model's normal map: one `uvRect` serves both.
 - A file that does not load leaves what was there.
 
 Textures and material files are loaded at the attach and on `OnPropertyWritten()`; code that writes one calls `ReloadTextures()`, on a model renderer `ReloadModel()`.

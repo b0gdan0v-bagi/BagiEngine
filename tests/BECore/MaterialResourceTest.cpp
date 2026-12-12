@@ -27,7 +27,7 @@ namespace BECore::Tests {
   </parameters>
   <textures>
     <item name="baseColor" spriteId="MaterialBase"/>
-    <item name="normalMap" texturePath="evictprobe/MaterialNormal.evictprobe"/>
+    <item name="normalMap" spriteId="MaterialNormal"/>
   </textures>
 </Material>)";
 
@@ -70,6 +70,7 @@ namespace BECore::Tests {
         }
 
         const EvictProbeSprite _sprite{"MaterialBase"};
+        const EvictProbeSprite _normalSprite{"MaterialNormal"};
     };
 
     TEST_F(MaterialResourceTest, TheCompoundSuffixIsAMaterialAndNotAnXmlFile) {
@@ -141,7 +142,37 @@ namespace BECore::Tests {
 
         EXPECT_EQ(surface.texture.Get(), own);
         EXPECT_EQ(UvOf(surface), (Vec4{0.0f, 0.0f, 1.0f, 1.0f}));
-        EXPECT_TRUE(surface.normalMap);
+    }
+
+    TEST_F(MaterialResourceTest, ANormalMapInAnotherPartThanTheColourIsLeftOut) {
+        const IntrusivePtr<MaterialResource> mixed = Load("mixed.material.xml", R"(<Material><textures>
+  <item name="baseColor" spriteId="MaterialBase"/>
+  <item name="normalMap" texturePath="evictprobe/MaterialNormal.evictprobe"/>
+</textures></Material>)");
+        const IntrusivePtr<MaterialResource> bumps = Load("bumps.material.xml", R"(<Material><textures><item name="normalMap" spriteId="MaterialNormal"/></textures></Material>)");
+
+        // The colour is the material's sprite part, the normal map a whole file
+        Material surface;
+        mixed->Apply(surface);
+        EXPECT_EQ(UvOf(surface), kTopLeftQuarter);
+        EXPECT_FALSE(surface.normalMap);
+
+        // The colour is a whole texture that was there, the normal map a sprite part
+        Material whole;
+        whole.texture = New<RecordedTexture>(Vector<uint8_t>(4, 255), 1u, 1u);
+        bumps->Apply(whole);
+        EXPECT_EQ(UvOf(whole), (Vec4{0.0f, 0.0f, 1.0f, 1.0f}));
+        EXPECT_FALSE(whole.normalMap);
+
+        // The same part serves both, and without a colour the part is the normal map's
+        Material same = whole;
+        same.uvRect = {0.0f, 0.0f, 0.5f, 0.5f};
+        bumps->Apply(same);
+        EXPECT_TRUE(same.normalMap);
+        Material bare;
+        bumps->Apply(bare);
+        EXPECT_TRUE(bare.normalMap);
+        EXPECT_EQ(UvOf(bare), kTopLeftQuarter);
     }
 
     TEST_F(MaterialResourceTest, AMissingShaderLeavesTheLitSurfaceWithTheTextures) {

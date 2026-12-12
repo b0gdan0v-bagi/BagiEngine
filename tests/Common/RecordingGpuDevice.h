@@ -171,6 +171,10 @@ namespace BECore::Tests {
             if (GpuValidation valid = ValidatePipelineDesc(desc); !valid) {
                 return std::unexpected(valid.error());
             }
+            if (refusePipeline && refusePipeline(desc)) {
+                ++pipelinesRefused;
+                return std::unexpected(String("refused by the test"));
+            }
             ++pipelinesCreated;
             return IntrusivePtr<IGpuPipeline>(New<RecordedGpuPipeline>(desc));
         }
@@ -549,6 +553,9 @@ namespace BECore::Tests {
         Vector<String> errors;  ///< one reason per call that broke a rule
         uint32_t buffersCreated = 0;
         uint32_t pipelinesCreated = 0;
+        uint32_t pipelinesRefused = 0;
+        /// A description this answers true for is refused, as a driver may
+        MoveOnlyFunction<bool(const PipelineDesc&)> refusePipeline;
         uint32_t depthTexturesCreated = 0;
 
     private:
