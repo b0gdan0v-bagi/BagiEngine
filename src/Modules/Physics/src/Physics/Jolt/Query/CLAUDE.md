@@ -11,3 +11,10 @@
 - **A mesh is one-sided** for every query: a cast that comes at a triangle from behind, or an overlap whose centre is behind it, passes.
 - A segment of no length (for a shape that is what `Overlap` asks), or a point that is not a number or lies beyond `PhysicsLimits::kMaxQueryMetres`, meets nothing.
 - **No heap allocation** once the output vector and the world's scratch list have grown: the queried Jolt shape lives on the stack (`SetEmbedded`), never `new`. The scratch list is in the world state, so queries belong to the main thread, as the scene does.
+
+## Pick
+
+`PhysicsWorld3D` offers its colliders to the pick of a scene simulated in 3D (`SceneSystem::FindPickShape()`; who takes what: `BECore/Scene/Spatial/CLAUDE.md`, "Picking"). Unlike a query:
+
+- **The body is where its node is now**, composed from the components, so a paused or edited scene is picked as it is seen. With a built world the shape is the record's, as the last step left it, so nothing is cooked, and a collider added, reshaped or moved within its body shows after the next step; without one it is the preview the debug draw shares (`../PhysicsColliderShapes3D.h`).
+- Sensors are offered, and marked so. A disabled collider, one with no enabled body and one a build would refuse take no part.

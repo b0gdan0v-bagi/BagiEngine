@@ -11,6 +11,7 @@
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <Physics/Jolt/PhysicsBodySync3D.h>
+#include <Physics/Jolt/PhysicsColliderShapes3D.h>
 #include <Physics/Jolt/PhysicsColliderSync3D.h>
 #include <Physics/Jolt/PhysicsContacts3D.h>
 #include <Physics/Jolt/PhysicsDebugRender3D.h>
@@ -170,7 +171,7 @@ namespace BECore {
         state.updateErrorReported = false;
         state.broadPhaseFresh = true;
         LogPhysicsProblems(settings, problems);
-        ReleasePhysicsDebugPreview3D(state);
+        ReleasePhysicsPreview3D(state);
         // The order of creation is part of the result: the same content builds the same world, however its components came to register
         SortRecordsByTree();
     }

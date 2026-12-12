@@ -24,7 +24,7 @@
 #include <Physics/Components/PhysicsWorld3DComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Internal/PhysicsDebugStyle.h>
-#include <Physics/Jolt/JoltRuntime.h>
+#include <Physics/Jolt/PhysicsColliderShapes3D.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
 #include <Physics/PhysicsDebugDraw.h>
 #include <box2d/constants.h>
@@ -403,77 +403,17 @@ namespace BECore {
             }
         }
 
-        /// Makes the preview shape of @p record anew where what it was made for is no longer so; true when that asked for a model
-        bool UpdatePreview(PhysicsWorld3DState& state, PhysicsColliderRecord3D& record, const ColliderPlacement3D& placement) {
-            const ColliderComponent& collider = *record.component;
-            PhysicsColliderPreview3D& preview = record.preview;
-            const PoolString modelPath = collider.GetModelPath(collider.GetNode());
-            if (!preview.stale && modelPath == preview.modelPath && placement == preview.placement) {
-                return false;
-            }
-            // A file that does not load is not kept by the resource manager and is logged at each try, so only a new path tries it again
-            if (modelPath != preview.modelPath || (preview.stale && preview.model)) {
-                preview.model = LoadColliderModel3D(modelPath);
-            }
-            preview.stale = false;
-            preview.placement = placement;
-            preview.modelPath = modelPath;
-            preview.shape = nullptr;
-            ComponentProblems problems;  // content_validate and the step tell of them
-            if (!CheckOffset(collider.GetOffset(), problems)) {
-                return false;
-            }
-            ColliderShapeBuilder3D builder(placement, collider.GetDensity());
-            if (!modelPath.Empty()) {
-                builder.SetModel(preview.model, modelPath, state.previewShapes);
-            }
-            collider.BuildShape(builder);
-            preview.shape = builder.GetShape();
-            return !modelPath.Empty();
-        }
-
         /// The outlines of the colliders where a build would put their shapes. Reads the components alone: nothing a step reads changes, and nothing is logged
         void CollectColliders(PhysicsWorld3DState& state) {
-            JoltRuntime::EnsureTypes();
             ComponentProblems ignored;  // content_validate and the step tell of them
             const float unitsPerMeter = CheckWorld3DValues(*state.worlds.front(), ignored).unitsPerMeter;
-            bool askedForModel = false;
             for (PhysicsColliderRecord3D& record : state.colliders.GetAll()) {
-                const ColliderComponent* const collider = record.component;
-                if (collider == nullptr || !collider->IsEnabled()) {
-                    continue;
-                }
-                const SceneNode* const bodyNode = FindBodyNode(collider->GetNode());
-                if (bodyNode == nullptr) {
-                    continue;
-                }
-                const RigidBodyComponent& body = *FindBodyComponent(*bodyNode);
-                const bool dynamic = body.GetBodyType() == RigidBodyType::Dynamic;
-                const Optional<PhysicsBodyPlace3D> placed = body.IsEnabled() ? PlaceBodyWithoutWorld3D(*bodyNode, dynamic, unitsPerMeter) : Optional<PhysicsBodyPlace3D>{};
-                if (!placed) {
-                    continue;
-                }
-                Optional<ColliderPlacement3D> placement = PlaceCollider3D(*bodyNode, placed->above, collider->GetNode(), collider->GetOffset(), unitsPerMeter);
-                if (!placement) {
-                    continue;
-                }
-                placement->onDynamicBody = dynamic;
-                askedForModel = UpdatePreview(state, record, *placement) || askedForModel;
-                if (record.preview.shape != nullptr) {
+                if (const Optional<PhysicsPlacedShape3D> placed = PlaceColliderShape3D(state, record, unitsPerMeter)) {
                     // Nothing sleeps without a world, and what has no mass is not known yet
-                    AddShape(state.debugWireframe, *record.preview.shape, placed->pose, unitsPerMeter, ShapeColor(body.GetBodyType(), collider->IsSensor(), true, false));
+                    AddShape(state.debugWireframe, *placed->shape, placed->pose, unitsPerMeter, ShapeColor(placed->body->GetBodyType(), record.component->IsSensor(), true, false));
                 }
             }
-            if (!askedForModel) {
-                return;
-            }
-            // The cache drops what nobody asked for, as after a sync: a cook that an unchanged shape came from stays
-            for (const PhysicsColliderRecord3D& record : state.colliders.GetAll()) {
-                if (record.component != nullptr && record.preview.model) {
-                    state.previewShapes.Keep(*record.preview.model, record.preview.placement.MetresPerUnit());
-                }
-            }
-            state.previewShapes.Prune();
+            PrunePhysicsPreview3D(state);
         }
 
     }  // namespace
@@ -515,13 +455,6 @@ namespace BECore {
         }
         const ScopedRenderCountersPause pause(renderer);
         renderer.DrawGeometry(nullptr, state.debugWireframe.GetVertices(), indices, 0.0f, 0.0f);
-    }
-
-    void ReleasePhysicsDebugPreview3D(PhysicsWorld3DState& state) {
-        for (PhysicsColliderRecord3D& record : state.colliders.GetAll()) {
-            record.preview = {};
-        }
-        state.previewShapes = {};
     }
 
 }  // namespace BECore

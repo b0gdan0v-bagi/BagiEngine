@@ -160,11 +160,11 @@ namespace BECore {
             if (cover != nullptr) {
                 String path;
                 AppendSceneNodePath(path, cover->GetNode());
-                const StringView kind = cover->Is<ModelRendererComponent>() ? "model" : "mesh";
+                const StringView kind = cover->Is<ModelRendererComponent>() ? "model" : cover->Is<MeshRendererComponent>() ? "mesh" : "click zone";
                 return std::unexpected(Format("it is covered: the {} of node '{}' is the nearest one where it was tried", kind, ShownClientText(path)));
             }
             if (isOnScreen) {
-                return std::unexpected(String("it cannot be hit: it faces away from the camera or lies outside the near and far planes"));
+                return std::unexpected(String("it cannot be hit: it faces away from the camera, lies outside the near and far planes, or its collider is elsewhere"));
             }
             return std::unexpected(String("it is off the screen or behind the camera"));
         }

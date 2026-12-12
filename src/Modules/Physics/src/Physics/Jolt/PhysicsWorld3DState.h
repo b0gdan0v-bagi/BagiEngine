@@ -52,7 +52,7 @@ namespace BECore {
         bool noRoom = false;                                    // Jolt has no room for another body, and that was logged
     };
 
-    /// What the debug draw made of a collider while there is no world (`PhysicsDebugRender3D`); a step reads none of it
+    /// What the debug draw and the pick made of a collider while there is no world (`PhysicsColliderShapes3D`); a step reads none of it
     struct PhysicsColliderPreview3D {
         JPH::ShapeRefC shape;               // null where a step would make none
         ColliderPlacement3D placement;      // what the last try to make the shape was for
@@ -100,7 +100,7 @@ namespace BECore {
         PhysicsRecords<PhysicsJointRecord3D, true> joints;
         String pathSegment;                 // scratch of the paths of the joints
         ModelShapeCache3D modelShapes;      // a restored shape never refers to it, so the order is free
-        ModelShapeCache3D previewShapes;    // of the debug draw without a world, so that it leaves the cooks of the steps alone
+        ModelShapeCache3D previewShapes;    // of the shapes made without a world, so that they leave the cooks of the steps alone
         PhysicsWireframe3D debugWireframe;  // kept for its storage
         PhysicsContactListener3D listener;  // before the world: the system holds a pointer to it, so it goes first
         JoltJointFilter jointFilter;        // before the world too: its bodies hold it
@@ -128,6 +128,7 @@ namespace BECore {
         bool structureStale = true;        // bodies or colliders came, left or changed their type, a joint came, left or was repathed: who owns what is read again
         bool conflictReported = false;     // the scene has both kinds of world component, and that was logged
         bool updateErrorReported = false;  // Jolt dropped contacts of a step, and that was logged
+        bool previewModelsAsked = false;   // a preview shape asked for a model since the previews were pruned
     };
 
 }  // namespace BECore

@@ -34,6 +34,11 @@ namespace BECore {
         /// The wireframes of `PhysicsDebugDraw`, while it is on, over a scene that this world simulates
         void DrawOverlay(IRenderer& renderer) override;
 
+        /// Every collider, for a pick of the scene, when the scene is simulated in 3D
+        void VisitPickShapes(FunctionRef<void(const IComponent&)> visit) override;
+        /// The shape of a collider where its node is now (`Jolt/Query/CLAUDE.md`, "Pick")
+        Optional<ScenePickShape> FindPickShape(const IComponent& component, const Ray3& ray, float reach) override;
+
         /// True while there is a Jolt world
         [[nodiscard]] bool IsBuilt() const;
 
