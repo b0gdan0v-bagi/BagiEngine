@@ -44,6 +44,15 @@ def test_a_token_is_printed_once_listed_without_it_and_revoked(capsys, tmp_path)
     assert code == 1 and record.id in errors
 
 
+def test_the_list_names_a_token_of_a_tab_as_such(capsys, tmp_path):
+    path = tmp_path / "tokens.json"
+    _, record = TokenStore(path).issue("alice")
+
+    code, listed, _ = run(capsys, path, "list")
+
+    assert code == 0 and record.id in listed and "the user's tab" in listed and "None" not in listed
+
+
 @pytest.mark.parametrize("arguments", [["--port", "0"], ["--port", "70000"], ["--port", "8765", "--host", "10.0.0.1"]])
 def test_an_editor_that_is_not_a_loopback_endpoint_gets_no_token(capsys, tmp_path, arguments):
     code, output, errors = run(capsys, tmp_path / "tokens.json", "issue", "--user", "alice", *arguments)

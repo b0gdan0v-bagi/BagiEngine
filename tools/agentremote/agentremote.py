@@ -54,7 +54,8 @@ def _list(store: TokenStore, args: argparse.Namespace) -> int:
         print("no tokens")
     for record in records:
         state = "live" if record.revoked is None else f"revoked {record.revoked}"
-        print(f"{record.id}  {state}  created {record.created}  editor {record.host} port {record.port}  user {record.user}")
+        editor = "the user's tab" if record.host is None else f"editor {record.host} port {record.port}"
+        print(f"{record.id}  {state}  created {record.created}  {editor}  user {record.user}")
     return EXIT_OK
 
 

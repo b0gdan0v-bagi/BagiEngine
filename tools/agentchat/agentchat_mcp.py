@@ -58,7 +58,10 @@ Not served: image generation, the game's files, edit groups, running the game.
 """
 
 # No host, port or reason: they are the gateway's own, and the person at the other end can act on none of them
-REMOTE_NOT_REACHABLE = "the editor is not reachable: open the project's page or start the editor with --control, then try again (a write that was under way may have been applied, so read before repeating it)"
+REMOTE_NOT_REACHABLE = (
+    "the editor is not reachable: open the project's page and keep it visible (a hidden tab runs no frame), or start the editor with --control, "
+    "then try again (a write that was under way may have been applied, so read before repeating it)"
+)
 
 
 @dataclass(frozen=True)

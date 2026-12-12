@@ -13,7 +13,7 @@ paths:
 
 # The control link: a game in a browser page and the bridge on this machine
 
-A page cannot listen on a port, so the direction is reversed: the page dials `tools/control/bagi_bridge.py` on the same machine, and the bridge offers the control endpoint of a desktop game (`src/Modules/RemoteControl/CLAUDE.md`), so `BagiControlClient`, `GameSession.connect` and the MCP server need nothing of their own. The bridge parses no JSON but the hello: requests and answers pass byte for byte. A change of the protocol changes the bridge and the page's end of the link together; nothing else reads it.
+A page cannot listen on a port, so the direction is reversed: the page dials `tools/control/bagi_bridge.py` on the same machine, and the bridge offers the control endpoint of a desktop game (`src/Modules/RemoteControl/CLAUDE.md`), so `BagiControlClient`, `GameSession.connect` and the MCP server need nothing of their own. The bridge parses no JSON but the hello: requests and answers pass byte for byte. A change of the protocol changes the bridge, the page's end of the link and the remote gateway's end (`tools/agentremote/agentremote_link.py`) together.
 
 ```bash
 python3 tools/control/bagi_bridge.py [--control-port 8765] [--page-port 8766] [--token T] [--origin URL ...]

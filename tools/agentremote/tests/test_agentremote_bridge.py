@@ -9,7 +9,7 @@ pytest.importorskip("mcp")
 import agentremote_app  # noqa: E402
 from agentchat_mcp import REMOTE_NOT_REACHABLE  # noqa: E402
 from agentremote_tokens import TokenStore  # noqa: E402
-from bagi_bridge import Bridge  # noqa: E402
+from bagi_bridge import MAX_CLIENTS, Bridge  # noqa: E402
 from fake_page import FakePage, json_answers  # noqa: E402
 from game_process import free_port  # noqa: E402
 from gateway_client import TIMEOUT_S, answered, call_body, post  # noqa: E402
@@ -66,4 +66,23 @@ def test_a_call_reaches_the_linked_tab_and_says_so_while_there_is_none(serve_app
     finally:
         for page in pages:
             page.link.close()
+        bridge.stop()
+
+
+def test_the_links_of_revoked_tokens_do_not_keep_a_new_one_out_of_the_bridge(serve_app, tmp_path):
+    control_port = free_port()
+    bridge = Bridge(control_port=control_port, page_port=0)
+    bridge.start()
+    page = Page(bridge, "page")
+    try:
+        assert bridge.wait_linked(TIMEOUT_S) == control_port
+        store = TokenStore(tmp_path / "tokens.json")
+        url = serve_app(agentremote_app.create_app(store.verify))
+
+        for _ in range(MAX_CLIENTS + 1):
+            token, record = store.issue("alice", "127.0.0.1", control_port)
+            assert json.loads(answered(post(url, token))) == {"page": "page"}
+            store.revoke(record.id)
+    finally:
+        page.link.close()
         bridge.stop()
