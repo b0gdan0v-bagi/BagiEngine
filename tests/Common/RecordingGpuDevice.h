@@ -9,6 +9,7 @@
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>

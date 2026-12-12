@@ -1,21 +1,13 @@
 #include "ModelRendererComponent.h"
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Renderer/Material/MaterialPacking.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <Generated/ModelRendererComponent.gen.hpp>
 
 namespace BECore {
-
-    namespace {
-
-        struct Names {
-            static constexpr auto baseColor = "baseColor"_intern;
-            static constexpr auto normalMap = "normalMap"_intern;
-        };
-
-    }  // namespace
 
     void ModelRendererComponent::OnAttached() {
         ReloadModel();
@@ -88,7 +80,7 @@ namespace BECore {
             return;
         }
         _material->Prepare();
-        const bool namesBaseColor = _material->FindTexture(Names::baseColor) != nullptr;
+        const bool namesBaseColor = _material->FindTexture(SurfaceTextureNames::baseColor) != nullptr;
         for (MeshInstance& instance : instances) {
             // Apply() leaves a texture that is there, so what the material names is left out
             Material surface;

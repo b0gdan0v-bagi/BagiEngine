@@ -183,13 +183,13 @@ namespace BECore {
         material.asset = this;
         material.doubleSided = material.doubleSided || _asset.cull == CullMode::None;
 
-        const SurfacePicture* const base = FindPicture(kBaseColorTexture);
+        const SurfacePicture* const base = FindPicture(SurfaceTextureNames::baseColor.View());
         if (!material.texture && base != nullptr && base->texture) {
             material.texture = base->texture.GetPtr();
             material.uvRect = base->uvRect;
         }
         // One `uvRect` serves both maps and the colour wins: a normal map in another part of its texture would be sampled at the wrong place
-        const SurfacePicture* const normal = FindPicture(kNormalMapTexture);
+        const SurfacePicture* const normal = FindPicture(SurfaceTextureNames::normalMap.View());
         if (!material.normalMap && normal != nullptr && normal->texture) {
             if (!material.texture) {
                 material.uvRect = normal->uvRect;

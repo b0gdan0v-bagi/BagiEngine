@@ -1,6 +1,7 @@
 #include <BECore/Math/Frustum.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/Material/MaterialPacking.h>
 #include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <cmath>
@@ -32,8 +33,6 @@ namespace BECore {
 
         /// The textures of a material's shader that are not the material's to fill
         struct TextureNames {
-            static constexpr auto baseColor = "baseColor"_intern;
-            static constexpr auto normalMap = "normalMap"_intern;
             static constexpr auto shadowMap = "shadowMap"_intern;
         };
 
@@ -403,9 +402,9 @@ namespace BECore {
             // The instance's maps are the material's where it has none of its own (MaterialResource::Apply()), which leaves off a normal map
             // lying elsewhere than the colour: that one is never fetched from the material here
             ITexture* texture = nullptr;
-            if (name == TextureNames::normalMap) {
+            if (name == SurfaceTextureNames::normalMap) {
                 texture = draw.normalMap;
-            } else if (name == TextureNames::baseColor && draw.texture != nullptr) {
+            } else if (name == SurfaceTextureNames::baseColor && draw.texture != nullptr) {
                 texture = draw.texture;
             } else {
                 texture = material.FindTexture(name);

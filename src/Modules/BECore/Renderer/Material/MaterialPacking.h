@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/PoolString/StaticPoolString.h>
 #include <BECore/Renderer/Material/MaterialAsset.h>
 #include <BECore/Renderer/Shader/ShaderReflection.h>
 #include <BECore/Types/Types.h>
@@ -16,8 +17,12 @@ namespace BECore {
     inline constexpr StringView kMetallicFactorParameter = "metallicFactor";
     inline constexpr StringView kRoughnessFactorParameter = "roughnessFactor";
     inline constexpr StringView kEmissiveFactorParameter = "emissiveFactor";
-    inline constexpr StringView kBaseColorTexture = "baseColor";
-    inline constexpr StringView kNormalMapTexture = "normalMap";
+
+    /// The textures of the lit surface, under the names a material's own shader asks for them by too
+    struct SurfaceTextureNames {
+        static constexpr auto baseColor = "baseColor"_intern;
+        static constexpr auto normalMap = "normalMap"_intern;
+    };
 
     /// A material as one shader takes it
     struct PackedMaterial {

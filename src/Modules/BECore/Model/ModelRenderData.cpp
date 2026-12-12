@@ -1,13 +1,14 @@
 #include "ModelRenderData.h"
 
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/Material/MaterialPacking.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 
 namespace BECore {
 
     namespace {
 
-        /// The parameters and textures of the lit surface (MaterialPacking.h), and what the resources of a model are called in a log
+        /// The parameters of the lit surface (MaterialPacking.h), and what the resources of a model are called in a log
         struct Names {
             static constexpr auto imported = "a material of a model"_intern;
             static constexpr auto tint = "tint"_intern;
@@ -16,8 +17,6 @@ namespace BECore {
             static constexpr auto metallicFactor = "metallicFactor"_intern;
             static constexpr auto roughnessFactor = "roughnessFactor"_intern;
             static constexpr auto emissiveFactor = "emissiveFactor"_intern;
-            static constexpr auto baseColor = "baseColor"_intern;
-            static constexpr auto normalMap = "normalMap"_intern;
         };
 
         constexpr uint8_t kOpaqueAlpha = 255;
@@ -148,10 +147,10 @@ namespace BECore {
 
             IntrusivePtr<MaterialResource> material = MaterialResource::Create(Names::imported, std::move(asset));
             if (source.baseColorImage && textures[*source.baseColorImage].color) {
-                material->SetTexture(Names::baseColor, textures[*source.baseColorImage].color);
+                material->SetTexture(SurfaceTextureNames::baseColor, textures[*source.baseColorImage].color);
             }
             if (source.normalImage && textures[*source.normalImage].normals) {
-                material->SetTexture(Names::normalMap, textures[*source.normalImage].normals);
+                material->SetTexture(SurfaceTextureNames::normalMap, textures[*source.normalImage].normals);
             }
             return material;
         }

@@ -38,7 +38,7 @@ namespace BECore {
                 {.name = String(kRoughnessFactorParameter), .offset = kRoughnessOffset, .components = 1, .defaultValue = {1.0f}},
                 {.name = String(kEmissiveFactorParameter), .offset = kEmissiveOffset, .components = 3},
             };
-            lit.textureNames = {String(kBaseColorTexture), String(kNormalMapTexture)};
+            lit.textureNames = {String(SurfaceTextureNames::baseColor.View()), String(SurfaceTextureNames::normalMap.View())};
             lit.textureSlots = static_cast<uint32_t>(lit.textureNames.size());
             return lit;
         }
