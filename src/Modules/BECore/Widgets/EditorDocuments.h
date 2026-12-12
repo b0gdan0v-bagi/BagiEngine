@@ -14,10 +14,10 @@ namespace BECore {
     }  // namespace EditorControlErrors
 
     /// What an editor document is: the active scene, a node file the pending UI edits patch, a selected config, a library (the Sprite Library), a
-    /// `.ui.xml` screen
-    CORE_ENUM(EditorDocumentKind, uint8_t, Scene, NodeFile, Config, Library, UIDocument)
+    /// `.ui.xml` screen, a `.material.xml` file
+    CORE_ENUM(EditorDocumentKind, uint8_t, Scene, NodeFile, Config, Library, UIDocument, Material)
 
-    /// The name of @p kind on the wire and in the ids (`scene`, `nodeFile`, `config`, `library`, `uiDocument`): lower camel case, which a reflected
+    /// The name of @p kind on the wire and in the ids (`scene`, `nodeFile`, `config`, `library`, `uiDocument`, `material`): lower camel case, which a reflected
     /// enum would not write
     [[nodiscard]] PoolString EditorDocumentKindName(EditorDocumentKind kind);
 

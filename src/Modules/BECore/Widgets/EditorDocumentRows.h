@@ -32,6 +32,9 @@ namespace BECore {
     /// The row of the `.ui.xml` screen at the virtual path @p path, which is also its name
     [[nodiscard]] EditorDocumentState MakeUIFileDocument(const FileSystem& fileSystem, PoolString path, bool dirty);
 
+    /// The row of the `.material.xml` file at the virtual path @p path, which is also its name
+    [[nodiscard]] EditorDocumentState MakeMaterialDocument(const FileSystem& fileSystem, PoolString path, bool dirty);
+
     /// The row of the node file @p ref (always dirty: it is listed only while edits wait for it), `path` as `SceneNodeFiles` resolves it
     [[nodiscard]] EditorDocumentState MakeNodeFileDocument(const FileSystem& fileSystem, PoolString ref);
 

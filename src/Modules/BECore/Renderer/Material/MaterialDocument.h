@@ -1,0 +1,60 @@
+#pragma once
+
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/Renderer/Material/MaterialAsset.h>
+#include <BECore/Renderer/Shader/ShaderReflection.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Widgets/XmlFileDocument.h>
+#include <expected>
+
+namespace BECore {
+
+    class ShaderLibrary;
+
+    /**
+     * @brief A `.material.xml` file edited as data, as a document of the `doc_*` methods (`MaterialEdits.h` has the addresses)
+     *
+     * The normal forms hold the items by name, so the order of a file is no part of what it loads as. A save patches the file by name and keeps its
+     * comments; a change of the file under unsaved edits merges them by name. Main thread only: the shader of the material is compiled when it has to be.
+     */
+    class MaterialDocument final : public XmlFileDocument {
+    public:
+        /// The document of the material at the virtual path @p path in @p fileSystem; it and @p shaders outlive the document. Nothing is read before
+        /// the first Refresh() or operation
+        MaterialDocument(const FileSystem& fileSystem, ShaderLibrary& shaders, PoolString path) : XmlFileDocument(fileSystem), _shaders(shaders), _path(path) {}
+
+        [[nodiscard]] PoolString GetPath() const {
+            return _path;
+        }
+
+        [[nodiscard]] EditorDocumentState GetInfo() const override;
+        [[nodiscard]] std::expected<PropertyValue, ControlError> Get(const ContentAddress& address) override;
+        [[nodiscard]] std::expected<void, ControlError> Set(const ContentAddress& address, const PropertyValue& value) override;
+        [[nodiscard]] std::expected<void, ControlError> WriteSnapshot(const ContentAddress& address, JsonWriter& writer) override;
+        [[nodiscard]] std::expected<void, ControlError> Validate(const ContentCheckSources& sources, ContentFindings& findings) override;
+
+    private:
+        /// The interface of a material's shader: null with the reason when it has none
+        struct Interface {
+            const ShaderReflection* shader = nullptr;  ///< the library's or the lit surface's: good while the operation runs
+            String error;
+        };
+
+        [[nodiscard]] String LogName() const override;
+        [[nodiscard]] String ClientName() const override;
+        [[nodiscard]] std::expected<Path, String> FindFile() const override;
+        [[nodiscard]] String DescribeParseError(StringView text) const override;
+        [[nodiscard]] std::expected<String, String> LoadForm(pugi::xml_node root, StringView text) const override;
+        void PatchRoot(pugi::xml_node root, StringView current, StringView base) override;
+        [[nodiscard]] Optional<String> RewriteRoot(pugi::xml_node root, StringView form) override;
+        [[nodiscard]] String TakeInChange(pugi::xml_node root, StringView current, StringView base, const String& loaded) override;
+
+        [[nodiscard]] Interface FindInterface(const MaterialAsset& asset) const;
+        /// The asset of the current form, after Refresh() and for an @p address of a path alone
+        [[nodiscard]] std::expected<MaterialAsset, ControlError> Load(const ContentAddress& address);
+
+        ShaderLibrary& _shaders;
+        PoolString _path;
+    };
+
+}  // namespace BECore

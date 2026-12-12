@@ -1,0 +1,319 @@
+// A `.material.xml` edited as data, over a content root and a shader library of the test's own, so no shader tool runs.
+
+#include <BECore/Control/ControlProperty.h>
+#include <BECore/Control/JsonWriter.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Renderer/Material/MaterialDocument.h>
+#include <BECore/Renderer/Shader/ShaderLibrary.h>
+#include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Widgets/ContentCheck.h>
+#include <BECore/Widgets/ContentFindings.h>
+#include <Common/ControlTestSupport.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr const char* kShader = "MaterialDocumentWater";
+
+        constexpr const char* kFile = R"(<!-- the water of the pond -->
+<Material shader="MaterialDocumentWater" cull="None">
+  <parameters>
+    <!-- half see-through -->
+    <item name="tint" x="0.25" y="0.5" z="0.75" w="0.5" />
+    <item name="ghost" x="7" />
+  </parameters>
+  <textures>
+    <item name="foam" spriteId="Foam" />
+  </textures>
+</Material>
+)";
+
+        constexpr StringView kPath = "assets/water.material.xml";
+
+        ContentAddress At(StringView path) {
+            ContentAddress address;
+            address.path = String(path);
+            return address;
+        }
+
+    }  // namespace
+
+    class MaterialDocumentTest : public ::testing::Test {
+    protected:
+        static void SetUpTestSuite() {
+            EngineEnvironment::EnsureCoreServices();
+        }
+
+        void SetUp() override {
+            _base = AbsoluteNormalPath(TestTempDirectory("BagiEngineMaterialDocumentTest"));
+            MakeEmptyDirectory(_base);
+            MakeDirectory(_base / "assets");
+            WriteFile(File(), kFile);
+            _fileSystem.AddContentRoot(_base);
+            _fileSystem.Initialize();
+
+            CompiledShader shader;
+            shader.name = kShader;
+            shader.reflection.drawConstantsSize = 32;
+            shader.reflection.parameters = {{.name = "tint", .offset = 0, .components = 4, .color = true}, {.name = "speed", .offset = 16, .components = 1, .defaultValue = {3.0f}}};
+            shader.reflection.textureNames = {"baseColor", "foam", "shadowMap"};
+            shader.reflection.textureSlots = 3;
+            _shaders.Add(std::move(shader));
+
+            _document = MakeUnique<MaterialDocument>(_fileSystem, _shaders, "assets/water.material.xml"_intern);
+        }
+
+        void TearDown() override {
+            RemoveDirectory(_base);
+        }
+
+        Path File() const {
+            return _base / "assets" / "water.material.xml";
+        }
+
+        /// The value at @p path as text, or the code of the refusal
+        String Get(StringView path) {
+            const std::expected<PropertyValue, ControlError> value = _document->Get(At(path));
+            if (!value) {
+                return value.error().code;
+            }
+            String json;
+            JsonWriter writer(json);
+            WritePropertyValue(writer, *value);
+            return json;
+        }
+
+        /// Empty, or the code of the refusal
+        String Write(StringView path, const PropertyValue& value) {
+            const std::expected<void, ControlError> written = _document->Set(At(path), value);
+            return written ? String() : written.error().code;
+        }
+
+        String Set(StringView path, const char* text) {
+            return Write(path, PropertyValue(String(text)));
+        }
+
+        String Set(StringView path, double number) {
+            return Write(path, PropertyValue(number));
+        }
+
+        String Snapshot(StringView path = {}) {
+            String json;
+            JsonWriter writer(json);
+            const std::expected<void, ControlError> written = _document->WriteSnapshot(At(path), writer);
+            return written ? json : written.error().code;
+        }
+
+        String Saved() {
+            const auto notes = _document->Save();
+            EXPECT_TRUE(notes.has_value()) << (notes ? "" : notes.error().message.c_str());
+            return ReadFile(File());
+        }
+
+        Path _base;
+        FileSystem _fileSystem;
+        ShaderLibrary _shaders;
+        UniquePtr<MaterialDocument> _document;
+    };
+
+    TEST_F(MaterialDocumentTest, AnAddressNamesAFieldAComponentOrATexture) {
+        EXPECT_EQ(Get("shader"), R"("MaterialDocumentWater")");
+        EXPECT_EQ(Get("cull"), R"("None")");
+        EXPECT_EQ(Get("blend"), R"("Alpha")");
+        EXPECT_EQ(Get("depthTest"), "true");
+        EXPECT_EQ(Get("parameters.tint.y"), "0.5");
+        EXPECT_EQ(Get("parameters.tint.a"), "0.5");
+        // Not listed: the shader's default
+        EXPECT_EQ(Get("parameters.speed"), "3.0");
+        EXPECT_EQ(Get("parameters.ghost.x"), "7.0");
+        EXPECT_EQ(Get("textures.foam.spriteId"), R"("Foam")");
+        EXPECT_EQ(Get("textures.baseColor.texturePath"), R"("")");
+
+        EXPECT_EQ(Get("parameters.tint"), "not_a_value");
+        EXPECT_EQ(Get("parameters"), "not_a_value");
+        EXPECT_EQ(Get("textures.foam"), "not_a_value");
+        EXPECT_EQ(Get("parameters.speed.y"), "not_found");
+        EXPECT_EQ(Get("parameters.unheardOf"), "not_found");
+        EXPECT_EQ(Get("textures.shadowMap.texturePath"), "not_found");
+        EXPECT_EQ(Get("textures.foam.name"), "not_found");
+        EXPECT_EQ(Get("name"), "not_found");
+        EXPECT_EQ(Get("parameters[0]"), "not_found");
+        ContentAddress withNode = At("cull");
+        withNode.node = SceneNodeRef{};
+        EXPECT_EQ(_document->Get(withNode).error().code, "invalid_params");
+    }
+
+    TEST_F(MaterialDocumentTest, ARefusedWriteChangesNothing) {
+        EXPECT_EQ(Set("shader", "NoSuchShader"), "out_of_range");
+        EXPECT_EQ(Set("shader", 1.0), "type_mismatch");
+        EXPECT_EQ(Set("cull", "Sideways"), "out_of_range");
+        EXPECT_EQ(Set("parameters.speed", "fast"), "type_mismatch");
+        EXPECT_EQ(Set("parameters.speed", 1e300), "out_of_range");
+        EXPECT_EQ(Set("parameters.tint", 1.0), "not_a_value");
+        EXPECT_EQ(Set("parameters.unheardOf", 1.0), "not_found");
+        EXPECT_EQ(Set("textures.shadowMap.texturePath", "assets/a.png"), "not_found");
+        EXPECT_EQ(Set("textures.unheardOf.spriteId", "Foam"), "not_found");
+        EXPECT_FALSE(PoolString::Find(StringView("NoSuchShader")).has_value());
+
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), 0u);
+    }
+
+    TEST_F(MaterialDocumentTest, AWriteAddsAnItemAndAnEmptyTextTakesItOut) {
+        ASSERT_EQ(Set("parameters.speed", 5.0), "");
+        ASSERT_EQ(Set("textures.baseColor.texturePath", "assets/water.png"), "");
+        const String added = Saved();
+        EXPECT_NE(added.find(R"(<item name="speed" x="5" />)"), String::npos) << added.c_str();
+        EXPECT_NE(added.find(R"(<item name="baseColor" texturePath="assets/water.png" />)"), String::npos) << added.c_str();
+
+        ASSERT_EQ(Set("parameters.speed", ""), "");
+        ASSERT_EQ(Set("parameters.ghost", ""), "");
+        ASSERT_EQ(Set("textures.foam.spriteId", ""), "");
+        const String removed = Saved();
+        EXPECT_EQ(removed.find("speed"), String::npos) << removed.c_str();
+        EXPECT_EQ(removed.find("ghost"), String::npos) << removed.c_str();
+        EXPECT_EQ(removed.find("foam"), String::npos) << removed.c_str();
+        EXPECT_EQ(Get("parameters.speed"), "3.0");
+        EXPECT_EQ(Get("parameters.ghost"), "not_found");
+    }
+
+    TEST_F(MaterialDocumentTest, ASaveKeepsTheCommentsAndTheOrderOfTheFile) {
+        ASSERT_EQ(Set("parameters.tint.x", 0.125), "");
+        ASSERT_EQ(Set("blend", "Add"), "");
+
+        const String saved = Saved();
+
+        String expected = kFile;
+        expected.replace(expected.find(R"(x="0.25")"), 8, R"(x="0.125")");
+        expected.replace(expected.find(R"(cull="None")"), 11, R"(cull="None" blend="Add")");
+        EXPECT_EQ(saved, expected);
+    }
+
+    TEST_F(MaterialDocumentTest, TheSnapshotIsTheInterfaceOfTheShaderAndWhatTheFileAddsToIt) {
+        const JsonDoc whole(Snapshot());
+        const JsonView root = whole.Root();
+        EXPECT_EQ(StringOf(root, "shader"), kShader);
+        EXPECT_EQ(StringOf(root, "cull"), "None");
+        const JsonView parameters = MemberOf(root, "parameters");
+        EXPECT_EQ(RawOf(MemberOf(parameters, "tint"), "color"), "true");
+        EXPECT_EQ(RawOf(MemberOf(parameters, "speed"), "set"), "false");
+        EXPECT_EQ(RawOf(MemberOf(parameters, "speed"), "x"), "3.0");
+        EXPECT_EQ(RawOf(MemberOf(parameters, "ghost"), "unknown"), "true");
+        const JsonView textures = MemberOf(root, "textures");
+        EXPECT_EQ(StringOf(MemberOf(textures, "foam"), "spriteId"), "Foam");
+        EXPECT_EQ(RawOf(MemberOf(textures, "baseColor"), "set"), "false");
+        EXPECT_EQ(Snapshot().find("shadowMap"), String::npos);
+        EXPECT_EQ(Snapshot().find("shaderError"), String::npos);
+
+        const JsonDoc speed(Snapshot("parameters.speed"));
+        EXPECT_EQ(Snapshot("parameters.speed"), "3.0");
+        EXPECT_EQ(Snapshot("parameters.tint"), R"({"color":true,"components":4,"set":true,"x":0.25,"y":0.5,"z":0.75,"w":0.5})");
+        EXPECT_EQ(Snapshot("textures.foam"), R"({"set":true,"spriteId":"Foam","texturePath":""})");
+        EXPECT_EQ(Snapshot("textures.shadowMap"), "not_found");
+    }
+
+    TEST_F(MaterialDocumentTest, AShaderWithNoInterfaceSaysWhyAndLeavesTheNamesOfTheFileEditable) {
+        WriteFile(File(), R"(<Material shader="MaterialDocumentGone">
+  <parameters><item name="speed" x="1" /></parameters>
+</Material>)");
+
+        const JsonDoc whole(Snapshot());
+        EXPECT_NE(StringOf(whole.Root(), "shaderError").find("MaterialDocumentGone"), StringView::npos);
+        EXPECT_EQ(Get("parameters.speed.x"), "1.0");
+        EXPECT_EQ(Set("parameters.speed.x", 2.0), "");
+        EXPECT_EQ(Set("parameters.tint.x", 1.0), "not_found");
+        EXPECT_EQ(Set("shader", kShader), "");
+        EXPECT_EQ(Get("parameters.speed"), "2.0");
+    }
+
+    TEST_F(MaterialDocumentTest, UndoAndRedoTakeTheWritesBack) {
+        const String first = Snapshot();
+        ASSERT_EQ(Set("parameters.speed", 5.0), "");
+        const String second = Snapshot();
+
+        ASSERT_TRUE(_document->Undo().has_value());
+        EXPECT_EQ(Snapshot(), first);
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+
+        ASSERT_TRUE(_document->Redo().has_value());
+        EXPECT_EQ(Snapshot(), second);
+    }
+
+    TEST_F(MaterialDocumentTest, AChangeOfTheFileUnderUnsavedEditsMergesByName) {
+        ASSERT_EQ(Set("parameters.speed", 5.0), "");
+        ASSERT_EQ(Set("parameters.ghost", ""), "");
+        ASSERT_EQ(Set("textures.foam.spriteId", "Spray"), "");
+        // Another writer: another order, another tint, the parameter removed here, and a state
+        WriteFile(File(), R"(<Material shader="MaterialDocumentWater" cull="Front">
+  <parameters>
+    <item name="ghost" x="7" />
+    <item name="tint" x="1" y="1" z="1" />
+  </parameters>
+  <textures>
+    <item name="baseColor" texturePath="assets/sand.png" />
+    <item name="foam" spriteId="Foam" />
+  </textures>
+</Material>)");
+
+        ASSERT_TRUE(_document->Refresh().has_value());
+
+        EXPECT_EQ(Get("cull"), R"("Front")");
+        EXPECT_EQ(Get("parameters.tint.x"), "1.0");
+        EXPECT_EQ(Get("parameters.speed"), "5.0");
+        EXPECT_EQ(Get("parameters.ghost"), "not_found");
+        EXPECT_EQ(Get("textures.foam.spriteId"), R"("Spray")");
+        EXPECT_EQ(Get("textures.baseColor.texturePath"), R"("assets/sand.png")");
+        const String saved = Saved();
+        EXPECT_EQ(saved.find("ghost"), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find(R"(cull="Front")"), String::npos) << saved.c_str();
+        EXPECT_LT(saved.find(R"(name="tint")"), saved.find(R"(name="speed")")) << saved.c_str();
+    }
+
+    TEST_F(MaterialDocumentTest, AFileThatDoesNotReadIsRefusedWithItsLine) {
+        WriteFile(File(), "<Material>\n  <parameters>\n    <item x=\"1\" />\n  </parameters>\n</Material>\n");
+
+        const std::expected<void, ControlError> read = _document->Refresh();
+
+        ASSERT_FALSE(read.has_value());
+        EXPECT_EQ(read.error().code, "not_editable");
+        EXPECT_NE(read.error().message.find("line 3"), String::npos) << read.error().message.c_str();
+    }
+
+    TEST_F(MaterialDocumentTest, ValidateFindsWhatTheShaderLacksAndTheBrokenReferences) {
+        TextureLibrary library;
+        ContentCheckSources sources;
+        sources.references.files = &_fileSystem;
+        sources.references.library = &library;
+        ASSERT_EQ(Set("textures.baseColor.texturePath", "assets/missing.png"), "");
+
+        ContentFindings findings;
+        ASSERT_TRUE(_document->Validate(sources, findings).has_value());
+
+        Vector<String> messages;
+        for (const ContentFinding& finding : findings.GetKept()) {
+            messages.push_back(finding.message);
+        }
+        const auto said = [&messages](StringView part) {
+            return eastl::any_of(messages.begin(), messages.end(), [part](const String& message) { return StringView(message).find(part) != StringView::npos; });
+        };
+        EXPECT_TRUE(said("ghost"));
+        EXPECT_TRUE(said("assets/missing.png"));
+        EXPECT_TRUE(said("Foam"));
+        EXPECT_EQ(findings.GetWarningCount(), 1u);
+        EXPECT_EQ(findings.GetErrorCount(), 2u);
+
+        ASSERT_EQ(Set("shader", ""), "");
+        WriteFile(File(), R"(<Material shader="MaterialDocumentGone" />)");
+        ContentFindings gone;
+        ASSERT_TRUE(MakeUnique<MaterialDocument>(_fileSystem, _shaders, "assets/water.material.xml"_intern)->Validate(sources, gone).has_value());
+        ASSERT_EQ(gone.GetErrorCount(), 1u);
+        EXPECT_EQ(gone.GetKept().front().field, "shader");
+    }
+
+}  // namespace BECore::Tests
