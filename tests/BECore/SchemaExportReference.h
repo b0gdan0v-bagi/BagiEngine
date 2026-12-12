@@ -5,6 +5,7 @@
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Control/ReflectionControl.h>
 #include <BECore/Control/SchemaExport.h>
+#include <BECore/Reflection/MathTypes.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <EASTL/sort.h>
 
@@ -222,6 +223,8 @@ namespace BECore::Tests {
         writer.Member("kind", isAny ? StringView("any") : TypeKindName(desc.kind));
         if ((desc.kind == TypeKind::Object || desc.kind == TypeKind::Pointer) && !desc.ObjectName().empty()) {
             writer.Member("object", desc.ObjectName());
+        } else if (const Optional<MathType> math = MathTypeOf(desc)) {
+            writer.Member("object", EnumUtils<MathType>::ToString(*math));
         }
         if (desc.kind == TypeKind::List || desc.kind == TypeKind::Map) {
             writer.Member("resizable", desc.resizable);

@@ -1,12 +1,13 @@
 # tools/schema
 
-Completion and checking of `config/*.xml` in an editor, from the reflection of the running game. Two scripts, standard library only (3.10+); tests in `tools/schema/tests` (pytest; `xmllint`, libxml2, is the judge of the XML and those cases are skipped, with the reason, when it is not on `PATH`).
+Completion and checking of `config/*.xml` and of scripts in an editor, from the reflection of the running game. Standard library only (3.10+); tests in `tools/schema/tests` (pytest; `xmllint`, libxml2, is the judge of the XML and those cases are skipped, with the reason, when it is not on `PATH`).
 
 | File | Purpose |
 |------|---------|
 | `export_schema.py` | Starts a built game (`<exe>` or `--preset P --game G [--root R]`, `--headless` on the manual clock, with the helpers of `tools/control`), calls the control method `schema` (shapes: `src/Modules/BECore/Reflection/CLAUDE.md`, "Schema export"), asks it to quit and writes the JSON (`--out`, else stdout). Exit 0, 1 the game did not start or refused `schema`, 2 a schema of another version, 77 the executable does not exist |
 | `schema_to_xsd.py` | The JSON to one XSD 1.0 per config file; `--check` validates each covered file with `xmllint`; the functions (`build_xsd`, `convert_config_dir`, `check_files`) are what the control smoke of `BagiStress` calls |
-| `schema_common.py` | The schema version, the names the XML serializers write, the exit codes |
+| `schema_to_luals.py` | The JSON to one LuaLS annotation file (`---@meta`) of the script API (`src/Modules/LuauHost/CLAUDE.md`): `--out`, else stdout; exit 0, 2 an unreadable file or another schema version |
+| `schema_common.py` | The schema version and its check, the names the XML serializers write, the exit codes |
 
 ```bash
 python3 engine/tools/schema/export_schema.py --preset macos-debug --game BagiMahjong --out build/schema.json
@@ -14,6 +15,14 @@ python3 engine/tools/schema/schema_to_xsd.py build/schema.json --config-dir conf
 ```
 
 The second command prints `covered N, not covered M`, one line per file, and with `--vscode-settings` the `xml.fileAssociations` block for the XML extension of VS Code (Red Hat's): paste it into `.vscode/settings.json` and the files complete and are checked as you type. The XSD files are made, not kept: a game that changes a reflected class exports again.
+
+## Script stubs
+
+```bash
+python3 engine/tools/schema/schema_to_luals.py build/schema.json --out build/luals/bagi.d.lua
+```
+
+Add the folder of the file to `workspace.library` of the Lua language server (`.luarc.json`). The stubs say what a script can do, not everything the schema holds: a method gets a stub only when its parameters and result cross to a script and no field has its name, and a list, a map or a pointer is annotated with its shape though a script reads it by path only. What has no shape of its own (a variant, a `Value<T>`, a self-serializing class) is `any`. The names of the math types come from `object` of their `opaque` desc.
 
 ## What the XSD says
 

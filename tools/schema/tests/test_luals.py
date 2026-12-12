@@ -1,0 +1,98 @@
+"""schema_to_luals on a hand-written schema of what a script sees; no language server is run."""
+
+import json
+
+import pytest
+from schema_support import FIXTURES
+
+import schema_to_luals as luals
+from schema_common import EXIT_BAD_USAGE, EXIT_PASSED, SchemaError
+
+
+@pytest.fixture
+def script_schema() -> dict:
+    return json.loads((FIXTURES / "schema_script.json").read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def stubs(script_schema) -> str:
+    return luals.build_stubs(script_schema)
+
+
+def lines_of(text: str) -> list[str]:
+    return [line.strip() for line in text.splitlines()]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "---@meta",
+        "---@class Player : Actor",
+        "---@field hp integer # Hit points, zero is dead",
+        "---@field speed number # read-only",
+        "---@field secret string # hidden: cannot be written",
+        '---@field mode "Idle"|"Run"',
+        "---@field weapon Weapon",
+        "---@field unknown any",
+        "---@field items string[] # not a value: read by path with bagi.get",
+        '---@field history ("Idle"|"Run")[] # not a value: read by path with bagi.get',
+        "---@field slots table<string, integer> # not a value: read by path with bagi.get",
+        "---@field target Weapon|nil # not a value: read by path with bagi.get",
+        "---@field nickname string|nil",
+        "---@field position Vec3",
+        "---@field tint Color",
+        "---@field custom any",
+        "---@field choice any",
+        "---@alias Vec3 vector",
+        "---@class Quat",
+    ],
+)
+def test_a_type_is_a_class_with_its_fields(stubs, line):
+    assert line in lines_of(stubs)
+
+
+def test_a_method_stub_names_its_parameters_and_result(stubs):
+    assert "    ---@param to Vec2\n    ---@param end_? number\n    ---@return boolean\n    function Player:Move(to, end_) end\n" in stubs
+    assert "    ---@param self_ string\n    ---@return string|nil\n    function Player:Describe(self_) end\n" in stubs
+    assert "    ---@param amount integer\n    function Actor:Heal(amount) end\n" in stubs
+
+
+def test_only_what_a_script_can_call_has_a_stub(stubs):
+    # Reset is a field of the parent, Equip takes an object, Inventory gives a list, Hidden is not callable
+    for name in ("Reset", "Equip", "Inventory", "Hidden"):
+        assert f":{name}(" not in stubs
+
+
+def test_a_type_without_methods_declares_no_local(stubs):
+    assert "local Weapon" not in stubs
+    assert "local Player = {}" in stubs
+
+
+def test_every_root_is_an_overload_of_bagi_root(stubs):
+    expected = '---@overload fun(name: "game"): Player\n---@overload fun(name: "world"): userdata\n---@param name string\n---@return userdata\nfunction bagi.root(name) end\n'
+    assert expected in stubs
+
+
+def test_the_order_of_types_and_roots_does_not_show(script_schema, stubs):
+    script_schema["types"].reverse()
+    script_schema["roots"].reverse()
+    assert luals.build_stubs(script_schema) == stubs
+
+
+def test_another_schema_version_is_refused(script_schema):
+    script_schema["version"] += 1
+    with pytest.raises(SchemaError):
+        luals.build_stubs(script_schema)
+
+
+def test_the_command_writes_the_file(tmp_path, monkeypatch, stubs):
+    out = tmp_path / "stubs" / "bagi.d.lua"
+    monkeypatch.setattr("sys.argv", ["schema_to_luals.py", str(FIXTURES / "schema_script.json"), "--out", str(out)])
+    assert luals.main() == EXIT_PASSED
+    assert out.read_text(encoding="utf-8") == stubs
+
+
+def test_the_command_reports_a_schema_it_cannot_read(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["schema_to_luals.py", str(tmp_path / "absent.json")])
+    assert luals.main() == EXIT_BAD_USAGE
+    assert "error:" in capsys.readouterr().err
