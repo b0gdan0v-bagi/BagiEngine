@@ -49,7 +49,7 @@ target_link_libraries(VulkanModule PUBLIC
     Vulkan::Headers
 )
 
-# Link against the Vulkan loader: prefer VULKAN_SDK (e.g. C:/VulkanSDK/1.4.341.1) when set and present, else vendored external/Vulkan-Loader/.
+# Link against the Vulkan loader: prefer VULKAN_SDK (cmake/BagiEngine.cmake) when set and present, else vendored external/Vulkan-Loader/.
 if(WIN32)
     set(_VULKAN_LIB_DIR "")
     if(VULKAN_SDK AND EXISTS "${VULKAN_SDK}/Lib/vulkan-1.lib")
@@ -59,7 +59,7 @@ if(WIN32)
     endif()
     if(NOT _VULKAN_LIB_DIR)
         message(FATAL_ERROR
-            "Vulkan loader not found. Set VULKAN_SDK (e.g. C:/VulkanSDK/1.4.341.1) or place vulkan-1.lib in external/Vulkan-Loader/Windows/Lib.\n"
+            "Vulkan loader not found. Install the Vulkan SDK (its installer sets VULKAN_SDK), pass -DVULKAN_SDK=<its folder> or place vulkan-1.lib in external/Vulkan-Loader/Windows/Lib.\n"
             "See external/Vulkan-Loader/README.md for setup instructions.")
     endif()
     target_link_directories(VulkanModule PUBLIC "${_VULKAN_LIB_DIR}")
@@ -95,8 +95,8 @@ endif()
 
 if(NOT _GLSLC)
     message(FATAL_ERROR
-        "glslc not found. Set VULKAN_SDK to your Vulkan SDK installation "
-        "(e.g. C:/VulkanSDK/1.4.341.1) or ensure glslc is on the system PATH.")
+        "glslc not found. Install the Vulkan SDK (its installer sets VULKAN_SDK), pass -DVULKAN_SDK=<its folder> "
+        "or put glslc on the PATH.")
 endif()
 message(STATUS "VulkanModule: using glslc at '${_GLSLC}'")
 

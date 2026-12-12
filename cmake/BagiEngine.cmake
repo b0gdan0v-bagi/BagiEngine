@@ -744,8 +744,14 @@ if(ENGINE_WITH_REMOTE_CONTROL)
 endif()
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/SDL)
 
-# Optional: path to Vulkan SDK (Windows). If set and Lib/vulkan-1.lib exists, used for linking; else vendored external/Vulkan-Loader is used.
-set(VULKAN_SDK "C:/VulkanSDK/1.4.341.1" CACHE PATH "Path to Vulkan SDK (optional; used for loader on Windows)")
+# The Vulkan SDK of this machine: on Windows its Lib/vulkan-1.lib and Bin/vulkan-1.dll (else the vendored external/Vulkan-Loader), on a desktop
+# its glslc. Empty takes the VULKAN_SDK the SDK's installer puts in the environment, the one the shader cook finds slangc by at run time
+# (FindShaderTool), so a newer SDK needs no edit; a -D or CMakeUserPresets.json names another. The normal variable hides the cache entry for
+# every scope below this one, the game's included
+set(VULKAN_SDK "" CACHE PATH "Vulkan SDK folder; empty: the VULKAN_SDK environment variable")
+if(NOT VULKAN_SDK AND DEFINED ENV{VULKAN_SDK})
+    file(TO_CMAKE_PATH "$ENV{VULKAN_SDK}" VULKAN_SDK)
+endif()
 if(ENGINE_WITH_VULKAN)
     add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Vulkan)
 endif()
