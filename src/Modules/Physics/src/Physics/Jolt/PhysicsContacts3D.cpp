@@ -95,6 +95,8 @@ namespace BECore {
                 const Vec3 point = ToVec3(noted.point) * units;
                 const Vec3 normal = ToVec3(noted.normal);
                 if (begins) {
+                    fresh.point = point;
+                    fresh.normal = normal;
                     Add(state, PhysicsContactKind::BeginTouch, touch.a, touch.b, point, normal);
                 }
                 // A pair at rest is pressed together by gravity alone, so a threshold of 0 would call every touch a hit
@@ -113,6 +115,19 @@ namespace BECore {
             }
             state.begun.clear();
             eastl::sort(state.touching.begin(), state.touching.end(), [](const PhysicsTouch3D& left, const PhysicsTouch3D& right) { return left.key < right.key; });
+        }
+
+        /// Moves the pairs that the listener kept places of to where the step last saw them. Not sorted: those of one pair came in the order of the
+        /// collision steps, so the last one stays
+        void ReadPlaces(PhysicsWorld3DState& state) {
+            const float units = state.built.unitsPerMeter;
+            for (const PhysicsRawContact3D& noted : state.places) {
+                const auto found = FindTouch(state.touching, noted.key);
+                if (found != state.touching.end()) {
+                    found->point = ToVec3(noted.point) * units;
+                    found->normal = ToVec3(noted.normal);
+                }
+            }
         }
 
     }  // namespace
@@ -140,13 +155,15 @@ namespace BECore {
         }
         state.pendingEnds.clear();
 
-        state.listener.Take(state.noted);
+        state.listener.Take(state.noted, state.places);
         // One order whatever thread said what first, so the arrays are the same with any number of workers
         eastl::sort(state.noted.begin(), state.noted.end(),
                     [](const PhysicsRawContact3D& left, const PhysicsRawContact3D& right) { return left.key != right.key ? left.key < right.key : left.kind < right.kind; });
         ReadEnds(state);
         ReadBegins(state);
+        ReadPlaces(state);
         state.noted.clear();
+        state.places.clear();
     }
 
     void KeepPhysicsPairsOf(PhysicsWorld3DState& state, const JPH::BodyID& body) {
@@ -173,6 +190,7 @@ namespace BECore {
         state.touching.clear();
         state.pendingEnds.clear();
         state.noted.clear();
+        state.places.clear();
         state.begun.clear();
         state.listener.Clear();
     }

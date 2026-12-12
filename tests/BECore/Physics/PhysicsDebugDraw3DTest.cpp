@@ -78,6 +78,31 @@ namespace BECore::Tests {
             return near;
         }
 
+        /// The one contact drawn, alone: a point where the camera shows @p place and a normal straight up from it, as from a floor listed before what rests on it
+        void ExpectContactAt(const Vector<GeometryVertex>& vertices, const Vec3& place, float reach) {
+            constexpr float kNormalMetres = 0.3f;
+            ASSERT_EQ(CountColor(vertices, b2_colorBlue), 4u);
+            ASSERT_EQ(CountColor(vertices, b2_colorDimGray), 4u);
+            ASSERT_EQ(vertices.size(), 8u);
+            Vec2 middle;
+            for (const GeometryVertex& vertex : vertices) {
+                if (IsColor(vertex.color, b2_colorBlue)) {
+                    middle = middle + Vec2{vertex.x, vertex.y} * 0.25f;
+                }
+            }
+            EXPECT_NEAR(middle.x, Project(place).x, reach);
+            EXPECT_NEAR(middle.y, Project(place).y, reach);
+            const Vec2 tip{middle.x, middle.y - kNormalMetres * (Project(place + Vec3{1.0f, 0.0f, 0.0f}).x - Project(place).x)};
+            float top = middle.y;
+            for (const GeometryVertex& vertex : vertices) {
+                if (IsColor(vertex.color, b2_colorDimGray)) {
+                    EXPECT_LE(DistanceToSegment({vertex.x, vertex.y}, middle, tip), kLineReach) << vertex.x << ", " << vertex.y;
+                    top = eastl::min(top, vertex.y);
+                }
+            }
+            EXPECT_NEAR(top, tip.y, kLineReach);
+        }
+
         class PhysicsDebugDraw3DTest : public PhysicsModelScene3DTest {
         protected:
             void SetUp() override {
@@ -294,10 +319,76 @@ namespace BECore::Tests {
         EXPECT_EQ(log.Count(LogLevel::Warning, {}), 0u);
     }
 
+    TEST_F(PhysicsDebugDraw3DTest, AContactShowsItsPointAndNormalAlsoAsleepAndGoesWithTheBody) {
+        const ScopedDebugDraw debug;
+        debug->shapes = false;
+        ASSERT_NO_FATAL_FAILURE(LoadSeen(Format("{}{}", ContactFloor3D(), ContactBall3D("Ball", 1.0f, 0.5f))));
+        EXPECT_TRUE(Draw().empty());
+        Step(2);
+        ASSERT_NO_FATAL_FAILURE(ExpectContactAt(Draw(), {1.0f, 0.0f, 0.0f}, 1.5f));
+
+        Step(kSettleSteps);
+        ASSERT_FALSE(Component<RigidBodyComponent>("Ball").IsAwake());
+        ASSERT_NO_FATAL_FAILURE(ExpectContactAt(Draw(), {1.0f, 0.0f, 0.0f}, 1.5f));
+        debug->contacts = false;
+        EXPECT_TRUE(Draw().empty());
+        debug->contacts = true;
+
+        Main().GetRootNode().RemoveChild(&Node("Ball"));
+        Step();
+        EXPECT_TRUE(Draw().empty());
+    }
+
+    TEST_F(PhysicsDebugDraw3DTest, AContactFollowsABodyThatSlidesWhileItsLayerIsOn) {
+        const ScopedDebugDraw debug;
+        debug->shapes = false;
+        ASSERT_NO_FATAL_FAILURE(LoadSeen(Format("{}{}", ContactFloor3D(), ContactBall3D("Ball", -3.0f, 0.5f))));
+        Step(2);
+        Component<RigidBodyComponent>("Ball").SetLinearVelocity({4.0f, 0.0f, 0.0f});
+
+        Step(kStepsPerSecond / 2);
+
+        const float x = Require(Node("Ball").FindTransform()).GetPosition().x;
+        ASSERT_GT(x, -2.0f);
+        // The contacts of a step are found before the bodies move, so the point is a step behind the ball
+        ASSERT_NO_FATAL_FAILURE(ExpectContactAt(Draw(), {x, 0.0f, 0.0f}, 4.0f));
+    }
+
+    TEST_F(PhysicsDebugDraw3DTest, TheContactsLayerChangesNothingOfTheContactArrays) {
+        const ScopedDebugDraw debug;
+        // A threshold that pairs already touching reach, so that what the layer adds runs beside every kind of record
+        String nodes = Format("{}{}", R"(<node name="World3D"><components><component type="PhysicsWorld3DComponent" hitSpeedThreshold="0.05"/></components></node>)", ContactFloor3D());
+        for (int i = 0; i < 12; ++i) {
+            nodes += ContactBall3D(Format("Ball{}", i), 0.35f * static_cast<float>(i % 3), 0.6f + 1.05f * static_cast<float>(i));
+        }
+        const auto run = [&](bool contacts, uint32_t threads) {
+            debug->contacts = contacts;
+            Load(nodes);
+            Physics3D().SetThreadCount(threads);
+            String log;
+            for (int i = 0; i < 3 * kStepsPerSecond; ++i) {
+                Step();
+                log += DumpContacts();
+            }
+            return log;
+        };
+        const String off = run(false, 1);
+        EXPECT_NE(off.find("BeginTouch"), String::npos);
+        EXPECT_NE(off.find("EndTouch"), String::npos);
+        EXPECT_NE(off.find("Hit"), String::npos);
+
+        EXPECT_EQ(run(true, 1), off);
+#if !BE_SINGLE_THREAD
+        EXPECT_EQ(run(true, 8), off);
+        EXPECT_GT(Physics3D().GetThreadCount(), 1u);
+#endif
+    }
+
     TEST_F(PhysicsDebugDraw3DTest, ASteadyFrameAllocatesNothing) {
         const ScopedDebugDraw debug;
         debug->bounds = true;
-        const String nodes = Format("{}{}{}", BodyNode("Sphere", -3.0f, 0.0f, "Static", kSphere),
+        // The ball rests on the floor from the first step, so the frames of the built world draw a contact too
+        const String nodes = Format("{}{}{}{}{}", ContactFloor3D(), ContactBall3D("Ball", -6.0f, 0.5f), BodyNode("Sphere", -3.0f, 0.0f, "Static", kSphere),
                                     BodyNode("Hull", 0.0f, 0.0f, "Static", Format(R"(<component type="ConvexHullColliderComponent" model="{}"/>)", ModelFile("gem.glb"))),
                                     BodyNode("Mesh", 3.0f, 0.0f, "Static", Format(R"(<component type="MeshColliderComponent" model="{}"/>)", ModelFile("big.glb"))));
         ASSERT_NO_FATAL_FAILURE(LoadSeen(nodes));

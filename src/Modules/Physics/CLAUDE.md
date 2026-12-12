@@ -91,13 +91,13 @@ A `JointComponent` (revolute, prismatic, distance, weld) joins the bodies of two
 
 ## Debug draw
 
-`PhysicsDebugDraw` is one switch for the process, off by default, not saved and with no config key. While it is on, a world draws itself over its scene (`SceneSystem::DrawOverlay()`), in-game UI included.
+`PhysicsDebugDraw` is one switch for the process, off by default, not saved and with no config key. While it is on, the world of a scene's kind draws over it (`SceneSystem::DrawOverlay()`), in-game UI included. The 3D one: `src/Physics/Jolt/CLAUDE.md`, "3D world".
 
-- Layers of the options: shape outlines in Box2D's colours, which tell the body type and sleep apart; contact points and normals; the boxes of the broad phase; joints, however they were made.
-- Box2D's callbacks fill a buffer of triangles that the world keeps (`Internal/PhysicsDebugGeometry`), drawn by one `DrawGeometry()` call outside the draw counters, so the frame statistics stay those of the scene.
+- Layers: shape outlines in Box2D's colours, which tell type and sleep apart; contacts; AABBs; joints.
+- In 2D Box2D's callbacks fill a buffer of triangles that the world keeps (`Internal/PhysicsDebugGeometry`), drawn by one `DrawGeometry()` call outside the draw counters, so the frame statistics stay those of the scene.
 - The control method `physics_debug_draw {enabled?, shapes?, bounds?, contacts?, joints?}` (`PhysicsDebugControl`, registered by `Application`) sets what is given and answers every option; a given one that is no boolean is `invalid_params` and changes nothing.
 - No text is shown. Box2D finds bodies by their shapes in the render output, so a joint or a contact of bodies with none there is left out.
-- While a scene has no Box2D world (never stepped, or dropped) the `shapes` layer outlines the colliders from the components, placed by the functions of the step; what a world would refuse is left out and nothing is logged or changed. There are no contacts, AABBs, joints or sleep state then, and a dynamic body shows as awake.
+- While a 2D scene has no world (never stepped, or dropped) the `shapes` layer outlines the colliders from the components, placed by the functions of the step; what a world would refuse is left out and nothing is logged or changed. There are no contacts, AABBs, joints or sleep state then, and a dynamic body shows as awake.
 
 ## Editor handles
 

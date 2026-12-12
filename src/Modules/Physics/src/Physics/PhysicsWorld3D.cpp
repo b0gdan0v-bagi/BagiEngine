@@ -129,6 +129,8 @@ namespace BECore {
             state.world.GetSystem().OptimizeBroadPhase();
         }
         state.listener.SetHitSpeed(state.built.hitSpeedThreshold);
+        const PhysicsDebugDrawOptions& debug = PhysicsDebugDraw::GetInstance().GetOptions();
+        state.listener.SetKeepPlaces(debug.enabled && debug.contacts);
         const Time::Clock::time_point updateStart = Time::Clock::now();
         const JPH::EPhysicsUpdateError error = state.world.Step(deltaTime);
         state.stepMs = std::chrono::duration<float, std::milli>(Time::Clock::now() - updateStart).count();

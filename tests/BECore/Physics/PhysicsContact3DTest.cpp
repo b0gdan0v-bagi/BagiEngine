@@ -11,7 +11,6 @@
 #include <Physics/Components/PhysicsWorld3DComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Components/SphereColliderComponent.h>
-#include <bit>
 
 namespace BECore::Tests {
 
@@ -30,20 +29,6 @@ namespace BECore::Tests {
 
         class PhysicsContact3DTest : public PhysicsContactScene3DTest {
         protected:
-            /// Every contact of the last step as lines, floats by their bits: equal text is equal arrays
-            String Dump() const {
-                String lines;
-                for (const PhysicsContactKind kind : {PhysicsContactKind::EndTouch, PhysicsContactKind::BeginTouch, PhysicsContactKind::Hit}) {
-                    for (const PhysicsContact& contact : Contacts(kind)) {
-                        lines += Format("{} {}>{} {:08x} {:08x} {:08x} {:08x} {:08x} {:08x} {:08x}\n", EnumUtils<PhysicsContactKind>::ToString(kind).data(), NameOf(contact.a).c_str(),
-                                        NameOf(contact.b).c_str(), std::bit_cast<uint32_t>(contact.point.x), std::bit_cast<uint32_t>(contact.point.y), std::bit_cast<uint32_t>(contact.point.z),
-                                        std::bit_cast<uint32_t>(contact.normal.x), std::bit_cast<uint32_t>(contact.normal.y), std::bit_cast<uint32_t>(contact.normal.z),
-                                        std::bit_cast<uint32_t>(contact.approachSpeed));
-                    }
-                }
-                return lines;
-            }
-
             bool IsAsleep(StringView node) const {
                 const JPH::BodyID id = Physics3D().GetState().bodies.Get(Component<RigidBodyComponent>(node)).body;
                 const JPH::Body* const body = id.IsInvalid() ? nullptr : JoltSystem().GetBodyLockInterfaceNoLock().TryGetBody(id);
@@ -225,7 +210,7 @@ namespace BECore::Tests {
             String log;
             for (int i = 0; i < 4 * kStepsPerSecond; ++i) {
                 Step();
-                log += Dump();
+                log += DumpContacts();
             }
             return log;
         };

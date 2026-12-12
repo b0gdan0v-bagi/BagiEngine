@@ -33,6 +33,10 @@ namespace BECore {
 
     namespace {
 
+        // A contact as Box2D's draw shows one that lasts: the size of its point and the length of its normal
+        constexpr float kContactPointPixels = 5.0f;
+        constexpr float kContactNormalMetres = 0.3f;
+
         /// The colour Box2D's draw gives the same thing, so both worlds read alike
         Color ToColor(b2HexColor color) {
             return ToDebugColor(static_cast<uint32_t>(color));
@@ -223,6 +227,14 @@ namespace BECore {
             }
         }
 
+        void CollectWorldContacts(PhysicsWorld3DState& state) {
+            const float length = kContactNormalMetres * state.built.unitsPerMeter;
+            for (const PhysicsTouch3D& touch : state.touching) {
+                state.debugWireframe.AddLine(touch.point, touch.point + touch.normal * length, ToColor(b2_colorDimGray));
+                state.debugWireframe.AddPoint(touch.point, kContactPointPixels, ToColor(b2_colorBlue));
+            }
+        }
+
         /// Makes the preview shape of @p record anew where what it was made for is no longer so; true when that asked for a model
         bool UpdatePreview(PhysicsWorld3DState& state, PhysicsColliderRecord3D& record, const ColliderPlacement3D& placement) {
             const ColliderComponent& collider = *record.component;
@@ -300,7 +312,7 @@ namespace BECore {
 
     void DrawPhysicsDebug3D(PhysicsWorld3DState& state, const Scene& scene, const PhysicsDebugDrawOptions& options, IRenderer& renderer) {
         const bool built = state.world.IsBuilt();
-        if (!options.shapes && !(built && options.bounds)) {
+        if (!options.shapes && !(built && (options.bounds || options.contacts))) {
             return;
         }
         if (FindWorldKind(&scene) != PhysicsWorldKind::ThreeD) {
@@ -321,6 +333,9 @@ namespace BECore {
             }
             if (options.bounds) {
                 CollectWorldBounds(state);
+            }
+            if (options.contacts) {
+                CollectWorldContacts(state);
             }
         }
         const Span<const int> indices = state.debugWireframe.GetIndices();

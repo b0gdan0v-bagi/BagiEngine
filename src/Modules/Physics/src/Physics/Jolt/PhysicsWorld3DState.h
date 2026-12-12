@@ -91,6 +91,7 @@ namespace BECore {
         Vector<PhysicsTouch3D> touching;               // the pairs of solid shapes in touch, sorted by key; changed only outside a step
         Vector<PhysicsTouch3D> pendingEnds;            // pairs whose body was taken away or reshaped: ended by the next read of the contacts
         Vector<PhysicsRawContact3D> noted;             // scratch of the read of the contacts
+        Vector<PhysicsRawContact3D> places;            // scratch of the read of the contacts
         Vector<PhysicsTouch3D> begun;                  // scratch of the read of the contacts
         uint64_t stepCount = 0;
         float stepMs = 0.0f;               // what the Jolt update of the last step took
