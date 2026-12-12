@@ -17,6 +17,8 @@ namespace BECore {
     /**
      * @brief A value type as `{"kind", ...}`: the members that do not apply to the kind are absent
      *
+     * `object` is the class of an `object` or a `pointer`, and the name of the math type (`MathType`) of an `opaque` that is one.
+     *
      * Reference counted because the type recurses (`element`, `key`, `alternatives`) and a member cannot hold its own type by value; a null pointer writes no key.
      * Every other `TypeSchema` struct holds a type through such a pointer too, which is never null in an answer the builders made.
      * The node is a heap object; its lists are on the scratch arena and its texts are views of the registry (names of the program), so it must die inside the scope of the answer (never cached).

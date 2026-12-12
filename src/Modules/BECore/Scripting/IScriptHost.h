@@ -1,0 +1,90 @@
+#pragma once
+
+#include <BECore/Reflection/TypeInfo.h>
+#include <BECore/Reflection/TypeRegistry.h>
+#include <BECore/Reflection/TypedRef.h>
+#include <BECore/Scripting/ScriptValue.h>
+#include <BECore/Types/Types.h>
+#include <expected>
+
+namespace BECore {
+
+    /**
+     * @brief Reflected objects as a script language sees them: handles, properties and, per value, a `ScriptValue`
+     *
+     * It knows no language: a binding turns its own values into `ScriptValue` and back and needs no reflection code. Everything a
+     * script gives (a name, a path, a value, a handle) is data: a refusal is a `ScriptError`, never an assert, and no lookup
+     * interns. Synchronous, on the main thread.
+     */
+    class IScriptHost {
+    public:
+        virtual ~IScriptHost() = default;
+
+        /// A handle that follows the root @p name: every access takes the object the root has then. The same name, the same handle
+        [[nodiscard]] virtual std::expected<ScriptHandle, ScriptError> Root(StringView name) = 0;
+
+        /// A handle of an object whose lifetime the caller owns: it must `Detach` before the object dies
+        [[nodiscard]] virtual std::expected<ScriptHandle, ScriptError> Attach(TypedRef object, bool allowInterning = false) = 0;
+
+        /// Ends @p handle and the handles of the objects under it: every later use of them is `stale_handle`
+        virtual std::expected<void, ScriptError> Detach(ScriptHandle handle) = 0;
+
+        /**
+         * @brief A handle of an object held by value under @p parent (what `ResolveObject` reaches); an empty @p path is @p parent
+         *
+         * The same pair gives the same handle. The `readonly` and `hidden` of every field passed, and `const`, hold for every access
+         * through it.
+         */
+        [[nodiscard]] virtual std::expected<ScriptHandle, ScriptError> Child(ScriptHandle parent, StringView path) = 0;
+
+        /// The type of the object of @p handle now
+        [[nodiscard]] virtual std::expected<const TypeInfo*, ScriptError> TypeOf(ScriptHandle handle) = 0;
+
+        /// The registry the types of the objects are in
+        [[nodiscard]] virtual const TypeRegistry& Registry() const = 0;
+
+        /**
+         * @brief The property @p path of @p type, for `Get` and `Set` with no path lookup; the object may be of a derived type
+         *
+         * `not_found` also for a member of a value (`position.x` of a `Vec2`): such a member is reached by the path forms only.
+         * `too_many_paths` when the host holds its limit of them.
+         */
+        [[nodiscard]] virtual std::expected<ScriptPropertyId, ScriptError> ResolveProperty(const TypeInfo& type, StringView path) = 0;
+
+        /// The math value a whole write of @p path takes, so that a binding knows what to make of its own value; none for any other path
+        [[nodiscard]] virtual Optional<MathType> MathTypeAt(const TypeInfo& type, StringView path) = 0;
+
+        /**
+         * @brief Reads a property; an object held by value is its `Child` handle
+         *
+         * A number, a bool, a math value and a text are their value, an enum its name. A list, a map or a pointer is `not_a_value`.
+         */
+        [[nodiscard]] virtual std::expected<ScriptValue, ScriptError> Get(ScriptHandle handle, ScriptPropertyId property) = 0;
+        [[nodiscard]] virtual std::expected<ScriptValue, ScriptError> Get(ScriptHandle handle, StringView path) = 0;
+
+        /**
+         * @brief Writes a property with the rules of `SetProperty`; a refused write changes nothing
+         *
+         * A math value is written whole, to a field held by value only. A handle and `monostate` are `unsupported_type`.
+         */
+        [[nodiscard]] virtual std::expected<void, ScriptError> Set(ScriptHandle handle, ScriptPropertyId property, const ScriptValue& value) = 0;
+        [[nodiscard]] virtual std::expected<void, ScriptError> Set(ScriptHandle handle, StringView path, const ScriptValue& value) = 0;
+
+        /**
+         * @brief Calls a `BE_FUNCTION` method, parameter `i` taking `arguments[i]`; the result, `monostate` for none
+         *
+         * A parameter or a result is a bool, a number, a text, an enum by name, a math value or an `Optional` of one; a method with
+         * another is `unsupported_type`. An `Optional` parameter may be left out or be `monostate`. A refused call does not run the
+         * method. The method may call back into the host.
+         */
+        [[nodiscard]] virtual std::expected<ScriptValue, ScriptError> Call(ScriptHandle handle, StringView method, Span<const ScriptValue> arguments) = 0;
+
+    protected:
+        IScriptHost() = default;
+        IScriptHost(const IScriptHost&) = default;
+        IScriptHost& operator=(const IScriptHost&) = default;
+        IScriptHost(IScriptHost&&) = default;
+        IScriptHost& operator=(IScriptHost&&) = default;
+    };
+
+}  // namespace BECore

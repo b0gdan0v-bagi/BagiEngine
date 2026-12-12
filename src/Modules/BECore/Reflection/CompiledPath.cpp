@@ -1,5 +1,7 @@
 #include "CompiledPath.h"
 
+#include <BECore/Reflection/LeafConvert.h>
+
 namespace BECore {
 
     namespace {
@@ -58,6 +60,71 @@ namespace BECore {
                 default:
                     return std::nullopt;
             }
+        }
+
+        /// The `range` applies to a number only; nothing is written on a refusal
+        template <typename T>
+        std::expected<void, LeafRefusal> Store(char* address, const PropertyValue& value, const FieldAttributes& attributes) {
+            const auto converted = ConvertLeaf<T>(value);
+            if (!converted) {
+                return std::unexpected(converted.error());
+            }
+            if constexpr (!std::is_same_v<T, bool>) {
+                if (const auto inside = CheckLeafRange(attributes, static_cast<double>(*converted)); !inside) {
+                    return inside;
+                }
+            }
+            std::memcpy(address, &*converted, sizeof(T));
+            return {};
+        }
+
+        /// A bool or a number written at @p address by its kind; empty for every other kind
+        Optional<std::expected<void, LeafRefusal>> WriteByKind(TypeKind kind, char* address, const PropertyValue& value, const FieldAttributes& attributes) {
+            switch (kind) {
+                case TypeKind::Bool:
+                    return Store<bool>(address, value, attributes);
+                case TypeKind::Int8:
+                    return Store<int8_t>(address, value, attributes);
+                case TypeKind::Int16:
+                    return Store<int16_t>(address, value, attributes);
+                case TypeKind::Int32:
+                    return Store<int32_t>(address, value, attributes);
+                case TypeKind::Int64:
+                    return Store<int64_t>(address, value, attributes);
+                case TypeKind::UInt8:
+                    return Store<uint8_t>(address, value, attributes);
+                case TypeKind::UInt16:
+                    return Store<uint16_t>(address, value, attributes);
+                case TypeKind::UInt32:
+                    return Store<uint32_t>(address, value, attributes);
+                case TypeKind::UInt64:
+                    return Store<uint64_t>(address, value, attributes);
+                case TypeKind::Float:
+                    return Store<float>(address, value, attributes);
+                case TypeKind::Double:
+                    return Store<double>(address, value, attributes);
+                default:
+                    return std::nullopt;
+            }
+        }
+
+        /// The subobject of the compiled type in @p object, or the reason there is none
+        std::expected<TypedRef, PropertyError> CompiledBase(const CompiledPath& path, TypedRef object, const TypeRegistry& registry) {
+            // The text is made for a refusal only: a long one allocates
+            const auto text = [&path] { return FormatPropertyPath(path.tail.segments, path.tail.segments.size()); };
+            if (!object || path.root == nullptr) {
+                return Refuse(PropertyErrorCode::not_found, text(), "there is no object");
+            }
+            const TypedRef base = object.type->Hash() == path.root->Hash() ? object : object.Base(*path.root, registry);
+            if (!base) {
+                return Refuse(PropertyErrorCode::type_mismatch, text(), Format("the object is a '{}', the path was compiled for '{}'", object.type->Name(), path.root->Name()));
+            }
+            return base;
+        }
+
+        /// The embedded object where the fixed part of @p path ended, in @p base
+        TypedRef EmbeddedOwner(const CompiledPath& path, TypedRef base) {
+            return TypedRef{static_cast<char*>(base.object) + path.ownerOffset, path.owner, base.isConst};
         }
 
     }  // namespace
@@ -155,22 +222,45 @@ namespace BECore {
     }
 
     std::expected<PropertyValue, PropertyError> ReadCompiled(const CompiledPath& path, TypedRef object, const TypeRegistry& registry) {
-        const String text = FormatPropertyPath(path.tail.segments, path.tail.segments.size());
-        if (!object || path.root == nullptr) {
-            return Refuse(PropertyErrorCode::not_found, text, "there is no object");
-        }
-        const TypedRef base = object.type->Hash() == path.root->Hash() ? object : object.Base(*path.root, registry);
+        const auto base = CompiledBase(path, object, registry);
         if (!base) {
-            return Refuse(PropertyErrorCode::type_mismatch, text, Format("the object is a '{}', the path was compiled for '{}'", object.type->Name(), path.root->Name()));
+            return std::unexpected(base.error());
         }
 
         if (path.IsFixed()) {
-            if (const Optional<PropertyValue> value = ReadByKind(path.type->kind, static_cast<const char*>(base.ConstAddress()) + path.offset)) {
+            if (const Optional<PropertyValue> value = ReadByKind(path.type->kind, static_cast<const char*>(base->ConstAddress()) + path.offset)) {
                 return *value;
             }
         }
-        const TypedRef owner{static_cast<char*>(base.object) + path.ownerOffset, path.owner, base.isConst};
-        return GetProperty(owner, path.tail);
+        return GetProperty(EmbeddedOwner(path, *base), path.tail);
+    }
+
+    std::expected<void, PropertyError> WriteCompiled(const CompiledPath& path, TypedRef object, const PropertyValue& value, const SetOptions& options, const TypeRegistry& registry) {
+        const auto base = CompiledBase(path, object, registry);
+        if (!base) {
+            return std::unexpected(base.error());
+        }
+        // Before anything else: `SetProperty` on the embedded object below does not see the attributes of the fields above it
+        const auto refused = [&path](PropertyErrorCode code, const String& reason) { return Refuse(code, FormatPropertyPath(path.tail.segments, path.tail.segments.size()), reason); };
+        if (base->isConst) {
+            return refused(PropertyErrorCode::read_only, "the object is const");
+        }
+        if (path.hidden) {
+            return refused(PropertyErrorCode::hidden, "a hidden field cannot be written");
+        }
+        if (path.readOnly) {
+            return refused(PropertyErrorCode::read_only, "the field is read-only");
+        }
+
+        if (path.IsFixed()) {
+            if (const auto written = WriteByKind(path.type->kind, static_cast<char*>(base->object) + path.offset, value, path.leaf)) {
+                if (!written->has_value()) {
+                    return refused(written->error().code, written->error().reason);
+                }
+                return {};
+            }
+        }
+        return SetProperty(EmbeddedOwner(path, *base), path.tail, value, options);
     }
 
 }  // namespace BECore
