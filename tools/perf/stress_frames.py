@@ -23,7 +23,7 @@ the loads of the `sprites` scene (`tools/stress/src/Stress/CLAUDE.md`; `--churn`
 game too. A run of `physics` or `physics3d` is stepped further: its scene is measured only once it is ready, which the ramp waits for at every step.
 
 `--scene cubes` and `crowd` are 3D, so they take `--backend vulkan` or `sdl-gpu-api` and are refused on the others (`--no-shadow` passes
-`--stress-no-shadow`, `--no-culling` passes `--stress-no-culling`). A game that finds no 3D on a backend that should have it quits without a line, which is an error with its words.
+`--stress-no-shadow`, `--no-culling` passes `--stress-no-culling`, `--lod` of `crowd` passes `--stress-lod`). A game that finds no 3D on a backend that should have it quits without a line, which is an error with its words.
 """
 
 import argparse
@@ -113,6 +113,8 @@ def stress_flags(args: argparse.Namespace) -> list[str]:
         flags.append("--stress-no-shadow")
     if args.no_culling:
         flags.append("--stress-no-culling")
+    if args.lod:
+        flags.append("--stress-lod")
     if args.trace:
         flags.append(f"--trace={Path(args.trace).resolve()}")
     return flags
@@ -244,6 +246,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--physics-floor", choices=PHYSICS_FLOORS, help="what the floor of the physics3d scene is made of (the game's default: box)")
     parser.add_argument("--no-shadow", action="store_true", help="draw a 3D scene without its shadow map (--stress-no-shadow)")
     parser.add_argument("--no-culling", action="store_true", help="draw what is out of a 3D scene's view too (--stress-no-culling)")
+    parser.add_argument("--lod", action="store_true", help="show the figure of the crowd scene with its levels of detail (--stress-lod)")
     parser.add_argument("--chunk", type=int, default=DEFAULT_CHUNK, help=f"frames per step (default {DEFAULT_CHUNK})")
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_SECONDS, help=f"seconds the whole run may take (default {DEFAULT_TIMEOUT_SECONDS:g})")
     parser.add_argument("--trace", help="record a Chrome trace into this file (a profile build)")

@@ -28,6 +28,8 @@ namespace BECore::Stress {
         BE_CLASS(StressCrowdComponent, CATEGORY = animation)
     public:
         static constexpr auto defaultModel = "assets/models/crowd_figure.glb"_intern;
+        /// The same figure with lower levels of detail, shown under `--stress-lod`
+        static constexpr auto lodModel = "assets/models/crowd_figure_lod.glb"_intern;
 
         StressCrowdComponent() = default;
         ~StressCrowdComponent() override = default;
@@ -37,9 +39,10 @@ namespace BECore::Stress {
 
         void OnAttached() override;
 
-        /// The file every character shows, for a test that has not the app's content mounted; before the first update
-        void SetModelSource(PoolString model) {
+        /// The files the characters show, without and with `--stress-lod`, for a test that has not the app's content mounted; before the first update
+        void SetModelSources(PoolString model, PoolString withLevels) {
             _model = model;
+            _lodModel = withLevels;
         }
 
     private:
@@ -55,7 +58,8 @@ namespace BECore::Stress {
         void DropCulling();
 
         Vector<Character> _characters;
-        PoolString _model = defaultModel;
+        PoolString _model = defaultModel;  // what every character shows, settled at the first update
+        PoolString _lodModel = lodModel;
         uint64_t _builtVersion = 0;  // the StressState version the crowd was last brought to; 0 is never a version
     };
 

@@ -155,6 +155,7 @@ namespace BECore::Stress {
         line.AddInteger("frames", result.frames);
         line.AddNumber("gpuMs", result.stages.gpuMs);
         line.AddBool("interleave", context.interleave);
+        line.AddBool("lod", context.target.lod);
         line.AddBool("manualClock", context.manualClock);
         line.AddText("measure", ToFlagValue(measure));
         line.AddInteger("measureFrames", kMeasureFrames);

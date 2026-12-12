@@ -56,6 +56,7 @@ namespace BECore::Stress::Tests {
                                          "gpuMsP50",
                                          "gpuMsP99",
                                          "interleave",
+                                         "lod",
                                          "manualClock",
                                          "mix",
                                          "physicsFloor",
@@ -102,7 +103,7 @@ namespace BECore::Stress::Tests {
             context.load.physicsMode = StressPhysicsMode::Settled;
             context.load.physicsThreads = 8;
             context.physicsThreads = 3;
-            context.target = {.backend = "sdl-gpu-api", .platform = "macOS", .shadow = true, .culling = true};
+            context.target = {.backend = "sdl-gpu-api", .platform = "macOS", .shadow = true, .culling = true, .lod = true};
             return context;
         }
 
@@ -478,6 +479,7 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(GetParamString(parsed.Root(), "platform").value_or(""), "macOS");
         EXPECT_EQ(GetParamBool(parsed.Root(), "shadow"), Optional(true));
         EXPECT_EQ(GetParamBool(parsed.Root(), "culling"), Optional(true));
+        EXPECT_EQ(GetParamBool(parsed.Root(), "lod"), Optional(true));
         EXPECT_EQ(GetParamInt(parsed.Root(), "count").value_or(0), 300);
         EXPECT_EQ(GetParamInt(parsed.Root(), "frames").value_or(0), 100);
         EXPECT_EQ(GetParamInt(parsed.Root(), "warmup").value_or(0), 30);

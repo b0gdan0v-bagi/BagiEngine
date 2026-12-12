@@ -313,6 +313,7 @@ namespace BECore::Stress {
         line.AddNumber("gpuMsP50", summary.stagesP50.gpuMs);
         line.AddNumber("gpuMsP99", summary.gpuMsP99);
         line.AddBool("interleave", context.interleave);
+        line.AddBool("lod", context.target.lod);
         line.AddBool("manualClock", context.manualClock);
         line.AddBool("mix", context.load.mix);
         line.AddText("physicsFloor", ToFlagValue(context.load.physicsFloor));

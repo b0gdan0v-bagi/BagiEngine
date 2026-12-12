@@ -61,6 +61,7 @@ namespace BECore::Stress {
         inline constexpr StringView kNoBatching = "--stress-no-batching";
         inline constexpr StringView kNoShadow = "--stress-no-shadow";
         inline constexpr StringView kNoCulling = "--stress-no-culling";
+        inline constexpr StringView kLod = "--stress-lod";
         inline constexpr StringView kAtlases = "--stress-atlases";
         inline constexpr StringView kLanguage = "--stress-language";
         inline constexpr StringView kSpriteSize = "--stress-sprite-size";
@@ -99,6 +100,7 @@ namespace BECore::Stress {
         bool noBatching = false;                 // the renderer's 2D batcher is turned off at the first update: the comparison of a GPU backend with and without it
         bool noShadow = false;                   // the scenes `cubes` and `crowd` draw no shadow map
         bool noCulling = false;                  // the scenes `cubes` and `crowd` also draw what the camera and the light's box cannot see
+        bool lod = false;                        // the scene `crowd` shows its figure with levels of detail
         uint32_t atlases = kDefaultAtlases;
         StressLanguage language = StressLanguage::En;
         StressLoad load;
@@ -125,6 +127,7 @@ namespace BECore::Stress {
      * | --stress-no-batching | bare flag |
      * | --stress-no-shadow | bare flag |
      * | --stress-no-culling | bare flag |
+     * | --stress-lod | bare flag |
      * | --stress-atlases= | kMinAtlases..kMaxAtlases |
      * | --stress-language= | en, ru |
      * | --stress-sprite-size= | 1..kMaxSpriteSize |

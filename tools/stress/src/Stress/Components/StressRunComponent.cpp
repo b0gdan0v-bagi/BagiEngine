@@ -173,6 +173,7 @@ namespace BECore::Stress {
         const bool loadIn3D = IsLoadIn3D(stress.GetState().GetScene());
         target.shadow = loadIn3D && !stress.GetSettings().noShadow;
         target.culling = loadIn3D && !stress.GetSettings().noCulling;
+        target.lod = stress.GetState().GetScene() == StressScene::Crowd && stress.GetSettings().lod;
         return target;
     }
 

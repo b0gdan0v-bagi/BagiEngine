@@ -13,7 +13,7 @@
 | `StressPhysics` | `physics` | N balls in a box, a body each |
 | `StressPhysics3D` | `physics3d` | N objects of one shape in a box in 3D, Jolt |
 | `StressCubes` | `cubes` | N lit cubes in 3D, instanced, with a shadow map |
-| `StressCrowd` | `crowd` | N animated characters in 3D with a shadow map |
+| `StressCrowd` | `crowd` | N animated characters in 3D with a shadow map, with levels of detail on a flag |
 | `StressRmlUi` | `rmlui` | N RmlUi documents and a scrollable panel; only with `ENGINE_UI_RMLUI` |
 
 Each scene has a node `Field` for the scene's component and a node `Run` (after it) for `StressRunComponent`. `config/SceneConfig.xml` is kept at the engine's content version by `ContentFilesVersionTest`. `tests/StressSceneFixture.h` puts the shipped scene file on a `RecordingRenderer` with the `StressGame` active: the setup of every scene component's test.

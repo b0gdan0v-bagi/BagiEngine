@@ -38,6 +38,7 @@ namespace BECore::Stress::Tests {
         EXPECT_FALSE(result->noBatching);
         EXPECT_FALSE(result->noShadow);
         EXPECT_FALSE(result->noCulling);
+        EXPECT_FALSE(result->lod);
         EXPECT_EQ(result->atlases, 4u);
         EXPECT_EQ(result->language, StressLanguage::En);
         EXPECT_EQ(result->load.spriteSize, 0u);
@@ -56,7 +57,7 @@ namespace BECore::Stress::Tests {
 
     TEST(StressSettingsTest, EveryFlagIsRead) {
         const auto result = Parse({"--stress-scene=ui", "--stress-count=300", "--stress-frames=600", "--stress-warmup=0", "--stress-ramp", "--stress-measure=cpu", "--stress-budget-ms=8.5",
-                                   "--stress-interleave", "--stress-no-batching", "--stress-no-shadow", "--stress-no-culling", "--stress-atlases=8", "--stress-language=ru"});
+                                   "--stress-interleave", "--stress-no-batching", "--stress-no-shadow", "--stress-no-culling", "--stress-lod", "--stress-atlases=8", "--stress-language=ru"});
         ASSERT_TRUE(result.has_value());
         EXPECT_EQ(result->scene, StressScene::Ui);
         EXPECT_EQ(result->count, 300u);
@@ -69,6 +70,7 @@ namespace BECore::Stress::Tests {
         EXPECT_TRUE(result->noBatching);
         EXPECT_TRUE(result->noShadow);
         EXPECT_TRUE(result->noCulling);
+        EXPECT_TRUE(result->lod);
         EXPECT_EQ(result->atlases, 8u);
         EXPECT_EQ(result->language, StressLanguage::Ru);
     }
@@ -231,6 +233,7 @@ namespace BECore::Stress::Tests {
         ExpectErrorNaming({"--stress-interleave=yes"}, "--stress-interleave");
         ExpectErrorNaming({"--stress-no-batching=1"}, "--stress-no-batching");
         ExpectErrorNaming({"--stress-no-culling=1"}, "--stress-no-culling");
+        ExpectErrorNaming({"--stress-lod=1"}, "--stress-lod");
     }
 
     TEST(StressSettingsTest, TheFirstOfARepeatedFlagWins) {

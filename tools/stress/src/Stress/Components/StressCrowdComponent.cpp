@@ -47,6 +47,9 @@ namespace BECore::Stress {
             if (context->GetSettings().noCulling) {
                 DropCulling();
             }
+            if (context->GetSettings().lod) {
+                _model = _lodModel;
+            }
         }
         _builtVersion = context->GetState().Version();
         Rebuild(context->GetState().GetCount());
