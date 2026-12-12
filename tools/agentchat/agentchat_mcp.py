@@ -33,7 +33,7 @@ import agentchat_files  # noqa: E402
 import bagi_mcp  # noqa: E402
 from agentchat_group import DEFAULT_LABEL, TurnGroup  # noqa: E402
 from agentchat_tools import ARTGEN_TOOLS, CONTENT_TOOLS, CONTEXT_TOOLS, GROUP_ENDING_TOOLS, REMOTE_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME  # noqa: E402
-from bagi_control_client import DEFAULT_HOST, DEFAULT_PORT, ConnectionClosed, ControlError, HandshakeError  # noqa: E402
+from bagi_control_client import DEFAULT_HOST, DEFAULT_PORT, BagiControlClient, ConnectionClosed, ControlError, HandshakeError  # noqa: E402
 from bagi_session import GameSession, SessionError  # noqa: E402
 from mcp.server.mcpserver import Image, MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
@@ -58,7 +58,10 @@ Not served: image generation, the game's files, edit groups, running the game.
 """
 
 # No host, port or reason: they are the gateway's own, and the person at the other end can act on none of them
-REMOTE_NOT_REACHABLE = "the editor is not reachable: open the project's page or start the editor with --control, then try again (a write that was under way may have been applied, so read before repeating it)"
+REMOTE_NOT_REACHABLE = (
+    "the editor is not reachable: open the project's page and keep it visible (a hidden tab runs no frame), or start the editor with --control, "
+    "then try again (a write that was under way may have been applied, so read before repeating it)"
+)
 
 
 @dataclass(frozen=True)
@@ -97,11 +100,13 @@ class EditorLink:
     The model's program may send tool calls together and the SDK runs a tool on a worker thread, but the control connection is one request and
     one answer at a time (BagiControlClient is not thread-safe): every tool holds `lock` for the whole call, so calls queue instead of mixing up ids."""
 
-    def __init__(self, host: str, port: int, label: str = DEFAULT_LABEL, profile: Profile = STDIO) -> None:
+    def __init__(
+        self, host: str, port: int, label: str = DEFAULT_LABEL, profile: Profile = STDIO, client_factory: Callable[..., BagiControlClient] = BagiControlClient
+    ) -> None:
         self.host = host
         self.port = port
         self.profile = profile
-        self.session = GameSession(client_name=CLIENT_NAME)
+        self.session = GameSession(client_name=CLIENT_NAME, client_factory=client_factory)
         self.group = None if profile.remote else TurnGroup(self.session.call, label)
         self.lock = threading.RLock()
 

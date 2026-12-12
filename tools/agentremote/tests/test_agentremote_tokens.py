@@ -41,7 +41,15 @@ def test_a_revocation_holds_for_a_store_that_has_already_read_the_file(tmp_path)
     assert serving.records()[0].revoked
 
 
-@pytest.mark.parametrize("host, port", [("192.168.0.5", 8765), ("0.0.0.0", 8765), ("example.com", 8765), ("", 8765), ("127.0.0.1", 0), ("127.0.0.1", 70000), ("127.0.0.1", "8765")])
+def test_a_token_with_no_editor_is_the_users_tab_and_keeps_that_over_a_read(tmp_path):
+    path = tmp_path / "tokens.json"
+    token, record = TokenStore(path).issue("alice")
+
+    assert (record.host, record.port) == (None, None)
+    assert TokenStore(path).verify(token) == record
+
+
+@pytest.mark.parametrize("host, port", [(None, 8765), ("127.0.0.1", None), ("192.168.0.5", 8765), ("0.0.0.0", 8765), ("example.com", 8765), ("", 8765), ("127.0.0.1", 0), ("127.0.0.1", 70000), ("127.0.0.1", "8765")])
 def test_an_editor_that_is_not_a_loopback_host_and_a_port_is_refused(tmp_path, host, port):
     with pytest.raises(StoreError):
         TokenStore(tmp_path / "tokens.json").issue("alice", host, port)

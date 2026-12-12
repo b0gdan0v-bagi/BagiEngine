@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Fuzzes the remote gateway: mutated HTTP requests into its ASGI app, in process (tools/agentremote/CLAUDE.md, "Fuzzing"). ctest `BagiAgentRemoteFuzz`.
+"""Fuzzes the remote gateway: mutated HTTP requests into its ASGI app, then mutated tab links (agentremote_fuzz_link.py), in process
+(tools/agentremote/CLAUDE.md, "Fuzzing"). ctest `BagiAgentRemoteFuzz`.
 
     .venv/bin/python tools/agentremote/tests/agentremote_fuzz.py [FILE ...]
 
-Replays corpus/, then BAGI_FUZZ_ITERATIONS mutations of it; with files, only those. Exit 0; 1 for a finding, whose input is written to a file; 77 without `mcp`.
+Replays corpus/, then BAGI_FUZZ_ITERATIONS mutations of it (a link input counts for several); with files, only those. Exit 0; 1 for a finding, whose input is
+written to a file; 77 without `mcp`.
 """
 
+import concurrent.futures
 import importlib.util
 import json
 import logging
@@ -101,15 +104,16 @@ async def drive(app, scope: dict, body: bytes) -> tuple[int | None, bytes]:
 
 
 class LogWatch(logging.Handler):
-    """Formats every line, so that one that cannot be formatted is seen, and notes those that hold the token."""
+    """Formats every line, so that one that cannot be formatted is seen, and notes those that hold one of the secrets."""
 
-    def __init__(self, token: str) -> None:
+    def __init__(self, *secrets: str) -> None:
         super().__init__()
-        self.token = token
+        self.secrets = secrets
         self.leaks: list[str] = []
 
     def emit(self, record: logging.LogRecord) -> None:
-        if self.token in self.format(record):
+        line = self.format(record)
+        if any(secret in line for secret in self.secrets):
             self.leaks.append(record.name)
 
 
@@ -128,7 +132,7 @@ class Target:
         before = len(self.editor.requests)
         try:
             status, answer = self.portal.start_task_soon(drive, self.app, scope, body).result(REQUEST_LIMIT_S)
-        except TimeoutError as error:
+        except concurrent.futures.TimeoutError as error:  # the builtin TimeoutError only from Python 3.11
             raise Finding(f"no answer in {REQUEST_LIMIT_S:.0f} s") from error
         except Exception as error:
             raise Finding(f"an exception left the app: {type(error).__name__}: {error}") from error
@@ -162,7 +166,7 @@ def _other_call(rng: random.Random, message: dict, tools: list) -> None:
     message["params"] = {"name": tool.name, "arguments": arguments, **meta}
 
 
-def _replace_member(rng: random.Random, message: object, tools: list) -> bool:
+def replace_member(rng: random.Random, message: object, tools: list) -> bool:
     """One member anywhere in the message replaced or removed; false when it has none."""
     places: list[tuple] = []
     pending = [message]
@@ -201,7 +205,7 @@ def mutate_json(rng: random.Random, data: bytes, tools: list) -> bytes:
         message = json.loads(body)
         if isinstance(message, dict) and rng.random() < 0.6:
             _other_call(rng, message, tools)
-        elif not _replace_member(rng, message, tools):
+        elif not replace_member(rng, message, tools):
             return data
         return _with_routing_headers(head, message) + separator + json.dumps(message).encode("utf-8")
     except (ValueError, RecursionError):
@@ -256,8 +260,8 @@ def check_good_request(target: Target, data: bytes) -> None:
         raise Finding(f"a good tool call is no longer answered after the run: status {status}, {answer[:SHOWN_BYTES]!r}")
 
 
-def report(finding: Finding, data: bytes) -> None:
-    handle, path = tempfile.mkstemp(prefix="agentremote-fuzz-")
+def report(finding: Finding, data: bytes, prefix: str = "agentremote-fuzz-") -> None:
+    handle, path = tempfile.mkstemp(prefix=prefix)
     with os.fdopen(handle, "wb") as file:
         file.write(data)
     print(f"FINDING: {finding}\ninput ({len(data)} bytes, saved to {path}): {data[:SHOWN_BYTES]!r}", flush=True)
@@ -268,11 +272,14 @@ def main(argv: list[str]) -> int:
         print("SKIPPED: no `mcp` package in this interpreter (tools/control/requirements.txt)")
         return EXIT_SKIPPED
     import agentremote_app
+    from agentremote_fuzz_link import fuzz_link, is_link_input
     from agentremote_tokens import TokenStore
     from anyio.from_thread import start_blocking_portal
     from fake_control_server import FakeControlServer
 
     iterations = int(os.environ.get("BAGI_FUZZ_ITERATIONS", DEFAULT_ITERATIONS))
+    link_files = [path for path in argv if is_link_input(path)]
+    http_files = [path for path in argv if path not in link_files]
     files = sorted(path for path in CORPUS_DIR.iterdir() if path.is_file())
     seeds = [path.read_bytes() for path in files]
     editor = FakeControlServer(lambda method, params: {"games": []} if method == "list_games" else {"png_base64": "AAAA"})
@@ -289,33 +296,39 @@ def main(argv: list[str]) -> int:
         root.handlers = [log]  # in place of the handler the SDK set up: nothing is printed, everything is formatted
         root.setLevel(logging.DEBUG)
         try:
-            with start_blocking_portal() as portal, portal.wrap_async_context_manager(app.run()):
-                target = Target(portal, app, editor, token, log)
-                try:
-                    if argv:
-                        for path in argv:
-                            data = Path(path).read_bytes()
-                            print(f"{path}: status {target.run(data)[0]}")
-                        return EXIT_PASSED
-                    for path, data in zip(files, seeds):
-                        check_seed(target, path.name, data)
-                    rng = random.Random(SEED)
-                    tools = sorted(portal.call(app.server.list_tools), key=lambda tool: tool.name)
-                    for _ in range(iterations):
-                        data = mutate(rng, seeds, tools)
-                        statuses[target.run(data)[0]] += 1
-                    data = (CORPUS_DIR / GOOD_SEED).read_bytes()
-                    check_good_request(target, data)
-                except Finding as finding:
-                    report(finding, data)
-                    sys.stdout.flush()
-                    os._exit(EXIT_FINDING)  # a request that hangs would hold the portal's exit for ever
+            with start_blocking_portal() as portal:
+                with portal.wrap_async_context_manager(app.run()):
+                    target = Target(portal, app, editor, token, log)
+                    try:
+                        if argv:
+                            for path in http_files:
+                                data = Path(path).read_bytes()
+                                print(f"{path}: status {target.run(data)[0]}")
+                        else:
+                            for path, data in zip(files, seeds):
+                                check_seed(target, path.name, data)
+                            rng = random.Random(SEED)
+                            tools = sorted(portal.call(app.server.list_tools), key=lambda tool: tool.name)
+                            for _ in range(iterations):
+                                data = mutate(rng, seeds, tools)
+                                statuses[target.run(data)[0]] += 1
+                            data = (CORPUS_DIR / GOOD_SEED).read_bytes()
+                            check_good_request(target, data)
+                    except Finding as finding:
+                        report(finding, data)
+                        sys.stdout.flush()
+                        os._exit(EXIT_FINDING)  # a request that hangs would hold the portal's exit for ever
+                linked = fuzz_link(portal, Path(scratch), iterations, SEED, link_files) if link_files or not argv else ""
         finally:
             editor.stop()
+    if argv:
+        return EXIT_PASSED
     answered = ", ".join(f"{status}: {count}" for status, count in sorted(statuses.items()))
-    print(f"PASSED: {len(seeds)} seeds, {iterations} mutations ({answered}), {len(editor.requests)} requests reached the editor")
+    print(f"PASSED: {len(seeds)} seeds, {iterations} mutations ({answered}), {len(editor.requests)} requests reached the editor; {linked}")
     return EXIT_PASSED
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    import agentremote_fuzz  # the link's half imports from this module by name, and a Finding has to be one class
+
+    sys.exit(agentremote_fuzz.main(sys.argv[1:]))

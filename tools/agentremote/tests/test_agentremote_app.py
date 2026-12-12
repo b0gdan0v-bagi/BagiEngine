@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 import subprocess
 import sys
 import threading
@@ -16,6 +17,7 @@ pytest.importorskip("mcp")
 import agentremote_app  # noqa: E402
 import httpx2  # noqa: E402
 from agentchat_tools import REMOTE_TOOLS  # noqa: E402
+from agentremote_link import WINDOW_S  # noqa: E402
 from agentremote_tokens import TokenStore  # noqa: E402
 from gateway_client import ACCEPT, TIMEOUT_S, answered, call_body, post, use  # noqa: E402
 
@@ -66,6 +68,14 @@ def editors():
 @pytest.fixture
 def store(tmp_path):
     return TokenStore(tmp_path / "tokens.json")
+
+
+def test_the_editor_page_dials_the_path_a_host_serves_the_link_at():
+    source = Path(agentremote_app.__file__).resolve().parents[2] / "src" / "Application" / "ControlLinkQuery.cpp"
+
+    dialled = re.search(r'kHostedPath = "([^"]*)"', source.read_text(encoding="utf-8"))
+
+    assert dialled is not None and dialled[1] == agentremote_app.MOUNT_PATH + agentremote_app.LINK_PATH
 
 
 # "legacy" is the initialize handshake of the 2025 protocol, "auto" the per-request one: the SDK serves them on separate paths
@@ -170,7 +180,7 @@ def test_requests_and_failed_authentications_per_minute_are_429_until_the_window
     assert [post(url, "bagi_wrong").status_code for _ in range(3)] == [401, 401, 429]
     assert post(url, None).headers["retry-after"] == "60"
     assert answered(post(url, other)), "a live token is not refused for the failures of others"
-    now[0] += agentremote_app.WINDOW_S
+    now[0] += WINDOW_S
     assert post(url, token).status_code == 200 and post(url, "bagi_wrong").status_code == 401
 
 

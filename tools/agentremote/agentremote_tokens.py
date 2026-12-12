@@ -13,7 +13,7 @@ import time
 from dataclasses import asdict, dataclass, fields, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any, Awaitable, Callable, Iterator
 
 TOKEN_PREFIX = "bagi_"
 TOKEN_BYTES = 32
@@ -37,15 +37,15 @@ class StoreError(Exception):
 class TokenRecord:
     id: str
     user: str
-    host: str
-    port: int
+    host: str | None  # None with `port`: the user's linked tab
+    port: int | None
     created: str
     revoked: str | None
     sha256: str
 
 
-# The gateway takes one of these: the token text to its record, or None. The file store below is one implementation; a site puts its accounts here
-Verifier = Callable[[str], TokenRecord | None]
+# The gateway takes one of these, plain or async: the token text to its record, or None. The file store below is one; a site puts its accounts here
+Verifier = Callable[[str], TokenRecord | None | Awaitable[TokenRecord | None]]
 
 
 def digest(token: str) -> str:
@@ -53,7 +53,10 @@ def digest(token: str) -> str:
 
 
 def check_editor(host: Any, port: Any) -> None:
-    """A token reaches a control endpoint of this machine only: the gateway must not become a way into the network behind it."""
+    """A token reaches a control endpoint of this machine only, or with neither host nor port the user's linked tab: the gateway must not become a way
+    into the network behind it."""
+    if host is None and port is None:
+        return
     loopback = host == "localhost"
     if isinstance(host, str) and not loopback:
         with contextlib.suppress(ValueError):
@@ -79,7 +82,7 @@ def parse(data: bytes) -> list[TokenRecord]:
     except (ValueError, KeyError, TypeError, RecursionError) as error:
         raise StoreError(f"the store does not parse ({type(error).__name__})") from error
     for record in records:
-        texts = [getattr(record, field.name) for field in fields(record) if field.name not in ("port", "revoked")]
+        texts = [getattr(record, field.name) for field in fields(record) if field.name not in ("host", "port", "revoked")]
         if not all(isinstance(text, str) for text in texts) or not isinstance(record.revoked, str | None):
             raise StoreError("a record of the store holds a value of the wrong kind")
         if len(record.sha256) != hashlib.sha256().digest_size * 2 or not HEX_DIGITS.issuperset(record.sha256):
@@ -111,8 +114,8 @@ class TokenStore:
             raise StoreError(f"{self.path} cannot be read ({type(error).__name__})") from error
         return parse(data)
 
-    def issue(self, user: str, host: str, port: int) -> tuple[str, TokenRecord]:
-        """A new token for a user's editor. The token is in the answer and nowhere else."""
+    def issue(self, user: str, host: str | None = None, port: int | None = None) -> tuple[str, TokenRecord]:
+        """A new token for a user's editor: the endpoint given, or their linked tab. The token is in the answer and nowhere else."""
         check_user(user)
         check_editor(host, port)
         token = TOKEN_PREFIX + secrets.token_urlsafe(TOKEN_BYTES)
