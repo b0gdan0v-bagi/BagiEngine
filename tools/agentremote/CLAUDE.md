@@ -6,9 +6,22 @@ The agent's tools for a client that speaks MCP over HTTP: an ASGI app that serve
 
 | File | Purpose |
 |------|---------|
+| `agentremote.py` | The command line: `issue`, `list`, `revoke` (standard library), `serve` (uvicorn) |
 | `agentremote_app.py` | `create_app(verify, ...)` and `Gateway`: the checks, the limits, the MCP app, one `EditorLink` per token |
 | `agentremote_tokens.py` | `TokenStore`, `TokenRecord`, `Verifier`; standard library only |
-| `tests/` | `.venv/bin/python -m pytest tools/agentremote/tests`: uvicorn on port 0 over fake control servers |
+| `tests/` | `.venv/bin/python -m pytest tools/agentremote/tests`: the app under uvicorn over fake control servers, a fake page behind the bridge, and a headless Debug `BagiStress` when it is built |
+
+## Running it
+
+1. **The editor to reach**, either of:
+   - a web editor page (a web Debug build dials): `python3 tools/control/bagi_bridge.py`, then open the page with the query it prints (`.claude/rules/control-web-link.md`). The agent's edits show in the tab as it makes them;
+   - a desktop editor: start it with `--editor --control`.
+2. `python3 tools/agentremote/agentremote.py issue --user NAME --port 8765`, the port being the bridge's control port or the editor's. It prints the token once, and the line that adds the gateway to Claude Code; another client takes the same URL and `Authorization` header.
+3. `.venv/bin/python tools/agentremote/agentremote.py serve [--port N] [--origin URL]` and run that line with the token in it.
+
+`list` shows the tokens and `revoke ID` ends one, also under a running server. All take `--store FILE` (default `local.tokens.json` here, git-ignored). `serve` listens on 127.0.0.1 and refuses any other `--host`: opening the gateway to a network is the owner's step. No browser origin is admitted without `--origin` (command-line agents send none). No log line of uvicorn or the SDK below a warning is printed, and there is no access log.
+
+While a tab is closed, calls say the editor is not reachable. The first call after a reload may say so too, when no call came in between: it is the one that finds the old connection dead.
 
 ## Tokens
 

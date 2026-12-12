@@ -1,6 +1,5 @@
 """The gateway (agentremote_app.py) under uvicorn, with an MCP client and with bare requests, over fake control servers."""
 
-import asyncio
 import json
 import logging
 import subprocess
@@ -16,14 +15,11 @@ pytest.importorskip("mcp")
 
 import agentremote_app  # noqa: E402
 import httpx2  # noqa: E402
-import mcp  # noqa: E402
 from agentchat_tools import REMOTE_TOOLS  # noqa: E402
 from agentremote_tokens import TokenStore  # noqa: E402
-from mcp.client.streamable_http import streamable_http_client  # noqa: E402
+from gateway_client import ACCEPT, TIMEOUT_S, answered, call_body, post, use  # noqa: E402
 
 HANDSHAKE_METHODS = ("status", "list_games", "client_hello")
-TIMEOUT_S = 30.0
-ACCEPT = "application/json, text/event-stream"
 
 
 class Editor:
@@ -70,36 +66,6 @@ def editors():
 @pytest.fixture
 def store(tmp_path):
     return TokenStore(tmp_path / "tokens.json")
-
-
-def call_body(name: str, arguments: dict | None = None) -> dict:
-    return {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments or {}}}
-
-
-def post(url: str, token: str | None, body=None, timeout: float = TIMEOUT_S, **headers: str) -> httpx2.Response:
-    """A request without an MCP client; `body` is a JSON value or the bytes themselves."""
-    sent = {"accept": ACCEPT, "content-type": "application/json", **{name.replace("_", "-"): value for name, value in headers.items()}}
-    if token is not None:
-        sent["authorization"] = f"Bearer {token}"
-    content = body if isinstance(body, bytes) else json.dumps(call_body("scene_tree") if body is None else body).encode()
-    return httpx2.post(url, content=content, headers=sent, timeout=timeout)
-
-
-def answered(response: httpx2.Response) -> str:
-    """The text of the tool's answer."""
-    assert response.status_code == 200, response.status_code
-    return response.json()["result"]["content"][0]["text"]
-
-
-def use(url: str, token: str, steps, mode: str = "auto"):
-    """Runs `await steps(client)` with an MCP client that carries the token."""
-
-    async def run():
-        async with httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}, timeout=TIMEOUT_S) as http:
-            async with mcp.Client(streamable_http_client(url, http_client=http), mode=mode) as client:
-                return await steps(client)
-
-    return asyncio.run(run())
 
 
 # "legacy" is the initialize handshake of the 2025 protocol, "auto" the per-request one: the SDK serves them on separate paths

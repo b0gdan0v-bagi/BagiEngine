@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 # The fake control server of the control tools' own tests, shared as it is
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "control"))
