@@ -66,6 +66,9 @@ namespace BECore::Fuzz {
                 CheckFinite(material.baseColorFactor);
                 CheckFinite(material.normalScale);
                 CheckFinite(material.alphaCutoff);
+                CheckFinite(material.metallicFactor);
+                CheckFinite(material.roughnessFactor);
+                CheckFinite(material.emissiveFactor);
                 FUZZ_CHECK(!material.baseColorImage || *material.baseColorImage < model.images.size());
                 FUZZ_CHECK(!material.normalImage || *material.normalImage < model.images.size());
             }
@@ -227,6 +230,9 @@ namespace BECore::Fuzz {
                 digest.Add(material.normalScale);
                 digest.Add(material.alphaMode);
                 digest.Add(material.alphaCutoff);
+                digest.Add(material.metallicFactor);
+                digest.Add(material.roughnessFactor);
+                digest.Add(material.emissiveFactor);
                 digest.Add(material.doubleSided);
             }
             digest.Add(model.images.size());

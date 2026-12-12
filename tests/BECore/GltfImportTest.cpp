@@ -63,8 +63,8 @@ namespace BECore::Tests {
         const uint32_t jpeg = builder.View(kJpegBytes, sizeof(kJpegBytes));
 
         const String members = Format(R"("images":[{{"bufferView":{},"mimeType":"image/jpeg"}},{{"bufferView":{},"mimeType":"image/png"}}],"textures":[{{"source":1}},{{"source":0}}],)"
-                                      R"("materials":[{{}},{{"pbrMetallicRoughness":{{"baseColorFactor":[0.25,0.5,1,0.5],"baseColorTexture":{{"index":0}}}},)"
-                                      R"("normalTexture":{{"index":1,"scale":0.5}},"alphaMode":"MASK","alphaCutoff":0.75,"doubleSided":true}}])",
+                                      R"("materials":[{{}},{{"pbrMetallicRoughness":{{"baseColorFactor":[0.25,0.5,1,0.5],"baseColorTexture":{{"index":0}},"metallicFactor":0.25,"roughnessFactor":2}},)"
+                                      R"("normalTexture":{{"index":1,"scale":0.5}},"alphaMode":"MASK","alphaCutoff":0.75,"doubleSided":true,"emissiveFactor":[1,0.5,0]}}])",
                                       jpeg, png);
         const ModelData model = Require(ImportPrimitive(
             builder,
@@ -88,7 +88,14 @@ namespace BECore::Tests {
         ASSERT_EQ(primitive.material, Optional<uint32_t>(1));
         ASSERT_EQ(model.materials.size(), 2u);
         EXPECT_FALSE(model.materials[0].baseColorImage.has_value());
+        // What a material leaves out is what glTF says it is
+        EXPECT_EQ(model.materials[0].metallicFactor, 1.0f);
+        EXPECT_EQ(model.materials[0].roughnessFactor, 1.0f);
+        EXPECT_EQ(model.materials[0].emissiveFactor, Vec3(0.0f, 0.0f, 0.0f));
         const ModelMaterial& material = model.materials[1];
+        EXPECT_EQ(material.metallicFactor, 0.25f);
+        EXPECT_EQ(material.roughnessFactor, 1.0f) << "kept in the range of glTF";
+        EXPECT_EQ(material.emissiveFactor, Vec3(1.0f, 0.5f, 0.0f));
         EXPECT_EQ(material.baseColorFactor, Vec4(0.25f, 0.5f, 1.0f, 0.5f));
         EXPECT_EQ(material.alphaMode, ModelAlphaMode::Mask);
         EXPECT_EQ(material.alphaCutoff, 0.75f);

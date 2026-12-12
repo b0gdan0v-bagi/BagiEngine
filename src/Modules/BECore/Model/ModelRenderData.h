@@ -4,6 +4,7 @@
 #include <BECore/Model/ModelData.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
+#include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/Camera3D.h>
 #include <BECore/Renderer/Render3D/Material.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
@@ -37,8 +38,10 @@ namespace BECore {
     class ModelRenderData : public RefCounted {
     public:
         using Primitives = Vector<ModelRenderPrimitive>;
+        using Materials = Vector<IntrusivePtr<MaterialResource>>;
 
-        explicit ModelRenderData(Vector<Primitives> meshes) : _meshes(std::move(meshes)) {}
+        /// @param materials what `Material::asset` of the primitives points into
+        explicit ModelRenderData(Vector<Primitives> meshes, Materials materials = {}) : _meshes(std::move(meshes)), _materials(std::move(materials)) {}
 
         /**
          * @brief Decodes the images of @p model and uploads them and its meshes.
@@ -70,6 +73,7 @@ namespace BECore {
         void AppendNode(const ModelNode& shape, const Mat4& nodeWorld, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances) const;
 
         Vector<Primitives> _meshes;
+        Materials _materials;
     };
 
 }  // namespace BECore

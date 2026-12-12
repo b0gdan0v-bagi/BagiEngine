@@ -22,7 +22,7 @@ A material is a `*.material.xml` file: a shader, the state it is drawn with and 
 
 ## The values
 
-- A parameter is named by the field of the shader's material block, a texture by the shader's texture (`../Shader/CLAUDE.md`, "The interface"). The lit surface (`LitSurfaceReflection`) has `tint` (a colour), `normalScale`, `alphaCutoff` and the textures `baseColor`, `normalMap`.
+- A parameter is named by the field of the shader's material block, a texture by the shader's texture (`../Shader/CLAUDE.md`, "The interface"). The lit surface (`LitSurfaceReflection`) has `tint` (a colour), `normalScale`, `alphaCutoff` and the textures `baseColor`, `normalMap`; it also carries `metallicFactor`, `roughnessFactor` and `emissiveFactor` (linear, no colour mark), which it does not draw with: an imported model keeps them there.
 - `x y z w` are read as far as the parameter has components. An unwritten `x y z` is 0 and `w` is 1.
 - A parameter the file does not set takes the default of the shader's descriptor, else zero.
 - A colour (the descriptor's `color` mark) is written as sRGB from 0 to 1, like every colour a person picks, and packed linear; alpha is not converted.

@@ -11,6 +11,11 @@ namespace BECore {
     inline constexpr StringView kTintParameter = "tint";
     inline constexpr StringView kNormalScaleParameter = "normalScale";
     inline constexpr StringView kAlphaCutoffParameter = "alphaCutoff";
+    /// Carried by the lit surface and read by no shader of it yet: what an imported material says of its surface (metallic and roughness 0 to 1,
+    /// the emissive colour linear, as glTF has them)
+    inline constexpr StringView kMetallicFactorParameter = "metallicFactor";
+    inline constexpr StringView kRoughnessFactorParameter = "roughnessFactor";
+    inline constexpr StringView kEmissiveFactorParameter = "emissiveFactor";
     inline constexpr StringView kBaseColorTexture = "baseColor";
     inline constexpr StringView kNormalMapTexture = "normalMap";
 
@@ -40,8 +45,8 @@ namespace BECore {
     [[nodiscard]] PackedMaterial PackMaterial(const MaterialAsset& asset, const ShaderReflection& shader);
 
     /// The interface of the lit surface as a material sees it, for `PackMaterial` of an asset with no shader: `tint` (a colour, white),
-    /// `normalScale` (1), `alphaCutoff` (0) and the textures `baseColor` and `normalMap`. No shader has this block: its values are read back
-    /// by the offsets of `parameters`
+    /// `normalScale` (1), `alphaCutoff` (0), `metallicFactor` (0), `roughnessFactor` (1), `emissiveFactor` (black) and the textures `baseColor`
+    /// and `normalMap`. No shader has this block: its values are read back by the offsets of `parameters`
     [[nodiscard]] const ShaderReflection& LitSurfaceReflection();
 
 }  // namespace BECore
