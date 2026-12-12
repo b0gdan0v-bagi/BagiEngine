@@ -25,9 +25,24 @@ namespace BECore {
         /// the first Refresh() or operation
         MaterialDocument(const FileSystem& fileSystem, ShaderLibrary& shaders, PoolString path) : XmlFileDocument(fileSystem), _shaders(shaders), _path(path) {}
 
+        /// The interface of a material's shader: null with the reason when it has none
+        struct Interface {
+            const ShaderReflection* shader = nullptr;  ///< the library's or the lit surface's: good until the library changes
+            String error;
+        };
+
         [[nodiscard]] PoolString GetPath() const {
             return _path;
         }
+
+        /// The material as it is, unsaved edits included; after a Refresh() that succeeded. Reads no file
+        [[nodiscard]] MaterialAsset GetAsset() const;
+
+        /// The interface of the shader of @p asset, compiling it when it has to be
+        [[nodiscard]] Interface FindInterface(const MaterialAsset& asset) const;
+
+        /// The values `shader` takes besides `""`
+        [[nodiscard]] Vector<ShaderId> GetShaderNames() const;
 
         /// Gives @p resource, the one of the file, the current form now and at every change of it, so what draws with the file shows the unsaved
         /// edits. After a Refresh() that succeeded
@@ -43,12 +58,6 @@ namespace BECore {
         [[nodiscard]] std::expected<void, ControlError> Validate(const ContentCheckSources& sources, ContentFindings& findings) override;
 
     private:
-        /// The interface of a material's shader: null with the reason when it has none
-        struct Interface {
-            const ShaderReflection* shader = nullptr;  ///< the library's or the lit surface's: good while the operation runs
-            String error;
-        };
-
         [[nodiscard]] String LogName() const override;
         [[nodiscard]] String ClientName() const override;
         [[nodiscard]] std::expected<Path, String> FindFile() const override;
@@ -59,7 +68,6 @@ namespace BECore {
         [[nodiscard]] String TakeInChange(pugi::xml_node root, StringView current, StringView base, const String& loaded) override;
         void OnCurrentChanged() override;
 
-        [[nodiscard]] Interface FindInterface(const MaterialAsset& asset) const;
         /// The asset of the current form, after Refresh() and for an @p address of a path alone
         [[nodiscard]] std::expected<MaterialAsset, ControlError> Load(const ContentAddress& address);
 

@@ -18,6 +18,28 @@
  */
 namespace BECore::MaterialEdits {
 
+    /// A parameter of a material: one of the shader, of the asset or of both
+    struct ParameterRow {
+        MaterialParameter values;  ///< the name and what it is drawn with, in the units of the file
+        uint32_t components = 4;   ///< all of them for a name the shader does not have
+        bool color = false;
+        bool set = false;      ///< the asset lists it
+        bool unknown = false;  ///< the shader does not have it
+    };
+
+    /// A texture of a material, as ParameterRow; one the asset does not list has no source
+    struct TextureRow {
+        MaterialTexture item;
+        bool set = false;
+        bool unknown = false;
+    };
+
+    /// The parameters of @p shader in its order, then the names the asset lists besides
+    [[nodiscard]] Vector<ParameterRow> ListParameters(const MaterialAsset& asset, const ShaderReflection* shader);
+
+    /// The textures, as ListParameters(), without the shadow map
+    [[nodiscard]] Vector<TextureRow> ListTextures(const MaterialAsset& asset, const ShaderReflection* shader);
+
     /// The value at @p path, in the units of the file
     [[nodiscard]] std::expected<PropertyValue, ControlError> Get(const MaterialAsset& asset, const ShaderReflection* shader, StringView path);
 

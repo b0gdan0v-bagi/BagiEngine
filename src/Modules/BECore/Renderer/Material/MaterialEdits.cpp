@@ -211,68 +211,69 @@ namespace BECore::MaterialEdits {
             return {};
         }
 
-        void WriteParameterEntry(JsonWriter& writer, const MaterialAsset& asset, const ShaderParameter* declared, StringView name, bool unknown) {
-            const MaterialParameter values = ValuesOf(asset, declared, name);
-            const uint32_t components = declared != nullptr ? declared->components : kMaxComponents;
-            writer.BeginObject();
-            writer.Member("color", declared != nullptr && declared->color);
-            writer.Member("components", components);
-            writer.Member("set", FindItem(asset.parameters, name) != asset.parameters.end());
-            if (unknown) {
-                writer.Member("unknown", true);
-            }
-            for (uint32_t at = 0; at < std::min(components, kMaxComponents); ++at) {
-                writer.Member(kComponentFields[at], values.*kComponentMembers[at]);
-            }
-            writer.EndObject();
+        ParameterRow MakeRow(const MaterialAsset& asset, const ShaderReflection* shader, const ShaderParameter* declared, StringView name) {
+            ParameterRow row;
+            row.values = ValuesOf(asset, declared, name);
+            row.components = declared != nullptr ? std::min(declared->components, kMaxComponents) : kMaxComponents;
+            row.color = declared != nullptr && declared->color;
+            row.set = FindItem(asset.parameters, name) != asset.parameters.end();
+            row.unknown = declared == nullptr && shader != nullptr;
+            return row;
         }
 
-        void WriteTextureEntry(JsonWriter& writer, const MaterialAsset& asset, StringView name, bool unknown) {
+        TextureRow MakeTextureRow(const MaterialAsset& asset, const ShaderReflection* shader, StringView name) {
+            TextureRow row;
             const auto listed = FindItem(asset.textures, name);
-            const bool set = listed != asset.textures.end();
+            row.set = listed != asset.textures.end();
+            if (row.set) {
+                row.item = *listed;
+            } else {
+                // The shader's own name
+                row.item.name = PoolString::Intern(name);
+            }
+            row.unknown = shader != nullptr && !HasTexture(shader, name);
+            return row;
+        }
+
+        void WriteParameterEntry(JsonWriter& writer, const ParameterRow& row) {
             writer.BeginObject();
-            writer.Member("set", set);
-            writer.Member(kSpriteIdField, set ? listed->spriteId.ToStringView() : StringView());
-            writer.Member(kTexturePathField, set ? listed->texturePath.ToStringView() : StringView());
-            if (unknown) {
+            writer.Member("color", row.color);
+            writer.Member("components", row.components);
+            writer.Member("set", row.set);
+            if (row.unknown) {
+                writer.Member("unknown", true);
+            }
+            for (uint32_t at = 0; at < row.components; ++at) {
+                writer.Member(kComponentFields[at], row.values.*kComponentMembers[at]);
+            }
+            writer.EndObject();
+        }
+
+        void WriteTextureEntry(JsonWriter& writer, const TextureRow& row) {
+            writer.BeginObject();
+            writer.Member("set", row.set);
+            writer.Member(kSpriteIdField, row.item.spriteId.ToStringView());
+            writer.Member(kTexturePathField, row.item.texturePath.ToStringView());
+            if (row.unknown) {
                 writer.Member("unknown", true);
             }
             writer.EndObject();
         }
 
-        /// The parameters of the shader, then the names the asset lists besides
         void WriteParameters(JsonWriter& writer, const MaterialAsset& asset, const ShaderReflection* shader) {
             writer.BeginObject();
-            if (shader != nullptr) {
-                for (const ShaderParameter& parameter : shader->parameters) {
-                    writer.Key(parameter.name);
-                    WriteParameterEntry(writer, asset, &parameter, parameter.name, false);
-                }
-            }
-            for (const MaterialParameter& item : asset.parameters) {
-                if (const StringView name = item.name.ToStringView(); FindParameter(shader, name) == nullptr) {
-                    writer.Key(name);
-                    WriteParameterEntry(writer, asset, nullptr, name, shader != nullptr);
-                }
+            for (const ParameterRow& row : ListParameters(asset, shader)) {
+                writer.Key(row.values.name.ToStringView());
+                WriteParameterEntry(writer, row);
             }
             writer.EndObject();
         }
 
         void WriteTextures(JsonWriter& writer, const MaterialAsset& asset, const ShaderReflection* shader) {
             writer.BeginObject();
-            if (shader != nullptr) {
-                for (const String& name : shader->textureNames) {
-                    if (StringView(name) != kShadowMapTexture) {
-                        writer.Key(name);
-                        WriteTextureEntry(writer, asset, name, false);
-                    }
-                }
-            }
-            for (const MaterialTexture& item : asset.textures) {
-                if (const StringView name = item.name.ToStringView(); name != kShadowMapTexture && !HasTexture(shader, name)) {
-                    writer.Key(name);
-                    WriteTextureEntry(writer, asset, name, shader != nullptr);
-                }
+            for (const TextureRow& row : ListTextures(asset, shader)) {
+                writer.Key(row.item.name.ToStringView());
+                WriteTextureEntry(writer, row);
             }
             writer.EndObject();
         }
@@ -307,6 +308,38 @@ namespace BECore::MaterialEdits {
         }
 
     }  // namespace
+
+    Vector<ParameterRow> ListParameters(const MaterialAsset& asset, const ShaderReflection* shader) {
+        Vector<ParameterRow> rows;
+        if (shader != nullptr) {
+            for (const ShaderParameter& parameter : shader->parameters) {
+                rows.push_back(MakeRow(asset, shader, &parameter, parameter.name));
+            }
+        }
+        for (const MaterialParameter& item : asset.parameters) {
+            if (const StringView name = item.name.ToStringView(); FindParameter(shader, name) == nullptr) {
+                rows.push_back(MakeRow(asset, shader, nullptr, name));
+            }
+        }
+        return rows;
+    }
+
+    Vector<TextureRow> ListTextures(const MaterialAsset& asset, const ShaderReflection* shader) {
+        Vector<TextureRow> rows;
+        if (shader != nullptr) {
+            for (const String& name : shader->textureNames) {
+                if (StringView(name) != kShadowMapTexture) {
+                    rows.push_back(MakeTextureRow(asset, shader, name));
+                }
+            }
+        }
+        for (const MaterialTexture& item : asset.textures) {
+            if (const StringView name = item.name.ToStringView(); name != kShadowMapTexture && !HasTexture(shader, name)) {
+                rows.push_back(MakeTextureRow(asset, shader, name));
+            }
+        }
+        return rows;
+    }
 
     std::expected<PropertyValue, ControlError> Get(const MaterialAsset& asset, const ShaderReflection* shader, StringView path) {
         const std::expected<Address, ControlError> address = ParseAddress(path);
@@ -415,15 +448,15 @@ namespace BECore::MaterialEdits {
         }
         const StringView name = (*address)[1];
         if (parameters) {
-            const ShaderParameter* const declared = FindParameter(shader, name);
-            WriteParameterEntry(writer, asset, declared, name, declared == nullptr && shader != nullptr);
+            // A name neither has was answered not_found by Get()
+            WriteParameterEntry(writer, MakeRow(asset, shader, FindParameter(shader, name), name));
             return {};
         }
         const bool listed = FindItem(asset.textures, name) != asset.textures.end();
         if (name == kShadowMapTexture || (!listed && !HasTexture(shader, name))) {
             return NotFound(path);
         }
-        WriteTextureEntry(writer, asset, name, shader != nullptr && !HasTexture(shader, name));
+        WriteTextureEntry(writer, MakeTextureRow(asset, shader, name));
         return {};
     }
 

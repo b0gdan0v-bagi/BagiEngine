@@ -170,6 +170,14 @@ namespace BECore {
         }
     }
 
+    MaterialAsset MaterialDocument::GetAsset() const {
+        return AssetOf(GetForm());
+    }
+
+    Vector<ShaderId> MaterialDocument::GetShaderNames() const {
+        return _shaders.GetNames();
+    }
+
     MaterialDocument::Interface MaterialDocument::FindInterface(const MaterialAsset& asset) const {
         if (asset.shader.Empty()) {
             return {&LitSurfaceReflection(), {}};
@@ -209,7 +217,7 @@ namespace BECore {
             return std::unexpected(std::move(asset.error()));
         }
         const Interface shader = FindInterface(*asset);
-        const Vector<ShaderId> names = _shaders.GetNames();
+        const Vector<ShaderId> names = GetShaderNames();
         if (auto written = MaterialEdits::Set(*asset, shader.shader, {names.data(), names.size()}, address.path, value); !written) {
             return written;
         }
