@@ -1,7 +1,10 @@
 // The Chat layout: the split of the screen between the game and the chat, and the real layout widget entering and leaving it.
 
+#include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/File/File.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -84,6 +87,28 @@ namespace BECore::Tests {
     </components></node>
   </nodes></scene>
 </scenes></SceneManager>)";
+
+        /// Makes `CoreManager`'s config manager one over the shipped config folder @p folder of the repository, for as long as the object lives
+        class ScopedShippedConfig {
+        public:
+            explicit ScopedShippedConfig(StringView folder) {
+                EXPECT_TRUE(_files.Mount(MountPoints::config, Path(__FILE__).Parent().Parent().Parent() / folder));
+                UniquePtr<ConfigManager> manager = MakeUnique<ConfigManager>(_files);
+                manager->Initialize();
+                _original = EngineEnvironment::UseConfigManager(std::move(manager));
+            }
+
+            ~ScopedShippedConfig() {
+                const UniquePtr<ConfigManager> mine = EngineEnvironment::UseConfigManager(std::move(_original));
+            }
+
+            ScopedShippedConfig(const ScopedShippedConfig&) = delete;
+            ScopedShippedConfig& operator=(const ScopedShippedConfig&) = delete;
+
+        private:
+            FileSystem _files;
+            UniquePtr<ConfigManager> _original;
+        };
 
         /// What the viewport is told to outline
         class OutlineRecorder : public SubscriptionHolder {
@@ -391,6 +416,27 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kViewOpenEditor);
         EXPECT_EQ(StoredChoice(), EditorLayoutChoice::Phone);
         EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Phone);
+    }
+
+    TEST_F(ChatViewLayoutTest, AFreshEditorOfTheDemoOpensInChatAndAChoiceMadeThereWins) {
+        const ScopedShippedConfig demo("tools/demo/config");
+        ASSERT_NO_FATAL_FAILURE(Start(kWideDisplay));
+        Settle();
+        EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Chat);
+
+        Run(EditorCommandIds::kViewOpenEditor);
+        _panels.clear();
+        _widget.Reset();
+        _widget = New<EditorLayoutWidget>();
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(_widget->Initialize(deserializer));
+        EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Desktop);
+    }
+
+    TEST_F(ChatViewLayoutTest, TheEnginesOwnEditorStartsAsTheBuildSays) {
+        const ScopedShippedConfig engine("config");
+        ASSERT_NO_FATAL_FAILURE(Start(kWideDisplay));
+        EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Desktop);
     }
 
     TEST_F(ChatViewLayoutTest, AClickOnANodeIsToldToTheViewportThoughNoSceneEditorIsDrawn) {

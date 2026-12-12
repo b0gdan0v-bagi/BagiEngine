@@ -32,6 +32,8 @@ MANIFEST = REPOSITORY_ROOT / "tools" / "docs" / "guide_shots.json"
 # The editor reads its layout and preferences from the per-user folder this variable names: a picture of it must not depend on, or write into, the
 # folder of whoever takes it
 EDITOR_DIRECTORY_VARIABLE = "BAGI_EDITOR_DIR"
+# What an editor row finds in that folder: a picture is of the whole editor, and a fresh folder would give the demo's chat view
+EDITOR_PREFERENCES = {"version": 1, "layout": "desktop"}
 DEFAULT_OUT = REPOSITORY_ROOT / "docs" / "guide" / "img"
 DEFAULT_PRESETS = {"darwin": "macos-debug", "win32": "windows-clang-debug"}
 DEFAULT_MAX_SIZE = 640
@@ -116,7 +118,10 @@ def take(row: dict[str, Any], exe: Path, out: Path) -> Path:
         overlay = copy_overlay(row, Path(scratch) / "content") if "contentOverlay" in row else None
         session = GameSession(client_name="guide_shots")
         previous_editor_directory = os.environ.get(EDITOR_DIRECTORY_VARIABLE)
-        os.environ[EDITOR_DIRECTORY_VARIABLE] = str(Path(scratch) / "editor")
+        editor_directory = Path(scratch) / "editor"
+        editor_directory.mkdir()
+        (editor_directory / "preferences.json").write_text(json.dumps(EDITOR_PREFERENCES), encoding="utf-8")
+        os.environ[EDITOR_DIRECTORY_VARIABLE] = str(editor_directory)
         try:
             description = session.launch(
                 exe=str(exe),

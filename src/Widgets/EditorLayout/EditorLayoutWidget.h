@@ -134,7 +134,8 @@ namespace BECore {
         PhoneLayoutModel _phonePages;
         Vector<PoolString> _openPanels;  // scratch of SyncPhonePages
         EditorLayoutKind _wantedLayout = EditorLayoutKind::Desktop;
-        EditorLayoutSource _layoutSource;  // the panel source `layout`: the assets that simplify themselves in a paged layout read it
+        EditorLayoutChoice _autoLayout = EditorLayoutChoice::Auto;  // what the preference Auto stands for in this product (EditorConfig.xml)
+        EditorLayoutSource _layoutSource;                           // the panel source `layout`: the assets that simplify themselves in a paged layout read it
         /// The open flags the panels of GetChatViewPanels had before the Chat layout opened them, by their place there
         Array<Optional<bool>, kChatViewPanelCount> _openBeforeChat;
         bool _chatPanelsPending = false;  // the Chat layout is in force and Update has not opened its panels yet

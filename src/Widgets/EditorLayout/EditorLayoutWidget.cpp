@@ -1,5 +1,6 @@
 #include "EditorLayoutWidget.h"
 
+#include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/EditLayer.h>
@@ -7,13 +8,16 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
+#include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Time/GamePause.h>
 #include <BECore/Time/Time.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Games/GameManager.h>
+#include <Generated/EditorConfig.gen.hpp>
 #include <Generated/EditorLayoutWidget.gen.hpp>
+#include <Widgets/EditorLayout/EditorConfig.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/EditorPlayCommands.h>
@@ -34,6 +38,7 @@ namespace BECore {
     namespace {
 
         constexpr StringView kMainMenuAsset = "MainMenuPanel";
+        constexpr auto kEditorConfigName = "EditorConfig"_intern;
 
         // The ids of the two modals; the visible title of the notice depends on what is kept, and "###" makes the id independent of it
         constexpr const char* kReloadNoticeId = "###reloadNotice";
@@ -56,6 +61,17 @@ namespace BECore {
             }
             const std::expected<String, String> current = CurrentDirectory();
             return current ? Path(*current) : Path();
+        }
+
+        EditorConfig ReadEditorConfig() {
+            EditorConfig config;
+            const PoolString name = kEditorConfigName;
+            if (const auto deserializer = CoreManager::GetConfigManager().CreateDeserializer(name)) {
+                config.Deserialize(*deserializer);
+                deserializer->FinishLoad();
+                LogDeserializeErrors(name.ToStringView(), *deserializer);
+            }
+            return config;
         }
 
         /// The registry of the active game's editor tools; null when there is no game manager
@@ -132,8 +148,10 @@ namespace BECore {
         _workspaces.emplace(userDirectory);
         _settings.emplace(userDirectory);
         _settings->Load();
+        _autoLayout = ReadEditorConfig().layout;
         ApplyPreferences(_settings->GetPreferences());
         ApplyLayout();
+        LOG_INFO("Editor layout: {}", EnumUtils<EditorLayoutKind>::ToString(GetActiveEditorLayout()));
         _statusBar.SetBranch(ReadGitBranch(BranchSearchStart()));
         _statusBar.StartHardwareMonitor();
         if (GetEditorHost() == EditorHostKind::Browser) {
@@ -178,7 +196,7 @@ namespace BECore {
     void EditorLayoutWidget::ApplyPreferences(const EditorPreferences& preferences) {
         ImGui::GetStyle().FontScaleMain = preferences.fontScale;
         // Put in force by ApplyLayout: at once at start, else before the next ImGui::NewFrame
-        _wantedLayout = ResolveEditorLayout(preferences.layout);
+        _wantedLayout = ResolveEditorLayout(preferences.layout == EditorLayoutChoice::Auto ? _autoLayout : preferences.layout);
     }
 
     void EditorLayoutWidget::ApplyLayout() {

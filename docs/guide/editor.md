@@ -9,6 +9,8 @@ Start, `--editor`, `Ctrl+Shift+E`, the hierarchy, the inspector, Save and `--con
 build/macos-debug/bin/BagiDemo --editor --content-overlay=$HOME/bagi-scratch
 ```
 
+If it opens as the game beside a chat, click **Open editor** first ([Run the demo](run-the-demo.md), section 2): this page is about the whole editor.
+
 ## 1. What the editor is
 
 The editor is the same engine with panels drawn over the scene. A panel is a window: drag its tab to dock it in another place or to pull it out as a floating window. The engine remembers the layout between runs, in a folder of your own (not in the repository), so what you move stays moved.
@@ -172,10 +174,11 @@ The collider handles (`C`, or the fourth button of the viewport's second row) sh
 
 ## 6. In a browser
 
-The same editor runs in a web page when the game is built for it with the editor ([the web build](web-build.md) tells how the page is made). The live demo that the [README](../../README.md) links is the game, and the editor is a build of its own.
+The same editor runs in a web page when the game is built for it with the editor ([the web build](web-build.md) tells how the page is made). The live demo that the [README](../../README.md) links is such a build, so like the demo on your machine it opens as game and chat until you click **Open editor**.
 
 What is different. The writer built the page (`web-editor`) and drove it in a headless Chromium on a Mac, so what a line calls seen was seen; the rest is read from the code and its notes (`src/Widgets/EditorLayout/CLAUDE.md`, "The editor in a browser") and **not observed**.
 
+- **The chat has no agent of its own in a page.** The page cannot start the program that answers it, so it offers no button for that.
 - **A notice opens with the page**: a window titled `Your edits are kept in this browser` says that what you change is kept in this browser for this page, that a reload brings it back, that File > Export Changes downloads what you saved as a zip for `tools/webedit/apply_edits.py`, that File > Discard My Edits drops it and brings back the content the page came with, that deleting or renaming an asset is not possible yet, and that the editor's preferences, hotkeys and layouts are kept too and Discard My Edits leaves them. When the browser refuses to store the edits, it says `Nothing is kept` instead, and that those settings start over too. Seen: the window with this text, closed with its `OK` button. Not observed: the `Nothing is kept` text.
 - **Where an edit lives.** Every save of an editor lands in a folder of the page's file system above the content the page came with, and the page keeps that folder in this browser (IndexedDB), one per game and per page address. Seen: a file written below that folder was still there after a reload, and gone after the page's discard call (what File > Discard My Edits runs) reloaded the page; the menu item and its confirmation window reloaded the page too. Not observed: a save made with the panels; the desktop tests cover that the writers use the folder.
 - **The editor's own settings.** Preferences, hotkeys, workspaces, named layouts and the layout of the windows (`imgui.ini`) are kept the same way, one set per game and page address, and are there after a reload. They are no edit of the content: Export Changes leaves them out and Discard My Edits keeps them. Seen: a preference (the grid over the viewport) and a panel border moved with the mouse were there after a reload, and again after File > Discard My Edits. Not observed: hotkeys, workspaces and named layouts.
@@ -186,7 +189,7 @@ What is different. The writer built the page (`web-editor`) and drove it in a he
 - **The same panels** of the `Scene` workspace, in a page 1600 pixels wide. Seen: the Scene Editor is narrow there and its Inspector is cut off at the right; drag the border between the panels to give it room.
 - **Hidden:** Generate, Export, File changes and the Profiler's Chrome trace, because each needs a program or a folder that a page does not have. Attach is hidden as well: a page opens no link to another program. The viewport has no camera button, because a file that a page writes is gone at the next reload. Preferences has no "Open files with".
 - **The keys.** `Ctrl` or `Cmd` with `S`, `P`, `,` and the other chords of the table above work, and the page stops the browser's own reaction to them (so `Cmd+S` does not open the browser's save dialog). On a Mac page `Cmd` is the editor's `Ctrl`: in the run, a press of `Control+S` did nothing, and the Save button worked. `Ctrl+C`, `V` and `X` are left to the browser, because it allows the clipboard only after a gesture of yours. `Ctrl+W`, `T`, `N` and `Q` belong to the browser and cannot be hotkeys.
-- **File > Quit** ends the game and leaves the page stopped until you reload it. A phone is not a target.
+- **File > Quit** ends the game and leaves the page stopped until you reload it. On a phone the game stands above the chat; this was not tried on a real phone.
 
 ## What you did
 
