@@ -3,11 +3,13 @@
 #include <BECore/Config/XmlLineIndex.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Renderer/Material/MaterialEdits.h>
 #include <BECore/Renderer/Material/MaterialPacking.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
+#include <BECore/Time/FrameDemand.h>
 #include <BECore/Widgets/ContentCheck.h>
 #include <BECore/Widgets/ContentFindings.h>
 #include <BECore/Widgets/ContentReferences.h>
@@ -147,6 +149,25 @@ namespace BECore {
 
     String MaterialDocument::TakeInChange(pugi::xml_node /*root*/, StringView current, StringView base, const String& loaded) {
         return FormOf(MaterialEdits::Merge(AssetOf(loaded), AssetOf(current), AssetOf(base)));
+    }
+
+    void MaterialDocument::Follow(ResourceHandle<MaterialResource> resource) {
+        _resource = std::move(resource);
+        OnCurrentChanged();
+    }
+
+    void MaterialDocument::Preview(MaterialAsset asset) {
+        if (_resource) {
+            _resource->Reload(std::move(asset));
+            // With frames on demand nothing else may ask for the frame that draws it
+            CoreManager::GetFrameDemand().Request();
+        }
+    }
+
+    void MaterialDocument::OnCurrentChanged() {
+        if (_resource) {
+            Preview(AssetOf(GetForm()));
+        }
     }
 
     MaterialDocument::Interface MaterialDocument::FindInterface(const MaterialAsset& asset) const {

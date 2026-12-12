@@ -16,6 +16,18 @@ namespace BECore {
 
     }  // namespace
 
+    std::expected<MaterialAsset, Vector<String>> ReadMaterialFile(const FileSystem& fileSystem, StringView virtualPath) {
+        const auto realPath = fileSystem.ResolvePath(virtualPath);
+        if (realPath.Empty()) {
+            return std::unexpected(Vector<String>{String("cannot open the file")});
+        }
+        const auto text = ReadTextFile(realPath, kMaxMaterialBytes);
+        if (!text) {
+            return std::unexpected(Vector<String>{String(text.error())});
+        }
+        return ReadMaterialAsset(*text);
+    }
+
     bool MaterialLoader::CanLoad(StringView extension) const {
         return extension == kMaterialFileSuffix;
     }
@@ -36,17 +48,7 @@ namespace BECore {
             resource->SetFailed(path);
         };
 
-        const auto realPath = CoreManager::GetFileSystem().ResolvePath(path.ToStringView());
-        if (realPath.Empty()) {
-            fail("cannot open the file");
-            return resource;
-        }
-        const auto text = ReadTextFile(realPath, kMaxMaterialBytes);
-        if (!text) {
-            fail(text.error());
-            return resource;
-        }
-        auto asset = ReadMaterialAsset(*text);
+        auto asset = ReadMaterialFile(CoreManager::GetFileSystem(), path.ToStringView());
         if (!asset) {
             for (const String& finding : asset.error()) {
                 fail(finding);

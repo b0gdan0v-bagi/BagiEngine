@@ -167,6 +167,23 @@ namespace BECore::Tests {
         EXPECT_EQ(_document->PeekHistory().GetStepCount(), 0u);
     }
 
+    TEST_F(MaterialDocumentTest, APreviewShowsInTheResourceAndIsNoStep) {
+        const ResourceHandle<MaterialResource> resource(MaterialResource::Create("assets/water.material.xml"_intern, {}));
+        ASSERT_TRUE(_document->Refresh().has_value());
+        _document->Follow(resource);
+        const MaterialAsset current = resource->GetAsset();
+        MaterialAsset dragged = current;
+        dragged.cull = CullMode::Back;
+
+        _document->Preview(dragged);
+
+        EXPECT_EQ(resource->GetAsset().cull, CullMode::Back);
+        EXPECT_EQ(Get("cull"), R"("None")");
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), 0u);
+        _document->Preview(current);
+        EXPECT_EQ(resource->GetAsset(), current);
+    }
+
     TEST_F(MaterialDocumentTest, AWriteAddsAnItemAndAnEmptyTextTakesItOut) {
         ASSERT_EQ(Set("parameters.speed", 5.0), "");
         ASSERT_EQ(Set("textures.baseColor.texturePath", "assets/water.png"), "");

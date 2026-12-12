@@ -41,6 +41,7 @@ The host watches both asset mounts (consumer `AssetInspector`). A notice only ma
 | is in a layer | the path is evicted from the resource cache, `OnFileChanged`, the common part is read again |
 | is gone | closes; with `HasUnsavedEdits` it stays, with a warning line that goes when the file is back |
 
+- **A material file** is not evicted: `MaterialDocumentSource` updates its resource in place (`Renderer/Material/CLAUDE.md`, "The resource").
 - **A delete or rename of the Asset Browser** (`AssetMovedEvent`) is followed at once. A renamed asset gets a new window that takes the old one's dock node, or position and size; a deleted one is looked at as above, so one a lower layer still shows keeps its window. A window with unsaved edits does not move, because its inspector holds them for the old path.
 - **Elsewhere** a rename looks like a delete: a watcher cannot tell them apart.
 - **`assetBrowser.rescan`** makes every window look, also with the browser's panel closed: the only way where nothing watches (the web, a Release build switched from Game) and the way to find a change the watch lost.

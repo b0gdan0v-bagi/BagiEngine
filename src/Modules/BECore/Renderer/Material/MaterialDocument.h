@@ -2,7 +2,9 @@
 
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Renderer/Material/MaterialAsset.h>
+#include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Shader/ShaderReflection.h>
+#include <BECore/Resource/ResourceHandle.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/XmlFileDocument.h>
 #include <expected>
@@ -27,6 +29,13 @@ namespace BECore {
             return _path;
         }
 
+        /// Gives @p resource, the one of the file, the current form now and at every change of it, so what draws with the file shows the unsaved
+        /// edits. After a Refresh() that succeeded
+        void Follow(ResourceHandle<MaterialResource> resource);
+
+        /// Shows @p asset in the followed resource with no step of the history, as a drag of a value does; a preview of the current form takes it back
+        void Preview(MaterialAsset asset);
+
         [[nodiscard]] EditorDocumentState GetInfo() const override;
         [[nodiscard]] std::expected<PropertyValue, ControlError> Get(const ContentAddress& address) override;
         [[nodiscard]] std::expected<void, ControlError> Set(const ContentAddress& address, const PropertyValue& value) override;
@@ -48,6 +57,7 @@ namespace BECore {
         void PatchRoot(pugi::xml_node root, StringView current, StringView base) override;
         [[nodiscard]] Optional<String> RewriteRoot(pugi::xml_node root, StringView form) override;
         [[nodiscard]] String TakeInChange(pugi::xml_node root, StringView current, StringView base, const String& loaded) override;
+        void OnCurrentChanged() override;
 
         [[nodiscard]] Interface FindInterface(const MaterialAsset& asset) const;
         /// The asset of the current form, after Refresh() and for an @p address of a path alone
@@ -55,6 +65,7 @@ namespace BECore {
 
         ShaderLibrary& _shaders;
         PoolString _path;
+        ResourceHandle<MaterialResource> _resource;  ///< empty until Follow()
     };
 
 }  // namespace BECore

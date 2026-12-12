@@ -1,10 +1,17 @@
 #pragma once
 
+#include <BECore/Renderer/Material/MaterialAsset.h>
 #include <BECore/Resource/IResourceLoader.h>
+#include <BECore/Types/Types.h>
+#include <expected>
 
 namespace BECore {
 
+    class FileSystem;
     class MaterialResource;
+
+    /// The asset of the material file at @p virtualPath of @p fileSystem, or why it does not read, a line each
+    [[nodiscard]] std::expected<MaterialAsset, Vector<String>> ReadMaterialFile(const FileSystem& fileSystem, StringView virtualPath);
 
     /**
      * @brief Loads `.material.xml` files into MaterialResource.

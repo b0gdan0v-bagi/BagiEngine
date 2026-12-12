@@ -153,6 +153,10 @@ namespace BECore {
         /// Appends the notes of a save that wrote the file
         virtual void AppendSaveNotes(Vector<String>& /*notes*/) {}
 
+        /// The current form moved: a write, an undo, a redo, a jump or a change of the file taken in. Called inside the operation, where a changed
+        /// file has not become the base yet: read GetForm() alone
+        virtual void OnCurrentChanged() {}
+
         /// Refresh(), answering the file that was read
         [[nodiscard]] std::expected<Path, ControlError> ReadFile();
         /// Makes @p document, an empty one, the file with the unsaved edits, which loads as the current form. Answers the note of an element that had to

@@ -3,12 +3,15 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Renderer/Material/MaterialDocument.h>
+#include <BECore/Renderer/Material/MaterialLoader.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <EASTL/algorithm.h>
 
 namespace BECore {
 
-    MaterialDocumentSource::MaterialDocumentSource(const FileSystem& fileSystem, ShaderLibrary& shaders) : _fileSystem(fileSystem), _shaders(shaders) {}
+    MaterialDocumentSource::MaterialDocumentSource(const FileSystem& fileSystem, ShaderLibrary& shaders, ResourceManager& resources)
+        : _fileSystem(fileSystem), _shaders(shaders), _resources(resources) {}
 
     MaterialDocumentSource::~MaterialDocumentSource() = default;
 
@@ -47,6 +50,7 @@ namespace BECore {
         if (auto read = document->Refresh(); !read) {
             return std::unexpected(std::move(read.error()));
         }
+        document->Follow(_resources.Load<MaterialResource>(file->ToStringView()));
         _documents.push_back(std::move(document));
         return _documents.back().get();
     }
@@ -61,6 +65,44 @@ namespace BECore {
             if (document->HasUnsavedEdits()) {
                 out.push_back(document->GetInfo());
             }
+        }
+    }
+
+    void MaterialDocumentSource::StartWatching(FileWatcher& watcher) {
+        const auto takeIn = [this](FileChange& change) { TakeInFile(change); };
+        _assetsWatch = watcher.WatchFolder(PoolString(MountPoints::assets).ToStringView(), takeIn, "MaterialDocumentSource");
+        _configWatch = watcher.WatchFolder(PoolString(MountPoints::config).ToStringView(), takeIn, "MaterialDocumentSource");
+    }
+
+    void MaterialDocumentSource::StopWatching() {
+        _assetsWatch.Reset();
+        _configWatch.Reset();
+    }
+
+    void MaterialDocumentSource::TakeInFile(FileChange& change) {
+        const StringView path = change.virtualPath.ToStringView();
+        if (!path.ends_with(kMaterialFileSuffix)) {
+            return;
+        }
+        const auto keep = [&change, path](StringView reason) {
+            LOG_WARNING("Material file '{}': the last state stays: {}", path, reason);
+            change.ok = false;
+            change.error = String(reason);
+        };
+        if (MaterialDocument* const open = FindOpen(path)) {
+            if (const auto read = open->Refresh(); !read) {
+                keep(read.error().message);
+            }
+            return;
+        }
+        const IntrusivePtr<IResource> cached = _resources.GetCache().Get(change.virtualPath);
+        if (auto* const material = dynamic_cast<MaterialResource*>(cached.Get())) {
+            std::expected<MaterialAsset, Vector<String>> asset = ReadMaterialFile(_fileSystem, path);
+            if (!asset) {
+                keep(asset.error().front());
+                return;
+            }
+            material->Reload(std::move(*asset));
         }
     }
 

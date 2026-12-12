@@ -2,9 +2,15 @@
 
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/FileSystem/FakeFileWatchBackend.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/FileWatcher.h>
+#include <BECore/FileSystem/MountPoints.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/Material/MaterialDocumentSource.h>
+#include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/SceneControlUndo.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/ContentValidateControl.h>
@@ -53,13 +59,41 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
+            _watcher.Stop();
             _rowsHandle.Reset();
             _materialsHandle.Reset();
+            _materials.reset();
+            CoreManager::GetResourceManager().ClearCache();
+            if (!_engineLayers.empty()) {
+                FileSystem& engine = CoreManager::GetFileSystem();
+                engine.Unmount(MountPoints::assets);
+                for (const Path& layer : _engineLayers) {
+                    engine.Mount(MountPoints::assets, layer);
+                }
+            }
             RemoveDirectory(_base);
         }
 
         Path WaterFile() const {
             return _base / "root" / "assets" / "materials" / "water.material.xml";
+        }
+
+        /// Lets the resource loaders find the material too, as a game whose content holds it would. Use through ASSERT_NO_FATAL_FAILURE
+        void MountForLoaders() {
+            FileSystem& engine = CoreManager::GetFileSystem();
+            _engineLayers = engine.GetMountLayers(MountPoints::assets);
+            ASSERT_TRUE(engine.Mount(MountPoints::assets, _base / "root" / "assets"));
+        }
+
+        /// The material resource of the file, as a component that loads its path gets it
+        static ResourceHandle<MaterialResource> Loaded() {
+            return CoreManager::GetResourceManager().Load<MaterialResource>(kWaterPath);
+        }
+
+        /// Writes @p text as the file of the material and delivers what the watcher of the case finds changed
+        Vector<AppliedFileChange> ChangeFile(StringView text) {
+            WriteFile(WaterFile(), text);
+            return _watcher.Apply();
         }
 
         /// With the content overlay when @p overlay. Use through ASSERT_NO_FATAL_FAILURE
@@ -69,8 +103,10 @@ namespace BECore::Tests {
                 ASSERT_TRUE(_fileSystem.SetContentOverlay(_base / "overlay"));
             }
             _fileSystem.Initialize();
-            _materials = MakeUnique<MaterialDocumentSource>(_fileSystem, _shaders);
+            _materials = MakeUnique<MaterialDocumentSource>(_fileSystem, _shaders, CoreManager::GetResourceManager());
             _materialsHandle = _documents.Add(*_materials);
+            _watcher.Start(New<FakeFileWatchBackend>());
+            _materials->StartWatching(_watcher);
             _rowsHandle = _panels.Add([this](Vector<EditorDocumentState>& out) { _materials->AppendUnsaved(out); });
             RegisterDocumentControl(_service, _documents, _panels, [] { return true; });
             RegisterSceneUndoControl(_service, [] { return nullptr; }, _history, {&_documents, &_panels, [] { return true; }});
@@ -99,7 +135,9 @@ namespace BECore::Tests {
 
         Path _base;
         FileSystem _fileSystem;
-        ShaderLibrary _shaders;  // empty: the materials of the cases name no shader
+        FileWatcher _watcher{_fileSystem};
+        Vector<Path> _engineLayers;  // of the engine's `assets` mount, while the test's folder is one of them
+        ShaderLibrary _shaders;      // empty: the materials of the cases name no shader
         ContentDocuments _documents;
         UniquePtr<MaterialDocumentSource> _materials;
         ContentDocumentsHandle _materialsHandle;
@@ -193,6 +231,47 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(checked.IsOk()) << checked.ErrorMessage().c_str();
         EXPECT_EQ(IntOf(checked.Result(), "errors"), Optional<int64_t>(1)) << checked.Text().data();
+    }
+
+    TEST_F(DocumentControlMaterialTest, ALoadedMaterialShowsTheUnsavedEditsAtOnce) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_NO_FATAL_FAILURE(MountForLoaders());
+        const ResourceHandle<MaterialResource> before = Loaded();
+        ASSERT_TRUE(before);
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+
+        ASSERT_EQ(Value("doc_set", kSetRed), "0.25");
+
+        EXPECT_EQ(Loaded().GetPtr(), before.GetPtr());
+        ASSERT_EQ(before->GetAsset().parameters.size(), 1u);
+        EXPECT_EQ(before->GetAsset().parameters.front().x, 0.25f);
+        ASSERT_TRUE(Call("undo", kDocument).IsOk());
+        EXPECT_EQ(before->GetAsset().parameters.front().x, 0.5f);
+        ASSERT_TRUE(Call("redo", kDocument).IsOk());
+        EXPECT_EQ(before->GetAsset().parameters.front().x, 0.25f);
+    }
+
+    TEST_F(DocumentControlMaterialTest, AChangeOnDiskReachesTheLoadedMaterialAndAnOpenDocumentKeepsItsEdits) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_NO_FATAL_FAILURE(MountForLoaders());
+        const ResourceHandle<MaterialResource> material = Loaded();
+        ASSERT_TRUE(material);
+        // No document yet: the file is read for the resource alone
+        const Vector<AppliedFileChange> first = ChangeFile(R"(<Material cull="None"/>)");
+        ASSERT_EQ(first.size(), 1u);
+        EXPECT_TRUE(first.front().ok) << first.front().error.c_str();
+        EXPECT_EQ(material->GetAsset().cull, CullMode::None);
+
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        ASSERT_EQ(Value("doc_set", R"({"document":"material:assets/materials/water.material.xml","path":"depthWrite","value":false})"), "false");
+        ChangeFile(R"(<Material blend="Add"/>)");
+        EXPECT_EQ(material->GetAsset().blend, BlendMode::Add);
+        EXPECT_FALSE(material->GetAsset().depthWrite);
+
+        const Vector<AppliedFileChange> broken = ChangeFile("<Material blend=");
+        ASSERT_EQ(broken.size(), 1u);
+        EXPECT_FALSE(broken.front().ok);
+        EXPECT_EQ(material->GetAsset().blend, BlendMode::Add);
     }
 
 }  // namespace BECore::Tests
