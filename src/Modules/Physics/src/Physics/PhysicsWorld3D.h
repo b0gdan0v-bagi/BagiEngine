@@ -5,6 +5,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/PassKey.h>
 #include <Physics/PhysicsContacts.h>
+#include <Physics/PhysicsQueries3D.h>
 #include <cstdint>
 
 namespace BECore {
@@ -35,6 +36,11 @@ namespace BECore {
 
         /// True while there is a Jolt world
         [[nodiscard]] bool IsBuilt() const;
+
+        /// The nearest collider on the segment from @p from to @p to, both in scene units (`Jolt/Query/CLAUDE.md`)
+        [[nodiscard]] Optional<PhysicsQueryHit> RayCast(const Vec3& from, const Vec3& to, const PhysicsQueryFilter& filter = {}) const;
+        /// Every collider on that segment, nearest first, into @p out, which is emptied and keeps its storage
+        void RayCastAll(const Vec3& from, const Vec3& to, const PhysicsQueryFilter& filter, Vector<PhysicsQueryHit>& out) const;
 
         /// The contacts of one kind that the last step saw, valid until the next step or until the world is dropped, which empties them
         [[nodiscard]] Span<const PhysicsContact> GetContacts(PhysicsContactKind kind) const;

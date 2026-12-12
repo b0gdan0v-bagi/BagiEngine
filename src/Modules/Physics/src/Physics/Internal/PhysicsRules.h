@@ -32,6 +32,8 @@ namespace BECore {
     namespace PhysicsLimits {
         /// How far from the origin a body may stand and a shape may reach from its body, in metres: Box2D's own bound of a sane position
         inline constexpr float kMaxMetres = 1.0e5f;
+        /// Of each coordinate of the ends of a query, in metres: bodies stand within kMaxMetres, and a much longer cast loses the precision of Jolt's tests
+        inline constexpr float kMaxQueryMetres = 100.0f * kMaxMetres;
         /// Of the product of the scales above a body
         inline constexpr float kMinScale = 1.0e-6f;
         inline constexpr float kMaxScale = 1.0e6f;

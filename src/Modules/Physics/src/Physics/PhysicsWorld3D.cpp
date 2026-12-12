@@ -278,7 +278,9 @@ namespace BECore {
         PhysicsColliderRecord3D& record = _state->colliders.Get(component);
         EndPhysicsSensorVisitors3D(*_state, record);
         if (record.tag != nullptr) {
-            // A body may hold the shape, and Jolt reads the tag through it, until the next step has taken the shape from the body
+            // A body may hold the shape, and Jolt reads the tag through it, until the next step has taken the shape from the body. A query until then
+            // finds a tag that names nobody
+            record.tag->collider = nullptr;
             _state->retiredTags.push_back(eastl::move(record.tag));
         }
         _state->colliders.Remove(component);
