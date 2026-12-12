@@ -20,6 +20,8 @@ namespace BECore {
         constexpr StringView kUpdate = "update";
         constexpr StringView kFixedUpdate = "fixedUpdate";
         constexpr StringView kStop = "stop";
+        constexpr StringView kSave = "save";
+        constexpr StringView kRestore = "restore";
 
     }  // namespace
 
@@ -28,6 +30,7 @@ namespace BECore {
 
     void ScriptComponent::OnAttached() {
         _error.clear();
+        _runError.clear();
         _failed = false;
         if (GetNode().TryGetScene() != nullptr) {
             SubscribeInScene<SceneEvents::SceneUpdateEvent, &ScriptComponent::OnUpdate>(this);
@@ -37,6 +40,7 @@ namespace BECore {
 
     void ScriptComponent::OnDetached() {
         StopScript();
+        ReleaseClass();
     }
 
     void ScriptComponent::OnPropertyWritten(StringView field) {
@@ -45,8 +49,18 @@ namespace BECore {
             return;
         }
         StopScript();
+        ReleaseClass();
         _error.clear();
+        _runError.clear();
         _failed = false;
+    }
+
+    void ScriptComponent::OnScriptRead() {
+        // With no instance, the error of the last start says nothing about new code
+        if (!_instance && _class->GetVersion() != _version) {
+            _runError.clear();
+        }
+        ShowError();
     }
 
     void ScriptComponent::ReportProblems(const SceneNode& /*node*/, ComponentProblems& problems) const {
@@ -86,13 +100,20 @@ namespace BECore {
     }
 
     void ScriptComponent::Tick(StringView method, bool ScriptInstance::* has, float deltaTime) {
+        // A hook may remove this component or change its script: both live until the call returns
+        const IntrusivePtr<ScriptComponent> keep(this);
+        if (_class && _class->GetVersion() != _version) {
+            Swap();
+            // `save` or `stop` may have removed the component
+            if (TryGetScene() == nullptr) {
+                return;
+            }
+        }
         if (_failed) {
             return;
         }
-        // A hook may remove this component or change its script: both live until the call returns
-        const IntrusivePtr<ScriptComponent> keep(this);
         if (!_instance) {
-            Start();
+            Start({});
         }
         const IntrusivePtr<ScriptInstance> instance = _instance;
         if (_failed || !instance || !((*instance).*has)) {
@@ -103,18 +124,30 @@ namespace BECore {
         }
     }
 
-    void ScriptComponent::Start() {
+    void ScriptComponent::Start(const LuauRef& state) {
         if (_script.empty()) {
             return;
         }
         _startedPath = _script;
         const String path = _script;
-        auto created = GetScene().GetOrMakeSystem<ScriptSystem>().GetRuntime().CreateInstance(*this, path);
+        // Held: the chunk may remove the scene
+        const IntrusivePtr<ScriptRuntime> runtime(&GetScene().GetOrMakeSystem<ScriptSystem>().GetRuntime());
+        IntrusivePtr<ScriptClass> scriptClass = runtime->GetClass(path);
+        // The chunk may have run: it may have removed the component or changed `script`
+        if (TryGetScene() == nullptr || _script != path) {
+            return;
+        }
+        UseClass(std::move(scriptClass));
+        if (!_class->IsLoaded()) {
+            Fail(nullptr, path, _class->GetReadError());
+            return;
+        }
+        auto created = runtime->CreateInstance(*this, _class);
         if (!created) {
             Fail(nullptr, path, created.error());
             return;
         }
-        // The chunk has run: it may have removed the component or changed `script`
+        // The class's `__index` may have run too
         if (TryGetScene() == nullptr || _script != path) {
             return;
         }
@@ -123,8 +156,77 @@ namespace BECore {
         if (!CallIfPresent(*instance, kStart) || _instance != instance) {
             return;
         }
+        if (state) {
+            if (const auto restored = instance->Call(kRestore, state); !restored) {
+                Fail(instance.Get(), instance->GetPath(), restored.error());
+            }
+            if (_failed || _instance != instance) {
+                return;
+            }
+        }
         instance->hasUpdate = Has(*instance, kUpdate);
         instance->hasFixedUpdate = !_failed && Has(*instance, kFixedUpdate);
+    }
+
+    void ScriptComponent::Swap() {
+        const ScriptClass* const swapped = _class.Get();
+        _version = _class->GetVersion();
+        _runError.clear();
+        LuauRef state;
+        if (const IntrusivePtr<ScriptInstance> old = _instance) {
+            state = SaveState(*old);
+            // `save` may have removed the component or changed `script`
+            if (_instance != old) {
+                return;
+            }
+            StopScript();
+        }
+        // So may `stop`
+        if (_class.Get() != swapped) {
+            return;
+        }
+        _failed = false;
+        ShowError();
+        Start(state);
+    }
+
+    LuauRef ScriptComponent::SaveState(ScriptInstance& instance) {
+        if (!Has(instance, kSave)) {
+            return {};
+        }
+        const auto restores = _class->HasMethod(kRestore);
+        if (!restores) {
+            Fail(&instance, instance.GetPath(), restores.error());
+            return {};
+        }
+        if (!*restores) {
+            return {};
+        }
+        auto state = instance.CallForValue(kSave);
+        if (!state) {
+            Fail(&instance, instance.GetPath(), state.error());
+            return {};
+        }
+        return std::move(*state);
+    }
+
+    void ScriptComponent::UseClass(IntrusivePtr<ScriptClass> scriptClass) {
+        ReleaseClass();
+        _class = std::move(scriptClass);
+        _class->AddUser(*this);
+        _version = _class->GetVersion();
+        ShowError();
+    }
+
+    void ScriptComponent::ReleaseClass() {
+        if (_class) {
+            _class->RemoveUser(*this);
+            _class.Reset();
+        }
+    }
+
+    void ScriptComponent::ShowError() {
+        _error = _class && !_class->GetReadError().empty() ? _class->GetReadError() : _runError;
     }
 
     void ScriptComponent::StopScript() {
@@ -167,7 +269,8 @@ namespace BECore {
         const SceneNode* const node = TryGetNode();
         LOG_ERROR("Script '{}' of node '{}': {}", path, node != nullptr ? node->GetName().ToStringView() : StringView("<removed>"), message);
         if (instance == _instance.Get() && path == StringView(_script)) {
-            _error = String(message);
+            _runError = String(message);
+            _error = _runError;
             _failed = true;
             if (_instance) {
                 _instance->Close();

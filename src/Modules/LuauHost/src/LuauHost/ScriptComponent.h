@@ -3,11 +3,13 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Types/Types.h>
+#include <cstdint>
 
 namespace BECore {
 
     class EventView;
     class LuauRef;
+    class ScriptClass;
     class ScriptInstance;
 
     namespace SceneEvents {
@@ -19,7 +21,7 @@ namespace BECore {
      * @brief Runs a Luau script on its node while the scene plays (`LuauHost/CLAUDE.md`, "The component")
      *
      * The script is loaded and started at the first update, never at attach, so editing runs none. An error stops the instance until
-     * the script or the component changes.
+     * the script, its file or the component changes. A changed file replaces the instance at the next update.
      */
     class ScriptComponent : public IComponent {
         BE_CLASS(ScriptComponent, ICON = file - code, CATEGORY = logic)
@@ -42,6 +44,9 @@ namespace BECore {
             return true;
         }
 
+        /// The file of its script was read again: the code or the read error changed
+        void OnScriptRead();
+
         /// An event reached a handler of @p instance: it runs while the component is enabled and its scene active
         void Deliver(ScriptInstance& instance, const LuauRef& function, const EventView& event);
 
@@ -50,9 +55,18 @@ namespace BECore {
         void OnFixedUpdate(const SceneEvents::SceneFixedUpdateEvent& event);
         /// Starts the script when nothing runs, then calls the frame hook @p method when the instance has it
         void Tick(StringView method, bool ScriptInstance::* has, float deltaTime);
-        void Start();
+        /// Makes an instance and calls `start`, then `restore` with @p state when it is not empty
+        void Start(const LuauRef& state);
         /// Drops the instance, with `stop` when it did not fail
         void StopScript();
+        /// Replaces the instance by one of the new code, with what `save` and `restore` keep
+        void Swap();
+        /// What `save` of @p instance gave, when the new code can `restore` it; empty otherwise
+        [[nodiscard]] LuauRef SaveState(ScriptInstance& instance);
+        void UseClass(IntrusivePtr<ScriptClass> scriptClass);
+        void ReleaseClass();
+        /// Makes `error` the read error of the class, else the one of the run
+        void ShowError();
         /// Calls @p method of @p instance when it has one; false once it failed
         bool CallIfPresent(ScriptInstance& instance, StringView method);
         /// Whether @p instance has @p method; a failing lookup is an error of the instance
@@ -60,9 +74,14 @@ namespace BECore {
         /// Logs the error; it stops this component only when @p instance and @p path are still what it runs
         void Fail(const ScriptInstance* instance, StringView path, StringView message);
 
+        /// The file `script` names, from its first start on, whether it could be loaded or not
+        IntrusivePtr<ScriptClass> _class;
         IntrusivePtr<ScriptInstance> _instance;
         /// What the last start read, to tell an inspector write of `script` from one of anything else
         String _startedPath;
+        String _runError;
+        /// The version of `_class` that was started
+        uint32_t _version = 0;
         bool _failed = false;
     };
 

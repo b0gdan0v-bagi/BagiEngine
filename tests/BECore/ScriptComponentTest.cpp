@@ -2,22 +2,12 @@
 
 #include "ScriptComponentTest.h"
 
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
-#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Components/TransformComponent.h>
-#include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneManager.h>
-#include <BECore/Scene/SceneNode.h>
-#include <BECore/Time/Time.h>
+#include <BECore/ScriptSceneFixture.h>
 #include <Common/AllocCheck.h>
-#include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
-#include <Common/MountedFolderTest.h>
-#include <Common/Require.h>
-#include <Common/SceneTestSupport.h>
-#include <Common/TestFiles.h>
 #include <Events/InputEvents.h>
 #include <Generated/ScriptComponentTest.gen.hpp>
 #include <LuauHost/ScriptComponent.h>
@@ -40,93 +30,9 @@ namespace BECore::Tests {
 
     namespace {
 
-        // A power of two, so that sums of it are exact
-        constexpr double kStep = 1.0 / 64.0;
-
-        /// Every script below starts with this: its class `S` and a note into the probe of the node `Log`
-        constexpr StringView kPrelude = "local S = {} function S:note(text) self:find('Log', 'ScriptProbeComponent'):Note(text) end\n";
-
-        constexpr StringView kLogNode = R"(<node name="Log"><components><component type="ScriptProbeComponent"/></components></node>)";
-
-        bool Has(const String& text, StringView part) {
-            return StringView(text.data(), text.size()).find(part) != StringView::npos;
-        }
-
-        class ScriptComponentTest : public MountedFolderTest {
+        class ScriptComponentTest : public ScriptSceneTest {
         protected:
-            ScriptComponentTest() : MountedFolderTest("script_component") {}
-
-            void SetUp() override {
-                MountedFolderTest::SetUp();
-                CoreManager::GetTime().Reset();
-                CoreManager::GetTime().SetFixedDeltaTime(kStep);
-            }
-
-            void TearDown() override {
-                _manager.Reset();
-                CoreManager::GetTime().SetFixedDeltaTime(Time::kDefaultFixedDeltaTime);
-                CoreManager::GetTime().Reset();
-                MountedFolderTest::TearDown();
-            }
-
-            /// The script file @p name: the prelude, @p body and `return S`
-            void WriteScript(const char* name, StringView body) {
-                WriteFile(_dir / name, Format("{}{}\nreturn S\n", kPrelude, body));
-            }
-
-            /// A node of the name with a ScriptComponent of the file @p script, a transform at @p x and whatever else is given
-            String ScriptNode(StringView name, StringView script, StringView more = {}, float x = 0.0f) {
-                return Format(R"(<node name="{}"><components><component type="TransformComponent" x="{}"/><component type="ScriptComponent" script="script_component/{}"/>{}</components></node>)",
-                              name, x, script, more);
-            }
-
-            void Load(StringView nodes) {
-                XmlDeserializer reader;
-                ASSERT_TRUE(reader.LoadFromString(Format(
-                    R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>{}{}</nodes></scene><scene type="Scene" name="Other"><nodes/></scene></scenes></SceneManager>)", kLogNode, nodes)));
-                _manager = New<SceneManager>();
-                _manager->Deserialize(reader);
-                ASSERT_FALSE(reader.HasErrors());
-                _manager->Initialize();
-            }
-
-            void Frame() {
-                CoreManager::GetTime().Advance(kStep);
-                _manager->UpdateAll();
-            }
-
-            SceneNode& Root() {
-                return Require(_manager->GetSceneByName("Main"_intern)).GetRootNode();
-            }
-
-            SceneNode& Node(StringView name) {
-                return Require(FindNodeBelow(Root(), name));
-            }
-
-            ScriptProbeComponent& Log() {
-                return Require(Node("Log").GetComponent<ScriptProbeComponent>());
-            }
-
-            ScriptComponent& Script(StringView node) {
-                return Require(Node(node).GetComponent<ScriptComponent>());
-            }
-
-            /// The notes so far, joined by spaces, and forgotten
-            String TakeNotes(ScriptProbeComponent& log) {
-                String text;
-                for (const String& note : log.notes) {
-                    text += text.empty() ? "" : " ";
-                    text += note;
-                }
-                log.notes.clear();
-                return text;
-            }
-
-            String TakeNotes() {
-                return TakeNotes(Log());
-            }
-
-            IntrusivePtr<SceneManager> _manager;
+            ScriptComponentTest() : ScriptSceneTest("script_component") {}
         };
 
         constexpr StringView kEveryHook = R"(

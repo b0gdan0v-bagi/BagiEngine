@@ -4,6 +4,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Logger/LogEvent.h>
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/Scene/IComponent.h>
@@ -13,6 +14,13 @@
 #include <LuauHost/ScriptComponent.h>
 
 namespace BECore {
+
+    namespace {
+
+        /// What a rescan of the file watcher names as the consumer of a script
+        constexpr StringView kWatchConsumer = "ScriptSystem";
+
+    }  // namespace
 
     /// A component as a script holds it: there while it is attached to a node of a live tree, and told of what a script writes
     class ComponentScriptObject final : public IScriptObject {
@@ -71,10 +79,24 @@ namespace BECore {
         return std::move(*source);
     }
 
+    ScriptClass::ScriptClass(IntrusivePtr<ScriptRuntime> runtime, String path) : _runtime(std::move(runtime)), _path(std::move(path)) {}
+
     ScriptClass::~ScriptClass() {
-        if (const auto found = _runtime._classes.find(_path); found != _runtime._classes.end() && found->second == this) {
-            _runtime._classes.erase(found);
+        if (const auto found = _runtime->_classes.find(_path); found != _runtime->_classes.end() && found->second == this) {
+            _runtime->_classes.erase(found);
         }
+    }
+
+    std::expected<bool, String> ScriptClass::HasMethod(StringView name) const {
+        return _runtime->GetVm().HasMethod(_table, name);
+    }
+
+    void ScriptClass::AddUser(ScriptComponent& user) {
+        _users.push_back(&user);
+    }
+
+    void ScriptClass::RemoveUser(ScriptComponent& user) {
+        _users.erase(eastl::remove(_users.begin(), _users.end(), &user), _users.end());
     }
 
     ScriptInstance::ScriptInstance(IntrusivePtr<ScriptRuntime> runtime, ScriptComponent& owner, IntrusivePtr<ScriptClass> scriptClass, LuauRef self, uint32_t id)
@@ -96,6 +118,14 @@ namespace BECore {
 
     std::expected<void, String> ScriptInstance::Call(StringView method, double argument) {
         return _runtime->GetVm().CallMethod(_self, method, argument);
+    }
+
+    std::expected<void, String> ScriptInstance::Call(StringView method, const LuauRef& argument) {
+        return _runtime->GetVm().CallMethod(_self, method, argument);
+    }
+
+    std::expected<LuauRef, String> ScriptInstance::CallForValue(StringView method) {
+        return _runtime->GetVm().CallForValue(_self, method);
     }
 
     std::expected<void, String> ScriptInstance::CallWithEvent(const LuauRef& function, const EventView& event) {
@@ -126,35 +156,86 @@ namespace BECore {
 
     ScriptRuntime::~ScriptRuntime() = default;
 
-    std::expected<IntrusivePtr<ScriptInstance>, String> ScriptRuntime::CreateInstance(ScriptComponent& owner, StringView path) {
-        auto scriptClass = LoadClassAt(path);
-        if (!scriptClass) {
-            return std::unexpected(std::move(scriptClass.error()));
-        }
+    std::expected<IntrusivePtr<ScriptInstance>, String> ScriptRuntime::CreateInstance(ScriptComponent& owner, IntrusivePtr<ScriptClass> scriptClass) {
         const uint32_t id = ++_lastInstance;
-        auto self = _vm.NewInstance((*scriptClass)->GetTable(), id);
+        auto self = _vm.NewInstance(scriptClass->GetTable(), id);
         if (!self) {
             return std::unexpected(std::move(self.error()));
         }
-        return New<ScriptInstance>(IntrusivePtr<ScriptRuntime>(this), owner, std::move(*scriptClass), std::move(*self), id);
+        return New<ScriptInstance>(IntrusivePtr<ScriptRuntime>(this), owner, std::move(scriptClass), std::move(*self), id);
     }
 
-    std::expected<IntrusivePtr<ScriptClass>, String> ScriptRuntime::LoadClassAt(StringView path) {
+    IntrusivePtr<ScriptClass> ScriptRuntime::GetClass(StringView path) {
         String key(path);
+        IntrusivePtr<ScriptClass> scriptClass;
         if (const auto found = _classes.find(key); found != _classes.end()) {
-            return IntrusivePtr<ScriptClass>(found->second);
+            scriptClass = IntrusivePtr<ScriptClass>(found->second);
+        } else {
+            scriptClass = New<ScriptClass>(IntrusivePtr<ScriptRuntime>(this), key);
+            _classes[std::move(key)] = scriptClass.Get();
+            // The handle is a member of the class, so the pointer lives as long as the watch does
+            scriptClass->_watch = CoreManager::GetFileWatcher().WatchFile(
+                path,
+                [watched = scriptClass.Get()](FileChange& change) {
+                    // The chunk may remove the last component that holds the class
+                    const IntrusivePtr<ScriptClass> held(watched);
+                    held->GetRuntime().Reload(*held);
+                    if (!held->GetReadError().empty()) {
+                        change.ok = false;
+                        change.error = held->GetReadError();
+                    }
+                },
+                kWatchConsumer);
         }
-        const auto source = ReadScriptSource(path);
-        if (!source) {
-            return std::unexpected(source.error());
+        if (!scriptClass->IsLoaded()) {
+            Read(*scriptClass);
         }
-        auto table = _vm.LoadClass(path, *source);
-        if (!table) {
-            return std::unexpected(std::move(table.error()));
-        }
-        IntrusivePtr<ScriptClass> scriptClass = New<ScriptClass>(*this, key, std::move(*table));
-        _classes[std::move(key)] = scriptClass.Get();
         return scriptClass;
+    }
+
+    ScriptReadResult ScriptRuntime::Reload(ScriptClass& scriptClass) {
+        const ScriptReadResult result = Read(scriptClass);
+        if (result == ScriptReadResult::Refused) {
+            LOG_ERROR("Script '{}' is not reloaded: {}", scriptClass.GetPath(), scriptClass.GetReadError());
+        } else if (result == ScriptReadResult::Missing) {
+            LOG_WARNING("Script '{}' is not reloaded: {}", scriptClass.GetPath(), scriptClass.GetReadError());
+        }
+        return result;
+    }
+
+    ScriptReadResult ScriptRuntime::Read(ScriptClass& scriptClass) {
+        ScriptReadResult result = ScriptReadResult::Unchanged;
+        String error;
+        if (auto source = ReadScriptSource(scriptClass._path); !source) {
+            result = ScriptReadResult::Missing;
+            error = std::move(source.error());
+        } else if (!scriptClass._table || *source != scriptClass._source) {
+            // The new chunk runs before anything of the old code is given up
+            if (auto table = _vm.LoadClass(scriptClass._path, *source); !table) {
+                result = ScriptReadResult::Refused;
+                error = std::move(table.error());
+            } else {
+                result = ScriptReadResult::Swapped;
+                scriptClass._table = std::move(*table);
+                scriptClass._source = std::move(*source);
+                ++scriptClass._version;
+            }
+        }
+        if (result == ScriptReadResult::Swapped || error != scriptClass._readError) {
+            scriptClass._readError = std::move(error);
+            for (ScriptComponent* const user : scriptClass._users) {
+                user->OnScriptRead();
+            }
+        }
+        return result;
+    }
+
+    void ScriptRuntime::CollectClasses(Vector<IntrusivePtr<ScriptClass>>& out, Optional<StringView> path) const {
+        for (const auto& [classPath, scriptClass] : _classes) {
+            if (!path || StringView(classPath) == *path) {
+                out.push_back(IntrusivePtr<ScriptClass>(scriptClass));
+            }
+        }
     }
 
     void ScriptRuntime::ReleaseHandles() {

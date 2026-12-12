@@ -25,10 +25,10 @@ Every method of `LuauVm` may be called while a script runs (a handler run by a m
 
 `<component type="ScriptComponent" script="assets/scripts/x.luau"/>` runs a script file on its node; `script` is a virtual path. `error` (read only, never saved) holds the last error of the instance, so `scene_get` and the inspector show it.
 
-- One `ScriptSystem` per scene owns the VM, the `ScriptHost` over the roots of the control API and the loaded classes. A class is shared by the instances of a path and dropped with the last one, so the file is read again when a new one starts (a Stop and a new Play).
+- One `ScriptSystem` per scene owns the VM, the `ScriptHost` over the roots of the control API and the loaded classes. A class is shared by the components of a path and dropped with the last one, so the file is read again when a new one starts (a Stop and a new Play).
 - **Nothing runs at attach:** the first update of a playing scene loads the file and calls `start`, so editing runs no script. Then `fixedUpdate(dt)` and `update(dt)`, which a disabled component and an inactive scene do not get. Which of the two there are is asked once, after `start`.
 - `stop` is called when a started instance leaves: its component is detached (the death of the scene too) or `script` is written. It runs inside `OnDetached`, so it **must not edit the tree**. Quitting the application destroys no scene, so no `stop` runs then.
-- **An error** (load or a hook) sets `error`, is one `LOG_ERROR` with path and line, and stops that instance with no further call, `stop` included, until `script` is written or the component is attached anew. Others and the frame go on. A failing `stop` of an instance that left is only logged.
+- **An error** (load or a hook) sets `error`, is one `LOG_ERROR` with path and line, and stops that instance with no further call, `stop` included, until `script` is written, the file changes or the component is attached anew. Others and the frame go on. A failing `stop` of an instance that left is only logged.
 - A write of `script` by name stops the instance and starts the new file at the next update, a script's write of its own too; the same text written again restarts. An inspector write does not name its field, so it restarts only on another path.
 - A hook may remove its own component or node through a method it calls: both live until the call returns, then nothing more of it runs. The VM outlives its scene while a call is on the stack.
 - `content_validate` reports a missing script file and a syntax error (`ReportProblems`, nothing runs), in node files too.
@@ -41,6 +41,14 @@ self:find("Board/Door", "AudioSourceComponent")    -- of another node of the sce
 ```
 
 Such a component is one value however it was asked for. A write through it calls the component's `OnPropertyWritten`, and may write `PoolString` fields; a component that left the live tree is `stale_handle`. The `game` root stays as registered.
+
+## Hot reload
+
+The file of a script is watched while a component that started it, or failed to, holds it (`FileWatcher`, so not on the web nor where watching is off). `script_reload` (`{path?}`) reads the files again in every build: it answers `{scripts: [{path, swapped, error?}]}`, with the code `unknown_script` for a path no scene holds. A read acts only on a changed text.
+
+- The new chunk is compiled and run first. When that fails, or the file is gone, the old code keeps running, `error` of each instance says why and the log gets one line; the running text coming back clears it.
+- New code replaces each instance at its next update (a paused or edited scene takes it when it plays): `save()` of the old one when the new class has `restore`, its `stop()`, then a new instance with `start()` and `restore(state)`. Without both methods, or when `save` gives `nil`, it restarts. Subscriptions are the new instance's own.
+- An instance that an error stopped is replaced too, and one whose load failed starts: its `save` is tried, its `stop` is not called. A failing `save` or `restore` is an error of the instance, and the old code is still replaced.
 
 ## Events
 
@@ -103,4 +111,4 @@ The VM is built with `LUA_USE_LONGJMP`: `lua_error`, `luaL_error` and `luaL_chec
 
 **Where the zero-allocation line is:** the script tier allocates in the VM and collects garbage; the engine side of a hook call allocates nothing in a steady frame; a scene with no script pays nothing. After the first use, reading, writing and calling scalars and `vector` values through cached objects, `self:component`, `self:find` and calling a method of an instance allocate nothing in the engine or in the VM. A table of a math value, a text and the table of an event allocate in the VM; a refusal allocates in both.
 
-Tests: `tests/BECore/LuauHostTest.cpp` (the binding), `LuauScriptTest.cpp` (classes and calls) and `ScriptComponentTest.cpp`; the engine's allocation counts need `macos-profile`, the VM's do not.
+Tests: `tests/BECore/LuauHostTest.cpp` (the binding), `LuauScriptTest.cpp` (classes and calls), `ScriptComponentTest.cpp` and `ScriptReloadTest.cpp`; the engine's allocation counts need `macos-profile`, the VM's do not.
