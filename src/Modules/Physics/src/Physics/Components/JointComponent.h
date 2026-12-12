@@ -17,8 +17,8 @@ namespace BECore {
      * @brief The base of a joint of the physics world between the bodies of two nodes of its scene; the node of the component takes no part in it
      *
      * `bodyA` and `bodyB` are node paths from the scene root (`Scene/SceneNodePath.h`) to the nodes that hold the RigidBodyComponent. `anchorA` and
-     * `anchorB` are points of those two nodes, each measured from the centre of its box in the space of the node and scaled as the `offset` of a
-     * collider; the joint brings the two together, but a distance joint holds them apart. The two bodies collide with each other only with
+     * `anchorB` are points of those two nodes, each measured from the centre of its box (in 3D from the node's position) in the space of the node
+     * and scaled as the `offset` of a collider; the joint brings the two together, but a distance joint holds them apart. The two bodies collide with each other only with
      * `collideConnected`.
      */
     class JointComponent : public IComponent {
