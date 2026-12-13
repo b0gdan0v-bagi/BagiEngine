@@ -113,15 +113,21 @@ def find(folder):
 
 
 def derive_names(picks, taken):
-    """`<stem>_<n>` per pick: the stem is the slug of its subject, `n` counts from 1 per stem to the first name that neither the
-    batch nor `taken` has (compared without case: a file system may not tell them apart)."""
+    """A name per pick that neither the batch nor `taken` has (compared without case: a file system may not tell them apart). A file
+    `<object>_<seed>` named by the run's list of objects takes `<object>`, then `<object>_2` and on; any other takes `<stem>_<n>`,
+    the stem the slug of its subject and `n` from 1."""
     used = {name.casefold() for name in taken}
     names = []
     for pick in picks:
         stem = artgen_service.slug(pick.subject)
         number = 1
+        tail_of_seed = f"_{pick.seed}"
+        named = pick.path.stem[:-len(tail_of_seed)] if pick.path.stem.endswith(tail_of_seed) else ""
+        bare = bool(named) and named != stem
+        if bare:
+            stem = named
         while True:
-            tail = f"_{number}"
+            tail = "" if bare and number == 1 else f"_{number}"
             name = stem[:MAX_NAME_LENGTH - len(tail)] + tail
             if name.casefold() not in used:
                 break

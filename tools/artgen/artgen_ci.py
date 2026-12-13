@@ -23,9 +23,9 @@ SUBJECT_ENV = "ARTGEN_SUBJECT"
 # The folder of a run, `/`-separated as a pipeline's `artifacts` path writes it; ci_generate.py writes into it
 CI_OUT = "artgen/out/ci"
 MACHINE_LABEL = "comfyui"
-TIMEOUT_MINUTES = 120
+TIMEOUT_MINUTES = 240
 PICTURES_DAYS = 30
-COUNT_OPTIONS = ["1", "2", "4", "8", "16"]
+COUNT_OPTIONS = ["1", "2", "4", "8", "16", "32", "64"]
 DEFAULT_COUNT = "4"
 SUBJECT_PARAM = "${params.subject}"
 # The file of a param that has `todo`: UTF-8 text of the entry, written by the CI; the only way a todo param reaches a step
@@ -122,7 +122,7 @@ def block(game_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, t
         *subject_extra,
         "",
         f"[{base}.params.count]",
-        f'title = "How many ({COUNT_OPTIONS[0]} to {COUNT_OPTIONS[-1]})"',
+        f'title = "How many of each ({COUNT_OPTIONS[0]} to {COUNT_OPTIONS[-1]})"',
         f"default = {_quote(DEFAULT_COUNT)}",
         f"options = {_array(COUNT_OPTIONS)}",
         "",
@@ -169,8 +169,8 @@ def _check_count_param(param, key, problems):
         problems.append(f"{key}.options: must list the counts offered")
         return
     for option in options:
-        if not (isinstance(option, str) and re.fullmatch(r"[0-9]{1,3}", option) and 1 <= int(option) <= 16):
-            problems.append(f"{key}.options: {option!r} is not a whole number from 1 to 16")
+        if not (isinstance(option, str) and re.fullmatch(r"[0-9]{1,3}", option) and 1 <= int(option) <= int(COUNT_OPTIONS[-1])):
+            problems.append(f"{key}.options: {option!r} is not a whole number from 1 to {COUNT_OPTIONS[-1]}")
 
 
 def _check_steps(job, key, problems, todo=False, reads_file=False):

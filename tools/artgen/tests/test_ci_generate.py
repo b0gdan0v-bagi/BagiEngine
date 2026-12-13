@@ -208,7 +208,7 @@ def test_a_text_without_a_space_is_cut_hard(tmp_path):
     assert subject == "x" * ci_generate.MAX_FILE_SUBJECT and whole == len(text)
 
 
-@pytest.mark.parametrize("count", ["0", "17", "abc", "4; x", "", "-1", "2.5", " 4", "1e1", "٣"])
+@pytest.mark.parametrize("count", ["0", "65", "abc", "4; x", "", "-1", "2.5", " 4", "1e1", "٣"])
 def test_a_bad_count_is_refused_and_writes_nothing(game, subject, capsys, count):
     assert run(game, count=count) == ci_generate.EXIT_REFUSED
     assert "--count" in capsys.readouterr().err and not (game / "artgen" / "out").exists()
@@ -463,3 +463,55 @@ def test_the_real_status_of_an_installed_comfyui_that_is_down_asks_for_a_start(g
     monkeypatch.setattr(artgen_setup, "start", refuse)
     assert ci_generate.main(["--game-root", str(game), "--preset", "wood", "--count", "1", "--url", url]) == ci_generate.EXIT_FAILED
     assert started == [(root, url)] and "no window for a test" in capsys.readouterr().err
+
+
+def listed(tmp_path, *lines):
+    file = tmp_path / "subject.txt"
+    file.write_text("\n".join(["The pieces", "", "subjects:", *lines]), encoding="utf-8")
+    return str(file)
+
+
+def records(game):
+    return [json.loads(path.read_text(encoding="utf-8")) for path in sorted(out_of(game).glob("*.artgen.json"))]
+
+
+def test_a_list_of_objects_makes_the_count_of_each_under_its_name(game, tmp_path, capsys):
+    write_preset(game, "stone", {"preset": 1, "title": "Stone", "workflow": "sdxl_basic", "prompt": "{subject}, stone", "size": [64, 64]})
+    sketches = game / "artgen" / "sketches"
+    sketches.mkdir(parents=True)
+    (sketches / "plane.png").write_bytes(b"\x89PNG\r\n\x1a\nsketch")
+    file = listed(tmp_path, "- bomb: a round bomb", "# not yet: rocket", "plane [stone]:  a toy   plane")
+    assert run(game, "--subject-file", file, "--seed", "5", count="20") == ci_generate.EXIT_OK
+    found = PROGRESS_LINE.findall(capsys.readouterr().out)
+    assert [int(done) for done, _ in found] == list(range(1, 41)) and {total for _, total in found} == {"40"}
+    made = records(game)
+    assert sorted(path.name for path in out_of(game).glob("*.png")) == sorted(
+        [f"bomb_{seed}.png" for seed in range(5, 25)] + [f"plane_{seed}.png" for seed in range(25, 45)])
+    bombs = [record for record in made if record["subject"] == "a round bomb"]
+    planes = [record for record in made if record["subject"] == "a toy plane"]
+    assert len(bombs) == 20 and all(record["preset"] == "wood" and "reference" not in record for record in bombs)
+    assert len(planes) == 20 and all(record["preset"] == "stone" for record in planes)
+    assert all(record["reference"]["mode"] == "structure" and record["reference"]["image"] == "artgen/sketches/plane.png" for record in planes)
+
+
+def test_a_count_above_one_service_run_is_split(game, subject):
+    assert run(game, "--seed", "1", count="40") == ci_generate.EXIT_OK
+    assert sorted(record["seed"] for record in records(game)) == list(range(1, 41))
+
+
+@pytest.mark.parametrize("lines, message", [
+    ([], "no object"),
+    (["bomb"], "name: text"),
+    (["bomb: a", "Bomb: b"], "twice"),
+    (["bomb [no_such]: a"], "no_such"),
+    (["bomb [paid]: a"], "paid"),
+])
+def test_a_bad_list_is_refused_and_writes_nothing(game, tmp_path, capsys, lines, message):
+    assert run(game, "--subject-file", listed(tmp_path, *lines)) == ci_generate.EXIT_REFUSED
+    assert message in capsys.readouterr().err and not (game / "artgen" / "out").exists()
+
+
+def test_a_list_of_more_pictures_than_a_run_holds_is_refused(game, tmp_path, capsys):
+    file = listed(tmp_path, *[f"o{index}: thing" for index in range(8)])
+    assert run(game, "--subject-file", file, count="64") == ci_generate.EXIT_REFUSED
+    assert "500" in capsys.readouterr().err
