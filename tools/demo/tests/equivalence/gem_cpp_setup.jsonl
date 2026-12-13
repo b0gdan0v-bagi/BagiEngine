@@ -1,0 +1,3 @@
+{"scenario": 1, "game": "Demo", "flags": ["--headless", "--manual-clock"], "title": "puts DemoGemHopComponent in place of the gem's script, before the first frame"}
+{"method": "scene_remove_component", "params": {"node": "Sprites/Gem", "component": "ScriptComponent"}}
+{"method": "scene_add_component", "params": {"node": "Sprites/Gem", "type": "DemoGemHopComponent"}}

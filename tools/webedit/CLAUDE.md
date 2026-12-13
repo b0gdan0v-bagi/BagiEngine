@@ -50,10 +50,10 @@ The page's edits are made on a build of some commit of the game (`commits.game`)
 ## The command
 
 ```
-python3 tools/webedit/apply_edits.py <zip> [--root <checkout>] [--content-root <dir>] [--dry-run] [--diff]
+python3 tools/webedit/apply_edits.py <zip> [--root <checkout>] [--content-root <dir>] [--as-game <Name>] [--dry-run] [--diff]
 ```
 
-`--root` is the checkout (default: the current folder; in a game, the game's root, which holds `engine/`). The report: a line with the game and the `page`, the warnings, a line when the page is older than the engine, the notes of the migration, a line per file (`new`, `update`, `unchanged`, `delete`, `gone`, `conflict` with its reason), one summary line; `--diff` adds the unified diff of every `update`; `--dry-run` prints the same and writes nothing. Applying the same zip twice changes nothing the second time.
+`--root` is the checkout (default: the current folder; in a game, the game's root, which holds `engine/`). `--as-game <Name>` looks up `<Name>` in the checkout in place of the package's `game`, for a prototype made on the page of one game and carried into a game of its own name (`.claude/skills/script-port/SKILL.md`); the page's game commit is unknown there, so a file the checkout already has and the package changes is a conflict. The report: a line with the game (and the name it is applied as) and the `page`, the warnings, a line when the page is older than the engine, the notes of the migration, a line per file (`new`, `update`, `unchanged`, `delete`, `gone`, `conflict` with its reason), one summary line; `--diff` adds the unified diff of every `update`; `--dry-run` prints the same and writes nothing. Applying the same zip twice changes nothing the second time.
 
 | Exit | |
 |------|---|

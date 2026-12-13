@@ -870,6 +870,19 @@ def script_log(mark: int | None = None) -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
+def script_profile(enable: bool | None = None, reset: bool | None = None, limit: int | None = None) -> dict[str, Any]:
+    """Where the time of scripts goes, to find what is hot: {enabled, functions: [{path, name, line, selfMs, samples}], hooks: [{path, hook, calls,
+    totalMs, maxMs}]}, both hottest first.
+
+    Profiling is off at start: call with enable=True, let the game play (step), then call again. A function's time is its own, without what it called;
+    a hook's (start, update, fixedUpdate, stop, save, restore, or an event's type name for its handlers) holds everything its call did. The times are
+    inflated by the profiling, so compare them with each other. reset: drops the record after answering. limit: the rows of each list. Errors: invalid_params.
+    """
+    return session.call("script_profile", given(enable=enable, reset=reset, limit=limit))
+
+
+@server.tool()
+@reports_errors
 def click_at(
     x: float, y: float, space: str = "output", button: str = "left", which: int | None = None
 ) -> dict[str, Any]:

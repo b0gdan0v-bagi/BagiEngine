@@ -9,11 +9,13 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Profiler/ProfilerClock.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <EASTL/sort.h>
 #include <LuauHost/LuauVm.h>
 #include <LuauHost/ScriptLog.h>
+#include <LuauHost/ScriptProfiler.h>
 #include <LuauHost/ScriptSystem.h>
 
 namespace BECore {
@@ -29,6 +31,10 @@ namespace BECore {
 
         constexpr size_t kMaxScriptPathBytes = 256;
         constexpr size_t kMaxScriptBytes = 64 * 1024;
+
+        /// The rows of each list of a `script_profile` answer
+        constexpr int64_t kDefaultProfileRows = 30;
+        constexpr int64_t kMaxProfileRows = 1000;
 
         /// One path of the answer: each scene that plays it has a class of its own
         struct ReloadedScript {
@@ -251,6 +257,101 @@ namespace BECore {
             });
         }
 
+        /// A boolean member that may be left out
+        std::expected<Optional<bool>, ControlError> ReadFlag(JsonView params, StringView key) {
+            if (!FindParam(params, key)) {
+                return Optional<bool>{};
+            }
+            const Optional<bool> value = GetParamBool(params, key);
+            if (!value) {
+                return std::unexpected(ControlError{String(ControlErrors::kInvalidParams), Format("'{}' has to be a boolean", key)});
+            }
+            return value;
+        }
+
+        double Milliseconds(uint64_t ticks) {
+            return ProfilerClock::ToNanoseconds(ticks) / ProfilerClock::kNanosecondsPerMillisecond;
+        }
+
+        void WriteFunctions(JsonWriter& writer, const ScriptProfiler& profiler, size_t limit) {
+            Vector<const ScriptFunctionProfile*> rows;
+            for (const ScriptFunctionProfile& row : profiler.GetFunctions()) {
+                rows.push_back(&row);
+            }
+            eastl::sort(rows.begin(), rows.end(), [](const ScriptFunctionProfile* a, const ScriptFunctionProfile* b) { return a->selfTicks > b->selfTicks; });
+            rows.resize(std::min(rows.size(), limit));
+
+            writer.BeginArray();
+            for (const ScriptFunctionProfile* const row : rows) {
+                writer.BeginObject();
+                writer.Member("line", row->line);
+                writer.Member("name", StringView(row->name));
+                writer.Member("path", StringView(row->path));
+                writer.Member("samples", row->samples);
+                writer.Member("selfMs", Milliseconds(row->selfTicks));
+                writer.EndObject();
+            }
+            writer.EndArray();
+        }
+
+        void WriteHooks(JsonWriter& writer, const ScriptProfiler& profiler, size_t limit) {
+            Vector<const ScriptHookProfile*> rows;
+            for (const UniquePtr<ScriptHookProfile>& row : profiler.GetHooks()) {
+                if (row->calls != 0) {
+                    rows.push_back(row.get());
+                }
+            }
+            eastl::sort(rows.begin(), rows.end(), [](const ScriptHookProfile* a, const ScriptHookProfile* b) { return a->totalTicks > b->totalTicks; });
+            rows.resize(std::min(rows.size(), limit));
+
+            writer.BeginArray();
+            for (const ScriptHookProfile* const row : rows) {
+                writer.BeginObject();
+                writer.Member("calls", row->calls);
+                writer.Member("hook", row->hook);
+                writer.Member("maxMs", Milliseconds(row->maxTicks));
+                writer.Member("path", row->path);
+                writer.Member("totalMs", Milliseconds(row->totalTicks));
+                writer.EndObject();
+            }
+            writer.EndArray();
+        }
+
+        void HandleProfile(ControlCall& call) {
+            const auto enable = ReadFlag(call.Params(), "enable");
+            const auto reset = ReadFlag(call.Params(), "reset");
+            if (!enable || !reset) {
+                call.Fail(!enable ? enable.error() : reset.error());
+                return;
+            }
+            int64_t limit = kDefaultProfileRows;
+            if (FindParam(call.Params(), "limit")) {
+                const auto given = GetParamInt(call.Params(), "limit");
+                if (!given || *given < 1 || *given > kMaxProfileRows) {
+                    call.Fail(ControlErrors::kInvalidParams, Format("'limit' has to be an integer from 1 to {}", kMaxProfileRows));
+                    return;
+                }
+                limit = *given;
+            }
+
+            ScriptProfiler& profiler = ScriptProfiler::GetInstance();
+            if (*enable) {
+                profiler.SetEnabled(**enable);
+            }
+            call.Reply([&profiler, limit](JsonWriter& writer) {
+                writer.BeginObject();
+                writer.Member("enabled", ScriptProfiler::IsRecording());
+                writer.Key("functions");
+                WriteFunctions(writer, profiler, static_cast<size_t>(limit));
+                writer.Key("hooks");
+                WriteHooks(writer, profiler, static_cast<size_t>(limit));
+                writer.EndObject();
+            });
+            if (reset->value_or(false)) {
+                profiler.Reset();
+            }
+        }
+
     }  // namespace
 
     void RegisterScriptControl(ControlService& service, FileSystem& files) {
@@ -258,6 +359,7 @@ namespace BECore {
         service.RegisterHandler("script_read", [&files](ControlCall& call) { HandleRead(call, files); });
         service.RegisterHandler("script_write", [&files](ControlCall& call) { HandleWrite(call, files); });
         service.RegisterHandler("script_reload", HandleReload);
+        service.RegisterHandler("script_profile", HandleProfile);
         // The handler owns the log: it listens as long as the method is registered
         service.RegisterHandler("script_log", [log = New<ScriptLog>()](ControlCall& call) { HandleLog(call, *log); });
 
@@ -271,6 +373,11 @@ namespace BECore {
         service.DescribeMethod("script_log", {"The lines scripts printed and their errors since a mark",
                                               {{"mark", "integer", false, "The 'next' of an earlier answer; every kept line when omitted"}},
                                               /*quiet=*/true});
+        service.DescribeMethod("script_profile", {"Where the time of scripts goes while profiling is on: the functions by their own time, the hooks and event handlers per script file, hottest first",
+                                                  {{"enable", "boolean", false, "Turns profiling on or off; it is off at start"},
+                                                   {"reset", "boolean", false, "Drop what was recorded, after answering"},
+                                                   {"limit", "integer", false, Format("The rows of each list, 1 to {} (default {})", kMaxProfileRows, kDefaultProfileRows)}},
+                                                  /*quiet=*/true});
     }
 
     void RegisterScriptControl(ControlService& service) {

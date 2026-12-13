@@ -16,13 +16,6 @@ namespace BECore {
         constexpr StringView kScriptField = "script";
         constexpr StringView kErrorField = "error";
 
-        constexpr StringView kStart = "start";
-        constexpr StringView kUpdate = "update";
-        constexpr StringView kFixedUpdate = "fixedUpdate";
-        constexpr StringView kStop = "stop";
-        constexpr StringView kSave = "save";
-        constexpr StringView kRestore = "restore";
-
     }  // namespace
 
     ScriptComponent::ScriptComponent() = default;
@@ -80,11 +73,11 @@ namespace BECore {
     }
 
     void ScriptComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& event) {
-        Tick(kUpdate, &ScriptInstance::hasUpdate, event.deltaTime);
+        Tick(ScriptHook::update, &ScriptInstance::hasUpdate, event.deltaTime);
     }
 
     void ScriptComponent::OnFixedUpdate(const SceneEvents::SceneFixedUpdateEvent& event) {
-        Tick(kFixedUpdate, &ScriptInstance::hasFixedUpdate, event.deltaTime);
+        Tick(ScriptHook::fixedUpdate, &ScriptInstance::hasFixedUpdate, event.deltaTime);
     }
 
     void ScriptComponent::Deliver(ScriptInstance& instance, const LuauRef& function, const EventView& event) {
@@ -99,7 +92,7 @@ namespace BECore {
         }
     }
 
-    void ScriptComponent::Tick(StringView method, bool ScriptInstance::* has, float deltaTime) {
+    void ScriptComponent::Tick(ScriptHook hook, bool ScriptInstance::* has, float deltaTime) {
         // A hook may remove this component or change its script: both live until the call returns
         const IntrusivePtr<ScriptComponent> keep(this);
         if (_class && _class->GetVersion() != _version) {
@@ -119,7 +112,7 @@ namespace BECore {
         if (_failed || !instance || !((*instance).*has)) {
             return;
         }
-        if (const auto called = instance->Call(method, deltaTime); !called) {
+        if (const auto called = instance->Call(hook, deltaTime); !called) {
             Fail(instance.Get(), instance->GetPath(), called.error());
         }
     }
@@ -153,19 +146,19 @@ namespace BECore {
         }
         const IntrusivePtr<ScriptInstance> instance = std::move(*created);
         _instance = instance;
-        if (!CallIfPresent(*instance, kStart) || _instance != instance) {
+        if (!CallIfPresent(*instance, ScriptHook::start) || _instance != instance) {
             return;
         }
         if (state) {
-            if (const auto restored = instance->Call(kRestore, state); !restored) {
+            if (const auto restored = instance->Call(ScriptHook::restore, state); !restored) {
                 Fail(instance.Get(), instance->GetPath(), restored.error());
             }
             if (_failed || _instance != instance) {
                 return;
             }
         }
-        instance->hasUpdate = Has(*instance, kUpdate);
-        instance->hasFixedUpdate = !_failed && Has(*instance, kFixedUpdate);
+        instance->hasUpdate = Has(*instance, ScriptHook::update);
+        instance->hasFixedUpdate = !_failed && Has(*instance, ScriptHook::fixedUpdate);
     }
 
     void ScriptComponent::Swap() {
@@ -191,10 +184,10 @@ namespace BECore {
     }
 
     LuauRef ScriptComponent::SaveState(ScriptInstance& instance) {
-        if (!Has(instance, kSave)) {
+        if (!Has(instance, ScriptHook::save)) {
             return {};
         }
-        const auto restores = _class->HasMethod(kRestore);
+        const auto restores = _class->HasMethod(ScriptHook::restore);
         if (!restores) {
             Fail(&instance, instance.GetPath(), restores.error());
             return {};
@@ -202,7 +195,7 @@ namespace BECore {
         if (!*restores) {
             return {};
         }
-        auto state = instance.CallForValue(kSave);
+        auto state = instance.CallForValue(ScriptHook::save);
         if (!state) {
             Fail(&instance, instance.GetPath(), state.error());
             return {};
@@ -236,13 +229,13 @@ namespace BECore {
             // Before `stop`: an instance that is leaving hears no event
             instance->Close();
             if (!_failed) {
-                CallIfPresent(*instance, kStop);
+                CallIfPresent(*instance, ScriptHook::stop);
             }
         }
     }
 
-    bool ScriptComponent::Has(ScriptInstance& instance, StringView method) {
-        const auto has = instance.HasMethod(method);
+    bool ScriptComponent::Has(ScriptInstance& instance, ScriptHook hook) {
+        const auto has = instance.HasMethod(hook);
         if (!has) {
             Fail(&instance, instance.GetPath(), has.error());
             return false;
@@ -250,13 +243,13 @@ namespace BECore {
         return *has;
     }
 
-    bool ScriptComponent::CallIfPresent(ScriptInstance& instance, StringView method) {
-        const auto has = instance.HasMethod(method);
+    bool ScriptComponent::CallIfPresent(ScriptInstance& instance, ScriptHook hook) {
+        const auto has = instance.HasMethod(hook);
         std::expected<void, String> called;
         if (!has) {
             called = std::unexpected(has.error());
         } else if (*has) {
-            called = instance.Call(method);
+            called = instance.Call(hook);
         }
         if (!called) {
             Fail(&instance, instance.GetPath(), called.error());
