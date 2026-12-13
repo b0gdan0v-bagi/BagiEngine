@@ -16,8 +16,6 @@ build/macos-debug/bin/BagiDemo --physics3d  # the 3D physics scene (a GPU window
 
 The editor page in a browser: `python3 tools/web/build_and_deploy.py --game BagiDemo --preset web-editor`, then `python3 tools/web/serve.py --root build/web-editor-dist --host 127.0.0.1`. `web/targets.json` names it the target `engine-demo` (`tools/web/DEPLOY.md`).
 
-The demo's editor opens on the game beside the agent chat (`config/EditorConfig.xml`; `Widgets/EditorLayout/CLAUDE.md`, "The Chat layout"); **Open editor** stores the choice of the full one.
-
 ## The scene
 
 A 1280 x 720 view. Each kind of thing sits under a group node (no components of its own), so the hierarchy reads as a list of features; the transforms under a group are scene positions, and `AddGlow` and `MultiplyGlass` are measured from the sprite they are nested under.
@@ -93,7 +91,7 @@ The contract of each is on its class.
 
 ## Content
 
-- `config/`: `ApplicationConfig.xml` (the engine's file with `mode="Game"`), `GamesConfig.xml`, `SceneConfig.xml` and the node files of `nodes/` (content files: `tools/migrate/CLAUDE.md`), `TextureLibrary.xml`, `EditorConfig.xml`, `DemoBindings.xml` and `DemoBoardBindings.xml` (both registered for the cook in `DemoGame.cpp`), `DemoTutorial.xml` and `UIStrings.xml` (the words of the tour and of the panels, English and Russian). `nodes/DemoBall` is a ball of the physics scene, named only by the code (`DemoNames.h`).
+- `config/`: `ApplicationConfig.xml` (the engine's file with `mode="Game"`), `GamesConfig.xml`, `SceneConfig.xml` and the node files of `nodes/` (content files: `tools/migrate/CLAUDE.md`), `TextureLibrary.xml`, `DemoBindings.xml` and `DemoBoardBindings.xml` (both registered for the cook in `DemoGame.cpp`), `DemoTutorial.xml` and `UIStrings.xml` (the words of the tour and of the panels, English and Russian). `nodes/DemoBall` is a ball of the physics scene, named only by the code (`DemoNames.h`).
 - `assets/ui/demo_scene_switcher.ui.xml`: the screen of `nodes/SceneSwitcher`; `demo_stress_panel.ui.xml`: the screen of `nodes/StressPanel`; `stress_rmlui.rml` and `.rcss`: the panel of `StressRmlUi`, copies of BagiStress's. `assets/models/crowd_figure.glb`: the model of `StressCrowd`, a copy.
 - `assets/textures/demo_atlas.png`: the engine's own drawing, cells of 64 pixels; the transparent pixels are white, so a sprite of it cannot show `Multiply` (a quad does).
 

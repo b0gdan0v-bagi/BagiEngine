@@ -57,8 +57,7 @@ namespace BECore::Demo::Tests {
             {"SceneConfig", [](IDeserializer& d) { New<SceneManager>()->Deserialize(d); }},
             {"TextureLibrary", [](IDeserializer& d) { TextureLibrary{}.Load(d); }},
         };
-        const Vector<BECore::Tests::HandReadConfig> byHand{{"UIStrings", "UIStrings::LoadFromXml reads it, DemoTutorialTest loads it"},
-                                                           {"EditorConfig", "a type of the editor's widgets, which DemoTests does not link; ChatViewLayoutTest of BagiEngineTests reads it"}};
+        const Vector<BECore::Tests::HandReadConfig> byHand{{"UIStrings", "UIStrings::LoadFromXml reads it, DemoTutorialTest loads it"}};
         BECore::Tests::ExpectConfigFilesClean(DemoRoot() / "config", readers, byHand);
     }
 

@@ -1,3 +1,0 @@
-<?xml version="1.0"?>
-<!-- The demo's editor opens on the game and the agent chat. A choice stored in the preferences wins over this. -->
-<root layout="Chat" />
