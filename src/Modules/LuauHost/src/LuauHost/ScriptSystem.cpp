@@ -5,6 +5,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Memory/FrameArena.h>
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/Scene/IComponent.h>
@@ -20,6 +21,12 @@ namespace BECore {
 
         /// What a rescan of the file watcher names as the consumer of a script
         constexpr StringView kWatchConsumer = "ScriptSystem";
+
+        /// The budget a method call of @p hook counts against
+        LuauAllowance AllowanceOf(ScriptHook hook) {
+            const bool cannotWait = hook == ScriptHook::stop || hook == ScriptHook::save || hook == ScriptHook::restore;
+            return cannotWait ? LuauAllowance::Call : LuauAllowance::Frame;
+        }
 
     }  // namespace
 
@@ -134,7 +141,7 @@ namespace BECore {
 
     std::expected<void, String> ScriptInstance::Call(ScriptHook hook) {
         const ScriptHookScope scope(_class->ProfileOf(hook));
-        return _runtime->GetVm().CallMethod(_self, EnumUtils<ScriptHook>::ToString(hook));
+        return _runtime->GetVm().CallMethod(_self, EnumUtils<ScriptHook>::ToString(hook), AllowanceOf(hook));
     }
 
     std::expected<void, String> ScriptInstance::Call(ScriptHook hook, double argument) {
@@ -144,12 +151,12 @@ namespace BECore {
 
     std::expected<void, String> ScriptInstance::Call(ScriptHook hook, const LuauRef& argument) {
         const ScriptHookScope scope(_class->ProfileOf(hook));
-        return _runtime->GetVm().CallMethod(_self, EnumUtils<ScriptHook>::ToString(hook), argument);
+        return _runtime->GetVm().CallMethod(_self, EnumUtils<ScriptHook>::ToString(hook), argument, AllowanceOf(hook));
     }
 
     std::expected<LuauRef, String> ScriptInstance::CallForValue(ScriptHook hook) {
         const ScriptHookScope scope(_class->ProfileOf(hook));
-        return _runtime->GetVm().CallForValue(_self, EnumUtils<ScriptHook>::ToString(hook));
+        return _runtime->GetVm().CallForValue(_self, EnumUtils<ScriptHook>::ToString(hook), AllowanceOf(hook));
     }
 
     std::expected<void, String> ScriptInstance::CallWithEvent(const LuauRef& function, const EventView& event) {
@@ -157,9 +164,20 @@ namespace BECore {
         return _runtime->GetVm().CallWithEvent(function, _self, event);
     }
 
+    bool ScriptInstance::IsFrameSpent() {
+        return _runtime->IsFrameSpent();
+    }
+
+    bool ScriptInstance::RanOutOfMemory() const {
+        return _runtime->GetVm().GetTrippedLimit() == LuauLimit::Memory;
+    }
+
     std::expected<void, ScriptError> ScriptInstance::Subscribe(Optional<ScriptHandle> object, StringView event, LuauRef handler) {
         if (_closed) {
             return InstanceGone();
+        }
+        if (_events.Count() >= kMaxSubscriptionsPerInstance) {
+            return std::unexpected(ScriptError{ScriptStatus::limit_exceeded, Format("an instance holds at most {} subscriptions: subscribe once, in start", kMaxSubscriptionsPerInstance)});
         }
         EventHandler deliver{_runtime, std::move(handler), this};
         ScriptHost& host = _runtime->_host;
@@ -180,6 +198,17 @@ namespace BECore {
     ScriptRuntime::ScriptRuntime() : _host(CoreManager::GetControlService().Roots()), _vm(_host, this) {}
 
     ScriptRuntime::~ScriptRuntime() = default;
+
+    bool ScriptRuntime::IsFrameSpent() {
+        if (!_vm.IsFrameBudgetSpent()) {
+            return false;
+        }
+        if (const uint64_t frame = FrameArena::GetFrameNumber(); frame != _warnedFrame) {
+            _warnedFrame = frame;
+            LOG_WARNING("The scripts of this frame have spent their budget: the other calls wait for the next frame, and their events are lost");
+        }
+        return true;
+    }
 
     std::expected<IntrusivePtr<ScriptInstance>, String> ScriptRuntime::CreateInstance(ScriptComponent& owner, IntrusivePtr<ScriptClass> scriptClass) {
         const uint32_t id = ++_lastInstance;

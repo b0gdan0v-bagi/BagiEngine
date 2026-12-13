@@ -44,11 +44,11 @@ namespace BECore {
      * @brief A Luau state whose scripts reach reflected objects through a script host: the global table `bagi` (CLAUDE.md)
      *
      * The hosts are borrowed and must outlive the VM. A call has a budget of safepoints and of time, the method and event calls of a
-     * frame share one more, and the VM has a memory cap (CLAUDE.md, "Limits"): going over one is a run error
-     * `chunk:line: script limit: ...` that the script cannot catch for good. A compile error is a value `chunk:line: message`, a run
-     * error the same followed by the stack trace. The library is frozen and what of it could run unbounded is refused or cut
-     * (CLAUDE.md, "The sandbox"). Every method may be called while a script of the VM runs (from a method it called, in a coroutine
-     * too). `print` writes to the engine log. Main thread only.
+     * frame share one more (a method call may be left out of it, `LuauAllowance::Call`), and the VM has a memory cap (CLAUDE.md,
+     * "Limits"): going over one is a run error `chunk:line: script limit: ...` that the script cannot catch for good. A compile
+     * error is a value `chunk:line: message`, a run error the same followed by the stack trace. The library is frozen and what of it
+     * could run unbounded is refused or cut (CLAUDE.md, "The sandbox"). Every method may be called while a script of the VM runs
+     * (from a method it called, in a coroutine too). `print` writes to the engine log. Main thread only.
      */
     class LuauVm {
     public:
@@ -79,21 +79,26 @@ namespace BECore {
         [[nodiscard]] std::expected<bool, String> HasMethod(const LuauRef& object, StringView name);
 
         /// Calls `object:method()`, `object:method(number)` or `object:method(value)` and drops what it returns
-        [[nodiscard]] std::expected<void, String> CallMethod(const LuauRef& object, StringView method);
+        [[nodiscard]] std::expected<void, String> CallMethod(const LuauRef& object, StringView method, LuauAllowance allowance = LuauAllowance::Frame);
         [[nodiscard]] std::expected<void, String> CallMethod(const LuauRef& object, StringView method, double argument);
-        [[nodiscard]] std::expected<void, String> CallMethod(const LuauRef& object, StringView method, const LuauRef& argument);
+        [[nodiscard]] std::expected<void, String> CallMethod(const LuauRef& object, StringView method, const LuauRef& argument, LuauAllowance allowance = LuauAllowance::Frame);
 
         /// `function(self, payload)`, the payload being the table of the reflected fields of @p event
         [[nodiscard]] std::expected<void, String> CallWithEvent(const LuauRef& function, const LuauRef& self, const EventView& event);
 
         /// `object:method()` with its first result kept; empty when it is `nil` or there is none
-        [[nodiscard]] std::expected<LuauRef, String> CallForValue(const LuauRef& object, StringView method);
+        [[nodiscard]] std::expected<LuauRef, String> CallForValue(const LuauRef& object, StringView method, LuauAllowance allowance = LuauAllowance::Frame);
 
         /// Compiles @p source as `LoadClass` would and runs nothing: `chunk:line: message` when it does not compile
         [[nodiscard]] static Optional<String> CheckSyntax(StringView chunkName, StringView source);
 
         /// Makes the global @p name the object of @p object: how C++ gives a script an object it attached
         [[nodiscard]] std::expected<void, String> SetGlobal(StringView name, ScriptHandle object);
+
+        /// Replaces the budgets, between calls
+        void SetLimits(const LuauLimits& limits) {
+            _guard.SetLimits(limits);
+        }
 
         /// A full garbage collection
         void CollectGarbage();
@@ -131,7 +136,7 @@ namespace BECore {
         /// Takes the outcome of a load or a call off the stack, which is left as high as the frame found it
         std::expected<void, String> Finish(const Frame& frame, int status);
         /// Runs a method entered by `EnterMethod` with @p arguments more values on top
-        std::expected<void, String> FinishMethod(const Frame& frame, int arguments);
+        std::expected<void, String> FinishMethod(const Frame& frame, int arguments, LuauAllowance allowance);
         /// The value on top as a kept one; empty for `nil`
         [[nodiscard]] LuauRef Keep(lua_State* thread);
 

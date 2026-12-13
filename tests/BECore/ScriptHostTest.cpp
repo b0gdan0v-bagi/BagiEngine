@@ -7,6 +7,7 @@
 #include <BECore/ScriptTestTypes.h>
 #include <BECore/Scripting/ScriptHost.h>
 #include <Common/AllocCheck.h>
+#include <Common/FreshText.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Generated/ScriptTestTypes.gen.hpp>
@@ -348,6 +349,29 @@ namespace BECore::Tests {
         EXPECT_EQ(CodeOf(_host.Get(Box(), *value)), "type_mismatch");
         EXPECT_EQ(CodeOf(_host.Set(Box(), *value, Int(1))), "type_mismatch");
         EXPECT_EQ(Held<int64_t>(_host.Get(leafHandle, *value)), 1);
+    }
+
+    TEST_F(ScriptHostTest, TheNewTextsItInternsAreLimited) {
+        // Room for one of the new texts below, not for two
+        ScriptHost host{_roots, TypeRegistry::GetInstance(), 64};
+        const ScriptHandle box = HandleOf(host.Attach(TypedRef::Of(_box), true));
+        ScriptTool tool;
+        const ScriptHandle method = HandleOf(host.Attach(TypedRef::Of(tool), true));
+        const String taken = FreshText("script host budget, the first");
+        const String over = FreshText("script host budget, the second");
+        const ScriptValue known{StringView(taken)};
+        const ScriptValue refused{StringView(over)};
+        EXPECT_TRUE(host.Set(box, "name", known).has_value());
+
+        EXPECT_EQ(CodeOf(host.Set(box, "name", refused)), "limit_exceeded");
+        EXPECT_EQ(CodeOf(host.Call(method, "Name", Span<const ScriptValue>(&refused, 1))), "limit_exceeded");
+        EXPECT_EQ(tool.calls, 0);
+        EXPECT_EQ(_box.name.ToStringView(), StringView(taken));
+        EXPECT_FALSE(PoolString::Find(StringView(over)).has_value());
+
+        // What the pool has already, and what no pool gets, cost nothing
+        EXPECT_TRUE(host.Set(box, "name", known).has_value());
+        EXPECT_TRUE(host.Set(box, "text", refused).has_value());
     }
 
     TEST_F(ScriptHostTest, ThePropertiesItKeepsAreLimited) {

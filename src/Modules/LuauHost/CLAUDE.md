@@ -10,10 +10,16 @@ The one code that includes a header of the vendored Luau (`src/Modules/Luau`). I
 
 - **Steps** are safepoints (calls, returns, loop turns) counted by the VM's interrupt, so the verdict is the same on every machine. **Time** is the backstop for native work between safepoints: the clock is read every so many safepoints and at the first one after a big allocation.
 - **One allowance per outermost entry from C++.** A nested entry (a handler run by an engine method a script called) shares it.
-- **The frame** has a second budget over the method and event calls of one `FrameArena` frame; `Run` and `LoadClass` are outside it, so a reload works in a spent frame. A call made when it is spent is refused at its first safepoint; `IsFrameBudgetSpent` lets the caller not make it.
+- **The frame** has a second budget over the method and event calls of one `FrameArena` frame; `Run`, `LoadClass` and a method call made with `LuauAllowance::Call` are outside it, so a reload works in a spent frame. A call made when it is spent is refused at its first safepoint; `IsFrameBudgetSpent` lets the caller not make it.
 - **A trip is sticky:** until the outermost entry returns, every safepoint raises again, and a call that returned normally is still an error, so `pcall` and coroutines do not swallow it.
 - **The memory cap** counts the blocks the VM holds, what is not yet collected included, and is enforced **only while script code or Luau's library runs**. It is suspended in the binding's members, the event delivery and the error handler, where C++ objects live that a memory error would jump over; what they give may pass the cap, and the script's next own allocation fails. A refused allocation trips the limit and collects all garbage at the next outermost entry.
 - Compiling is outside the cap, and an engine method is not bounded by any of this: what it does with its arguments is its own.
+
+**In a scene** a limit error is an error of the instance like any other ("The component").
+
+- **A spent frame** calls no `start`, `update`, `fixedUpdate` or handler until the next one, with one warning and no error: the call that spent it got the error, and an event that arrives meanwhile is lost. `stop`, `save` and `restore` belong to a removal or a reload, which cannot wait, so they are outside the frame budget.
+- **A memory error also drops the instance** (no `stop` or `save` later), so that its `self` can be collected. What it put into globals or the class table stays until the class is released or the scene dies, and the cap is shared: the script that allocates next gets the error, which need not be the one that holds the memory.
+- **What the engine keeps for a script** is not in the cap and is bounded apart: `self:on` subscriptions per instance (`limit_exceeded`) and the new texts interned into the `PoolString` pool (`BECore/Scripting/CLAUDE.md`).
 
 ## The sandbox
 
@@ -100,7 +106,7 @@ function Door:onAction(event) end                                          -- ev
 ```
 
 - The handler is `fn(self, event)`; `event` is a new table of the payload's reflected fields (`PushLuauTable`), a copy: writing it changes nothing.
-- It is called while the component is enabled and its scene active; an event that arrives otherwise is lost, not queued. Unlike a hook it also runs while the game is paused, when something emits then.
+- It is called while the component is enabled and its scene active; an event that arrives otherwise, or in a spent frame ("Limits"), is lost, not queued. Unlike a hook it also runs while the game is paused, when something emits then.
 - The subscriptions end with the instance, before its `stop` and at its error, so a subscription belongs in `start`; a restart subscribes anew. A handler may end its own instance.
 - What can be subscribed is what `EventSubscriptions` can (`Events/CLAUDE.md`), with its names as the error codes; a failing handler is an error of the instance, as of a hook.
 
@@ -150,4 +156,4 @@ The VM is built with `LUA_USE_LONGJMP`: `lua_error`, `luaL_error` and `luaL_chec
 
 **Where the zero-allocation line is:** the script tier allocates in the VM and collects garbage; the engine side of a hook call allocates nothing in a steady frame; a scene with no script pays nothing. After the first use, reading, writing and calling scalars and `vector` values through cached objects, `self:component`, `self:find` and calling a method of an instance allocate nothing in the engine or in the VM. A table of a math value, a text and the table of an event allocate in the VM; a refusal allocates in both.
 
-Tests: `tests/BECore/LuauHostTest.cpp` (the binding), `LuauScriptTest.cpp` (classes and calls), `LuauLimitsTest.cpp`, `LuauSandboxTest.cpp`, `ScriptComponentTest.cpp`, `ScriptReloadTest.cpp`, `ScriptControlTest.cpp` and `ScriptProfileTest.cpp`; the engine's allocation counts need `macos-profile`, the VM's do not.
+Tests: `tests/BECore/LuauHostTest.cpp` (the binding), `LuauScriptTest.cpp` (classes and calls), `LuauLimitsTest.cpp`, `LuauSandboxTest.cpp`, `ScriptLimitsTest.cpp`, `ScriptComponentTest.cpp`, `ScriptReloadTest.cpp`, `ScriptControlTest.cpp` and `ScriptProfileTest.cpp`; the engine's allocation counts need `macos-profile`, the VM's do not.

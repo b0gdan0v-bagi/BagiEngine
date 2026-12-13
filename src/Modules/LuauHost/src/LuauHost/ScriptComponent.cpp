@@ -81,7 +81,7 @@ namespace BECore {
     }
 
     void ScriptComponent::Deliver(ScriptInstance& instance, const LuauRef& function, const EventView& event) {
-        if (!IsEnabled() || !IsSceneActive()) {
+        if (!IsEnabled() || !IsSceneActive() || instance.IsFrameSpent()) {
             return;
         }
         // The handler may remove this component or change its script: both live until it returns
@@ -95,7 +95,12 @@ namespace BECore {
     void ScriptComponent::Tick(ScriptHook hook, bool ScriptInstance::* has, float deltaTime) {
         // A hook may remove this component or change its script: both live until the call returns
         const IntrusivePtr<ScriptComponent> keep(this);
-        if (_class && _class->GetVersion() != _version) {
+        const bool replaced = _class && _class->GetVersion() != _version;
+        // Nothing to call, or a frame with no script budget left: what there is to do waits for the next one
+        if ((!replaced && (_failed || _script.empty())) || GetScene().GetOrMakeSystem<ScriptSystem>().GetRuntime().IsFrameSpent()) {
+            return;
+        }
+        if (replaced) {
             Swap();
             // `save` or `stop` may have removed the component
             if (TryGetScene() == nullptr) {
@@ -109,7 +114,8 @@ namespace BECore {
             Start({});
         }
         const IntrusivePtr<ScriptInstance> instance = _instance;
-        if (_failed || !instance || !((*instance).*has)) {
+        // `start` may have spent the frame's budget
+        if (_failed || !instance || !((*instance).*has) || instance->IsFrameSpent()) {
             return;
         }
         if (const auto called = instance->Call(hook, deltaTime); !called) {
@@ -168,13 +174,12 @@ namespace BECore {
         LuauRef state;
         if (const IntrusivePtr<ScriptInstance> old = _instance) {
             state = SaveState(*old);
-            // `save` may have removed the component or changed `script`
-            if (_instance != old) {
-                return;
+            // Not there when `save` removed the component, changed `script` or ran out of memory
+            if (_instance == old) {
+                StopScript();
             }
-            StopScript();
         }
-        // So may `stop`
+        // `save` or `stop` may have removed the component or changed `script`
         if (_class.Get() != swapped) {
             return;
         }
@@ -267,6 +272,10 @@ namespace BECore {
             _failed = true;
             if (_instance) {
                 _instance->Close();
+                // Its `self` may be what filled the VM: dropped, with no `stop` or `save` later, so that it can be collected
+                if (_instance->RanOutOfMemory()) {
+                    _instance.Reset();
+                }
             }
         }
     }

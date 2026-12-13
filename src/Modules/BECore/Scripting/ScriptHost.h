@@ -17,14 +17,18 @@ namespace BECore {
      * @brief The `IScriptHost` over the reflection and the roots of the control API
      *
      * The roots and the registry are borrowed and must outlive the host. What a script reaches by a name is what a client of the
-     * control API reaches, with the root's `allowInterning`.
+     * control API reaches, with the root's `allowInterning`; the texts its writes and calls add to the `PoolString` pool are
+     * further bounded, since a script makes them without end.
      */
     class ScriptHost final : public IScriptHost {
     public:
         /// Properties `ResolveProperty` keeps: a script makes path texts without end (`items[0]`, `items[1]`, ...)
         static constexpr size_t kMaxCachedProperties = 4096;
+        /// The pool bytes of the new texts one host interns, past which a write or a call is `limit_exceeded`
+        static constexpr size_t kMaxInternedBytes = size_t{1024} * 1024;
 
-        explicit ScriptHost(const ControlRoots& roots, const TypeRegistry& registry = TypeRegistry::GetInstance()) : _roots(roots), _registry(registry) {}
+        explicit ScriptHost(const ControlRoots& roots, const TypeRegistry& registry = TypeRegistry::GetInstance(), size_t internBytes = kMaxInternedBytes)
+            : _roots(roots), _registry(registry), _internBudget{internBytes} {}
 
         ScriptHost(const ScriptHost&) = delete;
         ScriptHost& operator=(const ScriptHost&) = delete;
@@ -123,6 +127,7 @@ namespace BECore {
         HashMap<const TypeInfo*, Map<String, uint32_t>> _propertyIds;
 
         HashMap<const MethodDesc*, bool> _methodInterns;
+        InternBudget _internBudget;
 
         /// The text of the last value that had to be made
         String _scratch;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Reflection/IDeserializer.h>
+#include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/TypeInfo.h>
 #include <BECore/Scripting/ScriptValue.h>
 #include <BECore/Types/Types.h>
@@ -13,11 +14,12 @@ namespace BECore {
      *
      * What `CallMethod` reads: a parameter by its declared name, a math value component by component. Numbers follow `ConvertLeaf`,
      * a text is a `StringView`, an enum its name, `monostate` an argument left out. More arguments than parameters are an error.
-     * It borrows both and serves one call. A successful read allocates only what the parameter itself does.
+     * It borrows both and serves one call. A successful read allocates only what the parameter itself does. A `PoolString` argument
+     * past @p internBudget is an error, when one is given.
      */
     class ScriptArgumentReader final : public IDeserializer {
     public:
-        ScriptArgumentReader(const MethodDesc& method, Span<const ScriptValue> arguments) : _method(method), _arguments(arguments) {}
+        ScriptArgumentReader(const MethodDesc& method, Span<const ScriptValue> arguments, InternBudget* internBudget = nullptr) : _method(method), _arguments(arguments), _internBudget(internBudget) {}
 
         ScriptArgumentReader(const ScriptArgumentReader&) = delete;
         ScriptArgumentReader& operator=(const ScriptArgumentReader&) = delete;
@@ -150,6 +152,7 @@ namespace BECore {
 
         const MethodDesc& _method;
         Span<const ScriptValue> _arguments;
+        InternBudget* _internBudget = nullptr;
         /// The math argument whose components are being read, and its name
         const ScriptValue* _object = nullptr;
         StringView _objectName;

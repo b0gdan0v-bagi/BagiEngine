@@ -32,6 +32,8 @@ namespace BECore {
     /// What `print` does with a line: writes it, says that the frame has had enough, or drops it
     CORE_ENUM(LuauPrint, uint8_t, Write, Notice, Drop)
 
+    /// The subscriptions of `self:on` one instance holds: each is memory of the engine, which the memory cap does not count
+    inline constexpr size_t kMaxSubscriptionsPerInstance = 256;
     /// The lines `print` writes in one frame
     inline constexpr uint32_t kMaxPrintLinesPerFrame = 100;
     /// Where `print` cuts a line: what a cell of the log ring takes
@@ -50,6 +52,11 @@ namespace BECore {
     class LuauGuard {
     public:
         explicit LuauGuard(const LuauLimits& limits) : _limits(limits) {}
+
+        /// Between entries only
+        void SetLimits(const LuauLimits& limits) {
+            _limits = limits;
+        }
 
         /// Before a protected call: the memory cap is enforced from here. Returns what `Leave` takes
         [[nodiscard]] bool Enter(LuauAllowance allowance);

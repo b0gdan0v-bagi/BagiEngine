@@ -75,7 +75,8 @@ namespace BECore {
         /**
          * @brief Writes a property with the rules of `SetProperty`; a refused write changes nothing
          *
-         * A math value is written whole, to a field held by value only. A handle and `monostate` are `unsupported_type`.
+         * A math value is written whole, to a field held by value only. A handle and `monostate` are `unsupported_type`. A new text
+         * for a `PoolString` past what the host may intern is `limit_exceeded`, as such an argument of `Call` is.
          */
         [[nodiscard]] virtual std::expected<void, ScriptError> Set(ScriptHandle handle, ScriptPropertyId property, const ScriptValue& value) = 0;
         [[nodiscard]] virtual std::expected<void, ScriptError> Set(ScriptHandle handle, StringView path, const ScriptValue& value) = 0;

@@ -25,6 +25,17 @@ namespace BECore {
         String message;
     };
 
+    /// What a writer may still add to the `PoolString` pool, which never frees; a text that is in it already costs nothing
+    struct InternBudget {
+        /// The bytes of pool entries left
+        size_t bytes = 0;
+        /// `Take` refused a text; whoever reports the refusal clears it
+        bool refused = false;
+
+        /// Whether @p text may be interned now; a new one is counted, so intern it
+        [[nodiscard]] bool Take(StringView text);
+    };
+
     struct SetOptions {
         /**
          * @brief Whether a `PoolString` field may be written
@@ -33,6 +44,8 @@ namespace BECore {
          * refuses with `interning`. Whoever turns it on owns the limit on the text.
          */
         bool allowInterning = false;
+        /// Limits what `allowInterning` lets in: a new text past it is `interning` too. None when null
+        InternBudget* internBudget = nullptr;
     };
 
     /**

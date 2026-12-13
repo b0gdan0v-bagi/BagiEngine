@@ -306,12 +306,12 @@ namespace BECore {
         return has;
     }
 
-    std::expected<void, String> LuauVm::CallMethod(const LuauRef& object, StringView method) {
+    std::expected<void, String> LuauVm::CallMethod(const LuauRef& object, StringView method, LuauAllowance allowance) {
         const auto frame = EnterMethod(object, method);
         if (!frame) {
             return std::unexpected(frame.error());
         }
-        return FinishMethod(*frame, 0);
+        return FinishMethod(*frame, 0, allowance);
     }
 
     std::expected<void, String> LuauVm::CallMethod(const LuauRef& object, StringView method, double argument) {
@@ -320,16 +320,16 @@ namespace BECore {
             return std::unexpected(frame.error());
         }
         lua_pushnumber(frame->thread, argument);
-        return FinishMethod(*frame, 1);
+        return FinishMethod(*frame, 1, LuauAllowance::Frame);
     }
 
-    std::expected<void, String> LuauVm::CallMethod(const LuauRef& object, StringView method, const LuauRef& argument) {
+    std::expected<void, String> LuauVm::CallMethod(const LuauRef& object, StringView method, const LuauRef& argument, LuauAllowance allowance) {
         const auto frame = EnterMethod(object, method);
         if (!frame) {
             return std::unexpected(frame.error());
         }
         lua_getref(frame->thread, argument._id);
-        return FinishMethod(*frame, 1);
+        return FinishMethod(*frame, 1, allowance);
     }
 
     std::expected<void, String> LuauVm::CallWithEvent(const LuauRef& function, const LuauRef& self, const EventView& event) {
@@ -346,12 +346,12 @@ namespace BECore {
         return Finish(*frame, Protected(*frame, 3, 0, LuauAllowance::Frame));
     }
 
-    std::expected<LuauRef, String> LuauVm::CallForValue(const LuauRef& object, StringView method) {
+    std::expected<LuauRef, String> LuauVm::CallForValue(const LuauRef& object, StringView method, LuauAllowance allowance) {
         const auto frame = EnterMethod(object, method);
         if (!frame) {
             return std::unexpected(frame.error());
         }
-        const int status = Protected(*frame, 2, 1, LuauAllowance::Frame);
+        const int status = Protected(*frame, 2, 1, allowance);
         if (status != LUA_OK) {
             return std::unexpected(Finish(*frame, status).error());
         }
@@ -499,9 +499,9 @@ namespace BECore {
         return std::unexpected(std::move(error));
     }
 
-    std::expected<void, String> LuauVm::FinishMethod(const Frame& frame, int arguments) {
+    std::expected<void, String> LuauVm::FinishMethod(const Frame& frame, int arguments, LuauAllowance allowance) {
         // The object and the name come before the arguments
-        return Finish(frame, Protected(frame, arguments + 2, 0, LuauAllowance::Frame));
+        return Finish(frame, Protected(frame, arguments + 2, 0, allowance));
     }
 
     LuauRef LuauVm::Keep(lua_State* thread) {

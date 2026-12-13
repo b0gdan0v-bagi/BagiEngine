@@ -104,4 +104,11 @@ The block shows the form only: the roots and their fields are those of the index
 - An engine refusal inside it reads `path:line: code: message`; `pcall` catches it.
 - `print` writes to the log, which `script_log` gives back.
 
-**There is no sandbox and no limit on time or memory.** A loop that does not end hangs the editor, with the person's unsaved work in it: never wait in a loop, do a little each `update` instead.
+## Limits
+
+- A script reaches no file, network or process. The builtins, their tables and `_G` are read-only: `_G.x = v` is an error, a plain `x = v` or a field of `self` is the way to keep a value.
+- A call that runs too long, and scripts that hold too much memory, end in the error `path:line: script limit: ...`, which `pcall` does not stop. It stops the instance as any error does; after a memory error its `self` is dropped too. Never wait in a loop: do a little each `update`.
+- The scripts of one frame share a budget. Once it is spent, the other `update`s and handlers of that frame are not called, and their events are lost.
+- Refused: a search (`string.find`, `match`, `gsub`, `split`, ...) of a long pattern in a long text, `table.sort` of long strings without a comparator, a library function given to `table.sort`.
+- `print` writes a limited number of lines a frame and cuts a long one.
+- An instance holds a limited number of `self:on` subscriptions, and the scripts may write a limited amount of new text into name fields (`PoolString`): past either the error is `limit_exceeded`.

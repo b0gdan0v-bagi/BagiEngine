@@ -25,7 +25,7 @@ A `ScriptHandle` is a slot and a generation; no address leaves the host, and a r
 - A member of a math value (`position.x`) has no fixed part: it has no id, and the path forms reach it through `GetProperty` / `SetProperty` on the handle's object.
 - A write follows `SetProperty`: the same conversions, `range`, codes, and a refused one changes nothing. **The `const`, `readonly` and `hidden` check of the whole way comes first**, because what the write continues with (`SetProperty` on an embedded object) does not see the attributes above that object. Keep any new way of writing behind it.
 - A math value is written whole and only to a field held by value (`range` applies to each component): behind a list, a map or an optional it is refused as a read of the path is.
-- A `PoolString` is written only when the root, the attach or the follow allows interning.
+- A `PoolString` is written only when the root, the attach or the follow allows interning. Even then the pool never frees, so a host counts the bytes of the texts its writes and method arguments **newly** intern and past `kMaxInternedBytes` refuses with `limit_exceeded`, nothing written or called. A text already in the pool and a `String` field cost nothing.
 - The host writes by reflection and calls no hook. A followed object is told (`OnWritten`) of each accepted write through its handle or a child, with the name of its own field the way went through, so that it can redo what depends on the field. A refused write and a `Call` tell it nothing. The host holds the object for the access, so the hook, or a method called through the handle, may `Detach` it.
 
 ## Calls
