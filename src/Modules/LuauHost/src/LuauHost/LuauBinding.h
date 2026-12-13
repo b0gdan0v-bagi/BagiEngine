@@ -10,6 +10,7 @@ struct lua_State;
 namespace BECore {
 
     class ILuauInstanceHost;
+    class LuauGuard;
 
     /**
      * @brief The global `bagi` and the object values of one Lua state, over a script host
@@ -20,7 +21,7 @@ namespace BECore {
      */
     class LuauBinding {
     public:
-        LuauBinding(IScriptHost& host, ILuauInstanceHost* instances) : _host(host), _instances(instances) {}
+        LuauBinding(IScriptHost& host, ILuauInstanceHost* instances, LuauGuard& guard) : _host(host), _instances(instances), _guard(guard) {}
 
         LuauBinding(const LuauBinding&) = delete;
         LuauBinding& operator=(const LuauBinding&) = delete;
@@ -35,6 +36,11 @@ namespace BECore {
 
         [[nodiscard]] IScriptHost& Host() {
             return _host;
+        }
+
+        /// The budgets of the state, which every plain function of it reaches through the binding
+        [[nodiscard]] LuauGuard& Guard() {
+            return _guard;
         }
 
         /// The thread that is in a function of the binding now, a coroutine's own; null when none is
@@ -86,6 +92,7 @@ namespace BECore {
 
         IScriptHost& _host;
         ILuauInstanceHost* _instances = nullptr;
+        LuauGuard& _guard;
         lua_State* _running = nullptr;
         HashMap<const TypeInfo*, UniquePtr<TypeMembers>> _types;
         /// Per handle slot, the generation of the object value the cache table holds; 0 for none

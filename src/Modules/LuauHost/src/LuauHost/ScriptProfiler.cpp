@@ -55,22 +55,20 @@ namespace BECore {
         _counted->maxTicks = std::max(_counted->maxTicks, taken);
     }
 
-    void ScriptProfiler::EnterVm(lua_State* thread) {
-        const bool recording = IsRecording();
-        lua_callbacks(thread)->interrupt = recording ? &Interrupt : nullptr;
-        if (recording) {
+    void ScriptProfiler::SetEnabled(bool enabled) {
+        _enabled = enabled;
+        if (enabled) {
+            _mark = ProfilerClock::Now();
+        }
+    }
+
+    void ScriptProfiler::EnterVm() {
+        if (IsRecording()) {
             GetInstance()._mark = ProfilerClock::Now();
         }
     }
 
-    // Runs inside the VM: it must not raise
-    void ScriptProfiler::Interrupt(lua_State* thread, int gc) {
-        // A step of the collector reports its state in `gc` and is no safepoint of the script's code
-        if (gc < 0) {
-            GetInstance().Sample(thread);
-        }
-    }
-
+    // Runs inside the VM's interrupt: it must not raise
     void ScriptProfiler::Sample(lua_State* thread) {
         const uint64_t now = ProfilerClock::Now();
         lua_Debug frame = {};

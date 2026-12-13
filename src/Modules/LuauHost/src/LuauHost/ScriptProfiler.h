@@ -56,10 +56,8 @@ namespace BECore {
             return IsInstanceCreated() && GetInstance()._enabled;
         }
 
-        /// Takes effect at the next entry into a VM
-        void SetEnabled(bool enabled) {
-            _enabled = enabled;
-        }
+        /// Takes effect at the next safepoint; nothing before the switch is charged
+        void SetEnabled(bool enabled);
 
         /// Drops what was recorded
         void Reset();
@@ -72,8 +70,15 @@ namespace BECore {
             return _hooks;
         }
 
-        /// To be called at every entry from C++ into a VM: sets or clears its interrupt and starts the time the next safepoint charges
-        static void EnterVm(lua_State* thread);
+        /// To be called at every entry from C++ into a VM: starts the time the next safepoint charges
+        static void EnterVm();
+
+        /// To be called by the interrupt of a VM at each safepoint of its script code; charges the time while profiling is on
+        static void Safepoint(lua_State* thread) {
+            if (IsRecording()) {
+                GetInstance().Sample(thread);
+            }
+        }
 
         /// In the order they were first seen
         [[nodiscard]] const Vector<ScriptFunctionProfile>& GetFunctions() const {
@@ -84,7 +89,6 @@ namespace BECore {
         friend class Singleton<ScriptProfiler>;
         ScriptProfiler() = default;
 
-        static void Interrupt(lua_State* thread, int gc);
         void Sample(lua_State* thread);
         ScriptFunctionProfile& FunctionOf(StringView path, StringView name, int line);
 

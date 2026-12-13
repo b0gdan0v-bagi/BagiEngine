@@ -33,8 +33,41 @@ namespace BECore {
                    std::isdigit(static_cast<unsigned char>(message[source.size() + 1])) != 0;
         }
 
+        LuauGuard& GuardOf(lua_State* state) {
+            return static_cast<LuauBinding*>(lua_callbacks(state)->userdata)->Guard();
+        }
+
+        /// The VM's interrupt, at every safepoint of a script: counts it against the budgets and raises when one is spent
+        void Interrupt(lua_State* state, int gc) {
+            // A step of the collector reports its state in `gc` and is no safepoint of the script's code
+            if (gc >= 0) {
+                return;
+            }
+            ScriptProfiler::Safepoint(state);
+            LuauGuard& guard = GuardOf(state);
+            if (!guard.Step()) {
+                return;
+            }
+            // Unenforced, so that the message fits a VM at its cap
+            const bool enforced = guard.Suspend();
+            lua_rawcheckstack(state, 1);
+            const String& message = guard.Message(state);
+            lua_pushlstring(state, message.data(), message.size());
+            guard.Resume(enforced);
+            lua_error(state);
+        }
+
         /// The error handler: `chunk:line: message`, then the stack. A message with a position of a running chunk keeps it
         int Traceback(lua_State* state) {
+            LuauGuard& guard = GuardOf(state);
+            const bool enforced = guard.Suspend();
+            // What a tripped limit ends in is its message, whatever the script or the VM raised after it
+            const bool tripped = guard.Tripped() != LuauLimit::None;
+            if (tripped) {
+                const String& limit = guard.Message(state);
+                lua_pushlstring(state, limit.data(), limit.size());
+                lua_replace(state, 1);
+            }
             if (lua_isstring(state, 1) == 0) {
                 lua_pushstring(state, "the error value is a ");
                 lua_pushstring(state, lua_typename(state, lua_type(state, 1)));
@@ -47,7 +80,8 @@ namespace BECore {
 
             // By level: the name of a long chunk sits in the record itself, so a copy of it would dangle
             int innermost = 0;
-            bool positioned = false;
+            // The line of a limit may be a coroutine's, which this stack does not show
+            bool positioned = tripped && guard.HasPosition();
             lua_Debug frame = {};
             for (int level = 1; !positioned && lua_getinfo(state, level, "sl", &frame) != 0; ++level) {
                 if (frame.currentline <= 0) {
@@ -74,6 +108,7 @@ namespace BECore {
                 ++parts;
             }
             lua_concat(state, parts);
+            guard.Resume(enforced);
             return 1;
         }
 
@@ -127,7 +162,11 @@ namespace BECore {
         /// `(payload, function, self)` calls `function(self, table)`, the table built inside the protected call
         int Deliver(lua_State* state) {
             const auto* payload = static_cast<const Payload*>(lua_touserdata(state, 1));
+            // The serializer of the event is C++ code a memory error must not jump over
+            LuauGuard& guard = GuardOf(state);
+            const bool enforced = guard.Suspend();
             PushLuauTable(state, payload->event->Type(), payload->event->Address(), *payload->registry);
+            guard.Resume(enforced);
             lua_call(state, 2, 0);
             return 0;
         }
@@ -173,7 +212,7 @@ namespace BECore {
 
     }  // namespace
 
-    LuauVm::LuauVm(IScriptHost& host, ILuauInstanceHost* instances) : _binding(MakeUnique<LuauBinding>(host, instances)) {
+    LuauVm::LuauVm(IScriptHost& host, ILuauInstanceHost* instances, const LuauLimits& limits) : _guard(limits), _binding(MakeUnique<LuauBinding>(host, instances, _guard)) {
         _state = lua_newstate(&LuauVm::Allocate, this);
         luaL_openlibs(_state);
         lua_pushcfunction(_state, &Print, "print");
@@ -184,6 +223,7 @@ namespace BECore {
         _define = Reference(_state, &Define, "bagi.define");
         _deliver = Reference(_state, &Deliver, "bagi.deliver");
         _binding->Install(_state);
+        lua_callbacks(_state)->interrupt = &Interrupt;
     }
 
     LuauVm::~LuauVm() {
@@ -197,7 +237,7 @@ namespace BECore {
         }
         int status = Load(frame->thread, chunkName, source);
         if (status == LUA_OK) {
-            status = Protected(*frame, 0, 0);
+            status = Protected(*frame, 0, 0, LuauAllowance::Call);
         }
         return Finish(*frame, status);
     }
@@ -213,7 +253,7 @@ namespace BECore {
             lua_settop(frame->thread, frame->top);
             return std::unexpected(Format("there is no function '{}'", ShownName(name)));
         }
-        return Finish(*frame, Protected(*frame, 0, 0));
+        return Finish(*frame, Protected(*frame, 0, 0, LuauAllowance::Call));
     }
 
     std::expected<LuauRef, String> LuauVm::LoadClass(StringView chunkName, StringView source) {
@@ -223,7 +263,7 @@ namespace BECore {
         }
         int status = Load(frame->thread, chunkName, source);
         if (status == LUA_OK) {
-            status = Protected(*frame, 0, 1);
+            status = Protected(*frame, 0, 1, LuauAllowance::Call);
         }
         if (status != LUA_OK) {
             return std::unexpected(Finish(*frame, status).error());
@@ -261,7 +301,7 @@ namespace BECore {
             lua_getref(thread, _define);
             lua_getref(thread, instance._id);
             const int methods = _binding->PushInstanceMethods(thread, id);
-            if (const auto defined = Finish(*frame, Protected(*frame, methods + 1, 0)); !defined) {
+            if (const auto defined = Finish(*frame, Protected(*frame, methods + 1, 0, LuauAllowance::Call)); !defined) {
                 return std::unexpected(defined.error());
             }
         }
@@ -277,7 +317,7 @@ namespace BECore {
         lua_getref(thread, _lookup);
         lua_getref(thread, object._id);
         lua_pushlstring(thread, name.data(), name.size());
-        const int status = Protected(*frame, 2, 1);
+        const int status = Protected(*frame, 2, 1, LuauAllowance::Call);
         if (status != LUA_OK) {
             return std::unexpected(Finish(*frame, status).error());
         }
@@ -323,7 +363,7 @@ namespace BECore {
         lua_pushlightuserdata(thread, &payload);
         lua_getref(thread, function._id);
         lua_getref(thread, self._id);
-        return Finish(*frame, Protected(*frame, 3, 0));
+        return Finish(*frame, Protected(*frame, 3, 0, LuauAllowance::Frame));
     }
 
     std::expected<LuauRef, String> LuauVm::CallForValue(const LuauRef& object, StringView method) {
@@ -331,7 +371,7 @@ namespace BECore {
         if (!frame) {
             return std::unexpected(frame.error());
         }
-        const int status = Protected(*frame, 2, 1);
+        const int status = Protected(*frame, 2, 1, LuauAllowance::Frame);
         if (status != LUA_OK) {
             return std::unexpected(Finish(*frame, status).error());
         }
@@ -387,9 +427,15 @@ namespace BECore {
     }
 
     void* LuauVm::Allocate(void* vm, void* block, size_t oldSize, size_t newSize) {
-        LuauMemoryStats& stats = static_cast<LuauVm*>(vm)->_stats;
+        auto* const self = static_cast<LuauVm*>(vm);
+        LuauMemoryStats& stats = self->_stats;
+        const size_t released = block != nullptr ? oldSize : 0;
         void* grown = nullptr;
         if (newSize != 0) {
+            // Null is Luau's "not enough memory", and the old block stays as it was
+            if (newSize > released && !self->_guard.AllowGrowth(stats.liveBytes, newSize - released, newSize)) {
+                return nullptr;
+            }
 #if BE_PROFILER_ALLOC
             AllocTracker::SetNextName("luau");
 #endif
@@ -405,6 +451,7 @@ namespace BECore {
             --stats.liveBlocks;
             ::operator delete(block);
         }
+        stats.liveBytes = stats.liveBytes + newSize - released;
         return grown;
     }
 
@@ -426,12 +473,32 @@ namespace BECore {
         return frame;
     }
 
-    int LuauVm::Protected(const Frame& frame, int arguments, int results) {
+    int LuauVm::Protected(const Frame& frame, int arguments, int results, LuauAllowance allowance) {
         lua_State* thread = frame.thread;
         lua_getref(thread, _traceback);
         lua_insert(thread, -(arguments + 2));
-        ScriptProfiler::EnterVm(thread);
-        return lua_pcall(thread, arguments, results, lua_gettop(thread) - arguments - 1);
+        if (_guard.TakeCollectionDue()) {
+            CollectGarbage();
+        }
+        const bool enforced = _guard.Enter(allowance);
+        ScriptProfiler::EnterVm();
+        const int status = lua_pcall(thread, arguments, results, lua_gettop(thread) - arguments - 1);
+        _guard.Leave(enforced);
+        if (_guard.Tripped() == LuauLimit::None) {
+            return status;
+        }
+        // A call that returned normally, or with an error of the script's own, after a limit tripped is that limit's error still
+        const String& limit = _guard.Message(thread);
+        if (status != LUA_OK) {
+            size_t size = 0;
+            const char* text = lua_tolstring(thread, -1, &size);
+            if (text != nullptr && StringView(text, size).find(StringView(limit.data(), limit.size())) != StringView::npos) {
+                return status;
+            }
+        }
+        lua_pop(thread, status == LUA_OK ? results : 1);
+        lua_pushlstring(thread, limit.data(), limit.size());
+        return LUA_ERRRUN;
     }
 
     std::expected<void, String> LuauVm::Finish(const Frame& frame, int status) {
@@ -454,7 +521,7 @@ namespace BECore {
 
     std::expected<void, String> LuauVm::FinishMethod(const Frame& frame, int arguments) {
         // The object and the name come before the arguments
-        return Finish(frame, Protected(frame, arguments + 2, 0));
+        return Finish(frame, Protected(frame, arguments + 2, 0, LuauAllowance::Frame));
     }
 
     LuauRef LuauVm::Keep(lua_State* thread) {
