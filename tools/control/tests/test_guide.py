@@ -1,0 +1,139 @@
+"""The guide both MCP servers serve (bagi_guide.py and guide/): a model that reads it has no file of the repository, so a text may only name what
+that model can call or read."""
+
+import asyncio
+import os
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+import bagi_guide
+from bagi_guide import EDITOR, LOCAL, GuideError
+
+TOOL_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TOOL_DIR.parent / "agentchat"))
+
+PROFILES = (LOCAL, EDITOR)
+# A call written in a text; a method of an object (`ui.SetVar`) is not one
+CALL = re.compile(r"(?<![\w.])([a-z][a-z0-9_]*)\(")
+REPOSITORY_REFERENCE = re.compile(r"\.claude|CLAUDE\.md|AGENTS\.md|README|\.md\b|\bdocs/|\bskill", re.IGNORECASE)
+
+
+def texts(profile: str) -> dict[str, str]:
+    return {topic: bagi_guide.read(topic, profile) for topic in bagi_guide.topics(profile)}
+
+
+def instructions() -> dict[str, str]:
+    pytest.importorskip("mcp")
+    import agentchat_mcp
+    import bagi_mcp
+
+    return {"local": bagi_mcp.INSTRUCTIONS, "chat": agentchat_mcp.INSTRUCTIONS, "remote": agentchat_mcp.REMOTE_INSTRUCTIONS}
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_every_topic_loads_and_its_includes_resolve(profile):
+    for topic, text in texts(profile).items():
+        assert text.startswith("# "), topic
+        assert "<!-- include" not in text and "not part of this installation" not in text, topic
+
+
+def test_an_included_file_is_the_one_the_engine_runs_without_its_comments():
+    text = bagi_guide.read("bindings", EDITOR)
+
+    assert 'call="game.ShowScene"' in text and '<machine id="tweens"' in text
+    assert "<!--" not in text and "<?xml" not in text
+
+
+def test_every_file_of_the_guide_belongs_to_a_topic():
+    for path in bagi_guide.GUIDE_DIR.iterdir():
+        topic, *profile = path.name.removesuffix(".md").split(".")
+        assert path.suffix == ".md" and topic in bagi_guide.TOPICS and (not profile or profile[0] in PROFILES), path.name
+
+
+def test_every_call_a_topic_writes_is_a_tool_of_every_server_that_serves_it():
+    pytest.importorskip("mcp")
+    import agentchat_mcp
+    import bagi_mcp
+
+    servers = {
+        "local": (LOCAL, {tool.name for tool in bagi_mcp.server._tool_manager.list_tools()}),  # no public list outside the async protocol
+        "chat": (EDITOR, set(agentchat_mcp.STDIO.tools)),
+        "remote": (EDITOR, set(agentchat_mcp.REMOTE.tools)),
+    }
+    for server, (profile, tools) in servers.items():
+        for topic, text in texts(profile).items():
+            assert set(CALL.findall(text)) <= tools, f"{topic} on the {server} server: {sorted(set(CALL.findall(text)) - tools)}"
+
+
+def test_no_topic_and_no_instruction_sends_the_model_to_a_file_of_the_repository():
+    everything = {f"{profile} {topic}": text for profile in PROFILES for topic, text in texts(profile).items()}
+    for name, text in (everything | instructions()).items():
+        assert not REPOSITORY_REFERENCE.search(text), f"{name}: {REPOSITORY_REFERENCE.search(text)[0]}"
+
+
+def test_every_server_says_to_call_the_guide_first():
+    for name, text in instructions().items():
+        assert "Call guide() first" in text, name
+
+
+def test_the_start_topic_lists_the_topics_its_server_has():
+    local, editor = bagi_guide.read("start", LOCAL), bagi_guide.read("start", EDITOR)
+
+    assert "- `testing`:" in local and "- `testing`:" not in editor
+    assert "- `content`:" in local and "- `content`:" in editor
+    assert "## Built on this machine" in local and "## Built on this machine" not in editor
+
+
+@pytest.mark.parametrize("topic", ["nothing", "../start", "start.local", ""])
+def test_an_unknown_topic_is_refused_with_the_list_of_topics(topic):
+    with pytest.raises(GuideError, match="content, bindings"):
+        bagi_guide.read(topic, EDITOR)
+
+
+def test_a_topic_of_the_local_server_alone_is_unknown_to_the_editor():
+    assert bagi_guide.read("testing", LOCAL)
+    with pytest.raises(GuideError):
+        bagi_guide.read("testing", EDITOR)
+
+
+def program(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"")
+    path.chmod(0o755)
+
+
+def test_the_built_games_are_the_programs_of_each_preset_without_tests_and_engine_tools(tmp_path):
+    suffix = ".exe" if sys.platform == "win32" else ""
+    for name in ("Chess", "ChessTests", "BagiRoomServer"):
+        program(tmp_path / "build" / "fast" / "bin" / f"{name}{suffix}")
+    program(tmp_path / "build" / "multi" / "bin" / "Debug" / f"Chess{suffix}")
+    (tmp_path / "build" / "fast" / "bin" / "libvulkan.dylib").write_bytes(b"")
+
+    assert bagi_guide.built_games(tmp_path) == {"fast": ["Chess"], "multi": ["Chess"]}
+
+
+def test_with_nothing_built_the_start_topic_says_what_to_build(monkeypatch, tmp_path):
+    monkeypatch.setattr(bagi_guide, "ENGINE_ROOT", tmp_path)
+
+    text = bagi_guide.read("start", LOCAL)
+
+    assert "No game is built" in text and "cmake --build --preset" in text and os.fspath(tmp_path) in text
+
+
+def test_the_guide_needs_no_game_over_stdio():
+    mcp = pytest.importorskip("mcp")
+
+    async def run() -> None:
+        parameters = mcp.StdioServerParameters(command=sys.executable, args=[str(TOOL_DIR / "bagi_mcp.py")])
+        async with mcp.Client(parameters) as client:
+            start = await client.call_tool("guide", {})
+            assert not start.is_error and "## Topics" in start.content[0].text
+            testing = await client.call_tool("guide", {"topic": "testing"})
+            assert not testing.is_error and "ui_click" in testing.content[0].text
+            unknown = await client.call_tool("guide", {"topic": "nothing"})
+            assert unknown.is_error and "content, bindings" in unknown.content[0].text
+
+    asyncio.run(run())

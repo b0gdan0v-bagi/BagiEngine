@@ -16,33 +16,19 @@ from typing import Any, Callable
 from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
+import bagi_guide
 from bagi_control_client import ControlError
 from bagi_image import ImageError, run_image_diff
 from bagi_session import GameSession, SessionError, event_occurs, pointer_equals
 from bagi_session import version_moved as version_moved_condition
 
 INSTRUCTIONS = """\
-Plays and tests a BagiEngine game (any game that implements the control API, e.g. the engine's BagiStress) through its control API.
+Plays, tests and edits games of BagiEngine (a C++ engine: scenes of nodes with components) through their control API.
 
-Start with launch_game (the path of a built game executable, or a preset and a game name: build/<preset>/bin/<game>); it runs the game headless,
-with no window, on the manual clock. Then get_state, list_actions and perform_action. On the manual clock game time stands
-still until step: an action changes the state at once (get_state shows it), but the scene, an animation and a screenshot
-follow only after a step, so call step before screenshot when the picture should show the action.
+Call guide() first: what the engine is, which tools to use in which order, and what this machine has built. guide("content"), guide("bindings") and
+guide("testing") go deeper.
 
-Every action comes from list_actions: pass one of them to perform_action as it is. A refused action is an error with a
-code (illegal_action, game_over, ...), the state stays as it was. Call quit when done.
-
-A run of many actions is one batch call, not many calls; wait for something with run_until instead of polling get_state with step. To see whether a run logged
-new warnings or errors, call log_mark before it and log_since with that mark after it.
-
-To compare two pictures (a before and an after, a render and its mockup, two backends) call image_diff: a and b are PNG files or "screen" (the connected game's
-picture now); it answers the numbers and a map of the difference, with no game needed for two files.
-
-To keep a bug as a test, call record_start right after launch_game (or pass record= to launch_game) and record_stop when done: the file is
-a scenario that replays from a fresh start of the game, and its calls become the test.
-
-Content (a scene, a node file, a screen, a config, the sprite library) is changed with the editor path, never by hand in XML: launch_game(editor=True), read it
-(scene_snapshot, doc_open and doc_snapshot), edit_begin, the edits, content_validate, edit_commit, then scene_save or doc_save. The skill content-edit has the steps.
+launch_game starts a built game (editor=True to change content), connect reaches one that runs with --control, quit ends it. Content is never written as XML by hand.
 """
 
 session = GameSession(client_name="mcp")
@@ -60,10 +46,20 @@ def reports_errors(tool: Callable[..., Any]) -> Callable[..., Any]:
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         try:
             return tool(*args, **kwargs)
-        except (ControlError, SessionError, ImageError) as error:
+        except (ControlError, SessionError, ImageError, bagi_guide.GuideError) as error:
             raise ToolError(str(error)) from error
 
     return wrapper
+
+
+@server.tool()
+@reports_errors
+def guide(topic: str = "start") -> str:
+    """How to use these tools; read it first. No topic: what the engine is, the workflow, the list of topics and what this machine has built.
+
+    topic: "content", "bindings", "testing" and the others the start topic lists.
+    """
+    return bagi_guide.read(topic, bagi_guide.LOCAL)
 
 
 @server.tool()

@@ -15,8 +15,9 @@ from pathlib import Path
 
 import pytest
 from fake_control_server import FakeControlServer, FakeError
+from game_process import free_port
 
-from agentchat_tools import ARTGEN_TOOLS, CONTENT_TOOLS, CONTEXT_TOOLS, GROUP_ENDING_TOOLS, REMOTE_TOOLS, SCENE_WRITE_TOOLS
+from agentchat_tools import ARTGEN_TOOLS, CONTENT_TOOLS, CONTEXT_TOOLS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, REMOTE_TOOLS, SCENE_WRITE_TOOLS
 
 mcp = pytest.importorskip("mcp")
 
@@ -107,7 +108,7 @@ def wait_for_request(fake: FakeControlServer, method: str) -> None:
 def test_the_served_tools_are_the_allowlist_and_each_content_tool_is_a_tool_of_bagi_mcp():
     served = [tool.name for tool in listed_tools()]
 
-    assert sorted(served) == sorted(CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS)
+    assert sorted(served) == sorted(CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS + GUIDE_TOOLS)
     for name in CONTENT_TOOLS:
         assert callable(getattr(bagi_mcp, name, None)), name
     assert not {"edit_begin", "edit_commit", "edit_rollback"} & set(served), "the server owns the turn's group, the model has no group tool"
@@ -431,6 +432,17 @@ def test_the_remote_profile_serves_its_tools_opens_no_group_and_names_no_address
     for refusal in (lost, absent):
         assert refusal.endswith(agentchat_mcp.REMOTE_NOT_REACHABLE), refusal
         assert "127.0.0.1" not in refusal and str(port) not in refusal
+
+
+def test_the_guide_answers_with_no_editor_and_serves_no_topic_of_a_server_that_starts_games():
+    async def steps(client):
+        return [await client.call_tool("guide", arguments) for arguments in ({}, {"topic": "content"}, {"topic": "testing"})]
+
+    start, content, testing = drive(free_port(), steps)
+
+    assert not start.is_error and "## Topics" in start.content[0].text and "## Built on this machine" not in start.content[0].text
+    assert not content.is_error and "scene_put" in content.content[0].text
+    assert testing.is_error and "content, bindings" in testing.content[0].text
 
 
 def test_the_server_ends_when_its_input_closes():

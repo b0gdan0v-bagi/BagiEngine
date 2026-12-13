@@ -347,6 +347,7 @@ EXPECTED_TOOLS = {
     "scene_pick", "scene_save",
     "content_validate", "doc_list", "doc_open", "doc_get", "doc_set", "doc_snapshot", "doc_save",
     "get_property", "set_property", "call_method", "list_types", "describe_type", "schema",
+    "guide",
 }
 
 

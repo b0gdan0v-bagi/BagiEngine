@@ -1,0 +1,23 @@
+# BagiEngine
+
+BagiEngine is a C++ game engine built on a scene graph. You work on a game through the tools of this server, which talk to the running program over its control API. You need no file of the engine's source.
+
+## The model
+
+- A game has scenes. A scene is a tree of nodes; a node has a name, a draw layer, child nodes and components.
+- A component is a typed set of fields that gives its node a position, a size, a picture, a UI canvas, a physics body, a sound, an animation. list_types(base="IComponent", creatable=True) names them, describe_type(name) says what one holds.
+- Scenes, node files, screens, configs and the sprite library are content files of the game. Change them with the content tools, never by writing their XML by hand.
+
+## Two kinds of game
+
+- A data-only game is a project folder (a manifest, scenes, bindings, pictures, sounds) that the generic program `BagiPlayer` runs: no C++.
+- A C++ game is its own program with its own components, rules, state and actions.
+
+Data alone has no scripting in this version. It cannot add a component type or rules that compute something (a score earned in play, turns, an opponent). What it has: the components and their fields, UI, physics, animation and sound, and bindings that call methods when events happen.
+
+## How to work
+
+1. Look at what is there: scene_tree() for the nodes of the scene.
+2. Read the type of what you are about to write: describe_type(name). Do not guess a type, a field or a value.
+3. Change it, check it with content_validate, then save (scene_save, doc_save). Nothing is on disk before the save.
+4. A refused call answers `code: message` and changes nothing. Read the message and correct the call.

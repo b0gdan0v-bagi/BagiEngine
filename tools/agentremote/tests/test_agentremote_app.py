@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 from fake_control_server import FakeControlServer, FakeError
+from game_process import free_port
 
 pytest.importorskip("mcp")
 
@@ -120,6 +121,19 @@ def test_two_tokens_reach_their_own_editors_while_both_calls_run(serve_app, edit
 
     assert {owner: json.loads(text) for owner, text in answers.items()} == {"alice": {"editor": "alice"}, "bob": {"editor": "bob"}}
     assert [editor.requests() for editor in pair] == [["scene_tree"], ["scene_tree"]]
+
+
+def test_the_guide_answers_a_token_whose_editor_is_not_there(serve_app, store):
+    token, _ = store.issue("alice", "127.0.0.1", free_port())
+    url = serve_app(agentremote_app.create_app(store.verify))
+
+    async def steps(client):
+        return await client.call_tool("guide", {}), await client.call_tool("scene_tree", {})
+
+    guide, tree = use(url, token, steps)
+
+    assert not guide.is_error and "## Topics" in guide.content[0].text
+    assert tree.is_error, "the editor is really not there"
 
 
 def test_no_token_a_wrong_one_and_a_revoked_one_get_401_and_no_tool_runs(serve_app, editors, store):
