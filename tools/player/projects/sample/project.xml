@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<!-- A project of data alone, the sample that BagiPlayer opens (tools/player/CLAUDE.md) -->
+<project name="Sample" startScene="Menu"/>

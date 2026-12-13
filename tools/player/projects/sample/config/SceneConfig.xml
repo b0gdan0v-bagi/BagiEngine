@@ -1,0 +1,88 @@
+<?xml version="1.0"?>
+<!-- The scenes of the sample project: Menu, the start scene, and Level, a physics world -->
+<SceneManager contentVersion="8">
+  <scenes>
+    <scene type="Scene" name="Menu" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="Bindings">
+          <components>
+            <component type="BindingsComponent" document="SampleBindings" />
+          </components>
+        </node>
+        <node name="Screen" layer="10">
+          <components>
+            <component type="UICanvasComponent" space="SceneView">
+              <elements>
+                <element type="UIElement" name="Title" anchor="Center" y="-80" width="640" height="80" fontSize="56">
+                  <components>
+                    <component type="UITextComponent" text="Sample project" align="Center" verticalAlign="Center" wrap="false" />
+                  </components>
+                </element>
+                <element type="UIElement" name="Play" anchor="Center" y="60" width="240" height="72" fontSize="32" color="214,110,52,255" cornerRadius="12">
+                  <components>
+                    <component type="UITextComponent" text="Play" align="Center" verticalAlign="Center" wrap="false" />
+                    <component type="UIInputClicker" action="SamplePlay" />
+                  </components>
+                </element>
+              </elements>
+            </component>
+          </components>
+        </node>
+      </nodes>
+    </scene>
+    <scene type="Scene" name="Level" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="Bindings">
+          <components>
+            <component type="BindingsComponent" document="SampleBindings" />
+          </components>
+        </node>
+        <node name="World">
+          <components>
+            <component type="PhysicsWorld2DComponent" />
+          </components>
+        </node>
+        <node name="Floor">
+          <components>
+            <component type="TransformComponent" x="40" y="640" />
+            <component type="RectComponent" width="1200" height="32" />
+            <component type="QuadRendererComponent">
+              <color r="90" g="104" b="150" a="255" />
+            </component>
+            <component type="RigidBodyComponent" bodyType="Static" />
+            <component type="BoxColliderComponent" />
+          </components>
+        </node>
+        <node ref="nodes/Crate" name="CrateA">
+          <components>
+            <component type="TransformComponent" x="560" y="80" />
+          </components>
+        </node>
+        <node ref="nodes/Crate" name="CrateB">
+          <components>
+            <component type="TransformComponent" x="600" y="200" />
+          </components>
+        </node>
+        <node ref="nodes/Crate" name="CrateC">
+          <components>
+            <component type="TransformComponent" x="650" y="320" />
+          </components>
+        </node>
+        <node name="Screen" layer="10">
+          <components>
+            <component type="UICanvasComponent" space="SceneView">
+              <elements>
+                <element type="UIElement" name="Back" anchor="TopLeft" x="24" y="24" width="180" height="64" fontSize="28" color="214,110,52,255" cornerRadius="12">
+                  <components>
+                    <component type="UITextComponent" text="Menu" align="Center" verticalAlign="Center" wrap="false" />
+                    <component type="UIInputClicker" action="SampleMenu" />
+                  </components>
+                </element>
+              </elements>
+            </component>
+          </components>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>

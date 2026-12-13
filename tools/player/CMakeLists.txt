@@ -1,0 +1,25 @@
+# BagiPlayer
+# The generic game: it runs a project folder of data alone (CLAUDE.md), so making a game needs no C++.
+# A program of the engine repository, in tools/. Not a game of its own repository, so there is no standalone block.
+
+be_add_module(Player LINK
+    BECoreModule
+    EventsModule
+    GamesModule
+)
+be_add_game_reflection(PlayerModule)
+
+be_add_game_executable(BagiPlayer
+    GAME_ROOT ${CMAKE_CURRENT_SOURCE_DIR}
+    MODULES PlayerModule
+)
+
+if(ENGINE_BUILD_TESTS)
+    file(GLOB PLAYER_TEST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp")
+    # WHOLE_ARCHIVE: the game registers itself in a static initializer
+    be_add_game_tests(PlayerTests
+        SOURCES ${PLAYER_TEST_SOURCES}
+        WHOLE_ARCHIVE PlayerModule
+        SHARDS 2
+    )
+endif()

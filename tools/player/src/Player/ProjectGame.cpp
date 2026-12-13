@@ -1,0 +1,63 @@
+#include "ProjectGame.h"
+
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Scene/SceneManager.h>
+#include <Generated/ProjectGame.gen.hpp>
+
+namespace BECore::Player {
+
+    namespace {
+
+        /// What the game is with no project: `NoProject` is the scene of tools/player/config/SceneConfig.xml
+        struct NoProjectNames {
+            static constexpr auto game = "Player"_intern;
+            static constexpr auto scene = "NoProject"_intern;
+        };
+
+    }  // namespace
+
+    ProjectGame::ProjectGame() : _name(NoProjectNames::game), _startScene(NoProjectNames::scene) {
+        const Path& folder = CoreManager::GetFileSystem().GetProjectFolder();
+        if (folder.Empty()) {
+            return;
+        }
+        // The start-up has read it once already, so a failure here is a file that changed since
+        if (const auto manifest = ReadProjectManifest(folder)) {
+            UseManifest(*manifest);
+        } else {
+            LOG_ERROR("Player: {}", manifest.error());
+        }
+    }
+
+    PoolString ProjectGame::GetName() const {
+        return _name;
+    }
+
+    PoolString ProjectGame::GetSceneName() const {
+        return _startScene;
+    }
+
+    void ProjectGame::Reset() {
+        CoreManager::GetSceneManager().SetActiveScene(_startScene);
+    }
+
+    void ProjectGame::ShowScene(PoolString name) {
+        CoreManager::GetSceneManager().SetActiveScene(name);
+    }
+
+    void ProjectGame::ShowSceneNamed(const String& name) {
+        // The names of the loaded scenes are in the pool already
+        if (const auto scene = PoolString::Find(name)) {
+            ShowScene(*scene);
+        } else {
+            LOG_ERROR("Player: scene '{}' not found", name);
+        }
+    }
+
+    void ProjectGame::UseManifest(const ProjectManifest& manifest) {
+        _name = PoolString::Intern(manifest._name);
+        _startScene = manifest._startScene;
+    }
+
+}  // namespace BECore::Player

@@ -16,7 +16,7 @@ Content is layered. A **content root** is a directory with `config/` and/or `ass
 
 ## Project folder
 
-`--project=<dir>` (`ProjectFolder.h`; `main.cpp`, before the cook and the application) opens a project: a folder with `project.xml` at its root, outside the executable or package. `SetProjectFolder` adds it as the **last** content root: it wins over the engine, the game and a package, it is `GetRootPath()`, and the cook reads it. `WriteTarget` maps a file outside it into it (a content overlay takes the writes instead), so the lower roots are not written; a folder that is or holds one of them is refused.
+`--project=<dir>` (`ProjectFolder.h`; `main.cpp`, before the cook and the application) opens a project: a folder with `project.xml` at its root (`tools/player/CLAUDE.md`), outside the executable or package. `SetProjectFolder` adds it as the **last** content root: it wins over the engine, the game and a package, it is `GetRootPath()`, and the cook reads it. `WriteTarget` maps a file outside it into it (a content overlay takes the writes instead), so the lower roots are not written; a folder that is or holds one of them is refused.
 
 ## Content overlay
 

@@ -30,6 +30,11 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tools/demo/CMakeLists.txt)
     add_subdirectory(tools/demo)
 endif()
 
+# The generic game that runs a project folder of data (BagiPlayer)
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tools/player/CMakeLists.txt)
+    add_subdirectory(tools/player)
+endif()
+
 if(MSVC AND TARGET BagiStress)
     set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT BagiStress)
 endif()
