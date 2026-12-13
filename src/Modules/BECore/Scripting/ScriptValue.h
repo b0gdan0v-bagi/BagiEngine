@@ -31,7 +31,8 @@ namespace BECore {
 
     /// Why a script host refused: the names of `PropertyErrorCode` and `CallStatus` as they are, then the host's own
     CORE_ENUM(ScriptStatus, uint8_t, invalid_path, too_long, not_found, not_a_value, type_mismatch, out_of_range, read_only, hidden, interning, no_visitor, not_fixed, not_a_list, unknown_type,
-              component_exists, unknown_method, not_callable, const_object, bad_arguments, stale_handle, unknown_root, no_object, unsupported_type, too_many_paths, unknown_event, not_dispatchable)
+              component_exists, unknown_method, not_callable, const_object, bad_arguments, stale_handle, unknown_root, no_object, unsupported_type, too_many_paths, unknown_event, not_dispatchable,
+              limit_exceeded)
 
     struct ScriptError {
         ScriptStatus code = ScriptStatus::not_found;

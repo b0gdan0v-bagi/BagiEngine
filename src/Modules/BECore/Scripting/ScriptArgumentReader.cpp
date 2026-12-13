@@ -63,6 +63,10 @@ namespace BECore {
         if (!AcceptPoolStringLength(name, text->size())) {
             return false;
         }
+        if (_internBudget != nullptr && !_internBudget->Take(*text)) {
+            Fail(name, "the new texts this caller may add to the PoolString pool, which never frees, are spent");
+            return false;
+        }
         outValue = PoolString::Intern(*text);
         return true;
     }

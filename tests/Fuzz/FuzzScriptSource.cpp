@@ -1,0 +1,115 @@
+#include <BECore/Control/ControlRoots.h>
+#include <BECore/Scripting/ScriptHost.h>
+#include <Fuzz/FuzzChecks.h>
+#include <Fuzz/FuzzProbeAccess.h>
+#include <Fuzz/FuzzTargets.h>
+#include <LuauHost/LuauVm.h>
+
+namespace BECore::Fuzz {
+
+    namespace {
+
+        /// Small, so that a runaway input ends soon: a step may hide native work that the memory cap alone bounds. The time limits are off, for a verdict that does
+        /// not depend on the machine
+        constexpr LuauLimits kLimits{.callSteps = 2000, .callMilliseconds = 0.0, .frameSteps = 0, .frameMilliseconds = 0.0, .memoryBytes = size_t{2} * 1024 * 1024};
+        /// What a VM may hold over its cap after a collection: the compiled chunk and what the binding made while the cap was off
+        constexpr size_t kHeldOverCap = size_t{4} * 1024 * 1024;
+        constexpr size_t kMaxHandlers = 8;
+        constexpr uint32_t kInstance = 1;
+        constexpr double kFrameSeconds = 1.0 / 60.0;
+
+        /// What `self:component`, `self:find` and `self:on` reach: the roots by name, a `TransformComponent` as the object with a `y`, handlers that are only kept
+        class ProbeInstances final : public ILuauInstanceHost {
+        public:
+            explicit ProbeInstances(IScriptHost& host) : _host(host) {}
+
+            std::expected<Optional<ScriptHandle>, ScriptError> FindComponent(uint32_t /*instance*/, Optional<StringView> /*path*/, StringView type) override {
+                const auto root = _host.Root(type == "TransformComponent" ? StringView("math") : type);
+                return root ? Optional<ScriptHandle>(*root) : Optional<ScriptHandle>();
+            }
+
+            std::expected<void, ScriptError> Subscribe(uint32_t /*instance*/, Optional<ScriptHandle> /*object*/, StringView /*event*/, LuauRef handler) override {
+                if (_handlers.size() >= kMaxHandlers) {
+                    return std::unexpected(ScriptError{ScriptStatus::limit_exceeded, "too many subscriptions"});
+                }
+                _handlers.push_back(std::move(handler));
+                return {};
+            }
+
+            /// Before the VM dies: a handler is a reference into it
+            void Release() {
+                _handlers.clear();
+            }
+
+        private:
+            IScriptHost& _host;
+            Vector<LuauRef> _handlers;
+        };
+
+        /// A failure of the VM has a message
+        template <typename T>
+        bool Succeeded(const std::expected<T, String>& result) {
+            if (result.has_value()) {
+                return true;
+            }
+            FUZZ_CHECK(!result.error().empty());
+            return false;
+        }
+
+        bool Has(LuauVm& vm, const LuauRef& instance, StringView method) {
+            const auto has = vm.HasMethod(instance, method);
+            return Succeeded(has) && *has;
+        }
+
+        /// What a `ScriptComponent` does with a script file: the class, an instance, its hooks and a reload's `save` and `restore`
+        void RunScript(LuauVm& vm, StringView source) {
+            const auto scriptClass = vm.LoadClass("fuzz", source);
+            if (!Succeeded(scriptClass)) {
+                return;
+            }
+            const auto instance = vm.NewInstance(*scriptClass, kInstance);
+            if (!Succeeded(instance)) {
+                return;
+            }
+            if (Has(vm, *instance, "start")) {
+                Succeeded(vm.CallMethod(*instance, "start"));
+            }
+            if (Has(vm, *instance, "update")) {
+                Succeeded(vm.CallMethod(*instance, "update", kFrameSeconds));
+            }
+            if (!Has(vm, *instance, "save")) {
+                return;
+            }
+            const auto state = vm.CallForValue(*instance, "save");
+            if (Succeeded(state) && *state && Has(vm, *instance, "restore")) {
+                Succeeded(vm.CallMethod(*instance, "restore", *state));
+            }
+        }
+
+    }  // namespace
+
+    void FuzzScriptSource(const uint8_t* data, size_t size) {
+        ProbeState state = MakeFilledProbe();
+        ProbeCalls calls;
+        ProbeScript script;
+        ControlRoots roots;
+        roots.Register("probe", ControlRoot{[&state] { return MakeProbeRef(state); }, false});
+        roots.Register("calls", ControlRoot{[&calls] { return MakeProbeRef(calls); }, false});
+        roots.Register("math", ControlRoot{[&script] { return MakeProbeRef(script); }, false});
+        ScriptHost host(roots);
+        ProbeInstances instances(host);
+
+        LuauVm vm(host, &instances, kLimits);
+        // Luau seeds it from the clock and an address: the same input has to do the same twice
+        FUZZ_CHECK(vm.Run("seed", "math.randomseed(1)").has_value());
+
+        RunScript(vm, size == 0 ? StringView() : StringView(reinterpret_cast<const char*>(data), size));
+
+        // Whatever the input did, the VM serves the next chunk (one that allocates nothing: the input may hold the cap) and holds about its cap at most
+        FUZZ_CHECK(vm.Run("after", "local total = 0 for i = 1, 8 do total += i end").has_value());
+        vm.CollectGarbage();
+        FUZZ_CHECK(vm.GetMemoryStats().liveBytes <= kLimits.memoryBytes + kHeldOverCap);
+        instances.Release();
+    }
+
+}  // namespace BECore::Fuzz

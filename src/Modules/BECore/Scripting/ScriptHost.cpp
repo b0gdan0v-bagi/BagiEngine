@@ -22,6 +22,15 @@ namespace BECore {
             return Refuse(code, std::move(error.message));
         }
 
+        /// The refusal of a write, under `limit_exceeded` when it is the budget of new texts that refused it
+        std::unexpected<ScriptError> RefuseWrite(PropertyError error, InternBudget& budget) {
+            auto refusal = Refuse(std::move(error));
+            if (std::exchange(budget.refused, false)) {
+                refusal.error().code = ScriptStatus::limit_exceeded;
+            }
+            return refusal;
+        }
+
         std::unexpected<ScriptError> RefusePath(ScriptStatus code, StringView path, StringView reason) {
             return Refuse(code, Format("path '{}': {}", ShownName(path), reason));
         }
@@ -324,8 +333,8 @@ namespace BECore {
         if (!converted) {
             return RefuseValue(path);
         }
-        if (auto written = SetProperty(target->object, path, *converted, SetOptions{target->allowInterning}); !written) {
-            return Refuse(std::move(written.error()));
+        if (auto written = SetProperty(target->object, path, *converted, SetOptions{target->allowInterning, &_internBudget}); !written) {
+            return RefuseWrite(std::move(written.error()), _internBudget);
         }
         NotifyWritten(*target, path);
         return {};
@@ -359,10 +368,12 @@ namespace BECore {
         }
 
         // Both are of this call alone: the method may call back into the host
-        ScriptArgumentReader reader(desc, arguments);
+        ScriptArgumentReader reader(desc, arguments, &_internBudget);
         ScriptResultWriter writer(*desc.result, _scratch);
         if (const auto ran = CallMethod(target->object, method, reader, writer, _registry); !ran) {
-            return Refuse(EnumUtils<ScriptStatus>::FromString(EnumUtils<CallStatus>::ToString(ran.error().status)), ran.error().message);
+            const ScriptStatus code =
+                std::exchange(_internBudget.refused, false) ? ScriptStatus::limit_exceeded : EnumUtils<ScriptStatus>::FromString(EnumUtils<CallStatus>::ToString(ran.error().status));
+            return Refuse(code, ran.error().message);
         }
         return writer.Value();
     }
@@ -468,8 +479,8 @@ namespace BECore {
         if (!converted) {
             return RefuseValue(property.path);
         }
-        if (auto written = WriteCompiled(compiled, *base, *converted, SetOptions{target.allowInterning}, _registry); !written) {
-            return Refuse(std::move(written.error()));
+        if (auto written = WriteCompiled(compiled, *base, *converted, SetOptions{target.allowInterning, &_internBudget}, _registry); !written) {
+            return RefuseWrite(std::move(written.error()), _internBudget);
         }
         NotifyWritten(target, property.path);
         return {};

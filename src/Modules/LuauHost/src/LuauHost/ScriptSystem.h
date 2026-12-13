@@ -103,7 +103,8 @@ namespace BECore {
         ScriptInstance(IntrusivePtr<ScriptRuntime> runtime, ScriptComponent& owner, IntrusivePtr<ScriptClass> scriptClass, LuauRef self, uint32_t id);
         ~ScriptInstance() override;
 
-        // Each call of a hook or a handler is counted by the script profile
+        // Each call of a hook or a handler is counted by the script profile. `stop`, `save` and `restore` are of a removal or a
+        // reload, which cannot wait for a frame with budget left: they are under the per-call limit only
         [[nodiscard]] std::expected<bool, String> HasMethod(ScriptHook hook);
         [[nodiscard]] std::expected<void, String> Call(ScriptHook hook);
         [[nodiscard]] std::expected<void, String> Call(ScriptHook hook, double argument);
@@ -114,7 +115,12 @@ namespace BECore {
         /// Calls a handler of `self:on` with the instance and the fields of the event
         [[nodiscard]] std::expected<void, String> CallWithEvent(const LuauRef& function, const EventView& event);
 
-        /// `self:on`: `stale_handle` once the instance is closed
+        /// Whether the frame has no script budget left, so that no hook or handler is to be called; see `ScriptRuntime`
+        [[nodiscard]] bool IsFrameSpent();
+        /// Whether the last call of the VM went over its memory cap
+        [[nodiscard]] bool RanOutOfMemory() const;
+
+        /// `self:on`: `stale_handle` once the instance is closed, `limit_exceeded` past what an instance holds
         [[nodiscard]] std::expected<void, ScriptError> Subscribe(Optional<ScriptHandle> object, StringView event, LuauRef handler);
         /// Ends the subscriptions for good: no event reaches the instance any more. From a handler too
         void Close();
@@ -169,6 +175,9 @@ namespace BECore {
             return _vm;
         }
 
+        /// Whether the running frame has no script budget left; the first such ask of a frame warns
+        [[nodiscard]] bool IsFrameSpent();
+
         /// Ends the handles of the components: a held component holds its instance, which holds this
         void ReleaseHandles();
 
@@ -202,6 +211,8 @@ namespace BECore {
         HashMap<const IComponent*, Followed> _followed;
         size_t _pruneAt = kMinPruneSize;
         uint32_t _lastInstance = 0;
+        /// The frame whose spent budget was last warned of
+        uint64_t _warnedFrame = 0;
         /// The names of the last node path, kept so that `find` allocates nothing
         String _segment;
     };

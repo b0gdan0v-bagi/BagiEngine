@@ -235,7 +235,7 @@ function S:restore() self:note("restore") end)";
         const uint64_t samples = Samples("hot");
         ASSERT_GT(samples, 0u);
 
-        // The VM that had the interrupt loses it at its next entry
+        // The VM keeps its interrupt for the budgets, which must record nothing now
         ScriptProfiler::GetInstance().SetEnabled(false);
         Call(_vm, self, "update");
         EXPECT_EQ(Samples("hot"), samples);

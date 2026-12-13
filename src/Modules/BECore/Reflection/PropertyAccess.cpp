@@ -1,5 +1,6 @@
 #include "PropertyAccess.h"
 
+#include <BECore/PoolString/PoolStringEntry.h>
 #include <BECore/Reflection/IPropertyVisitor.h>
 #include <BECore/Reflection/LeafConvert.h>
 
@@ -166,7 +167,11 @@ namespace BECore {
                 if (!_options.allowInterning) {
                     return Fail(PropertyErrorCode::interning, "writing a PoolString interns the text and the pool never frees, so it is not allowed here");
                 }
-                value = PoolString::Intern(StringView(text->data(), text->size()));
+                const StringView given(text->data(), text->size());
+                if (_options.internBudget != nullptr && !_options.internBudget->Take(given)) {
+                    return Fail(PropertyErrorCode::interning, "the new texts this writer may add to the PoolString pool, which never frees, are spent");
+                }
+                value = PoolString::Intern(given);
                 return true;
             }
 
@@ -577,6 +582,19 @@ namespace BECore {
         }
 
     }  // namespace
+
+    bool InternBudget::Take(StringView text) {
+        if (PoolString::Find(text)) {
+            return true;
+        }
+        const size_t taken = Details::PoolEntryBytes(text.size());
+        if (taken > bytes) {
+            refused = true;
+            return false;
+        }
+        bytes -= taken;
+        return true;
+    }
 
     std::expected<PropertyValue, PropertyError> GetProperty(TypedRef root, const PropertyPath& path) {
         PathVisitor visitor(path, nullptr, SetOptions{});

@@ -7,6 +7,7 @@
 namespace BECore::Fuzz {
 
     using FuzzProbeData::ProbeCalls;
+    using FuzzProbeData::ProbeScript;
     using FuzzProbeData::ProbeShapes;
     using FuzzProbeData::ProbeState;
 
@@ -21,6 +22,7 @@ namespace BECore::Fuzz {
     /// References for a control root over the probe: the generated reflection is in this library's one file only
     TypedRef MakeProbeRef(ProbeState& state);
     TypedRef MakeProbeRef(ProbeCalls& calls);
+    TypedRef MakeProbeRef(ProbeScript& script);
 
     /// A state of the shapes (`ProbeShapes`) with every field engaged or filled
     ProbeShapes MakeFilledShapes();
@@ -30,5 +32,6 @@ namespace BECore::Fuzz {
     uint64_t DigestProbe(const FuzzProbeData::ProbeNode& node);
     uint64_t DigestProbe(const ProbeShapes& shapes);
     uint64_t DigestProbe(const ProbeCalls& calls);
+    uint64_t DigestProbe(const ProbeScript& script);
 
 }  // namespace BECore::Fuzz

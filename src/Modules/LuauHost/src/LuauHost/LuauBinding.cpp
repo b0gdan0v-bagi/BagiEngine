@@ -3,6 +3,7 @@
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/Reflection/PropertyPath.h>
 #include <BECore/Reflection/TypeRegistry.h>
+#include <LuauHost/LuauLimits.h>
 #include <LuauHost/LuauValues.h>
 #include <LuauHost/LuauVm.h>
 #include <lua.h>
@@ -59,7 +60,10 @@ namespace BECore {
     int LuauBinding::Shell(lua_State* state) {
         auto* binding = static_cast<LuauBinding*>(lua_callbacks(state)->userdata);
         lua_State* const outer = std::exchange(binding->_running, state);
+        // The members hold C++ objects, which a refused allocation would jump over
+        const bool enforced = binding->_guard.Suspend();
         const int results = (binding->*TImpl)(state);
+        binding->_guard.Resume(enforced);
         binding->_running = outer;
         if (results == kRaise) {
             lua_error(state);
