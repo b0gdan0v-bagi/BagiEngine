@@ -38,6 +38,16 @@
 - **Bounded:** a tool that runs past `timeoutMs` or writes past `maxOutputBytes` (each output on its own) is killed and refused, so a hung or runaway compiler ends a cook with a message. The two outputs are polled together; draining one to its end first would hang a tool that fills the other pipe.
 - **A non-zero exit is a result,** not an error: the caller reads the tool's own message. An error is a program that did not start, a limit, or a platform with no processes (the web, a phone), which says so and still compiles.
 
+## Child processes
+
+`ChildProcess.h`: `ChildProcess::Start(options)` for a program that runs beside this one and is read while it runs (an agent's CLI); `RunTool` is for one that ends by itself soon. A thread of the object reads both pipes, `Poll` hands the lines and then the exit code over without waiting, `onActivity` wakes a sleeping loop. `FindProgram` searches `PATH` and then the usual install folders, because an application started from a desktop has a short `PATH`.
+
+- **No shell,** here too. On Windows a batch file is refused: `cmd.exe` would read its arguments by its own rules.
+- **Own platform code** (`ChildProcessPosix.cpp`, `ChildProcessWindows.cpp`) because SDL 3.2 starts a process in no chosen folder.
+- **Ending takes the tree:** a POSIX child leads a process group and a Windows one sits in a job, so what it started does not outlive `Terminate`. The other side of that: Ctrl+C in this process's terminal does not reach a POSIX child.
+- **The program inherits the three standard streams only** (on Linux, what has no `FD_CLOEXEC` is closed one by one): a held socket would keep a port of the editor taken after it.
+- **The destructor waits** for the end, at most about the kill grace.
+
 ## EASTL operators
 
 `EASTLOperators.cpp` defines the `operator new` overloads with EASTL's debug parameters (name, flags, file, line) and forwards to the plain and the aligned global operators. EASTL allocates an over-aligned array with the aligned `new[]` but frees it with the plain `delete[]`, so the pair must be safe: on Windows the replacement of the global operators (`Profiler/Alloc/GlobalOperatorNew.cpp`, in every build but the ASan one) frees every block through `_aligned_free`, where the MSVC runtime's `delete` is `free` and corrupts the Debug CRT's heap; on macOS and Linux an aligned block is `posix_memalign` memory, which `free()` takes. `tests/BECore/EastlAlignedAllocTest.cpp` holds it.
