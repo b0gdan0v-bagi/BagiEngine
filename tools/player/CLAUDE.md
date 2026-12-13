@@ -38,6 +38,15 @@ A control client shows a scene with `call_method {root: "game", method: "ShowSce
 
 `--cook=DIR` with `--project` writes the project's configs as the last `layer<k>` of `DIR`. Bindings documents stay XML: the program cannot know their names in advance.
 
+## Web page
+
+```bash
+python3 tools/web/build_and_deploy.py --game BagiPlayer --preset web-editor   # build/web-editor-dist; no deploy target exists
+python3 tools/web/serve.py --root build/web-editor-dist --host 127.0.0.1
+```
+
+The page has the editor and opens `projects/sample`, packed into it (`web/CLAUDE.md`, "A packed project"); it cannot open another folder. A save does not write the packed project: it goes to the page's edit layer in the browser (IndexedDB), so it outlives a reload and a new build of the page, and stays on top of the new content until it is discarded. The export of those edits (`tools/webedit`) makes a package for a game's checkout, not for a project folder.
+
 ## Tests
 
 `PlayerTests` (`tests/`) loads the sample from the source tree through the player's types and clicks its buttons.

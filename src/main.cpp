@@ -96,8 +96,14 @@ int RunApplication(int argc, const char* const* argv) {
     BECore::Application::GetInstance().SetArguments(argc, argv);
 #endif
 
+#ifdef BAGI_WEB_ROOT
+    // A page passes no flag: it opens the project it was packed with, when it has one
+    const BECore::Path packedProject(BAGI_WEB_PROJECT_ROOT);
+#else
+    const BECore::Path packedProject;
+#endif
     // Over every content root and before the cook and the application, so both see the project's folder as the top layer
-    const auto project = BECore::OpenProjectFromCommandLine(BECore::CoreManager::GetFileSystem(), BECore::CoreManager::GetCommandLine());
+    const auto project = BECore::OpenProjectFromCommandLine(BECore::CoreManager::GetFileSystem(), BECore::CoreManager::GetCommandLine(), packedProject);
     if (!project) {
         std::fprintf(stderr, "%s\n", project.error().c_str());  //-NoStd: the loggers are not up, the message is the program's output
         return BECore::kProjectExitUsage;

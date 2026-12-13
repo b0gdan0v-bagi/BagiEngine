@@ -14,6 +14,10 @@ be_add_game_executable(BagiPlayer
     MODULES PlayerModule
 )
 
+if(ENGINE_TARGET_WEB)
+    be_web_preload_project(BagiPlayer ${CMAKE_CURRENT_SOURCE_DIR}/projects/sample)
+endif()
+
 if(ENGINE_BUILD_TESTS)
     file(GLOB PLAYER_TEST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp")
     # WHOLE_ARCHIVE: the game registers itself in a static initializer
