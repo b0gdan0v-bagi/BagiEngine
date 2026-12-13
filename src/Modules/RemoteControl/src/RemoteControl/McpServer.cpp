@@ -212,7 +212,10 @@ namespace BECore {
             if (const auto text = ReadTextFile(file)) {
                 const StringView kept = AsciiText::TrimBlanks(StringView(*text).substr(0, text->find('\n')));
                 if (IsToken(kept)) {
-                    return String(kept.data(), kept.size());
+                    if (IsPrivateFile(file)) {
+                        return String(kept.data(), kept.size());
+                    }
+                    LOG_WARNING("MCP: others may read the kept token, so a new one is made and the agents need the new setup line");
                 }
             }
         }

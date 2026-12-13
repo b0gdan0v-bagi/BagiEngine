@@ -7,6 +7,7 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Threading/ConditionVariable.h>
+#include <BECore/Threading/LockGuards.h>
 #include <BECore/Threading/Mutex.h>
 #include <BECore/Types/Types.h>
 #include <RemoteControl/HttpServer.h>

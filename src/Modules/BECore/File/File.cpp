@@ -910,4 +910,13 @@ namespace BECore {
 #endif
     }
 
+    bool IsPrivateFile(StringView path) {
+#ifdef _WIN32
+        return GetFileInfo(path).has_value();
+#else
+        struct stat status{};
+        return ::stat(CPath(path).Get(), &status) == 0 && (status.st_mode & (S_IRWXG | S_IRWXO)) == 0;
+#endif
+    }
+
 }  // namespace BECore

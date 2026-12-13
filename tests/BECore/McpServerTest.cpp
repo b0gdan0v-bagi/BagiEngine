@@ -183,6 +183,23 @@ namespace BECore::Tests {
 #endif
     }
 
+#ifndef _WIN32
+    TEST(McpTokenTest, ATokenOthersCanReadIsReplaced) {
+        TestTempFolder folder("mcp_open_token");
+        const String file = folder.PathOf("mcp-token");
+        const String token = LoadOrCreateMcpToken(file);
+        ASSERT_EQ(::chmod(file.c_str(), S_IRUSR | S_IWUSR | S_IRGRP), 0);
+
+        const String next = LoadOrCreateMcpToken(file);
+
+        EXPECT_NE(next, token);
+        EXPECT_EQ(ReadTextFile(file).value_or(""), next);
+        struct stat status{};
+        ASSERT_EQ(::stat(file.c_str(), &status), 0);
+        EXPECT_EQ(status.st_mode & (S_IRWXG | S_IRWXO), 0u);
+    }
+#endif
+
     TEST(McpTokenTest, AFileThatHoldsNoTokenGetsOne) {
         TestTempFolder folder("mcp_bad_token");
         const String file = folder.Write("mcp-token", "letmein\n");

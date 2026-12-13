@@ -1,6 +1,5 @@
 #include "HttpResponse.h"
 
-
 namespace BECore {
 
     namespace {

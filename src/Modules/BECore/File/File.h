@@ -224,4 +224,10 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<void, String> WritePrivateFile(StringView path, StringView text);
 
+    /**
+     * Whether the mode of @p path gives its group and the others no right, so a secret in it is still the user's alone. False for a path that
+     * cannot be asked. On Windows there is no mode to ask: true for a file that is there.
+     */
+    [[nodiscard]] bool IsPrivateFile(StringView path);
+
 }  // namespace BECore

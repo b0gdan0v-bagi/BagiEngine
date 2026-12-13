@@ -1,5 +1,7 @@
 #pragma once
 
+#include <BECore/Threading/Mutex.h>
+#include <BECore/Threading/Thread.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <BECore/Utils/PassKey.h>
