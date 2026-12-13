@@ -10,8 +10,8 @@ command line would need quoting that a shell is not asked to do; it is a single 
 todo entry (a pipeline param with `todo`) is the file the CI writes (`--subject-file ${params.subject.file}`): UTF-8 of at most
 MAX_FILE_BYTES with the title, a blank line and the body, joined into one line (every run of whitespace is one space) and, past
 MAX_FILE_SUBJECT characters, cut at the last space within the limit (a hard cut without one); the run says so on stdout (`subject
-cut: ...`, a line that does not start with `[`). The file wins when `ARTGEN_SUBJECT` is set too. `--count` is read here (1 to 16),
-as the CI hands it over as plain text, and the preset is a name the game (or the engine's starters) has.
+cut: ...`, a line that does not start with `[`). The file wins when `ARTGEN_SUBJECT` is set too. `--count` is read here (1 to
+MAX_CI_COUNT, of each object), as the CI hands it over as plain text, and the preset is a name the game (or the engine's starters) has.
 
 A subject file whose text has a line `subjects:` orders many objects in one run: every line after it (blank and `#` lines aside)
 is `- name: text` or `- name [preset]: text` (the dash is optional; without a preset the run's). `--count` pictures are made of each,
@@ -65,7 +65,7 @@ MAX_FILE_BYTES = 64 * 1024
 MAX_FILE_SUBJECT = 500
 MIN_COUNT = 1
 # A run of the CI is picked from later, so it may hold more of one subject than a run of the editor: it is split into service runs
-MAX_CI_COUNT = 64
+MAX_CI_COUNT = int(artgen_ci.COUNT_OPTIONS[-1])
 # The most pictures the CI takes in one folder
 MAX_PICTURES = 500
 BATCH_MARK = "subjects:"
@@ -164,7 +164,7 @@ def subject_from_file(path):
 
 
 def count_of(text):
-    """`--count` as the CI hands it over, plain text: an integer from MIN_COUNT to the service's most."""
+    """`--count` as the CI hands it over, plain text: an integer from MIN_COUNT to MAX_CI_COUNT."""
     if not re.fullmatch(r"[0-9]{1,3}", text or ""):
         raise Refusal(f"--count must be a whole number from {MIN_COUNT} to {MAX_CI_COUNT}, not {text!r}")
     value = int(text)

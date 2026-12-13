@@ -114,16 +114,15 @@ def find(folder):
 
 def derive_names(picks, taken):
     """A name per pick that neither the batch nor `taken` has (compared without case: a file system may not tell them apart). A file
-    `<object>_<seed>` named by the run's list of objects takes `<object>`, then `<object>_2` and on; any other takes `<stem>_<n>`,
-    the stem the slug of its subject and `n` from 1."""
+    whose provenance has the `name` of a listed object takes it, then `<name>_2` and on; any other takes `<stem>_<n>`, the stem
+    the slug of its subject and `n` from 1."""
     used = {name.casefold() for name in taken}
     names = []
     for pick in picks:
         stem = artgen_service.slug(pick.subject)
         number = 1
-        tail_of_seed = f"_{pick.seed}"
-        named = pick.path.stem[:-len(tail_of_seed)] if pick.path.stem.endswith(tail_of_seed) else ""
-        bare = bool(named) and named != stem
+        named = pick.provenance.get("name")
+        bare = isinstance(named, str) and NAME_PATTERN.fullmatch(named) is not None
         if bare:
             stem = named
         while True:

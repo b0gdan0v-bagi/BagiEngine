@@ -171,6 +171,8 @@ def provenance_of(request, job, seed, output, generator_info, now=None, referenc
         "generatorFile": image.name,
         "date": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
     }
+    if request.name:
+        record["name"] = request.name
     if cost is not None:
         record["cost"] = artgen_spend.cost_record(cost)
     if reference:

@@ -491,6 +491,7 @@ def test_a_list_of_objects_makes_the_count_of_each_under_its_name(game, tmp_path
     planes = [record for record in made if record["subject"] == "a toy plane"]
     assert len(bombs) == 20 and all(record["preset"] == "wood" and "reference" not in record for record in bombs)
     assert len(planes) == 20 and all(record["preset"] == "stone" for record in planes)
+    assert {record["name"] for record in bombs} == {"bomb"} and {record["name"] for record in planes} == {"plane"}
     assert all(record["reference"]["mode"] == "structure" and record["reference"]["image"] == "artgen/sketches/plane.png" for record in planes)
 
 

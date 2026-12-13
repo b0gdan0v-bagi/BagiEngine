@@ -144,13 +144,15 @@ def test_a_library_that_cannot_be_read_is_a_refusal(tmp_path):
         artgen_picks.taken_names(tmp_path)
 
 
-def pick_of(name="a", subject="s"):
-    return artgen_picks.Pick(Path(f"{name}.png"), Path(f"{name}.artgen.json"), {}, "image", subject, 1, "sprite", {})
+def pick_of(name="a", subject="s", listed=None):
+    provenance = {"name": listed} if listed else {}
+    return artgen_picks.Pick(Path(f"{name}.png"), Path(f"{name}.artgen.json"), provenance, "image", subject, 1, "sprite", {})
 
 
 def test_a_pick_of_a_listed_object_takes_its_name_first():
-    picks = [pick_of("bomb_1", "a round bomb"), pick_of("bomb_1", "a round bomb"), pick_of("plane_1", "a toy plane")]
-    assert artgen_picks.derive_names(picks, {"plane"}) == ["bomb", "bomb_2", "plane_2"]
+    picks = [pick_of("bomb_1", "a round bomb", "bomb"), pick_of("bomb_1", "a round bomb", "bomb"),
+             pick_of("plane_1", "a toy plane", "plane"), pick_of("rocket_1", "rocket", "rocket")]
+    assert artgen_picks.derive_names(picks, {"plane"}) == ["bomb", "bomb_2", "plane_2", "rocket"]
 
 
 def test_a_stem_too_long_for_its_number_is_cut(monkeypatch):
