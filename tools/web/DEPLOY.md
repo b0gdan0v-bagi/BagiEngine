@@ -12,7 +12,7 @@ By hand without the script: `cmake --build --preset macos-release --target BagiS
 
 ## Targets: `<project>/web/targets.json`
 
-`--target NAME` reads the file next to the game's `web/app.json`, from the project that runs the script (not from the fetched checkout: the name is refused before any network use). The engine ships one target, `engine-demo` (the editor page of its demo scene, a page of the engine's site, `tools/demo/CLAUDE.md`); a game owns its own file. A target is of one of two kinds: a **Railway service** (`service` and `address`) or a **page of a site** (`site` and `page`); keys of both kinds in one target are refused.
+`--target NAME` reads the file next to the game's `web/app.json`, from the project that runs the script (not from the fetched checkout: the name is refused before any network use). The engine ships three, all pages of the engine's site for the editor page of its demo scene (`tools/demo/CLAUDE.md`): `engine-demo`, `engine-workplace` and `engine-demo-preview` ("Channels"); a game owns its own file. A target is of one of two kinds: a **Railway service** (`service` and `address`) or a **page of a site** (`site` and `page`); keys of both kinds in one target are refused.
 
 ```json
 {"format": 1, "targets": {
@@ -20,10 +20,22 @@ By hand without the script: `cmake --build --preset macos-release --target BagiS
   "engine-demo": {"game": "BagiDemo", "preset": "web-editor", "site": "engine.bagiz.dev", "page": "demo"}}}
 ```
 
-- **Required in both kinds:** `game` (`[A-Za-z0-9_]+`, the CMake target), `preset` (`web-[a-z0-9-]+`; a `-single-thread` suffix keeps its meaning). **A Railway service:** `service` (`[a-z0-9][a-z0-9-]*`, the Railway service), `address` (a lower-case host name: no scheme, port or path). **A site page:** `site` (a host name like `address`), `page` (`[a-z0-9][a-z0-9-]*`, a page the site lists). **Optional:** `base` (the branch the checkout is cut from, default `main`), `area` (the todo area passed to `alltests.py --area`, default `engine`), for a site page `access` (`open`, the default, `approved`, or `owner`: "A site page", "An owner's preview page"), and `smoke`, the options of `web_target.py --smoke` (`{"expect": [...], "allow": [...], "click": false, "edits": true}`: console patterns that must appear and error-level ones that are allowed, one line each, not starting with `-`, whether check 3 clicks, and whether the smoke adds `--edits`, check 11 of the edit layer, which needs a page built with the editor, a `web-editor` preset, and `git` on the machine for its apply step; every key optional). A Railway service may add `project` (the project's id, a UUID) with `environment` (a name that cannot start with `-`), both or neither: they go to every `railway` command of a hand deploy and of a Publish as `--project` and `--environment`, except when `RAILWAY_TOKEN` is set, since a project token carries its own. Target names are `[a-z0-9][a-z0-9-]*`.
+- **Required in both kinds:** `game` (`[A-Za-z0-9_]+`, the CMake target), `preset` (`web-[a-z0-9-]+`; a `-single-thread` suffix keeps its meaning). **A Railway service:** `service` (`[a-z0-9][a-z0-9-]*`, the Railway service), `address` (a lower-case host name: no scheme, port or path). **A site page:** `site` (a host name like `address`), `page` (`[a-z0-9][a-z0-9-]*`, a page the site lists). **Optional:** `base` (the branch the checkout is cut from, default `main`), `area` (the todo area passed to `alltests.py --area`, default `engine`), `release` (`true`: releases only, "Publish of a kept build"; a JSON boolean, default false), for a site page `access` (`open`, the default, `approved`, or `owner`: "A site page", "An owner's preview page"), and `smoke`, the options of `web_target.py --smoke` (`{"expect": [...], "allow": [...], "click": false, "edits": true}`: console patterns that must appear and error-level ones that are allowed, one line each, not starting with `-`, whether check 3 clicks, and whether the smoke adds `--edits`, check 11 of the edit layer, which needs a page built with the editor, a `web-editor` preset, and `git` on the machine for its apply step; every key optional). A Railway service may add `project` (the project's id, a UUID) with `environment` (a name that cannot start with `-`), both or neither: they go to every `railway` command of a hand deploy and of a Publish as `--project` and `--environment`, except when `RAILWAY_TOKEN` is set, since a project token carries its own. Target names are `[a-z0-9][a-z0-9-]*`.
 - **Strict on purpose:** unknown keys, duplicate keys, a file over 64 KiB and any value that does not match its pattern are exit 2 before anything runs. Every value reaches a command as one argument, never through a shell, and none can start with `-`.
 - **`--target` takes no free options.** `--game`, `--preset`, `--service`, `--single-thread`, `--build-dir`, `--app`, `--dist`, `--stage-dir`, `--skip-alltests` and `--alltests-results` together with it are exit 2: the target is the whole description of a deploy, so whoever starts it cannot add arguments, and the gate cannot be skipped. Allowed: `--deploy`, `--dry-run`, `--source-dir`, `--status-file`, `--checkout-dir`. `--target` implies `--fetch`.
 - A dry run prints `target <name>: <game>, <preset>, <service>, <address>` (a site page: `<game>, <preset>, site <site>, page <page>`) and the steps; a site page's steps end with the lines of "A site page" only with `--deploy` (`--target <name> --deploy --dry-run`): without it a dry run prints the git and build steps and no upload lines.
+
+## Channels
+
+One build of pipeline `demo` (the tar of job `web`) goes to three pages of the engine's site:
+
+| Page (target) | Who opens it | What gets to it |
+|---------------|--------------|-----------------|
+| `demo` (`engine-demo`) | everybody | a release commit of `main` (tag `v<X.Y.Z>`) that passed the gate `try` and the tests; job `publish-web` skips the others |
+| `workplace` (`engine-workplace`) | approved accounts | every commit of `main` that passed `try` and the tests; job `publish-workplace` |
+| `demo-preview` (`engine-demo-preview`) | the owner | every build of `main`, untested, to be tried at `try`; job `preview` |
+
+The site owns the list of its pages and the rule of each (`service/pages.py` of its repository): a page `workplace` is a commit there, and until it is deployed `publish-workplace` fails with 404.
 
 ## The checkout (`--fetch`, implied by `--target`)
 
@@ -35,6 +47,8 @@ The build runs in a **detached git worktree of the project's repository** at `or
 - `--dry-run` prints the git commands with `<origin/<base>>` for the commit and runs none.
 
 ## The gate in checkout mode
+
+**A release target** (`release: true`, "Publish of a kept build") is asked first: `--target NAME --deploy` stops right after the fetch (exit 2, the status file `failed` at stage `fetch`) when the commit of `origin/<base>` has no tag `v<X.Y.Z>`, before the tests and the build. The checkout is a worktree of the project's repository and shares its tags, and git's fetch of the base brings the tags origin has on it. A run without `--deploy` does not ask; a dry run says the tag is asked after the fetch.
 
 With `--deploy` the commit of the checkout needs a green full test run. When the results file has none (or a non-green one), the run starts `<checkout engine>/tools/alltests/alltests.py --repo <checkout> --commit <sha> --area <area>` itself (stage `tests`, printed), asks the gate again and goes on only on green. Red stops before the build, exit 2, with `alltests is red for commit <sha> (failed: A, B)`; an `alltests.py` that exits 1 (an error, nothing recorded) is exit 2 with its code. A green record already there starts nothing. An uncommitted change in the checkout is refused without a run (a clean checkout is the contract, a dirty one a bug). A dry run says `alltests gate: asked after the fetch, on origin/<base>`.
 
@@ -93,14 +107,16 @@ python tools/web/build_and_deploy.py --game BagiDemo --preset web-editor --deplo
 
 ## Publish of a kept build (`web_target.py --publish-file`)
 
-`web_target.py --target NAME --publish-file [TAR]` is the command of the jobs `preview` and `publish-web` of pipeline `demo`, which hand it the tar of the job `web` through `TODO_PUBLISH_FILE`, `TODO_BUILD_BRANCH` and `TODO_BUILD_SHA` in their `env`; without a path it takes `TODO_PUBLISH_FILE`. It sends exactly that tar: nothing is built or fetched, no venv is linked, and it writes only under `build/`, so the tree stays clean for the gate. Exit codes as the build; the last line of a success is `published: <url>`.
+`web_target.py --target NAME --publish-file [TAR]` is the command of the jobs `preview`, `publish-workplace` and `publish-web` of pipeline `demo`, which hand it the tar of the job `web` through `TODO_PUBLISH_FILE`, `TODO_BUILD_BRANCH` and `TODO_BUILD_SHA` in their `env`; without a path it takes `TODO_PUBLISH_FILE`. It sends exactly that tar: nothing is built or fetched, no venv is linked, and it writes only under `build/`, so the tree stays clean for the gate. Exit codes as the build; the last line of a success is `published: <url>`.
 
 **The refusals**, cheapest first, all before the gate, which may take most of the time limit of the job:
 
-1. the target; the tar is a file; `TODO_BUILD_TARGET`, when set, is the target; the branch (`TODO_BUILD_BRANCH`, else the checked-out one) is no `todo/` one;
+1. the target; the tar is a file; `TODO_BUILD_TARGET`, when set, is the target; the branch (`TODO_BUILD_BRANCH`, else the checked-out one) is no `todo/` one; for a target with `release`, HEAD of this folder carries a release tag (below);
 2. `manifest.json` of the tar names the target's `game` and, as `commits`, exactly those of HEAD of this folder and of its engine, so a build of another commit, or of a tree with uncommitted changes, never goes out under a green commit;
 3. the credential of the destination (below);
 4. the gate (`tools/alltests/publish_gate.py`): HEAD is `TODO_BUILD_SHA` (when set); a commit without a result gets the full test run, started or waited for; a red result or a changed tree refuses. The tar's sha256 is taken first and must be the same after the gate.
+
+**A release target** (`release: true` in the target) takes only a commit that carries a tag `v<X.Y.Z>`, annotated or lightweight, as `/sync` makes them. The tag has to be on the very commit, and the tags are those of the local repository: nothing is fetched, so a machine that did not run `/sync` fetches them first. Without one the publish is refused before any token is read or test asked; `--skip-unreleased` (a publish only) makes it exit 0 instead, print `skipped: ...` and send nothing, which is how a pipeline job passes over the commits that are no release. A skip needs no tar and no token, but it still checks `TODO_BUILD_SHA` first, so a folder at the wrong commit fails.
 
 **A site page:** the token of "A site page", from the environment or the main checkout's `.env`; the file goes up as it is, with the target's access. No Railway and no access check.
 
@@ -114,7 +130,7 @@ python tools/web/build_and_deploy.py --game BagiDemo --preset web-editor --deplo
 
 **`published:`** means for a site page that the site answered 200 and switched it; for a Railway service only that Railway **accepted the upload**: the page is live when the deployment is up, which nothing here checks.
 
-**`--publish-file --dry-run`** needs no tar: it prints the target, the tar it would take, what the gate says now (it starts and reports nothing), the destination and which variable and `.env` would be read. It reads no token, uses no network and writes nothing.
+**`--publish-file --dry-run`** needs no tar: it prints the target, the tar it would take, what the release rule says of HEAD (with `--skip-unreleased`, that the publish would be skipped), what the gate says now (it starts and reports nothing), the destination and which variable and `.env` would be read. It reads no token, uses no network and writes nothing.
 
 ## What stays the owner's
 

@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """The commands of a web target: build a target of `web/targets.json` for the browser in this folder and leave the package as one tar;
-later publish exactly that tar. The CI runs them as the jobs `web`, `preview` and `publish-web` of pipeline `demo` of `pipelines.toml`
-(the publish jobs have `TODO_PUBLISH_FILE`, `TODO_BUILD_BRANCH` and `TODO_BUILD_SHA` in their `env`); a hand run is the same commands.
+later publish exactly that tar. The CI runs them as the jobs `web`, `preview`, `publish-workplace` and `publish-web` of pipeline `demo`
+of `pipelines.toml` (the publish jobs have `TODO_PUBLISH_FILE`, `TODO_BUILD_BRANCH` and `TODO_BUILD_SHA` in their `env`); a hand run is
+the same commands.
 
     python3 <engine>/tools/web/web_target.py --target mahjong-web              # build/web-target/mahjong-web.tar
     python3 <engine>/tools/web/web_target.py --target mahjong-web --dry-run    # print the plan; nothing is run or written
     python3 <engine>/tools/web/web_target.py --target mahjong-web --smoke      # the page also passes the browser smoke before the tar
     python3 <engine>/tools/web/web_target.py --target mahjong-web --publish-file build/web-target/mahjong-web.tar
     python3 <engine>/tools/web/web_target.py --target mahjong-web --publish-file --dry-run    # no tar needed; nothing is sent
+    python3 <engine>/tools/web/web_target.py --target engine-demo --publish-file --skip-unreleased    # no release tag: exit 0, nothing sent
 
 Run in the root of the project (the engine, or a game that carries it); `--root` names another folder. It takes that folder as it is:
 no fetch and no checkout of its own (`build_and_deploy.py --target` is the one that fetches and deploys). `--publish-file` without a
-path takes `TODO_PUBLISH_FILE`, builds nothing and sends the tar to the target's site page or Railway service. `DEPLOY.md` says which
+path takes `TODO_PUBLISH_FILE`, builds nothing and sends the tar to the target's site page or Railway service. A target with `release`
+takes only a commit with a release tag: it refuses another, or with `--skip-unreleased` skips it. `DEPLOY.md` says which
 Emscripten SDK a build takes and what a publish checks.
 
 Exit codes: 0 ok, 1 a failure (one `error:` line), 2 a bad argument. The last line of a build is
@@ -267,6 +270,10 @@ def check_request(target: deploy_targets.Target, root: Path, tar: Path | None, e
     refused = publish_gate.branch_refusal(publish_gate.current_branch(root, environ))
     if refused:
         raise WebTargetError(f"not published: {refused}")
+    if target.release:
+        head = alltests_results.git(root, "rev-parse", "HEAD")
+        if not publish_gate.release_tag(root, head):
+            raise WebTargetError(f"not published: commit {head[:12]} has no release tag v<X.Y.Z>, and {target.name} takes releases only")
 
 
 def check_package(root: Path, target: deploy_targets.Target, tar: Path) -> dict:
@@ -381,9 +388,17 @@ def deploy_service(root: Path, engine: Path, target: deploy_targets.Target, tar:
 
 def publish(root: Path, engine: Path, target: deploy_targets.Target, tar: Path | None, environ: Mapping[str, str],
             runner: Callable[..., subprocess.CompletedProcess], which: Callable[[str], str | None], upload: Callable[..., dict],
-            gate, tests: Callable[[Path, str, str], str], recorded: Callable[[Path, str], dict | None]) -> None:
+            gate, tests: Callable[[Path, str, str], str], recorded: Callable[[Path, str], dict | None],
+            skip_unreleased: bool = False) -> None:
     """Sends exactly `tar` to the destination of `target`. Every refusal that can be known comes before the gate, which may run the
-    full test run, and nothing leaves the machine before the gate has passed. An owner's preview page has no test gate."""
+    full test run, and nothing leaves the machine before the gate has passed. An owner's preview page has no test gate. With
+    `skip_unreleased`, a commit that a release target would refuse for its missing tag is left alone instead: nothing is asked for."""
+    if skip_unreleased and target.release:
+        # First: a folder at another commit than the build's must fail, not pass as a skip
+        head = publish_gate.require_build_commit(root, environ)
+        if not publish_gate.release_tag(root, head):
+            print(f"skipped: commit {head[:12]} has no release tag v<X.Y.Z>, so nothing goes to {publish_url(target)}", flush=True)
+            return
     check_request(target, root, tar, environ)
     sha256 = site_upload.file_sha256(tar)
     manifest = check_package(root, target, tar)
@@ -407,12 +422,22 @@ def publish(root: Path, engine: Path, target: deploy_targets.Target, tar: Path |
     print(f"published: {publish_url(target)}", flush=True)
 
 
-def publish_dry_run(root: Path, target: deploy_targets.Target, tar: Path | None, environ: Mapping[str, str], gate) -> None:
+def publish_dry_run(root: Path, target: deploy_targets.Target, tar: Path | None, environ: Mapping[str, str], gate,
+                    skip_unreleased: bool = False) -> None:
     """What a publish would take, ask and run. It reads no secret, uses no network and writes nothing."""
     if tar is None:
         print(f"dry run: no tar: {publish_gate.PUBLISH_FILE_VARIABLE} is unset and --publish-file names none", flush=True)
     else:
         print(f"dry run: the tar {tar}{'' if tar.is_file() else ' (there is no such file)'}", flush=True)
+    if target.release:
+        head = alltests_results.git(root, "rev-parse", "HEAD")
+        tag = publish_gate.release_tag(root, head)
+        if not tag and skip_unreleased:
+            print(f"dry run: commit {head[:12]} has no release tag v<X.Y.Z>, so the publish would be skipped; nothing was sent or written",
+                  flush=True)
+            return
+        said = f"carries {tag}" if tag else "has no release tag v<X.Y.Z>, so a publish refuses"
+        print(f"dry run: {target.name} takes releases only: commit {head[:12]} {said}", flush=True)
     if is_preview(target):
         refused = publish_gate.branch_refusal(publish_gate.current_branch(root, environ))
         said = f"refuses: {refused}" if refused else "passes"
@@ -460,6 +485,8 @@ def run(argv: Sequence[str] | None = None, runner: Callable[..., subprocess.Comp
     parser.add_argument("--publish-file", nargs="?", const="", metavar="TAR",
                         help=f"build nothing and publish this tar (without a path: {publish_gate.PUBLISH_FILE_VARIABLE})")
     parser.add_argument("--dry-run", action="store_true", help="print the plan; nothing is run, sent or written and no secret is read")
+    parser.add_argument("--skip-unreleased", action="store_true",
+                        help="with a target that takes releases only, exit 0 and send nothing for a commit with no release tag; a publish only")
     parser.add_argument("--no-tests", action="store_true", help="start no test run after the build (a pipeline has one as a job of its own)")
     parser.add_argument("--smoke", action="store_true",
                         help="run the browser smoke on the page before the tar is written, with the target's 'smoke' options; a build only")
@@ -476,6 +503,8 @@ def run(argv: Sequence[str] | None = None, runner: Callable[..., subprocess.Comp
         parser.error("--smoke belongs to a build, not to --publish-file")
     if args.shader_dir and args.publish_file is not None:
         parser.error("--shader-dir belongs to a build, not to --publish-file")
+    if args.skip_unreleased and args.publish_file is None:
+        parser.error("--skip-unreleased belongs to --publish-file")
 
     try:
         target = deploy_targets.find(root, args.target)
@@ -487,9 +516,9 @@ def run(argv: Sequence[str] | None = None, runner: Callable[..., subprocess.Comp
             named = args.publish_file or environ.get(publish_gate.PUBLISH_FILE_VARIABLE)
             tar = Path(named).resolve() if named else None
             if args.dry_run:
-                publish_dry_run(root, target, tar, environ, gate)
+                publish_dry_run(root, target, tar, environ, gate, args.skip_unreleased)
             else:
-                publish(root, engine, target, tar, environ, runner, which, upload, gate, tests, recorded)
+                publish(root, engine, target, tar, environ, runner, which, upload, gate, tests, recorded, args.skip_unreleased)
             return EXIT_OK
         version = build_version(root)
         build(root, engine, target, runner, environ, args.dry_run, args.smoke, args.shader_dir)

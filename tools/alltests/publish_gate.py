@@ -12,6 +12,7 @@ import functools
 import json
 import os
 import platform
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -23,6 +24,8 @@ import alltests  # noqa: E402
 import alltests_results  # noqa: E402
 
 PRIVATE_BRANCH_PREFIX = "todo/"
+# The tags `/sync` makes; any other tag, `v1` or `nightly`, is no release
+RELEASE_TAG_PATTERN = re.compile(r"v\d+\.\d+\.\d+")
 # The variables the `env` of a publish job of pipelines.toml sets (a hand run sets them itself): the ready file and the commit it was built at
 PUBLISH_FILE_VARIABLE = "TODO_PUBLISH_FILE"
 BUILD_SHA_VARIABLE = "TODO_BUILD_SHA"
@@ -48,6 +51,13 @@ def owner_checkout(root: Path) -> Path:
 def current_branch(root: Path, environ: Mapping[str, str] = os.environ) -> str:
     """The branch the job builds (`TODO_BUILD_BRANCH`; its worktree is detached), else the checked-out one."""
     return environ.get("TODO_BUILD_BRANCH") or alltests_results.git(root, "rev-parse", "--abbrev-ref", "HEAD")
+
+
+def release_tag(root: Path, commit: str) -> str:
+    """The name of a release tag `v<X.Y.Z>` on `commit`, annotated or not, "" without one. The tags of the local repository only:
+    nothing is fetched."""
+    names = alltests_results.git(root, "tag", "--points-at", commit, "--list", "v*").splitlines()
+    return next((name for name in names if RELEASE_TAG_PATTERN.fullmatch(name)), "")
 
 
 def declared_suite(root: Path, suite: str) -> str:

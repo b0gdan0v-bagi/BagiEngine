@@ -15,6 +15,7 @@ ENGINE_DIR = Path(__file__).resolve().parents[3]
 PIPELINE = "demo"
 WEB_BUILD_JOB = "web"
 WEB_PUBLISH_JOB = "publish-web"
+WORKPLACE_PUBLISH_JOB = "publish-workplace"
 APK_PUBLISH_JOB = "publish-apk"
 APK_PAGE = "demo-android"
 
@@ -45,6 +46,23 @@ class DemoPipelineTest(unittest.TestCase):
         self.assertEqual(built, option_of(self.step_of(WEB_PUBLISH_JOB), "--target"))
         self.assertEqual(Path(self.jobs[WEB_BUILD_JOB]["artifacts"]["package"]), web_target.outputs(Path(), built).tar)
         self.assertEqual(option_of(self.step_of(APK_PUBLISH_JOB), "--publish"), APK_PAGE)
+
+    def test_the_workplace_gets_the_tar_of_the_demos_build_after_the_try_and_the_tests(self):
+        known = deploy_targets.load(ENGINE_DIR)
+        job = self.jobs[WORKPLACE_PUBLISH_JOB]
+        built = known[option_of(self.step_of(WEB_BUILD_JOB), "--target")]
+        published = known[option_of(self.step_of(WORKPLACE_PUBLISH_JOB), "--target")]
+        self.assertEqual((published.access, published.game, published.preset), ("approved", built.game, built.preset))
+        self.assertEqual(job["env"]["TODO_PUBLISH_FILE"], "${artifacts.web.package}")
+        self.assertEqual(job["needs"], ["try", "tests"])
+        self.assertEqual(job["branches"], ["main"])
+
+    def test_the_publish_job_of_a_release_target_passes_over_a_commit_that_is_no_release(self):
+        known = deploy_targets.load(ENGINE_DIR)
+        releases = {name: shlex.split(step) for name, job in self.jobs.items() for step in job.get("steps", [])
+                    if "web_target.py" in step and "--publish-file" in step and known[option_of(step, "--target")].release}
+        self.assertEqual(list(releases), [WEB_PUBLISH_JOB])
+        self.assertIn("--skip-unreleased", releases[WEB_PUBLISH_JOB])
 
 
 if __name__ == "__main__":

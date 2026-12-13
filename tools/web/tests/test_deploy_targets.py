@@ -115,6 +115,18 @@ class LoadTest(TargetsFileTestCase):
         self.write(site_document())
         self.assertEqual(deploy_targets.load(self.project)["engine-demo"].access, "open")
 
+    def test_a_target_of_either_kind_takes_the_release_rule_and_says_it(self):
+        for make in (document, site_document):
+            for value, expected in ((True, True), (False, False), (None, False)):
+                with self.subTest(make=make.__name__, value=value):
+                    self.write(make(release=value))
+                    (target,) = deploy_targets.load(self.project).values()
+                    self.assertIs(target.release, expected)
+                    self.assertEqual(target.line.endswith(", releases only"), expected)
+        for value in ("true", 1):
+            with self.subTest(value=value):
+                self.assertRefused(site_document(release=value), "'release' must be true or false")
+
     def test_an_access_rule_is_refused_on_a_service_or_when_unknown(self):
         self.assertRefused(document(access="approved"), "'access'", "Railway service")
         self.assertRefused(site_document(access="closed"), "'access'")
@@ -171,6 +183,15 @@ class ShippedTargetsTest(unittest.TestCase):
         demo, preview = targets["engine-demo"], targets["engine-demo-preview"]
         self.assertEqual((preview.game, preview.preset, preview.site), (demo.game, demo.preset, demo.site))
         self.assertEqual((preview.page, preview.access), ("demo-preview", "owner"))
+
+    def test_the_open_demo_takes_releases_and_the_workplace_every_build_for_approved_people(self):
+        targets = deploy_targets.load(ENGINE_DIR)
+        demo, workplace = targets["engine-demo"], targets["engine-workplace"]
+        self.assertEqual((demo.access, demo.release), ("open", True))
+        self.assertEqual((workplace.game, workplace.preset, workplace.site), (demo.game, demo.preset, demo.site))
+        self.assertEqual((workplace.page, workplace.access, workplace.release), ("workplace", "approved", False))
+        self.assertEqual(len({target.page for target in targets.values()}), len(targets))
+        self.assertFalse(targets["engine-demo-preview"].release)
 
 
 class RefusalTest(TargetsFileTestCase):
