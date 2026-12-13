@@ -67,6 +67,11 @@ namespace BECore {
             return _file;
         }
 
+        /// The virtual path of the file
+        [[nodiscard]] PoolString GetPath() const {
+            return _path;
+        }
+
         /// The start of a Draw(): false, with the refusal drawn, when there is no document. Inside a window
         [[nodiscard]] bool BeginDocument();
 

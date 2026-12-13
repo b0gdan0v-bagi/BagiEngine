@@ -3,9 +3,11 @@
 #include <BECore/Math/Vec3.h>
 #include <BECore/Model/ModelData.h>
 #include <BECore/Model/ModelRenderData.h>
+#include <BECore/Model/ModelResource.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/IRenderTarget.h>
+#include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
 #include <BECore/Types/Types.h>
@@ -16,14 +18,14 @@ namespace BECore {
     class IRenderer;
 
     /**
-     * @brief A `.glb` played and drawn into a square render target of its own, with no scene and no component
+     * @brief A model played and drawn into a square render target of its own, with no scene and no component
      *
-     * The model is read at the first call that needs it. One with clips opens playing its first; a clip loops. The camera frames the box of the rest
-     * pose and looks at it from +Z, the front of glTF, until `Turn` orbits it; it does not follow a clip. The light goes with the camera and casts
-     * no shadow.
+     * The model is a `.glb`, read at the first call that needs it, or one that is in memory. One with clips opens playing its first; a clip loops.
+     * The camera frames the box of the rest pose and looks at it from +Z, the front of glTF, until `Turn` or `SetView` orbits it; it does not follow
+     * a clip. The light goes with the camera unless `SetLights` gave others, and casts no shadow.
      *
-     * It holds GPU objects of the last renderer it drew on: the destructor, `Reload` and another renderer let them go, after the renderer's
-     * `WaitIdle`. So all three belong between two frames or before the frame's first 3D draw of this preview.
+     * It holds GPU objects of the last renderer it drew on: the destructor, `Reload`, `SetModel` and another renderer let them go, after the
+     * renderer's `WaitIdle`. So all four belong between two frames or before the frame's first 3D draw of this preview.
      */
     class ModelPreview {
     public:
@@ -31,12 +33,23 @@ namespace BECore {
         static constexpr StringView kNotLoaded = "The model could not be loaded; the log says why";
 
         explicit ModelPreview(PoolString path);
+        /// Shows @p model, such as one of ModelResource::Create(), in place of a file; a `Failed` one is a model that did not load
+        explicit ModelPreview(IntrusivePtr<ModelResource> model);
         ModelPreview(const ModelPreview&) = delete;
         ModelPreview& operator=(const ModelPreview&) = delete;
         ~ModelPreview();
 
         /// The next call reads the file again. The clip of the same name stays selected, as do the rest pose, the pause and the view
         void Reload();
+
+        /// Shows @p model from now on in place of what it showed. The view, the material, the lights and the target stay
+        void SetModel(IntrusivePtr<ModelResource> model);
+
+        /// Draws every surface with @p material in place of the model's own (OverrideModelMaterials()); null: the model's own
+        void SetMaterial(IntrusivePtr<MaterialResource> material);
+
+        /// Lights the model with @p lights, which stay where they are in the world, in place of the preview's own; their shadow is not drawn
+        void SetLights(const Lights3D& lights);
 
         /// Null for a model that did not load
         [[nodiscard]] const ModelData* GetData();
@@ -61,6 +74,8 @@ namespace BECore {
 
         /// Orbits the camera, in radians: @p yaw about the model's up, @p pitch above the horizon, kept short of the poles
         void Turn(float yaw, float pitch);
+        /// Puts the camera where `Turn` would take it from the front, whatever it was turned to
+        void SetView(float yaw, float pitch);
 
         /// The matrix of every node in the pose of this moment; empty while nothing is read
         [[nodiscard]] Span<const Mat4> GetNodeMatrices() const;
@@ -91,8 +106,10 @@ namespace BECore {
         void ReleaseModelOnGpu();
         void PlaceCamera();
 
-        PoolString _path;
-        UniquePtr<Model> _model;  // null: not read, or it did not load
+        PoolString _path;                          // of the file; empty when `_given` is shown
+        IntrusivePtr<ModelResource> _given;        // the model that is in memory
+        IntrusivePtr<MaterialResource> _material;  // over the model's surfaces; null: none
+        UniquePtr<Model> _model;                   // null: not read, or it did not load
         IntrusivePtr<ModelRenderData> _renderData;
         IntrusivePtr<IRenderTarget> _target;
         Renderer3D _renderer3D;
@@ -110,6 +127,7 @@ namespace BECore {
         bool _isRestChosen = false;
         bool _isRenderDataAsked = false;
         bool _isTargetAsked = false;
+        bool _hasGivenLights = false;
     };
 
 }  // namespace BECore

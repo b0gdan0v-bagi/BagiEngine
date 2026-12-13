@@ -29,6 +29,12 @@ namespace BECore {
         return TransformBounds(instance.model, *bounds);
     }
 
+    /// The lights of one 3D picture, for whoever hands them to another; the defaults are those of a Scene3D
+    struct Lights3D {
+        DirectionalLight light;
+        Ambient ambient;
+    };
+
     /**
      * @brief Everything one 3D pass draws: a camera, the lights and the instances.
      *

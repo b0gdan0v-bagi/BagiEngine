@@ -1,10 +1,19 @@
 #include "MaterialAssetInspector.h"
 
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/BlendMode.h>
 #include <BECore/Renderer/Gpu/GpuTypes.h>
+#include <BECore/Renderer/IRenderTarget.h>
+#include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Material/MaterialDocument.h>
 #include <BECore/Renderer/Material/MaterialEdits.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
+#include <EASTL/algorithm.h>
 #include <Widgets/AssetInspector/AssetInspectorText.h>
+#include <Widgets/AssetInspector/MaterialPreview.h>
+#include <Widgets/AssetInspector/PreviewPicture.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/FieldDrawers/AssetPicker.h>
 #include <Widgets/Icons/IconsLucide.h>
@@ -20,6 +29,12 @@ namespace BECore {
         constexpr const char* kLitSurface = "(lit surface)";
         constexpr float kDragSpeed = 0.01f;
         constexpr size_t kIdSize = 128;
+        /// The picture is this high in a tall window; in a short one it gives the height up to the values, down to the smallest
+        constexpr float kPictureHeightEm = 14.0f;
+        constexpr float kSmallestPictureHeightEm = 7.0f;
+        /// The values keep this much height in a window whose rest leaves them less
+        constexpr float kValuesHeightEm = 6.0f;
+        constexpr float kSeparatorPixels = 1.0f;  // the height ImGui::Separator() takes
 
         /// `<name>_<what>`, the id of a button of the row @p name
         struct RowId {
@@ -29,6 +44,29 @@ namespace BECore {
                 snprintf(text, sizeof(text), "%s_%s", name.CStr(), what);
             }
         };
+
+        /// A combo of the values of the enum, answering the one clicked in it
+        template <typename TEnum>
+        Optional<TEnum> DrawEnumCombo(const char* label, TEnum value) {
+            Optional<TEnum> picked;
+            if (ImGui::BeginCombo(label, EnumUtils<TEnum>::ToPoolString(value).CStr())) {
+                for (const TEnum other : EnumUtils<TEnum>::Values()) {
+                    if (ImGui::Selectable(EnumUtils<TEnum>::ToPoolString(other).CStr(), other == value)) {
+                        picked = other;
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            return picked;
+        }
+
+        /// Of the active scene, or the defaults while there is none with 3D
+        Lights3D FindSceneLights() {
+            const SceneManager* const manager = CoreManager::FindSceneManager();
+            const Scene* const scene = manager != nullptr ? manager->GetActiveScene() : nullptr;
+            const SceneSpatialSystem* const system = scene != nullptr ? scene->FindSystem<SceneSpatialSystem>() : nullptr;
+            return system != nullptr ? system->FindLights() : Lights3D{};
+        }
 
     }  // namespace
 
@@ -53,13 +91,9 @@ namespace BECore {
         }
         ImGui::PushID("materialAsset");
         const bool save = DrawToolbar("Write the unsaved changes to the material file");
-        // A file that no longer reads takes no edit
-        ImGui::BeginDisabled(!TakesSteps());
-        DrawState();
-        DrawParameters();
-        DrawTextures();
-        DrawUnknown();
-        ImGui::EndDisabled();
+        DrawPreview();
+        ImGui::Separator();
+        DrawValues();
         ImGui::PopID();
         // After the widgets: a gesture that ends in the frame of the click is written first
         FinishGesture();
@@ -71,6 +105,54 @@ namespace BECore {
     void MaterialAssetInspector::OnHidden() {
         DropGesture();
         XmlDocumentAssetInspector::OnHidden();
+    }
+
+    void MaterialAssetInspector::DrawPreview() {
+        if (!_preview) {
+            _preview = MakeUnique<MaterialPreview>(GetPath());
+        }
+        if (const Optional<MaterialPreviewShape> shape = DrawEnumCombo("Shape", _preview->GetShape())) {
+            _preview->SetShape(*shape);
+        }
+        if (_preview->GetShape() == MaterialPreviewShape::Model) {
+            const PoolString model = _preview->GetModelPath();
+            const float width = ImGui::CalcItemWidth();
+            const Optional<PoolString> picked = DrawAssetPicker("previewModel", AssetKind::Model, model.ToStringView());
+            ContinueFieldAfterPicker(width);
+            DrawPickedValue("Model", model.ToStringView());
+            if (picked) {
+                _preview->SetModelPath(*picked);
+            }
+        }
+        // Drawn after the pickers: a swap of the model has to come ahead of this frame's draw of it
+        IRenderer* const renderer = CoreManager::GetRenderer().Get();
+        if (renderer == nullptr) {
+            _preview->ReleaseTarget();
+            return;
+        }
+        const IRenderTarget* const target = _preview->Render(*renderer, FindSceneLights());
+        if (target == nullptr) {
+            DrawAssetWarning(_preview->GetProblem());
+            return;
+        }
+        const float em = ImGui::GetFontSize();
+        const float below = em * kValuesHeightEm + kSeparatorPixels + ImGui::GetStyle().ItemSpacing.y * 2.0f;
+        const float height = eastl::clamp(ImGui::GetContentRegionAvail().y - below, em * kSmallestPictureHeightEm, em * kPictureHeightEm);
+        const Vec2 turn = DrawPreviewPicture(*target, height);
+        _preview->Turn(turn.x, turn.y);
+    }
+
+    void MaterialAssetInspector::DrawValues() {
+        const float height = eastl::max(ImGui::GetContentRegionAvail().y, ImGui::GetFontSize() * kValuesHeightEm);
+        ImGui::BeginChild("##values", ImVec2(0.0f, height));
+        // A file that no longer reads takes no edit
+        ImGui::BeginDisabled(!TakesSteps());
+        DrawState();
+        DrawParameters();
+        DrawTextures();
+        DrawUnknown();
+        ImGui::EndDisabled();
+        ImGui::EndChild();
     }
 
     void MaterialAssetInspector::DrawState() {
@@ -104,16 +186,9 @@ namespace BECore {
 
     template <typename TEnum>
     void MaterialAssetInspector::DrawEnum(const char* label, StringView path, TEnum value) {
-        if (!ImGui::BeginCombo(label, EnumUtils<TEnum>::ToPoolString(value).CStr())) {
-            return;
+        if (const Optional<TEnum> picked = DrawEnumCombo(label, value)) {
+            Pick(path, PropertyValue(String(EnumUtils<TEnum>::ToPoolString(*picked).ToStringView())));
         }
-        for (const TEnum other : EnumUtils<TEnum>::Values()) {
-            const PoolString name = EnumUtils<TEnum>::ToPoolString(other);
-            if (ImGui::Selectable(name.CStr(), other == value)) {
-                Pick(path, PropertyValue(String(name.ToStringView())));
-            }
-        }
-        ImGui::EndCombo();
     }
 
     void MaterialAssetInspector::Pick(StringView path, const PropertyValue& value) {

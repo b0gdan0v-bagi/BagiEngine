@@ -48,12 +48,7 @@ namespace BECore {
         /// Takes the model `_model` names, at rest, and the material `_materialPath` names: for code that writes either
         void ReloadModel();
 
-        /**
-         * @brief Makes @p instances, what the model appended, show the material of `_materialPath`; nothing without one that loaded
-         *
-         * The tint, the alpha cutoff and the sides are the material's. A primitive keeps its own base colour or normal map where the material
-         * names none. Allocates nothing once the material is prepared.
-         */
+        /// OverrideModelMaterials() with the material of `_materialPath` over @p instances, what the model appended; nothing without one
         void OverrideMaterials(Span<MeshInstance> instances) const;
 
         /// Empty while `_model` names no model that loaded

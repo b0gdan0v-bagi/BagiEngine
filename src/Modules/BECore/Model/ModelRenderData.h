@@ -23,6 +23,14 @@ namespace BECore {
     /// The texels of the images of one model together
     inline constexpr uint64_t kMaxModelTexels = uint64_t{1} << 26;
 
+    /**
+     * @brief Makes @p instances, what a model appended, show @p material in place of its own surfaces; one that did not load changes nothing
+     *
+     * The tint, the alpha cutoff and the sides are the material's. A primitive keeps its own base colour or normal map where the material names
+     * none. Prepares the material, so main thread; allocates nothing once it is prepared.
+     */
+    void OverrideModelMaterials(MaterialResource& material, Span<MeshInstance> instances);
+
     /// A ModelPrimitive on the GPU: the forms of it that some node draws, and what it looks like
     struct ModelRenderPrimitive {
         IntrusivePtr<Mesh> rigid;    ///< moved as a whole by its node; null when no node draws it so

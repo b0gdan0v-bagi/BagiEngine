@@ -1,7 +1,6 @@
 #include "ModelRendererComponent.h"
 
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Renderer/Material/MaterialPacking.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
@@ -76,25 +75,8 @@ namespace BECore {
     }
 
     void ModelRendererComponent::OverrideMaterials(Span<MeshInstance> instances) const {
-        if (!_material || _material->GetState() != ResourceState::Loaded) {
-            return;
-        }
-        _material->Prepare();
-        const bool namesBaseColor = _material->FindTexture(SurfaceTextureNames::baseColor) != nullptr;
-        for (MeshInstance& instance : instances) {
-            // Apply() leaves a texture that is there, so what the material names is left out
-            Material surface;
-            if (!namesBaseColor) {
-                surface.texture = std::move(instance.material.texture);
-                surface.uvRect = instance.material.uvRect;
-            }
-            _material->Apply(surface);
-            // The model's normal map stays where the material gave none, unless the colour now lies in another part of its texture
-            if (!surface.normalMap && surface.uvRect == instance.material.uvRect) {
-                surface.normalMap = std::move(instance.material.normalMap);
-                surface.normalScale *= instance.material.normalScale;
-            }
-            instance.material = std::move(surface);
+        if (_material) {
+            OverrideModelMaterials(*_material, instances);
         }
     }
 

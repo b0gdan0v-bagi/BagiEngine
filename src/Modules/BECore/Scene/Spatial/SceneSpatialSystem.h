@@ -71,6 +71,9 @@ namespace BECore {
         /// The camera the pass and the pick look through: the first shown one in registration order, empty without one
         [[nodiscard]] Optional<Camera3D> FindViewCamera() const;
 
+        /// The lights of the picture: those of the first shown DirectionalLightComponent, else the defaults of Scene3D
+        [[nodiscard]] Lights3D FindLights() const;
+
         /// The mesh renderers of the scene, shown or not, in the order they registered
         [[nodiscard]] const Vector<const MeshRendererComponent*>& GetRenderers() const {
             return _renderers;

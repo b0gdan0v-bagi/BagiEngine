@@ -4,7 +4,6 @@
 #include <BECore/Model/ModelAnimator.h>
 #include <BECore/Model/ModelPickBounds.h>
 #include <BECore/Model/ModelPose.h>
-#include <BECore/Model/ModelResource.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <EASTL/algorithm.h>
@@ -69,6 +68,10 @@ namespace BECore {
         _scene.ambient.intensity = kAmbientIntensity;
     }
 
+    ModelPreview::ModelPreview(IntrusivePtr<ModelResource> model) : ModelPreview(PoolString()) {
+        _given = std::move(model);
+    }
+
     ModelPreview::~ModelPreview() {
         ReleaseModelOnGpu();
     }
@@ -79,16 +82,34 @@ namespace BECore {
         _isRead = false;
     }
 
+    void ModelPreview::SetModel(IntrusivePtr<ModelResource> model) {
+        Reload();
+        _path = {};
+        _given = std::move(model);
+    }
+
+    void ModelPreview::SetMaterial(IntrusivePtr<MaterialResource> material) {
+        _scene.instances.clear();  // they borrow the one that is let go
+        _material = std::move(material);
+    }
+
+    void ModelPreview::SetLights(const Lights3D& lights) {
+        _scene.light = lights.light;
+        _scene.light.shadow.reset();
+        _scene.ambient = lights.ambient;
+        _hasGivenLights = true;
+    }
+
     ModelPreview::Model* ModelPreview::Read() {
         if (_isRead) {
             return _model.get();
         }
         _isRead = true;
-        const auto handle = CoreManager::GetResourceManager().Load<ModelResource>(_path.ToStringView());
-        if (!handle || handle->GetState() != ResourceState::Loaded) {
+        const IntrusivePtr<ModelResource> resource = _path.Empty() ? _given : CoreManager::GetResourceManager().Load<ModelResource>(_path.ToStringView()).GetPtr();
+        if (!resource || resource->GetState() != ResourceState::Loaded) {
             return nullptr;
         }
-        _model = MakeUnique<Model>(handle.GetPtr());
+        _model = MakeUnique<Model>(resource);
 
         // No clip plays yet, so this is the rest pose
         _model->Pose();
@@ -168,6 +189,12 @@ namespace BECore {
         _pitch = eastl::clamp(_pitch + pitch, -kMaxPitch, kMaxPitch);
     }
 
+    void ModelPreview::SetView(float yaw, float pitch) {
+        _yaw = 0.0f;
+        _pitch = 0.0f;
+        Turn(yaw, pitch);
+    }
+
     Span<const Mat4> ModelPreview::GetNodeMatrices() const {
         if (!_model) {
             return {};
@@ -185,6 +212,9 @@ namespace BECore {
         camera.fovYRadians = kFovY;
         camera.nearPlane = distance * kNearShare;
         camera.farPlane = distance * kFarShare;
+        if (_hasGivenLights) {
+            return;
+        }
 
         const Vec3 forward = toEye * -1.0f;
         const Vec3 side = Cross(forward, camera.up).Normalized();
@@ -196,6 +226,9 @@ namespace BECore {
         _scene.instances.clear();
         if (_model && _renderData) {
             _renderData->AppendInstances(_model->Data(), {_model->world.data(), _model->world.size()}, {_model->palettes.data(), _model->palettes.size()}, Mat4::Identity(), _scene.instances);
+            if (_material) {
+                OverrideModelMaterials(*_material, {_scene.instances.data(), _scene.instances.size()});
+            }
         }
         PlaceCamera();
         return _scene;
