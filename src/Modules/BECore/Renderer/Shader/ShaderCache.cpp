@@ -212,15 +212,19 @@ namespace BECore {
     void ShaderCache::Store(const String& finalPath, const CompiledShader& shader) {
         const Vector<uint8_t> bytes = WriteShaderBinary(shader);
         const String partPath = String((_folder / Format("{}{}", UniqueName(), kPartExtension)).View());
-        auto written = WriteFileAtomically(partPath, Span<const uint8_t>(bytes.data(), bytes.size()), WriteDurability::Flushed);
-        if (written) {
-            written = RenameFile(partPath, finalPath);
-            if (!written) {
-                static_cast<void>(RemoveFile(partPath));
+        const auto written = WriteFileAtomically(partPath, Span<const uint8_t>(bytes.data(), bytes.size()), WriteDurability::Flushed);
+        if (!written) {
+            if (!_writeFailed.exchange(true)) {
+                LOG_WARNING("The shader cache '{}' cannot be written and is not used: {}", _folder.View(), written.error());
             }
+            return;
         }
-        if (!written && !_writeFailed.exchange(true)) {
-            LOG_WARNING("The shader cache '{}' cannot be written and is not used: {}", _folder.View(), written.error());
+        // The part was just written, so the folder takes files and a refusal here concerns this entry alone: Windows does not replace a file
+        // that someone has open (a reader, or another writer's replace). Every writer of a key writes an entry for the same inputs, so the loser
+        // drops its part; a reader still sees a whole file or none, and a corrupt entry that stays is a miss next time and is written again
+        if (const auto renamed = RenameFile(partPath, finalPath); !renamed) {
+            static_cast<void>(RemoveFile(partPath));
+            LOG_INFO("The shader cache entry '{}' is not replaced: {}", finalPath, renamed.error());
         }
     }
 

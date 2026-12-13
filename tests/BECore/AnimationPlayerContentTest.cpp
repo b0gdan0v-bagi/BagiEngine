@@ -144,6 +144,15 @@ namespace BECore::Tests {
         EXPECT_EQ(SpeedOf(node), 2.0f);
     }
 
+    TEST_F(AnimationPlayerContentTest, AClipNamedLikeANodeFileIsPlayed) {
+        WriteClipConfig("Blink", RampTracks(8));
+        WriteNodeFile("Blink", ProbeAnd(PlayerElement(R"(clipName="Blink")")));
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Blink"/>)"));
+        const IntrusivePtr<SceneNode> node = NodeNamed("Blink");
+        Frames(1);
+        EXPECT_EQ(SpeedOf(node), 2.0f);
+    }
+
     TEST_F(AnimationPlayerContentTest, AnInstanceOverridesTheSpeedTheNameTheWholeClipOrPatchesTheSpeed) {
         WriteClipConfig("Ramp", RampTracks(8));
         WriteClipConfig("Slow", RampTracks(4));
