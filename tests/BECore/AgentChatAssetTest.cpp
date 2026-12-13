@@ -7,6 +7,7 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/SceneEditorHostProbe.h>
+#include <BECore/ScopedEditorHost.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
@@ -15,11 +16,15 @@
 #include <Common/TestFiles.h>
 #include <Generated/AgentChatTestModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
+#include <Widgets/EditorLayout/EditorLayoutSource.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
+#include <Widgets/Viewport/ViewportEvents.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 namespace BECore::Tests {
 
@@ -40,6 +45,7 @@ namespace BECore::Tests {
         constexpr StringView kDisconnectButton = " Disconnect";
         constexpr StringView kAttachButton = " Attach selection";
         constexpr StringView kRevertButton = " Revert turn";
+        constexpr StringView kDropCitationButton = "##dropCitation";
 
         Path ShippedAssetFile() {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "AgentChatPanel.xml";
@@ -385,6 +391,68 @@ namespace BECore::Tests {
                 Frame();
             }
         });
+    }
+
+    /// The panel made in a browser page: the host is set before the model exists, which reads it once
+    class AgentChatBrowserAssetTest : public AgentChatAssetTest {
+    protected:
+        ScopedEditorHost _browser{EditorHostKind::Browser};
+    };
+
+    TEST_F(AgentChatBrowserAssetTest, ThereIsNoStartAndAConnectedSidecarCanStillBeDisconnected) {
+        Open();
+        EXPECT_EQ(Find(kStartButton), nullptr);
+
+        Call("agentchat_poll", kReadyPoll);
+        EXPECT_NE(Find(kDisconnectButton), nullptr);
+    }
+
+    TEST_F(AgentChatAssetTest, InTheChatLayoutOfA360UnitScreenNothingScrollsSidewaysAndAttachSelectionIsNotOffered) {
+        constexpr ImVec2 kPhoneDisplay{360.0f, 640.0f};
+        const EditorLayoutKind previous = GetActiveEditorLayout();
+        SetActiveEditorLayout(EditorLayoutKind::Chat);
+        EditorLayoutSource layout;
+        layout.Set(EditorLayoutKind::Chat);
+        ImGui::GetIO().DisplaySize = kPhoneDisplay;
+        ImGuiStyle& style = ImGui::GetStyle();
+        ApplyImGuiTheme(style, 1.0f, ImGuiSizeProfile::Touch);
+        style.FontScaleDpi = GetImGuiFontFactor(ImGuiSizeProfile::Touch);
+
+        Open();
+        // The widest state: an agent that answers, a turn in work with a message and a tool
+        Call("agentchat_poll", kReadyPoll);
+        Call("agentchat_send", R"({"text":"Make the board larger and move the score under it, then add a button that starts a new game"})");
+        Call("agentchat_poll", kReadyPoll);
+        Call("agentchat_tool", R"({"turn":1,"call":"c1","name":"scene_set_node_with_a_long_name","state":"running","summary":"Board/Cells/Cell with a long summary of what is being changed"})");
+
+        const ImGuiWindow* const window = ImGui::FindWindowByName("Chat###AgentChat");
+        ASSERT_NE(window, nullptr);
+        EXPECT_EQ(window->Size.x, kPhoneDisplay.x);
+        EXPECT_EQ(window->ScrollMax.x, 0.0f);
+        EXPECT_EQ(Find(kAttachButton), nullptr);
+        // A pick is cited by a long path, which wraps beside its button
+        ProbeSceneEditorHost host;
+        const SceneEditorHostHandle hostHandle = SceneEditorHostRegistry::GetInstance().Register(host);
+        SceneSelectedNode node;
+        node.path = "Board/Cells/Row with a long name/Column with a long name/Cell with a long name of its own/Coin";
+        host.selection.count = 1;
+        host.selection.nodes.push_back(node);
+        ViewportEditClickEvent::Emit(1.0f, 1.0f, 0);
+        Settle();
+
+        EXPECT_EQ(window->ScrollMax.x, 0.0f);
+        EXPECT_EQ(window->ScrollMax.y, 0.0f) << "the transcript gives the citation its room";
+        for (const StringView button : {kSendButton, kStopButton, kRevertButton, kInputField, kDisconnectButton, kDropCitationButton}) {
+            const ImGuiItemRecord* item = Find(button);
+            ASSERT_NE(item, nullptr) << String(button).c_str();
+            EXPECT_GE(item->minX, 0.0f) << String(button).c_str();
+            EXPECT_LE(item->maxX, kPhoneDisplay.x) << String(button).c_str();
+            EXPECT_LE(item->maxY, kPhoneDisplay.y) << String(button).c_str();
+        }
+
+        Click(kDropCitationButton);
+        EXPECT_EQ(Find(kDropCitationButton), nullptr);
+        SetActiveEditorLayout(previous);
     }
 
 }  // namespace BECore::Tests

@@ -18,6 +18,9 @@
       type="AssetPanelWidget"
       asset="PhoneBarPanel" />
     <widget
+      type="AssetPanelWidget"
+      asset="ChatBarPanel" />
+    <widget
       type="EditorLayoutWidget" />
     <widget
       type="AssetPanelWidget"

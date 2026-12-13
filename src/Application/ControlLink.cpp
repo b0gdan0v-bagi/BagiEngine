@@ -180,7 +180,9 @@ namespace BECore {
         JsonWriter writer(hello);
         writer.BeginObject();
         writer.Member("bagiControlLink", kLinkVersion);
-        writer.Member("token", _settings.token);
+        if (!_settings.hosted) {
+            writer.Member("token", _settings.token);
+        }
         writer.EndObject();
         if (!_sender->Open(hello)) {
             _sender->Abort();
@@ -213,9 +215,9 @@ namespace BECore {
         CloseChannels();
         _sender->Detach();
         if (_event.closeCode == kRoomTransportPolicyViolation) {
-            // The token or the second tab: asking again gets the same answer
+            // A verdict on the token, the session or the tab itself: asking again gets the same answer
             _stopped = true;
-            LOG_WARNING("Control link: the bridge refused the page ({}), not retrying", _event.reason);
+            LOG_WARNING("Control link: the page was refused ({}), not retrying", _event.reason);
             return;
         }
         ReportOutage(Format("{} {}", _event.closeCode, _event.reason));
@@ -228,7 +230,7 @@ namespace BECore {
     }
 
     void ControlLink::ReportOutage(StringView why) {
-        // One line per outage: the retries go on for as long as no bridge runs. Not a warning, which a QA run reads as a finding
+        // One line per outage: the retries go on for as long as nobody answers. Not a warning, which a QA run reads as a finding
         if (!_outageReported) {
             _outageReported = true;
             LOG_INFO("Control link: no connection to {} ({}), retrying", _settings.address, why);

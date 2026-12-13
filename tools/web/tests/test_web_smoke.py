@@ -1242,6 +1242,17 @@ class EditsCheckTest(unittest.TestCase):
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn(text, problems[0])
 
+    def test_a_page_in_the_chat_layout_keeps_no_ini_and_any_other_still_has_to(self):
+        def logged(layout):
+            return [web_smoke.ConsoleEntry("log", f"[INFO] Editor layout: {layout}")]
+
+        self.assertEqual(web_smoke.check_edits(self.good_persist(editor_ini=False, console=logged("Chat")), self.good_refused()), [])
+        for layout in ("Desktop", "Phone"):
+            with self.subTest(layout):
+                problems = web_smoke.check_edits(self.good_persist(editor_ini=False, console=logged(layout)), self.good_refused())
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("no imgui.ini", problems[0])
+
     def test_a_page_that_could_not_be_driven_is_one_reason_not_one_per_step(self):
         persist = self.good_persist(error="the page has no Module.bagiEdits", empty_export=None, export=None)
         self.assertEqual(len(web_smoke.check_edits(persist, self.good_refused())), 1)

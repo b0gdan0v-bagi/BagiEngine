@@ -1,0 +1,7 @@
+POST /mcp
+host: 127.0.0.1:8767
+accept: application/json, text/event-stream
+content-type: application/json
+mcp-protocol-version: 2025-11-25
+
+{"jsonrpc":"2.0","method":"notifications/initialized"}

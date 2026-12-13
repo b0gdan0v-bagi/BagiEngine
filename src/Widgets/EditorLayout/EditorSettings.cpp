@@ -39,6 +39,7 @@ namespace BECore {
         constexpr StringView kLayoutAutoName = "auto";
         constexpr StringView kLayoutDesktopName = "desktop";
         constexpr StringView kLayoutPhoneName = "phone";
+        constexpr StringView kLayoutChatName = "chat";
         constexpr StringView kExternalEditorKey = "externalEditor";
         constexpr StringView kConsoleHistoryKey = "consoleHistory";
         constexpr unsigned char kUtf8ContinuationMask = 0xC0;
@@ -185,6 +186,8 @@ namespace BECore {
                     return kLayoutDesktopName;
                 case EditorLayoutChoice::Phone:
                     return kLayoutPhoneName;
+                case EditorLayoutChoice::Chat:
+                    return kLayoutChatName;
                 case EditorLayoutChoice::Auto:
                     break;
             }
@@ -202,11 +205,13 @@ namespace BECore {
                 choice = EditorLayoutChoice::Desktop;
             } else if (text == kLayoutPhoneName) {
                 choice = EditorLayoutChoice::Phone;
+            } else if (text == kLayoutChatName) {
+                choice = EditorLayoutChoice::Chat;
             } else if (text == kLayoutAutoName) {
                 choice = EditorLayoutChoice::Auto;
             } else {
                 choice = EditorLayoutChoice::Auto;
-                WarnWrongType(kPreferencesFileName, key, "auto, desktop or phone");
+                WarnWrongType(kPreferencesFileName, key, "auto, desktop, phone or chat");
             }
         }
 

@@ -11,7 +11,9 @@
 #include <Common/RecordingRenderer.h>
 #include <Events/SDLEvents.h>
 #include <SDL3/SDL_events.h>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/ImGuiTouchInput.h>
+#include <Widgets/PanelAssets/PanelBars.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/Viewport/ViewportEvents.h>
 #include <Widgets/Viewport/ViewportToolbarState.h>
@@ -98,12 +100,14 @@ namespace BECore::Tests {
             Receiver() {
                 Subscribe<ViewportEditClickEvent, &Receiver::OnClick>(this);
                 Subscribe<ViewportBoxSelectEvent, &Receiver::OnBox>(this);
+                Subscribe<NodeTransformEditEvent, &Receiver::OnTransform>(this);
                 Subscribe<SDLEvents::MouseButtonDownEvent, &Receiver::OnDown>(this);
                 Subscribe<SDLEvents::MouseMotionEvent, &Receiver::OnMotion>(this);
             }
 
             Vector<ViewportEditClickEvent> clicks;
             int boxes = 0;
+            int transforms = 0;
             int gameDowns = 0;
             int gameMotions = 0;
 
@@ -114,12 +118,25 @@ namespace BECore::Tests {
             void OnBox(const ViewportBoxSelectEvent&) {
                 ++boxes;
             }
+            void OnTransform(const NodeTransformEditEvent&) {
+                ++transforms;
+            }
             void OnDown(const SDLEvents::MouseButtonDownEvent&) {
                 ++gameDowns;
             }
             void OnMotion(const SDLEvents::MouseMotionEvent&) {
                 ++gameMotions;
             }
+        };
+
+        /// Counts the draws of the viewport's toolbar
+        class BarProbe final : public IPanelBar {
+        public:
+            void DrawBar() override {
+                ++draws;
+            }
+
+            int draws = 0;
         };
 
         SDL_Event FingerEvent(SDL_EventType type, SDL_FingerID id, ImVec2 at) {
@@ -236,6 +253,26 @@ namespace BECore::Tests {
             ImGuiIO& io = ImGui::GetIO();
             Emit(FingerEvent(SDL_EVENT_FINGER_UP, kFirst, _finger));
             io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+            io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+            Drain();
+            Frames(2);
+        }
+
+        /// A drag of the left button of a mouse from @p from to @p to
+        void MouseDrag(ImVec2 from, ImVec2 to) {
+            ImGuiIO& io = ImGui::GetIO();
+            io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
+            io.AddMousePosEvent(from.x, from.y);
+            Drain();
+            Frames(2);
+            io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
+            io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+            Drain();
+            io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
+            io.AddMousePosEvent(to.x, to.y);
+            Drain();
+            Frames(2);
+            io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
             io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
             Drain();
             Frames(2);
@@ -371,6 +408,46 @@ namespace BECore::Tests {
         io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
         Drain();
         EXPECT_EQ(_receiver.clicks.size(), 1u);
+    }
+
+    TEST_F(ViewportTouchWidgetTest, TheChatLayoutDrawsNoToolbarNoHandleAndNoRubberBandAndAClickStillPicks) {
+        BarProbe toolbarRows;
+        const PanelBarHandle rows = PanelBarsRegistry::GetInstance().Register("ViewportToolbarPanel", toolbarRows);
+        SelectBox();
+        Frames(2);
+        ASSERT_GT(toolbarRows.draws, 0);
+        MouseDrag({_imageMin.x + 700.0f, _imageMin.y + 100.0f}, {_imageMin.x + 760.0f, _imageMin.y + 160.0f});
+        ASSERT_EQ(_receiver.boxes, 1) << "the Desktop layout draws a rubber band";
+
+        SetActiveEditorLayout(EditorLayoutKind::Chat);
+        Frames(3);
+        const ImGuiWindow* const window = ImGui::FindWindowByName(kViewport);
+        const ImVec2 imageMin = window->ContentRegionRect.Min;
+        const ImVec2 handle{imageMin.x + 400.0f, imageMin.y + 400.0f};
+        toolbarRows.draws = 0;
+        _receiver.clicks.clear();
+        _receiver.transforms = 0;
+
+        MouseDrag(handle, {handle.x + 60.0f, handle.y});
+        EXPECT_EQ(_receiver.transforms, 0) << "no handle moves the node";
+        EXPECT_EQ(_receiver.clicks.size(), 1u) << "the press on the node picks it";
+        MouseDrag({imageMin.x + 700.0f, imageMin.y + 100.0f}, {imageMin.x + 760.0f, imageMin.y + 160.0f});
+        EXPECT_EQ(_receiver.boxes, 1);
+        EXPECT_EQ(toolbarRows.draws, 0);
+
+        // A tap clicks, and a finger's drag pans: the same spot of the screen is another pixel of the target afterwards
+        const ImVec2 spot{imageMin.x + 700.0f, imageMin.y + 100.0f};
+        _receiver.clicks.clear();
+        FingerDown(spot);
+        FingerUp();
+        FingerDown(spot);
+        FingerMoveTo({spot.x + 80.0f, spot.y});
+        FingerUp();
+        FingerDown(spot);
+        FingerUp();
+        ASSERT_EQ(_receiver.clicks.size(), 2u);
+        EXPECT_NEAR(_receiver.clicks[1].x, _receiver.clicks[0].x - 80.0f, 2.0f);
+        SetActiveEditorLayout(EditorLayoutKind::Desktop);
     }
 
     TEST_F(ViewportTouchWidgetTest, ATouchDragInThePlayModeReachesTheGameAndMovesNoCamera) {

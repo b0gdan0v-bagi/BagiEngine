@@ -76,8 +76,8 @@ def selected_game(games: Any) -> str | None:
         return None
     if games.get("active"):
         return games["active"]
-    listed = games.get("games") or []
-    return listed[0].get("name") if len(listed) == 1 else None
+    listed = games.get("games")
+    return listed[0].get("name") if isinstance(listed, list) and len(listed) == 1 and isinstance(listed[0], dict) else None
 
 
 def pointer_equals(pointer: str, equals: Any) -> dict[str, Any]:
@@ -106,10 +106,12 @@ class GameSession:
     """At most one game at a time, either started by launch() or reached by connect().
 
     `client_name` is what the game's activity journal calls the connections of this session; none by default. It is no call of the session, so a recording never holds it.
+    `client_factory` makes the client of `connect`, with the keywords of BagiControlClient: another transport to a game that runs already.
     """
 
-    def __init__(self, client_name: str | None = None) -> None:
+    def __init__(self, client_name: str | None = None, client_factory: Callable[..., BagiControlClient] = BagiControlClient) -> None:
         self._client_name = client_name
+        self._client_factory = client_factory
         self._client: BagiControlClient | None = None
         self._game: GameProcess | None = None
         self._finished: GameProcess | None = None  # the game this session stopped last: its log is still there to read
@@ -191,7 +193,7 @@ class GameSession:
         self.close()
         if record is not None:
             self._check_record_target(Path(record), record_expect)
-        client = BagiControlClient(host=host, port=port, timeout=CALL_TIMEOUT_SECONDS, name=self._client_name)
+        client = self._client_factory(host=host, port=port, timeout=CALL_TIMEOUT_SECONDS, name=self._client_name)
         try:
             client.connect()
         except (ConnectionClosed, OSError) as error:
@@ -555,7 +557,9 @@ class GameSession:
 
     def _describe(self, port: int) -> dict[str, Any]:
         games = self._call_raw("list_games")
-        return {"port": port, "status": self._call_raw("status"), "game": selected_game(games), "activeGame": games.get("active"), "games": games.get("games", [])}
+        members = games if isinstance(games, dict) else {}  # the other end of a tab link is a page, which may answer any shape
+        status = self._call_raw("status")
+        return {"port": port, "status": status, "game": selected_game(games), "activeGame": members.get("active"), "games": members.get("games", [])}
 
     @classmethod
     def _wait_timeout(cls, method: str, params: dict[str, Any] | None) -> float | None:

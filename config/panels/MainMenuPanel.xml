@@ -73,6 +73,7 @@
             <element type="PanelMenuItem" id="layoutAuto" text="Auto" command="view.layoutAuto" enableWhen="!menu.layoutIsAuto"/>
             <element type="PanelMenuItem" id="layoutDesktop" text="Desktop" command="view.layoutDesktop" enableWhen="!menu.layoutIsDesktop"/>
             <element type="PanelMenuItem" id="layoutPhone" text="Phone" command="view.layoutPhone" enableWhen="!menu.layoutIsPhone"/>
+            <element type="PanelMenuItem" id="layoutChat" text="Chat" command="view.layoutChat" enableWhen="!menu.layoutIsChat"/>
           </elements>
         </element>
       </elements>

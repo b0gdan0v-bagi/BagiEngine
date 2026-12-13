@@ -15,7 +15,7 @@ namespace BECore {
     using ControlLinkTime = std::chrono::steady_clock::time_point;
 
     /**
-     * @brief The page's end of the control link: dials the bridge, posts what it sends to a ControlService and sends the answers and pushes back.
+     * @brief The page's end of the control link: dials the other end, posts what it sends to a ControlService and sends the answers and pushes back.
      *
      * The protocol, the limits and the retry rules: .claude/rules/control-web-link.md. Main thread only; call Poll() once per frame, before
      * ControlService::Drain(). The link owns the service's event sink while it is connected, and the service has to outlive the link. A reply the

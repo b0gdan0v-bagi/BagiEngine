@@ -64,7 +64,8 @@ The checks, in this order:
      draws only when something asks (faults ondemand-busy, ondemand-deaf-resize, ondemand-deaf-visibility, ondemand-stalls).
 
  11. (only with --edits, for the page of a build with the editor) the edit layer of web/edits.js (web/CLAUDE.md), in four runs of a
-     browser of their own, each in a fresh profile. (a) the engine writes `imgui.ini` into `Module.bagiEdits.editorDirectory`, a file
+     browser of their own, each in a fresh profile. (a) the engine writes `imgui.ini` into `Module.bagiEdits.editorDirectory` (not asked
+     of a page that logged `Editor layout: Chat`, a layout that keeps no such file), a file
      of the smoke's own written there is read back after the reload and after the discard, and a `beforeunload` of the clean page is
      not prevented and is followed by the engine coming back from the background; `Module.bagiEdits.state` is "persistent";
      `<directory>/config/SmokeEdit.xml` is written through `Module.FS`, `Module.bagiEdits.flush` answers with no error, the page is
@@ -192,6 +193,8 @@ EDITS_INI_NAME = "imgui.ini"
 EDITS_INI_TIMEOUT_SECONDS = 15.0
 EDITS_MARKER_NAME = "SmokeMarker.txt"
 EDITS_RESUME_PATTERN = r"Lifecycle: back in the foreground"
+# The engine's line at the start of an editor in the Chat layout, which keeps no ini file of ImGui: check 11 (a) asks for none there
+EDITS_CHAT_LAYOUT_PATTERN = r"Editor layout: Chat"
 EDITS_RELOAD_MARKER = "__bagiSmokeBeforeDiscard"
 # The content version the export is asked for: the argument is only what the page names when it holds no record, so it must differ
 # from the record's (the C++ side reports kContentVersion), or a package that took the argument could not be told from one that took
@@ -1047,9 +1050,14 @@ def check_edits(persist: EditsPersistRun, refused: list[EditsRefusedRun], allow_
     return problems
 
 
+def keeps_editor_ini(console: list[ConsoleEntry]) -> bool:
+    """Whether the page's editor writes EDITS_INI_NAME: every layout but the chat view does."""
+    return bool(unmatched_patterns(console, [EDITS_CHAT_LAYOUT_PATTERN]))
+
+
 def check_editor_ini(persist: EditsPersistRun) -> list[str]:
-    """Check 11 (a): the engine itself writes into Module.bagiEdits.editorDirectory."""
-    if persist.editor_ini:
+    """Check 11 (a): the engine itself writes into Module.bagiEdits.editorDirectory, unless its layout keeps no file there."""
+    if persist.editor_ini or not keeps_editor_ini(persist.console):
         return []
     return [f"(11a) editor files: no {EDITS_INI_NAME} in Module.bagiEdits.editorDirectory {persist.editor_directory!r} within "
             f"{EDITS_INI_TIMEOUT_SECONDS:.0f} s, so the engine does not keep its own files there"]
@@ -1994,7 +2002,8 @@ def run_edits_persistence(browser, url: str, options: Options) -> EditsPersistRu
     if not game_draws(page, canvas, options.timeout):
         run.error = "the game did not draw a frame (the module may not have run), so the edit layer was not tried"
         return run
-    editor = page.evaluate(EDITS_EDITOR_SCRIPT, [EDITS_INI_NAME, EDITS_MARKER_NAME, run.marker, EDITS_INI_TIMEOUT_SECONDS * 1000])
+    ini_wait = EDITS_INI_TIMEOUT_SECONDS if keeps_editor_ini(run.console) else 0.0
+    editor = page.evaluate(EDITS_EDITOR_SCRIPT, [EDITS_INI_NAME, EDITS_MARKER_NAME, run.marker, ini_wait * 1000])
     if "error" in editor:
         run.error = editor["error"]
         return run

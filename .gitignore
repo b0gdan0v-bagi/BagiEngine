@@ -69,5 +69,8 @@ tools/stress/artgen/out/
 # The sidecar of the editor's Agent Chat: which backend it runs (tools/agentchat/CLAUDE.md)
 tools/agentchat/local.json
 
+# The remote gateway's token store, with its lock and temporary files (tools/agentremote/CLAUDE.md)
+tools/agentremote/local.tokens.json*
+
 # The folder of the old emsdk submodule: the SDK is installed once per machine now (CI/scripts/setup_emsdk.py); delete it
 /external/emsdk/
