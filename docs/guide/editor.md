@@ -9,8 +9,6 @@ Start, `--editor`, `Ctrl+Shift+E`, the hierarchy, the inspector, Save and `--con
 build/macos-debug/bin/BagiDemo --editor --content-overlay=$HOME/bagi-scratch
 ```
 
-If it opens as the game beside a chat, click **Open editor** first ([Run the demo](run-the-demo.md), section 2): this page is about the whole editor.
-
 ## 1. What the editor is
 
 The editor is the same engine with panels drawn over the scene. A panel is a window: drag its tab to dock it in another place or to pull it out as a floating window. The engine remembers the layout between runs, in a folder of your own (not in the repository), so what you move stays moved.
@@ -174,7 +172,7 @@ The collider handles (`C`, or the fourth button of the viewport's second row) sh
 
 ## 6. In a browser
 
-The same editor runs in a web page when the game is built for it with the editor ([the web build](web-build.md) tells how the page is made). The live demo that the [README](../../README.md) links is such a build, so like the demo on your machine it opens as game and chat until you click **Open editor**.
+The same editor runs in a web page when the game is built for it with the editor ([the web build](web-build.md) tells how the page is made). The live demo that the [README](../../README.md) links is the game, and the editor is a build of its own.
 
 What is different. The writer built the page (`web-editor`) and drove it in a headless Chromium on a Mac, so what a line calls seen was seen; the rest is read from the code and its notes (`src/Widgets/EditorLayout/CLAUDE.md`, "The editor in a browser") and **not observed**.
 
@@ -189,7 +187,7 @@ What is different. The writer built the page (`web-editor`) and drove it in a he
 - **The same panels** of the `Scene` workspace, in a page 1600 pixels wide. Seen: the Scene Editor is narrow there and its Inspector is cut off at the right; drag the border between the panels to give it room.
 - **Hidden:** Generate, Export, File changes and the Profiler's Chrome trace, because each needs a program or a folder that a page does not have. Attach is hidden as well: a page opens no link to another program. The viewport has no camera button, because a file that a page writes is gone at the next reload. Preferences has no "Open files with".
 - **The keys.** `Ctrl` or `Cmd` with `S`, `P`, `,` and the other chords of the table above work, and the page stops the browser's own reaction to them (so `Cmd+S` does not open the browser's save dialog). On a Mac page `Cmd` is the editor's `Ctrl`: in the run, a press of `Control+S` did nothing, and the Save button worked. `Ctrl+C`, `V` and `X` are left to the browser, because it allows the clipboard only after a gesture of yours. `Ctrl+W`, `T`, `N` and `Q` belong to the browser and cannot be hotkeys.
-- **File > Quit** ends the game and leaves the page stopped until you reload it. On a phone the game stands above the chat; this was not tried on a real phone.
+- **File > Quit** ends the game and leaves the page stopped until you reload it. A phone is not a target.
 
 ## What you did
 

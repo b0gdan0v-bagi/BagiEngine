@@ -32,7 +32,7 @@ MANIFEST = REPOSITORY_ROOT / "tools" / "docs" / "guide_shots.json"
 # The editor reads its layout and preferences from the per-user folder this variable names: a picture of it must not depend on, or write into, the
 # folder of whoever takes it
 EDITOR_DIRECTORY_VARIABLE = "BAGI_EDITOR_DIR"
-# What an editor row finds in that folder: a picture is of the whole editor, and a fresh folder would give the demo's chat view
+# What an editor row finds in that folder: a picture is of the whole editor, whatever layout the game's EditorConfig.xml opens a fresh one in
 EDITOR_PREFERENCES = {"version": 1, "layout": "desktop"}
 DEFAULT_OUT = REPOSITORY_ROOT / "docs" / "guide" / "img"
 DEFAULT_PRESETS = {"darwin": "macos-debug", "win32": "windows-clang-debug"}

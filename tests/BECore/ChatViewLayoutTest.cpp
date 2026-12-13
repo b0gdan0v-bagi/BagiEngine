@@ -88,11 +88,11 @@ namespace BECore::Tests {
   </nodes></scene>
 </scenes></SceneManager>)";
 
-        /// Makes `CoreManager`'s config manager one over the shipped config folder @p folder of the repository, for as long as the object lives
+        /// Makes `CoreManager`'s config manager one over the config folder @p folder, for as long as the object lives
         class ScopedShippedConfig {
         public:
-            explicit ScopedShippedConfig(StringView folder) {
-                EXPECT_TRUE(_files.Mount(MountPoints::config, Path(__FILE__).Parent().Parent().Parent() / folder));
+            explicit ScopedShippedConfig(const Path& folder) {
+                EXPECT_TRUE(_files.Mount(MountPoints::config, folder));
                 UniquePtr<ConfigManager> manager = MakeUnique<ConfigManager>(_files);
                 manager->Initialize();
                 _original = EngineEnvironment::UseConfigManager(std::move(manager));
@@ -418,8 +418,9 @@ namespace BECore::Tests {
         EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Phone);
     }
 
-    TEST_F(ChatViewLayoutTest, AFreshEditorOfTheDemoOpensInChatAndAChoiceMadeThereWins) {
-        const ScopedShippedConfig demo("tools/demo/config");
+    TEST_F(ChatViewLayoutTest, AFreshEditorOfAProductThatSaysChatOpensInChatAndAChoiceMadeThereWins) {
+        WriteFile(_directory / "EditorConfig.xml", R"(<?xml version="1.0"?><root layout="Chat" />)");
+        const ScopedShippedConfig product(_directory);
         ASSERT_NO_FATAL_FAILURE(Start(kWideDisplay));
         Settle();
         EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Chat);
@@ -434,7 +435,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ChatViewLayoutTest, TheEnginesOwnEditorStartsAsTheBuildSays) {
-        const ScopedShippedConfig engine("config");
+        const ScopedShippedConfig engine(Path(__FILE__).Parent().Parent().Parent() / "config");
         ASSERT_NO_FATAL_FAILURE(Start(kWideDisplay));
         EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Desktop);
     }
