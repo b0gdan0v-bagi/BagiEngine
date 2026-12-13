@@ -2,7 +2,7 @@
 
 ## Overview
 
-The program behind the editor's Chat panel: a Python **sidecar**, a client of the control API named `agentchat` (`tools/control/CLAUDE.md`, "Client names"), that pulls the user's messages and answers them on a **backend**. The editor holds and shows the conversation and knows no model; the contract (methods, params, stale reports, limits) is in `src/Widgets/AgentChat/CLAUDE.md`, "The contract". Python 3.10+, standard library only (the tool server below needs `mcp`, as `tools/control/bagi_mcp.py`). Three backends sit behind one `Backend`: the scripted `fake` (no login), `claude_code` (the `claude` program, a Claude subscription) and `agent_sdk` (the Claude Agent SDK, an API key); the two real ones give the model the one tool server below and nothing else.
+A program that answers the editor's Chat panel when `agent.json` says `sidecar` (by default the editor runs `claude` itself, `src/Widgets/AgentChat/CLAUDE.md`, "The runner"): a Python **sidecar**, a client of the control API named `agentchat` (`tools/control/CLAUDE.md`, "Client names"), that pulls the user's messages and answers them on a **backend**. The editor holds and shows the conversation and knows no model; the contract (methods, params, stale reports, limits) is in `src/Widgets/AgentChat/CLAUDE.md`, "The contract". Python 3.10+, standard library only (the tool server below needs `mcp`, as `tools/control/bagi_mcp.py`). Three backends sit behind one `Backend`: the scripted `fake` (no login), `claude_code` (the `claude` program, a Claude subscription) and `agent_sdk` (the Claude Agent SDK, an API key); the two real ones give the model the one tool server below and nothing else.
 
 | File | Purpose |
 |------|---------|
@@ -19,19 +19,21 @@ The program behind the editor's Chat panel: a Python **sidecar**, a client of th
 | `agentchat_agent_sdk.py` | `AgentSdkBackend` (the Claude Agent SDK, one `query` per message), `build_options`, `message_event` (an SDK message as the CLI's stream event) |
 | `agentchat_summary.py` | The one-line texts of a tool row: `tool_label`, `summarize_input`, `summarize_result` (a picture in a result is `[image]`, its data never reaches a row) |
 | `agentchat_settings.py` | `load_settings`: `local.json` as `Settings` (the backend, the interpreter of the tool server, a block per backend) |
-| `agentchat_prompt.py`, `system_prompt.md` | The agent's system prompt and its loader |
+| `agentchat_prompt.py`, `system_prompt.md` | The agent's system prompt and its loader; what is between `<!-- sidecar -->` marks is left out of the editor's own chat |
 | `local.example.json`, `requirements.txt` | The settings to copy; what the tool server (`mcp`) and the `agent_sdk` backend (`claude-agent-sdk`) need |
 | `headless_check.py` | The chain end to end in a headless editor: the `fake` backend, or `claude_code` over `tests/fake_claude.py` with the real tool server. Exit 0 / 1, 77 (no executable, no editor, no `mcp`) |
-| `tests/` | pytest over fakes (the bridge against a fake editor, `test_agentchat_chain.py` over the fake `claude` and a fake control server), the headless check when a Debug `BagiStress` is built; `conftest.py` keeps it off this machine's `local.json` |
+| `runner_check.py` | The chat's chain without the sidecar (ctest `BagiEditorAgentChatSmoke`): Start in a headless editor, `tests/fake_claude.py` as the runner's program over the editor's MCP server, Revert turn |
+| `tests/` | pytest over fakes, and the headless check when a Debug `BagiStress` is built; `conftest.py` keeps it off this machine's `local.json` |
 
 ## Running it
 
-Open View > Agent Chat in the editor and press **Start the agent**: the panel turns the control API on when it is off and runs the bridge below for it (`--exit-with-editor --log <editor user folder>/agentchat-bridge.log`; Disconnect ends it). By hand, with the editor started with `--control`:
+With `{"agent": "sidecar"}` in `agent.json` of the editor's user folder, **Start the agent** in View > Agent Chat turns the control API on when it is off and runs the bridge below (`--exit-with-editor --log <editor user folder>/agentchat-bridge.log`; Disconnect ends it). By hand, with the editor started with `--control`:
 
 ```bash
 python3 tools/agentchat/agentchat_bridge.py [--backend fake] [--settings FILE] [--host 127.0.0.1] [--port 8765] [--exit-with-editor] [--log FILE]
 python3 -m pytest tools/agentchat/tests        # .venv/bin/python on macOS
 python3 tools/agentchat/headless_check.py --exe build/macos-debug/bin/BagiStress [--backend claude_code]
+python3 tools/agentchat/runner_check.py --exe build/macos-debug/bin/BagiStress
 ```
 
 The bridge waits and reconnects while the editor is away. `--exit-with-editor` ends it with the editor and `--log FILE` appends its lines to a file (the panel starts it with both). Ctrl+C or a `shutdown` from the editor cancels a run in work and exits.
@@ -58,7 +60,6 @@ Runs `claude -p --output-format stream-json` once per message on the owner's Cla
 - **The stream:** text deltas become `Delta`s (a message whose text was streamed is not repeated from its `assistant` event). A tool call is a row `running`, then `done` / `failed` by its id. `result` ends the run (`is_error` or a non-success subtype is a `BackendError` with its text) and gives the session id and the `Usage`. A line that is not JSON is only kept for the error text.
 - **A missing login** is the `result` of the CLI (`is_error`, its own text), so it shows in the transcript as a failed turn; a missing program is `configuration_problem` naming the `command` setting.
 - **Cancel** terminates the child, kills it after a grace, and keeps the conversation when the run had produced output; the tool server it started commits its group as the input closes.
-- The flags are those of `claude --help` (a test compares them when `claude` is installed).
 
 ### The `agent_sdk` backend
 
@@ -66,13 +67,13 @@ Runs one `claude_agent_sdk.query` per message on an **API key, which bills the A
 
 - **The key** is in `options.env` (the child's environment) and nowhere else; every text that leaves the backend (an error, a log line) has it replaced, and a test greps for it. A missing key or SDK is `configuration_problem` (the SDK is looked up with `find_spec`, imported only when a run starts).
 - **The stream:** `message_event` turns each SDK message into the event shape of the CLI's stream and the same `StreamParser` reads it, so both backends show a turn alike. An exception of the SDK (no CLI, no login, the network) is a `BackendError` with its message.
-- **Cancel:** the run is `asyncio.run` on the worker thread, so no loop outlives a turn; a watcher thread cancels the task when `cancel` is set. The names of the SDK are from its `types.py` (release 0.2.191), tested over `tests/fake_claude_agent_sdk.py`.
+- **Cancel:** the run is `asyncio.run` on the worker thread, so no loop outlives a turn; a watcher thread cancels the task when `cancel` is set.
 
 ## The agent's tools
 
 The model gets one MCP server, `agentchat_mcp.py`, and nothing else: no shell, file, git, launch, quit, record, play or ImGui tool. The names are in `agentchat_tools.py` and a test pins them; no prompt or permission dialog narrows the agent.
 
-- **Two profiles** of the one definition: stdio (`make_server`, the rest of this section) and **remote** (`build_server(REMOTE, ...)`, `tools/agentremote/`): `REMOTE_TOOLS` alone (no art; no file tool, which would open a path on the gateway's disk), no edit group, no `host:port` in its errors, the link asked for on each call. `bagi_mcp.session` is never rebound per link or call: `SessionRouter` answers with the running call's session.
+- **Two profiles** of the one definition: stdio (`make_server`, the rest of this section) and **remote** (`build_server(REMOTE, ...)`, `tools/agentremote/`): `REMOTE_TOOLS` alone (no art; no file tool, which would open a path on the gateway's disk), no edit group, no `host:port` in its errors, the link asked for on each call. `bagi_mcp.session` is never rebound per link or call: `SessionRouter` answers with the running call's session. The editor's own server serves the remote list from a generated file, its chat with `CHAT_INSTRUCTIONS` (`tools/control/CLAUDE.md`, "The editor's own MCP server").
 - **What is served:** the content tools of `tools/control/bagi_mcp.py` (`tools/control/CLAUDE.md`, "Content editing") and the readers `list_types`, `describe_type`, `schema`, `editor_state`, called as they are, so their schema and errors are `bagi_mcp`'s (a refusal reaches the model as `code: message`).
 - **`guide`** serves the `editor` topics (`tools/control/CLAUDE.md`, "The guide") and is not wrapped in `served`, so it answers with no editor; both profiles' instructions say to call it first.
 - **Context:** `editor_selection` and `viewport_screenshot` are the control methods of the same names (`.claude/rules/control-editor-api.md`) called as they are, `viewport_screenshot` as an MCP image (not `screenshot`, which is the whole editor window and stays out); `view_variant` (a picture, with a line of JSON) and `game_docs` are the file tools below. The system prompt's "Context" section says when to use each, and a test checks it names all four.
@@ -98,4 +99,4 @@ The model gets one MCP server, `agentchat_mcp.py`, and nothing else: no shell, f
 
 ## Left to the owner's live check
 
-No test uses a model, a login or the network. What needs the owner's account: "Add a node called X under the root and give it a red sprite" is one `agent: ...` step by `agentchat`, one Ctrl+Z or Revert turn takes it away and Redo brings it back; Stop in the middle leaves its edits as one step; "save the scene" in a turn is two steps; the usage line shows tokens and cost; a model that reads MCP images reads `viewport_screenshot` and `view_variant`. A person's own edit in the Scene Editor during a turn joins the agent's open group (the editor's rule for code that is no control call), so Revert turn takes it back too. A windowed editor is the owner's too: the headless check proves `viewport_screenshot` on the software renderer, not on a GPU backend (Metal), and the panel's Start (the editor starting the bridge from a desktop launch) is only tested over fakes and a stand-in script. A selection's content is the C++ test's (a node cannot be selected over the API). The flags of `claude` and the names of the SDK are tested over fakes, so a mismatch shows only in a live run of each backend: a scene change, Undo, and a shell command that must be refused.
+No test uses a model, a login or the network, so the flags of `claude` and the names of the SDK show a mismatch only in a live run of each backend. With the owner's account: "add a node called X under the root and give it a red sprite" is one `agent: ...` step that Revert turn takes back and Redo brings back; Stop leaves its edits as one step; "save the scene" makes two steps; the usage line shows tokens and cost; a model that reads MCP images reads `viewport_screenshot` and `view_variant`; a shell command is refused. A person's own edit in the Scene Editor during a turn joins the agent's open group (the editor's rule for code that is no control call). A windowed editor is the owner's too: the headless check draws `viewport_screenshot` on the software renderer, and Start from a desktop launch is tested only over fakes.

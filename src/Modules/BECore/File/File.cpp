@@ -21,7 +21,9 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 namespace BECore {
@@ -868,6 +870,53 @@ namespace BECore {
 
     std::expected<void, String> WriteFileAtomically(StringView path, StringView text, WriteDurability durability) {
         return WriteAtomically(path, text.data(), text.size(), durability);
+    }
+
+    std::expected<void, String> WritePrivateFile(StringView path, StringView text) {
+#ifdef _WIN32
+        return WriteFileAtomically(path, text, WriteDurability::Flushed);
+#else
+        if (const StringView folder = FolderOf(path); !folder.empty()) {
+            if (auto made = CreateDirectories(folder); !made) {
+                return made;
+            }
+        }
+        String temp(path.data(), path.size());
+        temp.append(kAtomicTempSuffix.data(), kAtomicTempSuffix.size());
+        // A temp file that was left behind has a mode of its own: the new one must be made by this open
+        ::unlink(temp.c_str());
+        const int file = ::open(temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR);
+        if (file < 0) {
+            return std::unexpected(ErrnoFailure("create", temp));
+        }
+        size_t written = 0;
+        bool failed = false;
+        while (!failed && written < text.size()) {
+            const ssize_t count = ::write(file, text.data() + written, text.size() - written);
+            failed = count < 0 && errno != EINTR;
+            written += count > 0 ? static_cast<size_t>(count) : 0;
+        }
+        failed = ::close(file) != 0 || failed;
+        if (failed) {
+            const String error = ErrnoFailure("write", temp);
+            ::unlink(temp.c_str());
+            return std::unexpected(error);
+        }
+        if (auto renamed = RenameFile(temp, path); !renamed) {
+            ::unlink(temp.c_str());
+            return renamed;
+        }
+        return {};
+#endif
+    }
+
+    bool IsPrivateFile(StringView path) {
+#ifdef _WIN32
+        return GetFileInfo(path).has_value();
+#else
+        struct stat status{};
+        return ::stat(CPath(path).Get(), &status) == 0 && (status.st_mode & (S_IRWXG | S_IRWXO)) == 0;
+#endif
     }
 
 }  // namespace BECore

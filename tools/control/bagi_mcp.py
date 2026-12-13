@@ -717,7 +717,7 @@ def doc_list(kind: str | None = None) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def doc_open(path: str) -> dict[str, Any]:
-    """Opens an existing content file by its virtual path (the `path` of a doc_list row, `config/nodes/Tile.xml`) and answers its row; `id` is the `document` of the other doc_* tools.
+    """Opens an existing content file by its virtual path (the `path` of a doc_list row, `config/nodes/<name>.xml`) and answers its row; `id` is the `document` of the other doc_* tools.
 
     A file that does not exist is not made by this method. Opening an open document keeps its edits. Errors: not_editor, unknown_document, not_editable,
     unsupported_kind, invalid_params.

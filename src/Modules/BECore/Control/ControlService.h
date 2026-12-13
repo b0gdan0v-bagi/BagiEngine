@@ -292,6 +292,15 @@ namespace BECore {
             return _serverStatus;
         }
 
+        /// SetServerStatus() of the editor's MCP server, which counts no clients: the application sets it when it starts and stops the server. Main thread only
+        void SetMcpStatus(const ControlServerStatus& status) {
+            _mcpStatus = status;
+        }
+
+        [[nodiscard]] const ControlServerStatus& GetMcpStatus() const {
+            return _mcpStatus;
+        }
+
         /// Blocks until a request has been posted or @p timeout has passed (the idle wait of the manual clock). Main thread
         void WaitForRequests(std::chrono::milliseconds timeout);
 
@@ -395,6 +404,7 @@ namespace BECore {
         bool _manualClock = false;
         GamePause* _pause = nullptr;
         ControlServerStatus _serverStatus;
+        ControlServerStatus _mcpStatus;
         EventSink _eventSink;               // empty while the sink runs (Publish moves it out)
         uint64_t _eventSinkGeneration = 0;  // the registration of the current sink; a running sink goes back only if no other was set
         String _replyScratch;               // the text of the response being sent on the main thread; a reply from the posting thread (Post) uses a local String

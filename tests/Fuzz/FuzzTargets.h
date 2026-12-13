@@ -80,6 +80,10 @@ namespace BECore::Fuzz {
     /// ControlService::Post of the bytes with the builtins and the game methods registered: one answer per request, with the request's id
     void FuzzControlRequest(const uint8_t* data, size_t size);
 
+    /// A request to the editor's MCP server, whole or the body of one that carries the token (it opens with `{`): the parser, the local policy and
+    /// the protocol over a service with scene methods. Only tools of the table are called, every answer is whole HTTP and JSON-RPC, none tells the token
+    void FuzzMcpRequest(const uint8_t* data, size_t size);
+
     /// The web-style UI front end: `html, NUL, css` through UIWebCompiler::Compile (twice), the report judged, the compiled XML read by XmlDeserializer and UIScreenContent
     void FuzzWebUi(const uint8_t* data, size_t size);
 

@@ -188,6 +188,8 @@ namespace BECore {
         inline constexpr auto kAgentChatDropCitation = "agentChat.dropCitation"_intern;
         /// The Agent Chat panel's Revert turn: AgentChatPanelModel undoes the agent's newest step of the scene's history, only while its panel is open
         inline constexpr auto kAgentChatRevert = "agentChat.revert"_intern;
+        /// The Agent Chat panel's Copy setup line: the command that connects the person's own agent to the editor's MCP server, to the clipboard
+        inline constexpr auto kAgentChatCopySetup = "agentChat.copySetup"_intern;
         /// Show and hide the History panel (the `command` of its asset; the Edit menu has the item); hidden at start, no default chord
         inline constexpr auto kViewHistory = "view.history"_intern;
         /// The button of a row of the History panel: HistoryPanelModel takes the undo target to the position the argument names, only while its panel is open

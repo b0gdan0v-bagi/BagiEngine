@@ -5,6 +5,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Text/Utf8.h>
+#include <BECore/Time/FrameWake.h>
 #include <chrono>
 
 namespace BECore {
@@ -17,6 +18,7 @@ namespace BECore {
         constexpr StringView kSidecarGoneError = "the sidecar went away";
         constexpr StringView kSidecarStoppedError = "the sidecar was stopped";
         constexpr StringView kSidecarRestartedError = "the sidecar restarted";
+        constexpr StringView kAgentStoppedError = "the agent was stopped";
 
         constexpr char32_t kLastC0Control = 0x1F;
         constexpr char32_t kDelete = 0x7F;
@@ -108,13 +110,13 @@ namespace BECore {
             return {};
         }
 
-        /// The turn a report names; none for a missing, mistyped or non-positive one
-        Optional<int64_t> TurnOf(JsonView params) {
+        /// The turn a report names; none for a missing, mistyped or non-positive one. One past the ids there are is 0, which no turn has
+        Optional<uint32_t> TurnOf(JsonView params) {
             const Optional<int64_t> turn = GetParamInt(params, "turn");
             if (!turn || *turn <= 0) {
                 return {};
             }
-            return turn;
+            return *turn > std::numeric_limits<uint32_t>::max() ? 0u : static_cast<uint32_t>(*turn);
         }
 
         /// A member of `usage` that is a count: none when absent, an error when it is not an integer of 0 or more
@@ -233,6 +235,9 @@ namespace BECore {
     }
 
     bool AgentChatSession::IsServiceConnected() const {
+        if (_agentAttached) {
+            return true;
+        }
         return _lastPollSeconds >= 0.0 && _clock() - _lastPollSeconds <= kServiceTimeoutSeconds;
     }
 
@@ -275,8 +280,8 @@ namespace BECore {
         return _messages.back();
     }
 
-    bool AgentChatSession::IsRunningTurn(int64_t turn) const {
-        return _turn.state == AgentChatTurnState::Running && static_cast<int64_t>(_turn.id) == turn;
+    bool AgentChatSession::IsRunningTurn(uint32_t turn) const {
+        return _turn.state == AgentChatTurnState::Running && _turn.id == turn;
     }
 
     std::expected<uint32_t, ControlError> AgentChatSession::Send(StringView text) {
@@ -301,11 +306,14 @@ namespace BECore {
         message.text = std::move(kept);
         PushMessage(std::move(message));
         ++_version;
+        // An agent inside the editor looks for work between frames, so one has to run
+        WakeMainLoop();
         return _turn.id;
     }
 
     bool AgentChatSession::Stop() {
         Refresh();
+        WakeMainLoop();
         if (_turn.state == AgentChatTurnState::Queued) {
             EndTurn(AgentChatTurnState::Cancelled, {});
             return true;
@@ -329,11 +337,106 @@ namespace BECore {
         _turn = AgentChatTurn{};
         _resetPending = true;
         ++_version;
+        WakeMainLoop();
         return true;
     }
 
     void AgentChatSession::RequestSidecarStop() {
         _stopSidecar = true;
+    }
+
+    void AgentChatSession::AttachAgent(AgentChatSidecarStatus status) {
+        const bool changed = !_agentAttached || status.state != _sidecar.state || status.backend != _sidecar.backend || status.reason != _sidecar.reason;
+        _agentAttached = true;
+        _sidecar = std::move(status);
+        // Asked of a sidecar that is not there: it must not stop the next one
+        _stopSidecar = false;
+        if (changed) {
+            ++_version;
+        }
+    }
+
+    void AgentChatSession::DetachAgent() {
+        if (!_agentAttached) {
+            return;
+        }
+        _agentAttached = false;
+        _lastPollSeconds = -1.0;
+        if (_turn.state == AgentChatTurnState::Running) {
+            EndTurn(AgentChatTurnState::Failed, String(kAgentStoppedError));
+        }
+        ++_version;
+    }
+
+    AgentChatPollAnswer AgentChatSession::TakeWork() {
+        AgentChatPollAnswer work;
+        if (std::exchange(_resetPending, false)) {
+            work.reset = true;
+        }
+        if (_turn.state == AgentChatTurnState::Queued) {
+            _turn.state = AgentChatTurnState::Running;
+            AgentChatRequestAnswer& request = work.request.emplace();
+            request.turn = _turn.id;
+            request.text = std::move(_turn.request);
+            _turn.request.clear();
+            ++_version;
+        } else if (_turn.state == AgentChatTurnState::Running && _turn.cancelRequested) {
+            work.cancel = _turn.id;
+        }
+        return work;
+    }
+
+    bool AgentChatSession::AppendDelta(uint32_t turn, StringView text) {
+        Refresh();
+        if (!IsRunningTurn(turn)) {
+            return false;
+        }
+        AgentChatMessage& message = AssistantMessageOfTurn();
+        if (message.text.size() < kMaxMessageBytes) {
+            message.text += CutClientText(text, kMaxMessageBytes - message.text.size(), true);
+            ++_version;
+        }
+        return true;
+    }
+
+    bool AgentChatSession::ReportTool(uint32_t turn, StringView call, StringView name, AgentChatToolState state, Optional<StringView> summary) {
+        Refresh();
+        if (!IsRunningTurn(turn)) {
+            return false;
+        }
+        const String keptCall = CutClientText(call, kMaxCallBytes, false);
+        AgentChatMessage& message = AssistantMessageOfTurn();
+        AgentChatToolCall* tool = nullptr;
+        for (AgentChatToolCall& existing : message.tools) {
+            if (existing.call == keptCall) {
+                tool = &existing;
+                break;
+            }
+        }
+        if (tool == nullptr) {
+            if (message.tools.size() >= kMaxToolsPerMessage) {
+                return true;
+            }
+            tool = &message.tools.emplace_back();
+            tool->call = keptCall;
+            tool->name = CutClientText(name, kMaxNameBytes, false);
+        }
+        tool->state = state;
+        if (summary) {
+            tool->summary = CutClientText(*summary, kMaxSummaryBytes, false);
+        }
+        ++_version;
+        return true;
+    }
+
+    bool AgentChatSession::FinishTurn(uint32_t turn, AgentChatTurnState end, StringView error, const AgentChatUsage& usage) {
+        Refresh();
+        if (!IsRunningTurn(turn)) {
+            return false;
+        }
+        _turn.usage = usage;
+        EndTurn(end, end == AgentChatTurnState::Failed ? CutClientText(error, kMaxErrorBytes, false) : String());
+        return true;
     }
 
     std::expected<AgentChatPollAnswer, ControlError> AgentChatSession::HandlePoll(JsonView params) {
@@ -360,6 +463,10 @@ namespace BECore {
             if (!sidecarTurn || *sidecarTurn < 0) {
                 return std::unexpected(InvalidParams("'turn' must be 0 or the id of the turn the sidecar runs"));
             }
+        }
+
+        if (_agentAttached) {
+            return AgentChatPollAnswer{};
         }
 
         // A sidecar that comes back after the timeout finds the turn it dropped already failed
@@ -389,42 +496,20 @@ namespace BECore {
             answer.shutdown = true;
             return answer;
         }
-        if (std::exchange(_resetPending, false)) {
-            answer.reset = true;
-        }
-        if (_turn.state == AgentChatTurnState::Queued) {
-            _turn.state = AgentChatTurnState::Running;
-            AgentChatRequestAnswer& request = answer.request.emplace();
-            request.turn = _turn.id;
-            request.text = std::move(_turn.request);
-            _turn.request.clear();
-            ++_version;
-        } else if (_turn.state == AgentChatTurnState::Running && _turn.cancelRequested) {
-            answer.cancel = _turn.id;
-        }
-        return answer;
+        return TakeWork();
     }
 
     std::expected<AgentChatStaleAnswer, ControlError> AgentChatSession::HandleDelta(JsonView params) {
         if (!params.IsObject()) {
             return std::unexpected(InvalidParams("params must be an object"));
         }
-        const Optional<int64_t> turn = TurnOf(params);
+        const Optional<uint32_t> turn = TurnOf(params);
         const Optional<String> text = GetParamString(params, "text");
         if (!turn || !text) {
             return std::unexpected(InvalidParams("'turn' (positive integer) and 'text' (string) are required"));
         }
-        Refresh();
         AgentChatStaleAnswer answer;
-        answer.stale = !IsRunningTurn(*turn);
-        if (answer.stale) {
-            return answer;
-        }
-        AgentChatMessage& message = AssistantMessageOfTurn();
-        if (message.text.size() < kMaxMessageBytes) {
-            message.text += CutClientText(StringView(*text), kMaxMessageBytes - message.text.size(), true);
-            ++_version;
-        }
+        answer.stale = !AppendDelta(*turn, StringView(*text));
         return answer;
     }
 
@@ -432,7 +517,7 @@ namespace BECore {
         if (!params.IsObject()) {
             return std::unexpected(InvalidParams("params must be an object"));
         }
-        const Optional<int64_t> turn = TurnOf(params);
+        const Optional<uint32_t> turn = TurnOf(params);
         if (!turn) {
             return std::unexpected(InvalidParams("'turn' (positive integer) is required"));
         }
@@ -441,38 +526,15 @@ namespace BECore {
         if (!state) {
             return std::unexpected(InvalidParams("'state' must be running, done or failed"));
         }
-        String call = OneLine(params, "call", kMaxCallBytes);
-        String name = OneLine(params, "name", kMaxNameBytes);
+        const String call = OneLine(params, "call", kMaxCallBytes);
+        const String name = OneLine(params, "name", kMaxNameBytes);
         if (call.empty() || name.empty()) {
             return std::unexpected(InvalidParams("'call' and 'name' (strings) are required"));
         }
-        Refresh();
+        // Present but empty clears the row's summary, absent keeps it
+        const Optional<String> summary = GetParamString(params, "summary");
         AgentChatStaleAnswer answer;
-        answer.stale = !IsRunningTurn(*turn);
-        if (answer.stale) {
-            return answer;
-        }
-        AgentChatMessage& message = AssistantMessageOfTurn();
-        AgentChatToolCall* tool = nullptr;
-        for (AgentChatToolCall& existing : message.tools) {
-            if (existing.call == call) {
-                tool = &existing;
-                break;
-            }
-        }
-        if (tool == nullptr) {
-            if (message.tools.size() >= kMaxToolsPerMessage) {
-                return answer;
-            }
-            tool = &message.tools.emplace_back();
-            tool->call = std::move(call);
-            tool->name = std::move(name);
-        }
-        tool->state = *state;
-        if (GetParamString(params, "summary")) {
-            tool->summary = OneLine(params, "summary", kMaxSummaryBytes);
-        }
-        ++_version;
+        answer.stale = !ReportTool(*turn, StringView(call), StringView(name), *state, summary ? Optional<StringView>(StringView(*summary)) : Optional<StringView>());
         return answer;
     }
 
@@ -480,7 +542,7 @@ namespace BECore {
         if (!params.IsObject()) {
             return std::unexpected(InvalidParams("params must be an object"));
         }
-        const Optional<int64_t> turn = TurnOf(params);
+        const Optional<uint32_t> turn = TurnOf(params);
         if (!turn) {
             return std::unexpected(InvalidParams("'turn' (positive integer) is required"));
         }
@@ -499,14 +561,9 @@ namespace BECore {
         if (!usage) {
             return std::unexpected(usage.error());
         }
-        Refresh();
+        const Optional<String> error = GetParamString(params, "error");
         AgentChatStaleAnswer answer;
-        answer.stale = !IsRunningTurn(*turn);
-        if (answer.stale) {
-            return answer;
-        }
-        _turn.usage = *usage;
-        EndTurn(end, end == AgentChatTurnState::Failed ? OneLine(params, "error", kMaxErrorBytes) : String());
+        answer.stale = !FinishTurn(*turn, end, error ? StringView(*error) : StringView(), *usage);
         return answer;
     }
 

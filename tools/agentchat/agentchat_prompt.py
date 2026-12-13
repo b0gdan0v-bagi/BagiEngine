@@ -1,10 +1,17 @@
-"""The system prompt of the agent (tools/agentchat/system_prompt.md), read from the file beside this one."""
+"""The system prompt of the agent (tools/agentchat/system_prompt.md), read from the file beside this one.
 
+One text serves two chats. What a `<!-- sidecar -->` ... `<!-- /sidecar -->` pair of lines encloses needs the Python sidecar (the art tools, the file
+tools): the editor's own chat, which tools/control/export_mcp.py writes the prompt for, gets the text without it.
+"""
+
+import re
 from pathlib import Path
 
 PROMPT_FILE = Path(__file__).resolve().parent / "system_prompt.md"
+_SIDECAR_ONLY = re.compile(r"^<!-- sidecar -->\n(.*?)^<!-- /sidecar -->\n", re.MULTILINE | re.DOTALL)
 
 
-def load() -> str:
-    """The prompt text. The file is part of the sidecar: a missing one is a broken checkout, so the error is the OS's own."""
-    return PROMPT_FILE.read_text(encoding="utf-8").strip()
+def load(sidecar: bool = True) -> str:
+    """The prompt text, with or without what only the sidecar can do. The file is part of the sidecar: a missing one is a broken checkout, so the error
+    is the OS's own."""
+    return _SIDECAR_ONLY.sub(r"\1" if sidecar else "", PROMPT_FILE.read_text(encoding="utf-8")).strip()

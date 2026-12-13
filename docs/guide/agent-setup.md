@@ -4,6 +4,8 @@ The engine has an MCP server. It is a small program that your agent starts, and 
 
 You set this up once. The steps are for Claude Code, opencode and Cursor.
 
+The editor also has a server of its own, which needs no Python: see [Connect to the editor, no Python](#connect-to-the-editor-no-python).
+
 ## 1. Make the environment and build the player
 
 The [README](../../README.md) says what a build needs on your machine. Run these from the folder of the engine:
@@ -124,6 +126,61 @@ build/macos-debug/bin/BagiPlayer --project=/path/to/hello-game --game
 With data alone it can make screens, buttons, scene switching, physics, animation and sound. There is no scripting in this version, so rules that compute something, like a score or an opponent, need C++.
 
 The agent can also work with a game that you started. Start the program with `--control` and ask the agent to connect to it.
+
+## Connect to the editor, no Python
+
+A running editor can serve your agent itself. The agent then works on what you have open: it reads and changes the scene and the content files, undoes, saves and takes a picture of the viewport. It does not start, play or click the game; for that use the server above.
+
+There are two ways to use it. The [Chat panel](editor.md#the-chat-panel) of the editor needs no setup: press **Start the agent** and the editor runs your `claude` for you. To use your agent in its own window, give it the address and the token of the server. **Copy setup line** in the Chat panel turns the server on and copies the whole Claude Code line, so you can skip to pasting it.
+
+To do it by hand, start the editor with `--editor --mcp`. With the player and the project from "Try it":
+
+<!-- illustration: the folder is the one your agent made -->
+```bash
+build/macos-debug/bin/BagiPlayer --project=/path/to/hello-game --editor --mcp
+```
+
+The log says where the server listens: `MCP: listening on http://127.0.0.1:8767/mcp`. The number is another one when 8767 is taken, or choose it with `--mcp-port=N`.
+
+The server asks for a token, so that no other program or web page can change your project. The editor makes it once and keeps it in the file `mcp-token`:
+
+| System | Folder of `mcp-token` |
+|--------|-----------------------|
+| macOS | `~/Library/Application Support/BagiEngine/Editor/` |
+| Windows | `%APPDATA%\BagiEngine\Editor\` |
+| Linux | `~/.local/share/BagiEngine/Editor/` |
+
+Treat it as a password. Delete the file to get a new one.
+
+### Claude Code
+
+Put your address and the text of the file in this line:
+
+<!-- illustration: the address and the token are yours; the writer ran it with a configuration folder of its own -->
+```bash
+claude mcp add --transport http bagi-editor http://127.0.0.1:8767/mcp --header "Authorization: Bearer YOUR_TOKEN"
+```
+
+### opencode
+
+In `opencode.json`, add this entry under `mcp`. Do not commit a file that holds your token.
+
+<!-- illustration: not run, opencode was not installed on the writer's machine -->
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "bagi-editor": {
+      "type": "remote",
+      "url": "http://127.0.0.1:8767/mcp",
+      "headers": { "Authorization": "Bearer YOUR_TOKEN" },
+      "enabled": true
+    }
+  }
+}
+```
+
+The editor has to run when the agent works. The Activity panel shows what the agent does under the name `mcp`, and you undo its changes like your own.
 
 ## What you did
 

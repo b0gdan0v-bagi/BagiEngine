@@ -5,11 +5,13 @@ FAKE_CLAUDE_RECORD  a file the run writes {argv, cwd, environ} to, as JSON
 FAKE_CLAUDE_MODE    text | unstreamed | tool | tool_failed | is_error | noise | exit | sleep | stubborn | no_result | mcp
 FAKE_CLAUDE_STEPS   mode `mcp`: a JSON list of [tool, arguments] to call on the tool server (default: scene_snapshot)
 
-Mode `mcp` starts the exact server of its `--mcp-config` over stdio, as the real program does, lists its tools (written to the record as `tools`)
-and calls the steps; it needs the `mcp` package.
+Mode `mcp` uses the exact server of its `--mcp-config` (JSON text or a file of it), as the real program does: a stdio server is started, an `http`
+one (the editor's own) is posted to with the headers given. It lists the tools (written to the record as `tools`) and calls the steps; it needs the
+`mcp` package.
 """
 
 import asyncio
+import contextlib
 import json
 import os
 import signal
@@ -63,14 +65,35 @@ def tool_text(result):
     return " ".join(block.text for block in result.content if hasattr(block, "text"))
 
 
-async def use_tool_server():
-    """The server the CLI was given, started by its own command, listed and called; the transcript lines are what the real program prints."""
+def server_of_the_run():
+    value = sys.argv[sys.argv.index("--mcp-config") + 1]
+    if not value.lstrip().startswith("{"):
+        with open(value, encoding="utf-8") as stream:
+            value = stream.read()
+    return json.loads(value)["mcpServers"]["bagi"]
+
+
+@contextlib.asynccontextmanager
+async def connect(server):
     import mcp
 
-    argv = sys.argv[1:]
-    server = json.loads(argv[argv.index("--mcp-config") + 1])["mcpServers"]["bagi"]
+    if server.get("type") != "http":
+        async with mcp.Client(mcp.StdioServerParameters(command=server["command"], args=server["args"])) as client:
+            yield client
+        return
+
+    import httpx2
+    from mcp.client.streamable_http import streamable_http_client
+
+    async with httpx2.AsyncClient(headers=server["headers"], timeout=60.0) as http:
+        async with mcp.Client(streamable_http_client(server["url"], http_client=http)) as client:
+            yield client
+
+
+async def use_tool_server():
+    """The server the CLI was given, listed and called; the transcript lines are what the real program prints."""
     steps = json.loads(os.environ.get("FAKE_CLAUDE_STEPS", '[["scene_snapshot", {}]]'))
-    async with mcp.Client(mcp.StdioServerParameters(command=server["command"], args=server["args"])) as client:
+    async with connect(server_of_the_run()) as client:
         write_record({"tools": sorted(tool.name for tool in (await client.list_tools()).tools)})
         for number, (name, arguments) in enumerate(steps, 1):
             identifier = f"toolu_{number}"

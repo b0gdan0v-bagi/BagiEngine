@@ -58,15 +58,31 @@ The Physics window (`View` menu) shows how many bodies the physics world of the 
 
 ### The Chat panel
 
-The Chat panel (`View` menu, Agent Chat) is a conversation with an agent that changes the content of the game for you: "add a node called Fountain under the root and give it a red sprite". The agent is not part of the editor. It is a small program in `tools/agentchat/` that talks to a model and edits the game through the editor's control API, the same API the [control chapter](control-api.md) describes, so everything it does shows in the Activity window under the name `agentchat`. This part of the page was read from the code and its notes, not run with a logged-in account: the agent itself needs one, and the check of the repository runs it against a fake.
+The Chat panel (`View` menu, Agent Chat) is a conversation with an agent that changes the content of the game for you: "add a node called Fountain under the root and give it a red sprite". The agent is not part of the editor. It is your own `claude` program, which the editor runs for each message and which edits the game through the editor's [MCP server](agent-setup.md#connect-to-the-editor-no-python), so everything it does shows in the Activity window under the name `agentchat`. You need `claude` installed and logged in; it uses your subscription. This part of the page was read from the code and its notes, not run with a logged-in account: the check of the repository runs the panel against a stand-in program.
 
-- **Start the agent** runs that program (and turns the control API on if it is off). The line above the transcript says when it is ready. **Disconnect** ends it. Until it is ready a message waits in the panel and is sent when it connects.
+- **Start the agent** turns the editor's MCP server on and connects your `claude`. The line above the transcript says when it is ready, or what is missing. **Disconnect** lets it go. Until it is ready a message waits in the panel and is sent when it connects.
+- **Copy setup line** puts on the clipboard the command that connects a `claude` of your own, in your terminal, to this editor. The line holds a secret token: paste it into a terminal and nowhere else.
 - **Send** (or Enter) sends the line. **Stop** ends the turn in work, **Clear** empties the conversation when no turn is in work. **Attach selection** adds the paths of the selected nodes to your line, so you can say "this one".
 - **One turn is one step of the History window.** All the scene changes the agent makes while it answers one message are a single step labelled `agent: <the start of your message>`, written by `agentchat`. **Undo** takes the whole turn back, and so does **Revert turn**, which is enabled only when that step is the newest one and nothing of yours is on top of it. A turn that changes nothing leaves no step. If you press Stop in the middle, what the agent had done stays as one step you can take back. If the agent saves the scene in the same turn, or undoes something, the turn is two steps, because the editor refuses those two while the step is being made.
-- **Nothing is saved until you ask.** The agent saves the scene or a file only when you tell it to. It cannot run a shell command, read your files outside the game's own docs, use git, or start or stop programs.
-- **Images.** The agent can make pictures through the Generate window, only with a preset that costs nothing, and its accept is the Accept button of that window, with the open form's settings.
+- **Nothing is saved until you ask.** The agent saves the scene or a file only when you tell it to. It cannot run a shell command, read your files, use git, or start or stop programs; the sidecar's agent can also read the game's own docs.
 - **The last line** under the transcript says what the turn used: `Last turn: 120 tokens in, 34 out, $0.0123`, with the numbers the model's program reported. On a subscription the dollar number is that program's own figure, not a bill.
-- **The settings** are in `local.json` next to `local.example.json` in `tools/agentchat/` (git-ignored; copy the example). `backend` is `claude_code` (the `claude` program, logged in with your subscription) or `agent_sdk` (an API key, which bills the API); `fake` echoes your text and needs neither.
+- **The settings** are in a file `agent.json` that you make in the editor's user folder, the folder that holds [`mcp-token`](agent-setup.md#connect-to-the-editor-no-python). Every key may be left out, and with no file the editor runs `claude`. `command` is the program, or a list with its arguments. `model` and `maxBudgetUsd` go to it as they are.
+
+<!-- illustration: a file you write yourself; the repository holds none -->
+```json
+{
+  "agent": "claude",
+  "command": "claude",
+  "model": "",
+  "maxBudgetUsd": 1
+}
+```
+
+### The Python sidecar
+
+With `"agent": "sidecar"` in `agent.json`, **Start the agent** runs the program in `tools/agentchat/` instead. It talks to a model and edits the game through the editor's control API, the same API the [control chapter](control-api.md) describes. It turns that API on if it is off. It can also make pictures through the Generate window, only with a preset that costs nothing, and its accept is the Accept button of that window, with the open form's settings.
+
+Its settings are in `local.json` next to `local.example.json` in `tools/agentchat/` (git-ignored; copy the example). `backend` is `claude_code` (the `claude` program, logged in with your subscription) or `agent_sdk` (an API key, which bills the API); `fake` echoes your text and needs neither.
 
 <!-- source: tools/agentchat/local.example.json -->
 ```json
@@ -87,7 +103,7 @@ The Chat panel (`View` menu, Agent Chat) is a conversation with an agent that ch
 }
 ```
 
-Your message is passed to the agent's tool program as a label, cut to its first 100 bytes, so it is visible in the process list of your machine while the turn runs.
+With the sidecar your message is also passed to its tool program as a label, cut to its first 100 bytes, so it is visible in the process list of your machine while the turn runs.
 
 ### The editors of a field
 

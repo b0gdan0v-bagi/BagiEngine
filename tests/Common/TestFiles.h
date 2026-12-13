@@ -165,6 +165,14 @@ namespace BECore::Tests {
         EXPECT_FALSE(error) << "could not link " << link.CStr() << " to " << target.CStr() << ": " << error.message();  //-NoStd: the one std::filesystem boundary of the tests
     }
 
+    /// Gives the owner of the file @p path the right to run it (POSIX; the layer writes no rights)
+    inline void MakeExecutable(const Path& path) {
+        const std::filesystem::path native = NativePath(path);                                                                //-NoStd: the one std::filesystem boundary of the tests
+        std::error_code error;                                                                                                //-NoStd: the one std::filesystem boundary of the tests
+        std::filesystem::permissions(native, std::filesystem::perms::owner_exec, std::filesystem::perm_options::add, error);  //-NoStd: the one std::filesystem boundary of the tests
+        EXPECT_FALSE(error) << "could not make " << path.CStr() << " runnable: " << error.message();                          //-NoStd: the one std::filesystem boundary of the tests
+    }
+
     /// Sets the size of the file @p path to @p size without writing the bytes (sparse), for a limit check on a file nobody could afford to write
     inline void ResizeFile(const Path& path, uint64_t size) {
         const std::filesystem::path native = NativePath(path);                                 //-NoStd: the one std::filesystem boundary of the tests

@@ -1,0 +1,309 @@
+#include "ChildProcess.h"
+
+#include <BECore/File/File.h>
+#include <BECore/File/Path.h>
+#include <BECore/Utils/AsciiText.h>
+#include <BECore/Utils/ChildProcessPipes.h>
+#include <SDL3/SDL_error.h>
+#include <SDL3/SDL_platform_defines.h>
+#include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_timer.h>
+
+namespace BECore {
+
+    namespace {
+
+#if defined(SDL_PLATFORM_WINDOWS)
+        constexpr char kPathListSeparator = ';';
+        constexpr bool kVariableNamesIgnoreCase = true;
+        constexpr StringView kHomeVariable = "USERPROFILE";
+        constexpr StringView kProgramExtension = ".exe";
+#else
+        constexpr char kPathListSeparator = ':';
+        constexpr bool kVariableNamesIgnoreCase = false;
+        constexpr StringView kHomeVariable = "HOME";
+        constexpr StringView kProgramExtension = "";
+        constexpr Array<StringView, 2> kSystemProgramFolders = {"/opt/homebrew/bin", "/usr/local/bin"};
+#endif
+
+        /// Below the home folder: where the installers of the agents' own programs put them
+        constexpr Array<StringView, 3> kHomeProgramFolders = {".local/bin", ".claude/local", ".opencode/bin"};
+
+        constexpr StringView kPathVariable = "PATH";
+        constexpr uint32_t kReadWaitMs = 20;
+        /// Lines nobody has taken yet; past this the program waits on its full pipe
+        constexpr size_t kMaxQueuedBytes = 64 * 1024 * 1024;
+        /// Reads of what is left after the end; a grandchild that keeps writing into the pipe is not followed for ever
+        constexpr uint32_t kMaxLastReads = 64;
+
+        /// The value of the variable @p name when @p entry (`name=value`) is that variable
+        Optional<StringView> VariableValue(StringView entry, StringView name) {
+            if (entry.size() <= name.size() || entry[name.size()] != '=') {
+                return std::nullopt;
+            }
+            const StringView head = entry.substr(0, name.size());
+            if (kVariableNamesIgnoreCase ? !AsciiText::EqualsIgnoreCase(head, name) : head != name) {
+                return std::nullopt;
+            }
+            return entry.substr(name.size() + 1);
+        }
+
+        /// The environment of this process without the removed variables, and with @p programFolder at the end of its `PATH`
+        std::expected<Vector<String>, String> ChildEnvironment(const Vector<String>& removed, StringView programFolder) {
+            SDL_Environment* own = SDL_CreateEnvironment(true);
+            char** variables = own != nullptr ? SDL_GetEnvironmentVariables(own) : nullptr;
+            if (variables == nullptr) {
+                const String error = Format("cannot read the environment: {}", SDL_GetError());
+                SDL_DestroyEnvironment(own);
+                return std::unexpected(error);
+            }
+            Vector<String> environment;
+            bool appended = programFolder.empty();
+            for (char** entry = variables; *entry != nullptr; ++entry) {
+                const StringView text(*entry);
+                if (std::any_of(removed.begin(), removed.end(), [text](const String& name) { return VariableValue(text, name).has_value(); })) {
+                    continue;
+                }
+                environment.emplace_back(text);
+                if (!appended && VariableValue(text, kPathVariable)) {
+                    environment.back().push_back(kPathListSeparator);
+                    environment.back().append(programFolder.data(), programFolder.size());
+                    appended = true;
+                }
+            }
+            if (!appended) {
+                environment.push_back(Format("{}={}", kPathVariable, programFolder));
+            }
+            SDL_free(variables);
+            SDL_DestroyEnvironment(own);
+            return environment;
+        }
+
+        bool HasFolder(StringView name) {
+#if defined(SDL_PLATFORM_WINDOWS)
+            return name.find_first_of("/\\") != StringView::npos;
+#else
+            return name.find('/') != StringView::npos;
+#endif
+        }
+
+        Optional<String> RunnableAt(Path path) {
+            if (!kProgramExtension.empty() && PathExtension(path.View()).empty()) {
+                path = Path(Format("{}{}", path.View(), kProgramExtension));
+            }
+            const auto info = GetFileInfo(path.View());
+            const String text(path.View());
+            if (!info || info->kind != FileKind::File || !Detail::IsRunnableFile(text)) {
+                return std::nullopt;
+            }
+            return text;
+        }
+
+    }  // namespace
+
+    std::expected<UniquePtr<ChildProcess>, String> ChildProcess::Start(ChildProcessOptions options) {
+        if (options.arguments.empty() || options.arguments.front().empty()) {
+            return std::unexpected(String("no program to run"));
+        }
+        const String& program = options.arguments.front();
+        if constexpr (!Thread::kAvailable) {
+            return std::unexpected(Format("cannot run {}: this build has no threads", program));
+        }
+        const auto environment = ChildEnvironment(options.removedVariables, HasFolder(program) ? PathParent(program) : StringView());
+        if (!environment) {
+            return std::unexpected(environment.error());
+        }
+        auto pipes = Detail::SpawnChild(options.arguments, options.workingDirectory, *environment);
+        if (!pipes) {
+            return std::unexpected(pipes.error());
+        }
+        auto child = MakeUnique<ChildProcess>(PassKey<ChildProcess>{}, std::move(options), std::move(*pipes));
+        child->_thread = Thread("Child process", [raw = child.get()] { raw->Follow(); });
+        return child;
+    }
+
+    ChildProcess::ChildProcess(PassKey<ChildProcess>, ChildProcessOptions options, UniquePtr<Detail::IChildPipes> pipes) : _options(std::move(options)), _pipes(std::move(pipes)) {}
+
+    ChildProcess::~ChildProcess() {
+        Terminate();
+        if (_thread.joinable()) {
+            _thread.join();
+        }
+    }
+
+    Optional<int> ChildProcess::Poll(Vector<String>& lines) {
+        lines.clear();
+        LockGuard lock(_mutex);
+        lines.swap(_lines);
+        _queuedBytes = 0;
+        return _exitCode;
+    }
+
+    String ChildProcess::GetErrorTail() const {
+        LockGuard lock(_mutex);
+        return _errorTail;
+    }
+
+    void ChildProcess::Follow() {
+        String output;
+        String errors;
+        Optional<uint64_t> askedAt;
+        bool killed = false;
+        Optional<int> exitCode;
+        while (!exitCode) {
+            if (_terminate && !askedAt) {
+                _pipes->Signal(Detail::ChildSignal::Terminate);
+                askedAt = SDL_GetTicks();
+            }
+            if (askedAt && !killed && SDL_GetTicks() - *askedAt >= _options.killGraceMs) {
+                _pipes->Signal(Detail::ChildSignal::Kill);
+                killed = true;
+            }
+            // The end is noted before the read, so everything the program wrote before it ended is in the pipes by then
+            exitCode = _pipes->Exited();
+            if (exitCode) {
+                break;
+            }
+            bool full = false;
+            {
+                LockGuard lock(_mutex);
+                full = _queuedBytes >= kMaxQueuedBytes;
+            }
+            output.clear();
+            errors.clear();
+            _pipes->Read(output, errors, !full || askedAt.has_value(), kReadWaitMs);
+            Take(output, errors);
+        }
+        for (uint32_t read = 0; read < kMaxLastReads; ++read) {
+            output.clear();
+            errors.clear();
+            _pipes->Read(output, errors, true, 0);
+            if (output.empty() && errors.empty()) {
+                break;
+            }
+            Take(output, errors);
+        }
+        // What the program started and left behind goes with it when the caller asked for the end
+        if (askedAt) {
+            _pipes->Signal(Detail::ChildSignal::Kill);
+        }
+        Finish(*exitCode);
+    }
+
+    void ChildProcess::Take(StringView output, StringView errors) {
+        bool news = false;
+        if (!errors.empty()) {
+            LockGuard lock(_mutex);
+            _errorTail.append(errors.data(), errors.size());
+            if (_errorTail.size() > _options.errorTailBytes) {
+                _errorTail.erase(0, _errorTail.size() - _options.errorTailBytes);
+            }
+        }
+        while (!output.empty()) {
+            const size_t end = output.find('\n');
+            const StringView piece = output.substr(0, end);
+            if (!_dropping) {
+                if (_partial.size() + piece.size() > _options.maxLineBytes) {
+                    _partial.clear();
+                    _dropping = true;
+                } else {
+                    _partial.append(piece.data(), piece.size());
+                }
+            }
+            if (end == StringView::npos) {
+                break;
+            }
+            output.remove_prefix(end + 1);
+            if (_dropping) {
+                _dropping = false;
+                continue;
+            }
+            if (!_partial.empty() && _partial.back() == '\r') {
+                _partial.pop_back();
+            }
+            LockGuard lock(_mutex);
+            _queuedBytes += _partial.size() + 1;
+            _lines.push_back(std::move(_partial));
+            _partial.clear();
+            news = true;
+        }
+        if (news && _options.onActivity) {
+            _options.onActivity();
+        }
+    }
+
+    void ChildProcess::Finish(int exitCode) {
+        {
+            LockGuard lock(_mutex);
+            // A last line with no end is a line
+            if (!_partial.empty()) {
+                _lines.push_back(std::move(_partial));
+                _partial.clear();
+            }
+            _exitCode = exitCode;
+        }
+        if (_options.onActivity) {
+            _options.onActivity();
+        }
+    }
+
+    Vector<String> ProgramSearchFolders(StringView pathVariable, StringView home) {
+        Vector<String> folders;
+        while (!pathVariable.empty()) {
+            const size_t end = pathVariable.find(kPathListSeparator);
+            const StringView entry = pathVariable.substr(0, end);
+            if (PathIsAbsolute(entry)) {
+                folders.emplace_back(entry);
+            }
+            if (end == StringView::npos) {
+                break;
+            }
+            pathVariable.remove_prefix(end + 1);
+        }
+        if (PathIsAbsolute(home)) {
+            for (const StringView folder : kHomeProgramFolders) {
+                const Path full = Path(home) / folder;
+                folders.emplace_back(full.View());
+            }
+        }
+#if !defined(SDL_PLATFORM_WINDOWS)
+        for (const StringView folder : kSystemProgramFolders) {
+            folders.emplace_back(folder);
+        }
+#endif
+        return folders;
+    }
+
+    Optional<String> FindProgramIn(StringView name, const Vector<String>& folders) {
+        if (name.empty()) {
+            return std::nullopt;
+        }
+        if (HasFolder(name)) {
+            return RunnableAt(Path(name));
+        }
+        for (const String& folder : folders) {
+            if (Optional<String> found = RunnableAt(Path(StringView(folder)) / name)) {
+                return found;
+            }
+        }
+        return std::nullopt;
+    }
+
+    Optional<String> FindProgram(StringView name) {
+        // Not SDL_getenv: on Windows it answers in the ANSI code page, and a home folder may be spelled beyond it
+        const auto environment = ChildEnvironment({}, {});
+        if (!environment) {
+            return FindProgramIn(name, ProgramSearchFolders({}, {}));
+        }
+        const auto value = [&environment](StringView variable) {
+            for (const String& entry : *environment) {
+                if (const Optional<StringView> found = VariableValue(entry, variable)) {
+                    return *found;
+                }
+            }
+            return StringView();
+        };
+        return FindProgramIn(name, ProgramSearchFolders(value(kPathVariable), value(kHomeVariable)));
+    }
+
+}  // namespace BECore

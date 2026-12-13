@@ -9,11 +9,16 @@
     <element type="PanelText" id="serviceNotConfigured" icon="circle-alert" bind="chat.serviceText" style="Warning" wrap="true" visible="chat.serviceLine == NotConfigured"/>
     <element type="PanelText" id="serviceStarting" icon="loader" bind="chat.serviceText" style="Disabled" visible="chat.serviceLine == Starting"/>
     <element type="PanelText" id="serviceNotConnected" icon="unplug" bind="chat.serviceText" style="Warning" visible="chat.serviceLine == NotConnected"/>
-    <element type="PanelText" id="controlFailed" text="The control API did not start (the Console says why)." style="Error" wrap="true" visible="chat.serviceLine == NotConnected and chat.controlFailed"/>
-    <element type="PanelButton" id="startService" icon="power" text="Start the agent" command="agentChat.service" argument="start" tooltipBind="chat.startTip" visible="chat.canStart"/>
+    <element type="PanelText" id="startFailed" bind="chat.startFailedText" style="Error" wrap="true" visible="chat.serviceLine == NotConnected and chat.startFailed"/>
     <element type="PanelText" id="bridgeError" bind="chat.bridgeError" style="Error" wrap="true" visible="chat.hasBridgeError"/>
     <element type="PanelText" id="byHand" bind="chat.byHandText" style="Disabled" wrap="true" visible="chat.hasByHand"/>
-    <element type="PanelButton" id="disconnect" icon="unplug" text="Disconnect" command="agentChat.service" argument="disconnect" visible="chat.canDisconnect" tooltip="Stop the agent (a turn in work fails); Start the agent runs it again"/>
+    <element type="PanelRow" id="agentButtons">
+      <elements>
+        <element type="PanelButton" id="startService" icon="power" text="Start the agent" command="agentChat.service" argument="start" tooltip="Run your claude for this editor (or what agent.json in the editor's user folder says); it stops when the editor closes" visible="chat.canStart"/>
+        <element type="PanelButton" id="disconnect" icon="unplug" text="Disconnect" command="agentChat.service" argument="disconnect" visible="chat.canDisconnect" tooltip="Stop the agent (a turn in work fails); Start the agent runs it again"/>
+        <element type="PanelButton" id="copySetup" icon="copy" text="Copy setup line" command="agentChat.copySetup" visible="chat.canCopySetup" tooltip="Connect your own agent to this editor: copies the command, which holds a secret token"/>
+      </elements>
+    </element>
     <element type="PanelText" id="queued" text="Waiting for the agent to take the message" style="Disabled" wrap="true" visible="chat.queued"/>
     <element type="PanelEmptyState" id="nothing" icon="send" text="Type a message below and press Enter" visible="!chat.hasMessages"/>
     <element type="PanelSlot" id="transcript" name="agentChatTranscript" visible="chat.hasMessages"/>

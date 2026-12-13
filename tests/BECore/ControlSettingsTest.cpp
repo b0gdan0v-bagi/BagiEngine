@@ -712,6 +712,33 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(ControlSettingsTest, TheMcpServerIsOffUntilAskedForAndNeedsNoControlApi) {
+        const auto off = Resolve({"--control"});
+        ASSERT_TRUE(off.has_value());
+        EXPECT_FALSE(off->mcp);
+
+        const auto on = Resolve({"--mcp"});
+        ASSERT_TRUE(on.has_value()) << on.error().message.c_str();
+        EXPECT_TRUE(on->mcp);
+        EXPECT_FALSE(on->enabled);
+        // No port asked for: the application may fall back to a free one
+        EXPECT_FALSE(on->mcpPort.has_value());
+        EXPECT_TRUE(on->warnings.empty());
+
+        const auto fixed = Resolve({"--mcp", "--mcp-port=0"});
+        ASSERT_TRUE(fixed.has_value()) << fixed.error().message.c_str();
+        EXPECT_EQ(fixed->mcpPort, Optional<uint16_t>(uint16_t{0}));
+    }
+
+    TEST(ControlSettingsTest, ABadMcpPortFlagIsAnErrorNamingTheFlag) {
+        for (const Args& args : {Args{"--mcp-port=9001"}, Args{"--mcp", "--mcp-port"}, Args{"--mcp", "--mcp-port="}, Args{"--mcp", "--mcp-port=70000"}, Args{"--mcp", "--mcp-port=any"}}) {
+            SCOPED_TRACE(args.back().c_str());
+            const auto result = Resolve(args);
+            ExpectInvalid(result);
+            EXPECT_NE(result.error().message.find("--mcp-port"), String::npos) << result.error().message.c_str();
+        }
+    }
+
     TEST(ControlSettingsTest, ABadAttributeOfTheFileStopsBeforeTheFlagsAreRead) {
         const auto result = Resolve({"--control-port=abc"}, R"(<root controlPort="70000"/>)");
         ExpectInvalid(result);

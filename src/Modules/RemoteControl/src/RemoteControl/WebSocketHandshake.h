@@ -32,6 +32,10 @@ namespace BECore {
     /// True when the comma-separated list @p value has the token @p token (any case)
     [[nodiscard]] bool HeaderHasToken(StringView value, StringView token);
 
+    /// Whether @p authority (the form of a `Host` header and of an Origin authority) names this machine: `127.0.0.1`, `localhost` or
+    /// `[::1]`, each optionally followed by `:port`. A server of the loopback asks it of `Host`, which defeats DNS rebinding
+    [[nodiscard]] bool IsLoopbackAuthority(StringView authority);
+
     /// How much of a text of the peer an error message repeats
     inline constexpr size_t kMaxQuotedBytes = 100;
 

@@ -1,0 +1,220 @@
+// The editor's MCP server over a real socket: the test thread is the main thread of the editor and drains the control service.
+
+#include <BECore/Control/ControlCall.h>
+#include <BECore/Control/ControlService.h>
+#include <BECore/File/File.h>
+#include <BECore/HttpTestClient.h>
+#include <BECore/Mcp/McpTable.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <Common/Wait.h>
+#include <RemoteControl/McpServer.h>
+#include <gtest/gtest.h>
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
+
+namespace BECore::Tests {
+
+    namespace {
+
+        using namespace std::chrono_literals;
+
+        constexpr StringView kServerToken = "0123456789abcdef";
+
+        constexpr const char* kTable = R"({"server":"test","instructions":"","chat":{"instructions":"","systemPrompt":""},
+            "tools":[{"name":"poke","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false}],
+            "guide":{},"hints":{},"deniedBuiltIns":[]})";
+
+        constexpr StringView kPoke = R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"poke"}})";
+
+        class McpServerTest : public ::testing::Test {
+        protected:
+            void SetUp() override {
+                auto table = McpTable::Parse(kTable);
+                ASSERT_TRUE(table.has_value()) << table.error().c_str();
+                _table = std::move(*table);
+                _service.RegisterHandler("poke", [this](ControlCall& call) {
+                    ++_pokes;
+                    _caller = call.GetClient() != nullptr ? call.GetClient()->GetName() : String();
+                    call.Reply([](JsonWriter& writer) {
+                        writer.BeginObject();
+                        writer.Member("poked", true);
+                        writer.EndObject();
+                    });
+                });
+            }
+
+            uint16_t Start(McpServer& server) {
+                const auto port = server.Start(0);
+                EXPECT_TRUE(port.has_value()) << (port ? "" : port.error().message.c_str());
+                return port.value_or(0);
+            }
+
+            McpServerSettings Settings(std::chrono::milliseconds callTimeout = kWaitLimit) {
+                McpServerSettings settings;
+                settings.token = String(kServerToken.data(), kServerToken.size());
+                settings.callTimeout = callTimeout;
+                return settings;
+            }
+
+            /// Sends @p body and drains the service until the server ends the connection
+            String Post(uint16_t port, StringView body, StringView token = kServerToken) {
+                Socket client = ConnectLocal(port);
+                EXPECT_TRUE(client.SendAll(BytesOfText(MakeMcpPost(body, token))));
+                client.SetReceiveTimeout(5ms);
+                String response;
+                Array<uint8_t, 4096> chunk;
+                EXPECT_TRUE(WaitUntil([&] {
+                    _service.Drain();
+                    const auto received = client.Receive(Span<uint8_t>(chunk.data(), chunk.size()));
+                    if (received) {
+                        response.append(reinterpret_cast<const char*>(chunk.data()), *received);
+                    }
+                    return !received && received.error() != SocketError::TimedOut;
+                }));
+                return response;
+            }
+
+            ControlService _service;
+            IntrusivePtr<McpTable> _table;
+            int _pokes = 0;
+            String _caller;
+        };
+
+    }  // namespace
+
+    TEST_F(McpServerTest, AToolCallRunsOnTheDrainingThreadAsTheClientMcp) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+
+        const String response = Post(port, kPoke);
+
+        EXPECT_TRUE(HasHttpStatus(response, HttpStatus::kOk)) << response.c_str();
+        // The result of the method is the text of the content, so it stands escaped
+        EXPECT_NE(response.find(R"({\"poked\":true})"), String::npos) << response.c_str();
+        EXPECT_EQ(_pokes, 1);
+        EXPECT_EQ(_caller, "mcp");
+    }
+
+    TEST_F(McpServerTest, ANotificationIsAcceptedWithNoBody) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+
+        const String response = Post(port, R"({"jsonrpc":"2.0","method":"notifications/initialized"})");
+
+        EXPECT_TRUE(HasHttpStatus(response, HttpStatus::kAccepted)) << response.c_str();
+        EXPECT_TRUE(StringView(response).ends_with("\r\n\r\n")) << response.c_str();
+    }
+
+    TEST_F(McpServerTest, AnotherTokenReachesNothing) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+
+        const String response = Post(port, kPoke, "0123456789abcdee");
+
+        EXPECT_TRUE(HasHttpStatus(response, HttpStatus::kUnauthorized)) << response.c_str();
+        _service.Drain();
+        EXPECT_EQ(_pokes, 0);
+    }
+
+    TEST_F(McpServerTest, ACallTheEditorDoesNotAnswerInTimeIsARefusalOfItsId) {
+        McpServer server(_service, _table, Settings(50ms));
+        const uint16_t port = Start(server);
+
+        // Nobody drains until the answer is here
+        Socket client = ConnectLocal(port);
+        ASSERT_TRUE(client.SendAll(BytesOfText(MakeMcpPost(kPoke, kServerToken))));
+        const String response = ReadToEnd(client);
+
+        EXPECT_TRUE(HasHttpStatus(response, HttpStatus::kOk)) << response.c_str();
+        EXPECT_NE(response.find("\"id\":3"), String::npos) << response.c_str();
+        EXPECT_NE(response.find("\"isError\":true"), String::npos) << response.c_str();
+        EXPECT_NE(response.find("timeout:"), String::npos) << response.c_str();
+        // It stayed queued and runs when the editor comes to it, with nobody left to tell
+        _service.Drain();
+        EXPECT_EQ(_pokes, 1);
+    }
+
+    TEST_F(McpServerTest, StopEndsACallThatWaitsForTheStoppingThread) {
+        UniquePtr<McpServer> server = MakeUnique<McpServer>(_service, _table, Settings());
+        const uint16_t port = Start(*server);
+        Socket client = ConnectLocal(port);
+        ASSERT_TRUE(client.SendAll(BytesOfText(MakeMcpPost(kPoke, kServerToken))));
+        ASSERT_TRUE(WaitUntil([&] { return _service.HasQueuedRequests(); }));
+
+        const auto began = std::chrono::steady_clock::now();
+        server->Stop();
+
+        EXPECT_LT(std::chrono::steady_clock::now() - began, kWaitLimit);
+        // The queued call answers after the server is gone
+        server.reset();
+        _service.Drain();
+        EXPECT_EQ(_pokes, 1);
+        _service.Shutdown();
+    }
+
+    TEST_F(McpServerTest, AStoppedServerServesAgain) {
+        McpServer server(_service, _table, Settings());
+        Start(server);
+        server.Stop();
+
+        const String response = Post(Start(server), kPoke);
+
+        EXPECT_TRUE(HasHttpStatus(response, HttpStatus::kOk)) << response.c_str();
+        EXPECT_EQ(_pokes, 1);
+    }
+
+    TEST(McpTokenTest, IsMadeOnceAndKeptForTheUserAlone) {
+        TestTempFolder folder("mcp_token");
+        const String file = folder.PathOf("editor/mcp-token");
+
+        const String token = LoadOrCreateMcpToken(file);
+        const String again = LoadOrCreateMcpToken(file);
+
+        EXPECT_EQ(token.size(), 64u);
+        EXPECT_EQ(again, token);
+#ifndef _WIN32
+        struct stat status{};
+        ASSERT_EQ(::stat(file.c_str(), &status), 0);
+        EXPECT_EQ(status.st_mode & (S_IRWXG | S_IRWXO), 0u);
+#endif
+    }
+
+#ifndef _WIN32
+    TEST(McpTokenTest, ATokenOthersCanReadIsReplaced) {
+        TestTempFolder folder("mcp_open_token");
+        const String file = folder.PathOf("mcp-token");
+        const String token = LoadOrCreateMcpToken(file);
+        ASSERT_EQ(::chmod(file.c_str(), S_IRUSR | S_IWUSR | S_IRGRP), 0);
+
+        const String next = LoadOrCreateMcpToken(file);
+
+        EXPECT_NE(next, token);
+        EXPECT_EQ(ReadTextFile(file).value_or(""), next);
+        struct stat status{};
+        ASSERT_EQ(::stat(file.c_str(), &status), 0);
+        EXPECT_EQ(status.st_mode & (S_IRWXG | S_IRWXO), 0u);
+    }
+#endif
+
+    TEST(McpTokenTest, AFileThatHoldsNoTokenGetsOne) {
+        TestTempFolder folder("mcp_bad_token");
+        const String file = folder.Write("mcp-token", "letmein\n");
+
+        const String token = LoadOrCreateMcpToken(file);
+
+        EXPECT_EQ(token.size(), 64u);
+        EXPECT_EQ(ReadTextFile(file).value_or(""), token);
+    }
+
+    TEST(McpTokenTest, WithoutAFileEveryRunHasItsOwn) {
+        const String first = LoadOrCreateMcpToken("");
+
+        EXPECT_EQ(first.size(), 64u);
+        EXPECT_NE(LoadOrCreateMcpToken(""), first);
+    }
+
+}  // namespace BECore::Tests
