@@ -39,6 +39,7 @@ class Topic:
 
 TOPICS = {
     "start": Topic("what the engine is, how to work with the tools, what needs C++"),
+    "project": Topic("a small game from data alone: the steps from a new folder to playing it", LOCAL),
     "content": Topic("addresses, reading and editing scenes, UI and physics, checking and saving"),
     "bindings": Topic("events that call methods, written as data: buttons, scene switching, state machines"),
     "testing": Topic("playing a game, seeing it, clicking it, reading its log, recording", LOCAL),

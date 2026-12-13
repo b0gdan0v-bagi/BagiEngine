@@ -1,12 +1,14 @@
 """Control smoke test of BagiPlayer (the ctest entry BagiPlayerControlSmoke, `be_add_game_control_tests`).
 
 The real executable on copies of the sample project in a temp folder: the cook of a project, the refusal of a folder that is none, the play of the
-sample in the headless editor and the saves of the editor, which go into the project and never into the checkout. No session leaves a Warning or
-Error in the log. Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
+sample in the headless editor and the saves of the editor, which go into the project and never into the checkout, and the recipe of the MCP guide
+topic `project` on a new project. No session leaves a Warning or Error in the log. Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 """
 
 import argparse
+import ast
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -17,7 +19,9 @@ ENGINE_DIR = Path(os.environ["BAGI_ENGINE_DIR"]) if "BAGI_ENGINE_DIR" in os.envi
 sys.path.insert(0, str(ENGINE_DIR / "tools" / "control"))
 sys.path.insert(0, str(ENGINE_DIR / "tools" / "control" / "tests"))
 
+import bagi_guide  # noqa: E402
 from bagi_control_client import BagiControlClient  # noqa: E402
+from bagi_project import BINDINGS_FILE, create_project  # noqa: E402
 from game_process import preset_executable  # noqa: E402
 from smoke import EXIT_FAILED, SmokeFailure, check, find_ui_element, run_smoke  # noqa: E402
 
@@ -26,6 +30,7 @@ SAMPLE_DIR = PLAYER_DIR / "projects" / "sample"
 CHECKOUT_CONTENT = [ENGINE_DIR / "config", PLAYER_DIR / "config", SAMPLE_DIR]  # what no editor session on a copy may write
 SCENE_CONFIG = Path("config") / "SceneConfig.xml"
 BINDINGS = Path("config") / "SampleBindings.xml"
+RECIPE_BINDINGS = ENGINE_DIR / "tools" / "control" / "guide" / "project-bindings.xml"
 EDITED_WIDTH = 1000  # a referenceWidth that neither scene file holds
 EXIT_NO_PROJECT = 2  # kProjectExitUsage
 RUN_TIMEOUT_SECONDS = 60.0  # of a run with no control API: a cook, a refused start
@@ -120,6 +125,33 @@ def check_save(client: BagiControlClient, project: Path, node: str) -> None:
     check_clean_log(client)
 
 
+def recipe_calls() -> list[tuple[str, dict]]:
+    """The calls of the guide topic `project` as (tool, arguments), so what runs here is the text an agent reads."""
+    code = re.search(r"^```python\n(.*?)^```", bagi_guide.read("project", bagi_guide.LOCAL), re.DOTALL | re.MULTILINE)
+    check(code is not None, "the guide topic project has no python block")
+    return [(line.value.func.id, {word.arg: ast.literal_eval(word.value) for word in line.value.keywords}) for line in ast.parse(code[1]).body]
+
+
+def make_recipe_project(folder: Path, calls: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
+    """Does what the recipe does before the program runs, and answers the calls that are left for the running one."""
+    (made, new), (launched, _), *rest = calls
+    check((made, launched) == ("project_new", "launch_game"), f"the recipe begins with {made} and {launched}")
+    create_project(folder, **{key: value for key, value in new.items() if key != "folder"})
+    shutil.copyfile(RECIPE_BINDINGS, folder / BINDINGS_FILE)
+    return rest
+
+
+def check_recipe(client: BagiControlClient, calls: list[tuple[str, dict]]) -> None:
+    """The tools of the recipe are named as the control methods and take their params, so each call goes to the program as written."""
+    answers = {tool: client.call(tool, arguments) for tool, arguments in calls}
+    checked = answers["content_validate"]
+    check(not checked["errors"] and not checked["warnings"], f"content_validate of the recipe's screen: {checked}")
+    check(answers["ui_click"]["action"] == "Greet", f"the click of the recipe answered {answers['ui_click']}")
+    message = find_ui_element(answers["ui_tree"], "Message")
+    check(message is not None and message["text"] == "Hello from a rule", f"the rule of the recipe did not set the text: {message}")
+    check_clean_log(client)
+
+
 def executable_argument() -> Path | None:
     """The executable run_smoke() will play, for the checks that start it without the control API."""
     parser = argparse.ArgumentParser(add_help=False)
@@ -152,11 +184,15 @@ def main() -> int:
         (bare / SCENE_CONFIG).unlink()
         (bare / "project.xml").write_text('<project name="Bare" startScene="NoProject"/>\n', encoding="utf-8")
 
+        recipe = work / "recipe"
+        calls = make_recipe_project(recipe, recipe_calls())
+
         editor = ["--manual-clock", "--editor"]
         return run_smoke(__doc__, [
             ("play", [*editor, f"--project={played}"], check_play),
             ("save", [*editor, f"--project={saved}"], lambda client, headless: check_save(client, saved, "Screen")),
             ("first save", [*editor, f"--project={bare}"], lambda client, headless: check_save(client, bare, "Message")),
+            ("guide recipe", [*editor, f"--project={recipe}"], lambda client, headless: check_recipe(client, calls)),
         ])
 
 

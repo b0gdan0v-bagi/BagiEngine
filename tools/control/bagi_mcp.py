@@ -18,6 +18,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 import bagi_guide
 import bagi_hints
+import bagi_project
 from bagi_control_client import ControlError
 from bagi_image import ImageError, run_image_diff
 from bagi_session import GameSession, SessionError, event_occurs, pointer_equals
@@ -26,10 +27,11 @@ from bagi_session import version_moved as version_moved_condition
 INSTRUCTIONS = """\
 Plays, tests and edits games of BagiEngine (a C++ engine: scenes of nodes with components) through their control API.
 
-Call guide() first: what the engine is, which tools to use in which order, and what this machine has built. guide("content"), guide("bindings") and
-guide("testing") go deeper.
+Call guide() first: what the engine is, which tools to use in which order, and what this machine has built. guide("project"), guide("content"),
+guide("bindings") and guide("testing") go deeper.
 
-launch_game starts a built game (editor=True to change content), connect reaches one that runs with --control, quit ends it. Content is never written as XML by hand.
+launch_game starts a built game (editor=True to change content), connect reaches one that runs with --control, quit ends it. project_new makes a game
+of data alone. Scenes are never written as XML by hand.
 """
 
 session = GameSession(client_name="mcp")
@@ -47,7 +49,7 @@ def reports_errors(tool: Callable[..., Any]) -> Callable[..., Any]:
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         try:
             return tool(*args, **kwargs)
-        except (ControlError, SessionError, ImageError, bagi_guide.GuideError) as error:
+        except (ControlError, SessionError, ImageError, bagi_guide.GuideError, bagi_project.ProjectError) as error:
             raise ToolError(bagi_hints.explain(error)) from error
 
     return wrapper
@@ -76,6 +78,7 @@ def launch_game(
     density: float | None = None,
     editor: bool = False,
     content_overlay: str = "",
+    project: str = "",
 ) -> dict[str, Any]:
     """Starts a game executable with the control API and connects to it (a game started earlier by this server is stopped).
 
@@ -91,9 +94,25 @@ def launch_game(
     refused with no_active_game until play.
     content_overlay: a folder (made when missing, outside every git repository) that every write through the config save, the node-file save and the mounted paths goes into instead of the content
     files, in either mode; the Generate panel's presets and sets are not redirected. editor_state names the copy in `file` (needs editor).
+    project: the folder of a data-only game (project_new makes one) for the program BagiPlayer to run, relative to where this server runs or absolute.
+    Like content_overlay it is not written into a recording's header, so such a file replays only when the player of it is given the project again.
     Answers the port, the clock status and the games the executable has.
     """
-    return session.launch(exe, headless=headless, manual_clock=manual_clock, preset=preset, game=game, record=record or None, window=window or None, density=density, editor=editor, content_overlay=content_overlay or None)
+    return session.launch(exe, headless=headless, manual_clock=manual_clock, preset=preset, game=game, record=record or None, window=window or None, density=density, editor=editor, content_overlay=content_overlay or None, project=project or None)
+
+
+@server.tool()
+@reports_errors
+def project_new(folder: str, name: str, scenes: list[str] | None = None) -> dict[str, Any]:
+    """Makes the folder of a data-only game, which launch_game(game="BagiPlayer", project=folder) runs; guide("project") has the steps.
+
+    folder: a folder that does not exist or is empty, relative to where this server runs or absolute.
+    name: the name of the game.
+    scenes: the names of its scenes (letters, digits and _), ["Main"] without it. The first is the scene the game starts with and the editor edits.
+    Each scene gets a node `Screen` with an empty UI canvas and a node `Bindings` that runs the bindings document `GameBindings`, which has no rule yet.
+    Answers the absolute folder, the scenes and the files written.
+    """
+    return bagi_project.create_project(folder, name, bagi_project.DEFAULT_SCENES if scenes is None else scenes)
 
 
 @server.tool()

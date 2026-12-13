@@ -6,7 +6,7 @@ BagiEngine is a C++ game engine built on a scene graph. You work on a game throu
 
 - A game has scenes. A scene is a tree of nodes; a node has a name, a draw layer, child nodes and components.
 - A component is a typed set of fields that gives its node a position, a size, a picture, a UI canvas, a physics body, a sound, an animation. list_types(base="IComponent", creatable=True) names them, describe_type(name) says what one holds.
-- Scenes, node files, screens, configs and the sprite library are content files of the game. Change them with the content tools, never by writing their XML by hand.
+- Scenes, node files, screens, configs and the sprite library are content files of the game. Change them with the content tools, never by writing their XML by hand; a bindings document alone is written as a file (topic `bindings`).
 
 ## Two kinds of game
 

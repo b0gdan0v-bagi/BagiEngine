@@ -51,9 +51,13 @@ def test_an_included_file_is_the_one_the_engine_runs_without_its_comments():
 
 
 def test_every_file_of_the_guide_belongs_to_a_topic():
+    included = set(bagi_guide._INCLUDE.findall("\n".join(path.read_text(encoding="utf-8") for path in bagi_guide.GUIDE_DIR.glob("*.md"))))
     for path in bagi_guide.GUIDE_DIR.iterdir():
+        if path.suffix != ".md":
+            assert path.relative_to(bagi_guide.ENGINE_ROOT).as_posix() in included, path.name
+            continue
         topic, *profile = path.name.removesuffix(".md").split(".")
-        assert path.suffix == ".md" and topic in bagi_guide.TOPICS and (not profile or profile[0] in PROFILES), path.name
+        assert topic in bagi_guide.TOPICS and (not profile or profile[0] in PROFILES), path.name
 
 
 def test_every_call_a_topic_writes_is_a_tool_of_every_server_that_serves_it():
