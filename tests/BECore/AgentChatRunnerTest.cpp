@@ -24,9 +24,13 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/Wait.h>
+#include <Events/SubscriptionHolder.h>
 #include <RemoteControl/McpServer.h>
+#include <Widgets/AgentChat/AgentChatPanelModel.h>
 #include <Widgets/AgentChat/AgentChatRunner.h>
 #include <Widgets/AgentChat/AgentChatSession.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -63,6 +67,19 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E cat "${here}/last.jsonl")
         constexpr const char* kSuccess =
             R"json({"type":"result","subtype":"success","is_error":false,"result":"Hello","session_id":"s-1","total_cost_usd":0.5,"usage":{"input_tokens":10,"output_tokens":4}}
 )json";
+
+        class ToastTexts : public SubscriptionHolder {
+        public:
+            ToastTexts() {
+                Subscribe<EditorToastEvent, &ToastTexts::OnToast>(this);
+            }
+
+            void OnToast(const EditorToastEvent& event) {
+                texts.push_back(event.text);
+            }
+
+            Vector<String> texts;
+        };
 
         class AgentChatRunnerTest : public ::testing::Test {
         protected:
@@ -368,12 +385,37 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E cat "${here}/last.jsonl")
         EXPECT_EQ(Steps(), Vector<String>{String("agentchat: agent: add")});
     }
 
-    TEST_F(AgentChatRunnerTest, TheSetupLineNamesThePortAndTheTokenOfThePersonsAgent) {
-        const String line = Format("claude mcp add --transport http bagi-editor http://127.0.0.1:{}/mcp --header \"Authorization: Bearer {}\"", _port, kServerToken);
-        EXPECT_EQ(Require(_runner->MakeSetupLine()), line);
+    TEST_F(AgentChatRunnerTest, TheSetupLineGoesToTheClipboardAndToNothingElse) {
+        AgentChatPanelModel model;
+        Vector<String> copied;
+        AgentChatPanelServices services;
+        services.session = &_session;
+        services.control = &_service;
+        services.runner = _runner.get();
+        services.mcpStatus = [this] { return ControlServerStatus{.listening = true, .port = _port}; };
+        services.copyText = [&copied](StringView text) {
+            copied.emplace_back(text.data(), text.size());
+            return true;
+        };
+        model.SetServices(std::move(services));
+        ToastTexts toasts;
 
+        const PoolString command = EditorCommandIds::kAgentChatCopySetup;
+        ASSERT_TRUE(model.RunCommand(command.ToStringView(), {}));
+
+        const String line = Format("claude mcp add --transport http bagi-editor http://127.0.0.1:{}/mcp --header \"Authorization: Bearer {}\"", _port, kServerToken);
+        EXPECT_EQ(copied, Vector<String>{line});
+        ASSERT_EQ(toasts.texts.size(), 1u);
+        EXPECT_EQ(toasts.texts[0].find(kServerToken.data(), 0, kServerToken.size()), String::npos);
+        for (const AgentChatMessage& message : _session.GetMessages()) {
+            EXPECT_EQ(message.text.find(kServerToken.data(), 0, kServerToken.size()), String::npos);
+        }
+    }
+
+    TEST_F(AgentChatRunnerTest, ThereIsNoSetupLineWithoutAServer) {
         _runner->SetServer(nullptr);
         EXPECT_FALSE(_runner->MakeSetupLine());
+        EXPECT_FALSE(_runner->IsConnected()) << "the turns had nowhere to go";
     }
 
     TEST(AgentChatGroupLabelTest, IsTheFirstLineThatShowsSomethingCutAtACharacter) {

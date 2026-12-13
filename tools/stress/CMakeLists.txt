@@ -79,6 +79,15 @@ if(ENGINE_BUILD_TESTS)
                 RESOURCE_LOCK bagi_control_smoke
                 LABELS smoke
             )
+            # the chat whose agent is inside the editor, over the fake `claude` of tools/agentchat: Start, a turn, Revert turn
+            add_test(NAME BagiEditorAgentChatSmoke
+                COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/agentchat/runner_check.py --exe $<TARGET_FILE:BagiStress>)
+            set_tests_properties(BagiEditorAgentChatSmoke PROPERTIES
+                SKIP_RETURN_CODE 77
+                TIMEOUT 120
+                RESOURCE_LOCK bagi_control_smoke
+                LABELS smoke
+            )
         endif()
     endif()
     # the cook of the app's content, read back against the XML: every config of the engine, including the widgets

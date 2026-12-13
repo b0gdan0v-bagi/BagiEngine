@@ -54,7 +54,7 @@ For a tool of this machine that speaks HTTP (an agent's MCP client). Unlike the 
 
 ## The editor's MCP server
 
-`--mcp` (`.claude/rules/control-startup.md`); what is said over it: `BECore/Mcp/CLAUDE.md`. `Application` owns it, only in a build with the editor.
+`--mcp` (`.claude/rules/control-startup.md`), and the Chat panel's Start and Copy setup line turn it on in a running editor; what is said over it: `BECore/Mcp/CLAUDE.md`. `Application` owns it, only in a build with the editor.
 
 - One `POST` is one message and its answer: 200 with the JSON, or 202 with nothing for a notification. No session and no event stream.
 - The calls are posted as the local client `mcp`, one for the whole server, so they run in the order they arrive and the Activity panel and the edit history name them.

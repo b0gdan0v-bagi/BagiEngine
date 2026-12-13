@@ -118,6 +118,7 @@ namespace BECore {
                 {kAgentChatAttachSelection, "Agent Chat: Attach Selection", std::nullopt, false},
                 {kAgentChatDropCitation, "Agent Chat: Drop Citation", std::nullopt, false},
                 {kAgentChatRevert, "Agent Chat: Revert Turn", std::nullopt, false},
+                {kAgentChatCopySetup, "Agent Chat: Copy Setup Line", std::nullopt, false},
                 {kViewHistory, "History", std::nullopt, true},
                 {kHistoryJump, "History: Jump To Step", std::nullopt, false},
                 {kViewPhysics, "Physics", std::nullopt, true},

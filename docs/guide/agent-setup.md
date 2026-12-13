@@ -131,7 +131,9 @@ The agent can also work with a game that you started. Start the program with `--
 
 A running editor can serve your agent itself. The agent then works on what you have open: it reads and changes the scene and the content files, undoes, saves and takes a picture of the viewport. It does not start, play or click the game; for that use the server above.
 
-Start the editor with `--editor --mcp`. With the player and the project from "Try it":
+There are two ways to use it. The [Chat panel](editor.md#the-chat-panel) of the editor needs no setup: press **Start the agent** and the editor runs your `claude` for you. To use your agent in its own window, give it the address and the token of the server. **Copy setup line** in the Chat panel turns the server on and copies the whole Claude Code line, so you can skip to pasting it.
+
+To do it by hand, start the editor with `--editor --mcp`. With the player and the project from "Try it":
 
 <!-- illustration: the folder is the one your agent made -->
 ```bash
