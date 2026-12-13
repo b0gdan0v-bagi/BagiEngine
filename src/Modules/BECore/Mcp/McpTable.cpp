@@ -1,0 +1,226 @@
+#include "McpTable.h"
+
+#include <BECore/Control/JsonTape.h>
+#include <BECore/Control/JsonView.h>
+#include <BECore/Control/JsonViewOps.h>
+#include <BECore/Control/JsonWriter.h>
+#include <BECore/File/File.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
+
+namespace BECore {
+
+    namespace {
+
+        /// Below the `assets` of the engine
+        constexpr StringView kTableFile = "mcp/editor.json";
+
+        namespace Keys {
+            constexpr StringView kServer = "server";
+            constexpr StringView kInstructions = "instructions";
+            constexpr StringView kChat = "chat";
+            constexpr StringView kSystemPrompt = "systemPrompt";
+            constexpr StringView kTools = "tools";
+            constexpr StringView kName = "name";
+            constexpr StringView kDescription = "description";
+            constexpr StringView kInputSchema = "inputSchema";
+            constexpr StringView kRequired = "required";
+            constexpr StringView kRun = "run";
+            constexpr StringView kRenames = "renames";
+            constexpr StringView kWrites = "writes";
+            constexpr StringView kEndsGroup = "endsGroup";
+            constexpr StringView kGuide = "guide";
+            constexpr StringView kHints = "hints";
+            constexpr StringView kDeniedBuiltIns = "deniedBuiltIns";
+        }  // namespace Keys
+
+        namespace RunNames {
+            constexpr StringView kCall = "call";
+            constexpr StringView kGuide = "guide";
+            constexpr StringView kImage = "image";
+        }  // namespace RunNames
+
+        bool ReadMember(JsonView object, StringView key, String& out) {
+            const Optional<JsonView> member = object.Find(key);
+            return member && member->ReadText(out);
+        }
+
+        bool ReadMember(JsonView object, StringView key, bool& out) {
+            const Optional<JsonView> member = object.Find(key);
+            const Optional<bool> value = member ? member->AsBool() : std::nullopt;
+            out = value.value_or(false);
+            return value.has_value();
+        }
+
+        bool ReadStrings(JsonView array, Vector<String>& out) {
+            if (!array.IsArray()) {
+                return false;
+            }
+            for (const JsonView item : array.Items()) {
+                if (!item.ReadText(out.emplace_back())) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        Optional<McpToolRun> ParseRun(StringView name) {
+            if (name == RunNames::kCall) {
+                return McpToolRun::Call;
+            }
+            if (name == RunNames::kGuide) {
+                return McpToolRun::Guide;
+            }
+            if (name == RunNames::kImage) {
+                return McpToolRun::Image;
+            }
+            return std::nullopt;
+        }
+
+        /// Reads one item of `tools` into @p tool and appends what `tools/list` says of it to @p list
+        bool ReadTool(JsonView item, McpTool& tool, JsonWriter& list) {
+            String run;
+            String description;
+            const Optional<JsonView> schema = item.Find(Keys::kInputSchema);
+            const Optional<JsonView> renames = item.Find(Keys::kRenames);
+            if (!ReadMember(item, Keys::kName, tool.name) || !ReadMember(item, Keys::kDescription, description) || !ReadMember(item, Keys::kRun, run) || !schema || !schema->IsObject() || !renames ||
+                !renames->IsObject() || !ReadMember(item, Keys::kWrites, tool.writes) || !ReadMember(item, Keys::kEndsGroup, tool.endsGroup)) {
+                return false;
+            }
+            const Optional<McpToolRun> parsedRun = ParseRun(run);
+            if (!parsedRun) {
+                return false;
+            }
+            tool.run = *parsedRun;
+            for (const JsonMember member : renames->Members()) {
+                McpRename& rename = tool.renames.emplace_back();
+                if (!member.key.ReadText(rename.argument) || !member.value.ReadText(rename.param)) {
+                    return false;
+                }
+            }
+            const Optional<JsonView> required = schema->Find(Keys::kRequired);
+            if (required && !ReadStrings(*required, tool.required)) {
+                return false;
+            }
+
+            list.BeginObject();
+            list.Member(Keys::kDescription, StringView(description));
+            list.Key(Keys::kInputSchema);
+            WriteJson(list, *schema);
+            list.Member(Keys::kName, StringView(tool.name));
+            list.EndObject();
+            return true;
+        }
+
+    }  // namespace
+
+    std::expected<IntrusivePtr<McpTable>, String> McpTable::Parse(StringView json) {
+        const auto wrong = [](StringView part) { return std::unexpected(Format("the MCP table is wrong at '{}'", part)); };
+
+        JsonTape tape;
+        if (const auto parsed = tape.Parse(json); !parsed) {
+            return std::unexpected(Format("the MCP table is no JSON: {} at offset {}", parsed.error().message, parsed.error().offset));
+        }
+        const JsonView root(tape, 0);
+        IntrusivePtr<McpTable> table = New<McpTable>(PassKey<McpTable>{});
+
+        if (!ReadMember(root, Keys::kServer, table->_serverName)) {
+            return wrong(Keys::kServer);
+        }
+        if (!ReadMember(root, Keys::kInstructions, table->_instructions)) {
+            return wrong(Keys::kInstructions);
+        }
+        const Optional<JsonView> chat = root.Find(Keys::kChat);
+        if (!chat || !ReadMember(*chat, Keys::kInstructions, table->_chatInstructions) || !ReadMember(*chat, Keys::kSystemPrompt, table->_chatSystemPrompt)) {
+            return wrong(Keys::kChat);
+        }
+
+        const Optional<JsonView> tools = root.Find(Keys::kTools);
+        if (!tools || !tools->IsArray()) {
+            return wrong(Keys::kTools);
+        }
+        JsonWriter list(table->_toolsList);
+        list.BeginObject();
+        list.Key(Keys::kTools);
+        list.BeginArray();
+        for (const JsonView item : tools->Items()) {
+            if (!ReadTool(item, table->_tools.emplace_back(), list)) {
+                return wrong(Keys::kTools);
+            }
+        }
+        list.EndArray();
+        list.EndObject();
+
+        const auto readTexts = [&root](StringView key, Vector<Text>& out) {
+            const Optional<JsonView> object = root.Find(key);
+            if (!object || !object->IsObject()) {
+                return false;
+            }
+            for (const JsonMember member : object->Members()) {
+                Text& text = out.emplace_back();
+                if (!member.key.ReadText(text.key) || !member.value.ReadText(text.value)) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        if (!readTexts(Keys::kGuide, table->_guide)) {
+            return wrong(Keys::kGuide);
+        }
+        for (const Text& topic : table->_guide) {
+            if (!table->_topicNames.empty()) {
+                table->_topicNames.append(", ");
+            }
+            table->_topicNames.append(topic.key);
+        }
+        if (!readTexts(Keys::kHints, table->_hints)) {
+            return wrong(Keys::kHints);
+        }
+        const Optional<JsonView> denied = root.Find(Keys::kDeniedBuiltIns);
+        if (!denied || !ReadStrings(*denied, table->_deniedBuiltIns)) {
+            return wrong(Keys::kDeniedBuiltIns);
+        }
+        return table;
+    }
+
+    std::expected<IntrusivePtr<McpTable>, String> McpTable::LoadEngine(const FileSystem& fileSystem) {
+        const Vector<Path> layers = fileSystem.GetMountLayers(MountPoints::assets);
+        if (layers.empty()) {
+            return std::unexpected(String("no assets folder is mounted, so there is no MCP table"));
+        }
+        const Path file = layers.front() / kTableFile;
+        const auto text = ReadTextFile(file.View());
+        if (!text) {
+            return std::unexpected(text.error());
+        }
+        return Parse(*text);
+    }
+
+    const McpTool* McpTable::FindTool(StringView name) const {
+        for (const McpTool& tool : _tools) {
+            if (StringView(tool.name) == name) {
+                return &tool;
+            }
+        }
+        return nullptr;
+    }
+
+    const String* McpTable::FindTopic(StringView topic) const {
+        for (const Text& entry : _guide) {
+            if (StringView(entry.key) == topic) {
+                return &entry.value;
+            }
+        }
+        return nullptr;
+    }
+
+    const String* McpTable::FindHint(StringView code) const {
+        for (const Text& entry : _hints) {
+            if (StringView(entry.key) == code) {
+                return &entry.value;
+            }
+        }
+        return nullptr;
+    }
+
+}  // namespace BECore

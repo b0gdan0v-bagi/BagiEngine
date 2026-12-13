@@ -1,0 +1,304 @@
+// The MCP protocol of the editor over a ControlService with the scene methods: what a client of an agent sends and reads back.
+
+#include <BECore/Control/ControlBuiltins.h>
+#include <BECore/Control/ControlCall.h>
+#include <BECore/Control/ControlService.h>
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Mcp/McpProtocol.h>
+#include <BECore/Mcp/McpTable.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneControl.h>
+#include <BECore/Scene/SceneControlStructure.h>
+#include <BECore/Scene/SceneControlUndo.h>
+#include <BECore/Scene/SceneManager.h>
+#include <Common/ControlTestSupport.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr const char* kMcpScenes = R"(
+<SceneManager><scenes><scene type="Scene" name="Main"><nodes>
+  <node name="Thing"><components><component type="TransformComponent" x="1" y="2"/></components></node>
+</nodes></scene></scenes></SceneManager>)";
+
+        class McpProtocolTest : public ::testing::Test {
+        protected:
+            static void SetUpTestSuite() {
+                EngineEnvironment::EnsureCoreServices();
+            }
+
+            void SetUp() override {
+                auto table = McpTable::LoadEngine(CoreManager::GetFileSystem());
+                ASSERT_TRUE(table.has_value()) << table.error().c_str();
+                _table = std::move(*table);
+
+                XmlDeserializer deserializer;
+                ASSERT_TRUE(deserializer.LoadFromString(kMcpScenes));
+                _manager = New<SceneManager>();
+                _manager->Deserialize(deserializer);
+                ASSERT_FALSE(deserializer.HasErrors());
+                _manager->Initialize();
+                // Outside the authoring mode a client may only name what the pool holds
+                const PoolString fresh = "Fresh"_intern;
+                ASSERT_FALSE(fresh.Empty());
+
+                RegisterControlBuiltins(_service);
+                const auto scene = [this] { return _manager->GetActiveScene(); };
+                RegisterSceneControl(_service, scene, {}, &_history);
+                RegisterSceneStructureControl(_service, scene, [] { return false; }, _history);
+                RegisterSceneUndoControl(_service, scene, _history);
+                _client = _service.OpenLocalClient("mcp");
+            }
+
+            void TearDown() override {
+                _history.Clear();
+                _manager.Reset();
+            }
+
+            /// Sends @p message and runs the main-thread side; `_answered` says whether the protocol has called back
+            void Send(StringView message) {
+                _answered = false;
+                _response.reset();
+                HandleMcpMessage(_table, message, _service, _client, [this](Optional<String> response) {
+                    EXPECT_FALSE(_answered);
+                    _answered = true;
+                    _response = std::move(response);
+                });
+                _service.Drain();
+            }
+
+            /// The answer of the request @p method with @p params (JSON text, empty for none)
+            ControlReply Request(StringView method, StringView params = {}) {
+                String message = Format(R"({{"jsonrpc":"2.0","id":7,"method":"{}")", method);
+                if (!params.empty()) {
+                    message.append(R"(,"params":)");
+                    message.append(params.data(), params.size());
+                }
+                message.append("}");
+                Send(message);
+                return ControlReply(Require(_response));
+            }
+
+            ControlReply CallTool(StringView name, StringView arguments = "{}") {
+                return Request("tools/call", Format(R"({{"name":"{}","arguments":{}}})", name, arguments));
+            }
+
+            static String ContentOf(const ControlReply& reply, StringView member) {
+                const JsonView content = MemberOf(reply.Result(), "content");
+                for (const JsonView item : content.Items()) {
+                    return StringOf(item, member);
+                }
+                return {};
+            }
+
+            static bool IsToolError(const ControlReply& reply) {
+                return BoolOf(reply.Result(), "isError").value_or(false);
+            }
+
+            static int64_t ErrorCodeOf(const ControlReply& reply) {
+                return IntOf(MemberOf(reply.View(), "error"), "code").value_or(0);
+            }
+
+            /// Replaces the handler of @p method with one that keeps the params it was given
+            void Record(StringView method) {
+                _service.RegisterHandler(method, [this](ControlCall& call) {
+                    _recorded = String(call.Params().Raw());
+                    call.ReplyEmpty();
+                });
+            }
+
+            IntrusivePtr<McpTable> _table;
+            SceneEditHistory _history;  // before the service: its handlers hold it
+            IntrusivePtr<SceneManager> _manager;
+            ControlService _service;
+            IntrusivePtr<ControlClient> _client;
+            Optional<String> _response;
+            bool _answered = false;
+            String _recorded;
+        };
+
+    }  // namespace
+
+    TEST_F(McpProtocolTest, InitializeAnswersTheRevisionTheClientAskedForOrTheNewestOfTheHandshake) {
+        const ControlReply known = Request("initialize", R"({"protocolVersion":"2025-03-26","capabilities":{}})");
+        EXPECT_EQ(StringOf(known.Result(), "protocolVersion"), "2025-03-26");
+        EXPECT_EQ(StringOf(MemberOf(known.Result(), "serverInfo"), "name"), _table->GetServerName());
+        EXPECT_EQ(StringOf(known.Result(), "instructions"), _table->GetInstructions());
+        EXPECT_TRUE(MemberOf(MemberOf(known.Result(), "capabilities"), "tools").IsObject());
+
+        EXPECT_EQ(StringOf(Request("initialize", R"({"protocolVersion":"2026-07-28"})").Result(), "protocolVersion"), "2025-11-25");
+    }
+
+    TEST_F(McpProtocolTest, WhatIsNoRequestOfTheProtocolGetsTheErrorOfJsonRpc) {
+        struct Case {
+            StringView message;
+            int64_t code;
+            StringView id;
+        };
+        const String deep = Format("{}{}", String(ControlService::kMaxRequestDepth + 1, '['), String(ControlService::kMaxRequestDepth + 1, ']'));
+        const Case cases[] = {
+            {"{", -32700, "null"},
+            {deep, -32600, "null"},
+            {R"([{"jsonrpc":"2.0","id":1,"method":"ping"}])", -32600, "null"},
+            {R"({"jsonrpc":"2.0","id":true,"method":"ping"})", -32600, "null"},
+            {R"({"id":1,"method":"ping"})", -32600, "1"},
+            {R"({"jsonrpc":"2.0","id":1})", -32600, "1"},
+            {R"({"jsonrpc":"2.0","id":"a","method":"ping","params":[]})", -32602, R"("a")"},
+            // What a client of a newer revision opens with: it falls back to `initialize` on this
+            {R"({"jsonrpc":"2.0","id":1,"method":"server/discover"})", -32601, "1"},
+        };
+        for (const Case& test : cases) {
+            Send(test.message);
+            const ControlReply reply(Require(_response));
+            EXPECT_EQ(ErrorCodeOf(reply), test.code) << test.message.data();
+            EXPECT_EQ(reply.IdText(), test.id) << test.message.data();
+        }
+        EXPECT_TRUE(Request("ping").Result().IsObject());
+    }
+
+    TEST_F(McpProtocolTest, ANotificationAndAResponseGetNoAnswerAndRunNothing) {
+        Record("scene_add_node");
+        for (const StringView message :
+             {StringView(R"({"jsonrpc":"2.0","method":"notifications/initialized"})"),
+              StringView(R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"scene_add_node","arguments":{"name":"Fresh"}}})"), StringView(R"({"jsonrpc":"2.0","id":1,"result":{}})")}) {
+            Send(message);
+            EXPECT_TRUE(_answered);
+            EXPECT_FALSE(_response.has_value()) << message.data();
+        }
+        EXPECT_TRUE(_recorded.empty());
+    }
+
+    TEST_F(McpProtocolTest, ListsTheToolsOfTheTableWithTheirSchemas) {
+        const ControlReply reply = Request("tools/list");
+        const JsonView tools = MemberOf(reply.Result(), "tools");
+        ASSERT_EQ(tools.Size(), _table->GetTools().size());
+        size_t index = 0;
+        for (const JsonView tool : tools.Items()) {
+            EXPECT_EQ(StringOf(tool, "name"), _table->GetTools()[index++].name);
+            EXPECT_FALSE(StringOf(tool, "description").empty());
+            EXPECT_TRUE(MemberOf(tool, "inputSchema").IsObject());
+        }
+    }
+
+    TEST_F(McpProtocolTest, AToolCallRunsTheMethodAsTheClientAndAnswersItsResult) {
+        const ControlReply added = CallTool("scene_add_node", R"({"name":"Fresh"})");
+        EXPECT_FALSE(IsToolError(added));
+        const ControlReply answer(ContentOf(added, "text"));
+        EXPECT_EQ(StringOf(answer.View(), "node"), "Fresh");
+
+        const ControlReply history(ContentOf(CallTool("history"), "text"));
+        EXPECT_NE(String(history.Text()).find(R"("author":"mcp")"), String::npos) << history.Text().data();
+    }
+
+    TEST_F(McpProtocolTest, AMethodThatIsNoToolOfTheTableIsNeverPosted) {
+        size_t calls = 0;
+        const auto count = [&calls](ControlCall& call) {
+            ++calls;
+            call.ReplyEmpty();
+        };
+        for (const StringView name : {StringView("quit"), StringView("call_method"), StringView("batch"), StringView("set_property")}) {
+            _service.RegisterHandler(name, count);
+            EXPECT_EQ(ErrorCodeOf(CallTool(name)), -32602) << name.data();
+            EXPECT_FALSE(_service.HasQueuedRequests());
+        }
+        EXPECT_EQ(calls, 0u);
+        EXPECT_EQ(ErrorCodeOf(Request("quit")), -32601);
+    }
+
+    TEST_F(McpProtocolTest, ANullArgumentIsLeftOutUnlessTheSchemaRequiresIt) {
+        Record("scene_add_node");
+        CallTool("scene_add_node", R"({"name":"Fresh","parent":null,"index":null})");
+        EXPECT_EQ(_recorded, R"({"name":"Fresh"})");
+
+        // Its `null` parent is the scene root, not an argument left out
+        Record("scene_move_node");
+        CallTool("scene_move_node", R"({"node":3,"parent":null})");
+        EXPECT_EQ(_recorded, R"({"node":3,"parent":null})");
+    }
+
+    TEST_F(McpProtocolTest, AnArgumentReachesTheMethodUnderTheNameTheMethodReads) {
+        Record("viewport_screenshot");
+        CallTool("viewport_screenshot", R"({"max_size":64})");
+        EXPECT_EQ(_recorded, R"({"maxSize":64})");
+    }
+
+    TEST_F(McpProtocolTest, ARefusalOfTheEditorIsAResultTheModelReadsWithTheHint) {
+        const ControlReply reply = CallTool("scene_get", R"({"node":"Nope","component":"TransformComponent"})");
+        EXPECT_TRUE(IsToolError(reply));
+        const String text = ContentOf(reply, "text");
+        EXPECT_TRUE(StringView(text).starts_with("node_not_found: ")) << text.c_str();
+        EXPECT_NE(text.find(Require(_table->FindHint("node_not_found"))), String::npos) << text.c_str();
+    }
+
+    TEST_F(McpProtocolTest, ADeferredCallAnswersWhenItsFramesHavePassedAndAPictureIsAnImage) {
+        _service.RegisterHandler("viewport_screenshot", [](ControlCall& call) {
+            call.DeferFrames(2, [](ControlCall& done) {
+                done.Reply([](JsonWriter& writer) {
+                    writer.BeginObject();
+                    writer.Member("png_base64", "QUJD");
+                    writer.EndObject();
+                });
+            });
+        });
+        Send(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"viewport_screenshot"}})");
+        _service.EndFrame();
+        EXPECT_FALSE(_answered);
+        _service.EndFrame();
+        const ControlReply reply(Require(_response));
+        EXPECT_EQ(ContentOf(reply, "type"), "image");
+        EXPECT_EQ(ContentOf(reply, "mimeType"), "image/png");
+        EXPECT_EQ(ContentOf(reply, "data"), "QUJD");
+    }
+
+    TEST_F(McpProtocolTest, AnEditorThatShutsDownAnswersTheCallThatWaits) {
+        _service.RegisterHandler("scene_tree", [](ControlCall& call) { call.DeferFrames(100, [](ControlCall& done) { done.ReplyEmpty(); }); });
+        Send(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scene_tree"}})");
+        EXPECT_FALSE(_answered);
+        _service.Shutdown();
+        const ControlReply reply(Require(_response));
+        EXPECT_TRUE(IsToolError(reply));
+        EXPECT_TRUE(StringView(ContentOf(reply, "text")).starts_with("shutting_down: "));
+    }
+
+    TEST_F(McpProtocolTest, TheGuideIsAnsweredFromTheTableWithoutTheEditor) {
+        _service.Shutdown();
+        EXPECT_EQ(ContentOf(CallTool("guide"), "text"), Require(_table->FindTopic("start")));
+        EXPECT_EQ(ContentOf(CallTool("guide", R"({"topic":"content"})"), "text"), Require(_table->FindTopic("content")));
+
+        const ControlReply unknown = CallTool("guide", R"({"topic":"testing"})");
+        EXPECT_TRUE(IsToolError(unknown));
+        EXPECT_NE(ContentOf(unknown, "text").find(_table->GetTopicNames()), String::npos);
+    }
+
+    TEST_F(McpProtocolTest, ALayerAboveTheEngineCannotReplaceTheTable) {
+        const TestTempFolder project("be_mcp_project");
+        MakeDirectory(project.PathOf("assets/mcp"));
+        project.Write("assets/mcp/editor.json", "{}");
+
+        FileSystem fileSystem;
+        fileSystem.AddContentRoot(Path(BagiContentRoots::kEngine));
+        fileSystem.AddContentRoot(Path(StringView(project.PathOf("."))));
+        fileSystem.Initialize();
+
+        const auto table = McpTable::LoadEngine(fileSystem);
+        ASSERT_TRUE(table.has_value()) << table.error().c_str();
+        EXPECT_EQ((*table)->GetTools().size(), _table->GetTools().size());
+    }
+
+    TEST_F(McpProtocolTest, ATableThatIsNotWholeIsRefusedWithTheWrongPart) {
+        const auto empty = McpTable::Parse("{}");
+        ASSERT_FALSE(empty.has_value());
+        EXPECT_NE(empty.error().find("server"), String::npos) << empty.error().c_str();
+    }
+
+}  // namespace BECore::Tests

@@ -1,0 +1,28 @@
+#pragma once
+
+#include <BECore/Control/ControlClient.h>
+#include <BECore/Mcp/McpTable.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
+
+namespace BECore {
+
+    class ControlService;
+
+    /// The answer to one MCP message: the JSON text of the response, or nothing for a message that gets none (a notification, a response of the client)
+    using McpReplyFn = MoveOnlyFunction<void(Optional<String> response)>;
+
+    /**
+     * @brief Takes one JSON-RPC message of an MCP client and answers it. No transport: Streamable HTTP, without its session and event stream.
+     *
+     * `initialize`, `ping`, `tools/list` and `tools/call`; every other request is "method not found", which is also how a client of a newer revision
+     * learns to fall back to `initialize`. A tool of @p table is the control method of its name, posted to @p service as @p client with the
+     * arguments as params; a name that is not in the table is never posted.
+     *
+     * @p done is called once: before this returns for what needs no editor, else when the service answers, on the main thread (on the calling one after
+     * the service was shut down). Never, when the service is destroyed with the call still queued: who waits for it bounds the wait. Any thread.
+     */
+    void HandleMcpMessage(const IntrusivePtr<McpTable>& table, StringView message, ControlService& service, const IntrusivePtr<ControlClient>& client, McpReplyFn done);
+
+}  // namespace BECore

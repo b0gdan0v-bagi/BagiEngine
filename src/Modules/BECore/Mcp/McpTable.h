@@ -1,0 +1,123 @@
+#pragma once
+
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/RefCounted/RefCounted.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/PassKey.h>
+#include <expected>
+
+namespace BECore {
+
+    class FileSystem;
+
+    /// How a tool of the table is served
+    CORE_ENUM(McpToolRun, uint8_t,
+              Call,   ///< the control method of the tool's name
+              Guide,  ///< the guide topics of the table, with no editor
+              Image)  ///< the control method, whose `png_base64` is answered as an image
+
+    /// An argument the control method names otherwise
+    struct McpRename {
+        String argument;
+        String param;
+    };
+
+    /// What a call of one tool needs; its name, description and schema are only listed
+    struct McpTool {
+        String name;
+        McpToolRun run = McpToolRun::Call;
+        Vector<McpRename> renames;
+        /// The arguments the schema requires: a `null` one of them is sent, any other `null` argument is left out
+        Vector<String> required;
+        /// Changes content, so a chat turn opens its edit group before it
+        bool writes = false;
+        /// Splits the history of a chat turn: the group is committed before it
+        bool endsGroup = false;
+    };
+
+    /**
+     * @brief What the editor's MCP server serves: `assets/mcp/editor.json`, generated from the Python tool definitions
+     * (tools/control/CLAUDE.md, "The editor's own MCP server").
+     *
+     * It is the allowlist too: a method that is not a tool of the table is not reachable over MCP. Immutable once made, so any thread may read it.
+     */
+    class McpTable : public RefCountedAtomic {
+    public:
+        /// @p json is the text of the file. The error says which part of it is wrong
+        [[nodiscard]] static std::expected<IntrusivePtr<McpTable>, String> Parse(StringView json);
+
+        /**
+         * @brief The table of the engine's own `assets`, the lowest layer of the mount point, whatever lies above it
+         *
+         * A game, a project or a content overlay replaces any other content file, but not this one: a project somebody else made would then add
+         * tools or rewrite the guide the person's agent reads.
+         */
+        [[nodiscard]] static std::expected<IntrusivePtr<McpTable>, String> LoadEngine(const FileSystem& fileSystem);
+
+        explicit McpTable(PassKey<McpTable>) {}
+
+        /// The tool called @p name, null for a name that is none
+        [[nodiscard]] const McpTool* FindTool(StringView name) const;
+
+        [[nodiscard]] const Vector<McpTool>& GetTools() const {
+            return _tools;
+        }
+
+        /// The `result` of `tools/list`, as JSON text
+        [[nodiscard]] const String& GetToolsListResult() const {
+            return _toolsList;
+        }
+
+        [[nodiscard]] const String& GetServerName() const {
+            return _serverName;
+        }
+
+        [[nodiscard]] const String& GetInstructions() const {
+            return _instructions;
+        }
+
+        /// The instructions of the server a chat turn of the editor runs against
+        [[nodiscard]] const String& GetChatInstructions() const {
+            return _chatInstructions;
+        }
+
+        [[nodiscard]] const String& GetChatSystemPrompt() const {
+            return _chatSystemPrompt;
+        }
+
+        /// The tools of the agent's own program that a chat turn switches off
+        [[nodiscard]] const Vector<String>& GetDeniedBuiltIns() const {
+            return _deniedBuiltIns;
+        }
+
+        /// The text of a guide topic, null for a topic that is none
+        [[nodiscard]] const String* FindTopic(StringView topic) const;
+
+        /// The names of the topics, `, ` between them
+        [[nodiscard]] const String& GetTopicNames() const {
+            return _topicNames;
+        }
+
+        /// What to do after a refusal with @p code, null for a code with no hint
+        [[nodiscard]] const String* FindHint(StringView code) const;
+
+    private:
+        struct Text {
+            String key;
+            String value;
+        };
+
+        Vector<McpTool> _tools;
+        Vector<Text> _guide;
+        Vector<Text> _hints;
+        Vector<String> _deniedBuiltIns;
+        String _toolsList;
+        String _topicNames;
+        String _serverName;
+        String _instructions;
+        String _chatInstructions;
+        String _chatSystemPrompt;
+    };
+
+}  // namespace BECore

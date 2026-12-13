@@ -1,0 +1,69 @@
+// Every tool of the MCP table is a method the editor registers. A file of its own: two of them come from editor widgets.
+
+#include <BECore/Control/ControlBuiltins.h>
+#include <BECore/Control/ControlService.h>
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Mcp/McpTable.h>
+#include <BECore/Scene/SceneControl.h>
+#include <BECore/Scene/SceneControlComponents.h>
+#include <BECore/Scene/SceneControlLists.h>
+#include <BECore/Scene/SceneControlPut.h>
+#include <BECore/Scene/SceneControlSnapshot.h>
+#include <BECore/Scene/SceneControlStructure.h>
+#include <BECore/Scene/SceneControlUndo.h>
+#include <BECore/Scene/SceneNodeControl.h>
+#include <BECore/Scene/SceneSaveControl.h>
+#include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/ContentValidateControl.h>
+#include <BECore/Widgets/DocumentControl.h>
+#include <BECore/Widgets/EditorDocuments.h>
+#include <BECore/Widgets/EditorStateControl.h>
+#include <Common/EngineEnvironment.h>
+#include <Widgets/SceneEditor/EditorSelectionControl.h>
+#include <Widgets/Viewport/ViewportCapture.h>
+#include <Widgets/Viewport/ViewportControl.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    TEST(McpToolMethodsTest, EveryToolOfTheTableIsAMethodOfTheEditorOrTheGuide) {
+        EngineEnvironment::EnsureCoreServices();
+        const auto table = McpTable::LoadEngine(CoreManager::GetFileSystem());
+        ASSERT_TRUE(table.has_value()) << table.error().c_str();
+
+        // The handlers are only registered, never called, so what they would reach is not made
+        SceneEditHistory history;
+        ContentDocuments documents;
+        EditorDocuments panels;
+        ViewportCaptureSlot viewport;
+        ControlService service;
+        const auto scene = []() -> Scene* { return nullptr; };
+        const auto editor = [] { return true; };
+        RegisterControlBuiltins(service);
+        RegisterSceneControl(service, scene, {}, &history);
+        RegisterSceneNodeControl(service, scene, &history);
+        RegisterSceneSnapshotControl(service, scene);
+        RegisterSceneStructureControl(service, scene, [] { return false; }, history);
+        RegisterSceneComponentsControl(service, scene, history);
+        RegisterSceneListsControl(service, scene, history);
+        RegisterScenePutControl(service, scene, [] { return false; }, history);
+        RegisterSceneSaveControl(service, scene, []() -> ConfigManager* { return nullptr; });
+        RegisterSceneUndoControl(service, scene, history, {&documents, &panels, editor});
+        RegisterDocumentControl(service, documents, panels, editor);
+        RegisterContentValidateControl(service, {scene, []() -> ConfigManager* { return nullptr; }, []() -> const TextureLibrary* { return nullptr; }, []() -> Optional<Vec2> { return std::nullopt; },
+                                                 &documents, &panels, editor});
+        RegisterEditorStateControl(service, panels);
+        RegisterEditorSelectionControl(service);
+        RegisterViewportControl(service, viewport);
+
+        const auto methods = service.GetMethods();
+        for (const McpTool& tool : (*table)->GetTools()) {
+            const bool registered = std::any_of(methods.begin(), methods.end(), [&tool](const ControlMethodListing& method) { return method.name == tool.name; });
+            EXPECT_EQ(registered, tool.run != McpToolRun::Guide) << tool.name.c_str();
+        }
+        UnregisterViewportControl(service);
+        UnregisterEditorSelectionControl(service);
+    }
+
+}  // namespace BECore::Tests
