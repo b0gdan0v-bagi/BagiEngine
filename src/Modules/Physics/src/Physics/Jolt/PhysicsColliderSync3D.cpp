@@ -45,7 +45,45 @@ namespace BECore {
             record.sensorShape = sensor ? builder.GetShape() : JPH::ShapeRefC();
         }
 
+        /// Says once that a collider of a character node, or below it, is no part of the character
+        void ReportLeftOut(PhysicsColliderRecord3D& record) {
+            if (!record.leftOutReported && record.component->IsEnabled()) {
+                record.leftOutReported = true;
+                ComponentProblems problems;
+                ReportLeftOutOfCharacter(problems);
+                LogPhysicsProblems(*record.component, problems);
+            }
+        }
+
+        /// The collider a character takes its shape from has one as a body's would, placed in the space of the character's node; the others have none
+        void SyncCharacterShape(PhysicsWorld3DState& state, PhysicsColliderRecord3D& record) {
+            const ColliderComponent& component = *record.component;
+            const PhysicsCharacterRecord3D& character = state.characters.Get(*record.character);
+            record.sensorShape = nullptr;
+            if (character.collider != &component) {
+                record.shape = nullptr;
+                record.stale = true;
+                if (&component.GetNode() != &record.character->GetNode() || FindCharacterCollider(component.GetNode()) != &component) {
+                    ReportLeftOut(record);
+                }
+                return;
+            }
+            // Never empty: a character with an uneven scale is refused
+            const Optional<ColliderPlacement3D> placement = PlaceCollider3D(component.GetNode(), character.inputs.above, component.GetNode(), component.GetOffset(), state.built.unitsPerMeter);
+            const PoolString modelPath = component.GetModelPath(component.GetNode());
+            if (record.stale || modelPath != record.modelPath || !(*placement == record.built)) {
+                record.stale = false;
+                record.built = *placement;
+                record.modelPath = modelPath;
+                MakeShape(state, record, *placement, modelPath);
+            }
+        }
+
         void Sync(PhysicsWorld3DState& state, PhysicsColliderRecord3D& record) {
+            if (record.character != nullptr) {
+                SyncCharacterShape(state, record);
+                return;
+            }
             const ColliderComponent& component = *record.component;
             PhysicsBodyRecord3D* const owner = record.owner != nullptr ? &state.bodies.Get(*record.owner) : nullptr;
             if (owner == nullptr || !component.IsEnabled() || owner->refused != PhysicsBodyRefusal::None) {

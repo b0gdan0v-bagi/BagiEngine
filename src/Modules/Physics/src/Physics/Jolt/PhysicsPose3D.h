@@ -32,6 +32,9 @@ namespace BECore {
         return {value.GetX(), value.GetY(), value.GetZ()};
     }
 
+    /// The turn @p rotation stands for; a quaternion that has no direction (zero, or not a number) is no turn
+    [[nodiscard]] JPH::Quat ToJoltRotation(const Quat& rotation);
+
     /// A map of space that turns, scales evenly and moves: v -> position + scale * (rotation v)
     struct PhysicsFrame3D {
         JPH::Vec3 position = JPH::Vec3::sZero();

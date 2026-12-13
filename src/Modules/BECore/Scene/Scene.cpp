@@ -124,6 +124,21 @@ namespace BECore {
         }
     }
 
+    void Scene::VisitPickShapes(FunctionRef<void(const IComponent&)> visit) const {
+        for (const SystemEntry& entry : _systems) {
+            entry.system->VisitPickShapes(visit);
+        }
+    }
+
+    Optional<ScenePickShape> Scene::FindPickShape(const IComponent& component, const Ray3& ray, float reach) const {
+        for (const SystemEntry& entry : _systems) {
+            if (const Optional<ScenePickShape> shape = entry.system->FindPickShape(component, ray, reach)) {
+                return shape;
+            }
+        }
+        return {};
+    }
+
     namespace {
 
         // A node is drawn before the target when its layer is lower, or when it has the target's layer and the walk (scene order) reaches it first.

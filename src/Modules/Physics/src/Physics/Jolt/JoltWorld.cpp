@@ -45,6 +45,10 @@ namespace BECore {
         return _system->Update(deltaTime, _collisionSteps, _tempAllocator.get(), _jobs.get());
     }
 
+    JPH::TempAllocator& JoltWorld::GetTempAllocator() const {
+        return *_tempAllocator;
+    }
+
     void JoltWorld::SetGravity(const JPH::Vec3& gravity) {
         _system->SetGravity(gravity);
     }
