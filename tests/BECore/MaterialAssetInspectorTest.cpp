@@ -10,6 +10,8 @@
 #include <Widgets/AssetInspector/MaterialAssetInspector.h>
 #include <Widgets/AssetInspector/MaterialInspectorView.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/FieldDrawers/AssetPicker.h>
+#include <cstring>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -21,6 +23,8 @@ namespace BECore::Tests {
         constexpr StringView kWaterPath = "assets/materials/water.material.xml";
         constexpr const char* kWaterFile = "assets/materials/water.material.xml";
         constexpr const char* kShader = "InspectorWater";
+        constexpr int kDragFrames = 4;
+        constexpr int kDragPixels = 20;
 
         constexpr const char* kPlain = R"(<!-- the pond -->
 <Material>
@@ -141,6 +145,57 @@ namespace BECore::Tests {
             ADD_FAILURE() << "no entry '" << String(entry).c_str() << "' in the combo";
         }
 
+        /// The id the window gives to the row @p row
+        ImGuiID RowId(const char* row) {
+            const ImGuiWindow* const window = ImGui::FindWindowByName(Require(_widget->GetHost().Find(kWaterPath)).title.c_str());
+            EXPECT_NE(window, nullptr);
+            return ImHashStr(row, 0, ImHashStr("materialAsset", 0, window != nullptr ? window->ID : 0));
+        }
+
+        /// Presses on the red channel of the colour `tint`, moves to the right and leaves the button down. Use through ASSERT_NO_FATAL_FAILURE
+        void DragRed() {
+            const ImGuiItemRecord* const red = _index.FindById(ImHashStr("##X", 0, ImHashStr("##value", 0, RowId("tint_value"))));
+            ASSERT_NE(red, nullptr);
+            const ImVec2 start(red->CenterX(), red->CenterY());
+            ImGuiIO& io = ImGui::GetIO();
+            io.AddMousePosEvent(start.x, start.y);
+            Frame();
+            io.AddMouseButtonEvent(0, true);
+            Frame();
+            for (int step = 1; step <= kDragFrames; ++step) {
+                io.AddMousePosEvent(start.x + static_cast<float>(step * kDragPixels), start.y);
+                Frame();
+            }
+        }
+
+        void Release() {
+            ImGui::GetIO().AddMouseButtonEvent(0, false);
+            Settle();
+        }
+
+        /// Clicks the first visible item whose label holds @p part, in the window or in a popup of it
+        void ClickAnywhere(StringView part) {
+            SCOPED_TRACE(String(part).c_str());
+            for (const ImGuiItemRecord& item : _index.Items()) {
+                if (item.visible && item.label.find(part.data(), 0, part.size()) != String::npos) {
+                    ClickItem(item);
+                    return;
+                }
+            }
+            ADD_FAILURE() << "no item '" << String(part).c_str() << "'";
+        }
+
+        /// The red of `tint` as the resource of the file has it, which every user of the path draws
+        float DrawnRed() {
+            const ResourceHandle<MaterialResource> material = CoreManager::GetResourceManager().Load<MaterialResource>(kWaterPath);
+            material->Prepare();
+            const Span<const uint8_t> constants = material->GetConstants();
+            float red = 0.0f;
+            EXPECT_GE(constants.size(), sizeof(red));
+            std::memcpy(&red, constants.data(), sizeof(red));
+            return red;
+        }
+
         void Run(PoolString command) {
             EditorCommandEvent::Emit(command);
             Settle();
@@ -232,6 +287,124 @@ namespace BECore::Tests {
         Write(kPlain);
         ChangeFiles();
         EXPECT_NE(Inspector().GetDocument(), nullptr) << String(Inspector().GetRefusal()).c_str();
+    }
+
+    TEST_F(MaterialAssetInspectorTest, ADragShowsInTheResourceAtOnceAndIsOneStep) {
+        Write(kPlain);
+        Open(kWaterPath);
+        const float before = DrawnRed();
+
+        ASSERT_NO_FATAL_FAILURE(DragRed());
+        const float during = DrawnRed();
+        EXPECT_GT(during, before) << "the resource follows while the item is held";
+        EXPECT_EQ(Inspector().GetHistory().GetStepCount(), 0u) << "no step until it is let go";
+        EXPECT_FALSE(Inspector().HasUnsavedEdits());
+
+        Release();
+        EXPECT_EQ(Inspector().GetHistory().GetStepCount(), 1u);
+        EXPECT_TRUE(Inspector().HasUnsavedEdits());
+        EXPECT_EQ(DrawnRed(), during);
+
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(DrawnRed(), before);
+    }
+
+    TEST_F(MaterialAssetInspectorTest, AWindowClosedMidGestureGivesTheDocumentBack) {
+        Write(kPlain);
+        Open(kWaterPath);
+        const float before = DrawnRed();
+        ASSERT_NO_FATAL_FAILURE(DragRed());
+        ASSERT_NE(DrawnRed(), before);
+
+        Close(kWaterPath);
+        EXPECT_EQ(DrawnRed(), before);
+        Release();
+    }
+
+    TEST_F(MaterialAssetInspectorTest, AWriteByAnotherWriterDuringAGestureWins) {
+        Write(kPlain);
+        Open(kWaterPath);
+        ASSERT_NO_FATAL_FAILURE(DragRed());
+
+        ContentAddress red;
+        red.path = "parameters.tint.r";
+        ASSERT_TRUE(Inspector().GetDocument()->Set(red, PropertyValue(0.125)).has_value());
+        Settle();
+        Release();
+
+        EXPECT_EQ(Inspector().GetHistory().GetStepCount(), 1u) << "the other writer's alone";
+        EXPECT_EQ(Asset().parameters.front().x, 0.125f);
+        const ResourceHandle<MaterialResource> material = CoreManager::GetResourceManager().Load<MaterialResource>(kWaterPath);
+        EXPECT_EQ(material->GetAsset().parameters.front().x, 0.125f);
+    }
+
+    TEST_F(MaterialAssetInspectorTest, AValueTypedIntoAFieldOutlivesThePickThatLeavesIt) {
+        Write(kPlain);
+        Open(kWaterPath);
+        const float before = DrawnRed();
+
+        const ImGuiItemRecord* const red = _index.FindById(ImHashStr("##X", 0, ImHashStr("##value", 0, RowId("tint_value"))));
+        ASSERT_NE(red, nullptr);
+        // A double click turns the drag into a text field with its number selected
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(red->CenterX(), red->CenterY());
+        Frame();
+        for (int click = 0; click < 2; ++click) {
+            io.AddMouseButtonEvent(0, true);
+            Frame();
+            io.AddMouseButtonEvent(0, false);
+            Frame();
+        }
+        io.AddInputCharactersUTF8("0.25");
+        Settle();
+        ASSERT_EQ(Inspector().GetHistory().GetStepCount(), 0u) << "the field still has the keyboard";
+        ASSERT_LT(DrawnRed(), before) << "the typed number is held";
+
+        // One click both leaves the field and ticks the box
+        Click(kWaterPath, "Depth test");
+
+        EXPECT_FALSE(Asset().depthTest);
+        ASSERT_FALSE(Asset().parameters.empty());
+        EXPECT_EQ(Asset().parameters.front().x, 0.25f);
+        EXPECT_EQ(Inspector().GetHistory().GetStepCount(), 2u);
+    }
+
+    TEST_F(MaterialAssetInspectorTest, AResetTakesTheItemOutByOneStep) {
+        Write(kOwnShader);
+        Open(kWaterPath);
+
+        Click(kWaterPath, "speed_reset");
+        Click(kWaterPath, "foam_reset");
+
+        EXPECT_EQ(Parameters(Inspector().GetView()), (Vector<String>{"tint", "speed", "+?old"}));
+        EXPECT_EQ(Textures(Inspector().GetView()), (Vector<String>{"baseColor", "foam"}));
+        EXPECT_EQ(Inspector().GetHistory().GetStepCount(), 2u);
+    }
+
+    TEST_F(MaterialAssetInspectorTest, ANameTheShaderLacksIsTakenOutByItsButton) {
+        Write(kOwnShader);
+        Open(kWaterPath);
+        ASSERT_TRUE(Shows("Not in the shader"));
+
+        Click(kWaterPath, "old_remove");
+
+        EXPECT_EQ(Parameters(Inspector().GetView()), (Vector<String>{"tint", "+speed"}));
+        EXPECT_FALSE(Shows("Not in the shader"));
+    }
+
+    TEST_F(MaterialAssetInspectorTest, APickedTextureTakesThePlaceOfTheSprite) {
+        Write(R"(<Material><textures><item name="baseColor" spriteId="Foam"/></textures></Material>)");
+        WriteFile(_dir / "assets" / "probe.png", "not read by the test");
+        SetAssetPickerFileSystem(&_fileSystem);
+        Open(kWaterPath);
+
+        Click(kWaterPath, "baseColor_texture");
+        ClickAnywhere("##assets/probe.png");
+
+        ASSERT_EQ(Asset().textures.size(), 1u);
+        EXPECT_EQ(Asset().textures.front().texturePath.ToStringView(), "assets/probe.png");
+        EXPECT_TRUE(Asset().textures.front().spriteId.Empty()) << "a sprite wins over a path";
+        EXPECT_EQ(Inspector().GetHistory().GetStepCount(), 1u);
     }
 
     TEST_F(MaterialAssetInspectorTest, ASteadyFrameAllocatesNothing) {

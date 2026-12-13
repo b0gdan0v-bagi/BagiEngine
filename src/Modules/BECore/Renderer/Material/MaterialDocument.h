@@ -48,6 +48,10 @@ namespace BECore {
         /// edits. After a Refresh() that succeeded
         void Follow(ResourceHandle<MaterialResource> resource);
 
+        /// Makes @p asset the material by one step, for a window's change of several values at once; @p path names what changed in the step's label.
+        /// Refused, with nothing changed, when the material would not load. After a Refresh() that succeeded
+        [[nodiscard]] std::expected<void, ControlError> Write(MaterialAsset asset, StringView path);
+
         /// Shows @p asset in the followed resource with no step of the history, as a drag of a value does; a preview of the current form takes it back
         void Preview(MaterialAsset asset);
 

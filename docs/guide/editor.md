@@ -102,6 +102,28 @@ Most rows of the inspector are a number, a checkbox, a line of text or a list. S
 
 The same editors appear in the Config Editor's typed view. A field gets one by its type (a colour, a point) or by a mark in the code: `asset(Texture)`, `drawer(sprite)` or `drawer(node)` in its `BE_FIELD_ATTRS` ([Config and reflection](config-and-reflection.md)). A game adds an editor of its own with `RegisterFieldDrawer`, for a type or for a name that a field asks for; `src/Widgets/FieldDrawers/CLAUDE.md` shows how.
 
+### Materials
+
+A material says how the surface of a 3D shape or model looks: a shader, how it is drawn and the values the shader reads. It is a file whose name ends in `.material.xml`, kept under `assets` or `config`, and one file serves every object that names it. No material file ships with the engine, so this one is made up:
+
+<!-- illustration: the engine ships no material file, this is one a game would write -->
+```xml
+<Material cull="None">
+  <parameters>
+    <item name="tint" x="0.2" y="0.6" z="0.9" w="1"/>
+  </parameters>
+  <textures>
+    <item name="baseColor" texturePath="assets/water.png"/>
+  </textures>
+</Material>
+```
+
+A root with no `shader` is the engine's lit surface. `tint` is a colour written as you pick it, and whatever a file leaves out has the default.
+
+**Assign it.** Write the file, pick a node with a mesh or a model renderer, and pick the file in its `materialPath` field.
+
+**Edit it.** Double-click the file in the Asset Browser. Its window has the shader, cull, blend and the two depth switches, then a widget for each value and each texture of the shader: a swatch for a colour, numbers you drag, and the two picking buttons for a texture (a file or a sprite; picking one clears the other). The shapes that use the file change while you drag. Letting go makes one undo step, and **Save** writes the file and keeps its comments. A small button next to a value the file sets takes it out of the file, back to the default. A name that the file sets and the shader does not have is listed at the bottom, where you can remove it. A control client edits the same document, so what it writes shows in the window. (Seen in a headless editor: the window of a file like the one above, with its widgets. Not observed: assigning a file to a node, and dragging, picking and saving in the window, which are read from the code and its tests.)
+
 ## 3. A small task: make the fountain stronger
 
 The demo's fountain of sparks makes 40 sparks a second. You will raise it, look at what the engine says, find the sprite it draws, and save.

@@ -40,6 +40,17 @@ namespace BECore::MaterialEdits {
     /// The textures, as ListParameters(), without the shadow map
     [[nodiscard]] Vector<TextureRow> ListTextures(const MaterialAsset& asset, const ShaderReflection* shader);
 
+    /// Puts @p item in the place of the item of its name, or adds it
+    void PutItem(MaterialAsset& asset, const MaterialParameter& item);
+
+    /// As for a parameter, but a texture item with no source is taken out instead, since a reader refuses it
+    void PutItem(MaterialAsset& asset, const MaterialTexture& item);
+
+    /// Takes the item of the parameter @p name out, back to the default; nothing without one
+    void RemoveParameter(MaterialAsset& asset, PoolString name);
+
+    void RemoveTexture(MaterialAsset& asset, PoolString name);
+
     /// The value at @p path, in the units of the file
     [[nodiscard]] std::expected<PropertyValue, ControlError> Get(const MaterialAsset& asset, const ShaderReflection* shader, StringView path);
 

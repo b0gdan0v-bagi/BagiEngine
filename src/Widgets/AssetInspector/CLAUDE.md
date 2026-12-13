@@ -67,12 +67,23 @@ The host watches both asset mounts (consumer `AssetInspector`). A notice only ma
 
 ## The node file window
 
+`XmlDocumentAssetInspector` is what this window and the material window share: the document of the `ContentDocuments`, the undo target, `config.save`, the Save toolbar and the lines under it.
+
 `NodeAssetInspector`, the built-in type of the kind `Node`, is a window over the one `NodeFileDocument` that `ContentDocuments` keeps: a toolbar (Save, the unsaved mark, the notes of a save), the tree of the file's nodes (the hierarchy panel over `NodeFileHierarchySource`) and, for the selected node, its name, the node file it comes from when it is an instance, its layer and its components, drawn by the Scene Editor's `RenderComponentInspector` over nodes that no scene holds (every registered component draws so; a test pins it).
 
 - **It owns no edit**, as the config window: so `doc_set`, the control API's `undo`, the window and `editor_state` see one document with one history, and closing the window drops nothing. The document is opened once; a file the documents refuse (it does not parse, a cooked `.bin` is above it, its node is a `<node ref>`) shows the reason and takes no edit, and the next change of the file tries again.
 - **Two trees, one write per gesture.** `NodeFileView` makes an edited and a reference tree from `MakeView()` when the document's revision moved, and reads no file otherwise. The widgets change the edited one; when no item is held, `NodeFileEdits` turns the difference into leaf writes and `SetMany` writes them as one step, and the next frame makes the trees again, the selection kept by its path. One write per gesture, because a step of `XmlFileDocument` holds whole forms and never merges (a drag would fill the history), and a rotation is several leaves. A click in the tree waits until the edit being left is written. A write by another writer during a gesture takes the view from under it and the gesture's edit is lost.
 - **Refused, with a line and nothing written:** adding, removing or renaming a node, adding or removing a component, an element inserted into or removed from a list, an `Optional` engaged, any change that is no leaf of the document, and a write below an instance that no override can say (its node file is to be edited). The view then returns to the document's state.
 - **Undo and save** are the config window's rules, but `config.save` is claimed only where a Config Editor store exists. **The disk:** the host's notice calls `OnFileChanged`, which is the document's `Refresh` (it moves unsaved edits onto the new file and drops the steps); a file that no longer loads leaves the last state under the reason. A deleted file whose window stays for unsaved edits cannot be saved until it is back, since the document patches the file that is there.
+
+## The material window
+
+`MaterialAssetInspector`, the built-in type of the suffix `.material.xml`, is a window over the file's `MaterialDocument`, with the node file window's rules for ownership, a refused file, undo, save and the disk.
+
+- **The view.** `MaterialInspectorView` (no ImGui) is made again only when the document's revision moves, so a steady frame neither compiles a shader nor builds a string. The shader combo leaves out the other members of a surface shader's family: a material names the family.
+- **A gesture** is held in the window: each change of a dragged value goes to the loaded resource by `MaterialDocument::Preview`, and one step is written when no item is held. A window that hides or closes mid-gesture previews the document again. A write by another writer during a gesture wins: the view is made from it and the held item is let go.
+- **Picks** (a combo, a box, a picker, a reset) are one step each. The click that picks can be the one that left a typed field, so a pick writes or takes along the value still held. A sprite wins over a path, so picking one source of a texture clears the other.
+- A name the file has and the shader lacks is listed apart and can only be removed.
 
 ## The views
 

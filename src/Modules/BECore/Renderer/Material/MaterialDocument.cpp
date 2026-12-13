@@ -221,12 +221,16 @@ namespace BECore {
         if (auto written = MaterialEdits::Set(*asset, shader.shader, {names.data(), names.size()}, address.path, value); !written) {
             return written;
         }
+        return Write(std::move(*asset), address.path);
+    }
+
+    std::expected<void, ControlError> MaterialDocument::Write(MaterialAsset asset, StringView path) {
         // What is kept is what a load of it gives: a text XML cannot hold would leave a file that does not read
-        const std::expected<MaterialAsset, Vector<String>> reloaded = ReadMaterialAsset(FormOf(std::move(*asset)));
+        const std::expected<MaterialAsset, Vector<String>> reloaded = ReadMaterialAsset(FormOf(std::move(asset)));
         if (!reloaded) {
-            return std::unexpected(MakePropertyControlError({PropertyErrorCode::out_of_range, Format("'{}': the material does not load with this value", address.path)}));
+            return std::unexpected(MakePropertyControlError({PropertyErrorCode::out_of_range, Format("'{}': the material does not load with this value", path)}));
         }
-        Commit(FormOf(*reloaded), Format("Set {}", address.path));
+        Commit(FormOf(*reloaded), Format("Set {}", path));
         return {};
     }
 

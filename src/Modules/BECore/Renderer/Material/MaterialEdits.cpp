@@ -158,11 +158,7 @@ namespace BECore::MaterialEdits {
             if (const auto written = SetClientProperty(TypedRef::Of(item), kComponentFields[at->component.value_or(0)], value, false); !written) {
                 return Refuse(written.error().code, Format("'{}': {}", path, written.error().message));
             }
-            if (listed != asset.parameters.end()) {
-                *listed = item;
-            } else {
-                asset.parameters.push_back(item);
-            }
+            PutItem(asset, item);
             return {};
         }
 
@@ -181,16 +177,7 @@ namespace BECore::MaterialEdits {
             if (const auto written = SetClientProperty(TypedRef::Of(item), address[2], value, true); !written) {
                 return Refuse(written.error().code, Format("'{}': {}", path, written.error().message));
             }
-            const bool empty = item.texturePath.Empty() && item.spriteId.Empty();
-            if (listed == asset.textures.end()) {
-                if (!empty) {
-                    asset.textures.push_back(item);
-                }
-            } else if (empty) {
-                asset.textures.erase(listed);
-            } else {
-                *listed = item;
-            }
+            PutItem(asset, item);
             return {};
         }
 
@@ -339,6 +326,36 @@ namespace BECore::MaterialEdits {
             }
         }
         return rows;
+    }
+
+    void PutItem(MaterialAsset& asset, const MaterialParameter& item) {
+        if (const auto listed = FindItem(asset.parameters, item.name.ToStringView()); listed != asset.parameters.end()) {
+            *listed = item;
+        } else {
+            asset.parameters.push_back(item);
+        }
+    }
+
+    void PutItem(MaterialAsset& asset, const MaterialTexture& item) {
+        if (item.texturePath.Empty() && item.spriteId.Empty()) {
+            RemoveTexture(asset, item.name);
+        } else if (const auto listed = FindItem(asset.textures, item.name.ToStringView()); listed != asset.textures.end()) {
+            *listed = item;
+        } else {
+            asset.textures.push_back(item);
+        }
+    }
+
+    void RemoveParameter(MaterialAsset& asset, PoolString name) {
+        if (const auto listed = FindItem(asset.parameters, name.ToStringView()); listed != asset.parameters.end()) {
+            asset.parameters.erase(listed);
+        }
+    }
+
+    void RemoveTexture(MaterialAsset& asset, PoolString name) {
+        if (const auto listed = FindItem(asset.textures, name.ToStringView()); listed != asset.textures.end()) {
+            asset.textures.erase(listed);
+        }
     }
 
     std::expected<PropertyValue, ControlError> Get(const MaterialAsset& asset, const ShaderReflection* shader, StringView path) {

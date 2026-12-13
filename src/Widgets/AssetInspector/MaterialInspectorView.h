@@ -35,6 +35,11 @@ namespace BECore {
             return _parameters;
         }
 
+        /// The values of the row @p index for a widget to change: what it holds while the change is not yet written
+        [[nodiscard]] MaterialParameter& EditParameter(size_t index) {
+            return _parameters[index].values;
+        }
+
         [[nodiscard]] const Vector<MaterialEdits::TextureRow>& GetTextures() const {
             return _textures;
         }
