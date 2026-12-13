@@ -11,7 +11,7 @@ The program behind the editor's Chat panel: a Python **sidecar**, a client of th
 | `agentchat_backends.py` | `make_backend(name, settings, host, port, log)` (a real backend is imported only when chosen) and `tool_server_command`: the one command that starts the tool server, for both backends |
 | `agentchat_fake.py` | `FakeBackend`: echoes the text back in pieces, one tool call before the last piece; the text `fail` raises `BackendError` |
 | `agentchat_tools.py` | The allowlists: `CONTENT_TOOLS`, `ARTGEN_TOOLS`, `SCRIPT_TOOLS`, `CONTEXT_TOOLS`, `ALLOWED_TOOLS` (`mcp__bagi__<name>`), `DENIED_BUILT_INS`, and the two classes the group needs: `SCENE_WRITE_TOOLS`, `GROUP_ENDING_TOOLS`. Imports nothing |
-| `agentchat_mcp.py` | The agent's tool server (MCP, stdio) over the editor's control API: `make_server`, `EditorLink`, the art, script and context tools over it |
+| `agentchat_mcp.py` | The agent's tool server (MCP) over the editor's control API: `build_server` of a `Profile`, `EditorLink`, the art, script and context tools |
 | `agentchat_group.py` | `TurnGroup`: the turn's edit group, opened and committed by the tool server over a `call(method, params)`; no `mcp` |
 | `agentchat_artgen.py` | The art tools `generate_image`, `generate_status`, `accept_image` and their refusals over a `call(method, params)`; no `mcp` |
 | `agentchat_files.py` | The file tools `game_docs` and `view_variant` and their allowlist checks over a `call(method, params)`; no `mcp` |
@@ -22,9 +22,9 @@ The program behind the editor's Chat panel: a Python **sidecar**, a client of th
 | `agentchat_settings.py` | `load_settings`: `local.json` as `Settings` (the backend, the interpreter of the tool server, a block per backend) |
 | `agentchat_prompt.py`, `system_prompt.md` | The agent's system prompt and its loader |
 | `local.example.json`, `requirements.txt` | The settings to copy; what the tool server (`mcp`) and the `agent_sdk` backend (`claude-agent-sdk`) need |
-| `headless_check.py` | The chain end to end in a headless editor, no `step` until the picture: the restart rule with the check as the sidecar, then a message on `--backend fake` (the echo) or `claude_code` (the real backend over `tests/fake_claude.py` and the real tool server, one step that `undo` takes back). Exit 0 / 1, 77 (no executable, no editor, no `mcp`) |
+| `headless_check.py` | The chain end to end in a headless editor: the restart rule, then a message on `--backend fake` (the echo) or `claude_code` (the real backend over `tests/fake_claude.py` and the real tool server, one step that `undo` takes back). Exit 0 / 1, 77 (no executable, no editor, no `mcp`) |
 | `mechanic_check.py` | Whether a model gets a game mechanic working through the tools alone: tasks on `BagiDemo`, each in an editor of its own over a content overlay, judged by the check's control calls, never by the reply. By default the fake `claude` runs reference solutions, so the tasks and the chain are proven with no account, and the guide's Luau blocks must compile; `--live [--model NAME]` runs the real `claude`. Exit codes as `headless_check.py` |
-| `tests/` | pytest over fakes (the bridge against a fake editor, `test_agentchat_chain.py` over the fake `claude` and a fake control server), the two checks when a Debug `BagiStress` / `BagiDemo` is built; `conftest.py` keeps it off this machine's `local.json` |
+| `tests/` | pytest over fakes (a fake editor, control server and `claude`), the two checks when a Debug `BagiStress` / `BagiDemo` is built; `conftest.py` keeps it off this machine's `local.json` |
 
 ## Running it
 
@@ -72,10 +72,11 @@ Runs one `claude_agent_sdk.query` per message on an **API key, which bills the A
 
 ## The agent's tools
 
-The model gets one MCP server, `agentchat_mcp.py`, and nothing else: no shell, file, git, launch, quit, record, raw play or ImGui tool. The names are in `agentchat_tools.py`; no prompt or permission dialog narrows the agent.
+The model gets one MCP server, `agentchat_mcp.py`, and nothing else: no shell, file, git, launch, quit, record, raw play or ImGui tool. The names are in `agentchat_tools.py`.
 
-- **What is served:** the content tools of `tools/control/bagi_mcp.py` (`tools/control/CLAUDE.md`, "Content editing") and the readers `list_types`, `describe_type`, `schema`, `editor_state`, called as they are, so their schema and errors are `bagi_mcp`'s (a refusal reaches the model as `code: message`). `bagi_mcp.session` is replaced by the server's own `GameSession`.
-- **Context:** `editor_selection` and `viewport_screenshot` are the control methods of the same names (`.claude/rules/control-editor-api.md`) called as they are, `viewport_screenshot` as an MCP image (not `screenshot`, which is the whole editor window and stays out); `view_variant` (a picture, with a line of JSON) and `game_docs` are the file tools below. The system prompt's "Context" section says when to use each.
+- **Two profiles** of the one definition: stdio (`make_server`, the rest of this section) and **remote** (`build_server(REMOTE, ...)`, `tools/agentremote/`): `REMOTE_TOOLS` alone (no art, file or script tool: a network client opens no path and writes no code), no edit group, no `host:port` in its errors, the link asked for on each call.
+- **What is served:** the content tools of `tools/control/bagi_mcp.py` (`tools/control/CLAUDE.md`, "Content editing") and the readers `list_types`, `describe_type`, `schema`, `editor_state`, called as they are, so their schema and errors are `bagi_mcp`'s (a refusal reaches the model as `code: message`).
+- **Context:** `editor_selection` and `viewport_screenshot` are the control methods of the same names (`.claude/rules/control-editor-api.md`) called as they are, `viewport_screenshot` as an MCP image (not `screenshot`, which is the whole editor window and stays out); `view_variant` and `game_docs` are the file tools below.
 - **Scripts** are the one code the agent writes: the `script_*` content tools are `LuauHost`'s control methods (`src/Modules/LuauHost/CLAUDE.md`, "Control methods"), which hold a client to a `.luau` under `assets/`. A write is a file at once, outside the turn's step, so Undo and Revert turn leave it: the prompt asks to read first and to name the files written.
 - **`script_guide`** is the prose of `script_guide.md` with lists made from the running editor's `schema`, or one type's annotation by `tools/schema/schema_to_luals.py`: the stubs of every type are too large for a model.
 - **`script_run`** is the only way the agent runs a game, instead of the raw `play`, `stop`, `step` and `ui_click`: bounded, refused unless the editor is in Edit (a running game is the person's), and the Play is stopped on every path (`EditorLink.call` connects again for it). The components' errors are read before the Stop, which takes them back, and the log after it, for what a script's `stop` says. A tool server killed inside a run leaves the editor in Play: the person presses Stop.

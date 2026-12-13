@@ -26,7 +26,7 @@ namespace BECore::Tests {
         constexpr ImVec2 kWindowSize{900.0f, 1300.0f};
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr int kSettleFrames = 3;
-        constexpr StringView kLayoutTerm = "layout.";
+        constexpr StringView kPhoneTerm = "layout.phone";
         constexpr size_t kSixColumns = 6;
         constexpr size_t kTwoColumns = 2;
 
@@ -205,7 +205,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Drew("alpha")) << "a field is still a row to select";
     }
 
-    /// A panel is `Simplified` for a reason that is in its asset, and an asset that reads the layout is `Simplified` in the table
+    /// A panel is `Simplified` for a reason that is in its asset, and an asset that asks about the Phone layout is `Simplified` in the table
     TEST(PhoneSimplifiedTableTest, EveryRowThatIsSimplifiedHasAnAssetThatNamesTheLayoutAndNoOtherAssetDoes) {
         String error;
         const Vector<Path> files = ListContentFiles(PanelsFolder(), error);
@@ -223,8 +223,8 @@ namespace BECore::Tests {
             if (!hasAsset) {
                 continue;
             }
-            const bool readsLayout = Contains(ReadFile(PanelsFolder() / name), kLayoutTerm);
-            EXPECT_EQ(readsLayout, row.policy == PhonePolicy::Simplified) << id.c_str() << ": an asset reads `layout.` exactly when its row is Simplified";
+            const bool readsLayout = Contains(ReadFile(PanelsFolder() / name), kPhoneTerm);
+            EXPECT_EQ(readsLayout, row.policy == PhonePolicy::Simplified) << id.c_str() << ": an asset reads `layout.phone` exactly when its row is Simplified";
         }
     }
 

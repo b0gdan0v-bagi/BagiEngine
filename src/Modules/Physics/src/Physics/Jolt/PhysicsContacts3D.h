@@ -23,6 +23,12 @@ namespace BECore {
     /// another shape: Jolt may say nothing of its pairs (a sleeping one), or something that names the new shape
     void KeepPhysicsPairsOf(PhysicsWorld3DState& state, const JPH::BodyID& body);
 
+    /// Wakes what is in touch with @p body, for one that is moved by setting its place or taken out: Jolt wakes nothing left behind, which would float
+    void WakePhysicsPartners(PhysicsWorld3DState& state, const JPH::BodyID& body);
+
+    /// The same for the pairs `state.jointFilter` keeps apart now: Jolt says nothing of one that sleeps
+    void KeepExcludedPhysicsPairs(PhysicsWorld3DState& state);
+
     /// Forgets every contact and touch, and reports no end: for a world that is dropped
     void ClearPhysicsContacts3D(PhysicsWorld3DState& state);
 

@@ -6,7 +6,8 @@
 
 namespace BECore {
 
-    /// What the page's address asks for: nothing without `controlToken`, and nothing but one warning for a query that cannot be read
+    /// What the page's address asks for: nothing without `controlToken` or `control=host`, and nothing but one warning for a query or a hosted address
+    /// that cannot be used
     [[nodiscard]] Optional<ControlLinkSettings> ReadPageControlLinkSettings();
 
     /// The link of this page, over the browser's WebSocket, with the methods of host files refused (RefuseHostFileMethods). Once the modules have

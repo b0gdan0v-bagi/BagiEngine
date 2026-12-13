@@ -11,6 +11,11 @@ namespace BECore {
 
         constexpr float kRadiansPerDegree = B2_PI / 180.0f;
 
+        /// True for a vector that points somewhere
+        bool IsDirection(const Vec3& axis) {
+            return std::isfinite(axis.x) && std::isfinite(axis.y) && std::isfinite(axis.z) && (axis.x != 0.0f || axis.y != 0.0f || axis.z != 0.0f);
+        }
+
         /// Takes the two bounds of a limit, each already in range, as the lower and the upper one
         void OrderLimit(float& lower, float& upper, StringView lowerField, StringView upperField, ComponentProblems& problems) {
             if (lower > upper) {
@@ -24,8 +29,10 @@ namespace BECore {
     void PhysicsJointBuilder::AddRevolute(const Vec3& axis, const PhysicsJointLimit& limit, const PhysicsJointMotor& motor, const PhysicsJointSpring& spring) {
         _values = {};
         _values.kind = PhysicsJointKind::Revolute;
-        _values.badAxis = !(axis.z > 0.0f || axis.z < 0.0f);
-        const float sense = axis.z < 0.0f ? -1.0f : 1.0f;
+        _values.badAxis = _in3D ? !IsDirection(axis) : !(axis.z > 0.0f || axis.z < 0.0f);
+        _values.direction = axis;
+        // The plane has no axis to turn about but Z, so one against it is a hinge seen from behind
+        const float sense = !_in3D && axis.z < 0.0f ? -1.0f : 1.0f;
 
         constexpr float kMostLimit = PhysicsLimits::kMaxLimitDegrees;
         float lower = CheckPhysicsValue(limit.lower, -kMostLimit, kMostLimit, 0.0f, "lowerAngle", _problems);
@@ -48,8 +55,9 @@ namespace BECore {
     void PhysicsJointBuilder::AddPrismatic(const Vec3& axis, const PhysicsJointLimit& limit, const PhysicsJointMotor& motor, const PhysicsJointSpring& spring) {
         _values = {};
         _values.kind = PhysicsJointKind::Prismatic;
-        _values.badAxis = !(std::isfinite(axis.x) && std::isfinite(axis.y) && (axis.x != 0.0f || axis.y != 0.0f));
+        _values.badAxis = _in3D ? !IsDirection(axis) : !(std::isfinite(axis.x) && std::isfinite(axis.y) && (axis.x != 0.0f || axis.y != 0.0f));
         _values.axis = {axis.x, axis.y};
+        _values.direction = axis;
 
         constexpr float kEitherWay = -PhysicsLimits::kMaxMetres;
         float lower = CheckLength(limit.lower, kEitherWay, "lowerTranslation");

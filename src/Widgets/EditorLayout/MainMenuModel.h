@@ -26,6 +26,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool layoutIsAuto = false;
         BE_REFLECT_FIELD bool layoutIsDesktop = false;
         BE_REFLECT_FIELD bool layoutIsPhone = false;
+        BE_REFLECT_FIELD bool layoutIsChat = false;
     };
 
     /**

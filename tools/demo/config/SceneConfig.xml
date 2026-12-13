@@ -1187,6 +1187,257 @@
             </node>
           </children>
         </node>
+        <!-- A figure hung by a rope from a gallows (the posts are colliders of the beam's one body). The joints name their bodies by paths from the scene root, so the
+             figure is inline and not a node file. The parts are siblings: a dynamic body under a moving one is refused -->
+        <node name="Puppet">
+          <children>
+            <node name="Beam">
+              <components>
+                <component type="TransformComponent" x="-4.2" y="4.2" z="3" />
+                <component type="RigidBodyComponent" bodyType="Static" />
+                <component type="BoxColliderComponent">
+                  <size x="3.4" y="0.2" z="0.3" />
+                </component>
+                <component type="MeshRendererComponent" shape="Box">
+                  <size x="3.4" y="0.2" z="0.3" />
+                  <material>
+                    <tint r="128" g="94" b="66" a="255" />
+                  </material>
+                </component>
+              </components>
+              <children>
+                <node name="PostLeft">
+                  <components>
+                    <component type="TransformComponent" x="-1.6" y="-2.1" z="0" />
+                    <component type="BoxColliderComponent">
+                      <size x="0.2" y="4.2" z="0.2" />
+                    </component>
+                    <component type="MeshRendererComponent" shape="Box">
+                      <size x="0.2" y="4.2" z="0.2" />
+                      <material>
+                        <tint r="128" g="94" b="66" a="255" />
+                      </material>
+                    </component>
+                  </components>
+                </node>
+                <node name="PostRight">
+                  <components>
+                    <component type="TransformComponent" x="1.6" y="-2.1" z="0" />
+                    <component type="BoxColliderComponent">
+                      <size x="0.2" y="4.2" z="0.2" />
+                    </component>
+                    <component type="MeshRendererComponent" shape="Box">
+                      <size x="0.2" y="4.2" z="0.2" />
+                      <material>
+                        <tint r="128" g="94" b="66" a="255" />
+                      </material>
+                    </component>
+                  </components>
+                </node>
+              </children>
+            </node>
+            <node name="Torso">
+              <components>
+                <component type="TransformComponent" x="-3.905" y="2.711" z="3">
+                  <rotation x="0" y="0" z="0.104528" w="0.994522" />
+                </component>
+                <component type="MeshRendererComponent" shape="RoundedBox" radius="0.15" segments="8">
+                  <size x="0.6" y="0.9" z="0.35" />
+                  <material>
+                    <tint r="196" g="74" b="92" a="255" />
+                  </material>
+                </component>
+                <component type="RigidBodyComponent" />
+                <component type="BoxColliderComponent">
+                  <size x="0.6" y="0.9" z="0.35" />
+                </component>
+                <component type="DistanceJointComponent" bodyA="Puppet/Beam" bodyB="Puppet/Torso" enableSpring="true" springHertz="0" enableLimit="true" maxLength="0.5">
+                  <anchorA x="0" y="-0.1" z="0" />
+                  <anchorB x="0" y="0.92" z="0" />
+                </component>
+              </components>
+            </node>
+            <node name="Head">
+              <components>
+                <component type="TransformComponent" x="-4.049" y="3.391" z="3">
+                  <rotation x="0" y="0" z="0.104528" w="0.994522" />
+                </component>
+                <component type="MeshRendererComponent" shape="RoundedBox" radius="0.225" segments="8">
+                  <size x="0.45" y="0.45" z="0.45" />
+                  <material>
+                    <tint r="232" g="188" b="146" a="255" />
+                  </material>
+                </component>
+                <component type="RigidBodyComponent" />
+                <component type="SphereColliderComponent" radius="0.225" />
+                <component type="WeldJointComponent" bodyA="Puppet/Torso" bodyB="Puppet/Head">
+                  <anchorA x="0" y="0.45" z="0" />
+                  <anchorB x="0" y="-0.245" z="0" />
+                </component>
+              </components>
+            </node>
+            <node name="UpperArmLeft">
+              <components>
+                <component type="TransformComponent" x="-4.366" y="2.715" z="3">
+                  <rotation x="0" y="0" z="0.104528" w="0.994522" />
+                </component>
+                <component type="MeshRendererComponent" shape="RoundedBox" radius="0.12" segments="8">
+                  <size x="0.24" y="0.6" z="0.24" />
+                  <material>
+                    <tint r="206" g="160" b="84" a="255" />
+                  </material>
+                </component>
+                <component type="RigidBodyComponent" />
+                <component type="CapsuleColliderComponent" radius="0.12" height="0.6" axis="Y" />
+                <component type="RevoluteJointComponent" bodyA="Puppet/Torso" bodyB="Puppet/UpperArmLeft" enableLimit="true" lowerAngle="-110" upperAngle="5">
+                  <axis x="0" y="0" z="1" />
+                  <anchorA x="-0.45" y="0.4" z="0" />
+                  <anchorB x="0" y="0.3" z="0" />
+                </component>
+              </components>
+            </node>
+            <node name="LowerArmLeft">
+              <components>
+                <component type="TransformComponent" x="-4.241" y="2.128" z="3">
+                  <rotation x="0" y="0" z="0.104528" w="0.994522" />
+                </component>
+                <component type="MeshRendererComponent" shape="RoundedBox" radius="0.11" segments="8">
+                  <size x="0.22" y="0.6" z="0.22" />
+                  <material>
+                    <tint r="206" g="160" b="84" a="255" />
+                  </material>
+                </component>
+                <component type="RigidBodyComponent" />
+                <component type="CapsuleColliderComponent" radius="0.11" height="0.6" axis="Y" />
+                <component type="RevoluteJointComponent" bodyA="Puppet/UpperArmLeft" bodyB="Puppet/LowerArmLeft" enableLimit="true" lowerAngle="-100" upperAngle="10">
+                  <axis x="0" y="0" z="1" />
+                  <anchorA x="0" y="-0.3" z="0" />
+                  <anchorB x="0" y="0.3" z="0" />
+                </component>
+              </components>
+            </node>
+            <node name="ThighLeft">
+              <components>
+                <component type="TransformComponent" x="-3.905" y="1.893" z="3">
+                  <rotation x="0" y="0" z="0.104528" w="0.994522" />
+                </component>
+                <component type="MeshRendererComponent" shape="RoundedBox" radius="0.13" segments="8">
+                  <size x="0.26" y="0.7" z="0.26" />
+                  <material>
+                    <tint r="92" g="118" b="186" a="255" />
+                  </material>
+                </component>
+                <component type="RigidBodyComponent" />
+                <component type="CapsuleColliderComponent" radius="0.13" height="0.7" axis="Y" />
+                <component type="RevoluteJointComponent" bodyA="Puppet/Torso" bodyB="Puppet/ThighLeft" enableLimit="true" lowerAngle="-45" upperAngle="3">
+                  <axis x="0" y="0" z="1" />
+                  <anchorA x="-0.17" y="-0.45" z="0" />
+                  <anchorB x="0" y="0.35" z="0" />
+                </component>
+              </components>
+            </node>
+            <node name="ShinLeft">
+              <components>
+                <component type="TransformComponent" x="-3.759" y="1.208" z="3">
+                  <rotation x="0" y="0" z="0.104528" w="0.994522" />
+                </component>
+                <component type="MeshRendererComponent" shape="RoundedBox" radius="0.12" segments="8">
+                  <size x="0.24" y="0.7" z="0.24" />
+                  <material>
+                    <tint r="92" g="118" b="186" a="255" />
+                  </material>
+                </component>
+                <component type="RigidBodyComponent" />
+                <component type="CapsuleColliderComponent" radius="0.12" height="0.7" axis="Y" />
+                <component type="RevoluteJointComponent" bodyA="Puppet/ThighLeft" bodyB="Puppet/ShinLeft" enableLimit="true" lowerAngle="0" upperAngle="100">
+                  <axis x="1" y="0" z="0" />
+                  <anchorA x="0" y="-0.35" z="0" />
+                  <anchorB x="0" y="0.35" z="0" />
+                </component>
+              </components>
+            </node>
+            <node name="UpperArmRight">
+              <components>
+                <component type="TransformComponent" x="-3.485" y="2.902" z="3">
+                  <rotation x="0" y="0" z="0.104528" w="0.994522" />
+                </component>
+                <component type="MeshRendererComponent" shape="RoundedBox" radius="0.12" segments="8">
+                  <size x="0.24" y="0.6" z="0.24" />
+                  <material>
+                    <tint r="206" g="160" b="84" a="255" />
+                  </material>
+                </component>
+                <component type="RigidBodyComponent" />
+                <component type="CapsuleColliderComponent" radius="0.12" height="0.6" axis="Y" />
+                <component type="RevoluteJointComponent" bodyA="Puppet/Torso" bodyB="Puppet/UpperArmRight" enableLimit="true" lowerAngle="-5" upperAngle="110">
+                  <axis x="0" y="0" z="1" />
+                  <anchorA x="0.45" y="0.4" z="0" />
+                  <anchorB x="0" y="0.3" z="0" />
+                </component>
+              </components>
+            </node>
+            <node name="LowerArmRight">
+              <components>
+                <component type="TransformComponent" x="-3.361" y="2.316" z="3">
+                  <rotation x="0" y="0" z="0.104528" w="0.994522" />
+                </component>
+                <component type="MeshRendererComponent" shape="RoundedBox" radius="0.11" segments="8">
+                  <size x="0.22" y="0.6" z="0.22" />
+                  <material>
+                    <tint r="206" g="160" b="84" a="255" />
+                  </material>
+                </component>
+                <component type="RigidBodyComponent" />
+                <component type="CapsuleColliderComponent" radius="0.11" height="0.6" axis="Y" />
+                <component type="RevoluteJointComponent" bodyA="Puppet/UpperArmRight" bodyB="Puppet/LowerArmRight" enableLimit="true" lowerAngle="-10" upperAngle="100">
+                  <axis x="0" y="0" z="1" />
+                  <anchorA x="0" y="-0.3" z="0" />
+                  <anchorB x="0" y="0.3" z="0" />
+                </component>
+              </components>
+            </node>
+            <node name="ThighRight">
+              <components>
+                <component type="TransformComponent" x="-3.572" y="1.964" z="3">
+                  <rotation x="0" y="0" z="0.104528" w="0.994522" />
+                </component>
+                <component type="MeshRendererComponent" shape="RoundedBox" radius="0.13" segments="8">
+                  <size x="0.26" y="0.7" z="0.26" />
+                  <material>
+                    <tint r="92" g="118" b="186" a="255" />
+                  </material>
+                </component>
+                <component type="RigidBodyComponent" />
+                <component type="CapsuleColliderComponent" radius="0.13" height="0.7" axis="Y" />
+                <component type="RevoluteJointComponent" bodyA="Puppet/Torso" bodyB="Puppet/ThighRight" enableLimit="true" lowerAngle="-3" upperAngle="45">
+                  <axis x="0" y="0" z="1" />
+                  <anchorA x="0.17" y="-0.45" z="0" />
+                  <anchorB x="0" y="0.35" z="0" />
+                </component>
+              </components>
+            </node>
+            <node name="ShinRight">
+              <components>
+                <component type="TransformComponent" x="-3.427" y="1.279" z="3">
+                  <rotation x="0" y="0" z="0.104528" w="0.994522" />
+                </component>
+                <component type="MeshRendererComponent" shape="RoundedBox" radius="0.12" segments="8">
+                  <size x="0.24" y="0.7" z="0.24" />
+                  <material>
+                    <tint r="92" g="118" b="186" a="255" />
+                  </material>
+                </component>
+                <component type="RigidBodyComponent" />
+                <component type="CapsuleColliderComponent" radius="0.12" height="0.7" axis="Y" />
+                <component type="RevoluteJointComponent" bodyA="Puppet/ThighRight" bodyB="Puppet/ShinRight" enableLimit="true" lowerAngle="0" upperAngle="100">
+                  <axis x="1" y="0" z="0" />
+                  <anchorA x="0" y="-0.35" z="0" />
+                  <anchorB x="0" y="0.35" z="0" />
+                </component>
+              </components>
+            </node>
+          </children>
+        </node>
         <node name="Physics3DPanel" layer="10">
           <components>
             <component type="UICanvasComponent" space="SceneView">

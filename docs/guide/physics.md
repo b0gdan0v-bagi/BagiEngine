@@ -12,7 +12,7 @@ build/macos-debug/bin/BagiDemo --physics
 build/macos-debug/bin/BagiDemo --physics3d
 ```
 
-The first opens a field of 2D physics: slanted planks, pegs, a turning windmill, a pendulum and a hanging chain. The second opens a 3D field: a terrain of low hills with a ramp up to a shelf at the back, four walls and a camera above. In both, **a click on the field pours a portion of objects** at the point you pressed, and the button on the panel pours one at a fixed place. The objects drop one at a time, and past a limit the oldest one goes. The dropdown at the top left switches between all the scenes of the demo, these two included.
+The first opens a field of 2D physics: slanted planks, pegs, a turning windmill, a pendulum and a hanging chain. The second opens a 3D field: a terrain of low hills with a ramp up to a shelf at the back, four walls and a camera above. At one side a figure of jointed parts hangs by a rope from a gallows: it swings, and objects that reach it push it. In both, **a click on the field pours a portion of objects** at the point you pressed, and the button on the panel pours one at a fixed place. The objects drop one at a time, and past a limit the oldest one goes. The dropdown at the top left switches between all the scenes of the demo, these two included.
 
 The 3D scene pours balls, crates, capsules and crystals. The engine draws no sphere or capsule, so the ball is a box with rounded corners and the capsule a taller one; their colliders are the exact sphere and capsule, so only the picture is rounded. The crystal is a model, and its collider is made from that model.
 
@@ -103,7 +103,7 @@ taken = session.call("scene_click", {"node": FIELD_3D})
 report = session.call("physics_pause", {"paused": True})
 print("world:", report)
 assert report["built"] and report["paused"]
-assert report["bodies"] == STATIC_BODIES_3D + PORTION_3D_SIZE
+assert report["bodies"] == SCENE_BODIES_3D + PORTION_3D_SIZE
 assert report["contacts"] > 0
 ```
 
@@ -111,10 +111,10 @@ A run of the script printed this on the writer's machine:
 
 <!-- illustration: the answer of the control API on one run; the numbers change with the machine and the frame count -->
 ```text
-world: {'awakeBodies': 8, 'bodies': 17, 'built': True, 'contacts': 34, 'paused': True, 'stepMs': 0.285333, 'steps': 558}
+world: {'awakeBodies': 14, 'bodies': 28, 'built': True, 'contacts': 27, 'paused': True, 'stepMs': 0.697292, 'steps': 558}
 ```
 
-`bodies` is every body of the world: five fixed ones (the terrain and four walls) and the twelve poured. `awakeBodies` is how many still move: a body that lies still goes to sleep, so after a few seconds most of the pile does not count. `contacts` is how many pairs of solid shapes touch now (in 2D, the pairs the engine tracks, touching or only close). `steps` counts the steps the world made, and `stepMs` is the time of the last one. The script also checks that every object came to rest above the terrain and not under it.
+`bodies` is every body of the world: the sixteen the scene starts with (the terrain, four walls, the gallows and the ten parts of the figure) and the twelve poured. `awakeBodies` is how many still move: a body that lies still goes to sleep, so after a few seconds most of the pile does not count, while the swinging figure still does. `contacts` is how many pairs of solid shapes touch now (in 2D, the pairs the engine tracks, touching or only close). `steps` counts the steps the world made, and `stepMs` is the time of the last one. The script also checks that every object came to rest above the terrain and not under it.
 
 ## Make a hull and a mesh from a model
 
@@ -177,7 +177,7 @@ The shape of a hull is built from the model's points the first time a body needs
 
 A scene with a mesh or a model asks the renderer to draw 3D. On a renderer that has none (a headless game, the software renderer) the engine logs one error for the scene, "cannot draw in 3D", and draws nothing of it. The physics does not care: the bodies fall and bump, the control API reads them, and the click still picks a node.
 
-The one thing you can still see is the physics debug draw. Switch it on with the control method `physics_debug_draw`, or with `Physics` under `Overlays` in the editor's viewport. It draws the colliders, and where they touch, as lines over the scene, seen through the scene's camera. It does so on every renderer, over the meshes where there are any.
+The one thing you can still see is the physics debug draw. Switch it on with the control method `physics_debug_draw`, or with `Physics` under `Overlays` in the editor's viewport. It draws the colliders, where they touch and, once the world has stepped, the joints between bodies, as lines over the scene, seen through the scene's camera. It does so on every renderer, over the meshes where there are any.
 
 The script of this page runs headless for that reason, and it keeps the one error out of its count of problems.
 

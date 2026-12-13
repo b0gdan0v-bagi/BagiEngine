@@ -1,5 +1,6 @@
 #include "AgentChatSlots.h"
 
+#include <EASTL/algorithm.h>
 #include <Widgets/AgentChat/AgentChatPanelModel.h>
 #include <Widgets/AgentChat/AgentChatSession.h>
 #include <Widgets/Icons/IconsLucide.h>
@@ -12,8 +13,8 @@ namespace BECore {
 
         constexpr StringView kTranscriptSlotName = "agentChatTranscript";
         constexpr const char* kTranscriptChildId = "##agentChatTranscript";
-        /// The input line and the button row below the transcript; the usage line adds one while the view has it
-        constexpr float kFooterLines = 2.0f;
+        /// The input line and the two button rows below the transcript; the usage line and the citation row, which wrap, add their height while the view has them
+        constexpr float kFooterLines = 3.0f;
         /// Closer than this to the end of the list counts as at the bottom
         constexpr float kBottomSlack = 1.0f;
 
@@ -106,7 +107,20 @@ namespace BECore {
         const AgentChatSession& session = _model.GetSession();
         const ImGuiStyle& style = ImGui::GetStyle();
         const ImGuiPalette& palette = GetImGuiPalette();
-        const float footerHeight = kFooterLines * (ImGui::GetFrameHeight() + style.ItemSpacing.y) + (_model.GetView().hasUsage ? ImGui::GetTextLineHeight() + style.ItemSpacing.y : 0.0f);
+        float footerHeight = kFooterLines * (ImGui::GetFrameHeight() + style.ItemSpacing.y);
+        const AgentChatPanelView& view = _model.GetView();
+        const float width = ImGui::GetContentRegionAvail().x;
+        if (view.hasUsage) {
+            const char* const usage = view.usageText.c_str();
+            footerHeight += ImGui::CalcTextSize(usage, usage + view.usageText.size(), false, width).y + style.ItemSpacing.y;
+        }
+        if (view.hasCitation) {
+            // The text wraps beside the square button that drops it
+            const char* const citation = view.citationText.c_str();
+            const float textWidth = width - ImGui::GetFrameHeight() - style.ItemSpacing.x;
+            const float textHeight = ImGui::CalcTextSize(citation, citation + view.citationText.size(), false, textWidth).y + style.FramePadding.y;
+            footerHeight += eastl::max(ImGui::GetFrameHeight(), textHeight) + style.ItemSpacing.y;
+        }
         ImGui::BeginChild(kTranscriptChildId, ImVec2(0.0f, -footerHeight), ImGuiChildFlags_Borders);
 
         // The state of the last frame: the list grows below the view, so this frame's text is not in the scroll range yet

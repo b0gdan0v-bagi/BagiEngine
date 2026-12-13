@@ -148,7 +148,7 @@ namespace BECore::Tests {
             ImGui::SetNextWindowSize(_displaySize);
             constexpr ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground;
             if (ImGui::Begin(kHostName, nullptr, hostFlags)) {
-                // As EditorLayoutWidget::DrawPhoneBar draws it
+                // As EditorLayoutWidget::DrawPagedBar draws it
                 constexpr ImGuiWindowFlags barFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoSavedSettings;
                 _frameHeight = ImGui::GetFrameHeight();
                 _barHeight = MainToolbar::GetHeight();

@@ -58,7 +58,8 @@ namespace BECore {
      * - the environment variable BAGI_EDITOR_DIR, when it is set and not empty;
      * - behind a main window no person sees (IMainWindow::IsUnattended), a folder of the run's own under the system temp folder: made at the
      *   first call, empty then, the same for every later call, so the run neither reads nor writes the person's files;
-     * - else the person's folder: SDL_GetPrefPath of the engine's organization and "Editor".
+     * - else the person's folder: in a browser editor page the one the page keeps (WebEditorFilesDirectory()), otherwise SDL_GetPrefPath
+     *   of the engine's organization and "Editor".
      *
      * Empty, so nothing is stored, when the run's folder cannot be made (the person's is never the substitute) or SDL gives no folder.
      * Main thread only.

@@ -11,7 +11,15 @@ namespace BECore {
         constexpr StringView kAddressParameter = "control";
         constexpr StringView kClockParameter = "controlClock";
         constexpr StringView kManualClockValue = "manual";
+        constexpr StringView kHostedValue = "host";
         constexpr StringView kScheme = "ws://";
+        constexpr StringView kSecureScheme = "wss://";
+        constexpr StringView kPageProtocol = "http:";
+        constexpr StringView kSecurePageProtocol = "https:";
+        /// Where a host mounts its gateway, and the link's path under it (tools/agentremote/CLAUDE.md)
+        constexpr StringView kHostedPath = "/agent/link";
+        /// What would make a host more than a host inside an address
+        constexpr StringView kNotInAHost = "/\\@?#";
         constexpr Array<StringView, 3> kLoopbackHosts = {"localhost", "127.0.0.1", "[::1]"};
         constexpr uint16_t kDefaultLinkPort = 8766;  // the page port of bagi_bridge.py
         constexpr size_t kMaxTokenBytes = 128;
@@ -21,14 +29,8 @@ namespace BECore {
                    eastl::all_of(text.begin(), text.end(), [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-'; });
         }
 
-        /// A browser drops tabs and newlines before it parses an address and refuses a fragment, so only plain printable text is judged. The authority has to
-        /// be exactly a loopback host and at most a port: a user name, a longer host name and a backslash all fail that
-        [[nodiscard]] bool IsLoopbackAddress(StringView address) {
-            if (!address.starts_with(kScheme) || !eastl::all_of(address.begin(), address.end(), [](char c) { return c > ' ' && c <= '~' && c != '#'; })) {
-                return false;
-            }
-            StringView authority = address.substr(kScheme.size());
-            authority = authority.substr(0, authority.find('/'));
+        /// Exactly a loopback host and at most a port: a user name, a longer host name and a backslash all fail that
+        [[nodiscard]] bool IsLoopbackAuthority(StringView authority) {
             for (const StringView host : kLoopbackHosts) {
                 if (authority.starts_with(host)) {
                     const StringView rest = authority.substr(host.size());
@@ -36,6 +38,19 @@ namespace BECore {
                 }
             }
             return false;
+        }
+
+        /// A browser drops tabs and newlines before it parses an address and refuses a fragment, so only plain printable text is judged
+        [[nodiscard]] bool IsLoopbackAddress(StringView address) {
+            if (!address.starts_with(kScheme) || !eastl::all_of(address.begin(), address.end(), [](char c) { return c > ' ' && c <= '~' && c != '#'; })) {
+                return false;
+            }
+            const StringView rest = address.substr(kScheme.size());
+            return IsLoopbackAuthority(rest.substr(0, rest.find('/')));
+        }
+
+        [[nodiscard]] bool IsBareHost(StringView host) {
+            return !host.empty() && eastl::all_of(host.begin(), host.end(), [](char c) { return c > ' ' && c <= '~' && kNotInAHost.find(c) == StringView::npos; });
         }
 
     }  // namespace
@@ -57,8 +72,13 @@ namespace BECore {
         }
 
         if (!token) {
+            if (address == kHostedValue && !clock) {
+                ControlLinkSettings settings;
+                settings.hosted = true;
+                return Optional<ControlLinkSettings>(std::move(settings));
+            }
             if (address || clock) {
-                return std::unexpected(String("control and controlClock need controlToken"));
+                return std::unexpected(Format("control and controlClock need controlToken; only control={} goes without it, alone", kHostedValue));
             }
             return Optional<ControlLinkSettings>();
         }
@@ -84,6 +104,16 @@ namespace BECore {
             settings.manualClock = true;
         }
         return Optional<ControlLinkSettings>(std::move(settings));
+    }
+
+    std::expected<String, String> HostedControlLinkAddress(StringView protocol, StringView host) {
+        if (protocol == kSecurePageProtocol && IsBareHost(host)) {
+            return Format("{}{}{}", kSecureScheme, host, kHostedPath);
+        }
+        if (protocol == kPageProtocol && IsLoopbackAuthority(host)) {
+            return Format("{}{}{}", kScheme, host, kHostedPath);
+        }
+        return std::unexpected(Format("control={} needs an https page, or an http page of the loopback", kHostedValue));
     }
 
 }  // namespace BECore

@@ -90,13 +90,25 @@ namespace BECore {
             problems.Add(ContentSeverity::Warning, "hitActionMinSpeed", Format("'hitActionMinSpeed' is {}, below 0: it counts as 0", _hitActionMinSpeed));
         }
         const SceneNode* const bodyNode = FindBodyNode(node);
+        const Scene* const scene = node.TryGetScene();
+        const PhysicsWorldKind worldKind = FindWorldKind(scene);
+        const SceneNode* const characterNode = worldKind != PhysicsWorldKind::TwoD ? FindCharacterNode(node) : nullptr;
+        if (characterNode != nullptr) {
+            if (characterNode == &node && (FindCharacterCollider(node) == this || !IsEnabled())) {
+                ReportShape3D(*this, node, node, material, problems);
+                if (const PhysicsWorld3D* const world = scene != nullptr ? scene->FindSystem<PhysicsWorld3D>() : nullptr) {
+                    ReportUnknownLayers(*this, *world, problems);
+                }
+            } else {
+                ReportLeftOutOfCharacter(problems);
+            }
+            return;
+        }
         if (bodyNode == nullptr) {
             problems.Add(ContentSeverity::Warning, {}, "neither this node nor one above holds a RigidBodyComponent, so the collider takes no part");
         }
         // Without a body the geometry is checked as if the node had one of its own; a scale refused above the body is the body's finding
         const SceneNode& origin = bodyNode != nullptr ? *bodyNode : node;
-        const Scene* const scene = node.TryGetScene();
-        const PhysicsWorldKind worldKind = FindWorldKind(scene);
         if (worldKind == PhysicsWorldKind::ThreeD || (worldKind == PhysicsWorldKind::None && IsThreeDimensionalOnly())) {
             ReportShape3D(*this, origin, node, material, problems);
             if (const PhysicsWorld3D* const world = scene != nullptr ? scene->FindSystem<PhysicsWorld3D>() : nullptr) {

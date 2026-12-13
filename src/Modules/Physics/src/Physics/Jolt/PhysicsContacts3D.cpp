@@ -10,7 +10,6 @@
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <Physics/Components/ColliderComponent.h>
-#include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Jolt/ColliderTag3D.h>
 #include <Physics/Jolt/PhysicsPose3D.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
@@ -130,6 +129,24 @@ namespace BECore {
             }
         }
 
+        /// Takes the touches whose key @p over holds for out of the list, to be ended by the next read
+        template <typename TOver>
+        void KeepPairs(PhysicsWorld3DState& state, const TOver& over) {
+            size_t kept = 0;
+            for (size_t i = 0; i < state.touching.size(); ++i) {
+                PhysicsTouch3D& touch = state.touching[i];
+                if (over(touch.key)) {
+                    state.pendingEnds.push_back(eastl::move(touch));
+                } else {
+                    if (kept != i) {
+                        state.touching[kept] = eastl::move(touch);
+                    }
+                    ++kept;
+                }
+            }
+            state.touching.erase(state.touching.begin() + kept, state.touching.end());
+        }
+
     }  // namespace
 
     bool FindPhysicsContactSide3D(const PhysicsWorld3DState& state, const JPH::BodyID& bodyId, const JPH::SubShapeID& sub, PhysicsContactSide& side) {
@@ -138,11 +155,11 @@ namespace BECore {
             return false;
         }
         const ColliderTag3D* const tag = FindColliderTag3D(*body, sub);
-        const RigidBodyComponent* const owner = reinterpret_cast<const RigidBodyComponent*>(static_cast<uintptr_t>(body->GetUserData()));
-        if (tag == nullptr || tag->collider == nullptr || owner == nullptr) {
+        SceneNode* const bodyNode = GetBodyNode3D(*body);
+        if (tag == nullptr || tag->collider == nullptr || bodyNode == nullptr) {
             return false;
         }
-        side = {IntrusivePtr<ColliderComponent>(tag->collider), IntrusivePtr<SceneNode>(&tag->collider->GetNode()), IntrusivePtr<SceneNode>(&owner->GetNode()), false};
+        side = {IntrusivePtr<ColliderComponent>(tag->collider), IntrusivePtr<SceneNode>(&tag->collider->GetNode()), IntrusivePtr<SceneNode>(bodyNode), false};
         return true;
     }
 
@@ -168,19 +185,21 @@ namespace BECore {
 
     void KeepPhysicsPairsOf(PhysicsWorld3DState& state, const JPH::BodyID& body) {
         const uint32_t id = body.GetIndexAndSequenceNumber();
-        size_t kept = 0;
-        for (size_t i = 0; i < state.touching.size(); ++i) {
-            PhysicsTouch3D& touch = state.touching[i];
+        KeepPairs(state, [id](const PhysicsPairKey3D& key) { return key.body1 == id || key.body2 == id; });
+    }
+
+    void WakePhysicsPartners(PhysicsWorld3DState& state, const JPH::BodyID& body) {
+        const uint32_t id = body.GetIndexAndSequenceNumber();
+        JPH::BodyInterface& bodies = state.world.GetSystem().GetBodyInterface();
+        for (const PhysicsTouch3D& touch : state.touching) {
             if (touch.key.body1 == id || touch.key.body2 == id) {
-                state.pendingEnds.push_back(eastl::move(touch));
-            } else {
-                if (kept != i) {
-                    state.touching[kept] = eastl::move(touch);
-                }
-                ++kept;
+                bodies.ActivateBody(JPH::BodyID(touch.key.body1 == id ? touch.key.body2 : touch.key.body1));
             }
         }
-        state.touching.erase(state.touching.begin() + kept, state.touching.end());
+    }
+
+    void KeepExcludedPhysicsPairs(PhysicsWorld3DState& state) {
+        KeepPairs(state, [&state](const PhysicsPairKey3D& key) { return state.jointFilter.Excludes(key.body1, key.body2); });
     }
 
     void ClearPhysicsContacts3D(PhysicsWorld3DState& state) {

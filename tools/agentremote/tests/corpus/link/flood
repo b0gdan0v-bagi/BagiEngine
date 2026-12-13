@@ -1,0 +1,16 @@
+GET /link
+host: localhost
+origin: https://editor.example
+cookie: session=@SESSION@
+
+{"bagiControlLink":1}
+@CHANNEL@ {"id":"@ID@","ok":true,"result":{}}
+0 {"event":"x"}
+0 {"event":"x"}
+0 {"event":"x"}
+0 {"event":"x"}
+0 {"event":"x"}
+0 {"event":"x"}
+@CHANNEL@ {"id":"@ID@","ok":true,"result":{"active":"Fake","games":[{"name":"Fake","controllable":true}]}}
+@CHANNEL@ {"id":"@ID@","ok":true,"result":{}}
+@CHANNEL@ {"id":"@ID@","ok":true,"result":{"scene":"Main","nodes":[{"id":2,"name":"A","path":"A","layer":0,"components":[]}],"truncated":false}}

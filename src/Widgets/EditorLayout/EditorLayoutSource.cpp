@@ -16,6 +16,7 @@ namespace BECore {
     void EditorLayoutSource::Set(EditorLayoutKind kind) {
         _view.phone = kind == EditorLayoutKind::Phone;
         _view.desktop = kind == EditorLayoutKind::Desktop;
+        _view.chat = kind == EditorLayoutKind::Chat;
     }
 
 }  // namespace BECore

@@ -6,6 +6,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
+#include <Physics/Components/CharacterControllerComponent.h>
 #include <Physics/Components/ColliderComponent.h>
 #include <Physics/Components/JointComponent.h>
 #include <Physics/Components/PhysicsWorld2DComponent.h>
@@ -22,6 +23,14 @@
 namespace BECore {
 
     namespace {
+
+        /// Each axis of @p velocity, the field @p field, within @p most either way
+        Vec3 CheckVelocity3D(const Vec3& velocity, float most, StringView field, ComponentProblems& problems) {
+            const float x = CheckPhysicsValue(velocity.x, -most, most, 0.0f, field, problems);
+            const float y = CheckPhysicsValue(velocity.y, -most, most, 0.0f, field, problems);
+            const float z = CheckPhysicsValue(velocity.z, -most, most, 0.0f, field, problems);
+            return {x, y, z};
+        }
 
         float CheckDensity(float density, ComponentProblems& problems) {
             const float least = density > 0.0f ? PhysicsLimits::kMinDensity : 0.0f;
@@ -124,11 +133,7 @@ namespace BECore {
     }
 
     Vec3 CheckLinearVelocity3D(const Vec3& velocity, float unitsPerMeter, ComponentProblems& problems) {
-        const float most = PhysicsLimits::kMaxSpeed * unitsPerMeter;
-        const float x = CheckPhysicsValue(velocity.x, -most, most, 0.0f, "linearVelocity", problems);
-        const float y = CheckPhysicsValue(velocity.y, -most, most, 0.0f, "linearVelocity", problems);
-        const float z = CheckPhysicsValue(velocity.z, -most, most, 0.0f, "linearVelocity", problems);
-        return {x / unitsPerMeter, y / unitsPerMeter, z / unitsPerMeter};
+        return CheckVelocity3D(velocity, PhysicsLimits::kMaxSpeed * unitsPerMeter, "linearVelocity", problems) / unitsPerMeter;
     }
 
     Vec3 CheckAngularVelocity3D(const Vec3& velocity, ComponentProblems& problems) {
@@ -166,6 +171,17 @@ namespace BECore {
         values.linearDamping = CheckLinearDamping(settings.linearDamping, problems);
         values.angularDamping = CheckAngularDamping(settings.angularDamping, problems);
         values.gravityScale = CheckGravityScale(settings.gravityScale, problems);
+        return values;
+    }
+
+    PhysicsCharacterValues3D CheckCharacterValues3D(const CharacterSettings& settings, float unitsPerMeter, ComponentProblems& problems) {
+        PhysicsCharacterValues3D values;
+        values.moveVelocity = CheckVelocity3D(settings.moveVelocity, PhysicsLimits::kMaxSpeed * unitsPerMeter, "moveVelocity", problems) / unitsPerMeter;
+        values.maxSlope = CheckPhysicsValue(settings.maxSlope, PhysicsLimits::kMinSlopeDegrees, PhysicsLimits::kMaxSlopeDegrees, PhysicsLimits::kDefaultSlopeDegrees, "maxSlope", problems);
+        values.stepHeight = CheckPhysicsValue(settings.stepHeight, 0.0f, PhysicsLimits::kMaxMetres * unitsPerMeter, PhysicsLimits::kDefaultStepHeight, "stepHeight", problems) / unitsPerMeter;
+        values.gravityScale = CheckGravityScale(settings.gravityScale, problems);
+        values.mass = CheckPhysicsValue(settings.mass, 0.0f, PhysicsLimits::kMaxCharacterMass, PhysicsLimits::kDefaultCharacterMass, "mass", problems);
+        values.maxPushForce = CheckPhysicsValue(settings.maxPushForce, 0.0f, PhysicsLimits::kMaxJointEffort, PhysicsLimits::kDefaultPushForce, "maxPushForce", problems);
         return values;
     }
 
@@ -214,6 +230,45 @@ namespace BECore {
             }
         }
         return nullptr;
+    }
+
+    CharacterControllerComponent* FindCharacterComponent(const SceneNode& node) {
+        for (const auto& component : node.GetComponents()) {
+            if (CharacterControllerComponent* const character = component->Cast<CharacterControllerComponent>()) {
+                return character;
+            }
+        }
+        return nullptr;
+    }
+
+    const SceneNode* FindCharacterNode(const SceneNode& node) {
+        for (const SceneNode* current = &node; current != nullptr; current = current->GetParent()) {
+            if (FindBodyComponent(*current) != nullptr) {
+                return nullptr;
+            }
+            if (FindCharacterComponent(*current) != nullptr) {
+                return current;
+            }
+        }
+        return nullptr;
+    }
+
+    ColliderComponent* FindCharacterCollider(const SceneNode& node) {
+        for (const auto& component : node.GetComponents()) {
+            // Cast<T>() of the reflection takes the exact class alone, and every collider is of a class of its own
+            ColliderComponent* const collider = dynamic_cast<ColliderComponent*>(component.Get());
+            if (collider != nullptr && collider->IsEnabled() && !collider->IsSensor()) {
+                return collider;
+            }
+        }
+        return nullptr;
+    }
+
+    bool HasSolidCollider(const SceneNode& node) {
+        return eastl::any_of(node.GetComponents().begin(), node.GetComponents().end(), [](const IntrusivePtr<IComponent>& component) {
+            const ColliderComponent* const collider = dynamic_cast<const ColliderComponent*>(component.Get());
+            return collider != nullptr && !collider->IsSensor();
+        });
     }
 
     const SceneNode* FindMovingBodyNodeAbove(const SceneNode& node) {
@@ -336,9 +391,17 @@ namespace BECore {
                 add("anchorB", "'anchorB' is not a place the physics world takes: no joint is made");
                 break;
             case PhysicsJointRefusal::BadAxis:
-                add("axis", "'axis' gives the 2D world nothing to turn or slide by: no joint is made");
+                add("axis", "'axis' gives the physics world nothing to turn or slide by: no joint is made");
                 break;
         }
+    }
+
+    void ReportLeftOutOfCharacter(ComponentProblems& problems) {
+        problems.Add(ContentSeverity::Warning, {}, "the collider takes no part: the character of its node takes the shape of the first enabled collider of the node that is no sensor");
+    }
+
+    void ReportIgnoredJointSpring3D(ComponentProblems& problems) {
+        problems.Add(ContentSeverity::Warning, "enableSpring", "a 3D joint has one motor: with 'enableMotor' on, the spring is ignored");
     }
 
     String PhysicsNodePath(const SceneNode& node) {

@@ -12,6 +12,8 @@ namespace BECore {
      * The angle is that of body B against body A, 0 as the joint is made, and grows clockwise on screen. 2D reads the sign of `axis.z` alone: an
      * axis against Z mirrors the limits, the target and the motor speed. Angles are in degrees, the motor speed is in radians per second, its torque in
      * newton metres. The limits stop short of half a turn to each side. The spring pulls towards `targetAngle`.
+     * 3D turns about the whole `axis`, a direction in the space of the node of body A, right-handed, and mirrors nothing. A 3D hinge has one motor:
+     * with `enableMotor` on, the spring is ignored.
      */
     class RevoluteJointComponent : public JointComponent {
         BE_CLASS(RevoluteJointComponent, ICON = rotate - cw, CATEGORY = physics)

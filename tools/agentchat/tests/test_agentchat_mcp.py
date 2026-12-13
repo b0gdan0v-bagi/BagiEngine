@@ -5,16 +5,18 @@ Importing `mcp` takes tens of seconds on some machines, and every stdio case sta
 
 import asyncio
 import base64
+import contextvars
 import json
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 import pytest
 from fake_control_server import FakeControlServer, FakeError
 
-from agentchat_tools import ARTGEN_TOOLS, CONTENT_TOOLS, CONTEXT_TOOLS, GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SCRIPT_TOOLS
+from agentchat_tools import ARTGEN_TOOLS, CONTENT_TOOLS, CONTEXT_TOOLS, GROUP_ENDING_TOOLS, REMOTE_TOOLS, SCENE_WRITE_TOOLS, SCRIPT_TOOLS
 
 mcp = pytest.importorskip("mcp")
 
@@ -378,6 +380,83 @@ def test_the_connection_follows_the_editor_in_and_out():
     assert not present.is_error
     assert lost.is_error
     assert not again.is_error
+
+
+def remote_server(link_of_the_call: contextvars.ContextVar):
+    return agentchat_mcp.build_server(agentchat_mcp.REMOTE, link_of_the_call.get)
+
+
+def call_remote(server, name: str, arguments: dict) -> str:
+    """The text of the answer, or of the refusal."""
+    try:
+        return asyncio.run(server.call_tool(name, arguments)).content[0].text
+    except agentchat_mcp.ToolError as error:
+        return str(error)
+
+
+def test_two_links_of_one_server_reach_their_own_editors_while_both_run():
+    meet = threading.Barrier(2)
+    link_of_the_call = contextvars.ContextVar("link_of_the_call")
+    server = remote_server(link_of_the_call)
+    calls = [("scene_tree", {}), ("editor_state", {}), ("editor_selection", {})]
+
+    def editor(owner: str) -> FakeControlServer:
+        return FakeControlServer(lambda method, params: game(method, params) if method in HANDSHAKE_METHODS else {"editor": owner})
+
+    editors = {owner: editor(owner) for owner in ("alice", "bob")}
+    answers: dict[str, list[str]] = {}
+
+    def use(owner: str, link) -> None:
+        link_of_the_call.set(link)
+        answers[owner] = [call_remote(server, name, arguments) for name, arguments in calls]
+
+    try:
+        threads = []
+        for owner, fake in editors.items():
+            link = agentchat_mcp.EditorLink("127.0.0.1", fake.start(), profile=agentchat_mcp.REMOTE)
+
+            def connect_and_meet(connect=link.ensure_connected) -> None:
+                """Both calls are on their link before either reaches its tool."""
+                connect()
+                meet.wait(30)
+
+            link.ensure_connected = connect_and_meet
+            threads.append(threading.Thread(target=use, args=(owner, link)))
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(EXIT_WAIT_S)
+    finally:
+        for fake in editors.values():
+            fake.stop()
+
+    for owner, fake in editors.items():
+        assert [json.loads(answer) for answer in answers[owner]] == [{"editor": owner}] * len(calls), answers
+        assert [method for method, _ in after_connect(fake)] == [name for name, _ in calls]
+
+
+def test_the_remote_profile_serves_its_tools_opens_no_group_and_names_no_address_when_the_editor_is_gone():
+    link_of_the_call = contextvars.ContextVar("link_of_the_call")
+    server = remote_server(link_of_the_call)
+    fake = FakeControlServer(game)
+    port = fake.start()
+    link = agentchat_mcp.EditorLink("127.0.0.1", port, profile=agentchat_mcp.REMOTE)
+    link_of_the_call.set(link)
+
+    try:
+        for name, arguments in (("scene_add_node", {"name": "A"}), ("scene_save", {}), ("undo", {})):
+            call_remote(server, name, arguments)
+        requests = [method for method, _ in after_connect(fake)]
+    finally:
+        fake.stop()
+    lost = call_remote(server, "scene_tree", {})
+    absent = call_remote(server, "editor_selection", {})
+
+    assert sorted(tool.name for tool in asyncio.run(server.list_tools())) == sorted(REMOTE_TOOLS)
+    assert requests == ["scene_add_node", "scene_save", "undo"], "no edit_begin, commit or look at the history"
+    for refusal in (lost, absent):
+        assert refusal.endswith(agentchat_mcp.REMOTE_NOT_REACHABLE), refusal
+        assert "127.0.0.1" not in refusal and str(port) not in refusal
 
 
 def test_the_server_ends_when_its_input_closes():

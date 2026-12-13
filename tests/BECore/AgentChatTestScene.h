@@ -16,10 +16,13 @@ namespace BECore::Tests {
     /// `EngineEnvironment::EnsureCoreServices()` has run before it is made
     class AgentChatTestScene {
     public:
-        AgentChatTestScene() {
+        static constexpr StringView kBoardScene = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes><node name="Board"/></nodes></scene></scenes></SceneManager>)";
+
+        /// @p xml declares the scene `Main`
+        explicit AgentChatTestScene(StringView xml = kBoardScene) {
             History().Clear();
             XmlDeserializer deserializer;
-            EXPECT_TRUE(deserializer.LoadFromString(R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes><node name="Board"/></nodes></scene></scenes></SceneManager>)"));
+            EXPECT_TRUE(deserializer.LoadFromString(String(xml).c_str()));
             _manager = New<SceneManager>();
             _manager->Deserialize(deserializer);
             _manager->Initialize();

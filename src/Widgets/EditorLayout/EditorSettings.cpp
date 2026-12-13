@@ -5,6 +5,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
+#include <BECore/FileSystem/EditLayer.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <SDL3/SDL_filesystem.h>
@@ -38,6 +39,7 @@ namespace BECore {
         constexpr StringView kLayoutAutoName = "auto";
         constexpr StringView kLayoutDesktopName = "desktop";
         constexpr StringView kLayoutPhoneName = "phone";
+        constexpr StringView kLayoutChatName = "chat";
         constexpr StringView kExternalEditorKey = "externalEditor";
         constexpr StringView kConsoleHistoryKey = "consoleHistory";
         constexpr unsigned char kUtf8ContinuationMask = 0xC0;
@@ -184,6 +186,8 @@ namespace BECore {
                     return kLayoutDesktopName;
                 case EditorLayoutChoice::Phone:
                     return kLayoutPhoneName;
+                case EditorLayoutChoice::Chat:
+                    return kLayoutChatName;
                 case EditorLayoutChoice::Auto:
                     break;
             }
@@ -201,11 +205,13 @@ namespace BECore {
                 choice = EditorLayoutChoice::Desktop;
             } else if (text == kLayoutPhoneName) {
                 choice = EditorLayoutChoice::Phone;
+            } else if (text == kLayoutChatName) {
+                choice = EditorLayoutChoice::Chat;
             } else if (text == kLayoutAutoName) {
                 choice = EditorLayoutChoice::Auto;
             } else {
                 choice = EditorLayoutChoice::Auto;
-                WarnWrongType(kPreferencesFileName, key, "auto, desktop or phone");
+                WarnWrongType(kPreferencesFileName, key, "auto, desktop, phone or chat");
             }
         }
 
@@ -301,6 +307,10 @@ namespace BECore {
         }
 
         Path PersonDirectory() {
+            // SDL's folder of a browser page is in memory; the page names one that a reload brings back
+            if (Path page = WebEditorFilesDirectory(); !page.Empty()) {
+                return page;
+            }
             if (!PersonDirectoryOverride().Empty()) {
                 return PersonDirectoryOverride();
             }

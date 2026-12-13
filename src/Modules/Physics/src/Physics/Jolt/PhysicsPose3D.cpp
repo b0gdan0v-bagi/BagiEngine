@@ -7,16 +7,15 @@
 
 namespace BECore {
 
-    namespace {
-
-        /// The turn @p rotation stands for; a quaternion that has no direction (zero, or not a number) is no turn
-        JPH::Quat ToJoltRotation(const Quat& rotation) {
-            const float length = std::sqrt(rotation.x * rotation.x + rotation.y * rotation.y + rotation.z * rotation.z + rotation.w * rotation.w);
-            if (!(length > 0.0f) || !std::isfinite(length)) {
-                return JPH::Quat::sIdentity();
-            }
-            return JPH::Quat(rotation.x / length, rotation.y / length, rotation.z / length, rotation.w / length);
+    JPH::Quat ToJoltRotation(const Quat& rotation) {
+        const float length = std::sqrt(rotation.x * rotation.x + rotation.y * rotation.y + rotation.z * rotation.z + rotation.w * rotation.w);
+        if (!(length > 0.0f) || !std::isfinite(length)) {
+            return JPH::Quat::sIdentity();
         }
+        return JPH::Quat(rotation.x / length, rotation.y / length, rotation.z / length, rotation.w / length);
+    }
+
+    namespace {
 
         /// The map from the space of @p node into that of its parent, applied after @p frame
         bool AppendNode(const SceneNode& node, PhysicsFrame3D& frame) {

@@ -14,6 +14,7 @@
 #include <Physics/Internal/PhysicsJointSync.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <Physics/PhysicsDebugDraw.h>
+#include <Physics/PhysicsWorld3D.h>
 #include <TaskSystem/TaskManager.h>
 #include <box2d/box2d.h>
 
@@ -97,6 +98,9 @@ namespace BECore {
     bool PhysicsWorld2D::Step(const PhysicsWorld2DComponent& component, float deltaTime, PassKey<PhysicsWorld2DComponent>) {
         if (_state->worlds.front() != &component) {
             return false;
+        }
+        if (PhysicsWorld3D* const world3D = _scene.FindSystem<PhysicsWorld3D>()) {
+            world3D->ReportCharactersIn2D({});
         }
         BE_PROFILE_SCOPE("PhysicsWorld2D::Step");
         _state->bodies.Compact();

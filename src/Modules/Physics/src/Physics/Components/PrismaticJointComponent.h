@@ -13,6 +13,7 @@ namespace BECore {
      * it, and the default is along Z: **a 2D slider has to set its axis**, or there is no joint.
      * The translation is how far anchor B is from anchor A along the axis. Lengths are in scene units, the motor speed in units per second, its force
      * in newtons. The spring pulls towards `targetTranslation`.
+     * 3D reads all of `axis`, so there the default slides along Z. A 3D slider has one motor: with `enableMotor` on, the spring is ignored.
      */
     class PrismaticJointComponent : public JointComponent {
         BE_CLASS(PrismaticJointComponent, ICON = move - 3d, CATEGORY = physics)

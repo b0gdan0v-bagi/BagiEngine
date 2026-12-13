@@ -34,6 +34,17 @@ namespace BECore {
         return mask;
     }
 
+    uint64_t PhysicsLayers::FindMask(Span<const PoolString> names) const {
+        uint64_t mask = 0;
+        for (const PoolString name : names) {
+            const auto found = eastl::find(_names.begin(), _names.end(), Resolve(name));
+            if (found != _names.end()) {
+                mask |= uint64_t{1} << (found - _names.begin());
+            }
+        }
+        return mask;
+    }
+
     void PhysicsLayers::Clear() {
         _names.clear();
         _fullReported = false;

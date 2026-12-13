@@ -15,6 +15,8 @@ from agentchat_tools import (
     CONTEXT_TOOLS,
     DENIED_BUILT_INS,
     GROUP_ENDING_TOOLS,
+    REMOTE_CONTEXT_TOOLS,
+    REMOTE_TOOLS,
     SCENE_WRITE_TOOLS,
     SCRIPT_TOOLS,
     TOOL_PREFIX,
@@ -112,6 +114,13 @@ def test_the_script_tools_are_these():
 
 def test_the_context_tools_are_these():
     assert CONTEXT_TOOLS == ("editor_selection", "viewport_screenshot", "view_variant", "game_docs")
+
+
+def test_the_remote_tools_are_the_content_tools_and_two_context_tools_with_no_art_file_script_or_group_tool():
+    assert REMOTE_CONTEXT_TOOLS == ("editor_selection", "viewport_screenshot")
+    assert REMOTE_TOOLS == tuple(name for name in CONTENT_TOOLS if not name.startswith("script_")) + REMOTE_CONTEXT_TOOLS
+    assert not set(REMOTE_TOOLS) & {*ARTGEN_TOOLS, *SCRIPT_TOOLS, "view_variant", "game_docs", "edit_begin", "edit_commit", "edit_rollback", *FORBIDDEN}
+    assert not [name for name in REMOTE_TOOLS if name.startswith("script_")], "a client over a network writes no code into the editor's game"
 
 
 def test_no_tool_that_runs_or_drives_a_game_is_allowed():
