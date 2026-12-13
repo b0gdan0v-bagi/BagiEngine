@@ -282,6 +282,28 @@ namespace BECore::Tests {
         EXPECT_FALSE(cache.HasFolder());
     }
 
+    TEST(ShaderCacheTest, AnEntryThatCannotBeReplacedLeavesTheCacheInUse) {
+        CacheFolder folder;
+        ShaderCache cache(folder.Get());
+        int compiles = 0;
+        const auto compile = [&]() -> std::expected<CompiledShader, String> {
+            ++compiles;
+            return MakeShader(kName, 64);
+        };
+        // A folder where the entry goes: the new file is written and the rename over it is refused
+        MakeDirectory(folder.FileOf(kName, "k"));
+
+        const auto result = cache.GetOrCompile(kName, "k", compile);
+
+        ASSERT_TRUE(result);
+        EXPECT_TRUE(cache.HasFolder());
+        EXPECT_EQ(CountFiles(folder.Get()), 0u) << "a part file was left behind";
+
+        ASSERT_TRUE(cache.GetOrCompile(kName, "other", compile));
+        ASSERT_TRUE(cache.GetOrCompile(kName, "other", compile));
+        EXPECT_EQ(compiles, 2);
+    }
+
     TEST(ShaderCacheTest, ACacheWithNoFolderOrNoKeyCompilesEveryTime) {
         CacheFolder folder;
         int compiles = 0;
