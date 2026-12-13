@@ -73,7 +73,7 @@ def test_the_block_offers_exactly_the_local_presets_of_the_game(game, block):
     pipeline = tomllib().loads(block)["pipelines"]["artgen"]
     assert pipeline["params"]["preset"]["options"] == ["a", "b", "sound"]
     assert pipeline["params"]["preset"]["default"] == "a"
-    assert pipeline["params"]["count"] == {"title": "How many (1 to 16)", "default": "4", "options": ["1", "2", "4", "8", "16"]}
+    assert pipeline["params"]["count"] == {"title": "How many of each (1 to 64)", "default": "4", "options": ["1", "2", "4", "8", "16", "32", "64"]}
     assert pipeline["params"]["subject"]["default"] == ""
     assert pipeline["title"].startswith("chess: ")
     generate = pipeline["jobs"]["generate"]
@@ -115,11 +115,11 @@ BREAKS = [
     ("options = [\"a\", \"b\", \"sound\"]", "options = [\"a\", \"b\", \"sound\", \"gem\"]", "params.preset.options: 'gem' is paid"),
     ("options = [\"a\", \"b\", \"sound\"]", "options = [\"a\", \"b\", \"sound\", \"sprite\"]", "params.preset.options: 'sprite' is only a starter"),
     ("default = \"a\"", "default = \"zzz\"", "params.preset.default"),
-    ("options = [\"1\", \"2\", \"4\", \"8\", \"16\"]", "options = [\"1\", \"2\", \"4\", \"8\", \"17\"]", "params.count.options: '17'"),
-    ("options = [\"1\", \"2\", \"4\", \"8\", \"16\"]", "options = [\"1\", \"0\"]", "params.count.options: '0'"),
-    ("options = [\"1\", \"2\", \"4\", \"8\", \"16\"]", "options = [\"4; x\"]", "params.count.options: '4; x'"),
+    ("options = [\"1\", \"2\", \"4\", \"8\", \"16\", \"32\", \"64\"]", "options = [\"1\", \"65\"]", "params.count.options: '65'"),
+    ("options = [\"1\", \"2\", \"4\", \"8\", \"16\", \"32\", \"64\"]", "options = [\"1\", \"0\"]", "params.count.options: '0'"),
+    ("options = [\"1\", \"2\", \"4\", \"8\", \"16\", \"32\", \"64\"]", "options = [\"4; x\"]", "params.count.options: '4; x'"),
     ("runs-on = [\"comfyui\"]", "runs-on = [\"windows\"]", "jobs.generate.runs-on"),
-    ("timeout-minutes = 120\n", "", "jobs.generate.timeout-minutes"),
+    ("timeout-minutes = 240\n", "", "jobs.generate.timeout-minutes"),
     ("env = { ARTGEN_SUBJECT = \"${params.subject}\" }", "env = { ARTGEN_SUBJECT = \"a rook\" }", "jobs.generate.env.ARTGEN_SUBJECT"),
     ("env = { ARTGEN_SUBJECT = \"${params.subject}\" }\n", "", "jobs.generate.env.ARTGEN_SUBJECT"),
     ("--count ${params.count}\"]", "--count ${params.count} --subject ${params.subject}\"]", "jobs.generate.steps: ${params.subject} is spliced"),
@@ -272,7 +272,7 @@ def test_the_cli_prints_the_block_and_checks_a_file(game, block, tmp_path, capsy
     path = write_block(tmp_path, printed)
     assert artgen.main(["pipeline", "--game-root", str(game), "--check", str(path)]) == artgen.EXIT_OK
     assert capsys.readouterr().out == "ok\n"
-    path.write_text(printed.replace('"b", ', "").replace("timeout-minutes = 120\n", ""), encoding="utf-8")
+    path.write_text(printed.replace('"b", ', "").replace("timeout-minutes = 240\n", ""), encoding="utf-8")
     assert artgen.main(["pipeline", "--game-root", str(game), "--check", str(path)]) == artgen.EXIT_FAILED
     lines = capsys.readouterr().out.splitlines()
     assert any("params.preset.options" in line for line in lines) and any("timeout-minutes" in line for line in lines)
