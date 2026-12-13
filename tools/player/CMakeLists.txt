@@ -22,4 +22,6 @@ if(ENGINE_BUILD_TESTS)
         WHOLE_ARCHIVE PlayerModule
         SHARDS 2
     )
+    be_add_game_control_tests(BagiPlayer SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/player_smoke.py)
+    be_add_game_cook_test(BagiPlayer)
 endif()

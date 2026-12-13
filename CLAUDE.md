@@ -14,7 +14,7 @@ ctest --preset macos-debug-all       # every test (build-project.md, "Tests")
 ```
 
 - Exceptions are disabled. Re-run `cmake --preset` after changing `BE_CLASS` / `BE_REFLECT_FIELD` or adding files (sources are globbed).
-- Tests: `BagiEngineTests` (`tests/`), `StressTests`, `DemoTests`, `PlayerTests`, `BagiStressControlSmoke`, `BagiDemoControlSmoke`, `BagiStressScenario.*` (77 without their executable). **They run 8 at a time**: temp names from `tests/Common/TempPath.h`, port 0, polls with a time limit, never read `engine.log` (`.claude/rules/tests-module.md`). Runtime `ITest`s run at game start-up (`config/TestsConfig.xml`).
+- Tests: `BagiEngineTests` (`tests/`), `StressTests`, `DemoTests`, `PlayerTests`, `BagiStressControlSmoke`, `BagiDemoControlSmoke`, `BagiPlayerControlSmoke`, `BagiStressScenario.*` (77 without their executable). **They run 8 at a time**: temp names from `tests/Common/TempPath.h`, port 0, polls with a time limit, never read `engine.log` (`.claude/rules/tests-module.md`). Runtime `ITest`s run at game start-up (`config/TestsConfig.xml`).
 - Untrusted input (save and content readers, WebSocket, rooms, control API) has fuzz targets: `FuzzCorpusTest` in every `ctest`, libFuzzer in `macos-fuzz` (`tests/Fuzz/CLAUDE.md`). Python tools: `tools/CLAUDE.md`.
 - **Licence:** Beerware; every vendored library or font has a row in `THIRD_PARTY_NOTICES.md` (ctest `BagiThirdPartyNotices`), added in the same commit.
 

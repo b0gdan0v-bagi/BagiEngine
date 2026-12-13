@@ -41,3 +41,5 @@ A control client shows a scene with `call_method {root: "game", method: "ShowSce
 ## Tests
 
 `PlayerTests` (`tests/`) loads the sample from the source tree through the player's types and clicks its buttons.
+
+ctest `BagiPlayerControlSmoke` (`tests/player_smoke.py`) drives the real executable on copies of the sample in a temp folder: the cook, the refused folder, the play and the editor's saves, which must leave the checkout alone. `BagiPlayerCookVerify` cooks the player's own content, with no project.
