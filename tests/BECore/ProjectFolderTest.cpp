@@ -1,0 +1,213 @@
+#include <BECore/Application/CommandLine.h>
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/ProjectFolder.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        const PoolString kPanelConfig = "ProjectConfig"_intern;
+
+        constexpr StringView kManifestText = "<project name=\"Sample\" startScene=\"Menu\"/>\n";
+        constexpr StringView kLowerText = "<ProjectConfig value=\"lower\"/>\n";
+
+        /// Folders of one test: a content root below, a project with a manifest, and a folder for the content overlay
+        class ProjectFolderTest : public ::testing::Test {
+        protected:
+            static void SetUpTestSuite() {
+                EngineEnvironment::EnsureCoreServices();
+            }
+
+            void SetUp() override {
+                _base = TestTempDirectory("BagiProjectFolderTest");
+                MakeEmptyDirectory(_base);
+                _lower = _base / "engine";
+                _project = _base / "project";
+                _lowerFile = _lower / "config" / "ProjectConfig.xml";
+                WriteFile(_lowerFile, kLowerText);
+                MakeDirectory(_lower / "assets");
+                WriteFile(_project / "project.xml", kManifestText);
+            }
+
+            void TearDown() override {
+                RemoveDirectory(_base);
+            }
+
+            /// A file system with the lower root and the project, initialized
+            void Open(FileSystem& fileSystem) const {
+                fileSystem.AddContentRoot(_lower);
+                ASSERT_TRUE(fileSystem.SetProjectFolder(_project));
+                fileSystem.Initialize();
+            }
+
+            Path InProject(StringView relative) const {
+                return (_project / relative).LexicallyNormal();
+            }
+
+            static std::expected<void, String> Ask(FileSystem& fileSystem, StringView argument, const Path& fallback = {}) {
+                CommandLine commandLine;
+                Vector<String> arguments;
+                if (!argument.empty()) {
+                    arguments.emplace_back(argument);
+                }
+                commandLine.Set(arguments);
+                return OpenProjectFromCommandLine(fileSystem, commandLine, fallback);
+            }
+
+            static String FlagFor(const Path& folder) {
+                return Format("--project={}", folder.View());
+            }
+
+            Path _base;
+            Path _lower;
+            Path _project;
+            Path _lowerFile;
+        };
+
+    }  // namespace
+
+    TEST_F(ProjectFolderTest, TheProjectIsTheTopLayerAndItsMissingFoldersAreMade) {
+        FileSystem fileSystem;
+        ASSERT_NO_FATAL_FAILURE(Open(fileSystem));
+
+        EXPECT_TRUE(IsFolder(_project / "config"));
+        EXPECT_TRUE(IsFolder(_project / "assets"));
+        EXPECT_EQ(fileSystem.GetRootPath(), _project.LexicallyNormal());
+        EXPECT_EQ(fileSystem.ResolvePath("config/ProjectConfig.xml"), _lowerFile.LexicallyNormal());
+
+        WriteFile(InProject("config/ProjectConfig.xml"), "<ProjectConfig value=\"own\"/>\n");
+        EXPECT_EQ(fileSystem.ResolvePath("config/ProjectConfig.xml"), InProject("config/ProjectConfig.xml"));
+    }
+
+    TEST_F(ProjectFolderTest, AWriteOfALowerLayerFileMapsIntoTheProjectAndOtherPathsStay) {
+        FileSystem fileSystem;
+        ASSERT_NO_FATAL_FAILURE(Open(fileSystem));
+        const Path own = InProject("config/Own.xml");
+        const Path outside = _base / "elsewhere.xml";
+
+        EXPECT_EQ(fileSystem.WriteTarget(_lowerFile), InProject("config/ProjectConfig.xml"));
+        EXPECT_EQ(fileSystem.WriteTarget(_lower / "assets" / "ui" / "icon.png"), InProject("assets/ui/icon.png"));
+        EXPECT_EQ(fileSystem.WriteTarget(own), own);
+        EXPECT_EQ(fileSystem.WriteTarget(outside), outside);
+    }
+
+    TEST_F(ProjectFolderTest, ASaveOfALowerConfigWritesTheProjectAndLeavesTheSource) {
+        FileSystem fileSystem;
+        ASSERT_NO_FATAL_FAILURE(Open(fileSystem));
+        ConfigManager manager(fileSystem);
+        manager.Initialize();
+        manager.GetConfig(kPanelConfig).GetPugiNode().attribute("value") = "saved";
+
+        ASSERT_TRUE(manager.SaveConfig(kPanelConfig));
+
+        EXPECT_EQ(ReadFile(_lowerFile), String(kLowerText));
+        EXPECT_EQ(manager.GetConfigFilePath(kPanelConfig), InProject("config/ProjectConfig.xml"));
+        ASSERT_TRUE(manager.ReloadConfig(kPanelConfig));
+        EXPECT_STREQ(manager.GetConfig(kPanelConfig).GetPugiNode().attribute("value").as_string(), "saved");
+    }
+
+    TEST_F(ProjectFolderTest, WithAContentOverlayTheOverlayTakesTheWrites) {
+        const Path overlay = _base / "overlay";
+        FileSystem fileSystem;
+        ASSERT_TRUE(fileSystem.SetContentOverlay(overlay));
+        ASSERT_NO_FATAL_FAILURE(Open(fileSystem));
+        const Path expected = (overlay / "config" / "ProjectConfig.xml").LexicallyNormal();
+
+        EXPECT_EQ(fileSystem.WriteTarget(_lowerFile), expected);
+        EXPECT_EQ(fileSystem.WriteTarget(InProject("config/ProjectConfig.xml")), expected);
+    }
+
+    TEST_F(ProjectFolderTest, AContentRootAndAFolderThatHoldsOneAreRefused) {
+        FileSystem fileSystem;
+        fileSystem.AddContentRoot(_lower);
+
+        EXPECT_FALSE(fileSystem.SetProjectFolder(_lower));
+        EXPECT_FALSE(fileSystem.SetProjectFolder(_base));
+        EXPECT_FALSE(fileSystem.SetProjectFolder(_base / "missing"));
+
+        EXPECT_TRUE(fileSystem.GetProjectFolder().Empty());
+        EXPECT_EQ(fileSystem.GetRootPath(), _lower.LexicallyNormal());
+        EXPECT_FALSE(PathExists(_base / "config"));
+        EXPECT_FALSE(PathExists(_base / "missing"));
+    }
+
+    TEST_F(ProjectFolderTest, TheManifestNamesTheProjectAndItsStartSceneAndMayHoldUnknownKeys) {
+        WriteFile(_project / "project.xml", "<project name=\"Sample\" startScene=\"Menu\" later=\"1\"/>\n");
+
+        const auto manifest = ReadProjectManifest(_project);
+
+        const ProjectManifest& read = Require(manifest);
+        EXPECT_EQ(read._name, "Sample");
+        EXPECT_EQ(read._startScene, "Menu"_intern);
+    }
+
+    TEST_F(ProjectFolderTest, AManifestThatIsMissingBrokenOrIncompleteIsRefused) {
+        const Path manifest = _project / "project.xml";
+        const auto refused = [this] { return !ReadProjectManifest(_project).has_value(); };
+
+        RemoveFileIfPresent(manifest);
+        EXPECT_TRUE(refused());
+        for (const StringView text : {
+                 "<project name=\"Sample\" startScene=\"Menu\"",
+                 "<game name=\"Sample\" startScene=\"Menu\"/>",
+                 "<project startScene=\"Menu\"/>",
+                 "<project name=\"\" startScene=\"Menu\"/>",
+                 "<project name=\"Sample\"/>",
+                 "<project name=\"Sample\" startScene=\"\"/>",
+             }) {
+            WriteFile(manifest, text);
+            EXPECT_TRUE(refused()) << String(text).c_str();
+        }
+    }
+
+    TEST_F(ProjectFolderTest, TheFlagOpensItsFolder) {
+        FileSystem fileSystem;
+
+        ASSERT_TRUE(Ask(fileSystem, FlagFor(_project)));
+
+        EXPECT_EQ(fileSystem.GetProjectFolder(), _project.LexicallyNormal());
+    }
+
+    TEST_F(ProjectFolderTest, AFlagThatNamesNoProjectIsAnError) {
+        MakeDirectory(_base / "plain");
+        FileSystem fileSystem;
+
+        EXPECT_FALSE(Ask(fileSystem, "--project"));
+        EXPECT_FALSE(Ask(fileSystem, "--project="));
+        EXPECT_FALSE(Ask(fileSystem, FlagFor(_base / "missing")));
+        EXPECT_FALSE(Ask(fileSystem, FlagFor(_base / "plain")));
+
+        EXPECT_TRUE(fileSystem.GetProjectFolder().Empty());
+        EXPECT_FALSE(PathExists(_base / "plain" / "config"));
+    }
+
+    TEST_F(ProjectFolderTest, WithoutAFlagOnlyAFallbackWithAManifestIsAProject) {
+        MakeDirectory(_base / "plain");
+        FileSystem fileSystem;
+
+        ASSERT_TRUE(Ask(fileSystem, "", {}));
+        ASSERT_TRUE(Ask(fileSystem, "", _base / "plain"));
+        EXPECT_TRUE(fileSystem.GetProjectFolder().Empty());
+
+        ASSERT_TRUE(Ask(fileSystem, "", _project));
+        EXPECT_EQ(fileSystem.GetProjectFolder(), _project.LexicallyNormal());
+    }
+
+    TEST_F(ProjectFolderTest, TheFlagWinsOverTheFallback) {
+        const Path other = _base / "other";
+        WriteFile(other / "project.xml", kManifestText);
+        FileSystem fileSystem;
+
+        ASSERT_TRUE(Ask(fileSystem, FlagFor(_project), other));
+
+        EXPECT_EQ(fileSystem.GetProjectFolder(), _project.LexicallyNormal());
+        EXPECT_FALSE(PathExists(other / "config"));
+    }
+
+}  // namespace BECore::Tests

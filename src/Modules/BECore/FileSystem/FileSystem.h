@@ -42,6 +42,22 @@ namespace BECore {
         void AddContentRoot(const Path& root);
 
         /**
+         * @brief Add @p folder as the content root of a project: the top layer, and where writes of files outside it go
+         *
+         * Call after every AddContentRoot() and before Initialize(). Its `config/` and `assets/` are made when missing, and it is GetRootPath()
+         * from then on. The other roots belong to the engine or a package and are not written, so a folder that is one of them or holds one
+         * is refused.
+         *
+         * @return an error line when @p folder is no existing folder, is refused or cannot take the two subfolders
+         */
+        [[nodiscard]] std::expected<void, String> SetProjectFolder(const Path& folder);
+
+        /// The folder of SetProjectFolder(), in the absolute normal form; empty when none is set
+        const Path& GetProjectFolder() const {
+            return _projectFolder;
+        }
+
+        /**
          * @brief Redirect the writes of the editor into @p folder: a copy-on-write layer on top of every content root
          *
          * Call before Initialize(). The folder is made when it is missing, and Initialize() mounts its `config/` and `assets/` as the top layers, so a
@@ -60,9 +76,10 @@ namespace BECore {
         /**
          * @brief Where a write of the file @p realFile (a resolved real path) must go
          *
-         * `<overlay>/<mount>/<path below the layer>` when an overlay is set and the file lies in a layer of a mount point; @p realFile unchanged when
-         * no overlay is set, the file is already under it, or it is in no layer. Makes no folder and reads nothing: the writers make their own
-         * (`WriteFileAtomically`, `XmlDocument::SaveToFile`). A writer that keeps the old layout of the file copies the source over first.
+         * The target folder is the content overlay, else the project folder. `<target>/<mount>/<path below the layer>` when the file lies in a
+         * layer of a mount point; @p realFile unchanged when there is no target folder, the file is already under it, or it is in no layer.
+         * Makes no folder and reads nothing: the writers make their own (`WriteFileAtomically`, `XmlDocument::SaveToFile`). A writer that keeps
+         * the old layout of the file copies the source over first.
          */
         [[nodiscard]] Path WriteTarget(const Path& realFile) const;
 
@@ -121,7 +138,8 @@ namespace BECore {
     private:
         Vector<Path> _roots;                          // lowest priority first
         Path _rootPath;                               // _roots.back()
-        Path _overlay;                                // empty: writes go where the file was found
+        Path _projectFolder;                          // one of _roots; empty: no project
+        Path _overlay;                                // empty: writes go to the project, else where the file was found
         UnorderedPoolMap<Vector<Path>> _mountPoints;  // layers, lowest priority first
 
         Path FindRootDirectory() const;
