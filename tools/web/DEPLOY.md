@@ -12,7 +12,7 @@ By hand without the script: `cmake --build --preset macos-release --target BagiS
 
 ## Targets: `<project>/web/targets.json`
 
-`--target NAME` reads the file next to the game's `web/app.json`, from the project that runs the script (not from the fetched checkout: the name is refused before any network use). The engine ships one target, `engine-demo` (the editor page of its demo scene, a page of the engine's site, `tools/demo/CLAUDE.md`); a game owns its own file. A target is of one of two kinds: a **Railway service** (`service` and `address`) or a **page of a site** (`site` and `page`); keys of both kinds in one target are refused.
+`--target NAME` reads the file next to the game's `web/app.json`, from the project that runs the script (not from the fetched checkout: the name is refused before any network use). The engine ships three, all pages of the engine's site for the editor page of its demo scene (`tools/demo/CLAUDE.md`): `engine-demo`, `engine-workplace` and `engine-demo-preview` ("Channels"); a game owns its own file. A target is of one of two kinds: a **Railway service** (`service` and `address`) or a **page of a site** (`site` and `page`); keys of both kinds in one target are refused.
 
 ```json
 {"format": 1, "targets": {
@@ -24,6 +24,18 @@ By hand without the script: `cmake --build --preset macos-release --target BagiS
 - **Strict on purpose:** unknown keys, duplicate keys, a file over 64 KiB and any value that does not match its pattern are exit 2 before anything runs. Every value reaches a command as one argument, never through a shell, and none can start with `-`.
 - **`--target` takes no free options.** `--game`, `--preset`, `--service`, `--single-thread`, `--build-dir`, `--app`, `--dist`, `--stage-dir`, `--skip-alltests` and `--alltests-results` together with it are exit 2: the target is the whole description of a deploy, so whoever starts it cannot add arguments, and the gate cannot be skipped. Allowed: `--deploy`, `--dry-run`, `--source-dir`, `--status-file`, `--checkout-dir`. `--target` implies `--fetch`.
 - A dry run prints `target <name>: <game>, <preset>, <service>, <address>` (a site page: `<game>, <preset>, site <site>, page <page>`) and the steps; a site page's steps end with the lines of "A site page" only with `--deploy` (`--target <name> --deploy --dry-run`): without it a dry run prints the git and build steps and no upload lines.
+
+## Channels
+
+One build of pipeline `demo` (the tar of job `web`) goes to three pages of the engine's site:
+
+| Page (target) | Who opens it | What gets to it |
+|---------------|--------------|-----------------|
+| `demo` (`engine-demo`) | everybody | a release commit of `main` (tag `v<X.Y.Z>`) that passed the gate `try` and the tests; job `publish-web` skips the others |
+| `workplace` (`engine-workplace`) | approved accounts | every commit of `main` that passed `try` and the tests; job `publish-workplace` |
+| `demo-preview` (`engine-demo-preview`) | the owner | every build of `main`, untested, to be tried at `try`; job `preview` |
+
+The site owns the list of its pages and the rule of each (`service/pages.py` of its repository): a page `workplace` is a commit there, and until it is deployed `publish-workplace` fails with 404.
 
 ## The checkout (`--fetch`, implied by `--target`)
 
@@ -95,7 +107,7 @@ python tools/web/build_and_deploy.py --game BagiDemo --preset web-editor --deplo
 
 ## Publish of a kept build (`web_target.py --publish-file`)
 
-`web_target.py --target NAME --publish-file [TAR]` is the command of the jobs `preview` and `publish-web` of pipeline `demo`, which hand it the tar of the job `web` through `TODO_PUBLISH_FILE`, `TODO_BUILD_BRANCH` and `TODO_BUILD_SHA` in their `env`; without a path it takes `TODO_PUBLISH_FILE`. It sends exactly that tar: nothing is built or fetched, no venv is linked, and it writes only under `build/`, so the tree stays clean for the gate. Exit codes as the build; the last line of a success is `published: <url>`.
+`web_target.py --target NAME --publish-file [TAR]` is the command of the jobs `preview`, `publish-workplace` and `publish-web` of pipeline `demo`, which hand it the tar of the job `web` through `TODO_PUBLISH_FILE`, `TODO_BUILD_BRANCH` and `TODO_BUILD_SHA` in their `env`; without a path it takes `TODO_PUBLISH_FILE`. It sends exactly that tar: nothing is built or fetched, no venv is linked, and it writes only under `build/`, so the tree stays clean for the gate. Exit codes as the build; the last line of a success is `published: <url>`.
 
 **The refusals**, cheapest first, all before the gate, which may take most of the time limit of the job:
 

@@ -184,6 +184,15 @@ class ShippedTargetsTest(unittest.TestCase):
         self.assertEqual((preview.game, preview.preset, preview.site), (demo.game, demo.preset, demo.site))
         self.assertEqual((preview.page, preview.access), ("demo-preview", "owner"))
 
+    def test_the_open_demo_takes_releases_and_the_workplace_every_build_for_approved_people(self):
+        targets = deploy_targets.load(ENGINE_DIR)
+        demo, workplace = targets["engine-demo"], targets["engine-workplace"]
+        self.assertEqual((demo.access, demo.release), ("open", True))
+        self.assertEqual((workplace.game, workplace.preset, workplace.site), (demo.game, demo.preset, demo.site))
+        self.assertEqual((workplace.page, workplace.access, workplace.release), ("workplace", "approved", False))
+        self.assertEqual(len({target.page for target in targets.values()}), len(targets))
+        self.assertFalse(targets["engine-demo-preview"].release)
+
 
 class RefusalTest(TargetsFileTestCase):
     def test_a_missing_file(self):

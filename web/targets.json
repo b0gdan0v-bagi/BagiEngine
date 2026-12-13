@@ -6,6 +6,7 @@
       "preset": "web-editor",
       "site": "engine.bagiz.dev",
       "page": "demo",
+      "release": true,
       "smoke": {
         "expect": ["Run mode: Editor"],
         "allow": ["Blocking on the main thread is very dangerous"],
@@ -19,6 +20,13 @@
       "site": "engine.bagiz.dev",
       "page": "demo-preview",
       "access": "owner"
+    },
+    "engine-workplace": {
+      "game": "BagiDemo",
+      "preset": "web-editor",
+      "site": "engine.bagiz.dev",
+      "page": "workplace",
+      "access": "approved"
     }
   }
 }

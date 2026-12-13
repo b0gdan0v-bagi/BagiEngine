@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The commands of a web target: build a target of `web/targets.json` for the browser in this folder and leave the package as one tar;
-later publish exactly that tar. The CI runs them as the jobs `web`, `preview` and `publish-web` of pipeline `demo` of `pipelines.toml`
-(the publish jobs have `TODO_PUBLISH_FILE`, `TODO_BUILD_BRANCH` and `TODO_BUILD_SHA` in their `env`); a hand run is the same commands.
+later publish exactly that tar. The CI runs them as the jobs `web`, `preview`, `publish-workplace` and `publish-web` of pipeline `demo`
+of `pipelines.toml` (the publish jobs have `TODO_PUBLISH_FILE`, `TODO_BUILD_BRANCH` and `TODO_BUILD_SHA` in their `env`); a hand run is
+the same commands.
 
     python3 <engine>/tools/web/web_target.py --target mahjong-web              # build/web-target/mahjong-web.tar
     python3 <engine>/tools/web/web_target.py --target mahjong-web --dry-run    # print the plan; nothing is run or written

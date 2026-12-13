@@ -14,7 +14,7 @@ build/macos-debug/bin/BagiDemo --physics  # the physics scene
 build/macos-debug/bin/BagiDemo --physics3d  # the 3D physics scene (a GPU window; headless draws no 3D)
 ```
 
-The editor page in a browser: `python3 tools/web/build_and_deploy.py --game BagiDemo --preset web-editor`, then `python3 tools/web/serve.py --root build/web-editor-dist --host 127.0.0.1`. `web/targets.json` names it the target `engine-demo` (`tools/web/DEPLOY.md`).
+The editor page in a browser: `python3 tools/web/build_and_deploy.py --game BagiDemo --preset web-editor`, then `python3 tools/web/serve.py --root build/web-editor-dist --host 127.0.0.1`. Its site pages are targets of `web/targets.json` (`tools/web/DEPLOY.md`, "Channels").
 
 ## The scene
 
