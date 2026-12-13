@@ -223,6 +223,13 @@ namespace BECore {
 
     }  // namespace
 
+    String MakeMcpTimeoutResponse(StringView message, std::chrono::seconds waited) {
+        JsonTape tape;
+        const bool parsed = !IsJsonNestedDeeperThan(message, ControlService::kMaxRequestDepth) && tape.Parse(message).has_value();
+        const Optional<JsonView> id = parsed ? FindParam(JsonView(tape, 0), "id") : std::nullopt;
+        return MakeTextResult(id ? id->Raw() : kNullId, Format("timeout: the editor did not answer in {} s. The call may still run: look at what changed before you repeat it", waited.count()), true);
+    }
+
     void HandleMcpMessage(const IntrusivePtr<McpTable>& table, StringView message, ControlService& service, const IntrusivePtr<ControlClient>& client, McpReplyFn done) {
         // Before the tape, as the control service does for its requests
         if (IsJsonNestedDeeperThan(message, ControlService::kMaxRequestDepth)) {

@@ -1,11 +1,9 @@
-#include <BECore/Format/Format.h>
-#include <BECore/Threading/ConditionVariable.h>
+#include <BECore/HttpTestClient.h>
 #include <BECore/Threading/Mutex.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/Wait.h>
 #include <RemoteControl/HttpServer.h>
-#include <atomic>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -17,41 +15,13 @@ namespace BECore::Tests {
         constexpr StringView kToken = "0123456789abcdef";
 
         String Request(StringView body, StringView token = kToken) {
-            return Format("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {}\r\nContent-Length: {}\r\n\r\n{}", token, body.size(), body);
-        }
-
-        Span<const uint8_t> BytesOf(StringView text) {
-            return Span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), text.size());
-        }
-
-        Socket Connected(uint16_t port) {
-            auto socket = Socket::Connect(port);
-            EXPECT_TRUE(socket.has_value()) << (socket ? "" : socket.error().c_str());
-            if (!socket) {
-                return {};
-            }
-            socket->SetReceiveTimeout(kWaitLimit);
-            return std::move(*socket);
-        }
-
-        /// What the server sends until it ends the connection
-        String ReadToEnd(Socket& socket) {
-            String text;
-            Array<uint8_t, 4096> chunk;
-            while (const auto received = socket.Receive(Span<uint8_t>(chunk.data(), chunk.size()))) {
-                text.append(reinterpret_cast<const char*>(chunk.data()), *received);
-            }
-            return text;
+            return MakeMcpPost(body, token);
         }
 
         String Exchange(uint16_t port, StringView request) {
-            Socket client = Connected(port);
-            EXPECT_TRUE(client.SendAll(BytesOf(request)));
+            Socket client = ConnectLocal(port);
+            EXPECT_TRUE(client.SendAll(BytesOfText(request)));
             return ReadToEnd(client);
-        }
-
-        bool HasStatus(const String& response, int status) {
-            return StringView(response).starts_with(Format("HTTP/1.1 {} ", status));
         }
 
         HttpLocalPolicy Policy() {
@@ -87,7 +57,7 @@ namespace BECore::Tests {
 
         const String response = Exchange(port, Request("{\"ping\":1}"));
 
-        EXPECT_TRUE(HasStatus(response, HttpStatus::kOk)) << response.c_str();
+        EXPECT_TRUE(HasHttpStatus(response, HttpStatus::kOk)) << response.c_str();
         EXPECT_NE(response.find("\r\nContent-Type: application/json\r\n"), String::npos);
         EXPECT_TRUE(StringView(response).ends_with("\r\n\r\n{\"ping\":1}")) << response.c_str();
     }
@@ -101,7 +71,7 @@ namespace BECore::Tests {
         const String response = Exchange(port, Request("{\"ping\":1}", "wrong"));
         server.Stop();
 
-        EXPECT_TRUE(HasStatus(response, HttpStatus::kUnauthorized)) << response.c_str();
+        EXPECT_TRUE(HasHttpStatus(response, HttpStatus::kUnauthorized)) << response.c_str();
         EXPECT_EQ(calls.load(), 0);
     }
 
@@ -112,8 +82,8 @@ namespace BECore::Tests {
         HttpServer server(std::move(settings), Policy(), Echo(calls));
         const uint16_t port = StartOnAFreePort(server);
 
-        Socket client = Connected(port);
-        EXPECT_TRUE(HasStatus(ReadToEnd(client), HttpStatus::kRequestTimeout));
+        Socket client = ConnectLocal(port);
+        EXPECT_TRUE(HasHttpStatus(ReadToEnd(client), HttpStatus::kRequestTimeout));
     }
 
     TEST(HttpServerTest, TheDeadlineIsForTheWholeRequest) {
@@ -124,19 +94,19 @@ namespace BECore::Tests {
         const uint16_t port = StartOnAFreePort(server);
 
         // A byte now and then, far more often than the timeout: a timeout per read would never pass, and the head would end on its size
-        Socket client = Connected(port);
+        Socket client = ConnectLocal(port);
         client.SetReceiveTimeout(5ms);
         String response;
         Array<uint8_t, 4096> chunk;
         ASSERT_TRUE(WaitUntil([&] {
-            (void)client.SendAll(BytesOf("a"));
+            (void)client.SendAll(BytesOfText("a"));
             const auto received = client.Receive(Span<uint8_t>(chunk.data(), chunk.size()));
             if (received) {
                 response.append(reinterpret_cast<const char*>(chunk.data()), *received);
             }
             return !received && received.error() != SocketError::TimedOut;
         }));
-        EXPECT_TRUE(HasStatus(response, HttpStatus::kRequestTimeout)) << response.c_str();
+        EXPECT_TRUE(HasHttpStatus(response, HttpStatus::kRequestTimeout)) << response.c_str();
     }
 
     TEST(HttpServerTest, AClientOverTheCapIsToldTheServerIsBusy) {
@@ -146,10 +116,10 @@ namespace BECore::Tests {
         HttpServer server(std::move(settings), Policy(), Echo(calls));
         const uint16_t port = StartOnAFreePort(server);
 
-        Socket holder = Connected(port);  // says nothing, and keeps the one connection
+        Socket holder = ConnectLocal(port);  // says nothing, and keeps the one connection
         const String response = Exchange(port, Request("{}"));
 
-        EXPECT_TRUE(HasStatus(response, HttpStatus::kServiceUnavailable)) << response.c_str();
+        EXPECT_TRUE(HasHttpStatus(response, HttpStatus::kServiceUnavailable)) << response.c_str();
         EXPECT_EQ(calls.load(), 0);
     }
 
@@ -168,8 +138,8 @@ namespace BECore::Tests {
         HttpServer server(std::move(settings), Policy(), std::move(handler));
         const uint16_t port = StartOnAFreePort(server);
 
-        Socket deaf = Connected(port);
-        ASSERT_TRUE(deaf.SendAll(BytesOf(Request("{}"))));
+        Socket deaf = ConnectLocal(port);
+        ASSERT_TRUE(deaf.SendAll(BytesOfText(Request("{}"))));
         ASSERT_TRUE(WaitUntil([&] { return calls.load() == 1; }));
 
         // Busy until the deaf client is cut
@@ -201,8 +171,8 @@ namespace BECore::Tests {
         HttpServer server({}, Policy(), std::move(handler));
         const uint16_t port = StartOnAFreePort(server);
 
-        Socket client = Connected(port);
-        ASSERT_TRUE(client.SendAll(BytesOf(Request("{}"))));
+        Socket client = ConnectLocal(port);
+        ASSERT_TRUE(client.SendAll(BytesOfText(Request("{}"))));
         const bool reached = WaitUntil([&] { return waiting.load(); });
         server.Stop();
 
@@ -217,10 +187,10 @@ namespace BECore::Tests {
         settings.requestTimeout = std::chrono::duration_cast<std::chrono::milliseconds>(2 * kWaitLimit);
         HttpServer server(std::move(settings), Policy(), Echo(calls));
         const uint16_t port = StartOnAFreePort(server);
-        Socket client = Connected(port);
-        ASSERT_TRUE(client.SendAll(BytesOf("POST /mcp HTTP/1.1\r\n")));
+        Socket client = ConnectLocal(port);
+        ASSERT_TRUE(client.SendAll(BytesOfText("POST /mcp HTTP/1.1\r\n")));
         // An answer to a later connection shows that the first one is accepted
-        ASSERT_TRUE(HasStatus(Exchange(port, Request("{}")), HttpStatus::kOk));
+        ASSERT_TRUE(HasHttpStatus(Exchange(port, Request("{}")), HttpStatus::kOk));
 
         server.Stop();
 

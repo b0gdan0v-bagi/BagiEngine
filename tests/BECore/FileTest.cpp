@@ -11,6 +11,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <sys/stat.h>
 #endif
 
 namespace BECore::Tests {
@@ -303,6 +305,21 @@ namespace BECore::Tests {
         EXPECT_FALSE(RenameFile(other, folderPath).has_value());
         EXPECT_EQ(GetFile(other), "x");
     }
+
+#ifndef _WIN32
+    TEST_F(FileTest, APrivateFileIsReadByItsOwnerAloneWhateverWasThere) {
+        const String path = _folder.Write("secret", "old");
+        ASSERT_EQ(::chmod(path.c_str(), 0644), 0);
+        _folder.Write("secret.tmp", "left behind");
+
+        ASSERT_TRUE(WritePrivateFile(path, "new").has_value());
+
+        EXPECT_EQ(GetFile(path), "new");
+        struct stat status{};
+        ASSERT_EQ(::stat(path.c_str(), &status), 0);
+        EXPECT_EQ(status.st_mode & (S_IRWXG | S_IRWXO), 0u);
+    }
+#endif
 
     // The names are UTF-8 literals appended to an ASCII base: generic_string() would be the ANSI code page on Windows, where the layer must still read them as UTF-8
     TEST_F(FileTest, PathWithNonAsciiCharactersWorksForEveryCall) {

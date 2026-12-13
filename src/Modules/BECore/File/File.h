@@ -217,4 +217,11 @@ namespace BECore {
     [[nodiscard]] std::expected<void, String> WriteFileAtomically(StringView path, Span<const uint8_t> bytes, WriteDurability durability = WriteDurability::Synced);
     [[nodiscard]] std::expected<void, String> WriteFileAtomically(StringView path, StringView text, WriteDurability durability = WriteDurability::Synced);
 
+    /**
+     * Writes @p path so that only the user who runs the program can read it, for a secret such as a token: the folder above is made, the bytes
+     * go to a new "<path>.tmp" of mode 0600, which is renamed over the target, so the mode of an older file does not stay. On Windows the file
+     * takes the access rights of its folder, so it belongs in the user's profile. No disk sync.
+     */
+    [[nodiscard]] std::expected<void, String> WritePrivateFile(StringView path, StringView text);
+
 }  // namespace BECore

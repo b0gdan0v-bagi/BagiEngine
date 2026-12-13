@@ -5,6 +5,7 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
+#include <chrono>
 
 namespace BECore {
 
@@ -24,5 +25,8 @@ namespace BECore {
      * the service was shut down). Never, when the service is destroyed with the call still queued: who waits for it bounds the wait. Any thread.
      */
     void HandleMcpMessage(const IntrusivePtr<McpTable>& table, StringView message, ControlService& service, const IntrusivePtr<ControlClient>& client, McpReplyFn done);
+
+    /// The answer a transport gives a tool call it stops waiting for after @p waited: a refusal the model reads, which says that the call may still run
+    [[nodiscard]] String MakeMcpTimeoutResponse(StringView message, std::chrono::seconds waited);
 
 }  // namespace BECore

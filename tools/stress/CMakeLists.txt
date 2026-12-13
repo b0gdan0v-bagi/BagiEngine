@@ -69,6 +69,17 @@ if(ENGINE_BUILD_TESTS)
             RESOURCE_LOCK bagi_control_smoke
             LABELS smoke
         )
+        # the editor's own MCP server over a real program and the HTTP client of the `mcp` package; the smoke lock for the control port
+        if(BE_EDITOR_ENABLED AND ENGINE_WITH_REMOTE_CONTROL)
+            add_test(NAME BagiEditorMcpSmoke
+                COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/tests/mcp_smoke.py --exe $<TARGET_FILE:BagiStress>)
+            set_tests_properties(BagiEditorMcpSmoke PROPERTIES
+                SKIP_RETURN_CODE 77
+                TIMEOUT 120
+                RESOURCE_LOCK bagi_control_smoke
+                LABELS smoke
+            )
+        endif()
     endif()
     # the cook of the app's content, read back against the XML: every config of the engine, including the widgets
     # that only this executable can make

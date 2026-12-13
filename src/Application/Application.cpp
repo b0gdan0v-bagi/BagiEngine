@@ -20,6 +20,7 @@
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/MainWindow/WindowTitle.h>
+#include <BECore/Mcp/McpTable.h>
 #include <BECore/Memory/FrameArena.h>
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
@@ -44,6 +45,7 @@
 #include <Physics/PhysicsSimulationControl.h>
 #include <TaskSystem/TaskManager.h>
 #if BE_WITH_REMOTE_CONTROL
+#include <RemoteControl/McpServer.h>
 #include <RemoteControl/WebSocketServer.h>
 #endif
 #if BE_WITH_EDITOR
@@ -59,6 +61,11 @@ namespace BECore {
         constexpr bool kIsWeb = true;
 #else
         constexpr bool kIsWeb = false;
+#endif
+
+#if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
+        /// In the editor's folder of the person: what the MCP clients post with
+        constexpr StringView kMcpTokenFile = "mcp-token";
 #endif
 
         /// Applies `--content-overlay=<dir>` to the FileSystem (it must run before the FileSystem initializes); false, with the reason in the log,
@@ -153,6 +160,9 @@ namespace BECore {
 #if BE_WITH_REMOTE_CONTROL
         Subscribe<ApplicationEvents::StartControlServerRequestEvent, &Application::OnStartControlServerRequest>(this);
 #endif
+#if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
+        Subscribe<ApplicationEvents::StartMcpServerRequestEvent, &Application::OnStartMcpServerRequest>(this);
+#endif
 
         if (!ApplyContentOverlayFlag()) {
             return false;
@@ -175,6 +185,10 @@ namespace BECore {
 #if !BE_WITH_REMOTE_CONTROL
         if (controlSettings->enabled) {
             LOG_ERROR("Control API: not available in this build");
+            return false;
+        }
+        if (controlSettings->mcp) {
+            LOG_ERROR("MCP: not available in this build");
             return false;
         }
 #endif
@@ -262,6 +276,16 @@ namespace BECore {
 #if BE_WITH_REMOTE_CONTROL
         if (controlSettings->enabled && !StartControlServer(controlSettings->port)) {
             return false;
+        }
+        if (controlSettings->mcp) {
+            if (resolvedMode != RunMode::Editor) {
+                LOG_WARNING("MCP: not started, the Game run mode has no editor to serve");
+            }
+#if BE_WITH_EDITOR
+            else if (!StartMcpServer(controlSettings->mcpPort)) {
+                return false;
+            }
+#endif
         }
 #endif
 #if BE_CONTROL_LINK
@@ -467,7 +491,52 @@ namespace BECore {
     }
 #endif
 
+#if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
+    bool Application::StartMcpServer(Optional<uint16_t> port) {
+        auto table = McpTable::LoadEngine(CoreManager::GetFileSystem());
+        if (!table) {
+            LOG_ERROR("MCP: {}", table.error());
+            return false;
+        }
+        const Path folder = EditorUserDirectory();
+        McpServerSettings settings;
+        settings.token = LoadOrCreateMcpToken(folder.Empty() ? Path() : folder / kMcpTokenFile);
+        auto server = MakeUnique<McpServer>(CoreManager::GetControlService(), std::move(*table), std::move(settings));
+
+        auto started = server->Start(port.value_or(kDefaultMcpPort));
+        if (!started && !port) {
+            started = server->Start(0);  // another program, or another editor, holds the default one
+        }
+        if (!started) {
+            LOG_ERROR("MCP: {}", started.error().message);
+            return false;
+        }
+        _mcpServer = std::move(server);
+        CoreManager::GetControlService().SetMcpStatus({.listening = true, .port = *started});
+        LOG_INFO("MCP: listening on http://127.0.0.1:{}/mcp", *started);
+        return true;
+    }
+
+    void Application::OnStartMcpServerRequest() {
+        if (_mcpServer) {
+            return;
+        }
+        if (CoreManager::GetWidgetManager().GetMode() != RunMode::Editor) {
+            LOG_WARNING("MCP: not started, the Game run mode has no editor to serve");
+            return;
+        }
+        StartMcpServer(std::nullopt);
+    }
+#endif
+
     void Application::Cleanup() {
+#if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
+        // Its connections wait for the main thread: it stops before ControlService::Shutdown (OnApplicationDeinit)
+        if (_mcpServer) {
+            _mcpServer.reset();
+            CoreManager::GetControlService().SetMcpStatus({});
+        }
+#endif
 #if BE_WITH_REMOTE_CONTROL
         // The transport stops before ControlService::Shutdown (OnApplicationDeinit), as Control/CLAUDE.md asks
         if (_controlServer) {
