@@ -227,6 +227,29 @@ namespace BECore {
 
     }  // namespace
 
+    void OverrideModelMaterials(MaterialResource& material, Span<MeshInstance> instances) {
+        if (material.GetState() != ResourceState::Loaded) {
+            return;
+        }
+        material.Prepare();
+        const bool namesBaseColor = material.FindTexture(SurfaceTextureNames::baseColor) != nullptr;
+        for (MeshInstance& instance : instances) {
+            // Apply() leaves a texture that is there, so what the material names is left out
+            Material surface;
+            if (!namesBaseColor) {
+                surface.texture = std::move(instance.material.texture);
+                surface.uvRect = instance.material.uvRect;
+            }
+            material.Apply(surface);
+            // The model's normal map stays where the material gave none, unless the colour now lies in another part of its texture
+            if (!surface.normalMap && surface.uvRect == instance.material.uvRect) {
+                surface.normalMap = std::move(instance.material.normalMap);
+                surface.normalScale *= instance.material.normalScale;
+            }
+            instance.material = std::move(surface);
+        }
+    }
+
     std::expected<IntrusivePtr<ModelRenderData>, String> ModelRenderData::Create(IRenderer& renderer, const ModelData& model) {
         const std::expected<IGpuDevice*, String> device = RequireGpuDevice(renderer);
         if (!device) {

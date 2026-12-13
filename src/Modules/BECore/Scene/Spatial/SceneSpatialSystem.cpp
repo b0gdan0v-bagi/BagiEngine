@@ -179,10 +179,15 @@ namespace BECore {
             return false;
         }
 
-        const DirectionalLightComponent* const light = FindShown(_lights);
-        _scene3D.light = light != nullptr ? light->MakeLight() : DirectionalLight{};
-        _scene3D.ambient = light != nullptr ? light->MakeAmbient() : Ambient{};
+        const Lights3D lights = FindLights();
+        _scene3D.light = lights.light;
+        _scene3D.ambient = lights.ambient;
         return true;
+    }
+
+    Lights3D SceneSpatialSystem::FindLights() const {
+        const DirectionalLightComponent* const light = FindShown(_lights);
+        return light != nullptr ? Lights3D{light->MakeLight(), light->MakeAmbient()} : Lights3D{};
     }
 
     Optional<SpatialHit> SceneSpatialSystem::PickAt(const Vec2& outputPoint) const {
