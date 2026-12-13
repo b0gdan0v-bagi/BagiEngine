@@ -70,12 +70,15 @@ ARTGEN_TOOLS = ("generate_image", "generate_status", "accept_image")
 # a picture of a variant of the current art run and the game's docs (agentchat_files.py)
 CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot", "view_variant", "game_docs")
 
+# How to use the tools, for a model that has no file of the repository. Served with no editor connected
+GUIDE_TOOLS = ("guide",)
+
 # What a client of the remote gateway gets: no art tool (the art service of the editor's machine), and no file tool, which opens a file on the
 # gateway's own disk at a path the other end names
 REMOTE_CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot")
-REMOTE_TOOLS = CONTENT_TOOLS + REMOTE_CONTEXT_TOOLS
+REMOTE_TOOLS = CONTENT_TOOLS + REMOTE_CONTEXT_TOOLS + GUIDE_TOOLS
 
-ALLOWED_TOOLS = tuple(f"{TOOL_PREFIX}{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS)
+ALLOWED_TOOLS = tuple(f"{TOOL_PREFIX}{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS + GUIDE_TOOLS)
 
 # Every built-in tool of Claude Code that reads or writes files, runs a program, reaches the network or starts another agent
 DENIED_BUILT_INS = (

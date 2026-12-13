@@ -15,6 +15,7 @@ from agentchat_tools import (
     CONTEXT_TOOLS,
     DENIED_BUILT_INS,
     GROUP_ENDING_TOOLS,
+    GUIDE_TOOLS,
     REMOTE_CONTEXT_TOOLS,
     REMOTE_TOOLS,
     SCENE_WRITE_TOOLS,
@@ -105,9 +106,13 @@ def test_the_context_tools_are_these():
     assert CONTEXT_TOOLS == ("editor_selection", "viewport_screenshot", "view_variant", "game_docs")
 
 
-def test_the_remote_tools_are_the_content_tools_and_two_context_tools_with_no_art_file_or_group_tool():
+def test_the_guide_tool_is_this_one():
+    assert GUIDE_TOOLS == ("guide",)
+
+
+def test_the_remote_tools_are_the_content_tools_two_context_tools_and_the_guide_with_no_art_file_or_group_tool():
     assert REMOTE_CONTEXT_TOOLS == ("editor_selection", "viewport_screenshot")
-    assert REMOTE_TOOLS == CONTENT_TOOLS + REMOTE_CONTEXT_TOOLS
+    assert REMOTE_TOOLS == CONTENT_TOOLS + REMOTE_CONTEXT_TOOLS + GUIDE_TOOLS
     assert not set(REMOTE_TOOLS) & {*ARTGEN_TOOLS, "view_variant", "game_docs", "edit_begin", "edit_commit", "edit_rollback", *FORBIDDEN}
 
 
@@ -124,7 +129,7 @@ def test_the_viewport_has_a_picture_of_its_own_and_the_window_screenshot_stays_o
 
 
 def test_the_allowed_names_are_the_prefixed_tools():
-    assert ALLOWED_TOOLS == tuple(f"mcp__bagi__{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS)
+    assert ALLOWED_TOOLS == tuple(f"mcp__bagi__{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS + GUIDE_TOOLS)
 
 
 def test_the_built_in_tools_of_claude_code_are_denied():

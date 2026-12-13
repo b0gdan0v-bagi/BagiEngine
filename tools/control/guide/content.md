@@ -1,0 +1,62 @@
+# Editing content
+
+## Addresses
+
+- A node is a path of names from below the scene root, joined by `/`: `Board/Cell[2]`. `[n]` is the n-th child of that name counted from 0; without it the first. Inside a name write `\/`, `\[` and `\\`.
+- Or the number `id` that scene_tree lists, which stays through renames and moves but not across a restart. A string is always a path, so `"7"` is a node named 7.
+- A component is named by its type (`TransformComponent`), with `index` from 0 when a node holds several of it.
+- A field is a property path: `x`, `color.r`. A list inside a component is a path that ends at the list: `elements`, `elements[0].children`.
+
+## Read before you write
+
+- scene_tree() lists the nodes of the active scene with their components. scene_get(node, component) reads the fields of one component, scene_snapshot(node) a node and what is below it as JSON.
+- list_types(base="IComponent", creatable=True) lists the components that can be added; describe_type(name) gives a type's fields, their kinds and enum values. schema() is everything at once, and big.
+
+## Write
+
+- Nodes: scene_add_node, scene_rename_node, scene_move_node, scene_remove_node. scene_set_node sets the draw layer: a higher one is drawn above.
+- Components: scene_add_component adds one with default values, scene_set writes a field, scene_remove_component takes one away.
+- List elements: scene_list_insert (with `type` for a list that holds several classes) and scene_list_remove.
+- A whole subtree at once: read scene_snapshot(node), change the JSON, give it to scene_put(node, snapshot). Keep the JSON type every member has in a snapshot (a length is a string, a font size a number). A member left out of a node entry stays as it is; a component or UI element entry is taken as a whole object, so a field left out of it gets its default.
+- History: undo(), redo(), history().
+
+## UI
+
+A screen is a `UICanvasComponent` on a node, and its `elements` are a tree. Its `space` is `Screen` (over the window) or `SceneView` (inside the scene's view). Sizes are units of a reference resolution (`referenceWidth`, `referenceHeight`) that is scaled to the screen.
+
+An element (`UIElement`, or a subclass: list_types(base="UIElement")) is a box with a name. What it shows or does comes from its `components` (list_types(base="UIComponent")): `UITextComponent` draws `text`, `UIImageComponent` a `sprite`, `UIInputClicker` makes it a button that emits `action` with `value`; toggles, sliders and text fields have components of their own.
+
+Layout members of an element:
+
+- `anchor`: `TopLeft`, `Top`, `TopRight`, `Left`, `Center`, `Right`, `BottomLeft`, `Bottom`, `BottomRight` or `Stretch`
+- `x`, `y`: offsets from the anchor; `width`, `height`: sizes. All four are strings, "240" or "90%"
+- `fontSize`: a number; `cornerRadius`: a string; `color`: the fill of the box as "r,g,b,a" (transparent by default)
+- `layout` set to `Stack` lays the `children` out in a row or a column (`direction`)
+
+A button, as an entry of `elements` for scene_put:
+
+```json
+{"type": "UIElement", "name": "Play", "anchor": "Center", "y": "60", "width": "240", "height": "72", "fontSize": 32,
+ "color": "214,110,52,255", "cornerRadius": "12",
+ "components": [
+   {"type": "UITextComponent", "text": "Play", "align": "Center", "verticalAlign": "Center"},
+   {"type": "UIInputClicker", "action": "Play"}
+ ]}
+```
+
+With scene_set the members of an element have longer paths: `elements[0].style.anchor`, `elements[0].style.width.value`, `elements[0].style.fontSize`, `elements[0].color.r`, `elements[0].components[0].text`.
+
+## Physics
+
+- One node of the scene holds `PhysicsWorld2DComponent` (2D) or `PhysicsWorld3DComponent` (3D).
+- A body is `TransformComponent` (the position), `RigidBodyComponent` (`bodyType`: `Static`, `Kinematic` or `Dynamic`) and a collider. `BoxColliderComponent` takes the size of the node's `RectComponent` unless its `size` is set; list_types(base="ColliderComponent") lists the others.
+- A 2D body is seen only with something that draws it, such as `QuadRendererComponent` (`color`).
+
+## Other documents
+
+doc_list() names what can be edited besides the active scene: node files (a node that several places share), `.ui.xml` screens, configs and the sprite library. doc_open(path) opens one, then doc_get, doc_set, doc_snapshot and doc_save with its `id`; history(document=...) and undo(document=...) are its history. Only existing files are edited: no tool creates a scene, a node file or a screen. A bindings document is not edited this way (topic `bindings`).
+
+## Check and save
+
+- content_validate(cook=True) checks the active scene, unsaved edits included: each finding names the node and says what is wrong (a button too small to touch, a text that does not fit, a body without a world). Fix the errors.
+- scene_save() writes the active scene, doc_save(document) a document. Both say which file they wrote.

@@ -1,0 +1,240 @@
+"""The guide both MCP servers serve (bagi_guide.py and guide/): a model that reads it has no file of the repository, so a text may only name what
+that model can call or read."""
+
+import asyncio
+import os
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+import bagi_guide
+from bagi_control_client import ControlError
+from bagi_guide import EDITOR, LOCAL, GuideError
+from bagi_hints import HINTS, LOCAL_ONLY, explain
+from fake_control_server import FakeControlServer, FakeError
+
+TOOL_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TOOL_DIR.parent / "agentchat"))
+
+PROFILES = (LOCAL, EDITOR)
+# A call written in a text; a method of an object (`ui.SetVar`) is not one
+CALL = re.compile(r"(?<![\w.])([a-z][a-z0-9_]*)\(")
+REPOSITORY_REFERENCE = re.compile(r"\.claude|CLAUDE\.md|AGENTS\.md|README|\.md\b|\bdocs/|\bskill", re.IGNORECASE)
+
+
+def texts(profile: str) -> dict[str, str]:
+    return {topic: bagi_guide.read(topic, profile) for topic in bagi_guide.topics(profile)}
+
+
+def instructions() -> dict[str, str]:
+    pytest.importorskip("mcp")
+    import agentchat_mcp
+    import bagi_mcp
+
+    return {"local": bagi_mcp.INSTRUCTIONS, "chat": agentchat_mcp.INSTRUCTIONS, "remote": agentchat_mcp.REMOTE_INSTRUCTIONS}
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_every_topic_loads_and_its_includes_resolve(profile):
+    for topic, text in texts(profile).items():
+        assert text.startswith("# "), topic
+        assert "<!-- include" not in text and "not part of this installation" not in text, topic
+
+
+def test_an_included_file_is_the_one_the_engine_runs_without_its_comments():
+    text = bagi_guide.read("bindings", EDITOR)
+
+    assert 'call="game.ShowScene"' in text and '<machine id="tweens"' in text
+    assert "<!--" not in text and "<?xml" not in text
+
+
+def test_every_file_of_the_guide_belongs_to_a_topic():
+    included = set(bagi_guide._INCLUDE.findall("\n".join(path.read_text(encoding="utf-8") for path in bagi_guide.GUIDE_DIR.glob("*.md"))))
+    for path in bagi_guide.GUIDE_DIR.iterdir():
+        if path.suffix != ".md":
+            assert path.relative_to(bagi_guide.ENGINE_ROOT).as_posix() in included, path.name
+            continue
+        topic, *profile = path.name.removesuffix(".md").split(".")
+        assert topic in bagi_guide.TOPICS and (not profile or profile[0] in PROFILES), path.name
+
+
+def test_every_call_a_topic_writes_is_a_tool_of_every_server_that_serves_it():
+    pytest.importorskip("mcp")
+    import agentchat_mcp
+    import bagi_mcp
+
+    servers = {
+        "local": (LOCAL, {tool.name for tool in bagi_mcp.server._tool_manager.list_tools()}),  # no public list outside the async protocol
+        "chat": (EDITOR, set(agentchat_mcp.STDIO.tools)),
+        "remote": (EDITOR, set(agentchat_mcp.REMOTE.tools)),
+    }
+    for server, (profile, tools) in servers.items():
+        for topic, text in texts(profile).items():
+            assert set(CALL.findall(text)) <= tools, f"{topic} on the {server} server: {sorted(set(CALL.findall(text)) - tools)}"
+
+
+def test_no_topic_and_no_instruction_sends_the_model_to_a_file_of_the_repository():
+    everything = {f"{profile} {topic}": text for profile in PROFILES for topic, text in texts(profile).items()}
+    for name, text in (everything | instructions()).items():
+        assert not REPOSITORY_REFERENCE.search(text), f"{name}: {REPOSITORY_REFERENCE.search(text)[0]}"
+
+
+def test_every_server_says_to_call_the_guide_first():
+    for name, text in instructions().items():
+        assert "Call guide() first" in text, name
+
+
+def test_the_start_topic_lists_the_topics_its_server_has():
+    local, editor = bagi_guide.read("start", LOCAL), bagi_guide.read("start", EDITOR)
+
+    assert "- `testing`:" in local and "- `testing`:" not in editor
+    assert "- `content`:" in local and "- `content`:" in editor
+    assert "## Built on this machine" in local and "## Built on this machine" not in editor
+
+
+@pytest.mark.parametrize("topic", ["nothing", "../start", "start.local", ""])
+def test_an_unknown_topic_is_refused_with_the_list_of_topics(topic):
+    with pytest.raises(GuideError, match="content, bindings"):
+        bagi_guide.read(topic, EDITOR)
+
+
+def test_a_topic_of_the_local_server_alone_is_unknown_to_the_editor():
+    assert bagi_guide.read("testing", LOCAL)
+    with pytest.raises(GuideError):
+        bagi_guide.read("testing", EDITOR)
+
+
+def program(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"")
+    path.chmod(0o755)
+
+
+def test_the_built_games_are_the_programs_of_each_preset_without_tests_and_engine_tools(tmp_path):
+    suffix = ".exe" if sys.platform == "win32" else ""
+    for name in ("Chess", "ChessTests", "BagiRoomServer"):
+        program(tmp_path / "build" / "fast" / "bin" / f"{name}{suffix}")
+    program(tmp_path / "build" / "multi" / "bin" / "Debug" / f"Chess{suffix}")
+    (tmp_path / "build" / "fast" / "bin" / "libvulkan.dylib").write_bytes(b"")
+
+    assert bagi_guide.built_games(tmp_path) == {"fast": ["Chess"], "multi": ["Chess"]}
+
+
+def test_with_nothing_built_the_start_topic_says_what_to_build(monkeypatch, tmp_path):
+    monkeypatch.setattr(bagi_guide, "ENGINE_ROOT", tmp_path)
+
+    text = bagi_guide.read("start", LOCAL)
+
+    assert "No game is built" in text and "cmake --build --preset" in text and os.fspath(tmp_path) in text
+
+
+def test_the_guide_needs_no_game_over_stdio():
+    mcp = pytest.importorskip("mcp")
+
+    async def run() -> None:
+        parameters = mcp.StdioServerParameters(command=sys.executable, args=[str(TOOL_DIR / "bagi_mcp.py")])
+        async with mcp.Client(parameters) as client:
+            start = await client.call_tool("guide", {})
+            assert not start.is_error and "## Topics" in start.content[0].text
+            testing = await client.call_tool("guide", {"topic": "testing"})
+            assert not testing.is_error and "ui_click" in testing.content[0].text
+            unknown = await client.call_tool("guide", {"topic": "nothing"})
+            assert unknown.is_error and "content, bindings" in unknown.content[0].text
+
+    asyncio.run(run())
+
+
+# Codes a docstring names that need no sentence: the message says all there is to do
+SELF_EXPLANATORY = {"invalid_params", "too_long", "unsupported", "not_recording"}
+# A code is a snake_case word, and these that have no underscore
+CODE = re.compile(r"\b(?:[a-z]+(?:_[a-z]+)+|interning|hidden|unsupported)\b")
+
+
+def servers() -> dict:
+    """The tools each server lists, by the name of its profile."""
+    import agentchat_mcp
+    import bagi_mcp
+
+    built = {
+        "local": bagi_mcp.server,
+        "chat": agentchat_mcp.build_server(agentchat_mcp.STDIO, lambda: None),
+        "remote": agentchat_mcp.build_server(agentchat_mcp.REMOTE, lambda: None),
+    }
+    return {name: {tool.name: tool for tool in asyncio.run(server.list_tools())} for name, server in built.items()}
+
+
+@pytest.fixture(name="served")
+def served_tools(monkeypatch):
+    pytest.importorskip("mcp")
+    import bagi_mcp
+
+    monkeypatch.setattr(bagi_mcp, "session", bagi_mcp.session)  # build_server rebinds it
+    return servers()
+
+
+def test_no_served_description_sends_the_model_to_a_file_of_the_repository(served):
+    for server, tools in served.items():
+        for name, tool in tools.items():
+            if name == "game_docs":
+                continue  # it reads the game's own docs, which this server gives
+            found = REPOSITORY_REFERENCE.search(tool.description or "")
+            assert not found, f"{name} on the {server} server: {found[0]}"
+
+
+def test_every_code_a_description_lists_has_a_hint_or_is_self_explanatory(served):
+    tools = served["local"]
+    listed = {}
+    for name, tool in tools.items():
+        for errors in re.findall(r"Errors:(.*?)(?:\n\s*\n|\Z)", tool.description or "", re.DOTALL):
+            listed.update({code: name for code in CODE.findall(errors) if code not in tools})
+
+    assert "node_not_found" in listed, "the lists were not found: the test needs an update"
+    assert {code: name for code, name in listed.items() if code not in HINTS and code not in SELF_EXPLANATORY} == {}
+    assert not SELF_EXPLANATORY & HINTS.keys()
+
+
+def test_a_hint_names_a_tool_the_other_servers_lack_only_with_where_it_exists(served):
+    everywhere = set.intersection(*(set(tools) for tools in served.values()))
+    local_only = set(served["local"]) - everywhere
+    for code, hint in HINTS.items():
+        lacking = local_only & set(re.findall(r"[a-z_]+", hint))
+        assert not lacking or LOCAL_ONLY in hint, f"{code}: {sorted(lacking)}"
+
+
+def test_the_errors_topic_is_the_table_of_hints():
+    text = bagi_guide.read("errors", EDITOR)
+
+    assert all(f"- `{code}`: {hint}" in text for code, hint in HINTS.items())
+
+
+def test_a_refusal_without_a_hint_is_its_message_alone():
+    assert explain(ControlError("invalid_params", "'x' is missing")) == "invalid_params: 'x' is missing"
+    assert explain(ValueError("no code")) == "no code"
+
+
+def test_a_refused_call_over_stdio_keeps_the_code_line_and_says_what_to_do():
+    mcp = pytest.importorskip("mcp")
+
+    def game(method: str, params: dict | None):
+        if method == "scene_get":
+            raise FakeError("node_not_found", "no node at 'Nothing'")
+        return {"games": []} if method == "list_games" else {}
+
+    fake = FakeControlServer(game)
+    port = fake.start()
+
+    async def run() -> None:
+        parameters = mcp.StdioServerParameters(command=sys.executable, args=[str(TOOL_DIR / "bagi_mcp.py")])
+        async with mcp.Client(parameters) as client:
+            assert not (await client.call_tool("connect", {"port": port})).is_error
+            refused = await client.call_tool("scene_get", {"node": "Nothing", "component": "C"})
+            lines = refused.content[0].text.splitlines()
+            assert refused.is_error and lines[0].endswith("node_not_found: no node at 'Nothing'"), lines
+            assert lines[1:] == [HINTS["node_not_found"]]
+
+    try:
+        asyncio.run(run())
+    finally:
+        fake.stop()

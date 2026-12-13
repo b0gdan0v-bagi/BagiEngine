@@ -1,0 +1,83 @@
+# A small game from data alone
+
+The program `BagiPlayer` runs a project folder: no C++. `guide()` lists whether it is built here; launch_game takes it as `game="BagiPlayer"`.
+
+## The folder
+
+project_new(folder, name) makes it, since no other tool creates a content file:
+
+- `project.xml`: the name of the game and `startScene`, the scene it starts with.
+- `config/SceneConfig.xml`: the scenes, `["Main"]` unless `scenes` says more. Each has a node `Screen` with an empty UI canvas and a node `Bindings` that runs the bindings document.
+- `config/GameBindings.xml`: the bindings document, with no rule yet.
+
+## Rules
+
+The bindings document is the one content file you write yourself, with your own file tool: no tool of this server writes rules (doc_open answers `not_editable` for it). Write it before launch_game. This one sets the variable that a text of the screen shows, when a button emits the action `Greet`; guide("bindings") has the grammar.
+
+<!-- include: tools/control/guide/project-bindings.xml -->
+
+## Steps
+
+Make the folder, write the document above into it as `config/GameBindings.xml`, then build the screen in the editor and play it. Scenes are changed with the tools only, never by writing their XML.
+
+```python
+project_new(folder="/absolute/path/MyGame", name="MyGame")
+# now write config/GameBindings.xml of the folder
+launch_game(preset="macos-debug", game="BagiPlayer", project="/absolute/path/MyGame", editor=True)
+
+# a text that shows the variable `message`, empty until the rule sets it
+scene_list_insert(node="Screen", component="UICanvasComponent", path="elements", type="UIElement")
+scene_set(node="Screen", component="UICanvasComponent", path="elements[0].name", value="Message")
+scene_set(node="Screen", component="UICanvasComponent", path="elements[0].style.anchor", value="Center")
+scene_set(node="Screen", component="UICanvasComponent", path="elements[0].style.y.value", value=-60)
+scene_set(node="Screen", component="UICanvasComponent", path="elements[0].style.width.value", value=640)
+scene_set(node="Screen", component="UICanvasComponent", path="elements[0].style.height.value", value=80)
+scene_list_insert(node="Screen", component="UICanvasComponent", path="elements[0].components", type="UITextComponent")
+scene_set(node="Screen", component="UICanvasComponent", path="elements[0].components[0].text", value="{message}")
+scene_set(node="Screen", component="UICanvasComponent", path="elements[0].components[0].align", value="Center")
+
+# a button: a box with a text and a clicker
+scene_list_insert(node="Screen", component="UICanvasComponent", path="elements", type="UIElement")
+scene_set(node="Screen", component="UICanvasComponent", path="elements[1].name", value="Greet")
+scene_set(node="Screen", component="UICanvasComponent", path="elements[1].style.anchor", value="Center")
+scene_set(node="Screen", component="UICanvasComponent", path="elements[1].style.y.value", value=60)
+scene_set(node="Screen", component="UICanvasComponent", path="elements[1].style.width.value", value=240)
+scene_set(node="Screen", component="UICanvasComponent", path="elements[1].style.height.value", value=72)
+scene_set(node="Screen", component="UICanvasComponent", path="elements[1].color.r", value=214)
+scene_set(node="Screen", component="UICanvasComponent", path="elements[1].color.a", value=255)
+scene_list_insert(node="Screen", component="UICanvasComponent", path="elements[1].components", type="UITextComponent")
+scene_set(node="Screen", component="UICanvasComponent", path="elements[1].components[0].text", value="Greet")
+scene_set(node="Screen", component="UICanvasComponent", path="elements[1].components[0].align", value="Center")
+scene_set(node="Screen", component="UICanvasComponent", path="elements[1].components[0].verticalAlign", value="Center")
+scene_list_insert(node="Screen", component="UICanvasComponent", path="elements[1].components", type="UIInputClicker")
+scene_set(node="Screen", component="UICanvasComponent", path="elements[1].components[1].action", value="Greet")
+
+content_validate()
+scene_save()
+
+# play it
+play()
+step(frames=2)
+ui_click(name="Greet")
+step(frames=2)
+ui_tree()  # the text of Message is what the rule set
+screenshot()
+log_since(mark=0)  # a clean run: no warnings, no errors
+stop()
+```
+
+## Screens and scenes
+
+- The simplest way to several screens is one scene with a node per screen: give each a `UICanvasComponent`, set `visible` of the hidden ones to false, and switch them with rules that call `ui.SetCanvasVisible`.
+- project_new(..., scenes=["Menu", "Level"]) makes several scenes; a rule with `call="game.ShowScene" args="'Level'"` switches them while the game plays.
+- The editor edits the start scene only. To edit another scene: quit(), set `startScene` in `project.xml` to it with your file tool, launch_game again, and set it back when done. This and the bindings document are all you edit as text.
+
+## Physics
+
+One node of the scene holds `PhysicsWorld2DComponent`. A falling box is a node with the components of this file of the sample project; give your node the same with scene_add_component and scene_set (no tool creates such a node file). A floor is the same with `bodyType` of `RigidBodyComponent` set to `Static`.
+
+<!-- include: tools/player/projects/sample/config/nodes/Crate.xml -->
+
+## What needs C++
+
+A component of your own, rules that compute (a score earned in play, turns, an opponent), actions and state for a client: data has no scripting in this version. Say so to the person instead of working around it.

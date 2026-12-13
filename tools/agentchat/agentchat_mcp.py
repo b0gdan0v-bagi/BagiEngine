@@ -30,9 +30,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 
 import agentchat_artgen  # noqa: E402
 import agentchat_files  # noqa: E402
+import bagi_guide  # noqa: E402
+import bagi_hints  # noqa: E402
 import bagi_mcp  # noqa: E402
 from agentchat_group import DEFAULT_LABEL, TurnGroup  # noqa: E402
-from agentchat_tools import ARTGEN_TOOLS, CONTENT_TOOLS, CONTEXT_TOOLS, GROUP_ENDING_TOOLS, REMOTE_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME  # noqa: E402
+from agentchat_tools import ARTGEN_TOOLS, CONTENT_TOOLS, CONTEXT_TOOLS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, REMOTE_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME  # noqa: E402
 from bagi_control_client import DEFAULT_HOST, DEFAULT_PORT, BagiControlClient, ConnectionClosed, ControlError, HandshakeError  # noqa: E402
 from bagi_session import GameSession, SessionError  # noqa: E402
 from mcp.server.mcpserver import Image, MCPServer  # noqa: E402
@@ -43,7 +45,7 @@ CLIENT_NAME = "agentchat"
 
 INSTRUCTIONS = """\
 Edits the content of a running BagiEngine editor (the scene, node files, screens, configs, the sprite library) through its control API.
-Read first (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. The edits of a turn are one step of the editor's history: the server opens it at your first edit and commits it when the turn ends or before undo, redo and the saves.
+Call guide() first. Read (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. The edits of a turn are one step of the editor's history: the server opens it at your first edit and commits it when the turn ends or before undo, redo and the saves.
 Images come from the editor's art session: generate_image starts a run of a free preset, generate_status shows it, accept_image takes a variant into the sprite library.
 Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture), view_variant (a picture of a variant of the run), game_docs (the game's markdown docs, read only).
 """
@@ -52,7 +54,7 @@ NOT_REACHABLE = "the editor is not reachable at {host}:{port} ({reason}); start 
 
 REMOTE_INSTRUCTIONS = """\
 Edits the content of your running BagiEngine editor (the scene, node files, screens, configs, the sprite library) through its control API.
-Read first (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. Each write is its own step of the editor's history and undo takes one back; save (scene_save, doc_save) only when asked.
+Call guide() first. Read (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. Each write is its own step of the editor's history and undo takes one back; save (scene_save, doc_save) only when asked.
 Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture).
 Not served: image generation, the game's files, edit groups, running the game.
 """
@@ -75,7 +77,7 @@ class Profile:
     remote: bool = False
 
 
-STDIO = Profile(CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS, INSTRUCTIONS, NOT_REACHABLE)
+STDIO = Profile(CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS + GUIDE_TOOLS, INSTRUCTIONS, NOT_REACHABLE)
 REMOTE = Profile(REMOTE_TOOLS, REMOTE_INSTRUCTIONS, REMOTE_NOT_REACHABLE, remote=True)
 
 # The session of the call that runs in this thread or task
@@ -156,14 +158,14 @@ def served(current_link: Callable[[], EditorLink], tool: Callable[..., Any], nam
 
 
 def reports_refusals(tool: Callable[..., Any]) -> Callable[..., Any]:
-    """The tool with every refusal of a rule or of the editor turned into a ToolError that says `code: message`."""
+    """The tool with every refusal of a rule or of the editor turned into a ToolError that says `code: message` and, for a known code, what to do."""
 
     @functools.wraps(tool)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         try:
             return tool(*args, **kwargs)
-        except (agentchat_artgen.ToolRefused, ControlError, SessionError) as error:
-            raise ToolError(str(error)) from error
+        except (agentchat_artgen.ToolRefused, ControlError, SessionError, bagi_guide.GuideError) as error:
+            raise ToolError(bagi_hints.explain(error)) from error
 
     return wrapper
 
@@ -255,6 +257,15 @@ def make_context_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
     return {"editor_selection": editor_selection, "viewport_screenshot": viewport_screenshot, "view_variant": view_variant, "game_docs": game_docs}
 
 
+@reports_refusals
+def guide(topic: str = "start") -> str:
+    """How to use these tools; read it first. No topic: what the engine is, the workflow and the list of topics.
+
+    topic: "content", "bindings" and the others the start topic lists.
+    """
+    return bagi_guide.read(topic, bagi_guide.EDITOR)
+
+
 def build_server(profile: Profile, current_link: Callable[[], EditorLink]) -> MCPServer:
     """The server of a profile. `current_link` answers, on the thread that runs a tool, the link of that call."""
     if not isinstance(bagi_mcp.session, SessionRouter):
@@ -262,6 +273,9 @@ def build_server(profile: Profile, current_link: Callable[[], EditorLink]) -> MC
     server = MCPServer(SERVER_NAME, instructions=profile.instructions, subscriptions=False if profile.remote else None)
     own_tools = {**make_artgen_tools(current_link), **make_context_tools(current_link)}
     for name in profile.tools:
+        if name in GUIDE_TOOLS:
+            server.add_tool(guide, name=name)  # not `served`: it reads no editor
+            continue
         tool = getattr(bagi_mcp, name) if name in CONTENT_TOOLS else own_tools[name]
         server.add_tool(served(current_link, tool, name), name=name)
     return server

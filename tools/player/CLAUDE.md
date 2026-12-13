@@ -10,6 +10,8 @@ build/macos-debug/bin/BagiPlayer --project=tools/player/projects/sample --game  
 
 Without `--project` the one scene of `config/SceneConfig.xml` here says how to open one. A relative `--project` is relative to the current directory.
 
+An agent makes a project with the MCP tool `project_new` and opens it with `launch_game(project=)` (`tools/control/CLAUDE.md`, "The MCP server"); the MCP guide topic `project` is its recipe.
+
 ## A project folder
 
 | Path | What |
@@ -51,4 +53,4 @@ The page has the editor and opens `projects/sample`, packed into it (`web/CLAUDE
 
 `PlayerTests` (`tests/`) loads the sample from the source tree through the player's types and clicks its buttons.
 
-ctest `BagiPlayerControlSmoke` (`tests/player_smoke.py`) drives the real executable on copies of the sample in a temp folder: the cook, the refused folder, the play and the editor's saves, which must leave the checkout alone. `BagiPlayerCookVerify` cooks the player's own content, with no project.
+ctest `BagiPlayerControlSmoke` (`tests/player_smoke.py`) drives the real executable on copies of the sample in a temp folder: the cook, the refused folder, the play, the editor's saves, which must leave the checkout alone, and the recipe of the MCP guide topic `project` on a new project. `BagiPlayerCookVerify` cooks the player's own content, with no project.
