@@ -170,7 +170,9 @@ def make_run(kind, command, started, seconds, result, counts, items, context):
 
 def _detach_options():
     if os.name == "nt":
-        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        # A console of its own with no window, not DETACHED_PROCESS (no console at all): the venv's python.exe is a launcher that starts the
+        # real interpreter as its child, and a console program started with no console to inherit gets a new, visible window
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         return {"creationflags": flags}
     return {"start_new_session": True}
 

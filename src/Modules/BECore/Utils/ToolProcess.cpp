@@ -1,11 +1,22 @@
 #include "ToolProcess.h"
 
 #include <BECore/File/File.h>
+#include <BECore/Utils/ScopeGuard.h>
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_platform_defines.h>
 #include <SDL3/SDL_process.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
+
+#if defined(SDL_PLATFORM_WINDOWS)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace BECore {
 
@@ -22,6 +33,7 @@ namespace BECore {
         constexpr bool kHasProcesses = true;
 #endif
 
+#if !defined(SDL_PLATFORM_WINDOWS)
         /// One output of the tool: bytes are appended until the stream ends or the limit is crossed
         struct Pipe {
             SDL_IOStream* stream = nullptr;
@@ -57,6 +69,198 @@ namespace BECore {
             SDL_WaitProcess(process, true, nullptr);
         }
 
+#else
+        // SDL starts a process with no way to ask for CREATE_NO_WINDOW, so a console tool started from a WIN32 executable (no console of its own:
+        // the apps, a test started by a background task) gets a console window of its own, which flashes on the desktop for every shader probe.
+        // Windows therefore has its own start, with the same contract: no shell, no standard input, both outputs polled, the same limits
+
+        constexpr DWORD kNoInheritFlags = 0;
+        constexpr UINT kStoppedExitCode = 1;
+
+        /// A handle closed with its owner
+        class OwnedHandle {
+        public:
+            OwnedHandle() = default;
+            explicit OwnedHandle(HANDLE handle) : _handle(handle) {}
+            OwnedHandle(const OwnedHandle&) = delete;
+            OwnedHandle& operator=(const OwnedHandle&) = delete;
+            ~OwnedHandle() {
+                Reset();
+            }
+
+            HANDLE Get() const {
+                return _handle;
+            }
+            HANDLE* Out() {
+                Reset();
+                return &_handle;
+            }
+            void Reset() {
+                if (_handle != nullptr && _handle != INVALID_HANDLE_VALUE) {
+                    CloseHandle(_handle);
+                }
+                _handle = nullptr;
+            }
+
+        private:
+            HANDLE _handle = nullptr;
+        };
+
+        /// The read end of one output of the tool
+        struct HandlePipe {
+            OwnedHandle read;
+            bool open = true;
+            String text;
+        };
+
+        /// Reads what is there without waiting; false when the text went past @p maxBytes. A broken pipe is the end of the output
+        bool Drain(HandlePipe& pipe, size_t maxBytes) {
+            char chunk[kReadChunkBytes];
+            while (pipe.open) {
+                DWORD available = 0;
+                if (PeekNamedPipe(pipe.read.Get(), nullptr, 0, nullptr, &available, nullptr) == FALSE) {
+                    pipe.open = false;
+                    break;
+                }
+                if (available == 0) {
+                    break;
+                }
+                DWORD count = 0;
+                const DWORD wanted = available < sizeof(chunk) ? available : static_cast<DWORD>(sizeof(chunk));
+                if (ReadFile(pipe.read.Get(), chunk, wanted, &count, nullptr) == FALSE || count == 0) {
+                    pipe.open = false;
+                    break;
+                }
+                pipe.text.append(chunk, count);
+                if (pipe.text.size() > maxBytes) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /// One argument as the C runtime's parser reads it back (CommandLineToArgvW): quoted when it has a blank or a quote or is empty, a quote
+        /// escaped, and backslashes doubled only before a quote
+        void AppendArgument(String& line, StringView argument) {
+            if (!line.empty()) {
+                line.push_back(' ');
+            }
+            if (!argument.empty() && argument.find_first_of(" \t\n\v\"") == StringView::npos) {
+                line.append(argument.data(), argument.size());
+                return;
+            }
+            line.push_back('"');
+            size_t backslashes = 0;
+            for (const char character : argument) {
+                if (character == '\\') {
+                    ++backslashes;
+                    continue;
+                }
+                const size_t written = character == '"' ? backslashes * 2 + 1 : backslashes;
+                line.append(written, '\\');
+                backslashes = 0;
+                line.push_back(character);
+            }
+            line.append(backslashes * 2, '\\');
+            line.push_back('"');
+        }
+
+        /// UTF-16 with a terminating zero; CreateProcessW may write into its command line, so the buffer is not const
+        Vector<wchar_t> Widen(StringView text) {
+            const int length = text.empty() ? 0 : MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+            Vector<wchar_t> wide(static_cast<size_t>(length) + 1, L'\0');
+            if (length > 0) {
+                MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wide.data(), length);
+            }
+            return wide;
+        }
+
+        void Stop(HANDLE process) {
+            TerminateProcess(process, kStoppedExitCode);
+            WaitForSingleObject(process, INFINITE);
+        }
+
+        std::expected<ToolResult, String> RunWindowsTool(Span<const StringView> argv, const String& program, const ToolRunLimits& limits) {
+            String line;
+            for (const StringView argument : argv) {
+                AppendArgument(line, argument);
+            }
+            Vector<wchar_t> commandLine = Widen(line);
+
+            SECURITY_ATTRIBUTES inherit{};
+            inherit.nLength = sizeof(inherit);
+            inherit.bInheritHandle = TRUE;
+            HandlePipe output;
+            HandlePipe errors;
+            OwnedHandle outputWrite;
+            OwnedHandle errorsWrite;
+            if (CreatePipe(output.read.Out(), outputWrite.Out(), &inherit, 0) == FALSE || CreatePipe(errors.read.Out(), errorsWrite.Out(), &inherit, 0) == FALSE) {
+                return std::unexpected(Format("could not start {}: no pipe (Windows error {})", program, GetLastError()));
+            }
+            SetHandleInformation(output.read.Get(), HANDLE_FLAG_INHERIT, kNoInheritFlags);
+            SetHandleInformation(errors.read.Get(), HANDLE_FLAG_INHERIT, kNoInheritFlags);
+            OwnedHandle input(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, nullptr));
+            if (input.Get() == INVALID_HANDLE_VALUE) {
+                return std::unexpected(Format("could not start {}: no NUL input (Windows error {})", program, GetLastError()));
+            }
+
+            // Only these three handles reach the tool: a pipe of another tool started by another thread at the same moment would otherwise
+            // be inherited too and stay open as long as this tool runs
+            HANDLE inherited[] = {input.Get(), outputWrite.Get(), errorsWrite.Get()};
+            SIZE_T attributeBytes = 0;
+            InitializeProcThreadAttributeList(nullptr, 1, 0, &attributeBytes);
+            Vector<char> attributeBuffer(attributeBytes);
+            auto* attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributeBuffer.data());
+            if (InitializeProcThreadAttributeList(attributes, 1, 0, &attributeBytes) == FALSE) {
+                return std::unexpected(Format("could not start {}: Windows error {}", program, GetLastError()));
+            }
+            const ScopeGuard attributesGuard([attributes] { DeleteProcThreadAttributeList(attributes); });
+            if (UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, sizeof(inherited), nullptr, nullptr) == FALSE) {
+                return std::unexpected(Format("could not start {}: Windows error {}", program, GetLastError()));
+            }
+
+            STARTUPINFOEXW startup{};
+            startup.StartupInfo.cb = sizeof(startup);
+            startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+            startup.StartupInfo.hStdInput = input.Get();
+            startup.StartupInfo.hStdOutput = outputWrite.Get();
+            startup.StartupInfo.hStdError = errorsWrite.Get();
+            startup.lpAttributeList = attributes;
+
+            PROCESS_INFORMATION started{};
+            const DWORD flags = CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT;
+            if (CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, TRUE, flags, nullptr, nullptr, &startup.StartupInfo, &started) == FALSE) {
+                return std::unexpected(Format("could not start {}: Windows error {}", program, GetLastError()));
+            }
+            const OwnedHandle process(started.hProcess);
+            CloseHandle(started.hThread);
+            // The tool holds its own copies: ours closed, the pipes break when the tool (and whatever it started with them) ends
+            outputWrite.Reset();
+            errorsWrite.Reset();
+            input.Reset();
+
+            const uint64_t start = SDL_GetTicks();
+            while (true) {
+                // The exit is noted before the read, so everything the tool wrote before it ended is in the pipes by then
+                const bool exited = WaitForSingleObject(process.Get(), kPollIntervalMs) == WAIT_OBJECT_0;
+                if (!Drain(output, limits.maxOutputBytes) || !Drain(errors, limits.maxOutputBytes)) {
+                    Stop(process.Get());
+                    return std::unexpected(Format("{} wrote more than {} bytes and was stopped", program, limits.maxOutputBytes));
+                }
+                if (exited) {
+                    break;
+                }
+                if (SDL_GetTicks() - start > limits.timeoutMs) {
+                    Stop(process.Get());
+                    return std::unexpected(Format("{} did not end in {} ms and was stopped", program, limits.timeoutMs));
+                }
+            }
+            DWORD exitCode = 0;
+            GetExitCodeProcess(process.Get(), &exitCode);
+            return ToolResult{static_cast<int>(exitCode), std::move(output.text), std::move(errors.text)};
+        }
+#endif
+
     }  // namespace
 
     std::expected<ToolResult, String> RunTool(Span<const StringView> argv, const ToolRunLimits& limits) {
@@ -67,6 +271,9 @@ namespace BECore {
         if constexpr (!kHasProcesses) {
             return std::unexpected(Format("cannot run {}: this platform has no processes", program));
         }
+#if defined(SDL_PLATFORM_WINDOWS)
+        return RunWindowsTool(argv, program, limits);
+#else
 
         // StringView has no terminating zero, and SDL wants a C array
         Vector<String> arguments;
@@ -119,6 +326,7 @@ namespace BECore {
         }
         SDL_DestroyProcess(process);
         return ToolResult{exitCode, std::move(output.text), std::move(errors.text)};
+#endif
     }
 
     Optional<String> FindShaderTool(StringView name) {
