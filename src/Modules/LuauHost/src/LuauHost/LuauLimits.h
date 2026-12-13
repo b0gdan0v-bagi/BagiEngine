@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Logger/LogRingBuffer.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <cstddef>
@@ -27,6 +28,18 @@ namespace BECore {
 
     /// What an entry counts against: its own allowance alone, or the frame's too
     CORE_ENUM(LuauAllowance, uint8_t, Call, Frame)
+
+    /// What `print` does with a line: writes it, says that the frame has had enough, or drops it
+    CORE_ENUM(LuauPrint, uint8_t, Write, Notice, Drop)
+
+    /// The lines `print` writes in one frame
+    inline constexpr uint32_t kMaxPrintLinesPerFrame = 100;
+    /// Where `print` cuts a line: what a cell of the log ring takes
+    inline constexpr size_t kMaxPrintLineBytes = LogEntry::kMaxMessageSize - 1;
+    /// A script file over this is not read: compiling is outside the memory cap
+    inline constexpr size_t kMaxScriptSourceBytes = size_t{1024} * 1024;
+    /// The product of the lengths of a text and of what is searched in it: a search compares natively, with no safepoint
+    inline constexpr uint64_t kMaxSearchWork = uint64_t{1} << 26;
 
     /**
      * @brief The budgets of one VM as they are being spent
@@ -69,6 +82,9 @@ namespace BECore {
 
         [[nodiscard]] bool IsFrameBudgetSpent() const;
 
+        /// Counts a line of `print` in the running frame
+        [[nodiscard]] LuauPrint TakePrintLine();
+
         /// `chunk:line: script limit: ...` of the tripped limit, the line being the one @p state runs at the first ask
         [[nodiscard]] const String& Message(lua_State* state);
 
@@ -93,6 +109,8 @@ namespace BECore {
         uint64_t _frame = 0;
         uint64_t _frameSteps = 0;
         uint64_t _frameTicks = 0;
+        uint64_t _printFrame = 0;
+        uint32_t _printed = 0;
         /// Safepoints left until the clock is read
         uint32_t _untilClock = 0;
         uint32_t _depth = 0;

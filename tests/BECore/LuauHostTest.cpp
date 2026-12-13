@@ -303,7 +303,7 @@ namespace BECore::Tests {
     TEST_F(LuauHostTest, FrozenGlobalsRefuseAGlobalFromCpp) {
         const auto handle = _host.Root("box");
         ASSERT_TRUE(handle.has_value());
-        Run("table.freeze(_G)");
+        Run("table.freeze(getfenv(0))");
         EXPECT_FALSE(_vm.SetGlobal("self", *handle).has_value());
         Run("assert(self == nil)");
     }

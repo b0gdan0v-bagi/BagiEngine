@@ -118,6 +118,17 @@ namespace BECore {
         return _frame == FrameArena::GetFrameNumber() && (IsFrameStepsSpent() || IsFrameTimeSpent());
     }
 
+    LuauPrint LuauGuard::TakePrintLine() {
+        if (const uint64_t frame = FrameArena::GetFrameNumber(); frame != _printFrame) {
+            _printFrame = frame;
+            _printed = 0;
+        }
+        if (_printed > kMaxPrintLinesPerFrame) {
+            return LuauPrint::Drop;
+        }
+        return ++_printed > kMaxPrintLinesPerFrame ? LuauPrint::Notice : LuauPrint::Write;
+    }
+
     const String& LuauGuard::Message(lua_State* state) {
         if (_message.empty()) {
             lua_Debug frame = {};

@@ -11,6 +11,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
+#include <LuauHost/LuauLimits.h>
 #include <LuauHost/ScriptComponent.h>
 
 namespace BECore {
@@ -75,6 +76,9 @@ namespace BECore {
         auto source = ReadTextFile(file.View());
         if (!source) {
             return std::unexpected(Format("{}: {}", path, source.error()));
+        }
+        if (source->size() > kMaxScriptSourceBytes) {
+            return std::unexpected(Format("{}: a script file of {} bytes is over the {} a script may have", path, source->size(), kMaxScriptSourceBytes));
         }
         return std::move(*source);
     }

@@ -3,6 +3,7 @@
 #include <BECore/Reflection/MethodCall.h>
 #include <Events/EventsByName.h>
 #include <LuauHost/LuauBinding.h>
+#include <LuauHost/LuauSandbox.h>
 #include <LuauHost/LuauTableWriter.h>
 #include <LuauHost/ScriptProfiler.h>
 #include <cctype>
@@ -171,27 +172,6 @@ namespace BECore {
             return 0;
         }
 
-        /// `print`: the arguments as Luau's own writes them, into the engine log
-        int Print(lua_State* state) {
-            const int count = lua_gettop(state);
-            luaL_checkstack(state, 2 * count + 1, "print");
-            for (int i = 1; i <= count; ++i) {
-                if (i > 1) {
-                    lua_pushstring(state, "\t");
-                }
-                luaL_tolstring(state, i, nullptr);
-            }
-            if (count == 0) {
-                lua_pushstring(state, "");
-            } else {
-                lua_concat(state, 2 * count - 1);
-            }
-            size_t size = 0;
-            const char* text = lua_tolstring(state, -1, &size);
-            LOG_INFO("{}", StringView(text, size));
-            return 0;
-        }
-
         int Reference(lua_State* state, lua_CFunction function, const char* name) {
             lua_pushcfunction(state, function, name);
             const int id = lua_ref(state, -1);
@@ -215,14 +195,14 @@ namespace BECore {
     LuauVm::LuauVm(IScriptHost& host, ILuauInstanceHost* instances, const LuauLimits& limits) : _guard(limits), _binding(MakeUnique<LuauBinding>(host, instances, _guard)) {
         _state = lua_newstate(&LuauVm::Allocate, this);
         luaL_openlibs(_state);
-        lua_pushcfunction(_state, &Print, "print");
-        lua_setglobal(_state, "print");
+        InstallBoundedLuauLibrary(_state);
         _traceback = Reference(_state, &Traceback, "bagi.traceback");
         _trampoline = Reference(_state, &Trampoline, "bagi.call");
         _lookup = Reference(_state, &Lookup, "bagi.lookup");
         _define = Reference(_state, &Define, "bagi.define");
         _deliver = Reference(_state, &Deliver, "bagi.deliver");
         _binding->Install(_state);
+        SandboxLuauState(_state);
         lua_callbacks(_state)->interrupt = &Interrupt;
     }
 
@@ -402,7 +382,7 @@ namespace BECore {
             return std::unexpected(frame.error());
         }
         lua_State* thread = frame->thread;
-        // A script can freeze the globals, and a write outside a protected call would then panic
+        // A script can freeze the table of its globals, and a write outside a protected call would then panic
         if (lua_getreadonly(thread, LUA_GLOBALSINDEX) != 0) {
             return std::unexpected(Format("the globals are frozen: '{}' is not set", ShownName(name)));
         }

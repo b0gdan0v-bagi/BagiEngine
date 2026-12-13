@@ -46,8 +46,9 @@ namespace BECore {
      * The hosts are borrowed and must outlive the VM. A call has a budget of safepoints and of time, the method and event calls of a
      * frame share one more, and the VM has a memory cap (CLAUDE.md, "Limits"): going over one is a run error
      * `chunk:line: script limit: ...` that the script cannot catch for good. A compile error is a value `chunk:line: message`, a run
-     * error the same followed by the stack trace. Every method may be called while a script of the VM runs (from a method it called,
-     * in a coroutine too). `print` writes to the engine log. Main thread only.
+     * error the same followed by the stack trace. The library is frozen and what of it could run unbounded is refused or cut
+     * (CLAUDE.md, "The sandbox"). Every method may be called while a script of the VM runs (from a method it called, in a coroutine
+     * too). `print` writes to the engine log. Main thread only.
      */
     class LuauVm {
     public:
