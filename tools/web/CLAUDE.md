@@ -74,6 +74,16 @@ Other messages of the shell: "WebGL 2 is not available"; "could not be loaded" /
 
 **Fullscreen and the home-screen app.** The page names no game; it links `manifest.webmanifest`, the touch icon and the app meta tags. A fullscreen button shows when the API exists and the page is not installed; on a coarse pointer the first touch asks for fullscreen once (`?fullscreen=0` turns it off), then locks the manifest's `orientation`. No API, a refusal or an installed app never stop the game: the code runs after the WebGL test in a `try`, every promise handled, or `unhandledrejection` would show "could not be loaded".
 
+## Problem reports
+
+"Report a problem" of the page (`<script id="bagi-web-report">` of `web/shell.html`, `window.bagiWebReport`) is for a host that takes reports; this is the contract the host implements. No host of the engine does (`serve.py` has no endpoint).
+
+- **The offer.** The page sends `HEAD` to its own address (`location.pathname`, not stored, same-origin credentials, no redirect followed). It offers only on a 2xx answer with `X-Bagi-Report: 1`; a host that takes no reports does nothing. A header on the page, not a probe of the endpoint: a 404 is a console error on every other page, which the smoke's check (4) fails on, and the manifest cannot say it, one tar goes to every channel.
+- **The report.** `POST report`, relative to the page's folder (`/workplace/report`), `Content-Type: application/json`, same-origin credentials, at most 16384 bytes of UTF-8: `{"version": 1, "text", "commits": {"engine"?, "game"?}, "browser", "log": []}`. `text` is not empty, at most 2000 UTF-16 units; `commits` are the lower-case hex ones of the page's `manifest.json`, read when the page loaded; `browser` is the user agent, at most 300; `log` is oldest first, at most 200 lines of at most 500 units, the oldest dropped until the body fits. No e-mail, address of the page or query.
+- **The answers** (as `docs/builds.md` of the site, "server calls"): 2xx taken, with an optional JSON `{"id"}`; 401 with `signIn` in the body and in `X-Sign-In`; 403 with `account` in the body (not approved) or without it (origin); 413 too large; 429 too often; anything else, a redirect too, is "not sent". The page follows only an address that is a path of its own origin.
+- **The host's side.** It takes a report only from an approved account and from its own origin, keeps no e-mail, and treats `text` and `log` as untrusted data.
+- **The kept lines** are the page's console calls, uncaught errors and unhandled rejections from the start, on every page, in memory only: the host's answer comes after the lines a failed start needs. A `token=` value is replaced in them.
+
 ## Saves and deploying
 
 `/bagi/saves` lives in IndexedDB through `web/saves.js` (`web/CLAUDE.md`). Deploys, targets, the test gate and what stays the owner's: `DEPLOY.md`; the tests and the loop deploy nothing.

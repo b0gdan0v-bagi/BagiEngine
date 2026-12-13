@@ -12,7 +12,7 @@ The files the browser build links or packs in (`cmake/BagiWeb.cmake`), and `lice
 
 | File | What it is |
 |------|------------|
-| `shell.html` | The page around the wasm (`--shell-file`): canvas, WebGL test, loading bar, error messages, fullscreen, `window.bagiWebPost` (the page of the match upload) |
+| `shell.html` | The page around the wasm (`--shell-file`): canvas, WebGL test, loading bar, error messages, fullscreen, `window.bagiWebPost` (the page of the match upload), "Report a problem" where the host takes reports (`tools/web/CLAUDE.md`, "Problem reports") |
 | `licenses/` | Copies of the licence texts of the Emscripten SDK for a page's third-party notices (`README.md` inside); not packed into a page |
 | `kept_folder.js` | The machinery that keeps a folder of the page in IndexedDB (`--pre-js`, first of the scripts that use it): "`kept_folder.js`" |
 | `saves.js` | The persistent save folder (`--pre-js`, with `-lidbfs.js`): `/bagi/saves` kept in the site's IndexedDB. The C++ side is `src/Modules/BECore/Save/SaveStorage.*` (`Save/CLAUDE.md`, "In the browser") |
