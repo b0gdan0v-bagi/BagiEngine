@@ -49,6 +49,7 @@
 #include <RemoteControl/WebSocketServer.h>
 #endif
 #if BE_WITH_EDITOR
+#include <Widgets/AgentChat/AgentChatRunner.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #endif
 
@@ -340,6 +341,13 @@ namespace BECore {
         }
 #endif
 
+#if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
+        // Before every kind of iteration, idle ones too: the chat's agent is a program beside this one, and its server is the only thing it needs
+        if (_mcpServer) {
+            AgentChatRunner::GetInstance().Update();
+        }
+#endif
+
         GamePause& pause = CoreManager::GetPause();
         Time& time = CoreManager::GetTime();
         if (CoreManager::GetLifecycle().IsInBackground()) {
@@ -512,6 +520,7 @@ namespace BECore {
             return false;
         }
         _mcpServer = std::move(server);
+        AgentChatRunner::GetInstance().SetServer(_mcpServer.get());
         CoreManager::GetControlService().SetMcpStatus({.listening = true, .port = *started});
         LOG_INFO("MCP: listening on http://127.0.0.1:{}/mcp", *started);
         return true;
@@ -533,6 +542,8 @@ namespace BECore {
 #if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
         // Its connections wait for the main thread: it stops before ControlService::Shutdown (OnApplicationDeinit)
         if (_mcpServer) {
+            // The chat's turn first: its program is ended and its group committed while the server is there
+            AgentChatRunner::GetInstance().SetServer(nullptr);
             _mcpServer.reset();
             CoreManager::GetControlService().SetMcpStatus({});
         }

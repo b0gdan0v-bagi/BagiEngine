@@ -58,6 +58,7 @@ For a tool of this machine that speaks HTTP (an agent's MCP client). Unlike the 
 
 - One `POST` is one message and its answer: 200 with the JSON, or 202 with nothing for a notification. No session and no event stream.
 - The calls are posted as the local client `mcp`, one for the whole server, so they run in the order they arrive and the Activity panel and the edit history name them.
+- **A turn of the editor's chat** (`BeginTurn()` / `EndTurn()`, `src/Widgets/AgentChat/CLAUDE.md`, "The runner") has a token of its own, dead once the turn ends, and its calls are another client's (`agentchat`). The server keeps them to one history step with `edit_begin` / `edit_commit`, asking `history` before each write whether the group is still open, so a connection thread waits for the main thread twice for a write. A turn's calls are settled one at a time and posted under the turn's lock: none lands after the commit that `EndTurn()` posts.
 - A connection's thread waits for the main thread, for at most `McpServerSettings::callTimeout`; then the answer is a refusal of the call's id that says the call may still run (it stays queued). `Stop()` ends the waits, so it comes before `ControlService::Shutdown()`.
 - **The token** is made once and kept in `mcp-token` of the editor's user folder, readable by the user alone, so the setup line of an agent survives a restart (a headless run has a folder, and so a token, of its own). Deleting the file makes a new one. It is never logged.
 

@@ -1,8 +1,11 @@
 #include "McpServer.h"
 
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Control/JsonTape.h>
+#include <BECore/Control/JsonView.h>
+#include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
-#include <BECore/Mcp/McpProtocol.h>
 #include <BECore/Utils/AsciiText.h>
 #include <random>
 
@@ -11,6 +14,36 @@ namespace BECore {
     namespace {
 
         constexpr StringView kClientName = "mcp";
+        constexpr StringView kHistoryRequest = R"({"id":1,"method":"history","params":{"limit":1}})";
+        constexpr StringView kCommitRequest = R"({"id":1,"method":"edit_commit","params":{}})";
+
+        String MakeBeginRequest(StringView label) {
+            String text;
+            JsonWriter writer(text);
+            writer.BeginObject();
+            writer.Member("id", 1);
+            writer.Member("method", "edit_begin");
+            writer.Key("params");
+            writer.BeginObject();
+            writer.Member("label", label);
+            writer.EndObject();
+            writer.EndObject();
+            return text;
+        }
+
+        /// Whether the answer of `history` names an open group
+        bool HasOpenGroup(StringView reply) {
+            JsonTape tape;
+            if (!tape.Parse(reply)) {
+                return false;
+            }
+            const Optional<JsonView> result = FindParam(JsonView(tape, 0), "result");
+            const Optional<JsonView> group = result ? FindParam(*result, "group") : std::nullopt;
+            return group && !group->IsNull();
+        }
+
+        /// A request the server posts for itself, whose answer nobody reads
+        void IgnoreReply(const String& /*reply*/) {}
 
         /// 256 bits from the system's generator
         constexpr size_t kTokenWords = 8;
@@ -33,7 +66,7 @@ namespace BECore {
 
     McpServer::McpServer(ControlService& service, IntrusivePtr<McpTable> table, McpServerSettings settings)
         : _service(service), _table(std::move(table)), _token(std::move(settings.token)), _callTimeout(settings.callTimeout), _client(service.OpenLocalClient(kClientName)), _gate(New<Gate>()),
-          _http(std::move(settings.http), HttpLocalPolicy{.acceptsToken = [this](StringView token) { return IsSameSecret(token, _token); }},
+          _http(std::move(settings.http), HttpLocalPolicy{.acceptsToken = [this](StringView token) { return IsSameSecret(token, _token) || static_cast<bool>(FindTurnClient(token)); }},
                 HttpServerHandler{.answer = [this](const HttpRequest& request) { return Answer(request); }, .wake = [this] { Wake(); }}) {}
 
     McpServer::~McpServer() {
@@ -58,25 +91,110 @@ namespace BECore {
     }
 
     HttpResponse McpServer::Answer(const HttpRequest& request) {
-        const IntrusivePtr<Call> call = New<Call>();
-        HandleMcpMessage(_table, request.body, _service, _client, [gate = _gate, call](Optional<String> response) {
-            {
-                const LockGuard lock(gate->mutex);
-                call->response = std::move(response);
-                call->answered = true;
+        const StringView token = GetBearerToken(request);
+        IntrusivePtr<ControlClient> client = _client;
+        McpCallGuard guard;
+        if (!IsSameSecret(token, _token)) {
+            client = FindTurnClient(token);
+            if (!client) {
+                return MakeErrorResponse({HttpStatus::kUnauthorized, "the turn of this token has ended"});
             }
-            gate->changed.notify_all();
-        });
+            guard = [this, token](const McpTool& tool, FunctionRef<void()> post) { PostInTurn(token, tool, post); };
+        }
 
-        UniqueLock lock(_gate->mutex);
-        _gate->changed.wait_for(lock, _callTimeout, [this, &call] { return call->answered || _gate->stopped; });
-        if (call->answered) {
+        const IntrusivePtr<Call> call = New<Call>();
+        HandleMcpMessage(
+            _table, request.body, _service, client,
+            [gate = _gate, call](Optional<String> response) {
+                {
+                    const LockGuard lock(gate->mutex);
+                    call->response = std::move(response);
+                    call->answered = true;
+                }
+                gate->changed.notify_all();
+            },
+            std::move(guard));
+
+        UniqueLock<Mutex> lock(_gate->mutex);
+        if (Await(lock, *call)) {
             return MakeMcpHttpResponse(std::move(call->response));
         }
         if (_gate->stopped) {
             return MakeErrorResponse({HttpStatus::kServiceUnavailable, "the server of the editor is closing"});
         }
         return MakeMcpHttpResponse(MakeMcpTimeoutResponse(request.body, std::chrono::duration_cast<std::chrono::seconds>(_callTimeout)));
+    }
+
+    bool McpServer::Await(UniqueLock<Mutex>& lock, const Call& call) {
+        _gate->changed.wait_for(lock, _callTimeout, [this, &call] { return call.answered || _gate->stopped; });
+        return call.answered;
+    }
+
+    String McpServer::BeginTurn(StringView clientName, String label) {
+        const String token = MakeToken();
+        const LockGuard lock(_turnMutex);
+        CommitTurnGroup();
+        _turn = Turn{token, std::move(label), _service.OpenLocalClient(clientName)};
+        return token;
+    }
+
+    void McpServer::EndTurn() {
+        const LockGuard lock(_turnMutex);
+        CommitTurnGroup();
+        _turn.reset();
+    }
+
+    void McpServer::CommitTurnGroup() {
+        if (_turn && std::exchange(_turn->mayHaveGroup, false)) {
+            _service.Post(kCommitRequest, &IgnoreReply, _turn->client);
+        }
+    }
+
+    IntrusivePtr<ControlClient> McpServer::FindTurnClient(StringView token) {
+        const LockGuard lock(_turnMutex);
+        return _turn && IsSameSecret(token, _turn->token) ? _turn->client : IntrusivePtr<ControlClient>();
+    }
+
+    bool McpServer::AskGroupOpen(const IntrusivePtr<ControlClient>& client) {
+        const IntrusivePtr<Call> call = New<Call>();
+        _service.Post(
+            kHistoryRequest,
+            [gate = _gate, call](const String& reply) {
+                {
+                    const LockGuard lock(gate->mutex);
+                    call->response = reply;
+                    call->answered = true;
+                }
+                gate->changed.notify_all();
+            },
+            client);
+        UniqueLock<Mutex> lock(_gate->mutex);
+        return Await(lock, *call) && HasOpenGroup(*call->response);
+    }
+
+    void McpServer::PostInTurn(StringView token, const McpTool& tool, FunctionRef<void()> post) {
+        const LockGuard order(_turnOrder);
+        bool groupOpen = false;
+        if (tool.writes) {
+            const IntrusivePtr<ControlClient> client = FindTurnClient(token);
+            if (!client) {
+                return;
+            }
+            // Waits for the main thread, so _turnMutex is not held: EndTurn() takes it there
+            groupOpen = AskGroupOpen(client);
+        }
+        // Held over the post: whatever is queued here is queued before the commit of EndTurn()
+        const LockGuard lock(_turnMutex);
+        if (!_turn || !IsSameSecret(token, _turn->token)) {
+            return;
+        }
+        if (tool.writes && !groupOpen) {
+            _service.Post(MakeBeginRequest(_turn->label), &IgnoreReply, _turn->client);
+            _turn->mayHaveGroup = true;
+        } else if (tool.endsGroup) {
+            CommitTurnGroup();
+        }
+        post();
     }
 
     HttpResponse MakeMcpHttpResponse(Optional<String> message) {

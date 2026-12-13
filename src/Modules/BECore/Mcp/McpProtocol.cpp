@@ -166,7 +166,7 @@ namespace BECore {
             return text;
         }
 
-        void CallTool(const IntrusivePtr<McpTable>& table, StringView id, JsonView params, ControlService& service, const IntrusivePtr<ControlClient>& client, McpReplyFn done) {
+        void CallTool(const IntrusivePtr<McpTable>& table, StringView id, JsonView params, ControlService& service, const IntrusivePtr<ControlClient>& client, McpReplyFn done, McpCallGuard& guard) {
             const Optional<String> name = GetParamString(params, "name");
             if (!name) {
                 done(MakeError(id, RpcError::kInvalidParams, "'name' of the tool is a required string"));
@@ -189,10 +189,22 @@ namespace BECore {
                 done(AnswerGuide(*table, id, arguments));
                 return;
             }
-            // The table stays with the reply: the service may answer after the server that asked is gone
-            service.Post(
-                MakeControlRequest(*tool, arguments), [table, id = String(id), run = tool->run, done = std::move(done)](const String& reply) mutable { done(MakeToolResult(*table, id, run, reply)); },
-                client);
+            bool posted = false;
+            const auto post = [&] {
+                posted = true;
+                // The table stays with the reply: the service may answer after the server that asked is gone
+                service.Post(
+                    MakeControlRequest(*tool, arguments),
+                    [table, id = String(id), run = tool->run, done = std::move(done)](const String& reply) mutable { done(MakeToolResult(*table, id, run, reply)); }, client);
+            };
+            if (guard) {
+                guard(*tool, post);
+            } else {
+                post();
+            }
+            if (!posted) {
+                done(MakeTextResult(id, "the turn of this agent has ended: the call was not run", true));
+            }
         }
 
         String AnswerInitialize(const McpTable& table, StringView id, JsonView params) {
@@ -230,7 +242,7 @@ namespace BECore {
         return MakeTextResult(id ? id->Raw() : kNullId, Format("timeout: the editor did not answer in {} s. The call may still run: look at what changed before you repeat it", waited.count()), true);
     }
 
-    void HandleMcpMessage(const IntrusivePtr<McpTable>& table, StringView message, ControlService& service, const IntrusivePtr<ControlClient>& client, McpReplyFn done) {
+    void HandleMcpMessage(const IntrusivePtr<McpTable>& table, StringView message, ControlService& service, const IntrusivePtr<ControlClient>& client, McpReplyFn done, McpCallGuard guard) {
         // Before the tape, as the control service does for its requests
         if (IsJsonNestedDeeperThan(message, ControlService::kMaxRequestDepth)) {
             done(MakeError(kNullId, RpcError::kInvalidRequest, "the message is nested too deeply"));
@@ -279,7 +291,7 @@ namespace BECore {
         if (given && !given->IsObject()) {
             done(MakeError(idText, RpcError::kInvalidParams, "'params' is an object"));
         } else if (StringView(*method) == McpMethods::kCallTool) {
-            CallTool(table, idText, params, service, client, std::move(done));
+            CallTool(table, idText, params, service, client, std::move(done), guard);
         } else if (StringView(*method) == McpMethods::kInitialize) {
             done(AnswerInitialize(*table, idText, params));
         } else if (StringView(*method) == McpMethods::kPing) {

@@ -68,7 +68,8 @@ namespace BECore {
      * API client) reports back. No ImGui: the panel draws it.
      *
      * The sidecar pulls (src/Widgets/AgentChat/CLAUDE.md, "The contract"): it calls `agentchat_poll` about four times a second and is handed a message,
-     * a cancel or a reset once; it reports with `agentchat_delta`, `agentchat_tool` and `agentchat_done`. It lives as long as the program (the control
+     * a cancel or a reset once; it reports with `agentchat_delta`, `agentchat_tool` and `agentchat_done`. An agent inside the editor (AgentChatRunner)
+     * takes its place with AttachAgent() and makes the same exchange by typed calls. The session lives as long as the program (the control
      * API cannot drop a handler and the panel is re-created at a switch of the run mode), so the handlers capture the session, never a widget.
      * Main thread only, like the control API.
      */
@@ -107,6 +108,23 @@ namespace BECore {
         bool Clear();
         /// The next poll answers `shutdown` (the sidecar exits, a running turn fails and the sidecar counts as gone)
         void RequestSidecarStop();
+
+        /// An agent inside the editor takes the sidecar's place, or changes what it says about itself: it counts as connected with no poll until
+        /// DetachAgent(), and a sidecar that polls meanwhile is handed nothing
+        void AttachAgent(AgentChatSidecarStatus status);
+        /// The agent is gone: a running turn fails, a queued one waits for the next agent
+        void DetachAgent();
+
+        /// What the agent has to do now: the queued message (the turn is Running from here) and a reset once, the cancel as long as it stands
+        [[nodiscard]] AgentChatPollAnswer TakeWork();
+
+        // The reports of the running turn. False for a stale one (another turn, or one that ended), which changes nothing. Client text is cut as the
+        // control methods of the same job cut it
+        bool AppendDelta(uint32_t turn, StringView text);
+        /// The row of @p call; without a @p summary it keeps the one it has
+        bool ReportTool(uint32_t turn, StringView call, StringView name, AgentChatToolState state, Optional<StringView> summary);
+        /// Ends the turn with @p end (Done, Failed or Cancelled); @p error is kept with Failed
+        bool FinishTurn(uint32_t turn, AgentChatTurnState end, StringView error, const AgentChatUsage& usage);
 
         /// Fails a running turn when the sidecar has been silent too long; every method of the session does this first, the panel's frame calls it too
         void Refresh();
@@ -148,7 +166,7 @@ namespace BECore {
         void PushMessage(AgentChatMessage message);
         void EndTurn(AgentChatTurnState state, String error);
         /// True when @p turn is the turn the sidecar is running; any other report is stale
-        [[nodiscard]] bool IsRunningTurn(int64_t turn) const;
+        [[nodiscard]] bool IsRunningTurn(uint32_t turn) const;
 
         Clock _clock;
         ControlService* _registeredOn = nullptr;
@@ -158,6 +176,7 @@ namespace BECore {
         uint64_t _pollCount = 0;
         bool _resetPending = false;
         bool _stopSidecar = false;
+        bool _agentAttached = false;
 
         AgentChatTurn _turn;
         uint32_t _lastTurnId = 0;  // never reused, also across Clear: a late report of an old turn stays stale
