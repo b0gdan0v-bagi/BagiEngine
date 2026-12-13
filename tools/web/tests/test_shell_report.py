@@ -1,15 +1,22 @@
 """The "Report a problem" script of web/shell.html (tools/web/CLAUDE.md, "Problem reports"), cut out by its id and run under node
-with a fake window, console, fetch and timers.
+with a fake window, console, fetch and timers; then the whole page in headless Chromium against a fake host.
 
     python -m unittest discover tools/web/tests -p test_shell_report.py
+
+The browser cases need Playwright and skip without it: run them with the interpreter of `setup_web_venv.py --python`.
 """
 
+import json
 import re
 import subprocess
 import tempfile
+import threading
+import types
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import web_smoke
 from test_shell import NODE, read_shell, strip_comments
 
 REPORT_SCRIPT_ID = "bagi-web-report"
@@ -106,6 +113,15 @@ class ReportMarkupTest(unittest.TestCase):
         self.assertNotIn("innerHTML", self.script)
         self.assertNotIn("document.write", self.script)
 
+    def test_the_button_and_the_form_are_hidden_until_the_script_shows_them_and_have_names(self):
+        for element in ("button", "form"):
+            with self.subTest(element):
+                identifier = "report-toggle" if element == "button" else "report-form"
+                attributes = re.search(rf'<{element} id="{identifier}"([^>]*)>', self.markup)
+                self.assertIsNotNone(attributes)
+                self.assertRegex(attributes.group(1), r"\bhidden\b")
+                self.assertIn('aria-label="Report a problem"', attributes.group(1))
+
 
 @unittest.skipUnless(NODE, "node is not on PATH")
 class ReportScriptTest(unittest.TestCase):
@@ -171,6 +187,20 @@ class ReportScriptTest(unittest.TestCase):
             assert.strictEqual(log.length, 200);
             assert.strictEqual(log[0], "line 50");
             assert.strictEqual(log[199], "line 249");
+            // the line of a send takes the place of the oldest, under the same rules
+            const {result, call} = await post(w, "x");
+            const before = JSON.parse(call.options.body);
+            call.resolve(answer(200));
+            await result;
+            const last = w.report.send("x", "error panel: token=abc");
+            await tick();
+            const after = JSON.parse(w.calls[w.calls.length - 1].options.body).log;
+            w.calls[w.calls.length - 1].resolve(answer(200));
+            await last;
+            assert.strictEqual(after.length, 200);
+            assert.strictEqual(after[0], "line 51");
+            assert.strictEqual(after[199], "error panel: token=***");
+            assert.deepStrictEqual((await sentBody(w)).log, before.log);  // it is not kept
         """)
 
     def test_a_line_is_cut_to_500_units_and_holds_no_lone_surrogate(self):
@@ -372,6 +402,236 @@ class ReportScriptTest(unittest.TestCase):
             assert.deepStrictEqual(await hung.result, {kind: "notSent"});
             assert.strictEqual(w.timers.size, 0);
         """)
+
+
+COMMITS = {"engine": "0123456789abcdef", "game": "fedcba9876543210"}
+PIXEL_PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010804000000b51c0c020000000b4944415478da63fcff1f0002"
+                          "eb01f50f3c6dbf0000000049454e44ae426082")
+# What stands where emcc's script goes: a game that logs a line and takes the keys and the pointer as SDL does (the window and
+# the document, keys cancelled). It never reports the runtime as up, so the loading panel stays
+GAME_SCRIPT = """
+console.log("the game says hello");
+window.seen = [];
+["keydown", "keyup", "keypress"].forEach(function (name) {
+    window.addEventListener(name, function (event) { window.seen.push(name); event.preventDefault(); });
+});
+["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend"].forEach(function (name) {
+    document.addEventListener(name, function () { window.seen.push(name); });
+});
+"""
+# The same game, which stops at once: the error panel is up
+ABORTING_SCRIPT = GAME_SCRIPT + 'window.Module.onAbort("boom");'
+WAIT_MS = 10000
+
+
+class FakeHost(ThreadingHTTPServer):
+    """The real web/shell.html with a game in place of emcc's script, on a free port. `offers` and `answer` are the case's."""
+
+    daemon_threads = True
+
+    def __init__(self):
+        super().__init__(("127.0.0.1", 0), FakeHostHandler)
+        self.offers = True
+        self.game_script = GAME_SCRIPT
+        self.answer = (200, {})
+        self.reports = []
+        self.release = threading.Event()  # an answer to POST waits for it
+        self.release.set()
+
+    def page(self) -> bytes:
+        return read_shell().replace("{{{ SCRIPT }}}", f"<script>{self.game_script}</script>").encode("utf-8")
+
+
+class FakeHostHandler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, status: int, content_type: str, body: bytes, headers=()):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        for name, value in headers:
+            self.send_header(name, value)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def do_HEAD(self):
+        self.reply(200, "text/html; charset=utf-8", b"", [("X-Bagi-Report", "1")] if self.server.offers else [])
+
+    def do_GET(self):
+        path = self.path.split("?")[0]
+        if path == "/":
+            self.reply(200, "text/html; charset=utf-8", self.server.page())
+        elif path == "/manifest.json":
+            self.reply(200, "application/json", json.dumps({"game": "Game", "commits": COMMITS}).encode())
+        elif path == "/manifest.webmanifest":
+            self.reply(200, "application/manifest+json", b"{}")
+        elif path == "/icons/apple-touch-icon.png":
+            self.reply(200, "image/png", PIXEL_PNG)
+        else:
+            self.reply(404, "text/plain", b"")
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        self.server.reports.append((self.path, body))
+        self.server.release.wait(WAIT_MS / 1000)
+        status, answer = self.server.answer
+        self.reply(status, "application/json", json.dumps(answer).encode())
+
+
+class ReportBrowserTest(unittest.TestCase):
+    """Skipped without Playwright or its Chromium."""
+
+    @classmethod
+    def setUpClass(cls):
+        module = web_smoke.load_playwright()
+        if module is None:
+            raise unittest.SkipTest("Playwright is not installed")
+        cls.playwright = module.sync_playwright().start()
+        cls.addClassCleanup(cls.playwright.stop)
+        options = types.SimpleNamespace(chromium_args=[], executable_path=None, browser_channel=None)
+        try:
+            cls.browser = web_smoke.launch_browser(cls.playwright, options)
+        except web_smoke.BrowserMissing as error:
+            raise unittest.SkipTest(str(error)) from error
+        cls.addClassCleanup(cls.browser.close)
+
+    def setUp(self):
+        self.host = FakeHost()
+        thread = threading.Thread(target=self.host.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(self.host.server_close)
+        self.addCleanup(thread.join)
+        self.addCleanup(self.host.shutdown)
+        self.addCleanup(self.host.release.set)
+        self.errors = []
+
+    def open(self, init_script: str = "", **context_options):
+        context = self.browser.new_context(**context_options)
+        self.addCleanup(context.close)
+        page = context.new_page()
+        page.set_default_timeout(WAIT_MS)
+        page.on("console", lambda message: self.errors.append(message.text) if message.type == "error" else None)
+        page.on("pageerror", lambda error: self.errors.append(str(error)))
+        if init_script:
+            page.add_init_script(init_script)
+        page.goto(f"http://127.0.0.1:{self.host.server_address[1]}/")
+        page.wait_for_function("window.seen !== undefined")
+        return page
+
+    def open_form(self, page):
+        page.click("#report-toggle")
+        page.wait_for_selector("#report-form", state="visible")
+
+    def send(self, page, text: str, expected_status: str):
+        page.fill("#report-text", text)
+        page.click("#report-send")
+        page.wait_for_function("expected => document.getElementById('report-status').textContent.startsWith(expected)",
+                               arg=expected_status)
+
+    def is_on_top(self, page, selector: str) -> bool:
+        return page.eval_on_selector(selector, "element => { const box = element.getBoundingClientRect(); return element.contains("
+                                               "document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)); }")
+
+    def test_a_host_that_does_not_offer_shows_nothing_and_logs_no_error(self):
+        self.host.offers = False
+        page = self.open()
+        self.assertFalse(page.evaluate("window.bagiWebReport.offered"))
+        self.assertFalse(page.is_visible("#report-toggle"))
+        self.assertFalse(page.is_visible("#report-form"))
+        self.assertEqual(self.errors, [])
+        self.assertEqual(self.host.reports, [])
+
+    def test_the_button_is_over_the_loading_panel_and_over_the_error_panel(self):
+        for script, panel in ((GAME_SCRIPT, "#loading"), (ABORTING_SCRIPT, "#error")):
+            with self.subTest(panel):
+                self.host.game_script = script
+                page = self.open()
+                page.wait_for_selector("#report-toggle", state="visible")
+                self.assertTrue(page.is_visible(panel))
+                self.assertTrue(self.is_on_top(page, "#report-toggle"))
+                self.assertTrue(self.is_on_top(page, "#fullscreen-toggle"))  # beside it, not under
+                self.open_form(page)
+                self.assertTrue(self.is_on_top(page, "#report-send"))
+
+    def test_typing_works_beside_a_game_that_cancels_keys_and_the_game_gets_none_of_it(self):
+        page = self.open()
+        page.keyboard.press("a")
+        self.assertEqual(page.evaluate("window.seen"), ["keydown", "keyup"])  # the fake game does listen, and cancels
+        page.evaluate("window.seen = []")
+        self.open_form(page)
+        page.click("#report-text")
+        page.keyboard.type("helq")
+        page.keyboard.press("Backspace")
+        page.keyboard.type("lo")
+        page.keyboard.press("Enter")
+        page.keyboard.type("world")
+        self.assertEqual(page.input_value("#report-text"), "hello\nworld")
+        self.assertEqual(page.evaluate("window.seen"), [])
+        page.keyboard.press("Escape")
+        self.assertFalse(page.is_visible("#report-form"))
+        self.assertEqual(page.evaluate("document.activeElement.tagName"), "BODY")
+        page.keyboard.press("a")
+        self.assertIn("keydown", page.evaluate("window.seen"))
+
+    def test_send_posts_the_text_the_commits_and_the_lines_and_shows_each_answer(self):
+        page = self.open()
+        self.open_form(page)
+        self.assertTrue(page.is_disabled("#report-send"))
+        page.fill("#report-text", "   ")
+        self.assertTrue(page.is_disabled("#report-send"))
+
+        self.host.answer = (401, {"signIn": "/auth/login?next=%2F"})
+        self.host.release.clear()
+        page.fill("#report-text", "it broke")
+        page.click("#report-send")
+        page.wait_for_function("document.getElementById('report-status').textContent === 'Sending ...'")
+        self.assertTrue(page.is_disabled("#report-send"))
+        self.host.release.set()
+        page.wait_for_selector("#report-link", state="visible")
+        self.assertEqual(page.get_attribute("#report-link", "href"), "/auth/login?next=%2F")
+        self.assertEqual(page.get_attribute("#report-link", "target"), "_blank")
+        self.assertEqual(page.input_value("#report-text"), "it broke")
+
+        path, body = self.host.reports[0]
+        report = json.loads(body)
+        self.assertEqual(path, "/report")
+        self.assertEqual(report["text"], "it broke")
+        self.assertEqual(report["commits"], COMMITS)
+        self.assertIn("the game says hello", report["log"])
+
+        self.host.answer = (403, {"account": "/"})
+        self.send(page, "it broke", "Not sent: your account")
+        self.assertEqual(page.inner_text("#report-link"), "Ask for access")
+        self.assertEqual(page.input_value("#report-text"), "it broke")
+
+        self.host.answer = (200, {"id": "r-1"})
+        self.send(page, "it broke", "Sent")
+        self.assertEqual(page.inner_text("#report-status"), "Sent, thank you. Report r-1")
+        self.assertFalse(page.is_visible("#report-link"))
+        self.assertEqual(page.input_value("#report-text"), "")
+        self.assertTrue(page.is_disabled("#report-send"))
+        self.assertEqual(page.evaluate("window.seen"), [])  # the clicks on the button and in the form too
+
+    def test_a_report_over_the_error_panel_carries_what_the_panel_says(self):
+        self.host.game_script = ABORTING_SCRIPT
+        page = self.open()
+        self.open_form(page)
+        self.send(page, "it stopped", "Sent")
+        self.assertEqual(json.loads(self.host.reports[0][1])["log"][-1], "error panel: The game stopped: boom")
+
+    def test_a_tap_on_the_button_or_in_the_form_does_not_ask_for_fullscreen(self):
+        counted = ("window.asked = 0;"
+                   "Element.prototype.requestFullscreen = function () { window.asked += 1; return Promise.resolve(); };")
+        page = self.open(counted, has_touch=True, is_mobile=True, viewport={"width": 390, "height": 700})
+        page.tap("#report-toggle")
+        page.tap("#report-text")
+        page.tap("#report-cancel")
+        self.assertEqual(page.evaluate("window.asked"), 0)
+        self.assertEqual(page.evaluate("window.seen"), [])
+        page.tap("#loading h1")  # any other first tap does ask
+        self.assertEqual(page.evaluate("window.asked"), 1)
 
 
 if __name__ == "__main__":

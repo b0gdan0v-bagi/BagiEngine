@@ -37,6 +37,8 @@ One build of pipeline `demo` (the tar of job `web`) goes to three pages of the e
 
 The site owns the list of its pages and the rule of each (`service/pages.py` of its repository): a page `workplace` is a commit there, and until it is deployed `publish-workplace` fails with 404.
 
+The workplace's host is the one that takes problem reports: the page shows "Report a problem" only where the host says so (`CLAUDE.md`, "Problem reports").
+
 ## The checkout (`--fetch`, implied by `--target`)
 
 The build runs in a **detached git worktree of the project's repository** at `origin/<base>`, not in the owner's working copy, so the page and the server (`package.py`, `serve.py`, `Dockerfile`) of one commit travel together. Where: `~/.cache/bagi-web-deploy/<repository>/checkout` (`BAGI_WEB_DEPLOY_HOME` moves the parent; `--checkout-dir` names another folder). It is a worktree rather than a clone so that one fetch updates both and the `alltests` results file (keyed by the folder of the main checkout) is shared: a commit green by `/alltests` is green here.
