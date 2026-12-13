@@ -608,4 +608,26 @@ namespace BECore::Tests {
         uint64_t _frame = 0;
     };
 
+    /// Takes the calls of a frame and records none, so that what the renderer above allocates is all there is to count
+    class QuietFrameDevice : public RecordingGpuDevice {
+    public:
+        void BeginPass(const PassDesc&) override {}
+        void EndPass() override {}
+        void SetPipeline(IGpuPipeline&) override {}
+        void SetVertexBuffer(IGpuBuffer&) override {}
+        void SetIndexBuffer(IGpuBuffer&, IndexType) override {}
+        void SetTexture(uint32_t, ITexture&) override {}
+        void SetDepthTexture(uint32_t, IGpuDepthTexture&) override {}
+        void SetConstants(ConstantsSlot, Span<const std::byte>) override {}
+        void SetFrameInstances(const GpuFrameInstances&, uint32_t) override {}
+        void SetFrameStorage(const GpuFrameStorage&) override {}
+        void DrawIndexedInstanced(uint32_t, uint32_t, int32_t, uint32_t) override {}
+        GpuFrameInstances AddFrameInstances(Span<const std::byte> bytes, uint32_t stride) override {
+            return {static_cast<uint32_t>(bytes.size() / stride), stride};
+        }
+        GpuFrameStorage AddFrameStorage(Span<const std::byte> bytes, uint32_t stride) override {
+            return {static_cast<uint32_t>(bytes.size() / stride), stride};
+        }
+    };
+
 }  // namespace BECore::Tests
