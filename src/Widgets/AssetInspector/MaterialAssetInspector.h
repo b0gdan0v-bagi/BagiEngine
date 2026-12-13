@@ -12,10 +12,11 @@
 namespace BECore {
 
     class MaterialDocument;
+    class MaterialPreview;
 
     /**
-     * @brief The window of a material file: a toolbar, the shader, the state and a widget for each parameter and texture, over the one
-     * `MaterialDocument` of the `ContentDocuments` that the `doc_*` methods edit
+     * @brief The window of a material file: a toolbar, the material on a shape, and the shader, the state and a widget for each parameter and
+     * texture, over the one `MaterialDocument` of the `ContentDocuments` that the `doc_*` methods edit
      *
      * A value that a widget drags shows in the loaded resource at once and becomes one step of the document when the item is let go. The rules:
      * `Widgets/AssetInspector/CLAUDE.md`, "The material window".
@@ -40,6 +41,10 @@ namespace BECore {
         }
 
     private:
+        /// The pickers of the shape and the picture of the material on it, which write nothing
+        void DrawPreview();
+        /// The widgets of the material in a child that scrolls, so the picture stays in view
+        void DrawValues();
         /// The shader, its error and the state the material draws with
         void DrawState();
         /// The parameters of the shader, the names the file sets that the shader lacks apart
@@ -72,8 +77,9 @@ namespace BECore {
         void ResetTexture(PoolString name);
 
         MaterialInspectorView _view;
-        Optional<MaterialAsset> _held;  // the material with the change a widget makes, until its item is let go
-        String _heldPath;               // what the held change is called in the step
+        UniquePtr<MaterialPreview> _preview;  // null until a frame draws a document
+        Optional<MaterialAsset> _held;        // the material with the change a widget makes, until its item is let go
+        String _heldPath;                     // what the held change is called in the step
     };
 
 }  // namespace BECore

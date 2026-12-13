@@ -1,14 +1,27 @@
 // The window of a material file over a document of the `doc_*` methods: its view (no ImGui), then the window itself in an ImGui context with no
 // backend.
 
+#include <BECore/AssetViewTargets.h>
 #include <BECore/AssetViewTestSupport.h>
+#include <BECore/Model/ModelResource.h>
+#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/Material/MaterialDocument.h>
 #include <BECore/Renderer/Material/MaterialDocumentSource.h>
+#include <BECore/Renderer/Render3D/MeshData.h>
+#include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <BECore/Renderer/RendererManager.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/Spatial/DirectionalLightComponent.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <Common/AllocCheck.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/RecordingGpuDevice.h>
+#include <Common/SceneTestSupport.h>
 #include <Widgets/AssetInspector/MaterialAssetInspector.h>
 #include <Widgets/AssetInspector/MaterialInspectorView.h>
+#include <Widgets/AssetInspector/MaterialPreview.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/FieldDrawers/AssetPicker.h>
 #include <cstring>
@@ -25,6 +38,8 @@ namespace BECore::Tests {
         constexpr const char* kShader = "InspectorWater";
         constexpr int kDragFrames = 4;
         constexpr int kDragPixels = 20;
+        constexpr uint32_t kCubeIndices = 36;
+        constexpr uint32_t kQuadIndices = 6;
 
         constexpr const char* kPlain = R"(<!-- the pond -->
 <Material>
@@ -33,6 +48,14 @@ namespace BECore::Tests {
   </parameters>
 </Material>
 )";
+
+        constexpr const char* kSunScene = R"(
+<SceneManager><scenes><scene type="Scene" name="Lit"><nodes>
+  <node name="Sun"><components>
+    <component type="TransformComponent"/>
+    <component type="DirectionalLightComponent" intensity="2"><color r="255" g="0" b="0" a="255"/></component>
+  </components></node>
+</nodes></scene></scenes></SceneManager>)";
 
         constexpr const char* kOwnShader = R"(<Material shader="InspectorWater">
   <parameters>
@@ -90,6 +113,8 @@ namespace BECore::Tests {
         void TearDown() override {
             // The windows refer to the documents
             AssetViewTest::TearDown();
+            CoreManager::GetRendererManager().SetRenderer({});
+            EngineEnvironment::UseSceneManager({});
             _materialsHandle.Reset();
             _materials.reset();
             CoreManager::GetResourceManager().ClearCache();
@@ -127,14 +152,39 @@ namespace BECore::Tests {
             Settle();
         }
 
-        /// Opens the combo @p combo of the window and clicks its entry @p entry
+        /// The window of the file's inspector
+        const ImGuiWindow* Window() {
+            return ImGui::FindWindowByName(Require(_widget->GetHost().Find(kWaterPath)).title.c_str());
+        }
+
+        /// The id of the child the values scroll in
+        ImGuiID ValuesId() {
+            for (const ImGuiWindow* const window : ImGui::GetCurrentContext()->Windows) {
+                if (StringView(window->Name).find("/##values") != StringView::npos) {
+                    return window->ID;
+                }
+            }
+            ADD_FAILURE() << "no window of the values";
+            return 0;
+        }
+
+        /// Opens the combo @p combo of the values and clicks its entry @p entry
         void Pick(const char* combo, StringView entry) {
+            PickAt(ImHashStr(combo, 0, ValuesId()), entry);
+        }
+
+        /// Pick() for the combo of the preview's shape, which is above the values
+        void PickShape(StringView entry) {
+            const ImGuiWindow* const window = Window();
+            ASSERT_NE(window, nullptr);
+            PickAt(ImHashStr("Shape", 0, ImHashStr("materialAsset", 0, window->ID)), entry);
+        }
+
+        void PickAt(ImGuiID combo, StringView entry) {
             SCOPED_TRACE(String(entry).c_str());
             // A combo reports no label to the item index: it is found by its id
-            const ImGuiWindow* const window = ImGui::FindWindowByName(Require(_widget->GetHost().Find(kWaterPath)).title.c_str());
-            ASSERT_NE(window, nullptr);
-            const ImGuiItemRecord* const box = _index.FindById(ImHashStr(combo, 0, ImHashStr("materialAsset", 0, window->ID)));
-            ASSERT_NE(box, nullptr) << combo;
+            const ImGuiItemRecord* const box = _index.FindById(combo);
+            ASSERT_NE(box, nullptr);
             ClickItem(*box);
             for (const ImGuiItemRecord& item : _index.Items()) {
                 if (item.visible && StringView(item.window).starts_with("##Combo") && item.MatchesLabel(entry)) {
@@ -147,9 +197,7 @@ namespace BECore::Tests {
 
         /// The id the window gives to the row @p row
         ImGuiID RowId(const char* row) {
-            const ImGuiWindow* const window = ImGui::FindWindowByName(Require(_widget->GetHost().Find(kWaterPath)).title.c_str());
-            EXPECT_NE(window, nullptr);
-            return ImHashStr(row, 0, ImHashStr("materialAsset", 0, window != nullptr ? window->ID : 0));
+            return ImHashStr(row, 0, ValuesId());
         }
 
         /// Presses on the red channel of the colour `tint`, moves to the right and leaves the button down. Use through ASSERT_NO_FATAL_FAILURE
@@ -196,11 +244,59 @@ namespace BECore::Tests {
             return red;
         }
 
+        /// From now on a renderer is the current one, with render targets and @p device; the preview draws on it
+        void UseRenderer(IntrusivePtr<IGpuDevice> device) {
+            _renderer = New<TargetRenderer>(_targets);
+            _renderer->SetGpuDevice(std::move(device));
+            CoreManager::GetRendererManager().SetRenderer(_renderer);
+        }
+
+        void UseRecordingRenderer() {
+            _device = New<RecordingGpuDevice>();
+            UseRenderer(_device);
+        }
+
+        /// The 3D draws of one more frame
+        const Vector<RecordedDraw>& Drawn() {
+            _device->NewFrame();
+            _device->commands.clear();
+            _device->draws.clear();
+            Frame();
+            EXPECT_TRUE(_device->errors.empty()) << (_device->errors.empty() ? "" : _device->errors.front().c_str());
+            return _device->draws;
+        }
+
+        /// The one draw of a frame; empty when the frame drew none or several
+        RecordedDraw DrawnShape() {
+            const Vector<RecordedDraw>& draws = Drawn();
+            EXPECT_EQ(draws.size(), 1u);
+            return draws.size() == 1 ? draws.front() : RecordedDraw{};
+        }
+
+        /// The item of the picture of the preview; null without one
+        const ImGuiItemRecord* PictureItem() const {
+            for (const ImGuiItemRecord& item : _index.Items()) {
+                if (item.visible && item.label.find("##view") != String::npos) {
+                    return &item;
+                }
+            }
+            return nullptr;
+        }
+
+        /// Its middle
+        Optional<ImVec2> Picture() const {
+            const ImGuiItemRecord* const item = PictureItem();
+            return item != nullptr ? Optional<ImVec2>(ImVec2(item->CenterX(), item->CenterY())) : std::nullopt;
+        }
+
         void Run(PoolString command) {
             EditorCommandEvent::Emit(command);
             Settle();
         }
 
+        TargetTally _targets;
+        IntrusivePtr<TargetRenderer> _renderer;
+        IntrusivePtr<RecordingGpuDevice> _device;
         ShaderLibrary _shaders;
         ContentDocuments _documents;
         UniquePtr<MaterialDocumentSource> _materials;
@@ -261,7 +357,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Shows("unsaved changes"));
         Pick("Cull", "None");
         Pick("Blend", "Add");
-        Click(kWaterPath, "Depth write");
+        ClickAnywhere("Depth write");
         EXPECT_EQ(Asset().cull, CullMode::None);
         EXPECT_EQ(Asset().blend, BlendMode::Add);
         EXPECT_FALSE(Asset().depthWrite);
@@ -361,7 +457,7 @@ namespace BECore::Tests {
         ASSERT_LT(DrawnRed(), before) << "the typed number is held";
 
         // One click both leaves the field and ticks the box
-        Click(kWaterPath, "Depth test");
+        ClickAnywhere("Depth test");
 
         EXPECT_FALSE(Asset().depthTest);
         ASSERT_FALSE(Asset().parameters.empty());
@@ -373,8 +469,8 @@ namespace BECore::Tests {
         Write(kOwnShader);
         Open(kWaterPath);
 
-        Click(kWaterPath, "speed_reset");
-        Click(kWaterPath, "foam_reset");
+        ClickAnywhere("speed_reset");
+        ClickAnywhere("foam_reset");
 
         EXPECT_EQ(Parameters(Inspector().GetView()), (Vector<String>{"tint", "speed", "+?old"}));
         EXPECT_EQ(Textures(Inspector().GetView()), (Vector<String>{"baseColor", "foam"}));
@@ -386,7 +482,7 @@ namespace BECore::Tests {
         Open(kWaterPath);
         ASSERT_TRUE(Shows("Not in the shader"));
 
-        Click(kWaterPath, "old_remove");
+        ClickAnywhere("old_remove");
 
         EXPECT_EQ(Parameters(Inspector().GetView()), (Vector<String>{"tint", "+speed"}));
         EXPECT_FALSE(Shows("Not in the shader"));
@@ -398,7 +494,7 @@ namespace BECore::Tests {
         SetAssetPickerFileSystem(&_fileSystem);
         Open(kWaterPath);
 
-        Click(kWaterPath, "baseColor_texture");
+        ClickAnywhere("baseColor_texture");
         ClickAnywhere("##assets/probe.png");
 
         ASSERT_EQ(Asset().textures.size(), 1u);
@@ -411,6 +507,183 @@ namespace BECore::Tests {
         Write(kOwnShader);
         Open(kWaterPath);
         Settle();
+
+        ExpectNoAllocations([this] {
+            for (int i = 0; i < kSteadyFrames; ++i) {
+                Frame();
+            }
+        });
+    }
+
+    TEST_F(MaterialAssetInspectorTest, TheShapeThatIsPickedIsDrawnWithNoStepOfTheDocument) {
+        Write(kPlain);
+        UseRecordingRenderer();
+        Open(kWaterPath);
+        ASSERT_TRUE(Picture().has_value());
+        EXPECT_GT(DrawnShape().indexCount, kCubeIndices) << "a sphere first";
+
+        ASSERT_NO_FATAL_FAILURE(PickShape("Cube"));
+        EXPECT_EQ(DrawnShape().indexCount, kCubeIndices);
+        PickShape("Quad");
+        EXPECT_EQ(DrawnShape().indexCount, kQuadIndices);
+
+        EXPECT_EQ(Inspector().GetHistory().GetStepCount(), 0u);
+        EXPECT_FALSE(Inspector().HasUnsavedEdits());
+    }
+
+    TEST_F(MaterialAssetInspectorTest, APickedModelShowsTheMaterialInPlaceOfAShape) {
+        Write(kPlain);
+        constexpr const char* kProbe = "assets/probe.glb";
+        WriteFile(_dir / kProbe, "not read by the test");
+        ModelData data;
+        for (int surface = 0; surface < 2; ++surface) {
+            data.meshes.emplace_back().primitives.emplace_back().mesh = MakeUnitCube();
+            data.nodes.emplace_back().mesh = static_cast<uint32_t>(surface);
+        }
+        Cache(kProbe, ModelResource::Create(PoolString::Intern(StringView(kProbe)), std::move(data)));
+        SetAssetPickerFileSystem(&_fileSystem);
+        UseRecordingRenderer();
+        Open(kWaterPath);
+
+        ASSERT_NO_FATAL_FAILURE(PickShape("Model"));
+        EXPECT_TRUE(Shows(MaterialPreview::kNoModel));
+        EXPECT_FALSE(Picture().has_value());
+
+        Click(kWaterPath, "previewModel");
+        ClickAnywhere("##assets/probe.glb");
+
+        EXPECT_TRUE(Picture().has_value());
+        EXPECT_EQ(Drawn().size(), 2u);
+        EXPECT_EQ(Inspector().GetHistory().GetStepCount(), 0u);
+        EXPECT_FALSE(Inspector().HasUnsavedEdits());
+    }
+
+    TEST_F(MaterialAssetInspectorTest, AShortWindowShrinksThePictureAndDoesNotScroll) {
+        Write(kPlain);
+        UseRecordingRenderer();
+        const AssetInspectorWindow& window = Open(kWaterPath);
+        const ImGuiItemRecord& before = Require(PictureItem());
+        const float tall = before.maxY - before.minY;
+
+        constexpr float kShortHeight = 520.0f;
+        ImGui::SetWindowSize(window.title.c_str(), ImVec2(kViewWidth, kShortHeight));
+        Settle();
+
+        const ImGuiItemRecord& after = Require(PictureItem());
+        EXPECT_LT(after.maxY - after.minY, tall);
+        const ImGuiWindow* const frame = Window();
+        ASSERT_NE(frame, nullptr);
+        EXPECT_EQ(frame->ScrollMax.y, 0.0f) << "the values have their room without it";
+    }
+
+    TEST_F(MaterialAssetInspectorTest, ADragOnThePictureTurnsTheViewAndWritesNothing) {
+        Write(kPlain);
+        UseRecordingRenderer();
+        Open(kWaterPath);
+        const Mat4 before = DrawnShape().ConstantsAs<FrameConstants>(ConstantsSlot::Frame).viewProjection;
+        const ImGuiWindow* const window = Window();
+        ASSERT_NE(window, nullptr);
+        const ImVec2 place = window->Pos;
+        const Optional<ImVec2> picture = Picture();
+        ASSERT_TRUE(picture.has_value());
+
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(picture->x, picture->y);
+        Frame();
+        io.AddMouseButtonEvent(0, true);
+        Frame();
+        io.AddMousePosEvent(picture->x + static_cast<float>(kDragPixels), picture->y);
+        Frame();
+        Release();
+
+        const Mat4 after = DrawnShape().ConstantsAs<FrameConstants>(ConstantsSlot::Frame).viewProjection;
+        EXPECT_NE(std::memcmp(&after, &before, sizeof(Mat4)), 0);
+        EXPECT_EQ(window->Pos.x, place.x);
+        EXPECT_EQ(window->Pos.y, place.y);
+        EXPECT_EQ(Inspector().GetHistory().GetStepCount(), 0u);
+        EXPECT_FALSE(Inspector().HasUnsavedEdits());
+    }
+
+    TEST_F(MaterialAssetInspectorTest, ADragOnAValueChangesThePictureWhileItIsHeld) {
+        Write(kPlain);
+        UseRecordingRenderer();
+        Open(kWaterPath);
+        const float before = DrawnShape().InstanceAs<InstanceData>(0).tint.x;
+
+        ASSERT_NO_FATAL_FAILURE(DragRed());
+
+        EXPECT_GT(DrawnShape().InstanceAs<InstanceData>(0).tint.x, before);
+        EXPECT_EQ(Inspector().GetHistory().GetStepCount(), 0u);
+        Release();
+    }
+
+    TEST_F(MaterialAssetInspectorTest, TheLightOfTheActiveSceneLightsThePicture) {
+        Write(kPlain);
+        UseRecordingRenderer();
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(kSunScene));
+        const IntrusivePtr<SceneManager> scenes = New<SceneManager>();
+        scenes->Deserialize(deserializer);
+        scenes->Initialize();
+        EngineEnvironment::UseSceneManager(scenes);
+        Open(kWaterPath);
+
+        const Vec4 lit = DrawnShape().ConstantsAs<FrameConstants>(ConstantsSlot::Frame).lightColor;
+        EXPECT_EQ(lit.x, 2.0f);
+        EXPECT_EQ(lit.y, 0.0f);
+
+        SceneNode& sun = Require(FindNodeBelow(Require(scenes->GetActiveScene()).GetRootNode(), "Sun"));
+        Require(sun.GetComponent<DirectionalLightComponent>())._intensity = 3.0f;
+        EXPECT_EQ(DrawnShape().ConstantsAs<FrameConstants>(ConstantsSlot::Frame).lightColor.x, 3.0f);
+    }
+
+    TEST_F(MaterialAssetInspectorTest, WithoutA3DRendererTheReasonStandsAndTheValuesStayEditable) {
+        Write(kPlain);
+        UseRenderer({});
+        Open(kWaterPath);
+        EXPECT_TRUE(Shows("cannot draw in 3D"));
+        EXPECT_FALSE(Picture().has_value());
+
+        ASSERT_NO_FATAL_FAILURE(Pick("Cull", "None"));
+        EXPECT_EQ(Asset().cull, CullMode::None);
+    }
+
+    TEST_F(MaterialAssetInspectorTest, AFileNeverReadHasNoPictureAndOneThatStopsReadingKeepsIt) {
+        constexpr const char* kBroken = "<Material cull=\"Sideways\"/>";
+        Write(kBroken);
+        UseRecordingRenderer();
+        Open(kWaterPath);
+        EXPECT_FALSE(Picture().has_value());
+        EXPECT_EQ(_targets.asked, 0);
+
+        Write(kPlain);
+        ChangeFiles();
+        ASSERT_TRUE(Picture().has_value());
+
+        Write(kBroken);
+        ChangeFiles();
+        EXPECT_TRUE(Picture().has_value());
+        EXPECT_EQ(Drawn().size(), 1u);
+    }
+
+    TEST_F(MaterialAssetInspectorTest, ClosingReleasesTheTargetInNoFrameThatShowedIt) {
+        Write(kPlain);
+        UseRecordingRenderer();
+        Open(kWaterPath);
+        ASSERT_EQ(_targets.alive, 1);
+
+        Close(kWaterPath);
+
+        EXPECT_EQ(_targets.alive, 0);
+        EXPECT_EQ(_targets.releasedInTheFrameThatShowedIt, 0);
+    }
+
+    TEST_F(MaterialAssetInspectorTest, ASteadyFrameWithAPictureAllocatesNothing) {
+        Write(kOwnShader);
+        UseRenderer(New<QuietFrameDevice>());
+        Open(kWaterPath);
+        Settle();
+        ASSERT_TRUE(Picture().has_value());
 
         ExpectNoAllocations([this] {
             for (int i = 0; i < kSteadyFrames; ++i) {

@@ -5,10 +5,10 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetInspector/AssetInspectorText.h>
+#include <Widgets/AssetInspector/PreviewPicture.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiFonts.h>
-#include <Widgets/TextureEditor/SpriteLibraryView.h>
 #include <cfloat>
 #include <cstdio>
 #include <imgui.h>
@@ -21,8 +21,6 @@ namespace BECore {
         constexpr float kClipsHeightLines = 7.0f;
         /// The picture keeps this much height in a window whose rest leaves it less
         constexpr float kPictureHeightEm = 18.0f;
-        constexpr float kHalf = 0.5f;
-        constexpr float kRadiansPerPixel = 0.01f;
         /// A name of a file may be of any length; this much of it is a clip's label
         constexpr size_t kClipNameInLabel = 96;
         constexpr size_t kClipLabelCapacity = kClipNameInLabel + 32;
@@ -121,23 +119,9 @@ namespace BECore {
             DrawAssetWarning(_preview.GetProblem());
             return;
         }
-        const float width = ImGui::GetContentRegionAvail().x;
         const float height = eastl::max(ImGui::GetContentRegionAvail().y, ImGui::GetFontSize() * kPictureHeightEm);
-        const FitSize fit = FitInside(static_cast<float>(target->GetWidth()), static_cast<float>(target->GetHeight()), width, height, false);
-        if (fit.w <= 0.0f || fit.h <= 0.0f) {
-            return;
-        }
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (width - fit.w) * kHalf);
-        const ImVec2 corner = ImGui::GetCursorScreenPos();
-        // An item with an id, so a drag on the picture turns the model and never moves the window
-        ImGui::InvisibleButton("##view", ImVec2(fit.w, fit.h));
-        // Not in the frame of the press: its delta is the way the pointer came here, a whole jump for a touch
-        if (ImGui::IsItemActive() && !ImGui::IsItemActivated()) {
-            // The side under the pointer follows it
-            const ImVec2 delta = ImGui::GetIO().MouseDelta;
-            _preview.Turn(-delta.x * kRadiansPerPixel, delta.y * kRadiansPerPixel);
-        }
-        ImGui::GetWindowDrawList()->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(target->GetImGuiTextureId())), corner, ImVec2(corner.x + fit.w, corner.y + fit.h));
+        const Vec2 turn = DrawPreviewPicture(*target, height);
+        _preview.Turn(turn.x, turn.y);
     }
 
 }  // namespace BECore
