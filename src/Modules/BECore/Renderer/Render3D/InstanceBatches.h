@@ -7,6 +7,8 @@
 
 namespace BECore {
 
+    class MaterialResource;
+
     /// The passes that draw an instance: the bits of one element of the visibility of InstanceBatches::Build()
     inline constexpr uint8_t kDrawnInPicture = 1;
     inline constexpr uint8_t kDrawnInShadowMap = 2;
@@ -21,17 +23,22 @@ namespace BECore {
         bool surface = false;           ///< a surface material (Material); always false in a shadow draw
         bool doubleSided = false;       ///< drawn without culling, in both passes
         bool skinned = false;           ///< the mesh is: its instances read Joints() from params.x on
+        /// The material content whose pipeline or parameter block the draw takes (MaterialResource::HasOwnPipeline()), null for what the
+        /// surface pipelines do; always null in a shadow draw
+        const MaterialResource* material = nullptr;
     };
 
     /**
      * @brief Turns the instances of a Scene3D into one array of InstanceData and the instanced draws over it. Needs no device.
      *
      * Instances without a mesh are left out. Those with an opaque tint or an alpha cutoff come first, gathered by mesh, within a mesh by sidedness
-     * (so that the shadow pass has one draw for each of the two) and within that by (texture, normal map, surface): each level in the order of its
-     * first instance, list order within a group. The others follow in list order, so that blending sees the order of the list.
+     * (so that the shadow pass has one draw for each of the two) and within that by (texture, normal map, surface, material): each level in the
+     * order of its first instance, list order within a group. The others follow in list order, so that blending sees the order of the list: so
+     * does every instance of a material that keeps it (MaterialResource::KeepsListOrder()), whatever its tint. A material counts only when its
+     * draws need their own pipeline or block.
      *
      * The order is that of the whole list, kept between builds and made again only when the sequence of what decides it changed (mesh, texture,
-     * normal map, surface, sidedness, opaque). The data and the draws are written at every build from the instances a pass draws, so a build
+     * normal map, surface, material, sidedness, opaque). The data and the draws are written at every build from the instances a pass draws, so a build
      * in which only they, their values or the joint matrices changed allocates nothing. When both passes draw the same instances they share one
      * run of Instances(), else those of the shadow pass follow those of the lit one.
      *
@@ -51,7 +58,7 @@ namespace BECore {
         [[nodiscard]] Span<const InstanceData> Instances() const {
             return {_data.data(), _data.size()};
         }
-        /// Runs of one mesh, texture, normal map, surface and sidedness
+        /// Runs of one mesh, texture, normal map, surface, material and sidedness
         [[nodiscard]] Span<const InstanceBatch> LitDraws() const {
             return {_litDraws.data(), _litDraws.size()};
         }
@@ -74,6 +81,7 @@ namespace BECore {
             bool doubleSided = false;
             bool opaque = false;
             bool skinned = false;
+            const MaterialResource* material = nullptr;
 
             bool operator==(const Key&) const = default;
         };

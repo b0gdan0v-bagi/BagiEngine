@@ -40,6 +40,7 @@
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Profiler/ProfilerControl.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/Material/MaterialDocumentSource.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Renderer/Shader/ShaderCache.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
@@ -164,6 +165,7 @@ namespace BECore {
         _controlService->Shutdown();
         _configManager->StopWatching();
         _nodeFileSync->StopWatching();
+        _materialDocuments->StopWatching();
         _fileWatcher->Stop();
         TaskManager::GetInstance().Shutdown(PassKey<CoreManager>{});
     }
@@ -263,6 +265,10 @@ namespace BECore {
         RegisterDocumentControl(*_controlService, *_contentDocuments, *_editorDocuments, editorRuns);
         _sceneDocuments = MakeUnique<SceneDocumentSource>(activeScene, authoring, *_sceneEditHistory, [] { return &GetConfigManager(); }, *_controlService);
         _sceneDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_sceneDocuments));
+        // Before the node files: a material under config/ that does not read would look like a broken node file to them
+        _materialDocuments = MakeUnique<MaterialDocumentSource>(*_fileSystem, *_shaderLibrary, *_resourceManager);
+        _materialDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_materialDocuments));
+        _materialRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _materialDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
         _nodeFileDocuments = MakeUnique<NodeFileDocumentSource>(*_fileSystem, [] { return &GetConfigManager(); }, activeScene);
         _nodeFileDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_nodeFileDocuments));
         // No panel holds these documents, so their unsaved edits reach editor_state from here
@@ -286,6 +292,7 @@ namespace BECore {
             _fileWatcher->Start(MakePlatformFileWatchBackend());
             _configManager->StartWatching(*_fileWatcher);
             _nodeFileSync->StartWatching(*_fileWatcher);
+            _materialDocuments->StartWatching(*_fileWatcher);
         }
     }
 
@@ -468,6 +475,7 @@ namespace BECore {
         _controlService->Shutdown();
         _configManager->StopWatching();
         _nodeFileSync->StopWatching();
+        _materialDocuments->StopWatching();
         _fileWatcher->Stop();
         TaskManager::GetInstance().Shutdown(PassKey<CoreManager>{});
     }

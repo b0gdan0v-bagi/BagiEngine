@@ -4,6 +4,7 @@
 #include <Common/Require.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/AssetInspector/AssetInspectorRegistry.h>
+#include <Widgets/AssetInspector/MaterialAssetInspector.h>
 #include <Widgets/AssetInspector/SkeletonAssetInspector.h>
 #include <gtest/gtest.h>
 
@@ -67,6 +68,11 @@ namespace BECore::Tests {
 
         EXPECT_EQ(AssetKindOfName(file), AssetKind::Other);
         EXPECT_EQ(TypeOf(file, AssetKind::Other), "deck"_intern);
+    }
+
+    TEST_F(AssetInspectorRegistryTest, AMaterialFileHasItsWindowUnderEveryKind) {
+        EXPECT_EQ(TypeOf("assets/water.material.xml", AssetKind::Other), MaterialAssetInspector::kId);
+        EXPECT_EQ(TypeOf("config/water.material.xml", AssetKind::Node), MaterialAssetInspector::kId);
     }
 
     TEST_F(AssetInspectorRegistryTest, TheBuiltInSkeletonWindowTakesTheSuffixAndNotEveryXmlFile) {

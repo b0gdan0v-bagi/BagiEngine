@@ -50,6 +50,7 @@ namespace BECore {
     class NodeFileSync;
     class SceneDocumentSource;
     class UIFileDocumentSource;
+    class MaterialDocumentSource;
     class SceneEditHistory;
     class SceneManager;
     class ShaderCache;
@@ -413,7 +414,10 @@ namespace BECore {
         UniquePtr<EditorDocumentsHandle> _nodeFileRowsHandle;  // both handles after their source
         UniquePtr<UIFileDocumentSource> _uiFileDocuments;      // after the services it refers to; made with the control methods
         UniquePtr<ContentDocumentsHandle> _uiFileDocumentsHandle;
-        UniquePtr<EditorDocumentsHandle> _uiFileRowsHandle;  // both handles after their source
+        UniquePtr<EditorDocumentsHandle> _uiFileRowsHandle;    // both handles after their source
+        UniquePtr<MaterialDocumentSource> _materialDocuments;  // after the services it refers to; made with the control methods
+        UniquePtr<ContentDocumentsHandle> _materialDocumentsHandle;
+        UniquePtr<EditorDocumentsHandle> _materialRowsHandle;  // both handles after their source
     };
 
 }  // namespace BECore

@@ -17,7 +17,8 @@ ResourceManager (CoreManager::GetResourceManager())
          ├── ModelLoader         (.glb → ModelResource, CPU only; `Model/CLAUDE.md`)
          ├── SkeletonLoader      (.skeleton.xml/.skeleton.bin → SkeletonResource, CPU only, validated; `Skeleton2D/CLAUDE.md`)
          ├── UIDocumentLoader    (.ui.xml → UIDocument; `UI/CLAUDE.md`)
-         └── UIWebDocumentLoader (.ui.html → UIDocument, the web-style front-end; `UI/CLAUDE.md`)
+         ├── UIWebDocumentLoader (.ui.html → UIDocument, the web-style front-end; `UI/CLAUDE.md`)
+         └── MaterialLoader    (.material.xml → MaterialResource, parse only; `Renderer/Material/CLAUDE.md`)
 
 IResource (RefCountedAtomic, BE_CLASS(IResource, FACTORY_BASE))
     ├── XmlResource

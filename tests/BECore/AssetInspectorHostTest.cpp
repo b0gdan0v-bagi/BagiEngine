@@ -237,6 +237,18 @@ namespace BECore::Tests {
         EXPECT_EQ(window.references.uses.size(), 1u);
     }
 
+    TEST_F(AssetInspectorHostTest, AChangedMaterialFileStaysInTheResourceCache) {
+        Write("assets/stone.material.xml", "<Material/>");
+        Opened("assets/stone.material.xml");
+        Opened("assets/board.png");
+
+        Write("assets/stone.material.xml", "<Material cull=\"None\"/>");
+        Notify({"assets/stone.material.xml", "assets/board.png"});
+        _host.ApplyPending();
+
+        EXPECT_EQ(_evicted, (Vector<String>{"assets/board.png"}));
+    }
+
     TEST_F(AssetInspectorHostTest, AFileThatIsGoneClosesItsWindow) {
         Opened("assets/board.png");
         Remove("assets/board.png");

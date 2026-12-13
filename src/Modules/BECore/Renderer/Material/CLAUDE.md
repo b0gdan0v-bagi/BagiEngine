@@ -1,0 +1,73 @@
+# Material: a surface as content
+
+A material is a `*.material.xml` file: a shader, the state it is drawn with and the values of its parameters and textures. `MaterialAsset` is the file as data, `PackMaterial` lays its values out for a shader. `MaterialResource` is the file ready to draw with. A material knows no draw path.
+
+## The file
+
+```xml
+<Material shader="Water" cull="None" blend="Alpha" depthTest="true" depthWrite="false">
+  <parameters>
+    <item name="tint" x="0.2" y="0.6" z="0.9" w="0.5"/>
+    <item name="speed" x="0.25"/>
+  </parameters>
+  <textures>
+    <item name="baseColor" texturePath="assets/water.png"/>
+    <item name="foam" spriteId="Foam"/>
+  </textures>
+</Material>
+```
+
+- Every attribute of the root may be left out: `shader` empty is the engine's lit surface, `cull` is `Back`, `blend` is `Alpha`, `depthTest` and `depthWrite` are true.
+- `ReadMaterialAsset` is strict: each finding carries the line of the text.
+
+## The values
+
+- A parameter is named by the field of the shader's material block, a texture by the shader's texture (`../Shader/CLAUDE.md`, "The interface"). The lit surface (`LitSurfaceReflection`) has `tint` (a colour), `normalScale`, `alphaCutoff` and the textures `baseColor`, `normalMap`; it also carries `metallicFactor`, `roughnessFactor` and `emissiveFactor` (linear, no colour mark), which it does not draw with: an imported model keeps them there.
+- `x y z w` are read as far as the parameter has components. An unwritten `x y z` is 0 and `w` is 1.
+- A parameter the file does not set takes the default of the shader's descriptor, else zero.
+- A colour (the descriptor's `color` mark) is written as sRGB from 0 to 1, like every colour a person picks, and packed linear; alpha is not converted.
+- A name the shader does not have is a finding of `PackMaterial`, and stays in the asset: changing the shader of a material and back loses no value.
+
+## The resource
+
+`ResourceManager::Load<MaterialResource>` picks `MaterialLoader` by the whole suffix `.material.xml`. A file that does not read gives a `Failed` resource, whose `Apply` leaves a surface as it is.
+
+- **Threads:** the loader reads and parses only, so it runs on a pool thread and a run that draws nothing compiles no shader. `Prepare()` and everything after it is main thread: the ShaderLibrary, the textures and the values.
+- **Lazy:** a drawer prepares a material at its first use, `Apply` does it too. The reflection is copied, since `ShaderLibrary::Refresh` moves its own.
+- **Fallback:** a shader no layer has, or one that does not build, is the lit surface with the material's textures and its state; its parameter values were written for another block and are not read.
+- **Lifetime:** `Material::asset` is a borrowed pointer, so whoever fills instances holds the resource until the draw is over.
+- **One object per file:** `SetParameter` and `Reload` change what every user of the path draws.
+- **Reload in place:** `Reload` hands the object a new asset (a `Failed` one becomes `Loaded`), so no holder has to load again, and a prepared one is ready when the call returns. Values and state are packed anew without asking for the shader or a texture; a finding already said is not said again. A texture it lets go stays in the resource cache, so a draw recorded this frame keeps it. What `Apply` copied onto a surface follows at the next `Apply`.
+- **Who reloads:** `MaterialDocumentSource` gives an open document's resource every form the document takes, unsaved ones too, and re-reads the resource of a watched file that changed. `MaterialDocument::Preview` shows an asset there with no step of the document, as a drag in the material window does. So a material file is never evicted from the resource cache: the holders of the old object would be left with one that nothing reaches.
+- **In memory:** `MaterialResource::Create` and `SetTexture` make one with no file and pictures already there.
+
+`Apply(Material&)` fills the fields the lit surface draws from. What the surface already has is its own: a texture there wins over the material's, and the tint is multiplied. A shader of the material's own reads its values from its block, so `tint`, `normalScale` and `alphaCutoff` of the surface stay. One `uvRect` serves both maps: it is the colour's (the normal map's when nothing gives a colour), and a normal map lying in another part of its texture is left out.
+
+## Drawing
+
+`Renderer3D` draws an instance whose `Material::asset` has its own pipeline (`HasOwnPipeline()`: a shader, cull `Front`, a blend that adds or multiplies, a depth test or write off) as a batch of that material, and one without that like any surface.
+
+- **Order:** blend `Add` or `Multiply`, or depth write off, keeps the instances in list order behind the opaque ones (`KeepsListOrder()`). A see-through surface of a shader of its own needs `depthWrite="false"` for that: the renderer does not read its alpha.
+- **Shadows:** the shadow map is drawn with the engine's depth shaders, so a shader that moves vertices or discards pixels casts the shadow of the plain mesh. Cull `None` casts from both sides.
+- **Fallbacks:** a member that is missing, is no surface shader or is refused leaves the lit surface, in the material's state, with the instance's textures. A state the device refuses for the lit surface is drawn in the engine's own. Each is tried and logged once per shader and state.
+
+## A surface shader
+
+A family is up to four descriptors (`../Shader/CLAUDE.md`) named after the material's `shader`:
+
+| Name | Draws | Without it |
+|------|-------|------------|
+| `<name>` | static meshes | the material is the lit surface |
+| `<name>Shadowed` | static meshes of a scene with a shadow | `<name>`: the surface receives no shadow |
+| `<name>Skinned` | skinned meshes | the engine's skinned lit shader |
+| `<name>SkinnedShadowed` | skinned meshes of a scene with a shadow | `<name>Skinned`: no shadow |
+
+Each declares what `config/shaders/Lit3D.slang` compiled the same way does, as far as it reads it:
+
+- the `Frame` block: `FrameConstants` (`Renderer3DConstants.h`), in a `Shadowed` one `ShadowedFrameConstants`, whole;
+- vertex inputs at the locations of `Vertex3D` and `InstanceData`, in a `Skinned` one those of `SkinnedVertex3D` and the joint storage of `Skinning.slangh`;
+- a fragment stage;
+- the material block, the same in every member: the values are laid out by `<name>`. Its type is `DrawConstants` (`../Shader/CLAUDE.md`);
+- textures, bound by their names in any slots: `shadowMap` gets the shadow map; a name the material does not set takes the instance's `texture` or `normalMap` for `baseColor` and `normalMap`, else white.
+
+`tests/Common/GpuMaterialCases.h` is a worked example: a surface shader with its descriptor and material, drawn by every GPU backend.

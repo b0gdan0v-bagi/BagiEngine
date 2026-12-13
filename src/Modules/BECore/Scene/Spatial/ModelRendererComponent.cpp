@@ -1,6 +1,7 @@
 #include "ModelRendererComponent.h"
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Renderer/Material/MaterialPacking.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
@@ -27,6 +28,8 @@ namespace BECore {
         // An empty name is the inspector's: any field may have changed
         if ((field.empty() || field == "model") && _model != _loadedPath) {
             ReloadModel();
+        } else if (field.empty() || field == "materialPath") {
+            LoadChangedMaterial();
         }
     }
 
@@ -42,6 +45,7 @@ namespace BECore {
             }
         }
         _resource = std::move(loaded);
+        LoadChangedMaterial();
         if (_resource) {
             ResetToRest(_resource->GetData(), _pose);
             ComputeMatrices();
@@ -53,6 +57,44 @@ namespace BECore {
         }
         if (_system != nullptr) {
             _system->OnModelChanged({});
+        }
+    }
+
+    void ModelRendererComponent::LoadChangedMaterial() {
+        if (_materialPath == _loadedMaterialPath) {
+            return;
+        }
+        _loadedMaterialPath = _materialPath;
+        _material = {};
+        if (!_materialPath.Empty()) {
+            _material = CoreManager::GetResourceManager().Load<MaterialResource>(_materialPath.ToStringView());
+        }
+        // The instances of the last fill borrow the material that was just let go
+        if (_system != nullptr) {
+            _system->OnModelChanged({});
+        }
+    }
+
+    void ModelRendererComponent::OverrideMaterials(Span<MeshInstance> instances) const {
+        if (!_material || _material->GetState() != ResourceState::Loaded) {
+            return;
+        }
+        _material->Prepare();
+        const bool namesBaseColor = _material->FindTexture(SurfaceTextureNames::baseColor) != nullptr;
+        for (MeshInstance& instance : instances) {
+            // Apply() leaves a texture that is there, so what the material names is left out
+            Material surface;
+            if (!namesBaseColor) {
+                surface.texture = std::move(instance.material.texture);
+                surface.uvRect = instance.material.uvRect;
+            }
+            _material->Apply(surface);
+            // The model's normal map stays where the material gave none, unless the colour now lies in another part of its texture
+            if (!surface.normalMap && surface.uvRect == instance.material.uvRect) {
+                surface.normalMap = std::move(instance.material.normalMap);
+                surface.normalScale *= instance.material.normalScale;
+            }
+            instance.material = std::move(surface);
         }
     }
 

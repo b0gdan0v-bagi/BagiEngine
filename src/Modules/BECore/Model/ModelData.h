@@ -52,6 +52,10 @@ namespace BECore {
         ModelAlphaMode alphaMode = ModelAlphaMode::Opaque;
         float alphaCutoff = 0.5f;  ///< of ModelAlphaMode::Mask
         bool doubleSided = false;
+        // Of glTF's metallic-roughness model, with its defaults; the factors alone, without their textures. The lit surface reads none of them
+        float metallicFactor = 1.0f;   ///< 0 to 1
+        float roughnessFactor = 1.0f;  ///< 0 to 1
+        Vec3 emissiveFactor;           ///< linear, 0 to 1
     };
 
     CORE_ENUM(ModelImageFormat, uint8_t, Png, Jpeg)

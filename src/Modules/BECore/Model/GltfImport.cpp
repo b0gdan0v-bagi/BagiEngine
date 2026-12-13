@@ -67,6 +67,12 @@ namespace BECore {
                     if (auto read = ReadBaseColorFactor(**pbr, material.baseColorFactor); !read) {
                         return read;
                     }
+                    if (auto read = ReadUnitFactor(**pbr, "metallicFactor", material.metallicFactor); !read) {
+                        return read;
+                    }
+                    if (auto read = ReadUnitFactor(**pbr, "roughnessFactor", material.roughnessFactor); !read) {
+                        return read;
+                    }
                     const auto baseColor = GltfJson::FindObject(**pbr, "baseColorTexture");
                     if (!baseColor) {
                         return std::unexpected(baseColor.error());
@@ -111,6 +117,9 @@ namespace BECore {
                     return std::unexpected(doubleSided.error());
                 }
                 material.doubleSided = *doubleSided;
+                if (auto read = ReadEmissiveFactor(source, material.emissiveFactor); !read) {
+                    return read;
+                }
 
                 _model.materials.push_back(material);
                 return {};
@@ -125,6 +134,28 @@ namespace BECore {
                     value = std::clamp(value, 0.0f, 1.0f);
                 }
                 factor = {values[0], values[1], values[2], values[3]};
+                return {};
+            }
+
+            /// A factor of one number, kept in the 0 to 1 that glTF allows; @p factor stays when the member is absent
+            static std::expected<void, String> ReadUnitFactor(JsonView object, StringView key, float& factor) {
+                const auto read = GltfJson::ReadFloat(object, key, factor);
+                if (!read) {
+                    return std::unexpected(read.error());
+                }
+                factor = std::clamp(*read, 0.0f, 1.0f);
+                return {};
+            }
+
+            static std::expected<void, String> ReadEmissiveFactor(JsonView material, Vec3& factor) {
+                Array<float, 3> values{factor.x, factor.y, factor.z};
+                if (const auto read = GltfJson::FindFloats(material, "emissiveFactor", values); !read) {
+                    return std::unexpected(read.error());
+                }
+                for (float& value : values) {
+                    value = std::clamp(value, 0.0f, 1.0f);
+                }
+                factor = {values[0], values[1], values[2]};
                 return {};
             }
 

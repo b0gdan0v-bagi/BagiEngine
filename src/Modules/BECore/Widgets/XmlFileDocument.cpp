@@ -89,6 +89,7 @@ namespace BECore {
         if (form != _current) {
             _current = std::move(form);
             ++_revision;
+            OnCurrentChanged();
         }
     }
 

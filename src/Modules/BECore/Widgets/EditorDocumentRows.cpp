@@ -32,6 +32,17 @@ namespace BECore {
             }
         }
 
+        /// The row of a document of one content file, named by its virtual path @p path
+        EditorDocumentState MakeContentFileRow(const FileSystem& fileSystem, EditorDocumentKind kind, PoolString path, bool dirty) {
+            EditorDocumentState state = MakeDocumentRow(kind, path.ToStringView(), dirty);
+            state.path = String(path.ToStringView());
+            const Path resolved = fileSystem.ResolvePath(state.path);
+            if (!resolved.Empty()) {
+                state.file = String(fileSystem.WriteTarget(resolved).View());
+            }
+            return state;
+        }
+
     }  // namespace
 
     EditorDocumentState MakeDocumentRow(EditorDocumentKind kind, StringView name, bool dirty) {
@@ -64,13 +75,11 @@ namespace BECore {
     }
 
     EditorDocumentState MakeUIFileDocument(const FileSystem& fileSystem, PoolString path, bool dirty) {
-        EditorDocumentState state = MakeDocumentRow(EditorDocumentKind::UIDocument, path.ToStringView(), dirty);
-        state.path = String(path.ToStringView());
-        const Path resolved = fileSystem.ResolvePath(state.path);
-        if (!resolved.Empty()) {
-            state.file = String(fileSystem.WriteTarget(resolved).View());
-        }
-        return state;
+        return MakeContentFileRow(fileSystem, EditorDocumentKind::UIDocument, path, dirty);
+    }
+
+    EditorDocumentState MakeMaterialDocument(const FileSystem& fileSystem, PoolString path, bool dirty) {
+        return MakeContentFileRow(fileSystem, EditorDocumentKind::Material, path, dirty);
     }
 
     EditorDocumentState MakeNodeFileDocument(const FileSystem& fileSystem, PoolString ref) {

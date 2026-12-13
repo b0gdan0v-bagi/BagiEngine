@@ -1,11 +1,23 @@
 #include "ModelRenderData.h"
 
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/Material/MaterialPacking.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 
 namespace BECore {
 
     namespace {
+
+        /// The parameters of the lit surface (MaterialPacking.h), and what the resources of a model are called in a log
+        struct Names {
+            static constexpr auto imported = "a material of a model"_intern;
+            static constexpr auto tint = "tint"_intern;
+            static constexpr auto normalScale = "normalScale"_intern;
+            static constexpr auto alphaCutoff = "alphaCutoff"_intern;
+            static constexpr auto metallicFactor = "metallicFactor"_intern;
+            static constexpr auto roughnessFactor = "roughnessFactor"_intern;
+            static constexpr auto emissiveFactor = "emissiveFactor"_intern;
+        };
 
         constexpr uint8_t kOpaqueAlpha = 255;
         constexpr uint8_t kBlendedAlpha = 254;  // below opaque, so that the instance keeps its place in the list (Scene3D)
@@ -94,25 +106,51 @@ namespace BECore {
             return textures;
         }
 
-        Material MakeMaterial(const ModelMaterial& source, const Vector<ImageTextures>& textures) {
-            Material material;
-            if (source.baseColorImage) {
-                material.texture = textures[*source.baseColorImage].color;
-            }
-            if (source.normalImage) {
-                material.normalMap = textures[*source.normalImage].normals;
-            }
-            material.normalScale = source.normalScale;
-            material.doubleSided = source.doubleSided;
+        /// The tint a surface of @p source has, as sRGB bytes
+        Color TintOf(const ModelMaterial& source) {
             const Vec4& factor = source.baseColorFactor;
-            material.tint = Color{LinearToSrgb(factor.x), LinearToSrgb(factor.y), LinearToSrgb(factor.z), kOpaqueAlpha};
+            Color tint{LinearToSrgb(factor.x), LinearToSrgb(factor.y), LinearToSrgb(factor.z), kOpaqueAlpha};
             const auto alpha = static_cast<uint8_t>(std::clamp(factor.w, 0.0f, 1.0f) * static_cast<float>(kOpaqueAlpha) + 0.5f);
             const ModelAlphaMode mode = AlphaModeOf(source);
             if (mode == ModelAlphaMode::Mask) {
-                material.tint.a = alpha;
-                material.alphaCutoff = source.alphaCutoff;
+                tint.a = alpha;
             } else if (mode == ModelAlphaMode::Blend) {
-                material.tint.a = std::min(alpha, kBlendedAlpha);
+                tint.a = std::min(alpha, kBlendedAlpha);
+            }
+            return tint;
+        }
+
+        /// The material resource of @p source, with the textures of its images
+        IntrusivePtr<MaterialResource> MakeMaterial(const ModelMaterial& source, const Vector<ImageTextures>& textures) {
+            const auto unit = [](uint8_t value) { return static_cast<float>(value) / static_cast<float>(kOpaqueAlpha); };
+            const Color tint = TintOf(source);
+            const float cutoff = AlphaModeOf(source) == ModelAlphaMode::Mask ? source.alphaCutoff : 0.0f;
+            const Vec3& emissive = source.emissiveFactor;
+
+            MaterialAsset asset;
+            asset.cull = source.doubleSided ? CullMode::None : CullMode::Back;
+            const auto set = [&asset](PoolString name, float x, float y = 0.0f, float z = 0.0f, float w = 1.0f) {
+                MaterialParameter& parameter = asset.parameters.emplace_back();
+                parameter.name = name;
+                parameter.x = x;
+                parameter.y = y;
+                parameter.z = z;
+                parameter.w = w;
+            };
+            // A colour of a material is written as sRGB; a byte over 255 is packed and read back as that byte
+            set(Names::tint, unit(tint.r), unit(tint.g), unit(tint.b), unit(tint.a));
+            set(Names::normalScale, source.normalScale);
+            set(Names::alphaCutoff, cutoff);
+            set(Names::metallicFactor, source.metallicFactor);
+            set(Names::roughnessFactor, source.roughnessFactor);
+            set(Names::emissiveFactor, emissive.x, emissive.y, emissive.z);
+
+            IntrusivePtr<MaterialResource> material = MaterialResource::Create(Names::imported, std::move(asset));
+            if (source.baseColorImage && textures[*source.baseColorImage].color) {
+                material->SetTexture(SurfaceTextureNames::baseColor, textures[*source.baseColorImage].color);
+            }
+            if (source.normalImage && textures[*source.normalImage].normals) {
+                material->SetTexture(SurfaceTextureNames::normalMap, textures[*source.normalImage].normals);
             }
             return material;
         }
@@ -196,18 +234,25 @@ namespace BECore {
         }
         const Vector<ImageTextures> textures = MakeTextures(renderer, model);
         const Vector<MeshUse> uses = FindMeshUses(model);
-        const ModelMaterial defaultMaterial;
+        // One per material of the model and, last, that of a primitive without one
+        Materials materials;
+        materials.reserve(model.materials.size() + 1);
+        for (const ModelMaterial& material : model.materials) {
+            materials.push_back(MakeMaterial(material, textures));
+        }
+        materials.push_back(MakeMaterial(ModelMaterial{}, textures));
         Vector<Primitives> meshes(model.meshes.size());
         for (size_t mesh = 0; mesh < model.meshes.size(); ++mesh) {
             for (const ModelPrimitive& primitive : model.meshes[mesh].primitives) {
                 ModelRenderPrimitive& made = meshes[mesh].emplace_back();
-                made.material = MakeMaterial(primitive.material ? model.materials[*primitive.material] : defaultMaterial, textures);
+                const IntrusivePtr<MaterialResource>& material = primitive.material ? materials[*primitive.material] : materials.back();
+                material->Apply(made.material);
                 if (!MakeMeshes(**device, primitive, uses[mesh], made)) {
                     return std::unexpected(Format("ModelRenderData: mesh {} of the model could not be uploaded", mesh));
                 }
             }
         }
-        return New<ModelRenderData>(std::move(meshes));
+        return New<ModelRenderData>(std::move(meshes), std::move(materials));
     }
 
     void ModelRenderData::AppendInstances(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances,

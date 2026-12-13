@@ -168,8 +168,10 @@ namespace BECore {
                 shared = &MakeModel(renderer, resource);
             }
             if (shared->data) {
+                const size_t first = _scene3D.instances.size();
                 shared->data->AppendInstances(resource->GetData(), component->GetNodeMatrices(), component->GetSkinPalettes(), GetSpatialWorld(component->GetNode()), _scene3D.instances,
                                               &_scene3D.camera);
+                component->OverrideMaterials({_scene3D.instances.data() + first, _scene3D.instances.size() - first});
             }
         }
         DropUnused(renderer);
@@ -346,6 +348,7 @@ namespace BECore {
 
     void SceneSpatialSystem::RemoveRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>) {
         RemoveFrom(_renderers, component);
+        _scene3D.instances.clear();
         _targetPick.reset();
     }
 
@@ -363,6 +366,10 @@ namespace BECore {
     void SceneSpatialSystem::OnModelChanged(PassKey<ModelRendererComponent>) {
         _scene3D.instances.clear();
         _targetPick.reset();
+    }
+
+    void SceneSpatialSystem::OnMaterialChanged(PassKey<MeshRendererComponent>) {
+        _scene3D.instances.clear();
     }
 
     void SceneSpatialSystem::AddCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>) {

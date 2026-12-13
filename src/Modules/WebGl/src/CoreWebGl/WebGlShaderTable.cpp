@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/Shader/BackendShaderIds.h>
 #include <BECore/Renderer/Shader/GlslEsProgram.h>
+#include <BECore/Renderer/Shader/ShaderLibrary.h>
 
 namespace BECore {
 
@@ -11,7 +12,9 @@ namespace BECore {
         if (!program) {
             return {};
         }
-        return WebGlShader{program->declared, {program->vertex, program->fragment}};
+        const CompiledShader& compiled = *CoreManager::GetShaderLibrary().Find(id);
+        const Vector<String>& names = compiled.reflection.textureNames;
+        return WebGlShader{program->declared, {program->vertex, program->fragment}, {names.data(), names.size()}};
     }
 
     Optional<WebGlShaderSources> GetWebGlImGuiShaderSources() {

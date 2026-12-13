@@ -7,6 +7,9 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Renderer/Material/MaterialResource.h>
+#include <BECore/Renderer/Render3D/Scene3D.h>
+#include <BECore/Resource/ResourceHandle.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
@@ -19,7 +22,7 @@ namespace BECore {
      * @brief The model of a `.glb` file shown in 3D at the node's world matrix, in a pose of its own (`Scene/Spatial/CLAUDE.md`)
      *
      * It is the skeleton of what it shows: it holds the pose and what the pose gives (a matrix per node of the model, a palette per skin), at
-     * rest after a load. The model is loaded at the attach and on OnPropertyWritten().
+     * rest after a load. The model and the material are loaded at the attach and on OnPropertyWritten().
      */
     class ModelRendererComponent : public IComponent {
         BE_CLASS(ModelRendererComponent, ICON = axis - 3d, CATEGORY = render)
@@ -42,8 +45,16 @@ namespace BECore {
             return true;
         }
 
-        /// Takes the model `_model` names, at rest: for code that writes `_model`
+        /// Takes the model `_model` names, at rest, and the material `_materialPath` names: for code that writes either
         void ReloadModel();
+
+        /**
+         * @brief Makes @p instances, what the model appended, show the material of `_materialPath`; nothing without one that loaded
+         *
+         * The tint, the alpha cutoff and the sides are the material's. A primitive keeps its own base colour or normal map where the material
+         * names none. Allocates nothing once the material is prepared.
+         */
+        void OverrideMaterials(Span<MeshInstance> instances) const;
 
         /// Empty while `_model` names no model that loaded
         [[nodiscard]] const IntrusivePtr<ModelResource>& GetModel() const {
@@ -79,11 +90,16 @@ namespace BECore {
         [[nodiscard]] const Optional<ModelBounds>& GetPoseBounds() const;
 
         BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(Model)) PoolString _model;  ///< empty shows nothing
+        /// A `.material.xml` every primitive is drawn with; empty: the materials of the model
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(Material)) PoolString _materialPath;
 
     private:
         void ComputeMatrices();
+        void LoadChangedMaterial();
 
         IntrusivePtr<ModelResource> _resource;
+        ResourceHandle<MaterialResource> _material;
+        PoolString _loadedMaterialPath;
         PoolString _loadedPath;  // what ReloadModel() last asked for, so a model that failed is not asked for at every write
         ModelPose _pose;
         Vector<Mat4> _nodeMatrices;

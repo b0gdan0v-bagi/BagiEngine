@@ -1,6 +1,7 @@
 #include <BECore/Model/GltfImport.h>
 #include <BECore/Model/ModelPose.h>
 #include <BECore/Model/ModelRenderData.h>
+#include <BECore/Renderer/Material/MaterialPacking.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <Common/Printers.h>
 #include <Common/RecordingGpuDevice.h>
@@ -8,6 +9,7 @@
 #include <Common/Require.h>
 #include <Common/TestFiles.h>
 #include <CoreSDL/ImageFile.h>
+#include <cstring>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -156,6 +158,66 @@ namespace BECore::Tests {
         EXPECT_EQ(materialOf(2).tint.a, 254);
         // A mask that lets everything pass would blend with a cutoff of 0
         EXPECT_EQ(materialOf(3).tint.a, 255);
+    }
+
+    TEST_F(ModelRenderDataTest, EveryMaterialOfTheModelIsAResourceThatItsInstancesNameAndThatKeepsTheFactors) {
+        ModelData model;
+        ModelMaterial metal;
+        metal.metallicFactor = 0.25f;
+        metal.roughnessFactor = 0.5f;
+        metal.emissiveFactor = Vec3{1.0f, 0.5f, 0.0f};
+        AddTriangle(model, metal);
+        AddTriangle(model, ModelMaterial{});
+        // A third mesh of the first material, and one of the default material of glTF
+        model.meshes.push_back(model.meshes[0]);
+        model.meshes.push_back(model.meshes[0]);
+        model.meshes.back().primitives[0].material.reset();
+
+        const IntrusivePtr<ModelRenderData> data = Make(model);
+        ASSERT_TRUE(data);
+        const auto assetOf = [&data](size_t mesh) { return At(At(data->Meshes(), mesh), 0).material.asset; };
+
+        ASSERT_TRUE(assetOf(0) && assetOf(1) && assetOf(3));
+        EXPECT_EQ(assetOf(2), assetOf(0));
+        EXPECT_NE(assetOf(1), assetOf(0));
+        EXPECT_NE(assetOf(3), assetOf(0));
+        EXPECT_FALSE(assetOf(0)->HasOwnPipeline()) << "it batches with plain surfaces";
+        const Span<const uint8_t> block = assetOf(0)->GetConstants();
+        const auto valueOf = [block](StringView name) {
+            for (const ShaderParameter& parameter : LitSurfaceReflection().parameters) {
+                if (StringView(parameter.name) == name) {
+                    Array<float, 3> value{};
+                    std::memcpy(value.data(), block.data() + parameter.offset, parameter.components * sizeof(float));
+                    return Vec3{value[0], value[1], value[2]};
+                }
+            }
+            ADD_FAILURE() << "no parameter " << String(name).c_str();
+            return Vec3{};
+        };
+        EXPECT_EQ(valueOf("metallicFactor").x, 0.25f);
+        EXPECT_EQ(valueOf("roughnessFactor").x, 0.5f);
+        EXPECT_EQ(valueOf("emissiveFactor"), Vec3(1.0f, 0.5f, 0.0f));
+    }
+
+    TEST_F(ModelRenderDataTest, EveryColourByteSurvivesTheWayThroughTheResource) {
+        constexpr uint32_t kByteValues = 256;
+        ModelData model;
+        for (uint32_t value = 0; value < kByteValues; ++value) {
+            const float linear = SrgbToLinear(static_cast<uint8_t>(value));
+            ModelMaterial material;
+            material.alphaMode = ModelAlphaMode::Blend;
+            material.baseColorFactor = Vec4{linear, linear, linear, static_cast<float>(value) / 255.0f};
+            AddTriangle(model, material);
+        }
+
+        const IntrusivePtr<ModelRenderData> data = Make(model);
+        ASSERT_TRUE(data);
+
+        for (uint32_t value = 0; value < kByteValues; ++value) {
+            const Color& tint = At(At(data->Meshes(), value), 0).material.tint;
+            EXPECT_EQ(tint.r, value);
+            EXPECT_EQ(tint.a, std::min(value, 254u)) << value;
+        }
     }
 
     TEST_F(ModelRenderDataTest, AMaterialGoesWithoutAnImageThatFailsOrIsPastTheTexelsOfAModel) {

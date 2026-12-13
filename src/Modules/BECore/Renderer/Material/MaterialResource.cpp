@@ -1,0 +1,216 @@
+#include "MaterialResource.h"
+
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <BECore/Renderer/Shader/ShaderLibrary.h>
+#include <Generated/MaterialResource.gen.hpp>
+
+namespace BECore {
+
+    namespace {
+
+        constexpr uint32_t kByteMaxValue = 255;
+
+        /// Two colour bytes as fractions of 255, multiplied and rounded; multiplying sRGB values is multiplying the linear ones, up to the dark end
+        uint8_t MultiplyBytes(uint8_t a, uint8_t b) {
+            return static_cast<uint8_t>((uint32_t{a} * b + kByteMaxValue / 2) / kByteMaxValue);
+        }
+
+    }  // namespace
+
+    ResourceState MaterialResource::GetState() const {
+        return _state;
+    }
+
+    PoolString MaterialResource::GetPath() const {
+        return _path;
+    }
+
+    uint64_t MaterialResource::GetMemoryUsage() const {
+        return sizeof(*this) + _asset.parameters.capacity() * sizeof(MaterialParameter) + _asset.textures.capacity() * sizeof(MaterialTexture) + _pictures.capacity() * sizeof(NamedPicture);
+    }
+
+    PoolString MaterialResource::GetTypeName() const {
+        return "MaterialResource"_intern;
+    }
+
+    IntrusivePtr<MaterialResource> MaterialResource::Create(PoolString path, MaterialAsset asset) {
+        IntrusivePtr<MaterialResource> resource = New<MaterialResource>();
+        resource->SetLoaded(path, std::move(asset));
+        return resource;
+    }
+
+    void MaterialResource::SetLoaded(PoolString path, MaterialAsset asset) {
+        _path = path;
+        _asset = std::move(asset);
+        _state = ResourceState::Loaded;
+    }
+
+    void MaterialResource::SetFailed(PoolString path) {
+        _path = path;
+        _state = ResourceState::Failed;
+    }
+
+    void MaterialResource::SetTexture(PoolString name, IntrusivePtr<ITexture> texture) {
+        ASSERT(!_prepared, "a texture is given before the material is prepared");
+        _pictures.push_back({name, {ResourceHandle<ITexture>(std::move(texture))}, true});
+    }
+
+    const ShaderReflection& MaterialResource::Interface() const {
+        return _shader.Empty() ? LitSurfaceReflection() : _reflection;
+    }
+
+    void MaterialResource::ResolveShader() {
+        if (_asset.shader.Empty()) {
+            return;
+        }
+        ShaderLibrary& library = CoreManager::GetShaderLibrary();
+        if (const CompiledShader* const compiled = library.Resolve(_asset.shader)) {
+            _shader = _asset.shader;
+            _reflection = compiled->reflection;
+        } else if (library.Knows(_asset.shader)) {
+            // The library has said why, as an error
+            LOG_WARNING("Material '{}': the shader '{}' does not build, it draws as the lit surface", _path.ToStringView(), _asset.shader.ToStringView());
+        } else {
+            LOG_ERROR("Material '{}': no layer has the shader '{}', it draws as the lit surface", _path.ToStringView(), _asset.shader.ToStringView());
+        }
+    }
+
+    void MaterialResource::LoadTextures() {
+        for (const MaterialTexture& slot : _packed.textures) {
+            if (slot.name.Empty() || FindPicture(slot.name.ToStringView()) != nullptr) {
+                continue;
+            }
+            const String owner = Format("Material '{}'", _path.ToStringView());
+            _pictures.push_back({slot.name, LoadSurfacePicture(slot.spriteId, slot.texturePath, owner)});
+        }
+    }
+
+    void MaterialResource::Prepare() {
+        if (_prepared || _state != ResourceState::Loaded) {
+            return;
+        }
+        _prepared = true;
+        ResolveShader();
+        Pack();
+        LoadTextures();
+    }
+
+    void MaterialResource::Pack() {
+        if (_shader.Empty() && !_asset.shader.Empty()) {
+            // The values were written for a shader that is not there: the lit surface takes the textures alone
+            MaterialAsset texturesAlone;
+            texturesAlone.textures = _asset.textures;
+            _packed = PackMaterial(texturesAlone, LitSurfaceReflection());
+            return;
+        }
+        const Vector<String> said = std::move(_packed.findings);
+        _packed = PackMaterial(_asset, Interface());
+        for (const String& finding : _packed.findings) {
+            if (std::ranges::find(said, finding) == said.end()) {
+                LOG_WARNING("Material '{}': {}", _path.ToStringView(), finding);
+            }
+        }
+    }
+
+    void MaterialResource::Reload(MaterialAsset asset) {
+        if (_state == ResourceState::Loaded && asset == _asset) {
+            return;
+        }
+        const bool newShader = asset.shader != _asset.shader;
+        const bool newTextures = newShader || asset.textures != _asset.textures;
+        _asset = std::move(asset);
+        _state = ResourceState::Loaded;
+        if (!_prepared) {
+            return;
+        }
+        if (newShader) {
+            _shader = {};
+            _reflection = {};
+            _packed.findings.clear();
+            ResolveShader();
+        }
+        Pack();
+        if (newTextures) {
+            // The resource cache keeps what is let go here, so a draw recorded this frame still has its texture
+            eastl::erase_if(_pictures, [](const NamedPicture& named) { return !named.given; });
+            LoadTextures();
+        }
+    }
+
+    const SurfacePicture* MaterialResource::FindPicture(StringView name) const {
+        for (const NamedPicture& named : _pictures) {
+            if (named.name.ToStringView() == name) {
+                return &named.picture;
+            }
+        }
+        return nullptr;
+    }
+
+    ITexture* MaterialResource::FindTexture(PoolString name) const {
+        const SurfacePicture* const picture = FindPicture(name.ToStringView());
+        return picture != nullptr ? picture->texture.Get() : nullptr;
+    }
+
+    Array<float, 4> MaterialResource::ReadValue(StringView name) const {
+        for (const ShaderParameter& parameter : Interface().parameters) {
+            if (StringView(parameter.name) == name) {
+                return ReadParameter(parameter, _packed);
+            }
+        }
+        return {};
+    }
+
+    bool MaterialResource::SetParameter(PoolString name, const Array<float, 4>& value) {
+        Prepare();
+        if (!_prepared) {
+            return false;
+        }
+        for (const ShaderParameter& parameter : Interface().parameters) {
+            if (StringView(parameter.name) == name.ToStringView()) {
+                WriteParameter(parameter, value, _packed);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void MaterialResource::Apply(Material& material) {
+        Prepare();
+        if (!_prepared) {
+            return;
+        }
+        material.asset = this;
+        material.doubleSided = material.doubleSided || _asset.cull == CullMode::None;
+
+        const SurfacePicture* const base = FindPicture(SurfaceTextureNames::baseColor.View());
+        if (!material.texture && base != nullptr && base->texture) {
+            material.texture = base->texture.GetPtr();
+            material.uvRect = base->uvRect;
+        }
+        // One `uvRect` serves both maps and the colour wins: a normal map in another part of its texture would be sampled at the wrong place
+        const SurfacePicture* const normal = FindPicture(SurfaceTextureNames::normalMap.View());
+        if (!material.normalMap && normal != nullptr && normal->texture) {
+            if (!material.texture) {
+                material.uvRect = normal->uvRect;
+            }
+            if (material.uvRect == normal->uvRect) {
+                material.normalMap = normal->texture.GetPtr();
+            }
+        }
+
+        // Another shader reads its values from its own block
+        if (!_shader.Empty()) {
+            return;
+        }
+        const Array<float, 4> tint = ReadValue(kTintParameter);
+        const auto alpha = static_cast<uint8_t>(std::clamp(tint[3], 0.0f, 1.0f) * static_cast<float>(kByteMaxValue) + 0.5f);
+        material.tint = Color{MultiplyBytes(material.tint.r, LinearToSrgb(tint[0])), MultiplyBytes(material.tint.g, LinearToSrgb(tint[1])), MultiplyBytes(material.tint.b, LinearToSrgb(tint[2])),
+                              MultiplyBytes(material.tint.a, alpha)};
+        material.normalScale *= ReadValue(kNormalScaleParameter)[0];
+        if (const float cutoff = ReadValue(kAlphaCutoffParameter)[0]; cutoff > 0.0f) {
+            material.alphaCutoff = cutoff;
+        }
+    }
+
+}  // namespace BECore

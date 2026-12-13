@@ -38,11 +38,12 @@
     <item component="DirectionalLightComponent" field="shadowRadius" text="The radius of the part of the world around the node that has shadows; a larger one gives a coarser edge." />
     <item component="DirectionalLightComponent" field="shadowResolution" text="The side of the shadow map in texels." />
     <item component="MeshRendererComponent" field="faceMaterial" text="A material of its own for the +Y side of a box; without one the face looks like the rest. A plane does not use it." />
-    <item component="MeshRendererComponent" field="material" text="The tint and the texture: a sprite of the Sprite Library, which wins, or an image file." />
+    <item component="MeshRendererComponent" field="material" text="The tint and the texture: a sprite of the Sprite Library, which wins, or an image file. A material file gives the rest; the tint multiplies its, and a texture here replaces its baseColor." />
     <item component="MeshRendererComponent" field="radius" text="The radius of the rounded edges of a RoundedBox, at most half the smallest side." />
     <item component="MeshRendererComponent" field="segments" text="How smooth the rounding of a RoundedBox is." />
     <item component="MeshRendererComponent" field="shape" text="A box, a box with rounded edges, or a flat plane that faces +Y." />
     <item component="MeshRendererComponent" field="size" text="The size in world units before the node's scale; a plane reads x and z. A change builds a new mesh, so animate the scale." />
+    <item component="ModelRendererComponent" field="materialPath" text="A material file every part of the model is drawn with; textures it does not name stay the model&apos;s. Empty draws the model&apos;s own materials." />
     <item component="ModelRendererComponent" field="model" text="The .glb file to show, in its rest pose until code or an AnimatorComponent moves it; empty shows nothing." />
     <item component="ParticleEmitterComponent" field="burstAction" text="An action of this name fires a burst of the effect's burst count at the centre of the node; empty means none." />
     <item component="ParticleEmitterComponent" field="effect" text="The particle effect as data: how many particles, where they are born, how they move and look." />

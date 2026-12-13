@@ -11,7 +11,7 @@ namespace BECore {
     inline constexpr Array<uint8_t, 4> kShaderBinaryMagic{'B', 'S', 'H', 'B'};
 
     /// The layout of the file below. A reader refuses another version and says which side is older
-    inline constexpr uint32_t kShaderBinaryVersion = 1;
+    inline constexpr uint32_t kShaderBinaryVersion = 2;
 
     /// What a file may hold. A cooked shader is a few hundred kilobytes; these bound what a file nobody trusts can make the reader allocate
     inline constexpr size_t kMaxShaderBinaryBytes = 64 * 1024 * 1024;
@@ -27,7 +27,8 @@ namespace BECore {
      * - the magic, the version;
      * - the name (length, bytes);
      * - the interface: `frameConstantsSize`, `drawConstantsSize`, `textureSlots`, `storageStride`, `fragmentStage` (one byte, 0 or 1), the vertex
-     *   locations (count, values);
+     *   locations (count, values), the texture names (count, then each as a length and bytes) and the parameters (count, then per parameter the
+     *   name, the offset, the components as one byte, the default as four `float`s by their bits and the colour mark as one byte, 0 or 1);
      * - the blob table (count, then per blob the form and the stage as one byte each, the offset and the size) and the blobs, back to back.
      *
      * The table is in the order of `(form, stage)` and each offset is where the blob before it ends, so one shader has one set of bytes: writing what
@@ -41,7 +42,9 @@ namespace BECore {
      * Every length, count and offset is checked against what is left before anything is allocated, and the sizes are bounded by the limits above.
      * A refusal is one short line of printable ASCII that never quotes the file. Refused: another magic or version, a name or a location list over the
      * limit, an unknown form or stage, a repeated or misordered table entry, a blob outside the data or overlapping another, an empty blob, bytes after the
-     * last blob, a texture count over `kMaxShaderTextureSlots`, a form without a vertex blob, and a fragment blob in a shader with no fragment stage (or
+     * last blob, a texture count over `kMaxShaderTextureSlots` or other than the count of names, a draw block over `kMaxDrawConstantsBytes`, more
+     * than `kMaxShaderParameters` parameters, an empty or too long name of either, a parameter outside the draw block, a default that is not
+     * finite, a form without a vertex blob, and a fragment blob in a shader with no fragment stage (or
      * none in one that has it). A form the file lacks is allowed: a cook of fewer forms.
      */
     [[nodiscard]] std::expected<CompiledShader, String> ReadShaderBinary(Span<const uint8_t> bytes);

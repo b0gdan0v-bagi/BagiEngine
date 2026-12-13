@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Renderer/Material/MaterialAsset.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
@@ -160,7 +161,10 @@ namespace BECore {
     }
 
     void AssetInspectorHost::ApplyChange(AssetInspectorWindow& window) {
-        Evict(window.path.ToStringView());
+        // A material's resource is updated in place (MaterialDocumentSource): an eviction would leave the components on the old object
+        if (!window.path.ToStringView().ends_with(kMaterialFileSuffix)) {
+            Evict(window.path.ToStringView());
+        }
         window.missing = !Files().Exists(window.path.ToStringView());
         if (!window.missing) {
             if (window.inspector) {

@@ -221,6 +221,25 @@ namespace BECore {
         return found == _shaders.end() ? nullptr : &found->second;
     }
 
+    bool ShaderLibrary::Knows(ShaderId id) const {
+        return _shaders.find(id) != _shaders.end() || _descriptors.find(id) != _descriptors.end();
+    }
+
+    Vector<ShaderId> ShaderLibrary::GetNames() const {
+        Vector<ShaderId> names;
+        names.reserve(_shaders.size() + _descriptors.size());
+        for (const auto& [name, shader] : _shaders) {
+            names.push_back(name);
+        }
+        for (const auto& [name, file] : _descriptors) {
+            if (_shaders.find(name) == _shaders.end()) {
+                names.push_back(name);
+            }
+        }
+        std::ranges::sort(names, [](ShaderId a, ShaderId b) { return a.ToStringView() < b.ToStringView(); });
+        return names;
+    }
+
     void ShaderLibrary::LoadCooked(const FileSystem& fs, Vector<String>& findings) {
         for (const auto& [name, virtualPath] : EnumerateShaders(fs, ShaderContent::kBinaryExtension)) {
             const Path real = fs.ResolvePath(virtualPath.ToStringView());

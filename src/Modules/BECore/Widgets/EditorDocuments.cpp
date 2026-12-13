@@ -15,6 +15,7 @@ namespace BECore {
             static constexpr auto config = MountPoints::config;
             static constexpr auto library = "library"_intern;
             static constexpr auto uiDocument = "uiDocument"_intern;
+            static constexpr auto material = "material"_intern;
         };
 
     }  // namespace
@@ -32,6 +33,8 @@ namespace BECore {
                 return KindNames::library;
             case EditorDocumentKind::UIDocument:
                 return KindNames::uiDocument;
+            case EditorDocumentKind::Material:
+                return KindNames::material;
         }
         return KindNames::scene;
     }
