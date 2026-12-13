@@ -2,7 +2,7 @@
 
 ## Overview
 
-The WebSocket transport, both halves; it knows nothing about what a message means.
+The WebSocket transport, both halves, and a small HTTP server of the loopback; neither knows what a message means.
 
 - **Server half:** `WebSocketListener` (accept thread, connections, limits, handshake policy). The control API's server (`WebSocketServer`) is a listener on `127.0.0.1` whose `onMessage` is `ControlService::Post()` (the text passes as it is; checking the request is the control service's, `BECore/Control/CLAUDE.md`), posted as the connection's `ControlClient`, opened in `onOpen` and closed in `onClosed` (`.claude/rules/control-activity.md`) and whose event sink is a broadcast. The control API is a development tool on loopback, not player networking; it is off by default and `Application` starts it with `--control` (flags: `Control/CLAUDE.md`, "Starting the API").
 - **Client half:** `WebSocketClient` (`ws://`, `wss://` through `Tls/`, `Tls/CLAUDE.md`).
@@ -22,6 +22,9 @@ Built only with `ENGINE_WITH_REMOTE_CONTROL` (default ON, OFF on the web); witho
 | `WebSocketConnection` | one client: socket, capped send queue (a `Fifo`; a frame is its own bytes or a `WebSocketSharedFrame`), handshake, id, addresses |
 | `WebSocketListener` | accept and refusal threads, connections and their limits, reader loop (ping, pong, close, binary and protocol errors handled here); a `WebSocketHandler` (`onOpen`, `onMessage`, `onClosed`) gets the rest; `onMessage` gets a `WebSocketMessageView` valid for the call only (a handler that keeps the text copies it); `BroadcastText` encodes once and queues the shared frame on every open connection under the listener's lock |
 | `WebSocketServer` | the control API's server (limits are its `k*` constants) |
+| `HttpRequest` | one HTTP/1.1 request without a socket: `ParseHttpRequestHead()`, the local policy (`HttpLocalPolicy`, `CheckLocalRequest()`), `HttpRequestReader` over the bytes as they arrive, `IsSameSecret()` |
+| `HttpResponse` | `HttpResponse`, `HttpError`, `BuildHttpResponse()` |
+| `HttpServer` | the server over them ("The local HTTP server") |
 | `WebSocketClient` | `Open(url, settings)`, `SendText()`, `Close()`, `Abort()`, `PollEvent()`; limits in `WebSocketClientSettings`; without a TLS backend `wss://` is refused with an error starting `tls_unsupported`; every event it queues is followed by `WakeMainLoop()`, so a main loop that sleeps polls it (`BECore/Time/CLAUDE.md`, "Wakes") |
 | `Tls/` | `ITlsStream`, `ClientStream`, the backends: `Tls/CLAUDE.md` |
 
@@ -38,6 +41,15 @@ The control API can play, reset and quit the game, so the default `HandshakePoli
 - **Public mode (`loopbackOnly = false`), for the room server**: its secret is the room token, not the page, and it has no cookies. `Host` is only required to be present (behind a proxy the public name is unknown; rebinding gains nothing without ambient credentials). `Origin`, when present, must equal an entry of `allowedOrigins` (`IsOriginAllowed()`: scheme and host case-insensitive, default port equal to none, empty path or `/` only, no `userinfo@`, no suffix or wildcard match; `*` allows all, for development; `null` only by its own entry). An empty list refuses every browser and admits programs: **`Origin` protects against pages, never against a program**; `allowMissingOrigin = false` refuses those too. Refusals quote the offending `Host` / `Origin` through `QuoteForMessage()` (printable, bounded) so the operator can fix the list; the client quotes a server's status line the same way. `healthPath` (public mode, empty = off) answers a plain `GET <path>` without `Upgrade` with `200 ok` before `Host` and `Origin` are checked and with no `onOpen`; with `Upgrade` it is a normal handshake. All other handshake checks apply in both modes.
 - **`trustedProxyHops` = N (0 = off)**: behind a proxy every socket has the proxy's address, so the per-address limit would see one client. With N > 0 the client is the N-th entry **from the right** of `X-Forwarded-For` (several headers are one list): the right entries are your proxies', the client's own left entries are never read. Set N only when exactly N appending proxies stand in front (a smaller N believes the client). A missing header, too few entries or a non-IP entry keeps the socket's address. `GetClientAddress()` is the peer until the handshake is accepted, then the forwarded one; with N > 0 the per-address check runs once, after the handshake and before the 101 (503, no `onOpen`), atomically with setting the address, counting admitted connections only.
 - A message is at most the limit of the transport: the control server passes `ControlService::kMaxRequestBytes`, one given no limit takes `kWebSocketDefaultMaxMessageBytes`. The parser checks the length announced in the frame header, so a client cannot make it buffer more; after a violation it drops what it held and takes no more bytes. Fuzzed: `tests/Fuzz/CLAUDE.md`.
+
+## The local HTTP server
+
+For a tool of this machine that speaks HTTP (an agent's MCP client). Unlike the control API it asks for a token: what is behind it changes the person's project, and any program or page of the machine can reach a port.
+
+- **Who is admitted** is judged from the head, before a byte of the body is taken (`CheckLocalRequest()` has the order and the statuses): `Host` of this machine (DNS rebinding), **no `Origin` at all**, loopback pages included (no page is a client; a browser sends it with every `POST`), a bearer token the owner's `acceptsToken` takes (compare with `IsSameSecret()`; it runs on the connection threads), then `POST` of the one path. A token never appears in an error message or a log line.
+- **Framing is strict** (CR LF only, one `Content-Length`, no `Transfer-Encoding`, no folded or repeated headers that count): one connection carries one request, so whatever follows the body is never read as another.
+- **Threads:** an accept thread and one thread per connection; the handler's `answer()` runs on the latter and may block. The accept thread also cuts a connection that does not take its answer in time. Over the connection limit a client gets a 503 on a thread of its own, and beyond as many of those it is closed without an answer, so the accept loop never waits for a client.
+- **Stop with a waiting handler:** a handler usually waits for the main thread, which is the one that stops the server. So `Stop()` calls the handler's `wake()` before it joins, and `wake()` has to stay in force for a wait that begins afterwards.
 
 ## Protocol
 
@@ -82,6 +94,6 @@ Clients (Python client, MCP server, smoke and scenario tests): `tools/control/CL
 
 ## Tests
 
-`tests/BECore/`: `Sha1Test`, `WebSocketHandshakeTest`, `WebSocketFrameTest` (pure), `SocketTest`, `WebSocketListenerTest`, `WebSocketClientTest`, `WebSocketServerTest` (on free ports; `WebSocketTestClient.h` is the shared raw client), `Tls/` (`Tls/CLAUDE.md`); the `wss://` cases of `WebSocketClientTest` run over the fake TLS backend. `WebSocketServerTest`'s thread plays the main thread and calls `Drain()` while it waits.
+`tests/BECore/`: `Sha1Test`, `WebSocketHandshakeTest`, `WebSocketFrameTest` (pure), `SocketTest`, `HttpRequestTest` (pure), `HttpServerTest`, `WebSocketListenerTest`, `WebSocketClientTest`, `WebSocketServerTest` (on free ports; `WebSocketTestClient.h` is the shared raw client), `Tls/` (`Tls/CLAUDE.md`); the `wss://` cases of `WebSocketClientTest` run over the fake TLS backend. `WebSocketServerTest`'s thread plays the main thread and calls `Drain()` while it waits.
 
 **Not yet run on Windows:** the client and `AnyAddress` / peer-address paths of `Socket.cpp`, `WebSocketClient`, `WebSocketListener` / `WebSocketConnection` and the room server; never checked there: `smoke.py --window` and the Vulkan backend. Schannel: `Tls/CLAUDE.md`.

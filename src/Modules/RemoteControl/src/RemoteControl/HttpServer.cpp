@@ -1,0 +1,167 @@
+#include "HttpServer.h"
+
+#include <BECore/Memory/MemTag.h>
+#include <RemoteControl/WebSocketListener.h>
+
+namespace BECore {
+
+    namespace {
+
+        constexpr std::chrono::milliseconds kAcceptPollInterval{50};  // how soon Stop() and a deadline of a send are noticed
+        /// How long a client gets to close after its answer, so that what it still sends does not reset the connection (Socket::FinishSending)
+        constexpr std::chrono::milliseconds kDrainLimit{1000};
+        constexpr size_t kReadChunkSize = 16 * 1024;
+
+    }  // namespace
+
+    HttpServer::HttpServer(HttpServerSettings settings, HttpLocalPolicy policy, HttpServerHandler handler) : _settings(std::move(settings)), _policy(std::move(policy)), _handler(std::move(handler)) {}
+
+    HttpServer::~HttpServer() {
+        Stop();
+    }
+
+    std::expected<uint16_t, ControlError> HttpServer::Start(uint16_t port) {
+        if (IsRunning()) {
+            return std::unexpected(MakeControlError(RemoteControlErrors::kAlreadyRunning, "the server is already running"));
+        }
+
+        auto listener = Socket::Listen(port, SocketBind::Loopback);
+        if (!listener) {
+            return std::unexpected(MakeControlError(RemoteControlErrors::kListenFailed, Format("cannot listen on 127.0.0.1:{}: {}", port, listener.error())));
+        }
+        _listener = std::move(*listener);
+        _port = _listener.GetLocalPort();
+        _stopping = false;
+
+        _acceptThread = Thread(Format("{} accept", _settings.threadName).c_str(), _settings.threadOrder, [this] { AcceptLoop(); });
+        return _port;
+    }
+
+    void HttpServer::Stop() {
+        if (!IsRunning()) {
+            return;
+        }
+
+        _stopping = true;
+        // Before any join: a handler may wait for what this thread would give it
+        if (_handler.wake) {
+            _handler.wake();
+        }
+        if (_acceptThread.joinable()) {
+            _acceptThread.join();  // no connection is added after this
+        }
+        _listener.Close();
+
+        for (const auto& connection : _connections) {
+            connection->socket.ShutdownBoth();
+        }
+        for (const auto& connection : _connections) {
+            connection->thread.join();
+        }
+        _connections.clear();
+        _port = 0;
+    }
+
+    void HttpServer::AcceptLoop() {
+        BE_MEM_TAG(Network);
+        while (!_stopping) {
+            auto accepted = _listener.Accept(kAcceptPollInterval);
+            ReapAndCutConnections();
+            if (accepted) {
+                AddConnection(std::move(*accepted));
+            } else if (accepted.error() == SocketError::Failed) {
+                if (!_stopping) {
+                    LOG_ERROR("{}: accepting connections failed, no new client can connect", _settings.logName);
+                }
+                return;
+            }
+        }
+    }
+
+    void HttpServer::AddConnection(Socket socket) {
+        size_t served = 0;
+        size_t busy = 0;
+        for (const auto& connection : _connections) {
+            (connection->busy ? busy : served) += 1;
+        }
+        const bool full = served >= _settings.maxConnections;
+        if (full && busy >= _settings.maxConnections) {
+            return;  // the socket closes without an answer: a thread for every client would be no limit
+        }
+
+        auto connection = MakeUnique<Connection>();
+        connection->socket = std::move(socket);
+        connection->busy = full;
+        Connection& added = *connection;
+        _connections.push_back(std::move(connection));
+        added.thread = Thread(Format("{} connection", _settings.threadName).c_str(), _settings.threadOrder + 1, [this, &added] { RunConnection(added); });
+    }
+
+    void HttpServer::ReapAndCutConnections() {
+        const auto now = std::chrono::steady_clock::now();
+        for (auto it = _connections.begin(); it != _connections.end();) {
+            Connection& connection = **it;
+            if (connection.finished) {
+                connection.thread.join();
+                it = _connections.erase(it);
+                continue;
+            }
+            if (now >= connection.cutAt.load()) {
+                connection.socket.ShutdownBoth();
+            }
+            ++it;
+        }
+    }
+
+    void HttpServer::RunConnection(Connection& connection) {
+        BE_MEM_TAG(Network);
+        if (connection.busy) {
+            LOG_WARNING("{}: a client was refused, {} connections are open", _settings.logName, _settings.maxConnections);
+            SendResponse(connection, MakeErrorResponse({HttpStatus::kServiceUnavailable, "the server has too many connections"}));
+        } else {
+            ServeRequest(connection);
+        }
+        connection.finished = true;
+    }
+
+    void HttpServer::ServeRequest(Connection& connection) {
+        Socket& socket = connection.socket;
+        HttpRequestReader reader(_policy);
+        const auto deadline = std::chrono::steady_clock::now() + _settings.requestTimeout;
+        Array<uint8_t, kReadChunkSize> chunk;
+        while (reader.GetState() == HttpReadState::NeedMore) {
+            // Zero would mean "wait for ever" to the socket, so a deadline that is (nearly) reached ends the read
+            const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+            if (left <= std::chrono::milliseconds::zero()) {
+                SendResponse(connection, MakeErrorResponse({HttpStatus::kRequestTimeout, "the request did not arrive in time"}));
+                return;
+            }
+            socket.SetReceiveTimeout(left);
+            const auto received = socket.Receive(Span<uint8_t>(chunk.data(), chunk.size()));
+            if (received) {
+                reader.Feed(Span<const uint8_t>(chunk.data(), *received));
+            } else if (received.error() != SocketError::TimedOut) {
+                return;  // the client left, or Stop() shut the socket down
+            }
+        }
+
+        if (reader.GetState() == HttpReadState::Refused) {
+            LOG_WARNING("{}: a request was refused with {}: {}", _settings.logName, reader.GetError().status, reader.GetError().message);
+            SendResponse(connection, MakeErrorResponse(reader.GetError()));
+            return;
+        }
+        if (_stopping) {
+            return;
+        }
+        SendResponse(connection, _handler.answer(reader.GetRequest()));
+    }
+
+    void HttpServer::SendResponse(Connection& connection, const HttpResponse& response) {
+        const String text = BuildHttpResponse(response);
+        connection.cutAt = std::chrono::steady_clock::now() + _settings.sendTimeout;
+        if (connection.socket.SendAll(AsBytes(text))) {
+            connection.socket.FinishSending(kDrainLimit);
+        }
+    }
+
+}  // namespace BECore
