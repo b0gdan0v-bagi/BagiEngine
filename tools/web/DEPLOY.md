@@ -36,6 +36,8 @@ The build runs in a **detached git worktree of the project's repository** at `or
 
 ## The gate in checkout mode
 
+**A release target** (`release: true`, "Publish of a kept build") is asked first: `--target NAME --deploy` stops right after the fetch (exit 2, the status file `failed` at stage `fetch`) when the commit of `origin/<base>` has no tag `v<X.Y.Z>`, before the tests and the build. The checkout is a worktree of the project's repository and shares its tags, and git's fetch of the base brings the tags origin has on it. A run without `--deploy` does not ask; a dry run says the tag is asked after the fetch.
+
 With `--deploy` the commit of the checkout needs a green full test run. When the results file has none (or a non-green one), the run starts `<checkout engine>/tools/alltests/alltests.py --repo <checkout> --commit <sha> --area <area>` itself (stage `tests`, printed), asks the gate again and goes on only on green. Red stops before the build, exit 2, with `alltests is red for commit <sha> (failed: A, B)`; an `alltests.py` that exits 1 (an error, nothing recorded) is exit 2 with its code. A green record already there starts nothing. An uncommitted change in the checkout is refused without a run (a clean checkout is the contract, a dirty one a bug). A dry run says `alltests gate: asked after the fetch, on origin/<base>`.
 
 `--fetch` by hand (without a target) with `--skip-alltests` keeps the old gate and starts no tests. **`--fetch` with `--alltests-results` is unsupported:** `alltests.py` always records into its own default results file, so a run that looks for another file ends with "no result"; leave the option out.
