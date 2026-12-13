@@ -27,6 +27,7 @@ namespace BECore::Stress {
         static constexpr auto box = "Box"_intern;
         static constexpr auto picture = "Picture"_intern;  ///< The child of a body that draws it
         static constexpr auto shelf = "Shelf"_intern;
+        static constexpr auto front = "Front"_intern;  ///< The wall of the 3D box on the side of the camera
     };
 
     /// The scene that shows @p scene (a scene of tools/stress/config/SceneConfig.xml)

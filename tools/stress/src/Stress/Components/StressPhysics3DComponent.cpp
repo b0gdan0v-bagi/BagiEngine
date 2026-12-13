@@ -234,6 +234,10 @@ namespace BECore::Stress {
             return;
         }
         for (const IntrusivePtr<SceneNode>& part : _boxNode->GetChildren()) {
+            // The camera looks at the box from outside this wall: drawn, it would hide everything inside
+            if (part->GetName() == StressPhysicsNodeNames::front) {
+                continue;
+            }
             if (const auto collider = part->GetComponent<BoxColliderComponent>()) {
                 _boxPictures.push_back(part->AddChild(StressPhysicsNodeNames::picture));
                 _boxPictures.back()->AddComponent(MakeBoxMesh(collider->GetSize(), kBoxColor));
