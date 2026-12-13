@@ -36,6 +36,7 @@ A guide for a person who is new to the engine. Each page is one task, done from 
 21. [An animated 3D model](animated-model.md): take a character from a `.glb` file, look at it in the editor, make it walk and wave in a 3D scene, send an event at each step, and answer a click in C++.
 22. [Physics](physics.md): run the demo's 2D and 3D physics scenes, pour objects with a click and with the control API, read a ball as a body and a collider, make a hull and a mesh collider from a model, and read what the world did.
 23. [Animation clips](animation-clips.md): make a badge pulse from a file of tracks, with an event, a clip inside a clip, a particle effect and a sound on the same line of time, and see what a mistyped path leaves in the log.
+24. [Connect your coding agent](agent-setup.md): give Claude Code, opencode or Cursor the engine's MCP server, and ask the agent for a small game.
 
 ## Where to start
 
@@ -43,7 +44,7 @@ A guide for a person who is new to the engine. Each page is one task, done from 
 
 **You write Python (tools, bots, tests).** "Run the demo" shows the game you will drive, then "The C++ rules" for the code you will read next to it, then "Config and reflection", "Input actions", "The control API from Python" and "Test a game", and "Where the data lives" when you touch content.
 
-**You work with coding agents.** "Run the demo", "Your first scene", "A UI screen", "A prefab and its overrides", "A tween and a timeline", "Config and reflection", "Input actions", "A save", "The editor" and "The web build" show what an agent changes when it edits content or adds a component; "The control API from Python" ends with the server an agent drives a game through, and "Test a game" shows the tests it runs. Then "Ask for a change", "The todo loop", "The skills" and "What to review in an agent's work" show how you work with the agent itself. "The C++ rules" explains the code an agent writes.
+**You work with coding agents.** "Run the demo", "Your first scene", "A UI screen", "A prefab and its overrides", "A tween and a timeline", "Config and reflection", "Input actions", "A save", "The editor" and "The web build" show what an agent changes when it edits content or adds a component; "Connect your coding agent" sets up the server an agent drives a game through, "The control API from Python" shows the same calls from a script, and "Test a game" shows the tests it runs. Then "Ask for a change", "The todo loop", "The skills" and "What to review in an agent's work" show how you work with the agent itself. "The C++ rules" explains the code an agent writes.
 
 ## A game of your own
 
