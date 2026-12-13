@@ -3,6 +3,7 @@
 #include <BECore/Cook/CookCommand.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/PackagedContent.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <cstdio>
 
@@ -94,6 +95,19 @@ int RunApplication(int argc, const char* const* argv) {
 #else
     BECore::Application::GetInstance().SetArguments(argc, argv);
 #endif
+
+#ifdef BAGI_WEB_ROOT
+    // A page passes no flag: it opens the project it was packed with, when it has one
+    const BECore::Path packedProject(BAGI_WEB_PROJECT_ROOT);
+#else
+    const BECore::Path packedProject;
+#endif
+    // Over every content root and before the cook and the application, so both see the project's folder as the top layer
+    const auto project = BECore::OpenProjectFromCommandLine(BECore::CoreManager::GetFileSystem(), BECore::CoreManager::GetCommandLine(), packedProject);
+    if (!project) {
+        std::fprintf(stderr, "%s\n", project.error().c_str());  //-NoStd: the loggers are not up, the message is the program's output
+        return BECore::kProjectExitUsage;
+    }
 
 #if !defined(__EMSCRIPTEN__) && !defined(PLATFORM_ANDROID)
     // The cook is a mode of this executable (its types decide the layout hash): it runs before anything of the window or the GPU exists

@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!-- What BagiPlayer shows without a project; a project's own SceneConfig.xml replaces this file as a whole (tools/player/CLAUDE.md) -->
+<SceneManager contentVersion="8">
+  <scenes>
+    <scene type="Scene" name="NoProject" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="Message">
+          <components>
+            <component type="UICanvasComponent" space="SceneView">
+              <elements>
+                <element type="UIElement" name="NoProjectText" anchor="Center" width="1000" height="160" fontSize="32">
+                  <components>
+                    <component type="UITextComponent" text="No project is open. Start BagiPlayer with --project=FOLDER, a folder that holds project.xml." align="Center" verticalAlign="Center" />
+                  </components>
+                </element>
+              </elements>
+            </component>
+          </components>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>

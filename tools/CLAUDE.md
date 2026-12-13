@@ -12,6 +12,7 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | `qa` | the QA player and monkey (skills `qa`, `qa-loop`) |
 | `stress` | `BagiStress`, the stress app: benchmarks and a control smoke |
 | `demo` | `BagiDemo`, the demo scene of the engine's components, to look at and edit |
+| `player` | `BagiPlayer`, the generic game that runs a project folder of data (`--project=<dir>`) |
 | `shots` | before / after pictures of scenes, PNG diff |
 | `docs` | the check of the guide for people (`docs/guide/`, ctest `BagiGuideCheck`) and the tool that takes its pictures |
 | `sync` | `pc_sync.py`, the git side of the skill `sync` (per-PC branches) |

@@ -64,6 +64,12 @@ namespace BECore {
             return GetFileInfo(path.View()).has_value();
         }
 
+        /// @p path with every link resolved; as given when it does not exist
+        Path CanonicalOrSame(const Path& path) {
+            std::expected<String, String> canonical = CanonicalPath(path.View());
+            return canonical ? Path(eastl::move(*canonical)) : path;
+        }
+
         /// Whether @p extension is one of @p extensions: byte by byte, case-insensitively
         bool MatchesExtension(StringView extension, Span<const StringView> extensions) {
             for (const StringView& target : extensions) {
@@ -146,6 +152,28 @@ namespace BECore {
         }
     }
 
+    std::expected<void, String> FileSystem::SetProjectFolder(const Path& folder) {
+        const Path normalized = AbsoluteNormalPath(folder);
+        if (normalized.Empty() || !IsDirectory(normalized)) {
+            return std::unexpected(Format("the project folder '{}' does not exist", folder.View()));
+        }
+        // With links resolved: a link to the engine's checkout would otherwise pass as a folder of its own
+        const Path canonical = CanonicalOrSame(normalized);
+        for (const Path& root : _roots) {
+            if (CanonicalOrSame(root).IsUnder(canonical)) {
+                return std::unexpected(Format("'{}' cannot be a project: it is or holds the content root '{}'", normalized.View(), root.View()));
+            }
+        }
+        for (const PoolString name : Array<PoolString, 2>{MountPoints::config, MountPoints::assets}) {
+            if (const auto made = CreateDirectories((normalized / name.ToStringView()).View()); !made) {
+                return std::unexpected(made.error());
+            }
+        }
+        AddContentRoot(normalized);
+        _projectFolder = normalized;
+        return {};
+    }
+
     std::expected<void, String> FileSystem::SetContentOverlay(const Path& folder) {
         if (folder.Empty()) {
             return std::unexpected(String("the content overlay folder is empty"));
@@ -159,15 +187,17 @@ namespace BECore {
     }
 
     Path FileSystem::WriteTarget(const Path& realFile) const {
-        if (_overlay.Empty()) {
+        // The overlay is above the project's layers, so with both set it takes the writes
+        const Path& target = _overlay.Empty() ? _projectFolder : _overlay;
+        if (target.Empty()) {
             return realFile;
         }
         const Path file = AbsoluteNormalPath(realFile);
-        if (file.IsUnder(_overlay)) {
+        if (file.IsUnder(target)) {
             return realFile;
         }
 
-        // The deepest layer wins when layers nest; the overlay's own layers were handled above
+        // The deepest layer wins when layers nest; the target's own layers were handled above
         const Path* bestLayer = nullptr;
         PoolString bestMount;
         for (const auto& [mount, layers] : _mountPoints) {
@@ -181,7 +211,7 @@ namespace BECore {
         if (bestLayer == nullptr) {
             return realFile;
         }
-        return _overlay / bestMount.ToStringView() / file.Relative(*bestLayer).View();
+        return target / bestMount.ToStringView() / file.Relative(*bestLayer).View();
     }
 
     void FileSystem::AddContentRoot(const Path& root) {
@@ -201,6 +231,7 @@ namespace BECore {
     void FileSystem::SetRootPath(const Path& rootPath) {
         _roots.clear();
         _rootPath.Clear();
+        _projectFolder.Clear();
         AddContentRoot(rootPath);
     }
 
