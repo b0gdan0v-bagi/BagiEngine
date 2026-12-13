@@ -37,7 +37,7 @@ One build of pipeline `demo` (the tar of job `web`) goes to three pages of the e
 
 The site owns the list of its pages and the rule of each (`service/pages.py` of its repository): a page `workplace` is a commit there, and until it is deployed `publish-workplace` fails with 404.
 
-The workplace's host is the one that takes problem reports: the page shows "Report a problem" only where the host says so (`CLAUDE.md`, "Problem reports").
+The workplace's host is the one meant to take problem reports, but the site does not take reports yet: the page shows "Report a problem" only where the host says so with `X-Bagi-Report` (`CLAUDE.md`, "Problem reports"), and until the site's side is done (an entry of area `enginesite`) no host sends it, so no page shows the button.
 
 ## The checkout (`--fetch`, implied by `--target`)
 
