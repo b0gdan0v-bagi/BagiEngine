@@ -293,6 +293,14 @@ namespace BECore::Tests {
         EXPECT_EQ(FindRow(report, 1, "Fine.xml")->outcome, CookOutcome::Copied);
     }
 
+    TEST_F(ContentCookTest, AConfigAndACookedNodeFileOfOneStemInOneLayerDoNotFailTheCook) {
+        _tree.Write(0, "Probe.xml", kProbeXml);
+        WriteFile(_tree.SourceConfig(0) / "nodes" / "Probe.bin", "x");
+
+        const CookReport report = Cook();
+        EXPECT_TRUE(report.Ok()) << report.ToText().c_str();
+    }
+
     TEST_F(ContentCookTest, TwoCooksOfTheSameInputsGiveTheSameBytes) {
         _tree.Write(0, "Probe.xml", kProbeXml);
         _tree.Write(1, "sub/Probe2.xml", "<CookProbe id=\"2\" title=\"two\" kind=\"k\"/>");

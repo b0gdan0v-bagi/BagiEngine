@@ -68,6 +68,7 @@ namespace BECore {
 
         constexpr StringView kXmlExtension = ".xml";
         constexpr StringView kBinaryExtension = ".bin";
+        constexpr StringView kNodeFilesPrefix = "nodes/";
 
         bool IsBinaryPath(const Path& path) {
             return PathExtension(path.View()) == kBinaryExtension;
@@ -108,6 +109,10 @@ namespace BECore {
         return target;
     }
 
+    bool IsNodeFilePath(StringView relativePath) {
+        return relativePath.starts_with(kNodeFilesPrefix);
+    }
+
     const FileSystem& ConfigManager::GetFileSystem() const {
         return _fileSystem != nullptr ? *_fileSystem : CoreManager::GetFileSystem();
     }
@@ -128,28 +133,29 @@ namespace BECore {
             return;
         }
 
-        Vector<Pair<Path, PoolString>> filesToLoad;
-        HashMap<PoolString, size_t> indexOfStem;
-        Vector<PoolString> conflicted;
+        ScannedFiles configs;
+        ScannedFiles nodeFiles;
         for (const auto& layer : layers) {
-            Vector<Pair<Path, PoolString>> layerFiles;
-            ScanDirectory(layer, layerFiles, conflicted);
-
-            for (auto& layerFile : layerFiles) {
-                const auto [stem, isNew] = indexOfStem.try_emplace(layerFile.second, filesToLoad.size());
-                if (isNew) {
-                    filesToLoad.push_back(eastl::move(layerFile));
-                } else {
-                    auto& existing = filesToLoad[stem->second];
-                    LOG_INFO("[ConfigManager] Config '{}' from {} overrides {}", layerFile.second.ToStringView(), layerFile.first.View(), existing.first.View());
-                    existing = eastl::move(layerFile);
-                }
-            }
+            ScanDirectory(layer, configs, nodeFiles);
         }
 
-        // A stem in conflict in any layer is absent, not resolved to another layer's file
-        for (const PoolString& name : conflicted) {
-            filesToLoad.erase(eastl::remove_if(filesToLoad.begin(), filesToLoad.end(), [&](const auto& file) { return file.second == name; }), filesToLoad.end());
+        // A stem in conflict in any layer is absent, not resolved to another layer's file, and in conflict among the configs it stays closed to a node file
+        Vector<Pair<Path, PoolString>> filesToLoad;
+        for (auto& nodeFile : nodeFiles.files) {
+            const PoolString name = nodeFile.second;
+            if (nodeFiles.IsConflicted(name) || configs.IsConflicted(name)) {
+                continue;
+            }
+            if (const auto config = configs.indexOfStem.find(name); config != configs.indexOfStem.end()) {
+                LOG_INFO("[ConfigManager] Node file {} yields the name '{}' to {}", nodeFile.first.View(), name.ToStringView(), configs.files[config->second].first.View());
+                continue;
+            }
+            filesToLoad.push_back(eastl::move(nodeFile));
+        }
+        for (auto& config : configs.files) {
+            if (!configs.IsConflicted(config.second)) {
+                filesToLoad.push_back(eastl::move(config));
+            }
         }
 
         if (filesToLoad.empty()) {
@@ -497,15 +503,32 @@ namespace BECore {
         }
     }
 
-    void ConfigManager::ScanDirectory(const Path& dir, Vector<Pair<Path, PoolString>>& filesToLoad, Vector<PoolString>& conflicted) const {
+    void ConfigManager::ScannedFiles::Add(Path path, PoolString name) {
+        const auto [stem, isNew] = indexOfStem.try_emplace(name, files.size());
+        if (isNew) {
+            files.push_back({eastl::move(path), name});
+            return;
+        }
+        Path& existing = files[stem->second].first;
+        LOG_INFO("[ConfigManager] Config '{}' from {} overrides {}", name.ToStringView(), path.View(), existing.View());
+        existing = eastl::move(path);
+    }
+
+    bool ConfigManager::ScannedFiles::IsConflicted(PoolString name) const {
+        return eastl::find(conflicted.begin(), conflicted.end(), name) != conflicted.end();
+    }
+
+    void ConfigManager::ScanDirectory(const Path& dir, ScannedFiles& configs, ScannedFiles& nodeFiles) const {
         Vector<Path> paths;
         Vector<String> stems;
+        Vector<ScannedFiles*> kinds;
         const std::expected<void, String> walked = WalkDirectory(dir.View(), WalkMode::Tree, [&](StringView relative, FileKind kind) {
             const StringView extension = PathExtension(relative);
             if (kind == FileKind::File && (extension == kXmlExtension || extension == kBinaryExtension)) {
                 const StringView stem = PathStem(relative);
                 paths.push_back(dir / relative);
                 stems.push_back(String(stem));
+                kinds.push_back(IsNodeFilePath(relative) ? &nodeFiles : &configs);
 
                 LOG_DEBUG("[ConfigManager] Found config: {} -> {}", stem, paths.back().View());
             }
@@ -531,22 +554,24 @@ namespace BECore {
             const Path* xml = nullptr;
             const Path* binary = nullptr;
         };
-        UnorderedPoolMap<StemFiles> seen;
+        UnorderedPoolMap<StemFiles> seenConfigs;
+        UnorderedPoolMap<StemFiles> seenNodeFiles;
+        const auto seenOf = [&](size_t i) -> StemFiles& { return (kinds[i] == &nodeFiles ? seenNodeFiles : seenConfigs)[names[i]]; };
         for (size_t i = 0; i < paths.size(); ++i) {
-            StemFiles& files = seen[names[i]];
+            StemFiles& files = seenOf(i);
             (IsBinaryPath(paths[i]) ? files.binary : files.xml) = &paths[i];
         }
 
         for (size_t i = 0; i < paths.size(); ++i) {
-            const StemFiles& files = seen[names[i]];
+            const StemFiles& files = seenOf(i);
             if (files.xml != nullptr && files.binary != nullptr) {
-                if (eastl::find(conflicted.begin(), conflicted.end(), names[i]) == conflicted.end()) {
+                if (!kinds[i]->IsConflicted(names[i])) {
                     LOG_ERROR("[ConfigManager] Config '{}' has both {} and {} in one layer, it is not loaded; remove one of them", names[i].ToStringView(), files.xml->View(), files.binary->View());
-                    conflicted.push_back(names[i]);
+                    kinds[i]->conflicted.push_back(names[i]);
                 }
                 continue;
             }
-            filesToLoad.push_back({eastl::move(paths[i]), names[i]});
+            kinds[i]->Add(eastl::move(paths[i]), names[i]);
         }
     }
 
