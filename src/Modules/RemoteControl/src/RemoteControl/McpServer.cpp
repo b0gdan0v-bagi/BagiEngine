@@ -70,19 +70,23 @@ namespace BECore {
 
         UniqueLock lock(_gate->mutex);
         _gate->changed.wait_for(lock, _callTimeout, [this, &call] { return call->answered || _gate->stopped; });
-        HttpResponse answer;
-        answer.headers.push_back({"Content-Type", "application/json"});
-        if (call->answered && !call->response) {
+        if (call->answered) {
+            return MakeMcpHttpResponse(std::move(call->response));
+        }
+        if (_gate->stopped) {
+            return MakeErrorResponse({HttpStatus::kServiceUnavailable, "the server of the editor is closing"});
+        }
+        return MakeMcpHttpResponse(MakeMcpTimeoutResponse(request.body, std::chrono::duration_cast<std::chrono::seconds>(_callTimeout)));
+    }
+
+    HttpResponse MakeMcpHttpResponse(Optional<String> message) {
+        if (!message) {
             return HttpResponse{.status = HttpStatus::kAccepted};
         }
-        if (call->answered) {
-            answer.body = std::move(*call->response);
-        } else if (_gate->stopped) {
-            return MakeErrorResponse({HttpStatus::kServiceUnavailable, "the server of the editor is closing"});
-        } else {
-            answer.body = MakeMcpTimeoutResponse(request.body, std::chrono::duration_cast<std::chrono::seconds>(_callTimeout));
-        }
-        return answer;
+        HttpResponse response;
+        response.headers.push_back({"Content-Type", "application/json"});
+        response.body = std::move(*message);
+        return response;
     }
 
     String LoadOrCreateMcpToken(StringView file) {

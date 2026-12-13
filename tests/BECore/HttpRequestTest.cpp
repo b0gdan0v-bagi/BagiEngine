@@ -1,4 +1,3 @@
-#include <BECore/Format/Format.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <RemoteControl/HttpRequest.h>
@@ -114,6 +113,15 @@ namespace BECore::Tests {
         for (const StringView host : {"evil.example", "evil.example:8767", "127.0.0.1.evil.example", "localhost.", "localhost@evil.example", "192.168.0.2", "0.0.0.0", ""}) {
             EXPECT_EQ(RefusalOfHeaders(Format("Host: {}\r\n{}", host, tail)), HttpStatus::kForbidden) << host.data();
         }
+    }
+
+    TEST(HttpRequestTest, ARefusalOfAHostThatHoldsTheTokenDoesNotRepeatIt) {
+        const HttpLocalPolicy policy = MakePolicy();
+        HttpRequestReader reader(policy);
+
+        ASSERT_EQ(reader.Feed(BytesOf(Format("POST /mcp HTTP/1.1\r\nHost: localhozation: Bearer {}\r\n\r\n", kToken))), HttpReadState::Refused);
+
+        EXPECT_EQ(reader.GetError().message.find(kToken.data(), 0, kToken.size()), String::npos) << reader.GetError().message.c_str();
     }
 
     TEST(HttpRequestTest, AnyOriginIsRefused) {

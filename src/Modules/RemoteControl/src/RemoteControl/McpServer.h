@@ -87,6 +87,9 @@ namespace BECore {
         HttpServer _http;  // the last member: its threads call into the others
     };
 
+    /// The HTTP answer for what the protocol said to one message: 200 with its JSON, 202 with no body for a message that gets none
+    [[nodiscard]] HttpResponse MakeMcpHttpResponse(Optional<String> message);
+
     /**
      * @brief The token kept in @p file, or a new one that is written there for this user alone.
      *

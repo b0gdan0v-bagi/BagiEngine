@@ -155,7 +155,8 @@ namespace BECore {
             return MakeError(HttpStatus::kBadRequest, "the Host header is missing");
         }
         if (!IsLoopbackAuthority(*host)) {
-            return MakeError(HttpStatus::kForbidden, Format("the Host '{}' is not the loopback", QuoteForMessage(*host)));
+            // Not quoted: a client that glued its lines together has its token in here, and refusals are logged
+            return MakeError(HttpStatus::kForbidden, "the Host header does not name this machine");
         }
         if (request.FindHeader(HeaderNames::kOrigin) != nullptr) {
             return MakeError(HttpStatus::kForbidden, "a request with an Origin header comes from a web page, which this server does not serve");
