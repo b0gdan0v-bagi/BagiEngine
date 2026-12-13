@@ -31,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 import agentchat_artgen  # noqa: E402
 import agentchat_files  # noqa: E402
 import bagi_guide  # noqa: E402
+import bagi_hints  # noqa: E402
 import bagi_mcp  # noqa: E402
 from agentchat_group import DEFAULT_LABEL, TurnGroup  # noqa: E402
 from agentchat_tools import ARTGEN_TOOLS, CONTENT_TOOLS, CONTEXT_TOOLS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, REMOTE_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME  # noqa: E402
@@ -157,14 +158,14 @@ def served(current_link: Callable[[], EditorLink], tool: Callable[..., Any], nam
 
 
 def reports_refusals(tool: Callable[..., Any]) -> Callable[..., Any]:
-    """The tool with every refusal of a rule or of the editor turned into a ToolError that says `code: message`."""
+    """The tool with every refusal of a rule or of the editor turned into a ToolError that says `code: message` and, for a known code, what to do."""
 
     @functools.wraps(tool)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         try:
             return tool(*args, **kwargs)
         except (agentchat_artgen.ToolRefused, ControlError, SessionError, bagi_guide.GuideError) as error:
-            raise ToolError(str(error)) from error
+            raise ToolError(bagi_hints.explain(error)) from error
 
     return wrapper
 

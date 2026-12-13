@@ -10,6 +10,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from bagi_hints import HINTS
+
 GUIDE_DIR = Path(__file__).resolve().parent / "guide"
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
 
@@ -40,6 +42,7 @@ TOPICS = {
     "content": Topic("addresses, reading and editing scenes, UI and physics, checking and saving"),
     "bindings": Topic("events that call methods, written as data: buttons, scene switching, state machines"),
     "testing": Topic("playing a game, seeing it, clicking it, reading its log, recording", LOCAL),
+    "errors": Topic("what a refused call means and what to do next"),
 }
 
 
@@ -56,6 +59,8 @@ def read(topic: str, profile: str) -> str:
     of_profile = GUIDE_DIR / f"{topic}.{profile}.md"
     if of_profile.is_file():
         parts.append(_load(of_profile))
+    if topic == "errors":
+        parts.append("\n".join(f"- `{code}`: {hint}" for code, hint in HINTS.items()))
     if topic == "start":
         parts.append(_topic_list(served))
         if profile == LOCAL:

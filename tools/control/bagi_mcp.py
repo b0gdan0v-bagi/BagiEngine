@@ -17,6 +17,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 import bagi_guide
+import bagi_hints
 from bagi_control_client import ControlError
 from bagi_image import ImageError, run_image_diff
 from bagi_session import GameSession, SessionError, event_occurs, pointer_equals
@@ -36,7 +37,7 @@ server = MCPServer("bagi", instructions=INSTRUCTIONS)
 
 
 def reports_errors(tool: Callable[..., Any]) -> Callable[..., Any]:
-    """Makes a refusal of the game or of the session reach the model as the text of the error ("illegal_action: ...").
+    """Makes a refusal of the game or of the session reach the model as the text of the error ("illegal_action: ..."), with what to do on a second line.
 
     The server shows the model the message of a ToolError only; any other exception becomes "Error executing tool", which
     would hide the error code the model needs to correct itself.
@@ -47,7 +48,7 @@ def reports_errors(tool: Callable[..., Any]) -> Callable[..., Any]:
         try:
             return tool(*args, **kwargs)
         except (ControlError, SessionError, ImageError, bagi_guide.GuideError) as error:
-            raise ToolError(str(error)) from error
+            raise ToolError(bagi_hints.explain(error)) from error
 
     return wrapper
 
@@ -475,7 +476,7 @@ def given(**members: Any) -> dict[str, Any]:
 def scene_set_node(node: str | int, layer: int) -> dict[str, Any]:
     """Sets the draw layer of a node (an int32) through SceneNode::SetLayer, as one step of the scene edit history. Answers {id, layer, node}.
 
-    node as in scene_get. A node's name is scene_rename_node's. Contract: .claude/rules/control-scene-api.md. Errors: no_scene, node_not_found, invalid_params.
+    node as in scene_get. A node's name is scene_rename_node's. Errors: no_scene, node_not_found, invalid_params.
     """
     return session.call("scene_set_node", {"node": node, "layer": layer})
 
@@ -485,8 +486,8 @@ def scene_set_node(node: str | int, layer: int) -> dict[str, Any]:
 def scene_add_node(name: str, parent: str | int | None = None, index: int | None = None) -> dict[str, Any]:
     """Adds an empty node named `name` below `parent` (a path or id; none: the scene root) at `index` (among all its children; none: the last). Answers {id, node}.
 
-    One step of the scene edit history; undo takes it back with the same ids. A name the pool lacks goes in only while the program runs the editor. Contract:
-    .claude/rules/control-scene-api.md ("Editing the node tree"). Errors: no_scene, node_not_found, generated_node, interning, invalid_params.
+    One step of the scene edit history; undo takes it back with the same ids. A name the pool lacks goes in only while the program runs the editor.
+    Errors: no_scene, node_not_found, generated_node, interning, invalid_params.
     """
     return session.call("scene_add_node", given(name=name, parent=parent, index=index))
 
@@ -496,7 +497,7 @@ def scene_add_node(name: str, parent: str | int | None = None, index: int | None
 def scene_remove_node(node: str | int) -> dict[str, Any]:
     """Removes a node and what is below it. Answers {id, node}: the node as the request named it.
 
-    One step of the scene edit history. Errors: no_scene, node_not_found, generated_node, invalid_params ("Editing the node tree" of .claude/rules/control-scene-api.md).
+    One step of the scene edit history. Errors: no_scene, node_not_found, generated_node, invalid_params.
     """
     return session.call("scene_remove_node", {"node": node})
 
@@ -507,7 +508,7 @@ def scene_move_node(node: str | int, parent: str | int | None, index: int | None
     """Moves a node below `parent` at `index` (counted after the node left its old place; none: the last). Answers {id, node}: the node's path now.
 
     `parent` is required: pass null for the scene root; the member is never left out, so a forgotten parent is not a move to the top level. Into the node itself or
-    below it is invalid_params. Errors: no_scene, node_not_found, generated_node, invalid_params ("Editing the node tree" of .claude/rules/control-scene-api.md).
+    below it is invalid_params. Errors: no_scene, node_not_found, generated_node, invalid_params.
     """
     params = given(node=node, index=index)
     params["parent"] = parent
@@ -519,8 +520,7 @@ def scene_move_node(node: str | int, parent: str | int | None, index: int | None
 def scene_rename_node(node: str | int, name: str) -> dict[str, Any]:
     """Renames a node; `name` is not empty, not all spaces, with no control character, and namesakes are allowed. Answers {id, node}: the path after the change.
 
-    Paths that went through the old name may name another node now: list the tree again. Errors: no_scene, node_not_found, generated_node, interning, invalid_params
-    ("Editing the node tree" of .claude/rules/control-scene-api.md).
+    Paths that went through the old name may name another node now: list the tree again. Errors: no_scene, node_not_found, generated_node, interning, invalid_params.
     """
     return session.call("scene_rename_node", {"node": node, "name": name})
 
@@ -530,8 +530,7 @@ def scene_rename_node(node: str | int, name: str) -> dict[str, Any]:
 def scene_add_component(node: str | int, type: str) -> dict[str, Any]:
     """Adds a component of a factory type (list_types with creatable) with its default fields; scene_set then writes them. Answers {component, id, node}.
 
-    A node that holds the type already is component_exists. Errors: no_scene, node_not_found, generated_node, unknown_type, component_exists, invalid_params
-    ("Components" of .claude/rules/control-scene-api.md).
+    A node that holds the type already is component_exists. Errors: no_scene, node_not_found, generated_node, unknown_type, component_exists, invalid_params.
     """
     return session.call("scene_add_component", {"node": node, "type": type})
 
@@ -541,8 +540,7 @@ def scene_add_component(node: str | int, type: str) -> dict[str, Any]:
 def scene_remove_component(node: str | int, component: str, index: int | None = None) -> dict[str, Any]:
     """Removes the first component of a type from a node. Answers {component, id, node}.
 
-    An `index` that names a later one of the type is invalid_params. Errors: no_scene, node_not_found, component_not_found, generated_node, invalid_params
-    ("Components" of .claude/rules/control-scene-api.md).
+    An `index` that names a later one of the type is invalid_params. Errors: no_scene, node_not_found, component_not_found, generated_node, invalid_params.
     """
     return session.call("scene_remove_component", given(node=node, component=component, index=index))
 
@@ -556,8 +554,7 @@ def scene_list_insert(
 
     at: the position from 0 (none: the end). type: a class of the list's factory, for a list of objects of several classes (a canvas: a UI element, or a UI
     component for `components`), none for every other list. scene_set fills the new element. Errors: no_scene, node_not_found, component_not_found,
-    generated_node, not_a_list, invalid_path, out_of_range, unknown_type, type_mismatch, component_exists, invalid_params ("List elements" of
-    .claude/rules/control-scene-api.md).
+    generated_node, not_a_list, invalid_path, out_of_range, unknown_type, type_mismatch, component_exists, invalid_params.
     """
     return session.call("scene_list_insert", given(node=node, component=component, index=index, path=path, at=at, type=type))
 
@@ -568,7 +565,7 @@ def scene_list_remove(node: str | int, component: str, path: str, at: int, index
     """Removes the element at position `at` (required) of a list of a component. Answers {at, component, id, node, path, size}.
 
     node, component, index and path as in scene_list_insert. An undo brings the element back. Errors: no_scene, node_not_found, component_not_found,
-    generated_node, not_a_list, invalid_path, out_of_range, invalid_params ("List elements" of .claude/rules/control-scene-api.md).
+    generated_node, not_a_list, invalid_path, out_of_range, invalid_params.
     """
     return session.call("scene_list_remove", given(node=node, component=component, index=index, path=path, at=at))
 
@@ -579,7 +576,7 @@ def scene_snapshot(node: str | int | None = None, depth: int | None = None) -> d
     """A node and what is below it as exact JSON, what a save would keep, with runtime ids: {id, node, scene, snapshot, truncated}.
 
     node: none is the scene root. depth: node levels below the node (0: that node alone; none: all). What it answers scene_put takes back. Errors: no_scene,
-    node_not_found, snapshot_too_large (pass depth or a deeper node), invalid_params ("Snapshots" of .claude/rules/control-scene-api.md).
+    node_not_found, snapshot_too_large (pass depth or a deeper node), invalid_params.
     """
     return session.call("scene_snapshot", given(node=node, depth=depth))
 
@@ -589,9 +586,10 @@ def scene_snapshot(node: str | int | None = None, depth: int | None = None) -> d
 def scene_put(node: str | int | None, snapshot: dict[str, Any]) -> dict[str, Any]:
     """Makes a node and what is below it match a snapshot entry (read with scene_snapshot, edit, put back), all or nothing, as one history step.
 
+    A member that a node entry leaves out stays as it is; a component or UI element entry is a whole object, so a field left out of it gets its default.
+    guide("content") shows the shape.
     `node` is required: pass null for the scene root. Answers {added, changed, id, node, scene}; changed false is no step. Errors: no_scene, node_not_found,
-    generated_node, interning, read_only, hidden, unknown_type, component_exists, bad_snapshot, invalid_params ("Putting a snapshot back" of
-    .claude/rules/control-scene-api.md).
+    generated_node, interning, read_only, hidden, unknown_type, component_exists, bad_snapshot, invalid_params.
     """
     params = given(snapshot=snapshot)
     params["node"] = node
@@ -604,7 +602,7 @@ def undo(steps: int | None = None, document: str | None = None) -> dict[str, Any
     """Takes back `steps` (default 1) steps of the scene's edit history, or of the document with that id (doc_list). Nothing to apply is applied: 0, no error.
 
     Refused with edit_open while an edit group is open (end it first). Errors: no_scene, edit_open, invalid_params, and for a document not_editor,
-    unknown_document, unsupported_kind, not_editable ("Undo, redo and history" of .claude/rules/control-scene-api.md).
+    unknown_document, unsupported_kind, not_editable.
     """
     return session.call("undo", given(steps=steps, document=document))
 
@@ -632,7 +630,7 @@ def edit_begin(label: str) -> dict[str, Any]:
     """Opens an edit group: the scene writes that follow are one history step named `label` (1 to 128 bytes) until edit_commit; edit_rollback takes them back.
 
     One group at a time. While it is open scene_save, doc_save of a scene or node file, undo and redo are refused with edit_open. Errors: edit_open,
-    no_scene, invalid_params ("Edit groups" of .claude/rules/control-scene-api.md).
+    no_scene, invalid_params.
     """
     return session.call("edit_begin", {"label": label})
 
@@ -680,7 +678,7 @@ def content_validate(document: str | None = None, cook: bool | None = None) -> d
     """Checks content as a whole and writes nothing: the active scene, or the open document with that id (doc_list), unsaved edits included.
 
     Answers {document, errors, findings: [{component, field, id, kind, message, node, severity}], ok, truncated, warnings}; ok is errors == 0. cook adds what the
-    cook finds (use it before a save). Contract: .claude/rules/control-validate-api.md. Errors: no_scene, invalid_params, and for a document not_editor,
+    cook finds (use it before a save). Errors: no_scene, invalid_params, and for a document not_editor,
     unknown_document, not_editable, unsupported_kind.
     """
     return session.call("content_validate", given(document=document, cook=cook))
@@ -691,7 +689,7 @@ def content_validate(document: str | None = None, cook: bool | None = None) -> d
 def doc_list(kind: str | None = None) -> dict[str, Any]:
     """Lists the content documents the editor can edit: {documents: [{dirty, file, id, kind, name, open, path}]} sorted by id.
 
-    kind keeps one kind (scene, nodeFile, config, library, uiDocument). Editor run mode only. Contract: .claude/rules/control-document-api.md. Errors: not_editor,
+    kind keeps one kind (scene, nodeFile, config, library, uiDocument). Editor run mode only. Errors: not_editor,
     invalid_params.
     """
     return session.call("doc_list", given(kind=kind))
@@ -703,7 +701,7 @@ def doc_open(path: str) -> dict[str, Any]:
     """Opens an existing content file by its virtual path (the `path` of a doc_list row, `config/nodes/Tile.xml`) and answers its row; `id` is the `document` of the other doc_* tools.
 
     A file that does not exist is not made by this method. Opening an open document keeps its edits. Errors: not_editor, unknown_document, not_editable,
-    unsupported_kind, invalid_params (.claude/rules/control-document-api.md, "Codes").
+    unsupported_kind, invalid_params.
     """
     return session.call("doc_open", {"path": path})
 
@@ -713,9 +711,9 @@ def doc_open(path: str) -> dict[str, Any]:
 def doc_get(document: str, path: str, node: str | int | None = None, component: str | None = None, index: int | None = None) -> dict[str, Any]:
     """Reads one value of a document: {document, path, value}.
 
-    The address is `path` and, for a document with nodes (the scene, a node file), `node`, `component` and `index` as in scene_get; each kind says which it takes
-    (.claude/rules/control-document-api.md). Errors: not_editor, unknown_document, not_editable, invalid_params, not_found, not_a_value, node_not_found,
-    component_not_found, invalid_path.
+    The address is `path` (field names joined by dots, [i] for a list element). The scene and a node file also take `node`, `component` and `index` as scene_get
+    does (the scene needs `node`); a config, the sprite library (`sprites[0].name`) and a screen take `path` alone. Errors: not_editor, unknown_document,
+    not_editable, invalid_params, not_found, not_a_value, node_not_found, component_not_found, invalid_path.
     """
     return session.call("doc_get", given(document=document, path=path, node=node, component=component, index=index))
 
@@ -761,7 +759,7 @@ def doc_save(document: str) -> dict[str, Any]:
 def get_property(root: str, path: str) -> dict[str, Any]:
     """Reads a property of an object under a root (`game` is the active game) by path: {root, path, value}.
 
-    Contract: src/Modules/BECore/Reflection/CLAUDE.md, "Reflection methods". Errors: unknown_root, no_object, invalid_path, not_found, not_a_value, invalid_params.
+    `path` is field names joined by dots, [i] for a list element. Errors: unknown_root, no_object, invalid_path, not_found, not_a_value, invalid_params.
     """
     return session.call("get_property", {"root": root, "path": path})
 

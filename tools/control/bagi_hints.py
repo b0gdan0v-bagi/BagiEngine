@@ -1,0 +1,64 @@
+"""What to do after a refusal, by the error code of the control API: the second line of the error a tool raises, and the guide topic `errors`.
+
+Every server shows the same sentence, so a tool that only some of them have is followed by where it exists (`tests/test_guide.py`).
+"""
+
+# What a sentence says after a tool that the chat and the remote gateway do not serve
+LOCAL_ONLY = "only in the server that starts games"
+
+HINTS: dict[str, str] = {
+    # The program and its mode
+    "no_active_game": f"No game is running, the editor shows its scenes: edit them with the content tools, or start the game with the tool play ({LOCAL_ONLY}).",
+    "not_controllable": f"This game has no state or actions of its own: drive it through its screen with ui_click ({LOCAL_ONLY}).",
+    "not_editor": f"Only the editor can do this: start the program in it with launch_game and editor=True ({LOCAL_ONLY}).",
+    "no_imgui": f"The program shows no editor UI: start it with launch_game and editor=True ({LOCAL_ONLY}).",
+    "not_headless": f"Only a headless window can be changed, which is what launch_game opens by default ({LOCAL_ONLY}).",
+    "no_object": f"The game has no such object now: a game exists only while it runs, so start it with the tool play ({LOCAL_ONLY}).",
+    "unknown_method": "This program or its run mode has no such method: check what is running, the editor's methods need the editor.",
+    "not_screen_view": f"Only a running game outside the editor can be picked this way: start one with launch_game without editor ({LOCAL_ONLY}).",
+    "viewport_not_shown": "Ask the person to open the Viewport panel of the editor.",
+    # Addresses
+    "no_scene": "No scene is active: check what editor_state says, and that the game's scene file loads without errors.",
+    "node_not_found": "List the nodes with scene_tree and take a path or id from it: a path changes when nodes are renamed or moved, an id does not survive a restart.",
+    "component_not_found": "See the node's components with scene_tree and add a missing one with scene_add_component.",
+    "invalid_path": "A path is field names joined by dots, [i] for a list element: read the names with scene_get or scene_snapshot.",
+    "not_found": f"Nothing has that name: read what is there first, with scene_tree for a node, scene_get for a field, ui_tree for a UI element ({LOCAL_ONLY}).",
+    "not_a_value": "The path ends at an object or a list: name one of its members, such as color.r.",
+    "not_a_list": "The path has to end at a list: read the component with scene_snapshot.",
+    # Values and writes
+    "unknown_type": "Take a name from list_types (creatable=True for what can be added).",
+    "type_mismatch": "Read the field's type with describe_type and send a value of that JSON type.",
+    "out_of_range": "describe_type gives a field's range, and a position has to be inside the list.",
+    "read_only": "This value is not written this way: change what it comes from, or the node file it belongs to (doc_open).",
+    "hidden": "The field belongs to the engine and no tool writes it.",
+    "interning": f"A new name is taken only while the program runs the editor: use a name the game already has, or start the editor with launch_game and editor=True ({LOCAL_ONLY}).",
+    "component_exists": "The node holds it already: write its fields with scene_set, or take it away first with scene_remove_component.",
+    "generated_node": "The program makes this node while it runs and never saves it: edit what makes it, or another node.",
+    "bad_snapshot": "The message starts with the place in the snapshot: keep the JSON type every member has in scene_snapshot.",
+    "snapshot_too_large": "Pass depth, or a node lower in the tree.",
+    # Edit groups and documents
+    "edit_open": f"An edit group is open: end it with edit_commit or edit_rollback ({LOCAL_ONLY}), or wait until its owner does.",
+    "no_edit": f"No edit group is open: open one with edit_begin ({LOCAL_ONLY}).",
+    "unknown_document": "List the documents with doc_list and open one with doc_open.",
+    "not_editable": "This file takes no edit through the document tools; the message says why.",
+    "unsupported_kind": "This kind of document has no editor now: doc_list shows what there is.",
+    "save_failed": "Nothing was written; the program's log says why.",
+    # Objects and methods
+    "unknown_root": "The root `game` is the running game; schema lists the roots.",
+    "unknown_function": "describe_type lists the methods of a type.",
+    "not_callable": "describe_type lists the methods of a type and which can be called.",
+    "const_object": "The object is read only, so only a method that changes nothing can be called on it.",
+    "bad_arguments": "Pass an object with the parameters by name, as describe_type lists them.",
+    # A game and its input
+    "illegal_action": f"Take an action of list_actions as it is ({LOCAL_ONLY}).",
+    "game_over": f"Start over with the tool reset ({LOCAL_ONLY}).",
+    "not_clickable": f"Run a frame with the tool step, then click something that is shown and not covered ({LOCAL_ONLY}).",
+    "not_text_field": f"ui_tree shows which elements are text fields ({LOCAL_ONLY}).",
+    "no_focus": f"Name the field to type into with ui_type ({LOCAL_ONLY}).",
+}
+
+
+def explain(error: Exception) -> str:
+    """The text a model reads for a refusal: `error` as it is and, on a second line, what to do about its code."""
+    hint = HINTS.get(getattr(error, "code", None))
+    return str(error) if hint is None else f"{error}\n{hint}"

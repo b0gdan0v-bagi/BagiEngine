@@ -10,7 +10,10 @@ from pathlib import Path
 import pytest
 
 import bagi_guide
+from bagi_control_client import ControlError
 from bagi_guide import EDITOR, LOCAL, GuideError
+from bagi_hints import HINTS, LOCAL_ONLY, explain
+from fake_control_server import FakeControlServer, FakeError
 
 TOOL_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOL_DIR.parent / "agentchat"))
@@ -137,3 +140,97 @@ def test_the_guide_needs_no_game_over_stdio():
             assert unknown.is_error and "content, bindings" in unknown.content[0].text
 
     asyncio.run(run())
+
+
+# Codes a docstring names that need no sentence: the message says all there is to do
+SELF_EXPLANATORY = {"invalid_params", "too_long", "unsupported", "not_recording"}
+# A code is a snake_case word, and these that have no underscore
+CODE = re.compile(r"\b(?:[a-z]+(?:_[a-z]+)+|interning|hidden|unsupported)\b")
+
+
+def servers() -> dict:
+    """The tools each server lists, by the name of its profile."""
+    import agentchat_mcp
+    import bagi_mcp
+
+    built = {
+        "local": bagi_mcp.server,
+        "chat": agentchat_mcp.build_server(agentchat_mcp.STDIO, lambda: None),
+        "remote": agentchat_mcp.build_server(agentchat_mcp.REMOTE, lambda: None),
+    }
+    return {name: {tool.name: tool for tool in asyncio.run(server.list_tools())} for name, server in built.items()}
+
+
+@pytest.fixture(name="served")
+def served_tools(monkeypatch):
+    pytest.importorskip("mcp")
+    import bagi_mcp
+
+    monkeypatch.setattr(bagi_mcp, "session", bagi_mcp.session)  # build_server rebinds it
+    return servers()
+
+
+def test_no_served_description_sends_the_model_to_a_file_of_the_repository(served):
+    for server, tools in served.items():
+        for name, tool in tools.items():
+            if name == "game_docs":
+                continue  # it reads the game's own docs, which this server gives
+            found = REPOSITORY_REFERENCE.search(tool.description or "")
+            assert not found, f"{name} on the {server} server: {found[0]}"
+
+
+def test_every_code_a_description_lists_has_a_hint_or_is_self_explanatory(served):
+    tools = served["local"]
+    listed = {}
+    for name, tool in tools.items():
+        for errors in re.findall(r"Errors:(.*?)(?:\n\s*\n|\Z)", tool.description or "", re.DOTALL):
+            listed.update({code: name for code in CODE.findall(errors) if code not in tools})
+
+    assert "node_not_found" in listed, "the lists were not found: the test needs an update"
+    assert {code: name for code, name in listed.items() if code not in HINTS and code not in SELF_EXPLANATORY} == {}
+    assert not SELF_EXPLANATORY & HINTS.keys()
+
+
+def test_a_hint_names_a_tool_the_other_servers_lack_only_with_where_it_exists(served):
+    everywhere = set.intersection(*(set(tools) for tools in served.values()))
+    local_only = set(served["local"]) - everywhere
+    for code, hint in HINTS.items():
+        lacking = local_only & set(re.findall(r"[a-z_]+", hint))
+        assert not lacking or LOCAL_ONLY in hint, f"{code}: {sorted(lacking)}"
+
+
+def test_the_errors_topic_is_the_table_of_hints():
+    text = bagi_guide.read("errors", EDITOR)
+
+    assert all(f"- `{code}`: {hint}" in text for code, hint in HINTS.items())
+
+
+def test_a_refusal_without_a_hint_is_its_message_alone():
+    assert explain(ControlError("invalid_params", "'x' is missing")) == "invalid_params: 'x' is missing"
+    assert explain(ValueError("no code")) == "no code"
+
+
+def test_a_refused_call_over_stdio_keeps_the_code_line_and_says_what_to_do():
+    mcp = pytest.importorskip("mcp")
+
+    def game(method: str, params: dict | None):
+        if method == "scene_get":
+            raise FakeError("node_not_found", "no node at 'Nothing'")
+        return {"games": []} if method == "list_games" else {}
+
+    fake = FakeControlServer(game)
+    port = fake.start()
+
+    async def run() -> None:
+        parameters = mcp.StdioServerParameters(command=sys.executable, args=[str(TOOL_DIR / "bagi_mcp.py")])
+        async with mcp.Client(parameters) as client:
+            assert not (await client.call_tool("connect", {"port": port})).is_error
+            refused = await client.call_tool("scene_get", {"node": "Nothing", "component": "C"})
+            lines = refused.content[0].text.splitlines()
+            assert refused.is_error and lines[0].endswith("node_not_found: no node at 'Nothing'"), lines
+            assert lines[1:] == [HINTS["node_not_found"]]
+
+    try:
+        asyncio.run(run())
+    finally:
+        fake.stop()

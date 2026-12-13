@@ -20,4 +20,4 @@ Data alone has no scripting in this version. It cannot add a component type or r
 1. Look at what is there: scene_tree() for the nodes of the scene.
 2. Read the type of what you are about to write: describe_type(name). Do not guess a type, a field or a value.
 3. Change it, check it with content_validate, then save (scene_save, doc_save). Nothing is on disk before the save.
-4. A refused call answers `code: message` and changes nothing. Read the message and correct the call.
+4. A refused call answers `code: message` and changes nothing. Read the message and correct the call; guide("errors") lists the codes.

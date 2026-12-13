@@ -291,7 +291,7 @@ def test_a_refusal_of_a_context_tool_arrives_as_code_and_message_or_the_reason_a
         fake.stop()
 
     assert all(outcome.is_error for outcome in (closed, escape, source, missing))
-    assert closed.content[0].text.endswith("viewport_not_shown: the Viewport is closed")
+    assert closed.content[0].text.splitlines()[0].endswith("viewport_not_shown: the Viewport is closed")
     assert "hidden or a relative part" in escape.content[0].text
     assert "not a game doc" in source.content[0].text
     assert "no variant with seed 5" in missing.content[0].text
