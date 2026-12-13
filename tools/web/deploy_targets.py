@@ -8,7 +8,8 @@ Two kinds. A Railway service: `service` (the Railway service) and `address` (the
 host name of the site that takes the build) and `page` (the name of the page it switches). A target has the pair of one kind and no key of
 the other. A Railway service may also name where it lives: `project` (the Railway project id) and `environment` (a name), both or neither.
 Required in both: `game` (the CMake target), `preset` (a web preset). Optional: `base` (the branch the checkout is cut from,
-default main), `area` (the todo area `alltests.py --area` gets, default engine), and for a page of a site `access` (`open`, the default,
+default main), `area` (the todo area `alltests.py --area` gets, default engine), `release` (`true`: a publish or deploy takes a commit
+with a release tag only, `DEPLOY.md`; default false), and for a page of a site `access` (`open`, the default,
 `approved` or `owner`: who the site serves the page to; the upload sends it and the site refuses a page whose rule differs, `DEPLOY.md`),
 and `smoke`, how `web_target.py --smoke` judges the page in the browser: `{"expect": [regex, ...], "allow": [regex, ...], "click": false, "edits": true}`
 (console messages that must appear, error-level ones that are allowed, whether check 3 clicks, and whether check 11 judges the edit
@@ -46,7 +47,7 @@ SERVICE_KEYS = ("service", "address")
 SITE_KEYS = ("site", "page")
 # Optional keys of a Railway service that only make sense together
 PLACE_KEYS = ("project", "environment")
-OPTIONAL_KEYS = ("base", "area", "access", "smoke")
+OPTIONAL_KEYS = ("base", "area", "access", "smoke", "release")
 SMOKE_KEYS = ("expect", "allow", "click", "edits")
 SMOKE_PATTERN_MAX = 200
 ACCESS_OPEN = "open"
@@ -89,6 +90,7 @@ class Target(NamedTuple):
     project: str | None = None
     environment: str | None = None
     smoke: Smoke = Smoke()
+    release: bool = False
 
     @property
     def kind(self) -> str:
@@ -99,7 +101,7 @@ class Target(NamedTuple):
     def line(self) -> str:
         """The one line a command that takes the target prints about it."""
         where = f"site {self.site}, page {self.page} ({self.access})" if self.kind == KIND_SITE else f"{self.service}, {self.address}"
-        return f"target {self.name}: {self.game}, {self.preset}, {where}"
+        return f"target {self.name}: {self.game}, {self.preset}, {where}{', releases only' if self.release else ''}"
 
 
 def _object_without_duplicates(pairs: list[tuple[str, object]]) -> dict:
@@ -194,6 +196,11 @@ def _parse_target(path: Path, name: str, entry: object) -> Target:
     for key, value in entry.items():
         if key == "smoke":
             values[key] = _parse_smoke(path, where, value)
+            continue
+        if key == "release":
+            if not isinstance(value, bool):
+                raise TargetsError(f"{path}: {where}: 'release' must be true or false, not {value!r}")
+            values[key] = value
             continue
         pattern = PATTERNS[key]
         if not isinstance(value, str) or not pattern.fullmatch(value):
