@@ -1,0 +1,136 @@
+#pragma once
+
+#include <BECore/Control/ControlRoots.h>
+#include <BECore/Reflection/CompiledPath.h>
+#include <BECore/Scripting/IScriptHost.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+
+namespace BECore {
+
+    CORE_ENUM(ScriptSlotKind, uint8_t, Free, Root, Attached, Followed, Child)
+
+    /**
+     * @brief The `IScriptHost` over the reflection and the roots of the control API
+     *
+     * The roots and the registry are borrowed and must outlive the host. What a script reaches by a name is what a client of the
+     * control API reaches, with the root's `allowInterning`; the texts its writes and calls add to the `PoolString` pool are
+     * further bounded, since a script makes them without end.
+     */
+    class ScriptHost final : public IScriptHost {
+    public:
+        /// Properties `ResolveProperty` keeps: a script makes path texts without end (`items[0]`, `items[1]`, ...)
+        static constexpr size_t kMaxCachedProperties = 4096;
+        /// The pool bytes of the new texts one host interns, past which a write or a call is `limit_exceeded`
+        static constexpr size_t kMaxInternedBytes = size_t{1024} * 1024;
+
+        explicit ScriptHost(const ControlRoots& roots, const TypeRegistry& registry = TypeRegistry::GetInstance(), size_t internBytes = kMaxInternedBytes)
+            : _roots(roots), _registry(registry), _internBudget{internBytes} {}
+
+        ScriptHost(const ScriptHost&) = delete;
+        ScriptHost& operator=(const ScriptHost&) = delete;
+
+        std::expected<ScriptHandle, ScriptError> Root(StringView name) override;
+        std::expected<ScriptHandle, ScriptError> Attach(TypedRef object, bool allowInterning = false) override;
+        std::expected<ScriptHandle, ScriptError> Follow(IntrusivePtr<IScriptObject> object, bool allowInterning = false) override;
+        std::expected<void, ScriptError> Detach(ScriptHandle handle) override;
+        std::expected<ScriptHandle, ScriptError> Child(ScriptHandle parent, StringView path) override;
+        std::expected<const TypeInfo*, ScriptError> TypeOf(ScriptHandle handle) override;
+        const TypeRegistry& Registry() const override {
+            return _registry;
+        }
+
+        std::expected<ScriptPropertyId, ScriptError> ResolveProperty(const TypeInfo& type, StringView path) override;
+        Optional<MathType> MathTypeAt(const TypeInfo& type, StringView path) override;
+        std::expected<ScriptValue, ScriptError> Get(ScriptHandle handle, ScriptPropertyId property) override;
+        std::expected<ScriptValue, ScriptError> Get(ScriptHandle handle, StringView path) override;
+        std::expected<void, ScriptError> Set(ScriptHandle handle, ScriptPropertyId property, const ScriptValue& value) override;
+        std::expected<void, ScriptError> Set(ScriptHandle handle, StringView path, const ScriptValue& value) override;
+        std::expected<ScriptValue, ScriptError> Call(ScriptHandle handle, StringView method, Span<const ScriptValue> arguments) override;
+        std::expected<void, ScriptError> Subscribe(ScriptHandle handle, StringView event, EventSubscriptions& subscriptions, EventSubscriptions::Handler handler) override;
+
+    private:
+        struct Slot {
+            ScriptSlotKind kind = ScriptSlotKind::Free;
+            /// The handles of this slot that are alive have this number; it moves on when the slot is released
+            uint32_t generation = 1;
+            /// Root: the name of the root. Child: the path from the parent's object
+            String name;
+            /// Attached: the object
+            TypedRef object;
+            /// Followed: what gives the object
+            IntrusivePtr<IScriptObject> followed;
+            bool allowInterning = false;
+            /// Child: the slot of the parent
+            uint32_t parent = 0;
+            /// The child slots, which die with this one
+            Vector<uint32_t> children;
+            // Child: where the path led in an object of `parentType`, found again when the parent's object is of another type
+            const TypeInfo* parentType = nullptr;
+            const TypeInfo* type = nullptr;
+            size_t offset = 0;
+            bool readOnly = false;
+            bool hidden = false;
+        };
+
+        /// The object of a handle now, and what the way to it says about writing
+        struct Target {
+            TypedRef object;
+            bool readOnly = false;
+            bool hidden = false;
+            bool allowInterning = false;
+            /// Set for a followed object and what is under it: held for the access, told of a write
+            IntrusivePtr<IScriptObject> followed;
+            /// The followed object's own field the way goes through; empty at the object itself
+            StringView followedField;
+        };
+
+        struct CachedProperty {
+            String path;
+            CompiledPath compiled;
+        };
+
+        [[nodiscard]] bool IsAlive(ScriptHandle handle) const;
+        [[nodiscard]] ScriptHandle HandleOf(uint32_t index) const;
+        uint32_t AllocateSlot();
+        void Release(uint32_t index);
+
+        std::expected<Target, ScriptError> Resolve(ScriptHandle handle);
+        std::expected<Target, ScriptError> ResolveChildSlot(uint32_t index);
+
+        [[nodiscard]] Optional<uint32_t> FindProperty(const TypeInfo& type, StringView path) const;
+        uint32_t KeepProperty(const TypeInfo& type, StringView path, CompiledPath compiled);
+        /// The compiled form of @p path: the cached one, a new cached one, or @p local when the cache is full. Null when the path does not compile
+        const CachedProperty* Compiled(const TypeInfo& type, StringView path, CachedProperty& local);
+
+        std::expected<ScriptValue, ScriptError> GetValue(ScriptHandle handle, const Target& target, const CachedProperty& property);
+        std::expected<void, ScriptError> SetValue(const Target& target, const CachedProperty& property, const ScriptValue& value);
+        /// Tells the followed object of @p target, when it has one, of a write of @p path
+        static void NotifyWritten(const Target& target, StringView path);
+        /// `MethodInterns`, asked once per method: it allocates
+        bool Interns(const MethodDesc& method);
+        /// A value as a by-name read gave it; a text moves into the scratch
+        std::expected<ScriptValue, ScriptError> FromRead(std::expected<PropertyValue, PropertyError> read);
+
+        const ControlRoots& _roots;
+        const TypeRegistry& _registry;
+
+        Vector<Slot> _slots;
+        Vector<uint32_t> _freeSlots;
+        Map<String, uint32_t> _rootSlots;
+
+        /// By id. Held by pointer: a property in use stays where it is while others are added
+        Vector<UniquePtr<CachedProperty>> _properties;
+        HashMap<const TypeInfo*, Map<String, uint32_t>> _propertyIds;
+
+        HashMap<const MethodDesc*, bool> _methodInterns;
+        InternBudget _internBudget;
+
+        /// The text of the last value that had to be made
+        String _scratch;
+    };
+
+}  // namespace BECore

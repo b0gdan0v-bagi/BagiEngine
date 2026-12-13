@@ -1,0 +1,19 @@
+{"scenario": 1, "game": "Demo", "flags": ["--headless", "--manual-clock"], "title": "the gem hops on Burst: the script and its C++ twin"}
+{"method": "step", "params": {"frames": 2}}
+{"method": "scene_get", "params": {"node": "Sprites/Gem", "component": "TransformComponent"}, "expect": {"pointers": {"/fields/y": 150}}, "note": "before the first Burst"}
+{"method": "ui_click", "params": {"name": "Burst"}}
+{"method": "step", "params": {"frames": 2}}
+{"method": "scene_get", "params": {"node": "Sprites/Gem", "component": "TransformComponent"}, "expect": {"pointers": {"/fields/y": 126}}}
+{"method": "ui_click", "params": {"name": "Burst"}}
+{"method": "step", "params": {"frames": 2}}
+{"method": "scene_get", "params": {"node": "Sprites/Gem", "component": "TransformComponent"}, "expect": {"pointers": {"/fields/y": 102}}}
+{"method": "ui_click", "params": {"name": "Burst"}}
+{"method": "step", "params": {"frames": 2}}
+{"method": "scene_get", "params": {"node": "Sprites/Gem", "component": "TransformComponent"}, "expect": {"pointers": {"/fields/y": 78}}}
+{"method": "ui_click", "params": {"name": "Burst"}}
+{"method": "step", "params": {"frames": 2}}
+{"method": "scene_get", "params": {"node": "Sprites/Gem", "component": "TransformComponent"}, "expect": {"pointers": {"/fields/y": 150}}, "note": "home after the third"}
+{"method": "ui_click", "params": {"name": "Burst"}}
+{"method": "step", "params": {"frames": 2}}
+{"method": "scene_get", "params": {"node": "Sprites/Gem", "component": "TransformComponent"}, "expect": {"pointers": {"/fields/y": 126}}, "note": "and up again"}
+{"method": "log_since", "params": {"mark": 0, "level": "error"}, "expect": {"equal": {"errors": 0, "dropped": 0}}}

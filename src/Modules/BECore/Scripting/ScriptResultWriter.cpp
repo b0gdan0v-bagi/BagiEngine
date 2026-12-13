@@ -1,0 +1,85 @@
+#include "ScriptResultWriter.h"
+
+namespace BECore {
+
+    namespace {
+
+        /// Puts one component into a math value that reads itself
+        template <typename T>
+        class ComponentPut {
+        public:
+            ComponentPut(StringView name, T component) : _name(name), _component(component) {}
+
+            template <typename TTarget>
+            void ReadAttribute(StringView name, TTarget& out) const {
+                if (name == _name) {
+                    out = static_cast<TTarget>(_component);
+                }
+            }
+
+        private:
+            StringView _name;
+            T _component;
+        };
+
+    }  // namespace
+
+    void ScriptResultWriter::Write(StringView /*name*/, StringView value) {
+        _scratch.assign(value.data(), value.size());
+        _value.emplace<StringView>(_scratch.data(), _scratch.size());
+    }
+
+    void ScriptResultWriter::Write(StringView /*name*/, const PoolString& value) {
+        _value.emplace<StringView>(value.ToStringView());
+    }
+
+    bool ScriptResultWriter::BeginObject(StringView /*name*/) {
+        const TypeDesc& type = _type.kind == TypeKind::Optional ? *_type.element : _type;
+        const Optional<MathType> math = MathTypeOf(type);
+        if (!math || _inObject) {
+            return false;
+        }
+        switch (*math) {
+            case MathType::Vec2:
+                _value.emplace<Vec2>();
+                break;
+            case MathType::Vec3:
+                _value.emplace<Vec3>();
+                break;
+            case MathType::Vec4:
+                _value.emplace<Vec4>();
+                break;
+            case MathType::IVec2:
+                _value.emplace<IVec2>();
+                break;
+            case MathType::Quat:
+                _value.emplace<Quat>();
+                break;
+            case MathType::Rect:
+                _value.emplace<Rect>();
+                break;
+            case MathType::Color:
+                _value.emplace<Color>();
+                break;
+        }
+        _inObject = true;
+        return true;
+    }
+
+    template <typename T>
+    void ScriptResultWriter::Store(StringView name, T value) {
+        if (_inObject) {
+            ComponentPut<T> put(name, value);
+            VisitMathValue(_value, [&put](auto& math) { math.Deserialize(put); });
+        } else if constexpr (std::is_same_v<T, bool>) {
+            _value.emplace<bool>(value);
+        } else if constexpr (std::is_floating_point_v<T>) {
+            _value.emplace<double>(static_cast<double>(value));
+        } else if constexpr (std::is_signed_v<T>) {
+            _value.emplace<int64_t>(static_cast<int64_t>(value));
+        } else {
+            _value.emplace<uint64_t>(static_cast<uint64_t>(value));
+        }
+    }
+
+}  // namespace BECore

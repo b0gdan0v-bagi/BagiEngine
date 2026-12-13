@@ -13,6 +13,10 @@ namespace BECore::Fuzz {
         return TypedRef::Of(calls);
     }
 
+    TypedRef MakeProbeRef(ProbeScript& script) {
+        return TypedRef::Of(script);
+    }
+
     namespace {
 
         void AddNode(FuzzDigest& hasher, const FuzzProbeData::ProbeNode& node) {
@@ -147,6 +151,27 @@ namespace BECore::Fuzz {
         FuzzDigest hasher;
         hasher.Add(calls.calls);
         hasher.AddText(calls.last);
+        return hasher.Value();
+    }
+
+    uint64_t DigestProbe(const ProbeScript& script) {
+        FuzzDigest hasher;
+        hasher.Add(script.planar);
+        hasher.Add(script.spot);
+        hasher.Add(script.weights);
+        hasher.Add(script.cell);
+        hasher.Add(script.turn);
+        hasher.Add(script.area);
+        hasher.Add(script.tint);
+        hasher.Add(script.bounded);
+        hasher.Add(script.y);
+        hasher.Add(script.ratio);
+        hasher.Add(script.serial);
+        hasher.Add(script.secret);
+        AddLeaf(hasher, script.frozen);
+        AddLeaf(hasher, script.concealed);
+        hasher.Add(script.calls);
+        hasher.AddText(script.name.ToStringView());
         return hasher.Value();
     }
 

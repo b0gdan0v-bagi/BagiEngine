@@ -30,6 +30,8 @@ namespace BECore::Fuzz {
             {"JpegSides", &FuzzJpegSides, "jpeg", 1},
             {"Skeleton", &FuzzSkeleton, "skeleton", 2},
             {"ShaderBinary", &FuzzShaderBinary, "shader_binary", 1},
+            {"ScriptSource", &FuzzScriptSource, "script_source", 5},
+            {"ScriptCall", &FuzzScriptCall, "script_call", 3},
         };
         return targets;
     }

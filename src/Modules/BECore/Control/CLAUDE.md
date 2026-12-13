@@ -7,7 +7,7 @@ The core of the external control API: a program or a model sends commands, the e
 | File | Purpose |
 |------|---------|
 | `ControlService` | Thread-safe FIFO queue of requests, handler table, barrier, deferred answers, push events. One instance: `CoreManager::GetControlService()` |
-| `ControlCall` | One request being handled: `Params()` (a `JsonView`), `Reply()`, `Fail()`, `DeferFrames()`; it owns its text and tape (`RequestBuffers`) |
+| `ControlCall` | One request being handled: `Params()` (a `JsonView`), `Reply()`, `Fail()`, `DeferFrames()` |
 | `ControlClient` | Who posts a request: a connection or a named part of the program (`Post()`, `call.GetClient()`, `client_hello`; `.claude/rules/control-activity.md`) |
 | `ControlActivity` | The journal of connects, names and answered calls that act (`service.Activity()`; same rule file) |
 | `ControlParams` | Checked readers of a call's params (`FindParam`, `GetParamString` / `Int` / `Number` / `Bool`): a wrong type or an absent key is nothing, a number is finite |
@@ -80,9 +80,9 @@ The two clocks differ in who runs the frames:
 | `step` | waits for `N` frames; `dt` is ignored (a game that is **paused** makes `N` stepped frames of `dt`) | makes `N` frames of `dt` seconds, then answers |
 | Between steps | | `Application::RunFrame` calls `CoreManager::OnIdleCycle`: input, `Drain()`, then `WaitForRequests` (up to 8 ms, woken by `Post`; not on the web). The window stays alive and `quit` still works |
 
-While a step runs it is the barrier too. `quit` bypasses the barrier and ends even a step of `kMaxStepFrames`. A call that defers frames for another reason (`screenshot`: one frame of `dt` 0) uses the same machinery, so the next frame runs and its `EndFrame()` counts it down.
+While a step runs it is the barrier too (`quit` still ends it). A call that defers frames for another reason (`screenshot`: one frame of `dt` 0) uses the same machinery, so the next frame runs and its `EndFrame()` counts it down.
 
-**The manual clock is a pause** (`CoreManager::GetPause()`, `Time/GamePause.h`; there is no second mechanism). How a deferred call requests its frames, a `step` on a paused real clock (`N + 1` frames), the `pause` / `resume` answers and what a **held** frame runs: `.claude/rules/control-clock.md`.
+**The manual clock is a pause** (`CoreManager::GetPause()`, `Time/GamePause.h`). How a deferred call requests its frames, a `step` on a paused real clock (`N + 1` frames), the `pause` / `resume` answers and what a **held** frame runs: `.claude/rules/control-clock.md`.
 
 What the manual clock means for a client:
 
@@ -117,6 +117,7 @@ Off by default (`--control`, `control="true"`); the command line beats the attri
 | `BECore/Audio/AudioControl` | `audio_state`, `audio_set`; `Audio/CLAUDE.md` |
 | `BECore/Bindings/BindingsControl` | `bindings_state`; `Bindings/CLAUDE.md` |
 | `Physics/Physics*Control` | `physics_debug_draw`, `physics_pause`, `physics_step`; `Physics/CLAUDE.md` |
+| `LuauHost/ScriptControl` | `script_*`; `LuauHost/CLAUDE.md`, "Control methods" |
 | `BECore/Tutorial/TutorialControl` | `tutorial_state`, `tutorial_start` (`{id, replay?}`), `tutorial_advance`, `tutorial_skip`; `Tutorial/CLAUDE.md` |
 | `BECore/Values/Explain/ValueExplainControl` | `explain_value` (`{root, path, context?}`; `Values/Explain/CLAUDE.md`) |
 | `Widgets/AgentChat/AgentChatSession` (editor) | `agentchat_poll`, `_delta`, `_tool`, `_done` (the sidecar's pull and reports), `agentchat_send`, `_stop`, `_clear`, `agentchat_state`; `Widgets/AgentChat/CLAUDE.md` |

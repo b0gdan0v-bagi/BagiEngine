@@ -1,8 +1,10 @@
-"""What `schema_to_xsd.py` and `export_schema.py` share: the schema's version, the names the XML serializers write, the XSD's own names.
+"""What the tools of this folder share: the schema's version and its check, the names the XML serializers write, the XSD's own names, the exit codes.
 
 The XML names are those of Reflection/DataAccessor.h and XmlSerializer.cpp (a list is `<field><item/>...</field>`, a map is
 `<field><entry key=""/>...</field>`, a variant is `index` and `value`, a factory element carries `type` and `enabled`). Standard library only.
 """
+
+from typing import Any
 
 SCHEMA_VERSION = 1  # `version` of the answer of the control method `schema` (SchemaExport.h, kSchemaVersion)
 SCHEMA_METHOD = "schema"
@@ -67,3 +69,12 @@ EXIT_PASSED = 0
 EXIT_FAILED = 1
 EXIT_BAD_USAGE = 2
 EXIT_SKIPPED = 77
+
+
+class SchemaError(Exception):
+    """The schema JSON is not what the tool reads."""
+
+
+def check_version(schema: dict[str, Any]) -> None:
+    if schema.get("version") != SCHEMA_VERSION:
+        raise SchemaError(f"the schema has version {schema.get('version')!r}, this tool reads {SCHEMA_VERSION}")

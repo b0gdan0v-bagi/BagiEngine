@@ -8,7 +8,7 @@ It serves exactly the tools a profile names in agentchat_tools.py. The content t
 over a control connection of their own named `agentchat`, made at the first call (the editor may start later) and again after a loss.
 
 The stdio server lives for one turn (the model's program starts it per message), so it owns the turn's edit group (agentchat_group.py): it opens the
-group before the first scene write, commits it before `undo`, `redo`, `scene_save` and `doc_save` (the editor refuses those in a group) and when
+group before the first scene write, commits it before `undo`, `redo`, `scene_save`, `doc_save` and `script_run` (the tools of GROUP_ENDING_TOOLS) and when
 its input closes, so a turn that was cut short keeps its edits as one step. The model has no group tools. A connection that ends inside its group
 without the commit (a killed server) is rolled back by the editor.
 """
@@ -30,9 +30,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 
 import agentchat_artgen  # noqa: E402
 import agentchat_files  # noqa: E402
+import agentchat_scripts  # noqa: E402
 import bagi_mcp  # noqa: E402
 from agentchat_group import DEFAULT_LABEL, TurnGroup  # noqa: E402
-from agentchat_tools import ARTGEN_TOOLS, CONTENT_TOOLS, CONTEXT_TOOLS, GROUP_ENDING_TOOLS, REMOTE_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME  # noqa: E402
+from agentchat_tools import ARTGEN_TOOLS, CONTENT_TOOLS, CONTEXT_TOOLS, GROUP_ENDING_TOOLS, REMOTE_TOOLS, SCENE_WRITE_TOOLS, SCRIPT_TOOLS, SERVER_NAME  # noqa: E402
 from bagi_control_client import DEFAULT_HOST, DEFAULT_PORT, BagiControlClient, ConnectionClosed, ControlError, HandshakeError  # noqa: E402
 from bagi_session import GameSession, SessionError  # noqa: E402
 from mcp.server.mcpserver import Image, MCPServer  # noqa: E402
@@ -44,6 +45,7 @@ CLIENT_NAME = "agentchat"
 INSTRUCTIONS = """\
 Edits the content of a running BagiEngine editor (the scene, node files, screens, configs, the sprite library) through its control API.
 Read first (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. The edits of a turn are one step of the editor's history: the server opens it at your first edit and commits it when the turn ends or before undo, redo and the saves.
+Scripts: script_guide (the API, read it first), script_list, script_read, script_write (a Luau file under assets/, on disk at once and outside that step), script_reload, script_log, script_run (plays the scene for a moment, stops it, answers errors and log).
 Images come from the editor's art session: generate_image starts a run of a free preset, generate_status shows it, accept_image takes a variant into the sprite library.
 Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture), view_variant (a picture of a variant of the run), game_docs (the game's markdown docs, read only).
 """
@@ -54,7 +56,7 @@ REMOTE_INSTRUCTIONS = """\
 Edits the content of your running BagiEngine editor (the scene, node files, screens, configs, the sprite library) through its control API.
 Read first (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. Each write is its own step of the editor's history and undo takes one back; save (scene_save, doc_save) only when asked.
 Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture).
-Not served: image generation, the game's files, edit groups, running the game.
+Not served: image generation, the game's files, scripts, edit groups, running the game.
 """
 
 # No host, port or reason: they are the gateway's own, and the person at the other end can act on none of them
@@ -75,7 +77,7 @@ class Profile:
     remote: bool = False
 
 
-STDIO = Profile(CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS, INSTRUCTIONS, NOT_REACHABLE)
+STDIO = Profile(CONTENT_TOOLS + ARTGEN_TOOLS + SCRIPT_TOOLS + CONTEXT_TOOLS, INSTRUCTIONS, NOT_REACHABLE)
 REMOTE = Profile(REMOTE_TOOLS, REMOTE_INSTRUCTIONS, REMOTE_NOT_REACHABLE, remote=True)
 
 # The session of the call that runs in this thread or task
@@ -121,6 +123,11 @@ class EditorLink:
                 raise ToolError(self.profile.not_reachable.format(host=self.host, port=self.port, reason=error)) from error
             if self.group is not None:
                 self.group.forget()  # the editor rolled back the group of a connection that was lost
+
+    def call(self, method: str, params: dict[str, Any]) -> Any:
+        """A control call that connects again after a loss, for a tool that has to end what it began."""
+        self.ensure_connected()
+        return self.session.call(method, params)
 
     def close(self) -> None:
         """Waits for a tool that is still running."""
@@ -209,6 +216,40 @@ def make_artgen_tools(current_link: Callable[[], EditorLink]) -> dict[str, Calla
     return {"generate_image": generate_image, "generate_status": generate_status, "accept_image": accept_image}
 
 
+def make_script_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
+    """The script tools over the link's control calls; the logic is agentchat_scripts.py's."""
+
+    call = link_call(current_link)
+
+    @reports_refusals
+    def script_guide(type: str = "") -> str:
+        """The guide of the Luau script API of this game; read it before you write a script.
+
+        With no type: how a script runs, a worked example, and the roots, global events and components this game has, with their fields.
+        type: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
+        """
+        return agentchat_scripts.script_guide(call, type)
+
+    @reports_refusals
+    def script_run(frames: int = agentchat_scripts.DEFAULT_FRAMES, clicks: list[str] | None = None, watch: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        """Checks the scripts by running the game in the editor for a moment: Play, a few frames, the clicks, `frames` frames, Stop. It always stops.
+
+        frames: 1 to 600, default 120 (two seconds; in an editor with a window they are frames of the real clock, so what grows with time is only
+        near that). clicks: at most 8 names of visible buttons, as the elements of the scene's canvases are named, pressed one after another
+        before the frames. watch: at most 16 of {node, component, path}, fields read at the end of the run as scene_get reads them.
+        Answers {frames, errors: [{node, script, error}], watched: [{node, component, path, value}], log: [{level, message}], dropped}: errors are the
+        script components that failed, log what scripts printed and their errors, dropped how many lines are left out; `unchecked` counts script
+        components over the limit, whose errors are only in the log.
+        Stop brings the scene back as it was before the run, node ids included: what the scripts and the clicks changed is gone. A canvas that comes
+        from a `source` file is read from that file again, so an unsaved edit of its elements is lost. It ends the turn's edit step.
+        Refused when the game already runs (it is the person's) and outside the editor; a click that cannot be made (not_found, not_clickable) ends
+        the run with that error.
+        """
+        return agentchat_scripts.script_run(lambda method, params: current_link().call(method, params), frames, clicks, watch)
+
+    return {"script_guide": script_guide, "script_run": script_run}
+
+
 def make_context_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
     """The four context tools. The two control methods are called as they are; the files tools and their refusals are agentchat_files.py's."""
 
@@ -260,7 +301,7 @@ def build_server(profile: Profile, current_link: Callable[[], EditorLink]) -> MC
     if not isinstance(bagi_mcp.session, SessionRouter):
         bagi_mcp.session = SessionRouter(bagi_mcp.session)
     server = MCPServer(SERVER_NAME, instructions=profile.instructions, subscriptions=False if profile.remote else None)
-    own_tools = {**make_artgen_tools(current_link), **make_context_tools(current_link)}
+    own_tools = {**make_artgen_tools(current_link), **make_script_tools(current_link), **make_context_tools(current_link)}
     for name in profile.tools:
         tool = getattr(bagi_mcp, name) if name in CONTENT_TOOLS else own_tools[name]
         server.add_tool(served(current_link, tool, name), name=name)

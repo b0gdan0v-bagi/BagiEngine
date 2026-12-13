@@ -7,10 +7,14 @@ its object count where it has one and reads it back, and then goes back to `Demo
 no 3D: when headless, each line of NO_3D_ERRORS exactly once (they are logged once per process however often the scene shows), with `--window` a GPU
 may draw the scenes, so each is allowed up to once. Exit codes as smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 A third scenario shows the 3D physics scene, pours with its button, and pauses and steps its world; its log holds the by-design 3D error and nothing else.
+The script scenario plays the gem's Luau script over a content overlay: it runs, a Burst moves its node, `script_reload` takes a changed file with the state
+kept, and a broken one leaves the old code running with its error.
 """
 
 import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 ENGINE_DIR = Path(os.environ["BAGI_ENGINE_DIR"]) if "BAGI_ENGINE_DIR" in os.environ else Path(__file__).resolve().parents[3]
@@ -27,6 +31,10 @@ SWITCH_ACTION = "DemoSwitchScene"
 PHYSICS_3D_SCENE = "DemoPhysics3D"
 PHYSICS_3D_BUTTON = "Physics3DPortion"  # pours a portion in the 3D physics scene
 PHYSICS_3D_SCENE_BODIES = 16  # what the scene starts with: the terrain, four walls, the gallows, its figure
+GEM_NODE = "Sprites/Gem"
+GEM_SCRIPT = "assets/scripts/demo_gem.luau"
+GEM_RISE = 24  # the script's `rise`: how far a Burst moves the gem
+GEM_NEW_RISE = 50  # what the scenario changes it to
 BOARD_BUTTON = "BoardStep"  # an element only the board scene has
 DEMO_BUTTON = "Burst"  # and one only the demo scene has
 STRESS_PREFIX = "Stress"
@@ -182,7 +190,65 @@ def check_stress_scenes(client: BagiControlClient, headless: bool) -> None:
         check(count <= 1 and (count == 1 or not headless), f"expected the by-design line '{expected}' {'once' if headless else 'at most once'}, the log has it {count} times: {lines}")
 
 
+def gem_value(client: BagiControlClient, component: str, field: str) -> object:
+    return client.call("scene_get", {"node": GEM_NODE, "component": component, "path": field})["value"]
+
+
+def burst(client: BagiControlClient) -> None:
+    client.call("ui_click", {"name": DEMO_BUTTON})
+    client.call("step", {"frames": 2})
+
+
+def reload_gem(client: BagiControlClient, path: Path, source: str) -> dict:
+    """Writes `source` as the gem's script of the overlay, asks for a reload and answers its one row."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(source, encoding="utf-8")
+    scripts = client.call("script_reload", {"path": GEM_SCRIPT})["scripts"]
+    check(len(scripts) == 1 and scripts[0]["path"] == GEM_SCRIPT, f"script_reload answered {scripts}")
+    client.call("step", {"frames": 2})
+    return scripts[0]
+
+
+def check_script(client: BagiControlClient, overlay: Path) -> None:
+    # A retried scenario finds what the first try wrote; nothing has read it, as no frame ran yet
+    shutil.rmtree(overlay / "assets" / "scripts", ignore_errors=True)
+    changed = overlay / GEM_SCRIPT
+    source = (Path(__file__).resolve().parents[1] / GEM_SCRIPT).read_text(encoding="utf-8")
+    line = f"rise = {GEM_RISE}"
+    check(line in source, f"{GEM_SCRIPT} has no line '{line}' to change")
+
+    mark = client.call("log_mark")["mark"]
+    client.call("step", {"frames": 2})
+    error = gem_value(client, "ScriptComponent", "error")
+    check(error == "", f"the gem's script failed: {error}")
+    home = gem_value(client, "TransformComponent", "y")
+    burst(client)
+    check(gem_value(client, "TransformComponent", "y") == home - GEM_RISE, "a Burst did not move the gem")
+
+    row = reload_gem(client, changed, source.replace(line, f"rise = {GEM_NEW_RISE}"))
+    check(row["swapped"] is True and "error" not in row, f"script_reload of a changed script answered {row}")
+    y = gem_value(client, "TransformComponent", "y")
+    check(y == home - GEM_NEW_RISE, f"the new code did not take the hop over: y is {y}, home {home}")
+    log = client.call("log_since", {"mark": mark})
+    check(not log["lines"] and not log["dropped"], f"the script logged: {log['lines']}")
+
+    mark = client.call("log_mark")["mark"]
+    row = reload_gem(client, changed, "local Gem = {}\nfunction Gem:start(\nreturn Gem\n")
+    where = f"{GEM_SCRIPT}:3: "
+    check(row["swapped"] is False and where in row.get("error", ""), f"script_reload of a broken script answered {row}")
+    error = gem_value(client, "ScriptComponent", "error")
+    check(where in error, f"the component's error is '{error}', expected {where}")
+    burst(client)
+    y = gem_value(client, "TransformComponent", "y")
+    check(y == home - 2 * GEM_NEW_RISE, f"the old code did not go on: y is {y}, home {home}")
+    lines = [line["message"] for line in client.call("log_since", {"mark": mark})["lines"]]
+    check(len(lines) == 1 and where in lines[0], f"expected the one line of the refused reload: {lines}")
+
+
 if __name__ == "__main__":
-    sys.exit(run_smoke(__doc__, [*SCENARIOS, ("scene switch", ["--manual-clock"], check_scene_switch),
-                                     ("physics 3d scene", ["--manual-clock"], check_physics_3d_scene),
-                                     ("stress scenes", ["--manual-clock"], check_stress_scenes)]))
+    with tempfile.TemporaryDirectory(prefix="bagi-demo-script-") as overlay:
+        sys.exit(run_smoke(__doc__, [*SCENARIOS, ("scene switch", ["--manual-clock"], check_scene_switch),
+                                         ("physics 3d scene", ["--manual-clock"], check_physics_3d_scene),
+                                         ("stress scenes", ["--manual-clock"], check_stress_scenes),
+                                         ("script reload", ["--manual-clock", f"--content-overlay={overlay}"],
+                                          lambda client, headless: check_script(client, Path(overlay)))]))

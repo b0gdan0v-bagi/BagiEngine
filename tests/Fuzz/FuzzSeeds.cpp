@@ -622,6 +622,7 @@ namespace BECore::Fuzz {
         AddSkeletonSeeds(seeds);
         AddClipSeeds(seeds);
         AddShaderSeeds(seeds);
+        AddScriptSeeds(seeds);
         return seeds;
     }
 

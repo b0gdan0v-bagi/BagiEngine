@@ -12,3 +12,15 @@
 # empty buffer). Vendored code in external/, which nobody edits here; the encoded PNG is not affected.
 [pointer-overflow]
 src:*SDL_image/src*miniz.h
+
+# Luau's VM (src/Modules/Luau/VM; found by BagiFuzzScriptSource, the seed corpus/script_source/fix-luau-number-casts.luau reaches each file):
+# "runtime error: 1e+300 is outside the range of representable values of type 'int'" (or 'long', 'long long'; -1e+300, inf and NaN too).
+# Luau turns a number of a script into an integer with an unchecked cast (luai_num2int, luai_num2unsigned and plain casts): the integer is
+# unspecified by its design and is range checked where it indexes memory. Vendored code.
+[float-cast-overflow]
+src:*Luau*VM*src*lapi.cpp
+src:*Luau*VM*src*lmathlib.cpp
+src:*Luau*VM*src*loslib.cpp
+src:*Luau*VM*src*lstrlib.cpp
+src:*Luau*VM*src*ltable.cpp
+src:*Luau*VM*src*lvmexecute.cpp
