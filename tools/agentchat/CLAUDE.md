@@ -19,10 +19,10 @@ The program behind the editor's Chat panel: a Python **sidecar**, a client of th
 | `agentchat_agent_sdk.py` | `AgentSdkBackend` (the Claude Agent SDK, one `query` per message), `build_options`, `message_event` (an SDK message as the CLI's stream event) |
 | `agentchat_summary.py` | The one-line texts of a tool row: `tool_label`, `summarize_input`, `summarize_result` (a picture in a result is `[image]`, its data never reaches a row) |
 | `agentchat_settings.py` | `load_settings`: `local.json` as `Settings` (the backend, the interpreter of the tool server, a block per backend) |
-| `agentchat_prompt.py`, `system_prompt.md` | The agent's system prompt and its loader |
+| `agentchat_prompt.py`, `system_prompt.md` | The agent's system prompt and its loader; what is between `<!-- sidecar -->` marks is left out of the editor's own chat |
 | `local.example.json`, `requirements.txt` | The settings to copy; what the tool server (`mcp`) and the `agent_sdk` backend (`claude-agent-sdk`) need |
 | `headless_check.py` | The chain end to end in a headless editor: the `fake` backend, or `claude_code` over `tests/fake_claude.py` with the real tool server. Exit 0 / 1, 77 (no executable, no editor, no `mcp`) |
-| `tests/` | pytest over fakes (the bridge against a fake editor, `test_agentchat_chain.py` over the fake `claude` and a fake control server), the headless check when a Debug `BagiStress` is built; `conftest.py` keeps it off this machine's `local.json` |
+| `tests/` | pytest over fakes, and the headless check when a Debug `BagiStress` is built; `conftest.py` keeps it off this machine's `local.json` |
 
 ## Running it
 
@@ -58,7 +58,6 @@ Runs `claude -p --output-format stream-json` once per message on the owner's Cla
 - **The stream:** text deltas become `Delta`s (a message whose text was streamed is not repeated from its `assistant` event). A tool call is a row `running`, then `done` / `failed` by its id. `result` ends the run (`is_error` or a non-success subtype is a `BackendError` with its text) and gives the session id and the `Usage`. A line that is not JSON is only kept for the error text.
 - **A missing login** is the `result` of the CLI (`is_error`, its own text), so it shows in the transcript as a failed turn; a missing program is `configuration_problem` naming the `command` setting.
 - **Cancel** terminates the child, kills it after a grace, and keeps the conversation when the run had produced output; the tool server it started commits its group as the input closes.
-- The flags are those of `claude --help` (a test compares them when `claude` is installed).
 
 ### The `agent_sdk` backend
 
@@ -72,7 +71,7 @@ Runs one `claude_agent_sdk.query` per message on an **API key, which bills the A
 
 The model gets one MCP server, `agentchat_mcp.py`, and nothing else: no shell, file, git, launch, quit, record, play or ImGui tool. The names are in `agentchat_tools.py` and a test pins them; no prompt or permission dialog narrows the agent.
 
-- **Two profiles** of the one definition: stdio (`make_server`, the rest of this section) and **remote** (`build_server(REMOTE, ...)`, `tools/agentremote/`): `REMOTE_TOOLS` alone (no art; no file tool, which would open a path on the gateway's disk), no edit group, no `host:port` in its errors, the link asked for on each call. `bagi_mcp.session` is never rebound per link or call: `SessionRouter` answers with the running call's session.
+- **Two profiles** of the one definition: stdio (`make_server`, the rest of this section) and **remote** (`build_server(REMOTE, ...)`, `tools/agentremote/`): `REMOTE_TOOLS` alone (no art; no file tool, which would open a path on the gateway's disk), no edit group, no `host:port` in its errors, the link asked for on each call. `bagi_mcp.session` is never rebound per link or call: `SessionRouter` answers with the running call's session. The editor's own server serves the remote list from a generated file, its chat with `CHAT_INSTRUCTIONS` (`tools/control/CLAUDE.md`, "The editor's own MCP server").
 - **What is served:** the content tools of `tools/control/bagi_mcp.py` (`tools/control/CLAUDE.md`, "Content editing") and the readers `list_types`, `describe_type`, `schema`, `editor_state`, called as they are, so their schema and errors are `bagi_mcp`'s (a refusal reaches the model as `code: message`).
 - **`guide`** serves the `editor` topics (`tools/control/CLAUDE.md`, "The guide") and is not wrapped in `served`, so it answers with no editor; both profiles' instructions say to call it first.
 - **Context:** `editor_selection` and `viewport_screenshot` are the control methods of the same names (`.claude/rules/control-editor-api.md`) called as they are, `viewport_screenshot` as an MCP image (not `screenshot`, which is the whole editor window and stays out); `view_variant` (a picture, with a line of JSON) and `game_docs` are the file tools below. The system prompt's "Context" section says when to use each, and a test checks it names all four.

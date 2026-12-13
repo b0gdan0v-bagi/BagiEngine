@@ -59,6 +59,14 @@ Context: editor_selection (what is selected), viewport_screenshot (the Viewport'
 Not served: image generation, the game's files, edit groups, running the game.
 """
 
+# The editor's own chat, served by the editor itself (tools/control/export_mcp.py): the remote list, but a turn of the chat is one history step
+CHAT_INSTRUCTIONS = """\
+Edits the content of the running BagiEngine editor (the scene, node files, screens, configs, the sprite library) through its control API.
+Call guide() first. Read (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. The edits of a turn are one step of the editor's history: the server opens it at your first edit and commits it when the turn ends or before undo, redo and the saves.
+Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture).
+Not served: image generation, the game's files, running the game.
+"""
+
 # No host, port or reason: they are the gateway's own, and the person at the other end can act on none of them
 REMOTE_NOT_REACHABLE = (
     "the editor is not reachable: open the project's page and keep it visible (a hidden tab runs no frame), or start the editor with --control, "

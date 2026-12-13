@@ -15,7 +15,8 @@ Python 3.10+ tools that drive a game through the control API (`src/Modules/Remot
 | `bagi_reference.py` | `check_reference`: the `reference` expectation of a screenshot; `default_failures_dir` |
 | `bagi_backends.py` | The backend comparison (`PROFILES`, `capture_profile`) |
 | `bagi_image.py` | `run_image_diff` (the `image_diff` tool without MCP), `ImageError`; the comparison is `tools/shots/png_diff.py` |
-| `bagi_mcp.py` | The MCP server (stdio), one line per tool over `GameSession`; the only file that needs `mcp` |
+| `bagi_mcp.py` | The MCP server (stdio), one line per tool over `GameSession`; needs `mcp` |
+| `export_mcp.py` | Writes `assets/mcp/editor.json` ("The editor's own MCP server"); needs `mcp` |
 | `bagi_guide.py`, `guide/` | The topics of the `guide` tool ("The guide"); standard library only |
 | `bagi_hints.py` | What to do after a refusal, by error code; standard library only |
 | `bagi_project.py` | `create_project`: the folder of a new data-only game (`tools/player/CLAUDE.md`); standard library only |
@@ -94,6 +95,10 @@ A game is a path or a preset and a name: `preset_executable(preset, game, root)`
 ### The guide
 
 A model that connects to a server has no file of this repository, so the server instructions, the tool `guide(topic="start")` and the tool descriptions are all it knows. **A change of a tool, a UI or bindings grammar or a content rule updates its topic.** `guide/<topic>.md` is a topic, `guide/<topic>.<profile>.md` its ending for one profile: `local` (this server, which starts games) or `editor` (the chat and the remote gateway, content only; `local` serves their topics too). A topic is registered in `TOPICS` of `bagi_guide.py`. A call written as `name(...)` has to be a tool of every server that serves the text, and no text names a repository document (`tests/test_guide.py`); an example that the engine can run is a real file behind `<!-- include: path -->`. The `python` block of `guide/project.md` is run call by call by `BagiPlayerControlSmoke`, with `guide/project-bindings.xml`: a tool there is named as its control method and takes its params.
+
+### The editor's own MCP server
+
+The editor's MCP server is C++ and runs with no Python, so what it serves is a file: `assets/mcp/editor.json` holds the tools of the gateway's list with their schemas, the editor guide topics, the hints, the instructions and the chat's system prompt. `export_mcp.py` writes it from the Python definitions, which stay the source; it is committed and never edited by hand. Run the script after a change of a served tool (name, parameter, docstring), a guide topic or a file one includes, a hint, the prompt or the instructions: ctest `BagiMcpExport` (`--check`) fails on a stale file. The content check reads it as a `.json` of `assets`, so a served text writes an example path as a pattern (`config/nodes/<name>.xml`). The server runs a tool by its row (`run`, `renames`, `writes`, `endsGroup`) and passes the arguments on, so a tool that does more than that needs a new kind of `run` there and in C++.
 
 ## Tests without the real things
 

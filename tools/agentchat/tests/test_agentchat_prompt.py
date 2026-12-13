@@ -3,7 +3,7 @@
 import re
 
 import agentchat_prompt
-from agentchat_tools import ALLOWED_TOOLS, CONTEXT_TOOLS, SERVER_NAME, TOOL_PREFIX
+from agentchat_tools import ALLOWED_TOOLS, CONTEXT_TOOLS, REMOTE_TOOLS, SERVER_NAME, TOOL_PREFIX
 
 TOOL_NAMES = {name.removeprefix(TOOL_PREFIX) for name in ALLOWED_TOOLS}
 NAMEABLE = TOOL_NAMES | {SERVER_NAME}
@@ -48,3 +48,10 @@ def test_the_prompt_names_the_rules():
     for rule in ("code", "git", "shell", "read before you write", "do not save unless", "free", "only when the person asks", "language"):
         assert rule in text, rule
     assert "`scene_save`" in prompt() and "`doc_save`" in prompt()
+
+
+def test_the_editors_own_chat_is_told_only_of_what_its_server_has():
+    text = agentchat_prompt.load(sidecar=False)
+    named = {word for word in BACKTICKED.findall(text) if IDENTIFIER.fullmatch(word)}
+    assert named <= set(REMOTE_TOOLS) | {SERVER_NAME}, f"not served: {sorted(named - set(REMOTE_TOOLS) - {SERVER_NAME})}"
+    assert "<!--" not in text and "<!--" not in prompt()
