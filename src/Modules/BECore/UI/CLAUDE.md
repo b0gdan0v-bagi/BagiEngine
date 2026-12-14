@@ -105,7 +105,7 @@ The "UI elements" section of `SceneEditorWidget` (`UIRectInspector`, only with t
 
 `UIRectEdit`, `UIAnchorPresets`, `UIPreview*`, `UIElementDrag` and `UIElementShapes` are editor-only (`src/Widgets`); `UICanvasLayout::PickElement` and `UIPreviewOverlay::CanvasBounds` also serve `ScenePick` (`scene_pick`, every build). No `BE_WITH_EDITOR` gate: they are pure and tested from `BagiEngineTests`.
 
-The viewport edits the same rect (`ViewportUIGizmos`, `widgets-module.md`, "UI elements"). The pure part is `UIElementDrag`: `BoxOf`, `CanDrag`, the handles, `Resize`, `Snap`, the anchor petals. The wanted rect becomes a spec with `UIRectEdit::SpecForRect`; a petal drag goes through `UIAnchorPresets::SetAnchors`.
+The viewport edits the same rect (`ViewportUIGizmos`, `widgets-module.md`, "UI elements"). The pure part is `UIElementDrag`. The wanted rect becomes a spec with `UIRectEdit::SpecForRect`; a petal drag goes through `UIAnchorPresets::SetAnchors`.
 
 ## Screen documents
 
