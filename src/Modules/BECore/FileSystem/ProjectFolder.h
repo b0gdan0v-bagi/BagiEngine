@@ -2,9 +2,11 @@
 
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/File/Path.h>
+#include <BECore/FileSystem/ProjectMigration.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <expected>
 
 namespace BECore {
@@ -20,6 +22,12 @@ namespace BECore {
 
     /// The exit code of a program that was asked for a project it cannot open
     inline constexpr int kProjectExitUsage = 2;
+
+    /// Below a project folder: the originals of the files a migration rewrote, a folder per content version they were at
+    inline constexpr StringView kProjectBackupFolder = ".bagi-backup";
+
+    /// What brings an older project up to date on open, the originals into `backup`: MigrateProjectContent, or a test's stand-in
+    using ProjectMigrator = FunctionRef<std::expected<void, String>(const FileSystem& fileSystem, const Path& folder, const Path& backup)>;
 
     /// The root element of the manifest, `<project name="..." startScene="..."/>`; those two are required and not empty
     struct ProjectManifest {
@@ -77,12 +85,13 @@ namespace BECore {
      *
      * With neither, nothing happens. Call where FileSystem::SetProjectFolder() may be called.
      *
-     * A project with content newer than kContentVersion is refused, and so is one with an older content file. A newer engine version
-     * in the manifest is only a warning: the content version alone says whether the files can be read.
+     * A project with content newer than kContentVersion is refused. One with an older content file is handed to @p migrate first, which
+     * rewrites its files, unless the command line has a content overlay; it is refused when a file is still older afterwards. A newer
+     * engine version in the manifest is only a warning: the content version alone says whether the files can be read.
      *
      * @return an error line for a flag without a value, a folder that does not exist or cannot be a project, a manifest that does not read,
      * or content of another version
      */
-    std::expected<void, String> OpenProjectFromCommandLine(FileSystem& fileSystem, const CommandLine& commandLine, const Path& fallbackFolder = {});
+    std::expected<void, String> OpenProjectFromCommandLine(FileSystem& fileSystem, const CommandLine& commandLine, const Path& fallbackFolder = {}, ProjectMigrator migrate = &MigrateProjectContent);
 
 }  // namespace BECore

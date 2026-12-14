@@ -2,7 +2,7 @@
 
 The real executable on copies of the sample project in a temp folder: the cook of a project, the refusal of a folder that is none, the play of the
 sample in the headless editor, its script and the hot reload of it, the saves of the editor and the script writes, which go into the project and never
-into the checkout, and the recipe of the MCP guide topic `project` on a new project, with a script of its own added to it. No session leaves a
+into the checkout, the migration of an older copy on open, and the recipe of the MCP guide topic `project` on a new project, with a script of its own added to it. No session leaves a
 Warning or Error in the log. Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 """
 
@@ -31,6 +31,7 @@ PLAYER_DIR = ENGINE_DIR / "tools" / "player"
 SAMPLE_DIR = PLAYER_DIR / "projects" / "sample"
 CHECKOUT_CONTENT = [ENGINE_DIR / "config", ENGINE_DIR / "assets", PLAYER_DIR / "config", SAMPLE_DIR]  # what no editor session on a copy may write
 SCENE_CONFIG = Path("config") / "SceneConfig.xml"
+NODE_FILE = Path("config") / "nodes" / "Crate.xml"
 BINDINGS = Path("config") / "SampleBindings.xml"
 RECIPE_BINDINGS = ENGINE_DIR / "tools" / "control" / "guide" / "project-bindings.xml"
 EDITED_WIDTH = 1000  # a referenceWidth that neither scene file holds
@@ -132,6 +133,35 @@ def check_stamped(project: Path) -> None:
     manifest = ElementTree.parse(project / "project.xml").getroot()
     recorded = (manifest.get("engineVersion"), manifest.get("contentVersion"))
     check(recorded == (engine_version(), str(content_version())), f"{project.name}/project.xml records {recorded} after a save")
+
+
+def turn_back(project: Path) -> dict[Path, bytes]:
+    """Makes a copy of the sample an older project (manifest, scene file, node file) and answers its files as they then are."""
+    current, older = (f'contentVersion="{version}"'.encode() for version in (content_version(), content_version() - 1))
+    originals = {}
+    for relative in (Path("project.xml"), SCENE_CONFIG, NODE_FILE):
+        path = project / relative
+        text = path.read_bytes()
+        check(current in text, f"{relative} of the sample is not at content version {content_version()}")
+        originals[relative] = text.replace(current, older)
+        path.write_bytes(originals[relative])
+    return originals
+
+
+def check_migrated(client: BagiControlClient, project: Path, originals: dict[Path, bytes]) -> None:
+    """The open has migrated the project and kept the originals, and the game plays it."""
+    backup = project / ".bagi-backup" / f"content-{content_version() - 1}"
+    current = f'contentVersion="{content_version()}"'.encode()
+    for relative, original in originals.items():
+        check(current in (project / relative).read_bytes(), f"{relative} was not migrated")
+        kept = backup / relative
+        check(kept.is_file() and kept.read_bytes() == original, f"{kept} is not the original of {relative}")
+    client.call("play")
+    check_shown(client, "Menu", "Play")
+    click(client, "Play", "SamplePlay")
+    check_shown(client, "Level", "Back")
+    client.call("stop")
+    check_clean_log(client)
 
 
 def node_value(client: BagiControlClient, node: str, component: str, field: str) -> object:
@@ -296,6 +326,11 @@ def main() -> int:
         (bare / SCENE_CONFIG).unlink()
         (bare / "project.xml").write_text('<project name="Bare" startScene="NoProject"/>\n', encoding="utf-8")
 
+        # The player migrates it with the Python that runs this test
+        os.environ["BAGI_PYTHON"] = sys.executable
+        older = copy_sample(work / "older")
+        originals = turn_back(older)
+
         recipe = work / "recipe"
         calls = make_recipe_project(recipe, recipe_calls())
 
@@ -306,6 +341,7 @@ def main() -> int:
             ("save", [*editor, f"--project={saved}"], lambda client, headless: check_save(client, saved, "Screen")),
             ("first save", [*editor, f"--project={bare}"], lambda client, headless: check_save(client, bare, "Message")),
             ("guide recipe", [*editor, f"--project={recipe}"], lambda client, headless: check_recipe(client, recipe, calls)),
+            ("older project", [*editor, f"--project={older}"], lambda client, headless: check_migrated(client, older, originals)),
         ])
 
 

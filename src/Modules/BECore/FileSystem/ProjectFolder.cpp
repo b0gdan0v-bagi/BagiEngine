@@ -4,6 +4,7 @@
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Config/XmlTextPatch.h>
 #include <BECore/File/File.h>
+#include <BECore/FileSystem/EditLayer.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -78,15 +79,37 @@ namespace BECore {
             }
         }
 
-        std::expected<void, String> CheckProjectContent(const Path& folder, const ProjectContentVersions& versions) {
+        std::expected<void, String> CheckNotNewer(const Path& folder, const ProjectContentVersions& versions) {
             if (versions.newest > kContentVersion) {
                 return std::unexpected(Format("'{}': content version {} is newer than this program reads ({}): update the editor", folder.View(), versions.newest, kContentVersion));
             }
-            if (versions.oldest < kContentVersion) {
-                return std::unexpected(
-                    Format("'{}': content version {}, this program reads {}. Run the engine's tools/migrate/migrate.py on the folder", folder.View(), versions.oldest, kContentVersion));
-            }
             return {};
+        }
+
+        /// Refuses newer content and has older content migrated, so that every content file is at kContentVersion on success
+        std::expected<void, String> BringContentUpToDate(const FileSystem& fileSystem, const CommandLine& commandLine, const Path& folder, const ProjectManifest& manifest, ProjectMigrator migrate) {
+            const ProjectContentVersions found = ReadProjectContentVersions(folder, manifest);
+            if (auto notNewer = CheckNotNewer(folder, found); !notNewer) {
+                return notNewer;
+            }
+            if (found.oldest >= kContentVersion) {
+                return {};
+            }
+            const String older = Format("'{}': content version {}, this program reads {}", folder.View(), found.oldest, kContentVersion);
+            // A run with an overlay promises to leave every file it opens as it was
+            if (commandLine.Find(kContentOverlayFlag)) {
+                return std::unexpected(Format("{}, and with {} nothing is migrated. Run: python3 <engine>/tools/migrate/migrate.py \"{}\"", older, kContentOverlayFlag, folder.View()));
+            }
+            const Path backup = AbsoluteNormalPath(folder) / kProjectBackupFolder / "content-{}"_format(found.oldest);
+            if (auto migrated = migrate(fileSystem, AbsoluteNormalPath(folder), backup); !migrated) {
+                return std::unexpected(Format("{}: {}", older, migrated.error()));
+            }
+            // The files decide, not the answer of the tool
+            const ProjectContentVersions left = ReadProjectContentVersions(folder, manifest);
+            if (left.oldest < kContentVersion) {
+                return std::unexpected(Format("'{}': content version {} is left after the migration", folder.View(), left.oldest));
+            }
+            return CheckNotNewer(folder, left);
         }
 
     }  // namespace
@@ -189,7 +212,7 @@ namespace BECore {
         }
     }
 
-    std::expected<void, String> OpenProjectFromCommandLine(FileSystem& fileSystem, const CommandLine& commandLine, const Path& fallbackFolder) {
+    std::expected<void, String> OpenProjectFromCommandLine(FileSystem& fileSystem, const CommandLine& commandLine, const Path& fallbackFolder, ProjectMigrator migrate) {
         const Optional<CommandLineArgument> flag = commandLine.Find(kProjectFlag);
         Path folder = fallbackFolder;
         if (flag) {
@@ -209,8 +232,12 @@ namespace BECore {
             return std::unexpected(manifest.error());
         }
         WarnOfNewerEngine(folder, *manifest);
-        if (auto checked = CheckProjectContent(folder, ReadProjectContentVersions(folder, *manifest)); !checked) {
-            return checked;
+        // Asked before the migration: a folder that cannot be a project is not written
+        if (auto fits = fileSystem.CheckProjectFolder(folder); !fits) {
+            return fits;
+        }
+        if (auto current = BringContentUpToDate(fileSystem, commandLine, folder, *manifest, migrate); !current) {
+            return current;
         }
         if (auto set = fileSystem.SetProjectFolder(folder); !set) {
             return set;

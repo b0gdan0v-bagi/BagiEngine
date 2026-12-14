@@ -56,9 +56,9 @@ namespace BECore::Tests {
             }
 
             /// The error of opening the project of the test, empty when it opens
-            String OpenError() const {
+            String OpenError(ProjectMigrator migrate = &ExpectNoMigration, StringView secondArgument = {}) const {
                 FileSystem fileSystem;
-                const auto opened = Ask(fileSystem, FlagFor(_project));
+                const auto opened = Ask(fileSystem, FlagFor(_project), {}, migrate, secondArgument);
                 if (opened) {
                     return {};
                 }
@@ -70,14 +70,24 @@ namespace BECore::Tests {
                 WriteFile(_project / "project.xml", Format("<project name=\"Sample\" startScene=\"Menu\" {}/>\n", attributes));
             }
 
-            static std::expected<void, String> Ask(FileSystem& fileSystem, StringView argument, const Path& fallback = {}) {
+            /// The migrator of a case that must not migrate: the real one would run Python on the folder of the test
+            static std::expected<void, String> ExpectNoMigration(const FileSystem&, const Path& folder, const Path&) {
+                ADD_FAILURE() << "asked to migrate " << folder.CStr();
+                return std::unexpected(String("not expected"));
+            }
+
+            static std::expected<void, String> Ask(FileSystem& fileSystem, StringView argument, const Path& fallback = {}, ProjectMigrator migrate = &ExpectNoMigration,
+                                                   StringView secondArgument = {}) {
                 CommandLine commandLine;
                 Vector<String> arguments;
                 if (!argument.empty()) {
                     arguments.emplace_back(argument);
                 }
+                if (!secondArgument.empty()) {
+                    arguments.emplace_back(secondArgument);
+                }
                 commandLine.Set(arguments);
-                return OpenProjectFromCommandLine(fileSystem, commandLine, fallback);
+                return OpenProjectFromCommandLine(fileSystem, commandLine, fallback, migrate);
             }
 
             static String FlagFor(const Path& folder) {
@@ -255,13 +265,57 @@ namespace BECore::Tests {
         }
     }
 
-    TEST_F(ProjectFolderTest, AnOlderContentFileIsRefusedAndAnOldRecordOverCurrentFilesIsNot) {
+    TEST_F(ProjectFolderTest, AnOldRecordInTheManifestOverCurrentFilesAsksForNoMigration) {
         WriteManifest("contentVersion=\"1\"");
         WriteFile(_project / "config" / "SceneConfig.xml", SceneText(kContentVersion));
-        EXPECT_EQ(OpenError(), String());
 
+        EXPECT_EQ(OpenError(), String());
+    }
+
+    TEST_F(ProjectFolderTest, AnOlderContentFileIsMigratedWithABackupFolderOfTheOldestVersion) {
+        const Path scene = _project / "config" / "SceneConfig.xml";
+        const Path node = _project / "config" / "nodes" / "Card.xml";
+        WriteFile(scene, SceneText(kContentVersion - 1));
+        WriteFile(node, Format("<node contentVersion=\"{}\"/>\n", kContentVersion - 2));
+        int calls = 0;
+        const auto migrate = [&](const FileSystem&, const Path& folder, const Path& backup) -> std::expected<void, String> {
+            ++calls;
+            EXPECT_EQ(folder, _project.LexicallyNormal());
+            EXPECT_EQ(backup, InProject(Format(".bagi-backup/content-{}", kContentVersion - 2)));
+            WriteFile(scene, SceneText(kContentVersion));
+            WriteFile(node, Format("<node contentVersion=\"{}\"/>\n", kContentVersion));
+            return {};
+        };
+
+        EXPECT_EQ(OpenError(migrate), String());
+        EXPECT_EQ(calls, 1);
+    }
+
+    TEST_F(ProjectFolderTest, AFailedMigrationAndOneThatLeavesAnOldFileDoNotOpen) {
         WriteFile(_project / "config" / "SceneConfig.xml", SceneText(kContentVersion - 1));
-        EXPECT_NE(OpenError().find("migrate.py"), String::npos);
+        const auto failing = [](const FileSystem&, const Path&, const Path&) -> std::expected<void, String> { return std::unexpected(String("the tool says no")); };
+        const auto idle = [](const FileSystem&, const Path&, const Path&) -> std::expected<void, String> { return {}; };
+
+        EXPECT_NE(OpenError(failing).find("the tool says no"), String::npos);
+        EXPECT_NE(OpenError(idle).find("left after the migration"), String::npos);
+    }
+
+    TEST_F(ProjectFolderTest, WithAContentOverlayNothingIsMigrated) {
+        WriteFile(_project / "config" / "SceneConfig.xml", SceneText(kContentVersion - 1));
+
+        const String error = OpenError(&ExpectNoMigration, Format("--content-overlay={}", (_base / "overlay").View()));
+
+        EXPECT_NE(error.find("migrate.py"), String::npos) << error.c_str();
+    }
+
+    TEST_F(ProjectFolderTest, AFolderThatCannotBeAProjectIsNotMigrated) {
+        const Path inside = _project / "engine";
+        MakeDirectory(inside / "config");
+        WriteFile(_project / "config" / "SceneConfig.xml", SceneText(kContentVersion - 1));
+        FileSystem fileSystem;
+        fileSystem.AddContentRoot(inside);
+
+        EXPECT_FALSE(Ask(fileSystem, FlagFor(_project)));
     }
 
     TEST_F(ProjectFolderTest, ANewerEngineVersionAndFilesTheLoaderJudgesDoNotRefuse) {

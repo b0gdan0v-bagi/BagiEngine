@@ -23,6 +23,8 @@ An agent makes a project with the MCP tool `project_new` and opens it with `laun
 
 **The versions** are written by whatever saves: `project_new`, a save of content into the open project (scenes, configs, node files, `script_write`; `NoteProjectFileWritten`) and `tools/migrate`. A play writes nothing, and nobody edits them by hand.
 
+**An older project** is migrated when it is opened, the originals kept under `.bagi-backup/`; a newer one is refused with "update the editor" (`src/Modules/BECore/FileSystem/CLAUDE.md`, "Project folder").
+
 The folder is the top content root (`src/Modules/BECore/FileSystem/CLAUDE.md`, "Project folder"): a file there replaces the engine's of the same virtual path, program configs (`ApplicationConfig.xml`, ...) included, so a project holds content and none of those. The editor saves into the folder; `--content-overlay` still wins. Content files carry `contentVersion` as any other (`tools/migrate/CLAUDE.md`).
 
 ## The game
@@ -59,4 +61,4 @@ The page has the editor and opens `projects/sample`, packed into it (`web/CLAUDE
 
 `PlayerTests` (`tests/`) loads the sample from the source tree through the player's types, clicks its buttons and runs its script.
 
-ctest `BagiPlayerControlSmoke` (`tests/player_smoke.py`) drives the real executable on copies of the sample in a temp folder: the cook, the refused folder, the play, the sample's script and its hot reload (`script_write`, an edit of the file from outside), the editor's saves and script writes, which must leave the checkout alone, and the recipe of the MCP guide topic `project` on a new project, followed by the first script of that project. `BagiPlayerCookVerify` cooks the player's own content, with no project.
+ctest `BagiPlayerControlSmoke` (`tests/player_smoke.py`) drives the real executable on copies of the sample in a temp folder: the cook, the refused folder, the play, the sample's script and its hot reload (`script_write`, an edit of the file from outside), the editor's saves and script writes, which must leave the checkout alone, the migration of an older copy on open, and the recipe of the MCP guide topic `project` on a new project, followed by the first script of that project. `BagiPlayerCookVerify` cooks the player's own content, with no project.
