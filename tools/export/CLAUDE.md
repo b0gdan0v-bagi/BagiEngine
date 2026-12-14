@@ -1,12 +1,13 @@
 # tools/export
 
-Turns a game into a folder that runs without the sources or the build: a desktop package or a web page. Python, standard library only. `export.py` is the command, `package_desktop.py` and `package_web.py` the packaging, `scenes.py` what it leaves out.
+Turns a game into a folder that runs without the sources or the build: a desktop package, a macOS app of the editor or a web page. Python, standard library only. `export.py` is the command, `package_desktop.py`, `package_app.py` and `package_web.py` the packaging, `scenes.py` what it leaves out.
 
 ## Command
 
 ```bash
 export.py build (--exe <path> | --project <dir> --target <name>) --config debug|release [--platform desktop|web]
                 [--out <dir>] [--preset <p>] [--shader-dir <dir>] [--exclude-scene <name>]... [--cancel-on-stdin-close] [--dry-run]
+                [--app [--release-url <url>]]
 export.py run --dir <package>
 export.py serve --dir <web package> [--port <p>] [--open] [--cancel-on-stdin-close]
 ```
@@ -14,7 +15,7 @@ export.py serve --dir <web package> [--port <p>] [--open] [--cancel-on-stdin-clo
 - `--exe` takes the executable of a build (what a running editor knows of itself): the first `CMakeCache.txt` above it names the project, its file name the target. A packaged executable has none and cannot export.
 - **Build folder** `<project>/build/export/<preset>`, tests off, never the preset's own `build/<preset>`: building there would overwrite the editor that runs the export. So the first export is a full build. The desktop preset is the host's Ninja preset of `--config` (macOS or Windows; another host needs `--preset`), the web one `web-<config>` on every host ("Web target").
 - **Output** `--out`, by default `<project>/dist/<target>-<config>`, on the web `<project>/dist/<target>-web-<config>`.
-- `run` (desktop packages only) starts the executable the marker names with `--game`, the package as its working folder, detached and with no standard streams.
+- `run` (desktop packages only) starts the executable the marker names with `--game`, the package as its working folder, detached and with no standard streams; the app of `--app` without `--game`, since it is the editor.
 
 ## Serving a web package
 
@@ -57,6 +58,23 @@ Left out of the content: dot files and folders, `imgui.ini` (the editor's window
 
 Only the libraries the manifest lists travel: a game that links shared libraries of its own has to add them.
 
+## The macOS app
+
+`export.py build --project . --target BagiPlayer --config release --app` (macOS only, no `--exclude-scene`) makes the editor as one download. The build takes the preset `macos-release-editor` (`macos-debug` for `--config debug`; a plain release build has no editor), for Apple silicon and the oldest system of `MINIMUM_SYSTEM`. The output is `<project>/dist/<target>-app`:
+
+| In the output | What |
+|---------------|------|
+| `BagiEngine.app/Contents/MacOS/` | the executable and its libraries, nothing else: code is signed, content is sealed |
+| `BagiEngine.app/Contents/Resources/` | `bagi-package.txt`, `content/engine`, `content/game` (with the game's `templates/`), `content/platform`, `THIRD_PARTY_NOTICES.txt` |
+| `BagiEngine-<engine version>-macos-arm64.zip` | the app, zipped by `ditto` so that executable bits and the signature survive |
+| `bagi-package.txt` | the marker of `run` and of a replaceable folder; its first line is the executable inside the app |
+
+The order of the steps matters:
+
+1. Copy. 2. Delete every search path of the binaries that is not relative (`install_name_tool`): the build's point into the checkout, where the friend's machine has nothing and the builder's would hide a missing library; a dependency that is neither a system library nor in `Contents/MacOS` is refused. 3. Sign the binaries ad hoc, libraries first: the system kills a program changed after its signature. 4. Run the app's executable `--cook=<temp> --cook-verify` and copy only the `.shaderbin` files beside their sources, because a friend's machine has no `slangc` or `spirv-cross`; the configs stay XML, which the editor's panels edit. 5. Only then write `content/platform/config/`, which the cook must not read: `macos/config/` (Metal through `SdlGpuRendererBackend`, so no Vulkan driver) and, with `--release-url`, `ReleaseConfig.xml` (`src/Widgets/EditorLayout/CLAUDE.md`, "The check for a newer release"). 6. Sign the bundle, verify it, zip it.
+
+The signature has no identity and nothing is notarised, so a downloaded app is opened past Gatekeeper by hand. The safety of the output folder and the output lines are those of the other packages. `Info.plist` is written by hand: `plistlib` needs `pyexpat` ("Scenes left out").
+
 ## Scenes left out
 
 `--exclude-scene` (once per scene) takes the names of the child elements of `<scenes>` in the `SceneConfig.xml` of the highest content root that has one, which is the file the game reads (`scenes.py`). Only those elements are cut from the **packaged** copy, before the cook; every asset still ships, because a name built in code cannot be seen. The sources are never touched.
@@ -81,4 +99,4 @@ The checks compare the folders themselves, not their spelling, so a link or anot
 
 ## Tests
 
-`.venv/bin/python -m pytest tools/export/tests`: a fake built game in a temp folder and a fake runner for the commands; no build is made. The cancel cases start real processes, the serve cases a real server on a free port.
+`.venv/bin/python -m pytest tools/export/tests`: a fake built game in a temp folder and a fake runner for the commands (and a fake `otool` for the app); no build is made. The cancel cases start real processes, the serve cases a real server on a free port.
