@@ -65,6 +65,33 @@ namespace BECore::Tests {
             return model;
         }
 
+        /// A clip of @p keys moments over one second that moves node 0 from @p from to @p to, turned by @p turn and scaled by @p scale
+        ModelClip Clip(uint32_t keys, Vec3 from, Vec3 to, Vec4 turn, float scale) {
+            ModelChannel move{.node = 0, .path = ModelChannelPath::Translation};
+            ModelChannel rotate{.node = 0, .path = ModelChannelPath::Rotation};
+            ModelChannel grow{.node = 0, .path = ModelChannelPath::Scale};
+            for (uint32_t i = 0; i < keys; ++i) {
+                const float time = static_cast<float>(i) / static_cast<float>(keys - 1);
+                const Vec3 at = from + (to - from) * time;
+                move.times.push_back(time);
+                move.values.push_back({at.x, at.y, at.z, 0.0f});
+                rotate.times.push_back(time);
+                rotate.values.push_back(turn);
+                grow.times.push_back(time);
+                grow.values.push_back({scale, scale, scale, 0.0f});
+            }
+            return ModelClip{.name = "clip"_intern, .duration = 1.0f, .channels = {std::move(move), std::move(rotate), std::move(grow)}};
+        }
+
+        /// The box of the one triangle of OneTriangle(true) in @p pose
+        ModelBounds TriangleBox(const ModelData& model, const ModelPose& pose) {
+            Vector<Mat4> world;
+            ComputeWorldMatrices(model, pose, world);
+            Vector<Vector<Mat4>> palettes(1);
+            ComputeSkinPalette(model.skins.front(), {world.data(), world.size()}, palettes.front());
+            return Require(ComputePosedBounds(model, ComputeMeshBounds(model), {world.data(), world.size()}, {palettes.data(), palettes.size()}));
+        }
+
     }  // namespace
 
     TEST(ModelSkinBoundsTest, EveryPoseOfEveryClipOfTheCrowdFigureLiesInsideTheBox) {
@@ -98,6 +125,35 @@ namespace BECore::Tests {
             animator.Advance(kStep);
             animator.Evaluate(pose);
             ExpectInside(PosedBox(model, pose), box, "walk with a wave");
+        }
+    }
+
+    TEST(ModelSkinBoundsTest, APoseThatRootMotionHoldsStaysInsideTheBox) {
+        // Turned half about Z, three times as big and far along X: held at X 0, the triangle reaches past the rest pose by more than the margin
+        ModelData model = OneTriangle(true);
+        model.clips.push_back(Clip(2, {10.0f, 0.0f, 0.0f}, {10.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}, 3.0f));
+        const ModelBounds box = Require(ComputeAnimatedSkinBounds(model, ComputeMeshBounds(model)));
+        ModelAnimator animator(model);
+        animator.SetRootMotion(FindRootJoint(model));
+        animator.Play(0, ModelPlayback{.clip = 0});
+
+        ModelPose pose;
+        for (uint32_t frame = 0; frame < kFramesOfALayeredRun / 10; ++frame) {
+            static_cast<void>(animator.Advance(kStep));
+            animator.Evaluate(pose);
+            ExpectInside(TriangleBox(model, pose), box, "held by root motion");
+        }
+    }
+
+    TEST(ModelSkinBoundsTest, AClipWithMoreKeysThanAreSampledStillHasItsWholeSpanInTheBox) {
+        ModelData model = OneTriangle(true);
+        model.clips.push_back(Clip(kMaxAnimatedSkinBoundsMoments * 8, {}, {5.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, 1.0f));
+        const ModelBounds box = Require(ComputeAnimatedSkinBounds(model, ComputeMeshBounds(model)));
+        ModelPose pose;
+        for (const float time : {0.0f, 0.5f, 1.0f}) {
+            ResetToRest(model, pose);
+            SampleClip(model.clips.front(), time, pose);
+            ExpectInside(TriangleBox(model, pose), box, "a moment of the long clip");
         }
     }
 
