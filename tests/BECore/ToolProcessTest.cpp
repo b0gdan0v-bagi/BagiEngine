@@ -91,6 +91,27 @@ namespace BECore::Tests {
         EXPECT_NE(tool.standardError.find(Format("err {} ", kChattyLines)), String::npos);
     }
 
+    TEST(ToolProcessTest, ArgumentsReachTheToolAsTheyAre) {
+        // Windows joins the arguments into one command line that the tool splits again: blanks, quotes and backslashes before a quote must
+        // come back unchanged
+        TestTempFolder folder("ToolProcessTest");
+        const String script = "foreach(i RANGE 3 ${CMAKE_ARGC})\n"
+                              "  if(i LESS CMAKE_ARGC)\n"
+                              "    message(STATUS \"<${CMAKE_ARGV${i}}>\")\n"
+                              "  endif()\n"
+                              "endforeach()\n";
+        const StringView arguments[] = {"two words", "a\"quote", R"(back\slash)", R"(trailing\)", R"(slash\"quote)", ""};
+        const String scriptPath = folder.Write("args.cmake", script);
+        Vector<StringView> argv = {kTool, "-P", scriptPath};
+        argv.insert(argv.end(), std::begin(arguments), std::end(arguments));
+        const auto result = RunTool(Span<const StringView>(argv.data(), argv.size()));
+        const ToolResult& tool = Require(result);
+        EXPECT_EQ(tool.exitCode, 0) << tool.standardError.c_str();
+        for (const StringView argument : arguments) {
+            EXPECT_NE(tool.standardOutput.find(Format("<{}>", argument)), String::npos) << tool.standardOutput.c_str();
+        }
+    }
+
     TEST(ToolProcessTest, FindShaderToolTakesAToolThatRunsAndRefusesOneThatDoesNot) {
         const Optional<String> found = FindShaderTool(kTool);
         ASSERT_TRUE(found.has_value());

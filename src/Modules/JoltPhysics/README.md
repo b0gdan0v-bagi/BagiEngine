@@ -34,7 +34,7 @@ Only macOS was built when this was vendored; the rest is written by reading `Jol
 
 - Web: not built here. Jolt is compiled with the global `-pthread` of a threaded page (`BagiPlatformOptions.cmake` puts it into `CMAKE_CXX_FLAGS` before the vendored libraries, so the atomics match); the single-thread page has none and `JobSystemThreadPool.cpp` is never linked, because nothing references it.
 - Android: not built here. `CMAKE_SYSTEM_PROCESSOR` is `aarch64`: NEON, no flag.
-- Windows: not built here. With clang and clang-cl the x86 branch with every `USE_*` OFF adds `-msse2` and `-mfpmath=sse`, and `-pthread` is skipped. With MSVC `cl` the float option is `/fp:precise`, and `Core.h` of this tag does not read `__cplusplus`, so `/Zc:__cplusplus` is not needed.
+- Windows (x86-64): with clang and clang-cl the x86 branch with every `USE_*` OFF adds `-msse2` and `-mfpmath=sse` as `PUBLIC` options, and the PCH rejects them in an includer ("compiled with the target feature '+sse2' but the AST file was not"), so the wrapper removes them from `Jolt`'s interface as it removes `-pthread`; Jolt's own sources keep them, and they are the x86-64 baseline anyway. `-pthread` is skipped. With MSVC `cl` the float option is `/fp:precise`, and `Core.h` of this tag does not read `__cplusplus`, so `/Zc:__cplusplus` is not needed.
 
 ## Update
 

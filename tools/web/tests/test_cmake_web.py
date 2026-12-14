@@ -261,7 +261,7 @@ class ToolchainWrapperTest(unittest.TestCase):
                                      "-S", str(source), "-B", str(home / "build")], env=env, capture_output=True, text=True, check=False)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             rules = (home / "build" / "build.ninja").read_text(encoding="utf-8")
-        self.assertIn((ENGINE_DIR / "CI" / "scripts" / "setup_emsdk.py").resolve().as_posix(), rules.replace("$:", ":"))
+        self.assertIn((ENGINE_DIR / "CI" / "scripts" / "setup_emsdk.py").resolve().as_posix(), rules.replace("$:", ":").replace("\\", "/"))
 
     def test_without_the_sdk_it_stops_and_names_the_script(self):
         with tempfile.TemporaryDirectory() as scratch:

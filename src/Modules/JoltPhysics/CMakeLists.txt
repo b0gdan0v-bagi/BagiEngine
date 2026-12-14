@@ -70,10 +70,13 @@ endif()
 target_compile_options(Jolt PRIVATE ${BE_DETERMINISTIC_FLOAT_OPTION})
 
 # Jolt.cmake hands -pthread to every includer, and clang refuses a translation unit that has it when the precompiled header of BECoreModule
-# does not ("POSIX thread support was disabled in PCH file"). Jolt itself keeps it; the link option stays for the includers
+# does not ("POSIX thread support was disabled in PCH file"). Jolt itself keeps it; the link option stays for the includers.
+# On x86 it also hands -msse2 (its fallback with every SIMD option OFF) and -mfpmath=sse, which the PCH rejects the same way ("compiled with
+# the target feature '+sse2' but the AST file was not"). Both are the x86-64 baseline the PCH was built with, so the includers lose nothing;
+# Jolt's own sources keep them (a PUBLIC option is in its COMPILE_OPTIONS too)
 get_target_property(JOLT_INTERFACE_OPTIONS Jolt INTERFACE_COMPILE_OPTIONS)
 if(JOLT_INTERFACE_OPTIONS)
-    list(REMOVE_ITEM JOLT_INTERFACE_OPTIONS -pthread)
+    list(REMOVE_ITEM JOLT_INTERFACE_OPTIONS -pthread -msse2 -mfpmath=sse)
     set_target_properties(Jolt PROPERTIES INTERFACE_COMPILE_OPTIONS "${JOLT_INTERFACE_OPTIONS}")
     if(NOT WIN32 AND NOT EMSCRIPTEN)
         target_compile_options(Jolt PRIVATE -pthread)

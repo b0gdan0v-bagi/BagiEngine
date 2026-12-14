@@ -235,6 +235,47 @@ Entry: `web-agent-studio`. Bump: patch.
 - A `Chat` editor layout: the game picture beside or above the Agent Chat, **Open editor**, and a tap on a node cites it in the chat. `View > Layout > Chat` chooses it.
 - `config/EditorConfig.xml`: `layout` says what a fresh editor opens in (`Auto`, `Desktop`, `Phone`, `Chat`); a game's own file replaces the engine's.
 
+## 0.49.10 - 2026-12-13 - Config: a node file yields its name to a config of the same name
+
+Entry: `animation-clip-lookup-name-clash`. Bump: patch.
+
+### Changed
+
+- `ConfigManager`: a node file (under `nodes/` of its layer, `IsNodeFilePath`) yields its stem to any config file outside `nodes/`, whatever their layers, so a config looked up by name (an animation clip) no longer finds a node file of the same name; which of the two loaded first depended on the OS's listing (`AnimationPlayerContentTest` failed on Windows). Overrides and the `.xml`/`.bin` conflict of one stem are counted apart for the two kinds, in `ConfigManager` and in the cook; a node file that yields is not in `GetAllConfigNames()`. Of two files of one stem and extension inside one layer, the one listed last wins.
+
+## 0.49.9 - 2026-12-13 - Shaders: a refused rename of a shader cache entry leaves the cache in use
+
+Entry: `shader-cache-windows-concurrent-write`. Bump: patch.
+
+### Changed
+
+- `ShaderCache::Store` drops its new file when the rename over an entry is refused and keeps the cache on: Windows does not replace a file someone has open (a reader, or another writer of the same key), and that refusal switched the whole cache off, so threads writing one key could all miss a readable file (`ShaderCacheTest` failed on Windows). Only a part file that cannot be written still turns the cache off with one warning.
+
+## 0.49.8 - 2026-12-13 - Windows: no console window from the tools the engine runs
+
+Entry: `windows-build-console-flash`. Bump: patch.
+
+### Changed
+
+- `RunTool` (`BECore/Utils/ToolProcess.h`) starts a program on Windows through `CreateProcessW` with `CREATE_NO_WINDOW` instead of SDL's process API, which cannot ask for it: a console tool (`slangc`, `spirv-cross`) started from a `WIN32` executable, which has no console to share, opened a terminal window for every run. The output, exit code, time limit and output limit behave as before; the arguments are quoted as `CommandLineToArgvW` reads them (`ToolProcessTest.ArgumentsReachTheToolAsTheyAre`).
+- The helper of `tools/runlog` starts with `CREATE_NO_WINDOW` instead of `DETACHED_PROCESS`: the venv's `python.exe` is a launcher, and its interpreter got a visible window.
+
+## 0.49.7 - 2026-12-12 - Web builds on a Windows host: the configure takes the engine's venv
+
+Entry: `emsdk-cache-windows-check`. Bump: patch.
+
+### Changed
+
+- A web (or Android) configure on a Windows host looks for the engine's venv at `.venv/Scripts/python.exe` (`CMAKE_HOST_WIN32`), not at the POSIX path: `WIN32` names the target there, so the configure took the system Python before. `test_cmake_web`'s toolchain-input test reads the paths of `build.ninja` in either slash form. The machine-wide Emscripten SDK (`setup_emsdk.py`) and the web job's browser smoke are checked on Windows 11 (`.claude/rules/build-project.md`).
+
+## 0.49.6 - 2026-12-12 - The Vulkan SDK of a configure is the one the environment names
+
+Entry: `vulkan-sdk-path-from-env`. Bump: patch.
+
+### Changed
+
+- The cache value `VULKAN_SDK` defaults to empty, which takes the `VULKAN_SDK` environment variable the SDK's installer sets (Windows: `Lib/vulkan-1.lib` and `Bin/glslc.exe` come from it), instead of the fixed folder `C:/VulkanSDK/1.4.341.1`; a `-D` or `CMakeUserPresets.json` still names another. `README.md` names the Vulkan SDK 1.4.363.0 or newer. Adapt: a build folder configured before keeps the old folder in its cache: configure it once with `-U VULKAN_SDK` (or `--fresh`).
+
 ## 0.49.5 - 2026-12-12 - Web editor: its own settings are kept and leaving with unsaved edits asks first
 
 Entry: `web-editor-settings-kept`. Bump: patch.
@@ -265,6 +306,14 @@ Entry: `physics-joints-3d`. Bump: patch.
 ### Changed
 
 - Joint content of a 3D scene, ignored before, now takes effect. A 3D hinge or slider with both motor and spring runs the motor only, with a warning; a 3D distance limit catches a body only after it passed the bound.
+
+## 0.49.2 - 2026-12-12 - PhysicsModule builds on x86-64 with the BECore PCH
+
+Entry: `jolt-sse2-pch-mismatch-x64`. Bump: patch.
+
+### Changed
+
+- The Jolt wrapper removes `-msse2` and `-mfpmath=sse` from `Jolt`'s interface options beside `-pthread`, so a module that includes Jolt and reuses the `BECoreModule` precompiled header compiles on x86-64 clang (Windows, Linux x64); Jolt's own sources keep both flags. Adapt: nothing.
 
 ## 0.49.1 - 2026-12-12 - Physics: 3D colliders and contacts are drawn by the debug draw (slice 1 of 2)
 

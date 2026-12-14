@@ -162,7 +162,8 @@ def test_send_starts_one_detached_helper_that_owns_the_file(tmp_path):
     for stream in ("stdin", "stdout", "stderr"):
         assert kwargs[stream] == subprocess.DEVNULL
     if os.name == "nt":
-        assert kwargs["creationflags"] & subprocess.DETACHED_PROCESS
+        assert kwargs["creationflags"] & subprocess.CREATE_NO_WINDOW
+        assert not kwargs["creationflags"] & subprocess.DETACHED_PROCESS
     else:
         assert kwargs["start_new_session"] is True
     os.unlink(args[-1])
