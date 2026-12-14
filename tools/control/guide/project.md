@@ -14,6 +14,8 @@ project_new(folder, name, template=...) starts from a ready project instead, whi
 
 - `empty`: what project_new makes without a template.
 - `lanterns`: Lantern Row, a puzzle of lanterns and buttons; a UI canvas driven by one script.
+- `rain-barrel`: Rain Barrel, a barrel moved under falling drops; a script that moves scene nodes each step.
+- `echo-bells`: Echo Bells, a sequence of lit bells to repeat; a script that keeps time.
 
 ## Rules
 

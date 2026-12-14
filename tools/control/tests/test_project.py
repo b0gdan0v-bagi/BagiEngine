@@ -99,7 +99,7 @@ def test_a_template_is_copied_with_a_manifest_of_the_new_project(tmp_path):
 
 @pytest.mark.parametrize(
     "template, scenes, reason",
-    [("nowhere", None, "there is no template 'nowhere': there are empty"), ("empty", ["Main"], "leave scenes out")],
+    [("nowhere", None, "there is no template 'nowhere': there are .*empty"), ("empty", ["Main"], "leave scenes out")],
 )
 def test_a_template_that_cannot_be_used_is_refused_and_writes_nothing(tmp_path, template, scenes, reason):
     with pytest.raises(ProjectError, match=reason):

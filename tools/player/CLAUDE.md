@@ -35,6 +35,8 @@ The folder is the top content root (`src/Modules/BECore/FileSystem/CLAUDE.md`, "
 |----|------|
 | `empty` | what `project_new` writes without a template, byte for byte |
 | `lanterns` | Lantern Row: a puzzle on one UI canvas, its rules in one script |
+| `rain-barrel` | Rain Barrel: scene nodes (the barrel, a pool of drops) moved by a script in `fixedUpdate`; the rain is a fixed table |
+| `echo-bells` | Echo Bells: a sequence of lit buttons to repeat, played by a script's own clock; the tune is a fixed table |
 
 A game template is data and scripts only, with its own names and art, a script on the node `Screen`, a fixed pool of nodes and elements (a script makes none) and an end reachable with buttons alone. A new one adds its row here, its line in `project_new`'s docstring and in the MCP guide topic `project`, and how it is played to `tests/player_smoke.py` (`TEMPLATE_GAMES`); `PlayerTests` checks every folder for its content version, clean load and layout on the size matrix.
 

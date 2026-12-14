@@ -9,6 +9,8 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Scene/Components/QuadRendererComponent.h>
+#include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
@@ -35,6 +37,7 @@ namespace BECore::Player::Tests {
     namespace {
 
         constexpr float kStep = 1.0f / 64.0f;  // the game time of a frame a case runs
+        constexpr int kRoundFrames = 4000;     // more than any round of a template takes
 
         /// The player, its sample project and its templates as the source tree holds them, on a RecordingRenderer: the test environment mounts the engine's content only
         class ProjectGameTest : public ::testing::Test {
@@ -126,6 +129,68 @@ namespace BECore::Player::Tests {
             /// What stopped the script of the node `Screen`, empty while it runs
             StringView ScriptError() const {
                 return BECore::Tests::Require(Node("Screen").GetComponent<ScriptComponent>())._error;
+            }
+
+            /// The middle of the node @p name, across
+            float MiddleOf(StringView name) const {
+                SceneNode& node = Node(name);
+                const float left = BECore::Tests::Require(node.GetComponent<TransformComponent>()).GetPosition2D().x;
+                return left + BECore::Tests::Require(node.GetComponent<RectComponent>()).GetSize().x * 0.5f;
+            }
+
+            /// How many drops of `rain-barrel` are in the air; @p lowest becomes the one nearest to the ground
+            int FallingDrops(StringView& lowest) const {
+                int falling = 0;
+                float depth = 0.0f;
+                for (const StringView name : Array<StringView, 4>{"Drop1", "Drop2", "Drop3", "Drop4"}) {
+                    SceneNode& drop = Node(name);
+                    if (BECore::Tests::Require(drop.GetComponent<QuadRendererComponent>())._color.a == 0) {
+                        continue;
+                    }
+                    const float y = BECore::Tests::Require(drop.GetComponent<TransformComponent>()).GetPosition2D().y;
+                    if (falling++ == 0 || y > depth) {
+                        depth = y;
+                        lowest = name;
+                    }
+                }
+                return falling;
+            }
+
+            /// One press of Left or Right of `rain-barrel` towards the drop that lands next, when the barrel is not under it
+            void SteerUnderTheNextDrop() {
+                StringView next;
+                if (FallingDrops(next) == 0) {
+                    return;
+                }
+                const float off = MiddleOf(next) - MiddleOf("Barrel");
+                if (std::abs(off) > 1.0f) {
+                    Click(off < 0.0f ? "Left" : "Right");
+                }
+            }
+
+            /// The number of the lit bell of `echo-bells`, 0 when none is
+            int LitBell() const {
+                for (int bell = 1; bell <= 4; ++bell) {
+                    if (BECore::Tests::At(Element(Format("Bell{}", bell)).children, 0)->style.visible) {
+                        return bell;
+                    }
+                }
+                return 0;
+            }
+
+            /// Runs frames while `echo-bells` plays its round, and answers the bells that lit up in turn
+            Vector<int> ListenToTheBells() {
+                Vector<int> heard;
+                int lit = LitBell();  // a pressed bell may still be lit, which is no part of the round
+                for (int frame = 0; frame < kRoundFrames && TextOf("Status") != "Your turn"; ++frame) {
+                    Frames(1);
+                    const int now = LitBell();
+                    if (now != 0 && now != lit) {
+                        heard.push_back(now);
+                    }
+                    lit = now;
+                }
+                return heard;
             }
 
             void TearDown() override {
@@ -225,6 +290,70 @@ namespace BECore::Player::Tests {
 
         Click("Restart");
         EXPECT_EQ(lit(), start);
+        EXPECT_EQ(ScriptError(), "");
+    }
+
+    TEST_F(ProjectGameTest, TheBarrelSteeredUnderTheDropsFillsUp) {
+        ASSERT_NO_FATAL_FAILURE(PlayTemplate("rain-barrel"));
+
+        for (int frame = 0; frame < kRoundFrames && TextOf("Status").empty(); ++frame) {
+            Frames(1);
+            SteerUnderTheNextDrop();
+        }
+
+        EXPECT_EQ(ScriptError(), "");
+        EXPECT_EQ(TextOf("Caught"), "Caught 10 / 10");
+        EXPECT_EQ(TextOf("Status"), "The barrel is full. You win!");
+    }
+
+    TEST_F(ProjectGameTest, ABarrelLeftAloneLosesAndRestartsEmpty) {
+        ASSERT_NO_FATAL_FAILURE(PlayTemplate("rain-barrel"));
+
+        for (int frame = 0; frame < kRoundFrames && TextOf("Status").empty(); ++frame) {
+            Frames(1);
+        }
+
+        EXPECT_EQ(TextOf("Missed"), "Missed 3 / 3");
+        EXPECT_EQ(TextOf("Status"), "The rain got away. Try again!");
+        StringView drop;
+        EXPECT_EQ(FallingDrops(drop), 0);
+
+        Click("Restart");
+        EXPECT_EQ(TextOf("Caught"), "Caught 0 / 10");
+        EXPECT_EQ(TextOf("Missed"), "Missed 0 / 3");
+        EXPECT_EQ(TextOf("Status"), "");
+        EXPECT_EQ(ScriptError(), "");
+    }
+
+    TEST_F(ProjectGameTest, EveryRoundOfTheBellsEchoedWins) {
+        ASSERT_NO_FATAL_FAILURE(PlayTemplate("echo-bells"));
+        Click("Start");
+
+        for (size_t round = 1; round <= 6; ++round) {
+            const Vector<int> heard = ListenToTheBells();
+            ASSERT_EQ(heard.size(), round) << ScriptError().data();
+            for (const int bell : heard) {
+                Click(Format("Bell{}", bell));
+            }
+        }
+
+        EXPECT_EQ(ScriptError(), "");
+        EXPECT_EQ(TextOf("Status"), "You echoed all 6 bells. You win!");
+    }
+
+    TEST_F(ProjectGameTest, AWrongBellEndsTheGameUntilStart) {
+        ASSERT_NO_FATAL_FAILURE(PlayTemplate("echo-bells"));
+        Click("Start");
+        const Vector<int> heard = ListenToTheBells();
+        ASSERT_EQ(heard.size(), 1u);
+
+        Click(Format("Bell{}", heard.front() % 4 + 1));
+        EXPECT_EQ(TextOf("Status"), "Wrong bell. Press Start to try again.");
+        Click(Format("Bell{}", heard.front()));
+        EXPECT_EQ(TextOf("Status"), "Wrong bell. Press Start to try again.");
+
+        Click("Start");
+        EXPECT_EQ(ListenToTheBells(), heard);
         EXPECT_EQ(ScriptError(), "");
     }
 

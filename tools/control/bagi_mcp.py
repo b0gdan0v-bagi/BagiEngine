@@ -113,6 +113,8 @@ def project_new(folder: str, name: str, scenes: list[str] | None = None, templat
     template: start from a ready project instead (scenes is then left out):
       "empty": what project_new makes without it.
       "lanterns": Lantern Row, a puzzle of five lanterns, a UI canvas driven by one script.
+      "rain-barrel": Rain Barrel, move a barrel under falling drops; scene nodes moved by one script.
+      "echo-bells": Echo Bells, repeat a growing sequence of lit bells; a script that keeps time.
     Answers the absolute folder, the scenes and the files written.
     """
     return bagi_project.create_project(folder, name, scenes, template)

@@ -43,6 +43,12 @@ OUTSIDE_STEP = 30  # and what an edit of the file from outside changes it to
 NEW_SCRIPT = "assets/scripts/hello.luau"  # in a project that has no script folder yet
 NEW_SCRIPT_STARTED = "hello.luau: started"
 NEW_SCRIPT_TEXT = f'local Hello = {{}}\nfunction Hello:start()\n    print("{NEW_SCRIPT_STARTED}")\nend\nreturn Hello\n'
+BELLS = 4  # of the template echo-bells
+BELL_ROUNDS = 2  # enough to see the tune grow
+DROPS = 4  # of the template rain-barrel
+CAUGHT = 2  # a score reached by steering both ways
+POLLS = 400  # more than a game needs to get where the smoke takes it
+PLAY_ON = {"frames": 1, "dt": 0.1}  # game time between two looks at a game: one frame, since each one costs real time
 EXIT_NO_PROJECT = 2  # kProjectExitUsage
 RUN_TIMEOUT_SECONDS = 60.0  # of a run with no control API: a cook, a refused start
 
@@ -311,20 +317,74 @@ def play_lanterns(client: BagiControlClient) -> None:
     check_status(client, "Light all five lanterns")
 
 
+def text_of(client: BagiControlClient, element: str) -> str:
+    found = find_ui_element(client.call("ui_tree"), element)
+    check(found is not None, f"ui_tree has no {element}")
+    return found["text"]
+
+
+def steer_barrel(client: BagiControlClient) -> None:
+    """One press towards the drop that lands next, when the barrel is not under it."""
+    falling = [f"Drop{i}" for i in range(1, DROPS + 1) if node_value(client, f"Drop{i}", "QuadRendererComponent", "color.a")]
+    if not falling:
+        return
+    drop = max(falling, key=lambda node: node_value(client, node, "TransformComponent", "y"))
+    middles = [node_value(client, node, "TransformComponent", "x") + node_value(client, node, "RectComponent", "width") / 2 for node in (drop, "Barrel")]
+    if abs(middles[0] - middles[1]) > 1:
+        client.call("ui_click", {"name": "Left" if middles[0] < middles[1] else "Right"})
+
+
+def play_rain_barrel(client: BagiControlClient) -> None:
+    for _ in range(POLLS):
+        if text_of(client, "Caught") == f"Caught {CAUGHT} / 10":
+            break
+        steer_barrel(client)
+        client.call("step", PLAY_ON)
+    check(text_of(client, "Caught") == f"Caught {CAUGHT} / 10" and text_of(client, "Missed") == "Missed 0 / 3",
+          f"the steered barrel holds {text_of(client, 'Caught')!r}, {text_of(client, 'Missed')!r}")
+    press(client, "Restart")
+    check(text_of(client, "Caught") == "Caught 0 / 10", "Restart did not empty the barrel")
+
+
+def listen_to_bells(client: BagiControlClient) -> list[str]:
+    """Steps while the round is played and answers the bells that lit up in turn."""
+    heard: list[str] = []
+    lit = None
+    for poll in range(POLLS):
+        tree = client.call("ui_tree")
+        now = next((bell for bell in (f"Bell{i}" for i in range(1, BELLS + 1)) if find_ui_element(tree, bell)["children"][0]["visible"]), None)
+        # What is lit at the first look is the bell just pressed
+        if poll and now is not None and now != lit:
+            heard.append(now)
+        lit = now
+        if find_ui_element(tree, "Status")["text"] == "Your turn":
+            return heard
+        client.call("step", PLAY_ON)
+    raise SmokeFailure(f"the bells never ended their round, heard {heard}")
+
+
+def play_echo_bells(client: BagiControlClient) -> None:
+    press(client, "Start")
+    for round_number in range(1, BELL_ROUNDS + 1):
+        heard = listen_to_bells(client)
+        check(len(heard) == round_number, f"round {round_number} of the bells played {heard}")
+        for bell in heard:
+            press(client, bell)
+    check_status(client, f"Listen: {BELL_ROUNDS + 1} of 6")
+
+
 # How each template that is a game is played; `empty` has nothing to play
-TEMPLATE_GAMES = {"lanterns": play_lanterns}
+TEMPLATE_GAMES = {"lanterns": play_lanterns, "rain-barrel": play_rain_barrel, "echo-bells": play_echo_bells}
 
 
 def check_template(client: BagiControlClient, template: str) -> None:
-    """A project made from a game template is valid content and plays."""
+    """A project made from a game template is valid content and plays, in the Game run mode: no editor to draw, and no `play` to ask for."""
     checked = client.call("content_validate")
     check(not checked["errors"] and not checked["warnings"], f"content_validate of the template {template}: {checked}")
-    client.call("play")
     client.call("step", {"frames": 2})
     TEMPLATE_GAMES[template](client)
     error = node_value(client, "Screen", "ScriptComponent", "error")
     check(error == "", f"the script of the template {template} failed: {error}")
-    client.call("stop")
     check_clean_log(client)
 
 
@@ -378,7 +438,7 @@ def main() -> int:
         for template in games:
             made = work / f"template-{template}"
             create_project(made, f"My {template}", template=template)
-            template_sessions.append((f"template {template}", [*editor, f"--project={made}"], lambda client, headless, template=template: check_template(client, template)))
+            template_sessions.append((f"template {template}", ["--manual-clock", "--game", f"--project={made}"], lambda client, headless, template=template: check_template(client, template)))
 
         return run_smoke(__doc__, [
             ("play", [*editor, f"--project={played}"], check_play),

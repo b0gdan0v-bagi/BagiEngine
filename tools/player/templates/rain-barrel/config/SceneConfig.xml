@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Rain Barrel: the sky, the barrel, a pool of drops and the buttons; the rules are assets/scripts/rain_barrel.luau -->
+<SceneManager contentVersion="8">
+  <scenes>
+    <scene type="Scene" name="Main" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="Bindings">
+          <components>
+            <component type="BindingsComponent" document="GameBindings" />
+          </components>
+        </node>
+        <node name="Sky">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="1280" height="720" />
+            <component type="QuadRendererComponent">
+              <color r="30" g="44" b="70" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="CloudWest">
+          <components>
+            <component type="TransformComponent" x="90" y="122" />
+            <component type="RectComponent" width="300" height="26" />
+            <component type="QuadRendererComponent">
+              <color r="70" g="86" b="120" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="CloudEast">
+          <components>
+            <component type="TransformComponent" x="820" y="140" />
+            <component type="RectComponent" width="340" height="22" />
+            <component type="QuadRendererComponent">
+              <color r="62" g="78" b="110" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="Ground">
+          <components>
+            <component type="TransformComponent" x="0" y="600" />
+            <component type="RectComponent" width="1280" height="120" />
+            <component type="QuadRendererComponent">
+              <color r="44" g="64" b="48" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="Barrel">
+          <components>
+            <component type="TransformComponent" x="570" y="504" />
+            <component type="RectComponent" width="140" height="96" />
+            <component type="QuadRendererComponent">
+              <color r="128" g="82" b="46" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="BandTop">
+          <components>
+            <component type="TransformComponent" x="564" y="522" />
+            <component type="RectComponent" width="152" height="10" />
+            <component type="QuadRendererComponent">
+              <color r="72" g="74" b="84" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="BandBottom">
+          <components>
+            <component type="TransformComponent" x="564" y="572" />
+            <component type="RectComponent" width="152" height="10" />
+            <component type="QuadRendererComponent">
+              <color r="72" g="74" b="84" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="Water">
+          <components>
+            <component type="TransformComponent" x="580" y="504" />
+            <component type="RectComponent" width="120" height="10" />
+            <component type="QuadRendererComponent">
+              <color r="96" g="170" b="230" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="Drop1">
+          <components>
+            <component type="TransformComponent" x="226" y="180" />
+            <component type="RectComponent" width="28" height="44" />
+            <component type="QuadRendererComponent">
+              <color r="120" g="190" b="255" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="Drop2">
+          <components>
+            <component type="TransformComponent" x="626" y="260" />
+            <component type="RectComponent" width="28" height="44" />
+            <component type="QuadRendererComponent">
+              <color r="120" g="190" b="255" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="Drop3">
+          <components>
+            <component type="TransformComponent" x="826" y="340" />
+            <component type="RectComponent" width="28" height="44" />
+            <component type="QuadRendererComponent">
+              <color r="120" g="190" b="255" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="Drop4">
+          <components>
+            <component type="TransformComponent" x="426" y="400" />
+            <component type="RectComponent" width="28" height="44" />
+            <component type="QuadRendererComponent">
+              <color r="120" g="190" b="255" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="Screen" layer="10">
+          <components>
+            <component type="UICanvasComponent" space="SceneView">
+              <elements>
+                <element type="UIElement" name="Caught" anchor="TopLeft" x="24" y="24" width="300" height="56" fontSize="34">
+                  <components>
+                    <component type="UITextComponent" text="Caught 0 / 10" textColor="255,255,255,255" align="Center" verticalAlign="Center" wrap="false" />
+                  </components>
+                </element>
+                <element type="UIElement" name="Missed" anchor="TopLeft" x="340" y="24" width="300" height="56" fontSize="34">
+                  <components>
+                    <component type="UITextComponent" text="Missed 0 / 3" textColor="255,170,150,255" align="Center" verticalAlign="Center" wrap="false" />
+                  </components>
+                </element>
+                <element type="UIElement" name="Status" anchor="TopLeft" x="140" y="220" width="1000" height="64" fontSize="40">
+                  <components>
+                    <component type="UITextComponent" text="" textColor="255,226,150,255" align="Center" verticalAlign="Center" wrap="false" />
+                  </components>
+                </element>
+                <element type="UIElement" name="Restart" anchor="TopRight" x="-24" y="24" width="220" height="96" fontSize="32" color="214,110,52,255" cornerRadius="16">
+                  <components>
+                    <component type="UITextComponent" text="Restart" textColor="255,255,255,255" align="Center" verticalAlign="Center" wrap="false" />
+                    <component type="UIInputClicker" action="BarrelRestart" />
+                  </components>
+                </element>
+                <element type="UIElement" name="Left" anchor="BottomLeft" x="24" y="-14" width="260" height="96" fontSize="32" color="70,96,150,255" cornerRadius="16">
+                  <components>
+                    <component type="UITextComponent" text="Left" textColor="255,255,255,255" align="Center" verticalAlign="Center" wrap="false" />
+                    <component type="UIInputClicker" action="BarrelLeft" />
+                  </components>
+                </element>
+                <element type="UIElement" name="Right" anchor="BottomRight" x="-24" y="-14" width="260" height="96" fontSize="32" color="70,96,150,255" cornerRadius="16">
+                  <components>
+                    <component type="UITextComponent" text="Right" textColor="255,255,255,255" align="Center" verticalAlign="Center" wrap="false" />
+                    <component type="UIInputClicker" action="BarrelRight" />
+                  </components>
+                </element>
+              </elements>
+            </component>
+            <component type="ScriptComponent" script="assets/scripts/rain_barrel.luau" />
+          </components>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>
