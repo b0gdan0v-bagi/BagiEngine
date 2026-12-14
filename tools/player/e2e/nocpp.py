@@ -7,10 +7,13 @@
     python tools/player/e2e/nocpp.py click --out DIR ELEMENT
     python tools/player/e2e/nocpp.py step --out DIR FRAMES [--dt SECONDS]
     python tools/player/e2e/nocpp.py shot --out DIR NAME [--window]
+    python tools/player/e2e/nocpp.py judge --out DIR
+    python tools/player/e2e/nocpp.py run --maker reference (--exe ... | --app ...) [--out DIR]
 
-Each command is a process of its own over one running app: `start` leaves the app running and `finish` stops it. DIR is new or empty and
-outside every git work tree. Exit codes: 0 the step held, 1 it broke, 77 skipped (no macOS, no executable or app, a build without the
-editor).
+Each command is a process of its own over one running app: `start` leaves the app running and `finish` stops it. `judge` starts the program
+anew on what was saved. `run` is the whole check in one process, with the scripted maker in place of a model. DIR is new or empty and outside
+every git work tree. Exit codes: 0 the step held, 1 it broke, 77 skipped (no macOS, window session, executable, app or `mcp` package, a
+build without the editor).
 """
 
 from __future__ import annotations
@@ -18,12 +21,14 @@ from __future__ import annotations
 import argparse
 import base64
 import contextlib
+import importlib.util
 import json
 import os
 import re
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import xml.etree.ElementTree as ElementTree
 from collections.abc import Callable, Iterator
@@ -43,6 +48,7 @@ import runner_check  # noqa: E402
 from bagi_control_client import ControlError  # noqa: E402
 from bagi_session import GameSession, SessionError  # noqa: E402
 from game_process import free_port, log_tail  # noqa: E402
+from headless_check import FAKE_CLAUDE  # noqa: E402
 from png_ops import inside_git_work_tree  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED  # noqa: E402
 
@@ -74,6 +80,22 @@ SHOT_SIZE = 1280
 SHOT_NAME = re.compile(r"[A-Za-z0-9_-]+")
 LOG_LINES_SHOWN = 40
 REPORT_MESSAGE_LIMIT = 300
+JUDGE_FOLDER = "judge"  # the per-user folders and the logs of the judge's own programs
+MANIFEST = "project.xml"
+# What a project folder holds; a file manager's file is no part of anybody's game
+CONTENT_ENTRIES = (MANIFEST, "config", "assets", ".bagi-backup", ".DS_Store")
+# What a program is written in or built to, Luau aside
+CODE_SUFFIXES = frozenset((".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".m", ".mm", ".swift", ".rs", ".cs", ".java", ".go",
+                           ".py", ".js", ".ts", ".lua", ".sh", ".command", ".bat", ".cmd", ".ps1", ".cmake", ".slang", ".metal", ".hlsl", ".glsl",
+                           ".o", ".a", ".so", ".dylib", ".dll", ".exe"))
+PLAY_SECONDS = 4
+FRAMES_PER_SECOND = 60
+MAKERS = ("reference",)
+REFERENCE_STEPS = Path(__file__).with_name("reference_snake.json")
+REFERENCE_SCRIPT = Path(__file__).with_name("reference_snake.luau")  # the text of the `script_write` step, kept readable
+REFERENCE_REQUEST = "Make me a snake game with buttons for the four directions."
+REFERENCE_BUTTON = "Up"
+REFERENCE_TURN_TIMEOUT_SECONDS = 120.0  # a script has nothing to think about
 
 
 class StepFailed(Exception):
@@ -87,6 +109,7 @@ class App:
     pid: int
     port: int
     executable: str
+    start_folder: str  # the working folder a double click gives the program
     project: str
     log: str
 
@@ -173,16 +196,18 @@ def end_of_log(app: App) -> str:
     return f"the end of {app.log}:\n{log_tail(Path(app.log))}"
 
 
-def launch(package: app_smoke.Package, log: Path, project: Path | None) -> tuple[subprocess.Popen, App]:
-    """Starts the package's editor where a double click starts it, in a session of its own, so it outlives this command."""
+def launch(executable: str, start_folder: str, log: Path, project: str, game: bool = False) -> tuple[subprocess.Popen, App]:
+    """Starts the program where a double click starts it, in a session of its own, so it outlives this command: the editor, or the game."""
     port = free_port()
-    command = [str(package.executable), "--control", f"--control-port={port}", "--headless", "--manual-clock", f"--idle-exit={IDLE_EXIT_SECONDS}"]
-    if project is not None:
+    command = [executable, "--control", f"--control-port={port}", "--headless", "--manual-clock", f"--idle-exit={IDLE_EXIT_SECONDS}"]
+    if project:
         command.append(f"--project={project}")
+    if game:
+        command.append("--game")
     with open(log, "wb") as output:
-        process = subprocess.Popen(command, cwd=package.start_folder, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
+        process = subprocess.Popen(command, cwd=start_folder, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
                                    start_new_session=True)
-    return process, App(process.pid, port, str(package.executable), str(project or ""), str(log))
+    return process, App(process.pid, port, executable, start_folder, project, str(log))
 
 
 def connect_when_up(app: App, process: subprocess.Popen) -> GameSession:
@@ -198,6 +223,21 @@ def connect_when_up(app: App, process: subprocess.Popen) -> GameSession:
             if time.monotonic() >= deadline:
                 raise StepFailed(f"{error}; {end_of_log(app)}") from error
         time.sleep(0.1)
+
+
+@contextlib.contextmanager
+def running(executable: str, start_folder: str, log: Path, project: str, game: bool = False) -> Iterator[GameSession]:
+    """A program of one command's own: it quits when the block ends well and is killed otherwise."""
+    process, app = launch(executable, start_folder, log, project, game)
+    try:
+        with contextlib.closing(connect_when_up(app, process)) as session:
+            yield session
+            session.call("quit")
+        process.wait(QUIT_TIMEOUT_SECONDS)
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
 
 
 @contextlib.contextmanager
@@ -227,7 +267,7 @@ def package_of(args: argparse.Namespace, out: Path) -> app_smoke.Package:
 def template_label(package: app_smoke.Package, template: str) -> str:
     """What the New game dialog calls the template: the name in its manifest."""
     templates = package.content / package_desktop.GAME_FOLDER / package_app.TEMPLATES_FOLDER
-    manifest = templates / template / "project.xml"
+    manifest = templates / template / MANIFEST
     if not manifest.is_file():
         raise StepFailed(f"the app has no template {template!r}; it has {sorted(path.name for path in templates.iterdir())}")
     return ElementTree.parse(manifest).getroot().get("name", "")
@@ -252,19 +292,11 @@ def agent_settings(args: argparse.Namespace) -> dict[str, Any]:
 
 def make_project(package: app_smoke.Package, out: Path, project: Path, label: str) -> None:
     """File > New game... in the app started with no project, as a person's first run."""
-    process, app = launch(package, out / NEW_GAME_LOG, None)
-    try:
-        with contextlib.closing(connect_when_up(app, process)) as session:
-            if session.call("status")["runMode"] != app_smoke.EDITOR_RUN_MODE:
-                raise app_smoke.Skipped("this build has no editor")
-            session.call("step", {"frames": FRAMES_AFTER_INPUT})
-            player_smoke.new_game(session, project, label)
-            session.call("quit")
-        process.wait(QUIT_TIMEOUT_SECONDS)
-    finally:
-        if process.poll() is None:
-            process.kill()
-            process.wait()
+    with running(str(package.executable), str(package.start_folder), out / NEW_GAME_LOG, "") as session:
+        if session.call("status")["runMode"] != app_smoke.EDITOR_RUN_MODE:
+            raise app_smoke.Skipped("this build has no editor")
+        session.call("step", {"frames": FRAMES_AFTER_INPUT})
+        player_smoke.new_game(session, project, label)
 
 
 def start(args: argparse.Namespace, out: Path) -> str:
@@ -276,7 +308,7 @@ def start(args: argparse.Namespace, out: Path) -> str:
     project = out / PROJECT_FOLDER
     make_project(package, out, project, label)
 
-    process, app = launch(package, out / APP_LOG, project)
+    process, app = launch(str(package.executable), str(package.start_folder), out / APP_LOG, str(project))
     try:
         write_session(out, app)
         with contextlib.closing(connect_when_up(app, process)) as session:
@@ -298,6 +330,9 @@ def run_start(args: argparse.Namespace, out: Path) -> int:
         return EXIT_FAILED
     if sys.platform != "darwin":
         print("SKIPPED: a macOS app")
+        return EXIT_SKIPPED
+    if not app_smoke.has_window_session():
+        print("SKIPPED: no window session")
         return EXIT_SKIPPED
     given = (args.app or args.exe).expanduser().resolve()
     if not given.exists():
@@ -374,7 +409,7 @@ def say(session: GameSession, out: Path, args: argparse.Namespace) -> str:
     return f"the agent answered {args.text!r}"
 
 
-def on_screen(session: GameSession) -> str:
+def pressable(session: GameSession) -> list[str]:
     """The elements of the game's canvases a person can press, with their captions."""
     found: list[str] = []
 
@@ -390,7 +425,11 @@ def on_screen(session: GameSession) -> str:
         if canvas["visible"]:
             for element in canvas["elements"]:
                 walk(element)
-    return ", ".join(found) or "nothing to press"
+    return found
+
+
+def on_screen(session: GameSession) -> str:
+    return ", ".join(pressable(session)) or "nothing to press"
 
 
 def switch_play(session: GameSession, method: str, wanted: str) -> None:
@@ -458,6 +497,109 @@ def save(session: GameSession, _out: Path, _args: argparse.Namespace) -> str:
     return f"saved {', '.join(files)}"
 
 
+# --- the verdict ---
+
+def check_files(project: Path) -> None:
+    """A game made without C++ is content and Luau scripts, nothing else."""
+    if not (project / MANIFEST).is_file():
+        raise StepFailed(f"{project} has no {MANIFEST}")
+    strangers = [path.name for path in project.iterdir() if path.name not in CONTENT_ENTRIES]
+    code = [path.relative_to(project).as_posix() for path in project.rglob("*")
+            if path.suffix.lower() in CODE_SUFFIXES or path.name == "CMakeLists.txt"]
+    if strangers or code:
+        raise StepFailed(f"the project holds more than content: {', '.join(sorted(code or strangers))}")
+
+
+def check_content(session: GameSession) -> int:
+    """The number of warnings of a content check with no error; the session is an editor's."""
+    session.call("step", {"frames": FRAMES_AFTER_INPUT})
+    report = session.call("content_validate", {"cook": True})
+    if not report["ok"]:
+        found = [f"{finding['node']}: {finding['message']}" for finding in report["findings"] if finding["severity"] == "Error"]
+        raise StepFailed(f"content_validate has errors ({report['errors']}): {'; '.join(found)}")
+    return report["warnings"]
+
+
+def play_alone(session: GameSession) -> str:
+    """Lets the game run with nobody touching it: no problem is logged, the picture moves and there is something to press."""
+
+    def picture() -> str:
+        return session.call("screenshot", {"maxSize": SHOT_SIZE})["png_base64"]
+
+    session.call("step", {"frames": FRAMES_AFTER_INPUT})
+    first = picture()
+    moved = False
+    for _ in range(PLAY_SECONDS):
+        session.call("step", {"frames": FRAMES_PER_SECOND, "dt": 1.0 / FRAMES_PER_SECOND})
+        moved = moved or picture() != first
+    problems = session.call("log_since", {"mark": 0})["lines"]  # warnings and worse, a script's error among them
+    if problems:
+        raise StepFailed(f"the game logged {len(problems)} warnings and errors, the first: {problems[0]['message']}")
+    if not moved:
+        raise StepFailed(f"the picture did not change in {PLAY_SECONDS} s of play")
+    buttons = pressable(session)
+    if not buttons:
+        raise StepFailed("the game has nothing to press")
+    return f"played {PLAY_SECONDS} s with a moving picture and {len(buttons)} things to press"
+
+
+def judge(out: Path) -> str:
+    """The verdict on what the person saved, by programs that have seen nothing of the session."""
+    app = read_session(out)
+    check_files(Path(app.project))
+    folder = out / JUDGE_FOLDER
+    folder.mkdir(exist_ok=True)
+    person_environment(folder, scripted_agent=False)
+    with running(app.executable, app.start_folder, folder / "editor.log", app.project) as session:
+        warnings = check_content(session)
+    with running(app.executable, app.start_folder, folder / "game.log", app.project, game=True) as session:
+        played = play_alone(session)
+    return f"content and scripts only; content_validate has no error ({warnings} warnings); {played}"
+
+
+# --- the whole check ---
+
+def reference_maker() -> list[str]:
+    """The `command` of agent.json for the scripted maker of the reference snake, and, in this process's environment, its steps."""
+    steps = json.loads(REFERENCE_STEPS.read_text(encoding="utf-8"))
+    for tool, arguments in steps:
+        if tool == "script_write":
+            arguments["text"] = REFERENCE_SCRIPT.read_text(encoding="utf-8")
+    os.environ.update({"FAKE_CLAUDE_MODE": "mcp", "FAKE_CLAUDE_STEPS": json.dumps(steps), "FAKE_CLAUDE_STRICT": "1"})
+    return [sys.executable, str(FAKE_CLAUDE)]
+
+
+def run_check(args: argparse.Namespace, out: Path) -> int:
+    source = ["--app", str(args.app)] if args.app else ["--exe", str(args.exe)]
+    used = (out / STEPS_FILE).is_file()  # a folder of another run: start refuses it, and its report stays
+    code = main(["start", "--out", str(out), *source, "--agent-command", *reference_maker()])
+    if code != EXIT_PASSED:  # start has stopped its app
+        if not used and (out / STEPS_FILE).is_file():
+            write_report(out)
+            print((out / REPORT_FILE).read_text(encoding="utf-8"))
+        return code
+    commands = (["say", REFERENCE_REQUEST, "--timeout", str(REFERENCE_TURN_TIMEOUT_SECONDS)], ["save"], ["judge"],
+                ["play"], ["click", REFERENCE_BUTTON], ["stop"])
+    try:
+        for command, *arguments in commands:
+            code = main([command, "--out", str(out), *arguments])
+            if code != EXIT_PASSED:
+                break
+    finally:
+        finished = main(["finish", "--out", str(out)])
+    return code or finished
+
+
+def run_whole(args: argparse.Namespace) -> int:
+    if importlib.util.find_spec("mcp") is None:
+        print("SKIPPED: the scripted maker needs the `mcp` package in this interpreter (.venv/bin/python)")
+        return EXIT_SKIPPED
+    if args.out is not None:
+        return run_check(args, args.out.expanduser().resolve())
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        return run_check(args, Path(folder).resolve() / "run")
+
+
 COMMANDS: dict[str, Callable[[GameSession, Path, argparse.Namespace], str]] = {
     "say": say, "play": play, "stop": stop, "click": click, "step": step, "shot": shot, "log": read_log, "save": save,
 }
@@ -495,10 +637,13 @@ def build_parser() -> argparse.ArgumentParser:
     def command(name: str, text: str) -> argparse.ArgumentParser:
         return commands.add_parser(name, help=text, parents=[common])
 
+    def add_source(to: argparse.ArgumentParser) -> None:
+        source = to.add_mutually_exclusive_group(required=True)
+        source.add_argument("--exe", type=Path, help="a built BagiPlayer with the editor: the app is made from its build")
+        source.add_argument("--app", type=Path, help="an app that exists; a copy of it is run")
+
     starting = command("start", "make the package and a new game, start the app on it and the Chat panel's agent")
-    source = starting.add_mutually_exclusive_group(required=True)
-    source.add_argument("--exe", type=Path, help="a built BagiPlayer with the editor: the app is made from its build")
-    source.add_argument("--app", type=Path, help="an app that exists; a copy of it is run")
+    add_source(starting)
     starting.add_argument("--template", default="empty", help="the id of the template of the new game")
     starting.add_argument("--model", default="sonnet", help="the model of agent.json")
     starting.add_argument("--max-budget-usd", type=float, default=5.0, help="the most one turn may cost")
@@ -517,12 +662,19 @@ def build_parser() -> argparse.ArgumentParser:
     picture.add_argument("--window", action="store_true", help="the whole editor window, not the game's picture")
     command("log", "what the scripts printed, warnings and errors")
     command("save", "save everything unsaved")
+    command("judge", "start the program anew on what was saved and say whether it is a game made without C++")
     command("finish", "quit the app and write report.md")
+    whole = commands.add_parser("run", help="the whole check with a scripted maker")
+    whole.add_argument("--maker", choices=MAKERS, required=True, help="who answers in the Chat panel")
+    whole.add_argument("--out", type=Path, help="the folder of the run; a temporary one when not given")
+    add_source(whole)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "run":
+        return run_whole(args)
     out = args.out.expanduser().resolve()
     if args.command == "start":
         return run_start(args, out)
@@ -531,6 +683,8 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_FAILED
     if args.command == "finish":
         return finish(out)
+    if args.command == "judge":
+        return run_step(out, "judge", lambda: judge(out))
 
     def action() -> str:
         with attached(read_session(out)) as session:

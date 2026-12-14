@@ -18,7 +18,8 @@ def run_with_app(out: Path, pid: int) -> None:
     """A run whose start held, with an app that is the process `pid`."""
     out.mkdir()
     nocpp.record(out, "start", True, "the app runs")
-    nocpp.write_session(out, nocpp.App(pid=pid, port=1, executable=str(out / "BagiPlayer"), project="", log=str(out / "app.log")))
+    nocpp.write_session(out, nocpp.App(pid=pid, port=1, executable=str(out / "BagiPlayer"), start_folder=str(out),
+                                       project=str(out / "project"), log=str(out / "app.log")))
 
 
 def gone_pid() -> int:
@@ -62,3 +63,17 @@ def test_finish_stops_no_process_but_the_app_of_the_session(tmp_path: Path) -> N
     finally:
         other.kill()
         other.wait()
+
+
+def test_the_judge_refuses_a_project_that_holds_code_of_another_language(tmp_path: Path) -> None:
+    out = tmp_path / "run"
+    run_with_app(out, gone_pid())
+    scripts = out / "project" / "assets" / "scripts"
+    scripts.mkdir(parents=True)
+    (out / "project" / "project.xml").write_text("<project/>", encoding="utf-8")
+    (scripts / "snake.luau").write_text("return {}", encoding="utf-8")
+    (scripts / "native.cpp").write_text("", encoding="utf-8")
+
+    assert nocpp.main(["judge", "--out", str(out)]) == 1
+
+    assert "more than content: assets/scripts/native.cpp" in nocpp.read_steps(out)[-1]["message"]

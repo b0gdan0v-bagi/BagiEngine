@@ -82,4 +82,4 @@ ctest `BagiEditorFlatAppSmoke` (the same script with `--flat`, macOS and Windows
 
 `--app <bundle or BagiEngine folder>` runs the same on a package that exists, a release one among them, on a copy.
 
-`e2e/nocpp.py` drives the packaged macOS app as a person without C++ who makes a game with their own agent in the Chat panel (`e2e/CLAUDE.md`).
+`e2e/nocpp.py` drives the packaged macOS app as a person without C++ who makes a game with their own agent in the Chat panel (`e2e/CLAUDE.md`); ctest `BagiEditorNoCppSmoke` (macOS, label `extended`) does it with a scripted maker.

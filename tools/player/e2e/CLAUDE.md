@@ -12,9 +12,12 @@ P=".venv/bin/python tools/player/e2e/nocpp.py"            # bash; --out: a new f
 $P start --out DIR --exe build/macos-debug/bin/BagiPlayer # or --app dist/.../BagiEngine.app (a copy is run)
 $P say --out DIR "make me a snake game"                   # start, say, ... are separate runs of the script
 $P play --out DIR; $P click --out DIR Restart; $P shot --out DIR playing
-$P stop --out DIR; $P save --out DIR; $P finish --out DIR
+$P stop --out DIR; $P save --out DIR; $P judge --out DIR; $P finish --out DIR
+$P run --maker reference --exe build/macos-debug/bin/BagiPlayer   # the whole path with no model; --out keeps DIR
 .venv/bin/python -m pytest tools/player/e2e/tests          # no engine build
 ```
+
+ctest `BagiEditorNoCppSmoke` (macOS, label `extended`) is that `run`: it needs a window session and `slangc`, as the app's smoke does.
 
 `--agent-command .venv/bin/python tools/agentchat/tests/fake_claude.py` is the scripted maker (the `FAKE_CLAUDE_*` variables of `start` reach it); without it the app finds the person's own `claude`, and a `say` spends their account.
 
@@ -22,3 +25,8 @@ $P stop --out DIR; $P save --out DIR; $P finish --out DIR
 - **The app's surroundings** are a friend's (`tools/player/tests/app_smoke.py`: no developer tools, per-user folders in `DIR`), with the `PATH` a double click gives and the person's `HOME` and `CLAUDE_CONFIG_DIR`, so their login works.
 - **The ledger:** every command adds to `DIR/steps.json`; `finish` writes `report.md`, which names the first step that broke. `transcript.md`, `shots/` and `app.log` lie beside it. `DIR/editor/mcp-token` is a secret, one more reason `DIR` is never in a repository.
 - **A press is `ui_click`,** so what a person presses must be an element of a canvas: `play` and `click` list the ones on screen.
+- **`judge` reads only what was saved,** with programs that saw nothing of the session: the project holds content and Luau scripts, `content_validate` has no error, and the game, played with nobody touching it, logs no warning, moves and has something to press. Whether it is a good game is for whoever looks.
+
+## The reference snake
+
+`reference_snake.json` is the calls the scripted maker plays (`FAKE_CLAUDE_STEPS`) and `reference_snake.luau` the script its `script_write` gets. Both were written from what the editor's MCP server says (`guide`, `script_guide`, the types), so a change that breaks them breaks what a maker was told. `run` sets `FAKE_CLAUDE_STRICT`: the panel keeps only some tool rows, so a refused call has to end the turn to be seen.
