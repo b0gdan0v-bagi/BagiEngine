@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root>
+  <skeleton name="gltf_rig">
+    <bones>
+      <item name="root" x="27.9904" y="-56.1603" rotation="-130"/>
+      <item name="mid" parent="0" x="50" rotation="-55" scaleX="1.5"/>
+      <item name="tip" parent="1" x="40" rotation="55"/>
+    </bones>
+    <slots>
+      <item name="body" attachment="body"/>
+      <item name="hand" bone="2" attachment="hand"/>
+    </slots>
+    <skins>
+      <item name="default">
+        <entries>
+          <item>
+            <attachment name="body" kind="Mesh" sprite="body">
+              <uvs>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="0"/>
+                <item value="0.5"/>
+                <item value="1"/>
+                <item value="0.5"/>
+                <item value="0"/>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="0"/>
+              </uvs>
+              <triangles>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="3"/>
+                <item value="0"/>
+                <item value="3"/>
+                <item value="2"/>
+                <item value="2"/>
+                <item value="3"/>
+                <item value="5"/>
+                <item value="2"/>
+                <item value="5"/>
+                <item value="4"/>
+              </triangles>
+              <influenceCounts>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="2"/>
+                <item value="2"/>
+                <item value="2"/>
+                <item value="2"/>
+              </influenceCounts>
+              <influences>
+                <item y="-10"/>
+                <item y="10"/>
+                <item x="45" y="-8.6603" weight="0.25"/>
+                <item bone="1" y="-10" weight="0.75"/>
+                <item x="55" y="8.6603" weight="0.25"/>
+                <item bone="1" y="10" weight="0.75"/>
+                <item bone="1" x="48.1915" y="-5.7358" weight="0.25"/>
+                <item bone="2" y="-10" weight="0.75"/>
+                <item bone="1" x="31.8085" y="5.7358" weight="0.25"/>
+                <item bone="2" y="10" weight="0.75"/>
+              </influences>
+            </attachment>
+          </item>
+          <item slot="1">
+            <attachment name="hand" kind="Mesh" sprite="hand">
+              <uvs>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="0"/>
+                <item value="0"/>
+                <item value="0"/>
+              </uvs>
+              <triangles>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="2"/>
+                <item value="0"/>
+                <item value="2"/>
+                <item value="3"/>
+              </triangles>
+              <positions>
+                <item value="6.8813"/>
+                <item value="-2.6868"/>
+                <item value="13.7217"/>
+                <item value="16.107"/>
+                <item value="23.1187"/>
+                <item value="12.6868"/>
+                <item value="16.2783"/>
+                <item value="-6.107"/>
+              </positions>
+            </attachment>
+          </item>
+        </entries>
+      </item>
+    </skins>
+  </skeleton>
+</root>

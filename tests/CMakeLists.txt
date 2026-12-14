@@ -204,6 +204,14 @@ if(Python3_FOUND)
             COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/skeleton/spine_import.py ${SPINE_FIXTURE}
                 -o ${BAGI_ENGINE_DIR}/tools/skeleton/tests/expected/${SPINE_NAME}.skeleton.xml --check)
     endforeach()
+    # The same for the glTF importer; SkeletonGltfImportTest also holds those files to what the engine's model reader makes of the same .glb
+    file(GLOB GLTF_FIXTURES CONFIGURE_DEPENDS ${BAGI_ENGINE_DIR}/tools/skeleton/tests/fixtures/*.glb)
+    foreach(GLTF_FIXTURE IN LISTS GLTF_FIXTURES)
+        get_filename_component(GLTF_NAME ${GLTF_FIXTURE} NAME_WE)
+        add_test(NAME BagiGltfImport.${GLTF_NAME}
+            COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/skeleton/gltf_import.py ${GLTF_FIXTURE}
+                -o ${BAGI_ENGINE_DIR}/tools/skeleton/tests/expected/${GLTF_NAME}.skeleton.xml --check)
+    endforeach()
     # The hygiene checks read the whole tree and none of them tests behaviour: the full run (<preset>-all) has them, the everyday one does not
     set_tests_properties(BagiThirdPartyNotices BagiIncludeStyle BagiPoolStrings BagiTypesCheck BagiLogCalls BagiHeadersStandalone PROPERTIES LABELS extended)
 endif()

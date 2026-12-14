@@ -1,7 +1,18 @@
-"""Builds the `.glb` files of the importer's tests. The models are the engine's own work; nothing in them comes from elsewhere."""
+#!/usr/bin/env python3
+"""Builds the `.glb` files of the importer's tests and writes the committed fixtures, the same bytes on every run.
+
+    python3 tools/skeleton/tests/make_gltf_fixtures.py
+
+The models are the engine's own work, under the engine's licence (LICENSE); nothing in them comes from elsewhere. Nothing here uses the
+importer's maths, so the numbers a test works out hold the importer to a second opinion.
+"""
 
 import json
+import math
 import struct
+from pathlib import Path
+
+FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 
 BYTE, UNSIGNED_BYTE, SHORT, UNSIGNED_SHORT, UNSIGNED_INT, FLOAT = 5120, 5121, 5122, 5123, 5125, 5126
 COMPONENT_FORMATS = {BYTE: "b", UNSIGNED_BYTE: "B", SHORT: "h", UNSIGNED_SHORT: "H", UNSIGNED_INT: "I", FLOAT: "f"}
@@ -53,3 +64,167 @@ def pack(document: bytes, binary: bytes = b"") -> bytes:
         chunks.append((BINARY_CHUNK, binary + bytes(-len(binary) % 4)))
     body = b"".join(struct.pack("<II", len(data), kind) + data for kind, data in chunks)
     return struct.pack("<4sII", b"glTF", 2, 12 + len(body)) + body
+
+
+# Node values go into the JSON as text: rounded, so that a last-bit difference of a platform's sine changes no byte
+JSON_DECIMALS = 9
+
+
+def about(axis: int, degrees: float) -> tuple:
+    """The quaternion (x, y, z, w) of a turn about one axis (0 X, 1 Y, 2 Z)."""
+    half = math.radians(degrees) / 2.0
+    return (*(math.sin(half) if at == axis else 0.0 for at in range(3)), math.cos(half))
+
+
+def turned(*quaternions: tuple) -> tuple:
+    """The product of quaternions: the last one turns first."""
+    x, y, z, w = 0.0, 0.0, 0.0, 1.0
+    for a, b, c, d in quaternions:
+        x, y, z, w = w * a + x * d + y * c - z * b, w * b - x * c + y * d + z * a, w * c + x * b - y * a + z * d, w * d - x * a - y * b - z * c
+    return (x, y, z, w)
+
+
+def conjugate(quaternion: tuple) -> tuple:
+    x, y, z, w = quaternion
+    return (-x, -y, -z, w)
+
+
+def matrix(translation=(0.0, 0.0, 0.0), rotation=(0.0, 0.0, 0.0, 1.0), scale=(1.0, 1.0, 1.0)) -> list:
+    """The rows of the 4x4 transform of a translation, rotation and scale."""
+    x, y, z, w = rotation
+    turn = (
+        (1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)),
+        (2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)),
+        (2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)),
+    )
+    return [[turn[row][column] * scale[column] for column in range(3)] + [translation[row]] for row in range(3)] + [[0.0, 0.0, 0.0, 1.0]]
+
+
+def product(*matrices: list) -> list:
+    result = matrix()
+    for other in matrices:
+        result = [[sum(result[row][k] * other[k][column] for k in range(4)) for column in range(4)] for row in range(4)]
+    return result
+
+
+def columns(value: list) -> tuple:
+    """A matrix as glTF writes it."""
+    return tuple(value[row][column] for column in range(4) for row in range(4))
+
+
+def node(name: str, translation=None, rotation=None, scale=None, **members) -> dict:
+    values = {"translation": translation, "rotation": rotation, "scale": scale}
+    return {"name": name} | {key: [round(number, JSON_DECIMALS) for number in value] for key, value in values.items() if value is not None} | members
+
+
+def primitive(glb: Glb, positions: list, uvs: list, indices: list, joints: list | None = None, weights: list | None = None) -> dict:
+    attributes = {
+        "POSITION": glb.accessor("VEC3", FLOAT, positions),
+        "NORMAL": glb.accessor("VEC3", FLOAT, [(0.0, 0.0, 1.0)] * len(positions)),
+        "TEXCOORD_0": glb.accessor("VEC2", FLOAT, uvs),
+    }
+    if joints is not None:
+        attributes["JOINTS_0"] = glb.accessor("VEC4", UNSIGNED_BYTE, joints)
+        attributes["WEIGHTS_0"] = glb.accessor("VEC4", FLOAT, weights)
+    return {"attributes": attributes, "indices": glb.accessor("SCALAR", UNSIGNED_SHORT, indices)}
+
+
+# `gltf_rig`: an armature turned, scaled and lifted out of the plane; a chain of three bones, each rolled about its own axis; a strip
+# skinned to it and a quad parented to its last bone. Angles are degrees about Z, counter-clockwise, 0 along +Y.
+ARMATURE_TRANSLATION, ARMATURE_TURN, ARMATURE_SCALE = (0.2, 0.4, 0.1), 30.0, 0.5
+ROOT_HEAD = (0.3, 0.2, 0.0)  # in the armature
+# name: (heading in the armature at bind, roll, length)
+BONES = {"root": (10.0, 35.0, 1.0), "mid": (40.0, 120.0, 0.8), "tip": (-15.0, -70.0, 0.6)}
+# At rest `mid` is turned further and stretched along its axis
+REST_TURN, REST_STRETCH = 25.0, 1.5
+HALF_STRIP = 0.2
+HAND_HALF = (0.2, 0.1)
+
+
+def along(heading: float, distance: float, side: float = 0.0) -> tuple:
+    """The vector `distance` along a heading and `side` to its left."""
+    angle = math.radians(heading)
+    return (-distance * math.sin(angle) - side * math.cos(angle), distance * math.cos(angle) - side * math.sin(angle), 0.0)
+
+
+def rig_heads() -> dict:
+    """Where each bone of `gltf_rig` starts at bind, in the armature."""
+    heads, at = {}, ROOT_HEAD
+    for name, (heading, _, length) in BONES.items():
+        heads[name] = at
+        at = tuple(a + b for a, b in zip(at, along(heading, length)))
+    return heads
+
+
+def in_the_mesh(point: tuple) -> tuple:
+    """A point of the armature in the space of the skinned mesh: that of the world at bind."""
+    armature = matrix(ARMATURE_TRANSLATION, about(2, ARMATURE_TURN), (ARMATURE_SCALE,) * 3)
+    return tuple(sum(row[k] * value for k, value in enumerate((*point, 1.0))) for row in armature[:3])
+
+
+def rig() -> bytes:
+    glb = Glb()
+    heads = rig_heads()
+    orientation = {name: turned(about(2, heading), about(1, roll)) for name, (heading, roll, _) in BONES.items()}
+
+    # From the mesh to the joint: the inverse of armature * head * orientation
+    scale = (1.0 / ARMATURE_SCALE,) * 3
+    unarmature = product(matrix(scale=scale), matrix(rotation=about(2, -ARMATURE_TURN)), matrix(tuple(-value for value in ARMATURE_TRANSLATION)))
+    inverse_bind = {
+        name: product(matrix(rotation=conjugate(orientation[name])), matrix(tuple(-value for value in heads[name])), unarmature) for name in BONES
+    }
+
+    # The strip: two vertices across the root's head, two across mid's, two across tip's
+    positions, uvs = [], []
+    for row, (heading, head) in enumerate((BONES[name][0], heads[name]) for name in ("root", "mid", "tip")):
+        for u, side in enumerate((HALF_STRIP, -HALF_STRIP)):
+            positions.append(in_the_mesh(tuple(a + b for a, b in zip(head, along(heading, 0.0, side)))))
+            uvs.append((float(u), 1.0 - row / 2.0))
+    # The joints of the skin are not in parents-first order: 0 tip, 1 root, 2 mid
+    joints = [(1, 0, 0, 0)] * 2 + [(1, 2, 0, 0)] * 2 + [(2, 0, 0, 0)] * 2
+    weights = [(1.0, 0.0, 0.0, 0.0)] * 2 + [(0.25, 0.75, 0.0, 0.0)] * 4
+    strip = primitive(glb, positions, uvs, [0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4], joints, weights)
+
+    half_x, half_y = HAND_HALF
+    quad = primitive(glb, [(-half_x, -half_y, 0.0), (half_x, -half_y, 0.0), (half_x, half_y, 0.0), (-half_x, half_y, 0.0)],
+                     [(0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0)], [0, 1, 2, 0, 2, 3])
+    body_mesh = glb.add("meshes", {"name": "body", "primitives": [strip]})
+    hand_mesh = glb.add("meshes", {"name": "hand", "primitives": [quad]})
+
+    def bind_local(name: str, parent: str) -> tuple:
+        return turned(conjugate(orientation[parent]), orientation[name])
+
+    # mid at rest: turned about the armature's Z from its bind orientation
+    mid_rest = turned(conjugate(orientation["root"]), about(2, REST_TURN), orientation["mid"])
+    unroll = conjugate(about(1, BONES["tip"][1]))
+    hand_translation = tuple(sum(row[k] * value for k, value in enumerate((0.1, 0.3, 0.0))) for row in matrix(rotation=unroll)[:3])
+
+    # Children before parents in the file; the two mesh nodes come after the bones and the armature
+    body_node, hand_node = 4, 5
+    tip = glb.add("nodes", node("tip", (0.0, BONES["mid"][2], 0.0), bind_local("tip", "mid"), children=[hand_node]))
+    mid = glb.add("nodes", node("mid", (0.0, BONES["root"][2], 0.0), mid_rest, (1.0, REST_STRETCH, 1.0), children=[tip]))
+    root = glb.add("nodes", node("root", ROOT_HEAD, orientation["root"], children=[mid]))
+    armature = glb.add("nodes", node("armature", ARMATURE_TRANSLATION, about(2, ARMATURE_TURN), (ARMATURE_SCALE,) * 3, children=[root, body_node]))
+    # The transform of a skinned mesh's own node moves nothing
+    glb.add("nodes", node("body", (3.0, -2.0, 0.0), mesh=body_mesh, skin=0))
+    glb.add("nodes", node("hand", hand_translation, turned(unroll, about(2, 20.0)), mesh=hand_mesh))
+    glb.document["scenes"] = [{"nodes": [armature]}]
+    glb.document["scene"] = 0
+
+    order = ("tip", "root", "mid")
+    matrices = glb.accessor("MAT4", FLOAT, [columns(inverse_bind[name]) for name in order])
+    glb.add("skins", {"joints": [tip, root, mid], "inverseBindMatrices": matrices})
+    return glb.bytes()
+
+
+# The committed fixtures, by the name of the file
+FIXTURES = {"gltf_rig": rig}
+
+
+def main() -> None:
+    for name, build in FIXTURES.items():
+        (FIXTURES_DIR / f"{name}.glb").write_bytes(build())
+
+
+if __name__ == "__main__":
+    main()

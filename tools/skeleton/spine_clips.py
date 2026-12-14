@@ -1,4 +1,4 @@
-"""The animations of a Spine JSON export as the engine's clips (tools/skeleton/CLAUDE.md, "Clips").
+"""The animations of a Spine JSON export as the engine's clips (tools/skeleton/CLAUDE.md, "Spine clips").
 
 A timeline is read into one list of `Point` per value it carries, already in the engine's space, then the values of an engine channel are merged
 into keys, which hold one curve for all of them. Written from the public description of the export format only. Standard library only.

@@ -1,9 +1,4 @@
-#include <BECore/File/Path.h>
-#include <BECore/Reflection/XmlDeserializer.h>
-#include <BECore/Skeleton2D/SkeletonLoader.h>
-#include <BECore/Skeleton2D/SkeletonPose.h>
-#include <BECore/Skeleton2D/SkeletonSampler.h>
-#include <BECore/Skeleton2D/SkeletonSkinning.h>
+#include <BECore/SkeletonTest/SkeletonImportExpected.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <gtest/gtest.h>
@@ -16,69 +11,7 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr float kTolerance = 1e-4f;
-
-        /// A file the reader and the validator take with nothing to report, not even an unknown key; empty (and a failure) otherwise
-        SkeletonData ReadExpected(const char* file) {
-            const Path path = Path(__FILE__).Parent().Parent().Parent() / "tools" / "skeleton" / "tests" / "expected" / file;
-            XmlDeserializer deserializer;
-            deserializer.SetDiagnostics(DiagnosticsMode::Warn);
-            if (!deserializer.LoadFromFile(path)) {
-                ADD_FAILURE() << path.CStr() << " does not read";
-                return {};
-            }
-            auto skeleton = ReadSkeletonData(deserializer);
-            if (!skeleton) {
-                ADD_FAILURE() << path.CStr() << ": " << skeleton.error().c_str();
-                return {};
-            }
-            deserializer.FinishLoad();
-            for (const DeserializeError& warning : deserializer.GetWarnings()) {
-                ADD_FAILURE() << warning.path.c_str() << ": " << warning.errorMessage.c_str();
-            }
-            return std::move(*skeleton);
-        }
-
-        /// The world vertices of what the setup pose shows in @p slotName with @p skins on
-        Vector<Vec2> SetupVertices(const SkeletonData& data, PoolString slotName, Span<const uint32_t> skins = {}) {
-            const Optional<uint32_t> slot = data.FindSlot(slotName);
-            if (!slot) {
-                ADD_FAILURE() << "no slot " << slotName.CStr();
-                return {};
-            }
-            const SkeletonAttachment* attachment = ResolveAttachment(data, skins, *slot, data.slots[*slot].attachment);
-            if (attachment == nullptr) {
-                ADD_FAILURE() << "the slot " << slotName.CStr() << " shows nothing";
-                return {};
-            }
-            SkeletonPose pose(data);
-            pose.ComputeWorld();
-            Vector<Vec2> vertices(GetAttachmentVertexCount(*attachment));
-            EXPECT_TRUE(ComputeAttachmentVertices(data, pose, *slot, *attachment, {vertices.data(), vertices.size()}));
-            return vertices;
-        }
-
-        void ExpectVertices(const Vector<Vec2>& actual, std::initializer_list<Vec2> expected) {
-            ASSERT_EQ(actual.size(), expected.size());
-            size_t index = 0;
-            for (const Vec2 point : expected) {
-                EXPECT_NEAR(actual[index].x, point.x, kTolerance) << "vertex " << index;
-                EXPECT_NEAR(actual[index].y, point.y, kTolerance) << "vertex " << index;
-                ++index;
-            }
-        }
-
-        /// The setup pose with @p clipName of @p data sampled over it at @p time
-        SkeletonPose Sampled(const SkeletonData& data, PoolString clipName, float time) {
-            SkeletonPose pose(data);
-            const Optional<uint32_t> clip = data.FindClip(clipName);
-            if (!clip) {
-                ADD_FAILURE() << "no clip " << clipName.CStr();
-                return pose;
-            }
-            SampleClip(data, data.clips[*clip], time, pose, 1.0f);
-            return pose;
-        }
+        constexpr float kTolerance = kImportTolerance;
 
         void ExpectDrawOrder(SkeletonPose& pose, std::initializer_list<uint32_t> expected) {
             const Span<uint32_t> order = pose.DrawOrder();
