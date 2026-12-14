@@ -3,6 +3,7 @@ line refuses. The tools of the system are stood in for, so these run on any host
 
 import os
 import plistlib
+import shlex
 from pathlib import Path
 
 import pytest
@@ -392,6 +393,19 @@ def test_a_game_app_is_made_on_macos_only(tmp_path, capsys, system):
 
     assert code == 1
     assert last_line(capsys).startswith("== export failed: ")
+
+
+def test_the_macos_job_hands_on_the_zip_that_its_export_makes():
+    tomllib = pytest.importorskip("tomllib")  # Python 3.11
+    pipelines = tomllib.loads((export.ENGINE_DIR / "pipelines.toml").read_text(encoding="utf-8"))["pipelines"]
+    job = pipelines["desktop"]["jobs"]["macos"]
+    step = next(step for step in job["steps"] if "export.py" in step)
+    words = shlex.split(step.replace("${params.config}", "release"))
+
+    args = export.parse_arguments(words[words.index("build"):])
+
+    assert args.app and args.game
+    assert job["artifacts"]["package"] == f"{args.out.as_posix()}/{package_app.game_zip_name(args.target)}"
 
 
 @pytest.mark.skipif(os.name == "nt", reason="an app is started on macOS")

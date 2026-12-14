@@ -150,9 +150,10 @@ def friend_environment(work: Path) -> None:
 
 
 @contextlib.contextmanager
-def running(package: Package, work: Path, flags: list[str]) -> Iterator[tuple]:
-    """(client, process) of the package's editor with the control API, started where a double click starts it. Quits it and reads its
-    log when the block ends well: no line of a Warning or worse is allowed, and engine.log must lie in the user folder."""
+def running(package: Package, work: Path, flags: list[str], run_mode: str = EDITOR_RUN_MODE) -> Iterator[tuple]:
+    """(client, process) of the package's program with the control API, started where a double click starts it and checked to run in
+    `run_mode`. Quits it and reads its log when the block ends well: no line of a Warning or worse is allowed, and engine.log must lie
+    in the user folder."""
     port = free_port()
     log = work / "user" / "engine.log"
     log.unlink(missing_ok=True)
@@ -160,8 +161,9 @@ def running(package: Package, work: Path, flags: list[str]) -> Iterator[tuple]:
         client = process.connect(port)
         try:
             status = client.call("status")
-            if status["runMode"] != EDITOR_RUN_MODE:
+            if run_mode == EDITOR_RUN_MODE and status["runMode"] != run_mode:
                 raise Skipped(f"this build has no editor: it runs in the {status['runMode']} mode")
+            check(status["runMode"] == run_mode, f"the app runs in the {status['runMode']} mode, not in {run_mode}")
             yield client, process
             client.call("quit")
             code = process.stop()

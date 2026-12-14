@@ -25,6 +25,21 @@ if(ENGINE_BUILD_TESTS)
     )
     be_add_game_control_tests(BagiDemo SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/demo_smoke.py)
     be_add_game_cook_test(BagiDemo)
+    # BagiDemoAppSmoke: the macOS app of the demo, made from this build and run as on another person's Mac (tools/export/CLAUDE.md,
+    # "A game's app"). Not for a sanitizer build, whose runtime library no package carries
+    if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND Python3_FOUND AND ENGINE_WITH_REMOTE_CONTROL AND NOT ENGINE_SANITIZE AND NOT ENGINE_FUZZ
+       AND NOT CMAKE_CONFIGURATION_TYPES)
+        add_test(NAME BagiDemoAppSmoke COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/demo_app_smoke.py
+                 --exe $<TARGET_FILE:BagiDemo>)
+        # TIMEOUT: the shaders of a package are cooked anew on a machine whose shader cache is empty
+        set_tests_properties(BagiDemoAppSmoke PROPERTIES
+            SKIP_RETURN_CODE 77
+            TIMEOUT 300
+            RESOURCE_LOCK bagi_control_smoke
+            LABELS "smoke;extended"
+            ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
+        )
+    endif()
     # BagiDemoScenario.title: sets the title text over the control API and compares the picture with references/title.png
     # (tolerance in the scenario file), the model of a scenario with a reference picture that guide/test-a-game.md excerpts.
     be_add_game_scenario_tests(BagiDemo DIR tests/scenarios)

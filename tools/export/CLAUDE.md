@@ -88,6 +88,8 @@ The signature has no identity and nothing is notarised, so a downloaded app is o
 
 **The icon** of either app is `<game root>/macos/AppIcon.icns` when the game has one, else `macos/AppIcon.icns` here, copied before the bundle is signed.
 
+ctest `BagiDemoAppSmoke` runs the demo's app (`tools/demo/CLAUDE.md`, "Tests").
+
 ## The Windows package
 
 The same command on Windows. The build takes `windows-clang-release` (`windows-clang-debug`) with the editor on and everything inside the executable: the static release C runtime, SDL, SDL_image and its codecs (the shape of the mixin `asan-windows-crt` of `CMakePresets.json`), because a clean Windows has no compiler runtime. In `<project>/dist/<target>-app`:
