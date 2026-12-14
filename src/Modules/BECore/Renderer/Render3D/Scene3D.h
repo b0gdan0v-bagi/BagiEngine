@@ -50,6 +50,8 @@ namespace BECore {
         Camera3D camera;
         DirectionalLight light;
         Ambient ambient;
+        /// Point and spot lights; the renderer chooses which of them the picture and each instance take (LocalLightSelection)
+        Vector<LocalLight> localLights;
         Vector<MeshInstance> instances;
     };
 

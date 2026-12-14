@@ -9,7 +9,7 @@
 
 namespace BECore {
 
-    /// The volume a `projection * view` keeps, as six planes, for culling boxes. The projection may be a perspective or an orthographic one
+    /// The volume a `projection * view` keeps, as six planes, for culling boxes and spheres. The projection may be a perspective or an orthographic one
     class Frustum {
     public:
         [[nodiscard]] static Frustum FromViewProjection(const Mat4& viewProjection) {
@@ -36,6 +36,17 @@ namespace BECore {
             for (const Vec4& plane : _planes) {
                 const float reach = std::abs(plane.x) * half.x + std::abs(plane.y) * half.y + std::abs(plane.z) * half.z;
                 if (Dot(plane.XYZ(), center) + plane.w + reach < 0.0f) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /// The same for a sphere: false only when the whole of it is outside one of the planes; one with a NaN is kept
+        [[nodiscard]] bool Intersects(const Vec3& center, float radius) const {
+            for (const Vec4& plane : _planes) {
+                // The planes are not unit, so the radius is measured in their length
+                if (Dot(plane.XYZ(), center) + plane.w + radius * plane.XYZ().Length() < 0.0f) {
                     return false;
                 }
             }

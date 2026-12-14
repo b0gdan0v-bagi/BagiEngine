@@ -6,6 +6,7 @@
 #include <BECore/Math/Vec3.h>
 #include <BECore/Math/Vec4.h>
 #include <BECore/Renderer/Gpu/GpuTypes.h>
+#include <BECore/Types/Types.h>
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -76,6 +77,65 @@ namespace BECore {
         layout.AddAttribute(kInstanceUvRectLocation, VertexFormat::Float4, offsetof(InstanceData, uvRect));
         layout.AddAttribute(kInstanceParamsLocation, VertexFormat::Float4, offsetof(InstanceData, params));
         return layout;
+    }
+
+    /// The local lights of one picture, at most. The shaders' copy is in `config/shaders/LocalLights.slangh`
+    constexpr uint32_t kMaxLocalLights = 32;
+    /// The local lights one instance takes, at most
+    constexpr uint32_t kMaxLightsPerObject = 8;
+
+    /// One local light as the lit shader reads it
+    struct LocalLightData {
+        Vec4 positionRange;  ///< xyz: the place, world space; w: 1 / range^2
+        Vec4 colorOffset;    ///< rgb: linear colour times the intensity; w: the offset of the cone
+        Vec4 axisScale;      ///< xyz: unit, the way a spot travels; w: the scale of the cone. A point light is scale 0, offset 1
+    };
+    static_assert(sizeof(LocalLightData) == 48 && std::is_standard_layout_v<LocalLightData> && std::is_trivially_copyable_v<LocalLightData>, "LocalLightData goes to the GPU as it is");
+
+    /// The lights one instance takes, as its data carries them
+    struct ObjectLights {
+        Vec4 indices;        ///< into the picture's lights, two to a float: `low + high * kLightIndexBase`
+        uint32_t count = 0;  ///< how many of them are meant
+    };
+
+    constexpr uint32_t kLightIndexBase = 256;
+    constexpr uint32_t kLightIndicesPerFloat = 2;
+    static_assert(kMaxLocalLights <= kLightIndexBase, "an index of a picture light fits its half of a float");
+    static_assert(kMaxLightsPerObject == kLightIndicesPerFloat * 4, "the indices of an instance fill a Vec4");
+
+    /// @p indices of picture lights, at most kMaxLightsPerObject of them
+    [[nodiscard]] inline ObjectLights PackObjectLights(Span<const uint8_t> indices) {
+        ASSERT(indices.size() <= kMaxLightsPerObject, "an instance takes no more lights than its data holds");
+        Array<uint32_t, 4> packed{};
+        for (uint32_t i = 0; i < indices.size(); ++i) {
+            packed[i / kLightIndicesPerFloat] += i % kLightIndicesPerFloat == 0 ? indices[i] : indices[i] * kLightIndexBase;
+        }
+        return {Vec4{static_cast<float>(packed[0]), static_cast<float>(packed[1]), static_cast<float>(packed[2]), static_cast<float>(packed[3])}, static_cast<uint32_t>(indices.size())};
+    }
+
+    /// The index of light @p slot of @p packed (ObjectLights::indices)
+    [[nodiscard]] inline uint32_t UnpackLightIndex(const Vec4& packed, uint32_t slot) {
+        const Array<float, 4> floats{packed.x, packed.y, packed.z, packed.w};
+        const uint32_t pair = static_cast<uint32_t>(floats[slot / kLightIndicesPerFloat]);
+        return slot % kLightIndicesPerFloat == 0 ? pair % kLightIndexBase : pair / kLightIndexBase;
+    }
+
+    /// The falloff of a local light does not grow nearer than this, so that a surface at the lamp is not infinitely bright
+    constexpr float kLightMinDistance = 0.01f;
+
+    /// The share of a local light's intensity that reaches a point: inverse square, brought to 0 at the range. The lit Slang shader must compute
+    /// the same (glTF `KHR_lights_punctual`).
+    [[nodiscard]] inline float LocalLightFalloff(float distanceSquared, float inverseRangeSquared) {
+        const float ratio = distanceSquared * inverseRangeSquared;
+        const float window = std::clamp(1.0f - ratio * ratio, 0.0f, 1.0f);
+        return window * window / std::max(distanceSquared, kLightMinDistance * kLightMinDistance);
+    }
+
+    /// The share a spot gives at the angle of cosine @p cosine from its axis, with LocalLightData's scale and offset. The lit Slang shader must
+    /// compute the same.
+    [[nodiscard]] inline float SpotFactor(float cosine, float scale, float offset) {
+        const float share = std::clamp(cosine * scale + offset, 0.0f, 1.0f);
+        return share * share;
     }
 
     static_assert(sizeof(ShadowPassConstants) == 64 && sizeof(ShadowedFrameConstants) == 192, "the layout of the shadow shaders' constants");

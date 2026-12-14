@@ -6,7 +6,7 @@ Small value types, header-only except `Color`: `Vec2`, `IVec2`, `Vec3`, `Vec4`, 
 
 `Ray3` is a 3D ray whose direction is not normalized: a parameter survives an affine map, so a pick compares hits of meshes of different scales. `Camera3D::MakeRay()` gives one whose parameter is the view depth.
 
-`Aabb` is an axis-aligned box (`TransformBounds()`: the box around it moved). `Frustum` is what a `projection * view` keeps, perspective or orthographic; its box test is for culling, so it errs toward keeping.
+`Aabb` is an axis-aligned box (`TransformBounds()`: the box around it moved). `Frustum` is what a `projection * view` keeps, perspective or orthographic; its box and sphere tests are for culling, so they err toward keeping.
 
 `MakeSinCos` (`SinCos.h`) is the sine and the cosine inline, for code that turns very many things a frame; elsewhere `std::sin` and `std::cos` do.
 

@@ -56,6 +56,15 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(FrustumTest, ASphereIsOutOnlyWhenTheWholeOfItIsPastAPlane) {
+        // At a depth of 5 the right plane is at x = 5, and its normal leans at 45 degrees: the plane is 2 / sqrt(2) from x = 7
+        const Frustum frustum = Perspective();
+        EXPECT_TRUE(frustum.Intersects(Vec3{7.0f, 0.0f, -5.0f}, 1.5f));
+        EXPECT_FALSE(frustum.Intersects(Vec3{7.0f, 0.0f, -5.0f}, 1.3f));
+        EXPECT_TRUE(frustum.Intersects(Vec3{0.0f, 0.0f, 1.0f}, 2.5f));
+        EXPECT_FALSE(frustum.Intersects(Vec3{0.0f, 0.0f, 1.0f}, 1.5f));
+    }
+
     TEST(FrustumTest, TheNearPlaneIsAtDepthZeroOfTheClipVolume) {
         // Between the camera and the near plane: a test that took the depth from -w to w would keep it
         EXPECT_FALSE(Perspective().Intersects({{-0.1f, -0.1f, -0.8f}, {0.1f, 0.1f, -0.6f}}));
