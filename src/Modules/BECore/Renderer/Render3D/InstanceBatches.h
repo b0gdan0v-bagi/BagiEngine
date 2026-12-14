@@ -87,6 +87,13 @@ namespace BECore {
             bool operator==(const Key&) const = default;
         };
 
+        /// Positions of `_order` next to each other whose lit draw binds the same, across the end of the opaque ones too; made with the order, so a frame only counts the drawn instances of each run
+        struct Run {
+            InstanceBatch draw;  ///< without its instances
+            uint32_t begin = 0;
+            uint32_t end = 0;
+        };
+
         /// An opaque instance while the order is being made
         struct Gathered {
             Key key;
@@ -101,19 +108,24 @@ namespace BECore {
         void MakeOrder(Span<const MeshInstance> instances);
         /// Fills `_joints` and says in `_firstJoints` where those of each instance of the list begin
         void GatherJoints(Span<const MeshInstance> instances, Span<const uint8_t> visibility);
-        /// Appends the data of @p instance, whose joint matrices begin at @p firstJoint, and returns its place
-        uint32_t AddData(const MeshInstance& instance, uint32_t firstJoint, const ObjectLights& lights);
+        /// Appends the data of @p instance, whose joint matrices begin at @p firstJoint
+        void AddData(const MeshInstance& instance, uint32_t firstJoint, const ObjectLights& lights);
+        /// Cuts `_order` into `_runs`
+        void MakeRuns();
         /// Gives every element of `_gathered` the first indices of its groups
         void FindFirsts();
 
         Vector<Key> _keys;
         Vector<uint32_t> _order;  ///< the list indices of the instances with a mesh, in draw order
+        Vector<Run> _runs;
         Vector<InstanceData> _data;
         Vector<InstanceBatch> _litDraws;
         Vector<InstanceBatch> _shadowDraws;
         Vector<Gathered> _gathered;
         Vector<Mat4> _joints;
         Vector<uint32_t> _firstJoints;  ///< by list index; 0 for a static instance
+        /// SrgbToLinear() of every byte, since a tint is converted for every instance of every frame and the function takes a power
+        Array<float, kSrgbByteValues> _srgbToLinear = MakeSrgbToLinearTable();
     };
 
 }  // namespace BECore
