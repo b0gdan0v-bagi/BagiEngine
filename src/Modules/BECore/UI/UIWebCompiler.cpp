@@ -1,6 +1,7 @@
 #include "UIWebCompiler.h"
 
 #include <BECore/Config/StringXmlWriter.h>
+#include <BECore/UI/UIColor.h>
 #include <BECore/UI/UICssParser.h>
 #include <BECore/UI/UIHtmlParser.h>
 #include <BECore/UI/UIImageComponent.h>
@@ -152,12 +153,12 @@ namespace BECore {
         /// `-be-text-outline` (width in pixels, colour) and `text-shadow` (offsets in pixels, colour) after parsing
         struct TextOutlineValue {
             float width = 0.0f;
-            UIWebText::WebColor color;
+            UIColor color;
         };
         struct TextShadowValue {
             float offsetX = 0.0f;
             float offsetY = 0.0f;
-            UIWebText::WebColor color;
+            UIColor color;
         };
 
         /// A `transition` value: the seconds of each kind of change it names (not set: not named) and the easing of the fade and the slide
@@ -194,19 +195,19 @@ namespace BECore {
             String flexDirection;
             Optional<bool> wrapChildren;
             String alignItems;
-            Optional<UIWebText::WebColor> background;
+            Optional<UIColor> background;
             String sprite;
             Optional<UIWebText::GradientSpec> gradient;
             Optional<UICorners> cornerRadius;
             Optional<float> borderWidth;
-            Optional<UIWebText::WebColor> borderColor;
+            Optional<UIColor> borderColor;
             bool borderHidden = false;  ///< `border-style: none`
             Optional<UIWebText::BoxShadows> shadows;
-            Optional<UIWebText::WebColor> highlight;
+            Optional<UIColor> highlight;
             Optional<UIPartShape> partShape;
             Optional<UIEdges> slice;
             Optional<bool> pointerEvents;
-            Optional<UIWebText::WebColor> textColor;
+            Optional<UIColor> textColor;
             Optional<float> fontSize;
             String fontPath;
             String fontFamily;  ///< a name of the `families` table of TextConfig.xml, which the compiler does not know: a name nobody registered is the label's warning at run time
@@ -221,14 +222,14 @@ namespace BECore {
             Optional<bool> wrapText;
             Optional<float> lineHeightRatio;
             Optional<float> lineHeightPixels;
-            Optional<UIWebText::WebColor> trackColor;
-            Optional<UIWebText::WebColor> fillColor;
-            Optional<UIWebText::WebColor> thumbColor;
-            Optional<UIWebText::WebColor> iconColor;
-            Optional<UIWebText::WebColor> caretColor;
-            Optional<UIWebText::WebColor> placeholderColor;
-            Optional<UIWebText::WebColor> selectionColor;
-            Optional<UIWebText::WebColor> focusColor;
+            Optional<UIColor> trackColor;
+            Optional<UIColor> fillColor;
+            Optional<UIColor> thumbColor;
+            Optional<UIColor> iconColor;
+            Optional<UIColor> caretColor;
+            Optional<UIColor> placeholderColor;
+            Optional<UIColor> selectionColor;
+            Optional<UIColor> focusColor;
             Optional<float> opacity;
             Optional<TransitionValue> transition;
             Optional<float> transitionScale;
@@ -493,7 +494,7 @@ namespace BECore {
             return false;
         }
 
-        bool ParseColorInto(StringView value, Optional<UIWebText::WebColor>& out) {
+        bool ParseColorInto(StringView value, Optional<UIColor>& out) {
             const auto color = UIWebText::ParseColor(value);
             if (color) {
                 out = *color;
@@ -724,7 +725,7 @@ namespace BECore {
                      }
                  }
                  // The shorthand resets what it does not name
-                 r.background = parsed.background ? parsed.background : Optional<UIWebText::WebColor>{Color{0, 0, 0, 0}};
+                 r.background = parsed.background ? parsed.background : Optional<UIColor>{Color{0, 0, 0, 0}};
                  r.sprite = parsed.sprite;
                  r.gradient = parsed.gradient;
                  return true;
@@ -750,7 +751,7 @@ namespace BECore {
                  }
                  r.borderHidden = false;
                  r.borderWidth = border->width;
-                 r.borderColor = border->none ? Optional<UIWebText::WebColor>{} : Optional<UIWebText::WebColor>{border->color};
+                 r.borderColor = border->none ? Optional<UIColor>{} : Optional<UIColor>{border->color};
                  return true;
              }},
             {"border-width",
@@ -917,7 +918,7 @@ namespace BECore {
                  }
                  float numbers[TextShadowMaxNumbers] = {};
                  size_t numberCount = 0;
-                 Optional<UIWebText::WebColor> color;
+                 Optional<UIColor> color;
                  for (const StringView word : UIWebText::SplitWords(shadows[0])) {
                      if (const auto pixels = UIWebText::ParsePixels(word)) {
                          if (numberCount == TextShadowMaxNumbers) {
@@ -1863,9 +1864,9 @@ namespace BECore {
                 // A gradient replaces the background color (CSS paints the image over the color); its start is the `color` of the element
                 const bool hasFill = r.gradient ? r.gradient->start.IsVisible() : (r.background && r.background->IsVisible());
                 if (r.gradient) {
-                    attrs.Set("color", UIWebText::FormatWebColor(r.gradient->start));
+                    attrs.Set("color", UIText::FormatColorRef(r.gradient->start));
                 } else if (hasFill) {
-                    attrs.Set("color", UIWebText::FormatWebColor(*r.background));
+                    attrs.Set("color", UIText::FormatColorRef(*r.background));
                 }
                 AddBox(attrs, r, node.kind, report);
                 AddTransition(attrs, r, report);
@@ -2036,13 +2037,13 @@ namespace BECore {
                 const bool borderWanted = !r.borderHidden && r.borderWidth && *r.borderWidth > 0.0f;
                 if (borderWanted && r.borderColor) {
                     attrs.Set("borderWidth", Number(*r.borderWidth));
-                    attrs.Set("borderColor", UIWebText::FormatWebColor(*r.borderColor));
+                    attrs.Set("borderColor", UIText::FormatColorRef(*r.borderColor));
                 } else if (borderWanted) {
                     Note(report, "a border needs a color: `border: 1px solid <color>` or `border-color`");
                 }
                 if (r.gradient) {
                     attrs.Set("gradientDirection", r.gradient->direction == UIGradientDirection::Horizontal ? "Horizontal" : "Vertical");
-                    attrs.Set("gradientColor", UIWebText::FormatWebColor(r.gradient->end));
+                    attrs.Set("gradientColor", UIText::FormatColorRef(r.gradient->end));
                 }
                 if (r.shadows && r.shadows->count > 0) {
                     // CSS paints the first layer on top, the engine paints the glow over the shadow
@@ -2054,7 +2055,7 @@ namespace BECore {
                     }
                 }
                 if (r.highlight) {
-                    attrs.Set("highlight", UIWebText::FormatWebColor(*r.highlight));
+                    attrs.Set("highlight", UIText::FormatColorRef(*r.highlight));
                 }
                 if (r.partShape) {
                     if (kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Progress) {
@@ -2073,14 +2074,14 @@ namespace BECore {
                 const bool thumb = kind == WebKind::Toggle || kind == WebKind::Slider;
                 if (r.trackColor) {
                     if (track) {
-                        attrs.Set("trackColor", UIWebText::FormatWebColor(*r.trackColor));
+                        attrs.Set("trackColor", UIText::FormatColorRef(*r.trackColor));
                     } else {
                         Note(report, "-be-track-color applies to a toggle, slider or progress bar only");
                     }
                 }
                 if (r.fillColor) {
                     if (track) {
-                        attrs.Set("fillColor", UIWebText::FormatWebColor(*r.fillColor));
+                        attrs.Set("fillColor", UIText::FormatColorRef(*r.fillColor));
                     } else {
                         Note(report, "-be-fill-color applies to a toggle, slider or progress bar only");
                     }
@@ -2090,7 +2091,7 @@ namespace BECore {
                 }
                 if (r.thumbColor) {
                     if (thumb) {
-                        attrs.Set("thumbColor", UIWebText::FormatWebColor(*r.thumbColor));
+                        attrs.Set("thumbColor", UIText::FormatColorRef(*r.thumbColor));
                     } else {
                         Note(report, "-be-thumb-color applies to a toggle or slider only (a progress bar has no thumb)");
                     }
@@ -2103,13 +2104,13 @@ namespace BECore {
                 if (!r.textColor) {
                     return;
                 }
-                const auto given = [](const Optional<UIWebText::WebColor>& color) { return color && color->IsVisible(); };
-                if (r.textColor->IsToken()) {
+                const auto given = [](const Optional<UIColor>& color) { return color && color->IsVisible(); };
+                if (r.textColor->HasToken()) {
                     if (!given(r.trackColor)) {
                         Note(report, "a toggle whose text color is a theme token needs -be-track-color: its off track cannot be derived from a token");
                     }
                     if (!given(r.thumbColor)) {
-                        attrs.Set("thumbColor", UIWebText::FormatWebColor(*r.textColor));
+                        attrs.Set("thumbColor", UIText::FormatColorRef(*r.textColor));
                     }
                     return;
                 }
@@ -2120,18 +2121,18 @@ namespace BECore {
                     attrs.Set("trackColor", UIText::FormatColor(WithAlpha(*r.textColor, UISwitchComponent::kOffTrackAlpha)));
                 }
                 if (!given(r.thumbColor)) {
-                    attrs.Set("thumbColor", UIWebText::FormatWebColor(*r.textColor));
+                    attrs.Set("thumbColor", UIText::FormatColorRef(*r.textColor));
                 }
             }
 
             /// The four colors a text field alone has; on any other element they are reported
             static void AddFieldColors(Attrs& attrs, const Resolved& r, WebKind kind, UIWebReport* report) {
-                const auto add = [&](const Optional<UIWebText::WebColor>& color, const char* key, const char* property) {
+                const auto add = [&](const Optional<UIColor>& color, const char* key, const char* property) {
                     if (!color) {
                         return;
                     }
                     if (kind == WebKind::Input) {
-                        attrs.Set(key, UIWebText::FormatWebColor(*color));
+                        attrs.Set(key, UIText::FormatColorRef(*color));
                     } else {
                         Note(report, Format("{} applies to an <input> only", property));
                     }
@@ -2160,7 +2161,7 @@ namespace BECore {
                 }
                 AddFont(attrs, r);
                 if (r.textColor) {
-                    attrs.Set("textColor", UIWebText::FormatWebColor(*r.textColor));
+                    attrs.Set("textColor", UIText::FormatColorRef(*r.textColor));
                 }
                 if ((!r.textAlign.empty() && r.textAlign != "Left") || (!r.verticalAlign.empty() && r.verticalAlign != "Center")) {
                     Note(report, "text-align and vertical-align do not apply to an <input>: its line is left aligned and centred in the height");
@@ -2306,7 +2307,7 @@ namespace BECore {
                     attrs.Set("textShadow", UIText::FormatTextShadow(r.textShadow->offsetX, r.textShadow->offsetY, r.textShadow->color, r.textShadow->color.token));
                 }
                 if (r.textColor) {
-                    attrs.Set("textColor", UIWebText::FormatWebColor(*r.textColor));
+                    attrs.Set("textColor", UIText::FormatColorRef(*r.textColor));
                 }
                 if (!r.textAlign.empty()) {
                     attrs.Set("align", r.textAlign);
@@ -2347,7 +2348,7 @@ namespace BECore {
                 if (icon != nullptr && !icon->empty()) {
                     attrs.Set("icon", *icon);
                     if (r.iconColor) {
-                        attrs.Set("iconTint", UIWebText::FormatWebColor(*r.iconColor));
+                        attrs.Set("iconTint", UIText::FormatColorRef(*r.iconColor));
                     }
                 } else if (r.iconColor) {
                     Note(report, "-be-icon-color has no effect on a button without data-icon");

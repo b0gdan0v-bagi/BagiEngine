@@ -225,7 +225,7 @@ namespace BECore::UIWebText {
 
         Optional<ShadowLayer> ParseShadowLayer(StringView text) {
             Vector<float> lengths;
-            Optional<WebColor> color;
+            Optional<UIColor> color;
             for (const StringView word : SplitWords(text)) {
                 if (AsciiText::ToLowerString(word) == InsetKeyword) {
                     return std::nullopt;
@@ -336,11 +336,7 @@ namespace BECore::UIWebText {
         return UIText::ParseFiniteFloat(text);
     }
 
-    String FormatWebColor(const WebColor& color) {
-        return UIText::FormatColorRef(color, color.token);
-    }
-
-    Optional<WebColor> ParseColor(StringView text) {
+    Optional<UIColor> ParseColor(StringView text) {
         text = TrimSpace(text);
         constexpr StringView varName = "var";
         const size_t open = text.find('(');
@@ -354,15 +350,13 @@ namespace BECore::UIWebText {
             if (!UIThemes::IsValidToken(name)) {
                 return std::nullopt;
             }
-            WebColor token;
-            token.token = PoolString::Intern(name);
-            return token;
+            return UIColor::FromToken(PoolString::Intern(name));
         }
         const auto literal = ParseLiteralColor(text);
         if (!literal) {
             return std::nullopt;
         }
-        return WebColor{*literal};
+        return UIColor{*literal};
     }
 
     Optional<String> ParseUrl(StringView text) {
@@ -405,7 +399,7 @@ namespace BECore::UIWebText {
 
     Optional<BorderSpec> ParseBorder(StringView text) {
         Optional<float> width;
-        Optional<WebColor> color;
+        Optional<UIColor> color;
         Optional<bool> solid;
         for (const StringView word : SplitWords(text)) {
             const String lower = AsciiText::ToLowerString(word);

@@ -2544,13 +2544,13 @@ button  { height: 56px; font-size: 28px; }
         for (const char* text : {"var(--panel)", "  VAR( --panel )  ", "var(  --panel)"}) {
             const auto color = ParseColor(text);
             ASSERT_TRUE(color) << text;
-            EXPECT_TRUE(color->IsToken()) << text;
+            EXPECT_TRUE(color->HasToken()) << text;
             EXPECT_EQ(color->token.ToStringView(), "panel") << text;
             EXPECT_EQ(color->a, 0) << text;
-            EXPECT_EQ(UIWebText::FormatWebColor(*color), "@panel") << text;
+            EXPECT_EQ(UIText::FormatColorRef(*color), "@panel") << text;
         }
-        EXPECT_FALSE(ParseColor("#fff")->IsToken());
-        EXPECT_EQ(UIWebText::FormatWebColor(*ParseColor("#102030")), "16,32,48,255");
+        EXPECT_FALSE(ParseColor("#fff")->HasToken());
+        EXPECT_EQ(UIText::FormatColorRef(*ParseColor("#102030")), "16,32,48,255");
         // The name keeps its case: a token is not a keyword
         EXPECT_EQ(ParseColor("var(--Panel_2)")->token.ToStringView(), "Panel_2");
         for (const char* text : {"var(--panel, red)", "var(panel)", "var(--)", "var(--1a)", "var()", "var(--a b)", "var(--panel", "vary(--panel)", "env(--panel)", "calc(--panel)"}) {

@@ -33,6 +33,15 @@ namespace BECore {
             return !token.Empty();
         }
 
+        [[deprecated("use HasToken")]] [[nodiscard]] constexpr bool IsToken() const {
+            return HasToken();
+        }
+
+        /// Whether the colour paints anything: a token does (its theme decides the channels), a literal does with a non-zero alpha
+        [[nodiscard]] constexpr bool IsVisible() const {
+            return HasToken() || a != 0;
+        }
+
         /// The same channels and the same token. (ColorsEqual() looks at the channels only)
         [[nodiscard]] constexpr bool operator==(const UIColor& other) const {
             return ColorsEqual(*this, other) && token == other.token;
@@ -76,12 +85,21 @@ namespace BECore {
     /// Shared by those controls; a control that wants another fallback adds a constant of its own
     inline constexpr Color kFillFallback{60, 160, 90, 255};
 
+    namespace UIText {
+
+        /// The attribute text of @p color: `@name` for a token, else FormatColor()
+        [[nodiscard]] inline String FormatColorRef(const UIColor& color) {
+            return FormatColorRef(color, color.token);
+        }
+
+    }  // namespace UIText
+
     namespace Ser {
 
         template <>
         struct DataAccessor<UIColor> {
             static void Save(ISerializer& s, const UIColor& value, StringView key) {
-                const String text = UIText::FormatColorRef(value, value.token);
+                const String text = UIText::FormatColorRef(value);
                 s.WriteAttribute(key, StringView(text));
             }
 
