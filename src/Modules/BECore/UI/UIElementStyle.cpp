@@ -120,10 +120,12 @@ namespace BECore {
         changed |= VisitOptionalLength(v, "maxHeight", rect.maxHeight);
         changed |= PropVisit::Visit(v, rect.aspectRatio, "aspectRatio");
         changed |= PropVisit::Visit(v, rect.aspectMode, "aspectMode");
+        changed |= PropVisit::Visit(v, rect.margin, "margin");
         changed |= PropVisit::Visit(v, rect.flex, "flex");
         changed |= PropVisit::Visit(v, rect.region, "region");
         changed |= PropVisit::Visit(v, stack.direction, "direction");
         changed |= PropVisit::Visit(v, stack.spacing, "spacing");
+        changed |= PropVisit::Visit(v, stack.padding, "padding");
         changed |= PropVisit::Visit(v, stack.wrap, "wrapChildren");
         changed |= PropVisit::Visit(v, stack.crossAlign, "crossAlign");
         changed |= PropVisit::Visit(v, fontSize, "fontSize");
