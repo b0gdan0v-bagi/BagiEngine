@@ -22,6 +22,8 @@ namespace BECore {
         [[nodiscard]] uint64_t GetBit(PoolString name);
         /// The mask of a shape that meets the layers of @p names, every layer when there is none
         [[nodiscard]] uint64_t GetMask(Span<const PoolString> names);
+        /// The bits the layers of @p names have, for a reader that must give no name a bit: a name without one adds nothing
+        [[nodiscard]] uint64_t FindMask(Span<const PoolString> names) const;
         void Clear();
 
     private:

@@ -55,7 +55,6 @@ from schema_common import (  # noqa: E402
     PATCHABLE_FACTORIES,
     PATCH_ELEMENTS,
     SCALAR_XSD_TYPES,
-    SCHEMA_VERSION,
     TREE_ELEMENT,
     TYPE_ATTRIBUTE,
     VALUE_KIND,
@@ -69,6 +68,8 @@ from schema_common import (  # noqa: E402
     XS_STRING,
     XS_UNSIGNED_INTEGER,
     XSD_EXTENSION,
+    SchemaError,
+    check_version,
 )
 
 XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -79,10 +80,6 @@ WORD = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z][a-z0-9]*|[A-Z]+|[a-z0-9]+")
 XMLLINT = "xmllint"
 XMLLINT_SUMMARY_ENDINGS = ("validates", "fails to validate")  # the closing line of a report, which says nothing about where
 XMLLINT_ERROR_LIMIT = 5  # lines of xmllint's report that go into a failure message
-
-
-class SchemaError(Exception):
-    """The schema JSON is not what `schema_to_xsd` reads."""
 
 
 @dataclass(frozen=True)
@@ -161,11 +158,6 @@ def number_text(value: float, integer: bool, round_up: bool) -> str:
     if integer:
         return str(math.ceil(value) if round_up else math.floor(value))
     return str(int(value)) if float(value).is_integer() else repr(float(value))
-
-
-def check_version(schema: dict[str, Any]) -> None:
-    if schema.get("version") != SCHEMA_VERSION:
-        raise SchemaError(f"the schema has version {schema.get('version')!r}, this tool reads {SCHEMA_VERSION}")
 
 
 class XsdBuilder:

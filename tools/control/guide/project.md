@@ -80,4 +80,4 @@ One node of the scene holds `PhysicsWorld2DComponent`. A falling box is a node w
 
 ## What needs C++
 
-A component of your own, rules that compute (a score earned in play, turns, an opponent), actions and state for a client: data has no scripting in this version. Say so to the person instead of working around it.
+A component of your own, and actions and state for a client: say so to the person instead of working around it. Rules that compute (a score earned in play, turns, an opponent) need no C++: script_write makes a Luau file under `assets/`, a `ScriptComponent` whose field `script` names it runs it on its node while the game plays, and script_log holds its errors.

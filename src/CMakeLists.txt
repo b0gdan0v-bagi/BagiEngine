@@ -41,6 +41,7 @@ target_link_libraries(RuntimeModule PUBLIC
     EventsModule
     TaskSystemModule
     PhysicsModule     # the debug draw's control method and the viewport's switches for it
+    LuauHostModule    # the control method that reads scripts again
     GamesModule
     SDLModule
     RoomClientModule  # the WebSocket transport of the control link (Application/ControlLink.h)

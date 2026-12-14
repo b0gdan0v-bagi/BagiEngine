@@ -67,6 +67,17 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<PropertyValue, PropertyError> ReadCompiled(const CompiledPath& path, TypedRef object, const TypeRegistry& registry = TypeRegistry::GetInstance());
 
+    /**
+     * @brief Writes @p value at a compiled path of @p object as `SetProperty` would; a refused write changes nothing
+     *
+     * The refusals are those of `SetProperty` from @p object down, the `readonly` and `hidden` of every field the fixed part passed
+     * among them. A number or a bool at the end of a fully fixed path is written by its kind at the offset, with the conversions and
+     * the `range` of `SetProperty`; every other value, and a path with a rest, continues with `SetProperty` on the embedded object
+     * where the fixed part ended. `type_mismatch` when @p object is not of the compiled type.
+     */
+    [[nodiscard]] std::expected<void, PropertyError> WriteCompiled(const CompiledPath& path, TypedRef object, const PropertyValue& value, const SetOptions& options = {},
+                                                                   const TypeRegistry& registry = TypeRegistry::GetInstance());
+
     /// An object that a path of fields held by value reached, and what the fields on the way say about writing to it
     struct ResolvedObject {
         /// The embedded object itself: its address, its registered type, `isConst` of the root

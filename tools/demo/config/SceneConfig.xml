@@ -156,6 +156,7 @@
                 <component type="TransformComponent" x="88" y="150" />
                 <component type="RectComponent" width="120" height="112" />
                 <component type="SpriteRendererComponent" spriteId="DemoGem" fit="Contain" />
+                <component type="ScriptComponent" script="assets/scripts/demo_gem.luau" />
               </components>
             </node>
             <node name="CrateStretched">

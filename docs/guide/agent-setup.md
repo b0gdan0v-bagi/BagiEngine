@@ -123,7 +123,7 @@ build/macos-debug/bin/BagiPlayer --project=/path/to/hello-game --game
 
 ## What the agent can make
 
-With data alone it can make screens, buttons, scene switching, physics, animation and sound. There is no scripting in this version, so rules that compute something, like a score or an opponent, need C++.
+With data alone it can make screens, buttons, scene switching, physics, animation and sound. Rules that compute something, like a score or an opponent, can be Luau scripts that the agent writes into the project; a component type, actions or state of your own need C++.
 
 The agent can also work with a game that you started. Start the program with `--control` and ask the agent to connect to it.
 

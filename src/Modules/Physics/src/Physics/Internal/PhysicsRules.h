@@ -18,6 +18,7 @@
 
 namespace BECore {
 
+    class CharacterControllerComponent;
     class ColliderComponent;
     class IComponent;
     class JointComponent;
@@ -27,11 +28,14 @@ namespace BECore {
     class Scene;
     class SceneNode;
     class ThreadPool;
+    struct CharacterSettings;
     struct RigidBodySettings;
 
     namespace PhysicsLimits {
         /// How far from the origin a body may stand and a shape may reach from its body, in metres: Box2D's own bound of a sane position
         inline constexpr float kMaxMetres = 1.0e5f;
+        /// Of each coordinate of the ends of a query, in metres: bodies stand within kMaxMetres, and a much longer cast loses the precision of Jolt's tests
+        inline constexpr float kMaxQueryMetres = 100.0f * kMaxMetres;
         /// Of the product of the scales above a body
         inline constexpr float kMinScale = 1.0e-6f;
         inline constexpr float kMaxScale = 1.0e6f;
@@ -68,6 +72,14 @@ namespace BECore {
         inline constexpr float kMaxRestitution = 1.0e2f;
         inline constexpr float kMaxSpringHertz = 1.0e5f;
         inline constexpr float kMaxJointEffort = 1.0e10f;  // a force in N or a torque in N m
+        /// Jolt reads a slope of 0 as no limit at all, and at a right angle a wall is a floor
+        inline constexpr float kMinSlopeDegrees = 1.0f;
+        inline constexpr float kMaxSlopeDegrees = 89.0f;
+        inline constexpr float kDefaultSlopeDegrees = 50.0f;
+        inline constexpr float kDefaultStepHeight = 0.4f;  // in scene units
+        inline constexpr float kDefaultCharacterMass = 70.0f;
+        inline constexpr float kMaxCharacterMass = 1.0e6f;
+        inline constexpr float kDefaultPushForce = 100.0f;
         /// Box2D holds a hinge within 0.99 of half a turn
         inline constexpr float kMaxLimitDegrees = 178.0f;
         inline constexpr float kMaxTargetDegrees = 180.0f;
@@ -108,6 +120,16 @@ namespace BECore {
         float gravityScale = 1.0f;
     };
 
+    /// The numbers of a character as Jolt takes them: lengths in metres, the slope in degrees
+    struct PhysicsCharacterValues3D {
+        Vec3 moveVelocity;
+        float maxSlope = PhysicsLimits::kDefaultSlopeDegrees;
+        float stepHeight = 0.0f;
+        float gravityScale = 1.0f;
+        float mass = PhysicsLimits::kDefaultCharacterMass;
+        float maxPushForce = PhysicsLimits::kDefaultPushForce;
+    };
+
     /// The numbers of the surface and the matter of a shape as Box2D takes them
     struct PhysicsMaterial {
         float density = 0.0f;
@@ -117,6 +139,11 @@ namespace BECore {
 
     /// Why a RigidBodyComponent has no body in the world
     CORE_ENUM(PhysicsBodyRefusal, uint8_t, None, NoTransform, UnevenScaleAbove, MovingBodyAbove, OutOfReach)
+
+    /**
+     * @brief Why a CharacterControllerComponent has no character in the world; ColliderDisabled is a state the game chose and is logged by nothing
+     */
+    CORE_ENUM(PhysicsCharacterRefusal, uint8_t, None, TwoDimensional, BodyOnNode, NoTransform, MovingBodyAbove, UnevenScale, OutOfReach, NoCollider, ColliderDisabled, MeshCollider)
 
     /// Which kind of world simulates a scene: the one whose world component the scene has, and 2D where it has both
     CORE_ENUM(PhysicsWorldKind, uint8_t, None, TwoD, ThreeD)
@@ -150,6 +177,8 @@ namespace BECore {
     [[nodiscard]] float CheckLinearDamping(float damping, ComponentProblems& problems);
     [[nodiscard]] float CheckAngularDamping(float damping, ComponentProblems& problems);
     [[nodiscard]] float CheckGravityScale(float scale, ComponentProblems& problems);
+    /// @p settings in scene units, the answer as Jolt takes them
+    [[nodiscard]] PhysicsCharacterValues3D CheckCharacterValues3D(const CharacterSettings& settings, float unitsPerMeter, ComponentProblems& problems);
     [[nodiscard]] PhysicsMaterial CheckMaterial(const ColliderComponent& component, ComponentProblems& problems);
     /// True for an offset that is a place
     [[nodiscard]] bool IsUsableOffset(const Vec3& offset);
@@ -168,6 +197,21 @@ namespace BECore {
 
     /// The nearest of @p node and the nodes above it that holds a RigidBodyComponent, whose body the colliders of @p node belong to; null without one
     [[nodiscard]] const SceneNode* FindBodyNode(const SceneNode& node);
+
+    /// The first CharacterControllerComponent of @p node, null without one
+    [[nodiscard]] CharacterControllerComponent* FindCharacterComponent(const SceneNode& node);
+
+    /**
+     * @brief The nearest of @p node and the nodes above it that holds a CharacterControllerComponent with no RigidBodyComponent on the way up to it,
+     * its own node's included: the colliders of @p node then belong to the character and to no body. Null without one
+     */
+    [[nodiscard]] const SceneNode* FindCharacterNode(const SceneNode& node);
+
+    /// The collider a character of @p node takes its shape from: the first of the node that is enabled and no sensor; null without one
+    [[nodiscard]] ColliderComponent* FindCharacterCollider(const SceneNode& node);
+
+    /// True when @p node has a collider that is no sensor, enabled or not
+    [[nodiscard]] bool HasSolidCollider(const SceneNode& node);
 
     /// The nearest node above @p node with a body that is not static; null without one
     [[nodiscard]] const SceneNode* FindMovingBodyNodeAbove(const SceneNode& node);
@@ -205,6 +249,9 @@ namespace BECore {
 
     /// The error that says why @p joint has no joint; @p refusal is not None
     void ReportPhysicsJointRefusal(PhysicsJointRefusal refusal, const JointComponent& joint, ComponentProblems& problems);
+
+    /// The warning of a collider on a character node, or below it, that is not the shape of the character
+    void ReportLeftOutOfCharacter(ComponentProblems& problems);
 
     /// The warning of a hinge or a slider of a 3D world that has both its motor and its spring enabled
     void ReportIgnoredJointSpring3D(ComponentProblems& problems);

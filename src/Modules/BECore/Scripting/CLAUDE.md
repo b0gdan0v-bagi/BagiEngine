@@ -1,0 +1,49 @@
+# Scripting: reflected objects for a script language
+
+`IScriptHost` is what a script binding is written against; `ScriptHost` is its one implementation, over `TypeRegistry`, the `ControlRoots` of the control API and the by-name layer of `Reflection/`. It knows no language: a binding turns its values into `ScriptValue` and back and holds no reflection code. Everything a script gives (name, path, value, handle) is data: a `ScriptError` (the names of `PropertyErrorCode`, `CallStatus` and `EventByNameStatus`, then the host's own), never an assert, nothing interned. Main thread, synchronous.
+
+## Values
+
+`ScriptValue`: bool, `int64_t`, `uint64_t`, `double`, `StringView`, the math types of `Reflection/MathTypes.h`, `ScriptHandle`, or `monostate` (no value). A `StringView` result views the object's field or a `String` the host reuses, so **it is valid until the next call of the host**: a binding copies it at once. An enum is its name.
+
+## Handles and lifetimes
+
+A `ScriptHandle` is a slot and a generation; no address leaves the host, and a released slot moves its generation on, so an old handle is `stale_handle` and never another object.
+
+| Handle | From | The object is |
+|--------|------|---------------|
+| root | `Root(name)`, the same name gives the same handle | what the root resolves to at **each** access: a restarted game is the new game |
+| attached | `Attach(TypedRef)` by the C++ owner of the object | the given one; the owner calls `Detach` before it dies |
+| followed | `Follow(IScriptObject)`, for an object that may die while a script holds it | what `Resolve()` gives at each access; empty is `stale_handle`. The host keeps the reference until `Detach` |
+| child | `Child(parent, path)`, or a `Get` of an object held by value | found under the parent at each access, again by path when the parent's object is of another type |
+
+`Detach` releases the handle and every child under it. Only fields held by value lead to a child (`ResolveObject`): a list element or a pointee has an address that moves or dies, so it has no handle. `const`, `readonly` and `hidden` met on the way to a child hold for every access through it.
+
+## Reads and writes
+
+- A property is resolved once per (type, path) into a `CompiledPath`; `ScriptPropertyId` is its index and works on the type it was resolved for and on types derived from it (`type_mismatch` on another). The cache is bounded (`kMaxCachedProperties`) because a script makes path texts without end; past it `ResolveProperty` is `too_many_paths` and the path forms compile on each call.
+- A member of a math value (`position.x`) has no fixed part: it has no id, and the path forms reach it through `GetProperty` / `SetProperty` on the handle's object.
+- A write follows `SetProperty`: the same conversions, `range`, codes, and a refused one changes nothing. **The `const`, `readonly` and `hidden` check of the whole way comes first**, because what the write continues with (`SetProperty` on an embedded object) does not see the attributes above that object. Keep any new way of writing behind it.
+- A math value is written whole and only to a field held by value (`range` applies to each component): behind a list, a map or an optional it is refused as a read of the path is.
+- A `PoolString` is written only when the root, the attach or the follow allows interning. Even then the pool never frees, so a host counts the bytes of the texts its writes and method arguments **newly** intern and past `kMaxInternedBytes` refuses with `limit_exceeded`, nothing written or called. A text already in the pool and a `String` field cost nothing.
+- The host writes by reflection and calls no hook. A followed object is told (`OnWritten`) of each accepted write through its handle or a child, with the name of its own field the way went through, so that it can redo what depends on the field. A refused write and a `Call` tell it nothing. The host holds the object for the access, so the hook, or a method called through the handle, may `Detach` it.
+
+## Calls
+
+`Call` is `CallMethod` with two adapters that live here, so a binding writes none: `ScriptArgumentReader` (parameter `i` is `arguments[i]`, read by its declared name) and `ScriptResultWriter`. **A refused call never runs the method**, and everything that can refuse is checked before it:
+
+- a parameter or a result must be a bool, a number, a text, an enum by name, a math value or an `Optional` of one, else `unsupported_type`; the result type is checked too, so that no method runs and loses what it gives;
+- a non-const method through a `hidden` or `readonly` handle is `hidden` / `read_only`, on a const object `const_object`; a `PoolString` parameter without interning allowed is `interning`, as in the control API (`MethodInterns`, kept per method because it allocates);
+- numbers follow `SetProperty`; more arguments than parameters, a missing one that is no `Optional`, another kind of value or a math value of another type are `bad_arguments`, with the argument's name in the message. `monostate` leaves an `Optional` out.
+
+A method may call back into the host: reader and writer are of one call, and the shared text buffer is written only after the method returned. A `void` method and an empty `Optional` give `monostate`.
+
+## Events
+
+`Subscribe` is `EventSubscriptions::Subscribe` for the object of a handle, here because no address leaves the host. A `readonly` or const object is `const_object`, a `hidden` handle `hidden`. The binding owns the `EventSubscriptions`; a subscription lasts as long as the object's member does, whatever happens to the handle. Global events need no host.
+
+## Allocations
+
+After the first use of a path, `Get` and `Set` of a bool, a number or a math value on a fixed path (by id and by path text) allocate nothing, through a child handle too; so does `Call` of a method with scalar or math arguments and result. Error texts, texts written, members of math values and paths behind a list or an optional may allocate.
+
+Tests: `tests/BECore/ScriptHostTest.cpp` and `ScriptCallTest.cpp` (types in `ScriptTestTypes.h`); the allocation cases count in `macos-profile` only.

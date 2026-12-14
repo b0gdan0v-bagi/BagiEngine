@@ -91,5 +91,5 @@ The contract of a host, a site with accounts that serves the editor page and the
 - **The front** passes `Host`, `Origin`, `Authorization`, `Cookie` and the WebSocket upgrade through.
 - **One process** serves the pages and the calls.
 - **The server** takes messages of `TabLimits.page_message_bytes` and pings its WebSockets (uvicorn does both by default, with `websockets` installed), keeps **no access log** and holds the logger of its WebSocket library above DEBUG, where `websockets` writes every header, the cookie included.
-- **Code:** the app imports from `tools/agentremote`, `tools/agentchat`, `tools/control` (its `tests/png_reader.py` too) and `tools/shots` of this repository, side by side; the packages are those of `tools/control/requirements.txt`.
+- **Code:** the app imports from `tools/agentremote`, `tools/agentchat`, `tools/control` (its `tests/png_reader.py` too), `tools/schema` and `tools/shots` of this repository, side by side; the packages are those of `tools/control/requirements.txt`.
 - **Every page of that origin is trusted with the link:** any script there can open it with the visitor's session and hand its own page to that user's agent. Pages with other people's content or scripts belong on another origin.

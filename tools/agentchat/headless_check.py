@@ -115,9 +115,9 @@ def temporary_editor_directory() -> Iterator[None]:
                 os.environ[EDITOR_DIR_VARIABLE] = previous
 
 
-def start_editor(session: GameSession, exe: Path) -> dict[str, Any]:
+def start_editor(session: GameSession, exe: Path, content_overlay: str | None = None) -> dict[str, Any]:
     """The editor of the check; answers `{port, status, ...}`. `{}` when the build has no editor (`--editor` left it in the Game mode)."""
-    description = session.launch(str(exe), editor=True)
+    description = session.launch(str(exe), editor=True, content_overlay=content_overlay)
     status = description["status"]
     if status["runMode"] != RUN_MODE_EDITOR:
         return {}
@@ -128,15 +128,16 @@ def start_editor(session: GameSession, exe: Path) -> dict[str, Any]:
     return description
 
 
-def write_settings(path: Path) -> Path:
-    """The settings of the claude_code check: the fake `claude` and this interpreter for the tool server; the machine's file is never read."""
-    path.write_text(json.dumps({"backend": "claude_code", "python": sys.executable, "claude_code": {"command": [sys.executable, str(FAKE_CLAUDE)]}}), encoding="utf-8")
+def write_settings(path: Path, claude_code: dict[str, Any] | None = None) -> Path:
+    """The settings of a claude_code check: the given block, by default the fake `claude`, and this interpreter for the tool server; the bridge never reads the machine's file."""
+    claude_code = claude_code or {"command": [sys.executable, str(FAKE_CLAUDE)]}
+    path.write_text(json.dumps({"backend": "claude_code", "python": sys.executable, "claude_code": claude_code}), encoding="utf-8")
     return path
 
 
-def start_bridge(port: int, log_path: Path, backend: str, settings_path: Path) -> subprocess.Popen:
-    """The bridge as the editor's panel will start it: gone with the editor."""
-    environment = {**os.environ, "FAKE_CLAUDE_MODE": "mcp", "FAKE_CLAUDE_STEPS": json.dumps(EDIT_STEPS)}
+def start_bridge(port: int, log_path: Path, backend: str, settings_path: Path, steps: list[list[Any]] = EDIT_STEPS) -> subprocess.Popen:
+    """The bridge as the editor's panel will start it: gone with the editor. `steps` are the tool calls of the fake `claude`."""
+    environment = {**os.environ, "FAKE_CLAUDE_MODE": "mcp", "FAKE_CLAUDE_STEPS": json.dumps(steps)}
     log = open(log_path, "wb")
     command = [sys.executable, str(BRIDGE_SCRIPT), "--port", str(port), "--backend", backend, "--settings", str(settings_path), "--exit-with-editor"]
     try:
@@ -190,9 +191,9 @@ def wait_for_service(session: GameSession, bridge: subprocess.Popen) -> None:
     say("bridge: connected, ready")
 
 
-def send_and_wait(session: GameSession) -> dict[str, Any]:
-    """Sends MESSAGE, waits for the end of the turn and returns `agentchat_state`, whose transcript must be the user's message and one reply."""
-    sent = session.call("agentchat_send", {"text": MESSAGE})
+def send_and_wait(session: GameSession, message: str = MESSAGE, timeout: float = TURN_TIMEOUT_S) -> dict[str, Any]:
+    """Sends `message`, waits for the end of the turn and returns `agentchat_state`, whose transcript must be the user's message and one reply."""
+    sent = session.call("agentchat_send", {"text": message})
     check(sent["serviceConnected"] is True, f"agentchat_send says the sidecar is not connected: {sent}")
 
     def finished() -> dict[str, Any] | None:
@@ -200,10 +201,10 @@ def send_and_wait(session: GameSession) -> dict[str, Any]:
         check(state["turn"]["state"] not in ("Failed", "Cancelled"), f"the turn ended {state['turn']['state']}: {state['turn'].get('error')}")
         return state if state["turn"]["state"] == TURN_DONE else None
 
-    state = wait_until(finished, TURN_TIMEOUT_S, "the turn to be Done")
+    state = wait_until(finished, timeout, "the turn to be Done")
     messages = state["messages"]
     check([message["role"] for message in messages] == [ROLE_USER, ROLE_ASSISTANT], f"the transcript is not a user and an assistant message: {messages}")
-    check(messages[0]["text"] == MESSAGE, f"the user's message is {messages[0]['text']!r}")
+    check(messages[0]["text"] == message, f"the user's message is {messages[0]['text']!r}")
     return state
 
 

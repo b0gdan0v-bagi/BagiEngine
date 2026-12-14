@@ -10,7 +10,6 @@
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <Physics/Components/ColliderComponent.h>
-#include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Jolt/ColliderTag3D.h>
 #include <Physics/Jolt/PhysicsPose3D.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
@@ -156,11 +155,11 @@ namespace BECore {
             return false;
         }
         const ColliderTag3D* const tag = FindColliderTag3D(*body, sub);
-        const RigidBodyComponent* const owner = reinterpret_cast<const RigidBodyComponent*>(static_cast<uintptr_t>(body->GetUserData()));
-        if (tag == nullptr || tag->collider == nullptr || owner == nullptr) {
+        SceneNode* const bodyNode = GetBodyNode3D(*body);
+        if (tag == nullptr || tag->collider == nullptr || bodyNode == nullptr) {
             return false;
         }
-        side = {IntrusivePtr<ColliderComponent>(tag->collider), IntrusivePtr<SceneNode>(&tag->collider->GetNode()), IntrusivePtr<SceneNode>(&owner->GetNode()), false};
+        side = {IntrusivePtr<ColliderComponent>(tag->collider), IntrusivePtr<SceneNode>(&tag->collider->GetNode()), IntrusivePtr<SceneNode>(bodyNode), false};
         return true;
     }
 
@@ -187,6 +186,16 @@ namespace BECore {
     void KeepPhysicsPairsOf(PhysicsWorld3DState& state, const JPH::BodyID& body) {
         const uint32_t id = body.GetIndexAndSequenceNumber();
         KeepPairs(state, [id](const PhysicsPairKey3D& key) { return key.body1 == id || key.body2 == id; });
+    }
+
+    void WakePhysicsPartners(PhysicsWorld3DState& state, const JPH::BodyID& body) {
+        const uint32_t id = body.GetIndexAndSequenceNumber();
+        JPH::BodyInterface& bodies = state.world.GetSystem().GetBodyInterface();
+        for (const PhysicsTouch3D& touch : state.touching) {
+            if (touch.key.body1 == id || touch.key.body2 == id) {
+                bodies.ActivateBody(JPH::BodyID(touch.key.body1 == id ? touch.key.body2 : touch.key.body1));
+            }
+        }
     }
 
     void KeepExcludedPhysicsPairs(PhysicsWorld3DState& state) {

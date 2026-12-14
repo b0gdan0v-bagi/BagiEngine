@@ -4,6 +4,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/SchemaExport.h>
 #include <BECore/Reflection/IDeserializer.h>
+#include <BECore/Reflection/MathTypes.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/SchemaExportReference.h>
 #include <BECore/Widgets/IWidget.h>
@@ -299,6 +300,21 @@ namespace BECore::Tests {
         const JsonView range = MemberOf(attributes, "range");
         ASSERT_TRUE(range.IsArray());
         EXPECT_EQ(ItemAt(range, 1).AsDouble(), 100.0);
+    }
+
+    TEST_F(SchemaExportTest, AMathTypeIsNamedInItsOpaqueDesc) {
+        const Pair<const TypeDesc*, StringView> cases[] = {
+            {&DescribeType<Vec2>(), "Vec2"}, {&DescribeType<Vec3>(), "Vec3"}, {&DescribeType<Vec4>(), "Vec4"},   {&DescribeType<IVec2>(), "IVec2"},
+            {&DescribeType<Quat>(), "Quat"}, {&DescribeType<Rect>(), "Rect"}, {&DescribeType<Color>(), "Color"},
+        };
+        for (const auto& [desc, name] : cases) {
+            const JsonDoc type = DocOf(*MakeTypeSchemaDesc(*desc));
+            EXPECT_EQ(KindOf(type), "opaque");
+            EXPECT_EQ(StringOf(type, "object"), String(name));
+        }
+
+        const JsonDoc list = DocOf(*MakeTypeSchemaDesc(DescribeType<Vector<Color>>()));
+        EXPECT_EQ(StringOf(Member(list, "element"), "object"), "Color");
     }
 
     TEST_F(SchemaExportTest, MembersThatDoNotApplyAreAbsent) {

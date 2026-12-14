@@ -34,6 +34,7 @@
       "src/Modules/BECore/UI",
       "src/Modules/BECore/Values/Nodes",
       "src/Modules/Events/src/Events",
+      "src/Modules/LuauHost/src/LuauHost",
       "src/Modules/Physics/src/Physics",
       "src/Modules/Physics/src/Physics/Components",
       "src/Modules/Rooms/src/Rooms",
@@ -76,6 +77,7 @@
       "src/Modules/BECore/UI",
       "src/Modules/BECore/Values/Nodes",
       "src/Modules/Events/src/Events",
+      "src/Modules/LuauHost/src/LuauHost",
       "src/Widgets",
       "src/Modules/SDL/src/CoreSDL",
       "src/Modules/Vulkan/src/CoreVulkan",
@@ -88,6 +90,6 @@
       "src/Modules/RoomServer/src/RoomServer",
       "tests/BECore"
     ],
-    "include_dirs": ["src/Modules", "src", "src/Modules/Games/src", "src/Modules/Physics/src", "src/Modules/Rooms/src", "src/Modules/RoomServer/src", "tests"]
+    "include_dirs": ["src/Modules", "src", "src/Modules/Games/src", "src/Modules/Physics/src", "src/Modules/LuauHost/src", "src/Modules/Rooms/src", "src/Modules/RoomServer/src", "tests"]
   }
 }

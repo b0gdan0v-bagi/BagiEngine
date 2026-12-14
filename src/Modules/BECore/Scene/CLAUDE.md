@@ -29,7 +29,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 
 `type` is the component class name; fields lose the underscore. A `<node type>` makes a `SceneNode` subclass through its factory (unknown: an error and a plain node). A sleeping component has `enabled="false"` ("Component lifecycle").
 
-**Nested nodes:** a node can hold `<children><node name layer>..</node></children>` after its `<components>`, to any depth, in file order, wired like a top-level node. A child may be a `<node ref>` ("Node files").
+**Nested nodes:** a node can hold `<children><node name layer>..</node></children>` after its `<components>`, to any depth, in file order. A child may be a `<node ref>` ("Node files").
 
 ## Node files
 
@@ -69,7 +69,7 @@ For a window over it: `GetRevision()` moves exactly when the current form does (
 
 **Leaving** the live tree (removal, replacement, a removed subtree, scene death; not a move) calls `OnDetached()` while node and scene still answer. Nothing calls it outside that tree: one that registers somewhere in `OnAttached()` asks `GetNode().TryGetScene()` first.
 
-**For a module outside `BECore`:** per-scene state is a `SceneSystem` (`Scene::GetOrMakeSystem<T>()`), which outlives the `OnDetached()` calls of a dying scene and may draw over it (`DrawOverlay()`); `ReportProblems()` (`ComponentProblems.h`) tells `content_validate` what is wrong where a component stands, in node files too, where nothing is attached.
+**For a module outside `BECore`:** per-scene state is a `SceneSystem` (`Scene::GetOrMakeSystem<T>()`), which outlives the `OnDetached()` calls of a dying scene, may draw over it (`DrawOverlay()`) and may offer 3D shapes to a pick (`Spatial/CLAUDE.md`, "Picking"); `ReportProblems()` (`ComponentProblems.h`) tells `content_validate` what is wrong where a component stands, in node files too, where nothing is attached.
 
 **Sleeping** (`IComponent::IsEnabled()` false: the saved, hidden field `enabled`). At run time `SetEnabled()` writes it, also for `scene_set`, and calls `OnEnabledChanged()` on a change; a load calls no hook.
 - Off: the update lists, `SubscribeInScene` handlers, the draw pass (`OnDraw()`, the quad or sprite, the clip of a `ClipRectComponent`), mouse input. Read at each call: no list is rebuilt.
@@ -108,7 +108,7 @@ The components are the truth: reflection, the XML and the inspector build on `Sc
 
 ## View size
 
-A scene says how big its picture is in scene units: `<scene type="Scene" name="GameScene" viewWidth="840" viewHeight="800">`. Everything in the scene is in these units, and the engine fits the view to the render output:
+A scene says how big its picture is in scene units: `<scene type="Scene" name="GameScene" viewWidth="840" viewHeight="800">`. The engine fits that view to the render output:
 
 - `Scene::Draw()` picks the active view (below) for the renderer's output size and sets `ViewTransform::Fit(...)` (one uniform scale, the view centered, bars on the free sides) with `IRenderer::SetViewTransform()` for the draw pass only.
 - Without a view size (both 0, the default) the transform is the identity: one unit is one output pixel.

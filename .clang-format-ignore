@@ -8,6 +8,7 @@ src/Modules/box2d
 src/Modules/fmt
 src/Modules/imgui
 src/Modules/JoltPhysics
+src/Modules/Luau
 src/Modules/pugixml
 src/Modules/RmlUi
 src/Modules/tracy

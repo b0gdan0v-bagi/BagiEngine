@@ -13,7 +13,7 @@ BagiEngine is a C++ game engine built on a scene graph. You work on a game throu
 - A data-only game is a project folder (a manifest, scenes, bindings, pictures, sounds) that the generic program `BagiPlayer` runs: no C++.
 - A C++ game is its own program with its own components, rules, state and actions.
 
-Data alone has no scripting in this version. It cannot add a component type or rules that compute something (a score earned in play, turns, an opponent). What it has: the components and their fields, UI, physics, animation and sound, and bindings that call methods when events happen.
+What data has: the components and their fields, UI, physics, animation and sound, and bindings that call methods when events happen. It cannot add a component type, or actions and state for a client. Rules that compute something (a score earned in play, turns, an opponent) are Luau scripts that a `ScriptComponent` runs: write them only where this server has the script tools (their names start with `script_`), else say so to the person.
 
 ## How to work
 

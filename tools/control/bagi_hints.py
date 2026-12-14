@@ -44,6 +44,8 @@ HINTS: dict[str, str] = {
     "unsupported_kind": "This kind of document has no editor now: doc_list shows what there is.",
     "save_failed": "Nothing was written; the program's log says why.",
     # Objects and methods
+    "unknown_script": "No such script: list the script files again, and reload only a script that a ScriptComponent of a scene holds.",
+    "write_failed": "Nothing was written; the message says why.",
     "unknown_root": "The root `game` is the running game; schema lists the roots.",
     "unknown_function": "describe_type lists the methods of a type.",
     "not_callable": "describe_type lists the methods of a type and which can be called.",

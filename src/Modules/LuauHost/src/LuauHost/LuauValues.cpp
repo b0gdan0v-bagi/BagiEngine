@@ -1,0 +1,220 @@
+#include "LuauValues.h"
+
+#include <cmath>
+#include <lua.h>
+#include <lualib.h>
+
+namespace BECore {
+
+    namespace {
+
+        /// The largest integer up to which every integer is a number of a script
+        constexpr int64_t kMaxExactInteger = int64_t{1} << 53;
+
+        std::unexpected<LeafRefusal> Refuse(PropertyErrorCode code, String reason) {
+            return std::unexpected(LeafRefusal{code, std::move(reason)});
+        }
+
+        /// A whole number that is exact is an integer, so that an integer field takes it
+        template <typename TValue>
+        TValue FromNumber(double number) {
+            if (std::trunc(number) == number && std::fabs(number) <= static_cast<double>(kMaxExactInteger)) {
+                return TValue(std::in_place_type<int64_t>, static_cast<int64_t>(number));
+            }
+            return TValue(std::in_place_type<double>, number);
+        }
+
+        /// Fills a math value from the fields of the table at `_index`, under the names the value reads itself by
+        class TableReader {
+        public:
+            TableReader(lua_State* state, int index) : _state(state), _index(index) {}
+
+            template <typename T>
+            void ReadAttribute(StringView name, T& component) {
+                if (_refusal) {
+                    return;
+                }
+                lua_pushlstring(_state, name.data(), name.size());
+                lua_rawget(_state, _index);
+                if (lua_type(_state, -1) != LUA_TNUMBER) {
+                    _refusal = LeafRefusal{PropertyErrorCode::type_mismatch, Format("the table takes a number '{}'", name)};
+                } else if (auto converted = ConvertLeaf<T>(FromNumber<PropertyValue>(lua_tonumber(_state, -1)), name)) {
+                    component = *converted;
+                } else {
+                    _refusal = std::move(converted.error());
+                }
+                lua_pop(_state, 1);
+            }
+
+            [[nodiscard]] Optional<LeafRefusal>& Refusal() {
+                return _refusal;
+            }
+
+        private:
+            lua_State* _state;
+            int _index;
+            Optional<LeafRefusal> _refusal;
+        };
+
+        /// Sets the fields of the table on top of the stack to what a math value writes of itself
+        class TableWriter {
+        public:
+            explicit TableWriter(lua_State* state) : _state(state) {}
+
+            template <typename T>
+            void WriteAttribute(StringView name, T component) {
+                lua_pushlstring(_state, name.data(), name.size());
+                lua_pushnumber(_state, static_cast<double>(component));
+                lua_rawset(_state, -3);
+            }
+
+        private:
+            lua_State* _state;
+        };
+
+        template <typename T>
+        std::expected<ScriptValue, LeafRefusal> ReadTable(lua_State* state, int index) {
+            T value{};
+            TableReader reader(state, index);
+            value.Deserialize(reader);
+            if (reader.Refusal()) {
+                return std::unexpected(std::move(*reader.Refusal()));
+            }
+            return ScriptValue(std::in_place_type<T>, value);
+        }
+
+        std::expected<ScriptValue, LeafRefusal> ReadTableAs(lua_State* state, int index, Optional<MathType> target) {
+            if (!target) {
+                return Refuse(PropertyErrorCode::type_mismatch, "a table is no value here");
+            }
+            switch (*target) {
+                case MathType::Vec4:
+                    return ReadTable<Vec4>(state, index);
+                case MathType::Quat:
+                    return ReadTable<Quat>(state, index);
+                case MathType::Rect:
+                    return ReadTable<Rect>(state, index);
+                case MathType::Color:
+                    return ReadTable<Color>(state, index);
+                case MathType::Vec2:
+                case MathType::Vec3:
+                case MathType::IVec2:
+                    break;
+            }
+            return Refuse(PropertyErrorCode::type_mismatch, Format("a {} is a vector, not a table", EnumUtils<MathType>::ToString(*target)));
+        }
+
+        std::expected<ScriptValue, LeafRefusal> ReadVector(const float* vector, MathType target) {
+            if (target == MathType::Vec2 || target == MathType::IVec2) {
+                if (vector[2] != 0.0f) {
+                    return Refuse(PropertyErrorCode::type_mismatch, Format("a {} takes a vector whose z is 0", EnumUtils<MathType>::ToString(target)));
+                }
+                if (target == MathType::Vec2) {
+                    return ScriptValue(Vec2{vector[0], vector[1]});
+                }
+                IVec2 cell;
+                const auto x = ConvertLeaf<int32_t>(FromNumber<PropertyValue>(vector[0]), "IVec2");
+                const auto y = ConvertLeaf<int32_t>(FromNumber<PropertyValue>(vector[1]), "IVec2");
+                if (!x || !y) {
+                    return std::unexpected(!x ? x.error() : y.error());
+                }
+                cell.x = *x;
+                cell.y = *y;
+                return ScriptValue(cell);
+            }
+            // Also for a target that is no vector: the host refuses a math value of another type
+            return ScriptValue(Vec3{vector[0], vector[1], vector[2]});
+        }
+
+        template <typename T>
+        Optional<LeafRefusal> PushInteger(lua_State* state, T value) {
+            const bool exact = std::cmp_less_equal(value, kMaxExactInteger) && std::cmp_greater_equal(value, -kMaxExactInteger);
+            if (!exact) {
+                return LeafRefusal{PropertyErrorCode::out_of_range, Format("{} has no exact number in a script", value)};
+            }
+            lua_pushnumber(state, static_cast<double>(value));
+            return std::nullopt;
+        }
+
+        void PushVector(lua_State* state, float x, float y, float z) {
+            lua_pushvector(state, x, y, z);
+        }
+
+        /// A `vector` holds floats, which do not hold every int32
+        Optional<LeafRefusal> PushCell(lua_State* state, const IVec2& cell) {
+            const auto x = static_cast<float>(cell.x);
+            const auto y = static_cast<float>(cell.y);
+            if (static_cast<int64_t>(x) != cell.x || static_cast<int64_t>(y) != cell.y) {
+                return LeafRefusal{PropertyErrorCode::out_of_range, Format("({}, {}) has no exact vector in a script", cell.x, cell.y)};
+            }
+            PushVector(state, x, y, 0.0f);
+            return std::nullopt;
+        }
+
+    }  // namespace
+
+    std::expected<ScriptValue, LeafRefusal> ReadLuauValue(lua_State* state, int index, Optional<MathType> target) {
+        const int type = lua_type(state, index);
+        switch (type) {
+            case LUA_TNONE:
+            case LUA_TNIL:
+                return ScriptValue{};
+            case LUA_TBOOLEAN:
+                return ScriptValue(std::in_place_type<bool>, lua_toboolean(state, index) != 0);
+            case LUA_TNUMBER:
+                return FromNumber<ScriptValue>(lua_tonumber(state, index));
+            case LUA_TSTRING: {
+                size_t size = 0;
+                const char* text = lua_tolstring(state, index, &size);
+                return ScriptValue(std::in_place_type<StringView>, text, size);
+            }
+            case LUA_TVECTOR:
+                return ReadVector(lua_tovector(state, index), target.value_or(MathType::Vec3));
+            case LUA_TTABLE:
+                return ReadTableAs(state, lua_absindex(state, index), target);
+            case LUA_TUSERDATA:
+                if (const ScriptHandle* handle = ToLuauObject(state, index)) {
+                    return ScriptValue(*handle);
+                }
+                break;
+            default:
+                break;
+        }
+        return Refuse(PropertyErrorCode::type_mismatch, Format("a {} is no value", lua_typename(state, type)));
+    }
+
+    Optional<LeafRefusal> PushLuauValue(lua_State* state, const ScriptValue& value) {
+        return std::visit(
+            [state](const auto& held) -> Optional<LeafRefusal> {
+                using T = std::remove_cvref_t<decltype(held)>;
+                if constexpr (std::is_same_v<T, std::monostate> || std::is_same_v<T, ScriptHandle>) {
+                    lua_pushnil(state);
+                } else if constexpr (std::is_same_v<T, bool>) {
+                    lua_pushboolean(state, held ? 1 : 0);
+                } else if constexpr (std::is_same_v<T, int64_t> || std::is_same_v<T, uint64_t>) {
+                    return PushInteger(state, held);
+                } else if constexpr (std::is_same_v<T, double>) {
+                    lua_pushnumber(state, held);
+                } else if constexpr (std::is_same_v<T, StringView>) {
+                    lua_pushlstring(state, held.data(), held.size());
+                } else if constexpr (std::is_same_v<T, Vec2>) {
+                    PushVector(state, held.x, held.y, 0.0f);
+                } else if constexpr (std::is_same_v<T, Vec3>) {
+                    PushVector(state, held.x, held.y, held.z);
+                } else if constexpr (std::is_same_v<T, IVec2>) {
+                    return PushCell(state, held);
+                } else {
+                    lua_createtable(state, 0, 4);
+                    TableWriter writer(state);
+                    held.Serialize(writer);
+                }
+                return std::nullopt;
+            },
+            value);
+    }
+
+    const ScriptHandle* ToLuauObject(lua_State* state, int index) {
+        return static_cast<const ScriptHandle*>(lua_touserdatatagged(state, index, kLuauObjectTag));
+    }
+
+}  // namespace BECore

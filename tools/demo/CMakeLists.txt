@@ -29,6 +29,21 @@ if(ENGINE_BUILD_TESTS)
     # (tolerance in the scenario file), the model of a scenario with a reference picture that guide/test-a-game.md excerpts.
     be_add_game_scenario_tests(BagiDemo DIR tests/scenarios)
 
+    # BagiDemoEquivalence.gem: DemoGemHopComponent, the C++ twin of demo_gem.luau, answers as the script does (.claude/skills/script-port/SKILL.md).
+    # gem_script plays the same file's expectations on the script, so that a scenario that stopped moving the gem cannot pass by comparing two gems at rest.
+    if(Python3_FOUND)
+        set(GEM_SCENARIO ${CMAKE_CURRENT_SOURCE_DIR}/tests/equivalence/gem.jsonl)
+        add_test(NAME BagiDemoEquivalence.gem COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/bagi_equivalence.py
+            $<TARGET_FILE:BagiDemo> ${GEM_SCENARIO} --b-setup ${CMAKE_CURRENT_SOURCE_DIR}/tests/equivalence/gem_cpp_setup.jsonl)
+        add_test(NAME BagiDemoEquivalence.gem_script COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/bagi_play.py $<TARGET_FILE:BagiDemo> ${GEM_SCENARIO})
+        set_tests_properties(BagiDemoEquivalence.gem BagiDemoEquivalence.gem_script PROPERTIES
+            SKIP_RETURN_CODE 77
+            TIMEOUT 120
+            RESOURCE_LOCK bagi_control_smoke
+            LABELS scenario
+        )
+    endif()
+
     # The Python of the guide for people (docs/guide/scripts/, excerpted by the pages) must keep running: one entry per script,
     # BagiDemoGuideScript.<name>, with the lock of every test that starts a game. The path is the engine checkout, which holds the guide.
     # A new script needs no CMake edit. A script takes the game's path first and accepts --cleanup (every globbed script is called so); the record script removes its scenario folder with it.
