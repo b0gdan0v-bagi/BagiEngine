@@ -65,7 +65,9 @@ namespace BECore {
                 indices.push_back(first + index);
             }
             ++quads;
-            AddMaterialData(static_cast<size_t>(first), values);
+            if (material) {
+                AddMaterialData(static_cast<size_t>(first), values);
+            }
         }
 
         /// With a material, gives the vertices from @p first on, those of one primitive, their data: the uv bounds over all of them and @p values.

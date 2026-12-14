@@ -74,6 +74,11 @@ namespace BECore {
             return _request && _request->GetState() == ResourceState::Loading;
         }
 
+        /// Whether it asks for anything: false for a default-made handle and after Reset(). Costs no look at the request
+        [[nodiscard]] bool HasRequest() const noexcept {
+            return static_cast<bool>(_request);
+        }
+
         [[nodiscard]] bool IsReady() const {
             return Get() != nullptr;
         }
