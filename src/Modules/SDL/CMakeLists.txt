@@ -52,6 +52,13 @@ target_link_libraries(SDLModule PUBLIC
     Vulkan::Headers
 )
 
+# The transcoder of cooked textures: CoreSDL/CookedTexture.cpp alone includes it, and upstream asks that such a file is built without
+# strict aliasing
+target_link_libraries(SDLModule PRIVATE basisu_transcoder)
+if(NOT MSVC)
+    set_source_files_properties(src/CoreSDL/CookedTexture.cpp PROPERTIES COMPILE_OPTIONS -fno-strict-aliasing)
+endif()
+
 # Сохраняем имя таргета SDL3 для копирования DLL (если нужно)
 set(CORESDL_SDL3_TARGET SDL3-shared PARENT_SCOPE)
 
