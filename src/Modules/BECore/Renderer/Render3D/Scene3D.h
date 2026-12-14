@@ -18,11 +18,18 @@ namespace BECore {
         /// The pose of a skinned mesh: the matrix of each of its joints, from the mesh at rest to the model, which `model` follows. At least
         /// Mesh::JointCount() of them; not read for a static mesh. Not owned; alive and unchanged during Renderer3D::Render().
         Span<const Mat4> joints{};
+        /// A box in the space of `model` that holds the mesh in every pose it is drawn in, which WorldBounds() takes instead of asking the mesh:
+        /// a skinned mesh's own box is one per joint, placed by `joints` at every call. None: the mesh's own
+        Optional<Aabb> bounds{};
     };
 
-    /// The box of @p instance in the world, in its pose; none without a mesh or when the mesh has none (Mesh::GetBounds()). Allocates nothing
+    /// The box of @p instance in the world, in its pose; none without a mesh, or when neither the instance nor the mesh has one
+    /// (Mesh::GetBounds()). Allocates nothing
     [[nodiscard]] inline Optional<Aabb> WorldBounds(const MeshInstance& instance) {
-        const Optional<Aabb> bounds = instance.mesh != nullptr ? instance.mesh->GetBounds(instance.joints) : std::nullopt;
+        if (instance.mesh == nullptr) {
+            return std::nullopt;
+        }
+        const Optional<Aabb> bounds = instance.bounds ? instance.bounds : instance.mesh->GetBounds(instance.joints);
         if (!bounds) {
             return std::nullopt;
         }

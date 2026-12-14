@@ -810,6 +810,21 @@ namespace BECore::Tests {
         EXPECT_EQ(counted.culledShadowInstances, 0u) << "nothing casts a shadow";
     }
 
+    TEST(Renderer3DCullingTest, AnInstancesOwnBoxIsUsedInsteadOfItsMeshs) {
+        Renderer3DFixture f;
+        // The cube itself is in view at the origin; the box this instance names around it lies far aside, and the next one far aside reaches back
+        MeshInstance boxedAway = At(f.cube, Vec3{});
+        boxedAway.bounds = Aabb{kFarAside, kFarAside + Vec3{1.0f, 1.0f, 1.0f}};
+        MeshInstance boxedHere = At(f.cube, kFarAside);
+        boxedHere.bounds = Aabb{-kFarAside, Vec3{1.0f, 1.0f, 1.0f}};
+        f.scene.instances = {boxedAway, boxedHere};
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+
+        ASSERT_EQ(f.device->draws.size(), 1u);
+        EXPECT_EQ(PlacesX(f.device->draws[0]), Vector<float>{kFarAside.x});
+        EXPECT_EQ(f.renderer.TakeRenderCounters().culledInstances, 1u);
+    }
+
     TEST(Renderer3DCullingTest, EachPassDrawsWhatItLooksThrough) {
         Renderer3DFixture f;
         // The light's box is behind the camera: the cube at the origin is in the picture alone, the one there in the shadow map alone
