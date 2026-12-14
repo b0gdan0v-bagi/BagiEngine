@@ -460,3 +460,15 @@ def test_a_free_run_sends_no_money_report(game, money):
     run_until(bridge, editor, lambda: editor.run["state"] not in ("Queued", "Running"))
     assert editor.run["state"] == "Done", editor.run["error"]
     assert "artgen_spend_report" not in methods_of(editor)
+
+
+def test_a_paid_call_is_never_made_again_by_on_error(game, money):
+    def fail(seed):
+        raise GenerationError("boom")
+
+    generator, asked = Paid(during=fail), []
+    request = artgen_service.Request(preset_of(game), "rook", 1, 10, game.parent / "o")
+    with pytest.raises(GenerationError, match="boom"):
+        artgen_service.generate(request, generator, ledger=money.ledger(), on_error=lambda *args: asked.append(args) or True)
+    assert asked == [] and generator.seeds == [10]
+    assert money.spent() == pytest.approx(0.04)
