@@ -168,17 +168,18 @@ namespace BECore {
         }
     }
 
-    uint32_t InstanceBatches::AddData(const MeshInstance& instance, uint32_t firstJoint) {
+    uint32_t InstanceBatches::AddData(const MeshInstance& instance, uint32_t firstJoint, const ObjectLights& lights) {
         const Material& material = instance.material;
         const Rect& uv = material.uvRect;
         // A scale of 0 over the white texture, which stands in for a missing normal map, leaves the surface as it is
-        const Vec4 params{static_cast<float>(firstJoint), material.normalMap ? material.normalScale : 0.0f, eastl::max(material.alphaCutoff, 0.0f), 0.0f};
-        _data.push_back(InstanceData{instance.model, ColorToLinear(material.tint), Vec4{uv.x, uv.y, uv.w, uv.h}, params});
+        const Vec4 params{static_cast<float>(firstJoint), material.normalMap ? material.normalScale : 0.0f, eastl::max(material.alphaCutoff, 0.0f), static_cast<float>(lights.count)};
+        _data.push_back(InstanceData{instance.model, ColorToLinear(material.tint), Vec4{uv.x, uv.y, uv.w, uv.h}, params, lights.indices});
         return static_cast<uint32_t>(_data.size() - 1);
     }
 
-    bool InstanceBatches::Build(Span<const MeshInstance> instances, Span<const uint8_t> visibility) {
+    bool InstanceBatches::Build(Span<const MeshInstance> instances, Span<const uint8_t> visibility, Span<const ObjectLights> lights) {
         ASSERT(visibility.empty() || visibility.size() == instances.size(), "InstanceBatches: the visibility is per instance");
+        ASSERT(lights.empty() || lights.size() == instances.size(), "InstanceBatches: the lights are per instance");
         const bool reorder = !HasSameKeys(instances);
         if (reorder) {
             MakeOrder(instances);
@@ -194,6 +195,7 @@ namespace BECore {
         _shadowDraws.clear();
 
         const auto passesOf = [visibility](uint32_t index) { return visibility.empty() ? kDrawnInBoth : visibility[index]; };
+        const auto lightsOf = [lights](uint32_t index) { return lights.empty() ? ObjectLights{} : lights[index]; };
         const bool sameSet = eastl::all_of(_order.begin(), _order.end(), [&passesOf](uint32_t index) { return passesOf(index) == 0 || passesOf(index) == kDrawnInBoth; });
         const auto shadowDrawOf = [](const Key& key) { return InstanceBatch{.mesh = key.mesh, .doubleSided = key.doubleSided, .skinned = key.skinned}; };
         for (const uint32_t index : _order) {
@@ -201,7 +203,7 @@ namespace BECore {
                 continue;
             }
             const Key& key = _keys[index];
-            const uint32_t position = AddData(instances[index], _firstJoints[index]);
+            const uint32_t position = AddData(instances[index], _firstJoints[index], lightsOf(index));
             Append(_litDraws,
                    InstanceBatch{
                        .mesh = key.mesh, .texture = key.texture, .normalMap = key.normalMap, .surface = key.surface, .doubleSided = key.doubleSided, .skinned = key.skinned, .material = key.material},
@@ -213,7 +215,7 @@ namespace BECore {
         if (!sameSet) {
             for (const uint32_t index : _order) {
                 if ((passesOf(index) & kDrawnInShadowMap) != 0) {
-                    Append(_shadowDraws, shadowDrawOf(_keys[index]), AddData(instances[index], _firstJoints[index]));
+                    Append(_shadowDraws, shadowDrawOf(_keys[index]), AddData(instances[index], _firstJoints[index], lightsOf(index)));
                 }
             }
         }

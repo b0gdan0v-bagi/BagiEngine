@@ -55,7 +55,7 @@ namespace BECore {
         void FollowShaderReplacements(IGpuDevice& device, uint64_t seenRevision);
 
         /// The description a material's shader of the name @p id is held to, by the member of a family its suffix says it is; the draw block is
-        /// the material's own and the size here is 0. @p declaredFrameSize, the shader's own, is taken when it is the Frame block of before the
+        /// the material's own and the size here is 0. @p declaredFrameSize, the shader's own, is taken when it is the Frame block without the
         /// local lights (FrameConstants, in a shadowed member ShadowedFrameConstants): the pipeline is given the front of the block it reads
         [[nodiscard]] static PipelineDesc MakeMemberDesc(ShaderId id, uint32_t declaredFrameSize = 0);
 

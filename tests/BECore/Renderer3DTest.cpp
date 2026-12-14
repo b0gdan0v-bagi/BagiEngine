@@ -873,6 +873,83 @@ namespace BECore::Tests {
         EXPECT_EQ(counted.culledShadowInstances, 0u);
     }
 
+    namespace {
+
+        LocalLight LampAt(const Vec3& position, float range) {
+            LocalLight light;
+            light.position = position;
+            light.range = range;
+            return light;
+        }
+
+        /// The places along x of the lamps each instance of @p draw takes, by the Frame block of the draw
+        Vector<Vector<float>> LampsOf(const RecordedDraw& draw) {
+            const LitFrameConstants frame = draw.ConstantsAs<LitFrameConstants>(ConstantsSlot::Frame);
+            Vector<Vector<float>> lamps;
+            for (uint32_t i = 0; i < draw.instanceCount; ++i) {
+                const InstanceData data = draw.InstanceAs<InstanceData>(i);
+                Vector<float>& of = lamps.emplace_back();
+                for (uint32_t slot = 0; slot < static_cast<uint32_t>(data.params.w); ++slot) {
+                    of.push_back(frame.localLights[UnpackLightIndex(data.lights, slot)].positionRange.x);
+                }
+            }
+            return lamps;
+        }
+
+    }  // namespace
+
+    TEST(Renderer3DLocalLightTest, EachInstanceTakesTheLampsThatReachItWhereverBatchingPutsIt) {
+        for (const bool culling : {true, false}) {
+            SCOPED_TRACE(culling ? "culled" : "unculled");
+            Renderer3DFixture f;
+            f.renderer3D.SetCullingEnabled(culling);
+            const IntrusivePtr<Mesh> other = Mesh::Create(*f.device, MakeUnitCube());
+            // The draws gather the two cubes, so the second instance of the list is drawn last
+            f.scene.instances = {At(f.cube, Vec3{-2.0f, 0.0f, 0.0f}), At(other, Vec3{0.0f, 0.0f, 0.0f}), At(f.cube, Vec3{2.0f, 0.0f, 0.0f})};
+            f.scene.localLights = {LampAt({-2.5f, 0.0f, 0.0f}, 1.0f), LampAt(kFarAside, 1.0f), LampAt({2.5f, 0.0f, 0.0f}, 1.0f), LampAt({0.5f, 1.0f, 0.0f}, 3.0f)};
+            ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+
+            EXPECT_TRUE(f.device->errors.empty()) << f.device->errors.front().c_str();
+            ASSERT_EQ(f.device->draws.size(), 2u);
+            const LitFrameConstants frame = f.device->draws[0].ConstantsAs<LitFrameConstants>(ConstantsSlot::Frame);
+            // The lamp out of view has no place
+            EXPECT_EQ(frame.localLights[0].positionRange.x, -2.5f);
+            EXPECT_EQ(frame.localLights[1].positionRange.x, 2.5f);
+            EXPECT_EQ(frame.localLights[2].positionRange.x, 0.5f);
+            EXPECT_EQ(frame.localLights[3].positionRange, Vec4{});
+            EXPECT_EQ(LampsOf(f.device->draws[0]), (Vector<Vector<float>>{{-2.5f, 0.5f}, {2.5f, 0.5f}}));
+            EXPECT_EQ(LampsOf(f.device->draws[1]), (Vector<Vector<float>>{{0.5f}}));
+
+            const RenderCounters counted = f.renderer.TakeRenderCounters();
+            EXPECT_EQ(counted.localLights, 3u);
+            EXPECT_EQ(counted.droppedLights, 0u);
+            EXPECT_EQ(counted.lightLimitedInstances, 0u);
+        }
+    }
+
+    TEST(Renderer3DLocalLightTest, TheCountersSayWhatTheTwoLimitsLeftOut) {
+        Renderer3DFixture f;
+        f.scene.instances.push_back(At(f.cube, kFarAside));
+        for (uint32_t i = 0; i < kMaxLocalLights + 3; ++i) {
+            f.scene.localLights.push_back(LampAt({0.0f, 1.0f, 0.0f}, 4.0f));
+        }
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+
+        const RenderCounters counted = f.renderer.TakeRenderCounters();
+        EXPECT_EQ(counted.localLights, kMaxLocalLights);
+        EXPECT_EQ(counted.droppedLights, 3u);
+        EXPECT_EQ(counted.lightLimitedInstances, 1u) << "the culled cube is not drawn and not counted";
+        EXPECT_EQ(f.device->draws[0].InstanceAs<InstanceData>(0).params.w, static_cast<float>(kMaxLightsPerObject));
+
+        // Without a lamp the next picture is as it was before there were any
+        f.scene.localLights.clear();
+        f.device->draws.clear();
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+        EXPECT_EQ(f.device->draws[0].InstanceAs<InstanceData>(0).params.w, 0.0f);
+        EXPECT_EQ(f.device->draws[0].ConstantsAs<LitFrameConstants>(ConstantsSlot::Frame).localLights[0].positionRange, Vec4{});
+        EXPECT_EQ(f.renderer.TakeRenderCounters().localLights, 0u);
+    }
+
     TEST(Renderer3DShadowTest, TheMatrixOfTheLightPutsTheSphereIntoTheMap) {
         DirectionalLight light;
         light.direction = Vec3{0.0f, 0.0f, -3.0f};  // need not be unit

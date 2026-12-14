@@ -301,8 +301,9 @@ namespace BECore {
         }
         CulledCounts culled;
         _visibility.resize(scene.instances.size());
+        _bounds.resize(scene.instances.size());
         for (size_t i = 0; i < scene.instances.size(); ++i) {
-            const Optional<Aabb> bounds = WorldBounds(scene.instances[i]);
+            const Optional<Aabb>& bounds = _bounds[i] = WorldBounds(scene.instances[i]);
             const bool inPicture = !bounds || camera.Intersects(*bounds);
             // Without a shadow one set serves, so that the two passes' instances are written once
             const bool inShadowMap = light ? !bounds || light->Intersects(*bounds) : inPicture;
@@ -311,6 +312,23 @@ namespace BECore {
             culled.shadowMap += light && !inShadowMap ? 1 : 0;
         }
         return culled;
+    }
+
+    void Renderer3D::ChooseLights(const Scene3D& scene, float aspect) {
+        _lightSelection.ChoosePicture({scene.localLights.data(), scene.localLights.size()}, Frustum::FromViewProjection(ViewProjection(scene.camera, aspect)), scene.camera.position);
+        if (_lightSelection.PictureLights().empty()) {
+            return;
+        }
+        _objectLights.resize(scene.instances.size());
+        for (size_t i = 0; i < scene.instances.size(); ++i) {
+            const MeshInstance& instance = scene.instances[i];
+            if (instance.mesh == nullptr || (_cullingEnabled && (_visibility[i] & kDrawnInPicture) == 0)) {
+                _objectLights[i] = {};
+                continue;
+            }
+            const Optional<Aabb> bounds = _cullingEnabled ? _bounds[i] : WorldBounds(instance);
+            _objectLights[i] = bounds ? _lightSelection.ChooseForBox(*bounds) : _lightSelection.ChooseAt(instance.model.TransformPoint({}));
+        }
     }
 
     std::expected<void, String> Renderer3D::Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height) {
@@ -475,7 +493,12 @@ namespace BECore {
             culled = Cull(scene, width / height);
             visibility = {_visibility.data(), _visibility.size()};
         }
-        _batches.Build({scene.instances.data(), scene.instances.size()}, visibility);
+        const bool lit = !scene.localLights.empty();
+        _objectLights.clear();
+        if (lit) {
+            ChooseLights(scene, width / height);
+        }
+        _batches.Build({scene.instances.data(), scene.instances.size()}, visibility, {_objectLights.data(), _objectLights.size()});
         // Everything is made before anything is recorded, so that a failure records nothing
         if (std::expected<void, String> made = PreparePipelines(gpu, shadow.has_value()); !made) {
             return made;
@@ -487,6 +510,9 @@ namespace BECore {
         }
 
         renderer.CountCulled(culled.picture, culled.shadowMap);
+        if (lit) {
+            renderer.CountLights(static_cast<uint32_t>(_lightSelection.PictureLights().size()), _lightSelection.DroppedLights(), _lightSelection.LimitedObjects());
+        }
         // An empty block is an error: with everything culled there is none, and the passes still open, so that the color load op is carried out
         const Span<const InstanceData> data = _batches.Instances();
         const GpuFrameInstances instances = data.empty() ? GpuFrameInstances{} : gpu.AddFrameInstances(BytesOfAll(data), sizeof(InstanceData));
@@ -494,6 +520,10 @@ namespace BECore {
         const GpuFrameStorage joints = poses.empty() ? GpuFrameStorage{} : gpu.AddFrameStorage(BytesOfAll(poses), kJointStorageStride);
 
         LitFrameConstants frame;
+        if (lit) {
+            const Span<const LocalLightData> lights = _lightSelection.PictureLights();
+            std::copy(lights.begin(), lights.end(), frame.localLights.begin());
+        }
         ShadowedFrameConstants& shadowed = frame.shadowed;
         shadowed.lit = MakeFrameConstants(scene, width / height);
         if (shadow) {

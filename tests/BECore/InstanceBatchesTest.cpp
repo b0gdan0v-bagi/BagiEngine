@@ -226,6 +226,35 @@ namespace BECore::Tests {
         EXPECT_TRUE(Build());
     }
 
+    TEST_F(InstanceBatchesTest, TheLightsOfAnInstanceFollowItIntoBothPasses) {
+        Add(_cube, _wood);
+        Add(_other, _wood);
+        Add(_cube, _wood);
+        // The shadow pass draws another set, so its instances are written apart
+        const Array<uint8_t, 3> visibility{kDrawnInPicture, kDrawnInPicture | kDrawnInShadowMap, kDrawnInPicture | kDrawnInShadowMap};
+        Vector<ObjectLights> lights;
+        for (uint32_t i = 0; i < _list.size(); ++i) {
+            const uint8_t index = static_cast<uint8_t>(i + 1);
+            lights.push_back(PackObjectLights({&index, 1}));
+        }
+        _batches.Build({_list.data(), _list.size()}, {visibility.data(), visibility.size()}, {lights.data(), lights.size()});
+
+        const Span<const InstanceData> data = _batches.Instances();
+        ASSERT_EQ(data.size(), 5u);
+        for (size_t i = 0; i < data.size(); ++i) {
+            SCOPED_TRACE(i);
+            const uint32_t place = static_cast<uint32_t>((data[i].model * Vec4{0.0f, 0.0f, 0.0f, 1.0f}).x);
+            EXPECT_EQ(data[i].params.w, 1.0f);
+            EXPECT_EQ(UnpackLightIndex(data[i].lights, 0), place + 1);
+        }
+
+        Build();
+        for (const InstanceData& instance : _batches.Instances()) {
+            EXPECT_EQ(instance.params.w, 0.0f);
+            EXPECT_EQ(instance.lights, Vec4{});
+        }
+    }
+
     TEST_F(InstanceBatchesTest, ASteadyBuildAllocatesNothing) {
         for (int i = 0; i < 32; ++i) {
             Add(i % 2 == 0 ? _cube : _other, i % 3 == 0 ? _wood : _stone, i % 5 == 0 ? kTranslucent : kOpaque);
