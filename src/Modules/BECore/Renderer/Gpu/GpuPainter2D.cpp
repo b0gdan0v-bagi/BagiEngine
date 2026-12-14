@@ -5,6 +5,7 @@
 #include <BECore/Renderer/GeometryVertex.h>
 #include <BECore/Renderer/Gpu/PipelineRemake.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/RenderBatch.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/Renderer/SpriteVertexData.h>
@@ -100,26 +101,77 @@ namespace BECore {
             _device = IntrusivePtr<IGpuDevice>(&device);
         }
         FollowShaderReplacements(device);
-        IGpuPipeline* pipeline = FindPipeline(device, batch.blend);
-        ITexture* texture = batch.texture ? batch.texture.Get() : FindWhiteTexture(renderer);
-        if (pipeline == nullptr || texture == nullptr) {
+        ITexture* const image = batch.texture ? batch.texture.Get() : FindWhiteTexture(renderer);
+        if (image == nullptr || (batch.material && DrawWithMaterial(renderer, device, batch, *image, *scissor))) {
             return;
         }
-        if (_bound.pipeline != pipeline) {
-            device.SetPipeline(*pipeline);
+        IGpuPipeline* const pipeline = FindPipeline(device, batch.blend);
+        if (pipeline == nullptr) {
+            return;
+        }
+        BindPipeline(device, *pipeline);
+        BindTexture(device, kImageSlot, *image);
+        Submit(device, {reinterpret_cast<const std::byte*>(batch.vertices.data()), batch.vertices.size() * sizeof(GeometryVertex)}, batch, *scissor);
+    }
+
+    bool GpuPainter2D::DrawWithMaterial(IRenderer& renderer, IGpuDevice& device, const RenderBatch& batch, ITexture& image, const GpuPixelRect& scissor) {
+        MaterialResource& material = *batch.material;
+        // It may have been reloaded since the batch was gathered
+        if (!material.PrepareForSprite()) {
+            return false;
+        }
+        const Span<const uint8_t> constants = material.GetConstants();
+        const SpritePipelines::Entry* const sprite = _sprites.Find(device, {material.GetShader(), batch.blend, static_cast<uint32_t>(constants.size())});
+        if (sprite == nullptr) {
+            return false;
+        }
+        Array<ITexture*, kMaxShaderTextureSlots> textures{&image};
+        for (uint32_t slot = kImageSlot + 1; slot < sprite->textureCount; ++slot) {
+            ITexture* const named = material.FindTexture(sprite->textureNames[slot]);
+            textures[slot] = named != nullptr ? named : FindWhiteTexture(renderer);
+            if (textures[slot] == nullptr) {
+                return false;
+            }
+        }
+        BindPipeline(device, *sprite->pipeline);
+        if (!constants.empty()) {
+            device.SetConstants(ConstantsSlot::Draw, {reinterpret_cast<const std::byte*>(constants.data()), constants.size()});
+        }
+        for (uint32_t slot = 0; slot < textures.size(); ++slot) {
+            if (textures[slot] != nullptr) {
+                BindTexture(device, slot, *textures[slot]);
+            }
+        }
+        _spriteVertices.clear();
+        _spriteVertices.reserve(batch.vertices.size());
+        for (size_t i = 0; i < batch.vertices.size(); ++i) {
+            _spriteVertices.push_back(SpriteGpuVertex{batch.vertices[i], batch.data[i]});
+        }
+        Submit(device, {reinterpret_cast<const std::byte*>(_spriteVertices.data()), _spriteVertices.size() * sizeof(SpriteGpuVertex)}, batch, scissor);
+        return true;
+    }
+
+    void GpuPainter2D::BindPipeline(IGpuDevice& device, IGpuPipeline& pipeline) {
+        if (_bound.pipeline != &pipeline) {
+            device.SetPipeline(pipeline);
             device.SetConstants(ConstantsSlot::Frame, {reinterpret_cast<const std::byte*>(&_constants), sizeof(_constants)});
-            _bound.pipeline = pipeline;
+            _bound.pipeline = &pipeline;
         }
-        if (_bound.texture != texture) {
-            device.SetTexture(kImageSlot, *texture);
-            _bound.texture = texture;
+    }
+
+    void GpuPainter2D::BindTexture(IGpuDevice& device, uint32_t slot, ITexture& texture) {
+        if (_bound.textures[slot] != &texture) {
+            device.SetTexture(slot, texture);
+            _bound.textures[slot] = &texture;
         }
-        if (!_bound.scissor || !IsSame(*_bound.scissor, *scissor)) {
-            device.SetScissor(Rect{static_cast<float>(scissor->x), static_cast<float>(scissor->y), static_cast<float>(scissor->width), static_cast<float>(scissor->height)});
+    }
+
+    void GpuPainter2D::Submit(IGpuDevice& device, Span<const std::byte> vertices, const RenderBatch& batch, const GpuPixelRect& scissor) {
+        if (!_bound.scissor || !IsSame(*_bound.scissor, scissor)) {
+            device.SetScissor(Rect{static_cast<float>(scissor.x), static_cast<float>(scissor.y), static_cast<float>(scissor.width), static_cast<float>(scissor.height)});
             _bound.scissor = scissor;
         }
-        device.SetFrameGeometry({reinterpret_cast<const std::byte*>(batch.vertices.data()), batch.vertices.size() * sizeof(GeometryVertex)},
-                                {reinterpret_cast<const uint32_t*>(batch.indices.data()), batch.indices.size()});
+        device.SetFrameGeometry(vertices, {reinterpret_cast<const uint32_t*>(batch.indices.data()), batch.indices.size()});
         device.DrawIndexed(static_cast<uint32_t>(batch.indices.size()), 0, 0);
     }
 
@@ -129,6 +181,7 @@ namespace BECore {
         _whiteFailed = false;
         _pipelines = {};
         _pipelineFailed = {};
+        _sprites.Clear();
         _device = {};
     }
 
@@ -141,6 +194,7 @@ namespace BECore {
         for (IntrusivePtr<IGpuPipeline>& pipeline : _pipelines) {
             RemakeIfShaderReplaced(device, library, _shaderRevision, pipeline);
         }
+        _sprites.FollowShaderReplacements(device, _shaderRevision);
         _pipelineFailed = {};
         _bound.pipeline = nullptr;  // a new pipeline may lie at the address of the one it replaced
         _shaderRevision = revision;

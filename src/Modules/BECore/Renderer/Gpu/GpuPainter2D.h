@@ -8,7 +8,9 @@
 #include <BECore/Renderer/Gpu/GpuTypes.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
+#include <BECore/Renderer/Gpu/SpritePipelines.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Renderer/SpriteVertexData.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <cstddef>
@@ -40,9 +42,13 @@ namespace BECore {
      * @brief The 2D path of a GPU backend, written once for any IGpuDevice: records a RenderBatch into the open pass of the device.
      *
      * The triangles arrive transformed, in output pixels, so a pass needs one block of constants (the projection of its target and whether that
-     * is sRGB), set again only with a pipeline or a new pass, and a batch is one draw: there are no Draw constants. A texture is set only when
-     * it changes, and so are the pipeline and the scissor. Its pipelines have no depth test and no depth format, so a 2D frame needs no depth
-     * texture. Vertices and indices are frame geometry of the device.
+     * is sRGB), set again only with a pipeline or a new pass, and a batch is one draw. A texture is set only when it changes, and so are the
+     * pipeline and the scissor. Its pipelines have no depth test and no depth format, so a 2D frame needs no depth texture. Vertices and indices
+     * are frame geometry of the device.
+     *
+     * A batch with a sprite material is drawn with the pipeline of its shader (MakeSpritePipelineDesc()), the material's values in the Draw block,
+     * set with every such batch since a parameter may change between two, and its textures. Its vertices are SpriteGpuVertex. A material that no
+     * longer draws a sprite, or whose pipeline the device refuses, leaves the batch plain.
      *
      * It opens no pass: the caller records into one it has open, and says with NewPass() when that is another one or something else was
      * recorded into it, since the painter remembers what it bound. It keeps what it made for the last device it drew on (a pipeline per blend
@@ -68,7 +74,8 @@ namespace BECore {
 
         /// Records @p batch into the open pass of @p device under @p clip, in output pixels (none: the whole target); nothing for an empty
         /// batch or a clip that leaves no pixel of the target. @p renderer makes the white texture; @p batch.texture is one of its own. A pipeline
-        /// or a white texture that cannot be made is logged once, and its draws are dropped until Reset(), a pipeline's also until a shader is replaced
+        /// or a white texture that cannot be made is logged once, and its draws are dropped until Reset(), a pipeline's also until a shader is
+        /// replaced; a sprite material's draws are then plain instead
         void Draw(IRenderer& renderer, IGpuDevice& device, const RenderBatch& batch, const Optional<Rect>& clip);
 
         /// Lets go of the device and what was made on it
@@ -80,17 +87,27 @@ namespace BECore {
         /// What the painter bound in the pass of NewPass()
         struct Bound {
             const IGpuPipeline* pipeline = nullptr;
-            const ITexture* texture = nullptr;  ///< compared only; the device holds what is bound, so no other texture gets the address meanwhile
+            /// By slot; compared only: the device holds what is bound, so no other texture gets the address meanwhile
+            Array<const ITexture*, kMaxShaderTextureSlots> textures{};
             Optional<GpuPixelRect> scissor;
         };
 
         void FollowShaderReplacements(IGpuDevice& device);
+        /// False, with nothing recorded, when the material of @p batch cannot draw it; @p image is the texture of slot 0
+        [[nodiscard]] bool DrawWithMaterial(IRenderer& renderer, IGpuDevice& device, const RenderBatch& batch, ITexture& image, const GpuPixelRect& scissor);
+        /// With the constants of the pass, which the pipeline before may have laid out differently
+        void BindPipeline(IGpuDevice& device, IGpuPipeline& pipeline);
+        void BindTexture(IGpuDevice& device, uint32_t slot, ITexture& texture);
+        /// The draw of the indices of @p batch over @p vertices, under @p scissor
+        void Submit(IGpuDevice& device, Span<const std::byte> vertices, const RenderBatch& batch, const GpuPixelRect& scissor);
         [[nodiscard]] IGpuPipeline* FindPipeline(IGpuDevice& device, BlendMode blend);
         [[nodiscard]] ITexture* FindWhiteTexture(IRenderer& renderer);
 
         IntrusivePtr<IGpuDevice> _device;
         Array<IntrusivePtr<IGpuPipeline>, kBlendModeCount> _pipelines;
         Array<bool, kBlendModeCount> _pipelineFailed{};
+        SpritePipelines _sprites;
+        Vector<SpriteGpuVertex> _spriteVertices;  ///< the vertices of the material batch being recorded, kept so a steady frame makes none
         IntrusivePtr<ITexture> _white;
         bool _whiteFailed = false;
         uint64_t _shaderRevision = 0;  ///< of the ShaderLibrary, as the pipelines were last held against it

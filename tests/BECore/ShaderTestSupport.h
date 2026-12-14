@@ -2,6 +2,7 @@
 
 #include <BECore/File/Path.h>
 #include <BECore/Format/Format.h>
+#include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/Shader/ShaderCompile.h>
 #include <BECore/Renderer/Shader/ShaderDescriptor.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
@@ -137,6 +138,17 @@ float4 fsMain(VertexOutput input) : SV_Target {
         shader.reflection.fragmentStage = true;
         shader.blobs.Set(ShaderForm::VulkanSpirv, ShaderStage::Vertex, {1, 2, 3, 4});
         shader.blobs.Set(ShaderForm::VulkanSpirv, ShaderStage::Fragment, {5, 6});
+        return shader;
+    }
+
+    /// MakeCooked() of a sprite shader as its reflection would say it, with the parameter `color` and the textures `sprite` and `pattern`
+    inline CompiledShader MakeCookedSprite(StringView name, uint32_t drawConstantsSize) {
+        CompiledShader shader = MakeCooked(name, static_cast<uint32_t>(sizeof(Draw2DConstants)));
+        shader.reflection.drawConstantsSize = drawConstantsSize;
+        shader.reflection.vertexLocations = {kDraw2DPositionLocation, kDraw2DColorLocation, kDraw2DUvLocation, kSprite2DBoundsLocation, kSprite2DValuesLocation};
+        shader.reflection.textureSlots = 2;
+        shader.reflection.textureNames = {"sprite", "pattern"};
+        shader.reflection.parameters = {{.name = "color", .offset = 0, .components = 4, .defaultValue = {1.0f, 1.0f, 1.0f, 1.0f}, .color = true}};
         return shader;
     }
 
