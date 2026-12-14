@@ -87,6 +87,8 @@ Its vertex (`SpriteGpuVertex`) carries two values that stay flat over the primit
 
 `tests/Common/Gpu2DMaterialCases.h` is a worked example.
 
+A sprite or a UI image takes one as its field `material` (`SpriteMaterial`): `materialPath` and `x y z w`, which the shader reads as `values`. The four are fixed fields, so a clip animates one as `component/SpriteRendererComponent/material.x` with the batch whole. Code that writes the path of a sprite calls `OnPropertyWritten("material")`.
+
 ### Stock sprite materials
 
 `assets/materials/` ships four, each over the shader of its name in `config/shaders/`. The strength of each is a parameter plus `values.x`, so one material serves every sprite and each sprite animates its own; a share is cut to 0 to 1.

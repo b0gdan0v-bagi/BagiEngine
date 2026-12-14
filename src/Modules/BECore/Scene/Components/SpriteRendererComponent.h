@@ -3,6 +3,7 @@
 #include <BECore/Memory/Pooled.h>
 #include <BECore/Renderer/BlendMode.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Renderer/Material/SpriteMaterial.h>
 #include <BECore/Resource/ResourceHandle.h>
 #include <BECore/Scene/Components/SpriteFit.h>
 #include <BECore/Scene/IComponent.h>
@@ -27,9 +28,13 @@ namespace BECore {
         BE_REFLECT_FIELD BlendMode _blend = BlendMode::Alpha;  ///< how the sprite blends with what is behind it; Alpha is straight alpha
         BE_REFLECT_FIELD bool _flipX = false;                  ///< mirrors the picture left to right about its own center
         BE_REFLECT_FIELD bool _flipY = false;                  ///< mirrors the picture top to bottom
+        BE_REFLECT_FIELD SpriteMaterial _material;             ///< loaded at the attach and on OnPropertyWritten(), its numbers read at every draw
 
         void OnAttached() override;
         void OnPropertyWritten(StringView field) override;
+        bool WantsInspectorWrites() const override {
+            return true;
+        }
         /// With a sprite id the library gives the path and the rect at every attach: a copy in a file would have no effect and go stale
         bool IsFieldSaved(StringView field) const override {
             return _spriteId.Empty() || (field != "texturePath" && field != "srcRect");

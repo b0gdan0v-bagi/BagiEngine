@@ -215,7 +215,7 @@ namespace BECore::Tests {
         EXPECT_EQ(BoolOf(ItemOf(components, 2), "enabled"), Optional<bool>(false));
         EXPECT_EQ(RawOf(ItemOf(components, 2), "color"), R"({"a":4,"b":3,"g":2,"r":1})");
         // A sprite with an id does not save what the library gives it
-        EXPECT_EQ(KeysOf(ItemOf(components, 3)), "blend enabled fit flipX flipY spriteId type");
+        EXPECT_EQ(KeysOf(ItemOf(components, 3)), "blend enabled fit flipX flipY material spriteId type");
     }
 
     TEST_F(SceneControlSnapshotTest, AGeneratedNodeIsWrittenWhenItIsTheOneAskedFor) {
