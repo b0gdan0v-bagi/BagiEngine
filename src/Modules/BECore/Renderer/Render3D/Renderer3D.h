@@ -92,7 +92,8 @@ namespace BECore {
         [[nodiscard]] static PipelineDesc MakeShadowDepthPipelineDesc();
 
         /// The instanced forms of the three above (the shaders `Lit3DInstanced`, `Lit3DShadowedInstanced`, `ShadowDepth3DInstanced`): InstanceData
-        /// per instance in place of the Draw block. Render() draws with these.
+        /// per instance in place of the Draw block; the lit ones, as every instanced lit pipeline below, take LitFrameConstants. Render() draws
+        /// with these.
         [[nodiscard]] static PipelineDesc MakeInstancedLitPipelineDesc();
         [[nodiscard]] static PipelineDesc MakeInstancedShadowedLitPipelineDesc();
         [[nodiscard]] static PipelineDesc MakeInstancedShadowDepthPipelineDesc();

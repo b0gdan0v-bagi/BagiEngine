@@ -309,7 +309,7 @@ namespace BECore::Tests {
         EXPECT_EQ(desc.depthFormat, DepthFormat::Depth32Float);
         EXPECT_EQ(desc.cullMode, CullMode::Back);
         EXPECT_EQ(desc.blend, BlendMode::Alpha);
-        EXPECT_EQ(desc.frameConstantsSize, 112u);
+        EXPECT_EQ(desc.frameConstantsSize, sizeof(LitFrameConstants));
         EXPECT_EQ(desc.drawConstantsSize, 0u);
         EXPECT_EQ(desc.vertexLayout.stride, sizeof(Vertex3D));
         EXPECT_EQ(desc.vertexLayout.attributeCount, 3u);
@@ -335,7 +335,7 @@ namespace BECore::Tests {
         EXPECT_NEAR(frame.lightDirection.XYZ().Length(), 1.0f, kTolerance);
         ExpectNear(frame.lightColor, Vec4(2.0f, 2.0f * 0.2158605f, 0.0f, 1.0f));
         ExpectNear(frame.ambientColor, Vec4(0.5f * 0.2158605f, 0.5f * 0.2158605f, 0.5f * 0.2158605f, 1.0f));
-        EXPECT_EQ(f.device->draws[0].constants[0].size(), sizeof(FrameConstants));
+        EXPECT_EQ(f.device->draws[0].constants[0].size(), sizeof(LitFrameConstants));
     }
 
     TEST(Renderer3DRenderTest, InstancesOfOneMeshAndTextureAreOneDraw) {
@@ -596,7 +596,7 @@ namespace BECore::Tests {
         EXPECT_EQ(receiver.pipeline->GetDesc().shader, ShaderIds::lit3DShadowedInstanced);
         EXPECT_EQ(receiver.depthTextures[1], shadowPass.depth->texture);
         EXPECT_NE(receiver.textures[0], nullptr);
-        EXPECT_EQ(receiver.constants[static_cast<size_t>(ConstantsSlot::Frame)].size(), sizeof(ShadowedFrameConstants));
+        EXPECT_EQ(receiver.constants[static_cast<size_t>(ConstantsSlot::Frame)].size(), sizeof(LitFrameConstants));
         for (const RecordedDraw& draw : f.device->draws) {
             ASSERT_EQ(draw.instanceCount, 2u);
             ExpectNear(draw.InstanceAs<InstanceData>(1).model, second);
@@ -731,7 +731,7 @@ namespace BECore::Tests {
                 const RecordedDraw& draw = f.device->draws[lit + i];
                 EXPECT_EQ(draw.pipeline->GetDesc().shader, shaders[i]);
                 EXPECT_EQ(draw.pipeline->GetDesc().cullMode, culled[i]);
-                EXPECT_EQ(draw.constants[0].size(), shadowed ? sizeof(ShadowedFrameConstants) : sizeof(FrameConstants));
+                EXPECT_EQ(draw.constants[0].size(), sizeof(LitFrameConstants));
                 EXPECT_EQ(draw.depthTextures[1] != nullptr, shadowed);
             }
             const size_t normalSlot = shadowed ? 2 : 1;

@@ -28,11 +28,19 @@ namespace BECore {
             return shadowed ? members : members.subspan(1);
         }
 
-        PipelineDesc MakeFamilyDesc(bool skinned, bool shadowed) {
+        PipelineDesc MakeFamilyDesc(bool skinned, bool shadowed, uint32_t declaredFrameSize) {
+            PipelineDesc desc;
             if (skinned) {
-                return shadowed ? Renderer3D::MakeSkinnedShadowedLitPipelineDesc() : Renderer3D::MakeSkinnedLitPipelineDesc();
+                desc = shadowed ? Renderer3D::MakeSkinnedShadowedLitPipelineDesc() : Renderer3D::MakeSkinnedLitPipelineDesc();
+            } else {
+                desc = shadowed ? Renderer3D::MakeInstancedShadowedLitPipelineDesc() : Renderer3D::MakeInstancedLitPipelineDesc();
             }
-            return shadowed ? Renderer3D::MakeInstancedShadowedLitPipelineDesc() : Renderer3D::MakeInstancedLitPipelineDesc();
+            // A surface shader that reads no local lights may declare the block without them
+            const uint32_t withoutLights = static_cast<uint32_t>(shadowed ? sizeof(ShadowedFrameConstants) : sizeof(FrameConstants));
+            if (declaredFrameSize == withoutLights) {
+                desc.frameConstantsSize = withoutLights;
+            }
+            return desc;
         }
 
         ShaderId MemberId(PoolString family, const Member& member) {
@@ -48,10 +56,10 @@ namespace BECore {
 
     }  // namespace
 
-    PipelineDesc MaterialPipelines::MakeMemberDesc(ShaderId id) {
+    PipelineDesc MaterialPipelines::MakeMemberDesc(ShaderId id, uint32_t declaredFrameSize) {
         const StringView name = id.ToStringView();
         const auto member = std::ranges::find_if(kMembers, [&](const Member& known) { return name.ends_with(known.suffix); });
-        return MakeFamilyDesc(member->skinned, member->shadowed);
+        return MakeFamilyDesc(member->skinned, member->shadowed, declaredFrameSize);
     }
 
     const MaterialPipelines::Entry* MaterialPipelines::Find(const Key& key) const {
@@ -76,7 +84,7 @@ namespace BECore {
             if (compiled == nullptr) {
                 return entry;  // the library has said why
             }
-            PipelineDesc desc = MakeFamilyDesc(skinned, member.shadowed);
+            PipelineDesc desc = MakeFamilyDesc(skinned, member.shadowed, compiled->reflection.frameConstantsSize);
             desc.shader = id;
             desc.debugName = id;
             desc.drawConstantsSize = key.drawConstantsSize;

@@ -62,8 +62,13 @@ namespace BECore::Tests::GpuPass {
             device->SetTexture(1, *white);  // a normal map at a scale of 0
         }
 
+        static FrameConstants LightFacing(const Vec3& toLight) {
+            return {Mat4::Identity(), Vec4(toLight, 0.0f), Vec4(kSurfaceLight, kSurfaceLight, kSurfaceLight, 1.0f), Vec4(kSurfaceAmbient, kSurfaceAmbient, kSurfaceAmbient, 1.0f)};
+        }
+
         void LightFrom(const Vec3& toLight) const {
-            const FrameConstants frame{Mat4::Identity(), Vec4(toLight, 0.0f), Vec4(kSurfaceLight, kSurfaceLight, kSurfaceLight, 1.0f), Vec4(kSurfaceAmbient, kSurfaceAmbient, kSurfaceAmbient, 1.0f)};
+            LitFrameConstants frame;
+            frame.shadowed.lit = LightFacing(toLight);
             device->SetConstants(ConstantsSlot::Frame, BytesOf(frame));
         }
 
@@ -203,7 +208,7 @@ namespace BECore::Tests::GpuPass {
             plain.LightFrom(front);
             plain.Draw(*still, InstanceData{.model = at(-0.5f, -0.5f)}, *plain.white, *plain.white);
             painter.device->SetPipeline(**single);
-            painter.LightFrom(front);
+            painter.device->SetConstants(ConstantsSlot::Frame, BytesOf(SkinningPainter::LightFacing(front)));
             const DrawConstants draw{at(0.0f, 0.5f), Vec4{1.0f, 1.0f, 1.0f, 1.0f}};
             painter.device->SetConstants(ConstantsSlot::Draw, BytesOf(draw));
             painter.device->SetVertexBuffer(still->GetVertexBuffer());

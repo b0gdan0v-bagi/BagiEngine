@@ -69,11 +69,12 @@ namespace BECore::Tests::GpuPass {
         }
 
         void LightFrom(const Vec3& toLight) const {
-            ShadowedFrameConstants frame;
-            frame.lit = FrameConstants{Mat4::Identity(), Vec4(toLight, 0.0f), Vec4(kSurfaceLight, kSurfaceLight, kSurfaceLight, 1.0f), Vec4(kSurfaceAmbient, kSurfaceAmbient, kSurfaceAmbient, 1.0f)};
-            frame.lightViewProjection = Mat4::Identity();
-            frame.shadowParams = Vec4(1.0f / static_cast<float>(kSurfaceMapSide), 0.0f, 0.0f, 0.0f);
-            device->SetConstants(ConstantsSlot::Frame, shadowed ? BytesOf(frame) : BytesOf(frame.lit));
+            LitFrameConstants frame;
+            frame.shadowed.lit =
+                FrameConstants{Mat4::Identity(), Vec4(toLight, 0.0f), Vec4(kSurfaceLight, kSurfaceLight, kSurfaceLight, 1.0f), Vec4(kSurfaceAmbient, kSurfaceAmbient, kSurfaceAmbient, 1.0f)};
+            frame.shadowed.lightViewProjection = Mat4::Identity();
+            frame.shadowed.shadowParams = Vec4(1.0f / static_cast<float>(kSurfaceMapSide), 0.0f, 0.0f, 0.0f);
+            device->SetConstants(ConstantsSlot::Frame, BytesOf(frame));
         }
 
         void Draw(const Mesh& mesh, const InstanceData& instance, ITexture& base, ITexture& normals) const {

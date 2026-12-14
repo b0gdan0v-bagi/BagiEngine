@@ -54,11 +54,16 @@ namespace BECore {
         };
         // A game's shader is a material's, of a sprite or of a surface; the Frame blocks of the two differ, so no build fits both
         PipelineDesc desc = engine ? *engine : GpuPainter2D::MakeSpritePipelineDesc(id, BlendMode::Alpha, 0);
-        if (!engine && !check(desc, previous)) {
-            desc = MaterialPipelines::MakeMemberDesc(id);
+        const bool surface = !engine && !check(desc, previous);
+        if (surface) {
+            desc = MaterialPipelines::MakeMemberDesc(id, previous.reflection.frameConstantsSize);
         }
         if (!check(desc, previous)) {
             return std::nullopt;
+        }
+        // Each of the two may declare the Frame block with the local lights or without
+        if (surface) {
+            desc = MaterialPipelines::MakeMemberDesc(id, next.reflection.frameConstantsSize);
         }
         if (const GpuValidation fits = check(desc, next); !fits) {
             return fits.error();

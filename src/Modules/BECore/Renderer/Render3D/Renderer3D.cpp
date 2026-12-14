@@ -66,6 +66,13 @@ namespace BECore {
             return desc;
         }
 
+        /// The instanced form of a lit pipeline, whose Frame block holds the local lights too
+        PipelineDesc MakeInstancedLit(PipelineDesc desc, ShaderId shader) {
+            desc = MakeInstanced(std::move(desc), shader);
+            desc.frameConstantsSize = sizeof(LitFrameConstants);
+            return desc;
+        }
+
         std::expected<void, String> CheckShadow(const DirectionalLight& light, const DirectionalShadow& shadow) {
             if (!(shadow.radius > 0.0f)) {
                 return std::unexpected(Format("Renderer3D: a shadow needs a radius above 0, not {}", shadow.radius));
@@ -131,7 +138,7 @@ namespace BECore {
                     return;
                 }
                 _device.SetPipeline(pipeline);
-                // A shader without shadows reads the front of the shadowed block
+                // A pipeline reads the front of the block: without shadows or local lights a shorter one
                 _device.SetConstants(ConstantsSlot::Frame, _frameConstants.first(pipeline.GetDesc().frameConstantsSize));
                 _bound = &pipeline;
             }
@@ -208,11 +215,11 @@ namespace BECore {
     }
 
     PipelineDesc Renderer3D::MakeInstancedLitPipelineDesc() {
-        return MakeInstanced(MakeLitPipelineDesc(), ShaderIds::lit3DInstanced);
+        return MakeInstancedLit(MakeLitPipelineDesc(), ShaderIds::lit3DInstanced);
     }
 
     PipelineDesc Renderer3D::MakeInstancedShadowedLitPipelineDesc() {
-        return MakeInstanced(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DShadowedInstanced);
+        return MakeInstancedLit(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DShadowedInstanced);
     }
 
     PipelineDesc Renderer3D::MakeInstancedShadowDepthPipelineDesc() {
@@ -220,22 +227,22 @@ namespace BECore {
     }
 
     PipelineDesc Renderer3D::MakeInstancedSurfaceLitPipelineDesc() {
-        return MakeInstanced(MakeLitPipelineDesc(), ShaderIds::lit3DSurfaceInstanced);
+        return MakeInstancedLit(MakeLitPipelineDesc(), ShaderIds::lit3DSurfaceInstanced);
     }
 
     PipelineDesc Renderer3D::MakeInstancedSurfaceShadowedLitPipelineDesc() {
-        return MakeInstanced(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DSurfaceShadowedInstanced);
+        return MakeInstancedLit(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DSurfaceShadowedInstanced);
     }
 
     PipelineDesc Renderer3D::MakeSkinnedLitPipelineDesc() {
-        PipelineDesc desc = MakeInstanced(MakeLitPipelineDesc(), ShaderIds::lit3DSkinned);
+        PipelineDesc desc = MakeInstancedLit(MakeLitPipelineDesc(), ShaderIds::lit3DSkinned);
         desc.vertexLayout = MakeSkinnedVertex3DLayout();
         desc.storageStride = kJointStorageStride;
         return desc;
     }
 
     PipelineDesc Renderer3D::MakeSkinnedShadowedLitPipelineDesc() {
-        PipelineDesc desc = MakeInstanced(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DSkinnedShadowed);
+        PipelineDesc desc = MakeInstancedLit(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DSkinnedShadowed);
         desc.vertexLayout = MakeSkinnedVertex3DLayout();
         desc.storageStride = kJointStorageStride;
         return desc;
@@ -486,12 +493,13 @@ namespace BECore {
         const Span<const Mat4> poses = _batches.Joints();
         const GpuFrameStorage joints = poses.empty() ? GpuFrameStorage{} : gpu.AddFrameStorage(BytesOfAll(poses), kJointStorageStride);
 
-        ShadowedFrameConstants frame;
-        frame.lit = MakeFrameConstants(scene, width / height);
+        LitFrameConstants frame;
+        ShadowedFrameConstants& shadowed = frame.shadowed;
+        shadowed.lit = MakeFrameConstants(scene, width / height);
         if (shadow) {
-            frame.lightViewProjection = LightViewProjection(scene.light, *shadow);
-            frame.shadowParams = Vec4(1.0f / static_cast<float>(shadow->resolution), shadow->bias / (2.0f * shadow->radius), 0.0f, 0.0f);
-            DrawShadowMap(gpu, instances, joints, frame.lightViewProjection);
+            shadowed.lightViewProjection = LightViewProjection(scene.light, *shadow);
+            shadowed.shadowParams = Vec4(1.0f / static_cast<float>(shadow->resolution), shadow->bias / (2.0f * shadow->radius), 0.0f, 0.0f);
+            DrawShadowMap(gpu, instances, joints, shadowed.lightViewProjection);
         }
 
         PassDesc pass = base;

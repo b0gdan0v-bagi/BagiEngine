@@ -1,0 +1,39 @@
+// The local lights of the instanced lit shaders: LocalLightData and what LocalLightFalloff() and SpotFactor() of Renderer3DConstants.h compute,
+// the same numbers. A surface shader of a game that reads them includes this, declares the whole LitFrameConstants as its Frame block, takes
+// InstanceData::lights at location 12 and passes it with the count, params.w, to the fragment stage, both flat
+
+static const uint kMaxLocalLights = 32;
+static const uint kLightIndexBase = 256;
+static const float kLightMinDistance = 0.01;
+
+struct LocalLightData {
+    float4 positionRange;  // xyz: the place, world space; w: 1 / range^2
+    float4 colorOffset;    // rgb: linear colour times the intensity; w: the offset of the cone
+    float4 axisScale;      // xyz: unit, the way a spot travels; w: the scale of the cone
+};
+
+// The index of light `slot` of an instance's two to a float
+uint LocalLightIndex(float4 indices, uint slot) {
+    const uint pair = uint(indices[slot / 2]);
+    return slot % 2 == 0 ? pair % kLightIndexBase : pair / kLightIndexBase;
+}
+
+// What one light gives a point at `world` with the unit normal `normal`
+float3 LocalLightShare(LocalLightData light, float3 world, float3 normal) {
+    const float3 toLight = light.positionRange.xyz - world;
+    const float distanceSquared = dot(toLight, toLight);
+    const float nearest = kLightMinDistance * kLightMinDistance;
+    const float3 direction = toLight * rsqrt(max(distanceSquared, nearest));
+    const float ratio = distanceSquared * light.positionRange.w;
+    const float window = saturate(1.0 - ratio * ratio);
+    const float falloff = window * window / max(distanceSquared, nearest);
+    const float cone = saturate(-dot(light.axisScale.xyz, direction) * light.axisScale.w + light.colorOffset.w);
+    return light.colorOffset.rgb * (max(0.0, dot(normal, direction)) * falloff * cone * cone);
+}
+
+// Adds to `total` what the `count` lights of an instance give. `lights` is the array of the Frame block: a macro, since an array handed to a
+// function is copied for every pixel
+#define BAGI_ADD_LOCAL_LIGHTS(total, lights, indices, count, world, normal) \
+    for (uint slot = 0; slot < uint(count); ++slot) { \
+        total += LocalLightShare(lights[LocalLightIndex(indices, slot)], world, normal); \
+    }
