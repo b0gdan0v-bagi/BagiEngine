@@ -15,6 +15,12 @@
 #include <unistd.h>
 #endif
 
+#ifdef PLATFORM_MACOS
+#include <BECore/File/File.h>
+#include <BECore/FileSystem/EditLayer.h>
+#include <unistd.h>
+#endif
+
 #ifdef __EMSCRIPTEN__
 #include <BECore/File/File.h>
 #include <emscripten/emscripten.h>
@@ -30,6 +36,39 @@ namespace BagiContentRoots {
     extern const char* const kEngine;
     extern const char* const kGame;
 }  // namespace BagiContentRoots
+#endif
+
+#ifdef PLATFORM_MACOS
+namespace {
+
+    /// Finder and `open` start an app bundle in `/`, where no relative write succeeds, and a write into the bundle breaks its signature.
+    /// A failure is logged and the program goes on
+    void KeepWritesOutOfTheBundle(BECore::FileSystem& fileSystem, const BECore::CommandLine& commandLine) {
+        const BECore::Path userFolder = BECore::BundleUserDirectory();
+        if (userFolder.Empty()) {
+            LOG_ERROR("App bundle: the system gives no per-user folder");
+            return;
+        }
+        // Only `/` is left: a start from a terminal keeps the folder its relative paths were written for
+        if (const auto current = BECore::CurrentDirectory(); current && *current == "/") {
+            const auto made = BECore::CreateDirectories(userFolder.View());
+            if (!made) {
+                LOG_ERROR("App bundle: {}", made.error());
+            } else if (chdir(userFolder.CStr()) != 0) {
+                LOG_ERROR("App bundle: cannot work in '{}'", userFolder.View());
+            }
+        }
+        // A project takes the writes itself, and so does the overlay of the flag
+        if (fileSystem.GetProjectFolder().Empty() && !commandLine.Find(BECore::kContentOverlayFlag)) {
+            if (const auto set = fileSystem.SetContentOverlay(BECore::BundleNoProjectOverlay(userFolder)); !set) {
+                LOG_ERROR("App bundle: {}", set.error());
+            } else {
+                LOG_INFO("App bundle: no project, editor writes go to {}", fileSystem.GetContentOverlay().View());
+            }
+        }
+    }
+
+}  // namespace
 #endif
 
 int RunApplication(int argc, const char* const* argv) {
@@ -74,6 +113,9 @@ int RunApplication(int argc, const char* const* argv) {
     if (const auto packaged = BECore::FindPackagedContentRoots(BECore::ExecutableDirectory())) {
         BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->engine);
         BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->game);
+        if (!packaged->platform.Empty()) {
+            BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->platform);
+        }
     } else {
         BECore::CoreManager::GetFileSystem().AddContentRoot(BagiContentRoots::kEngine);
         BECore::CoreManager::GetFileSystem().AddContentRoot(BagiContentRoots::kGame);
@@ -118,6 +160,13 @@ int RunApplication(int argc, const char* const* argv) {
     }
     if (cook->has_value()) {
         return BECore::Application::GetInstance().RunCook(**cook);
+    }
+#endif
+
+#ifdef PLATFORM_MACOS
+    // After the cook, which must not read an extra layer, and before the loggers open their files
+    if (BECore::IsAppBundleFolder(BECore::ExecutableDirectory())) {
+        KeepWritesOutOfTheBundle(BECore::CoreManager::GetFileSystem(), BECore::CoreManager::GetCommandLine());
     }
 #endif
 
