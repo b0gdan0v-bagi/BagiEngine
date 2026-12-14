@@ -5,6 +5,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/UI/UIStrings.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
@@ -127,15 +128,20 @@ namespace BECore {
                     return configs.SaveConfigText(name, text) ? String{} : String{"the config was not saved, the log says why"};
                 }
             }
-            Path target = files.WriteTarget(content.file);
+            const Path written = files.WriteTarget(content.file);
+            Path target = written;
             // The rename that ends an atomic write would put a plain file in the place of a link
             if (IsSymbolicLink(target.View())) {
                 if (auto linked = CanonicalPath(target.View())) {
                     target = Path(eastl::move(*linked));
                 }
             }
-            const std::expected<void, String> written = WriteFileAtomically(target.View(), text);
-            return written ? String{} : written.error();
+            const std::expected<void, String> saved = WriteFileAtomically(target.View(), text);
+            if (!saved) {
+                return saved.error();
+            }
+            NoteProjectFileWritten(files, written);
+            return String{};
         }
 
     }  // namespace

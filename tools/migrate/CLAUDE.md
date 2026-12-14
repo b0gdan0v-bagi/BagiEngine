@@ -17,6 +17,8 @@ A **content file** is an `*.xml` with a `config` folder in its path whose root e
 
 Inline XML in the C++ strings of a test is not a content file; the tool does not see it.
 
+**Project manifest.** A `project.xml` with a `<project startScene="...">` root (`tools/player/CLAUDE.md`) records `contentVersion` too. No step edits it: an absent or older one is stamped after every content file below its folder came through (`--check` counts it, a newer one is an error). So the bump's `--root .` also moves the projects and templates of the engine.
+
 ## Steps
 
 ```python

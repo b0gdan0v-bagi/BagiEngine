@@ -7,6 +7,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Profiler/ProfilerClock.h>
@@ -192,6 +193,7 @@ namespace BECore {
                 call.Fail(kWriteFailed, written.error());
                 return;
             }
+            NoteProjectFileWritten(files, target);
 
             const Optional<String> syntaxError = LuauVm::CheckSyntax(*path, *text);
             const ReloadedScripts reloaded = ReloadScripts(StringView(*path));

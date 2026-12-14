@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from bagi_project import CONTENT_VERSION_HEADER, ProjectError, create_project
+from bagi_project import CONTENT_VERSION_HEADER, ProjectError, content_version, create_project, engine_version
 from bagi_session import GameSession, SessionError
 
 
@@ -25,7 +25,7 @@ def test_a_new_project_has_a_manifest_its_scenes_and_a_bindings_document(tmp_pat
     folder = Path(made["folder"])
     assert [Path(file).relative_to(folder).as_posix() for file in made["files"]] == ["project.xml", "config/SceneConfig.xml", "config/GameBindings.xml"]
     manifest = ElementTree.parse(folder / "project.xml").getroot()
-    assert manifest.attrib == {"name": 'Jump & "Run"', "startScene": "Menu"}
+    assert manifest.attrib == {"name": 'Jump & "Run"', "startScene": "Menu", "engineVersion": engine_version(), "contentVersion": str(content_version())}
     scenes = ElementTree.parse(folder / "config" / "SceneConfig.xml").getroot()
     assert [scene.get("name") for scene in scenes.iter("scene")] == ["Menu", "Level"]
     for scene in scenes.iter("scene"):

@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 ENGINE_DIR = Path(os.environ["BAGI_ENGINE_DIR"]) if "BAGI_ENGINE_DIR" in os.environ else Path(__file__).resolve().parents[3]
@@ -22,7 +23,7 @@ sys.path.insert(0, str(ENGINE_DIR / "tools" / "control" / "tests"))
 
 import bagi_guide  # noqa: E402
 from bagi_control_client import BagiControlClient  # noqa: E402
-from bagi_project import BINDINGS_FILE, create_project  # noqa: E402
+from bagi_project import BINDINGS_FILE, content_version, create_project, engine_version  # noqa: E402
 from game_process import preset_executable  # noqa: E402
 from smoke import EXIT_FAILED, SmokeFailure, check, find_ui_element, run_smoke  # noqa: E402
 
@@ -126,6 +127,13 @@ def check_checkout_unchanged(before: dict[Path, bytes], what: str) -> None:
     check(not changed, f"{what} changed files of the checkout: {changed}")
 
 
+def check_stamped(project: Path) -> None:
+    """A save into the project leaves its manifest saying which engine wrote it."""
+    manifest = ElementTree.parse(project / "project.xml").getroot()
+    recorded = (manifest.get("engineVersion"), manifest.get("contentVersion"))
+    check(recorded == (engine_version(), str(content_version())), f"{project.name}/project.xml records {recorded} after a save")
+
+
 def node_value(client: BagiControlClient, node: str, component: str, field: str) -> object:
     return client.call("scene_get", {"node": node, "component": component, "path": field})["value"]
 
@@ -178,6 +186,7 @@ def check_script(client: BagiControlClient, project: Path) -> None:
     check(Path(written["file"]).resolve() == changed, f"script_write wrote {written['file']}, not {changed}")
     client.call("step", {"frames": 2})
     check_flag(client, home - WRITTEN_STEP, "the written step, with the score kept")
+    check_stamped(project)
 
     # The watcher may have delivered this already: files_apply then has nothing left to do
     changed.write_text(source.replace(line, f"step = {OUTSIDE_STEP}"), encoding="utf-8")
@@ -200,6 +209,7 @@ def check_save(client: BagiControlClient, project: Path, node: str) -> None:
     target = project / SCENE_CONFIG
     check(Path(saved["file"]).resolve() == target, f"scene_save wrote {saved['file']}, not {target}")
     check(f'referenceWidth="{EDITED_WIDTH}"' in target.read_text(encoding="utf-8"), f"{target} does not hold the edit")
+    check_stamped(project)
     check_checkout_unchanged(before, "a save into the project")
     check_clean_log(client)
 

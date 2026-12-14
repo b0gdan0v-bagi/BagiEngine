@@ -179,6 +179,16 @@ namespace BECore {
         return WriteFileAtomically(*target, stamped);
     }
 
+    void NoteProjectFileWritten(const FileSystem& fileSystem, const Path& written) {
+        const Path& project = fileSystem.GetProjectFolder();
+        if (project.Empty() || !AbsoluteNormalPath(written).IsUnder(project)) {
+            return;
+        }
+        if (const auto stamped = StampProjectManifest(project); !stamped) {
+            LOG_WARNING("The versions of the project '{}' are not recorded: {}", project.View(), stamped.error());
+        }
+    }
+
     std::expected<void, String> OpenProjectFromCommandLine(FileSystem& fileSystem, const CommandLine& commandLine, const Path& fallbackFolder) {
         const Optional<CommandLineArgument> flag = commandLine.Find(kProjectFlag);
         Path folder = fallbackFolder;

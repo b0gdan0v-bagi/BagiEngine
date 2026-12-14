@@ -128,6 +128,8 @@ namespace BECore::Tests {
 
         EXPECT_EQ(ReadFile(_lowerFile), String(kLowerText));
         EXPECT_EQ(manager.GetConfigFilePath(kPanelConfig), InProject("config/ProjectConfig.xml"));
+        EXPECT_EQ(Require(ReadProjectManifest(_project))._contentVersion, kContentVersion);
+        EXPECT_EQ(Require(ReadProjectManifest(_project))._engineVersion, String(kEngineVersion));
         ASSERT_TRUE(manager.ReloadConfig(kPanelConfig));
         EXPECT_STREQ(manager.GetConfig(kPanelConfig).GetPugiNode().attribute("value").as_string(), "saved");
     }
@@ -141,6 +143,9 @@ namespace BECore::Tests {
 
         EXPECT_EQ(fileSystem.WriteTarget(_lowerFile), expected);
         EXPECT_EQ(fileSystem.WriteTarget(InProject("config/ProjectConfig.xml")), expected);
+
+        NoteProjectFileWritten(fileSystem, expected);
+        EXPECT_EQ(ReadFile(_project / "project.xml"), String(kManifestText));
     }
 
     TEST_F(ProjectFolderTest, AContentRootAndAFolderThatHoldsOneAreRefused) {

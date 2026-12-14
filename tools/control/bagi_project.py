@@ -9,7 +9,9 @@ from pathlib import Path
 from typing import Any, Sequence
 from xml.sax.saxutils import quoteattr
 
-CONTENT_VERSION_HEADER = Path(__file__).resolve().parents[2] / "src" / "Modules" / "BECore" / "Config" / "ContentVersion.h"
+_BECORE = Path(__file__).resolve().parents[2] / "src" / "Modules" / "BECore"
+CONTENT_VERSION_HEADER = _BECORE / "Config" / "ContentVersion.h"
+ENGINE_VERSION_HEADER = _BECORE / "Utils" / "EngineVersion.h"
 PROJECT_MANIFEST = "project.xml"  # kProjectManifestFile
 SCENE_CONFIG = "config/SceneConfig.xml"
 BINDINGS_DOCUMENT = "GameBindings"
@@ -17,6 +19,7 @@ BINDINGS_FILE = f"config/{BINDINGS_DOCUMENT}.xml"
 DEFAULT_SCENES = ("Main",)
 
 _CONTENT_VERSION = re.compile(r"kContentVersion\s*=\s*(\d+)\s*;")
+_ENGINE_VERSION = [re.compile(rf"#define\s+BE_ENGINE_VERSION_{part}\s+(\d+)") for part in ("MAJOR", "MINOR", "PATCH")]
 _SCENE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 _SCENE = """\
@@ -52,6 +55,18 @@ def content_version(header: Path = CONTENT_VERSION_HEADER) -> int:
     return int(found[1])
 
 
+def engine_version(header: Path = ENGINE_VERSION_HEADER) -> str:
+    """The version of the engine of this checkout, `MAJOR.MINOR.PATCH`."""
+    try:
+        text = header.read_text(encoding="utf-8")
+    except OSError as error:
+        raise ProjectError(f"cannot read the version of the engine: {error}") from error
+    parts = [pattern.search(text) for pattern in _ENGINE_VERSION]
+    if not all(parts):
+        raise ProjectError(f"{header} states no engine version")
+    return ".".join(part[1] for part in parts)
+
+
 def create_project(folder: str | Path, name: str, scenes: Sequence[str] = DEFAULT_SCENES) -> dict[str, Any]:
     """Writes the manifest, the scenes (each with an empty UI canvas and the bindings) and a bindings document with no rules into `folder`,
     which has to be new or empty. The first scene is the start scene. Answers `{folder, scenes, files}`."""
@@ -70,7 +85,7 @@ def create_project(folder: str | Path, name: str, scenes: Sequence[str] = DEFAUL
     version = content_version()
     scene_entries = "".join(_SCENE.format(name=quoteattr(scene), document=BINDINGS_DOCUMENT) for scene in scenes)
     files = {
-        PROJECT_MANIFEST: f"<project name={quoteattr(name)} startScene={quoteattr(scenes[0])}/>\n",
+        PROJECT_MANIFEST: f'<project name={quoteattr(name)} startScene={quoteattr(scenes[0])} engineVersion="{engine_version()}" contentVersion="{version}"/>\n',
         SCENE_CONFIG: f'<SceneManager contentVersion="{version}">\n  <scenes>\n{scene_entries}  </scenes>\n</SceneManager>\n',
         BINDINGS_FILE: '<Bindings>\n  <context game="ProjectGame"/>\n</Bindings>\n',
     }
