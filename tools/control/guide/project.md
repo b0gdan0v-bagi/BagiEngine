@@ -10,6 +10,11 @@ project_new(folder, name) makes it, since no other tool creates a content file:
 - `config/SceneConfig.xml`: the scenes, `["Main"]` unless `scenes` says more. Each has a node `Screen` with an empty UI canvas and a node `Bindings` that runs the bindings document.
 - `config/GameBindings.xml`: the bindings document, with no rule yet.
 
+project_new(folder, name, template=...) starts from a ready project instead, which is also the place to see how a script plays a game:
+
+- `empty`: what project_new makes without a template.
+- `lanterns`: Lantern Row, a puzzle of lanterns and buttons; a UI canvas driven by one script.
+
 ## Rules
 
 The bindings document is the one content file you write yourself, with your own file tool: no tool of this server writes rules (doc_open answers `not_editable` for it). Write it before launch_game. This one sets the variable that a text of the screen shows, when a button emits the action `Greet`; guide("bindings") has the grammar.

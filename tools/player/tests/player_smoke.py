@@ -2,8 +2,8 @@
 
 The real executable on copies of the sample project in a temp folder: the cook of a project, the refusal of a folder that is none, the play of the
 sample in the headless editor, its script and the hot reload of it, the saves of the editor and the script writes, which go into the project and never
-into the checkout, the migration of an older copy on open, and the recipe of the MCP guide topic `project` on a new project, with a script of its own added to it. No session leaves a
-Warning or Error in the log. Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
+into the checkout, the migration of an older copy on open, the recipe of the MCP guide topic `project` on a new project, with a script of its own added to it, and a new project of every game
+template played. No session leaves a Warning or Error in the log. Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 """
 
 import argparse
@@ -23,7 +23,7 @@ sys.path.insert(0, str(ENGINE_DIR / "tools" / "control" / "tests"))
 
 import bagi_guide  # noqa: E402
 from bagi_control_client import BagiControlClient  # noqa: E402
-from bagi_project import BINDINGS_FILE, content_version, create_project, engine_version  # noqa: E402
+from bagi_project import BINDINGS_FILE, content_version, create_project, engine_version, template_ids  # noqa: E402
 from game_process import preset_executable  # noqa: E402
 from smoke import EXIT_FAILED, SmokeFailure, check, find_ui_element, run_smoke  # noqa: E402
 
@@ -293,6 +293,41 @@ def check_recipe(client: BagiControlClient, project: Path, calls: list[tuple[str
     check_new_script(client, project)
 
 
+def check_status(client: BagiControlClient, expected: str) -> None:
+    status = find_ui_element(client.call("ui_tree"), "Status")
+    check(status is not None and status.get("text") == expected, f"Status does not say {expected!r}: {status}")
+
+
+def press(client: BagiControlClient, element: str) -> None:
+    client.call("ui_click", {"name": element})
+    client.call("step", {"frames": 2})
+
+
+def play_lanterns(client: BagiControlClient) -> None:
+    press(client, "Press1")
+    press(client, "Press3")
+    check_status(client, "All five are lit, in 2 moves!")
+    press(client, "Restart")
+    check_status(client, "Light all five lanterns")
+
+
+# How each template that is a game is played; `empty` has nothing to play
+TEMPLATE_GAMES = {"lanterns": play_lanterns}
+
+
+def check_template(client: BagiControlClient, template: str) -> None:
+    """A project made from a game template is valid content and plays."""
+    checked = client.call("content_validate")
+    check(not checked["errors"] and not checked["warnings"], f"content_validate of the template {template}: {checked}")
+    client.call("play")
+    client.call("step", {"frames": 2})
+    TEMPLATE_GAMES[template](client)
+    error = node_value(client, "Screen", "ScriptComponent", "error")
+    check(error == "", f"the script of the template {template} failed: {error}")
+    client.call("stop")
+    check_clean_log(client)
+
+
 def executable_argument() -> Path | None:
     """The executable run_smoke() will play, for the checks that start it without the control API."""
     parser = argparse.ArgumentParser(add_help=False)
@@ -335,6 +370,16 @@ def main() -> int:
         calls = make_recipe_project(recipe, recipe_calls())
 
         editor = ["--manual-clock", "--editor"]
+        games = [template for template in template_ids() if template != "empty"]
+        if set(games) != set(TEMPLATE_GAMES):
+            print(f"FAILED: the game templates are {games}, the smoke plays {sorted(TEMPLATE_GAMES)}")
+            return EXIT_FAILED
+        template_sessions = []
+        for template in games:
+            made = work / f"template-{template}"
+            create_project(made, f"My {template}", template=template)
+            template_sessions.append((f"template {template}", [*editor, f"--project={made}"], lambda client, headless, template=template: check_template(client, template)))
+
         return run_smoke(__doc__, [
             ("play", [*editor, f"--project={played}"], check_play),
             ("script", [*editor, f"--project={scripted}"], lambda client, headless: check_script(client, scripted)),
@@ -342,6 +387,7 @@ def main() -> int:
             ("first save", [*editor, f"--project={bare}"], lambda client, headless: check_save(client, bare, "Message")),
             ("guide recipe", [*editor, f"--project={recipe}"], lambda client, headless: check_recipe(client, recipe, calls)),
             ("older project", [*editor, f"--project={older}"], lambda client, headless: check_migrated(client, older, originals)),
+            *template_sessions,
         ])
 
 

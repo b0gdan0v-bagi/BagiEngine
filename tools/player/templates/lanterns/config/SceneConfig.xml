@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Lantern Row: the night, five lanterns and their buttons; the rules are assets/scripts/lanterns.luau -->
+<SceneManager contentVersion="8">
+  <scenes>
+    <scene type="Scene" name="Main" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="Bindings">
+          <components>
+            <component type="BindingsComponent" document="GameBindings" />
+          </components>
+        </node>
+        <node name="Sky">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="1280" height="720" />
+            <component type="QuadRendererComponent">
+              <color r="22" g="26" b="48" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="Ground">
+          <components>
+            <component type="TransformComponent" x="0" y="564" />
+            <component type="RectComponent" width="1280" height="156" />
+            <component type="QuadRendererComponent">
+              <color r="36" g="34" b="52" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="Cord">
+          <components>
+            <component type="TransformComponent" x="80" y="152" />
+            <component type="RectComponent" width="1120" height="6" />
+            <component type="QuadRendererComponent">
+              <color r="96" g="80" b="64" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="Screen" layer="10">
+          <components>
+            <component type="UICanvasComponent" space="SceneView">
+              <elements>
+                <element type="UIElement" name="Title" anchor="TopLeft" x="240" y="24" width="800" height="72" fontSize="52">
+                  <components>
+                    <component type="UITextComponent" text="Lantern Row" textColor="255,214,140,255" align="Center" verticalAlign="Center" wrap="false" />
+                  </components>
+                </element>
+                <element type="UIElement" name="Status" anchor="TopLeft" x="140" y="100" width="1000" height="40" fontSize="28">
+                  <components>
+                    <component type="UITextComponent" text="Light all five lanterns" textColor="255,255,255,255" align="Center" verticalAlign="Center" wrap="false" />
+                  </components>
+                </element>
+                <element type="UIElement" name="Cap1" anchor="TopLeft" x="204" y="160" width="72" height="24" color="120,96,72,255" cornerRadius="8" />
+                <element type="UIElement" name="Lantern1" anchor="TopLeft" x="165" y="182" width="150" height="220" color="74,68,98,255" cornerRadius="48">
+                  <children>
+                    <element type="UIElement" name="Light" anchor="Stretch" color="255,192,80,255" cornerRadius="48" glow="0,0,36,6,#FFB84888" visible="false" />
+                  </children>
+                </element>
+                <element type="UIElement" name="Press1" anchor="TopLeft" x="165" y="440" width="150" height="100" fontSize="30" color="70,96,150,255" cornerRadius="16">
+                  <components>
+                    <component type="UITextComponent" text="Press" textColor="255,255,255,255" align="Center" verticalAlign="Center" wrap="false" />
+                    <component type="UIInputClicker" action="LanternPress" value="1" />
+                  </components>
+                </element>
+                <element type="UIElement" name="Cap2" anchor="TopLeft" x="404" y="160" width="72" height="24" color="120,96,72,255" cornerRadius="8" />
+                <element type="UIElement" name="Lantern2" anchor="TopLeft" x="365" y="182" width="150" height="220" color="74,68,98,255" cornerRadius="48">
+                  <children>
+                    <element type="UIElement" name="Light" anchor="Stretch" color="255,192,80,255" cornerRadius="48" glow="0,0,36,6,#FFB84888" />
+                  </children>
+                </element>
+                <element type="UIElement" name="Press2" anchor="TopLeft" x="365" y="440" width="150" height="100" fontSize="30" color="70,96,150,255" cornerRadius="16">
+                  <components>
+                    <component type="UITextComponent" text="Press" textColor="255,255,255,255" align="Center" verticalAlign="Center" wrap="false" />
+                    <component type="UIInputClicker" action="LanternPress" value="2" />
+                  </components>
+                </element>
+                <element type="UIElement" name="Cap3" anchor="TopLeft" x="604" y="160" width="72" height="24" color="120,96,72,255" cornerRadius="8" />
+                <element type="UIElement" name="Lantern3" anchor="TopLeft" x="565" y="182" width="150" height="220" color="74,68,98,255" cornerRadius="48">
+                  <children>
+                    <element type="UIElement" name="Light" anchor="Stretch" color="255,192,80,255" cornerRadius="48" glow="0,0,36,6,#FFB84888" visible="false" />
+                  </children>
+                </element>
+                <element type="UIElement" name="Press3" anchor="TopLeft" x="565" y="440" width="150" height="100" fontSize="30" color="70,96,150,255" cornerRadius="16">
+                  <components>
+                    <component type="UITextComponent" text="Press" textColor="255,255,255,255" align="Center" verticalAlign="Center" wrap="false" />
+                    <component type="UIInputClicker" action="LanternPress" value="3" />
+                  </components>
+                </element>
+                <element type="UIElement" name="Cap4" anchor="TopLeft" x="804" y="160" width="72" height="24" color="120,96,72,255" cornerRadius="8" />
+                <element type="UIElement" name="Lantern4" anchor="TopLeft" x="765" y="182" width="150" height="220" color="74,68,98,255" cornerRadius="48">
+                  <children>
+                    <element type="UIElement" name="Light" anchor="Stretch" color="255,192,80,255" cornerRadius="48" glow="0,0,36,6,#FFB84888" visible="false" />
+                  </children>
+                </element>
+                <element type="UIElement" name="Press4" anchor="TopLeft" x="765" y="440" width="150" height="100" fontSize="30" color="70,96,150,255" cornerRadius="16">
+                  <components>
+                    <component type="UITextComponent" text="Press" textColor="255,255,255,255" align="Center" verticalAlign="Center" wrap="false" />
+                    <component type="UIInputClicker" action="LanternPress" value="4" />
+                  </components>
+                </element>
+                <element type="UIElement" name="Cap5" anchor="TopLeft" x="1004" y="160" width="72" height="24" color="120,96,72,255" cornerRadius="8" />
+                <element type="UIElement" name="Lantern5" anchor="TopLeft" x="965" y="182" width="150" height="220" color="74,68,98,255" cornerRadius="48">
+                  <children>
+                    <element type="UIElement" name="Light" anchor="Stretch" color="255,192,80,255" cornerRadius="48" glow="0,0,36,6,#FFB84888" />
+                  </children>
+                </element>
+                <element type="UIElement" name="Press5" anchor="TopLeft" x="965" y="440" width="150" height="100" fontSize="30" color="70,96,150,255" cornerRadius="16">
+                  <components>
+                    <component type="UITextComponent" text="Press" textColor="255,255,255,255" align="Center" verticalAlign="Center" wrap="false" />
+                    <component type="UIInputClicker" action="LanternPress" value="5" />
+                  </components>
+                </element>
+                <element type="UIElement" name="Restart" anchor="TopLeft" x="520" y="586" width="240" height="96" fontSize="32" color="214,110,52,255" cornerRadius="16">
+                  <components>
+                    <component type="UITextComponent" text="Restart" textColor="255,255,255,255" align="Center" verticalAlign="Center" wrap="false" />
+                    <component type="UIInputClicker" action="LanternRestart" />
+                  </components>
+                </element>
+              </elements>
+            </component>
+            <component type="ScriptComponent" script="assets/scripts/lanterns.luau" />
+          </components>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>

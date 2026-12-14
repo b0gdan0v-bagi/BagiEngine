@@ -10,7 +10,7 @@ build/macos-debug/bin/BagiPlayer --project=tools/player/projects/sample --game  
 
 Without `--project` the one scene of `config/SceneConfig.xml` here says how to open one. A relative `--project` is relative to the current directory.
 
-An agent makes a project with the MCP tool `project_new` and opens it with `launch_game(project=)` (`tools/control/CLAUDE.md`, "The MCP server"); the MCP guide topic `project` is its recipe.
+An agent makes a project with the MCP tool `project_new`, empty or from a template ("Templates"), and opens it with `launch_game(project=)` (`tools/control/CLAUDE.md`, "The MCP server"); the MCP guide topic `project` is its recipe.
 
 ## A project folder
 
@@ -26,6 +26,17 @@ An agent makes a project with the MCP tool `project_new` and opens it with `laun
 **An older project** is migrated when it is opened, the originals kept under `.bagi-backup/`; a newer one is refused with "update the editor" (`src/Modules/BECore/FileSystem/CLAUDE.md`, "Project folder").
 
 The folder is the top content root (`src/Modules/BECore/FileSystem/CLAUDE.md`, "Project folder"): a file there replaces the engine's of the same virtual path, program configs (`ApplicationConfig.xml`, ...) included, so a project holds content and none of those. The editor saves into the folder; `--content-overlay` still wins. Content files carry `contentVersion` as any other (`tools/migrate/CLAUDE.md`).
+
+## Templates
+
+`templates/<id>/` are ordinary project folders that `project_new(template=)` and `CreateProjectFromTemplate` (`BECore/FileSystem/ProjectTemplates.h`) copy, each with a new `project.xml` (name, the template's start scene, the current versions); entries whose name starts with a dot are not copied. The manifest's `name` and `description` are what a person chooses by. They lie outside the content roots' `config/` and `assets/`, so no open project sees their files.
+
+| Id | What |
+|----|------|
+| `empty` | what `project_new` writes without a template, byte for byte |
+| `lanterns` | Lantern Row: a puzzle on one UI canvas, its rules in one script |
+
+A game template is data and scripts only, with its own names and art, a script on the node `Screen`, a fixed pool of nodes and elements (a script makes none) and an end reachable with buttons alone. A new one adds its row here, its line in `project_new`'s docstring and in the MCP guide topic `project`, and how it is played to `tests/player_smoke.py` (`TEMPLATE_GAMES`); `PlayerTests` checks every folder for its content version, clean load and layout on the size matrix.
 
 ## The game
 
@@ -59,6 +70,6 @@ The page has the editor and opens `projects/sample`, packed into it (`web/CLAUDE
 
 ## Tests
 
-`PlayerTests` (`tests/`) loads the sample from the source tree through the player's types, clicks its buttons and runs its script.
+`PlayerTests` (`tests/`) loads the sample and the templates from the source tree through the player's types, clicks their buttons and runs their scripts.
 
-ctest `BagiPlayerControlSmoke` (`tests/player_smoke.py`) drives the real executable on copies of the sample in a temp folder: the cook, the refused folder, the play, the sample's script and its hot reload (`script_write`, an edit of the file from outside), the editor's saves and script writes, which must leave the checkout alone, the migration of an older copy on open, and the recipe of the MCP guide topic `project` on a new project, followed by the first script of that project. `BagiPlayerCookVerify` cooks the player's own content, with no project.
+ctest `BagiPlayerControlSmoke` (`tests/player_smoke.py`) drives the real executable on copies of the sample in a temp folder: the cook, the refused folder, the play, the sample's script and its hot reload (`script_write`, an edit of the file from outside), the editor's saves and script writes, which must leave the checkout alone, the migration of an older copy on open, the recipe of the MCP guide topic `project` on a new project, followed by the first script of that project, and a new project of each game template, played. `BagiPlayerCookVerify` cooks the player's own content, with no project.

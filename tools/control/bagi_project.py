@@ -1,15 +1,18 @@
 """A new project folder for `BagiPlayer` (tools/player/CLAUDE.md), with what a data-only game needs before its editor can change anything: no
-method of the control API creates a content file.
+method of the control API creates a content file. Its content is written here, or copied from a template of tools/player/templates/.
 
 Standard library only.
 """
 
 import re
+import shutil
+import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 from typing import Any, Sequence
 from xml.sax.saxutils import quoteattr
 
 _BECORE = Path(__file__).resolve().parents[2] / "src" / "Modules" / "BECore"
+TEMPLATES_DIR = Path(__file__).resolve().parents[1] / "player" / "templates"
 CONTENT_VERSION_HEADER = _BECORE / "Config" / "ContentVersion.h"
 ENGINE_VERSION_HEADER = _BECORE / "Utils" / "EngineVersion.h"
 PROJECT_MANIFEST = "project.xml"  # kProjectManifestFile
@@ -40,6 +43,9 @@ _SCENE = """\
 """
 
 
+_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>\n'
+
+
 class ProjectError(Exception):
     """A project that cannot be made; the message says what to change."""
 
@@ -67,13 +73,26 @@ def engine_version(header: Path = ENGINE_VERSION_HEADER) -> str:
     return ".".join(part[1] for part in parts)
 
 
-def create_project(folder: str | Path, name: str, scenes: Sequence[str] = DEFAULT_SCENES) -> dict[str, Any]:
-    """Writes the manifest, the scenes (each with an empty UI canvas and the bindings) and a bindings document with no rules into `folder`,
-    which has to be new or empty. The first scene is the start scene. Answers `{folder, scenes, files}`."""
+def template_ids(templates: Path = TEMPLATES_DIR) -> list[str]:
+    """The templates a project can be made from: the project folders of `templates`, by the name of each."""
+    return sorted(manifest.parent.name for manifest in templates.glob(f"*/{PROJECT_MANIFEST}") if not manifest.parent.name.startswith("."))
+
+
+def create_project(folder: str | Path, name: str, scenes: Sequence[str] | None = None, template: str | None = None) -> dict[str, Any]:
+    """Makes the project `name` in `folder`, which has to be new or empty, and answers `{folder, scenes, files}`.
+
+    Without `template`: the manifest, the scenes (`scenes`, ["Main"] without it; each with an empty UI canvas and the bindings) and a bindings
+    document with no rules; the first scene is the start scene. With `template`, one of template_ids(): a copy of that project with a manifest
+    of its own, and `scenes` is refused."""
     if not str(folder).strip():
         raise ProjectError("name the folder of the project")
     if not name.strip() or not name.isprintable():
         raise ProjectError(f"the name of a game is a line of text, not {name!r}")
+    if template is not None:
+        if scenes is not None:
+            raise ProjectError("a template brings its own scenes: leave scenes out")
+        return _from_template(folder, name, template)
+    scenes = DEFAULT_SCENES if scenes is None else scenes
     if not scenes:
         raise ProjectError("a project needs at least one scene")
     for scene in scenes:
@@ -85,19 +104,64 @@ def create_project(folder: str | Path, name: str, scenes: Sequence[str] = DEFAUL
     version = content_version()
     scene_entries = "".join(_SCENE.format(name=quoteattr(scene), document=BINDINGS_DOCUMENT) for scene in scenes)
     files = {
-        PROJECT_MANIFEST: f'<project name={quoteattr(name)} startScene={quoteattr(scenes[0])} engineVersion="{engine_version()}" contentVersion="{version}"/>\n',
-        SCENE_CONFIG: f'<SceneManager contentVersion="{version}">\n  <scenes>\n{scene_entries}  </scenes>\n</SceneManager>\n',
-        BINDINGS_FILE: '<Bindings>\n  <context game="ProjectGame"/>\n</Bindings>\n',
+        PROJECT_MANIFEST: _manifest(name, scenes[0]),
+        SCENE_CONFIG: f'{_DECLARATION}<SceneManager contentVersion="{version}">\n  <scenes>\n{scene_entries}  </scenes>\n</SceneManager>\n',
+        BINDINGS_FILE: f'{_DECLARATION}<Bindings>\n  <context game="ProjectGame"/>\n</Bindings>\n',
     }
+    root = _write_project(folder, {path: text.encode() for path, text in files.items()})
+    return {"folder": str(root), "scenes": list(scenes), "files": [str(root / path) for path in files]}
 
+
+def _manifest(name: str, start_scene: str) -> str:
+    return f'{_DECLARATION}<project name={quoteattr(name)} startScene={quoteattr(start_scene)} engineVersion="{engine_version()}" contentVersion="{content_version()}"/>\n'
+
+
+def _from_template(folder: str | Path, name: str, template: str) -> dict[str, Any]:
+    known = template_ids()
+    if template not in known:
+        raise ProjectError(f"there is no template {template!r}: there are {', '.join(known) or 'none'}")
+    source = TEMPLATES_DIR / template
+    try:
+        start_scene = ElementTree.parse(source / PROJECT_MANIFEST).getroot().get("startScene", "")
+        scenes = [scene.get("name") for scene in ElementTree.parse(source / SCENE_CONFIG).getroot().iter("scene")]
+        copied = sorted(path.relative_to(source) for path in source.rglob("*") if not path.is_dir())
+        copied = [path for path in copied if path.as_posix() != PROJECT_MANIFEST and not any(part.startswith(".") for part in path.parts)]
+        files = {path.as_posix(): (source / path).read_bytes() for path in copied}
+    except (OSError, ElementTree.ParseError) as error:
+        raise ProjectError(f"cannot read the template {template!r}: {error}") from error
+    # The manifest last, as the engine writes it: what a crash leaves half made is no project
+    files[PROJECT_MANIFEST] = _manifest(name, start_scene).encode()
+    root = _write_project(folder, files)
+    return {"folder": str(root), "scenes": scenes, "files": [str(root / path) for path in files]}
+
+
+def _write_project(folder: str | Path, files: dict[str, bytes]) -> Path:
+    """Writes `files` in their order into `folder`, which has to be new or empty; a failure takes back what was written."""
     root = Path(folder).expanduser().resolve()
     try:
-        if root.exists() and (not root.is_dir() or any(root.iterdir())):
+        existed = root.exists()
+        if existed and (not root.is_dir() or any(root.iterdir())):
             raise ProjectError(f"{root} is not an empty folder: a new project goes into a folder of its own")
-        for path, text in files.items():
-            target = root / path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(f'<?xml version="1.0" encoding="UTF-8"?>\n{text}', encoding="utf-8", newline="\n")
+        try:
+            for path, data in files.items():
+                target = root / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+        except OSError:
+            _remove_half_made(root, existed)
+            raise
     except OSError as error:
         raise ProjectError(f"cannot make the project in {root}: {error}") from error
-    return {"folder": str(root), "scenes": list(scenes), "files": [str(root / path) for path in files]}
+    return root
+
+
+def _remove_half_made(root: Path, keep_folder: bool) -> None:
+    """All that is in `root` is what failed to become a project: the folder was new or empty."""
+    if not keep_folder:
+        shutil.rmtree(root, ignore_errors=True)
+        return
+    for entry in root.iterdir():
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.rmtree(entry, ignore_errors=True)
+        else:
+            entry.unlink(missing_ok=True)
