@@ -5,6 +5,7 @@
 #include <BECore/Renderer/Shader/BackendShaderIds.h>
 #include <BECore/Renderer/Shader/ShaderBinary.h>
 #include <BECore/Renderer/Shader/ShaderDescriptor.h>
+#include <BECore/Renderer/Shader/ShaderToolRun.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <Events/RenderEvents.h>
 #include <SDL3/SDL_platform_defines.h>
@@ -144,6 +145,12 @@ namespace BECore {
     String CheckShaderCompileEnvironment(const ShaderCompileEnvironment& environment) {
         if (environment.tools.slangc.empty()) {
             return Format("{} was not found: shaders cannot be compiled here (install the Vulkan SDK or put it on PATH)", kSlangcName);
+        }
+        // A tool that does not say its version passes: the compile then says what is wrong with it
+        if (const Optional<String> version = ShaderToolRun::AskVersion(environment.tools.slangc, ShaderToolRun::kSlangcVersionArgument)) {
+            if (String problem = ShaderToolRun::FindSlangcVersionProblem(environment.tools.slangc, *version); !problem.empty()) {
+                return problem;
+            }
         }
         if (environment.tools.spirvCross.empty() && std::ranges::find(environment.forms, ShaderForm::GlslEs) != environment.forms.end()) {
             return Format("{} was not found: the GLSL ES form cannot be made here", kSpirvCrossName);

@@ -6,6 +6,22 @@
 
 namespace BECore::ShaderToolRun {
 
+    inline constexpr StringView kSlangcVersionArgument = "-version";
+    /// The oldest `slangc` the engine compiles with (`CLAUDE.md` of this folder, "The forms")
+    inline constexpr uint32_t kMinSlangcMajor = 2026;
+    inline constexpr uint32_t kMinSlangcMinor = 17;
+    /// The Vulkan SDK that carries the minimum, which the refusal tells a person to install
+    inline constexpr StringView kMinSlangcVulkanSdk = "1.4.363.0";
+
+    /// What @p tool says about its version when run with @p argument: both outputs, since tools differ in the one they write to; its exit code is
+    /// not read (`spirv-cross` exits with a usage error). Asked once per process for a tool and argument, from any thread; nullopt when the tool
+    /// does not run or says nothing
+    [[nodiscard]] Optional<String> AskVersion(const String& tool, StringView argument);
+
+    /// Why the `slangc` at @p slangcPath is too old by what it says about its version, or an empty string; a text that does not start with
+    /// `<major>.<minor>` (a `v` before it or not) is let through, since a build from source may print anything
+    [[nodiscard]] String FindSlangcVersionProblem(StringView slangcPath, StringView versionText);
+
     /// Runs one tool; a non-zero exit is an error holding the tool's own message (`slangc exited with 1: ...`), cut at a length a person can read
     [[nodiscard]] std::expected<void, String> Run(const Vector<String>& arguments);
 

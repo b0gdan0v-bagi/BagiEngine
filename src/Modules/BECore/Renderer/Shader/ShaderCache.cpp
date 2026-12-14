@@ -3,8 +3,8 @@
 #include <BECore/File/File.h>
 #include <BECore/Renderer/Shader/ShaderBinary.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
+#include <BECore/Renderer/Shader/ShaderToolRun.h>
 #include <BECore/Utils/Sha256.h>
-#include <BECore/Utils/ToolProcess.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_platform_defines.h>
 #include <SDL3/SDL_stdinc.h>
@@ -16,7 +16,6 @@ namespace BECore {
 
         constexpr const char* kPrefOrganization = "BagiEngine";
         constexpr const char* kPrefApplication = "shader-cache";
-        constexpr StringView kSlangcVersionArgument = "-version";
         constexpr StringView kSpirvCrossVersionArgument = "--revision";
         constexpr StringView kPartExtension = ".part";
         constexpr uint32_t kHexDigitsPerByte = 2;
@@ -91,34 +90,6 @@ namespace BECore {
             return true;
         }
 
-        /// What a tool says about its version: both outputs, since tools differ in the one they write to; its exit code is not read (`spirv-cross` exits with a usage error)
-        Optional<String> AskVersion(const String& tool, StringView argument) {
-            static Mutex mutex{BE_LOCK_SITE("Shader tool versions")};
-            static HashMap<String, String> known;
-            const String memo = Format("{}\n{}", tool, argument);
-            {
-                LockGuard lock(mutex);
-                if (const auto found = known.find(memo); found != known.end()) {
-                    return found->second;
-                }
-            }
-            const StringView command[] = {tool, argument};
-            auto result = RunTool(command);
-            if (!result) {
-                return std::nullopt;
-            }
-            String text = Format("{}{}", result->standardOutput, result->standardError);
-            while (!text.empty() && (text.back() == '\n' || text.back() == '\r' || text.back() == ' ')) {
-                text.pop_back();
-            }
-            if (text.empty()) {
-                return std::nullopt;
-            }
-            LockGuard lock(mutex);
-            known[memo] = text;
-            return text;
-        }
-
         bool IsSafeName(StringView name) {
             return !name.empty() && name.find('/') == StringView::npos && name.find('\\') == StringView::npos;
         }
@@ -126,13 +97,13 @@ namespace BECore {
     }  // namespace
 
     Optional<String> QueryShaderToolVersions(const ShaderToolPaths& tools, Span<const ShaderForm> forms) {
-        Optional<String> slangc = AskVersion(tools.slangc, kSlangcVersionArgument);
+        Optional<String> slangc = ShaderToolRun::AskVersion(tools.slangc, ShaderToolRun::kSlangcVersionArgument);
         if (!slangc) {
             return std::nullopt;
         }
         String versions = Format("slangc {}", *slangc);
         if (std::ranges::find(forms, ShaderForm::GlslEs) != forms.end()) {
-            Optional<String> spirvCross = AskVersion(tools.spirvCross, kSpirvCrossVersionArgument);
+            Optional<String> spirvCross = ShaderToolRun::AskVersion(tools.spirvCross, kSpirvCrossVersionArgument);
             if (!spirvCross) {
                 return std::nullopt;
             }

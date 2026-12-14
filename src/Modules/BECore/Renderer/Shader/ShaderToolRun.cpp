@@ -12,6 +12,8 @@ namespace BECore::ShaderToolRun {
 
         constexpr size_t kMaxToolMessageChars = 4000;
         constexpr StringView kMessageCut = " ...";
+        constexpr StringView kBlanks = " \t\r\n";
+        constexpr StringView kDecimalDigits = "0123456789";
 
         /// The tool's own words: what it wrote to standard error, else to standard output, as long as a person can read
         String ToolMessage(const ToolResult& result) {
@@ -46,6 +48,55 @@ namespace BECore::ShaderToolRun {
         }
 
     }  // namespace
+
+    Optional<String> AskVersion(const String& tool, StringView argument) {
+        static Mutex mutex{BE_LOCK_SITE("Shader tool versions")};
+        static HashMap<String, String> known;
+        const String memo = Format("{}\n{}", tool, argument);
+        {
+            LockGuard lock(mutex);
+            if (const auto found = known.find(memo); found != known.end()) {
+                return found->second;
+            }
+        }
+        const StringView command[] = {tool, argument};
+        auto result = RunTool(command);
+        if (!result) {
+            return std::nullopt;
+        }
+        String text = Format("{}{}", result->standardOutput, result->standardError);
+        while (!text.empty() && (text.back() == '\n' || text.back() == '\r' || text.back() == ' ')) {
+            text.pop_back();
+        }
+        if (text.empty()) {
+            return std::nullopt;
+        }
+        LockGuard lock(mutex);
+        known[memo] = text;
+        return text;
+    }
+
+    String FindSlangcVersionProblem(StringView slangcPath, StringView versionText) {
+        const StringView version = versionText.substr(0, versionText.find_first_of(kBlanks));
+        StringView number = version;
+        if (number.starts_with("v")) {
+            number.remove_prefix(1);
+        }
+        const size_t dot = number.find('.');
+        if (dot == StringView::npos) {
+            return {};
+        }
+        const StringView afterDot = number.substr(dot + 1);
+        const Optional<uint32_t> major = StringUtils::ParseNumber<uint32_t>(number.substr(0, dot));
+        const Optional<uint32_t> minor = StringUtils::ParseNumber<uint32_t>(afterDot.substr(0, afterDot.find_first_not_of(kDecimalDigits)));
+        if (!major || !minor || *major > kMinSlangcMajor || (*major == kMinSlangcMajor && *minor >= kMinSlangcMinor)) {
+            return {};
+        }
+        // A bare name is what `PATH` resolves, and "at slangc" would tell a person nothing
+        const String where = slangcPath.find_first_of("/\\") == StringView::npos ? String("on PATH") : Format("at {}", slangcPath);
+        return Format("slangc {} was found {}, {}.{} or newer is needed: install the Vulkan SDK {} or newer, or point VULKAN_SDK at one", version, where, kMinSlangcMajor, kMinSlangcMinor,
+                      kMinSlangcVulkanSdk);
+    }
 
     std::expected<void, String> Run(const Vector<String>& arguments) {
         Vector<StringView> argv;
