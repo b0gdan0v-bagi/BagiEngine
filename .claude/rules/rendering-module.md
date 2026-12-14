@@ -82,7 +82,7 @@ Uploads: `geometryUploadBytes` is the vertex and index data a backend wrote or h
 
 ## Mipmaps
 
-- **Who builds them:** `MipChain` (`Renderer/MipChain.h`) on the CPU, for every backend, while the texture is made on the main thread: loading a large picture costs the filter too (profiler zone `MipChain::Build`). Level 0 is uploaded as given.
+- **Who builds them:** `MipChain` (`Renderer/MipChain.h`) on the CPU, for every backend, while the texture is made on the main thread: loading a large picture costs the filter too (profiler zone `MipChain::Build`). Except a background load (`Request`) of a file: `ImageLoadJob` (`CoreSDL/ImageLoadJob.h`) builds the chain on a pool thread, and the main thread only uploads (the SDL loader). Level 0 is uploaded as given.
 - **Filter:** a box over the level before; colour averaged in linear light and weighted by alpha, alpha plainly, and a texel left without alpha takes its neighbours' colour, so straight-alpha filtering makes no fringe. A data texture averages each channel's bytes alone: none of that holds for numbers.
 - **Sampling:** the GPU backends blend between two levels (trilinear). SDL takes the nearest level per draw or triangle, with no blend between levels (`src/Modules/SDL/CLAUDE.md`, "Mip levels"). Both leave a picture shown at more than half size on level 0 or close to it. Render targets have no levels.
 - **Opt-outs:** pixels in memory pass `TextureMips` to `CreateTexture()` ("Drawing primitives"). A file loader asks `TextureLibrary::MipsFor(path)`: a `<sprite>` of the file with `mipmaps="false"` turns the chain off (`src/Modules/BECore/Resource/CLAUDE.md`, "TextureLibrary").

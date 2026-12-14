@@ -4,7 +4,7 @@
 
 SDL3: window, input events and the SDL renderer backend. `Vulkan` is the alternative backend; both implement `BECore/Renderer` (`.claude/rules/rendering-module.md`).
 
-The web (Emscripten) has no Vulkan: the window config and the renderer come from the overlay `web/config/` (`ApplicationConfig.xml` with `WebGlRendererBackend`, `SDLWindowConfig.xml` without `SDL_WINDOW_VULKAN`), a root of `src/main.cpp` (`BAGI_WEB_ROOT`) over the game's `config/` and under its `web/config/`. A renderer name that no backend registers (`VulkanRendererBackend` in a build without `ENGINE_WITH_VULKAN`) is a logged error of `SDL3ApplicationFabric::Create`. Details: "Web build".
+The web (Emscripten) has no Vulkan: its window config and renderer come from the content overlay `web/config/` (`BECore/FileSystem/CLAUDE.md`). A renderer name that no backend registers (`VulkanRendererBackend` in a build without `ENGINE_WITH_VULKAN`) is a logged error of `SDL3ApplicationFabric::Create`. Details: "Web build".
 
 ## Key Components
 
@@ -18,6 +18,7 @@ The web (Emscripten) has no Vulkan: the window config and the renderer come from
 | `SDLScreenshot` | `EncodePng()` (scale down, PNG in memory) and `RegisterScreenshotControl()`: the `screenshot` method of the control API |
 | `SDLRenderTarget` | `IRenderTarget` over a `SDL_TEXTUREACCESS_TARGET` texture (the ImGui texture id is the `SDL_Texture*`); the renderer lists the live ones and releases their texture in `Destroy()`, so a target may outlive it |
 | `SDLTexture` / `SDLTextureLoader` | `ITexture` implementation and its `IResourceLoader` |
+| `ImageLoadJob` | a texture loader's file load: `Decode()` reads and builds the `MipChain` (any thread), `Finish()` uploads; `LoadSync` runs the same job |
 | `ImageFile` | `IsImageFileExtension()`: the loaders' extensions. Straight RGBA: `ReadImageFile()`, `DecodePngImage()` (a peer's bytes), `DecodePngOrJpegImage()` (a model's); memory bounded by the sides. PNG: `stb_image`, as Apple's SDL_image premultiplies alpha |
 | `SDLWindowConfig` | Window settings (`config/SDLWindowConfig.xml`: size, `windowFlags`, an optional `title`; the shipped file asks for `SDL_WINDOW_HIGH_PIXEL_DENSITY`) |
 | `SDLWebCanvas` | `FitWindowSize()` and `SafeAreaFromInsets()` (pure, every platform) and, Emscripten only, `WebCanvas` (page size and insets; `SDLMainWindow` owns one); see "Web build" |

@@ -1,6 +1,5 @@
 #include "SDLTextureLoader.h"
 
-#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Resource/TextureLibrary.h>
@@ -21,29 +20,35 @@ namespace BECore {
     }
 
     Task<IntrusivePtr<IResource>> SDLTextureLoader::LoadAsync(PoolString path) {
-        co_return LoadInternal(path);
+        co_return LoadSync(path);
     }
 
     IntrusivePtr<IResource> SDLTextureLoader::LoadSync(PoolString path) {
-        return LoadInternal(path);
+        BE_PROFILE_SCOPE("SDLTextureLoader::Load");
+        return LoadImageTexture(path, &SDLTextureLoader::Upload);
+    }
+
+    UniquePtr<IResourceLoadJob> SDLTextureLoader::MakeLoadJob(PoolString path) {
+        return MakeUnique<ImageLoadJob>(path, &SDLTextureLoader::Upload);
     }
 
     std::expected<SDLMipTextures, String> SDLTextureLoader::UploadFile(SDLRendererBackend& backend, PoolString path) {
-        const auto realPath = CoreManager::GetFileSystem().ResolvePath(path.ToStringView());
-        auto image = ReadImageFile(realPath);
+        const std::expected<TextureImage, String> image = ReadTextureImage(path, CoreManager::GetTextureLibrary().MipsFor(path));
         if (!image) {
-            return std::unexpected(Format("failed to load image '{}': {}", path.ToStringView(), image.error()));
+            return std::unexpected(image.error());
         }
+        return UploadImage(backend, path, *image);
+    }
 
-        std::expected<SDLMipTextures, String> textures = SDLMipTextures::Upload(backend, image->pixels.data(), image->width, image->height, CoreManager::GetTextureLibrary().MipsFor(path));
+    std::expected<SDLMipTextures, String> SDLTextureLoader::UploadImage(SDLRendererBackend& backend, PoolString path, const TextureImage& image) {
+        std::expected<SDLMipTextures, String> textures = SDLMipTextures::Upload(backend, image.image.pixels.data(), image.chain);
         if (!textures) {
             return std::unexpected(Format("failed to create texture from '{}': {}", path.ToStringView(), textures.error()));
         }
         return textures;
     }
 
-    IntrusivePtr<SDLTexture> SDLTextureLoader::LoadInternal(PoolString path) {
-        BE_PROFILE_SCOPE("SDLTextureLoader::Load");
+    IntrusivePtr<IResource> SDLTextureLoader::Upload(PoolString path, const std::expected<TextureImage, String>& image) {
         auto texture = New<SDLTexture>();
 
         auto* sdlBackend = dynamic_cast<SDLRendererBackend*>(CoreManager::GetRenderer().Get());
@@ -52,8 +57,13 @@ namespace BECore {
             texture->SetFailed(path);
             return texture;
         }
+        if (!image) {
+            LOG_ERROR("SDLTextureLoader: {}", image.error());
+            texture->SetFailed(path);
+            return texture;
+        }
 
-        std::expected<SDLMipTextures, String> uploaded = UploadFile(*sdlBackend, path);
+        std::expected<SDLMipTextures, String> uploaded = UploadImage(*sdlBackend, path, *image);
         if (!uploaded) {
             LOG_ERROR("SDLTextureLoader: {}", uploaded.error());
             texture->SetFailed(path);
