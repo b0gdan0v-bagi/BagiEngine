@@ -139,18 +139,14 @@ namespace BECore {
 
         /// Sets `rect` of the children (the layout then lays out their own children) while the popup is open. @p contentBounds is the safe area of the canvas, in canvas units;
         /// this element's own `rect` is already laid out. A child that is not `active.visible` gets an empty rect afterwards
-        virtual void LayoutPopup(const Rect& contentBounds) {
-            static_cast<void>(contentBounds);
-        }
+        virtual void LayoutPopup(const Rect& /*contentBounds*/) {}
 
         /// The canvas closes the popup: a press landed outside it, or the canvas can no longer take input, or another popup was opened
         virtual void ClosePopup() {}
 
         /// A click ended on @p child, a direct child of this popup, or on something inside it: called instead of the child's `OnClick`. The element decides what follows, also
         /// whether the popup closes
-        virtual void OnPopupChoice(UIElement& child) {
-            static_cast<void>(child);
-        }
+        virtual void OnPopupChoice(UIElement& /*child*/) {}
 
         /// Adds a plain child with this name and returns it. It only names the child and pushes it into `children`: a child is owned by `children` alone (no parent pointer, no
         /// registration elsewhere), so removing it is erasing it from the vector; the canvas needs an `Invalidate()` after the edit
@@ -158,6 +154,9 @@ namespace BECore {
 
         /// The first element named @p searched, this one included, depth first; null when there is none
         [[nodiscard]] UIElement* FindByName(PoolString searched);
+
+        /// Whether @p searched is this element or lies below it
+        [[nodiscard]] bool HasInSubtree(const UIElement& searched) const;
 
         /// The first component of type T, null when there is none
         template <typename T>
@@ -245,6 +244,10 @@ namespace BECore {
         /// The colour of the selection (the bar, the border and the glow of a selected box): the text colour of a control, of its `UITextComponent` or else of the first child that has one (the
         /// caption of a composed button), white for a plain element
         [[nodiscard]] virtual Color GetStateAccent() const;
+
+        /// Resolves the theme of the child `GetStateAccent` reads, when it is a child; like `ResolveTheme` a no-op until the version moves. A selected box draws with the accent before the draw
+        /// list reaches that child (never, when the child is hidden), so the draw list calls this first
+        void ResolveAccentTheme(UIThemes& themes);
 
         /// Some component shows the pointer state in the box, so `DrawSelf` draws the state look
         [[nodiscard]] bool GivesStateLook() const;

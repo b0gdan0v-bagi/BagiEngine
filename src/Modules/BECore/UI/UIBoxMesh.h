@@ -42,8 +42,7 @@ namespace BECore {
         Color color;           ///< the colour at full strength; its alpha is the peak of the shadow
 
         [[nodiscard]] bool operator==(const UIShadowSpec& other) const {
-            return offsetX == other.offsetX && offsetY == other.offsetY && blur == other.blur && spread == other.spread && color.r == other.color.r && color.g == other.color.g &&
-                   color.b == other.color.b && color.a == other.color.a;
+            return offsetX == other.offsetX && offsetY == other.offsetY && blur == other.blur && spread == other.spread && ColorsEqual(color, other.color);
         }
     };
 
@@ -59,7 +58,7 @@ namespace BECore {
         Color end;
 
         [[nodiscard]] bool operator==(const UIGradientSpec& other) const {
-            return direction == other.direction && end.r == other.end.r && end.g == other.end.g && end.b == other.end.b && end.a == other.end.a;
+            return direction == other.direction && ColorsEqual(end, other.end);
         }
     };
 

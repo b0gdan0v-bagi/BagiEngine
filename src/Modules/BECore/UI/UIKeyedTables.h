@@ -101,11 +101,12 @@ namespace BECore {
         /// The value of @p key in the current table, else in the default one; null when neither has it. Interns nothing
         [[nodiscard]] const TValue* Lookup(StringView key) const {
             const auto pooledKey = PoolString::Find(key);
-            if (!pooledKey) {
-                return nullptr;
-            }
+            return pooledKey ? Lookup(*pooledKey) : nullptr;
+        }
+
+        [[nodiscard]] const TValue* Lookup(PoolString key) const {
             for (const PoolString id : {GetCurrent(), _default}) {
-                if (const TValue* value = FindIn(FindTable(id), *pooledKey)) {
+                if (const TValue* value = FindIn(FindTable(id), key)) {
                     return value;
                 }
             }

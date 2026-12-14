@@ -17,7 +17,21 @@
 namespace BECore {
 
     namespace {
-        constexpr Color kDefaultStateAccent{255, 255, 255, 255};  // the accent of a box without a caption
+
+        /// The element whose caption gives the accent of @p element: itself with a `UITextComponent`, else its first child with one, else null
+        template <typename TElement>
+        TElement* FindAccentSource(TElement& element) {
+            if (element.template GetComponent<UITextComponent>()) {
+                return &element;
+            }
+            for (const auto& child : element.children) {
+                if (child->template GetComponent<UITextComponent>()) {
+                    return child.Get();
+                }
+            }
+            return nullptr;
+        }
+
     }  // namespace
 
     IntrusivePtr<UIElement> UIElement::AddChild(PoolString childName) {
@@ -37,6 +51,18 @@ namespace BECore {
             }
         }
         return nullptr;
+    }
+
+    bool UIElement::HasInSubtree(const UIElement& searched) const {
+        if (this == &searched) {
+            return true;
+        }
+        for (const auto& child : children) {
+            if (child->HasInSubtree(searched)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     void UIElement::Initialize() {
@@ -127,15 +153,15 @@ namespace BECore {
     }
 
     Color UIElement::GetStateAccent() const {
-        if (const UITextComponent* caption = GetComponent<UITextComponent>()) {
-            return caption->textColor;
+        const UIElement* source = FindAccentSource(*this);
+        return source ? source->GetComponent<UITextComponent>()->textColor : kWhite;  // white: the accent of a box without a caption
+    }
+
+    void UIElement::ResolveAccentTheme(UIThemes& themes) {
+        UIElement* source = FindAccentSource(*this);
+        if (source && source != this) {
+            source->ResolveTheme(themes);
         }
-        for (const auto& child : children) {
-            if (const UITextComponent* caption = child->GetComponent<UITextComponent>()) {
-                return caption->textColor;
-            }
-        }
-        return kDefaultStateAccent;
     }
 
     bool UIElement::GivesStateLook() const {

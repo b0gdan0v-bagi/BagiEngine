@@ -15,7 +15,7 @@ namespace BECore {
     /// OutsideCanvas: an element sticks out of the canvas. OutsideSafeArea: it is inside the canvas but outside the safe area the canvas keeps its content in.
     /// SiblingsOverlap: two children of a stack overlap. TouchTargetTooSmall: an interactive element is smaller than the minimum touch size.
     /// TextDoesNotFit: the content of an element does not fit its rect and the element has no way to cut or shrink it.
-    /// OverlapsSceneView: an element of a subtree the caller keeps off the view (`UILayoutValidatorOptions::keepOffView`) lies over the scene's view, where the board is, and not on a bar.
+    /// OverlapsSceneView: an element of a subtree the caller keeps off the view (`UILayoutValidatorOptions::keepOffView`) lies over the scene's view, where the scene's content is, and not on a bar.
     /// MissingRegion: an element names a region (`UIRectSpec::region`) that the canvas has not published, so it was laid out in its parent's box. OutsideRegion: an element laid out in a
     /// published region sticks out of it. RegionIgnored: a child of a stack or of a popup element names a region, which only an anchor layout uses.
     CORE_ENUM(UILayoutIssueKind, uint8_t, OutsideCanvas, OutsideSafeArea, SiblingsOverlap, TouchTargetTooSmall, TextDoesNotFit, OverlapsSceneView, MissingRegion, OutsideRegion, RegionIgnored)

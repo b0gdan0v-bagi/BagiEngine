@@ -1,6 +1,8 @@
 #pragma once
 
 #include <BECore/UI/UIBoxMesh.h>
+#include <BECore/UI/UIColor.h>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore::UIWebText {
 
@@ -9,7 +11,9 @@ namespace BECore::UIWebText {
     /// @p text without its leading and trailing white space (spaces, tabs and line breaks)
     [[nodiscard]] StringView TrimSpace(StringView text);
 
-    [[nodiscard]] String ToLower(StringView text);
+    [[deprecated("use AsciiText::ToLowerString")]] [[nodiscard]] inline String ToLower(StringView text) {
+        return AsciiText::ToLowerString(text);
+    }
 
     /// The parts of @p text between @p separator characters that are outside parentheses and quotes, trimmed. Empty parts are kept
     [[nodiscard]] Vector<StringView> SplitTopLevel(StringView text, char separator);
@@ -20,30 +24,15 @@ namespace BECore::UIWebText {
     /// A CSS number with an optional `px` (`12`, `12px`, `.5`, `-3`). Other units give nullopt, and so do `inf` and `nan` (which the C++ parser reads)
     [[nodiscard]] Optional<float> ParsePixels(StringView text);
 
-    /// A colour of a style sheet: a literal, or a reference to a theme token (`var(--name)`, written `@name` in the generated XML, `UIThemes`). For a token the channels are
-    /// transparent: the theme gives them when the element is drawn. It is a Color for everything that reads a literal
-    struct WebColor : Color {
-        PoolString token;  ///< the name of the theme token; empty: a literal colour
+    using WebColor [[deprecated("use UIColor")]] = UIColor;
 
-        WebColor() = default;
-        WebColor(const Color& literal) : Color(literal) {}  // NOLINT(google-explicit-constructor): a literal colour is a WebColor
-
-        [[nodiscard]] bool IsToken() const {
-            return !token.Empty();
-        }
-
-        /// Whether the colour paints anything: a token does (its theme colour is not known here), a literal does with a non-zero alpha
-        [[nodiscard]] bool IsVisible() const {
-            return IsToken() || a != 0;
-        }
-    };
-
-    /// The attribute text of @p color: `@name` for a token, else `r,g,b,a`
-    [[nodiscard]] String FormatWebColor(const WebColor& color);
+    [[deprecated("use UIText::FormatColorRef")]] [[nodiscard]] inline String FormatWebColor(const UIColor& color) {
+        return UIText::FormatColorRef(color);
+    }
 
     /// A CSS color: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()` / `rgba()` (commas or spaces, alpha as a number 0 to 1 or a percent), `transparent` and a few names; or `var(--name)`
-    /// with a legal token name (`UIThemes::IsValidToken`) and **no fallback value**, which is a token. Nothing for anything else (`var(--name, red)` included)
-    [[nodiscard]] Optional<WebColor> ParseColor(StringView text);
+    /// with a legal token name (`UIThemes::IsValidToken`) and **no fallback value**, which is a token (`@name` in the generated XML). Nothing for anything else (`var(--name, red)` included)
+    [[nodiscard]] Optional<UIColor> ParseColor(StringView text);
 
     /// The content of `url(...)` with its quotes removed; nullopt when @p text is not a url
     [[nodiscard]] Optional<String> ParseUrl(StringView text);
@@ -55,7 +44,7 @@ namespace BECore::UIWebText {
     /// The border of a box as the `border` shorthand gives it
     struct BorderSpec {
         float width = 0.0f;  ///< px; 0 when there is no border
-        WebColor color;      ///< unset (transparent black) when there is no border
+        UIColor color;       ///< unset (transparent black) when there is no border
         bool none = false;   ///< `none` or a zero width: no border
     };
 
@@ -67,8 +56,8 @@ namespace BECore::UIWebText {
     /// A `linear-gradient()` of two colors, as the box attributes want it: the direction, the start (top or left edge) and the end colors
     struct GradientSpec {
         UIGradientDirection direction = UIGradientDirection::Vertical;
-        WebColor start;
-        WebColor end;
+        UIColor start;
+        UIColor end;
     };
 
     /// A `linear-gradient(...)`: an optional direction (`to bottom`, `to right`, `to top`, `to left`, `180deg`, `90deg`, `0deg`, `270deg`; to bottom when left out)
@@ -77,13 +66,14 @@ namespace BECore::UIWebText {
     [[nodiscard]] Optional<GradientSpec> ParseLinearGradient(StringView text);
 
     /// The layers a `box-shadow` can hold in the engine: the glow and the shadow of a box
-    inline constexpr size_t MaxShadowLayers = 2;
+    inline constexpr size_t kMaxShadowLayers = 2;
+    [[deprecated("use kMaxShadowLayers")]] inline constexpr size_t MaxShadowLayers = kMaxShadowLayers;
 
     /// The layers of a `box-shadow`, in the order of the text (the first is painted on top in CSS)
     struct BoxShadows {
-        Array<UIShadowSpec, MaxShadowLayers> layers;  ///< the first `min(count, MaxShadowLayers)` are set; the colour of a layer with a token is transparent
-        Array<PoolString, MaxShadowLayers> tokens;    ///< per layer, the theme token of its colour; empty for a literal (UIShadowSpec is a mesh spec and holds none)
-        size_t count = 0;                             ///< the layers in the text, also those past MaxShadowLayers (the caller reports them)
+        Array<UIShadowSpec, kMaxShadowLayers> layers;  ///< the first `min(count, kMaxShadowLayers)` are set; the colour of a layer with a token is transparent
+        Array<PoolString, kMaxShadowLayers> tokens;    ///< per layer, the theme token of its colour; empty for a literal (UIShadowSpec is a mesh spec and holds none)
+        size_t count = 0;                              ///< the layers in the text, also those past kMaxShadowLayers (the caller reports them)
     };
 
     /// A `box-shadow`: `none` (no layers) or comma-separated layers `offset-x offset-y [blur [spread]] color` (px; the color first or last). A negative blur, `inset`,

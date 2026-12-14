@@ -233,6 +233,18 @@ namespace BECore::Tests {
         EXPECT_EQ(ChangedLines(kScreen, ReadFile(File())), (Vector<String>{R"(    <element type="UIElement" name="Hud" y="16" width="240" height="120" color="@primary" opacity="1" mood="calm">)"}));
     }
 
+    TEST_F(UIFileDocumentTest, MarginAndPaddingAreEditedByPathAndSavedAsOneAttributeEach) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        ASSERT_EQ(Write("elements[0].style.margin.left", Number(5)), "");
+        ASSERT_EQ(Write("elements[0].style.padding.top", Number(7)), "");
+        EXPECT_EQ(Read("elements[0].style.margin.left"), "5.0");
+        EXPECT_TRUE(Save().empty());
+
+        EXPECT_EQ(ChangedLines(kScreen, ReadFile(File())),
+                  (Vector<String>{R"(    <element type="UIElement" name="Hud" y="16" x="16" width="240" height="120" color="@primary" opacity="1" mood="calm" margin="5,0,0,0" padding="0,7,0,0">)"}));
+    }
+
     TEST_F(UIFileDocumentTest, ANestedChildAndAComponentAreSavedAndWhatDoesNotLoadStays) {
         ASSERT_NO_FATAL_FAILURE(Start());
 

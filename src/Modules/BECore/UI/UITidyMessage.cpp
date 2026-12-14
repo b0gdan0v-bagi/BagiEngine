@@ -4,30 +4,30 @@ namespace BECore::UIText {
 
     namespace {
 
-        constexpr StringView CutMark = "...";
-        constexpr uint8_t ContinuationMask = 0xC0;
-        constexpr uint8_t ContinuationBits = 0x80;
-        constexpr uint8_t FirstPrintable = 0x20;
-        constexpr uint8_t DeleteCharacter = 0x7F;
+        constexpr StringView kCutMark = "...";
+        constexpr uint8_t kContinuationMask = 0xC0;
+        constexpr uint8_t kContinuationBits = 0x80;
+        constexpr uint8_t kFirstPrintable = 0x20;
+        constexpr uint8_t kDeleteCharacter = 0x7F;
 
         String Tidy(StringView text, size_t maxBytes) {
             size_t length = text.size();
             if (length > maxBytes) {
-                length = maxBytes - CutMark.size();
+                length = maxBytes - kCutMark.size();
                 // text[length] is the first byte left out: when it continues a character, that character goes too
-                while (length > 0 && (static_cast<uint8_t>(text[length]) & ContinuationMask) == ContinuationBits) {
+                while (length > 0 && (static_cast<uint8_t>(text[length]) & kContinuationMask) == kContinuationBits) {
                     --length;
                 }
             }
             String result(text.data(), length);
             for (char& c : result) {
                 const auto byte = static_cast<uint8_t>(c);
-                if (byte < FirstPrintable || byte == DeleteCharacter) {
+                if (byte < kFirstPrintable || byte == kDeleteCharacter) {
                     c = ' ';
                 }
             }
             if (length < text.size()) {
-                result.append(CutMark.data(), CutMark.size());
+                result.append(kCutMark.data(), kCutMark.size());
             }
             return result;
         }

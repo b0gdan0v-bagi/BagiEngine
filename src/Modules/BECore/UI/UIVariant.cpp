@@ -4,15 +4,15 @@
 #include <BECore/Reflection/ISerializer.h>
 #include <BECore/Reflection/PropertyVisitorDispatch.h>
 #include <BECore/UI/UIAttributeIO.h>
-#include <cctype>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
 
     namespace {
 
-        constexpr StringView OverridesKey = "overrides";
-        constexpr StringView OverrideItem = "set";
-        constexpr StringView VariantItem = "variant";
+        constexpr StringView kOverridesKey = "overrides";
+        constexpr StringView kOverrideItem = "set";
+        constexpr StringView kVariantItem = "variant";
 
         /// A set optional is written even when it equals T{}: an override "x is 0" must survive
         template <typename T>
@@ -191,7 +191,7 @@ namespace BECore {
     void UIVariant::Serialize(ISerializer& s) const {
         const String text = when.ToText();
         s.WriteAttribute("when", StringView(text));
-        SaveItems(s, overrides, OverridesKey, OverrideItem);
+        SaveItems(s, overrides, kOverridesKey, kOverrideItem);
     }
 
     void UIVariant::Deserialize(IDeserializer& d) {
@@ -204,7 +204,7 @@ namespace BECore {
                 d.ReportError("when", StringView(condition.error().c_str()));
             }
         }
-        LoadItems(d, overrides, OverridesKey, OverrideItem);
+        LoadItems(d, overrides, kOverridesKey, kOverrideItem);
     }
 
     bool PropVisit::Visit(IPropertyVisitor& v, Vector<UIVariant>& variants, StringView key) {
@@ -215,11 +215,11 @@ namespace BECore {
     }
 
     void Ser::DataAccessor<Vector<UIVariant>>::Save(ISerializer& s, const Vector<UIVariant>& variants, StringView key) {
-        SaveItems(s, variants, key, VariantItem);
+        SaveItems(s, variants, key, kVariantItem);
     }
 
     bool Ser::DataAccessor<Vector<UIVariant>>::Load(IDeserializer& d, Vector<UIVariant>& variants, StringView key) {
-        return LoadItems(d, variants, key, VariantItem);
+        return LoadItems(d, variants, key, kVariantItem);
     }
 
     size_t UIVariants::Apply(UIElement& root, Span<const UIVariant> variants, const Rect& bounds) {
@@ -277,7 +277,7 @@ namespace BECore {
                 firstProperty = false;
                 const StringView name = EnumUtils<UIOverrideProperty>::ToString(property);
                 // The files spell a property with a small first letter (anchorMin)
-                text += static_cast<char>(std::tolower(static_cast<unsigned char>(name[0])));
+                text += AsciiText::ToLower(name[0]);
                 text.append(name.data() + 1, name.size() - 1);
             }
         }

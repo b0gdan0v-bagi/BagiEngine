@@ -6,12 +6,6 @@
 
 namespace BECore {
 
-    namespace {
-
-        constexpr Color kWhite{255, 255, 255, 255};  // what the off track and the thumb derive from: the colour of a caption nobody coloured
-
-    }  // namespace
-
     UISwitchComponent::Parts UISwitchComponent::GetParts(const Rect& area) {
         Parts parts;
         const float switchHeight = area.h * kSwitchHeightRatio;
@@ -32,6 +26,7 @@ namespace BECore {
         if (state.checked) {
             base = fillColor.a > 0 ? Color(fillColor) : kFillFallback;
         } else {
+            // Off, the track and the thumb derive from the colour of a caption nobody coloured
             base = trackColor.a > 0 ? Color(trackColor) : WithAlpha(kWhite, kOffTrackAlpha);
         }
         if (state.disabled) {

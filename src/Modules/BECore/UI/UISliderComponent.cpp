@@ -14,9 +14,9 @@ namespace BECore {
 
     namespace {
 
-        constexpr int SignificantDigits = 6;  // FLT_DIG: a decimal of this many digits survives a float and back, the rest of a longer text is noise
-        constexpr int MaxDecimals = 9;
-        constexpr size_t NumberBufferSize = 64;  // the largest float written without an exponent has 39 digits
+        constexpr int kSignificantDigits = 6;  // FLT_DIG: a decimal of this many digits survives a float and back, the rest of a longer text is noise
+        constexpr int kMaxDecimals = 9;
+        constexpr size_t kNumberBufferSize = 64;  // the largest float written without an exponent has 39 digits
 
     }  // namespace
 
@@ -63,13 +63,13 @@ namespace BECore {
             return "0";
         }
         const double number = value;
-        int decimals = SignificantDigits - 1;
+        int decimals = kSignificantDigits - 1;
         if (number != 0.0) {
             const int exponent = static_cast<int>(std::floor(std::log10(std::abs(number))));
-            decimals = std::clamp(SignificantDigits - 1 - exponent, 0, MaxDecimals);
+            decimals = std::clamp(kSignificantDigits - 1 - exponent, 0, kMaxDecimals);
         }
-        char buffer[NumberBufferSize];
-        const auto result = std::to_chars(buffer, buffer + NumberBufferSize, number, std::chars_format::fixed, decimals);
+        char buffer[kNumberBufferSize];
+        const auto result = std::to_chars(buffer, buffer + kNumberBufferSize, number, std::chars_format::fixed, decimals);
         if (result.ec != std::errc{}) {
             return "0";
         }

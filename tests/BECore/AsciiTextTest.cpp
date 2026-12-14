@@ -54,6 +54,12 @@ namespace BECore::Tests {
         EXPECT_EQ(Trim("xxaxx", "x"), "a");
     }
 
+    TEST(AsciiTextTest, TrimOfAnAllBlankTextPointsAtItsEnd) {
+        // The CSS parser subtracts data() of a trimmed part to report its line
+        const StringView blank = " \t ";
+        EXPECT_EQ(TrimBlanks(blank).data(), blank.data() + blank.size());
+    }
+
     TEST(AsciiTextTest, ParsePortAcceptsOneToSixtyFiveThousandOnly) {
         EXPECT_EQ(ParsePort("1"), 1);
         EXPECT_EQ(ParsePort("8080"), 8080);

@@ -133,10 +133,7 @@ namespace BECore {
             }
             out.components = std::move(types);
             const bool hasClicker = element.GetComponent<UIInputClicker>() != nullptr;
-            const UITextComponent* caption = element.GetComponent<UITextComponent>();
-            if (caption == nullptr && hasClicker) {
-                caption = FindInDescendants<UITextComponent>(element, [](const UITextComponent&) { return true; });
-            }
+            const UITextComponent* caption = hasClicker ? UIChoice::FindCaption(element) : element.GetComponent<UITextComponent>();
             if (caption != nullptr) {
                 out.text = ArenaText(caption->GetDisplayText(element));  // as shown: a dropdown's header says the chosen caption
             }
@@ -362,7 +359,7 @@ namespace BECore {
         }
 
         /// Why no element of this name can be clicked, kept while the canvases are searched so that the answer names the closest miss
-        enum class ClickMiss : uint8_t { None, NotInteractive, Hidden, Covered, CanvasCannotTakeInput, NotLaidOut };
+        CORE_ENUM(ClickMiss, uint8_t, None, NotInteractive, Hidden, Covered, CanvasCannotTakeInput, NotLaidOut)
 
         struct ClickTarget {
             IntrusivePtr<UICanvasComponent> canvas;
@@ -399,19 +396,6 @@ namespace BECore {
             return nullptr;
         }
 
-        /// Whether @p searched is @p root or lies below it
-        bool IsSameOrBelow(const UIElement& root, const UIElement& searched) {
-            if (&root == &searched) {
-                return true;
-            }
-            for (const auto& child : root.children) {
-                if (IsSameOrBelow(*child, searched)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
         /// Whether a press on @p element only closes the open list of its canvas: a list is open and the element is neither the dropdown that owns it (its header) nor below it.
         /// The canvas consumes such a press (UICanvasComponent::OnMouseButtonDown), so the element emits nothing
         bool PressOnlyClosesList(const UICanvasLayout& layout, const UIElement& element) {
@@ -419,7 +403,7 @@ namespace BECore {
             bool owned = false;
             layout.ForEachOpenPopup([&](UIElement& popup) {
                 anyOpen = true;
-                owned = owned || IsSameOrBelow(popup, element);
+                owned = owned || popup.HasInSubtree(element);
             });
             return anyOpen && !owned;
         }
@@ -544,8 +528,9 @@ namespace BECore {
             const auto [pressX, pressY] = PointAt(target.element->rect, at);
             const UICanvasResolved& resolved = target.canvas->GetLayout().GetResolved();
             Press press;
-            press.x = pressX * resolved.transform.scale + resolved.transform.offsetX;
-            press.y = pressY * resolved.transform.scale + resolved.transform.offsetY;
+            const Rect output = resolved.transform.ToOutput(pressX, pressY, 0.0f, 0.0f);
+            press.x = output.x;
+            press.y = output.y;
             const IUIInputHandler* const canvasHandler = target.canvas.Get();
             const PointClick click = ClickOutputPoint(CoreManager::GetUIInput(), press.x, press.y, SDL_BUTTON_LEFT, kControlPointerId);
             press.consumed = click.consumed;

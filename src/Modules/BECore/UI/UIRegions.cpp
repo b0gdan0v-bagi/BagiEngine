@@ -2,14 +2,6 @@
 
 namespace BECore {
 
-    namespace {
-
-        bool SameRect(const Rect& a, const Rect& b) {
-            return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
-        }
-
-    }  // namespace
-
     void UIRegionSet::Set(PoolString name, const Rect& rect) {
         if (name.Empty()) {
             return;
@@ -56,7 +48,7 @@ namespace BECore {
         // Names are unique within a set, so equal sizes and every entry found with the same rect make the sets equal
         for (const Entry& entry : _entries) {
             const Rect* found = other.Find(entry.name);
-            if (found == nullptr || !SameRect(*found, entry.rect)) {
+            if (found == nullptr || *found != entry.rect) {
                 return false;
             }
         }

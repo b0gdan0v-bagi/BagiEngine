@@ -1,14 +1,15 @@
 #include "UIVariantCondition.h"
 
 #include <BECore/UI/UIValueText.h>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
 
     namespace {
 
-        constexpr char ConditionSeparator = ';';
-        constexpr char ConditionValueSeparator = ':';
-        constexpr StringView OrientationKey = "orientation";
+        constexpr char kConditionSeparator = ';';
+        constexpr char kConditionValueSeparator = ':';
+        constexpr StringView kOrientationKey = "orientation";
 
         /// A range limit of a condition by its name in the text
         struct ConditionLimit {
@@ -16,38 +17,18 @@ namespace BECore {
             float UIVariantCondition::* member;
         };
 
-        constexpr ConditionLimit ConditionLimits[] = {
+        constexpr ConditionLimit kConditionLimits[] = {
             {"minAspect", &UIVariantCondition::minAspect}, {"maxAspect", &UIVariantCondition::maxAspect}, {"minWidth", &UIVariantCondition::minWidth},
             {"maxWidth", &UIVariantCondition::maxWidth},   {"minHeight", &UIVariantCondition::minHeight}, {"maxHeight", &UIVariantCondition::maxHeight},
         };
 
-        bool EqualsIgnoreCase(StringView a, StringView b) {
-            if (a.size() != b.size()) {
-                return false;
-            }
-            for (size_t i = 0; i < a.size(); ++i) {
-                if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i]))) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         Optional<UIOrientation> ParseOrientation(StringView text) {
             for (const UIOrientation orientation : EnumUtils<UIOrientation>::Values()) {
-                if (EqualsIgnoreCase(text, EnumUtils<UIOrientation>::ToString(orientation))) {
+                if (AsciiText::EqualsIgnoreCase(text, EnumUtils<UIOrientation>::ToString(orientation))) {
                     return orientation;
                 }
             }
             return std::nullopt;
-        }
-
-        String Lowercase(StringView text) {
-            String result(text.data(), text.size());
-            for (char& c : result) {
-                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            }
-            return result;
         }
 
         bool InRange(float value, float minimum, float maximum) {
@@ -70,13 +51,13 @@ namespace BECore {
 
     String UIVariantCondition::ToText() const {
         String text;
-        const auto append = [&text](const String& part) { text += text.empty() ? part : Format("{}{}", ConditionSeparator, part); };
+        const auto append = [&text](const String& part) { text += text.empty() ? part : Format("{}{}", kConditionSeparator, part); };
         if (orientation != UIOrientation::Any) {
-            append(Format("{}{}{}", OrientationKey, ConditionValueSeparator, Lowercase(EnumUtils<UIOrientation>::ToString(orientation))));
+            append(Format("{}{}{}", kOrientationKey, kConditionValueSeparator, AsciiText::ToLowerString(EnumUtils<UIOrientation>::ToString(orientation))));
         }
-        for (const ConditionLimit& limit : ConditionLimits) {
+        for (const ConditionLimit& limit : kConditionLimits) {
             if (this->*limit.member != 0.0f) {
-                append(Format("{}{}{}", limit.key, ConditionValueSeparator, this->*limit.member));
+                append(Format("{}{}{}", limit.key, kConditionValueSeparator, this->*limit.member));
             }
         }
         return text;
@@ -84,19 +65,19 @@ namespace BECore {
 
     std::expected<UIVariantCondition, String> UIVariantCondition::FromText(StringView text) {
         UIVariantCondition condition;
-        for (const StringView rawPart : StringUtils::Split(UIText::Trim(text), ConditionSeparator)) {
-            const StringView part = UIText::Trim(rawPart);
+        for (const StringView rawPart : StringUtils::Split(AsciiText::TrimBlanks(text), kConditionSeparator)) {
+            const StringView part = AsciiText::TrimBlanks(rawPart);
             if (part.empty()) {
                 continue;
             }
-            const size_t colon = part.find(ConditionValueSeparator);
+            const size_t colon = part.find(kConditionValueSeparator);
             if (colon == StringView::npos) {
                 return std::unexpected(Format("Condition part '{}' has no value", part));
             }
-            const StringView key = UIText::Trim(part.substr(0, colon));
-            const StringView value = UIText::Trim(part.substr(colon + 1));
+            const StringView key = AsciiText::TrimBlanks(part.substr(0, colon));
+            const StringView value = AsciiText::TrimBlanks(part.substr(colon + 1));
 
-            if (EqualsIgnoreCase(key, OrientationKey)) {
+            if (AsciiText::EqualsIgnoreCase(key, kOrientationKey)) {
                 const auto parsed = ParseOrientation(value);
                 if (!parsed) {
                     return std::unexpected(Format("Unknown orientation '{}'", value));
@@ -104,8 +85,8 @@ namespace BECore {
                 condition.orientation = *parsed;
                 continue;
             }
-            const auto limit = std::find_if(std::begin(ConditionLimits), std::end(ConditionLimits), [key](const ConditionLimit& l) { return EqualsIgnoreCase(key, l.key); });
-            if (limit == std::end(ConditionLimits)) {
+            const auto limit = std::find_if(std::begin(kConditionLimits), std::end(kConditionLimits), [key](const ConditionLimit& l) { return AsciiText::EqualsIgnoreCase(key, l.key); });
+            if (limit == std::end(kConditionLimits)) {
                 return std::unexpected(Format("Unknown condition '{}'", key));
             }
             const auto number = UIText::ParseFloat(value);

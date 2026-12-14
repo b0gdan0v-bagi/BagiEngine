@@ -65,7 +65,7 @@ namespace BECore::Tests {
 
 #undef BE_MATRIX_CASE
 
-        /// Rect and Color have no operator==, and a literal is copied bit by bit, so bytes are the comparison
+        /// Color has no operator==, and a literal is copied bit by bit, so bytes compare every case the same way
         template <typename T>
         bool SameBytes(const T& a, const T& b) {
             return std::memcmp(&a, &b, sizeof(T)) == 0;
@@ -180,7 +180,7 @@ namespace BECore::Tests {
             return holder;
         }
 
-        /// Rect and Color have no operator==, so a Value of them has none either: a slot is the same when it reads the same place
+        /// Color has no operator==, so a Value of it has none either: a slot is the same when it reads the same place
         template <typename T>
         bool SameSlot(const Value<T>& a, const Value<T>& b) {
             return a.Kind() == b.Kind() && a.Level() == b.Level() && a.Offset() == b.Offset() && a.Path() == b.Path();

@@ -161,7 +161,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(CoreManager::GetUIInput().DispatchMouseButtonDown(Button(headerX, headerY, true)));
         ASSERT_TRUE(CoreManager::GetUIInput().DispatchMouseButtonUp(Button(headerX, headerY, false)));
         Draw();
-        ASSERT_TRUE(dropdown.IsOpen());
+        ASSERT_TRUE(dropdown.IsPopupOpen());
 
         const uint64_t allocations = CountSteadyFrameAllocations([&](int frame) {
             _renderer->ClearCalls();
@@ -171,7 +171,7 @@ namespace BECore::Tests {
             _manager->UpdateAll();
         });
 
-        EXPECT_TRUE(dropdown.IsOpen());
+        EXPECT_TRUE(dropdown.IsPopupOpen());
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
         }
@@ -220,7 +220,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(CoreManager::GetUIInput().DispatchMouseButtonDown(Button(headerX, headerY, true)));
         ASSERT_TRUE(CoreManager::GetUIInput().DispatchMouseButtonUp(Button(headerX, headerY, false)));
         Draw();
-        ASSERT_TRUE(dropdown.IsOpen());
+        ASSERT_TRUE(dropdown.IsPopupOpen());
         const size_t withoutTooltip = _renderer->calls.size();
         const UIElement& icon = El("Icon");
         SDL_MouseMotionEvent motion{};
@@ -240,7 +240,7 @@ namespace BECore::Tests {
         });
 
         EXPECT_GT(shown, withoutTooltip) << "the tooltip plate is drawn over the open list";
-        EXPECT_TRUE(dropdown.IsOpen());
+        EXPECT_TRUE(dropdown.IsPopupOpen());
         EXPECT_EQ(_renderer->calls.size(), shown);
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);

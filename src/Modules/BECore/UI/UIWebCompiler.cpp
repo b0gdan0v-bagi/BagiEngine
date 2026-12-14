@@ -1,6 +1,7 @@
 #include "UIWebCompiler.h"
 
 #include <BECore/Config/StringXmlWriter.h>
+#include <BECore/UI/UIColor.h>
 #include <BECore/UI/UICssParser.h>
 #include <BECore/UI/UIHtmlParser.h>
 #include <BECore/UI/UIImageComponent.h>
@@ -9,64 +10,64 @@
 #include <BECore/UI/UITextPainter.h>
 #include <BECore/UI/UIValueText.h>
 #include <BECore/UI/UIWebText.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/hash_set.h>
 
 namespace BECore {
 
     namespace {
 
-        constexpr StringView HtmlSource = "html";
-        constexpr StringView CssSource = "css";
-        constexpr StringView WidgetAttribute = "data-widget";
-        constexpr char LineBreakMarker = '\x01';  // a `<br>` while the text of a label is gathered; the white space of the source is never this
-        constexpr size_t BoxValueMax = 4;
-        constexpr int FontWeightNormal = 400;
-        constexpr int FontWeightBold = 700;
-        constexpr float FontWeightMin = 100.0f;
-        constexpr float FontWeightMax = 900.0f;
-        constexpr float FontWeightStep = 100.0f;
-        constexpr size_t TextShadowMinNumbers = 2;  // offsetX, offsetY
-        constexpr size_t TextShadowMaxNumbers = 3;  // ... and the blur
-        constexpr size_t TextShadowBlurIndex = 2;
-        constexpr float MillisecondsToSeconds = 0.001f;
-        constexpr float PercentToFraction = 0.01f;
+        constexpr StringView kHtmlSource = "html";
+        constexpr StringView kCssSource = "css";
+        constexpr StringView kWidgetAttribute = "data-widget";
+        constexpr char kLineBreakMarker = '\x01';  // a `<br>` while the text of a label is gathered; the white space of the source is never this
+        constexpr size_t kBoxValueMax = 4;
+        constexpr int kFontWeightNormal = 400;
+        constexpr int kFontWeightBold = 700;
+        constexpr float kFontWeightMin = 100.0f;
+        constexpr float kFontWeightMax = 900.0f;
+        constexpr float kFontWeightStep = 100.0f;
+        constexpr size_t kTextShadowMinNumbers = 2;  // offsetX, offsetY
+        constexpr size_t kTextShadowMaxNumbers = 3;  // ... and the blur
+        constexpr size_t kTextShadowBlurIndex = 2;
+        constexpr float kMillisecondsToSeconds = 0.001f;
+        constexpr float kPercentToFraction = 0.01f;
 
         // The composed button (`ui-controls.md`, "Components"): the attributes that live on its components and the name suffixes of the children of an icon button. A plain text element
         // carries the same text component, a picture the image one
-        constexpr StringView TextComponentKeys[] = {"text",     "font", "fontFamily",  "fontWeight",  "textColor",   "align",     "verticalAlign",
-                                                    "overflow", "wrap", "lineSpacing", "minFontSize", "textOutline", "textShadow"};
-        constexpr StringView ClickerKeys[] = {"action", "value", "disabled"};
+        constexpr StringView kTextComponentKeys[] = {"text",     "font", "fontFamily",  "fontWeight",  "textColor",   "align",     "verticalAlign",
+                                                     "overflow", "wrap", "lineSpacing", "minFontSize", "textOutline", "textShadow"};
+        constexpr StringView kClickerKeys[] = {"action", "value", "disabled"};
         // The fields of the `UITransitionComponent` a `transition` makes (written as attributes of the node, moved into the component by the writers)
-        constexpr StringView TransitionKeys[] = {"fade", "scaleFrom", "slideX", "slideY", "duration", "ease", "inputDuringTransition"};
-        constexpr StringView ImageKeys[] = {"sprite", "stretch"};  // of the `UIImageComponent` of an `img`
-        constexpr StringView IconKeys[] = {"icon", "iconTint"};
-        constexpr StringView StackKeys[] = {"layout", "direction", "spacing", "padding", "crossAlign", "wrapChildren"};
+        constexpr StringView kTransitionKeys[] = {"fade", "scaleFrom", "slideX", "slideY", "duration", "ease", "inputDuringTransition"};
+        constexpr StringView kImageKeys[] = {"sprite", "stretch"};  // of the `UIImageComponent` of an `img`
+        constexpr StringView kIconKeys[] = {"icon", "iconTint"};
+        constexpr StringView kStackKeys[] = {"layout", "direction", "spacing", "padding", "crossAlign", "wrapChildren"};
         // What a button or a toggle does with its text and a `UITextComponent` does not
         struct ButtonTextDefault {
             StringView key;
             StringView value;
         };
-        constexpr ButtonTextDefault ButtonTextDefaults[] = {{"align", "Center"}, {"verticalAlign", "Center"}, {"wrap", "false"}};
-        constexpr StringView IconSuffix = "Icon";
-        constexpr StringView CaptionSuffix = "Caption";
+        constexpr ButtonTextDefault kButtonTextDefaults[] = {{"align", "Center"}, {"verticalAlign", "Center"}, {"wrap", "false"}};
+        constexpr StringView kIconSuffix = "Icon";
+        constexpr StringView kCaptionSuffix = "Caption";
 
         // The composed toggle and slider (`ui-controls.md`, "Components"): the attributes of their components and the row of a toggle, which `tools/migrate/steps/_ui_value.py` writes the same
-        constexpr StringView ToggleKeys[] = {"bind", "action", "onValue", "offValue"};
-        constexpr StringView SwitchKeys[] = {"trackColor", "fillColor", "thumbColor", "partShape"};  // the switch of a toggle and the slider have them under the same names
-        constexpr StringView SliderKeys[] = {"bind", "action", "minValue", "maxValue", "step"};
-        constexpr ButtonTextDefault ToggleTextDefaults[] = {{"verticalAlign", "Center"}, {"wrap", "false"}};  // what the caption of a toggle does with its text
-        constexpr StringView SwitchSuffix = "Switch";
-        constexpr const char* FadeWhenDisabledKey = "fadeWhenDisabled";  ///< the caption of a toggle fades while it is disabled
-        constexpr Color CaptionWhite{255, 255, 255, 255};                ///< the caption colour the switch component's own fallbacks assume
+        constexpr StringView kToggleKeys[] = {"bind", "action", "onValue", "offValue"};
+        constexpr StringView kSwitchKeys[] = {"trackColor", "fillColor", "thumbColor", "partShape"};  // the switch of a toggle and the slider have them under the same names
+        constexpr StringView kSliderKeys[] = {"bind", "action", "minValue", "maxValue", "step"};
+        constexpr ButtonTextDefault kToggleTextDefaults[] = {{"verticalAlign", "Center"}, {"wrap", "false"}};  // what the caption of a toggle does with its text
+        constexpr StringView kSwitchSuffix = "Switch";
+        constexpr const char* kFadeWhenDisabledKey = "fadeWhenDisabled";  ///< the caption of a toggle fades while it is disabled
 
         // The component of an `<input>` and the values of its `data-filter`
-        constexpr StringView FieldKeys[] = {"bind",       "action",     "placeholder", "maxLength",        "filter",         "allowed",    "font",
-                                            "fontFamily", "fontWeight", "textColor",   "placeholderColor", "selectionColor", "caretColor", "focusColor"};
+        constexpr StringView kFieldKeys[] = {"bind",       "action",     "placeholder", "maxLength",        "filter",         "allowed",    "font",
+                                             "fontFamily", "fontWeight", "textColor",   "placeholderColor", "selectionColor", "caretColor", "focusColor"};
         struct FilterName {
             StringView name;
             UITextFilter filter;
         };
-        constexpr FilterName FilterNames[] = {{"digits", UITextFilter::Digits}, {"latin", UITextFilter::Latin}, {"latin-digits", UITextFilter::LatinDigits}};
+        constexpr FilterName kFilterNames[] = {{"digits", UITextFilter::Digits}, {"latin", UITextFilter::Latin}, {"latin-digits", UITextFilter::LatinDigits}};
 
         template <size_t N>
         bool IsKeyOf(const StringView (&keys)[N], StringView key) {
@@ -106,10 +107,10 @@ namespace BECore {
             StringView name;
             WebKind kind;
         };
-        constexpr WidgetName WidgetNames[] = {{"segmented", WebKind::Segmented}, {"toggle", WebKind::Toggle}, {"slider", WebKind::Slider}, {"progress", WebKind::Progress}};
+        constexpr WidgetName kWidgetNames[] = {{"segmented", WebKind::Segmented}, {"toggle", WebKind::Toggle}, {"slider", WebKind::Slider}, {"progress", WebKind::Progress}};
 
         bool IsWidgetKind(WebKind kind) {
-            return std::any_of(std::begin(WidgetNames), std::end(WidgetNames), [kind](const WidgetName& widget) { return widget.kind == kind; });
+            return std::any_of(std::begin(kWidgetNames), std::end(kWidgetNames), [kind](const WidgetName& widget) { return widget.kind == kind; });
         }
 
         /// A kind that is a control of its own whose children (if the markup has any) are not read as elements: its content is its text or nothing
@@ -152,12 +153,12 @@ namespace BECore {
         /// `-be-text-outline` (width in pixels, colour) and `text-shadow` (offsets in pixels, colour) after parsing
         struct TextOutlineValue {
             float width = 0.0f;
-            UIWebText::WebColor color;
+            UIColor color;
         };
         struct TextShadowValue {
             float offsetX = 0.0f;
             float offsetY = 0.0f;
-            UIWebText::WebColor color;
+            UIColor color;
         };
 
         /// A `transition` value: the seconds of each kind of change it names (not set: not named) and the easing of the fade and the slide
@@ -194,19 +195,19 @@ namespace BECore {
             String flexDirection;
             Optional<bool> wrapChildren;
             String alignItems;
-            Optional<UIWebText::WebColor> background;
+            Optional<UIColor> background;
             String sprite;
             Optional<UIWebText::GradientSpec> gradient;
             Optional<UICorners> cornerRadius;
             Optional<float> borderWidth;
-            Optional<UIWebText::WebColor> borderColor;
+            Optional<UIColor> borderColor;
             bool borderHidden = false;  ///< `border-style: none`
             Optional<UIWebText::BoxShadows> shadows;
-            Optional<UIWebText::WebColor> highlight;
+            Optional<UIColor> highlight;
             Optional<UIPartShape> partShape;
             Optional<UIEdges> slice;
             Optional<bool> pointerEvents;
-            Optional<UIWebText::WebColor> textColor;
+            Optional<UIColor> textColor;
             Optional<float> fontSize;
             String fontPath;
             String fontFamily;  ///< a name of the `families` table of TextConfig.xml, which the compiler does not know: a name nobody registered is the label's warning at run time
@@ -221,14 +222,14 @@ namespace BECore {
             Optional<bool> wrapText;
             Optional<float> lineHeightRatio;
             Optional<float> lineHeightPixels;
-            Optional<UIWebText::WebColor> trackColor;
-            Optional<UIWebText::WebColor> fillColor;
-            Optional<UIWebText::WebColor> thumbColor;
-            Optional<UIWebText::WebColor> iconColor;
-            Optional<UIWebText::WebColor> caretColor;
-            Optional<UIWebText::WebColor> placeholderColor;
-            Optional<UIWebText::WebColor> selectionColor;
-            Optional<UIWebText::WebColor> focusColor;
+            Optional<UIColor> trackColor;
+            Optional<UIColor> fillColor;
+            Optional<UIColor> thumbColor;
+            Optional<UIColor> iconColor;
+            Optional<UIColor> caretColor;
+            Optional<UIColor> placeholderColor;
+            Optional<UIColor> selectionColor;
+            Optional<UIColor> focusColor;
             Optional<float> opacity;
             Optional<TransitionValue> transition;
             Optional<float> transitionScale;
@@ -240,12 +241,12 @@ namespace BECore {
 
         /// A CSS time: `.2s` or `200ms`, not negative
         Optional<float> ParseTime(StringView text) {
-            const String lower = UIWebText::ToLower(UIWebText::TrimSpace(text));
+            const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(text));
             float scale = 1.0f;
             StringView number = lower;
             if (number.size() > 2 && number.substr(number.size() - 2) == "ms") {
                 number.remove_suffix(2);
-                scale = MillisecondsToSeconds;
+                scale = kMillisecondsToSeconds;
             } else if (number.size() > 1 && number.back() == 's') {
                 number.remove_suffix(1);
             } else {
@@ -260,9 +261,9 @@ namespace BECore {
 
         /// The CSS easings the engine has a curve for: `ease` is the quadratic in-out, the others the quadratic or the line
         Optional<EaseType> ParseEase(StringView word) {
-            static const Pair<StringView, EaseType> Names[] = {
+            static const Pair<StringView, EaseType> kNames[] = {
                 {"linear", EaseType::Linear}, {"ease", EaseType::QuadInOut}, {"ease-in", EaseType::QuadIn}, {"ease-out", EaseType::QuadOut}, {"ease-in-out", EaseType::QuadInOut}};
-            for (const auto& [name, ease] : Names) {
+            for (const auto& [name, ease] : kNames) {
                 if (word == name) {
                     return ease;
                 }
@@ -276,7 +277,7 @@ namespace BECore {
             float scale = 1.0f;
             if (!text.empty() && text.back() == '%') {
                 text.remove_suffix(1);
-                scale = PercentToFraction;
+                scale = kPercentToFraction;
             }
             const auto number = UIText::ParseFiniteFloat(text);
             if (!number) {
@@ -301,7 +302,7 @@ namespace BECore {
         /// `transition`: `<property> <time> [<easing>] [<delay>]` entries, comma separated. A delay, an easing the engine has no curve for and a property it does not animate are
         /// noted and left out; the declaration is not understood when no entry is
         bool ParseTransition(Resolved& r, StringView value) {
-            if (UIWebText::ToLower(UIWebText::TrimSpace(value)) == "none") {
+            if (AsciiText::ToLowerString(UIWebText::TrimSpace(value)) == "none") {
                 r.transition.reset();
                 return true;
             }
@@ -315,7 +316,7 @@ namespace BECore {
                 String property;
                 bool understood = true;
                 for (const StringView word : UIWebText::SplitWords(entry)) {
-                    const String lower = UIWebText::ToLower(word);
+                    const String lower = AsciiText::ToLowerString(word);
                     if (const auto time = ParseTime(lower)) {
                         (duration ? delay : duration) = *time;
                     } else if (const auto curve = ParseEase(lower)) {
@@ -372,7 +373,7 @@ namespace BECore {
         }
 
         bool ParseOffset(StringView value, Optional<float>& out) {
-            if (UIWebText::ToLower(value) == "auto") {
+            if (AsciiText::ToLowerString(value) == "auto") {
                 out.reset();
                 return true;
             }
@@ -385,7 +386,7 @@ namespace BECore {
         }
 
         bool ParseSize(StringView value, Optional<UILength>& out) {
-            const String lower = UIWebText::ToLower(value);
+            const String lower = AsciiText::ToLowerString(value);
             if (lower == "auto" || lower == "none") {
                 out.reset();
                 return true;
@@ -401,10 +402,10 @@ namespace BECore {
         /// The one to four values of a CSS box shorthand (top right bottom left) as edges
         Optional<UIEdges> ParseBox(StringView value) {
             const auto words = UIWebText::SplitWords(value);
-            if (words.empty() || words.size() > BoxValueMax) {
+            if (words.empty() || words.size() > kBoxValueMax) {
                 return std::nullopt;
             }
-            float numbers[BoxValueMax] = {};
+            float numbers[kBoxValueMax] = {};
             for (size_t i = 0; i < words.size(); ++i) {
                 const auto pixels = UIWebText::ParsePixels(words[i]);
                 if (!pixels) {
@@ -421,11 +422,11 @@ namespace BECore {
 
         /// "top-left" to "TopLeft"; empty when it is not an anchor name
         String AnchorName(StringView value) {
-            static const Pair<StringView, const char*> Names[] = {
+            static const Pair<StringView, const char*> kNames[] = {
                 {"top-left", "TopLeft"},       {"top", "Top"},       {"top-right", "TopRight"},       {"left", "Left"},      {"center", "Center"}, {"right", "Right"},
                 {"bottom-left", "BottomLeft"}, {"bottom", "Bottom"}, {"bottom-right", "BottomRight"}, {"stretch", "Stretch"}};
-            const String lower = UIWebText::ToLower(value);
-            for (const auto& [css, name] : Names) {
+            const String lower = AsciiText::ToLowerString(value);
+            for (const auto& [css, name] : kNames) {
                 if (lower == css) {
                     return name;
                 }
@@ -435,7 +436,7 @@ namespace BECore {
 
         /// `flex`: the first number is the grow factor (`1`, `1 1 0`, `2 0 100px`); `auto` is 1, `none` is 0
         bool ParseFlexGrow(StringView value, Optional<float>& out) {
-            const String lower = UIWebText::ToLower(value);
+            const String lower = AsciiText::ToLowerString(value);
             if (lower == "none") {
                 out = 0.0f;
                 return true;
@@ -474,7 +475,7 @@ namespace BECore {
         /// A border width: one px length, not negative
         Optional<float> ParseBorderWidth(StringView value) {
             const auto width = UIWebText::ParsePixels(value);
-            if (!width || !std::isfinite(*width) || *width < 0.0f) {
+            if (!width || *width < 0.0f) {
                 return std::nullopt;
             }
             return width;
@@ -493,7 +494,7 @@ namespace BECore {
             return false;
         }
 
-        bool ParseColorInto(StringView value, Optional<UIWebText::WebColor>& out) {
+        bool ParseColorInto(StringView value, Optional<UIColor>& out) {
             const auto color = UIWebText::ParseColor(value);
             if (color) {
                 out = *color;
@@ -501,7 +502,7 @@ namespace BECore {
             return color.has_value();
         }
 
-        enum class ApplyResult { Applied, Ignored, BadValue, UnknownProperty };
+        CORE_ENUM(ApplyResult, uint8_t, Applied, Ignored, BadValue, UnknownProperty)
 
         using Handler = bool (*)(Resolved&, StringView);
 
@@ -511,10 +512,10 @@ namespace BECore {
         };
 
         // A handler changes the Resolved only when it understands the value
-        const PropertyHandler PropertyHandlers[] = {
+        const PropertyHandler kPropertyHandlers[] = {
             {"display",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower == "none") {
                      r.displayNone = true;
                  } else if (lower == "flex" || lower == "inline-flex") {
@@ -530,7 +531,7 @@ namespace BECore {
              }},
             {"visibility",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower != "visible" && lower != "hidden") {
                      return false;
                  }
@@ -570,7 +571,7 @@ namespace BECore {
             {"max-height", [](Resolved& r, StringView v) { return ParseSize(v, r.maxHeight); }},
             {"aspect-ratio",
              [](Resolved& r, StringView v) {
-                 if (UIWebText::ToLower(v) == "auto") {
+                 if (AsciiText::ToLowerString(v) == "auto") {
                      r.aspectRatio.reset();
                      return true;
                  }
@@ -585,7 +586,7 @@ namespace BECore {
              }},
             {"object-fit",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (!IsOneOf(lower, {"contain", "cover", "fill", "none", "scale-down"})) {
                      return false;
                  }
@@ -645,7 +646,7 @@ namespace BECore {
             {"flex-grow", [](Resolved& r, StringView v) { return ParseFlexGrow(v, r.flexGrow); }},
             {"flex-direction",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower == "row") {
                      r.flexDirection = "Horizontal";
                  } else if (lower == "column") {
@@ -657,7 +658,7 @@ namespace BECore {
              }},
             {"flex-wrap",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower != "wrap" && lower != "nowrap") {
                      return false;
                  }
@@ -666,7 +667,7 @@ namespace BECore {
              }},
             {"align-items",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower == "flex-start" || lower == "start") {
                      r.alignItems = "Start";
                  } else if (lower == "center") {
@@ -697,7 +698,7 @@ namespace BECore {
                      return false;
                  }
                  for (const StringView word : words) {
-                     if (UIWebText::ToLower(word) != "none" && !ParseImageWord(word, parsed)) {
+                     if (AsciiText::ToLowerString(word) != "none" && !ParseImageWord(word, parsed)) {
                          return false;
                      }
                  }
@@ -710,7 +711,7 @@ namespace BECore {
                  // A color, a url and a linear-gradient, in any order; the repeat and position words that mean nothing here are skipped
                  Resolved parsed;
                  for (const StringView word : UIWebText::SplitWords(v)) {
-                     const String lower = UIWebText::ToLower(word);
+                     const String lower = AsciiText::ToLowerString(word);
                      if (lower == "none" || lower == "no-repeat" || lower == "center") {
                          continue;
                      }
@@ -724,7 +725,7 @@ namespace BECore {
                      }
                  }
                  // The shorthand resets what it does not name
-                 r.background = parsed.background ? parsed.background : Optional<UIWebText::WebColor>{Color{0, 0, 0, 0}};
+                 r.background = parsed.background ? parsed.background : Optional<UIColor>{Color{0, 0, 0, 0}};
                  r.sprite = parsed.sprite;
                  r.gradient = parsed.gradient;
                  return true;
@@ -750,7 +751,7 @@ namespace BECore {
                  }
                  r.borderHidden = false;
                  r.borderWidth = border->width;
-                 r.borderColor = border->none ? Optional<UIWebText::WebColor>{} : Optional<UIWebText::WebColor>{border->color};
+                 r.borderColor = border->none ? Optional<UIColor>{} : Optional<UIColor>{border->color};
                  return true;
              }},
             {"border-width",
@@ -771,7 +772,7 @@ namespace BECore {
              }},
             {"border-style",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(UIWebText::TrimSpace(v));
+                 const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(v));
                  if (lower != "solid" && lower != "none") {
                      return false;
                  }
@@ -791,7 +792,7 @@ namespace BECore {
                  // Plain numbers in pixels of the sprite (CSS says "pixels" for a bare number); `fill` is the only keyword and is the behavior of a sliced panel anyway
                  String cleaned;
                  for (const StringView word : UIWebText::SplitWords(v)) {
-                     if (UIWebText::ToLower(word) == "fill") {
+                     if (AsciiText::ToLowerString(word) == "fill") {
                          continue;
                      }
                      cleaned.append(word.data(), word.size());
@@ -806,7 +807,7 @@ namespace BECore {
              }},
             {"pointer-events",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower == "none") {
                      r.pointerEvents = false;
                  } else if (lower == "auto" || lower == "all") {
@@ -843,7 +844,7 @@ namespace BECore {
              }},
             {"-be-transition-input",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(UIWebText::TrimSpace(v));
+                 const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(v));
                  if (lower != "allow" && lower != "block") {
                      return false;
                  }
@@ -882,22 +883,22 @@ namespace BECore {
                  r.fontFamily.clear();
                  if (first.find('/') != StringView::npos || first.find('.') != StringView::npos) {
                      r.fontPath = String(first);
-                 } else if (!IsOneOf(UIWebText::ToLower(first), {"sans-serif", "serif", "monospace", "system-ui", "cursive", "fantasy"})) {
+                 } else if (!IsOneOf(AsciiText::ToLowerString(first), {"sans-serif", "serif", "monospace", "system-ui", "cursive", "fantasy"})) {
                      r.fontFamily = String(first);
                  }
                  return true;
              }},
             {"font-weight",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(UIWebText::TrimSpace(v));
+                 const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(v));
                  if (lower == "normal") {
-                     r.fontWeight = FontWeightNormal;
+                     r.fontWeight = kFontWeightNormal;
                  } else if (lower == "bold") {
-                     r.fontWeight = FontWeightBold;
+                     r.fontWeight = kFontWeightBold;
                  } else {
                      // `bolder` and `lighter` depend on the parent's weight, which a label has no way to say
                      const auto number = UIText::ParseFiniteFloat(lower);
-                     if (!number || *number < FontWeightMin || *number > FontWeightMax || std::fmod(*number, FontWeightStep) != 0.0f) {
+                     if (!number || *number < kFontWeightMin || *number > kFontWeightMax || std::fmod(*number, kFontWeightStep) != 0.0f) {
                          return false;
                      }
                      r.fontWeight = static_cast<int>(*number);
@@ -906,7 +907,7 @@ namespace BECore {
              }},
             {"text-shadow",
              [](Resolved& r, StringView v) {
-                 if (UIWebText::ToLower(UIWebText::TrimSpace(v)) == "none") {
+                 if (AsciiText::ToLowerString(UIWebText::TrimSpace(v)) == "none") {
                      r.textShadow.reset();
                      return true;
                  }
@@ -915,12 +916,12 @@ namespace BECore {
                  if (shadows.empty()) {
                      return false;
                  }
-                 float numbers[TextShadowMaxNumbers] = {};
+                 float numbers[kTextShadowMaxNumbers] = {};
                  size_t numberCount = 0;
-                 Optional<UIWebText::WebColor> color;
+                 Optional<UIColor> color;
                  for (const StringView word : UIWebText::SplitWords(shadows[0])) {
                      if (const auto pixels = UIWebText::ParsePixels(word)) {
-                         if (numberCount == TextShadowMaxNumbers) {
+                         if (numberCount == kTextShadowMaxNumbers) {
                              return false;
                          }
                          numbers[numberCount++] = *pixels;
@@ -930,12 +931,12 @@ namespace BECore {
                          return false;
                      }
                  }
-                 const bool hasBlur = numberCount == TextShadowMaxNumbers;
-                 if (!color || numberCount < TextShadowMinNumbers || (hasBlur && numbers[TextShadowBlurIndex] < 0.0f)) {
+                 const bool hasBlur = numberCount == kTextShadowMaxNumbers;
+                 if (!color || numberCount < kTextShadowMinNumbers || (hasBlur && numbers[kTextShadowBlurIndex] < 0.0f)) {
                      return false;
                  }
                  r.textShadow = TextShadowValue{numbers[0], numbers[1], *color};
-                 if (hasBlur && numbers[TextShadowBlurIndex] != 0.0f) {
+                 if (hasBlur && numbers[kTextShadowBlurIndex] != 0.0f) {
                      r.note = "text-shadow blur is not drawn: the shadow is a hard copy of the text";
                  } else if (shadows.size() > 1) {
                      r.note = "only the first of several text shadows is used";
@@ -944,7 +945,7 @@ namespace BECore {
              }},
             {"-be-text-outline",
              [](Resolved& r, StringView v) {
-                 if (UIWebText::ToLower(UIWebText::TrimSpace(v)) == "none") {
+                 if (AsciiText::ToLowerString(UIWebText::TrimSpace(v)) == "none") {
                      r.textOutline.reset();
                      return true;
                  }
@@ -964,7 +965,7 @@ namespace BECore {
              }},
             {"text-align",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower == "left" || lower == "start") {
                      r.textAlign = "Left";
                  } else if (lower == "center") {
@@ -978,7 +979,7 @@ namespace BECore {
              }},
             {"vertical-align",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower == "top") {
                      r.verticalAlign = "Top";
                  } else if (lower == "middle") {
@@ -992,7 +993,7 @@ namespace BECore {
              }},
             {"text-overflow",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower == "ellipsis") {
                      r.textOverflow = "Ellipsis";
                  } else if (lower == "clip") {
@@ -1004,7 +1005,7 @@ namespace BECore {
              }},
             {"-be-text-fit",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower != "shrink" && lower != "none") {
                      return false;
                  }
@@ -1030,7 +1031,7 @@ namespace BECore {
              }},
             {"-be-shape",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(UIWebText::TrimSpace(v));
+                 const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(v));
                  if (lower != "square" && lower != "round") {
                      return false;
                  }
@@ -1071,7 +1072,7 @@ namespace BECore {
              }},
             {"caret-color",
              [](Resolved& r, StringView v) {
-                 if (UIWebText::ToLower(UIWebText::TrimSpace(v)) == "auto") {
+                 if (AsciiText::ToLowerString(UIWebText::TrimSpace(v)) == "auto") {
                      r.caretColor.reset();
                      return true;
                  }
@@ -1082,7 +1083,7 @@ namespace BECore {
             {"-be-focus-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.focusColor); }},
             {"white-space",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower != "normal" && lower != "nowrap") {
                      return false;
                  }
@@ -1091,7 +1092,7 @@ namespace BECore {
              }},
             {"line-height",
              [](Resolved& r, StringView v) {
-                 if (UIWebText::ToLower(v) == "normal") {
+                 if (AsciiText::ToLowerString(v) == "normal") {
                      r.lineHeightRatio = 1.0f;
                      r.lineHeightPixels.reset();
                      return true;
@@ -1119,13 +1120,13 @@ namespace BECore {
         // Properties that are accepted and mean nothing to a UI that is not a browser, so they are not a defect
         bool IsIgnorable(StringView property, StringView value) {
             if (property == "position") {
-                return IsOneOf(UIWebText::ToLower(value), {"absolute", "relative", "static", "fixed"});
+                return IsOneOf(AsciiText::ToLowerString(value), {"absolute", "relative", "static", "fixed"});
             }
             return IsOneOf(property, {"box-sizing", "cursor", "user-select", "-webkit-user-select", "-webkit-tap-highlight-color"});
         }
 
         ApplyResult ApplyDeclaration(Resolved& resolved, const UICssDeclaration& declaration) {
-            for (const PropertyHandler& entry : PropertyHandlers) {
+            for (const PropertyHandler& entry : kPropertyHandlers) {
                 if (entry.name == declaration.property) {
                     return entry.handler(resolved, declaration.value) ? ApplyResult::Applied : ApplyResult::BadValue;
                 }
@@ -1133,7 +1134,7 @@ namespace BECore {
             if (IsIgnorable(declaration.property, declaration.value)) {
                 return ApplyResult::Ignored;
             }
-            return IsOneOf(declaration.property, {"position", "box-sizing", "cursor", "user-select"}) ? ApplyResult::BadValue : ApplyResult::UnknownProperty;
+            return declaration.property == "position" ? ApplyResult::BadValue : ApplyResult::UnknownProperty;
         }
 
         // ---- the attributes of an element --------------------------------------------------------------------------------
@@ -1182,11 +1183,11 @@ namespace BECore {
             StringView name;
             StringView defaultValue;
         };
-        constexpr OverridableKey OverridableKeys[] = {{"visible", "true"}, {"anchor", "TopLeft"},     {"x", "0"},       {"y", "0"}, {"width", "0"},
-                                                      {"height", "0"},     {"direction", "Vertical"}, {"fontSize", "0"}};
+        constexpr OverridableKey kOverridableKeys[] = {{"visible", "true"}, {"anchor", "TopLeft"},     {"x", "0"},       {"y", "0"}, {"width", "0"},
+                                                       {"height", "0"},     {"direction", "Vertical"}, {"fontSize", "0"}};
 
         const OverridableKey* FindOverridable(StringView key) {
-            for (const OverridableKey& candidate : OverridableKeys) {
+            for (const OverridableKey& candidate : kOverridableKeys) {
                 if (candidate.name == key) {
                     return &candidate;
                 }
@@ -1197,7 +1198,7 @@ namespace BECore {
         // ---- the tree the compile writes ---------------------------------------------------------------------------------
 
         struct WebNode {
-            int html = UIHtmlNode::NoNode;
+            int html = UIHtmlNode::kNoNode;
             WebKind kind = WebKind::Group;
             String name;
             int parent = -1;
@@ -1205,7 +1206,7 @@ namespace BECore {
             String text;
         };
 
-        enum class CascadeState { None, Hover, Active, Disabled, Checked };
+        CORE_ENUM(CascadeState, uint8_t, None, Hover, Active, Disabled, Checked)
 
         UICssPseudo ToPseudo(CascadeState state) {
             switch (state) {
@@ -1237,7 +1238,7 @@ namespace BECore {
                 CheckDeclarations();
 
                 const auto base = Cascade(-1, CascadeState::None);
-                BuildTree(UIHtmlDocument::RootIndex, -1, base);
+                BuildTree(UIHtmlDocument::kRootIndex, -1, base);
                 _baseAttrs.reserve(_nodes.size());
                 for (size_t i = 0; i < _nodes.size(); ++i) {
                     _baseAttrs.push_back(BuildAttrs(static_cast<int>(i), base, &_report));
@@ -1270,13 +1271,13 @@ namespace BECore {
                     }
                     if (node.tag == "style") {
                         for (const int child : node.children) {
-                            UICssParser::ParseInto(_sheet, _document.nodes[child].text, CssSource, _document.nodes[child].line, _report);
+                            UICssParser::ParseInto(_sheet, _document.nodes[child].text, kCssSource, _document.nodes[child].line, _report);
                         }
                     } else if (node.tag == "link") {
                         ReadLink(node);
                     }
                     if (const String* style = node.FindAttribute("style")) {
-                        _inlineStyles[i] = UICssParser::ParseDeclarations(*style, node.line, UICssDeclaration::HtmlSource, _report);
+                        _inlineStyles[i] = UICssParser::ParseDeclarations(*style, node.line, UICssDeclaration::kHtmlSource, _report);
                     }
                 }
             }
@@ -1284,19 +1285,19 @@ namespace BECore {
             void ReadLink(const UIHtmlNode& link) {
                 const String* rel = link.FindAttribute("rel");
                 const String* href = link.FindAttribute("href");
-                if (rel == nullptr || href == nullptr || UIWebText::ToLower(*rel) != "stylesheet") {
+                if (rel == nullptr || href == nullptr || AsciiText::ToLowerString(*rel) != "stylesheet") {
                     return;
                 }
                 Optional<String> css = _loader ? _loader(*href) : std::nullopt;
                 if (!css) {
-                    _report.AddOnce(HtmlSource, link.line, Format("the style sheet '{}' cannot be read", href->c_str()));
+                    _report.AddOnce(kHtmlSource, link.line, Format("the style sheet '{}' cannot be read", href->c_str()));
                     return;
                 }
                 UICssParser::ParseInto(_sheet, *css, Format("css:{}", href->c_str()), 1, _report);
             }
 
             [[nodiscard]] StringView SourceOf(const UICssDeclaration& declaration) const {
-                return declaration.sourceId == UICssDeclaration::HtmlSource ? HtmlSource : StringView(_sheet.sources[declaration.sourceId]);
+                return declaration.sourceId == UICssDeclaration::kHtmlSource ? kHtmlSource : StringView(_sheet.sources[declaration.sourceId]);
             }
 
             /// Every declaration is looked at once, whether or not an element matches it, so a typo does not stay silent
@@ -1326,16 +1327,16 @@ namespace BECore {
                 }
                 if (result == ApplyResult::Applied && declaration.property == "box-shadow") {
                     const auto shadows = UIWebText::ParseBoxShadows(declaration.value);
-                    if (shadows && shadows->count > UIWebText::MaxShadowLayers &&
+                    if (shadows && shadows->count > UIWebText::kMaxShadowLayers &&
                         _report.AddOnce(SourceOf(declaration), declaration.line,
-                                        Format("box-shadow holds at most {} layers (the shadow and the glow of a box): the rest is left out", UIWebText::MaxShadowLayers))) {
+                                        Format("box-shadow holds at most {} layers (the shadow and the glow of a box): the rest is left out", UIWebText::kMaxShadowLayers))) {
                         ++_report.declarationsUnsupported;
                     }
                 }
                 if (result == ApplyResult::Applied || result == ApplyResult::Ignored) {
                     return;
                 }
-                const bool hasVar = UIWebText::ToLower(declaration.value).find("var(") != String::npos;
+                const bool hasVar = AsciiText::ToLowerString(declaration.value).find("var(") != String::npos;
                 const String message = result == ApplyResult::UnknownProperty ? Format("property '{}' is not supported", UIText::Excerpt(declaration.property).c_str())
                                        : hasVar                               ? Format("'{}: {}': var() is read only as var(--name) of a theme token, with no fallback value, where a color is read",
                                                                                        UIText::Excerpt(declaration.property).c_str(), UIText::Excerpt(declaration.value).c_str())
@@ -1405,10 +1406,10 @@ namespace BECore {
                     return false;
                 };
                 if (selector.compounds[index].combinator == UICssCombinator::Child) {
-                    return parent != UIHtmlDocument::RootIndex && matchesAbove(parent, level + 1);
+                    return parent != UIHtmlDocument::kRootIndex && matchesAbove(parent, level + 1);
                 }
                 size_t ancestorLevel = level + 1;
-                for (int ancestor = parent; ancestor != UIHtmlDocument::RootIndex && !CascadeSpent(); ancestor = _document.nodes[ancestor].parent, ++ancestorLevel) {
+                for (int ancestor = parent; ancestor != UIHtmlDocument::kRootIndex && !CascadeSpent(); ancestor = _document.nodes[ancestor].parent, ++ancestorLevel) {
                     if (matchesAbove(ancestor, ancestorLevel)) {
                         return true;
                     }
@@ -1430,7 +1431,7 @@ namespace BECore {
                 if (_cascadeWork <= UIWebCompiler::kMaxCascadeWork) {
                     return true;
                 }
-                _report.AddOnce(CssSource, 0,
+                _report.AddOnce(kCssSource, 0,
                                 Format("the style sheets are too large for this document (more than {} steps of matching): the rest of the styling is left out", UIWebCompiler::kMaxCascadeWork));
                 return false;
             }
@@ -1457,7 +1458,7 @@ namespace BECore {
                         continue;
                     }
                     DeclarationList& list = styles[i];
-                    if (node.parent != UIHtmlDocument::RootIndex) {
+                    if (node.parent != UIHtmlDocument::kRootIndex) {
                         for (const UICssDeclaration* inherited : styles[node.parent]) {
                             // A button keeps its own text alignment and wrapping, like a browser's default style sheet, so these two do not reach it
                             const bool buttonKeeps = node.tag == "button" && (inherited->property == "text-align" || inherited->property == "white-space");
@@ -1527,7 +1528,7 @@ namespace BECore {
                     if (!html.IsElement()) {
                         out += html.text;
                     } else if (html.tag == "br") {
-                        out.push_back(LineBreakMarker);
+                        out.push_back(kLineBreakMarker);
                     } else if (!IsIgnoredTag(html.tag)) {
                         GatherText(child, out);
                     }
@@ -1538,7 +1539,7 @@ namespace BECore {
                 String result;
                 bool pendingSpace = false;
                 for (const char c : raw) {
-                    if (c == LineBreakMarker) {
+                    if (c == kLineBreakMarker) {
                         result.push_back('\n');
                         pendingSpace = false;
                     } else if (UIWebText::IsSpace(c)) {
@@ -1593,8 +1594,8 @@ namespace BECore {
                 for (const int child : _document.nodes[htmlParent].children) {
                     const UIHtmlNode& html = _document.nodes[child];
                     if (!html.IsElement()) {
-                        if (parent != -1 && htmlParent != UIHtmlDocument::RootIndex && !UIWebText::TrimSpace(html.text).empty() && _nodes[parent].kind != WebKind::Label) {
-                            _report.AddOnce(HtmlSource, html.line, "text next to other elements is left out: put it in a <span>");
+                        if (parent != -1 && htmlParent != UIHtmlDocument::kRootIndex && !UIWebText::TrimSpace(html.text).empty() && _nodes[parent].kind != WebKind::Label) {
+                            _report.AddOnce(kHtmlSource, html.line, "text next to other elements is left out: put it in a <span>");
                         }
                         continue;
                     }
@@ -1611,8 +1612,8 @@ namespace BECore {
 
             /// The kind a `data-widget` value names (not case sensitive); nothing for a name that is not a widget
             [[nodiscard]] static Optional<WebKind> WidgetKindOf(const String& widget) {
-                const String lower = UIWebText::ToLower(widget);
-                for (const WidgetName& entry : WidgetNames) {
+                const String lower = AsciiText::ToLowerString(widget);
+                for (const WidgetName& entry : kWidgetNames) {
                     if (lower == entry.name) {
                         return entry.kind;
                     }
@@ -1622,7 +1623,7 @@ namespace BECore {
 
             /// The widget an element is, when it says `data-widget` with a name we know and is not a button, an image or an input (those keep their own kind and the attribute is reported)
             [[nodiscard]] static Optional<WebKind> WidgetOf(const UIHtmlNode& html) {
-                const String* widget = html.FindAttribute(WidgetAttribute);
+                const String* widget = html.FindAttribute(kWidgetAttribute);
                 if (widget == nullptr || html.tag == "button" || html.tag == "img" || html.tag == "input") {
                     return std::nullopt;
                 }
@@ -1641,7 +1642,7 @@ namespace BECore {
 
             /// The icon and the tooltip of a button: `data-icon`, `data-icon-position` and `title` anywhere else, or with a value that is not understood, are reported
             void CheckIconAttributes(const UIHtmlNode& html, WebKind kind) {
-                const auto report = [&](String message) { _report.AddOnce(HtmlSource, html.line, std::move(message)); };
+                const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
                 const bool button = kind == WebKind::Button;
                 if (!button) {
                     if (html.HasAttribute("data-icon")) {
@@ -1673,7 +1674,7 @@ namespace BECore {
 
             /// The placement a `data-icon-position` names
             [[nodiscard]] static const char* IconPlacementOf(const String& position) {
-                const String lower = UIWebText::ToLower(UIWebText::TrimSpace(position));
+                const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(position));
                 if (lower == "left") {
                     return "Left";
                 }
@@ -1682,7 +1683,7 @@ namespace BECore {
 
             /// The attributes of an `<input>`: one it cannot honour, and one of a field anywhere else, are reported
             void CheckInputAttributes(const UIHtmlNode& html, WebKind kind) {
-                const auto report = [&](String message) { _report.AddOnce(HtmlSource, html.line, std::move(message)); };
+                const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
                 if (kind != WebKind::Input) {
                     for (const char* attribute : {"placeholder", "maxlength", "data-filter", "data-allowed"}) {
                         if (html.HasAttribute(attribute)) {
@@ -1691,7 +1692,7 @@ namespace BECore {
                     }
                     return;
                 }
-                if (const String* type = html.FindAttribute("type"); type != nullptr && !type->empty() && UIWebText::ToLower(*type) != "text") {
+                if (const String* type = html.FindAttribute("type"); type != nullptr && !type->empty() && AsciiText::ToLowerString(*type) != "text") {
                     report(Format("<input type=\"{}\"> is not supported (only text): it is read as a text field", type->c_str()));
                 }
                 if (html.HasAttribute("value")) {
@@ -1719,8 +1720,8 @@ namespace BECore {
             }
 
             [[nodiscard]] static Optional<UITextFilter> FilterOf(const String& name) {
-                const String lower = UIWebText::ToLower(UIWebText::TrimSpace(name));
-                for (const FilterName& entry : FilterNames) {
+                const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(name));
+                for (const FilterName& entry : kFilterNames) {
                     if (lower == entry.name) {
                         return entry.filter;
                     }
@@ -1731,9 +1732,9 @@ namespace BECore {
             /// `data-widget` and the `data-*` attributes of the widgets outside the places that understand them are reported, never dropped in silence
             void CheckWidgetAttributes(int htmlIndex, WebKind kind) {
                 const UIHtmlNode& html = _document.nodes[htmlIndex];
-                const auto report = [&](String message) { _report.AddOnce(HtmlSource, html.line, std::move(message)); };
+                const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
                 const bool widget = IsWidgetKind(kind);
-                if (const String* name = html.FindAttribute(WidgetAttribute)) {
+                if (const String* name = html.FindAttribute(kWidgetAttribute)) {
                     if (!widget) {
                         report(WidgetKindOf(*name) ? Format("data-widget=\"{}\" on a <{}> is left out: it belongs on a <div>", name->c_str(), html.tag.c_str())
                                                    : Format("data-widget=\"{}\" is not supported (the widgets are \"segmented\", \"toggle\", \"slider\" and \"progress\")", name->c_str()));
@@ -1795,7 +1796,7 @@ namespace BECore {
                 if (widget) {
                     node.kind = *widget;
                     if (node.kind == WebKind::Segmented && !Resolve(base[htmlIndex]).flex) {
-                        _report.AddOnce(HtmlSource, html.line, "a data-widget=\"segmented\" group needs display: flex (it lays its buttons out as a row or a column)");
+                        _report.AddOnce(kHtmlSource, html.line, "a data-widget=\"segmented\" group needs display: flex (it lays its buttons out as a row or a column)");
                     }
                 } else if (html.tag == "button") {
                     node.kind = WebKind::Button;
@@ -1808,7 +1809,7 @@ namespace BECore {
                 } else {
                     node.kind = Resolve(base[htmlIndex]).sprite.empty() ? WebKind::Group : WebKind::Panel;
                     if (!IsContainerTag(html.tag) && !IsLabelTag(html.tag)) {
-                        _report.AddOnce(HtmlSource, html.line, Format("<{}> is not supported, it is read as a <div>", html.tag.c_str()));
+                        _report.AddOnce(kHtmlSource, html.line, Format("<{}> is not supported, it is read as a <div>", html.tag.c_str()));
                     }
                 }
                 CheckWidgetAttributes(htmlIndex, node.kind);
@@ -1819,7 +1820,7 @@ namespace BECore {
                 if (const String* id = html.FindAttribute("id")) {
                     node.name = *id;
                     if (!id->empty() && !_usedNames.insert(*id).second) {
-                        _report.AddOnce(HtmlSource, html.line, Format("the id '{}' is used twice: a variant finds the first element only", id->c_str()));
+                        _report.AddOnce(kHtmlSource, html.line, Format("the id '{}' is used twice: a variant finds the first element only", id->c_str()));
                     }
                 }
 
@@ -1863,9 +1864,9 @@ namespace BECore {
                 // A gradient replaces the background color (CSS paints the image over the color); its start is the `color` of the element
                 const bool hasFill = r.gradient ? r.gradient->start.IsVisible() : (r.background && r.background->IsVisible());
                 if (r.gradient) {
-                    attrs.Set("color", UIWebText::FormatWebColor(r.gradient->start));
+                    attrs.Set("color", UIText::FormatColorRef(r.gradient->start));
                 } else if (hasFill) {
-                    attrs.Set("color", UIWebText::FormatWebColor(*r.background));
+                    attrs.Set("color", UIText::FormatColorRef(*r.background));
                 }
                 AddBox(attrs, r, node.kind, report);
                 AddTransition(attrs, r, report);
@@ -2036,13 +2037,13 @@ namespace BECore {
                 const bool borderWanted = !r.borderHidden && r.borderWidth && *r.borderWidth > 0.0f;
                 if (borderWanted && r.borderColor) {
                     attrs.Set("borderWidth", Number(*r.borderWidth));
-                    attrs.Set("borderColor", UIWebText::FormatWebColor(*r.borderColor));
+                    attrs.Set("borderColor", UIText::FormatColorRef(*r.borderColor));
                 } else if (borderWanted) {
                     Note(report, "a border needs a color: `border: 1px solid <color>` or `border-color`");
                 }
                 if (r.gradient) {
                     attrs.Set("gradientDirection", r.gradient->direction == UIGradientDirection::Horizontal ? "Horizontal" : "Vertical");
-                    attrs.Set("gradientColor", UIWebText::FormatWebColor(r.gradient->end));
+                    attrs.Set("gradientColor", UIText::FormatColorRef(r.gradient->end));
                 }
                 if (r.shadows && r.shadows->count > 0) {
                     // CSS paints the first layer on top, the engine paints the glow over the shadow
@@ -2054,7 +2055,7 @@ namespace BECore {
                     }
                 }
                 if (r.highlight) {
-                    attrs.Set("highlight", UIWebText::FormatWebColor(*r.highlight));
+                    attrs.Set("highlight", UIText::FormatColorRef(*r.highlight));
                 }
                 if (r.partShape) {
                     if (kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Progress) {
@@ -2073,14 +2074,14 @@ namespace BECore {
                 const bool thumb = kind == WebKind::Toggle || kind == WebKind::Slider;
                 if (r.trackColor) {
                     if (track) {
-                        attrs.Set("trackColor", UIWebText::FormatWebColor(*r.trackColor));
+                        attrs.Set("trackColor", UIText::FormatColorRef(*r.trackColor));
                     } else {
                         Note(report, "-be-track-color applies to a toggle, slider or progress bar only");
                     }
                 }
                 if (r.fillColor) {
                     if (track) {
-                        attrs.Set("fillColor", UIWebText::FormatWebColor(*r.fillColor));
+                        attrs.Set("fillColor", UIText::FormatColorRef(*r.fillColor));
                     } else {
                         Note(report, "-be-fill-color applies to a toggle, slider or progress bar only");
                     }
@@ -2090,7 +2091,7 @@ namespace BECore {
                 }
                 if (r.thumbColor) {
                     if (thumb) {
-                        attrs.Set("thumbColor", UIWebText::FormatWebColor(*r.thumbColor));
+                        attrs.Set("thumbColor", UIText::FormatColorRef(*r.thumbColor));
                     } else {
                         Note(report, "-be-thumb-color applies to a toggle or slider only (a progress bar has no thumb)");
                     }
@@ -2103,35 +2104,35 @@ namespace BECore {
                 if (!r.textColor) {
                     return;
                 }
-                const auto given = [](const Optional<UIWebText::WebColor>& color) { return color && color->IsVisible(); };
-                if (r.textColor->IsToken()) {
+                const auto given = [](const Optional<UIColor>& color) { return color && color->IsVisible(); };
+                if (r.textColor->HasToken()) {
                     if (!given(r.trackColor)) {
                         Note(report, "a toggle whose text color is a theme token needs -be-track-color: its off track cannot be derived from a token");
                     }
                     if (!given(r.thumbColor)) {
-                        attrs.Set("thumbColor", UIWebText::FormatWebColor(*r.textColor));
+                        attrs.Set("thumbColor", UIText::FormatColorRef(*r.textColor));
                     }
                     return;
                 }
-                if (ColorsEqual(*r.textColor, CaptionWhite)) {
+                if (ColorsEqual(*r.textColor, kWhite)) {  // the caption colour the switch component's own fallbacks assume
                     return;
                 }
                 if (!given(r.trackColor)) {
                     attrs.Set("trackColor", UIText::FormatColor(WithAlpha(*r.textColor, UISwitchComponent::kOffTrackAlpha)));
                 }
                 if (!given(r.thumbColor)) {
-                    attrs.Set("thumbColor", UIWebText::FormatWebColor(*r.textColor));
+                    attrs.Set("thumbColor", UIText::FormatColorRef(*r.textColor));
                 }
             }
 
             /// The four colors a text field alone has; on any other element they are reported
             static void AddFieldColors(Attrs& attrs, const Resolved& r, WebKind kind, UIWebReport* report) {
-                const auto add = [&](const Optional<UIWebText::WebColor>& color, const char* key, const char* property) {
+                const auto add = [&](const Optional<UIColor>& color, const char* key, const char* property) {
                     if (!color) {
                         return;
                     }
                     if (kind == WebKind::Input) {
-                        attrs.Set(key, UIWebText::FormatWebColor(*color));
+                        attrs.Set(key, UIText::FormatColorRef(*color));
                     } else {
                         Note(report, Format("{} applies to an <input> only", property));
                     }
@@ -2160,7 +2161,7 @@ namespace BECore {
                 }
                 AddFont(attrs, r);
                 if (r.textColor) {
-                    attrs.Set("textColor", UIWebText::FormatWebColor(*r.textColor));
+                    attrs.Set("textColor", UIText::FormatColorRef(*r.textColor));
                 }
                 if ((!r.textAlign.empty() && r.textAlign != "Left") || (!r.verticalAlign.empty() && r.verticalAlign != "Center")) {
                     Note(report, "text-align and vertical-align do not apply to an <input>: its line is left aligned and centred in the height");
@@ -2179,7 +2180,7 @@ namespace BECore {
                 } else if (!r.fontFamily.empty()) {
                     attrs.Set("fontFamily", r.fontFamily);
                 }
-                if (r.fontWeight && *r.fontWeight != FontWeightNormal) {
+                if (r.fontWeight && *r.fontWeight != kFontWeightNormal) {
                     attrs.Set("fontWeight", Number(static_cast<float>(*r.fontWeight)));
                 }
             }
@@ -2192,7 +2193,7 @@ namespace BECore {
 
             static void Note(UIWebReport* report, String message) {
                 if (report != nullptr) {
-                    report->AddOnce(CssSource, 0, std::move(message));
+                    report->AddOnce(kCssSource, 0, std::move(message));
                 }
             }
 
@@ -2306,7 +2307,7 @@ namespace BECore {
                     attrs.Set("textShadow", UIText::FormatTextShadow(r.textShadow->offsetX, r.textShadow->offsetY, r.textShadow->color, r.textShadow->color.token));
                 }
                 if (r.textColor) {
-                    attrs.Set("textColor", UIWebText::FormatWebColor(*r.textColor));
+                    attrs.Set("textColor", UIText::FormatColorRef(*r.textColor));
                 }
                 if (!r.textAlign.empty()) {
                     attrs.Set("align", r.textAlign);
@@ -2347,7 +2348,7 @@ namespace BECore {
                 if (icon != nullptr && !icon->empty()) {
                     attrs.Set("icon", *icon);
                     if (r.iconColor) {
-                        attrs.Set("iconTint", UIWebText::FormatWebColor(*r.iconColor));
+                        attrs.Set("iconTint", UIText::FormatColorRef(*r.iconColor));
                     }
                 } else if (r.iconColor) {
                     Note(report, "-be-icon-color has no effect on a button without data-icon");
@@ -2419,9 +2420,9 @@ namespace BECore {
 
             /// `:hover`, `:active`, `:disabled` and `:checked` of a button become its hoverColor, pressedColor, disabledColor and selectedColor; of an input the first three
             void ApplyStates() {
-                static const Pair<CascadeState, const char*> States[] = {
+                static const Pair<CascadeState, const char*> kStates[] = {
                     {CascadeState::Hover, "hoverColor"}, {CascadeState::Active, "pressedColor"}, {CascadeState::Disabled, "disabledColor"}, {CascadeState::Checked, "selectedColor"}};
-                for (const auto& [state, colorKey] : States) {
+                for (const auto& [state, colorKey] : kStates) {
                     const UICssPseudo pseudo = ToPseudo(state);
                     const bool used = std::any_of(_sheet.rules.begin(), _sheet.rules.end(), [&](const UICssRule& rule) {
                         return std::any_of(rule.selectors.begin(), rule.selectors.end(), [&](const UICssSelector& selector) { return selector.compounds.back().pseudo == pseudo; });
@@ -2443,13 +2444,13 @@ namespace BECore {
                             if (buttonLike && key == "color") {
                                 base.Set(colorKey, value);
                             } else if (buttonLike && key == "gradientColor") {
-                                _report.AddOnce(CssSource, 0, "the far end of a state gradient is derived from its start color, as the states of a <button> are: it is left out");
+                                _report.AddOnce(kCssSource, 0, "the far end of a state gradient is derived from its start color, as the states of a <button> are: it is left out");
                             } else if (kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Progress) {
-                                _report.AddOnce(CssSource, 0,
+                                _report.AddOnce(kCssSource, 0,
                                                 Format("a state rule does not apply to a toggle, slider or progress bar: its states are derived from its colors ('{}' of a <{}> is left out)",
                                                        key.c_str(), _document.nodes[_nodes[i].html].tag.c_str()));
                             } else {
-                                _report.AddOnce(CssSource, 0,
+                                _report.AddOnce(kCssSource, 0,
                                                 Format("a state rule can change only the background of a <button> or an <input> (an <input> has no :checked), not '{}' of a <{}>", key.c_str(),
                                                        _document.nodes[_nodes[i].html].tag.c_str()));
                             }
@@ -2496,7 +2497,7 @@ namespace BECore {
                 }
                 pugi::xml_node component = components.append_child("component");
                 component.append_attribute("type") = "UITransitionComponent";
-                for (const StringView key : TransitionKeys) {
+                for (const StringView key : kTransitionKeys) {
                     AddComponentAttribute(component, attrs, key);
                 }
             }
@@ -2511,7 +2512,7 @@ namespace BECore {
                 }
                 pugi::xml_node component = components.append_child("component");
                 component.append_attribute("type") = "UITextComponent";
-                for (const StringView key : TextComponentKeys) {
+                for (const StringView key : kTextComponentKeys) {
                     if (colorOnly && key != "textColor") {
                         continue;
                     }
@@ -2527,7 +2528,7 @@ namespace BECore {
             }
 
             static void AddTextComponent(pugi::xml_node components, const Attrs& attrs, bool colorOnly) {
-                AddTextComponent(components, attrs, colorOnly, ButtonTextDefaults);
+                AddTextComponent(components, attrs, colorOnly, kButtonTextDefaults);
             }
 
             /// One child element that holds one component; its name is the button's with @p suffix, or none when the button has none
@@ -2556,17 +2557,17 @@ namespace BECore {
                 }
                 bool ownStack = false;
                 for (const auto& [key, value] : attrs.Entries()) {
-                    const bool moved =
-                        IsKeyOf(TextComponentKeys, key) || IsKeyOf(ClickerKeys, key) || IsKeyOf(IconKeys, key) || IsKeyOf(TransitionKeys, key) || key == "tooltip" || (iconLeft && key == "fontSize");
+                    const bool moved = IsKeyOf(kTextComponentKeys, key) || IsKeyOf(kClickerKeys, key) || IsKeyOf(kIconKeys, key) || IsKeyOf(kTransitionKeys, key) || key == "tooltip" ||
+                                       (iconLeft && key == "fontSize");
                     // The children of an icon button are a stack of their own, so its own stack attributes would fight them
-                    const bool stack = hasIcon && IsKeyOf(StackKeys, key);
+                    const bool stack = hasIcon && IsKeyOf(kStackKeys, key);
                     ownStack |= stack;
                     if (!moved && !stack) {
                         element.append_attribute(key.c_str()) = value.c_str();
                     }
                 }
                 if (ownStack) {
-                    _report.AddOnce(HtmlSource, _document.nodes[node.html].line,
+                    _report.AddOnce(kHtmlSource, _document.nodes[node.html].line,
                                     "a <button> with data-icon lays its icon and caption out itself: display: flex, gap, padding, flex-direction, flex-wrap and align-items on it are left out");
                 }
                 if (iconLeft) {
@@ -2586,7 +2587,7 @@ namespace BECore {
                 }
                 pugi::xml_node clicker = components.append_child("component");
                 clicker.append_attribute("type") = "UIInputClicker";
-                for (const StringView key : ClickerKeys) {
+                for (const StringView key : kClickerKeys) {
                     AddComponentAttribute(clicker, attrs, key);
                 }
                 if (const String* tooltip = attrs.Find("tooltip")) {
@@ -2602,7 +2603,7 @@ namespace BECore {
                 // The tint of the icon is `-be-icon-color`, else the colour of the text
                 const String* tint = attrs.Find("iconTint") != nullptr ? attrs.Find("iconTint") : attrs.Find("textColor");
                 pugi::xml_node children = element.append_child("children");
-                pugi::xml_node icon = AppendPartChild(children, node, IconSuffix);
+                pugi::xml_node icon = AppendPartChild(children, node, kIconSuffix);
                 if (iconLeft) {
                     icon.append_attribute("height") = Percent(UIImageComponent::kIconWithTextShare).c_str();
                 } else {
@@ -2619,7 +2620,7 @@ namespace BECore {
                     image.append_attribute("tint") = tint->c_str();
                 }
                 if (iconLeft) {
-                    pugi::xml_node caption = AppendPartChild(children, node, CaptionSuffix);
+                    pugi::xml_node caption = AppendPartChild(children, node, kCaptionSuffix);
                     caption.append_attribute("flex") = "1";
                     caption.append_attribute("height") = "100%";
                     if (const String* fontSize = attrs.Find("fontSize")) {
@@ -2643,15 +2644,15 @@ namespace BECore {
                 bool ownStack = false;
                 for (const auto& [key, value] : attrs.Entries()) {
                     const bool moved =
-                        IsKeyOf(TextComponentKeys, key) || IsKeyOf(ToggleKeys, key) || IsKeyOf(SwitchKeys, key) || IsKeyOf(TransitionKeys, key) || key == "disabled" || key == "fontSize";
-                    const bool stack = IsKeyOf(StackKeys, key);  // the row is a stack of its own
+                        IsKeyOf(kTextComponentKeys, key) || IsKeyOf(kToggleKeys, key) || IsKeyOf(kSwitchKeys, key) || IsKeyOf(kTransitionKeys, key) || key == "disabled" || key == "fontSize";
+                    const bool stack = IsKeyOf(kStackKeys, key);  // the row is a stack of its own
                     ownStack |= stack;
                     if (!moved && !stack) {
                         element.append_attribute(key.c_str()) = value.c_str();
                     }
                 }
                 if (ownStack) {
-                    _report.AddOnce(HtmlSource, _document.nodes[node.html].line,
+                    _report.AddOnce(kHtmlSource, _document.nodes[node.html].line,
                                     "a toggle lays its caption and switch out itself: display: flex, gap, padding, flex-direction, flex-wrap and align-items on it are left out");
                 }
                 element.append_attribute("layout") = "Stack";
@@ -2666,27 +2667,27 @@ namespace BECore {
                 AddComponentAttribute(clicker, attrs, "disabled");
                 pugi::xml_node toggle = components.append_child("component");
                 toggle.append_attribute("type") = "UIToggleComponent";
-                for (const StringView key : ToggleKeys) {
+                for (const StringView key : kToggleKeys) {
                     AddComponentAttribute(toggle, attrs, key);
                 }
                 AddTransitionComponent(element, attrs);
 
                 pugi::xml_node children = element.append_child("children");
-                pugi::xml_node caption = AppendPartChild(children, node, CaptionSuffix);
+                pugi::xml_node caption = AppendPartChild(children, node, kCaptionSuffix);
                 caption.append_attribute("flex") = "1";
                 caption.append_attribute("height") = "100%";
                 if (const String* fontSize = attrs.Find("fontSize")) {
                     caption.append_attribute("fontSize") = fontSize->c_str();
                 }
                 pugi::xml_node captionComponents = caption.append_child("components");
-                AddTextComponent(captionComponents, attrs, false, ToggleTextDefaults);
-                captionComponents.last_child().append_attribute(FadeWhenDisabledKey) = "true";
-                pugi::xml_node track = AppendPartChild(children, node, SwitchSuffix);
+                AddTextComponent(captionComponents, attrs, false, kToggleTextDefaults);
+                captionComponents.last_child().append_attribute(kFadeWhenDisabledKey) = "true";
+                pugi::xml_node track = AppendPartChild(children, node, kSwitchSuffix);
                 track.append_attribute("height") = "100%";
                 track.append_attribute("aspectRatio") = Number(UISwitchComponent::kAreaAspect).c_str();
                 pugi::xml_node look = track.append_child("components").append_child("component");
                 look.append_attribute("type") = "UISwitchComponent";
-                for (const StringView key : SwitchKeys) {
+                for (const StringView key : kSwitchKeys) {
                     AddComponentAttribute(look, attrs, key);
                 }
             }
@@ -2702,7 +2703,7 @@ namespace BECore {
                     element.append_attribute("name") = node.name.c_str();
                 }
                 for (const auto& [key, value] : attrs.Entries()) {
-                    if (!IsKeyOf(SliderKeys, key) && !IsKeyOf(SwitchKeys, key) && !IsKeyOf(TransitionKeys, key) && key != "disabled") {
+                    if (!IsKeyOf(kSliderKeys, key) && !IsKeyOf(kSwitchKeys, key) && !IsKeyOf(kTransitionKeys, key) && key != "disabled") {
                         element.append_attribute(key.c_str()) = value.c_str();
                     }
                 }
@@ -2715,10 +2716,10 @@ namespace BECore {
                 AddComponentAttribute(clicker, attrs, "disabled");
                 pugi::xml_node slider = components.append_child("component");
                 slider.append_attribute("type") = "UISliderComponent";
-                for (const StringView key : SliderKeys) {
+                for (const StringView key : kSliderKeys) {
                     AddComponentAttribute(slider, attrs, key);
                 }
-                for (const StringView key : SwitchKeys) {
+                for (const StringView key : kSwitchKeys) {
                     AddComponentAttribute(slider, attrs, key);
                 }
                 AddTransitionComponent(element, attrs);
@@ -2735,7 +2736,7 @@ namespace BECore {
                     element.append_attribute("name") = node.name.c_str();
                 }
                 for (const auto& [key, value] : attrs.Entries()) {
-                    if (!IsKeyOf(FieldKeys, key) && !IsKeyOf(TransitionKeys, key) && key != "disabled") {
+                    if (!IsKeyOf(kFieldKeys, key) && !IsKeyOf(kTransitionKeys, key) && key != "disabled") {
                         element.append_attribute(key.c_str()) = value.c_str();
                     }
                 }
@@ -2747,7 +2748,7 @@ namespace BECore {
                 AddComponentAttribute(clicker, attrs, "disabled");
                 pugi::xml_node field = components.append_child("component");
                 field.append_attribute("type") = "UITextFieldComponent";
-                for (const StringView key : FieldKeys) {
+                for (const StringView key : kFieldKeys) {
                     AddComponentAttribute(field, attrs, key);
                 }
                 AddTransitionComponent(element, attrs);
@@ -2780,7 +2781,7 @@ namespace BECore {
                 const bool isText = node.kind == WebKind::Label;
                 const bool isImage = node.kind == WebKind::Image;
                 for (const auto& [key, value] : attrs.Entries()) {
-                    if (!(isText && IsKeyOf(TextComponentKeys, key)) && !(isImage && IsKeyOf(ImageKeys, key)) && !IsKeyOf(TransitionKeys, key)) {
+                    if (!(isText && IsKeyOf(kTextComponentKeys, key)) && !(isImage && IsKeyOf(kImageKeys, key)) && !IsKeyOf(kTransitionKeys, key)) {
                         element.append_attribute(key.c_str()) = value.c_str();
                     }
                 }
@@ -2789,11 +2790,11 @@ namespace BECore {
                     pugi::xml_node component = element.append_child("components").append_child("component");
                     component.append_attribute("type") = isText ? "UITextComponent" : "UIImageComponent";
                     if (isText) {
-                        for (const StringView key : TextComponentKeys) {
+                        for (const StringView key : kTextComponentKeys) {
                             AddComponentAttribute(component, attrs, key);
                         }
                     } else {
-                        for (const StringView key : ImageKeys) {
+                        for (const StringView key : kImageKeys) {
                             AddComponentAttribute(component, attrs, key);
                         }
                     }
@@ -2844,7 +2845,7 @@ namespace BECore {
                                 if (captionHolds && key == "fontSize") {
                                     if (!captionSet) {
                                         captionSet = overrides.append_child("set");
-                                        captionSet.append_attribute("element") = Format("{}{}", _nodes[entry.node].name.c_str(), String(CaptionSuffix).c_str()).c_str();
+                                        captionSet.append_attribute("element") = Format("{}{}", _nodes[entry.node].name.c_str(), String(kCaptionSuffix).c_str()).c_str();
                                     }
                                     captionSet.append_attribute(key.c_str()) = value.c_str();
                                 } else {

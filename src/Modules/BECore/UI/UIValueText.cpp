@@ -1,26 +1,32 @@
 #include "UIValueText.h"
 
 #include <BECore/UI/UIThemes.h>
+#include <BECore/Utils/AsciiText.h>
 #include <cmath>
 
 namespace BECore::UIText {
 
     namespace {
 
-        constexpr char PercentSign = '%';
-        constexpr StringView PixelsSuffix = "px";
-        constexpr size_t FractionPartCount = 2;
-        constexpr float PercentDivisor = 100.0f;
-        constexpr size_t RgbaPartCount = 4;
-        constexpr size_t CornerCount = 4;
-        constexpr size_t ShadowNumberCount = 4;  // offsetX, offsetY, blur, spread: the colour follows
-        constexpr size_t ShadowBlurIndex = 2;
-        constexpr size_t TextShadowNumberCount = 2;  // offsetX, offsetY: the colour follows
-        constexpr size_t HexRgbLength = 6;
-        constexpr size_t HexRgbaLength = 8;
-        constexpr int HexBase = 16;
-        constexpr unsigned char OpaqueAlpha = 255;
-        constexpr char TokenSign = '@';
+        constexpr char kPercentSign = '%';
+        constexpr StringView kPixelsSuffix = "px";
+        constexpr size_t kFractionPartCount = 2;
+        constexpr float kPercentDivisor = 100.0f;
+        constexpr size_t kRgbaPartCount = 4;
+        constexpr size_t kCornerCount = 4;
+        constexpr size_t kShadowNumberCount = 4;  // offsetX, offsetY, blur, spread: the colour follows
+        constexpr size_t kShadowBlurIndex = 2;
+        constexpr size_t kTextShadowNumberCount = 2;  // offsetX, offsetY: the colour follows
+        constexpr size_t kHexRgbLength = 6;
+        constexpr size_t kHexRgbaLength = 8;
+        constexpr int kHexBase = 16;
+        constexpr unsigned char kOpaqueAlpha = 255;
+        constexpr char kTokenSign = '@';
+
+        /// The `#RRGGBBAA` literal of the composite attributes, whose own parts are comma separated
+        String FormatHexColor(const Color& color) {
+            return Format("#{:02X}{:02X}{:02X}{:02X}", static_cast<int>(color.r), static_cast<int>(color.g), static_cast<int>(color.b), static_cast<int>(color.a));
+        }
 
         /// A colour text of a composite attribute: a literal, or a token when @p token is given. Without @p token a "@name" is refused
         bool ParseColorPart(StringView text, Color& color, PoolString* token, TokenPool pool) {
@@ -36,10 +42,10 @@ namespace BECore::UIText {
         }
 
         Optional<unsigned char> ParseByte(StringView text) {
-            text = Trim(text);
+            text = AsciiText::TrimBlanks(text);
             unsigned int value = 0;
             const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-            if (error != std::errc{} || end != text.data() + text.size() || value > OpaqueAlpha) {
+            if (error != std::errc{} || end != text.data() + text.size() || value > kOpaqueAlpha) {
                 return std::nullopt;
             }
             return static_cast<unsigned char>(value);
@@ -47,7 +53,7 @@ namespace BECore::UIText {
 
         Optional<unsigned char> ParseHexByte(StringView text) {
             unsigned int value = 0;
-            const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value, HexBase);
+            const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value, kHexBase);
             if (error != std::errc{} || end != text.data() + text.size()) {
                 return std::nullopt;
             }
@@ -56,18 +62,8 @@ namespace BECore::UIText {
 
     }  // namespace
 
-    StringView Trim(StringView text) {
-        while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) {
-            text.remove_prefix(1);
-        }
-        while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) {
-            text.remove_suffix(1);
-        }
-        return text;
-    }
-
     Optional<float> ParseFloat(StringView text) {
-        text = Trim(text);
+        text = AsciiText::TrimBlanks(text);
         float value = 0.0f;
         const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
         if (text.empty() || error != std::errc{} || end != text.data() + text.size()) {
@@ -106,13 +102,13 @@ namespace BECore::UIText {
     }
 
     Optional<UILength> ParseLength(StringView text) {
-        text = Trim(text);
+        text = AsciiText::TrimBlanks(text);
         UIUnit unit = UIUnit::Pixels;
-        if (!text.empty() && text.back() == PercentSign) {
+        if (!text.empty() && text.back() == kPercentSign) {
             unit = UIUnit::Percent;
             text.remove_suffix(1);
-        } else if (text.size() > PixelsSuffix.size() && text.substr(text.size() - PixelsSuffix.size()) == PixelsSuffix) {
-            text.remove_suffix(PixelsSuffix.size());
+        } else if (text.size() > kPixelsSuffix.size() && text.substr(text.size() - kPixelsSuffix.size()) == kPixelsSuffix) {
+            text.remove_suffix(kPixelsSuffix.size());
         }
         const auto value = ParseFloat(text);
         if (!value) {
@@ -126,17 +122,17 @@ namespace BECore::UIText {
     }
 
     Optional<Vec2> ParseFraction2(StringView text) {
-        const auto parts = StringUtils::Split(Trim(text), ',');
-        if (parts.size() != FractionPartCount) {
+        const auto parts = StringUtils::Split(AsciiText::TrimBlanks(text), ',');
+        if (parts.size() != kFractionPartCount) {
             return std::nullopt;
         }
-        float fractions[FractionPartCount] = {};
-        for (size_t i = 0; i < FractionPartCount; ++i) {
-            StringView part = Trim(parts[i]);
+        float fractions[kFractionPartCount] = {};
+        for (size_t i = 0; i < kFractionPartCount; ++i) {
+            StringView part = AsciiText::TrimBlanks(parts[i]);
             float divisor = 1.0f;
-            if (!part.empty() && part.back() == PercentSign) {
+            if (!part.empty() && part.back() == kPercentSign) {
                 part.remove_suffix(1);
-                divisor = PercentDivisor;
+                divisor = kPercentDivisor;
             }
             const auto number = ParseFiniteFloat(part);
             if (!number) {
@@ -155,7 +151,7 @@ namespace BECore::UIText {
     }
 
     Optional<UIEdges> ParseEdges(StringView text) {
-        const auto parts = StringUtils::Split(Trim(text), ',');
+        const auto parts = StringUtils::Split(AsciiText::TrimBlanks(text), ',');
         if (parts.size() == 1) {
             const auto all = ParseFloat(parts[0]);
             if (!all) {
@@ -184,11 +180,11 @@ namespace BECore::UIText {
     }
 
     Optional<UICorners> ParseCorners(StringView text) {
-        const auto parts = StringUtils::Split(Trim(text), ',');
-        if (parts.size() != 1 && parts.size() != CornerCount) {
+        const auto parts = StringUtils::Split(AsciiText::TrimBlanks(text), ',');
+        if (parts.size() != 1 && parts.size() != kCornerCount) {
             return std::nullopt;
         }
-        float radii[CornerCount] = {};
+        float radii[kCornerCount] = {};
         for (size_t i = 0; i < parts.size(); ++i) {
             const auto radius = ParseFiniteFloat(parts[i]);
             if (!radius) {
@@ -203,13 +199,12 @@ namespace BECore::UIText {
         if (!colorToken.Empty()) {
             return Format("{},{},{},{},@{}", shadow.offsetX, shadow.offsetY, shadow.blur, shadow.spread, colorToken.ToStringView());
         }
-        return Format("{},{},{},{},#{:02X}{:02X}{:02X}{:02X}", shadow.offsetX, shadow.offsetY, shadow.blur, shadow.spread, static_cast<int>(shadow.color.r), static_cast<int>(shadow.color.g),
-                      static_cast<int>(shadow.color.b), static_cast<int>(shadow.color.a));
+        return Format("{},{},{},{},{}", shadow.offsetX, shadow.offsetY, shadow.blur, shadow.spread, FormatHexColor(shadow.color));
     }
 
     Optional<UIShadowSpec> ParseShadow(StringView text, PoolString* colorToken, TokenPool pool) {
-        text = Trim(text);
-        float numbers[ShadowNumberCount] = {};
+        text = AsciiText::TrimBlanks(text);
+        float numbers[kShadowNumberCount] = {};
         for (float& number : numbers) {
             const size_t comma = text.find(',');
             if (comma == StringView::npos) {
@@ -223,21 +218,21 @@ namespace BECore::UIText {
             text.remove_prefix(comma + 1);
         }
         Color color;
-        if (numbers[ShadowBlurIndex] < 0.0f || !ParseColorPart(text, color, colorToken, pool)) {
+        if (numbers[kShadowBlurIndex] < 0.0f || !ParseColorPart(text, color, colorToken, pool)) {
             return std::nullopt;
         }
-        return UIShadowSpec{numbers[0], numbers[1], numbers[ShadowBlurIndex], numbers[3], color};
+        return UIShadowSpec{numbers[0], numbers[1], numbers[kShadowBlurIndex], numbers[3], color};
     }
 
     String FormatTextOutline(float width, const Color& color, PoolString token) {
         if (!token.Empty()) {
             return Format("{},@{}", width, token.ToStringView());
         }
-        return Format("{},#{:02X}{:02X}{:02X}{:02X}", width, static_cast<int>(color.r), static_cast<int>(color.g), static_cast<int>(color.b), static_cast<int>(color.a));
+        return Format("{},{}", width, FormatHexColor(color));
     }
 
     bool ParseTextOutline(StringView text, float& width, Color& color, PoolString* token, TokenPool pool) {
-        text = Trim(text);
+        text = AsciiText::TrimBlanks(text);
         const size_t comma = text.find(',');
         if (comma == StringView::npos) {
             return false;
@@ -256,12 +251,12 @@ namespace BECore::UIText {
         if (!token.Empty()) {
             return Format("{},{},@{}", offsetX, offsetY, token.ToStringView());
         }
-        return Format("{},{},#{:02X}{:02X}{:02X}{:02X}", offsetX, offsetY, static_cast<int>(color.r), static_cast<int>(color.g), static_cast<int>(color.b), static_cast<int>(color.a));
+        return Format("{},{},{}", offsetX, offsetY, FormatHexColor(color));
     }
 
     bool ParseTextShadow(StringView text, float& offsetX, float& offsetY, Color& color, PoolString* token, TokenPool pool) {
-        text = Trim(text);
-        float numbers[TextShadowNumberCount] = {};
+        text = AsciiText::TrimBlanks(text);
+        float numbers[kTextShadowNumberCount] = {};
         for (float& number : numbers) {
             const size_t comma = text.find(',');
             if (comma == StringView::npos) {
@@ -289,23 +284,23 @@ namespace BECore::UIText {
     }
 
     Optional<Color> ParseColor(StringView text) {
-        text = Trim(text);
+        text = AsciiText::TrimBlanks(text);
         if (!text.empty() && text.front() == '#') {
             text.remove_prefix(1);
-            if (text.size() != HexRgbLength && text.size() != HexRgbaLength) {
+            if (text.size() != kHexRgbLength && text.size() != kHexRgbaLength) {
                 return std::nullopt;
             }
             const auto r = ParseHexByte(text.substr(0, 2));
             const auto g = ParseHexByte(text.substr(2, 2));
             const auto b = ParseHexByte(text.substr(4, 2));
-            const auto a = text.size() == HexRgbaLength ? ParseHexByte(text.substr(6, 2)) : Optional<unsigned char>{OpaqueAlpha};
+            const auto a = text.size() == kHexRgbaLength ? ParseHexByte(text.substr(6, 2)) : Optional<unsigned char>{kOpaqueAlpha};
             if (!r || !g || !b || !a) {
                 return std::nullopt;
             }
             return Color{*r, *g, *b, *a};
         }
         const auto parts = StringUtils::Split(text, ',');
-        if (parts.size() != RgbaPartCount) {
+        if (parts.size() != kRgbaPartCount) {
             return std::nullopt;
         }
         const auto r = ParseByte(parts[0]);
@@ -330,8 +325,8 @@ namespace BECore::UIText {
     }
 
     Optional<ColorRef> ParseColorRef(StringView text, TokenPool pool) {
-        text = Trim(text);
-        if (!text.empty() && text.front() == TokenSign) {
+        text = AsciiText::TrimBlanks(text);
+        if (!text.empty() && text.front() == kTokenSign) {
             const StringView name = text.substr(1);
             if (!UIThemes::IsValidToken(name)) {
                 return std::nullopt;
