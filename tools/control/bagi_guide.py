@@ -43,6 +43,7 @@ TOPICS = {
     "format": Topic("what a project folder and its manifest hold, and what happens to one of another version"),
     "content": Topic("addresses, reading and editing scenes, UI and physics, checking and saving"),
     "bindings": Topic("events that call methods, written as data: buttons, scene switching, state machines"),
+    "scripts": Topic("Luau scripts that compute rules: how one runs, what it can call, how to test it", LOCAL),
     "testing": Topic("playing a game, seeing it, clicking it, reading its log, recording", LOCAL),
     "errors": Topic("what a refused call means and what to do next"),
 }

@@ -73,7 +73,7 @@ GROUP_ENDING_TOOLS = ("undo", "redo", "scene_save", "doc_save", "script_run")
 # The tools of agentchat_artgen.py over the editor's art session
 ARTGEN_TOOLS = ("generate_image", "generate_status", "accept_image")
 
-# The tools of agentchat_scripts.py: what writing a script needs beyond the control methods of CONTENT_TOOLS
+# What writing a script needs beyond the control methods of CONTENT_TOOLS (bagi_scripts.py, agentchat_scripts.py)
 SCRIPT_TOOLS = ("script_guide", "script_run")
 
 # What the agent may ask for besides editing: the editor's selection and the Viewport's picture (control methods of the same names),

@@ -19,6 +19,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 import bagi_guide
 import bagi_hints
 import bagi_project
+import bagi_scripts
 from bagi_control_client import ControlError
 from bagi_image import ImageError, run_image_diff
 from bagi_session import GameSession, SessionError, event_occurs, pointer_equals
@@ -28,7 +29,7 @@ INSTRUCTIONS = """\
 Plays, tests and edits games of BagiEngine (a C++ engine: scenes of nodes with components) through their control API.
 
 Call guide() first: what the engine is, which tools to use in which order, and what this machine has built. guide("project"), guide("content"),
-guide("bindings") and guide("testing") go deeper.
+guide("bindings"), guide("scripts") and guide("testing") go deeper.
 
 launch_game starts a built game (editor=True to change content), connect reaches one that runs with --control, quit ends it. project_new makes a game
 of data alone. Scenes are never written as XML by hand.
@@ -49,7 +50,7 @@ def reports_errors(tool: Callable[..., Any]) -> Callable[..., Any]:
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         try:
             return tool(*args, **kwargs)
-        except (ControlError, SessionError, ImageError, bagi_guide.GuideError, bagi_project.ProjectError) as error:
+        except (ControlError, SessionError, ImageError, bagi_guide.GuideError, bagi_project.ProjectError, bagi_scripts.ScriptGuideError) as error:
             raise ToolError(bagi_hints.explain(error)) from error
 
     return wrapper
@@ -852,8 +853,19 @@ def script_read(path: str) -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
+def script_guide(type: str = "") -> str:
+    """The guide of the Luau script API of this game; read it before you write a script.
+
+    With no type: how a script runs, a worked example, and the roots, global events and components this game has, with their fields.
+    type: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
+    """
+    return bagi_scripts.script_guide(session.call, type)
+
+
+@server.tool()
+@reports_errors
 def script_write(path: str, text: str) -> dict[str, Any]:
-    """Writes a whole Luau script file, new or over the old one, and answers {path, file, created, swapped, error?}.
+    """Writes a whole Luau script file, new or over the old one, and answers {path, file, created, swapped, error?}. Read script_guide first.
 
     path: assets/...luau (folders are made). text: the whole file, at most 64 KiB; script_read first when the file exists. The file is on disk at once:
     it is no edit of the scene, so undo and edit_rollback do not take it back. created: there was no such file. swapped: a running or loaded script took

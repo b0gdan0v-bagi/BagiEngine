@@ -95,7 +95,7 @@ local first = bagi.get(game, "items[1].name")     -- a path with indexes and key
 bagi.set(game, "slots[0]", 3)
 ```
 
-The block shows the form only: the roots and their fields are those of the index below. A list, a map or a pointer is not a value as a member: name an element with `bagi.get` / `bagi.set`. A field wins over a method of the same name. An unknown member is an error, not `nil`. An object that was removed is still a value, and each use of it is the error `stale_handle`.
+The block shows the form only: the roots and their fields differ from game to game, and `script_guide` with no type lists the ones this game has. A list, a map or a pointer is not a value as a member: name an element with `bagi.get` / `bagi.set`. A field wins over a method of the same name. An unknown member is an error, not `nil`. An object that was removed is still a value, and each use of it is the error `stale_handle`.
 
 ## Errors
 

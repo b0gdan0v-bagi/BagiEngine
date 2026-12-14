@@ -50,7 +50,13 @@ HINTS: dict[str, str] = {
     "unknown_function": "describe_type lists the methods of a type.",
     "not_callable": "describe_type lists the methods of a type and which can be called.",
     "const_object": "The object is read only, so only a method that changes nothing can be called on it.",
-    "bad_arguments": "Pass an object with the parameters by name, as describe_type lists them.",
+    "bad_arguments": "Match the parameters describe_type lists: a tool passes them by name in an object, a script in order, calling the method with `:` on its object.",
+    # A script alone
+    "stale_handle": "The object was removed or detached: ask for it again where you use it, with self:find or self:component, rather than keeping it.",
+    "unknown_event": "No event has that name: schema lists the global events, describe_type the events of a type.",
+    "not_dispatchable": "That type cannot be subscribed to by name: take an event that schema lists.",
+    "limit_exceeded": "The scripts hold too many subscriptions or new names: subscribe once in start, and do not make a new text for a name field on every frame.",
+    "unsupported_type": "A script carries booleans, numbers, texts, enum names and math values: write one of these, or reach an object or a list element by its path.",
     # A game and its input
     "illegal_action": f"Take an action of list_actions as it is ({LOCAL_ONLY}).",
     "game_over": f"Start over with the tool reset ({LOCAL_ONLY}).",

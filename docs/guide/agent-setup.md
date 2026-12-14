@@ -102,7 +102,7 @@ Then ask for a game:
 
 <!-- illustration: a request that you type to the agent -->
 ```text
-In a new folder hello-game here, make a small game: a button that shows a greeting when I press it. Show me a screenshot.
+In a new folder hello-game here, make a small game: a button that shows a greeting when I press it and counts how many times I pressed it. Show me a screenshot.
 ```
 
 What to expect:
@@ -110,7 +110,8 @@ What to expect:
 1. The agent reads the guide topic about a new project and makes the folder with `project_new`.
 2. It writes one file itself, the rules that say what a button does.
 3. It starts `BagiPlayer` with no window, in the editor, and adds a text and a button with the tools.
-4. It saves, plays, clicks the button and shows you a picture.
+4. It writes a short Luau script that counts the presses and puts it on the screen. A rule can only call a method; what has to remember something is a script.
+5. It saves, plays, clicks the button and shows you a picture.
 
 A test of the engine runs these steps as the guide writes them, so the steps work. How well an agent follows them depends on the agent and its model.
 
@@ -129,7 +130,7 @@ The agent can also work with a game that you started. Start the program with `--
 
 ## Connect to the editor, no Python
 
-A running editor can serve your agent itself. The agent then works on what you have open: it reads and changes the scene and the content files, undoes, saves and takes a picture of the viewport. It does not start, play or click the game; for that use the server above.
+A running editor can serve your agent itself. The agent then works on what you have open: it reads and changes the scene and the content files, undoes, saves and takes a picture of the viewport. It does not start, play or click the game, and it has no tools for scripts, so rules in scripts need the server above too.
 
 There are two ways to use it. The [Chat panel](editor.md#the-chat-panel) of the editor needs no setup: press **Start the agent** and the editor runs your `claude` for you. To use your agent in its own window, give it the address and the token of the server. **Copy setup line** in the Chat panel turns the server on and copies the whole Claude Code line, so you can skip to pasting it.
 

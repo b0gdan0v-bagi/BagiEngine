@@ -21,7 +21,7 @@ batch makes many calls in one request. run_until runs frames until a condition h
 
 ## Was it clean
 
-log_mark() before a run, log_since(mark) after it: a clean run is `errors: 0` and `dropped: 0`. status() has the totals, game_log() the program's last lines when it fails.
+log_mark() before a run, log_since(mark) after it: a clean run is `errors: 0` and `dropped: 0`. status() has the totals, game_log() the program's last lines when it fails. script_log() holds what scripts printed and their errors; log_since keeps warnings and errors only.
 
 ## Keep a bug as a test
 
