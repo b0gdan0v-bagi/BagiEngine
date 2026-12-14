@@ -5,7 +5,7 @@ built on the engine contains the rows marked **ships** (always) or **ships if** 
 and OFL ask that their notice goes with the binary, so a released game carries the licence files named in the column `Licence file`.
 A row marked **ships on the web** is part of a web page only ("Web builds"): no desktop or Android build contains it.
 The rows marked **build only** are tools or test code that never reach a player.
-What an APK takes from the NDK is in no table: whoever releases one also reads "Android builds".
+What an APK takes from the NDK is in no table: the engine's build appends those texts to the notices file ("Android builds").
 
 `CI/scripts/check_third_party_notices.py` (ctest `BagiThirdPartyNotices`) holds this file to the tree: every folder of `external/`,
 every module of `src/Modules/` without a `CLAUDE.md` of its own (the engine's own modules have one), every font of `assets/fonts/` and
@@ -34,6 +34,9 @@ rows to the file. A row that ships without a licence file is a to-do for "Open p
 | `src/Modules/stb/stb_image.h` | stb_image (Sean Barrett) | 2.32 | public domain or MIT, the user's choice | `src/Modules/stb/stb_image.h` (end of file) | ships |
 | `src/Modules/dr_libs` | dr_flac (David Reid) | 0.13.4 | public domain or MIT No Attribution, the user's choice | `src/Modules/dr_libs/dr_flac.h` (end of file) | ships |
 | `src/Modules/box2d` | Box2D (Erin Catto) | 3.2.0 | MIT | `src/Modules/box2d/box2d/LICENSE` | ships |
+| `src/Modules/JoltPhysics` | Jolt Physics (Jorrit Rouwe) | 5.7.0 | MIT | `src/Modules/JoltPhysics/LICENSE` | ships |
+| `src/Modules/Luau` | Luau, the VM and the compiler (Roblox) | 0.750 | MIT | `src/Modules/Luau/LICENSE.txt` | ships |
+| `src/Modules/Luau` | The parts of Lua 5.1 inside Luau (Lua.org, PUC-Rio) | those of Luau 0.750 | MIT | `src/Modules/Luau/lua_LICENSE.txt` | ships |
 | `src/Modules/tracy` | Tracy Profiler client (Bartosz Taudul) | 0.15.0 | BSD 3-Clause; its `libbacktrace` BSD 3-Clause | `src/Modules/tracy/LICENSE` | ships if `ENGINE_PROFILER_TRACY` (profile builds only) |
 | `src/Widgets/Icons/IconsLucide.h` | IconFontCppHeaders (Juliette Foucaut, Doug Binks) | commit 780f044 | zlib | `src/Widgets/Icons/IconsLucide.h` (its header) | ships with the editor |
 | `external/SDL` | SDL 3 (Sam Lantinga and contributors) | release-3.2.0 | zlib (its `src/hidapi` is used under its BSD option) | `external/SDL/LICENSE.txt` | ships |
@@ -85,8 +88,9 @@ have no licence header or file of their own: they are part of SDL, under `extern
 text is in the APK's notices file.
 
 That file lies in the APK as `assets/THIRD_PARTY_NOTICES.txt`. No screen of the engine shows it (`unzip -p <apk>
-assets/THIRD_PARTY_NOTICES.txt` reads it out of the package), and it does not name the NDK's pieces above: whoever releases an APK takes
-the NDK's licence texts along with it, from the files named here.
+assets/THIRD_PARTY_NOTICES.txt` reads it out of the package), and the engine's build appends the NDK's pieces above to it, whatever the game
+(`be_add_third_party_notices`, `tools/mobile/android_notices.py`): the texts of the files named here, cpufeatures for a Debug build only, and a missing file
+fails the build. A game does nothing for them.
 
 ## System libraries of the room server
 

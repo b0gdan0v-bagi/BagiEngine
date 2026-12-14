@@ -1,6 +1,5 @@
 #pragma once
 
-#include <BECore/Control/ControlService.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <cstddef>
@@ -35,6 +34,9 @@ namespace BECore {
 
     /// Longest payload of a control frame (close, ping, pong), RFC 6455 section 5.5
     inline constexpr size_t kMaxControlPayload = 125;
+
+    /// The message limit of a transport that is given none; the control API and the rooms pass their own
+    inline constexpr size_t kWebSocketDefaultMaxMessageBytes = 1024 * 1024;
 
     /// Masking key of a client frame
     using WebSocketMask = Array<uint8_t, 4>;
@@ -91,7 +93,7 @@ namespace BECore {
     /// Who sends the frames a parser reads: the frames of a client are masked, those of a server are not (RFC 6455, section 5.1)
     CORE_ENUM(WebSocketPeer, uint8_t, Client, Server)
 
-    /// A client broke the protocol: the connection has to be closed with @p closeCode
+    /// The peer broke the protocol (a client for a server's parser, a server for a client's): the connection has to be closed with @p closeCode
     struct WebSocketProtocolError {
         uint16_t closeCode = WebSocketCloseCode::kProtocolError;
         String reason;
@@ -110,8 +112,9 @@ namespace BECore {
      * The first violation is final: every later Pop() returns the same error and the caller closes the connection. The parser
      * drops what it held at that moment and takes no more bytes (Feed() does nothing), so a peer that goes on sending while the
      * connection closes costs no memory.
-     * The parser does not check that text is UTF-8 (RFC 6455 section 5.6 asks for it): the control API answers text
-     * that is not valid JSON with a parse_error, which is enough for a development tool.
+     * The parser does not check that text is UTF-8 (RFC 6455 section 5.6 asks for it), in either role. The control API answers text
+     * that is not valid JSON with a parse_error, which is enough for a development tool; the room server checks UTF-8 only in a
+     * player name (SanitizePlayerName), and the game client reads the text of a server as it comes.
      *
      * PopView() copies nothing: it unmasks the payload where it lies in the input buffer, and a fragmented message is put together in
      * a buffer that keeps its capacity. The view dies at the next Feed(), Pop() or PopView(). Pop() is PopView() plus one copy into an
@@ -120,7 +123,7 @@ namespace BECore {
     class WebSocketFrameParser {
     public:
         /// @p sender is who sent the bytes that are fed
-        explicit WebSocketFrameParser(size_t maxMessageBytes = ControlService::kMaxRequestBytes, WebSocketPeer sender = WebSocketPeer::Client) : _maxMessageBytes(maxMessageBytes), _sender(sender) {}
+        explicit WebSocketFrameParser(size_t maxMessageBytes = kWebSocketDefaultMaxMessageBytes, WebSocketPeer sender = WebSocketPeer::Client) : _maxMessageBytes(maxMessageBytes), _sender(sender) {}
 
         void Feed(Span<const uint8_t> bytes);
 

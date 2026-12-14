@@ -29,7 +29,7 @@ The storage block shares set 0 because textures fill the other guaranteed ones, 
 
 ## Shader table
 
-A new shader is its `compile_slang_shader` line (`../../../CMakeLists.txt`), a name in `ShaderIds` (`GpuTypes.h`), a row in `Render3D/ShaderInterface.cpp` that says what the `.slang` file declares and a row of its SPIR-V in `VulkanShaderTable.cpp` (the SDL GPU backend has its own: `src/Modules/SdlGpu/CLAUDE.md`). Nothing reads the SPIR-V back, so a wrong row shows only as a validation error or a wrong picture. The constant sizes are `sizeof` of the C++ structs the shader mirrors. A pipeline passes only the vertex attributes its shader reads. A shader without a fragment stage serves depth-only pipelines and no other, and one with it no depth-only pipeline.
+`FindVulkanShader` (`VulkanShaderTable.cpp`) is no table: it resolves the shader in the library and returns its `VulkanSpirv` blobs and its reflected interface by value, as views into the library (valid until it is cleared or refreshed; a pipeline reads them only while it is created). A new shader is a descriptor in `config/shaders/` and a name in `ShaderIds` (`GpuTypes.h`), nothing here (the SDL GPU backend does the same: `src/Modules/SdlGpu/CLAUDE.md`). A blob that is not whole 32-bit words, or lacks a stage the interface declares, is no shader. The constant sizes are those the `.slang` declares; a pipeline description has to match them. A pipeline passes only the vertex attributes its shader reads. A shader without a fragment stage serves depth-only pipelines and no other, and one with it no depth-only pipeline.
 
 ## Release
 

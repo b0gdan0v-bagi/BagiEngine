@@ -46,7 +46,12 @@ namespace BECore::Tests {
             return active;
         }
 
+        [[nodiscard]] float GetKeyboardInset() const override {
+            return keyboardInset;
+        }
+
         Vector<TextInputRequest> starts;
+        float keyboardInset = 0.0f;
         int stops = 0;
         bool active = false;
     };

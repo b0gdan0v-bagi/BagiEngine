@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Cook/ContentCooker.h>
+#include <BECore/Cook/ContentRoot.h>
 #include <BECore/Edit/CommandHistory.h>
 #include <BECore/Edit/ReflectedEditState.h>
 #include <BECore/Reflection/TypeInfo.h>
@@ -61,10 +62,16 @@ namespace BECore {
         /**
          * @brief Opens the config of stem @p stem whose root element is @p root
          *
+         * A name that @p registry has no cooker for may be a document of a content root (`<root>/<type folder>/<id>`, `ContentRootRegistry::FindDocument`):
+         * then @p root is its `<asset>` element and the object is the element of the folder's type inside the part the root names, which
+         * the edits write back into; the other parts and the comments of the document stay as written.
+         *
          * The error is why the config cannot be edited as objects: no reflected type for the stem, a type this document cannot hold,
-         * or the first error of the read (an unknown or missing `type`, a malformed value). Unknown keys are no error.
+         * a content document without its object, or the first error of the read (an unknown or missing `type`, a malformed value).
+         * Unknown keys are no error.
          */
-        [[nodiscard]] static std::expected<ReflectedConfigDocument, String> Open(StringView stem, pugi::xml_node root, const ContentCookRegistry& registry = ContentCookRegistry::GetInstance());
+        [[nodiscard]] static std::expected<ReflectedConfigDocument, String> Open(StringView stem, pugi::xml_node root, const ContentCookRegistry& registry = ContentCookRegistry::GetInstance(),
+                                                                                 const ContentRootRegistry& roots = ContentRootRegistry::GetInstance());
 
         /// The object of the root's own fields (its factory lists stay empty in it); null when the root has lists only
         [[nodiscard]] const Object* GetRoot() const {

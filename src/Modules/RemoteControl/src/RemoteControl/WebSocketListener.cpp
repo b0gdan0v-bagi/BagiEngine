@@ -86,10 +86,11 @@ namespace BECore {
     }
 
     void WebSocketListener::ForEachOpenConnection(FunctionRef<void(WebSocketConnection&)> visit) {
-        Vector<ConnectionPtr> targets;
+        // A local copy, not a member: the function may run on two threads and from inside a visit
+        SmallVector<ConnectionPtr, kVisitInline> targets;
         {
             LockGuard lock(_connectionsMutex);
-            targets = _connections;
+            targets.assign(_connections.begin(), _connections.end());
         }
         for (const auto& connection : targets) {
             if (connection->IsOpen()) {

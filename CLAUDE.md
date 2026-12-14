@@ -26,21 +26,21 @@ ctest --preset macos-debug-all       # every test (build-project.md, "Tests")
 ```
 BECore → Events → TaskSystem → Physics → RemoteControl → SDL → Vulkan / SdlGpu / WebGl → Games → Rooms → RoomClient → RoomStore → RoomServer → Runtime (src/Application, src/Widgets) → game → executable
 ```
-`BECore` includes headers of Events, TaskSystem and the SDL3 **library** (input types, files), never of the SDL module or of any module above it.
+`BECore` includes headers of Events, TaskSystem and the SDL3 **library** (input types, files), never of the SDL module or of any module above it. `LuauHost` (the Luau binding of `BECore/Scripting` and `ScriptComponent`) stands on `BECore` and Events; `be_link_engine` links it into every executable.
 
-**Stack:** CMake 3.31+ / Ninja, SDL3, ImGui, EASTL, pugixml, stb, dr_flac, fmt, Box2D, GoogleTest.
+**Stack:** CMake 3.31+ / Ninja, SDL3, ImGui, EASTL, pugixml, stb, dr_flac, fmt, Box2D, Jolt, Luau, GoogleTest.
 
 ```
 src/Application/  the application loop (RuntimeModule)
 src/Widgets/      editor panels and frame widgets, no game UI (.claude/rules/widgets-module.md)
-src/Modules/      engine modules (Physics/: Box2D's hooks and task bridge); RoomStore, RoomServer only with ENGINE_WITH_REMOTE_CONTROL,
-                  RmlUiHost only with ENGINE_UI_RMLUI
-                  vendored, never edited, left out of searches: EABase, box2d, fmt, imgui, pugixml, RmlUi, stb, dr_libs, tracy
+src/Modules/      engine modules (Physics/: Box2D's and Jolt's hooks and task bridges); RoomStore, RoomServer only with ENGINE_WITH_REMOTE_CONTROL,
+                  RmlUiHost only with ENGINE_UI_RMLUI; LuauHost: scripts over BECore/Scripting
+                  vendored, never edited, left out of searches: EABase, box2d, JoltPhysics, Luau, fmt, imgui, pugixml, RmlUi, stb, dr_libs, tracy
 config/, assets/  engine content; a game's file of the same name wins (FileSystem/CLAUDE.md)
 tools/            Python and helper tools (tools/CLAUDE.md)
 ```
 
-**BECore subsystems** (each has a `CLAUDE.md`): `GameManager/CoreManager` (service locator), `Scene/`, `Board/`, `Edit/` (undo and redo), `UI/`, `Text/`, `Animation/`, `Model/`, `Particles/`, `Control/`, `Save/`, `Config/`, `Cook/` (XML content to `.bin`), `File/`, `FileSystem/`, `Resource/`, `Renderer/`, `Audio/`, `Bindings/`, `Reflection/`, `Logger/`, `Profiler/`, `Memory/` (arenas, pools).
+**BECore subsystems** (each has a `CLAUDE.md`): `GameManager/CoreManager` (service locator), `Scene/`, `Board/`, `Edit/` (undo and redo), `UI/`, `Text/`, `Animation/`, `Model/`, `Particles/`, `Control/`, `Save/`, `Scripting/`, `Config/`, `Cook/` (XML content to `.bin`), `File/`, `FileSystem/`, `Resource/`, `Renderer/`, `Audio/`, `Bindings/`, `Reflection/`, `Logger/`, `Profiler/`, `Memory/` (arenas, pools).
 
 **Serialization:** split `ISerializer` / `IDeserializer`, never archive-style. Reflection code is generated from `BE_CLASS` / `BE_REFLECT_FIELD` (`.claude/rules/reflection-module.md`).
 
@@ -60,7 +60,7 @@ tools/            Python and helper tools (tools/CLAUDE.md)
 - **Comments** say *why* or state a contract, invariant or trap; never restate code, tell history, repeat a constant's value or retell a test; cite a `CLAUDE.md` section only if that heading exists. `CI/scripts/check_comment_only.py` proves a comment-only diff.
 - New code goes in the matching module, after looking at similar code; widely used headers go into `BECore/pch.h`; a new module: `.claude/rules/cmake-rules.md`.
 - `#include "..."` only for a source including its own header; every other include is `<...>` from an include root. A header compiles alone. Ctests `BagiIncludeStyle`, `BagiHeadersStandalone`.
-- **Zero allocations in a steady frame:** rebuild only when a key moved, keep lists as members. Check in `macos-profile` (`Profiler/CLAUDE.md`).
+- **Zero allocations in a steady frame:** rebuild only when a key moved, keep lists as members. Check in `macos-profile` (`Profiler/CLAUDE.md`); for scripts the line is drawn in `LuauHost/CLAUDE.md`.
 
 **DON'T:** `std::string` / `std::string_view` / `fmt::` where the engine types fit (a real boundary says `//-NoStd: <why>`; ctest `BagiTypesCheck`); names like an alias (`Span`, `Map`); `enum class`; C-style casts; `+` string concatenation; unnamed magic numbers; globals; circular module dependencies; abstractions the task does not need.
 
@@ -74,7 +74,7 @@ tools/            Python and helper tools (tools/CLAUDE.md)
 
 ## Docs, rules and skills
 
-- **Docs budget:** this file loads into every session: under 12k characters; a nested `CLAUDE.md` under 20k. Put a fact in the nested file of its folder; write contracts and reasons, not what a test checks, constant values, measurements or history. `python3 CI/scripts/check_doc_budget.py --root .`
+- **Docs budget:** this file loads into every session: under 12k characters; a nested `CLAUDE.md` under 20k. Put a fact in the nested file of its folder; write contracts and reasons, not what a test checks, constant values, measurements or history. `python3 CI/scripts/check_doc_budget.py --root .` (ctest `BagiDocBudget`)
 - `docs/guide/` is the guide for people, in its own rules (`.claude/rules/guide-docs.md`): no `CLAUDE.md`, outside this budget, checked by ctest `BagiGuideCheck`.
 - `.claude/rules/`: path-scoped guidance; `build-project.md`, `todo-project.md`, `perf-project.md`, `qa-project.md` are read by the skills.
 - `.claude/skills/` and `.claude/agents/` are shared with games by symlink; the per-repository part is in those four rules files. `sync` is the owner's command only and never pushes.

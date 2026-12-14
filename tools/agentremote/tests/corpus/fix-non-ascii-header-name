@@ -1,0 +1,9 @@
+POST /mcp
+host: 127.0.0.1:8767
+authorization: Bearer @TOKEN@
+accept: application/json, text/event-stream
+content-type: application/json
+mcp-protocol-version: 2026-07-28
+mcp-me–hod: server/discover
+
+{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{}}

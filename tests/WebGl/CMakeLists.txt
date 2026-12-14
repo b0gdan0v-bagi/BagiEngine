@@ -33,8 +33,23 @@ target_link_options(BagiWebGlTests PRIVATE
 )
 set_property(TARGET BagiWebGlTests APPEND PROPERTY LINK_DEPENDS "${_SHELL_FILE}")
 
-# The engine's content, which the cases read from the page's file system
-be_web_preload_args(OUT _PRELOAD ENGINE_ROOT "${BAGI_ENGINE_DIR}")
+# The engine's content, which the cases read from the page's file system. The page has no shader tool, so the .shaderbin files of
+# the engine's shaders come from a desktop cook of any game (layer0 is the engine's)
+if(NOT ENGINE_WEB_SHADER_DIR)
+    message(FATAL_ERROR "BagiWebGlTests needs the shaders a desktop build cooked: cmake --build <desktop preset> --target BagiDemoCook, "
+        "then pass -DENGINE_WEB_SHADER_DIR=<desktop build>/cooked/BagiDemo")
+endif()
+be_web_preload_args(OUT _PRELOAD ENGINE_ROOT "${BAGI_ENGINE_DIR}" SHADER_DIR "${ENGINE_WEB_SHADER_DIR}" MISSING _MISSING)
+if(_MISSING)
+    string(REPLACE ";" "\n  " _MISSING_TEXT "${_MISSING}")
+    message(FATAL_ERROR "ENGINE_WEB_SHADER_DIR=${ENGINE_WEB_SHADER_DIR} lacks:\n  ${_MISSING_TEXT}\n"
+        "Cook the shaders with a desktop build: cmake --build <desktop preset> --target BagiDemoCook, then pass <desktop build>/cooked/BagiDemo")
+endif()
+be_web_exclude_args(OUT _EXCLUDES)
+foreach(_ENTRY IN LISTS _EXCLUDES)
+    string(REPLACE "--exclude-file " "" _PATTERN "${_ENTRY}")
+    target_link_options(BagiWebGlTests PRIVATE "SHELL:--exclude-file \"${_PATTERN}\"")
+endforeach()
 foreach(_ENTRY IN LISTS _PRELOAD)
     string(REPLACE "--preload-file " "" _SPEC "${_ENTRY}")
     target_link_options(BagiWebGlTests PRIVATE "SHELL:--preload-file \"${_SPEC}\"")

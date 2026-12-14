@@ -12,7 +12,6 @@
 #include <TaskSystem/TaskManager.h>
 #include <TaskSystem/TaskQueue.h>
 #include <TaskSystem/TaskScheduler.h>
-#include <TaskSystem/TaskStatistics.h>
 #include <TaskSystem/ThreadPool.h>
 #include <chrono>
 #include <thread>
@@ -892,26 +891,6 @@ namespace BECore::Tests {
             thread.join();
         }
         EXPECT_EQ(witness->GetStatus(), TaskStatus::Cancelled);
-    }
-
-    TEST(TaskSystemTest, TaskStatistics) {
-        TaskStatistics stats;
-
-        stats.RecordTaskScheduled();
-        stats.RecordTaskScheduled();
-        stats.RecordTaskCompleted(false, 10.0);
-        stats.RecordTaskCancelled();
-
-        auto snapshot = stats.GetSnapshot();
-        EXPECT_EQ(snapshot.totalTasksScheduled, 2u);
-        EXPECT_EQ(snapshot.totalTasksCompleted, 1u);
-        EXPECT_EQ(snapshot.totalTasksCancelled, 1u);
-        EXPECT_EQ(snapshot.backgroundTasksCompleted, 1u);
-
-        stats.Reset();
-        snapshot = stats.GetSnapshot();
-        EXPECT_EQ(snapshot.totalTasksScheduled, 0u) << "After reset, scheduled should be 0";
-        EXPECT_EQ(snapshot.totalTasksCompleted, 0u) << "After reset, completed should be 0";
     }
 
     TEST(TaskSystemTest, AnIdleWorkerTakesAJobQueuedBehindABusyWorker) {

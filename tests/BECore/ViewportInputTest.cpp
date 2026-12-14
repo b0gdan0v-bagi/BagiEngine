@@ -413,4 +413,34 @@ namespace BECore::Tests {
         EXPECT_NE(motions[1].state & SDL_BUTTON_LMASK, 0u);
     }
 
+    TEST_F(ViewportInputTest, AHeldBackTouchPressIsAnEditClickOnlyOnTheFrameOfTheTap) {
+        ViewportPointerFrame press = Press(kBoxX, kBoxY);
+        press.source = ViewportPointerSource::Touch;
+        HoldBackTouchClick(press, false);
+        Send(press, ViewportInputMode::Edit);
+        EXPECT_TRUE(_editClicks.empty());
+
+        ViewportPointerFrame release = Release(kBoxX, kBoxY);
+        release.source = ViewportPointerSource::Touch;
+        HoldBackTouchClick(release, true);
+        Send(release, ViewportInputMode::Edit);
+
+        ASSERT_EQ(_editClicks.size(), 1u);
+        EXPECT_EQ(_editClicks[0].x, kBoxX);
+        EXPECT_EQ(_editClicks[0].button, 0);
+    }
+
+    TEST_F(ViewportInputTest, HoldingBackATouchClickLeavesTheOtherButtonsAlone) {
+        ViewportPointerFrame frame = At(kBoxX, kBoxY);
+        frame.clicked[1] = true;
+        frame.released[2] = true;
+
+        HoldBackTouchClick(frame, false);
+
+        EXPECT_TRUE(frame.clicked[1]);
+        EXPECT_TRUE(frame.released[2]);
+        EXPECT_FALSE(frame.clicked[0]);
+        EXPECT_FALSE(frame.released[0]);
+    }
+
 }  // namespace BECore::Tests

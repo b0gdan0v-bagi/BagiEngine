@@ -11,13 +11,14 @@ namespace BECore {
 
     class PhysicsJointBuilder;
     class PhysicsWorld2D;
+    class PhysicsWorld3D;
 
     /**
      * @brief The base of a joint of the physics world between the bodies of two nodes of its scene; the node of the component takes no part in it
      *
      * `bodyA` and `bodyB` are node paths from the scene root (`Scene/SceneNodePath.h`) to the nodes that hold the RigidBodyComponent. `anchorA` and
-     * `anchorB` are points of those two nodes, each measured from the centre of its box in the space of the node and scaled as the `offset` of a
-     * collider; the joint brings the two together, but a distance joint holds them apart. The two bodies collide with each other only with
+     * `anchorB` are points of those two nodes, each measured from the centre of its box (in 3D from the node's position) in the space of the node
+     * and scaled as the `offset` of a collider; the joint brings the two together, but a distance joint holds them apart. The two bodies collide with each other only with
      * `collideConnected`.
      */
     class JointComponent : public IComponent {
@@ -61,7 +62,7 @@ namespace BECore {
         virtual void BuildJoint(PhysicsJointBuilder& builder) const = 0;
 
     private:
-        template <typename Record>
+        template <typename Record, bool kIn3D>
         friend class PhysicsRecords;
 
         BE_REFLECT_FIELD String _bodyA;
@@ -70,7 +71,9 @@ namespace BECore {
         BE_REFLECT_FIELD PhysicsVec3 _anchorB;
         BE_REFLECT_FIELD bool _collideConnected = false;
         PhysicsWorld2D* _world = nullptr;  // where this component is registered
-        uint32_t _physicsRecord = 0;       // its record there
+        PhysicsWorld3D* _world3D = nullptr;
+        uint32_t _physicsRecord = 0;    // its record in _world
+        uint32_t _physicsRecord3D = 0;  // and in _world3D
     };
 
 }  // namespace BECore

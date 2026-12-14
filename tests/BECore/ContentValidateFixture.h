@@ -70,6 +70,7 @@ namespace BECore::Tests {
                   Format(R"(<SceneManager contentVersion="{}"><scenes><scene type="Scene" name="Main" {}><nodes>{}</nodes></scene></scenes></SceneManager>)", kContentVersion, sceneAttributes, nodes));
             _fileSystem.AddContentRoot(Root());
             _fileSystem.Initialize();
+            OnFileSystemReady();
             _configs.Initialize();
             const UniquePtr<IDeserializer> library = _configs.CreateDeserializer("TextureLibrary");
             ASSERT_NE(library, nullptr);
@@ -80,6 +81,9 @@ namespace BECore::Tests {
             ASSERT_NE(_active, nullptr);
             _provided = &_configs;
         }
+
+        /// Called by Start once the root is mounted and before the scene is built: a case whose components read the program's config manager gives it one here
+        virtual void OnFileSystemReady() {}
 
         ControlReply Call(StringView params = {}) {
             return CallControlText(_service, 1, "content_validate", params);

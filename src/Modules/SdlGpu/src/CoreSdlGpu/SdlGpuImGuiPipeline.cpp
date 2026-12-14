@@ -1,13 +1,8 @@
 #include "SdlGpuImGuiPipeline.h"
 
+#include <BECore/Renderer/Shader/BackendShaderIds.h>
 #include <CoreSdlGpu/SdlGpuShaderTable.h>
 #include <imgui.h>
-#include <sdl_imgui_frag_spv.h>
-#include <sdl_imgui_vert_spv.h>
-#if defined(__APPLE__)
-#include <sdl_imgui_frag_msl.h>
-#include <sdl_imgui_vert_msl.h>
-#endif
 
 namespace BECore {
 
@@ -15,31 +10,14 @@ namespace BECore {
 
         constexpr uint32_t kVertexBufferSlot = 0;
 
-        template <size_t TWords>
-        Span<const uint8_t> Spirv(const uint32_t (&words)[TWords]) {
-            return {reinterpret_cast<const uint8_t*>(words), sizeof(words)};
-        }
-
         // The vertex stage reads the block of the upstream backend, the fragment stage its texture
-        SdlGpuShaderCode VertexCode(SdlGpuDriver driver) {
-            SdlGpuShaderCode code{.code = Spirv(kSdlImGuiVertSpv), .entryPoint = "main", .uniformBuffers = 1};
-#if defined(__APPLE__)
-            if (driver == SdlGpuDriver::Metal) {
-                code.code = {kSdlImGuiVertMsl, kSdlImGuiVertMslSize};
-                code.entryPoint = "vsMain";
+        Optional<SdlGpuShaderCode> StageCode(SdlGpuDriver driver, SdlGpuShaderStage stage) {
+            Optional<SdlGpuShaderCode> code = FindSdlGpuStage(BackendShaderIds::imGui, driver, stage);
+            if (code && stage == SdlGpuShaderStage::Vertex) {
+                code->uniformBuffers = 1;
+            } else if (code) {
+                code->samplers = 1;
             }
-#endif
-            return code;
-        }
-
-        SdlGpuShaderCode FragmentCode(SdlGpuDriver driver) {
-            SdlGpuShaderCode code{.code = Spirv(kSdlImGuiFragSpv), .entryPoint = "main", .samplers = 1};
-#if defined(__APPLE__)
-            if (driver == SdlGpuDriver::Metal) {
-                code.code = {kSdlImGuiFragMsl, kSdlImGuiFragMslSize};
-                code.entryPoint = "fsMain";
-            }
-#endif
             return code;
         }
 
@@ -80,8 +58,13 @@ namespace BECore {
 
     SDL_GPUGraphicsPipeline* CreateSdlGpuImGuiPipeline(SDL_GPUDevice& device, SdlGpuDriver driver, SDL_GPUTextureFormat format) {
         BE_PROFILE_SCOPE("SdlGpu::CreateImGuiPipeline");
-        SDL_GPUShader* vertex = CreateSdlGpuShader(device, driver, SdlGpuShaderStage::Vertex, VertexCode(driver));
-        SDL_GPUShader* fragment = vertex ? CreateSdlGpuShader(device, driver, SdlGpuShaderStage::Fragment, FragmentCode(driver)) : nullptr;
+        const Optional<SdlGpuShaderCode> vertexCode = StageCode(driver, SdlGpuShaderStage::Vertex);
+        const Optional<SdlGpuShaderCode> fragmentCode = StageCode(driver, SdlGpuShaderStage::Fragment);
+        if (!vertexCode || !fragmentCode) {
+            return nullptr;
+        }
+        SDL_GPUShader* vertex = CreateSdlGpuShader(device, driver, SdlGpuShaderStage::Vertex, *vertexCode);
+        SDL_GPUShader* fragment = vertex ? CreateSdlGpuShader(device, driver, SdlGpuShaderStage::Fragment, *fragmentCode) : nullptr;
         SDL_GPUGraphicsPipeline* pipeline = fragment ? CreatePipeline(device, format, *vertex, *fragment) : nullptr;
         // The pipeline keeps what it needs of them
         if (vertex) {

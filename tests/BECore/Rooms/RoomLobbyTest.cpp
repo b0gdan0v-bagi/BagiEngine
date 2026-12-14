@@ -16,7 +16,7 @@ namespace BECore::Tests {
         }
 
         RoomMemberJoined Join(Room& room, StringView name) {
-            auto joined = room.AddMember(name, kNow);
+            auto joined = room.AddMember(name);
             EXPECT_TRUE(joined.has_value());
             return joined ? *joined : RoomMemberJoined{};
         }
@@ -86,7 +86,7 @@ namespace BECore::Tests {
             Join(room, "P");
         }
         const auto revision = room.GetLobbyRevision();
-        const auto joined = room.AddMember("Late", kNow);
+        const auto joined = room.AddMember("Late");
         ASSERT_FALSE(joined.has_value());
         EXPECT_EQ(joined.error().code, RoomErrors::kRoomFull);
         EXPECT_EQ(room.GetLobbyRevision(), revision);
@@ -94,9 +94,10 @@ namespace BECore::Tests {
 
     TEST(RoomLobbyTest, NamesAreCheckedAndMayRepeat) {
         Room room = MakeRoom();
-        EXPECT_EQ(room.AddMember("", kNow).error().code, RoomErrors::kBadName);
-        EXPECT_EQ(room.AddMember("   ", kNow).error().code, RoomErrors::kBadName);
-        EXPECT_EQ(room.AddMember("a\nb", kNow).error().code, RoomErrors::kBadName);
+        EXPECT_EQ(room.AddMember("").error().code, RoomErrors::kBadName);
+        EXPECT_EQ(room.AddMember("   ").error().code, RoomErrors::kBadName);
+        EXPECT_EQ(room.AddMember("a\nb").error().code, RoomErrors::kBadName);
+        EXPECT_EQ(room.AddMember("").error().message, "The name must be 1 to 24 bytes of printable text");
         EXPECT_TRUE(room.IsEmpty());
         Join(room, "  Ann ");
         Join(room, "Ann");
@@ -184,7 +185,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(room.ChooseSeat(b.player, 0).has_value());
         EXPECT_FALSE(room.ChooseSeat(b.player, 9).has_value());
         EXPECT_FALSE(room.RemoveMember(55));
-        EXPECT_FALSE(room.AddMember("", kNow).has_value());
+        EXPECT_FALSE(room.AddMember("").has_value());
         EXPECT_EQ(room.GetLobbyRevision(), revision);
 
         EXPECT_TRUE(room.ChooseSeat(b.player, 2).has_value());

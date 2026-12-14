@@ -71,11 +71,11 @@ namespace BECore {
         if (const GpuValidation valid = ValidatePipelineDesc(desc); !valid) {
             return std::unexpected(Refusal(desc, valid.error()));
         }
-        const VulkanShaderInfo* shader = FindVulkanShader(desc.shader);
-        if (shader == nullptr) {
-            return std::unexpected(Refusal(desc, "the build has no such shader"));
+        const Optional<VulkanShaderInfo> shader = FindVulkanShader(desc.shader);
+        if (!shader) {
+            return std::unexpected(Refusal(desc, "the library has no such shader, or none that this backend can load"));
         }
-        const ShaderInterface& declared = *shader->declared;
+        const ShaderInterface& declared = shader->declared;
         if (const GpuValidation valid = ValidatePipelineShader(desc, declared); !valid) {
             return std::unexpected(Refusal(desc, valid.error()));
         }

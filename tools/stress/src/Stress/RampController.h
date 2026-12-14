@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <EASTL/array.h>
 #include <Stress/StressRecorder.h>
 #include <cstdint>
@@ -23,6 +24,9 @@ namespace BECore::Stress {
     inline constexpr uint32_t kMaxStepDowns = 3;
     /// The ramp ends after this many frames whatever it is doing, so a stuck run cannot hang a benchmark
     inline constexpr uint32_t kMaxRampFrames = 20000;
+
+    /// Where the search is: growing by a factor, bisecting the bracket, re-measuring the result, finished
+    CORE_ENUM(RampPhase, uint8_t, Growing, Bisecting, Verifying, Done)
 
     /// What the app must show after a frame
     struct RampNext {
@@ -73,7 +77,7 @@ namespace BECore::Stress {
         RampNext OnFrame(const StressSample& sample);
 
         bool IsDone() const {
-            return _phase == Phase::Done;
+            return _phase == RampPhase::Done;
         }
         const RampResult& GetResult() const {
             return _result;
@@ -83,8 +87,6 @@ namespace BECore::Stress {
         }
 
     private:
-        enum class Phase : uint8_t { Growing, Bisecting, Verifying, Done };
-
         /// A step has just ended: moves on according to its verdict
         void OnStepEnd(bool passed);
         /// Looks at the bracket (`_lo`, `_hi`): measures its middle, or starts verifying `_lo` when it is narrow enough
@@ -96,7 +98,7 @@ namespace BECore::Stress {
         StressMeasure _measure;
         double _budgetMs;
         uint32_t _maxFrames;
-        Phase _phase = Phase::Growing;
+        RampPhase _phase = RampPhase::Growing;
         uint32_t _count = kRampStart;
         uint32_t _lo = 0;  // the largest count that passed, 0 for none
         uint32_t _hi = 0;  // the smallest count that failed after a pass, 0 for none

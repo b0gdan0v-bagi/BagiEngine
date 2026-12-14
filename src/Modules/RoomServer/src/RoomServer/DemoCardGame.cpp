@@ -75,7 +75,7 @@ namespace BECore {
         if (FindParam(options, "firstSeat")) {
             const auto requested = GetParamInt(options, "firstSeat");
             if (!requested || *requested < 0 || *requested >= kSeatCount) {
-                return Fail(ControlErrors::kInvalidParams, "'firstSeat' has to be an integer from 0 to 3");
+                return Fail(ControlErrors::kInvalidParams, Format("'firstSeat' has to be an integer from 0 to {}", DemoCardGame::kSeatCount - 1));
             }
             firstSeat = static_cast<int>(*requested);
         }

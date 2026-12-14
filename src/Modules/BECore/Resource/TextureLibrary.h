@@ -102,6 +102,12 @@ namespace BECore {
             return _entries;
         }
 
+        /// Counts every change of the library (a load, `AddOrUpdate`, `Remove` of an entry, a `Rename` that renamed): a holder of resolved sprites
+        /// binds again when it moved. A plain counter, no event; it wraps after 2^32 changes
+        [[nodiscard]] uint32_t GetRevision() const {
+            return _revision;
+        }
+
         /**
          * @brief The mip levels the texture file at @p texturePath is loaded with, as the sprites cut from it say: none when one opts
          * out, as many as the padding of its atlas keeps apart when sprites are packed into it, else the whole chain. The path is
@@ -153,6 +159,7 @@ namespace BECore {
         /// Open addressing over `_entries`: a slot holds an entry's position + 1, `kFreeSlot` is free. One block for the whole
         /// library, so a load does not allocate per sprite.
         Vector<uint32_t> _slots;
+        uint32_t _revision = 0;
     };
 
 }  // namespace BECore

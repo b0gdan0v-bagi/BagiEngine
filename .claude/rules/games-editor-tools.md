@@ -23,6 +23,8 @@ A game adds cheat commands, debug panels and component categories to the editor 
 
 The command palette lists `<Game>: <title>` for a command (one with parameters opens a form) and `<Game>: Panel <title>` for a panel. A panel is a dockable window in the Editor run mode only; the draw callback is called between its `ImGui::Begin` and `ImGui::End`, only while the window shows, so it draws the content and leaves the ImGui stacks as it found them. The window is kept in layouts by the prefix and the panel id. Details: `src/Widgets/GamePanel/CLAUDE.md`.
 
+A game may also describe a panel as an asset instead of C++ (`src/Widgets/PanelAssets/CLAUDE.md`): its button names the game's command by the method id, and its model is a `BE_CLASS` of the game (an `IPanelModel`, found by name like the engine's). The asset is listed in the game's own `config/WidgetsConfig.xml` as an `AssetPanelWidget`.
+
 ## Names
 
 A command is the control method `<prefix>.<name>`, listed by `list_methods` with its parameters, in every run mode of an editor build. The prefix is the game's name in ASCII lower case with every other byte outside `[a-z0-9_]` as `_`; no engine method has a dot, so a command cannot shadow one. Command names, panel ids and parameter names are `[A-Za-z0-9_]+`. A bad or repeated one, a missing callback, a game whose name is empty and a registration while no game is activated are refused with one error line, never an assert. A category needs no prefix, so it is accepted from a game with an empty name too.
@@ -77,5 +79,21 @@ The override is guarded as the declaration is, or a build without the editor doe
     }
 #endif
 ```
+
+A panel asset of a game (`config/panels/DealPanel.xml`), the model `DealPanelModel` being a `BE_CLASS` of the game with a reflected `String status`, and `<widget type="AssetPanelWidget" asset="DealPanel"/>` in the game's `config/WidgetsConfig.xml`:
+
+```xml
+<PanelAsset id="Deal" title="Deal" open="true">
+  <sources>
+    <item name="deal" model="DealPanelModel"/>
+  </sources>
+  <elements>
+    <element type="PanelText" id="status" bind="deal.status"/>
+    <element type="PanelButton" id="go" text="Deal" command="mygame.deal"/>
+  </elements>
+</PanelAsset>
+```
+
+The button's `command` is checked against the registry while the game is active and is run by `GameCommandRunner`. The asset's own `command` (the toggle) must be a row of the editor's table, so this one has none.
 
 Tests: `GameEditorToolsTest`, and for the editor `ComponentCategoriesTest`, `GameEditorCommandsTest`, `GameCommandFormTest` and `GameEditorPanelsTest` (all in `tests/BECore/`, over the hook of `FakeControllableGame`).

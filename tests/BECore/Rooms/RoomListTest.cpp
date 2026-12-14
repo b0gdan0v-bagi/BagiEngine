@@ -538,8 +538,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(room.GetListing().host.empty());
         EXPECT_EQ(room.GetListing().taken, 0);
 
-        const auto first = room.AddMember("Ann", RoomTime{});
-        const auto second = room.AddMember("Bob", RoomTime{});
+        const auto first = room.AddMember("Ann");
+        const auto second = room.AddMember("Bob");
         ASSERT_TRUE(first.has_value() && second.has_value());
         RoomListing listing = room.GetListing();
         EXPECT_EQ(listing.room, "ABCDE");

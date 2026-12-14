@@ -74,7 +74,8 @@ namespace BECore {
         _view.viewportGrid = preferences.viewportGrid;
         _view.viewportGridStep = preferences.viewportGridStep;
         _view.externalEditor = preferences.externalEditor;
-        _applied = {_view.fontScale, _view.viewportGrid, _view.viewportGridStep, _view.externalEditor};
+        _view.layout = preferences.layout;
+        _applied = {_view.fontScale, _view.viewportGrid, _view.viewportGridStep, _view.externalEditor, _view.layout};
         _loaded = true;
     }
 
@@ -88,6 +89,7 @@ namespace BECore {
             LoadHotkeys(*host->GetSettings());
             return;
         }
+        FollowLayoutOfSettings(host->GetSettings()->GetPreferences());
         ApplyView(*host);
         UpdateCapture(*host->GetSettings());
     }
@@ -126,9 +128,19 @@ namespace BECore {
         SyncHotkeyView();
     }
 
+    void PreferencesPanelModel::FollowLayoutOfSettings(const EditorPreferences& preferences) {
+        // A command (the View menu, the palette) changed the choice behind the panel's back; the combo shows it, and the next ApplyView must not write the old one back
+        if (_view.layout == _applied.layout && preferences.layout != _applied.layout) {
+            _view.layout = preferences.layout;
+            _applied.layout = preferences.layout;
+        }
+    }
+
     void PreferencesPanelModel::ApplyView(IEditorLayoutHost& host) {
         const bool gridChanged = _view.viewportGrid != _applied.viewportGrid;
-        const bool changed = gridChanged || _view.fontScale != _applied.fontScale || _view.viewportGridStep != _applied.viewportGridStep || _view.externalEditor != _applied.externalEditor;
+        const bool layoutChanged = _view.layout != _applied.layout;
+        const bool changed =
+            gridChanged || layoutChanged || _view.fontScale != _applied.fontScale || _view.viewportGridStep != _applied.viewportGridStep || _view.externalEditor != _applied.externalEditor;
         if (!changed) {
             return;
         }
@@ -139,12 +151,13 @@ namespace BECore {
         preferences.viewportGrid = _view.viewportGrid;
         preferences.viewportGridStep = _view.viewportGridStep;
         preferences.externalEditor = _view.externalEditor;
+        preferences.layout = _view.layout;
         settings.SetPreferences(preferences);
         host.NotifyPreferencesChanged();
 
         // The settings clamp what they take: show the value that holds
         LoadFromSettings(settings.GetPreferences());
-        if (gridChanged) {
+        if (gridChanged || layoutChanged) {
             Save(settings);
         }
     }

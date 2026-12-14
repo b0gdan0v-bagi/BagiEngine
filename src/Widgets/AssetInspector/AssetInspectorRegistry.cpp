@@ -7,6 +7,7 @@
 #include <Widgets/AssetInspector/FontAssetInspector.h>
 #include <Widgets/AssetInspector/ModelAssetInspector.h>
 #include <Widgets/AssetInspector/NodeAssetInspector.h>
+#include <Widgets/AssetInspector/SkeletonAssetInspector.h>
 #include <Widgets/AssetInspector/SoundAssetInspector.h>
 #include <Widgets/AssetInspector/TextureAssetInspector.h>
 #include <Widgets/AssetInspector/UIDocumentAssetInspector.h>
@@ -16,8 +17,19 @@ namespace BECore {
     namespace {
 
         template <typename TInspector>
+        AssetInspectorType MakeBuiltIn(AssetKind kind, StringView suffix) {
+            return AssetInspectorType{TInspector::kId, kind, String(suffix), [](const AssetInspectorContext& context) -> UniquePtr<IAssetInspector> { return MakeUnique<TInspector>(context); }};
+        }
+
+        template <typename TInspector>
         void AddBuiltIn(Vector<AssetInspectorType>& types, AssetKind kind) {
-            types.push_back(AssetInspectorType{TInspector::kId, kind, String(), [](const AssetInspectorContext& context) -> UniquePtr<IAssetInspector> { return MakeUnique<TInspector>(context); }});
+            types.push_back(MakeBuiltIn<TInspector>(kind, {}));
+        }
+
+        /// Not `RegisterSuffix`: that lists the extension of the suffix in the Asset Browser, and `.xml` is listed already
+        template <typename TInspector>
+        void AddBuiltInSuffix(Vector<AssetInspectorType>& types, StringView suffix) {
+            types.push_back(MakeBuiltIn<TInspector>(AssetKind::None, suffix));
         }
 
         /// The types of the editor itself. A function that the first lookup calls: a static initializer in a file nothing refers to is dropped by the linker
@@ -29,6 +41,8 @@ namespace BECore {
             AddBuiltIn<UIDocumentAssetInspector>(types, AssetKind::UiDocument);
             AddBuiltIn<ModelAssetInspector>(types, AssetKind::Model);
             AddBuiltIn<NodeAssetInspector>(types, AssetKind::Node);
+            // Not `.skeleton.bin`: its extension `.bin` would put every binary file into the Asset Browser, and a binary skeleton is cooked from the xml
+            AddBuiltInSuffix<SkeletonAssetInspector>(types, ".skeleton.xml");
         }
 
         bool TakesSameFiles(const AssetInspectorType& left, const AssetInspectorType& right) {

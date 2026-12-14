@@ -1,3 +1,5 @@
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneNodeInstance.h>
 #include <Fuzz/FuzzTargets.h>
@@ -147,6 +149,10 @@ namespace BECore::Fuzz {
         FUZZ_CHECK(again.expanded == 0 && again.errors.empty());
 
         CheckNodeFileContent(files);
+
+        // A component that plays when it is attached (`AnimationPlayerComponent`) reads the clips it names from the game's config manager, which asserts
+        // until it was initialized; with no config folder mounted that leaves it empty
+        CoreManager::GetConfigManager().Initialize();
 
         // The components of the expanded scene deserialized, as the loader does
         const IntrusivePtr<SceneManager> manager = LoadSceneManager(XmlNode{sceneDocument.document_element()}, files);

@@ -30,6 +30,15 @@ namespace BECore::Tests {
             }
         }
 
+        [[nodiscard]] SceneSelectionRead ReadSelection() override {
+            ++selectionReads;
+            return selection;
+        }
+
+        [[nodiscard]] bool IsNodeAlive(uint64_t id) const override {
+            return eastl::find(gone.begin(), gone.end(), id) == gone.end();
+        }
+
         /// Makes @p name the one selected node of a scene with no unsaved changes
         void SelectOne(StringView name) {
             inspected = SceneInspectedNode{};
@@ -40,6 +49,11 @@ namespace BECore::Tests {
         }
 
         SceneInspectedNode inspected;
+        /// What `ReadSelection` answers
+        SceneSelectionRead selection;
+        size_t selectionReads = 0;
+        /// The ids `IsNodeAlive` answers false for
+        Vector<uint64_t> gone;
         /// Every call, in order, also the ones the host refused
         Vector<String> renames;
         Vector<int32_t> layers;

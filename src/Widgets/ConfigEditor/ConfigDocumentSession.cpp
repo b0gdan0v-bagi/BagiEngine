@@ -29,7 +29,8 @@ namespace BECore {
 
     }  // namespace
 
-    ConfigDocumentSession::ConfigDocumentSession(ConfigManager& manager, PoolString name, const ContentCookRegistry& registry) : _manager(manager), _registry(registry), _name(name) {
+    ConfigDocumentSession::ConfigDocumentSession(ConfigManager& manager, PoolString name, const ContentCookRegistry& registry, const ContentRootRegistry& roots)
+        : _manager(manager), _registry(registry), _roots(roots), _name(name) {
         Open();
     }
 
@@ -45,7 +46,11 @@ namespace BECore {
         _openCount = NextOpenCount();
         _document.reset();
         _textModeNote.clear();
-        auto opened = ReflectedConfigDocument::Open(_name.ToStringView(), _manager.GetConfig(_name).GetPugiNode(), _registry);
+        if (_manager.IsBinaryConfig(_name)) {
+            _textModeNote = "Edited as text: a cooked file is read-only";
+            return;
+        }
+        auto opened = ReflectedConfigDocument::Open(_name.ToStringView(), _manager.GetConfig(_name).GetPugiNode(), _registry, _roots);
         if (opened) {
             _document.emplace(std::move(*opened));
             _document->SetHistory(&_history);

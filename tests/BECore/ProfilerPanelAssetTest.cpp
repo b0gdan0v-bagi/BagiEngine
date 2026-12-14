@@ -8,6 +8,7 @@
 #include <Common/RegistryEntries.h>
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorLayoutSource.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
@@ -119,6 +120,8 @@ namespace BECore::Tests {
             _model->SetPausesAllocCounting(false);
             _model->Initialize();
             ProfilerPanelModel* model = _model.Get();
+            // As the widget's registry has: the global sources, `layout` among them, stand behind it
+            _sources.SetParent(&PanelDataSources::GetInstance());
             _handle = _sources.Register("profiler", [model] { return model->GetObject(); });
         }
 
@@ -274,6 +277,8 @@ namespace BECore::Tests {
         IntrusivePtr<ProfilerPanelModel> _model;
         ImGuiFontBuffers _buffers;
         ImGuiFonts _fonts;
+        /// The layout the asset reads (`layout.phone`): Desktop, so every section is drawn
+        EditorLayoutSource _layoutSource;
         ImGuiItemIndex _index;
         IntrusivePtr<PanelAsset> _asset;
         String _windowName;

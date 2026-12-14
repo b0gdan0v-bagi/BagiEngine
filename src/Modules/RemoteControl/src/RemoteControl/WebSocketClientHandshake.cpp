@@ -1,5 +1,6 @@
 #include "WebSocketClientHandshake.h"
 
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/Base64.h>
 #include <RemoteControl/WebSocketHandshake.h>
 
@@ -98,8 +99,8 @@ namespace BECore {
             if (colon == StringView::npos || colon == 0) {
                 return Refuse("a header line of the answer has no name or no colon");
             }
-            const String name = LowerAscii(line.substr(0, colon));
-            const StringView value = TrimHeaderValue(line.substr(colon + 1));
+            const String name = AsciiText::ToLowerString(line.substr(0, colon));
+            const StringView value = AsciiText::TrimBlanks(line.substr(colon + 1));
             if (name == HeaderNames::kUpgrade) {
                 hasUpgrade = hasUpgrade || HeaderHasToken(value, "websocket");
             } else if (name == HeaderNames::kConnection) {

@@ -24,6 +24,7 @@ import web_fixtures  # noqa: F401  (puts tools/web on sys.path)
 
 import build_and_deploy
 import deploy_checkout
+import shader_cook
 import site_upload
 from test_site_upload import RecordingServer
 
@@ -103,6 +104,12 @@ class DeployTestCase(unittest.TestCase):
             (self.engine / "tools" / "web").mkdir(parents=True, exist_ok=True)
             (self.engine / "tools" / "web" / name).write_text(f"checkout {name}", encoding="utf-8")
         self.fake_checkout = FakeCheckout(deploy_checkout.Checkout(self.checkout_dir, GREEN_COMMIT, self.engine, OTHER_COMMIT))
+        # The shaders: a cook that exists, which a plain run names; a run of a target cooks them on a host that has a desktop preset
+        self.shaders = Path(self._temp.name).resolve() / "cooked"
+        (self.shaders / shader_cook.ENGINE_SHADERS).mkdir(parents=True)
+        host = unittest.mock.patch.object(shader_cook, "host_system", return_value="Darwin")
+        host.start()
+        self.addCleanup(host.stop)
 
     @staticmethod
     def install_sdk(emsdk: Path):
@@ -114,6 +121,8 @@ class DeployTestCase(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         runner = runner or FakeRunner()
         arguments = ["--source-dir", str(self.source), *argv]
+        if "--target" not in argv and "--shader-dir" not in argv:
+            arguments += ["--shader-dir", str(self.shaders)]
         if ("--target" in argv or "--fetch" in argv) and "--checkout-dir" not in argv:
             arguments += ["--checkout-dir", str(self.checkout_dir)]
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -235,12 +244,45 @@ class TargetTest(DeployTestCase):
         self.assertEqual(code, 0, err)
         self.assertIn("target mahjong-editor: BagiMahjong, web-editor, studio-mahjong, studio-mahjong.bagiz.dev", out)
         lines = [line for line in out.splitlines() if line.startswith("+ ")]
-        self.assertEqual(len(lines), 4, out)
+        self.assertEqual(len(lines), 6, out)
         self.assertIn("setup_emsdk.py", lines.pop(0))
-        self.assertIn("cmake --preset web-editor", lines[0])
-        self.assertIn("cmake --build --preset web-editor --target BagiMahjong", lines[1])
-        self.assertIn("--game BagiMahjong", lines[2])
+        # The page has no shader tools: the desktop build that cooks them comes first, and the page's configure names its folder
+        self.assertTrue(lines[0].endswith("cmake --preset macos-release"), lines[0])
+        self.assertTrue(lines[1].endswith("cmake --build --preset macos-release --target BagiMahjongCook"), lines[1])
+        self.assertIn(f"cmake --preset web-editor -DENGINE_WEB_SHADER_DIR={self.checkout_dir}/build/macos-release/cooked/BagiMahjong", lines[2])
+        self.assertIn("cmake --build --preset web-editor --target BagiMahjong", lines[3])
+        self.assertIn("--game BagiMahjong", lines[4])
         self.assertEqual(runner.calls, [])
+
+    def test_a_shader_dir_names_a_cook_that_exists_and_no_cook_runs(self):
+        code, out, err, runner = self.run_script("--dry-run", "--shader-dir", str(self.shaders))
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("Cook", out)
+        self.assertIn(f"cmake --preset web-release -DENGINE_WEB_SHADER_DIR={self.shaders}", out)
+
+    def test_the_cook_comes_before_the_configure_of_a_plain_run_without_the_option(self):
+        steps = build_and_deploy.plan_commands(SimpleNamespace(game="BagiStress", preset="web-release", single_thread=False, build_dir=None,
+                                                               app=None, shader_dir=None, deploy=False, site=None),
+                                               self.source, self.source / "dist", self.source / "stage")
+        cooked = self.source / "build" / "macos-release" / "cooked" / "BagiStress"
+        self.assertEqual([step.command for step in steps[:3]], [
+            ["cmake", "--preset", "macos-release"], ["cmake", "--build", "--preset", "macos-release", "--target", "BagiStressCook"],
+            ["cmake", "--preset", "web-release", f"-DENGINE_WEB_SHADER_DIR={cooked}"]])
+
+    def test_a_host_with_no_desktop_preset_stops_and_says_to_pass_the_folder(self):
+        self.write_targets()
+        with unittest.mock.patch.object(shader_cook, "host_system", return_value="Linux"):
+            code, _, err, runner = self.run_script("--target", "mahjong-editor", "--dry-run")
+        self.assertEqual(code, 2)
+        self.assertIn("no desktop preset to cook the shaders on Linux", err)
+        self.assertIn("--shader-dir", err)
+        self.assertEqual(runner.calls, [])
+
+    def test_the_shader_dir_is_refused_with_a_target(self):
+        self.write_targets()
+        code, _, err, _ = self.run_script("--target", "mahjong-editor", "--shader-dir", str(self.shaders))
+        self.assertEqual(code, 2)
+        self.assertIn("--shader-dir", err)
 
     def test_a_dry_run_of_a_site_page_names_the_site_and_the_page(self):
         path = self.source / "web" / "targets.json"
@@ -1206,8 +1248,9 @@ class SitePageTest(DeployTestCase):
         self.assertEqual(code, 0, err)
         steps = [command[0] if command[0] != "cmake" else " ".join(command[:2]) for command, _ in runner.calls]
         self.assertEqual(Path(runner.calls[0][0][1]).name, "setup_emsdk.py")
-        self.assertEqual(steps[1:3], ["cmake --preset", "cmake --build"])
-        self.assertEqual(len(steps), 4, steps)
+        self.assertEqual(steps[1:5], ["cmake --preset", "cmake --build", "cmake --preset", "cmake --build"])
+        self.assertEqual(runner.calls[2][0][-1], "BagiDemoCook")
+        self.assertEqual(len(steps), 6, steps)
         self.assertEqual(self.events, ["fetch", "gate", "upload"])
         (call,) = self.upload.calls
         self.assertEqual((call["site"], call["page"], call["token"]), ("engine.example.dev", "demo", SITE_TOKEN))
@@ -1334,7 +1377,7 @@ class SitePageTest(DeployTestCase):
         runner = SiteRunner()
         code, out, err, _ = self.deploy(runner=runner, environment_token=None)
         self.assertEqual(code, 0, err)
-        self.assertEqual(len(runner.calls), 4)
+        self.assertEqual(len(runner.calls), 6)
         self.assertEqual(self.upload.calls, [])
         self.assertNotIn("PUT ", out)
 

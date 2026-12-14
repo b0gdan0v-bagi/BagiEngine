@@ -22,6 +22,7 @@ namespace BECore::ScenePick {
      *
      * A scene node is a candidate when it has a box (NodeBox) with a positive width and height and a component besides its TransformComponent and RectComponent;
      * the box is in scene units and is tested with its turn. A canvas node is a candidate when its canvas is visible and has a layout, and UICanvasLayout::PickElement finds an element at the point.
+     * Where there is none, the node is that of the editor's pick of the 3D (SceneSpatialSystem::PickAt(), `Scene/Spatial/CLAUDE.md`, "Picking"): every 2D layer is drawn over it.
      *
      * @param outputX,outputY a point in the pixels of the pass that drew the scene last: a canvas takes it through its layout, a scene node through Scene::ScreenToScene*
      */

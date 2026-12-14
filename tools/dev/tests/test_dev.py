@@ -88,15 +88,38 @@ def test_a_web_base_without_a_test_preset_gets_none_and_the_last_flag_removes_th
 
 
 def test_build_configures_only_without_a_cache_then_builds_and_runs_the_after_steps(repo: Path):
+    game = dev.product_of(dev.load_manifest(repo), "game")
+    assert dev.build_commands(repo, game, "macos-debug", False)[0] == ["cmake", "--preset", "macos-debug"]
+    (repo / "build" / "macos-debug").mkdir(parents=True)
+    (repo / "build" / "macos-debug" / "CMakeCache.txt").write_text("")
+    assert dev.build_commands(repo, game, "macos-debug", False) == [["cmake", "--build", "--preset", "macos-debug", "--target", "Game"]]
+    assert dev.build_commands(repo, game, "macos-debug", True)[0] == ["cmake", "--preset", "macos-debug"]
+
+
+def test_a_web_product_cooks_the_shaders_on_the_host_first_and_its_configure_takes_the_folder(repo: Path):
     web = dev.product_of(dev.load_manifest(repo), "web")
+    cooked = repo / "build" / "macos-release" / "cooked" / "Game"
+
     commands = dev.build_commands(repo, web, "web-release", False)
-    assert commands[0] == ["cmake", "--preset", "web-release"]
-    assert commands[1] == ["cmake", "--build", "--preset", "web-release", "--target", "Game"]
-    assert commands[2] == [sys.executable, "pack.py", str(repo / "build" / "web-release" / "bin"), "dist"]
+
+    assert commands[:2] == [["cmake", "--preset", "macos-release"], ["cmake", "--build", "--preset", "macos-release", "--target", "GameCook"]]
+    assert commands[2] == ["cmake", "--preset", "web-release", f"-DENGINE_WEB_SHADER_DIR={cooked}"]
+    assert commands[3] == ["cmake", "--build", "--preset", "web-release", "--target", "Game"]
+    assert commands[4] == [sys.executable, "pack.py", str(repo / "build" / "web-release" / "bin"), "dist"]
     (repo / "build" / "web-release").mkdir(parents=True)
     (repo / "build" / "web-release" / "CMakeCache.txt").write_text("")
-    assert dev.build_commands(repo, web, "web-release", False)[0][:2] == ["cmake", "--build"]
-    assert dev.build_commands(repo, web, "web-release", True)[0] == ["cmake", "--preset", "web-release"]
+    # The cook runs on every build (the shaders change without a new configure); the configure only when it is due
+    again = dev.build_commands(repo, web, "web-release", False)
+    assert again[0] == ["cmake", "--preset", "macos-release"]
+    assert not [command for command in again if command[:3] == ["cmake", "--preset", "web-release"]]
+
+
+def test_a_web_product_on_a_host_without_a_desktop_preset_says_so(repo: Path, monkeypatch):
+    monkeypatch.setattr(dev.platform, "system", lambda: "Linux")
+    web = dev.product_of(dev.load_manifest(repo), "web")
+
+    with pytest.raises(dev.DevError, match="web: no desktop preset to cook the shaders on Linux"):
+        dev.build_commands(repo, web, "web-release", False)
 
 
 def test_a_product_takes_its_preferred_preset_and_refuses_one_of_the_other_kind(repo: Path):

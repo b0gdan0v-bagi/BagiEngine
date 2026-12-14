@@ -92,19 +92,31 @@ namespace BECore {
     }
 
     void Timeline::Evaluate(float time) {
-        EvaluateWith(time, _shouldStop, false);
+        EvaluateWith(time, _shouldStop, false, false);
     }
 
-    void Timeline::EvaluateWith(float time, const MoveOnlyFunction<bool()>& stop, bool reversed) {
+    void Timeline::Seek(float time) {
+        if (std::isnan(time) || (_endless && !std::isfinite(time)) || IsStopped(_shouldStop)) {
+            return;
+        }
+        Reset();
+        EvaluateWith(time, _shouldStop, false, true);
+    }
+
+    void Timeline::EvaluateWith(float time, const MoveOnlyFunction<bool()>& stop, bool reversed, bool silent) {
         if (_finished || std::isnan(time) || (_endless && !std::isfinite(time)) || IsStopped(stop)) {
             return;
         }
         _reversed = reversed;
+        _silent = silent;
         time = std::max(time, 0.0f);
 
         if (_end <= 0.0f) {
+            const uint32_t epoch = _epoch;
             VisitClips(0.0f, stop);
-            _finished = !IsStopped(stop);
+            if (_epoch == epoch) {
+                _finished = !IsStopped(stop);
+            }
             return;
         }
 
@@ -119,10 +131,14 @@ namespace BECore {
             return;
         }
         _reversed = false;
+        _silent = false;
 
         if (_end <= 0.0f) {
+            const uint32_t epoch = _epoch;
             VisitClips(0.0f, _shouldStop);
-            _finished = !IsStopped(_shouldStop);
+            if (_epoch == epoch) {
+                _finished = !IsStopped(_shouldStop);
+            }
             return;
         }
         Run(_clock + static_cast<double>(NonNegative(dt)), false, _shouldStop);
@@ -130,12 +146,15 @@ namespace BECore {
 
     void Timeline::Run(double local, bool finishing, const MoveOnlyFunction<bool()>& stop) {
         const double length = static_cast<double>(_end);
+        const uint32_t epoch = _epoch;
         while (true) {
             if (!_endless && _iteration + 1 >= _repeat) {
                 const bool reachesEnd = finishing || local >= length;
                 _clock = local;
                 VisitClips(reachesEnd ? _end : static_cast<float>(local), stop);
-                _finished = !IsStopped(stop) && reachesEnd;
+                if (_epoch == epoch) {
+                    _finished = !IsStopped(stop) && reachesEnd;
+                }
                 return;
             }
             if (!finishing && local < length) {
@@ -144,7 +163,7 @@ namespace BECore {
                 return;
             }
             VisitClips(_end, stop);
-            if (IsStopped(stop)) {
+            if (IsStopped(stop) || _epoch != epoch) {
                 return;
             }
             RestartClips();
@@ -153,7 +172,12 @@ namespace BECore {
         }
     }
 
+    float Timeline::GetTime() const {
+        return static_cast<float>(static_cast<double>(_iteration) * static_cast<double>(_end) + _clock);
+    }
+
     void Timeline::Reset() {
+        ++_epoch;
         _clock = 0.0;
         _iteration = 0;
         _finished = false;
@@ -189,6 +213,7 @@ namespace BECore {
             BuildBackwardOrder();
         }
         const auto clipAt = [this, backward](size_t position) -> Clip& { return _clips[backward ? _backOrder[position] : position]; };
+        const uint32_t epoch = _epoch;
 
         // The clips are in order of entering: past the first clip that has not been entered, none has
         for (size_t position = _cursor; position < _clips.size() && EnterTime(clipAt(position), backward) <= time; ++position) {
@@ -197,6 +222,9 @@ namespace BECore {
                 VisitClip(clip, time, stop, backward);
                 if (IsStopped(stop)) {
                     break;  // a clip cancelled the run: nothing after it is called
+                }
+                if (_epoch != epoch) {
+                    return;  // a clip sought: the cursor and the flags are those of the seek now
                 }
             }
         }
@@ -208,7 +236,7 @@ namespace BECore {
     void Timeline::VisitClip(Clip& clip, float time, const MoveOnlyFunction<bool()>& stop, bool backward) {
         if (clip.isCallback) {
             clip.done = true;
-            if (clip.callback) {
+            if (clip.callback && !_silent) {
                 clip.callback();
             }
             return;
@@ -222,7 +250,7 @@ namespace BECore {
         if (clip.sub) {
             // Past the end the sub-timeline gets exactly its duration, so rounding of the subtraction cannot leave it unfinished.
             // The sub-timeline plays reversed as a whole in a backward iteration
-            clip.sub->EvaluateWith(time >= leave ? clip.length : time - enter, stop, backward);
+            clip.sub->EvaluateWith(time >= leave ? clip.length : time - enter, stop, backward, _silent);
             clip.done = clip.sub->IsFinished();
             return;
         }

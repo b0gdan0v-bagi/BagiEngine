@@ -2,6 +2,7 @@
 
 #include <Generated/SphereColliderComponent.gen.hpp>
 #include <Physics/Internal/ColliderShapeBuilder.h>
+#include <Physics/Jolt/ColliderShapeBuilder3D.h>
 
 namespace BECore {
 
@@ -16,6 +17,14 @@ namespace BECore {
             return;
         }
         builder.AddCircle(FitRadius(_radius, builder.GetBoxSize()));
+    }
+
+    void SphereColliderComponent::BuildShape(ColliderShapeBuilder3D& builder) const {
+        if (_radius == 0.0f && !builder.HasBox()) {
+            builder.RefuseUnfitted("radius");
+            return;
+        }
+        builder.AddSphere(FitRadius(_radius, builder.GetBoxSize()));
     }
 
 }  // namespace BECore

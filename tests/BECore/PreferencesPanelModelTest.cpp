@@ -165,6 +165,30 @@ namespace BECore::Tests {
         EXPECT_EQ(_host->preferencesNotified, 1);
     }
 
+    TEST_F(PreferencesPanelModelTest, ThePickedLayoutIsAppliedAndSavedAtOnce) {
+        View().layout = EditorLayoutChoice::Phone;
+        _model->Update();
+
+        EXPECT_EQ(_host->settings->GetPreferences().layout, EditorLayoutChoice::Phone);
+        EXPECT_EQ(StoredPreferences(_directory).layout, EditorLayoutChoice::Phone);
+        EXPECT_EQ(_host->preferencesNotified, 1);
+    }
+
+    TEST_F(PreferencesPanelModelTest, ALayoutChosenElsewhereReachesTheComboAndIsNotWrittenBackByAnotherEdit) {
+        EditorPreferences chosen = _host->settings->GetPreferences();
+        chosen.layout = EditorLayoutChoice::Phone;
+        _host->settings->SetPreferences(chosen);
+
+        _model->Update();
+        EXPECT_EQ(View().layout, EditorLayoutChoice::Phone);
+
+        // A stale combo would put Auto back with the next field the user edits
+        View().fontScale = kNewFontScale;
+        _model->Update();
+        EXPECT_EQ(_host->settings->GetPreferences().layout, EditorLayoutChoice::Phone);
+        EXPECT_EQ(_host->settings->GetPreferences().fontScale, kNewFontScale);
+    }
+
     TEST_F(PreferencesPanelModelTest, ANumberOutsideTheRangeIsClampedAndShownClamped) {
         View().fontScale = kFontScaleOutOfRange;
         View().viewportGridStep = 0;

@@ -123,6 +123,27 @@ namespace BECore::Tests {
         refused(R"({"bus":"sfx","volume":"loud"})", "a volume that is not a number");
         refused(R"({"bus":"sfx","muted":1,"volume":0.5})", "a mute that is not a bool");
         refused(R"({"bus":"sfx"})", "neither field");
+        refused(R"({"bus":"master","volume":1.5})", "a master volume above 1");
+        refused(R"({"bus":"master","volume":-0.1})", "a master volume below 0");
+        refused(R"({"bus":"master","volume":1e300})", "a master volume outside the float range");
+        refused(R"({"bus":"music","volume":1.5})", "a bus volume above 1");
+        refused(R"({"bus":"music","volume":-0.1})", "a bus volume below 0");
+        refused(R"({"bus":"music","volume":1e300,"muted":true})", "a bus volume outside the float range, with a mute");
+    }
+
+    TEST_F(AudioControlTest, TheEndsOfTheVolumeRangeAreAccepted) {
+        for (const char* bus : {"master", "sfx"}) {
+            const String zero = Format(R"({{"bus":"{}","volume":0}})", bus);
+            const String one = Format(R"({{"bus":"{}","volume":1}})", bus);
+            EXPECT_TRUE(Call("audio_set", zero.c_str()).IsObject()) << bus << " " << lastError.c_str();
+            EXPECT_TRUE(Call("audio_set", one.c_str()).IsObject()) << bus << " " << lastError.c_str();
+        }
+        EXPECT_FLOAT_EQ(manager.GetSettings()._master._volume, 1.0f);
+    }
+
+    TEST_F(AudioControlTest, TheTextOfAnUnknownBusNamesMasterAndEveryBus) {
+        EXPECT_FALSE(Call("audio_set", R"({"bus":"voice","volume":0.5})").IsValid());
+        EXPECT_EQ(reply.ErrorMessage(), R"('bus' has to be "master", "sfx", "music" or "ui")");
     }
 
     TEST_F(AudioControlTest, BothMethodsAreDescribed) {

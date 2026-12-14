@@ -123,7 +123,8 @@ build/macos-debug/bin/BagiStress --editor --attach=ws://127.0.0.1:8765
 A game in a browser (a `web-debug` page), with the bridge between them (`.claude/rules/control-web-link.md`):
 
 ```bash
-cmake --preset web-debug && cmake --build --preset web-debug --target BagiDemo
+cmake --build --preset macos-debug --target BagiDemoCook      # the page has no shader tools: a desktop build cooks them
+cmake --preset web-debug -DENGINE_WEB_SHADER_DIR=build/macos-debug/cooked/BagiDemo && cmake --build --preset web-debug --target BagiDemo
 python3 tools/web/package.py build/web-debug/bin build/web-control-dist/demo --game BagiDemo
 python3 tools/control/bagi_bridge.py &          # prints the query of the page
 python3 tools/web/serve.py --root build/web-control-dist/demo --host 127.0.0.1 &

@@ -1,0 +1,201 @@
+<?xml version="1.0"?>
+<root>
+  <skeleton name="arm">
+    <bones>
+      <item name="shoulder" parent="-1" length="10" x="0" y="0" rotation="0" scaleX="1" scaleY="1" shearX="0" shearY="0" inherit="Normal" />
+      <item name="elbow" parent="0" length="10" x="10" y="0" rotation="0" scaleX="1" scaleY="1" shearX="0" shearY="0" inherit="Normal" />
+      <item name="hand" parent="1" length="4" x="10" y="0" rotation="0" scaleX="1" scaleY="1" shearX="0" shearY="0" inherit="NoScale" />
+    </bones>
+    <slots>
+      <item name="back" bone="0" attachment="plate" blend="Alpha">
+        <color r="255" g="255" b="255" a="255" />
+      </item>
+      <item name="arm" bone="1" attachment="armSprite" blend="Alpha">
+        <color r="255" g="128" b="64" a="255" />
+      </item>
+      <item name="hand" bone="2" attachment="handMesh" blend="Add">
+        <color r="255" g="255" b="255" a="255" />
+      </item>
+    </slots>
+    <skins>
+      <item name="default">
+        <entries>
+          <item slot="0">
+            <attachment name="plate" kind="Mesh" sprite="Plate" x="0" y="0" rotation="0" scaleX="1" scaleY="1" width="0" height="0">
+              <color r="255" g="255" b="255" a="255" />
+              <uvs>
+                <item value="0" />
+                <item value="0" />
+                <item value="1" />
+                <item value="0" />
+                <item value="1" />
+                <item value="1" />
+                <item value="0" />
+                <item value="1" />
+              </uvs>
+              <triangles>
+                <item value="0" />
+                <item value="1" />
+                <item value="2" />
+                <item value="0" />
+                <item value="2" />
+                <item value="3" />
+              </triangles>
+              <positions>
+                <item value="0" />
+                <item value="-2" />
+                <item value="8" />
+                <item value="-2" />
+                <item value="8" />
+                <item value="2" />
+                <item value="0" />
+                <item value="2" />
+              </positions>
+              <influenceCounts />
+              <influences />
+            </attachment>
+          </item>
+          <item slot="1">
+            <attachment name="armSprite" kind="Region" sprite="Arm" x="5" y="0" rotation="90" scaleX="2" scaleY="1" width="10" height="4">
+              <color r="255" g="255" b="255" a="255" />
+              <uvs />
+              <triangles />
+              <positions />
+              <influenceCounts />
+              <influences />
+            </attachment>
+          </item>
+          <item slot="2">
+            <attachment name="handMesh" kind="Mesh" sprite="Hand" x="0" y="0" rotation="0" scaleX="1" scaleY="1" width="0" height="0">
+              <color r="200" g="200" b="255" a="128" />
+              <uvs>
+                <item value="0" />
+                <item value="0" />
+                <item value="1" />
+                <item value="0" />
+                <item value="1" />
+                <item value="1" />
+                <item value="0" />
+                <item value="1" />
+              </uvs>
+              <triangles>
+                <item value="0" />
+                <item value="1" />
+                <item value="2" />
+                <item value="0" />
+                <item value="2" />
+                <item value="3" />
+              </triangles>
+              <positions />
+              <influenceCounts>
+                <item value="1" />
+                <item value="1" />
+                <item value="2" />
+                <item value="2" />
+              </influenceCounts>
+              <influences>
+                <item bone="1" x="10" y="-2" weight="1" />
+                <item bone="1" x="10" y="2" weight="1" />
+                <item bone="1" x="14" y="2" weight="0.25" />
+                <item bone="2" x="4" y="2" weight="0.75" />
+                <item bone="1" x="14" y="-2" weight="0.25" />
+                <item bone="2" x="4" y="-2" weight="0.75" />
+              </influences>
+            </attachment>
+          </item>
+        </entries>
+      </item>
+      <item name="gold">
+        <entries>
+          <item slot="1">
+            <attachment name="armSprite" kind="Region" sprite="ArmGold" x="5" y="0" rotation="90" scaleX="2" scaleY="1" width="10" height="4">
+              <color r="255" g="255" b="255" a="255" />
+              <uvs />
+              <triangles />
+              <positions />
+              <influenceCounts />
+              <influences />
+            </attachment>
+          </item>
+        </entries>
+      </item>
+    </skins>
+    <clips>
+      <item name="wave" duration="1">
+        <boneTimelines>
+          <item bone="1">
+            <rotate>
+              <item time="0" v0="0" v1="0" v2="0" v3="0" curve="Linear" cx1="0" cy1="0" cx2="1" cy2="1" />
+              <item time="0.5" v0="32" v1="0" v2="0" v3="0" curve="Bezier" cx1="0.25" cy1="0" cx2="0.75" cy2="1" />
+              <item time="1" v0="0" v1="0" v2="0" v3="0" curve="Linear" cx1="0" cy1="0" cx2="1" cy2="1" />
+            </rotate>
+            <translate />
+            <scale>
+              <item time="0" v0="1" v1="1" v2="0" v3="0" curve="Linear" cx1="0" cy1="0" cx2="1" cy2="1" />
+              <item time="1" v0="2" v1="0.5" v2="0" v3="0" curve="Linear" cx1="0" cy1="0" cx2="1" cy2="1" />
+            </scale>
+            <shear />
+          </item>
+          <item bone="2">
+            <rotate />
+            <translate>
+              <item time="0" v0="0" v1="0" v2="0" v3="0" curve="Stepped" cx1="0" cy1="0" cx2="1" cy2="1" />
+              <item time="0.5" v0="4" v1="2" v2="0" v3="0" curve="Linear" cx1="0" cy1="0" cx2="1" cy2="1" />
+              <item time="1" v0="0" v1="0" v2="0" v3="0" curve="Linear" cx1="0" cy1="0" cx2="1" cy2="1" />
+            </translate>
+            <scale />
+            <shear>
+              <item time="0" v0="0" v1="0" v2="0" v3="0" curve="Linear" cx1="0" cy1="0" cx2="1" cy2="1" />
+              <item time="1" v0="8" v1="4" v2="0" v3="0" curve="Linear" cx1="0" cy1="0" cx2="1" cy2="1" />
+            </shear>
+          </item>
+        </boneTimelines>
+        <slotTimelines>
+          <item slot="1">
+            <color>
+              <item time="0" v0="255" v1="255" v2="255" v3="255" curve="Linear" cx1="0" cy1="0" cx2="1" cy2="1" />
+              <item time="1" v0="0" v1="128" v2="64" v3="0" curve="Linear" cx1="0" cy1="0" cx2="1" cy2="1" />
+            </color>
+            <attachment>
+              <item time="0" name="armSprite" />
+              <item time="0.5" name="" />
+            </attachment>
+          </item>
+        </slotTimelines>
+        <drawOrder>
+          <item time="0.5">
+            <order>
+              <item value="2" />
+              <item value="1" />
+              <item value="0" />
+            </order>
+          </item>
+          <item time="0.75">
+            <order />
+          </item>
+        </drawOrder>
+        <events>
+          <item name="step" time="0.25" intValue="7" floatValue="1.5" stringValue="left" />
+          <item name="land" time="1" intValue="0" floatValue="0" stringValue="" />
+        </events>
+      </item>
+      <item name="idle" duration="2">
+        <boneTimelines>
+          <item bone="1">
+            <rotate>
+              <item time="0" v0="0" v1="0" v2="0" v3="0" curve="Linear" cx1="0" cy1="0" cx2="1" cy2="1" />
+              <item time="1" v0="8" v1="0" v2="0" v3="0" curve="Linear" cx1="0" cy1="0" cx2="1" cy2="1" />
+              <item time="2" v0="0" v1="0" v2="0" v3="0" curve="Linear" cx1="0" cy1="0" cx2="1" cy2="1" />
+            </rotate>
+            <translate />
+            <scale />
+            <shear />
+          </item>
+        </boneTimelines>
+        <slotTimelines />
+        <drawOrder />
+        <events />
+      </item>
+    </clips>
+  </skeleton>
+</root>

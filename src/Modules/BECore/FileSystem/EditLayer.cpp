@@ -21,6 +21,11 @@ namespace BECore {
             return handler;
         }
 
+        MoveOnlyFunction<Path()>& EditorFilesHandler() {
+            static MoveOnlyFunction<Path()> handler;
+            return handler;
+        }
+
         MoveOnlyFunction<EditLayerBase()>& BaseHandler() {
             static MoveOnlyFunction<EditLayerBase()> handler;
             return handler;
@@ -49,6 +54,13 @@ namespace BECore {
             return TakeText(static_cast<char*>(EM_ASM_PTR({
                 var edits = Module.bagiEdits;
                 return stringToNewUTF8(edits && typeof edits.directory === 'string' ? edits.directory : '');
+            })));
+        }
+
+        String PageEditorFilesDirectory() {
+            return TakeText(static_cast<char*>(EM_ASM_PTR({
+                var edits = Module.bagiEdits;
+                return stringToNewUTF8(edits && typeof edits.editorDirectory === 'string' ? edits.editorDirectory : '');
             })));
         }
 
@@ -148,6 +160,22 @@ namespace BECore {
 #else
         return {};
 #endif
+    }
+
+    Path WebEditorFilesDirectory() {
+        if (const auto& handler = EditorFilesHandler()) {
+            return handler();
+        }
+#ifdef __EMSCRIPTEN__
+        CheckOwner();
+        return Path(PageEditorFilesDirectory());
+#else
+        return {};
+#endif
+    }
+
+    void SetWebEditorFilesDirectoryHandler(MoveOnlyFunction<Path()> handler) {
+        EditorFilesHandler() = std::move(handler);
     }
 
     EditLayerState GetEditLayerState() {

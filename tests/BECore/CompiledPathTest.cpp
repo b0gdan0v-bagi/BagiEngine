@@ -6,6 +6,7 @@
 #include <BECore/PropertyAccessTest.h>
 #include <BECore/Reflection/CompiledPath.h>
 #include <BECore/TypeRegistryTest.h>
+#include <Common/AllocCheck.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <gtest/gtest.h>
@@ -358,6 +359,78 @@ namespace BECore::Tests {
         // Mutable is the unchecked write
         locked->Mutable(&guarded) = 99;
         EXPECT_EQ(guarded._locked, 99);
+    }
+
+    TEST(CompiledPathTest, WriteCompiledWritesAndRefusesAsSetProperty) {
+        PaGuarded guarded;
+        PaGuarded byName;
+        const TypeInfo& info = InfoOf("PaGuarded");
+        const TypedRef ref = RefOf(guarded, "PaGuarded");
+        const TypedRef nameRef = RefOf(byName, "PaGuarded");
+
+        const auto check = [&](StringView path, const PropertyValue& value) {
+            const auto compiled = CompilePath(info, path);
+            ASSERT_TRUE(compiled.has_value()) << String(path).c_str();
+            const auto written = WriteCompiled(*compiled, ref, value);
+            const auto expected = SetProperty(nameRef, path, value);
+            ASSERT_EQ(written.has_value(), expected.has_value()) << String(path).c_str();
+            if (!expected.has_value()) {
+                EXPECT_EQ(written.error().code, expected.error().code) << String(path).c_str();
+            }
+            EXPECT_EQ(guarded._ranged, byName._ranged);
+            EXPECT_FLOAT_EQ(guarded._opacity, byName._opacity);
+            EXPECT_EQ(guarded.open.depth, byName.open.depth);
+            EXPECT_EQ(guarded.open.label, byName.open.label);
+            EXPECT_EQ(guarded._frozen.depth, byName._frozen.depth);
+        };
+        const auto integer = [](int64_t value) { return PropertyValue(std::in_place_type<int64_t>, value); };
+        const auto number = [](double value) { return PropertyValue(std::in_place_type<double>, value); };
+
+        check("ranged", integer(10));
+        check("ranged", integer(11));
+        check("ranged", number(2.0));
+        check("opacity", number(0.75));
+        check("opacity", number(std::numeric_limits<double>::infinity()));
+        check("locked", integer(1));
+        check("secret", integer(1));
+        check("sealed", integer(1));
+        check("open.depth", integer(5));
+        check("open.label", PropertyValue(std::in_place_type<String>, "written"));
+        check("frozen.depth", integer(5));
+
+        // The `readonly` of a struct above the object the write by name continues on
+        const auto frozen = CompilePath(info, "frozen.label");
+        ASSERT_TRUE(frozen.has_value());
+        const auto refused = WriteCompiled(*frozen, ref, PropertyValue(std::in_place_type<String>, "no"));
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_EQ(refused.error().code, PropertyErrorCode::read_only);
+        EXPECT_EQ(guarded._frozen.label, "core");
+
+        const auto ranged = CompilePath(info, "ranged");
+        ASSERT_TRUE(ranged.has_value());
+        const auto constant = WriteCompiled(*ranged, TypedRef{ref.object, ref.type, true}, integer(2));
+        ASSERT_FALSE(constant.has_value());
+        EXPECT_EQ(constant.error().code, PropertyErrorCode::read_only);
+
+        PaScalars scalars;
+        const auto other = WriteCompiled(*ranged, RefOf(scalars, "PaScalars"), integer(2));
+        ASSERT_FALSE(other.has_value());
+        EXPECT_EQ(other.error().code, PropertyErrorCode::type_mismatch);
+    }
+
+    TEST(CompiledPathTest, ANumberIsReadAndWrittenByACompiledPathWithoutAllocations) {
+        PaTop top;
+        const TypeInfo& info = InfoOf("PaTop");
+        const TypedRef ref = RefOf(top, "PaTop");
+        // Longer than the small-string buffer, so a text made of it would be seen
+        const auto compiled = CompilePath(info, "middle.core.depth");
+        ASSERT_TRUE(compiled.has_value());
+        const PropertyValue value(std::in_place_type<int64_t>, 8);
+        ExpectNoAllocations([&] {
+            EXPECT_TRUE(WriteCompiled(*compiled, ref, value).has_value());
+            EXPECT_TRUE(ReadCompiled(*compiled, ref).has_value());
+        });
+        EXPECT_EQ(top.middle.core.depth, 8);
     }
 
     TEST(CompiledPathTest, AHandleReadsManyTimesWithoutTheRegistry) {

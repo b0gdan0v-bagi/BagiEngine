@@ -8,9 +8,11 @@ namespace BECore {
 
         constexpr GLsizei kInfoLogBytes = 1024;
 
-        std::expected<GLuint, String> CompileStage(GLenum stage, const char* source) {
+        std::expected<GLuint, String> CompileStage(GLenum stage, StringView source) {
             const GLuint shader = glCreateShader(stage);
-            glShaderSource(shader, 1, &source, nullptr);
+            const char* text = source.data();
+            const auto length = static_cast<GLint>(source.size());
+            glShaderSource(shader, 1, &text, &length);
             glCompileShader(shader);
             GLint compiled = GL_FALSE;
             glGetShaderiv(shader, GL_COMPILE_STATUS, &compiled);

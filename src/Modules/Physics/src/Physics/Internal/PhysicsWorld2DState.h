@@ -5,13 +5,13 @@
 #include <Physics/Box2dTaskBridge.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Internal/ColliderShapeBuilder.h>
+#include <Physics/Internal/PhysicsContactSend.h>
 #include <Physics/Internal/PhysicsDebugGeometry.h>
 #include <Physics/Internal/PhysicsJointBuilder.h>
 #include <Physics/Internal/PhysicsLayers.h>
 #include <Physics/Internal/PhysicsPose.h>
 #include <Physics/Internal/PhysicsRecords.h>
 #include <Physics/Internal/PhysicsRules.h>
-#include <Physics/PhysicsContacts.h>
 #include <box2d/id.h>
 #include <box2d/math_functions.h>
 #include <cstdint>
@@ -72,8 +72,8 @@ namespace BECore {
         PhysicsRecords<PhysicsColliderRecord> colliders;
         PhysicsRecords<PhysicsJointRecord> joints;
         PhysicsLayers layers;
-        Array<Vector<PhysicsContact>, EnumUtils<PhysicsContactKind>::Count()> contacts;  // of the last step, by kind
-        Vector<PhysicsLostShape> lostShapes;                                             // of the shapes destroyed since
+        PhysicsContactArrays contacts;        // of the last step, by kind
+        Vector<PhysicsLostShape> lostShapes;  // of the shapes destroyed since
         Vector<b2ShapeId> shapeScratch;
         String pathSegment;                  // scratch of the paths of the joints
         Vector<b2Vec2> debugChain;           // of the debug draw without a world

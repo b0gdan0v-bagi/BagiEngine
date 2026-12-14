@@ -9,7 +9,7 @@
 
 namespace BECore {
 
-    /// The axis of its node a capsule lies along. Z points into the 2D scene
+    /// The axis of its node a capsule lies along. Z points into the 2D scene, where a capsule along it is a circle
     CORE_ENUM(CapsuleAxis, uint8_t, X, Y, Z)
 
     /**
@@ -17,7 +17,8 @@ namespace BECore {
      * the radius
      *
      * `height` is the length from end to end. A `radius` of 0 is half the side of the node's box across the axis (the smaller side along Z), a
-     * `height` of 0 the side along it.
+     * `height` of 0 the side along it. In a 3D world the capsule lies along any of the three axes, Z too (it is no circle there), and a node's
+     * box has no depth: a radius of 0 is half the smaller side of the box, a height of 0 along Z the smaller side.
      */
     class CapsuleColliderComponent : public ColliderComponent {
         BE_CLASS(CapsuleColliderComponent, ICON = pill, CATEGORY = physics)
@@ -48,7 +49,17 @@ namespace BECore {
             return height != 0.0f ? height : (axis == CapsuleAxis::X ? box.x : box.y);
         }
 
+        /// The radius of the shape in a 3D world: a stored @p radius of 0 is half the smaller side of the box, whatever the axis
+        [[nodiscard]] static float FitRadius3D(float radius, Vec2 box) {
+            return radius != 0.0f ? radius : 0.5f * eastl::min(box.x, box.y);
+        }
+        /// The height in a 3D world: a stored @p height of 0 is the side of the box along @p axis, the smaller side along Z
+        [[nodiscard]] static float FitHeight3D(float height, CapsuleAxis axis, Vec2 box) {
+            return height != 0.0f ? height : (axis == CapsuleAxis::X ? box.x : (axis == CapsuleAxis::Y ? box.y : eastl::min(box.x, box.y)));
+        }
+
         void BuildShape(ColliderShapeBuilder& builder) const override;
+        void BuildShape(ColliderShapeBuilder3D& builder) const override;
 
     private:
         BE_REFLECT_FIELD float _radius = 0.0f;

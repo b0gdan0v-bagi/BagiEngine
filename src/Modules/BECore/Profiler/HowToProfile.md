@@ -49,7 +49,8 @@ cmake --preset macos-release-stats
 cmake --build --preset macos-release-stats --target BagiStress
 # the browser (a game's page: the engine has no web executable of its own)
 python CI/scripts/setup_emsdk.py                       # once per machine
-cmake --preset web-release-stats
+cmake --build --preset macos-release --target <Game>Cook     # the page has no shader tools: a desktop build cooks them
+cmake --preset web-release-stats -DENGINE_WEB_SHADER_DIR=build/macos-release/cooked/<Game>
 cmake --build --preset web-release-stats --target <Game>
 python tools/web/package.py build/web-release-stats/bin dist
 python tools/web/serve.py --root dist                  # http://localhost:8080

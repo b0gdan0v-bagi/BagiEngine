@@ -240,4 +240,27 @@ namespace BECore::Tests {
         });
     }
 
+    TEST_F(InstanceBatchesTest, AViewThatMovesKeepsTheOrderAndAllocatesNothing) {
+        for (int i = 0; i < 32; ++i) {
+            Add(i % 2 == 0 ? _cube : _other, i % 3 == 0 ? _wood : _stone, i % 5 == 0 ? kTranslucent : kOpaque);
+        }
+        Vector<uint8_t> visibility(_list.size(), 0);
+        const auto build = [this, &visibility] { return _batches.Build({_list.data(), _list.size()}, {visibility.data(), visibility.size()}); };
+        build();
+
+        ExpectNoAllocations([&] {
+            // Every instance in both passes, each pass a set of its own, which is the most there is to write, then a narrower one
+            for (size_t i = 0; i < visibility.size(); ++i) {
+                visibility[i] = kDrawnInPicture | kDrawnInShadowMap;
+            }
+            visibility[0] = kDrawnInPicture;
+            EXPECT_FALSE(build());
+            for (size_t i = 0; i < visibility.size(); ++i) {
+                visibility[i] = i % 2 == 0 ? kDrawnInPicture : kDrawnInShadowMap;
+            }
+            EXPECT_FALSE(build());
+        });
+        EXPECT_EQ(_batches.Instances().size(), _list.size());
+    }
+
 }  // namespace BECore::Tests

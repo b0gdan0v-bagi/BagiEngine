@@ -47,13 +47,11 @@ namespace BECore {
 
         constexpr int kMinWindowSize = 64;
 
-        // The sides of env(safe-area-inset-*), in the order of the CSS shorthand
-        constexpr size_t kInsetSides = 4;
-        enum InsetSide : size_t { InsetTop, InsetRight, InsetBottom, InsetLeft };
-        using Insets = Array<double, kInsetSides>;
-
-        // The insets of the page as of the last change; the safe area is derived from them on demand. One window per page.
-        Insets lastInsets{};
+        // The indices of WebCanvas::_insets: the order of the four HEAPF64 writes of ReadInsets, which is the CSS shorthand's
+        constexpr size_t kInsetTop = 0;
+        constexpr size_t kInsetRight = 1;
+        constexpr size_t kInsetBottom = 2;
+        constexpr size_t kInsetLeft = 3;
 
         // The page goes fullscreen through the shell (requestFullscreen on the document element), SDL's own fullscreen is the canvas
         // The JavaScript of EM_ASM is stringized as it stands, so clang-format must not touch it (it splits === into == =)
@@ -96,49 +94,8 @@ namespace BECore {
         }
         // clang-format on
 
-        // Reads the insets and, when they differ from the last read, tells the engine the way SDL's own change reaches it
-        void RefreshInsets(SDL_Window* window, bool announce) {
-            Insets insets{};
-            ReadInsets(insets.data());
-            for (double& inset : insets) {
-                inset = std::isfinite(inset) && inset > 0.0 ? inset : 0.0;  // an unreadable value is no inset
-            }
-            if (insets == lastInsets) {
-                return;
-            }
-            lastInsets = insets;
-            if (announce) {
-                SDL_Event event{};
-                event.type = SDL_EVENT_WINDOW_SAFE_AREA_CHANGED;
-                event.window.windowID = SDL_GetWindowID(window);
-                SDL_PushEvent(&event);  // SDLEventsProvider turns it into SafeAreaChangedEvent
-            }
-        }
-
-        void FitWindowToPage(SDL_Window* window, double innerWidth, double innerHeight) {
-            // SDL's own fullscreen (the canvas) is the size of the screen and its driver sizes the canvas itself. The page
-            // in fullscreen is another matter: SDL sets SDL_WINDOW_FULLSCREEN for it too (its handler reacts to any element),
-            // but the canvas has to follow the page, so the flag is not what decides here
-            if (IsCanvasFullscreen()) {
-                return;
-            }
-            const WebCanvasSize size = FitWindowSize(innerWidth, innerHeight, kMinWindowSize, kMinWindowSize);
-            if (!SDL_SetWindowSize(window, size.width, size.height)) {
-                LOG_WARNING("[SDLWebCanvas] SDL_SetWindowSize({}, {}) failed: {}", size.width, size.height, SDL_GetError());
-            }
-        }
-
-        void FitAndRefresh(SDL_Window* window, bool announce) {
-            FitWindowToPage(window, InnerWidth(), InnerHeight());
-            RefreshInsets(window, announce);
-        }
-
         EM_BOOL OnPageResize(int /*eventType*/, const EmscriptenUiEvent* event, void* userData) {
-            auto* window = static_cast<SDL_Window*>(userData);
-            FitWindowToPage(window, event->windowInnerWidth, event->windowInnerHeight);
-            RefreshInsets(window, true);
-            // A resized canvas is empty, whether or not SDL sends an event for it: the same after the two changes of the page below
-            WakeMainLoop();
+            static_cast<WebCanvas*>(userData)->OnPageResized(event->windowInnerWidth, event->windowInnerHeight);
             return false;  // the result only decides preventDefault; SDL's own resize handler gets the event as well
         }
 
@@ -146,29 +103,77 @@ namespace BECore {
         // and does not resize the canvas (SDL_UpdateFullscreenMode). This handler is registered after SDL's, so it runs
         // after it and puts the size of the page back; the browser's own resize may come before the change or stale
         EM_BOOL OnFullscreenChange(int /*eventType*/, const EmscriptenFullscreenChangeEvent* /*event*/, void* userData) {
-            FitAndRefresh(static_cast<SDL_Window*>(userData), true);
-            WakeMainLoop();
+            static_cast<WebCanvas*>(userData)->OnPageChanged();
             return false;
         }
 
         EM_BOOL OnOrientationChange(int /*eventType*/, const EmscriptenOrientationChangeEvent* /*event*/, void* userData) {
-            FitAndRefresh(static_cast<SDL_Window*>(userData), true);
-            WakeMainLoop();
+            static_cast<WebCanvas*>(userData)->OnPageChanged();
             return false;
         }
 
     }  // namespace
 
-    void InstallWebCanvasResize(SDL_Window* window) {
+    void WebCanvas::Install(SDL_Window* window) {
+        _window = window;
         // The page size at the start (the window of the config is only a start size), then on every change of the page
-        FitAndRefresh(window, false);
-        emscripten_set_resize_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, window, false, &OnPageResize);
-        emscripten_set_fullscreenchange_callback(EMSCRIPTEN_EVENT_TARGET_DOCUMENT, window, false, &OnFullscreenChange);
-        emscripten_set_orientationchange_callback(window, false, &OnOrientationChange);
+        FitAndRefresh(false);
+        emscripten_set_resize_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, this, false, &OnPageResize);
+        emscripten_set_fullscreenchange_callback(EMSCRIPTEN_EVENT_TARGET_DOCUMENT, this, false, &OnFullscreenChange);
+        emscripten_set_orientationchange_callback(this, false, &OnOrientationChange);
     }
 
-    WebSafeArea GetWebSafeArea(double width, double height) {
-        return SafeAreaFromInsets(width, height, lastInsets[InsetTop], lastInsets[InsetRight], lastInsets[InsetBottom], lastInsets[InsetLeft]);
+    WebSafeArea WebCanvas::GetSafeArea(double width, double height) const {
+        return SafeAreaFromInsets(width, height, _insets[kInsetTop], _insets[kInsetRight], _insets[kInsetBottom], _insets[kInsetLeft]);
+    }
+
+    void WebCanvas::OnPageResized(double innerWidth, double innerHeight) {
+        FitWindow(innerWidth, innerHeight);
+        RefreshInsets(true);
+        // A resized canvas is empty, whether or not SDL sends an event for it: the same after the two changes of the page below
+        WakeMainLoop();
+    }
+
+    void WebCanvas::OnPageChanged() {
+        FitAndRefresh(true);
+        WakeMainLoop();
+    }
+
+    void WebCanvas::FitWindow(double innerWidth, double innerHeight) const {
+        // SDL's own fullscreen (the canvas) is the size of the screen and its driver sizes the canvas itself. The page
+        // in fullscreen is another matter: SDL sets SDL_WINDOW_FULLSCREEN for it too (its handler reacts to any element),
+        // but the canvas has to follow the page, so the flag is not what decides here
+        if (IsCanvasFullscreen()) {
+            return;
+        }
+        const WebCanvasSize size = FitWindowSize(innerWidth, innerHeight, kMinWindowSize, kMinWindowSize);
+        if (!SDL_SetWindowSize(_window, size.width, size.height)) {
+            LOG_WARNING("[SDLWebCanvas] SDL_SetWindowSize({}, {}) failed: {}", size.width, size.height, SDL_GetError());
+        }
+    }
+
+    // Reads the insets and, when they differ from the last read, tells the engine the way SDL's own change reaches it
+    void WebCanvas::RefreshInsets(bool announce) {
+        Array<double, kInsetSides> insets{};
+        ReadInsets(insets.data());
+        for (double& inset : insets) {
+            inset = std::isfinite(inset) && inset > 0.0 ? inset : 0.0;  // an unreadable value is no inset
+        }
+        if (insets == _insets) {
+            return;
+        }
+        _insets = insets;
+        if (announce) {
+            SDL_Event event{};
+            event.type = SDL_EVENT_WINDOW_SAFE_AREA_CHANGED;
+            event.window.windowID = SDL_GetWindowID(_window);
+            SDL_PushEvent(&event);  // SDLEventsProvider turns it into SafeAreaChangedEvent
+        }
+    }
+
+    void WebCanvas::FitAndRefresh(bool announce) {
+        FitWindow(InnerWidth(), InnerHeight());
+        RefreshInsets(announce);
     }
 #endif
 

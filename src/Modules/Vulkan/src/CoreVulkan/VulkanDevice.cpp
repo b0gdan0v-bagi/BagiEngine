@@ -1,6 +1,8 @@
 #include "VulkanDevice.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <CoreVulkan/VulkanFramePolicy.h>
+#include <CoreVulkan/VulkanResult.h>
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
 #include <SDL3/SDL_vulkan.h>
@@ -92,8 +94,7 @@ namespace BECore {
         if (result == VK_ERROR_INCOMPATIBLE_DRIVER) {
             return std::unexpected(VulkanDeviceError::NoDriver);
         }
-        if (result != VK_SUCCESS) {
-            LOG_ERROR("Vulkan: vkCreateInstance failed with VkResult {}", static_cast<int>(result));
+        if (!VulkanSucceeded(result, "vkCreateInstance")) {
             return std::unexpected(VulkanDeviceError::Failed);
         }
         return {};
@@ -109,8 +110,7 @@ namespace BECore {
         if (result == VK_SUCCESS) {
             result = vkEnumeratePhysicalDevices(_instance, &count, devices.data());
         }
-        if (result != VK_SUCCESS) {
-            LOG_ERROR("Vulkan: vkEnumeratePhysicalDevices failed with VkResult {}", static_cast<int>(result));
+        if (!VulkanSucceeded(result, "vkEnumeratePhysicalDevices")) {
             return std::unexpected(VulkanDeviceError::Failed);
         }
 
@@ -280,13 +280,22 @@ namespace BECore {
         Vector<VkQueueFamilyProperties> families(count);
         vkGetPhysicalDeviceQueueFamilyProperties(device, &count, families.data());
 
+        bool queryFailed = false;
         for (uint32_t i = 0; i < count; ++i) {
             if (families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) {
                 indices.graphicsFamily = i;
             }
 
+            // A failed query counts as no present support; only the first failing family is logged, not one line per family
             VkBool32 presentSupport = VK_FALSE;
-            vkGetPhysicalDeviceSurfaceSupportKHR(device, i, surface, &presentSupport);
+            const VkResult supportResult = vkGetPhysicalDeviceSurfaceSupportKHR(device, i, surface, &presentSupport);
+            if (supportResult != VK_SUCCESS) {
+                if (!queryFailed) {
+                    static_cast<void>(VulkanSucceeded(supportResult, "vkGetPhysicalDeviceSurfaceSupportKHR"));
+                }
+                queryFailed = true;
+                presentSupport = VK_FALSE;
+            }
             if (presentSupport) {
                 indices.presentFamily = i;
             }
@@ -310,14 +319,15 @@ namespace BECore {
             }
         }
 
-        VkSurfaceCapabilitiesKHR caps{};
-        vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device, surface, &caps);
-
         uint32_t formatCount = 0;
-        vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, &formatCount, nullptr);
+        if (!VulkanSucceeded(vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, &formatCount, nullptr), "vkGetPhysicalDeviceSurfaceFormatsKHR")) {
+            return false;
+        }
 
         uint32_t presentModeCount = 0;
-        vkGetPhysicalDeviceSurfacePresentModesKHR(device, surface, &presentModeCount, nullptr);
+        if (!VulkanSucceeded(vkGetPhysicalDeviceSurfacePresentModesKHR(device, surface, &presentModeCount, nullptr), "vkGetPhysicalDeviceSurfacePresentModesKHR")) {
+            return false;
+        }
 
         return formatCount > 0 && presentModeCount > 0;
     }
@@ -342,16 +352,14 @@ namespace BECore {
         allocInfo.commandBufferCount = 1;
 
         VkCommandBuffer cmd = VK_NULL_HANDLE;
-        if (const VkResult result = vkAllocateCommandBuffers(_device, &allocInfo, &cmd); result != VK_SUCCESS) {
-            LOG_ERROR("VulkanDevice: vkAllocateCommandBuffers failed with VkResult {}", static_cast<int>(result));
+        if (!VulkanSucceeded(vkAllocateCommandBuffers(_device, &allocInfo, &cmd), "vkAllocateCommandBuffers")) {
             return VK_NULL_HANDLE;
         }
 
         VkCommandBufferBeginInfo beginInfo{};
         beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
         beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-        if (const VkResult result = vkBeginCommandBuffer(cmd, &beginInfo); result != VK_SUCCESS) {
-            LOG_ERROR("VulkanDevice: vkBeginCommandBuffer failed with VkResult {}", static_cast<int>(result));
+        if (!VulkanSucceeded(vkBeginCommandBuffer(cmd, &beginInfo), "vkBeginCommandBuffer")) {
             vkFreeCommandBuffers(_device, pool, 1, &cmd);
             return VK_NULL_HANDLE;
         }
@@ -360,26 +368,39 @@ namespace BECore {
     }
 
     bool VulkanDevice::EndSingleTimeCommands(VkCommandPool pool, VkCommandBuffer cmd) const {
-        VkSubmitInfo submitInfo{};
-        submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-        submitInfo.commandBufferCount = 1;
-        submitInfo.pCommandBuffers = &cmd;
+        bool finished = false;
+        if (VulkanSucceeded(vkEndCommandBuffer(cmd), "vkEndCommandBuffer")) {
+            // The fence of this submit signals after everything submitted earlier on the queue, so a wait on it ends when the upload has run
+            VkFenceCreateInfo fenceInfo{};
+            fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+            VkFence fence = VK_NULL_HANDLE;
+            const bool hasFence = VulkanSucceeded(vkCreateFence(_device, &fenceInfo, nullptr, &fence), "vkCreateFence");
 
-        VkResult result = vkEndCommandBuffer(cmd);
-        if (result != VK_SUCCESS) {
-            LOG_ERROR("VulkanDevice: vkEndCommandBuffer failed with VkResult {}", static_cast<int>(result));
-        } else {
-            result = vkQueueSubmit(_graphicsQueue, 1, &submitInfo, VK_NULL_HANDLE);
-            if (result != VK_SUCCESS) {
-                LOG_ERROR("VulkanDevice: vkQueueSubmit failed with VkResult {}", static_cast<int>(result));
-            } else {
-                // Only a submit that was accepted can be waited for
-                vkQueueWaitIdle(_graphicsQueue);
+            VkSubmitInfo submitInfo{};
+            submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+            submitInfo.commandBufferCount = 1;
+            submitInfo.pCommandBuffers = &cmd;
+
+            // Only a submit that was accepted can be waited for
+            if (VulkanSucceeded(vkQueueSubmit(_graphicsQueue, 1, &submitInfo, hasFence ? fence : VK_NULL_HANDLE), "vkQueueSubmit")) {
+                if (hasFence) {
+                    finished = VulkanSucceeded(vkWaitForFences(_device, 1, &fence, VK_TRUE, VulkanFramePolicy::kFenceTimeoutNs), "vkWaitForFences");
+                }
+                if (!hasFence || !finished) {
+                    // The submit may still read what the caller frees right after the return (its staging buffer), so
+                    // the old queue-wide wait stands in for the fence that could not be made or waited for
+                    const bool idle = VulkanSucceeded(vkQueueWaitIdle(_graphicsQueue), "vkQueueWaitIdle");
+                    // A fence that was waited for in vain stays a failure: the work may not have run
+                    finished = !hasFence && idle;
+                }
+            }
+            if (hasFence) {
+                vkDestroyFence(_device, fence, nullptr);
             }
         }
 
         vkFreeCommandBuffers(_device, pool, 1, &cmd);
-        return result == VK_SUCCESS;
+        return finished;
     }
 
 }  // namespace BECore

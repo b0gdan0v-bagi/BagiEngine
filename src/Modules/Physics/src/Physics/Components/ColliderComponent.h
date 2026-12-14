@@ -11,7 +11,10 @@
 namespace BECore {
 
     class ColliderShapeBuilder;
+    class SceneNode;
+    class ColliderShapeBuilder3D;
     class PhysicsWorld2D;
+    class PhysicsWorld3D;
 
     /**
      * @brief The base of a shape of a body: that of the RigidBodyComponent of its node, else of the nearest node above with one; without one, and
@@ -20,6 +23,9 @@ namespace BECore {
      * The geometry is measured from the centre of the node's box moved by `offset`, in the space of the node, and is scaled by its scale and by
      * those of the nodes up to the body and above it; the scales between its node and the node of the body are even and positive, else no shape
      * is made. Two shapes meet when the layer of each is in the mask of the other.
+     *
+     * The shapes of sizes are the sphere, box and capsule (both worlds), the 2D polygon and chain, and in 3D alone the convex hull and the mesh of a
+     * model (`ModelColliderComponent`). A shape of a world the scene has not gets an error and no shape.
      *
      * With `reportContacts` the collider is told of its contacts by a PhysicsContactEvent (`Physics/PhysicsContacts.h`).
      *
@@ -46,17 +52,18 @@ namespace BECore {
         [[nodiscard]] Vec3 GetOffset() const {
             return _offset;
         }
-        /// In kilograms per square metre: what the mass of a dynamic body is made of
+        /// In kilograms per square metre in a 2D world and per cubic metre in a 3D one: what the mass of a dynamic body is made of
         [[nodiscard]] float GetDensity() const {
             return _density;
         }
+        /// In a 3D world a body has one friction and one restitution, those of its first collider that has a shape
         [[nodiscard]] float GetFriction() const {
             return _friction;
         }
         [[nodiscard]] float GetRestitution() const {
             return _restitution;
         }
-        /// True for a shape that pushes nothing and nothing pushes
+        /// True for a shape that pushes nothing and nothing pushes; a 3D world makes no shape of one yet, and warns
         [[nodiscard]] bool IsSensor() const {
             return _sensor;
         }
@@ -89,9 +96,16 @@ namespace BECore {
 
         /// Gives @p builder the geometry of the shape
         virtual void BuildShape(ColliderShapeBuilder& builder) const = 0;
+        /// Gives @p builder the geometry of the shape in a 3D world; the default gives none, for a shape that only a 2D world has
+        virtual void BuildShape(ColliderShapeBuilder3D& builder) const;
+        /// The file the shape of @p node (this collider's node) is made from: empty for a shape of sizes, the model of a ModelColliderComponent. The
+        /// 3D sync compares it at every step, so a collider made from a model is made anew when it changes
+        [[nodiscard]] virtual PoolString GetModelPath(const SceneNode& node) const;
+        /// True for a shape that only a 3D world makes: with no world to ask (a node file) its findings are those of a 3D one
+        [[nodiscard]] virtual bool IsThreeDimensionalOnly() const;
 
     private:
-        template <typename Record>
+        template <typename Record, bool kIn3D>
         friend class PhysicsRecords;
 
         BE_REFLECT_FIELD PhysicsVec3 _offset;
@@ -106,8 +120,11 @@ namespace BECore {
         BE_REFLECT_FIELD float _hitActionMinSpeed = 0.0f;
         BE_REFLECT_FIELD PoolString _collisionLayer;
         BE_REFLECT_FIELD Vector<PoolString> _collisionMask;
-        PhysicsWorld2D* _world = nullptr;  // where this component is registered
-        uint32_t _physicsRecord = 0;       // its record there
+        // Registered with the 2D and the 3D system of its scene alike: the one whose world component the scene has runs
+        PhysicsWorld2D* _world = nullptr;
+        PhysicsWorld3D* _world3D = nullptr;
+        uint32_t _physicsRecord = 0;    // its record in _world
+        uint32_t _physicsRecord3D = 0;  // and in _world3D
     };
 
 }  // namespace BECore

@@ -15,6 +15,12 @@
       type="AssetPanelWidget"
       asset="ViewportToolbarPanel" />
     <widget
+      type="AssetPanelWidget"
+      asset="PhoneBarPanel" />
+    <widget
+      type="AssetPanelWidget"
+      asset="ChatBarPanel" />
+    <widget
       type="EditorLayoutWidget" />
     <widget
       type="AssetPanelWidget"
@@ -90,6 +96,9 @@
     <widget
       type="AssetPanelWidget"
       asset="ActivityPanel" />
+    <widget
+      type="AssetPanelWidget"
+      asset="AgentChatPanel" />
     <widget
       type="AssetPanelWidget"
       asset="HistoryPanel" />

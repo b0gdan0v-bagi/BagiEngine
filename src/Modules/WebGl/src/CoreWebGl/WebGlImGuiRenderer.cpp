@@ -48,7 +48,12 @@ namespace BECore {
     }  // namespace
 
     bool WebGlImGuiRenderer::Start(uint32_t maxTextureSide) {
-        const std::expected<uint32_t, String> program = LinkWebGlProgram(GetWebGlImGuiShaderSources());
+        const Optional<WebGlShaderSources> sources = GetWebGlImGuiShaderSources();
+        if (!sources) {
+            LOG_ERROR("WebGL: ImGui's program: the shader library has no GlslEs form of ImGui");
+            return false;
+        }
+        const std::expected<uint32_t, String> program = LinkWebGlProgram(*sources);
         if (!program) {
             LOG_ERROR("WebGL: ImGui's program: {}", program.error());
             return false;

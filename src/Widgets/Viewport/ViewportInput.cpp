@@ -44,6 +44,15 @@ namespace BECore {
         return (ctrl ? kSelectionModifierCtrl : 0u) | (shift ? kSelectionModifierShift : 0u);
     }
 
+    void HoldBackTouchClick(ViewportPointerFrame& frame, bool tap) {
+        constexpr int kLeft = 0;
+        frame.clicked[kLeft] = tap;
+        frame.released[kLeft] = tap;
+        if (tap && frame.clicks[kLeft] == 0) {
+            frame.clicks[kLeft] = 1;
+        }
+    }
+
     bool ViewportPointer::IsGameHeld() const {
         return eastl::any_of(std::begin(_held), std::end(_held), [](ViewportPressTarget held) { return held == ViewportPressTarget::Game; });
     }

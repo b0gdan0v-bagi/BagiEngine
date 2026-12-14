@@ -1,7 +1,8 @@
 #include "PropertyAccess.h"
 
+#include <BECore/PoolString/PoolStringEntry.h>
 #include <BECore/Reflection/IPropertyVisitor.h>
-#include <cmath>
+#include <BECore/Reflection/LeafConvert.h>
 
 namespace BECore {
 
@@ -37,19 +38,6 @@ namespace BECore {
                 return ParseDigits(label.substr(1, label.size() - 2), parsed) && parsed == index;
             }
             return inElements && ParseDigits(label, parsed) && parsed == index;
-        }
-
-        StringView KindName(const PropertyValue& value) {
-            if (std::holds_alternative<bool>(value)) {
-                return "a bool";
-            }
-            if (std::holds_alternative<int64_t>(value) || std::holds_alternative<uint64_t>(value)) {
-                return "an integer";
-            }
-            if (std::holds_alternative<double>(value)) {
-                return "a number";
-            }
-            return "a string";
         }
 
         /// The edit of the list a path names, made in place of a read or a write of a leaf
@@ -125,11 +113,12 @@ namespace BECore {
                     SetResult<bool>(value);
                     return false;
                 }
-                if (const bool* given = std::get_if<bool>(_value)) {
-                    value = *given;
-                    return true;
+                const auto given = ConvertLeaf<bool>(*_value);
+                if (!given) {
+                    return Fail(given.error());
                 }
-                return Mismatch("a bool");
+                value = *given;
+                return true;
             }
 
             bool Visit(StringView name, int8_t& value) override {
@@ -178,7 +167,11 @@ namespace BECore {
                 if (!_options.allowInterning) {
                     return Fail(PropertyErrorCode::interning, "writing a PoolString interns the text and the pool never frees, so it is not allowed here");
                 }
-                value = PoolString::Intern(StringView(text->data(), text->size()));
+                const StringView given(text->data(), text->size());
+                if (_options.internBudget != nullptr && !_options.internBudget->Take(given)) {
+                    return Fail(PropertyErrorCode::interning, "the new texts this writer may add to the PoolString pool, which never frees, are spent");
+                }
+                value = PoolString::Intern(given);
                 return true;
             }
 
@@ -320,8 +313,12 @@ namespace BECore {
                 return false;
             }
 
+            bool Fail(const LeafRefusal& refusal) {
+                return Fail(refusal.code, refusal.reason);
+            }
+
             bool Mismatch(StringView expected) {
-                return Fail(PropertyErrorCode::type_mismatch, Format("the field takes {}, got {}", expected, KindName(*_value)));
+                return Fail(LeafMismatch("field", expected, *_value));
             }
 
             template <typename T>
@@ -501,10 +498,8 @@ namespace BECore {
                     return true;
                 }
                 const FieldAttributes& innermost = _fields[(_openFields < _fields.size() ? _openFields : _fields.size()) - 1];
-                if (innermost.hasRange && !(value >= innermost.rangeMin && value <= innermost.rangeMax)) {
-                    return Fail(PropertyErrorCode::out_of_range, Format("{} is outside the range {}..{}", value, innermost.rangeMin, innermost.rangeMax));
-                }
-                return true;
+                const auto inside = CheckLeafRange(innermost, value);
+                return inside.has_value() || Fail(inside.error());
             }
 
             template <typename T>
@@ -520,25 +515,7 @@ namespace BECore {
                     }
                     return false;
                 }
-                T candidate{};
-                if (const int64_t* signedValue = std::get_if<int64_t>(_value)) {
-                    if (!std::in_range<T>(*signedValue)) {
-                        return Fail(PropertyErrorCode::out_of_range, Format("{} does not fit the field", *signedValue));
-                    }
-                    candidate = static_cast<T>(*signedValue);
-                } else if (const uint64_t* unsignedValue = std::get_if<uint64_t>(_value)) {
-                    if (!std::in_range<T>(*unsignedValue)) {
-                        return Fail(PropertyErrorCode::out_of_range, Format("{} does not fit the field", *unsignedValue));
-                    }
-                    candidate = static_cast<T>(*unsignedValue);
-                } else {
-                    return Mismatch("an integer");
-                }
-                if (!InRange(static_cast<double>(candidate))) {
-                    return false;
-                }
-                field = candidate;
-                return true;
+                return AssignNumber(field);
             }
 
             template <typename T>
@@ -550,27 +527,20 @@ namespace BECore {
                     SetResult<double>(static_cast<double>(field));
                     return false;
                 }
-                double wide = 0.0;
-                if (const double* number = std::get_if<double>(_value)) {
-                    wide = *number;
-                } else if (const int64_t* signedValue = std::get_if<int64_t>(_value)) {
-                    wide = static_cast<double>(*signedValue);
-                } else if (const uint64_t* unsignedValue = std::get_if<uint64_t>(_value)) {
-                    wide = static_cast<double>(*unsignedValue);
-                } else {
-                    return Mismatch("a number");
+                return AssignNumber(field);
+            }
+
+            /// The write of a number: the conversion, then the `range`
+            template <typename T>
+            bool AssignNumber(T& field) {
+                const auto candidate = ConvertLeaf<T>(*_value);
+                if (!candidate) {
+                    return Fail(candidate.error());
                 }
-                if (!std::isfinite(wide)) {
-                    return Fail(PropertyErrorCode::out_of_range, "the number is not finite");
-                }
-                if (std::fabs(wide) > static_cast<double>(std::numeric_limits<T>::max())) {
-                    return Fail(PropertyErrorCode::out_of_range, Format("{} is beyond what the field holds", wide));
-                }
-                const T candidate = static_cast<T>(wide);
-                if (!InRange(static_cast<double>(candidate))) {
+                if (!InRange(static_cast<double>(*candidate))) {
                     return false;
                 }
-                field = candidate;
+                field = *candidate;
                 return true;
             }
 
@@ -612,6 +582,19 @@ namespace BECore {
         }
 
     }  // namespace
+
+    bool InternBudget::Take(StringView text) {
+        if (PoolString::Find(text)) {
+            return true;
+        }
+        const size_t taken = Details::PoolEntryBytes(text.size());
+        if (taken > bytes) {
+            refused = true;
+            return false;
+        }
+        bytes -= taken;
+        return true;
+    }
 
     std::expected<PropertyValue, PropertyError> GetProperty(TypedRef root, const PropertyPath& path) {
         PathVisitor visitor(path, nullptr, SetOptions{});

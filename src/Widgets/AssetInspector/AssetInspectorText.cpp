@@ -1,6 +1,7 @@
 #include "AssetInspectorText.h"
 
 #include <Widgets/ImGuiTheme.h>
+#include <cfloat>
 #include <imgui.h>
 
 namespace BECore {
@@ -15,6 +16,11 @@ namespace BECore {
 
     void DrawAssetWarning(StringView text) {
         DrawAssetLine(GetImGuiPalette().warning, text);
+    }
+
+    bool BeginAssetList(const char* id, float lines) {
+        ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, ImGui::GetTextLineHeightWithSpacing() * lines));
+        return ImGui::BeginChild(id, ImVec2(0.0f, 0.0f), ImGuiChildFlags_AutoResizeY);
     }
 
 }  // namespace BECore

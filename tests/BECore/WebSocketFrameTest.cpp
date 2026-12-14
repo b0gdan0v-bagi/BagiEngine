@@ -60,7 +60,7 @@ namespace BECore::Tests {
         }
 
         /// The frames of @p frames put into a fresh parser in one piece
-        void ExpectViolationOf(const Vector<uint8_t>& frames, uint16_t closeCode, size_t maxMessageBytes = ControlService::kMaxRequestBytes) {
+        void ExpectViolationOf(const Vector<uint8_t>& frames, uint16_t closeCode, size_t maxMessageBytes = kWebSocketDefaultMaxMessageBytes) {
             WebSocketFrameParser parser(maxMessageBytes);
             parser.Feed(AsSpan(frames));
             ExpectViolation(parser, closeCode);
@@ -350,9 +350,19 @@ namespace BECore::Tests {
         EXPECT_EQ(TextOf(PopMessage(parser)), "0123456789");
     }
 
+    TEST(WebSocketFrameTest, ParserGivenNoLimitTakesTheDefaultOfTheTransport) {
+        WebSocketFrameParser atTheLimit;
+        atTheLimit.Feed(AsSpan(EncodeTextFrame(String(kWebSocketDefaultMaxMessageBytes, 'x'), kMask)));
+        EXPECT_EQ(PopMessage(atTheLimit).payload.size(), kWebSocketDefaultMaxMessageBytes);
+
+        WebSocketFrameParser overTheLimit;
+        overTheLimit.Feed(AsSpan(EncodeTextFrame(String(kWebSocketDefaultMaxMessageBytes + 1, 'x'), kMask)));
+        ExpectViolation(overTheLimit, WebSocketCloseCode::kMessageTooBig);
+    }
+
     TEST(WebSocketFrameTest, LimitIsCheckedOnTheAnnouncedLengthBeforeThePayloadArrives) {
         // The header of a frame that announces a megabyte more than the limit, and nothing after it
-        const uint64_t length = ControlService::kMaxRequestBytes + 1;
+        const uint64_t length = kWebSocketDefaultMaxMessageBytes + 1;
         Vector<uint8_t> header = Bytes({0x81, 0xFF});
         for (int shift = 56; shift >= 0; shift -= 8) {
             header.push_back(static_cast<uint8_t>(length >> shift));
@@ -669,7 +679,7 @@ namespace BECore::Tests {
     }
 
     TEST(WebSocketFrameTest, ViewsReadAServersUnmaskedFrames) {
-        WebSocketFrameParser parser(ControlService::kMaxRequestBytes, WebSocketPeer::Server);
+        WebSocketFrameParser parser(kWebSocketDefaultMaxMessageBytes, WebSocketPeer::Server);
         parser.Feed(AsSpan(EncodeTextFrame("from the server")));
         EXPECT_EQ(TextOf(PopMessageView(parser)), "from the server");
     }

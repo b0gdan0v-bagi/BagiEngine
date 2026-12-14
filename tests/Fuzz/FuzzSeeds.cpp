@@ -619,6 +619,10 @@ namespace BECore::Fuzz {
         AddRoomAndControlSeeds(seeds);
         AddUiSeeds(seeds);
         AddJsonSeeds(seeds);
+        AddSkeletonSeeds(seeds);
+        AddClipSeeds(seeds);
+        AddShaderSeeds(seeds);
+        AddScriptSeeds(seeds);
         return seeds;
     }
 

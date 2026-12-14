@@ -50,7 +50,7 @@ namespace BECore {
          *         `account_in_room` (a member has the account already: one account, one seat), `internal_error` (no free token in a bounded
          *         number of tries: a broken RandomFn).
          */
-        [[nodiscard]] std::expected<RoomMemberJoined, ControlError> AddMember(StringView name, RoomTime now, StringView account = {});
+        [[nodiscard]] std::expected<RoomMemberJoined, ControlError> AddMember(StringView name, StringView account = {});
 
         /// Removes a member of a room in the lobby: the seat is free again, and when it was the host, the host passes to the human
         /// of the lowest seat. False (and nothing changes) for an unknown player or a room that has started (see Leave).

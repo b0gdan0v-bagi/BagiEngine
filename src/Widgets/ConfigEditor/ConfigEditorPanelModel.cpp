@@ -16,6 +16,8 @@ namespace BECore {
 
     void ConfigEditorPanelModel::Initialize() {
         _store.Initialize();
+        // The documents of the content roots a game registered are configs of the list; the manager does not load them itself
+        _store.GetConfigManager().LoadContentRoots();
         _storeHandle = ConfigDocumentStoreRegistry::GetInstance().Register(_store);
         _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); });
         _contentDocuments = CoreManager::GetContentDocuments().Add(_documentSource);

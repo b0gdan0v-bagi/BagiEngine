@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "types": [
+    {
+      "name": "Weapon",
+      "fields": [{"name": "ammo", "type": {"kind": "uint32"}, "attributes": {}}],
+      "methods": []
+    },
+    {
+      "name": "Actor",
+      "fields": [
+        {"name": "hp", "type": {"kind": "int32"}, "attributes": {"tooltip": "Hit points,\nzero is dead", "range": [0.0, 100.0]}},
+        {"name": "Reset", "type": {"kind": "bool"}, "attributes": {}}
+      ],
+      "methods": [
+        {"name": "Heal", "callable": true, "isConst": false, "params": [{"name": "amount", "type": {"kind": "int32"}}], "result": {"kind": "void"}}
+      ]
+    },
+    {
+      "name": "Player",
+      "parent": "Actor",
+      "fields": [
+        {"name": "speed", "type": {"kind": "float"}, "attributes": {"readonly": true}},
+        {"name": "secret", "type": {"kind": "string"}, "attributes": {"hidden": true}},
+        {"name": "mode", "type": {"kind": "enum", "values": ["Idle", "Run"]}, "attributes": {}},
+        {"name": "weapon", "type": {"kind": "object", "object": "Weapon"}, "attributes": {}},
+        {"name": "unknown", "type": {"kind": "object", "object": "NotRegistered"}, "attributes": {}},
+        {"name": "items", "type": {"kind": "list", "element": {"kind": "string"}}, "attributes": {}},
+        {"name": "history", "type": {"kind": "list", "element": {"kind": "enum", "values": ["Idle", "Run"]}}, "attributes": {}},
+        {"name": "slots", "type": {"kind": "map", "key": {"kind": "string"}, "element": {"kind": "int32"}}, "attributes": {}},
+        {"name": "target", "type": {"kind": "optional", "element": {"kind": "pointer", "object": "Weapon"}}, "attributes": {}},
+        {"name": "nickname", "type": {"kind": "optional", "element": {"kind": "string"}}, "attributes": {}},
+        {"name": "position", "type": {"kind": "opaque", "object": "Vec3"}, "attributes": {}},
+        {"name": "tint", "type": {"kind": "opaque", "object": "Color"}, "attributes": {}},
+        {"name": "custom", "type": {"kind": "opaque"}, "attributes": {}},
+        {"name": "choice", "type": {"kind": "variant", "alternatives": [{"kind": "int32"}, {"kind": "string"}]}, "attributes": {}}
+      ],
+      "methods": [
+        {"name": "Move", "callable": true, "isConst": false, "params": [{"name": "to", "type": {"kind": "opaque", "object": "Vec2"}}, {"name": "end", "type": {"kind": "optional", "element": {"kind": "float"}}}], "result": {"kind": "bool"}},
+        {"name": "Describe", "callable": true, "isConst": true, "params": [{"name": "self", "type": {"kind": "string"}}], "result": {"kind": "optional", "element": {"kind": "string"}}},
+        {"name": "Reset", "callable": true, "isConst": false, "params": [], "result": {"kind": "void"}},
+        {"name": "Equip", "callable": true, "isConst": false, "params": [{"name": "weapon", "type": {"kind": "object", "object": "Weapon"}}], "result": {"kind": "void"}},
+        {"name": "Inventory", "callable": true, "isConst": true, "params": [], "result": {"kind": "list", "element": {"kind": "string"}}},
+        {"name": "Hidden", "callable": false, "isConst": true, "params": [], "result": {"kind": "void"}}
+      ]
+    }
+  ],
+  "events": [],
+  "factories": [],
+  "roots": [
+    {"name": "world"},
+    {"name": "game", "type": "Player"}
+  ]
+}

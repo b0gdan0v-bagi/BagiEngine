@@ -1,5 +1,6 @@
 // The viewport's picture as a file: where it goes, its name, its pixels, and the command that makes ViewportWidget ask the renderer for it (an ImGui context with no backend).
 
+#include <BECore/Control/ControlService.h>
 #include <BECore/DecodePng.h>
 #include <BECore/File/File.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -11,6 +12,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/ScopedEditorHost.h>
 #include <BECore/ScopedEditorVariable.h>
+#include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
@@ -263,6 +265,7 @@ namespace BECore::Tests {
             io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
 
             _viewport = New<ViewportWidget>();
+            _viewport->SetControlService(_service);
             XmlDeserializer widgetConfig;
             ASSERT_TRUE(_viewport->Initialize(widgetConfig));
             Frames();
@@ -278,12 +281,16 @@ namespace BECore::Tests {
             ViewportCaptureTest::TearDown();
         }
 
+        void Frame() {
+            ImGui::GetIO().DeltaTime = kFrameSeconds;
+            ImGui::NewFrame();
+            _viewport->Update();
+            ImGui::Render();
+        }
+
         void Frames() {
             for (int i = 0; i < kSettleFrames; ++i) {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
-                _viewport->Update();
-                ImGui::Render();
+                Frame();
             }
         }
 
@@ -299,6 +306,26 @@ namespace BECore::Tests {
             EXPECT_EQ(_recorder.toasts[0].level, ToastLevel::Warning);
         }
 
+        /// `viewport_screenshot` as a client posts it; the answer is empty until the frame the call waits for has ended
+        void Post(StringView params = {}) {
+            _reply = ControlReply();
+            _service.Post(MakeRequestText(1, "viewport_screenshot", params), [this](const String& text) { _reply = ControlReply(StringView(text)); });
+            _service.Drain();
+        }
+
+        /// A frame as `Application::RunFrame` makes it: the commands of the control API, the widgets' update, the present (the renderer answers) and the end of the frame
+        void RunFrame() {
+            _service.Drain();
+            Frame();
+            if (_renderer->answer) {
+                _renderer->answer(Image(8, 6));
+                _renderer->answer = {};
+            }
+            _service.EndFrame();
+        }
+
+        ControlService _service;
+        ControlReply _reply;
         IntrusivePtr<CapturingRenderer> _renderer;
         IntrusivePtr<SceneManager> _scenes;
         IntrusivePtr<ViewportWidget> _viewport;
@@ -334,6 +361,63 @@ namespace BECore::Tests {
         EXPECT_TRUE(probe.on) << "the frames after the capture draw it again";
         EXPECT_TRUE(enabled);
         enabled = before;
+    }
+
+    TEST_F(ViewportCaptureWidgetTest, ACallPostedBetweenFramesIsAnsweredByTheNextFramesPass) {
+        Post();
+        ASSERT_FALSE(_reply.IsOk());
+
+        RunFrame();
+
+        ASSERT_TRUE(_reply.IsOk()) << _reply.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(_reply.Result(), "width"), 8);
+        EXPECT_EQ(_renderer->requests, 1);
+        EXPECT_TRUE(_recorder.toasts.empty()) << "a call is answered, not toasted";
+        EXPECT_TRUE(FilesOf(Captures()).empty());
+    }
+
+    TEST_F(ViewportCaptureWidgetTest, ACallToAClosedOrCollapsedViewportSaysWhyAndAsksForNothing) {
+        _viewport->SetOpen(false);
+        Post();
+        RunFrame();
+        EXPECT_EQ(_reply.ErrorCode(), "viewport_not_shown");
+        EXPECT_NE(_reply.ErrorMessage().find("closed"), String::npos);
+        _viewport->SetOpen(true);
+
+        ImGui::SetWindowCollapsed(kViewport, true);
+        Frames();
+        Post();
+        RunFrame();
+        EXPECT_EQ(_reply.ErrorCode(), "viewport_not_shown");
+        ImGui::SetWindowCollapsed(kViewport, false);
+        Frames();
+
+        EXPECT_EQ(_renderer->requests, 0);
+        EXPECT_TRUE(_recorder.toasts.empty());
+    }
+
+    TEST_F(ViewportCaptureWidgetTest, TheHotkeysCaptureThatWaitsMakesACallBusyAndTheCallsMakesAnotherHotkeyWarn) {
+        EditorCommandEvent::Emit(EditorCommandIds::kViewportCapture);
+        Post();
+        EXPECT_EQ(_reply.ErrorCode(), "capture_busy");
+        Frames();
+        EXPECT_EQ(_renderer->requests, 1);
+
+        Post();
+        ASSERT_FALSE(_reply.IsOk());
+        EditorCommandEvent::Emit(EditorCommandIds::kViewportCapture);
+        ASSERT_EQ(_recorder.toasts.size(), 1u);
+        EXPECT_EQ(_recorder.toasts[0].level, ToastLevel::Warning);
+        RunFrame();
+        EXPECT_TRUE(_reply.IsOk()) << _reply.ErrorMessage().c_str();
+    }
+
+    TEST_F(ViewportCaptureWidgetTest, TheMethodIsTheWidgetsForItsLifetime) {
+        _viewport.Reset();
+
+        Post();
+
+        EXPECT_EQ(_reply.ErrorCode(), "unknown_method");
     }
 
     TEST_F(ViewportCaptureWidgetTest, AClosedViewportCapturesNothing) {

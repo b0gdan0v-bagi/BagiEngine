@@ -176,6 +176,11 @@ namespace BECore {
 
     }  // namespace
 
+    bool IsImageFileExtension(StringView extension) {
+        constexpr Array<StringView, 4> kExtensions = {".bmp", ".png", ".jpg", ".jpeg"};
+        return std::find(kExtensions.begin(), kExtensions.end(), extension) != kExtensions.end();
+    }
+
     std::expected<RgbaImage, String> ReadImageFile(const Path& file, uint32_t maxSide) {
         const char* path = file.CStr();
 

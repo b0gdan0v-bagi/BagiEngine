@@ -1,3 +1,4 @@
+#include <BECore/Math/Frustum.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
@@ -272,6 +273,26 @@ namespace BECore {
         _device = {};
     }
 
+    Renderer3D::CulledCounts Renderer3D::Cull(const Scene3D& scene, float aspect) {
+        const Frustum camera = Frustum::FromViewProjection(ViewProjection(scene.camera, aspect));
+        Optional<Frustum> light;
+        if (const Optional<DirectionalShadow>& shadow = scene.light.shadow) {
+            light = Frustum::FromViewProjection(LightViewProjection(scene.light, *shadow));
+        }
+        CulledCounts culled;
+        _visibility.resize(scene.instances.size());
+        for (size_t i = 0; i < scene.instances.size(); ++i) {
+            const Optional<Aabb> bounds = WorldBounds(scene.instances[i]);
+            const bool inPicture = !bounds || camera.Intersects(*bounds);
+            // Without a shadow one set serves, so that the two passes' instances are written once
+            const bool inShadowMap = light ? !bounds || light->Intersects(*bounds) : inPicture;
+            _visibility[i] = static_cast<uint8_t>((inPicture ? kDrawnInPicture : 0) | (inShadowMap ? kDrawnInShadowMap : 0));
+            culled.picture += inPicture ? 0 : 1;
+            culled.shadowMap += light && !inShadowMap ? 1 : 0;
+        }
+        return culled;
+    }
+
     std::expected<void, String> Renderer3D::Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height) {
         if (_device.Get() != &device) {
             Reset();
@@ -371,7 +392,13 @@ namespace BECore {
         if (std::expected<void, String> prepared = Prepare(renderer, gpu, static_cast<uint32_t>(width), static_cast<uint32_t>(height)); !prepared) {
             return prepared;
         }
-        _batches.Build({scene.instances.data(), scene.instances.size()});
+        CulledCounts culled;
+        Span<const uint8_t> visibility;
+        if (_cullingEnabled) {
+            culled = Cull(scene, width / height);
+            visibility = {_visibility.data(), _visibility.size()};
+        }
+        _batches.Build({scene.instances.data(), scene.instances.size()}, visibility);
         // Everything is made before anything is recorded, so that a failure records nothing
         if (std::expected<void, String> made = PreparePipelines(gpu, shadow.has_value()); !made) {
             return made;
@@ -382,7 +409,10 @@ namespace BECore {
             }
         }
 
-        const GpuFrameInstances instances = gpu.AddFrameInstances(BytesOfAll(_batches.Instances()), sizeof(InstanceData));
+        renderer.CountCulled(culled.picture, culled.shadowMap);
+        // An empty block is an error: with everything culled there is none, and the passes still open, so that the color load op is carried out
+        const Span<const InstanceData> data = _batches.Instances();
+        const GpuFrameInstances instances = data.empty() ? GpuFrameInstances{} : gpu.AddFrameInstances(BytesOfAll(data), sizeof(InstanceData));
         const Span<const Mat4> poses = _batches.Joints();
         const GpuFrameStorage joints = poses.empty() ? GpuFrameStorage{} : gpu.AddFrameStorage(BytesOfAll(poses), kJointStorageStride);
 

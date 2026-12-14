@@ -5,6 +5,7 @@
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <Common/EngineEnvironment.h>
 #include <Common/FrameCapture.h>
 #include <CoreSdlGpu/SdlGpuRendererBackend.h>
 #include <SDL3/SDL_filesystem.h>
@@ -33,6 +34,8 @@ namespace BECore::Tests {
 
     /// What SDL needs to be told before a device is asked for. A variable of the environment wins over each
     inline void PrepareSdlForGpuTests() {
+        // The shaders come from the library, which finds config/shaders through the file system of the services
+        EngineEnvironment::EnsureCoreServices();
         // A run by hand aborts on a failed assert, as the ctest entry does, instead of waiting in a dialog
         SDL_SetHint(SDL_HINT_ASSERT, "abort");
         // SDL then says which driver and device it made

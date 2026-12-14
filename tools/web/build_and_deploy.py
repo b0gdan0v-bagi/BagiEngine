@@ -10,7 +10,10 @@
 
 Run it from the root of the project that has the web presets (the engine, or a game that carries it); `--source-dir` names another.
 The steps, in order:
-  1. cmake --preset <preset>                           (needs the Emscripten SDK of the engine: python CI/scripts/setup_emsdk.py)
+  0. cmake --preset <host> and cmake --build --preset <host> --target <game>Cook, <host> being the release preset of this OS: the page
+     has no shader tools, so a desktop build cooks the shaders (shader_cook.py); --shader-dir FOLDER names a cook that exists and
+     leaves the step out
+  1. cmake --preset <preset> -DENGINE_WEB_SHADER_DIR=<the cooked folder>   (needs the Emscripten SDK of the engine: python CI/scripts/setup_emsdk.py)
   2. cmake --build --preset <preset> --target <game>
   3. package.py build/<preset>/bin <dist> --game <game> (with --single-thread when the page is the single-thread one, and with
      --app <source>/web/app.json when the game has that file: its web app manifest and icons; --app FILE names another)
@@ -68,6 +71,7 @@ import deploy_targets  # noqa: E402
 import site_upload  # noqa: E402
 import serve  # noqa: E402  (the access rule of an editor page is the server's own)
 import setup_emsdk  # noqa: E402
+import shader_cook  # noqa: E402
 
 PACKAGE_SCRIPT = "package.py"
 STAGED_FILES = ("Dockerfile", "serve.py")
@@ -102,6 +106,7 @@ RAILWAY_TOKEN_VARIABLE = "RAILWAY_TOKEN"
 REFUSED_WITH_TARGET = {
     "game": "--game", "preset": "--preset", "service": "--service", "single_thread": "--single-thread", "build_dir": "--build-dir",
     "app": "--app", "dist": "--dist", "stage_dir": "--stage-dir", "skip_alltests": "--skip-alltests", "alltests_results": "--alltests-results",
+    "shader_dir": shader_cook.SHADER_DIR_OPTION,
 }
 # The game's own web app settings (package.py --app); the file is optional
 APP_FILE = Path("web") / "app.json"
@@ -235,13 +240,16 @@ def package_command(project: Path, preset: str, game: str, build_dir: Path, dist
 def plan_commands(args: argparse.Namespace, source_dir: Path, dist: Path, stage_dir: Path, tools_dir: Path = TOOLS_DIR,
                   setup_sdk: Path | None = None) -> list[Step]:
     """The steps to run, in order. The staging between step 3 and the deploy is done by stage(). `tools_dir` holds package.py (the
-    checkout's own in checkout mode); `setup_sdk` is the script that installs the SDK first (it does nothing when it is installed)."""
+    checkout's own in checkout mode); `setup_sdk` is the script that installs the SDK first (it does nothing when it is installed).
+    shader_cook.ShaderCookError when this machine has no desktop preset to cook the shaders and --shader-dir names none."""
     preset = resolve_preset(args)
     build_dir = args.build_dir or source_dir / output_folder(preset)
     package = package_command(source_dir, preset, args.game, build_dir, dist, tools_dir, args.app)
+    cook, shader_dir = shader_cook.plan(source_dir, args.game, args.shader_dir)
     steps = [Step([sys.executable, str(setup_sdk)], source_dir)] if setup_sdk else []
+    steps += [Step(command, source_dir) for command in cook]
     steps += [
-        Step(["cmake", "--preset", preset], source_dir),
+        Step(["cmake", "--preset", preset, f"{shader_cook.WEB_SHADER_DIR_DEFINITION}{shader_dir}"], source_dir),
         Step(["cmake", "--build", "--preset", preset, "--target", args.game], source_dir),
         Step(package, source_dir, stage="package"),
     ]
@@ -418,6 +426,7 @@ def run(argv: list[str] | None = None, emsdk_dir: Path = EMSDK_DIR, which=shutil
     parser.add_argument("--source-dir", type=Path, help="the project with CMakePresets.json (default: the current folder)")
     parser.add_argument("--single-thread", action="store_true", help=f"build the page without threads: the preset gets the suffix {SINGLE_THREAD_SUFFIX}, the page is built into build/<preset>/bin")
     parser.add_argument("--build-dir", type=Path, help="the folder the build writes the page to (default: <source>/build/<preset>/bin, e.g. build/web-release/bin)")
+    parser.add_argument("--shader-dir", type=Path, help="a folder a desktop cook wrote (<desktop build>/cooked/<game>): its shaders go into the page and no cook is run (default: this OS's release preset cooks <game>Cook first)")
     parser.add_argument("--app", type=Path, help=f"the game's web app settings for package.py (default: <source>/{APP_FILE.as_posix()} when it exists)")
     parser.add_argument("--dist", type=Path, help=f"the packaged folder (default: <source>/{DIST_FOLDER.as_posix()}, of a {EDITOR_PRESET_PREFIX}* preset <source>/{EDITOR_DIST_FOLDER.as_posix()})")
     parser.add_argument("--stage-dir", type=Path, help=f"the folder `railway up` runs in (default: <source>/{STAGE_FOLDER.as_posix()})")
@@ -544,7 +553,11 @@ def build_and_package(args: argparse.Namespace, project: Path, tools_dir: Path, 
                 status.fail(verdict.message)
                 return 2
 
-    for step in plan_commands(args, project, dist, stage_dir, tools_dir, plan and plan.setup_sdk):
+    try:
+        steps = plan_commands(args, project, dist, stage_dir, tools_dir, plan and plan.setup_sdk)
+    except shader_cook.ShaderCookError as error:
+        return fail(status, str(error), 2)
+    for step in steps:
         program = step.command[0]
         status.enter(step.stage)
         if step.is_deploy:

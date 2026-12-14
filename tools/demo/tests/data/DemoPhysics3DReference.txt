@@ -1,0 +1,26 @@
+# What DemoPhysics3DTest expects of the scene DemoPhysics3D (config/SceneConfig.xml, config/nodes/Demo*3D.xml) after one portion by the button and 600 fixed
+# steps: per dynamic and kinematic body, in tree order, the name and the bits (hex) of the local position x, y and z and of the rotation x, y, z and w.
+# Taken on arm64 macOS; every platform must give the same lines. The lines change only when the scene changes on purpose: replace them by hand with the
+# ones the failing test prints. Any other miss is no reason to update the file until its cause is known.
+DemoBall3D 40b4ccde 3f114260 401f40aa 3e18d457 be5a0d91 bf6195f8 3eca24dc
+DemoCrate3D 3fb4880e 3f0eb4fc bf4a55dc 3f7ff116 3bdd9139 bca5b1ec 3a239419
+DemoPill3D 40aafb0e 3ed5d216 3fe6a65d be2443e7 bef2aba9 3f375360 bef92690
+DemoCrystal3D beb98214 3e9ac902 be7c30b6 3f1dde97 3ed63976 3eb7afc2 3f0fe473
+DemoBall3D 3f39eed8 3f09c7a2 bedab8a7 bf2d21b4 bf36fb5c be21be43 bda89302
+DemoCrystal3D 3fa03dbe 3ef4443a bfc12a09 3cf2bc94 3f4e8489 bf16d433 3d0eb101
+DemoPill3D bfe38acf 3fd903a1 c0a1012d 3dd3eb73 bf04a0a9 3f3b6b81 bedc29d2
+DemoBall3D 40ae7baf 3ebd6550 40b01cc9 3ee70e81 3e872276 3cc7e73d bf5a23b7
+DemoCrate3D c018a48a 3ef6be06 3fbc2615 bf15de04 3ea789df bebb3454 bf2537ee
+DemoPill3D 3d824d96 3ec74671 bf14909a 3f2f3f54 bd6716f8 be4454ce bf33764b
+DemoCrystal3D 3fa2417c 3f393973 c003b4f7 3f22492a bf29b6b4 be9fd4e0 be7d4cd1
+DemoBall3D c045a4f4 3f03b362 404c591f 3e90384c bf17bdfa 3dcbe9f2 bf3f7858
+Torso c08ed63c 402d1a57 40400000 330ee98c 345bda8d bdc7acac 3f7ec7c7
+Head c08a8577 4058bcb2 40400000 32a34006 3464e863 bdc7a3b8 3f7ec7e2
+UpperArmLeft c09bf6ea 4038d4a8 40400000 34b82017 34d39efd bd9eda5b 3f7f3a90
+LowerArmLeft c09f659c 40130e2e 40400000 b483498a 34f45e48 bdd0c95f 3f7eaa8d
+ThighLeft c09a0948 3ffad396 40400000 33ef6e8c 34d88c32 be0da35b 3f7d8a0e
+ShinLeft c0a02ccf 3fa4a55c 40400000 334ef8b7 34dd5413 be0daa17 3f7d89d3
+UpperArmRight c07f0ff3 402d99f4 40400000 b4838a53 34ea2cf9 bd8b822d 3f7f67c6
+LowerArmRight c0828b2b 4007aecc 40400000 349bf5d6 34d0a00c bdb6d793 3f7efa4c
+ThighRight c08f0902 3ff2075b 40400000 b306a2dc 34e742fa bdfc6f60 3f7e0c41
+ShinRight c0948486 3f9b24f4 40400000 33c80ead 34def716 bdfc8591 3f7e0be9

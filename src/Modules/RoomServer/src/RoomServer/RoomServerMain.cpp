@@ -26,8 +26,7 @@ namespace BECore {
         String DescribeSettings(const RoomServerArgs& args, uint16_t port) {
             String origins;
             for (const String& origin : args.origins) {
-                origins += origins.empty() ? "" : ", ";
-                origins += origin;
+                origins = Format("{}{}{}", origins, origins.empty() ? "" : ", ", origin);
             }
             return Format("Room server settings: port {}, bind {}, origins {} [{}], max connections {} (+{} in the handshake), max per address {}, per-address rules {}, max rooms per address {}, "
                           "lobby timeout {} ms, trusted proxy hops {}, computer delay {} ms, reconnect grace {} ms, turn limit {} ms, host turn limit {}..{} ms, "

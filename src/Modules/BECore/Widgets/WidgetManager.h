@@ -24,8 +24,9 @@ namespace BECore {
         void DrawScreenAll() const;
         void DrawAll() const;
 
-        /// Creates the widgets of the resolved run mode of ApplicationConfig (ResolveRunMode(ApplicationConfig::_mode)).
-        void CreateWidgets();
+        /// Resolves @p requested (the mode Application::Initialize settled on: the file's `mode` after the flags; ResolveRunMode warns
+        /// once when the build has no editor), logs `Run mode: <resolved>` and creates the widgets of the resolved mode.
+        void CreateRequestedWidgets(RunMode requested);
 
         /// Creates the widgets of @p mode and appends them; the mode is what GetMode() reports from now on.
         /// With the default loader the list stays empty (and a log line is written) when the config of the mode is missing.

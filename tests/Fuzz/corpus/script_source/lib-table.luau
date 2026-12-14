@@ -1,0 +1,16 @@
+local list = { 5, 3, 1, 4 }
+table.sort(list, function(a, b) return a < b end)
+table.insert(list, 1, 0)
+table.insert(list, 9)
+table.remove(list, 2)
+table.move(list, 1, 3, 2)
+table.move({}, 1, 100000000, 2)
+print(table.concat(list, ","), table.unpack(list), #table.pack(1, 2), table.find(list, 3), table.maxn(list), table.getn(list))
+local copy = table.clone(list)
+table.clear(copy)
+table.freeze(copy)
+table.foreach(list, function() end)
+table.foreachi(list, function() end)
+table.create(8, "x")
+print(table.isfrozen(copy), pcall(table.insert, copy, 1))
+return {}

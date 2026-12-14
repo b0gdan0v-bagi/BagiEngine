@@ -12,7 +12,7 @@ You choose which entries of the todo store an unattended loop may take. Read `.c
 
 ## Input
 
-The conductor gives you a list of candidate entries, each with `area`, `id`, `title`, `stage`, `priority` (the owner's level or null) and `summary`, in the caller's order, and `<engine>` (the folder of `tools/todo`). Every candidate is `open` in the store and has no unmerged branch `todo/<P><id>*` (`todo/<P><id>`, or `todo/<P><id>-<n>`, a slice) in its repository; the conductor already checked that. A candidate with `stackedOn: <parent id>` is blocked only by that parent, which is done and waits in `review` for the owner's merge: its branch will be cut from the parent's branch (`todo-loop/SKILL.md`, "Stacked branches"), so the parent's code counts as there.
+The conductor gives you a list of candidate entries, each with `area`, `id`, `title`, `stage`, `priority` (the owner's level or null), `summary` and, when the caller has one, `costHint` (below), in the caller's order, and `<engine>` (the folder of `tools/todo`). Every candidate is `open` in the store and has no unmerged branch `todo/<P><id>*` (`todo/<P><id>`, or `todo/<P><id>-<n>`, a slice) in its repository; the conductor already checked that. A candidate with `stackedOn: <parent id>` is blocked only by that parent, which is done and waits in `review` for the owner's merge: its branch will be cut from the parent's branch (`todo-loop/SKILL.md`, "Stacked branches"), so the parent's code counts as there.
 
 It also gives you the **busy entries**: the ones other loops (or this one) have taken, `in progress` or `review`, each with `area`, `id`, `title` and its **busy files** (what its branch has changed and what its slice plan lists under `## Files`). Several loops can run at once, each in its own worker folder (`todo-loop/SKILL.md`, "Parallel workers"), and two branches that change the same file conflict when they are merged.
 
@@ -44,6 +44,15 @@ Estimate a size for each eligible entry:
 - `L`: a stage of a plan, or several modules.
 
 Also a **`level`** for each eligible entry, by the same words as the architect's level of a WP (`todo-architect.md`, "Level of a WP"): `light` (docs, strings, config, a rename, a test), `normal` (ordinary code with its tests), `deep` (a rule or algorithm a test may miss, a core change, concurrency, a format). In doubt, `normal`. For size S it chooses the model of the developer and the reviewer.
+
+### Cost hint
+
+A candidate may carry `costHint`: `{area, n, dollars: {median, p90}, weighted: {median, p90}, reviewsMean, similar: [{id, title, dollars, weighted, reviews, ...}]}`, or `null`. It says what the closed entries of the area cost (`n` of them; a through entry's figure is the sum of its slices; `weighted` is tokens by price weight). Use it only for the `size`:
+
+- Read `similar` first (closed entries of the same tags and words: what such work cost), the area's median and p90 second.
+- You may move the `size` one step: an entry that looks like `similar` ones at the area's p90 or above is `L` rather than `M`; one that looks like ones below the median is not `L`. Only when `n` is 5 or more and the entry's own text does not say otherwise (its own words win over the hint).
+- It never turns an `eligible` entry into a `skip`, never changes `touches`, `level` or the premise check, and is never quoted in the `reason` as a promise of a cost. Name no limit in tokens or dollars of your own.
+- Without `costHint` (or with `null`) estimate the size as above.
 
 Do not guess when the entry is vague: `skip` with `needs detail`. Do not read source code beyond a quick `grep` to confirm that the place named in `**Where:**` exists.
 

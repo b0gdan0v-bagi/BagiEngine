@@ -21,11 +21,11 @@ namespace BECore {
     );
 
     /** The state of a task as its handle reports it. */
-    CORE_ENUM(TaskStatus, uint8_t, Pending, Running, Completed, Cancelled, Failed);
+    CORE_ENUM(TaskStatus, uint8_t, Pending, Running, Completed, Cancelled);
 
     /** The error of std::expected<T, TaskError> that a task or a handle returns. */
-    CORE_ENUM(TaskError, uint8_t, None, Cancelled, Timeout,
-              Exception,  ///< Set by the promise's unhandled_exception (which also asserts)
-              InvalidState);
+    CORE_ENUM(TaskError, uint8_t, None, Cancelled,
+              Exception  ///< Set by the promise's unhandled_exception (which also asserts)
+    );
 
 }  // namespace BECore

@@ -36,12 +36,12 @@ namespace BECore::Stress {
             return _state;
         }
 
-        /// False while the scene `physics` has not yet reached the state to measure with what is shown now; true in every other scene
+        /// False while a physics scene (`physics`, `physics3d`) has not yet reached the state to measure with what is shown now; true in every other scene
         bool IsReadyToMeasure() const {
-            return _state.GetScene() != StressScene::Physics || _readyVersion == _state.Version();
+            return !IsPhysicsScene(_state.GetScene()) || _readyVersion == _state.Version();
         }
 
-        /// The scene `physics` reached it with the state of version @p version; a later change of the state makes it not ready again
+        /// A physics scene reached it with the state of version @p version; a later change of the state makes it not ready again
         void SetReadyToMeasure(uint64_t version) {
             _readyVersion = version;
         }

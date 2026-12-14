@@ -18,23 +18,43 @@
 
 namespace BECore {
 
+    class CharacterControllerComponent;
     class ColliderComponent;
     class IComponent;
     class JointComponent;
     class PhysicsWorld2DComponent;
+    class PhysicsWorld3DComponent;
     class RigidBodyComponent;
+    class Scene;
     class SceneNode;
+    class ThreadPool;
+    struct CharacterSettings;
     struct RigidBodySettings;
 
     namespace PhysicsLimits {
         /// How far from the origin a body may stand and a shape may reach from its body, in metres: Box2D's own bound of a sane position
         inline constexpr float kMaxMetres = 1.0e5f;
+        /// Of each coordinate of the ends of a query, in metres: bodies stand within kMaxMetres, and a much longer cast loses the precision of Jolt's tests
+        inline constexpr float kMaxQueryMetres = 100.0f * kMaxMetres;
         /// Of the product of the scales above a body
         inline constexpr float kMinScale = 1.0e-6f;
         inline constexpr float kMaxScale = 1.0e6f;
+        /// The least side or radius of a 3D shape, in metres: Jolt holds far less, but the mass and the contacts of a speck are noise
+        inline constexpr float kMinShapeMetres = 1.0e-3f;
+        /// The rounding of a convex hull's corners, in metres; Jolt makes it smaller for a hull too small to hold it
+        inline constexpr float kHullConvexRadiusMetres = 0.05f;
+        /// The least ball that fits inside a convex hull, in metres: Jolt builds a hull of flat or collinear points with no volume and no mass
+        inline constexpr float kMinHullInnerRadiusMetres = 0.5f * kMinShapeMetres;
         inline constexpr float kDefaultUnitsPerMeter = 100.0f;
         inline constexpr float kMinUnitsPerMeter = 1.0e-3f;
         inline constexpr float kMaxUnitsPerMeter = 1.0e6f;
+        /// The 3D world is in metres by default: scene units of 3D content are metres
+        inline constexpr float kDefaultUnitsPerMeter3D = 1.0f;
+        inline constexpr int32_t kMinCollisionSteps = 1;
+        inline constexpr int32_t kMaxCollisionSteps = 64;
+        inline constexpr uint32_t kDefaultMaxBodies = 10240;
+        /// Jolt reserves tables for this many bodies at the build, and its pair and contact queues are a multiple of it
+        inline constexpr uint32_t kMaxBodies = 262144;
         inline constexpr int32_t kMinSubSteps = 1;
         inline constexpr int32_t kMaxSubSteps = 64;
         inline constexpr float kDefaultGravity = 9.81f;
@@ -42,6 +62,7 @@ namespace BECore {
         inline constexpr float kMaxGravityScale = 1.0e4f;
         inline constexpr float kMaxSpeed = 1.0e5f;         // of each axis, in m/s
         inline constexpr float kDefaultHitSpeed = 100.0f;  // in scene units per second
+        inline constexpr float kDefaultHitSpeed3D = 1.0f;  // in scene units per second
         inline constexpr float kMaxAngularSpeed = 1.0e5f;  // in rad/s
         inline constexpr float kMaxDamping = 1.0e5f;
         /// A density is 0 or at least this: the inverse of a mass near nothing is not a number
@@ -51,6 +72,14 @@ namespace BECore {
         inline constexpr float kMaxRestitution = 1.0e2f;
         inline constexpr float kMaxSpringHertz = 1.0e5f;
         inline constexpr float kMaxJointEffort = 1.0e10f;  // a force in N or a torque in N m
+        /// Jolt reads a slope of 0 as no limit at all, and at a right angle a wall is a floor
+        inline constexpr float kMinSlopeDegrees = 1.0f;
+        inline constexpr float kMaxSlopeDegrees = 89.0f;
+        inline constexpr float kDefaultSlopeDegrees = 50.0f;
+        inline constexpr float kDefaultStepHeight = 0.4f;  // in scene units
+        inline constexpr float kDefaultCharacterMass = 70.0f;
+        inline constexpr float kMaxCharacterMass = 1.0e6f;
+        inline constexpr float kDefaultPushForce = 100.0f;
         /// Box2D holds a hinge within 0.99 of half a turn
         inline constexpr float kMaxLimitDegrees = 178.0f;
         inline constexpr float kMaxTargetDegrees = 180.0f;
@@ -64,6 +93,15 @@ namespace BECore {
         float hitSpeedThreshold = 0.0f;  // in metres per second
     };
 
+    /// The settings of a 3D world as Jolt takes them
+    struct PhysicsWorld3DValues {
+        Vec3 gravity{0.0f, -PhysicsLimits::kDefaultGravity, 0.0f};  // in metres per second squared
+        float unitsPerMeter = PhysicsLimits::kDefaultUnitsPerMeter3D;
+        int32_t collisionSteps = PhysicsLimits::kMinCollisionSteps;
+        uint32_t maxBodies = PhysicsLimits::kDefaultMaxBodies;
+        float hitSpeedThreshold = 0.0f;  // in metres per second
+    };
+
     /// The numbers of a body as Box2D takes them, lengths in metres
     struct PhysicsBodyValues {
         b2Vec2 linearVelocity{0.0f, 0.0f};
@@ -71,6 +109,25 @@ namespace BECore {
         float linearDamping = 0.0f;
         float angularDamping = 0.0f;
         float gravityScale = 1.0f;
+    };
+
+    /// The numbers of a body as Jolt takes them: lengths in metres, the angular velocity in rad/s about each axis
+    struct PhysicsBodyValues3D {
+        Vec3 linearVelocity;
+        Vec3 angularVelocity;
+        float linearDamping = 0.0f;
+        float angularDamping = 0.0f;
+        float gravityScale = 1.0f;
+    };
+
+    /// The numbers of a character as Jolt takes them: lengths in metres, the slope in degrees
+    struct PhysicsCharacterValues3D {
+        Vec3 moveVelocity;
+        float maxSlope = PhysicsLimits::kDefaultSlopeDegrees;
+        float stepHeight = 0.0f;
+        float gravityScale = 1.0f;
+        float mass = PhysicsLimits::kDefaultCharacterMass;
+        float maxPushForce = PhysicsLimits::kDefaultPushForce;
     };
 
     /// The numbers of the surface and the matter of a shape as Box2D takes them
@@ -82,6 +139,14 @@ namespace BECore {
 
     /// Why a RigidBodyComponent has no body in the world
     CORE_ENUM(PhysicsBodyRefusal, uint8_t, None, NoTransform, UnevenScaleAbove, MovingBodyAbove, OutOfReach)
+
+    /**
+     * @brief Why a CharacterControllerComponent has no character in the world; ColliderDisabled is a state the game chose and is logged by nothing
+     */
+    CORE_ENUM(PhysicsCharacterRefusal, uint8_t, None, TwoDimensional, BodyOnNode, NoTransform, MovingBodyAbove, UnevenScale, OutOfReach, NoCollider, ColliderDisabled, MeshCollider)
+
+    /// Which kind of world simulates a scene: the one whose world component the scene has, and 2D where it has both
+    CORE_ENUM(PhysicsWorldKind, uint8_t, None, TwoD, ThreeD)
 
     /// Why a joint component has no joint in the world; A and B are the side of the field that says why
     CORE_ENUM(PhysicsJointRefusal, uint8_t, None, NoNodeA, NoNodeB, NoBodyA, NoBodyB, SameBody, BadAnchorA, BadAnchorB, BadAxis)
@@ -100,18 +165,32 @@ namespace BECore {
     [[nodiscard]] float CheckPhysicsValue(float value, float least, float most, float fallback, StringView field, ComponentProblems& problems);
 
     [[nodiscard]] PhysicsWorldValues CheckWorldValues(const PhysicsWorld2DComponent& component, ComponentProblems& problems);
+    [[nodiscard]] PhysicsWorld3DValues CheckWorld3DValues(const PhysicsWorld3DComponent& component, ComponentProblems& problems);
     [[nodiscard]] PhysicsBodyValues CheckBodyValues(const RigidBodySettings& settings, float unitsPerMeter, ComponentProblems& problems);
+    [[nodiscard]] PhysicsBodyValues3D CheckBodyValues3D(const RigidBodySettings& settings, float unitsPerMeter, ComponentProblems& problems);
     /// @p velocity in scene units per second, the answer in metres per second
     [[nodiscard]] b2Vec2 CheckLinearVelocity(const Vec3& velocity, float unitsPerMeter, ComponentProblems& problems);
     [[nodiscard]] float CheckAngularVelocity(const Vec3& velocity, ComponentProblems& problems);
+    /// The 3D twins: @p velocity in scene units per second, the answer in metres per second, all three components
+    [[nodiscard]] Vec3 CheckLinearVelocity3D(const Vec3& velocity, float unitsPerMeter, ComponentProblems& problems);
+    [[nodiscard]] Vec3 CheckAngularVelocity3D(const Vec3& velocity, ComponentProblems& problems);
     [[nodiscard]] float CheckLinearDamping(float damping, ComponentProblems& problems);
     [[nodiscard]] float CheckAngularDamping(float damping, ComponentProblems& problems);
     [[nodiscard]] float CheckGravityScale(float scale, ComponentProblems& problems);
+    /// @p settings in scene units, the answer as Jolt takes them
+    [[nodiscard]] PhysicsCharacterValues3D CheckCharacterValues3D(const CharacterSettings& settings, float unitsPerMeter, ComponentProblems& problems);
     [[nodiscard]] PhysicsMaterial CheckMaterial(const ColliderComponent& component, ComponentProblems& problems);
     /// True for an offset that is a place
     [[nodiscard]] bool IsUsableOffset(const Vec3& offset);
     /// False, with the error, for an offset that is not a place
     [[nodiscard]] bool CheckOffset(const Vec3& offset, ComponentProblems& problems);
+
+    /// The threads a new world asks for: @p requested, else the setting `physicsThreads`, else those of @p pool and the one that steps; each kind of world
+    /// then clamps it to what its engine takes
+    [[nodiscard]] uint32_t RequestedPhysicsThreads(uint32_t requested, const ThreadPool* pool);
+
+    /// A number for each component of @p node and below it, in tree order: a node's own, then its children's. The order a world creates its objects in
+    void NumberPhysicsComponents(const SceneNode& node, HashMap<const IComponent*, uint32_t>& order);
 
     /// The first RigidBodyComponent of @p node, null without one
     [[nodiscard]] RigidBodyComponent* FindBodyComponent(const SceneNode& node);
@@ -119,10 +198,28 @@ namespace BECore {
     /// The nearest of @p node and the nodes above it that holds a RigidBodyComponent, whose body the colliders of @p node belong to; null without one
     [[nodiscard]] const SceneNode* FindBodyNode(const SceneNode& node);
 
+    /// The first CharacterControllerComponent of @p node, null without one
+    [[nodiscard]] CharacterControllerComponent* FindCharacterComponent(const SceneNode& node);
+
+    /**
+     * @brief The nearest of @p node and the nodes above it that holds a CharacterControllerComponent with no RigidBodyComponent on the way up to it,
+     * its own node's included: the colliders of @p node then belong to the character and to no body. Null without one
+     */
+    [[nodiscard]] const SceneNode* FindCharacterNode(const SceneNode& node);
+
+    /// The collider a character of @p node takes its shape from: the first of the node that is enabled and no sensor; null without one
+    [[nodiscard]] ColliderComponent* FindCharacterCollider(const SceneNode& node);
+
+    /// True when @p node has a collider that is no sensor, enabled or not
+    [[nodiscard]] bool HasSolidCollider(const SceneNode& node);
+
     /// The nearest node above @p node with a body that is not static; null without one
     [[nodiscard]] const SceneNode* FindMovingBodyNodeAbove(const SceneNode& node);
 
-    /// The units per metre of the world of the scene of @p node, the default one for a node of a scene without a world and of no scene
+    /// The kind of world that simulates @p scene; None for a scene without a world component and for no scene (a node file)
+    [[nodiscard]] PhysicsWorldKind FindWorldKind(const Scene* scene);
+
+    /// The units per metre of the world of the scene of @p node, the default one of the 2D world for a node of a scene without a world and of no scene
     [[nodiscard]] float FindUnitsPerMeter(const SceneNode& node);
 
     /// Where a body of @p inputs stands, in metres; empty when that is farther than Box2D takes, or is not a number
@@ -152,6 +249,12 @@ namespace BECore {
 
     /// The error that says why @p joint has no joint; @p refusal is not None
     void ReportPhysicsJointRefusal(PhysicsJointRefusal refusal, const JointComponent& joint, ComponentProblems& problems);
+
+    /// The warning of a collider on a character node, or below it, that is not the shape of the character
+    void ReportLeftOutOfCharacter(ComponentProblems& problems);
+
+    /// The warning of a hinge or a slider of a 3D world that has both its motor and its spring enabled
+    void ReportIgnoredJointSpring3D(ComponentProblems& problems);
 
     /// The path of @p node, for a message
     [[nodiscard]] String PhysicsNodePath(const SceneNode& node);

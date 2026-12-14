@@ -134,6 +134,55 @@ set(expected
 check_equal("preload, cooked, the game's web layer takes no number" "${preload}" "${expected}")
 check_equal("no cooked layer asked for the game's web layer" "${missing}" "")
 
+# SHADER_DIR: the shaders folder of each ENGINE and GAME layer follows that layer's config/ entry (the numbering of the cook), over the XML
+# config/. The game's folder is optional; the web layers have none.
+file(MAKE_DIRECTORY "${CHECK_DIR}/shaders/layer0/config/shaders" "${CHECK_DIR}/shaders/layer1/config/shaders")
+be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" GAME_ROOT "${CHECK_DIR}/game" WEB_ROOT "${CHECK_DIR}/web"
+    SHADER_DIR "${CHECK_DIR}/shaders" MISSING missing)
+set(expected
+    "--preload-file ${CHECK_DIR}/engine/config@/bagi/engine/config"
+    "--preload-file ${CHECK_DIR}/shaders/layer0/config/shaders@/bagi/engine/config/shaders"
+    "--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets"
+    "--preload-file ${CHECK_DIR}/game/config@/bagi/game/config"
+    "--preload-file ${CHECK_DIR}/shaders/layer1/config/shaders@/bagi/game/config/shaders"
+    "--preload-file ${CHECK_DIR}/game/assets@/bagi/game/assets"
+    "--preload-file ${CHECK_DIR}/web/config@/bagi/web/config")
+check_equal("preload, shader folders" "${preload}" "${expected}")
+check_equal("nothing missing with the shader folders" "${missing}" "")
+
+# A game with no config/ is no layer: the engine's folder is layer0 and the numbering does not move
+be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" GAME_ROOT "${CHECK_DIR}/noconfig" SHADER_DIR "${CHECK_DIR}/shaders")
+set(expected
+    "--preload-file ${CHECK_DIR}/engine/config@/bagi/engine/config"
+    "--preload-file ${CHECK_DIR}/shaders/layer0/config/shaders@/bagi/engine/config/shaders"
+    "--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets"
+    "--preload-file ${CHECK_DIR}/noconfig/assets@/bagi/game/assets")
+check_equal("preload, shader folders, a game without config" "${preload}" "${expected}")
+
+# The engine's folder must be there and is named when it is not; the game's is optional
+file(MAKE_DIRECTORY "${CHECK_DIR}/shaders-engine-only/layer0/config/shaders")
+be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" GAME_ROOT "${CHECK_DIR}/game"
+    SHADER_DIR "${CHECK_DIR}/shaders-engine-only" MISSING missing)
+check_equal("the game's shader folder is optional" "${missing}" "")
+check_equal("no entry for the game's missing shader folder" "${preload}"
+    "--preload-file ${CHECK_DIR}/engine/config@/bagi/engine/config;--preload-file ${CHECK_DIR}/shaders-engine-only/layer0/config/shaders@/bagi/engine/config/shaders;--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets;--preload-file ${CHECK_DIR}/game/config@/bagi/game/config;--preload-file ${CHECK_DIR}/game/assets@/bagi/game/assets")
+be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" GAME_ROOT "${CHECK_DIR}/game" SHADER_DIR "${CHECK_DIR}/shaders-none" MISSING missing)
+check_equal("a missing engine shader folder" "${missing}" "${CHECK_DIR}/shaders-none/layer0/config/shaders")
+
+# With COOKED_DIR the shader folder of the same layer follows the cooked config/ (the export names staged XML copies as COOKED_DIR)
+be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" SHADER_DIR "${CHECK_DIR}/shaders" COOKED_DIR "${CHECK_DIR}/cooked")
+check_equal("preload, cooked config and shader folder" "${preload}"
+    "--preload-file ${CHECK_DIR}/cooked/layer0/config@/bagi/engine/config;--preload-file ${CHECK_DIR}/shaders/layer0/config/shaders@/bagi/engine/config/shaders;--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets")
+
+# No SHADER_DIR: no shader entry (a COOKED_DIR alone is enough: its config/ holds the .shaderbin files)
+be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" COOKED_DIR "${CHECK_DIR}/cooked")
+check_equal("preload, cooked only" "${preload}"
+    "--preload-file ${CHECK_DIR}/cooked/layer0/config@/bagi/engine/config;--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets")
+
+# --- be_web_exclude_args: the Slang sources stay out of the package
+be_web_exclude_args(OUT excludes)
+check_equal("excluded sources" "${excludes}" "--exclude-file *.slang;--exclude-file *.slangh")
+
 # A game's web/ without config/, or no web/ at all, adds nothing
 file(MAKE_DIRECTORY "${CHECK_DIR}/gameweb-bare/icons")
 foreach(root gameweb-bare gameweb-none)

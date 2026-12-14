@@ -239,6 +239,12 @@ namespace BECore {
             return static_cast<T*>(SearchSystem(&kSceneSystemKey<T>));
         }
 
+        /// SceneSystem::VisitPickShapes() of every system
+        void VisitPickShapes(FunctionRef<void(const IComponent&)> visit) const;
+
+        /// SceneSystem::FindPickShape() of the first system that has a shape of @p component
+        [[nodiscard]] Optional<ScenePickShape> FindPickShape(const IComponent& component, const Ray3& ray, float reach) const;
+
         /// The system of the type T of this scene, made as `T(*this)` on the first call
         template <typename T>
         T& GetOrMakeSystem() {

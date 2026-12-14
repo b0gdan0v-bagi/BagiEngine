@@ -15,7 +15,7 @@ namespace BECore {
      *
      * Pure maths, no manager and no clock: the owner calls `Evaluate(time)` with the time since the start (or `Advance(dt)` with the
      * time since the last call, for a run of any length); `TweenManager::Play` runs
-     * one as a tween. What `Evaluate`, `Advance`, `Repeat`, `Yoyo` and the stop check guarantee is in `Animation/CLAUDE.md`, "Rules" (11 to 16).
+     * one as a tween. What `Evaluate`, `Advance`, `Repeat`, `Yoyo` and the stop check guarantee is in `Animation/CLAUDE.md`, "Rules" (11 to 16, 18).
      *
      * **Building.** Every clip has a start and a length on the local time line; the duration of one iteration is the latest end.
      * `Append` starts a clip when the timeline so far ends, `Join` with the last clip added (by any call), `Insert` at an absolute
@@ -124,6 +124,18 @@ namespace BECore {
         void Advance(float dt);
 
         /**
+         * @brief Puts the timeline where a fresh one is after `Evaluate(@p time)`, from any state, backwards too: a clip the time has passed
+         * gets its exact final value, the clip the time is inside its eased value, a clip not yet entered no call at all.
+         *
+         * A seek is a look, not a play: no callback clip fires (the ones at or before @p time count as fired), also in sub-timelines. Repeats
+         * and yoyo are honoured (@p time is into the whole run), a time at or after `GetDuration()` finishes the timeline, a negative one is
+         * zero, NaN (and a time that is not finite, for an endless timeline) is ignored. `Evaluate` and `Advance` go on from there. The stop
+         * check is honoured, and a `Seek` from a callback or a setter of a call in progress takes effect at once: that call ends where the
+         * seek was asked and writes nothing more.
+         */
+        void Seek(float time);
+
+        /**
          * @brief Gives this timeline a predicate that says "stop": `Evaluate` asks it after every clip it visits, and when it answers true it
          * returns at once, with no further setter or callback call in that call (nor in the later ones while it stays true). `TweenManager::Play`
          * binds it to the handle, so a callback clip that cancels its own run ends the step right there.
@@ -162,6 +174,10 @@ namespace BECore {
             return _finished;
         }
 
+        /// Seconds into the run that `Evaluate`, `Advance` and `Seek` have reached, repeats included (in double inside, so an endless run of hours
+        /// stays exact until the float rounds it)
+        [[nodiscard]] float GetTime() const;
+
         /// Makes the timeline run again from its start: the next `Evaluate` begins with every clip untouched (sub-timelines too). The clips stay
         void Reset();
 
@@ -184,7 +200,8 @@ namespace BECore {
         Timeline& AddClip(float at, Clip&& clip);
         // `stop` is the check of the timeline `Evaluate` was called on, handed down to the sub-timelines for the call and never stored
         // `reversed`: the parent plays this timeline backwards as a whole (its iteration that holds it runs backward)
-        void EvaluateWith(float time, const MoveOnlyFunction<bool()>& stop, bool reversed);
+        // `silent`: callback clips are marked done and not called (a `Seek`), handed down like `reversed`
+        void EvaluateWith(float time, const MoveOnlyFunction<bool()>& stop, bool reversed, bool silent);
         // The iteration loop both entry points share: @p local is the time inside the current iteration, @p finishing says the call
         // reaches the end of the last one (decided by the caller from the duration, so rounding cannot leave a clip short)
         void Run(double local, bool finishing, const MoveOnlyFunction<bool()>& stop);
@@ -216,10 +233,13 @@ namespace BECore {
         double _clock = 0.0;
         int _repeat = 1;
         int _iteration = 0;
+        // Moved by every `Reset` (a `Seek` too): a walk that finds it changed was interrupted by a seek from one of its own callables and ends
+        uint32_t _epoch = 0;
         BE_REFLECT_FIELD Optional<AnimationFrameClass> _frameClass;  // empty: derived from `_endless`
         bool _endless = false;
         bool _yoyo = false;
         bool _reversed = false;  // set by the parent on every call: this timeline is played backwards as a whole
+        bool _silent = false;    // set on every call: a `Seek` is in progress, callbacks do not fire
         bool _backOrderBuilt = false;
         bool _finished = false;
     };

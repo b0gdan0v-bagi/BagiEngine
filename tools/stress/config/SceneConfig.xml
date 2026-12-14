@@ -271,6 +271,90 @@
         </node>
       </nodes>
     </scene>
+    <!-- Objects in a box in 3D, the source of the copy in BagiDemo. Field has the physics world (a metre is a unit; the component sets the room for the bodies), the component that makes the objects and the static body of the shelves it lays in the settled mode; Box is one kinematic body of a floor and four walls around the inside that BallField3D names, whose top is y = 0, which the component shakes and, when the mesh floor is asked for, gives a mesh collider of a model. Nothing here draws unless the component's `meshes` is set. A camera looks and a light travels along the -Z of its node -->
+    <scene type="Scene" name="StressPhysics3D" viewWidth="1920" viewHeight="1080">
+      <nodes>
+        <node name="Camera">
+          <components>
+            <component type="TransformComponent" y="16" z="22">
+              <rotation x="-0.28" y="0" z="0" w="0.96" />
+            </component>
+            <component type="Camera3DComponent" />
+          </components>
+        </node>
+        <node name="Sun">
+          <components>
+            <component type="TransformComponent">
+              <rotation x="-0.54436733" y="-0.27218366" z="0" w="0.79346094" />
+            </component>
+            <component type="DirectionalLightComponent" castShadow="false" />
+          </components>
+        </node>
+        <node name="Field">
+          <components>
+            <component type="TransformComponent" />
+            <component type="PhysicsWorld3DComponent" />
+            <component type="RigidBodyComponent" bodyType="Static" />
+            <component type="StressPhysics3DComponent" />
+          </components>
+        </node>
+        <node name="Box">
+          <components>
+            <component type="TransformComponent" />
+            <component type="RigidBodyComponent" bodyType="Kinematic" />
+          </components>
+          <children>
+            <node name="Floor">
+              <components>
+                <component type="TransformComponent" x="0" y="-0.5" z="0" />
+                <component type="BoxColliderComponent">
+                  <size x="26" y="1" z="26" />
+                </component>
+              </components>
+            </node>
+            <node name="Left">
+              <components>
+                <component type="TransformComponent" x="-12.5" y="8" z="0" />
+                <component type="BoxColliderComponent">
+                  <size x="1" y="16" z="26" />
+                </component>
+              </components>
+            </node>
+            <node name="Right">
+              <components>
+                <component type="TransformComponent" x="12.5" y="8" z="0" />
+                <component type="BoxColliderComponent">
+                  <size x="1" y="16" z="26" />
+                </component>
+              </components>
+            </node>
+            <node name="Back">
+              <components>
+                <component type="TransformComponent" x="0" y="8" z="-12.5" />
+                <component type="BoxColliderComponent">
+                  <size x="24" y="16" z="1" />
+                </component>
+              </components>
+            </node>
+            <node name="Front">
+              <components>
+                <component type="TransformComponent" x="0" y="8" z="12.5" />
+                <component type="BoxColliderComponent">
+                  <size x="24" y="16" z="1" />
+                </component>
+              </components>
+            </node>
+          </children>
+        </node>
+        <node name="Run">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
+            <component type="StressRunComponent" />
+          </components>
+        </node>
+      </nodes>
+    </scene>
     <!-- Many RmlUi contexts, each with text at several font sizes (many contexts), and a scrollable panel; only a build with ENGINE_UI_RMLUI lists it and fills it (the component does nothing without) -->
     <scene type="Scene" name="StressRmlUi" viewWidth="1920" viewHeight="1080">
       <nodes>

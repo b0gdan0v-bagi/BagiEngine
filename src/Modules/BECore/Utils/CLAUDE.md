@@ -26,6 +26,18 @@
 
 `Sha256.h` (SHA-256, HMAC-SHA256, `ConstantTimeEquals`) and `Base64.h` (the standard form and base64url) are written from their specifications, no library. They read text a peer sends: the decoders are strict, and a MAC or a secret is compared with `ConstantTimeEquals` only.
 
+## ASCII text rules
+
+`AsciiText.h` (`BECore::AsciiText`) answers the questions of protocol text (HTTP headers, URLs, command lines): lower case and comparison without the locale (`ToLower`, `ToLowerString`, `EqualsIgnoreCase`, `StartsWithIgnoreCase`), character classes (`IsDigit`, `IsAlpha`, `IsHexDigit`, `IsHostCharacter`), trimming (`TrimBlanks` for a header value, `TrimWhitespace` for a list) and `ParsePort` (1..65535, digits only). A byte over 0x7F is never a letter. Text that is shown to a person or goes through `UI` and `Widgets` keeps its own copies for now.
+
+## Tool processes
+
+`ToolProcess.h`: `RunTool(argv, limits)` runs a program to its end over SDL's process API and gives its exit code, standard output and standard error; `FindShaderTool(name)` finds `slangc` or `spirv-cross` (`VULKAN_SDK`, then `PATH`). The shader cook and the shader library are its callers.
+
+- **No shell:** `argv` is the program and its arguments as they are, so a path with a space or a quote needs no escaping and no text of a content file can become a command.
+- **Bounded:** a tool that runs past `timeoutMs` or writes past `maxOutputBytes` (each output on its own) is killed and refused, so a hung or runaway compiler ends a cook with a message. The two outputs are polled together; draining one to its end first would hang a tool that fills the other pipe.
+- **A non-zero exit is a result,** not an error: the caller reads the tool's own message. An error is a program that did not start, a limit, or a platform with no processes (the web, a phone), which says so and still compiles.
+
 ## EASTL operators
 
 `EASTLOperators.cpp` defines the `operator new` overloads with EASTL's debug parameters (name, flags, file, line) and forwards to the plain and the aligned global operators. EASTL allocates an over-aligned array with the aligned `new[]` but frees it with the plain `delete[]`, so the pair must be safe: on Windows the replacement of the global operators (`Profiler/Alloc/GlobalOperatorNew.cpp`, in every build but the ASan one) frees every block through `_aligned_free`, where the MSVC runtime's `delete` is `free` and corrupts the Debug CRT's heap; on macOS and Linux an aligned block is `posix_memalign` memory, which `free()` takes. `tests/BECore/EastlAlignedAllocTest.cpp` holds it.

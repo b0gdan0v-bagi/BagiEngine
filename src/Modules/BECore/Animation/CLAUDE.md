@@ -8,13 +8,13 @@ Change a value over time: easing curves, interpolation, a manager that runs twee
 |------|---------|
 | `Easing.h/.cpp` | `EaseType` (`CORE_ENUM`: Linear, Quad / Cubic / Sine In / Out / InOut, Back In / Out / InOut, BounceOut, ElasticOut: the easings.net set) and `Ease(type, t)`. `t` is clamped to 0..1 (NaN gives 0) and the endpoints are exact for every type (`Ease(type, 0) == 0`, `Ease(type, 1) == 1`); Back and Elastic leave 0..1 in between, the others stay inside |
 | `Lerp.h` | `Lerp(from, to, t)` for `float`, `Vec2` (`Math/Vec2.h`) and `Color` (per channel, rounded, clamped to 0..255; a NaN `t` gives 0); `t` is not clamped, so an overshoot reaches its bulge. The concept `Tweenable`: `Lerp(a, b, t)` exists and gives `T`; a game type adds its own `Lerp` |
-| `Tween.h` | `TweenSettings` (`duration`, `delay`, `ease`, `frameClass`), `TweenApply` (the type-erased setter: a `FixedFunction<kTweenApplyBytes, void(float)>`, so it never allocates and a typed `onValue` whose capture does not fit is a compile error with a message) and `MakeTweenApply(from, to, onValue)` (the one builder of it, shared by `TweenManager::Start` and the clips of `Timeline`; `{}` or `nullptr` for `onValue` is a setter that does nothing), `TweenState` (Waiting, Running, Completed, Cancelled), `AnimationFrameClass` (`AnimationFrameClass.h`: Interactive, FiniteEffect, DecorativeLoop, as `ParticleFrameClass`; rule 16), `TweenHandle` (`GetState`, `IsFinished`, `IsCancelled`, `GetProgress`, `GetFrameClass`, `Cancel`, and the waiters the awaiter uses: `AddWaiter`, `RemoveWaiter`), `TweenResult` |
-| `TweenManager.h/.cpp` | `Start<T>(from, to, settings, onValue, onComplete, onCancel)`, `Loop<T>(from, to, settings, onValue, onCancel)` (a tween that restarts in place, rule 17), `Play(timeline, delay, onComplete, onCancel)` (a `Timeline` as one tween, an endless one a handle that only a cancel ends, rule 16; the setter owns it by `UniquePtr`), `Delay(seconds, onComplete, onCancel)` (a tween with no setter), `Wait(seconds)` (awaitable pause), `Advance(dt)`, `CancelAll()`, `Clear()`, `GetActiveCount()` and `GetActiveCount(AnimationFrameClass)`. One type-erased list, so no code per value type. `onComplete` / `onCancel` are `MoveOnlyFunction<void()>`: a move-only capture works, and the two callbacks of a tween live in its handle (the setter is in the manager's slot). Storage: see "Storage" below |
+| `Tween.h` | `TweenSettings` (`duration`, `delay`, `ease`, `frameClass`), `TweenApply` (the type-erased setter: a `FixedFunction<kTweenApplyBytes, void(float)>`, so it never allocates and a typed `onValue` whose capture does not fit is a compile error with a message) and `MakeTweenApply(from, to, onValue)` (the one builder of it, shared by `TweenManager::Start` and the clips of `Timeline`; `{}` or `nullptr` for `onValue` is a setter that does nothing), `TweenState` (Waiting, Running, Completed, Cancelled), `AnimationFrameClass` (`AnimationFrameClass.h`: Interactive, FiniteEffect, DecorativeLoop, as `ParticleFrameClass`; rule 16), `TweenHandle` (`GetState`, `IsFinished`, `IsCancelled`, `GetProgress`, `GetTime`, `GetFrameClass`, `Cancel`, `Seek` (rule 18), `SetSpeed` (rule 19), and the waiters the awaiter uses: `AddWaiter`, `RemoveWaiter`), `TweenResult` |
+| `TweenManager.h/.cpp` | `Start<T>(from, to, settings, onValue, onComplete, onCancel)`, `Loop<T>(from, to, settings, onValue, onCancel)` (a tween that restarts in place, rule 17), `Play(timeline, delay, onComplete, onCancel)` (a `Timeline` as one tween, an endless one a handle that only a cancel ends, rule 16; the setter owns it by `UniquePtr`), `Delay(seconds, onComplete, onCancel)` (a tween with no setter), `Wait(seconds)` (awaitable pause), `Seek(handle, seconds)`, `SetSpeed(handle, speed)`, `Advance(dt)`, `CancelAll()`, `Clear()`, `GetActiveCount()` and `GetActiveCount(AnimationFrameClass)`. One type-erased list, so no code per value type. `onComplete` / `onCancel` are `MoveOnlyFunction<void()>`: a move-only capture works, and the two callbacks of a tween live in its handle (the setter is in the manager's slot). Storage: see "Storage" below |
 | `TweenAwaiter.h` | `co_await AwaitTween(handle)` gives a `TweenResult` (`Completed`, `Cancelled`); the coroutine is resumed from `Advance`, on game time. Only `<coroutine>` and `Tween.h`, so no dependency on the task system |
-| `Timeline.h/.cpp` | `Timeline`: a set of clips (tweens, delays, callbacks, sub-timelines) on one local time line. Builder `Append` / `Join` / `Insert(at)` (typed tween clips and sub-timelines), `AppendDelay`, `AppendCallback` / `InsertCallback(at)`, `Repeat(count)`, `RepeatForever()`, `Yoyo()`, `SetFrameClass` (`GetFrameClass`); `Evaluate(time)` (a time since the start) and `Advance(dt)` (its own clock, exact for a run of any length; never mixed on one run), `GetDuration()`, `IsEndless()`, `IsFinished()`, `Reset()`, `SetStopCheck(predicate)` (set by `Play`: `Evaluate` stops at the clip boundary once it answers true, rule 15; the check of the timeline `Evaluate` is called on governs its sub-timelines). Pure maths: no manager, no clock. Move-only. Run it with `TweenManager::Play` |
+| `Timeline.h/.cpp` | `Timeline`: a set of clips (tweens, delays, callbacks, sub-timelines) on one local time line. Builder `Append` / `Join` / `Insert(at)` (typed tween clips and sub-timelines), `AppendDelay`, `AppendCallback` / `InsertCallback(at)`, `Repeat(count)`, `RepeatForever()`, `Yoyo()`, `SetFrameClass` (`GetFrameClass`); `Evaluate(time)` (a time since the start), `Seek(time)` (rule 18) and `Advance(dt)` (its own clock, exact for a run of any length; never mixed on one run), `GetTime()`, `GetDuration()`, `IsEndless()`, `IsFinished()`, `Reset()`, `SetStopCheck(predicate)` (set by `Play`: `Evaluate` stops at the clip boundary once it answers true, rule 15; the check of the timeline `Evaluate` is called on governs its sub-timelines). Pure maths: no manager, no clock. Move-only. Run it with `TweenManager::Play` |
 | `ScopedTween.h` | Move-only owner of one handle; the destructor and `Reset` cancel (the cancel callback runs) |
 
-## Rules (the tests in `tests/BECore/TweenManagerTest.cpp`, `TweenAwaiterTest.cpp`, `TimelineTest.cpp` and `TimelinePlayTest.cpp` pin them)
+## Rules (the tests in `tests/BECore/TweenManagerTest.cpp`, `TweenAwaiterTest.cpp`, `TimelineTest.cpp`, `TimelinePlayTest.cpp` and `TimelineSeekTest.cpp`, `TweenSpeedTest.cpp` pin them)
 
 1. Tweens advance in the order they were started; the callbacks of one `Advance` fire in that order.
 2. A tween started inside a callback (a chain) is first advanced by the NEXT `Advance`, never in the same one, so a callback cannot recurse or loop within a frame. The time left over after a tween finishes is dropped, not carried: a chain costs up to one frame per link.
@@ -42,69 +42,22 @@ Change a value over time: easing curves, interpolation, a manager that runs twee
 
 17. A loop runs turn after turn in the slot it started in: it keeps its place in the walk, its handle and its setter, and no turn allocates (no heap block, no pool block). The delay is applied once. Each `Advance` after it calls the setter once with the eased progress of the current turn; the time past the end of a turn is carried into the next (a step over several turns wraps), so `to` is not necessarily written at the end of a turn, and the slot keeps only the time into the turn. It never completes: only a cancel ends it (`Cancel`, `CancelAll`, a `ScopedTween`; `Clear` without callbacks), and an await ends only by cancel. `GetProgress()` is that of the current turn; the frame class is `DecorativeLoop` unless named. A duration of zero or less, or not finite, makes an ordinary tween of no length (rule 5: `to` once, Completed, `FiniteEffect`), as a timeline with no length does not loop. A `dt` of `+infinity` puts the loop at the start of a turn.
 
+18. **Seek.** `Timeline::Seek(time)` puts a timeline where a fresh one is after `Evaluate(time)`, from any state and backwards too (a `Reset()` and an `Evaluate`; `Evaluate` itself still never goes back, rule 12): a clip the time has passed gets its exact final call, the clip it is inside its eased value, a clip not yet entered no call (data that wants a scrub back to write a start value gives its track a clip from 0). It is a look: no callback fires, sub-timelines included, and the callbacks at or before the time count as fired; `Evaluate` and `Advance` go on from there and fire only the later ones. `TweenHandle::Seek(seconds)` (`TweenManager::Seek(handle, seconds)`) does it to a handle of `Play`, finite or endless, `seconds` into the run without its `delay`; false for a finished tween, `Start`, `Loop`, `Delay` and NaN. The setters run inside the call, the slot's time and progress are set to match, so the next `Advance` goes on from there (a seek to the end completes the tween, with `onComplete`, at the next `Advance`); the stop check of rule 15 holds. A seek from a callback or a setter of a walk (of the same run too) takes effect at once: the call it interrupted ends where it asked (`Timeline::_epoch`) and the step of the tween does not complete a run that was put back.
+
+19. **Speed and time.** `TweenHandle::SetSpeed(speed)` (`TweenManager::SetSpeed(handle, speed)`) sets the clip seconds a played timeline (finite or endless) passes per second of frame time, 1 by default; it holds from the next `Advance`, moves no time and writes nothing. The `delay` of `Play` is game time: only what is left of the step after it is scaled. A `Seek` and `GetTime` are in clip seconds. False, nothing changed, for a speed not finite or not above 0 (no pause: a tween that stands still would hold its frame token for nothing), a finished tween and `Start`, `Loop`, `Delay`. `GetTime()` is the seconds into the run in the units `Seek` takes: the delay is out, the repeats are in, 0 while waiting, the duration once completed, where it stopped when cancelled (an endless run: its clock; a loop: the time into the turn). Both allocate nothing and are safe from a setter or a callback.
+
 `CoreManager::OnGameCycle` calls `Advance(Time::GetDeltaTime())` after `TaskManager::Update` and before `SceneManager::UpdateAll`, so values are set before the logic of the frame reads them. The frame time is clamped to `Time::kMaxFrameTime` (0.25 s), so a pause does not finish every tween at once; the manual clock gives the same ticks (`OnIdleCycle` runs no frame and advances nothing). A held frame of a paused game (`GamePause`) advances no tween and no `Wait`: the tweens stand still until a step or the resume. `OnApplicationDeinit` and `OnTestEnvironmentDeinit` call `Clear()` first, before the task system stops and the scenes go.
 
 ## How to use
 
-```cpp
-// a component that slides its node
-class SlideComponent : public IComponent {
-    BE_CLASS(SlideComponent)
-public:
-    void Slide(float toX) {
-        // GetComponent returns an IntrusivePtr by value, and it is null when the node has no such component
-        if (auto transform = GetNode().GetComponent<TransformComponent>()) {
-            const float fromX = transform->GetPosition2D().x;
-            // The setter holds the transform by IntrusivePtr (a copy in the capture), so it cannot dangle and needs no lookup per frame
-            _slide.Reset(CoreManager::GetTweens().Start<float>(
-                fromX, toX, {.duration = 0.2f, .ease = EaseType::QuadOut}, [transform](const float& x) { transform->SetPosition2D({x, transform->GetPosition2D().y}); }));
-        }
-    }
-
-private:
-    ScopedTween _slide;  // the destructor cancels it, so nothing keeps writing once the component is gone (rule 8)
-};
-```
-
-- Keep a `ScopedTween` (or an `IntrusivePtr<TweenHandle>` you cancel by hand) as a member of the object that owns the tween (and of the object the setter points at, when it captures a raw pointer). `IComponent` has no detach hook: the destructor of the component is where it is cancelled. A new `Reset` cancels the previous tween, so a second `Slide` replaces the first.
+- Keep a `ScopedTween` (or an `IntrusivePtr<TweenHandle>` you cancel by hand) as a member of the object that owns the tween, when the setter captures a raw pointer; cancel it in `OnDetached` too. A new `Reset` cancels the previous tween.
 - The setter never allocates (`TweenApply`): its capture, with `from` and `to`, must fit `kTweenApplyBytes` and move without throwing. A `const` captured object does not (the move copies it): capture a non-const copy (`[transform = node->transform]`), or a pointer to an object that holds the state. A callback (`onComplete`, a clip callback) may be larger: it takes one allocation.
-- Cancel does not set the value: when the object must end at the target, set it yourself, or let the tween finish.
-- A `Timeline` and its sub-timelines are heap objects: a game that plays one per frame pools `Timeline` after measuring it (`Memory/CLAUDE.md`, "Choosing the next type").
-- A timeline: a sequence with a parallel tween and a callback, played as one tween:
-
-```cpp
-Timeline timeline;
-timeline.Append<float>(0.0f, 1.0f, {.duration = 0.2f, .ease = EaseType::QuadOut}, [this](const float& alpha) { _alpha = alpha; })  // 0.0 .. 0.2
-    .Join<Vec2>(startPos, endPos, {.duration = 0.2f}, [this](const Vec2& pos) { _pos = pos; })                              // with the one above
-    .AppendDelay(0.1f)                                                                                                                    // 0.2 .. 0.3
-    .AppendCallback([]() { /* at 0.3 */ });
-_play.Reset(CoreManager::GetTweens().Play(std::move(timeline), 0.0f, [] { /* done */ }));  // _play is a ScopedTween member, like in the slide above
-```
-
-- A repeat from `from` (a spinner, an orbit) is `Loop` (rule 17), not a restart from `onComplete`, which makes a new handle every turn and drops the left-over time.
-- A loop there and back (a pulse, a breathing icon): a yoyo with `RepeatForever()`, played once and stopped by its owner:
-
-```cpp
-Timeline pulse;
-pulse.Append<float>(1.0f, 1.1f, {.duration = 0.5f, .ease = EaseType::SineInOut}, [this](const float& scale) { _scale = scale; }).Yoyo().RepeatForever();
-_pulse.Reset(CoreManager::GetTweens().Play(std::move(pulse)));  // never completes; the ScopedTween member stops it (rule 8, 16)
-```
-
-- A coroutine, on the main thread only (the awaiter takes no lock):
-
-```cpp
-CoreManager::GetTaskManager().RunOnMainThread([]() -> Task<void> {
-    TweenManager& tweens = CoreManager::GetTweens();
-    co_await tweens.Wait(0.5f);  // 0.5 s of game time, resumed from Advance
-    const TweenResult result = co_await AwaitTween(tweens.Start<float>(0.0f, 1.0f, {.duration = 0.2f}, [](const float& x) { /* write x */ }));
-    if (result == TweenResult::Cancelled) {
-        co_return;  // cancelled (also by a ScopedTween destructor, which resumes us inside it): touch no owner now
-    }
-    /* ... */
-}());
-```
-  The same for a timeline: `co_await AwaitTween(tweens.Play(std::move(timeline)))`.
-- Tests: make a `TweenManager` of your own and drive it with `Advance(dt)`, or `CoreManager::GetTime().Advance(1.0 / 32)` and `Advance(GetTime().GetDeltaTime())`. Use frame times and durations that are powers of two so the sums are exact (`tests/BECore/TimeTest.cpp`).
+- Cancel does not set the value: set it yourself when the object must end at the target.
+- A `Timeline` and its sub-timelines are heap objects: pool `Timeline` after measuring it when a game plays one per frame (`Memory/CLAUDE.md`).
+- A timeline: `Append` / `Join` / `Insert` the typed clips (`timeline.Append<float>(0.0f, 1.0f, {.duration = 0.2f}, [this](const float& alpha) { _alpha = alpha; }).AppendDelay(0.1f)`), then `_play.Reset(CoreManager::GetTweens().Play(std::move(timeline)))` with a `ScopedTween` member.
+- A repeat from `from` (a spinner, an orbit) is `Loop` (rule 17), not a restart from `onComplete`, which makes a new handle every turn and drops the left-over time. A loop there and back (a pulse): a timeline with `.Yoyo().RepeatForever()`, played once and stopped by its owner (rule 8, 16).
+- A coroutine (main thread only): `co_await tweens.Wait(0.5f)`, `const TweenResult result = co_await AwaitTween(tweens.Start<float>(...))` (also of a `Play`); on `Cancelled` return before touching an owner (rule 9).
+- Tests: make a `TweenManager` of your own and drive it with `Advance(dt)`, with frame times and durations that are powers of two so the sums are exact (`tests/BECore/TimeTest.cpp`).
 
 ## Not there yet
 

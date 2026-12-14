@@ -217,4 +217,20 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(component->GetContext()->GetState().GetLanguage(), StressLanguage::Ru);
     }
 
+    TEST(StressContextReadyTest, OnlyAPhysicsSceneWaitsForItsPileAndAChangeOfStateMakesItWaitAgain) {
+        StressContext context;
+        for (const StressScene scene : {StressScene::Sprites, StressScene::Crowd}) {
+            context.GetState().SetScene(scene);
+            EXPECT_TRUE(context.IsReadyToMeasure()) << ToFlagValue(scene).data();
+        }
+        for (const StressScene scene : {StressScene::Physics, StressScene::Physics3D}) {
+            context.GetState().SetScene(scene);
+            EXPECT_FALSE(context.IsReadyToMeasure()) << ToFlagValue(scene).data();
+            context.SetReadyToMeasure(context.GetState().Version());
+            EXPECT_TRUE(context.IsReadyToMeasure()) << ToFlagValue(scene).data();
+            context.GetState().SetCount(context.GetState().GetCount() + 1);
+            EXPECT_FALSE(context.IsReadyToMeasure()) << ToFlagValue(scene).data();
+        }
+    }
+
 }  // namespace BECore::Stress::Tests

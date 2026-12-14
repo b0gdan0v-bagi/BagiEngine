@@ -4,6 +4,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <Events/ApplicationEvents.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -358,6 +359,28 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(mirrored.vertices[0].x, 584.0f);
         EXPECT_FLOAT_EQ(mirrored.vertices[0].u, 1.0f);
         EXPECT_FLOAT_EQ(mirrored.vertices[1].u, 0.0f);
+    }
+
+    TEST_F(RenderProbeTest, ADrawMakesNoTextureAfterTheAttachDid) {
+        ASSERT_EQ(_renderer->texturesCreated, 1u) << "made when the component was attached";
+
+        _manager->DrawAll();
+        _manager->DrawAll();
+
+        EXPECT_EQ(_renderer->texturesCreated, 1u);
+    }
+
+    TEST_F(RenderProbeTest, ADrawAfterTheCleanUpDrawsWithoutATextureAndMakesNone) {
+        ApplicationEvents::ApplicationCleanUpEvent::Emit();
+        _renderer->calls.clear();
+
+        _manager->DrawAll();
+
+        EXPECT_EQ(_renderer->texturesCreated, 1u);
+        EXPECT_FALSE(_renderer->calls.empty()) << "the cells without the texture are still drawn";
+        for (const DrawCall& call : _renderer->calls) {
+            EXPECT_NE(call.kind, DrawKind::Texture);
+        }
     }
 
     TEST_F(RenderProbeTest, TheBlendModeIsAlphaAfterADraw) {

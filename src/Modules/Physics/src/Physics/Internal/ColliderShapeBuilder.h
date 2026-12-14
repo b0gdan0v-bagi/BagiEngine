@@ -90,6 +90,8 @@ namespace BECore {
 
         /// No shape: @p field asks for a size of the box of the node, which has none
         void RefuseUnfitted(StringView field);
+        /// No shape: the collider is a 3D shape (the convex hull or the mesh of a model), which a 2D world cannot take
+        void RefuseThreeDimensional();
 
         /// A circle about the centre; it stays round under an uneven scale, as large as the larger side
         void AddCircle(float radius);

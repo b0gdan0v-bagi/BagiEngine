@@ -1,5 +1,12 @@
 #pragma once
 
+#include <BECore/Math/Color.h>
+#include <BECore/Math/IVec2.h>
+#include <BECore/Math/Quat.h>
+#include <BECore/Math/Rect.h>
+#include <BECore/Math/Vec2.h>
+#include <BECore/Math/Vec3.h>
+#include <BECore/Math/Vec4.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Reflection/TypeTraits.h>
@@ -126,6 +133,67 @@ namespace BECore {
             BE_FUNCTION ProbeCalls* Self() {
                 ++calls;
                 return this;
+            }
+        };
+
+        /// What a script host has rules for and the types above do not: math values, a field with a range, read-only and hidden fields and objects, a `PoolString` parameter
+        struct ProbeScript {
+            BE_CLASS(ProbeScript)
+
+            BE_REFLECT_FIELD Vec2 planar;
+            BE_REFLECT_FIELD Vec3 spot;
+            BE_REFLECT_FIELD Vec4 weights;
+            BE_REFLECT_FIELD IVec2 cell;
+            BE_REFLECT_FIELD Quat turn;
+            BE_REFLECT_FIELD Rect area;
+            BE_REFLECT_FIELD Color tint;
+            BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 10)) Vec3 bounded;
+            BE_REFLECT_FIELD float y = 0.0f;
+            BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 10)) float ratio = 0.5f;
+            BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) int32_t serial = 9;
+            BE_REFLECT_FIELD BE_FIELD_ATTRS(hidden) int32_t secret = 1;
+            BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) ProbeLeaf frozen;
+            BE_REFLECT_FIELD BE_FIELD_ATTRS(hidden) ProbeLeaf concealed;
+            BE_REFLECT_FIELD int32_t calls = 0;
+            BE_REFLECT_FIELD PoolString name;
+
+            BE_FUNCTION Vec2 Planar(const Vec2& value) {
+                ++calls;
+                return value;
+            }
+
+            BE_FUNCTION Vec3 Sum(const Vec3& first, Vec3 second) {
+                ++calls;
+                return first + second;
+            }
+
+            BE_FUNCTION Vec4 Weights(const Vec4& value) {
+                ++calls;
+                return value;
+            }
+
+            BE_FUNCTION IVec2 Cell(const IVec2& value) {
+                ++calls;
+                return value;
+            }
+
+            BE_FUNCTION Rect Area(const Rect& value, Optional<Quat> orientation) {
+                ++calls;
+                return orientation.has_value() ? Rect{} : value;
+            }
+
+            BE_FUNCTION Color Tint(const Color& value) {
+                ++calls;
+                return value;
+            }
+
+            BE_FUNCTION void Name(const PoolString& value) {
+                ++calls;
+                name = value;
+            }
+
+            BE_FUNCTION int32_t Count() const {
+                return calls;
             }
         };
 

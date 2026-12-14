@@ -44,9 +44,7 @@ namespace BECore {
             if (!SDL_GetCurrentTime(&now) || !SDL_TimeToDateTime(now, &local, true)) {
                 return std::unexpected("no local time: {}"_format(SDL_GetError()));
             }
-            for (size_t alpha = kAlphaOffset; alpha < image.rgba.size(); alpha += kBytesPerPixel) {
-                image.rgba[alpha] = kOpaque;
-            }
+            MakeCaptureOpaque(image);
             const std::expected<PngImage, String> png = EncodePng(image, 0);
             if (!png) {
                 return std::unexpected(png.error());
@@ -59,6 +57,38 @@ namespace BECore {
         }
 
     }  // namespace
+
+    void MakeCaptureOpaque(PixelBuffer& image) {
+        for (size_t alpha = kAlphaOffset; alpha < image.rgba.size(); alpha += kBytesPerPixel) {
+            image.rgba[alpha] = kOpaque;
+        }
+    }
+
+    bool ViewportCaptureSlot::Request(CaptureCallback onImage, RefuseFn onRefused) {
+        if (IsWaiting()) {
+            return false;
+        }
+        _onImage = std::move(onImage);
+        _onRefused = std::move(onRefused);
+        return true;
+    }
+
+    CaptureCallback ViewportCaptureSlot::Take() {
+        _onRefused = {};
+        return std::exchange(_onImage, {});
+    }
+
+    void ViewportCaptureSlot::Refuse(StringView reason) {
+        if (!IsWaiting()) {
+            return;
+        }
+        _onImage = {};
+        // Moved out first: the owner's answer may ask for a new capture
+        const RefuseFn onRefused = std::exchange(_onRefused, {});
+        if (onRefused) {
+            onRefused(reason);
+        }
+    }
 
     Path ViewportCaptureDirectory() {
         const char* const overridden = std::getenv(kEditorDirectoryEnvironmentVariable);

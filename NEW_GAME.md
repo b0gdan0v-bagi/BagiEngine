@@ -81,7 +81,7 @@ The skills and agents are **one copy, in the engine**. The game links them; it d
 
 ```bash
 mkdir -p .claude/skills .claude/agents .claude/rules
-for s in build clang-format strip-pch-includes todo-loop todo-merge todo-add todo-db sync content-edit; do
+for s in build clang-format strip-pch-includes todo-loop todo-merge todo-add todo-db sync content-edit script-port; do
     ln -s ../../engine/.claude/skills/$s .claude/skills/$s
 done
 for a in todo-architect todo-classifier todo-developer todo-reviewer; do
@@ -90,6 +90,8 @@ done
 ```
 
 The links work only with the submodule initialised. Change a skill in the engine repository, never through the link in a game.
+
+**Starting from a prototype** made on a web editor page: export its edits (File > Export Changes) and, once the game's `CMakeLists.txt` names `Bagi<Name>`, apply the zip with `python3 engine/tools/webedit/apply_edits.py <zip> --as-game Bagi<Name>` **before** copying the files of step 3 that it brings (`config/SceneConfig.xml` above all), or they are conflicts. The skill [`script-port`](.claude/skills/script-port/SKILL.md) has the steps, and moves the mechanics that took off from scripts to C++.
 
 The rules are the game's own files, with the same headings as the engine's, because the shared skills read them:
 
@@ -157,7 +159,7 @@ Ask the owner first (a key is the owner's). Make the game's own key once (`keyto
 
 The page `<name>-android` must exist on the site first (a commit in BagiEngineSite). Details: `engine/tools/mobile/CLAUDE.md`, "Build targets".
 
-Before an APK is released: its third-party notices lie in it as `assets/THIRD_PARTY_NOTICES.txt`, and no screen of the engine shows them. The NDK's licence texts named in `engine/THIRD_PARTY_NOTICES.md`, "Android builds", are not in that file, so they go with the release by another way.
+Before an APK is released: its third-party notices lie in it as `assets/THIRD_PARTY_NOTICES.txt`, and no screen of the engine shows them. The file carries the NDK's licence texts of `engine/THIRD_PARTY_NOTICES.md`, "Android builds": the engine's build appends them and `apk_target.py` checks them (also on a `--publish-file`), so the game and its pipeline need no step for them.
 
 ### A web page from the CI (optional)
 

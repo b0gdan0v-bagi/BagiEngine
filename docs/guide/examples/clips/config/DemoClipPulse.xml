@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<Clip loop="true">
+  <tracks>
+    <track path="component/TransformComponent/scaleX" kind="Float">
+      <keys>
+        <key time="0" ease="QuadOut" value="1"/>
+        <key time="1" ease="QuadIn" value="1.5"/>
+        <key time="2" value="1"/>
+      </keys>
+    </track>
+    <track path="component/TransformComponent/scaleY" kind="Float">
+      <keys>
+        <key time="0" ease="QuadOut" value="1"/>
+        <key time="1" ease="QuadIn" value="1.5"/>
+        <key time="2" value="1"/>
+      </keys>
+    </track>
+    <track path="component/QuadRendererComponent/color" kind="Color">
+      <keys>
+        <key time="0" ease="SineInOut"><color r="60" g="120" b="220" a="255"/></key>
+        <key time="1" ease="SineInOut"><color r="40" g="190" b="160" a="255"/></key>
+        <key time="2"><color r="60" g="120" b="220" a="255"/></key>
+      </keys>
+    </track>
+    <track path="child/Mark/component/SpriteRendererComponent/flipX" kind="Bool">
+      <keys>
+        <key time="0" on="false"/>
+        <key time="1" on="true"/>
+      </keys>
+    </track>
+  </tracks>
+  <events>
+    <event name="Peak" time="1" value="1"/>
+  </events>
+  <subTracks>
+    <subTrack kind="Clip" clip="DemoClipWobble" start="1" speed="2"/>
+    <subTrack kind="Particle" target="child/Sparks" start="1" length="0.75"/>
+    <subTrack kind="Sound" target="assets/sounds/Blip.wav" start="1" volume="0.8"/>
+  </subTracks>
+</Clip>

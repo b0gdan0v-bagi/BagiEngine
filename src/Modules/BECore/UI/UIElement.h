@@ -148,7 +148,8 @@ namespace BECore {
         /// whether the popup closes
         virtual void OnPopupChoice(UIElement& /*child*/) {}
 
-        /// Adds a plain child with this name and returns it
+        /// Adds a plain child with this name and returns it. It only names the child and pushes it into `children`: a child is owned by `children` alone (no parent pointer, no
+        /// registration elsewhere), so removing it is erasing it from the vector; the canvas needs an `Invalidate()` after the edit
         IntrusivePtr<UIElement> AddChild(PoolString childName);
 
         /// The first element named @p searched, this one included, depth first; null when there is none

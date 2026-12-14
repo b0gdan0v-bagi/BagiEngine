@@ -293,8 +293,7 @@ namespace BECore {
                     if (!bounds) {
                         bounds = ModelBounds{p, p};
                     }
-                    bounds->min = {std::min(bounds->min.x, p.x), std::min(bounds->min.y, p.y), std::min(bounds->min.z, p.z)};
-                    bounds->max = {std::max(bounds->max.x, p.x), std::max(bounds->max.y, p.y), std::max(bounds->max.z, p.z)};
+                    bounds->Extend(p);
                 }
             }
             return bounds.value_or(ModelBounds{});

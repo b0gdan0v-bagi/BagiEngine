@@ -277,6 +277,19 @@ class WebThreadsTextTest(unittest.TestCase):
     def cmake_text(self, name: str) -> str:
         return (ENGINE_DIR / "cmake" / name).read_text(encoding="utf-8")
 
+    def test_a_page_configure_without_a_cook_stops_and_names_the_cook(self):
+        text = self.cmake_text("BagiWeb.cmake")
+        guard = text.index("if(NOT ENGINE_WEB_COOKED_DIR AND NOT ENGINE_WEB_SHADER_DIR)")
+        message = text[guard:text.index("endif()", guard)]
+        self.assertIn("--target ${TARGET_NAME}Cook", message)
+        self.assertIn("-DENGINE_WEB_SHADER_DIR=<desktop build>/cooked/${TARGET_NAME}", message)
+        self.assertRegex(text, r'set\(ENGINE_WEB_SHADER_DIR "" CACHE PATH')
+
+    def test_the_slang_sources_are_left_out_of_every_page_package(self):
+        text = self.cmake_text("BagiWeb.cmake")
+        self.assertRegex(text, r'be_web_exclude_args\(OUT _excludes\)\s+foreach\(_entry IN LISTS _excludes\)')
+        self.assertIn('"SHELL:--exclude-file \\"${_pattern}\\""', text)
+
     def test_an_edit_of_a_pre_js_script_relinks(self):
         text = self.cmake_text("BagiWeb.cmake")
         for name in ("BE_WEB_KEPT_FOLDER_JS", "BE_WEB_SAVES_JS"):

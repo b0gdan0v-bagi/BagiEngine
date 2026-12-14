@@ -1,0 +1,86 @@
+#include "ViewportControl.h"
+
+#include <BECore/Control/ControlCall.h>
+#include <BECore/Control/ControlParams.h>
+#include <BECore/Control/ControlService.h>
+#include <BECore/Utils/Base64.h>
+#include <Widgets/Viewport/ViewportCapture.h>
+
+namespace BECore {
+
+    namespace {
+
+        constexpr StringView kMethod = "viewport_screenshot";
+
+        void HandleViewportScreenshot(ControlCall& call, ViewportCaptureSlot& slot) {
+            const std::expected<uint32_t, ControlError> maxSize = ParseViewportMaxSize(call.Params());
+            if (!maxSize) {
+                call.Fail(maxSize.error());
+                return;
+            }
+            const IntrusivePtr<ViewportCaptureOutcome> outcome = New<ViewportCaptureOutcome>();
+            const bool held = slot.Request([outcome](CaptureResult result) { outcome->result = std::move(result); }, [outcome](StringView reason) { outcome->refusal = String(reason); });
+            if (!held) {
+                call.Fail(ViewportControlErrors::kCaptureBusy, "another capture waits for the Viewport's next scene pass");
+                return;
+            }
+            // The call is handled before the widgets update, so the Viewport's pass of this frame (or of the next, when the call came between frames) takes the request and the
+            // renderer answers at its present, ahead of the end of the frame that completes the call
+            call.DeferFrames(1, 0.0, [outcome, size = *maxSize](ControlCall& done) {
+                std::expected<ScreenshotAnswer, ControlError> answer = AnswerViewportCapture(*outcome, size);
+                if (!answer) {
+                    done.Fail(answer.error());
+                    return;
+                }
+                done.ReplyObject(*answer);
+            });
+        }
+
+    }  // namespace
+
+    std::expected<uint32_t, ControlError> ParseViewportMaxSize(JsonView params) {
+        if (!FindParam(params, "maxSize")) {
+            return kDefaultScreenshotSize;
+        }
+        const Optional<int64_t> requested = GetParamInt(params, "maxSize");
+        if (!requested || *requested < kMinScreenshotSize || *requested > kMaxScreenshotSize) {
+            return std::unexpected(ControlError{String(ControlErrors::kInvalidParams), Format("'maxSize' has to be an integer from {} to {}", kMinScreenshotSize, kMaxScreenshotSize)});
+        }
+        return static_cast<uint32_t>(*requested);
+    }
+
+    std::expected<ScreenshotAnswer, ControlError> AnswerViewportCapture(ViewportCaptureOutcome& outcome, uint32_t maxSize) {
+        if (outcome.refusal) {
+            return std::unexpected(ControlError{String(ViewportControlErrors::kNotShown), *outcome.refusal});
+        }
+        if (!outcome.result) {
+            return std::unexpected(ControlError{String(ScreenshotErrors::kCaptureFailed), "the Viewport took no scene pass in this frame"});
+        }
+        if (!*outcome.result) {
+            return std::unexpected(ControlError{String(ScreenshotErrors::kCaptureFailed), outcome.result->error()});
+        }
+        MakeCaptureOpaque(**outcome.result);
+        const std::expected<PngImage, String> png = EncodePng(**outcome.result, maxSize);
+        if (!png) {
+            return std::unexpected(ControlError{String(ScreenshotErrors::kCaptureFailed), png.error()});
+        }
+        ScreenshotAnswer answer;
+        answer.height = png->height;
+        answer.png_base64 = Base64Encode(Span<const uint8_t>(png->bytes.data(), png->bytes.size()));
+        answer.width = png->width;
+        return answer;
+    }
+
+    void RegisterViewportControl(ControlService& service, ViewportCaptureSlot& slot) {
+        service.RegisterHandler(kMethod, [&slot](ControlCall& call) { HandleViewportScreenshot(call, slot); });
+        service.DescribeMethod(
+            kMethod, {"A PNG of the Viewport's render target after its next scene pass, as base64: what the game draws, none of the editor's drawing over it (not the window: that is `screenshot`)",
+                      {{"maxSize", "integer", false, Format("The longer side in pixels, {} to {} (default {})", kMinScreenshotSize, kMaxScreenshotSize, kDefaultScreenshotSize)}},
+                      /*quiet=*/true});
+    }
+
+    void UnregisterViewportControl(ControlService& service) {
+        service.UnregisterHandler(kMethod);
+    }
+
+}  // namespace BECore

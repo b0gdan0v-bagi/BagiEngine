@@ -12,6 +12,8 @@
 #include <Games/GameEditorTools.h>
 #include <Games/GameManager.h>
 #include <Widgets/EditorLayout/CommandFilter.h>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
+#include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/GamePanel/GameCommandRunner.h>
 #include <Widgets/GamePanel/GameEditorCommands.h>
@@ -136,6 +138,7 @@ namespace BECore::Tests {
             }
 
             void TearDown() override {
+                SetActiveEditorLayout(EditorLayoutKind::Desktop);
                 _index.Disarm();
                 ImGui::DestroyContext();
                 GameEditorCommandsTest::TearDown();
@@ -339,6 +342,22 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(IsFormOpen());
         EXPECT_EQ(_arguments, (Vector<String>{R"({"loud":true})"}));
+    }
+
+    TEST_F(GameCommandRunnerFormTest, TheFormIsInsideTheWorkAreaOfAPhone) {
+        constexpr ImVec2 kPhoneDisplay{360.0f, 640.0f};
+        ImGui::GetIO().DisplaySize = kPhoneDisplay;
+        SetActiveEditorLayout(EditorLayoutKind::Phone);
+        ActivateShout();
+        ASSERT_TRUE(IsFormOpen());
+
+        const ImGuiWindow* const form = ImGui::GetCurrentContext()->OpenPopupStack[0].Window;
+        ASSERT_NE(form, nullptr);
+        const float margin = ImGui::GetFontSize() * kPhonePopupMarginEm;
+        EXPECT_GE(form->Pos.x, margin - 1.0f);
+        EXPECT_GE(form->Pos.y, margin - 1.0f);
+        EXPECT_LE(form->Pos.x + form->Size.x, kPhoneDisplay.x - margin + 1.0f);
+        EXPECT_LE(form->Pos.y + form->Size.y, kPhoneDisplay.y - margin + 1.0f);
     }
 
     TEST_F(GameCommandRunnerFormTest, EscapeClosesTheFormAndRunsNothing) {

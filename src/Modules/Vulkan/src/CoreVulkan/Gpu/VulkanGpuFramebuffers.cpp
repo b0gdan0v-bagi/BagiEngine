@@ -1,6 +1,6 @@
 #include "VulkanGpuFramebuffers.h"
 
-#include <BECore/Logger/LogEvent.h>
+#include <CoreVulkan/VulkanResult.h>
 
 namespace BECore {
 
@@ -29,8 +29,7 @@ namespace BECore {
         framebufferInfo.layers = 1;
 
         VulkanGpuHandles handles;
-        if (const VkResult result = vkCreateFramebuffer(_device, &framebufferInfo, nullptr, &handles.framebuffer); result != VK_SUCCESS) {
-            LOG_ERROR("Vulkan: vkCreateFramebuffer of a GPU pass failed with VkResult {}", static_cast<int>(result));
+        if (!VulkanSucceeded(vkCreateFramebuffer(_device, &framebufferInfo, nullptr, &handles.framebuffer), "vkCreateFramebuffer of a GPU pass")) {
             return VK_NULL_HANDLE;
         }
         _entries.push_back(Entry{colorView, depthView, MakeUnique<VulkanOwnedHandles>(*_queue, handles)});

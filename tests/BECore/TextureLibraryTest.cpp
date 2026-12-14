@@ -364,6 +364,41 @@ namespace BECore::Tests {
         EXPECT_EQ(library.GetSprite("Other"_intern), nullptr);
     }
 
+    TEST(TextureLibraryTest, TheRevisionMovesOnEveryChangeAndOnNoRead) {
+        TextureLibrary library;
+        EXPECT_EQ(library.GetRevision(), 0u);
+
+        uint32_t seen = library.GetRevision();
+        const auto moved = [&] {
+            const bool changed = library.GetRevision() != seen;
+            seen = library.GetRevision();
+            return changed;
+        };
+
+        library.AddOrUpdate(MakeEntry("A", "a.png", Rect(1, 2, 3, 4)));
+        EXPECT_TRUE(moved()) << "add";
+        library.AddOrUpdate(MakeEntry("A", "b.png", Rect(1, 2, 3, 4)));
+        EXPECT_TRUE(moved()) << "update";
+        EXPECT_TRUE(library.Rename("A"_intern, "B"_intern));
+        EXPECT_TRUE(moved()) << "rename";
+        library.Remove("B"_intern);
+        EXPECT_TRUE(moved()) << "remove";
+        ASSERT_NO_FATAL_FAILURE(LoadInto(library, kAtlasFile));
+        EXPECT_TRUE(moved()) << "load";
+
+        EXPECT_EQ(library.GetSprite("RowOneFirst"_intern), &library.GetAll()[0]);
+        EXPECT_NE(library.MakeUniqueName("RowOneFirst"), "RowOneFirst"_intern);
+        EXPECT_GT(library.MipsFor("assets/sheet_test.png"_intern).GetMaxLevels(), 0u);
+        EXPECT_FALSE(moved()) << "reads";
+
+        EXPECT_FALSE(library.Rename("Missing"_intern, "Other"_intern));
+        EXPECT_FALSE(library.Rename("RowOneFirst"_intern, "RowTwoFirst"_intern));
+        EXPECT_FALSE(library.Rename("RowOneFirst"_intern, PoolString{}));
+        EXPECT_TRUE(library.Rename("RowOneFirst"_intern, "RowOneFirst"_intern));
+        library.Remove("Missing"_intern);
+        EXPECT_FALSE(moved()) << "a call that changed nothing";
+    }
+
     TEST(TextureLibraryTest, MakeUniqueNameSkipsTakenNames) {
         TextureLibrary library;
         EXPECT_EQ(library.MakeUniqueName("new_sprite").ToStringView(), "new_sprite");

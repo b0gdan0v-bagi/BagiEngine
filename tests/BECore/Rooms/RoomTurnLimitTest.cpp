@@ -139,7 +139,7 @@ namespace BECore::Tests {
             };
             StartedRoom<TGame> started{game, Room("ABCDE", SeatedGameInfo{"timed", 4}, MakeSequence(3), std::move(factory), timings), {}};
             for (int i = 0; i < humans; ++i) {
-                started.members.push_back(Require(started.room.AddMember(Format("P{}", i), kStart)));
+                started.members.push_back(Require(started.room.AddMember(Format("P{}", i))));
             }
             EXPECT_TRUE(started.room.Start(started.Player(0), kStart, JsonDoc(options)).has_value());
             return started;

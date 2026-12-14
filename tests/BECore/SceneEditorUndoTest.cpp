@@ -229,6 +229,7 @@ namespace BECore::Tests {
             ASSERT_NO_FATAL_FAILURE(StartBar(_inspector, kInspectorAsset));
             _editor = New<SceneEditorWidget>();
             _editor->SetConfigManager(_config);
+            _editor->SetControlService(_service);
             XmlDeserializer widgetConfig;
             ASSERT_TRUE(_editor->Initialize(widgetConfig));
             Settle();
@@ -1456,6 +1457,70 @@ namespace BECore::Tests {
         EXPECT_FALSE(IsDirty());
         Run(EditorCommandIds::kEditRedo);
         EXPECT_EQ(box->GetSize(), resized);
+    }
+
+    TEST_F(SceneEditorUndoTest, TheSelectionIsReadAsCopiesCheckedAgainstTheSceneAtTheCall) {
+        Select(Node("Cell"));
+
+        SceneSelectionRead read = _editor->ReadSelection();
+
+        EXPECT_EQ(read.scene, "Main");
+        EXPECT_EQ(read.count, 1u);
+        ASSERT_EQ(read.nodes.size(), 1u);
+        EXPECT_EQ(read.nodes[0].path, "Board/Cell");
+        EXPECT_EQ(read.nodes[0].id, Node("Cell").GetRuntimeId());
+        EXPECT_EQ(read.nodes[0].components, Vector<String>{"ClickableComponent"});
+        EXPECT_FALSE(read.hasUIElement);
+
+        // The tree changed with no frame of the editor in between: the node is gone from the answer
+        ASSERT_NO_FATAL_FAILURE(ClientCall("scene_remove_node", R"({"node":"Board/Cell"})"));
+        read = _editor->ReadSelection();
+        EXPECT_EQ(read.count, 0u);
+        EXPECT_TRUE(read.nodes.empty());
+        EXPECT_EQ(read.scene, "Main");
+    }
+
+    TEST_F(SceneEditorUndoTest, ASelectedCanvasElementIsReadWithTheNodeOfItsCanvas) {
+        UICanvasComponent& canvas = Require(Node("Hud").GetComponent<UICanvasComponent>());
+        UIElement& panel = Require(canvas.GetRoot().FindByName("Panel"_intern));
+        SelectUIElementRequestEvent::Emit(&ActiveScene(), &Node("Hud"), &panel);
+        Settle();
+
+        const SceneSelectionRead read = _editor->ReadSelection();
+
+        EXPECT_TRUE(read.hasUIElement);
+        EXPECT_EQ(read.uiNode, "Hud");
+        EXPECT_EQ(read.uiName, "Panel");
+    }
+
+    TEST_F(SceneEditorUndoTest, EditorSelectionIsAMethodOfTheWidgetsControlServiceAndAnswersWhatTheWidgetReads) {
+        Select(Node("Board"));
+
+        ControlReply reply;
+        _service.Post(MakeRequestText(1, "editor_selection"), [&reply](const String& text) { reply = ControlReply(StringView(text)); });
+        _service.Drain();
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(StringOf(reply.Result(), "primary"), "Board");
+        EXPECT_EQ(IntOf(reply.Result(), "count"), 1);
+        _editor.Reset();
+        _service.Post(MakeRequestText(2, "editor_selection"), [&reply](const String& text) { reply = ControlReply(StringView(text)); });
+        _service.Drain();
+        EXPECT_EQ(reply.ErrorCode(), "unknown_method");
+    }
+
+    TEST_F(SceneEditorUndoTest, InRemoteModeTheLocalSelectionIsNotRead) {
+        Select(Node("Board"));
+        FakeControlEndpoint endpoint(R"(<node name="Board"/>)");
+        RemoteSession session(endpoint.Factory());
+        const RemoteSessionHandle handle = RemoteSessionRegistry::GetInstance().Register(session);
+        ASSERT_TRUE(session.Attach(kAddress).has_value());
+
+        const SceneSelectionRead read = _editor->ReadSelection();
+
+        EXPECT_EQ(read.count, 0u);
+        EXPECT_TRUE(read.nodes.empty());
+        session.Detach();
     }
 
 }  // namespace BECore::Tests

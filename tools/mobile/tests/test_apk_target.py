@@ -3,13 +3,16 @@
 import functools
 import json
 import os
+import re
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import android_notices  # noqa: E402
 import apk_target  # noqa: E402
 import publish_gate  # noqa: E402
 
@@ -136,10 +139,29 @@ class Gate:
         return ""
 
 
-def ready_apk(tmp_path: Path) -> Path:
-    apk = tmp_path / "outside" / "BagiDemo.apk"
-    apk.parent.mkdir()
-    apk.write_bytes(b"PK signed elsewhere")
+def notices_text(folder: Path) -> str:
+    """The notices file of an Android build: the bundler's text and the section `android_notices.append` makes on a fake NDK."""
+    host = folder / "ndk" / "toolchains" / "llvm" / "prebuilt" / "host"
+    (host / "sysroot").mkdir(parents=True)
+    (host / "NOTICE").write_text("LLVM text\n", encoding="utf-8")
+    (host / "sysroot" / "NOTICE").write_text("bionic text\n", encoding="utf-8")
+    notices = folder / "THIRD_PARTY_NOTICES.txt"
+    notices.write_text("engine text\n", encoding="utf-8")
+    assert android_notices.append(notices, folder / "ndk", "Release") == []
+    return notices.read_text(encoding="utf-8")
+
+
+def write_apk(path: Path, notices: str | None) -> Path:
+    path.parent.mkdir(exist_ok=True)
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("classes.dex", "signed elsewhere")
+        if notices is not None:
+            archive.writestr(android_notices.APK_ENTRY, notices)
+    return path
+
+
+def ready_apk(tmp_path: Path, notices: str | None = None) -> Path:
+    apk = write_apk(tmp_path / "outside" / "BagiDemo.apk", notices_text(tmp_path / "fake") if notices is None else notices)
     write_env(tmp_path, ["ENGINE_SITE_UPLOAD_TOKEN=tok"])
     return apk
 
@@ -148,7 +170,7 @@ def no_build(*args, **kwargs):
     raise AssertionError("the ready APK must not be built or signed again")
 
 
-def publish_ready(repo: Path, tmp_path: Path, gate: Gate, environ: dict, monkeypatch, tests=None) -> tuple[str, dict]:
+def publish_ready(repo: Path, tmp_path: Path, gate: Gate, environ: dict, monkeypatch, tests=None, notices: str | None = None) -> tuple[str, dict]:
     monkeypatch.setattr(apk_target, "run_cmake", no_build)
     monkeypatch.setattr(apk_target, "build_signed_apk", no_build)
     sent = {}
@@ -157,7 +179,7 @@ def publish_ready(repo: Path, tmp_path: Path, gate: Gate, environ: dict, monkeyp
         sent.update(path=path, bytes=path.read_bytes(), sha=sha)
         return {"versionName": "3-abc"}
 
-    line = apk_target.publish_file(repo, ready_apk(tmp_path), "site.test", "demo-android", tmp_path, "engine", environ=environ,
+    line = apk_target.publish_file(repo, ready_apk(tmp_path, notices), "site.test", "demo-android", tmp_path, "engine", environ=environ,
                                    gate=gate.check, tests=tests or gate.tests, recorded=gate.recorded, upload=upload)
     return line, sent
 
@@ -166,8 +188,38 @@ def test_publish_file_uploads_the_same_bytes_without_a_build(repo: Path, tmp_pat
     gate = Gate(git(repo, "rev-parse", "HEAD"), "green")
     line, sent = publish_ready(repo, tmp_path, gate, {}, monkeypatch)
     assert line == "published: https://site.test/demo-android/ (3-abc)"
-    assert sent["bytes"] == b"PK signed elsewhere" and sent["sha"] == apk_target.site_upload.file_sha256(sent["path"])
+    assert zipfile.is_zipfile(sent["path"]) and sent["sha"] == apk_target.site_upload.file_sha256(sent["path"])
     assert gate.runs == []
+
+
+def test_publish_file_refuses_an_apk_without_the_ndk_section_before_the_gate(repo: Path, tmp_path: Path, monkeypatch) -> None:
+    gate = Gate(git(repo, "rev-parse", "HEAD"), None)
+    with pytest.raises(apk_target.TargetError, match="has no section"):
+        publish_ready(repo, tmp_path, gate, {}, monkeypatch, notices="engine text only\n")
+    assert gate.runs == []
+
+
+def test_check_notices_names_the_missing_title(tmp_path: Path) -> None:
+    text = notices_text(tmp_path / "fake").replace(android_notices.TITLE_PREFIX + android_notices.BIONIC_TITLE, "Licence text: renamed")
+    with pytest.raises(apk_target.TargetError, match=re.escape(android_notices.BIONIC_TITLE)):
+        apk_target.check_notices(write_apk(tmp_path / "bad" / "Game.apk", text))
+    apk_target.check_notices(write_apk(tmp_path / "good" / "Game.apk", notices_text(tmp_path / "fake2")))
+
+
+def build_with_fake_tools(tmp_path: Path, monkeypatch, notices: str | None) -> Path:
+    monkeypatch.setattr(apk_target.android_apk, "find_tools", lambda sdk: None)
+    monkeypatch.setattr(apk_target.android_apk, "read_build", lambda path: type("Game", (), {"target": "BagiDemo"})())
+    monkeypatch.setattr(apk_target.android_apk, "build_apk", lambda game, options, tools, signing: write_apk(options.out, notices))
+    secrets = apk_target.Secrets(tmp_path / "k.jks", "alias", "pw", "pw")
+    return apk_target.build_signed_apk(tmp_path, "BagiDemo", secrets, package=None, label=None, orientation="all", code=1, name="1-abc", sdk=None)
+
+
+def test_the_build_fails_for_an_apk_without_the_section_and_returns_the_path_with_it(tmp_path: Path, monkeypatch) -> None:
+    out = tmp_path / "build" / apk_target.PRESET / "apk" / "BagiDemo.apk"
+    out.parent.mkdir(parents=True)
+    with pytest.raises(apk_target.TargetError, match="has no section"):
+        build_with_fake_tools(tmp_path, monkeypatch, "engine text only\n")
+    assert build_with_fake_tools(tmp_path, monkeypatch, notices_text(tmp_path / "fake")) == out
 
 
 def test_publish_file_refuses_a_branch_under_review(repo: Path, tmp_path: Path, monkeypatch) -> None:
@@ -401,7 +453,7 @@ def test_a_build_starts_the_run_that_gates_its_apk(repo: Path, tmp_path: Path, d
         declare_apk_suite(repo)
     started = []
     monkeypatch.setattr(apk_target, "read_secrets", lambda env_dir: None)
-    monkeypatch.setattr(apk_target, "run_cmake", lambda root, target: None)
+    monkeypatch.setattr(apk_target, "run_cmake", lambda root, target, shader_dir=None: None)
     monkeypatch.setattr(apk_target, "build_signed_apk", lambda *args, **kwargs: tmp_path / "BagiDemo.apk")
     monkeypatch.setattr(apk_target, "start_background_tests", lambda root, area, suite: started.append(suite) or "alltests: x")
     assert apk_target.main(["--target", "BagiDemo", "--root", str(repo)]) == 0
@@ -428,3 +480,69 @@ def test_a_live_run_stops_a_background_run_only_when_it_answers_for_it(repo: Pat
     lock.write_text(f"{os.getppid()}\n{git(repo, 'rev-parse', 'HEAD')}\n{live}\n", encoding="utf-8")
     line = apk_target.start_background_tests(repo, "engine", environ={}, spawn=spawn, suite=wanted)
     assert ("is going already" in line) == going and len(spawn.calls) == (0 if going else 1)
+
+
+class Steps:
+    """A subprocess.run that records its commands and makes the cook's folder when the cook target runs."""
+
+    def __init__(self, root: Path, fail: str = "") -> None:
+        self.root = root
+        self.fail = fail
+        self.commands: list[list[str]] = []
+
+    def __call__(self, command, cwd, check):
+        self.commands.append(command)
+        assert cwd == self.root
+        if command[-1].endswith("Cook") and not self.fail:
+            (self.root / "build" / command[3] / "cooked" / "BagiDemo" / "layer0" / "config" / "shaders").mkdir(parents=True)
+        return subprocess.CompletedProcess(command, 1 if self.fail and command[-1] == self.fail else 0)
+
+
+def test_the_build_cooks_the_shaders_first_and_configures_with_their_folder(repo: Path, monkeypatch) -> None:
+    monkeypatch.setattr(apk_target.shader_cook, "host_system", lambda: "Darwin")
+    steps = Steps(repo)
+
+    apk_target.run_cmake(repo, "BagiDemo", runner=steps)
+
+    cooked = repo / "build" / "macos-release" / "cooked" / "BagiDemo"
+    assert steps.commands == [["cmake", "--preset", "macos-release"],
+                              ["cmake", "--build", "--preset", "macos-release", "--target", "BagiDemoCook"],
+                              ["cmake", "--preset", "android-release", f"-DENGINE_ANDROID_SHADER_DIR={cooked}"],
+                              ["cmake", "--build", "--preset", "android-release", "--target", "BagiDemo"]]
+
+
+def test_a_cook_that_fails_stops_the_build_before_the_android_configure(repo: Path, monkeypatch) -> None:
+    monkeypatch.setattr(apk_target.shader_cook, "host_system", lambda: "Darwin")
+    steps = Steps(repo, fail="BagiDemoCook")
+
+    with pytest.raises(apk_target.TargetError, match="BagiDemoCook"):
+        apk_target.run_cmake(repo, "BagiDemo", runner=steps)
+
+    assert all("android-release" not in command for command in steps.commands)
+
+
+def test_a_given_cook_is_used_and_nothing_is_cooked(repo: Path, tmp_path: Path) -> None:
+    cooked = tmp_path / "cook"
+    (cooked / "layer0" / "config" / "shaders").mkdir(parents=True)
+    steps = Steps(repo)
+
+    apk_target.run_cmake(repo, "BagiDemo", cooked, runner=steps)
+
+    assert steps.commands[0] == ["cmake", "--preset", "android-release", f"-DENGINE_ANDROID_SHADER_DIR={cooked}"]
+    assert len(steps.commands) == 2
+
+
+def test_a_folder_that_is_no_cook_is_refused_before_any_step(repo: Path, tmp_path: Path) -> None:
+    steps = Steps(repo)
+
+    with pytest.raises(apk_target.TargetError, match="not a cook of BagiDemo"):
+        apk_target.run_cmake(repo, "BagiDemo", tmp_path, runner=steps)
+
+    assert steps.commands == []
+
+
+def test_a_machine_without_a_desktop_preset_is_told_to_pass_the_folder(repo: Path, monkeypatch) -> None:
+    monkeypatch.setattr(apk_target.shader_cook, "host_system", lambda: "Linux")
+
+    with pytest.raises(apk_target.TargetError, match="--shader-dir"):
+        apk_target.run_cmake(repo, "BagiDemo", runner=Steps(repo))

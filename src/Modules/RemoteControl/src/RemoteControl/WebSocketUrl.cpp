@@ -1,5 +1,6 @@
 #include "WebSocketUrl.h"
 
+#include <BECore/Utils/AsciiText.h>
 #include <RemoteControl/WebSocketHandshake.h>
 
 namespace BECore {
@@ -7,8 +8,6 @@ namespace BECore {
     namespace {
 
         constexpr StringView kSchemeSeparator = "://";
-        constexpr size_t kMaxPortDigits = 5;
-        constexpr uint32_t kMaxPort = 65535;
         constexpr char kLastControlCharacter = ' ';  // every byte up to and including the space is refused
         constexpr char kDelete = 0x7F;
 
@@ -16,30 +15,12 @@ namespace BECore {
             return letter <= kLastControlCharacter || letter >= kDelete;  // char is signed: a byte over 0x7F is negative
         }
 
-        bool IsHostCharacter(char letter) {
-            return (letter >= 'a' && letter <= 'z') || (letter >= 'A' && letter <= 'Z') || (letter >= '0' && letter <= '9') || letter == '-' || letter == '.' || letter == '_';
+        bool IsUrlHostCharacter(char letter) {
+            return AsciiText::IsHostCharacter(letter) || letter == '_';
         }
 
         std::unexpected<String> Refuse(String message) {
             return std::unexpected(std::move(message));
-        }
-
-        /// The port in @p digits, nullopt when it is not 1..65535
-        Optional<uint16_t> ParsePort(StringView digits) {
-            if (digits.empty() || digits.size() > kMaxPortDigits) {
-                return std::nullopt;
-            }
-            uint32_t value = 0;
-            for (const char digit : digits) {
-                if (digit < '0' || digit > '9') {
-                    return std::nullopt;
-                }
-                value = value * 10 + static_cast<uint32_t>(digit - '0');
-            }
-            if (value == 0 || value > kMaxPort) {
-                return std::nullopt;
-            }
-            return static_cast<uint16_t>(value);
         }
 
     }  // namespace
@@ -60,7 +41,7 @@ namespace BECore {
             return Refuse("the URL has no scheme (expected ws:// or wss://)");
         }
         WebSocketUrl url;
-        const String scheme = LowerAscii(text.substr(0, separator));
+        const String scheme = AsciiText::ToLowerString(text.substr(0, separator));
         if (scheme == "wss") {
             url.secure = true;
         } else if (scheme != "ws") {
@@ -82,7 +63,7 @@ namespace BECore {
         const size_t colon = authority.find(':');
         if (colon != StringView::npos) {
             host = authority.substr(0, colon);
-            const Optional<uint16_t> port = ParsePort(authority.substr(colon + 1));
+            const Optional<uint16_t> port = AsciiText::ParsePort(authority.substr(colon + 1));
             if (!port) {
                 return Refuse("the port has to be a number from 1 to 65535");
             }
@@ -94,10 +75,10 @@ namespace BECore {
         if (host.size() > kMaxWebSocketHostBytes) {
             return Refuse(Format("the host is longer than {} bytes", kMaxWebSocketHostBytes));
         }
-        if (!std::all_of(host.begin(), host.end(), IsHostCharacter)) {
+        if (!std::all_of(host.begin(), host.end(), IsUrlHostCharacter)) {
             return Refuse("the host has a character a name cannot have");
         }
-        url.host = LowerAscii(host);
+        url.host = AsciiText::ToLowerString(host);
 
         if (authorityEnd == StringView::npos) {
             url.pathAndQuery = "/";

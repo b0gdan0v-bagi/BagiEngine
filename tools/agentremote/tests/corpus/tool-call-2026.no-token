@@ -1,0 +1,9 @@
+POST /mcp
+host: 127.0.0.1:8767
+accept: application/json, text/event-stream
+content-type: application/json
+mcp-protocol-version: 2026-07-28
+mcp-method: tools/call
+mcp-name: scene_add_node
+
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"scene_add_node","arguments":{"name":"A"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"mcp","version":"0.1.0"},"io.modelcontextprotocol/clientCapabilities":{}}}}

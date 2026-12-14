@@ -1,5 +1,6 @@
 #include <BECore/EditorLayoutHostProbe.h>
 #include <BECore/File/File.h>
+#include <BECore/FileSystem/EditLayer.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/MainWindow/MainWindowManager.h>
 #include <BECore/RefCounted/New.h>
@@ -81,6 +82,7 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
+            SetWebEditorFilesDirectoryHandler({});
             RemoveEditorRunDirectory();
             CoreManager::GetMainWindowManager().SetMainWindow(_previousWindow);
             _variable.reset();
@@ -164,6 +166,37 @@ namespace BECore::Tests {
         ScopedEditorVariable::Set(chosen.CStr());
         UseWindow(MakeWindow(true, false));
         EXPECT_EQ(EditorUserDirectory(), chosen);
+    }
+
+    TEST_F(EditorUserFolderTest, TheFolderOfABrowserPageStandsForThePersons) {
+        SeedPersonFolder();
+        const Vector<String> before = Snapshot(_person);
+        const Path page = TestTempDirectory("EditorUserFolderPage");
+        MakeEmptyDirectory(page);
+        SetWebEditorFilesDirectoryHandler([page] { return page / "editor"; });
+        UseWindow(MakeWindow(false, false));
+        ASSERT_EQ(EditorUserDirectory(), page / "editor");
+
+        // The page does not make the folder, the first save does, and the next load reads it
+        EditorSettings saved(EditorUserDirectory());
+        EditorPreferences preferences;
+        preferences.fontScale = 1.25f;
+        saved.SetPreferences(preferences);
+        ASSERT_TRUE(saved.SavePreferences()) << saved.GetLastSaveError().c_str();
+        EditorSettings loaded(EditorUserDirectory());
+        loaded.Load();
+        EXPECT_EQ(loaded.GetPreferences(), preferences);
+        EXPECT_EQ(Snapshot(_person), before);
+
+        const Path chosen = TestTempDirectory("EditorUserFolderChosen");
+        ScopedEditorVariable::Set(chosen.CStr());
+        EXPECT_EQ(EditorUserDirectory(), chosen);
+        ScopedEditorVariable::Set(nullptr);
+
+        // A page with no folder of its own
+        SetWebEditorFilesDirectoryHandler([] { return Path(); });
+        EXPECT_EQ(EditorUserDirectory(), _person);
+        RemoveDirectory(page);
     }
 
     TEST_F(EditorUserFolderTest, TheImGuiOfAHeadlessRunHasNoIniFile) {

@@ -2,31 +2,33 @@
 
 #include <BECore/Renderer/Gpu/GpuTypes.h>
 #include <BECore/Renderer/Render3D/ShaderInterface.h>
+#include <BECore/Renderer/Shader/ShaderForms.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
 
 namespace BECore {
 
     /// Texels of a row of the RGBA32F texture the vertex stage reads where the other backends read a storage buffer (Skinning.slangh)
-    constexpr uint32_t kWebGlStorageRowTexels = BAGI_STORAGE_ROW_TEXELS;
+    constexpr uint32_t kWebGlStorageRowTexels = ShaderFormArguments::kWebGlStorageRowTexels;
     /// The texture unit of that texture, above the units of the texture slots, so a draw's textures never take its place
     constexpr uint32_t kWebGlStorageUnit = kMaxTextureSlots;
 
-    /// The GLSL ES 3.00 source of both stages of a program, each closed by a zero
+    /// The GLSL ES 3.00 text of both stages of a program. The text has no terminator: GL gets the length
     struct WebGlShaderSources {
-        const char* vertex = "";
-        const char* fragment = "";
+        StringView vertex;
+        StringView fragment;
     };
 
     struct WebGlShader {
-        const ShaderInterface* declared = nullptr;
-        WebGlShaderSources sources;  ///< an empty fragment stage where the shader declares none: GL links no program without one
+        ShaderInterface declared;
+        WebGlShaderSources sources;  ///< the fragment text of `EmptyFragment` where the shader declares no fragment stage: GL links no program without one
     };
 
-    /// The shader @p id of the build. Nothing when the build has no shader of that name
+    /// The shader @p id of the library's `GlslEs` blobs (`FindGlslEsProgram`). Nothing when no layer has it or no cook made its `GlslEs` form; the
+    /// views live as long as the library keeps the shader
     [[nodiscard]] Optional<WebGlShader> FindWebGlShader(ShaderId id);
 
-    /// The program that draws ImGui's draw data (no ShaderId: no pipeline of the device is made of it)
-    [[nodiscard]] WebGlShaderSources GetWebGlImGuiShaderSources();
+    /// The program that draws ImGui's draw data (no pipeline of the device is made of it): the shader `ImGui` of the library
+    [[nodiscard]] Optional<WebGlShaderSources> GetWebGlImGuiShaderSources();
 
 }  // namespace BECore

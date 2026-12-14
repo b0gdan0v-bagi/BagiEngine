@@ -1,0 +1,35 @@
+#pragma once
+
+namespace BECore {
+
+    class ControlService;
+    class FileSystem;
+
+    /**
+     * @brief Registers the control methods of the script files and of the script log
+     *
+     * A script path is a virtual path under `assets/` that ends in `.luau`; `script_read` and `script_write` refuse any other with `invalid_params`.
+     *
+     * - `script_list` to `{scripts: [path]}`: every script file of the `assets` mount, sorted, a file of several layers once.
+     * - `script_read {path}` to `{path, text}`; `unknown_script` when there is no file to read.
+     * - `script_write {path, text}` to `{path, file, created, swapped, error?}`: writes the file to disk, making its folders, where a write
+     *   of the content goes (FileSystem::WriteTarget), then reads it again as `script_reload` does. `file` is the real path, `error` why the
+     *   text does not compile or cannot replace the running code: the file is written all the same. A text over the size limit is `invalid_params`,
+     *   a failed write `write_failed`. A refused call writes nothing.
+     * - `script_reload {path?}` to `{scripts: [{path, swapped, error?}]}`: reads the scripts of every scene again. A script here is a file some
+     *   ScriptComponent has started, or failed to start; with `path` only that one, else `unknown_script`. `swapped` says the call replaced
+     *   the code, which the components take up at their next update; `error` why the file cannot be used.
+     * - `script_profile {enable?, reset?, limit?}` to `{enabled, functions: [{path, name, line, selfMs, samples}], hooks: [{path, hook, calls, totalMs,
+     *   maxMs}]}` (ScriptProfiler): `enable` switches profiling and it stays so; both lists sorted by time, hottest first, at most `limit` rows
+     *   each; with `reset` the record is dropped after the answer. A function's time is its own, a hook's holds everything its call did.
+     * - `script_log {mark?}` to `{lines: [{sequence, level, message}], next, dropped}`: the lines of ScriptLog from `mark` on. `next` is the
+     *   mark of the next call, `dropped` how many lines since the mark are no longer kept.
+     *
+     * @p files is what the list, a read and a write work on; a reload reads through the engine's own file system, so another one is for a test.
+     */
+    void RegisterScriptControl(ControlService& service, FileSystem& files);
+
+    /// Over the engine's file system
+    void RegisterScriptControl(ControlService& service);
+
+}  // namespace BECore

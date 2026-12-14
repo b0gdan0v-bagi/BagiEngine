@@ -12,6 +12,9 @@ namespace BECore {
 
         constexpr StringView kParentName = "..";
 
+        /// How many folders upward FindRootDirectory looks for the one that holds `config` before it gives up
+        constexpr int kMaxRootSearchDepth = 10;
+
         struct MountedName {
             StringView mountPoint;  ///< the first segment, whether such a mount point exists or not
             StringView remainder;   ///< what follows its separator
@@ -270,8 +273,7 @@ namespace BECore {
     }
 
     bool FileSystem::Exists(StringView virtualPath) const {
-        const Path resolved = ResolvePath(virtualPath);
-        return !resolved.Empty() && PathExists(resolved);
+        return !ResolvePath(virtualPath).Empty();
     }
 
     Path FileSystem::PathInTopLayer(StringView virtualPath) const {
@@ -363,9 +365,7 @@ namespace BECore {
         const Path current(eastl::move(*working));
 
         Path searchPath = current;
-        int maxDepth = 10;
-
-        for (int i = 0; i < maxDepth; ++i) {
+        for (int i = 0; i < kMaxRootSearchDepth; ++i) {
             if (IsDirectory(searchPath / "config")) {
                 return searchPath;
             }

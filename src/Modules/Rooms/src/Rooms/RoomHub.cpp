@@ -167,8 +167,8 @@ namespace BECore {
         return Optional<RoomTicketClaims>(std::move(*claims));
     }
 
-    std::expected<RoomMemberJoined, ControlError> RoomHub::AdmitMember(Room& room, StringView name, const Optional<RoomTicketClaims>& claims, RoomTime now) {
-        auto joined = room.AddMember(name, now, claims ? StringView(claims->account) : StringView());
+    std::expected<RoomMemberJoined, ControlError> RoomHub::AdmitMember(Room& room, StringView name, const Optional<RoomTicketClaims>& claims) {
+        auto joined = room.AddMember(name, claims ? StringView(claims->account) : StringView());
         if (joined && claims) {
             _accounts->Redeem(*claims);
         }
@@ -456,7 +456,7 @@ namespace BECore {
         }
         entry->address = connection.address;
         entry->lastActivity = now;
-        auto joined = AdmitMember(*entry->room, message.name, *claims, now);
+        auto joined = AdmitMember(*entry->room, message.name, *claims);
         if (!joined) {
             SendError(id, joined.error(), ref);
             return;
@@ -660,7 +660,7 @@ namespace BECore {
             return;
         }
 
-        auto joined = AdmitMember(room, message.name, *claims, now);
+        auto joined = AdmitMember(room, message.name, *claims);
         if (!joined) {
             // The code was right, so this is not a guess
             SendError(id, joined.error(), RoomMessageTypes::kJoinRoom);

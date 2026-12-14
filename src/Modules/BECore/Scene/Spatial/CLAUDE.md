@@ -40,10 +40,12 @@ One `TransformComponent` places both kinds. 3D reads its world matrix: right-han
 - It covers the **whole output**, not the scene's view (the camera's aspect is the output's), over the frame's clear colour. **Every 2D layer, negative ones too, is over it.**
 - Takes part: enabled, on a node that is visible and not hidden by the editor, up to the root. The first such camera and light in registration order (the order of the file at a load, then of adding) are used; code switches with `SetEnabled()`. No camera: no 3D pass and one warning. No light: the defaults of `Scene3D`.
 - Meshes, then models, each in registration order, drawn as `InstanceBatches` groups them. Translucent ones (a tint alpha below 255) are **not sorted by distance**.
+- A model with levels of detail draws the one its size seen from the camera asks for, or nothing, in the shadow map too (`Model/CLAUDE.md`, "On the GPU"); picking goes by level 0 whatever is drawn.
+- What a box puts outside the view or the light's box is not drawn there (`Renderer3D`; `SetCullingEnabled()`).
 
 ## Picking
 
-`SceneSpatialSystem::PickAt()` answers which shown mesh or model renderer is nearest to the camera under a point of the output, from the components as they are at the call: it needs no GPU device, so it works where nothing 3D is drawn (headless, the browser). It takes the camera and the output of "The pass", the output being that of the last `Draw()`, so a scene that never drew hits nothing.
+`SceneSpatialSystem::PickAt()` answers what is nearest to the camera under a point of the output, a shown mesh or model renderer or a 3D shape on a node that draws nothing, from the components as they are at the call: it needs no GPU device, so it works where nothing 3D is drawn (headless, the browser). It takes the camera and the output of "The pass", the output being that of the last `Draw()`, so a scene that never drew hits nothing.
 
 What is hit is what the picture shows, to the precision of a box:
 
@@ -51,7 +53,13 @@ What is hit is what the picture shows, to the precision of a box:
 - A model, in the pose it holds, to the precision of a box per joint (`Model/ModelPickBounds.h`; `SpatialBoxes.h`): of the vertices each joint of a skin moves, and of each primitive a node moves as a whole. So a hit can miss the skin where it blends between two joints, or catch the air beside it, and a flat primitive is hit from both sides.
 - Only a point between the near and the far plane: a box the near plane cuts is not hit where its front is cut away.
 - Not a size that draws nothing, nor a matrix with no inverse (a scale of 0). Textures and tint alpha are not read.
-- Of two at one depth, a mesh before a model, then the first registered.
+- Of two at one depth, a mesh before a model, then the first registered; a renderer before a bare shape.
+
+**3D shapes of a system** (`SceneSystem::FindPickShape()`: the colliders of a 3D physics world) stand for what is drawn:
+
+- A renderer whose node has a solid shape that takes part is hit where the ray enters **the shape**, not its boxes; `SpatialHit::component` stays the renderer. A sensor, or a shape that takes no part, leaves the boxes.
+- A shape on a node with no enabled mesh or model renderer is hit itself. `SpatialPickKind::Pointer` (targets, `scene_click`) takes it only where its node has its own enabled `PointerTarget3DComponent`, an authored click zone: an invisible wall covers nothing in a game. `SpatialPickKind::Editor` takes every one, and a sensor only where nothing else is hit.
+- `ScenePick::PickAt()` (the editor viewport's click and rubber-band start, `scene_pick`) asks the Editor kind where no 2D candidate is.
 
 ## Pointer targets
 
@@ -60,7 +68,7 @@ What is hit is what the picture shows, to the precision of a box:
 - It is asked after every 2D handler, whatever its 2D layer, since all of them are drawn over the 3D. No 2D clip or shape applies to it, and a 2D quad without a target does not stop a click.
 - The target of a mesh or model is the first enabled one on its node or above, so one target serves a tile built of several meshes.
 - **Every shown mesh and model covers what is behind it,** with a target or without: a target holds a point only where the nearest one is its own.
-- One pick per event: `FindTargetAt()` keeps its answer under `UIInput::GetDispatchSerial()` for the other targets of the dispatch, and drops it when a mesh or model renderer, a camera or a target joins or leaves. What a callback only moves is seen from the next event.
+- One pick per event: `FindTargetAt()` keeps its answer under `UIInput::GetDispatchSerial()` for the other targets of the dispatch, and drops it when a mesh or model renderer, a camera or a target joins or leaves. What a callback only moves, or does to a shape, is seen from the next event.
 - A script clicks a node by name with `scene_click` (`SceneClickControl.h`; `.claude/rules/control-scene-api.md`).
 
 ## Materials

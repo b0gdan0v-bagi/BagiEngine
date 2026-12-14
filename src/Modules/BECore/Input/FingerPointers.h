@@ -2,10 +2,17 @@
 
 #include <BECore/Input/PointerId.h>
 #include <BECore/Types/Types.h>
+#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_touch.h>
 #include <cstdint>
 
 namespace BECore {
+
+    /// A touch screen of a window. A trackpad of macOS (touch id SDL_MOUSE_TOUCHID, no window) and a pen's touch are not fingers on the scene: the mouse
+    /// cursor and the pen events carry them. One rule for the game's events and the editor's viewport.
+    [[nodiscard]] inline bool IsWindowFinger(const SDL_TouchFingerEvent& finger) {
+        return finger.windowID != 0 && finger.touchID != SDL_MOUSE_TOUCHID && finger.touchID != SDL_PEN_TOUCHID;
+    }
 
     /**
      * @brief The fingers that are down and the pointer id (the `which`) each one has.
@@ -56,6 +63,15 @@ namespace BECore {
 
         [[nodiscard]] size_t Count() const {
             return _fingers.size();
+        }
+
+        /// The `which` of the k-th finger that is down, in the order the fingers came down (the first is the one SDL turns into the mouse)
+        /// @return nothing for k at or past Count()
+        [[nodiscard]] Optional<uint32_t> At(size_t k) const {
+            if (k >= _fingers.size()) {
+                return std::nullopt;
+            }
+            return kFingerPointerBase + _fingers[k].place;
         }
 
     private:

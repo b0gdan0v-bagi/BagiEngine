@@ -40,13 +40,7 @@ namespace BECore::Stress::Tests {
             }
 
             SceneNode& Node(PoolString name) const {
-                for (const auto& node : GetScene(kSceneName).GetRootNode().GetChildren()) {
-                    if (node->GetName() == name) {
-                        return *node;
-                    }
-                }
-                ADD_FAILURE() << "no node " << name.CStr();
-                return GetScene(kSceneName).GetRootNode();
+                return StressSceneFixture::Node(kSceneName, name);
             }
 
             size_t Balls() const {

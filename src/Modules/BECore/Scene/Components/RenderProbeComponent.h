@@ -28,7 +28,7 @@ namespace BECore {
         void OnDraw() override;
 
     private:
-        // The texture is a GPU object, and components outlive the renderer: it goes when the application cleans up
+        // The texture is made at the attach and is a GPU object, and components outlive the renderer: it goes when the application cleans up
         void OnApplicationCleanUp();
 
         IntrusivePtr<ITexture> _gradient;

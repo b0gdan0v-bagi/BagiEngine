@@ -183,7 +183,8 @@ namespace BECore {
             SceneNode* const node = source.EditableNode(row);
             const size_t childCount = source.GetChildCount(row);
 
-            ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_AllowOverlap;
+            ImGuiTreeNodeFlags flags =
+                ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_AllowOverlap | TouchTreeNodeFlags();
             if (childCount == 0) {
                 flags |= ImGuiTreeNodeFlags_Leaf;
             }
@@ -222,7 +223,7 @@ namespace BECore {
             }
             const float rowRight = ImGui::GetItemRectMax().x;
             const float rowTop = ImGui::GetItemRectMin().y;
-            if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) {
+            if (IsTreeRowChosen()) {
                 source.Click(row, ImGui::GetIO().KeyCtrl ? kSelectionModifierCtrl : 0);
             }
             if (node != nullptr) {

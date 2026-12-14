@@ -91,6 +91,15 @@ namespace BECore {
         }
 
         /**
+         * @brief How much of the bottom of the window an on-screen keyboard covers, in window units; 0 when none does or the platform keeps the field in view itself.
+         *
+         * The platform may change it between frames (a keyboard slides in); the editor ends its work area above it. 0 by default.
+         */
+        [[nodiscard]] virtual float GetKeyboardInset() const {
+            return 0.0f;
+        }
+
+        /**
          * @brief Makes a headless window pretend to be @p simulation: the size, the pixel density and the safe area the getters answer.
          *
          * @p simulation passed ValidateWindowSimulation. The default refuses: only a headless window can be simulated.

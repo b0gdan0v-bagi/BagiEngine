@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Application/RunMode.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Time/FrameKind.h>
 #include <BECore/Types/Containers.h>
@@ -51,6 +52,8 @@ namespace BECore {
     class UIFileDocumentSource;
     class SceneEditHistory;
     class SceneManager;
+    class ShaderCache;
+    class ShaderLibrary;
     class TaskManager;
     class TestManager;
     class UIBoxTextureCache;
@@ -137,6 +140,11 @@ namespace BECore {
 
         static TextureLibrary& GetTextureLibrary() {
             return *GetInstance()._textureLibrary;
+        }
+
+        /// The compiled shaders by name, filled lazily (`Renderer/Shader/CLAUDE.md`); a backend asks `Resolve()` of it
+        static ShaderLibrary& GetShaderLibrary() {
+            return *GetInstance()._shaderLibrary;
         }
 
         static FontAtlasLibrary& GetFontAtlasLibrary() {
@@ -289,11 +297,15 @@ namespace BECore {
         // empty in the gtest executable, so the test hands its manager over here (and an empty pointer back at the end)
         void SetSceneManagerForTest(IntrusivePtr<SceneManager> manager, PassKey<Tests::EngineEnvironment>);
 
+        // A test reads a config of its own (a clip by name) through CoreManager::GetConfigManager(): it hands its manager over here and gets the one
+        // it replaced, which it hands back at the end. Nothing keeps a pointer to the manager in the test executable (no file watcher)
+        UniquePtr<ConfigManager> SwapConfigManagerForTest(UniquePtr<ConfigManager> manager, PassKey<Tests::EngineEnvironment>);
+
         // The part of OnGameCycle that a pause skips (game time of the tasks, tasks, tweens, scene update), so a test can run it without a window and the widgets
         void UpdateGameForTest(FrameKind kind, PassKey<Tests::EngineEnvironment>);
 
-        // Application initialization function
-        void OnApplicationInit(PassKey<Application>);
+        // Application initialization function; @p requested is the run mode Application::Initialize settled on (the widgets resolve it for this build)
+        void OnApplicationInit(PassKey<Application>, RunMode requested);
 
         // Starts the platform backend of the FileWatcher when @p enabled (ShouldWatchFiles decides), else leaves it idle. Before OnApplicationInit, so what it creates can watch
         void StartFileWatching(PassKey<Application>, bool enabled);
@@ -319,12 +331,12 @@ namespace BECore {
         void BeginDemandedFrame(std::chrono::steady_clock::time_point now);
         void EndDemandedFrame();
 
-        // Функция деинициализации приложения
+        // Called by Application when the application shuts down
         void OnApplicationDeinit(PassKey<Application>);
 
     private:
-        // FileSystem, TaskManager, ConfigManager, Logger, AssertHandlers, ResourceManager, TextureLibrary, FontAtlasLibrary, UIEnvironment, UIStrings, UIThemes, the audio settings, the builtin
-        // control methods
+        // FileSystem, TaskManager, ConfigManager, Logger, AssertHandlers, ShaderLibrary, ResourceManager, TextureLibrary, FontAtlasLibrary, UIEnvironment, UIStrings, UIThemes, the audio settings, the
+        // builtin control methods
         void InitializeCoreServices();
 
         // Game time of the delayed tasks, tasks, tweens and the scene update: everything a Held frame leaves out. Does nothing for FrameKind::Held
@@ -379,6 +391,8 @@ namespace BECore {
         UniquePtr<ActionsLibrary> _actionsLibrary;  // before _sceneManager: the components of the scenes add to it
         IntrusivePtr<SceneManager> _sceneManager;
         UniquePtr<DrawWriteLedger> _drawWriteLedger;  // after _sceneManager: the elements it holds go as those of the scenes do
+        UniquePtr<ShaderCache> _shaderCache;          // before _shaderLibrary: the library keeps a pointer to it
+        UniquePtr<ShaderLibrary> _shaderLibrary;
         UniquePtr<TextureLibrary> _textureLibrary;
         UniquePtr<FontAtlasLibrary> _fontAtlasLibrary;
         UniquePtr<UIBoxTextureCache> _uiBoxTextureCache;

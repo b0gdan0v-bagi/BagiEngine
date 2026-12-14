@@ -29,6 +29,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "web"))
+import shader_cook  # noqa: E402
+
 MANIFEST = "dev.json"
 USER_PRESETS = "CMakeUserPresets.json"
 DEV_SUFFIX = "-dev"
@@ -246,9 +249,18 @@ def run_step(command: list[str], root: Path, env: dict | None = None) -> None:
 
 def build_commands(root: Path, product: dict, preset: str, configure: bool) -> list[list[str]]:
     commands = []
-    if configure or not (root / "build" / preset / "CMakeCache.txt").is_file():
-        commands.append(["cmake", "--preset", preset])
     targets = product.get("targets") or ([product["target"]] if product.get("target") else [])
+    shader_dir = None
+    if targets and product.get("kind") == "web":
+        # A page has no shader tools: a desktop build of the game cooks its shaders first, and the configure takes their folder
+        try:
+            host = shader_cook.host_preset()
+        except shader_cook.ShaderCookError as error:
+            raise DevError(f"{product['name']}: {error}") from None
+        commands += shader_cook.cook_commands(targets[0], host)
+        shader_dir = shader_cook.cooked_dir(root, targets[0], host)
+    if configure or not (root / "build" / preset / "CMakeCache.txt").is_file():
+        commands.append(["cmake", "--preset", preset] + ([f"{shader_cook.WEB_SHADER_DIR_DEFINITION}{shader_dir}"] if shader_dir else []))
     if targets:
         commands.append(["cmake", "--build", "--preset", preset, "--target", *targets])
     commands += [expand(step, root, preset) for step in product.get("after", [])]

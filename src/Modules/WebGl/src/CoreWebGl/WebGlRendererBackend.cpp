@@ -45,7 +45,7 @@ namespace BECore {
         const Vec4 kOpaqueBlack{0.0f, 0.0f, 0.0f, 1.0f};
 
         // One triangle that covers the canvas. The canvas, like an Android window, has its row 0 at the bottom, the back buffer at the top of the picture
-        constexpr const char* kPresentVertexSource = R"glsl(#version 300 es
+        constexpr StringView kPresentVertexSource = R"glsl(#version 300 es
 out vec2 uv;
 void main() {
     vec2 position = vec2(float((gl_VertexID & 1) << 2) - 1.0, float((gl_VertexID & 2) << 1) - 1.0);
@@ -56,7 +56,7 @@ void main() {
 
         // The sampler decodes the sRGB texel and the canvas stores what it is given (WebGL has no sRGB default framebuffer, and the Android
         // window SDL makes is not an sRGB surface): encode again
-        constexpr const char* kPresentFragmentSource = R"glsl(#version 300 es
+        constexpr StringView kPresentFragmentSource = R"glsl(#version 300 es
 precision highp float;
 uniform highp sampler2D image;
 in vec2 uv;

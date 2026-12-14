@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<root>
+  <skeleton name="mini">
+    <bones>
+      <item name="root" length="10" />
+      <item name="arm" parent="0" x="10" length="10" />
+    </bones>
+    <slots>
+      <item name="plate" bone="1" attachment="box" />
+    </slots>
+    <skins>
+      <item name="default">
+        <entries>
+          <item slot="0">
+            <attachment name="box" kind="Region" sprite="Box" width="8" height="4" />
+          </item>
+        </entries>
+      </item>
+    </skins>
+    <clips>
+      <item name="wave" duration="1">
+        <boneTimelines>
+          <item bone="1">
+            <rotate>
+              <item time="0" v0="0" /><item time="2" v0="45" />
+            </rotate>
+          </item>
+        </boneTimelines>
+        <events>
+          <item name="hit" time="0.5" intValue="3" />
+        </events>
+      </item>
+    </clips>
+  </skeleton>
+</root>

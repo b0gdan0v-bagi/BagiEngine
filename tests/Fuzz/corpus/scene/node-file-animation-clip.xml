@@ -1,0 +1,18 @@
+<node name="Badge"><components>
+  <component type="TransformComponent"/>
+  <component type="AnimationPlayerComponent" playOnStart="false" speed="1.5">
+    <clip repeat="2" yoyo="true">
+      <tracks>
+        <track path="component/TransformComponent/scaleX" kind="Float">
+          <keys><key time="0" value="1"/><key time="0.5" ease="QuadOut" value="2"/></keys>
+        </track>
+      </tracks>
+      <events><event name="Hit" time="0.25" value="3"/></events>
+      <subTracks>
+        <subTrack kind="Clip" clip="Sparkle" start="0.1" speed="2"/>
+        <subTrack kind="Particle" target="child/Sparks" start="0.2" length="0.5"/>
+        <subTrack kind="Sound" target="sounds/Blip.wav" start="0.3" volume="0.5"/>
+      </subTracks>
+    </clip>
+  </component>
+</components></node>

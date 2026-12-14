@@ -2,6 +2,7 @@
 
 #include <BECore/Memory/MemTag.h>
 #include <Games/GameEditorTools.h>
+#include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -22,7 +23,7 @@ namespace BECore {
         _windows.clear();
         _windows.reserve(tools.GetPanels().size());
         for (const IntrusivePtr<GameToolPanelEntry>& entry : tools.GetPanels()) {
-            _windows.push_back(Window{Format("{}###GamePanel/{}/{}", entry->panel.title, tools.GetPrefix(), entry->panel.id), entry->open});
+            _windows.push_back(Window{Format("{}###GamePanel/{}/{}", entry->panel.title, tools.GetPrefix(), entry->panel.id), PoolString::Intern(entry->panel.id), entry->open});
         }
     }
 
@@ -43,12 +44,16 @@ namespace BECore {
                 window.shown = true;
                 ImGui::SetNextWindowFocus();
             }
-            ImGui::SetNextWindowSize(kFirstUseSize, ImGuiCond_FirstUseEver);
-            if (ImGui::Begin(window.label.c_str(), &entry->open)) {
-                BE_MEM_TAG(Game);
-                entry->panel.draw();
+            ImGuiWindowFlags flags = ImGuiWindowFlags_None;
+            // A window the layout does not draw is one ImGui did not draw: the panel stays open and its callback waits
+            if (BeginPhonePage(window.id, PhoneWindowRole::Floating, flags)) {
+                SetNextDesktopWindowSize(kFirstUseSize);
+                if (ImGui::Begin(window.label.c_str(), &entry->open, flags)) {
+                    BE_MEM_TAG(Game);
+                    entry->panel.draw();
+                }
+                ImGui::End();
             }
-            ImGui::End();
             // The other windows are of a list that is gone
             if (tools->GetVersion() != _version) {
                 break;

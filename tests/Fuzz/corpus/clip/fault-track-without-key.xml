@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<Clip repeat="1" yoyo="false" loop="false">
+  <tracks>
+    <item path="component/TransformComponent/x" kind="Float">
+      <keys />
+    </item>
+    <item path="child/Label/component/SpriteRendererComponent/flipX" kind="Bool">
+      <keys>
+        <item time="0" ease="Linear" value="0" valueY="0" on="false">
+          <color r="255" g="255" b="255" a="255" />
+        </item>
+        <item time="0.5" ease="Linear" value="0" valueY="0" on="true">
+          <color r="255" g="255" b="255" a="255" />
+        </item>
+      </keys>
+    </item>
+    <item path="component/QuadRendererComponent/color" kind="Color">
+      <keys>
+        <item time="0" ease="Linear" value="0" valueY="0" on="false">
+          <color r="255" g="255" b="255" a="255" />
+        </item>
+        <item time="1" ease="SineInOut" value="0" valueY="0" on="false">
+          <color r="0" g="0" b="255" a="128" />
+        </item>
+      </keys>
+    </item>
+    <item path="component/TransformComponent/position" kind="Vec2">
+      <keys>
+        <item time="0" ease="Linear" value="0" valueY="0" on="false">
+          <color r="255" g="255" b="255" a="255" />
+        </item>
+        <item time="1" ease="Linear" value="40" valueY="-3" on="false">
+          <color r="255" g="255" b="255" a="255" />
+        </item>
+      </keys>
+    </item>
+  </tracks>
+  <events />
+  <subTracks />
+</Clip>

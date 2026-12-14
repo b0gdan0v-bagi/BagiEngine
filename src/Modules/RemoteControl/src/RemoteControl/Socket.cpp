@@ -51,7 +51,11 @@ namespace BECore {
         void EnsureSocketLibrary() {
             static const bool started = [] {
                 WSADATA data{};
-                return WSAStartup(MAKEWORD(2, 2), &data) == 0;
+                const int result = WSAStartup(MAKEWORD(2, 2), &data);
+                if (result != 0) {
+                    LOG_ERROR("WSAStartup failed with error {}: sockets are unavailable", result);
+                }
+                return result == 0;
             }();
             (void)started;
         }
@@ -239,7 +243,7 @@ namespace BECore {
             return addresses;
         }
 
-        enum class ConnectOutcome : uint8_t { Connected, Failed, TimedOut, Cancelled };
+        CORE_ENUM(ConnectOutcome, uint8_t, Connected, Failed, TimedOut, Cancelled)
 
         /// One connect() on the non-blocking @p handle, waited for in slices until @p deadline; @p error gets the system error of a failure
         ConnectOutcome ConnectNative(NativeSocket handle, const sockaddr_in& address, std::chrono::steady_clock::time_point deadline, const std::atomic<bool>* cancel, int& error) {

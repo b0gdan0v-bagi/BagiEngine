@@ -6,6 +6,7 @@
 #include <BECore/Threading/Thread.h>
 #include <BECore/Types/Fifo.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <RemoteControl/WebSocketListener.h>
 #include <RoomServer/RoomServerSettings.h>
 #include <Rooms/RoomHub.h>
@@ -17,6 +18,9 @@
 namespace BECore {
 
     class SeatedGameRegistry;
+
+    /// What happened to a connection, as the hub thread reads it from the event queue
+    CORE_ENUM(RoomServerEventKind, uint8_t, Opened, Message, Closed)
 
     /// What the periodic `Room server: <n> connections, <m> rooms` line says: the hub's own counts
     struct RoomServerStats {
@@ -90,10 +94,8 @@ namespace BECore {
         }
 
     private:
-        enum class EventKind : uint8_t { Opened, Message, Closed };
-
         struct Event {
-            EventKind kind = EventKind::Opened;
+            RoomServerEventKind kind = RoomServerEventKind::Opened;
             ConnectionId connection = 0;
             /// The text of a message; for `Opened` the client's address (empty when the hub is not to apply per-address rules), so the queue's
             /// byte count covers it
@@ -101,7 +103,7 @@ namespace BECore {
         };
 
         /// Puts an event in the queue (the reader thread of a connection); waits while the queue is full. False when the server is stopping
-        bool PushEvent(EventKind kind, ConnectionId connection, String text);
+        bool PushEvent(RoomServerEventKind kind, ConnectionId connection, String text);
 
         /// What the hub thread knows about the life of one connection
         struct Liveness {

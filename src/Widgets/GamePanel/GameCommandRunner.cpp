@@ -5,6 +5,7 @@
 #include <BECore/Control/JsonWriter.h>
 #include <Games/GameEditorTools.h>
 #include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/GamePanel/GameEditorCommands.h>
 #include <Widgets/Icons/IconsLucide.h>
@@ -104,7 +105,8 @@ namespace BECore {
             ImGui::OpenPopup(_form->popupLabel.c_str());
         }
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowSize(ImVec2(kFormWidth, 0.0f));
+        ImGui::SetNextWindowSize(ImVec2(PhonePopupWidth(kFormWidth), 0.0f));
+        ConstrainNextPopup();
         if (!ImGui::BeginPopupModal(_form->popupLabel.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
             _form.reset();
             return;

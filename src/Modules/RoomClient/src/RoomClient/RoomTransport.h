@@ -39,6 +39,11 @@ namespace BECore {
         size_t maxMessageBytes = RoomLimits::kMaxServerMessageBytes;
         /// What may wait unsent: SendText refuses a text that would put more than this into the send buffer
         size_t maxSendBufferBytes = 1024 * 1024;
+        /// What PollEvent() has not taken yet, the browser transport only (a callback of the page cannot wait): a text that would pass
+        /// either bound while the queue is not empty ends the connection (1009). The desktop transport bounds its inbox with the same
+        /// numbers through WebSocketClientSettings, and its reader waits instead
+        size_t maxInboxEvents = 1024;
+        size_t maxInboxBytes = 4 * 1024 * 1024;
     };
 
     /**

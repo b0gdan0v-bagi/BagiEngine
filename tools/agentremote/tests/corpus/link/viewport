@@ -1,0 +1,11 @@
+GET /link
+host: localhost
+origin: https://editor.example
+cookie: session=@SESSION@
+x-call: viewport_screenshot
+
+{"bagiControlLink":1}
+@CHANNEL@ {"id":"@ID@","ok":true,"result":{}}
+@CHANNEL@ {"id":"@ID@","ok":true,"result":{"active":"Fake","games":[{"name":"Fake","controllable":true}]}}
+@CHANNEL@ {"id":"@ID@","ok":true,"result":{"manualClock":false}}
+@CHANNEL@ {"id":"@ID@","ok":true,"result":{"width":1,"height":1,"png_base64":"iVBORw0KGgo="}}

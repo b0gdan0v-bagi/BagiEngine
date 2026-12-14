@@ -15,7 +15,7 @@ namespace BECore {
     /**
      * @brief What `PreferencesPanel.xml` binds to: the fields of the General tab
      *
-     * The controls of the panel write `fontScale`, `viewportGrid`, `viewportGridStep` and `externalEditor` the moment the user changes them; the
+     * The controls of the panel write `fontScale`, `viewportGrid`, `viewportGridStep`, `externalEditor` and `layout` the moment the user changes them; the
      * model reads them in its next `Update`. Every other field is the model's. The Hotkeys tab's fields are made again only when a hotkey command
      * ran or a chord was captured; `rebindOpen` is the `open` of the Rebind Shortcut popup.
      */
@@ -26,6 +26,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool viewportGrid = false;
         BE_REFLECT_FIELD int32_t viewportGridStep = 32;
         BE_REFLECT_FIELD String externalEditor;
+        /// The choice of the layout of the editor's windows; the combo writes it and the model saves it at once
+        BE_REFLECT_FIELD EditorLayoutChoice layout = EditorLayoutChoice::Auto;
         /// The editor's host can start the program of `externalEditor`: a browser page cannot
         BE_REFLECT_FIELD bool externalEditorSupported = true;
         /// The text of the last failed save; empty after a save that worked
@@ -57,7 +59,8 @@ namespace BECore {
      * The host is the `IEditorLayoutHost` of the editor (`EditorLayoutHostRegistry`); the model never holds it between calls, so a host that
      * goes away leaves the panel with `noFolder`. A changed field is applied to the host's settings at once and the host is told
      * (`NotifyPreferencesChanged`: the font scale is live, the panels read the grid and the editor). It is saved when the user lets go of the
-     * control (`preferences.commit`, the `commitCommand` of the controls), and a changed grid check is saved at once. A save that fails sets `error`.
+     * control (`preferences.commit`, the `commitCommand` of the controls), and a changed grid check or layout is saved at once. A layout that a `view.layout*` command
+     * changed while the panel is open reaches the combo, unless the user changed the combo in the same frame. A save that fails sets `error`.
      * The settings clamp what they take, and the view shows the clamped value from the next frame on.
      *
      * The Hotkeys tab is `PreferencesHotkeys` behind the view. The rebind dialog reads the next chord from a `ChordReader` while it is Capturing (ImGui's
@@ -98,11 +101,14 @@ namespace BECore {
             bool viewportGrid = false;
             int32_t viewportGridStep = 32;
             String externalEditor;
+            EditorLayoutChoice layout = EditorLayoutChoice::Auto;
         };
 
         /// The host when it holds settings; sets `noFolder` either way
         [[nodiscard]] IEditorLayoutHost* FindHost();
         void LoadFromSettings(const EditorPreferences& preferences);
+        /// Takes over a layout choice the settings got from elsewhere, when the combo has not been touched
+        void FollowLayoutOfSettings(const EditorPreferences& preferences);
         /// Gives a changed view to the settings; saves at once when the grid check changed
         void ApplyView(IEditorLayoutHost& host);
         void Save(EditorSettings& settings);

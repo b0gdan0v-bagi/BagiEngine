@@ -80,7 +80,7 @@ target_include_directories(BagiBox2dDeterminismScene PUBLIC ${BOX2D_SHARED_DIR})
 target_link_libraries(BagiBox2dDeterminismScene PUBLIC box2d)
 target_compile_options(BagiBox2dDeterminismScene PRIVATE ${BE_DETERMINISTIC_FLOAT_OPTION})
 
-be_add_game_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomStoreModule RoomServerModule RuntimeModule BagiFuzzTargets BagiNativeProgramSet box2d BagiBox2dDeterminismScene)
+be_add_game_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomStoreModule RoomServerModule RuntimeModule BagiFuzzTargets BagiNativeProgramSet box2d Jolt BagiBox2dDeterminismScene)
 
 # The physics tests build Box2D's inputs with its inline math, so they follow its float rule
 file(GLOB PHYSICS_TEST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/BECore/Physics/*.cpp")
@@ -138,6 +138,13 @@ if(Python3_FOUND)
     # the pages of docs/guide/ against the tree: snippets are excerpts of real files, commands and paths exist, links resolve (tools/docs/CLAUDE.md); cheap, so in the everyday run
     add_test(NAME BagiGuideCheck
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/docs/check_guide.py --root ${BAGI_ENGINE_DIR})
+    # in the everyday run too: a commit made outside the todo loop (a deploy's copy) runs no other check of the CLAUDE.md sizes
+    add_test(NAME BagiDocBudget
+        COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_doc_budget.py --root ${BAGI_ENGINE_DIR})
+    # the MCP input of the remote gateway is untrusted: mutated requests into its app (tools/agentremote/CLAUDE.md, "Fuzzing"); 77 without `mcp`
+    add_test(NAME BagiAgentRemoteFuzz
+        COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/agentremote/tests/agentremote_fuzz.py)
+    set_tests_properties(BagiAgentRemoteFuzz PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     # a quoted include is allowed only for a source file's own header; every other include is <...> from an include root
     add_test(NAME BagiIncludeStyle
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_includes.py --root ${BAGI_ENGINE_DIR})

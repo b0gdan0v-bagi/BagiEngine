@@ -1,7 +1,5 @@
 #include "VulkanRendererBackend.h"
 
-#include <imgui_vert_spv.h>
-
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/MainWindow/IMainWindow.h>
@@ -24,11 +22,11 @@
 #include <backends/imgui_impl_sdl3.h>
 #include <backends/imgui_impl_vulkan.h>
 #include <imgui.h>
+#include <imgui_vert_spv.h>
 
 namespace BECore {
 
     namespace {
-
 
         bool MakeSemaphore(VkDevice device, VkSemaphore& semaphore) {
             VkSemaphoreCreateInfo semInfo{};
@@ -522,19 +520,19 @@ namespace BECore {
         clearValue.color = _frameClearColor;
 
         VkRenderPassBeginInfo rpBegin{};
-        rpBegin.sType       = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-        rpBegin.renderPass  = renderPass;
+        rpBegin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+        rpBegin.renderPass = renderPass;
         rpBegin.framebuffer = GetBackBufferFramebuffer();
-        rpBegin.renderArea  = {{0, 0}, GetBackBufferExtent()};
+        rpBegin.renderArea = {{0, 0}, GetBackBufferExtent()};
         rpBegin.clearValueCount = 1;
-        rpBegin.pClearValues    = &clearValue;
+        rpBegin.pClearValues = &clearValue;
 
         {
             BE_MEM_TAG(Driver);
             vkCmdBeginRenderPass(cmd, &rpBegin, VK_SUBPASS_CONTENTS_INLINE);
         }
 
-        _currentExtent   = GetBackBufferExtent();
+        _currentExtent = GetBackBufferExtent();
         _inSwapchainPass = true;
         _painterNeedsNewPass = true;
     }
@@ -653,14 +651,14 @@ namespace BECore {
         VkSubmitInfo submitInfo{};
         submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
         submitInfo.commandBufferCount = 1;
-        submitInfo.pCommandBuffers    = &cmd;
+        submitInfo.pCommandBuffers = &cmd;
         // Without a window no image is acquired and none is presented, so there is nothing to wait for or to signal
         if (!_offscreen) {
             submitInfo.waitSemaphoreCount = 1;
-            submitInfo.pWaitSemaphores    = &_imageAvailableSemaphores[frameIdx];
-            submitInfo.pWaitDstStageMask  = &waitStage;
+            submitInfo.pWaitSemaphores = &_imageAvailableSemaphores[frameIdx];
+            submitInfo.pWaitDstStageMask = &waitStage;
             submitInfo.signalSemaphoreCount = 1;
-            submitInfo.pSignalSemaphores    = &_renderFinishedSemaphores[_currentImageIndex];
+            submitInfo.pSignalSemaphores = &_renderFinishedSemaphores[_currentImageIndex];
         }
 
         // Reset just before the submit that signals it, never earlier: see AcquireFrame()
@@ -683,8 +681,8 @@ namespace BECore {
         _gpuTimer.MarkSubmitted(frameIdx);
         _captureOutcome = capture;
         _lastLoggedFailure = VK_SUCCESS;
-        _frameAcquired   = false;
-        _frameSubmitted  = true;
+        _frameAcquired = false;
+        _frameSubmitted = true;
     }
 
     bool VulkanRendererBackend::FrameCallSucceeded(VkResult result, StringView what) {
@@ -706,7 +704,7 @@ namespace BECore {
 
     void VulkanRendererBackend::AbandonFrame(uint32_t frameIdx) {
         _inSwapchainPass = false;
-        _frameAcquired   = false;
+        _frameAcquired = false;
         ++_writeEpoch;
         if (_gpuDevice) {
             _gpuDevice->AbandonFrame();
@@ -911,8 +909,7 @@ namespace BECore {
         _inFlightFences.resize(kMaxFramesInFlight);
 
         for (int i = 0; i < kMaxFramesInFlight; ++i) {
-            if ((!_offscreen && !MakeSemaphore(_device.GetDevice(), _imageAvailableSemaphores[i])) ||
-                !MakeSignaledFence(_device.GetDevice(), _inFlightFences[i])) {
+            if ((!_offscreen && !MakeSemaphore(_device.GetDevice(), _imageAvailableSemaphores[i])) || !MakeSignaledFence(_device.GetDevice(), _inFlightFences[i])) {
                 return false;
             }
         }
@@ -1030,12 +1027,12 @@ namespace BECore {
         const VkExtent2D ext = _boundTarget->GetExtent();
 
         VkRenderPassBeginInfo rpInfo{};
-        rpInfo.sType           = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-        rpInfo.renderPass      = renderPass;
-        rpInfo.framebuffer     = _boundTarget->GetFramebuffer();
-        rpInfo.renderArea      = {{0, 0}, ext};
+        rpInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+        rpInfo.renderPass = renderPass;
+        rpInfo.framebuffer = _boundTarget->GetFramebuffer();
+        rpInfo.renderArea = {{0, 0}, ext};
         rpInfo.clearValueCount = 1;
-        rpInfo.pClearValues    = &clearValue;
+        rpInfo.pClearValues = &clearValue;
 
         {
             BE_MEM_TAG(Driver);
@@ -1043,7 +1040,7 @@ namespace BECore {
         }
 
         _boundTarget->MarkWritten(_writeEpoch);
-        _currentExtent   = ext;
+        _currentExtent = ext;
         _inOffscreenPass = true;
         _painterNeedsNewPass = true;
     }

@@ -80,3 +80,25 @@ def test_no_ndk_is_a_configure_error_that_says_how_to_install_one(tmp_path):
 
     assert result.returncode != 0
     assert "sdkmanager" in result.stderr
+
+
+def configure_description(tmp_path: Path, *arguments: str) -> dict:
+    """Configures a project whose one target goes through be_android_configure_target and reads the <Name>.json it generates."""
+    source = tmp_path / "source"
+    source.mkdir(parents=True)
+    (source / "probe.c").write_text("int probe(void) { return 0; }\n", encoding="utf-8")
+    (source / "CMakeLists.txt").write_text(
+        'cmake_minimum_required(VERSION 3.31)\nproject(Probe LANGUAGES C)\n'
+        f'include("{ENGINE / "cmake" / "BagiAndroid.cmake"}")\n'
+        'set(ANDROID_ABI arm64-v8a)\nset(ANDROID_PLATFORM_LEVEL 26)\nset(BAGI_ENGINE_DIR /engine)\n'
+        'add_library(Game SHARED probe.c)\n'
+        'be_android_configure_target(Game GAME_ROOT /game NOTICES_FILE /notices.txt)\n', encoding="utf-8")
+    result = subprocess.run(["cmake", "-S", str(source), "-B", str(tmp_path / "build"), *arguments], capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr
+    return json.loads((tmp_path / "build" / "android" / "Game.json").read_text(encoding="utf-8"))
+
+
+@needs_cmake
+def test_the_build_description_names_the_cooked_shaders_of_the_cache_variable(tmp_path):
+    assert configure_description(tmp_path / "none")["shaderDir"] == ""
+    assert configure_description(tmp_path / "set", "-DENGINE_ANDROID_SHADER_DIR=/cook/Game")["shaderDir"] == "/cook/Game"

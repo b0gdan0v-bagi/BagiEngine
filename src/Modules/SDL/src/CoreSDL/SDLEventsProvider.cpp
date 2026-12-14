@@ -129,12 +129,6 @@ namespace BECore {
             return which == SDL_TOUCH_MOUSEID && FingerEventsAreSent();
         }
 
-        // A touch screen of a window. A trackpad of macOS (touch id SDL_MOUSE_TOUCHID, no window) and a pen's touch are not fingers on the
-        // scene: the mouse cursor and the pen events carry them
-        bool IsFingerOnWindow(const SDL_TouchFingerEvent& finger) {
-            return finger.windowID != 0 && finger.touchID != SDL_MOUSE_TOUCHID && finger.touchID != SDL_PEN_TOUCHID;
-        }
-
         // The position of a finger is normalized to the window; its output position is that times the window size (units) times the density
         struct FingerPlace {
             float x = 0.0f;
@@ -366,7 +360,7 @@ namespace BECore {
     }
 
     void SDLEventsProvider::ConvertFingerEvent(const SDL_TouchFingerEvent& finger, SDL_EventType type) {
-        if (!IsFingerOnWindow(finger)) {
+        if (!IsWindowFinger(finger)) {
             return;
         }
         const Optional<FingerPlace> place = PlaceOf(finger);

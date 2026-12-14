@@ -1,0 +1,234 @@
+#include <BECore/File/File.h>
+#include <BECore/Format/Format.h>
+#include <BECore/Renderer/Gpu/GpuTypes.h>
+#include <BECore/Renderer/Render3D/ShaderInterface.h>
+#include <BECore/Renderer/Shader/CompiledShader.h>
+#include <BECore/Renderer/Shader/ShaderReflection.h>
+#include <BECore/ShaderTestSupport.h>
+#include <Common/Require.h>
+#include <Common/TempPath.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        /// The shaders of `ShaderIds`, each a descriptor of `config/shaders`
+        Vector<ShaderId> BuildShaders() {
+            return {ShaderIds::draw2D,
+                    ShaderIds::lit3D,
+                    ShaderIds::lit3DShadowed,
+                    ShaderIds::shadowDepth3D,
+                    ShaderIds::lit3DInstanced,
+                    ShaderIds::lit3DShadowedInstanced,
+                    ShaderIds::shadowDepth3DInstanced,
+                    ShaderIds::lit3DSurfaceInstanced,
+                    ShaderIds::lit3DSurfaceShadowedInstanced,
+                    ShaderIds::lit3DSkinned,
+                    ShaderIds::lit3DSkinnedShadowed,
+                    ShaderIds::shadowDepth3DSkinned};
+        }
+
+        void ExpectSameInterface(const ShaderInterface& expected, const ShaderInterface& actual, const char* name) {
+            EXPECT_EQ(actual.frameConstantsSize, expected.frameConstantsSize) << name;
+            EXPECT_EQ(actual.drawConstantsSize, expected.drawConstantsSize) << name;
+            EXPECT_EQ(actual.textureSlots, expected.textureSlots) << name;
+            EXPECT_EQ(actual.fragmentStage, expected.fragmentStage) << name;
+            EXPECT_EQ(actual.storageStride, expected.storageStride) << name;
+            ASSERT_EQ(actual.vertexLocations.size(), expected.vertexLocations.size()) << name;
+            for (size_t i = 0; i < expected.vertexLocations.size(); ++i) {
+                EXPECT_EQ(actual.vertexLocations[i], expected.vertexLocations[i]) << name << " location " << i;
+            }
+        }
+
+        // A vertex entry with a 64-byte frame block, a push constant block, two inputs and a structured buffer of 16-byte elements
+        constexpr StringView kGoodVertex =
+            R"({"version":"1.1","parameters":[)"
+            R"({"name":"frame","binding":{"kind":"descriptorTableSlot","index":0},"type":{"kind":"constantBuffer","elementVarLayout":{"binding":{"kind":"uniform","offset":0,"size":64}}}},)"
+            R"({"name":"draw","binding":{"kind":"pushConstantBuffer","index":0},"type":{"kind":"constantBuffer","elementVarLayout":{"binding":{"kind":"uniform","offset":0,"size":80}}}},)"
+            R"({"name":"joints","binding":{"kind":"descriptorTableSlot","index":1},"type":{"kind":"resource","baseShape":"structuredBuffer","resultType":{"kind":"vector","sizes":[{"kind":"uniform","value":12,"alignment":16}]}}},)"
+            R"({"name":"image","binding":{"kind":"descriptorTableSlot","space":1,"index":0},"type":{"kind":"resource","baseShape":"texture2D"}}],)"
+            R"("entryPoints":[{"name":"vsMain","stage":"vertex","parameters":[{"name":"input","binding":{"kind":"varyingInput","index":0,"count":3},"type":{"kind":"struct","fields":[)"
+            R"({"name":"position","type":{"kind":"vector"},"binding":{"kind":"varyingInput","index":0}},)"
+            R"({"name":"model","type":{"kind":"matrix"},"binding":{"kind":"varyingInput","index":4,"count":2}},)"
+            R"({"name":"id","type":{"kind":"scalar"}}]}}],)"
+            R"("bindings":[{"name":"frame","binding":{"kind":"descriptorTableSlot","index":0,"used":1}},{"name":"draw","binding":{"kind":"pushConstantBuffer","index":0}},)"
+            R"({"name":"joints","binding":{"kind":"descriptorTableSlot","index":1,"used":1}},{"name":"image","binding":{"kind":"descriptorTableSlot","space":1,"index":0,"used":0}}]}]})";
+
+        // A fragment entry that reads the textures in slots 0 and 1
+        constexpr StringView kGoodFragment =
+            R"({"version":"1.1","parameters":[)"
+            R"({"name":"image","binding":{"kind":"descriptorTableSlot","space":1,"index":0},"type":{"kind":"resource","baseShape":"texture2D"}},)"
+            R"({"name":"shadow","binding":{"kind":"descriptorTableSlot","space":2,"index":0},"type":{"kind":"resource","baseShape":"texture2D"}},)"
+            R"({"name":"unused","binding":{"kind":"descriptorTableSlot","space":3,"index":0},"type":{"kind":"resource","baseShape":"texture2D"}}],)"
+            R"("entryPoints":[{"name":"fsMain","stage":"fragment","bindings":[)"
+            R"({"name":"image","binding":{"kind":"descriptorTableSlot","space":1,"index":0,"used":1}},{"name":"shadow","binding":{"kind":"descriptorTableSlot","space":2,"index":0,"used":1}},)"
+            R"({"name":"unused","binding":{"kind":"descriptorTableSlot","space":3,"index":0,"used":0}}]}]})";
+
+        String Replaced(StringView text, StringView from, StringView to) {
+            String result(text);
+            const size_t at = result.find(from.data(), 0, from.size());
+            EXPECT_NE(at, String::npos) << String(from).c_str();
+            if (at != String::npos) {
+                result.replace(at, from.size(), String(to));
+            }
+            return result;
+        }
+
+        /// The refusal message, or an empty text when the documents were accepted
+        String RefusalOf(StringView vertex, Optional<StringView> fragment) {
+            const auto parsed = ParseShaderReflection(vertex, fragment);
+            return parsed ? String() : parsed.error();
+        }
+
+    }  // namespace
+
+    TEST(ShaderReflectionTest, EveryShippedShaderReflectsAndTheLibraryGivesThatInterface) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        EngineEnvironment::EnsureCoreServices();
+        const TestTempFolder work("ShaderReflectionTest");
+        for (const ShaderId id : BuildShaders()) {
+            const auto reflected = ReflectShader(MakeEngineShaderRequest(ShippedDescriptor(id.ToStringView()), work.PathOf(".")));
+            ASSERT_TRUE(reflected.has_value()) << id.CStr() << ": " << reflected.error().c_str();
+            const Optional<ShaderInterface> fromLibrary = FindShaderInterface(id);
+            ASSERT_TRUE(fromLibrary.has_value()) << id.CStr();
+            ExpectSameInterface(reflected->ToInterface(), *fromLibrary, id.CStr());
+        }
+    }
+
+    TEST(ShaderReflectionTest, TheStorageRowOfTheShippedSkinnedShadersIsTheOneTheWebGlDeviceFills) {
+        const String expected = Format("BAGI_STORAGE_ROW_TEXELS={}", ShaderFormArguments::kWebGlStorageRowTexels);
+        for (const ShaderId id : Vector<ShaderId>{ShaderIds::lit3DSkinned, ShaderIds::lit3DSkinnedShadowed, ShaderIds::shadowDepth3DSkinned}) {
+            const ShaderDescriptor descriptor = ShippedDescriptor(id.ToStringView());
+            ASSERT_EQ(descriptor.webGlDefines.size(), 2u) << id.CStr();
+            EXPECT_EQ(descriptor.webGlDefines[0], "BAGI_STORAGE_TEXTURE") << id.CStr();
+            EXPECT_EQ(descriptor.webGlDefines[1], expected) << id.CStr();
+        }
+    }
+
+    TEST(ShaderReflectionTest, ReflectionLeavesNothingInTheWorkFolder) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        const TestTempFolder work("ShaderReflectionTest");
+        const auto reflected = ReflectShader(MakeEngineShaderRequest(ShippedDescriptor("Draw2D"), work.PathOf(".")));
+        ASSERT_TRUE(reflected.has_value());
+        size_t files = 0;
+        [[maybe_unused]] const auto walked = WalkDirectory(work.PathOf("."), WalkMode::Folder, [&](StringView, FileKind) {
+            ++files;
+            return true;
+        });
+        EXPECT_EQ(files, 0u);
+    }
+
+    TEST(ShaderReflectionTest, ADepthOnlyShaderHasNoFragmentStageAndNoTexture) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        const TestTempFolder work("ShaderReflectionTest");
+        const auto reflected = ReflectShader(MakeEngineShaderRequest(ShippedDescriptor("ShadowDepth3D"), work.PathOf(".")));
+        const ShaderReflection& shader = Require(reflected);
+        EXPECT_FALSE(shader.fragmentStage);
+        EXPECT_EQ(shader.textureSlots, 0u);
+    }
+
+    TEST(ShaderReflectionTest, ATextureOnlyTheVertexStageDeclaresIsNotASlot) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        // Lit3D declares its base colour for both stages and reads it in the fragment stage alone: the slot count is the fragment's
+        const TestTempFolder work("ShaderReflectionTest");
+        const auto reflected = ReflectShader(MakeEngineShaderRequest(ShippedDescriptor("Lit3D"), work.PathOf(".")));
+        EXPECT_EQ(Require(reflected).textureSlots, 1u);
+    }
+
+    TEST(ShaderReflectionTest, CompileShaderGivesTheNameTheInterfaceAndTheCode) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        const TestTempFolder work("ShaderReflectionTest");
+        const auto compiled = CompileShader("Draw2D", MakeEngineShaderRequest(ShippedDescriptor("Draw2D"), work.PathOf(".")));
+        const CompiledShader& shader = Require(compiled);
+        EXPECT_EQ(shader.name, "Draw2D");
+        const auto reflected = ReflectShader(MakeEngineShaderRequest(ShippedDescriptor("Draw2D"), work.PathOf(".")));
+        ExpectSameInterface(Require(reflected).ToInterface(), shader.reflection.ToInterface(), "Draw2D");
+        EXPECT_TRUE(shader.blobs.Has(ShaderForm::Metal, ShaderStage::Fragment));
+    }
+
+    TEST(ShaderReflectionTest, AReflectedSyntaxErrorNamesTheStageAndTheFile) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        const TestTempFolder work("ShaderReflectionTest");
+        const String source = work.Write("Broken.slang", "this is not slang {");
+        ShaderCompileRequest request = MakeEngineShaderRequest(ShippedDescriptor("Draw2D"), work.PathOf("."));
+        request.sourcePath = source;
+        const auto reflected = ReflectShader(request);
+        ASSERT_FALSE(reflected.has_value());
+        EXPECT_NE(reflected.error().find("Vertex stage of Broken.slang"), String::npos) << reflected.error().c_str();
+    }
+
+    TEST(ShaderReflectionParseTest, ReadsEveryFieldOfAGoodDocument) {
+        const auto parsed = ParseShaderReflection(kGoodVertex, kGoodFragment);
+        const ShaderReflection& shader = Require(parsed);
+        EXPECT_EQ(shader.frameConstantsSize, 64u);
+        EXPECT_EQ(shader.drawConstantsSize, 80u);
+        // The struct is walked field by field; a field with a count takes that many locations and one with no varyingInput binding none
+        EXPECT_EQ(shader.vertexLocations, (Vector<uint32_t>{0, 4, 5}));
+        // The element is 12 bytes of a type that aligns to 16
+        EXPECT_EQ(shader.storageStride, 16u);
+        EXPECT_TRUE(shader.fragmentStage);
+        EXPECT_EQ(shader.textureSlots, 2u);
+    }
+
+    TEST(ShaderReflectionParseTest, NoFragmentDocumentIsNoFragmentStage) {
+        const auto parsed = ParseShaderReflection(kGoodVertex, std::nullopt);
+        const ShaderReflection& shader = Require(parsed);
+        EXPECT_FALSE(shader.fragmentStage);
+        EXPECT_EQ(shader.textureSlots, 0u);
+    }
+
+    TEST(ShaderReflectionParseTest, ADocumentThatIsNotJsonIsRefused) {
+        EXPECT_NE(RefusalOf("{\"parameters\": [", std::nullopt).find("vertex"), String::npos);
+        EXPECT_FALSE(RefusalOf("", std::nullopt).empty());
+    }
+
+    TEST(ShaderReflectionParseTest, AMissingKeyIsRefusedWithItsName) {
+        EXPECT_NE(RefusalOf(Replaced(kGoodVertex, "\"parameters\":[{\"name\":\"frame\"", "\"globals\":[{\"name\":\"frame\""), std::nullopt).find("'parameters'"), String::npos);
+        EXPECT_NE(RefusalOf(Replaced(kGoodVertex, "\"entryPoints\"", "\"entries\""), std::nullopt).find("'entryPoints'"), String::npos);
+        EXPECT_NE(RefusalOf(Replaced(kGoodVertex, "\"stage\":\"vertex\"", "\"phase\":\"vertex\""), std::nullopt).find("'stage'"), String::npos);
+        EXPECT_NE(RefusalOf(Replaced(kGoodVertex, "\"size\":64", "\"extent\":64"), std::nullopt).find("'size'"), String::npos);
+        EXPECT_NE(RefusalOf(Replaced(kGoodVertex, "\"resultType\"", "\"element\""), std::nullopt).find("'resultType'"), String::npos);
+    }
+
+    TEST(ShaderReflectionParseTest, ADocumentWithNoEntryPointIsRefused) {
+        const String refusal = RefusalOf("{\"parameters\":[],\"entryPoints\":[]}", std::nullopt);
+        EXPECT_NE(refusal.find("no entry point"), String::npos) << refusal.c_str();
+    }
+
+    TEST(ShaderReflectionParseTest, AnEntryOfTheOtherStageIsRefused) {
+        const String refusal = RefusalOf(kGoodVertex, kGoodVertex);
+        EXPECT_NE(refusal.find("fragment entry"), String::npos) << refusal.c_str();
+    }
+
+    TEST(ShaderReflectionParseTest, ATextureOutsideTheEngineLayoutIsRefused) {
+        const String space0 = RefusalOf(kGoodVertex, Replaced(kGoodFragment, "\"space\":1,\"index\":0},\"type\"", "\"space\":0,\"index\":0},\"type\""));
+        EXPECT_NE(space0.find("BAGI_TEXTURE"), String::npos) << space0.c_str();
+        const String cube = RefusalOf(kGoodVertex, Replaced(kGoodFragment, "\"baseShape\":\"texture2D\"", "\"baseShape\":\"textureCube\""));
+        EXPECT_NE(cube.find("'image' is not a texture2D"), String::npos) << cube.c_str();
+    }
+
+    TEST(ShaderReflectionParseTest, AGapInTheTextureSlotsIsRefused) {
+        // The fragment entry reads slots 0 and 2
+        const String refusal = RefusalOf(kGoodVertex, Replaced(Replaced(kGoodFragment, "\"space\":2,\"index\":0,\"used\":1", "\"space\":2,\"index\":0,\"used\":0"),
+                                                               "\"space\":3,\"index\":0,\"used\":0", "\"space\":3,\"index\":0,\"used\":1"));
+        EXPECT_NE(refusal.find("gap at slot 1"), String::npos) << refusal.c_str();
+    }
+
+    TEST(ShaderReflectionParseTest, MoreTexturesThanTheEngineHasSlotsIsRefused) {
+        const String refusal = RefusalOf(
+            kGoodVertex, Replaced(Replaced(kGoodFragment, "\"space\":3,\"index\":0,\"used\":0", "\"space\":3,\"index\":0,\"used\":1"), "\"space\":3,\"index\":0}", "\"space\":9,\"index\":0}"));
+        EXPECT_NE(refusal.find("is in slot 8"), String::npos) << refusal.c_str();
+    }
+
+    TEST(ShaderReflectionParseTest, ABindingThatNamesNoParameterIsRefused) {
+        const String refusal = RefusalOf(kGoodVertex, Replaced(kGoodFragment, "{\"name\":\"shadow\",\"binding\":{\"kind\":\"descriptorTableSlot\",\"space\":2,\"index\":0,\"used\"",
+                                                               "{\"name\":\"ghost\",\"binding\":{\"kind\":\"descriptorTableSlot\",\"space\":2,\"index\":0,\"used\""));
+        EXPECT_NE(refusal.find("ghost"), String::npos) << refusal.c_str();
+    }
+
+    TEST(ShaderReflectionParseTest, ASizeThatIsNotAnUnsignedIntegerIsRefused) {
+        const String refusal = RefusalOf(Replaced(kGoodVertex, "\"size\":64", "\"size\":-4"), std::nullopt);
+        EXPECT_NE(refusal.find("'size'"), String::npos) << refusal.c_str();
+    }
+
+}  // namespace BECore::Tests

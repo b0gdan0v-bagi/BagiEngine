@@ -101,10 +101,13 @@ namespace BECore {
         return AddFace(family, style, weight, handle.GetPtr());
     }
 
-    bool RmlUiFontEngine::LoadFontFace(Rml::Span<const Rml::byte> data, int faceIndex, const Rml::String& family, Rml::Style::FontStyle style, Rml::Style::FontWeight weight, bool /*fallbackFace*/) {
+    bool RmlUiFontEngine::LoadFontFace(Rml::Span<const Rml::byte> data, int faceIndex, const Rml::String& family, Rml::Style::FontStyle style, Rml::Style::FontWeight weight, bool fallbackFace) {
         if (faceIndex != 0) {
             LOG_ERROR("RmlUiFontEngine: only the first face of a font is read");
             return false;
+        }
+        if (fallbackFace) {
+            LOG_WARNING("RmlUiFontEngine: a font from memory: fallback faces are not supported, it is loaded as an ordinary face");
         }
         auto font = Font::CreateFromMemory("<rmlui>"_intern, Vector<uint8_t>(data.begin(), data.end()));
         if (font->GetState() != ResourceState::Loaded) {

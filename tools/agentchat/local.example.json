@@ -1,0 +1,15 @@
+{
+  "backend": "claude_code",
+  "python": "",
+  "claude_code": {
+    "command": "claude",
+    "model": "",
+    "maxBudgetUsd": null
+  },
+  "agent_sdk": {
+    "apiKey": "",
+    "model": "",
+    "maxTurns": 30,
+    "maxBudgetUsd": null
+  }
+}

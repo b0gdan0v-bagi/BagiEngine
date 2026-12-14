@@ -3,6 +3,7 @@
 import json
 import re
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -43,6 +44,82 @@ def test_bundle_has_both_roots_and_the_game_mobile_config_over_the_engine_one(tm
         "content/platform/config/LoggerConfig.xml",
     ]
     assert sources["content/platform/config/ApplicationConfig.xml"].read_text() == "<game-mobile/>"
+
+
+def with_shaders(build: android_apk.GameBuild, cook: Path | None, engine=("Lit",), game=()) -> android_apk.GameBuild:
+    """The roots hold descriptors and their sources; the cook (layer0 the engine's, layer1 the game's) holds the .shaderbin files."""
+    for root, names in ((build.engine_root, engine), (build.game_root, game)):
+        for name in names:
+            write(root / "config" / "shaders" / f"{name}.shader", "<shader/>")
+            write(root / "config" / "shaders" / f"{name}.slang", "source")
+        if names:
+            write(root / "config" / "shaders" / "Common.slangh", "header")
+    if cook is not None:
+        for layer, names in enumerate((engine, game)):
+            for name in names:
+                write(cook / f"layer{layer}" / "config" / "shaders" / f"{name}.shaderbin", f"bin {name}")
+    return replace(build, shader_dir=cook)
+
+
+def test_a_bundle_takes_the_cooked_shaders_and_no_shader_source(tmp_path):
+    build = with_shaders(make_build(tmp_path), tmp_path / "cook", engine=("Lit", "Draw"), game=("Water",))
+
+    sources = android_apk.bundle_sources(build)
+
+    # The descriptors stay (the library names a shader it has no form of); the sources are the cook's job
+    assert sorted(name for name in sources if "/shaders/" in name) == [
+        "content/engine/config/shaders/Draw.shader",
+        "content/engine/config/shaders/Draw.shaderbin",
+        "content/engine/config/shaders/Lit.shader",
+        "content/engine/config/shaders/Lit.shaderbin",
+        "content/game/config/shaders/Water.shader",
+        "content/game/config/shaders/Water.shaderbin",
+    ]
+    assert sources["content/game/config/shaders/Water.shaderbin"].read_text() == "bin Water"
+
+
+def test_a_game_without_shaders_needs_no_folder_in_the_cook(tmp_path):
+    build = with_shaders(make_build(tmp_path), tmp_path / "cook")
+
+    sources = android_apk.bundle_sources(build)
+
+    assert not [name for name in sources if name.startswith("content/game/config/shaders")]
+    assert "content/engine/config/shaders/Lit.shaderbin" in sources
+
+
+def test_descriptors_with_no_cook_are_an_error_that_says_how_to_cook(tmp_path):
+    build = with_shaders(make_build(tmp_path), None)
+
+    with pytest.raises(android_apk.ApkError, match=r"--target BagiDemoCook.*ENGINE_ANDROID_SHADER_DIR"):
+        android_apk.bundle_sources(build)
+
+
+def test_a_hole_in_the_cook_is_an_error(tmp_path):
+    build = with_shaders(make_build(tmp_path), tmp_path / "cook", engine=("Lit", "Draw"), game=("Water",))
+
+    (tmp_path / "cook" / "layer0" / "config" / "shaders" / "Draw.shaderbin").unlink()
+    with pytest.raises(android_apk.ApkError, match="engine shaders Draw"):
+        android_apk.bundle_sources(build)
+
+    write(tmp_path / "cook" / "layer0" / "config" / "shaders" / "Draw.shaderbin", "bin")
+    for file in (tmp_path / "cook" / "layer1" / "config" / "shaders").iterdir():
+        file.unlink()
+    with pytest.raises(android_apk.ApkError, match="game shaders Water"):
+        android_apk.bundle_sources(build)
+
+
+def test_a_cook_without_the_engines_folder_is_no_cook_of_the_target(tmp_path):
+    (tmp_path / "cook").mkdir()
+    build = replace(make_build(tmp_path), shader_dir=tmp_path / "cook")
+
+    with pytest.raises(android_apk.ApkError, match="is no cook of BagiDemo"):
+        android_apk.bundle_sources(build)
+
+
+def test_a_game_without_descriptors_and_without_a_cook_bundles_as_before(tmp_path):
+    sources = android_apk.bundle_sources(make_build(tmp_path))
+
+    assert not [name for name in sources if "/shaders/" in name]
 
 
 def test_index_names_the_marker_and_every_file_and_the_stamp_follows_the_content(tmp_path):
@@ -115,6 +192,13 @@ def test_build_description_is_read_and_a_wrong_one_is_refused(tmp_path):
         "gameRoot": "/g", "notices": "/n.txt", "libraries": ["/libBagiDemo.so", "/libSDL3.so"]}))
     build = android_apk.read_build(good)
     assert build.target == "BagiDemo" and build.min_sdk == 26 and len(build.libraries) == 2
+    assert build.shader_dir is None
+
+    cooked = json.loads(good.read_text())
+    cooked["shaderDir"] = "/cook/BagiDemo"
+    assert android_apk.read_build(write(tmp_path / "cooked.json", json.dumps(cooked))).shader_dir == Path("/cook/BagiDemo")
+    cooked["shaderDir"] = ""
+    assert android_apk.read_build(write(tmp_path / "empty.json", json.dumps(cooked))).shader_dir is None
 
     with pytest.raises(android_apk.ApkError):
         android_apk.read_build(write(tmp_path / "old.json", json.dumps({"format": 2})))

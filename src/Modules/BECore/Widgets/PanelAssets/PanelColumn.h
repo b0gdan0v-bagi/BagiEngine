@@ -21,6 +21,8 @@ namespace BECore {
      * `Checkbox` cell is disabled while it reads false (empty: always enabled). `selectedField` is a bool path relative to the row: a
      * `Selectable` cell is drawn selected while it reads true (empty: never selected); no other column type may name it.
      * `tooltipField` is a text path relative to the row whose text, when it reads, replaces `tooltip` for that row's cell.
+     * `closePopup` (a `Button` or `Selectable` cell of a table inside a `PanelDropdown` only) also closes the dropdown after the click,
+     * as `PanelButton::closePopup` does; the click is still emitted.
      */
     struct PanelColumn {
         BE_CLASS(PanelColumn)
@@ -39,6 +41,7 @@ namespace BECore {
         BE_REFLECT_FIELD String icon;
         BE_REFLECT_FIELD String tooltip;
         BE_REFLECT_FIELD String tooltipField;
+        BE_REFLECT_FIELD bool closePopup = false;
     };
 
 }  // namespace BECore

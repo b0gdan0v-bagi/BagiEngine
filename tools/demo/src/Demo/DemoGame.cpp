@@ -31,6 +31,9 @@ namespace BECore::Demo {
         if (commandLine.HasFlag(DemoBoardNames::flag)) {
             return DemoBoardNames::scene;
         }
+        if (commandLine.HasFlag(DemoPhysics3DNames::flag)) {
+            return DemoPhysics3DNames::scene;
+        }
         if (commandLine.HasFlag(DemoPhysicsNames::flag)) {
             return DemoPhysicsNames::scene;
         }

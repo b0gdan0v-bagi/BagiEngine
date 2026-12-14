@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<PanelAsset id="ClosePopupColumn" title="Close popup column">
+  <elements>
+    <element type="PanelDropdown" id="pages" icon="menu">
+      <elements>
+        <element type="PanelTable" id="pageList" source="s.pages">
+          <columns>
+            <column id="page" type="Selectable" field="title" command="s.open" argument="id" closePopup="true"/>
+            <column id="remove" type="Button" icon="x" command="s.remove" argument="id" closePopup="true"/>
+          </columns>
+        </element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>

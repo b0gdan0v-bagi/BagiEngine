@@ -4,6 +4,9 @@
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Widgets/IWidget.h>
 #include <Widgets/ImGuiFonts.h>
+#include <Widgets/ImGuiSoftKeyboard.h>
+#include <Widgets/ImGuiTheme.h>
+#include <Widgets/ImGuiTouchInput.h>
 
 struct SDL_Window;
 
@@ -48,7 +51,7 @@ namespace BECore {
 
         void Destroy();
         void OnNewFrame();
-        /// Sets style.FontScaleDpi and the theme (its sizes grow with the scale) when the window's scale differs from the one applied last
+        /// Sets style.FontScaleDpi and the theme (its sizes grow with the scale) when the window's scale or the size profile differs from the one applied last
         void ApplyWindowScale();
         void OnSDLEvent(const SDLEvents::SDLEventWrapper& event) const;
 
@@ -58,6 +61,10 @@ namespace BECore {
         ImGuiFontBuffers _fontBuffers;
         ImGuiFonts _fonts;
         float _appliedWindowScale = 0.0f;
+        ImGuiSizeProfile _appliedProfile = ImGuiSizeProfile::Pointer;
+        ImGuiTouchInput _touchInput;
+        ImGuiSoftKeyboard _softKeyboard;
+        ImGuiWebTextSink _webText;
         FrameToken _frameToken;  // ImGui reads its input, lays out and animates in every frame: frames on demand run at the full rate while this widget lives
     };
 

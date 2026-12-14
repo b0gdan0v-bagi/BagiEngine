@@ -218,6 +218,18 @@ class RefusalsTest(CommandTest):
         self.assertIn("OtherGame", err)
         self.assertEqual(self.read("config/notes.txt"), NOTES_V1)
 
+    def test_as_game_applies_a_package_of_one_game_to_a_game_of_another_name(self):
+        files = {"config/new.txt": b"n\n", "assets/scripts/hop.luau": b"return {}\n"}
+        self.package(files, game="BagiPrototype")
+        code, _, err = self.run_command()
+        self.assertEqual(code, 2)
+        self.assertIn("--as-game", err)
+        self.assertFalse((self.repo / "assets").exists())
+        code, out, _ = self.run_command("--as-game", GAME)
+        self.assertEqual(code, 0)
+        self.assertIn(f"package of BagiPrototype, applied as {GAME}", out)
+        self.assertEqual({name: self.read(name) for name in files}, files)
+
     def test_a_wrong_argument_exits_2(self):
         self.package({})
         self.assertEqual(self.run_command("--no-such-option")[0], 2)

@@ -7,6 +7,7 @@
 #include <Widgets/ConfigEditor/ConfigDocumentStore.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
 #include <imgui.h>
@@ -181,6 +182,7 @@ namespace BECore {
     }
 
     void ConfigAssetInspector::DrawReloadQuestion(const ConfigDocumentSession& session, bool& discard) const {
+        ConstrainNextPopup();
         if (!ImGui::BeginPopupModal(_reloadPopup.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
             return;
         }

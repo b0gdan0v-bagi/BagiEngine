@@ -78,4 +78,42 @@ namespace BECore::Tests {
         EXPECT_EQ(fingers.Count(), 1u);
     }
 
+    namespace {
+
+        SDL_TouchFingerEvent FingerOf(SDL_TouchID touch, SDL_WindowID window) {
+            SDL_TouchFingerEvent finger{};
+            finger.type = SDL_EVENT_FINGER_DOWN;
+            finger.touchID = touch;
+            finger.windowID = window;
+            return finger;
+        }
+
+        constexpr SDL_TouchID kScreen = 7;
+        constexpr SDL_WindowID kWindow = 3;
+
+    }  // namespace
+
+    TEST(FingerPointersTest, AFingerOfATouchScreenOnAWindowIsAWindowFinger) {
+        EXPECT_TRUE(IsWindowFinger(FingerOf(kScreen, kWindow)));
+    }
+
+    TEST(FingerPointersTest, ATrackpadAPenAndAFingerWithNoWindowAreNotWindowFingers) {
+        EXPECT_FALSE(IsWindowFinger(FingerOf(SDL_MOUSE_TOUCHID, kWindow)));
+        EXPECT_FALSE(IsWindowFinger(FingerOf(SDL_PEN_TOUCHID, kWindow)));
+        EXPECT_FALSE(IsWindowFinger(FingerOf(kScreen, 0)));
+    }
+
+    TEST(FingerPointersTest, AtGivesTheFingersInTheOrderTheyCameDown) {
+        FingerPointers fingers;
+        const Optional<uint32_t> first = fingers.Begin(kFirst);
+        const Optional<uint32_t> second = fingers.Begin(kSecond);
+
+        EXPECT_EQ(fingers.At(0), first);
+        EXPECT_EQ(fingers.At(1), second);
+        EXPECT_FALSE(fingers.At(2));
+
+        fingers.End(kFirst);
+        EXPECT_EQ(fingers.At(0), second);
+    }
+
 }  // namespace BECore::Tests

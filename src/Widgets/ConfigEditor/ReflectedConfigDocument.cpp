@@ -3,6 +3,7 @@
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
+#include <BECore/Resource/AssetParts.h>
 #include <BECore/Values/ValueLinkScope.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
@@ -169,8 +170,25 @@ namespace BECore {
         return element;
     }
 
-    std::expected<ReflectedConfigDocument, String> ReflectedConfigDocument::Open(StringView stem, pugi::xml_node root, const ContentCookRegistry& registry) {
+    std::expected<ReflectedConfigDocument, String> ReflectedConfigDocument::Open(StringView stem, pugi::xml_node root, const ContentCookRegistry& registry, const ContentRootRegistry& roots) {
         const ContentCooker* cooker = registry.Find(stem);
+        StringView scopeName = stem;
+        if (cooker == nullptr) {
+            if (const Optional<ContentDocumentRef> document = roots.FindDocument(stem)) {
+                const ContentRootFolder& folder = document->root->types[document->typeIndex];
+                cooker = &folder.cooker;
+                scopeName = folder.cooker.stem;
+                // The object is the one element of the part, not the document element
+                const StringView part = PartName(document->root->part);
+                if (root) {
+                    const pugi::xml_node object = root.child(String(part).c_str()).child(String(cooker->rootType).c_str());
+                    if (!object) {
+                        return std::unexpected(Format("no <{}> object", part));
+                    }
+                    root = object;
+                }
+            }
+        }
         if (cooker == nullptr) {
             return std::unexpected(String("no reflected type is registered for this config"));
         }
@@ -187,7 +205,7 @@ namespace BECore {
         }
 
         ReflectedConfigDocument document;
-        document._stem = String(stem);
+        document._stem = String(scopeName);
         document._makeRoot = cooker->makeRoot;
 
         bool hasOwnFields = false;
@@ -209,7 +227,7 @@ namespace BECore {
         }
 
         // The root first: the `<context>` its elements' values read is a field of it
-        const ValueLinkScope scope(stem);
+        const ValueLinkScope scope(scopeName);
         if (hasOwnFields) {
             Object& object = document._root.emplace(Object{root, rootType, cooker->makeRoot(), nullptr, {}});
             if (const auto loaded = LoadRoot(object, document._lists); !loaded) {

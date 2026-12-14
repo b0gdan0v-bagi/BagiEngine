@@ -11,6 +11,7 @@
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/GlbBuilder.h>
 #include <Common/LogRecorder.h>
 #include <Common/MathTestSupport.h>
 #include <Common/Printers.h>
@@ -18,6 +19,7 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/TempPath.h>
 #include <CoreSDL/ImageFile.h>
 #include <Events/ApplicationEvents.h>
 #include <gtest/gtest.h>
@@ -123,6 +125,24 @@ namespace BECore::Tests {
                 }
             }
             return {};
+        }
+
+        /// Shows in "First", alone and on the camera's ray, a model whose level 0 is a square about its origin and whose level 1, a triangle
+        /// far beside it, is what the camera of the scene sees
+        void ShowLevels(const TestTempFolder& folder) {
+            GlbBuilder builder;
+            const uint32_t square = builder.Accessor<float>("VEC3", {-0.5f, -0.5f, 0.0f, 0.5f, -0.5f, 0.0f, 0.5f, 0.5f, 0.0f, -0.5f, 0.5f, 0.0f});
+            const uint32_t indices = builder.Accessor<uint16_t>("SCALAR", {0, 1, 2, 0, 2, 3});
+            const uint32_t aside = builder.Accessor<float>("VEC3", {5.0f, 0.0f, 0.0f, 6.0f, 0.0f, 0.0f, 5.0f, 1.0f, 0.0f});
+            const Vector<uint8_t> file = builder.Build(Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}},"indices":{}}}]}},{{"primitives":[{{"attributes":{{"POSITION":{}}}}}]}}],)"
+                                                              R"("nodes":[{{"mesh":0,"extensions":{{"MSFT_lod":{{"ids":[1]}}}},"extras":{{"MSFT_screencoverage":[0.9,0]}}}},{{"mesh":1}}])",
+                                                              square, indices, aside));
+            const String path = folder.Write("levels.glb", String(reinterpret_cast<const char*>(file.data()), file.size()));
+            Node("Second").SetVisible(false);
+            Require(Node("First").FindTransform()).SetPosition({0.0f, 1.0f, 0.0f});
+            ModelOf("First")->_model = PoolString::Intern(StringView(path));
+            ModelOf("First")->ReloadModel();
+            ASSERT_TRUE(ModelOf("First")->GetModel());
         }
 
         /// A bar of a skin and a rigid plate each
@@ -285,6 +305,27 @@ namespace BECore::Tests {
             component->SetPose(pose);
             System().Fill(*_renderer);
         });
+    }
+
+    TEST_F(ModelRendererTest, APickGoesByLevel0WhateverLevelIsDrawn) {
+        const TestTempFolder folder("model_levels");
+        ASSERT_NO_FATAL_FAILURE(ShowLevels(folder));
+        GetScene().Draw();
+        const Vector<MeshInstance>& instances = System().GetFilledScene().instances;
+        ASSERT_EQ(instances.size(), 1u);
+        EXPECT_GT(Require(WorldBounds(instances[0])).min.x, 4.0f) << "level 1 is drawn";
+
+        const Optional<SpatialHit> hit = System().PickAt(GetScene().GetDrawOutputSize() * 0.5f);
+
+        EXPECT_EQ(Require(hit).component, ModelOf("First").Get());
+    }
+
+    TEST_F(ModelRendererTest, ASteadyFrameOfAModelWithLevelsAllocatesNothing) {
+        const TestTempFolder folder("model_levels");
+        ASSERT_NO_FATAL_FAILURE(ShowLevels(folder));
+        Fill();
+
+        ExpectNoAllocations([&] { System().Fill(*_renderer); });
     }
 
     TEST_F(ModelRendererTest, ACopyOfANodeReadFromItsXmlShowsTheSameModel) {

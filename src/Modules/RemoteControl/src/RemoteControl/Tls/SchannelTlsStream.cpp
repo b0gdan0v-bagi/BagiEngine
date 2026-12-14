@@ -34,9 +34,9 @@ namespace BECore {
             const std::atomic<bool>* cancel = nullptr;
         };
 
-        enum class Phase : uint8_t { Idle, Connecting, Ready, Failed };
+        CORE_ENUM(Phase, uint8_t, Idle, Connecting, Ready, Failed)
 
-        enum class DecryptResult : uint8_t { Plaintext, NeedMore, EndOfStream, Failed };
+        CORE_ENUM(DecryptResult, uint8_t, Plaintext, NeedMore, EndOfStream, Failed)
 
         /// The flags of every InitializeSecurityContext call of this stream. ISC_REQ_MANUAL_CRED_VALIDATION is added only on the
         /// extra-anchors path (a test): the default path lets Schannel check the chain and the name itself

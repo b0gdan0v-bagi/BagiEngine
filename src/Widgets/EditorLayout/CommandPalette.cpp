@@ -2,6 +2,7 @@
 
 #include <Widgets/EditorLayout/CommandFilter.h>
 #include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -56,7 +57,8 @@ namespace BECore {
         const ImGuiViewport* viewport = ImGui::GetMainViewport();
         const ImVec2 anchor(viewport->GetCenter().x, viewport->WorkPos.y + viewport->WorkSize.y * kPaletteTopFraction);
         ImGui::SetNextWindowPos(anchor, ImGuiCond_Appearing, ImVec2(0.5f, 0.0f));
-        ImGui::SetNextWindowSize(ImVec2(kPaletteWidth, 0.0f));
+        ImGui::SetNextWindowSize(ImVec2(PhonePopupWidth(kPaletteWidth), 0.0f));
+        ConstrainNextPopup();
         constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings;
         if (!ImGui::BeginPopup(kPopupId, flags)) {
             return {};
@@ -92,7 +94,7 @@ namespace BECore {
             chosen = matches[static_cast<size_t>(_selected)]->id;
         }
 
-        if (ImGui::BeginChild("##list", ImVec2(0.0f, kPaletteListHeight))) {
+        if (ImGui::BeginChild("##list", ImVec2(0.0f, PhonePopupHeight(kPaletteListHeight)))) {
             if (count == 0) {
                 ImGui::TextDisabled("No command matches");
             }

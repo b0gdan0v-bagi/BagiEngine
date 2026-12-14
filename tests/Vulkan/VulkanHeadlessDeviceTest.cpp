@@ -1,4 +1,5 @@
 #include <CoreVulkan/VulkanDevice.h>
+#include <CoreVulkan/VulkanMemory.h>
 #include <Vulkan/VulkanTestSupport.h>
 #include <cstdio>
 
@@ -22,6 +23,53 @@ namespace BECore::Tests {
             Vector<VkQueueFamilyProperties> families(count);
             vkGetPhysicalDeviceQueueFamilyProperties(adapter, &count, families.data());
             return family < count ? families[family].queueFlags : 0;
+        }
+
+        /// @p body gets a headless device of the adapter and a command pool of its graphics family
+        void WithDeviceAndPool(uint32_t adapterIndex, FunctionRef<void(const VulkanDevice& device, VkCommandPool pool)> body) {
+            VulkanDevice device;
+            ASSERT_TRUE(device.InitializeHeadlessInstance().has_value());
+            const std::expected<Vector<VkPhysicalDevice>, VulkanDeviceError> adapters = device.ListGraphicsDevices();
+            ASSERT_TRUE(adapters.has_value());
+            ASSERT_LT(adapterIndex, adapters->size());
+            ASSERT_TRUE(device.InitializeHeadlessDevice((*adapters)[adapterIndex]).has_value());
+
+            VkCommandPoolCreateInfo poolInfo{};
+            poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+            poolInfo.queueFamilyIndex = device.GetQueueFamilies().graphicsFamily;
+            VkCommandPool pool = VK_NULL_HANDLE;
+            ASSERT_EQ(vkCreateCommandPool(device.GetDevice(), &poolInfo, nullptr, &pool), VK_SUCCESS);
+            body(device, pool);
+            vkDestroyCommandPool(device.GetDevice(), pool, nullptr);
+            device.Destroy();
+        }
+
+        /// Copies @p content through a single-time submit into a host-visible buffer and returns what the host reads right after the
+        /// submit returned; empty when a step failed
+        Vector<std::byte> CopyThroughSingleTimeSubmit(const VulkanDevice& device, VkCommandPool pool, Span<const std::byte> content) {
+            const VkDevice vkDevice = device.GetDevice();
+            const VulkanBufferMemory source = CreateStagingBuffer(device, content, {}, content.size());
+            const VulkanBufferMemory destination =
+                CreateBufferWithMemory(device, content.size(), VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            Vector<std::byte> read;
+            if (source.buffer != VK_NULL_HANDLE && destination.buffer != VK_NULL_HANDLE) {
+                const VkCommandBuffer cmd = device.BeginSingleTimeCommands(pool);
+                if (cmd != VK_NULL_HANDLE) {
+                    const VkBufferCopy region{0, 0, content.size()};
+                    vkCmdCopyBuffer(cmd, source.buffer, destination.buffer, 1, &region);
+                    void* mapped = nullptr;
+                    if (device.EndSingleTimeCommands(pool, cmd) && vkMapMemory(vkDevice, destination.memory, 0, content.size(), 0, &mapped) == VK_SUCCESS) {
+                        const auto* bytes = static_cast<const std::byte*>(mapped);
+                        read.assign(bytes, bytes + content.size());
+                        vkUnmapMemory(vkDevice, destination.memory);
+                    }
+                }
+            }
+            for (const VulkanBufferMemory& made : {source, destination}) {
+                vkDestroyBuffer(vkDevice, made.buffer, nullptr);
+                vkFreeMemory(vkDevice, made.memory, nullptr);
+            }
+            return read;
         }
 
     }  // namespace
@@ -62,6 +110,19 @@ namespace BECore::Tests {
                 EXPECT_EQ(device.GetInstance(), VkInstance{VK_NULL_HANDLE});
             }
         }
+    }
+
+    // A submit that was not waited for reads zeros on a real GPU, but not on every driver (a software one finishes inside the submit), so a
+    // pass here is proof only on a device; the fence is made per call, so the second submit must not meet the first one's fence
+    TEST(VulkanHeadlessDeviceTest, ASingleTimeSubmitHasFinishedWhenItReturnsAndOnesAfterItDoToo) {
+        ForEachAdapter([](uint32_t adapter) {
+            WithDeviceAndPool(adapter, [](const VulkanDevice& device, VkCommandPool pool) {
+                Vector<std::byte> first(256, std::byte{0x5A});
+                Vector<std::byte> second(1024, std::byte{0xC3});
+                EXPECT_EQ(CopyThroughSingleTimeSubmit(device, pool, first), first);
+                EXPECT_EQ(CopyThroughSingleTimeSubmit(device, pool, second), second);
+            });
+        });
     }
 
 }  // namespace BECore::Tests

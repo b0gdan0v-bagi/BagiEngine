@@ -57,6 +57,10 @@ namespace BECore {
         ViewportPointerSource source = ViewportPointerSource::Mouse;
     };
 
+    /// A finger's left press in the Editor target is no edit click until it is known to be a tap, which is at its release: the frames of the press carry neither
+    /// click nor release, and the frame of the @p tap carries both (the position is the release's). Other buttons are left as they are.
+    void HoldBackTouchClick(ViewportPointerFrame& frame, bool tap);
+
     /**
      * @brief Turns the pointer of the viewport image into the game's input, or into an edit click.
      *

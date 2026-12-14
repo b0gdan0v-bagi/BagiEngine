@@ -266,6 +266,20 @@ namespace BECore::Tests {
         EXPECT_TRUE(StoredPreferences().viewportGrid) << "a checkbox is saved at once";
     }
 
+    TEST_F(PreferencesPanelAssetTest, ThePickedLayoutIsAppliedAndSavedAtOnce) {
+        OpenWindow();
+        ASSERT_EQ(_host->settings->GetPreferences().layout, EditorLayoutChoice::Auto);
+        // A combo's own item has no label in the index: it is the one drawn right after the font scale slider
+        const ImGuiItemRecord* slider = Find("##fontScale");
+        ASSERT_NE(slider, nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click(slider + 1));
+        ASSERT_NO_FATAL_FAILURE(Click(Find("Phone")));
+
+        EXPECT_EQ(_host->settings->GetPreferences().layout, EditorLayoutChoice::Phone);
+        EXPECT_GT(_host->preferencesNotified, 0);
+        EXPECT_EQ(StoredPreferences().layout, EditorLayoutChoice::Phone);
+    }
+
     TEST_F(PreferencesPanelAssetTest, TheTabsSwitchBetweenTheGeneralFieldsAndTheHotkeyTable) {
         OpenWindow();
         ASSERT_NE(Find("##fontScale"), nullptr);

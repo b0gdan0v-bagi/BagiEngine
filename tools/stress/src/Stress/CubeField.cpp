@@ -28,15 +28,15 @@ namespace BECore::Stress {
 
     }  // namespace
 
-    CubePlacement PlaceCube(uint32_t index, uint32_t count) {
+    CubePlacement PlaceCube(uint32_t index, uint32_t count, uint32_t world) {
         const uint32_t columns = std::max(1u, static_cast<uint32_t>(std::ceil(std::sqrt(static_cast<double>(count)))));
-        const float cell = kCubeFieldSide / static_cast<float>(columns);
+        const float fieldSide = kCubeFieldSide * static_cast<float>(world);
+        const float cell = fieldSide / static_cast<float>(columns);
 
         CubePlacement placement;
         placement.side = std::min(kCubeMaxSide, cell * Between(kMinCellShare, kMaxCellShare, Unit(index, kSaltSide)));
         // A side above the floor: the bottom face is half a side clear of it, so the shadow shows apart from the cube
-        placement.position =
-            Vec3{(static_cast<float>(index % columns) + 0.5f) * cell - 0.5f * kCubeFieldSide, placement.side, (static_cast<float>(index / columns) + 0.5f) * cell - 0.5f * kCubeFieldSide};
+        placement.position = Vec3{(static_cast<float>(index % columns) + 0.5f) * cell - 0.5f * fieldSide, placement.side, (static_cast<float>(index / columns) + 0.5f) * cell - 0.5f * fieldSide};
         placement.tint = Color{Channel(index, kSaltRed), Channel(index, kSaltGreen), Channel(index, kSaltBlue), 255};
         placement.phase = Unit(index, kSaltPhase) * kFullTurnRadians;
         const float rate = Between(kCubeMinRate, kCubeMaxRate, Unit(index, kSaltRate));

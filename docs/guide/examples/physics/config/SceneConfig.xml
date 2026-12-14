@@ -1,0 +1,62 @@
+<?xml version="1.0"?>
+<SceneManager contentVersion="8">
+  <scenes>
+    <scene type="Scene" name="DemoScene" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="Camera">
+          <components>
+            <component type="TransformComponent" y="9" z="9">
+              <rotation x="-0.34202" y="0" z="0" w="0.93969" />
+            </component>
+            <component type="Camera3DComponent" fovYDegrees="45" />
+          </components>
+        </node>
+        <node name="Sun">
+          <components>
+            <component type="TransformComponent">
+              <rotation x="-0.54436733" y="-0.27218366" z="0" w="0.79346094" />
+            </component>
+            <component type="DirectionalLightComponent" castShadow="true" shadowRadius="10" shadowResolution="1024" shadowBias="0.03" />
+          </components>
+        </node>
+        <node name="World">
+          <components>
+            <component type="PhysicsWorld3DComponent" />
+          </components>
+        </node>
+        <!-- The ground: the terrain model is drawn, and the same triangles hold what falls on them. A mesh collider needs a Static body -->
+        <node name="Terrain">
+          <components>
+            <component type="TransformComponent" />
+            <component type="ModelRendererComponent" model="assets/models/demo_terrain.glb" />
+            <component type="RigidBodyComponent" bodyType="Static" />
+            <component type="MeshColliderComponent" />
+          </components>
+        </node>
+        <!-- A node that already showed a model: the body and the hull are all that was added to it. The collider names no model, so it takes the renderer's -->
+        <node name="Crystal">
+          <components>
+            <component type="TransformComponent" x="-2" y="3" z="2" />
+            <component type="ModelRendererComponent" model="assets/models/demo_crystal.glb" />
+            <component type="RigidBodyComponent" />
+            <component type="ConvexHullColliderComponent" restitution="0.2" />
+          </components>
+        </node>
+        <!-- Over the ramp, which climbs toward -Z: the ball lands on it and rolls down. The picture is a box with rounded corners, since the engine draws no sphere -->
+        <node name="Ball">
+          <components>
+            <component type="TransformComponent" x="2" y="4" z="-3" />
+            <component type="MeshRendererComponent" shape="RoundedBox" radius="0.35" segments="8">
+              <size x="0.7" y="0.7" z="0.7" />
+              <material>
+                <tint r="226" g="120" b="52" a="255" />
+              </material>
+            </component>
+            <component type="RigidBodyComponent" />
+            <component type="SphereColliderComponent" radius="0.35" restitution="0.4" />
+          </components>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>

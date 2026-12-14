@@ -323,6 +323,10 @@ namespace BECore::Tests {
         EXPECT_TRUE(client->WaitForEndOfStream());
     }
 
+    TEST(WebSocketListenerSettingsTest, MessageLimitDefaultsToTheTransportDefault) {
+        EXPECT_EQ(WebSocketListenerSettings{}.maxMessageBytes, kWebSocketDefaultMaxMessageBytes);
+    }
+
     TEST_F(WebSocketListenerTest, PingIsAnsweredByTheListenerAndBinaryIsRefused) {
         const uint16_t port = Start();
         auto client = Connect(port);
@@ -438,6 +442,30 @@ namespace BECore::Tests {
         visited = 0;
         listener->ForEachOpenConnection([&visited](WebSocketConnection&) { ++visited; });
         EXPECT_EQ(visited, 1);
+    }
+
+    TEST_F(WebSocketListenerTest, ForEachOpenConnectionReachesMoreConnectionsThanItCopiesInline) {
+        const uint16_t port = Start();
+        constexpr size_t kClients = WebSocketListener::kVisitInline + 4;
+        Vector<WebSocketTestClient> clients;
+        for (size_t index = 0; index < kClients; ++index) {
+            auto client = Connect(port);
+            ASSERT_TRUE(client.has_value());
+            clients.push_back(std::move(*client));
+        }
+        ASSERT_TRUE(WaitForEvents("open:", kClients));
+
+        size_t visited = 0;
+        listener->ForEachOpenConnection([&visited](WebSocketConnection& connection) {
+            ++visited;
+            connection.QueueText("all");
+        });
+        EXPECT_EQ(visited, kClients);
+        for (WebSocketTestClient& client : clients) {
+            const auto frame = client.WaitForFrame();
+            ASSERT_TRUE(frame.has_value());
+            EXPECT_EQ(frame->payload, "all");
+        }
     }
 
     TEST_F(WebSocketListenerTest, AClientThatDoesNotTakeItsCloseFrameIsCutAfterTheCloseTimeout) {

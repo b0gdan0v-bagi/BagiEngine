@@ -2,6 +2,7 @@
 
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Time/GamePause.h>
+#include <BECore/Types/Types.h>
 #include <Common/AssertBridge.h>
 #include <gtest/gtest.h>
 
@@ -12,6 +13,7 @@ namespace BagiContentRoots {
 
 namespace BECore {
 
+    class ConfigManager;
     class SceneManager;
 
 }  // namespace BECore
@@ -37,6 +39,10 @@ namespace BECore::Tests {
         /// Makes @p manager the scene manager of CoreManager::GetSceneManager() until it is called again, for a test of a component that switches scenes. Call it with an empty
         /// pointer in TearDown, before the manager is released.
         static void UseSceneManager(IntrusivePtr<SceneManager> manager);
+
+        /// Makes @p manager the one `CoreManager::GetConfigManager()` answers with and returns the one it replaced, which the test hands back the same
+        /// way in `TearDown`; the engine's own configs are not in @p manager unless the test mounts them
+        static UniquePtr<ConfigManager> UseConfigManager(UniquePtr<ConfigManager> manager);
 
         /// The part of a game frame that a pause skips (the game time of the tasks, the tasks, the tweens, the scene update; nothing for FrameKind::Held), on the scene
         /// manager given to UseSceneManager. The window, the widgets and the drawing are not part of it

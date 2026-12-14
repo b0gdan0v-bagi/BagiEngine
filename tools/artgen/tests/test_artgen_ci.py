@@ -1,6 +1,7 @@
 """artgen_ci.py and `artgen.py pipeline`: the block of a game's pipelines.toml and the check of it against the game's presets."""
 
 import json
+import shlex
 import sys
 from pathlib import Path
 
@@ -11,6 +12,7 @@ sys.path.insert(0, str(ARTGEN_DIR))
 
 import artgen  # noqa: E402
 import artgen_ci  # noqa: E402
+import ci_generate  # noqa: E402
 
 pytestmark = pytest.mark.skipif(sys.version_info < (3, 11), reason="reading pipelines.toml needs Python 3.11 (tomllib)")
 
@@ -39,6 +41,11 @@ def game(tmp_path):
 @pytest.fixture
 def block(game):
     return artgen_ci.block(game)
+
+
+@pytest.fixture
+def todo_block(game):
+    return artgen_ci.block(game, todo_tag="chess")
 
 
 def tomllib():
@@ -160,6 +167,101 @@ def test_the_file_or_the_pipeline_missing(game, block, tmp_path):
     assert problems_of(game, tmp_path, block, pipeline="other")[0].startswith("pipelines.other: missing")
 
 
+# --- the todo form
+
+
+def test_the_todo_block_reads_the_subject_from_its_file(game, block, todo_block):
+    pipeline = tomllib().loads(todo_block)["pipelines"]["artgen"]
+    env_form = tomllib().loads(block)["pipelines"]["artgen"]
+    subject = pipeline["params"]["subject"]
+    assert subject["todo"] == {"area": "artgen", "tag": "chess"}
+    assert subject["default"] == "" and "area artgen with the tag chess" in subject["title"]
+    generate = pipeline["jobs"]["generate"]
+    assert "env" not in generate
+    assert generate["steps"] == [env_form["jobs"]["generate"]["steps"][0] + " --subject-file ${params.subject.file}"]
+    for name in ("preset", "count"):
+        assert pipeline["params"][name] == env_form["params"][name]
+    assert {key: value for key, value in generate.items() if key not in ("env", "steps")} == {
+        key: value for key, value in env_form["jobs"]["generate"].items() if key not in ("env", "steps")}
+    assert pipeline["jobs"]["pick"] == env_form["jobs"]["pick"]
+
+
+def test_a_block_without_a_tag_has_no_todo_in_it(block):
+    assert "todo" not in block and "subject-file" not in block
+
+
+def test_the_check_holds_the_todo_block_with_and_without_the_tag(game, todo_block, tmp_path):
+    assert problems_of(game, tmp_path, todo_block) == []
+    assert problems_of(game, tmp_path, todo_block, todo_tag="chess") == []
+
+
+@pytest.mark.parametrize("tag", ["Match3", "a b", 'x"y', "", "x" * 41, "-x", "x_y"])
+def test_a_bad_tag_is_refused_by_the_block_and_the_check(game, tmp_path, block, tag):
+    with pytest.raises(artgen_ci.PipelineError, match="todo tag"):
+        artgen_ci.block(game, todo_tag=tag)
+    assert any("todo tag" in problem for problem in problems_of(game, tmp_path, block, todo_tag=tag))
+
+
+def test_the_longest_and_the_shortest_tag_are_taken(game):
+    for tag in ("x", "0", "x" * 40, "a-b-1"):
+        assert f'tag = "{tag}"' in artgen_ci.block(game, todo_tag=tag)
+
+
+# The edit that breaks one rule of the todo form, the key the sentence names and the tag demanded (or None)
+TODO_STEP = "--count ${params.count} --subject-file ${params.subject.file}\"]"
+TODO_BREAKS = [
+    ('area = "artgen"', 'area = "chess"', None, "params.subject.todo.area"),
+    ('tag = "chess"', 'tag = "Chess"', None, "params.subject.todo.tag"),
+    ('tag = "chess"', 'tag = ""', None, "params.subject.todo.tag"),
+    ("todo = { area", "todo = 3 # { area", None, "params.subject.todo: must be a table"),
+    ('tag = "chess"', 'tag = "chess2"', "chess", "params.subject.todo.tag: is 'chess2'"),
+    ("steps = [", 'env = { ARTGEN_SUBJECT = "${params.subject}" }\nsteps = [', None, "jobs.generate.env.ARTGEN_SUBJECT: must be absent"),
+    (" --subject-file ${params.subject.file}", "", None, "jobs.generate.steps: no step has `--subject-file ${params.subject.file}`"),
+    (TODO_STEP, "--count ${params.count} --subject-file ${params.subject.file} --x ${params.subject}\"]", None, "jobs.generate.steps: ${params.subject} is spliced"),
+    ('gate = "Mark', 'steps = ["x ${params.subject.file}"]\ngate = "Mark', None, "jobs.pick.steps: ${params.subject.file} is named outside the generate job"),
+    ('[pipelines.artgen.jobs.pick]', '[pipelines.artgen.jobs.copy]\nsteps = ["x ${params.subject.file}"]\n[pipelines.artgen.jobs.pick]', None,
+     "jobs.copy.steps: ${params.subject.file} is named outside the generate job"),
+]
+
+
+@pytest.mark.parametrize("old,new,tag,sentence", TODO_BREAKS, ids=[row[3][:60] for row in TODO_BREAKS])
+def test_each_rule_of_the_todo_form_fails_alone_and_names_its_key(game, todo_block, tmp_path, old, new, tag, sentence):
+    problems = problems_of(game, tmp_path, edited(todo_block, old, new), todo_tag=tag)
+    assert any(sentence in problem and problem.startswith("pipelines.artgen.") for problem in problems), problems
+    assert len(problems) <= 2
+
+
+def test_the_todo_param_without_todo_loses_its_form(game, todo_block, tmp_path):
+    problems = problems_of(game, tmp_path, edited(todo_block, 'todo = { area = "artgen", tag = "chess" }\n', ""))
+    assert any("jobs.generate.steps: ${params.subject.file} needs `todo`" in problem for problem in problems) and len(problems) <= 2
+
+
+def test_the_file_of_the_subject_in_the_env_form_is_a_problem(game, block, tmp_path):
+    problems = problems_of(game, tmp_path, edited(block, "--count ${params.count}\"]", "--count ${params.count} --subject-file ${params.subject.file}\"]"))
+    assert problems and all("needs `todo` on params.subject" in problem for problem in problems) and len(problems) == 1
+
+
+def test_a_demanded_tag_wants_the_todo_form(game, block, tmp_path):
+    problems = problems_of(game, tmp_path, block, todo_tag="chess")
+    assert problems == [f"pipelines.artgen.params.subject.todo: missing, the pipeline must read todo entries of the tag 'chess' "
+                        f"(`artgen.py pipeline --todo-tag chess` prints it)"]
+
+
+def test_the_generate_step_of_the_todo_block_runs_the_script_with_the_file(game, todo_block, tmp_path, monkeypatch):
+    monkeypatch.delenv(ci_generate.SUBJECT_ENV, raising=False)
+    step = tomllib().loads(todo_block)["pipelines"]["artgen"]["jobs"]["generate"]["steps"][0]
+    subject_file = tmp_path / "entry.txt"
+    subject_file.write_text("Белый конь\n\nс гривой", encoding="utf-8")
+    for name, value in (("${python}", "python"), ("${params.preset}", "a"), ("${params.count}", "1"), ("${params.subject.file}", str(subject_file))):
+        step = step.replace(name, shlex.quote(value))
+    words = shlex.split(step)
+    words[words.index("--game-root") + 1] = str(game)
+    assert words[:2] == ["python", f"engine/{artgen_ci.SCRIPT}"]
+    assert ci_generate.main([*words[2:], "--generator", "fake", "--seed", "1"]) == ci_generate.EXIT_OK
+    provenance = json.loads(next((game / "artgen" / "out" / "ci").glob("*.artgen.json")).read_text(encoding="utf-8"))
+    assert provenance["subject"] == "Белый конь с гривой"
+
+
 # --- the command line
 
 
@@ -186,3 +288,24 @@ def test_the_check_is_skipped_below_python_311(game, block, tmp_path, capsys, mo
     monkeypatch.setattr(sys, "version_info", (3, 10, 0))
     assert artgen.main(["pipeline", "--game-root", str(game), "--check", str(path)]) == artgen.EXIT_SKIPPED
     assert capsys.readouterr().out.strip() == "skipped: reading pipelines.toml needs Python 3.11"
+
+
+def test_the_cli_prints_and_checks_the_todo_form(game, tmp_path, capsys):
+    assert artgen.main(["pipeline", "--game-root", str(game), "--title", "Chess", "--todo-tag", "chess"]) == artgen.EXIT_OK
+    printed = capsys.readouterr().out
+    assert printed == artgen_ci.block(game, title="Chess", todo_tag="chess")
+    path = write_block(tmp_path, printed)
+    for extra in ([], ["--todo-tag", "chess"]):
+        assert artgen.main(["pipeline", "--game-root", str(game), "--check", str(path), *extra]) == artgen.EXIT_OK
+        assert capsys.readouterr().out == "ok\n"
+    assert artgen.main(["pipeline", "--game-root", str(game), "--check", str(path), "--todo-tag", "other"]) == artgen.EXIT_FAILED
+    assert "todo.tag" in capsys.readouterr().out
+    env_path = write_block(tmp_path, artgen_ci.block(game))
+    assert artgen.main(["pipeline", "--game-root", str(game), "--check", str(env_path), "--todo-tag", "chess"]) == artgen.EXIT_FAILED
+    assert "params.subject.todo: missing" in capsys.readouterr().out
+
+
+def test_the_cli_refuses_a_bad_tag_and_prints_nothing(game, capsys):
+    assert artgen.main(["pipeline", "--game-root", str(game), "--todo-tag", "Match3"]) == artgen.EXIT_FAILED
+    captured = capsys.readouterr()
+    assert captured.out == "" and "todo tag" in captured.err
