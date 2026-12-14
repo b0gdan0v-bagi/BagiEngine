@@ -1,6 +1,14 @@
 # Migrate (BECore)
 
-Rewrites content files to the format the engine reads. Here: the lossless XML model a step edits (`XmlTextDocument.h`; `XmlTextParser.h` is its own). The steps, the runner and the command are `tools/migrate` (Python, `tools/migrate/CLAUDE.md`).
+Rewrites content files to the format the engine reads. Here: the lossless XML model a step edits (`XmlTextDocument.h`; `XmlTextParser.h` is its own), the step API and registry, and what they do to one file in memory. The engine's steps, the folder run and the command are `tools/migrate` (Python, `tools/migrate/CLAUDE.md`).
+
+## Steps
+
+- **A step** (`MigrationStep`, `MigrationStep.h`) is a plain function over the document that takes a file of its track one version up. It reads nothing else. It `Report`s what it changed and `Fail`s on an element it cannot carry over with the same behaviour, instead of guessing; an edit the model refuses is such a failure.
+- **The engine's steps** are named in `Steps/EngineSteps.cpp`, one explicit list: this is a static library, so the linker would drop a step that only registered itself. **A game's step** is a source compiled into the program that migrates, with a static `MigrationStepRegistrar` and a track of its own, recorded as `contentVersion.<track>`.
+- **`MigrationRegistry::Create`** refuses, naming the step and its `origin`: a gap, two steps from one version, a repeated name, a game's step on the engine's track. The engine's track runs first.
+- **`ProcessContentFile` / `ProcessManifest`** (`MigrationFile.h`) touch no file: the caller writes `after`, which is there only when every step succeeded and the file changes. Holding back the stamp of a manifest whose content files failed is the caller's too.
+- Tests `tests/BECore/MigrationRegistryTest.cpp`, `MigrationFileTest.cpp`.
 
 ## The text model
 

@@ -17,6 +17,10 @@ namespace BECore {
     /// At the root of a project folder: its presence marks the folder as a project, and it is read before any of the project's content is mounted
     inline constexpr StringView kProjectManifestFile = "project.xml";
 
+    /// The root element of the manifest, and the attribute that tells it from another `<project>` document
+    inline constexpr StringView kProjectManifestElement = "project";
+    inline constexpr StringView kProjectStartSceneAttribute = "startScene";
+
     /// `--project=<dir>`
     inline constexpr StringView kProjectFlag = "--project";
 

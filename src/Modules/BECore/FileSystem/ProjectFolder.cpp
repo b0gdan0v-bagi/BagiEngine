@@ -15,7 +15,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kManifestElement = "project";
         constexpr StringView kEngineVersionAttribute = "engineVersion";
         constexpr StringView kContentFolder = "config";
         constexpr StringView kContentExtension = ".xml";
@@ -124,8 +123,8 @@ namespace BECore {
             return std::unexpected(Format("'{}' cannot be read as XML", file.View()));
         }
         const XmlNode root = document.GetRoot();
-        if (!root || StringView(root.GetPugiNode().name()) != kManifestElement) {
-            return std::unexpected(Format("'{}': the root element must be <{}>", file.View(), kManifestElement));
+        if (!root || StringView(root.GetPugiNode().name()) != kProjectManifestElement) {
+            return std::unexpected(Format("'{}': the root element must be <{}>", file.View(), kProjectManifestElement));
         }
 
         XmlDeserializer deserializer;
@@ -140,7 +139,7 @@ namespace BECore {
             return std::unexpected(Format("'{}': {}", file.View(), deserializer.GetErrors().front().errorMessage));
         }
         if (manifest._name.empty() || manifest._startScene.Empty()) {
-            return std::unexpected(Format("'{}': <{}> needs the attributes name and startScene, neither empty", file.View(), kManifestElement));
+            return std::unexpected(Format("'{}': <{}> needs the attributes name and startScene, neither empty", file.View(), kProjectManifestElement));
         }
         return manifest;
     }
@@ -178,8 +177,8 @@ namespace BECore {
             return std::unexpected(Format("'{}': {}", file.View(), error));
         }
         const pugi::xml_node root = document.document_element();
-        if (StringView(root.name()) != kManifestElement) {
-            return std::unexpected(Format("'{}': the root element must be <{}>", file.View(), kManifestElement));
+        if (StringView(root.name()) != kProjectManifestElement) {
+            return std::unexpected(Format("'{}': the root element must be <{}>", file.View(), kProjectManifestElement));
         }
 
         const String contentVersion = "{}"_format(kContentVersion);
