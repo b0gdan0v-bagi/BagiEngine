@@ -1,10 +1,13 @@
 #include <BECore/Bindings/BindingsComponent.h>
 #include <BECore/Bindings/BindingsLibrary.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
@@ -16,6 +19,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/UIInputEvents.h>
 #include <Games/GameManager.h>
+#include <LuauHost/ScriptComponent.h>
 #include <Player/ProjectGame.h>
 #include <gtest/gtest.h>
 
@@ -54,8 +58,10 @@ namespace BECore::Player::Tests {
                 BECore::Tests::EngineEnvironment::UseSceneManager(_manager);
             }
 
-            /// The sample running as BagiPlayer runs it: its scenes and bindings, the game standing for its manifest, the start scene shown
+            /// The sample running as BagiPlayer runs it: its assets over the engine's, its scenes and bindings, the game standing for its manifest, the start scene shown
             void PlaySample() {
+                _engineAssets = CoreManager::GetFileSystem().GetMountLayers(MountPoints::assets);
+                ASSERT_TRUE(CoreManager::GetFileSystem().Mount(MountPoints::assets, SampleFolder() / "assets"));
                 ASSERT_NO_FATAL_FAILURE(LoadScenes(SampleFolder() / "config"));
                 XmlDeserializer deserializer;
                 ASSERT_TRUE(deserializer.LoadFromFile(SampleFolder() / "config" / "SampleBindings.xml"));
@@ -81,6 +87,12 @@ namespace BECore::Player::Tests {
                 CoreManager::GetFontAtlasLibrary().Clear();
                 CoreManager::GetRendererManager().SetRenderer({});
                 CoreManager::GetResourceManager().ClearCache();
+                if (!_engineAssets.empty()) {
+                    CoreManager::GetFileSystem().Unmount(MountPoints::assets);
+                    for (const Path& layer : _engineAssets) {
+                        EXPECT_TRUE(CoreManager::GetFileSystem().Mount(MountPoints::assets, layer));
+                    }
+                }
             }
 
             static ProjectGame& Game() {
@@ -95,9 +107,7 @@ namespace BECore::Player::Tests {
             /// A left click in the middle of the element @p name of the canvas of the node `Screen`, through UIInput as a mouse's
             void Click(StringView name) {
                 _manager->DrawAll();  // the layout of a scene just shown
-                Scene& scene = BECore::Tests::Require(_manager->GetActiveScene());
-                SceneNode& node = BECore::Tests::Require(BECore::Tests::FindNodeBelow(scene.GetRootNode(), "Screen"));
-                UICanvasComponent& canvas = BECore::Tests::Require(node.GetComponent<UICanvasComponent>());
+                UICanvasComponent& canvas = BECore::Tests::Require(Node("Screen").GetComponent<UICanvasComponent>());
                 const Rect& rect = BECore::Tests::Require(canvas.GetRoot().FindByName(PoolString::Intern(name))).rect;
                 const Rect target = canvas.GetLayout().GetResolved().transform.ToOutput(rect.x, rect.y, rect.w, rect.h);
                 const float x = target.x + target.w * 0.5f;
@@ -106,6 +116,13 @@ namespace BECore::Player::Tests {
                 CoreManager::GetUIInput().DispatchMouseButtonUp(BECore::Tests::Button(x, y, false));
             }
 
+            /// The node @p name of the shown scene
+            SceneNode& Node(StringView name) const {
+                Scene& scene = BECore::Tests::Require(_manager->GetActiveScene());
+                return BECore::Tests::Require(BECore::Tests::FindNodeBelow(scene.GetRootNode(), name));
+            }
+
+            Vector<Path> _engineAssets;
             IntrusivePtr<BECore::Tests::RecordingRenderer> _renderer;
             IntrusivePtr<SceneManager> _manager;
         };
@@ -146,6 +163,28 @@ namespace BECore::Player::Tests {
 
         Click("Back");
         EXPECT_EQ(ShownScene(), "Menu"_intern);
+    }
+
+    TEST_F(ProjectGameTest, TheScriptOfTheSampleLiftsTheFlagAndItsLastStepEndsTheRound) {
+        ASSERT_NO_FATAL_FAILURE(PlaySample());
+        Click("Play");
+        _manager->UpdateAll();  // the script starts at the first update
+        SceneNode& flag = Node("Flag");
+        const ScriptComponent& script = BECore::Tests::Require(flag.GetComponent<ScriptComponent>());
+        const TransformComponent& place = BECore::Tests::Require(flag.GetComponent<TransformComponent>());
+        const float home = place.GetPosition2D().y;
+
+        Click("Score");
+        EXPECT_EQ(script._error, "");
+        EXPECT_LT(place.GetPosition2D().y, home);
+
+        Click("Score");
+        EXPECT_EQ(ShownScene(), "Level"_intern);
+        Click("Score");
+
+        EXPECT_EQ(script._error, "");
+        EXPECT_EQ(ShownScene(), "Menu"_intern);
+        EXPECT_EQ(place.GetPosition2D().y, home);
     }
 
     TEST_F(ProjectGameTest, AnUnknownSceneNameKeepsTheScene) {

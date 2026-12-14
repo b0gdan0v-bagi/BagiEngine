@@ -68,6 +68,16 @@
             <component type="TransformComponent" x="650" y="320" />
           </components>
         </node>
+        <node name="Flag">
+          <components>
+            <component type="TransformComponent" x="1080" y="576" />
+            <component type="RectComponent" width="96" height="64" />
+            <component type="QuadRendererComponent">
+              <color r="96" g="178" b="110" a="255" />
+            </component>
+            <component type="ScriptComponent" script="assets/scripts/level.luau" />
+          </components>
+        </node>
         <node name="Screen" layer="10">
           <components>
             <component type="UICanvasComponent" space="SceneView">
@@ -76,6 +86,12 @@
                   <components>
                     <component type="UITextComponent" text="Menu" align="Center" verticalAlign="Center" wrap="false" />
                     <component type="UIInputClicker" action="SampleMenu" />
+                  </components>
+                </element>
+                <element type="UIElement" name="Score" anchor="TopLeft" x="228" y="24" width="180" height="64" fontSize="28" color="214,110,52,255" cornerRadius="12">
+                  <components>
+                    <component type="UITextComponent" text="Score" align="Center" verticalAlign="Center" wrap="false" />
+                    <component type="UIInputClicker" action="SampleScore" />
                   </components>
                 </element>
               </elements>

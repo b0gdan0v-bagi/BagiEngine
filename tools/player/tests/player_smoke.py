@@ -1,8 +1,9 @@
 """Control smoke test of BagiPlayer (the ctest entry BagiPlayerControlSmoke, `be_add_game_control_tests`).
 
 The real executable on copies of the sample project in a temp folder: the cook of a project, the refusal of a folder that is none, the play of the
-sample in the headless editor and the saves of the editor, which go into the project and never into the checkout, and the recipe of the MCP guide
-topic `project` on a new project. No session leaves a Warning or Error in the log. Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
+sample in the headless editor, its script and the hot reload of it, the saves of the editor and the script writes, which go into the project and never
+into the checkout, and the recipe of the MCP guide topic `project` on a new project, with a script of its own added to it. No session leaves a
+Warning or Error in the log. Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 """
 
 import argparse
@@ -27,11 +28,19 @@ from smoke import EXIT_FAILED, SmokeFailure, check, find_ui_element, run_smoke  
 
 PLAYER_DIR = ENGINE_DIR / "tools" / "player"
 SAMPLE_DIR = PLAYER_DIR / "projects" / "sample"
-CHECKOUT_CONTENT = [ENGINE_DIR / "config", PLAYER_DIR / "config", SAMPLE_DIR]  # what no editor session on a copy may write
+CHECKOUT_CONTENT = [ENGINE_DIR / "config", ENGINE_DIR / "assets", PLAYER_DIR / "config", SAMPLE_DIR]  # what no editor session on a copy may write
 SCENE_CONFIG = Path("config") / "SceneConfig.xml"
 BINDINGS = Path("config") / "SampleBindings.xml"
 RECIPE_BINDINGS = ENGINE_DIR / "tools" / "control" / "guide" / "project-bindings.xml"
 EDITED_WIDTH = 1000  # a referenceWidth that neither scene file holds
+SCRIPT = "assets/scripts/level.luau"
+SCRIPT_STARTED = "level.luau: started"  # what its `start` prints
+FLAG_STEP = 60  # the script's `step`: how far a press of Score lifts the flag
+WRITTEN_STEP = 100  # what `script_write` changes it to
+OUTSIDE_STEP = 30  # and what an edit of the file from outside changes it to
+NEW_SCRIPT = "assets/scripts/hello.luau"  # in a project that has no script folder yet
+NEW_SCRIPT_STARTED = "hello.luau: started"
+NEW_SCRIPT_TEXT = f'local Hello = {{}}\nfunction Hello:start()\n    print("{NEW_SCRIPT_STARTED}")\nend\nreturn Hello\n'
 EXIT_NO_PROJECT = 2  # kProjectExitUsage
 RUN_TIMEOUT_SECONDS = 60.0  # of a run with no control API: a cook, a refused start
 
@@ -62,6 +71,7 @@ def check_cook(exe: Path, work: Path) -> None:
     check(bindings.is_file() and bindings.read_bytes() == (project / BINDINGS).read_bytes(), f"{top.name} is not the project's layer: it has no {BINDINGS}")
     scenes = top / SCENE_CONFIG.with_suffix(".bin")
     check(scenes.is_file() and b"Level" in scenes.read_bytes(), f"{top.name} has no cooked scenes of the project")
+    check(Path(SCRIPT).name.encode() in scenes.read_bytes(), f"the cooked scenes of {top.name} do not name {SCRIPT}")
 
 
 def check_refused_folder(exe: Path, work: Path) -> None:
@@ -110,6 +120,77 @@ def checkout_files() -> dict[Path, bytes]:
     return {path: path.read_bytes() for folder in CHECKOUT_CONTENT for path in folder.rglob("*") if path.is_file()}
 
 
+def check_checkout_unchanged(before: dict[Path, bytes], what: str) -> None:
+    after = checkout_files()
+    changed = sorted(str(path) for path in before.keys() | after.keys() if before.get(path) != after.get(path))
+    check(not changed, f"{what} changed files of the checkout: {changed}")
+
+
+def node_value(client: BagiControlClient, node: str, component: str, field: str) -> object:
+    return client.call("scene_get", {"node": node, "component": component, "path": field})["value"]
+
+
+def script_lines(client: BagiControlClient, mark: int) -> list[str]:
+    return [line["message"] for line in client.call("script_log", {"mark": mark})["lines"]]
+
+
+def press_score(client: BagiControlClient) -> None:
+    click(client, "Score", "SampleScore")
+    client.call("step", {"frames": 2})
+
+
+def check_flag(client: BagiControlClient, height: float, what: str) -> None:
+    y = node_value(client, "Flag", "TransformComponent", "y")
+    error = node_value(client, "Flag", "ScriptComponent", "error")
+    check(y == height and error == "", f"{what}: the flag is at {y}, not {height}; the script's error is '{error}'")
+
+
+def check_script(client: BagiControlClient, project: Path) -> None:
+    """The script of the sample in the running game, and its hot reload after `script_write` and after an edit of the file from outside."""
+    changed = project / SCRIPT
+    source = changed.read_text(encoding="utf-8")
+    line = f"step = {FLAG_STEP}"
+    check(line in source, f"{SCRIPT} has no line '{line}' to change")
+    before = checkout_files()
+
+    scripts = client.call("script_list")["scripts"]
+    check(scripts == [SCRIPT], f"script_list answered {scripts}")
+    mark = client.call("script_log")["next"]
+    client.call("play")
+    check_shown(client, "Menu", "Play")
+    click(client, "Play", "SamplePlay")
+    check_shown(client, "Level", "Score")
+    check(SCRIPT_STARTED in script_lines(client, mark), f"the script did not start: {script_lines(client, mark)}")
+
+    home = node_value(client, "Flag", "TransformComponent", "y")
+    press_score(client)
+    check_flag(client, home - FLAG_STEP, "the first Score")
+    press_score(client)
+    press_score(client)
+    check_shown(client, "Menu", "Play")
+    click(client, "Play", "SamplePlay")
+    check_shown(client, "Level", "Score")
+    check_flag(client, home, "the third Score did not put the flag back")
+
+    press_score(client)
+    written = client.call("script_write", {"path": SCRIPT, "text": source.replace(line, f"step = {WRITTEN_STEP}")})
+    check(written["swapped"] is True and written["created"] is False and "error" not in written, f"script_write of a running script answered {written}")
+    check(Path(written["file"]).resolve() == changed, f"script_write wrote {written['file']}, not {changed}")
+    client.call("step", {"frames": 2})
+    check_flag(client, home - WRITTEN_STEP, "the written step, with the score kept")
+
+    # The watcher may have delivered this already: files_apply then has nothing left to do
+    changed.write_text(source.replace(line, f"step = {OUTSIDE_STEP}"), encoding="utf-8")
+    client.call("files_rescan")
+    client.call("files_apply")
+    client.call("step", {"frames": 2})
+    check_flag(client, home - OUTSIDE_STEP, "the step edited outside")
+
+    client.call("stop")
+    check_checkout_unchanged(before, "a script write")
+    check_clean_log(client)
+
+
 def check_save(client: BagiControlClient, project: Path, node: str) -> None:
     """An edit of the canvas of `node` and a save write the project's scene file and nothing of the checkout."""
     client.call("step", {"frames": 2})
@@ -119,9 +200,7 @@ def check_save(client: BagiControlClient, project: Path, node: str) -> None:
     target = project / SCENE_CONFIG
     check(Path(saved["file"]).resolve() == target, f"scene_save wrote {saved['file']}, not {target}")
     check(f'referenceWidth="{EDITED_WIDTH}"' in target.read_text(encoding="utf-8"), f"{target} does not hold the edit")
-    after = checkout_files()
-    changed = sorted(str(path) for path in before.keys() | after.keys() if before.get(path) != after.get(path))
-    check(not changed, f"a save into the project changed files of the checkout: {changed}")
+    check_checkout_unchanged(before, "a save into the project")
     check_clean_log(client)
 
 
@@ -141,7 +220,28 @@ def make_recipe_project(folder: Path, calls: list[tuple[str, dict]]) -> list[tup
     return rest
 
 
-def check_recipe(client: BagiControlClient, calls: list[tuple[str, dict]]) -> None:
+def check_new_script(client: BagiControlClient, project: Path) -> None:
+    """A new project has no script folder: `script_write` makes the file inside it, and a ScriptComponent of the scene runs it."""
+    target = project / NEW_SCRIPT
+    before = checkout_files()
+    written = client.call("script_write", {"path": NEW_SCRIPT, "text": NEW_SCRIPT_TEXT})
+    check(written["created"] is True and "error" not in written, f"script_write of a new script answered {written}")
+    check(Path(written["file"]).resolve() == target and target.is_file(), f"script_write wrote {written['file']}, not {target}")
+    client.call("scene_add_component", {"node": "Screen", "type": "ScriptComponent"})
+    client.call("scene_set", {"node": "Screen", "component": "ScriptComponent", "path": "script", "value": NEW_SCRIPT})
+
+    mark = client.call("script_log")["next"]
+    client.call("play")
+    client.call("step", {"frames": 2})
+    check(NEW_SCRIPT_STARTED in script_lines(client, mark), f"the new script did not start: {script_lines(client, mark)}")
+    error = node_value(client, "Screen", "ScriptComponent", "error")
+    check(error == "", f"the new script failed: {error}")
+    client.call("stop")
+    check_checkout_unchanged(before, "a new script")
+    check_clean_log(client)
+
+
+def check_recipe(client: BagiControlClient, project: Path, calls: list[tuple[str, dict]]) -> None:
     """The tools of the recipe are named as the control methods and take their params, so each call goes to the program as written."""
     answers = {tool: client.call(tool, arguments) for tool, arguments in calls}
     checked = answers["content_validate"]
@@ -150,6 +250,7 @@ def check_recipe(client: BagiControlClient, calls: list[tuple[str, dict]]) -> No
     message = find_ui_element(answers["ui_tree"], "Message")
     check(message is not None and message["text"] == "Hello from a rule", f"the rule of the recipe did not set the text: {message}")
     check_clean_log(client)
+    check_new_script(client, project)
 
 
 def executable_argument() -> Path | None:
@@ -179,6 +280,7 @@ def main() -> int:
 
         played = copy_sample(work / "played")
         saved = copy_sample(work / "saved")
+        scripted = copy_sample(work / "scripted")
         # A project that has no scenes of its own yet: the player's file shows, and the first save makes the project's
         bare = copy_sample(work / "bare")
         (bare / SCENE_CONFIG).unlink()
@@ -190,9 +292,10 @@ def main() -> int:
         editor = ["--manual-clock", "--editor"]
         return run_smoke(__doc__, [
             ("play", [*editor, f"--project={played}"], check_play),
+            ("script", [*editor, f"--project={scripted}"], lambda client, headless: check_script(client, scripted)),
             ("save", [*editor, f"--project={saved}"], lambda client, headless: check_save(client, saved, "Screen")),
             ("first save", [*editor, f"--project={bare}"], lambda client, headless: check_save(client, bare, "Message")),
-            ("guide recipe", [*editor, f"--project={recipe}"], lambda client, headless: check_recipe(client, calls)),
+            ("guide recipe", [*editor, f"--project={recipe}"], lambda client, headless: check_recipe(client, recipe, calls)),
         ])
 
 

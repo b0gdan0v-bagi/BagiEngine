@@ -43,7 +43,7 @@ Without the macros (a target not built through `be_add_game_executable`) the gam
 | `AddContentRoot(path)` | Add a root on top of the existing ones (call before `Initialize()`); adding one twice is a no-op |
 | `Mount(virtualPath, realPath)` / `Unmount(virtualPath)` | Add a directory (must exist) as the top layer of a mount point / drop the mount point with all its layers |
 | `GetMountedPath(mountPoint)` / `GetMountLayers(mountPoint)` | Top layer / all layers (`Vector<Path>`), lowest priority first |
-| `GetRootPath()` | Highest priority root (the game's) |
+| `GetRootPath()` | Highest priority root (the game's, or the project's when one is open) |
 | `EnumerateFiles(mountPoint, extensions)` | Recursive listing of all layers of a mount point, filtered by extension, as `PoolString`s, in the order of `PathCompare` (component by component: `a/b.txt` before `a.txt`; the OS order of `WalkDirectory` is arbitrary, so the sort stays); a file present in several layers is listed once. Its working lists are on the scratch arena |
 | `SetRootPath(path)` | Replace all roots with this one |
 | `SetProjectFolder(folder)` / `SetContentOverlay(folder)` / `WriteTarget(realFile)` | The two sections above / where an editor write of a resolved file goes |

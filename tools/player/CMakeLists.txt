@@ -1,5 +1,5 @@
 # BagiPlayer
-# The generic game: it runs a project folder of data alone (CLAUDE.md), so making a game needs no C++.
+# The generic game: it runs a project folder of data and scripts (CLAUDE.md), so making a game needs no C++.
 # A program of the engine repository, in tools/. Not a game of its own repository, so there is no standalone block.
 
 be_add_module(Player LINK
