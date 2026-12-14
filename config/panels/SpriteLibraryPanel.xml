@@ -137,7 +137,7 @@
                     <element type="PanelText" id="atlasPaddingLabel" text="Padding"/>
                     <element type="PanelNumber" id="atlasPadding" bind="sprites.atlas.padding" stepper="true" min="0" max="16" step="1" stepFast="4" width="6.4" tooltip="Empty pixels between two sprites, so a filtered edge does not take in a neighbour"/>
                     <element type="PanelRadio" id="powerOfTwo" bind="sprites.atlas.sizeMode" value="PowerOfTwo" text="Power of two" tooltip="Both sides of the atlas round up to a power of two"/>
-                    <element type="PanelRadio" id="tight" bind="sprites.atlas.sizeMode" value="Tight" text="Tight" tooltip="The atlas is the bounding box of the sprites"/>
+                    <element type="PanelRadio" id="tight" bind="sprites.atlas.sizeMode" value="Tight" text="Tight" tooltip="The atlas is the bounding box of the sprites, each side rounded up to a multiple of 4"/>
                   </elements>
                 </element>
                 <element type="PanelText" id="noGroup" text="No atlas: name one to group this sprite with others" style="Disabled" visible="!sprites.atlas.hasGroup"/>
