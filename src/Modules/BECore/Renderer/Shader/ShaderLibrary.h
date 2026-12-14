@@ -7,6 +7,7 @@
 #include <BECore/Renderer/Shader/CompiledShader.h>
 #include <BECore/Renderer/Shader/ShaderCache.h>
 #include <BECore/Renderer/Shader/ShaderCompile.h>
+#include <BECore/Renderer/Shader/ShaderReloadJob.h>
 #include <BECore/Types/Types.h>
 #include <expected>
 
@@ -58,13 +59,23 @@ namespace BECore {
     [[nodiscard]] std::expected<ShaderCompileRequest, Vector<String>> MakeShaderCompileRequest(const FileSystem& fs, StringView descriptorFile, StringView descriptorText,
                                                                                                const ShaderCompileEnvironment& environment);
 
+    /// Why the newest text of a shader did not become the shader in use
+    struct ShaderProblem {
+        ShaderId id;
+        /// The virtual path of the shader's descriptor, empty when the library has none of that name
+        String descriptorFile;
+        /// As the compile gives them, each starting with `descriptorFile` when it comes from a file (`ParseShaderDiagnostics` reads one)
+        Vector<String> findings;
+    };
+
     /**
      * @brief The compiled shaders of a program by name, from cooked files or compiled from descriptors; the service behind the backends
      *
      * A service (`CoreManager::GetShaderLibrary()`) filled lazily: `Index` only reads the cooked files and notes the names of the descriptors, and a
      * shader with no cooked file is compiled by the first `Resolve` of it, through the cache. Most processes never draw 3D, and the engine's shaders
      * are about a hundred tool runs. A problem with a file is a finding, one line starting with the virtual path of the file, and the other shaders
-     * still load. Main thread; a pointer from `Find` or `Resolve` lives until the shader is replaced by `Add`, or the library is cleared or refreshed.
+     * still load. Main thread (`PrepareReload` gives the work for another); a pointer from `Find` or `Resolve` lives until the shader is replaced by `Add`
+     * or `Replace`, or the library is cleared or refreshed.
      */
     class ShaderLibrary {
     public:
@@ -125,17 +136,68 @@ namespace BECore {
          */
         [[nodiscard]] const CompiledShader* Resolve(ShaderId id);
 
-        /// Empties the library and indexes again over the same file system, so a layer mounted since is seen; findings are logged
+        /// Empties the library and indexes again over the same file system, so a layer mounted since is seen; findings are logged, and the
+        /// problems of the shaders are forgotten
         void Refresh();
+
+        /// Moves at every `Replace`, so whoever keeps something made from a shader compares it with the value it saw
+        [[nodiscard]] uint64_t GetRevision() const {
+            return _revision;
+        }
+
+        /// The value of `GetRevision()` at the last `Replace` of @p id, 0 when it was never replaced
+        [[nodiscard]] uint64_t GetRevision(ShaderId id) const;
+
+        /**
+         * @brief `Add` of a newer build of a shader: the revisions move, its problem and the memory of a failure are forgotten, and
+         * `RenderEvents::ShaderReplacedEvent` is emitted
+         */
+        void Replace(CompiledShader shader);
+
+        /**
+         * @brief The shaders a change of the files at @p changedVirtualPaths touches, each once, sorted by text (`Shader/CLAUDE.md`, "Reload")
+         *
+         * A changed descriptor makes the library read the names of the descriptors again. The shaders of `BackendShaderIds` are never here.
+         */
+        [[nodiscard]] Vector<ShaderId> FindShadersToReload(Span<const PoolString> changedVirtualPaths);
+
+        /// The compile of the descriptor of @p id as its files read now, to run on any thread; the error is findings, for `ReportProblem`
+        [[nodiscard]] std::expected<ShaderReloadJob, Vector<String>> PrepareReload(ShaderId id);
+
+        /**
+         * @brief Remembers why @p id could not be built from its newest text, and logs each finding
+         *
+         * The shader in use, when there is one, stays; without one the name counts as failed, so `Resolve` does not run the tools again.
+         */
+        void ReportProblem(ShaderId id, Vector<String> findings);
+
+        /// Sorted by the name of the shader; at most one per shader
+        [[nodiscard]] const Vector<ShaderProblem>& GetProblems() const {
+            return _problems;
+        }
+
+        /// Moves whenever `GetProblems()` changes
+        [[nodiscard]] uint64_t GetProblemsRevision() const {
+            return _problemsRevision;
+        }
 
     private:
         [[nodiscard]] const CompiledShader* CompileDescriptor(ShaderId id, const String& virtualPath);
         [[nodiscard]] const ShaderCompileEnvironment& EnvironmentForCompile();
+        /// Where the work folder of a compile lies
+        [[nodiscard]] Path WorkFolderParent(const ShaderCompileEnvironment& environment) const;
         void IndexDescriptors(const FileSystem& fs);
+        void ForgetProblem(ShaderId id);
+        /// Whether the descriptor of @p id names one of the files of @p sourceNames as its source
+        [[nodiscard]] bool IsBuiltFrom(ShaderId id, const Vector<StringView>& sourceNames) const;
 
         UnorderedPoolMap<CompiledShader> _shaders;
         UnorderedPoolMap<String> _descriptors;
         UnorderedPoolMap<bool> _failed;
+        UnorderedPoolMap<uint64_t> _revisions;
+        Vector<ShaderProblem> _problems;
+        uint64_t _revision = 0;
+        uint64_t _problemsRevision = 0;
         const FileSystem* _fs = nullptr;
         ShaderCache* _cache = nullptr;
         ShaderCompileEnvironment _environment;

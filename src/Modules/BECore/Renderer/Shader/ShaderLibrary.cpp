@@ -2,11 +2,12 @@
 
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/Renderer/Shader/BackendShaderIds.h>
 #include <BECore/Renderer/Shader/ShaderBinary.h>
 #include <BECore/Renderer/Shader/ShaderDescriptor.h>
 #include <BECore/Utils/ToolProcess.h>
+#include <Events/RenderEvents.h>
 #include <SDL3/SDL_platform_defines.h>
-#include <SDL3/SDL_stdinc.h>
 
 namespace BECore {
 
@@ -63,68 +64,14 @@ namespace BECore {
             return folders;
         }
 
-        constexpr StringView kWorkFolderPrefix = "work-";
-        constexpr StringView kTempWorkFolder = "BagiEngineShaderWork";
-
-        /// The temp folder of the OS from its environment (the file layer knows none), empty when there is none
-        Path SystemTempFolder() {
-            for (const char* name : {"TMPDIR", "TEMP", "TMP"}) {
-                if (const char* value = SDL_getenv(name); value != nullptr && value[0] != '\0') {
-                    return Path(StringView(value));
-                }
-            }
-#if defined(SDL_PLATFORM_WINDOWS)
-            return {};
-#else
-            return Path(StringView("/tmp"));
-#endif
-        }
-
-        /// A folder `work-<unique>` for the tools of one compile, removed with the object. The cache folder is tried first and the system temp
-        /// folder when that is unusable, so a compile without a cache still has a place to work. The process never destroys its library, so a
-        /// folder owned by the library would be left behind by every run.
-        class ScopedWorkFolder {
-        public:
-            /// Makes nothing when @p wanted is false
-            ScopedWorkFolder(bool wanted, const Path& cacheFolder) {
-                if (!wanted) {
-                    return;
-                }
-                if (!cacheFolder.Empty()) {
-                    Make(cacheFolder);
-                }
-                if (_folder.empty()) {
-                    if (const Path temp = SystemTempFolder(); !temp.Empty()) {
-                        Make(temp / kTempWorkFolder);
-                    }
-                }
-            }
-            ~ScopedWorkFolder() {
-                if (!_folder.empty()) {
-                    static_cast<void>(RemoveTree(_folder));
-                }
-            }
-            ScopedWorkFolder(const ScopedWorkFolder&) = delete;
-            ScopedWorkFolder& operator=(const ScopedWorkFolder&) = delete;
-
-            [[nodiscard]] const String& Folder() const {
-                return _folder;
-            }
-
-        private:
-            void Make(const Path& parent) {
-                const String folder = String((parent / Format("{}{}", kWorkFolderPrefix, ShaderCache::UniqueName())).View());
-                if (CreateDirectories(folder)) {
-                    _folder = folder;
-                }
-            }
-
-            String _folder;
+        /// What a compile of a descriptor file reads: its text as it was, and the request made of it
+        struct DescriptorInput {
+            String text;
+            ShaderCompileRequest request;
         };
 
-        /// The shader of the descriptor file @p file, compiled through @p cache when there is one; the error is findings, each starting with the file
-        std::expected<CompiledShader, Vector<String>> CompileDescriptorFile(const FileSystem& fs, StringView name, const String& file, const ShaderCompileEnvironment& environment,
-                                                                            ShaderCache* cache) {
+        /// The error is findings, each starting with @p file
+        std::expected<DescriptorInput, Vector<String>> ReadDescriptorInput(const FileSystem& fs, const String& file, const ShaderCompileEnvironment& environment) {
             if (const String missing = CheckShaderCompileEnvironment(environment); !missing.empty()) {
                 return std::unexpected(Vector<String>{Format("{}: {}", file, missing)});
             }
@@ -136,11 +83,30 @@ namespace BECore {
             if (!request) {
                 return std::unexpected(std::move(request.error()));
             }
-            std::expected<CompiledShader, String> compiled = CompileShaderCached(cache, name, *text, *request);
+            return DescriptorInput{std::move(*text), std::move(*request)};
+        }
+
+        /// The shader of the descriptor file @p file, compiled through @p cache when there is one; the error is findings, each starting with the file
+        std::expected<CompiledShader, Vector<String>> CompileDescriptorFile(const FileSystem& fs, StringView name, const String& file, const ShaderCompileEnvironment& environment,
+                                                                            ShaderCache* cache) {
+            auto input = ReadDescriptorInput(fs, file, environment);
+            if (!input) {
+                return std::unexpected(std::move(input.error()));
+            }
+            std::expected<CompiledShader, String> compiled = CompileShaderCached(cache, name, input->text, input->request);
             if (!compiled) {
                 return std::unexpected(Vector<String>{Format("{}: {}", file, compiled.error())});
             }
             return std::move(*compiled);
+        }
+
+        /// The file name of @p virtualPath when it is a file with @p extension in `config/shaders`, else empty
+        StringView ShaderFileNameOf(StringView virtualPath, StringView extension) {
+            return ShaderNameOf(virtualPath, extension).empty() ? StringView() : PathFilename(virtualPath);
+        }
+
+        bool IsBackendShader(ShaderId id) {
+            return id == BackendShaderIds::imGui || id == BackendShaderIds::emptyFragment;
         }
 
     }  // namespace
@@ -321,11 +287,18 @@ namespace BECore {
         return _environment;
     }
 
+    Path ShaderLibrary::WorkFolderParent(const ShaderCompileEnvironment& environment) const {
+        if (!environment.workFolder.empty()) {
+            return Path(StringView(environment.workFolder));
+        }
+        return _cache != nullptr ? _cache->Folder() : Path();
+    }
+
     const CompiledShader* ShaderLibrary::CompileDescriptor(ShaderId id, const String& virtualPath) {
         const ShaderCompileEnvironment& environment = EnvironmentForCompile();
         // An environment without a work folder (a run's) gets one per compile; with no tool there is nothing to work for
         const bool needsWork = environment.workFolder.empty() && !environment.tools.slangc.empty();
-        const ScopedWorkFolder work(needsWork, _cache != nullptr ? _cache->Folder() : Path());
+        const ShaderWorkFolder work = needsWork ? ShaderWorkFolder(WorkFolderParent(environment)) : ShaderWorkFolder();
         ShaderCompileEnvironment withWork;
         const ShaderCompileEnvironment* used = &environment;
         if (!work.Folder().empty()) {
@@ -335,9 +308,7 @@ namespace BECore {
         }
         auto compiled = CompileDescriptorFile(*_fs, id.ToStringView(), virtualPath, *used, _cache);
         if (!compiled) {
-            for (const String& finding : compiled.error()) {
-                LOG_ERROR("Shader '{}' cannot be built: {}", id.ToStringView(), finding);
-            }
+            ReportProblem(id, std::move(compiled.error()));
             return nullptr;
         }
         Add(std::move(*compiled));
@@ -352,11 +323,7 @@ namespace BECore {
         if (_fs == nullptr || descriptor == _descriptors.end() || _failed.find(id) != _failed.end()) {
             return nullptr;
         }
-        const CompiledShader* compiled = CompileDescriptor(id, descriptor->second);
-        if (compiled == nullptr) {
-            _failed[id] = true;
-        }
-        return compiled;
+        return CompileDescriptor(id, descriptor->second);
     }
 
     void ShaderLibrary::Refresh() {
@@ -365,12 +332,143 @@ namespace BECore {
         }
         _shaders.clear();
         _failed.clear();
+        if (!_problems.empty()) {
+            _problems.clear();
+            ++_problemsRevision;
+        }
         Vector<String> findings;
         LoadCooked(*_fs, findings);
         IndexDescriptors(*_fs);
         for (const String& finding : findings) {
             LOG_ERROR("Shader library: {}", finding);
         }
+    }
+
+    uint64_t ShaderLibrary::GetRevision(ShaderId id) const {
+        const auto found = _revisions.find(id);
+        return found == _revisions.end() ? 0 : found->second;
+    }
+
+    void ShaderLibrary::Replace(CompiledShader shader) {
+        const ShaderId id = PoolString::Intern(shader.name);
+        Add(std::move(shader));
+        _revisions[id] = ++_revision;
+        _failed.erase(id);
+        ForgetProblem(id);
+        // Last: a listener reads the library as it is now
+        RenderEvents::ShaderReplacedEvent::Emit(id);
+    }
+
+    void ShaderLibrary::ReportProblem(ShaderId id, Vector<String> findings) {
+        for (const String& finding : findings) {
+            LOG_ERROR("Shader '{}' cannot be built: {}", id.ToStringView(), finding);
+        }
+        if (Find(id) == nullptr) {
+            _failed[id] = true;
+        }
+        const auto descriptor = _descriptors.find(id);
+        ShaderProblem problem{id, descriptor == _descriptors.end() ? String() : descriptor->second, std::move(findings)};
+        const auto place = std::ranges::lower_bound(_problems, id.ToStringView(), {}, [](const ShaderProblem& known) { return known.id.ToStringView(); });
+        if (place != _problems.end() && place->id == id) {
+            *place = std::move(problem);
+        } else {
+            _problems.insert(place, std::move(problem));
+        }
+        ++_problemsRevision;
+    }
+
+    void ShaderLibrary::ForgetProblem(ShaderId id) {
+        const auto found = std::ranges::find(_problems, id, &ShaderProblem::id);
+        if (found != _problems.end()) {
+            _problems.erase(found);
+            ++_problemsRevision;
+        }
+    }
+
+    bool ShaderLibrary::IsBuiltFrom(ShaderId id, const Vector<StringView>& sourceNames) const {
+        const auto descriptor = _descriptors.find(id);
+        if (descriptor == _descriptors.end()) {
+            return false;
+        }
+        // A descriptor that does not read names no source; its repair is a change of the descriptor, which names the shader itself
+        const auto text = ReadTextFile(_fs->ResolvePath(descriptor->second).View(), ShaderContent::kMaxDescriptorBytes);
+        if (!text) {
+            return false;
+        }
+        const auto read = ReadShaderDescriptor(*text);
+        return read && std::ranges::find(sourceNames, StringView(read->source)) != sourceNames.end();
+    }
+
+    Vector<ShaderId> ShaderLibrary::FindShadersToReload(Span<const PoolString> changedVirtualPaths) {
+        Vector<ShaderId> affected;
+        if (_fs == nullptr) {
+            return affected;
+        }
+        Vector<ShaderId> described;
+        Vector<StringView> sourceNames;
+        bool includeChanged = false;
+        for (const PoolString path : changedVirtualPaths) {
+            const StringView text = path.ToStringView();
+            if (const StringView name = ShaderNameOf(text, ShaderContent::kDescriptorExtension); !name.empty()) {
+                described.push_back(PoolString::Intern(name));
+            } else if (!ShaderNameOf(text, ShaderContent::kIncludeExtension).empty()) {
+                includeChanged = true;
+            } else if (const StringView source = ShaderFileNameOf(text, ShaderContent::kSourceExtension); !source.empty()) {
+                sourceNames.push_back(source);
+            }
+        }
+        if (!described.empty()) {
+            IndexDescriptors(*_fs);
+        }
+
+        const auto addOnce = [&](ShaderId id) {
+            if (!IsBackendShader(id) && _descriptors.find(id) != _descriptors.end() && std::ranges::find(affected, id) == affected.end()) {
+                affected.push_back(id);
+            }
+        };
+        for (const ShaderId id : described) {
+            if (_descriptors.find(id) == _descriptors.end()) {
+                _failed.erase(id);
+                ForgetProblem(id);
+            }
+            addOnce(id);
+        }
+        if (includeChanged || !sourceNames.empty()) {
+            // Only what somebody asked for: the others are compiled from the new files when they are first asked for
+            const auto addBuilt = [&](ShaderId id) {
+                if (includeChanged || IsBuiltFrom(id, sourceNames)) {
+                    addOnce(id);
+                }
+            };
+            for (const auto& [id, shader] : _shaders) {
+                addBuilt(id);
+            }
+            for (const auto& [id, failed] : _failed) {
+                addBuilt(id);
+            }
+            for (const ShaderProblem& problem : _problems) {
+                addBuilt(problem.id);
+            }
+        }
+        std::ranges::sort(affected, [](ShaderId a, ShaderId b) { return a.ToStringView() < b.ToStringView(); });
+        return affected;
+    }
+
+    std::expected<ShaderReloadJob, Vector<String>> ShaderLibrary::PrepareReload(ShaderId id) {
+        const auto descriptor = _descriptors.find(id);
+        if (_fs == nullptr || descriptor == _descriptors.end()) {
+            return std::unexpected(Vector<String>{Format("the shader '{}' has no descriptor", id.ToStringView())});
+        }
+        const String& file = descriptor->second;
+        ShaderCompileEnvironment environment = EnvironmentForCompile();
+        // A folder of the job's own even where the environment has one, since the job runs beside what compiles here
+        ShaderWorkFolder work = environment.tools.slangc.empty() ? ShaderWorkFolder() : ShaderWorkFolder(WorkFolderParent(environment));
+        environment.workFolder = work.Folder();
+        auto input = ReadDescriptorInput(*_fs, file, environment);
+        if (!input) {
+            return std::unexpected(std::move(input.error()));
+        }
+        return ShaderReloadJob({}, id, file, std::move(input->text), std::move(input->request), _cache, std::move(work));
     }
 
 }  // namespace BECore
