@@ -24,7 +24,7 @@ namespace BECore::Tests {
     using namespace MigrationTwin;
 
     /*
-     * The final form of the content that the migration steps 1 to 4 (`tools/migrate/steps/s0001..s0004`) write: a button, a segment, a toggle, a slider, a text, a picture and the
+     * The final form of the content that the migration steps 1 to 4 (`BECore/Migrate/Steps/`) write: a button, a segment, a toggle, a slider, a text, a picture and the
      * header of a dropdown are an element with components. Every `<case>.after.xml` of `tools/migrate/tests/fixtures/ui_button/`, `ui_group/`, `ui_value/` and `ui_text/` is loaded into canvases on a
      * `RecordingRenderer` and the test checks the composed form on its own:
      *   - the layout validator finds nothing on the size matrix but what `kExpectedIssues` names (the touch size is not checked there), and every control of the case has a rect at
@@ -33,8 +33,8 @@ namespace BECore::Tests {
      *     `disabled`), a toggle with its variable unset and on;
      *   - a click emits the `ActionEvent` the fixture says (a toggle: the value it flips to, from the caption, the switch and the row; a slider: the value under the pointer), and
      *     nothing when the control is `disabled` by itself or by its group (one that is not a member of a `UISegmented`), nor when the click is on no control.
-     * Nothing here builds the class that a fixture's `.before.xml` names (`UIButton`, `UIToggle`, `UISlider`), so none of them has to exist: the pairs are held by the pytest of each step
-     * (`tools/migrate/tests/`) and the composed controls by their component tests (`UIToggleComponentTest`, `UISliderComponentTest`, `UIComposedButtonScreenTest`), which hold the
+     * Nothing here builds the class that a fixture's `.before.xml` names (`UIButton`, `UIToggle`, `UISlider`), so none of them has to exist: the pairs are held by the gtest of each step
+     * (`MigrationStep*Test.cpp`) and the composed controls by their component tests (`UIToggleComponentTest`, `UISliderComponentTest`, `UIComposedButtonScreenTest`), which hold the
      * geometry and the draw. A test that compared a migrated screen with the class's draw would need the class.
      *
      * A fixture that still holds an element of a type a later step rewrites (the old header of a `UIDropdown`, a `UILabel`, a `UIImage`) is not loaded here (`kSkipped`): the

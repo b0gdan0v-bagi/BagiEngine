@@ -70,8 +70,8 @@ namespace BECore::Tests {
                 WriteFile(_project / "project.xml", Format("<project name=\"Sample\" startScene=\"Menu\" {}/>\n", attributes));
             }
 
-            /// The migrator of a case that must not migrate: the real one would run Python on the folder of the test
-            static std::expected<void, String> ExpectNoMigration(const FileSystem&, const Path& folder, const Path&) {
+            /// The migrator of a case that must not migrate
+            static std::expected<void, String> ExpectNoMigration(const Path& folder, const Path&) {
                 ADD_FAILURE() << "asked to migrate " << folder.CStr();
                 return std::unexpected(String("not expected"));
             }
@@ -278,7 +278,7 @@ namespace BECore::Tests {
         WriteFile(scene, SceneText(kContentVersion - 1));
         WriteFile(node, Format("<node contentVersion=\"{}\"/>\n", kContentVersion - 2));
         int calls = 0;
-        const auto migrate = [&](const FileSystem&, const Path& folder, const Path& backup) -> std::expected<void, String> {
+        const auto migrate = [&](const Path& folder, const Path& backup) -> std::expected<void, String> {
             ++calls;
             EXPECT_EQ(folder, _project.LexicallyNormal());
             EXPECT_EQ(backup, InProject(Format(".bagi-backup/content-{}", kContentVersion - 2)));
@@ -293,11 +293,34 @@ namespace BECore::Tests {
 
     TEST_F(ProjectFolderTest, AFailedMigrationAndOneThatLeavesAnOldFileDoNotOpen) {
         WriteFile(_project / "config" / "SceneConfig.xml", SceneText(kContentVersion - 1));
-        const auto failing = [](const FileSystem&, const Path&, const Path&) -> std::expected<void, String> { return std::unexpected(String("the tool says no")); };
-        const auto idle = [](const FileSystem&, const Path&, const Path&) -> std::expected<void, String> { return {}; };
+        const auto failing = [](const Path&, const Path&) -> std::expected<void, String> { return std::unexpected(String("the migrator says no")); };
+        const auto idle = [](const Path&, const Path&) -> std::expected<void, String> { return {}; };
 
-        EXPECT_NE(OpenError(failing).find("the tool says no"), String::npos);
+        EXPECT_NE(OpenError(failing).find("the migrator says no"), String::npos);
         EXPECT_NE(OpenError(idle).find("left after the migration"), String::npos);
+    }
+
+    TEST_F(ProjectFolderTest, TheProgramItselfMigratesAnOlderProjectAndKeepsTheOriginals) {
+        const Path scene = _project / "config" / "SceneConfig.xml";
+        WriteFile(scene, SceneText(kContentVersion - 1));
+
+        EXPECT_EQ(OpenError(&MigrateProjectContent), String());
+
+        // The test program registers a step of its own, as a game may, so the engine's stamp is not the only one
+        EXPECT_NE(ReadFile(scene).find(Format("contentVersion=\"{}\"", kContentVersion)), String::npos);
+        EXPECT_EQ(ReadFile(InProject(Format(".bagi-backup/content-{}/config/SceneConfig.xml", kContentVersion - 1))), SceneText(kContentVersion - 1));
+    }
+
+    TEST_F(ProjectFolderTest, AFileThatCannotBeMigratedLeavesTheWholeProjectAsItWas) {
+        const Path scene = _project / "config" / "SceneConfig.xml";
+        WriteFile(scene, SceneText(kContentVersion - 1));
+        WriteFile(_project / "config" / "nodes" / "Broken.xml", "<node><open></node>\n");
+
+        const String error = OpenError(&MigrateProjectContent);
+
+        EXPECT_NE(error.find("config/nodes/Broken.xml"), String::npos) << error.c_str();
+        EXPECT_EQ(ReadFile(scene), SceneText(kContentVersion - 1));
+        EXPECT_FALSE(PathExists(InProject(".bagi-backup")));
     }
 
     TEST_F(ProjectFolderTest, WithAContentOverlayNothingIsMigrated) {
@@ -316,6 +339,61 @@ namespace BECore::Tests {
         fileSystem.AddContentRoot(inside);
 
         EXPECT_FALSE(Ask(fileSystem, FlagFor(_project)));
+    }
+
+    TEST_F(ProjectFolderTest, TheCheckOfAnOpenTakesAnOlderProjectAndWritesNothing) {
+        const Path scene = _project / "config" / "SceneConfig.xml";
+        WriteFile(scene, SceneText(kContentVersion - 1));
+        FileSystem fileSystem;
+        fileSystem.AddContentRoot(_lower);
+
+        const auto opens = CheckProjectOpens(fileSystem, _project);
+
+        EXPECT_TRUE(opens.has_value()) << opens.error().c_str();
+        EXPECT_EQ(ReadFile(scene), SceneText(kContentVersion - 1));
+        EXPECT_EQ(ReadFile(_project / "project.xml"), kManifestText);
+        EXPECT_FALSE(PathExists(InProject(".bagi-backup")));
+        EXPECT_FALSE(PathExists(InProject("assets")));
+    }
+
+    TEST_F(ProjectFolderTest, TheCheckOfAnOpenRefusesWhatTheOpenWouldAndWritesNothing) {
+        const Path scene = _project / "config" / "SceneConfig.xml";
+        WriteFile(scene, SceneText(kContentVersion - 1));
+        WriteFile(_project / "config" / "nodes" / "Broken.xml", "<node><open></node>\n");
+        FileSystem fileSystem;
+        fileSystem.AddContentRoot(_lower);
+        const auto refusal = [&fileSystem](const Path& folder) {
+            const auto opens = CheckProjectOpens(fileSystem, folder);
+            return opens ? String() : opens.error();
+        };
+
+        EXPECT_NE(refusal(_project).find("config/nodes/Broken.xml"), String::npos) << refusal(_project).c_str();
+        EXPECT_EQ(ReadFile(scene), SceneText(kContentVersion - 1));
+        EXPECT_FALSE(PathExists(InProject(".bagi-backup")));
+
+        WriteFile(scene, SceneText(kContentVersion + 1));
+        EXPECT_NE(refusal(_project).find("newer"), String::npos) << refusal(_project).c_str();
+
+        EXPECT_NE(refusal(_lower).find("project.xml"), String::npos) << refusal(_lower).c_str();
+        WriteFile(_base / "project.xml", kManifestText);
+        EXPECT_NE(refusal(_base).find("content root"), String::npos) << "a folder that holds the engine's content";
+    }
+
+    TEST_F(ProjectFolderTest, TheCheckOfAnOpenDoesNotCountTheProjectThatIsOpenAsARoot) {
+        const Path games = _base / "games";
+        const Path open = games / "open";
+        WriteFile(games / "project.xml", kManifestText);
+        WriteFile(open / "project.xml", kManifestText);
+        FileSystem fileSystem;
+        fileSystem.AddContentRoot(_lower);
+        ASSERT_TRUE(fileSystem.SetProjectFolder(open).has_value());
+
+        const auto above = CheckProjectOpens(fileSystem, games);
+        const auto itself = CheckProjectOpens(fileSystem, open);
+
+        EXPECT_TRUE(above.has_value()) << above.error().c_str();
+        ASSERT_FALSE(itself.has_value());
+        EXPECT_NE(itself.error().find("is open"), String::npos) << itself.error().c_str();
     }
 
     TEST_F(ProjectFolderTest, ANewerEngineVersionAndFilesTheLoaderJudgesDoNotRefuse) {

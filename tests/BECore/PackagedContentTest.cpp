@@ -3,6 +3,7 @@
 #include <BECore/FileSystem/PackagedContent.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <SDL3/SDL_stdinc.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -14,6 +15,31 @@ namespace BECore::Tests {
             WriteFile(package / "content/engine/config/A.xml", "<engine/>");
             WriteFile(package / "content/game/config/A.xml", "<game/>");
         }
+
+        /// BAGI_PACKAGE_USER_DIR set to @p value; what the run was started with comes back with the object
+        class ScopedUserDirectoryVariable {
+        public:
+            explicit ScopedUserDirectoryVariable(const Path& value) {
+                if (const char* previous = SDL_getenv(kPackageUserDirectoryVariable)) {
+                    _previous = String(previous);
+                }
+                SDL_setenv_unsafe(kPackageUserDirectoryVariable, value.CStr(), 1);
+            }
+
+            ~ScopedUserDirectoryVariable() {
+                if (_previous) {
+                    SDL_setenv_unsafe(kPackageUserDirectoryVariable, _previous->c_str(), 1);
+                } else {
+                    SDL_unsetenv_unsafe(kPackageUserDirectoryVariable);
+                }
+            }
+
+            ScopedUserDirectoryVariable(const ScopedUserDirectoryVariable&) = delete;
+            ScopedUserDirectoryVariable& operator=(const ScopedUserDirectoryVariable&) = delete;
+
+        private:
+            Optional<String> _previous;
+        };
 
     }  // namespace
 
@@ -73,6 +99,39 @@ namespace BECore::Tests {
         const auto withPlatform = FindPackagedContentRoots(package);
         ASSERT_TRUE(withPlatform.has_value());
         EXPECT_EQ(withPlatform->platform, package / "content/platform");
+    }
+
+    TEST(PackagedContentTest, OnlyTheResourceFolderOfABundleIsABundle) {
+        EXPECT_TRUE(IsAppBundleFolder(Path("/Applications/Editor.app/Contents/Resources")));
+        EXPECT_TRUE(IsAppBundleFolder(Path("/Applications/Editor.app/Contents/Resources/")));
+        EXPECT_FALSE(IsAppBundleFolder(Path("/Applications/Editor.app/Contents/MacOS/")));
+        EXPECT_FALSE(IsAppBundleFolder(Path("/games/Resources/")));
+        EXPECT_FALSE(IsAppBundleFolder(Path("/Applications/Editor.app/Contents/Resources/content")));
+        EXPECT_FALSE(IsAppBundleFolder(Path()));
+    }
+
+    TEST(PackagedContentTest, WriteOfAPackageFileLandsInTheUserFolderOfABundle) {
+        const TestTempFolder folder("PackagedContentOverlay");
+        const Path package(folder.PathOf("package"));
+        const Path user(folder.PathOf("user"));
+        WriteContent(package);
+        FileSystem files;
+        files.AddContentRoot(package / "content/engine");
+        files.AddContentRoot(package / "content/game");
+        ASSERT_TRUE(files.SetContentOverlay(BundleNoProjectOverlay(user)).has_value());
+        files.Initialize();
+
+        const Path written = files.WriteTarget(files.ResolvePath("config/A.xml"));
+
+        EXPECT_TRUE(written.IsUnder(AbsoluteNormalPath(user))) << written.CStr();
+    }
+
+    TEST(PackagedContentTest, TheVariableReplacesTheUserFolderOfABundle) {
+        const TestTempFolder folder("PackagedContentUser");
+        const Path user(folder.PathOf("user"));
+        const ScopedUserDirectoryVariable variable(user);
+
+        EXPECT_EQ(BundleUserDirectory(), AbsoluteNormalPath(user));
     }
 
 }  // namespace BECore::Tests

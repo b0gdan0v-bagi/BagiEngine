@@ -16,11 +16,11 @@ namespace BECore {
      * kContentVersion: an older file is rewritten by `tools/migrate/migrate.py` (`tools/migrate/CLAUDE.md`), a newer one
      * needs a newer engine.
      *
-     * Pure pugixml, no engine services. The highest `to_version` of the engine track of `tools/migrate/steps/` must equal
-     * kContentVersion (a pytest compares them).
+     * Pure pugixml, no engine services. The engine's migration steps (`BECore/Migrate/Steps/`) must end at kContentVersion
+     * (`MigrationRegistryTest` compares them).
      */
 
-    /// Bumped by every change that needs a migration step (`tools/migrate/CLAUDE.md`)
+    /// Bumped by every change that needs a migration step (`BECore/Migrate/CLAUDE.md`)
     inline constexpr uint32_t kContentVersion = 8;
 
     /// What a file without `contentVersion` is

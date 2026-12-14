@@ -33,6 +33,7 @@ namespace BECore::Fuzz {
             {"ShaderBinary", &FuzzShaderBinary, "shader_binary", 1},
             {"ScriptSource", &FuzzScriptSource, "script_source", 5},
             {"ScriptCall", &FuzzScriptCall, "script_call", 3},
+            {"XmlText", &FuzzXmlText, "xml_text", 2},
         };
         return targets;
     }

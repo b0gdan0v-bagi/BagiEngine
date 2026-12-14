@@ -17,6 +17,10 @@ namespace BECore {
     /// At the root of a project folder: its presence marks the folder as a project, and it is read before any of the project's content is mounted
     inline constexpr StringView kProjectManifestFile = "project.xml";
 
+    /// The root element of the manifest, and the attribute that tells it from another `<project>` document
+    inline constexpr StringView kProjectManifestElement = "project";
+    inline constexpr StringView kProjectStartSceneAttribute = "startScene";
+
     /// `--project=<dir>`
     inline constexpr StringView kProjectFlag = "--project";
 
@@ -27,7 +31,7 @@ namespace BECore {
     inline constexpr StringView kProjectBackupFolder = ".bagi-backup";
 
     /// What brings an older project up to date on open, the originals into `backup`: MigrateProjectContent, or a test's stand-in
-    using ProjectMigrator = FunctionRef<std::expected<void, String>(const FileSystem& fileSystem, const Path& folder, const Path& backup)>;
+    using ProjectMigrator = FunctionRef<std::expected<void, String>(const Path& folder, const Path& backup)>;
 
     /// The root element of the manifest, `<project name="..." startScene="..."/>`; those two are required and not empty
     struct ProjectManifest {
@@ -78,6 +82,16 @@ namespace BECore {
      * content is saved already.
      */
     void NoteProjectFileWritten(const FileSystem& fileSystem, const Path& written);
+
+    /**
+     * @brief Whether this program, started again on @p folder, would open it as a project; writes nothing
+     *
+     * For the roots of @p fileSystem: the manifest, FileSystem::CheckProjectFolder(), no newer content and, for older content, the dry pass of
+     * the migration. The project that is open is refused as such.
+     *
+     * @return an error line that says why not
+     */
+    std::expected<void, String> CheckProjectOpens(const FileSystem& fileSystem, const Path& folder);
 
     /**
      * @brief Opens the project the program was asked for: FileSystem::SetProjectFolder() for the folder of `--project=<dir>`, else for

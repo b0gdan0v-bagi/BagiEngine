@@ -52,6 +52,7 @@
 #if BE_WITH_EDITOR
 #include <Widgets/AgentChat/AgentChatRunner.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
+#include <Widgets/EditorLayout/ReleaseCheck.h>
 #endif
 
 namespace BECore {
@@ -569,6 +570,8 @@ namespace BECore {
         CoreManager::GetUIBoxTextureCache().Clear();
         CoreManager::GetWidgetManager().DestroyAll();
 #if BE_WITH_EDITOR
+        // After the widgets, whose menu drives it: a request still under way ends here, not in the statics at exit
+        ReleaseCheck::DestroyInstance();
         // After the widgets: the destructor of the editor's layout widget stores the workspace into that folder
         RemoveEditorRunDirectory();
 #endif

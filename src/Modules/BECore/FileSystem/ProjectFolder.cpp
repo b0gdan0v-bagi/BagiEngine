@@ -9,13 +9,13 @@
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Utils/EngineVersion.h>
+#include <BECore/Utils/VersionText.h>
 #include <Generated/ProjectFolder.gen.hpp>
 
 namespace BECore {
 
     namespace {
 
-        constexpr StringView kManifestElement = "project";
         constexpr StringView kEngineVersionAttribute = "engineVersion";
         constexpr StringView kContentFolder = "config";
         constexpr StringView kContentExtension = ".xml";
@@ -40,41 +40,16 @@ namespace BECore {
             }
         }
 
-        /// The numbers of `MAJOR.MINOR.PATCH`, most significant first
-        Optional<Array<uint32_t, 3>> ParseEngineVersion(StringView text) {
-            Array<uint32_t, 3> numbers{};
-            const char* at = text.data();
-            const char* const end = at + text.size();
-            for (size_t i = 0; i < numbers.size(); ++i) {
-                if (i > 0) {
-                    if (at == end || *at != '.') {
-                        return std::nullopt;
-                    }
-                    ++at;
-                }
-                const auto [parsedEnd, error] = std::from_chars(at, end, numbers[i]);
-                if (error != std::errc{}) {
-                    return std::nullopt;
-                }
-                at = parsedEnd;
-            }
-            if (at != end) {
-                return std::nullopt;
-            }
-            return numbers;
-        }
-
         void WarnOfNewerEngine(const Path& folder, const ProjectManifest& manifest) {
             if (manifest._engineVersion.empty()) {
                 return;
             }
-            const auto recorded = ParseEngineVersion(manifest._engineVersion);
+            const auto recorded = ParseVersion(manifest._engineVersion);
             if (!recorded) {
                 LOG_WARNING("'{}': engineVersion '{}' of the manifest is no version", folder.View(), manifest._engineVersion);
                 return;
             }
-            const Array<uint32_t, 3> own{kEngineVersionMajor, kEngineVersionMinor, kEngineVersionPatch};
-            if (std::lexicographical_compare(own.begin(), own.end(), recorded->begin(), recorded->end())) {
+            if (IsNewerThanEngine(*recorded)) {
                 LOG_WARNING("'{}' was saved by engine {}, this program is {}", folder.View(), manifest._engineVersion, kEngineVersion);
             }
         }
@@ -86,8 +61,12 @@ namespace BECore {
             return {};
         }
 
+        String OlderContentLine(const Path& folder, uint32_t version) {
+            return Format("'{}': content version {}, this program reads {}", folder.View(), version, kContentVersion);
+        }
+
         /// Refuses newer content and has older content migrated, so that every content file is at kContentVersion on success
-        std::expected<void, String> BringContentUpToDate(const FileSystem& fileSystem, const CommandLine& commandLine, const Path& folder, const ProjectManifest& manifest, ProjectMigrator migrate) {
+        std::expected<void, String> BringContentUpToDate(const CommandLine& commandLine, const Path& folder, const ProjectManifest& manifest, ProjectMigrator migrate) {
             const ProjectContentVersions found = ReadProjectContentVersions(folder, manifest);
             if (auto notNewer = CheckNotNewer(folder, found); !notNewer) {
                 return notNewer;
@@ -95,16 +74,17 @@ namespace BECore {
             if (found.oldest >= kContentVersion) {
                 return {};
             }
-            const String older = Format("'{}': content version {}, this program reads {}", folder.View(), found.oldest, kContentVersion);
+            const String older = OlderContentLine(folder, found.oldest);
             // A run with an overlay promises to leave every file it opens as it was
             if (commandLine.Find(kContentOverlayFlag)) {
-                return std::unexpected(Format("{}, and with {} nothing is migrated. Run: python3 <engine>/tools/migrate/migrate.py \"{}\"", older, kContentOverlayFlag, folder.View()));
+                return std::unexpected(
+                    Format("{}, and with {} nothing is migrated. Open it once without the flag, or run: python3 <engine>/tools/migrate/migrate.py \"{}\"", older, kContentOverlayFlag, folder.View()));
             }
             const Path backup = AbsoluteNormalPath(folder) / kProjectBackupFolder / "content-{}"_format(found.oldest);
-            if (auto migrated = migrate(fileSystem, AbsoluteNormalPath(folder), backup); !migrated) {
+            if (auto migrated = migrate(AbsoluteNormalPath(folder), backup); !migrated) {
                 return std::unexpected(Format("{}: {}", older, migrated.error()));
             }
-            // The files decide, not the answer of the tool
+            // The files decide, not the answer of the migrator
             const ProjectContentVersions left = ReadProjectContentVersions(folder, manifest);
             if (left.oldest < kContentVersion) {
                 return std::unexpected(Format("'{}': content version {} is left after the migration", folder.View(), left.oldest));
@@ -124,8 +104,8 @@ namespace BECore {
             return std::unexpected(Format("'{}' cannot be read as XML", file.View()));
         }
         const XmlNode root = document.GetRoot();
-        if (!root || StringView(root.GetPugiNode().name()) != kManifestElement) {
-            return std::unexpected(Format("'{}': the root element must be <{}>", file.View(), kManifestElement));
+        if (!root || StringView(root.GetPugiNode().name()) != kProjectManifestElement) {
+            return std::unexpected(Format("'{}': the root element must be <{}>", file.View(), kProjectManifestElement));
         }
 
         XmlDeserializer deserializer;
@@ -140,7 +120,7 @@ namespace BECore {
             return std::unexpected(Format("'{}': {}", file.View(), deserializer.GetErrors().front().errorMessage));
         }
         if (manifest._name.empty() || manifest._startScene.Empty()) {
-            return std::unexpected(Format("'{}': <{}> needs the attributes name and startScene, neither empty", file.View(), kManifestElement));
+            return std::unexpected(Format("'{}': <{}> needs the attributes name and startScene, neither empty", file.View(), kProjectManifestElement));
         }
         return manifest;
     }
@@ -178,8 +158,8 @@ namespace BECore {
             return std::unexpected(Format("'{}': {}", file.View(), error));
         }
         const pugi::xml_node root = document.document_element();
-        if (StringView(root.name()) != kManifestElement) {
-            return std::unexpected(Format("'{}': the root element must be <{}>", file.View(), kManifestElement));
+        if (StringView(root.name()) != kProjectManifestElement) {
+            return std::unexpected(Format("'{}': the root element must be <{}>", file.View(), kProjectManifestElement));
         }
 
         const String contentVersion = "{}"_format(kContentVersion);
@@ -212,6 +192,35 @@ namespace BECore {
         }
     }
 
+    std::expected<void, String> CheckProjectOpens(const FileSystem& fileSystem, const Path& folder) {
+        if (!IsFileOfKind(folder, FileKind::Directory)) {
+            return std::unexpected(Format("the project folder '{}' does not exist", folder.View()));
+        }
+        const Path& open = fileSystem.GetProjectFolder();
+        if (!open.Empty()) {
+            if (const auto same = IsSameFile(folder.View(), open.View()); same && *same) {
+                return std::unexpected(Format("'{}' is the project that is open", folder.View()));
+            }
+        }
+        const auto manifest = ReadProjectManifest(folder);
+        if (!manifest) {
+            return std::unexpected(manifest.error());
+        }
+        if (auto fits = fileSystem.CheckProjectFolder(folder); !fits) {
+            return fits;
+        }
+        const ProjectContentVersions found = ReadProjectContentVersions(folder, *manifest);
+        if (auto notNewer = CheckNotNewer(folder, found); !notNewer) {
+            return notNewer;
+        }
+        if (found.oldest < kContentVersion) {
+            if (auto migrates = CheckProjectMigrates(AbsoluteNormalPath(folder)); !migrates) {
+                return std::unexpected(Format("{}: {}", OlderContentLine(folder, found.oldest), migrates.error()));
+            }
+        }
+        return {};
+    }
+
     std::expected<void, String> OpenProjectFromCommandLine(FileSystem& fileSystem, const CommandLine& commandLine, const Path& fallbackFolder, ProjectMigrator migrate) {
         const Optional<CommandLineArgument> flag = commandLine.Find(kProjectFlag);
         Path folder = fallbackFolder;
@@ -236,7 +245,7 @@ namespace BECore {
         if (auto fits = fileSystem.CheckProjectFolder(folder); !fits) {
             return fits;
         }
-        if (auto current = BringContentUpToDate(fileSystem, commandLine, folder, *manifest, migrate); !current) {
+        if (auto current = BringContentUpToDate(commandLine, folder, *manifest, migrate); !current) {
             return current;
         }
         if (auto set = fileSystem.SetProjectFolder(folder); !set) {

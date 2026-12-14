@@ -160,7 +160,7 @@ namespace BECore {
         // With links resolved: a link to the engine's checkout would otherwise pass as a folder of its own
         const Path canonical = CanonicalOrSame(normalized);
         for (const Path& root : _roots) {
-            if (CanonicalOrSame(root).IsUnder(canonical)) {
+            if (root != _projectFolder && CanonicalOrSame(root).IsUnder(canonical)) {
                 return std::unexpected(Format("'{}' cannot be a project: it is or holds the content root '{}'", normalized.View(), root.View()));
             }
         }

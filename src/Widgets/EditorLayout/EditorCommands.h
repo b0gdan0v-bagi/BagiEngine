@@ -46,6 +46,12 @@ namespace BECore {
         inline constexpr auto kProjectNewCreate = "project.new.create"_intern;
         inline constexpr auto kProjectNewChooseFolder = "project.new.chooseFolder"_intern;
         inline constexpr auto kProjectNewCancel = "project.new.cancel"_intern;
+        /// Asks for the folder of a project and starts the program on it, and closes the window that says why it did not. NewGamePanelModel
+        /// owns both, offered like `project.new`
+        inline constexpr auto kProjectOpen = "project.open"_intern;
+        inline constexpr auto kProjectOpenClose = "project.open.close"_intern;
+        /// Opens the page of the newer release in the browser. MainMenuModel owns it and does nothing while ReleaseCheck knows none
+        inline constexpr auto kHelpOpenRelease = "help.openRelease"_intern;
         /// Drops the edits the page keeps and reloads it (EditLayer.h); EditorLayoutWidget asks first. Only a browser host offers it (EditorHost.h)
         inline constexpr auto kEditLayerDiscard = "editLayer.discard"_intern;
         /// Downloads the saved edits of the page as a package for tools/webedit/apply_edits.py (EditLayer.h); EditorLayoutWidget runs it and toasts the result. Only a browser host offers it

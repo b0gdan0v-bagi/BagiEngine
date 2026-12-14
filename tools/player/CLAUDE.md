@@ -10,7 +10,7 @@ build/macos-debug/bin/BagiPlayer --project=tools/player/projects/sample --game  
 
 Without `--project` the one scene of `config/SceneConfig.xml` here says how to open one. A relative `--project` is relative to the current directory.
 
-A person makes one in the editor with File > New game... (`project.new`, `src/Widgets/Projects/CLAUDE.md`). An agent makes a project with the MCP tool `project_new`, empty or from a template ("Templates"), and opens it with `launch_game(project=)` (`tools/control/CLAUDE.md`, "The MCP server"); the MCP guide topic `project` is its recipe. What a foreign agent reads about the format of a folder is the guide topic `format`, which every MCP server serves: a change of the manifest, of who writes the versions or of what an open does goes there too.
+A person makes one in the editor with File > New game... and opens one with File > Open project... (`src/Widgets/Projects/CLAUDE.md`). An agent makes a project with the MCP tool `project_new`, empty or from a template ("Templates"), and opens it with `launch_game(project=)` (`tools/control/CLAUDE.md`, "The MCP server"); the MCP guide topic `project` is its recipe. What a foreign agent reads about the format of a folder is the guide topic `format`, which every MCP server serves: a change of the manifest, of who writes the versions or of what an open does goes there too.
 
 ## A project folder
 
@@ -23,7 +23,7 @@ A person makes one in the editor with File > New game... (`project.new`, `src/Wi
 
 **The versions** are written by whatever saves: `project_new`, a save of content into the open project (scenes, configs, node files, `script_write`; `NoteProjectFileWritten`) and `tools/migrate`. A play writes nothing, and nobody edits them by hand.
 
-**An older project** is migrated when it is opened, the originals kept under `.bagi-backup/`; a newer one is refused with "update the editor" (`src/Modules/BECore/FileSystem/CLAUDE.md`, "Project folder").
+**An older project** is migrated when it is opened, by the program itself (no Python), the originals kept under `.bagi-backup/`; a newer one is refused with "update the editor" (`src/Modules/BECore/FileSystem/CLAUDE.md`, "Project folder").
 
 The folder is the top content root (`src/Modules/BECore/FileSystem/CLAUDE.md`, "Project folder"): a file there replaces the engine's of the same virtual path, program configs (`ApplicationConfig.xml`, ...) included, so a project holds content and none of those. The editor saves into the folder; `--content-overlay` still wins. Content files carry `contentVersion` as any other (`tools/migrate/CLAUDE.md`).
 
@@ -75,3 +75,5 @@ The page has the editor and opens `projects/sample`, packed into it (`web/CLAUDE
 `PlayerTests` (`tests/`) loads the sample and the templates from the source tree through the player's types, clicks their buttons and runs their scripts.
 
 ctest `BagiPlayerControlSmoke` (`tests/player_smoke.py`) drives the real executable on copies of the sample in a temp folder: the cook, the refused folder, the play, the sample's script and its hot reload (`script_write`, an edit of the file from outside), the editor's saves and script writes, which must leave the checkout alone, the migration of an older copy on open, the recipe of the MCP guide topic `project` on a new project (its script is the project's first) and the script guide (`bagi_scripts`) of that program, a new project of each game template, played, and one made through the "New game" dialog. `BagiPlayerCookVerify` cooks the player's own content, with no project.
+
+ctest `BagiEditorAppSmoke` (`tests/app_smoke.py`, macOS, label `extended`) makes the app of `tools/export` from the build and runs it as a friend's Mac would, so what only a bundle has is checked: the search paths, the Metal overlay, the writes outside the sealed bundle. It needs a window session and `slangc`. `--app <bundle>` runs the same on an app that exists, a release one among them, on a copy.

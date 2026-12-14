@@ -1,9 +1,11 @@
 #include "MainMenuModel.h"
 
+#include <BECore/GameManager/CoreManager.h>
 #include <Generated/MainMenuModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
+#include <Widgets/EditorLayout/ReleaseCheck.h>
 
 namespace BECore {
 
@@ -39,6 +41,15 @@ namespace BECore {
         _view.layoutIsChat = settings != nullptr && choice == EditorLayoutChoice::Chat;
     }
 
+    void MainMenuModel::FollowReleaseCheck() {
+        ReleaseCheck& release = ReleaseCheck::GetInstance();
+        if (!release.IsStarted()) {
+            release.Start(ReadReleaseAddress(CoreManager::GetConfigManager()));
+        }
+        release.Update();
+        _view.hasRelease = release.GetOffer() != nullptr;
+    }
+
     void MainMenuModel::Update() {
         const IUndoTarget& target = EditorUndoRegistry::GetInstance().GetTarget();
         const bool takesSteps = target.TakesSteps();
@@ -46,6 +57,7 @@ namespace BECore {
         _view.canRedo = takesSteps && target.GetHistory().CanRedo();
 
         ReadLayoutChoice();
+        FollowReleaseCheck();
         IEditorLayoutHost* host = FindHost();
         if (host != nullptr && !_scanned) {
             Rescan(*host);
@@ -55,6 +67,10 @@ namespace BECore {
     bool MainMenuModel::RunCommand(StringView id, StringView argument) {
         using namespace EditorCommandIds;
         const auto is = [id](const auto& command) { return id == command.View(); };
+        if (is(kHelpOpenRelease)) {
+            ReleaseCheck::GetInstance().OpenOffer();
+            return true;
+        }
         if (!is(kLayoutsMenuOpened) && !is(kLayoutsLoad) && !is(kLayoutsDelete)) {
             return false;
         }

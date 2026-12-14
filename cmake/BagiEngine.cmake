@@ -788,6 +788,11 @@ endif()
 # Application loop, widgets and the editor UI. Linked into every game executable.
 add_subdirectory(${BAGI_ENGINE_DIR}/src)
 
+# The content migration as a program of a checkout; the web and a phone have no checkout to migrate
+if(NOT ENGINE_TARGET_WEB AND NOT ENGINE_TARGET_MOBILE)
+    add_subdirectory(${BAGI_ENGINE_DIR}/tools/migrate)
+endif()
+
 # =============================================================================
 # Game executables
 # =============================================================================

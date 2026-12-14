@@ -82,6 +82,12 @@ target_compile_options(BagiBox2dDeterminismScene PRIVATE ${BE_DETERMINISTIC_FLOA
 
 be_add_game_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomStoreModule RoomServerModule RuntimeModule BagiFuzzTargets BagiNativeProgramSet box2d Jolt BagiBox2dDeterminismScene)
 
+# The engine's own content is at the version its steps end at. The dependency builds the program the entry runs with the tests
+if(TARGET BagiMigrate)
+    add_dependencies(BagiEngineTests BagiMigrate)
+    add_test(NAME BagiMigrateCheck COMMAND BagiMigrate ${BAGI_ENGINE_DIR} --check)
+endif()
+
 # The physics tests build Box2D's inputs with its inline math, so they follow its float rule
 file(GLOB PHYSICS_TEST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/BECore/Physics/*.cpp")
 set_source_files_properties(${PHYSICS_TEST_SOURCES} PROPERTIES COMPILE_OPTIONS "${BE_DETERMINISTIC_FLOAT_OPTION}")

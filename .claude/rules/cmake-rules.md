@@ -85,6 +85,7 @@ if(ENGINE_WITH_REMOTE_CONTROL)
     add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/RoomServer)
 endif()
 add_subdirectory(${BAGI_ENGINE_DIR}/src)          # RuntimeModule: src/Application + src/Widgets
+add_subdirectory(${BAGI_ENGINE_DIR}/tools/migrate) # BagiMigrate, not on the web or a phone
 # 7. Test support (BagiEngineTestSupport), if ENGINE_BUILD_TESTS
 ```
 

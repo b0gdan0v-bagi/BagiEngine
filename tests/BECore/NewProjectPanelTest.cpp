@@ -1,4 +1,5 @@
 #include <BECore/Application/CommandLine.h>
+#include <BECore/Config/ContentVersion.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/ProjectFolder.h>
@@ -80,6 +81,14 @@ namespace BECore::Tests {
 
             const NewGamePanelView& View() const {
                 return _model.GetView();
+            }
+
+            /// What a person does with File > Open project...: the command, then the dialog's answer
+            void OpenChosen(Optional<String> folder) {
+                Run(EditorCommandIds::kProjectOpen);
+                ASSERT_TRUE(_dialog);
+                _dialog(std::move(folder));
+                _model.Update();
             }
 
             static bool Exists(const Path& path) {
@@ -224,6 +233,55 @@ namespace BECore::Tests {
         _dialog(std::unexpected(String("no portal")));
         _model.Update();
         EXPECT_NE(View().error.find("no portal"), String::npos) << View().error.c_str();
+    }
+
+    TEST_F(NewProjectPanelTest, OpenProjectStartsTheProgramOnAnOlderProjectAndLeavesItsMigrationToIt) {
+        const Path project(_temp.PathOf("old"));
+        WriteTemplate(project, "Old", "");
+        const String scene = Format("<SceneManager contentVersion=\"{}\"/>\n", kContentVersion - 1);
+        WriteFile(project / "config" / "SceneConfig.xml", scene);
+
+        OpenChosen(String(project.View()));
+
+        EXPECT_FALSE(View().openFailed) << View().openError.c_str();
+        const Vector<String> expected = {_temp.PathOf("Player"), "--editor", Format("--project={}", project.View())};
+        EXPECT_EQ(_launched, expected);
+        EXPECT_EQ(_quits.quits, 1);
+        EXPECT_EQ(ReadFile(project / "config" / "SceneConfig.xml"), scene);
+    }
+
+    TEST_F(NewProjectPanelTest, OpenProjectShowsWhyAFolderIsRefusedAndStartsNothing) {
+        const String bare = _temp.PathOf("bare");
+        MakeDirectory(Path(bare));
+
+        OpenChosen(Optional<String>());
+        EXPECT_FALSE(View().openFailed) << "a closed dialog asks for nothing";
+
+        OpenChosen(bare);
+        EXPECT_TRUE(View().openFailed);
+        EXPECT_NE(View().openError.find(kProjectManifestFile.data()), String::npos) << View().openError.c_str();
+        EXPECT_TRUE(_launched.empty());
+        EXPECT_EQ(_quits.quits, 0);
+
+        Run(EditorCommandIds::kProjectOpenClose);
+        EXPECT_FALSE(View().openFailed);
+    }
+
+    TEST_F(NewProjectPanelTest, OpenProjectFromAProjectKeepsItAndRefusesToOpenItTwice) {
+        const Path open(_temp.PathOf("open"));
+        WriteTemplate(open, "Open", "");
+        ASSERT_TRUE(_files.SetProjectFolder(open).has_value());
+        const Path other(_temp.PathOf("other"));
+        WriteTemplate(other, "Other", "");
+
+        OpenChosen(String(open.View()));
+        EXPECT_TRUE(View().openFailed);
+        EXPECT_TRUE(_launched.empty());
+
+        OpenChosen(String(other.View()));
+        EXPECT_FALSE(View().openFailed) << View().openError.c_str();
+        EXPECT_FALSE(_launched.empty());
+        EXPECT_EQ(_quits.quits, 0);
     }
 
     TEST_F(NewProjectPanelTest, ADialogMayAnswerAfterTheModelIsGone) {

@@ -19,6 +19,21 @@ namespace BECore::Tests {
         ScopedProjectTemplates& operator=(const ScopedProjectTemplates&) = delete;
     };
 
+    /// Says for the life of the object whether the engine's Python tools are there, then lets the content roots say again
+    class ScopedEngineTools {
+    public:
+        explicit ScopedEngineTools(bool shipped) {
+            SetEditorEngineTools(shipped);
+        }
+
+        ~ScopedEngineTools() {
+            SetEditorEngineTools({});
+        }
+
+        ScopedEngineTools(const ScopedEngineTools&) = delete;
+        ScopedEngineTools& operator=(const ScopedEngineTools&) = delete;
+    };
+
     /// Gives the editor another host for the life of the object and the previous one back after it
     class ScopedEditorHost {
     public:

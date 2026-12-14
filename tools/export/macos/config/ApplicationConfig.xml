@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!--
+    The overlay of the macOS app (content/platform of its bundle, tools/export/CLAUDE.md, "The macOS app"): it replaces the engine's
+    file whole. The app draws with SDL's GPU API, over Metal, so it needs no Vulkan driver on the machine; without a GPU device the
+    SDL renderer draws 2D and the UI.
+-->
+<root
+  type="SDL3ApplicationFabric"
+  renderer="SdlGpuRendererBackend"
+  fallbackRenderer="SDLRendererBackend"
+  path="config/SDLWindowConfig.xml"
+  mode="Editor">
+  <clearColor r="30" g="30" b="30" a="255" />
+</root>
