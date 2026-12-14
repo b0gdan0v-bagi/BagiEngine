@@ -12,7 +12,7 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView HtmlExtension = ".ui.html";
+        constexpr StringView kHtmlExtension = ".ui.html";
 
         Optional<String> ReadVirtualFile(StringView virtualPath) {
             const Path resolved = CoreManager::GetFileSystem().ResolvePath(virtualPath);
@@ -43,7 +43,7 @@ namespace BECore {
     }  // namespace
 
     bool UIWebDocumentLoader::CanLoad(StringView extension) const {
-        return extension == HtmlExtension;
+        return extension == kHtmlExtension;
     }
 
     Task<IntrusivePtr<IResource>> UIWebDocumentLoader::LoadAsync(PoolString path) {

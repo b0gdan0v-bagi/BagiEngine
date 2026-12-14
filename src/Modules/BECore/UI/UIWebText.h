@@ -66,13 +66,14 @@ namespace BECore::UIWebText {
     [[nodiscard]] Optional<GradientSpec> ParseLinearGradient(StringView text);
 
     /// The layers a `box-shadow` can hold in the engine: the glow and the shadow of a box
-    inline constexpr size_t MaxShadowLayers = 2;
+    inline constexpr size_t kMaxShadowLayers = 2;
+    [[deprecated("use kMaxShadowLayers")]] inline constexpr size_t MaxShadowLayers = kMaxShadowLayers;
 
     /// The layers of a `box-shadow`, in the order of the text (the first is painted on top in CSS)
     struct BoxShadows {
-        Array<UIShadowSpec, MaxShadowLayers> layers;  ///< the first `min(count, MaxShadowLayers)` are set; the colour of a layer with a token is transparent
-        Array<PoolString, MaxShadowLayers> tokens;    ///< per layer, the theme token of its colour; empty for a literal (UIShadowSpec is a mesh spec and holds none)
-        size_t count = 0;                             ///< the layers in the text, also those past MaxShadowLayers (the caller reports them)
+        Array<UIShadowSpec, kMaxShadowLayers> layers;  ///< the first `min(count, kMaxShadowLayers)` are set; the colour of a layer with a token is transparent
+        Array<PoolString, kMaxShadowLayers> tokens;    ///< per layer, the theme token of its colour; empty for a literal (UIShadowSpec is a mesh spec and holds none)
+        size_t count = 0;                              ///< the layers in the text, also those past kMaxShadowLayers (the caller reports them)
     };
 
     /// A `box-shadow`: `none` (no layers) or comma-separated layers `offset-x offset-y [blur [spread]] color` (px; the color first or last). A negative blur, `inset`,

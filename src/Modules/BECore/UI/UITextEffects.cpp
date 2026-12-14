@@ -9,8 +9,8 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView OutlineKey = "textOutline";
-        constexpr StringView ShadowKey = "textShadow";
+        constexpr StringView kOutlineKey = "textOutline";
+        constexpr StringView kShadowKey = "textShadow";
 
     }  // namespace
 
@@ -36,16 +36,16 @@ namespace BECore {
     void UITextEffects::Serialize(ISerializer& s) const {
         const UITextEffects defaults;
         if (outlineWidth != defaults.outlineWidth || !(outlineColor == defaults.outlineColor)) {
-            UIAttr::WriteTextOutline(s, OutlineKey, outlineWidth, outlineColor);
+            UIAttr::WriteTextOutline(s, kOutlineKey, outlineWidth, outlineColor);
         }
         if (shadowOffsetX != defaults.shadowOffsetX || shadowOffsetY != defaults.shadowOffsetY || !(shadowColor == defaults.shadowColor)) {
-            UIAttr::WriteTextShadow(s, ShadowKey, shadowOffsetX, shadowOffsetY, shadowColor);
+            UIAttr::WriteTextShadow(s, kShadowKey, shadowOffsetX, shadowOffsetY, shadowColor);
         }
     }
 
     void UITextEffects::Deserialize(IDeserializer& d) {
-        UIAttr::ReadTextOutline(d, OutlineKey, outlineWidth, outlineColor);
-        UIAttr::ReadTextShadow(d, ShadowKey, shadowOffsetX, shadowOffsetY, shadowColor);
+        UIAttr::ReadTextOutline(d, kOutlineKey, outlineWidth, outlineColor);
+        UIAttr::ReadTextShadow(d, kShadowKey, shadowOffsetX, shadowOffsetY, shadowColor);
     }
 
     void UITextEffects::ResolveTheme(UIThemes& themes) {

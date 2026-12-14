@@ -474,7 +474,7 @@ namespace BECore::UIWebText {
             if (!parsed) {
                 return std::nullopt;
             }
-            if (shadows.count < MaxShadowLayers) {
+            if (shadows.count < kMaxShadowLayers) {
                 shadows.layers[shadows.count] = parsed->spec;
                 shadows.tokens[shadows.count] = parsed->token;
             }

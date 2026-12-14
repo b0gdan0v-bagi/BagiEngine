@@ -1198,7 +1198,7 @@ namespace BECore {
         // ---- the tree the compile writes ---------------------------------------------------------------------------------
 
         struct WebNode {
-            int html = UIHtmlNode::NoNode;
+            int html = UIHtmlNode::kNoNode;
             WebKind kind = WebKind::Group;
             String name;
             int parent = -1;
@@ -1238,7 +1238,7 @@ namespace BECore {
                 CheckDeclarations();
 
                 const auto base = Cascade(-1, CascadeState::None);
-                BuildTree(UIHtmlDocument::RootIndex, -1, base);
+                BuildTree(UIHtmlDocument::kRootIndex, -1, base);
                 _baseAttrs.reserve(_nodes.size());
                 for (size_t i = 0; i < _nodes.size(); ++i) {
                     _baseAttrs.push_back(BuildAttrs(static_cast<int>(i), base, &_report));
@@ -1277,7 +1277,7 @@ namespace BECore {
                         ReadLink(node);
                     }
                     if (const String* style = node.FindAttribute("style")) {
-                        _inlineStyles[i] = UICssParser::ParseDeclarations(*style, node.line, UICssDeclaration::HtmlSource, _report);
+                        _inlineStyles[i] = UICssParser::ParseDeclarations(*style, node.line, UICssDeclaration::kHtmlSource, _report);
                     }
                 }
             }
@@ -1297,7 +1297,7 @@ namespace BECore {
             }
 
             [[nodiscard]] StringView SourceOf(const UICssDeclaration& declaration) const {
-                return declaration.sourceId == UICssDeclaration::HtmlSource ? HtmlSource : StringView(_sheet.sources[declaration.sourceId]);
+                return declaration.sourceId == UICssDeclaration::kHtmlSource ? HtmlSource : StringView(_sheet.sources[declaration.sourceId]);
             }
 
             /// Every declaration is looked at once, whether or not an element matches it, so a typo does not stay silent
@@ -1327,9 +1327,9 @@ namespace BECore {
                 }
                 if (result == ApplyResult::Applied && declaration.property == "box-shadow") {
                     const auto shadows = UIWebText::ParseBoxShadows(declaration.value);
-                    if (shadows && shadows->count > UIWebText::MaxShadowLayers &&
+                    if (shadows && shadows->count > UIWebText::kMaxShadowLayers &&
                         _report.AddOnce(SourceOf(declaration), declaration.line,
-                                        Format("box-shadow holds at most {} layers (the shadow and the glow of a box): the rest is left out", UIWebText::MaxShadowLayers))) {
+                                        Format("box-shadow holds at most {} layers (the shadow and the glow of a box): the rest is left out", UIWebText::kMaxShadowLayers))) {
                         ++_report.declarationsUnsupported;
                     }
                 }
@@ -1406,10 +1406,10 @@ namespace BECore {
                     return false;
                 };
                 if (selector.compounds[index].combinator == UICssCombinator::Child) {
-                    return parent != UIHtmlDocument::RootIndex && matchesAbove(parent, level + 1);
+                    return parent != UIHtmlDocument::kRootIndex && matchesAbove(parent, level + 1);
                 }
                 size_t ancestorLevel = level + 1;
-                for (int ancestor = parent; ancestor != UIHtmlDocument::RootIndex && !CascadeSpent(); ancestor = _document.nodes[ancestor].parent, ++ancestorLevel) {
+                for (int ancestor = parent; ancestor != UIHtmlDocument::kRootIndex && !CascadeSpent(); ancestor = _document.nodes[ancestor].parent, ++ancestorLevel) {
                     if (matchesAbove(ancestor, ancestorLevel)) {
                         return true;
                     }
@@ -1458,7 +1458,7 @@ namespace BECore {
                         continue;
                     }
                     DeclarationList& list = styles[i];
-                    if (node.parent != UIHtmlDocument::RootIndex) {
+                    if (node.parent != UIHtmlDocument::kRootIndex) {
                         for (const UICssDeclaration* inherited : styles[node.parent]) {
                             // A button keeps its own text alignment and wrapping, like a browser's default style sheet, so these two do not reach it
                             const bool buttonKeeps = node.tag == "button" && (inherited->property == "text-align" || inherited->property == "white-space");
@@ -1594,7 +1594,7 @@ namespace BECore {
                 for (const int child : _document.nodes[htmlParent].children) {
                     const UIHtmlNode& html = _document.nodes[child];
                     if (!html.IsElement()) {
-                        if (parent != -1 && htmlParent != UIHtmlDocument::RootIndex && !UIWebText::TrimSpace(html.text).empty() && _nodes[parent].kind != WebKind::Label) {
+                        if (parent != -1 && htmlParent != UIHtmlDocument::kRootIndex && !UIWebText::TrimSpace(html.text).empty() && _nodes[parent].kind != WebKind::Label) {
                             _report.AddOnce(HtmlSource, html.line, "text next to other elements is left out: put it in a <span>");
                         }
                         continue;

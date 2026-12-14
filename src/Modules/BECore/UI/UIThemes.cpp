@@ -9,10 +9,10 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView ConfigName = "UIThemes";
-        constexpr StringView ThemeElement = "theme";
-        constexpr StringView ColorElement = "color";
-        constexpr StringView ContrastElement = "contrast";
+        constexpr StringView kConfigName = "UIThemes";
+        constexpr StringView kThemeElement = "theme";
+        constexpr StringView kColorElement = "color";
+        constexpr StringView kContrastElement = "contrast";
         constexpr float kMinRatio = 1.0f;   // a colour on itself
         constexpr float kMaxRatio = 21.0f;  // black on white
 
@@ -28,10 +28,10 @@ namespace BECore {
 
     void UIThemes::Initialize() {
         const ConfigManager& configs = CoreManager::GetConfigManager();
-        if (!configs.HasConfig(ConfigName)) {
+        if (!configs.HasConfig(kConfigName)) {
             return;
         }
-        for (const String& problem : LoadFromXml(configs.GetConfig(ConfigName))) {
+        for (const String& problem : LoadFromXml(configs.GetConfig(kConfigName))) {
             LOG_WARNING("UIThemes: {}", problem);
         }
     }
@@ -180,8 +180,8 @@ namespace BECore {
     }
 
     Vector<String> UIThemes::LoadFromXml(const XmlNode& node) {
-        static constexpr UIKeyedTablesSchema Schema{
-            ThemeElement, ColorElement, "colours", "a theme has no id, its colours are skipped", [](StringView name) { return Format("unknown element '{}'", name); }, ContrastElement};
+        static constexpr UIKeyedTablesSchema kSchema{
+            kThemeElement, kColorElement, "colours", "a theme has no id, its colours are skipped", [](StringView name) { return Format("unknown element '{}'", name); }, kContrastElement};
         const auto loadColor = [this](PoolString theme, StringView id, const XmlNode& entry, Vector<String>& problems) {
             const auto token = entry.GetAttribute("name");
             if (!token || token->empty()) {
@@ -209,9 +209,9 @@ namespace BECore {
             Set(theme, *token, *color);
             return true;
         };
-        Vector<String> problems = _tables.LoadFromXml(node, Schema, loadColor, [this](PoolString theme) { SetDefaultTheme(theme); });
+        Vector<String> problems = _tables.LoadFromXml(node, kSchema, loadColor, [this](PoolString theme) { SetDefaultTheme(theme); });
         for (const XmlNode child : node.Children()) {
-            if (child.Name() == ContrastElement) {
+            if (child.Name() == kContrastElement) {
                 if (auto problem = LoadContrastPair(child)) {
                     problems.push_back(UIText::TidyMessage(StringView(*problem)));
                 }

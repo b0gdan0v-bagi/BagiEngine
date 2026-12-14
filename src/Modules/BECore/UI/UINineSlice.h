@@ -23,9 +23,10 @@ namespace BECore {
      */
     class UINineSlice {
     public:
-        static constexpr size_t PieceCount = 9;
+        static constexpr size_t kPieceCount = 9;
+        [[deprecated("use kPieceCount")]] static constexpr size_t PieceCount = kPieceCount;
 
-        [[nodiscard]] static Array<UINineSlicePiece, PieceCount> Compute(const Rect& source, const UIEdges& border, const Rect& destination);
+        [[nodiscard]] static Array<UINineSlicePiece, kPieceCount> Compute(const Rect& source, const UIEdges& border, const Rect& destination);
     };
 
 }  // namespace BECore

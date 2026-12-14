@@ -8,13 +8,13 @@ namespace BECore {
 
     namespace {
 
-        constexpr uint32_t IdSpecificity = 1u << 16;
-        constexpr uint32_t ClassSpecificity = 1u << 8;
-        constexpr uint32_t TagSpecificity = 1u;
+        constexpr uint32_t kIdSpecificity = 1u << 16;
+        constexpr uint32_t kClassSpecificity = 1u << 8;
+        constexpr uint32_t kTagSpecificity = 1u;
         /// The most one field of `UICssSelector::specificity` holds: a longer count would carry into the field above
         constexpr uint32_t kMaxSpecificityField = 0xFF;
-        constexpr StringView ImportantSuffix = "important";
-        constexpr StringView HtmlSource = "html";
+        constexpr StringView kImportantSuffix = "important";
+        constexpr StringView kHtmlSource = "html";
 
         bool IsIdentChar(char c) {
             return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
@@ -215,7 +215,7 @@ namespace BECore {
                 }
             }
             selector.specificity =
-                std::min(ids, kMaxSpecificityField) * IdSpecificity + std::min(classes, kMaxSpecificityField) * ClassSpecificity + std::min(tags, kMaxSpecificityField) * TagSpecificity;
+                std::min(ids, kMaxSpecificityField) * kIdSpecificity + std::min(classes, kMaxSpecificityField) * kClassSpecificity + std::min(tags, kMaxSpecificityField) * kTagSpecificity;
             return selector;
         }
 
@@ -315,7 +315,7 @@ namespace BECore {
                 StringView value = UIWebText::TrimSpace(part.substr(colon + 1));
                 // "... !important", also written "! important"
                 const size_t bang = value.rfind('!');
-                if (bang != StringView::npos && AsciiText::ToLowerString(UIWebText::TrimSpace(value.substr(bang + 1))) == ImportantSuffix) {
+                if (bang != StringView::npos && AsciiText::ToLowerString(UIWebText::TrimSpace(value.substr(bang + 1))) == kImportantSuffix) {
                     declaration.important = true;
                     value = UIWebText::TrimSpace(value.substr(0, bang));
                 }
@@ -480,7 +480,7 @@ namespace BECore {
     Vector<UICssDeclaration> UICssParser::ParseDeclarations(StringView text, uint32_t line, uint32_t sourceId, UIWebReport& report) {
         const String stripped = StripComments(text);
         const LineIndex lines(stripped, line);
-        return ReadDeclarations(stripped, lines, sourceId, HtmlSource, report);
+        return ReadDeclarations(stripped, lines, sourceId, kHtmlSource, report);
     }
 
 }  // namespace BECore

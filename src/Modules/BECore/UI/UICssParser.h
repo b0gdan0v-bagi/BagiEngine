@@ -12,7 +12,8 @@ namespace BECore {
     CORE_ENUM(UICssPseudo, uint8_t, None, Hover, Active, Disabled, Checked)
 
     struct UICssDeclaration {
-        static constexpr uint32_t HtmlSource = 0xFFFFFFFFu;  ///< `sourceId` of a declaration from a `style=""` attribute
+        static constexpr uint32_t kHtmlSource = 0xFFFFFFFFu;  ///< `sourceId` of a declaration from a `style=""` attribute
+        [[deprecated("use kHtmlSource")]] static constexpr uint32_t HtmlSource = kHtmlSource;
 
         String property;  ///< lower case
         String value;
