@@ -88,6 +88,20 @@ namespace BECore::Stress::Tests {
         EXPECT_FALSE(_renderer->calls.empty()) << "the 2D nodes of the scene";
     }
 
+    TEST_F(StressCubeTest, BothLampsReachTheCubeAndTheFloor) {
+        StartCube();
+        const auto device = GiveADevice();
+
+        Update();
+        Draw();
+
+        ASSERT_EQ(device->draws.size(), kDrawsPerFrame);
+        EXPECT_EQ(_renderer->TakeRenderCounters().localLights, 2u);
+        for (size_t part = 0; part < kParts; ++part) {
+            EXPECT_EQ(InstanceOf(Lit(*device, part)).params.w, 2.0f) << part;
+        }
+    }
+
     TEST_F(StressCubeTest, TheCubeTurnsWithTheGameClockAndNothingIsMadeTwice) {
         StartCube();
         const auto device = GiveADevice();
