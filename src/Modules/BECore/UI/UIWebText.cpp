@@ -8,32 +8,32 @@ namespace BECore::UIWebText {
 
     namespace {
 
-        constexpr int HexBase = 16;
-        constexpr unsigned char OpaqueAlpha = 255;
-        constexpr float ByteMax = 255.0f;
-        constexpr float PercentScale = 0.01f;
-        constexpr size_t ShortHexLength = 3;
-        constexpr size_t ShortHexAlphaLength = 4;
-        constexpr size_t LongHexLength = 6;
-        constexpr size_t LongHexAlphaLength = 8;
-        constexpr StringView RgbName = "rgb";
-        constexpr StringView RgbaName = "rgba";
-        constexpr StringView UrlName = "url";
-        constexpr StringView GradientName = "linear-gradient";
-        constexpr StringView TokenPrefix = "--";
-        constexpr StringView NoneKeyword = "none";
-        constexpr StringView SolidKeyword = "solid";
-        constexpr StringView InsetKeyword = "inset";
-        constexpr StringView CssBlanks = " \t\r\n\f";  ///< form feed too, unlike `AsciiText::kWhitespace`
-        constexpr size_t MaxCornerValues = 4;
-        constexpr size_t MinShadowLengths = 2;
-        constexpr size_t MaxShadowLengths = 4;
-        constexpr size_t ShadowBlurIndex = 2;
-        constexpr size_t ShadowSpreadIndex = 3;
-        constexpr float AngleTop = 0.0f;
-        constexpr float AngleRight = 90.0f;
-        constexpr float AngleBottom = 180.0f;
-        constexpr float AngleLeft = 270.0f;
+        constexpr int kHexBase = 16;
+        constexpr unsigned char kOpaqueAlpha = 255;
+        constexpr float kByteMax = 255.0f;
+        constexpr float kPercentScale = 0.01f;
+        constexpr size_t kShortHexLength = 3;
+        constexpr size_t kShortHexAlphaLength = 4;
+        constexpr size_t kLongHexLength = 6;
+        constexpr size_t kLongHexAlphaLength = 8;
+        constexpr StringView kRgbName = "rgb";
+        constexpr StringView kRgbaName = "rgba";
+        constexpr StringView kUrlName = "url";
+        constexpr StringView kGradientName = "linear-gradient";
+        constexpr StringView kTokenPrefix = "--";
+        constexpr StringView kNoneKeyword = "none";
+        constexpr StringView kSolidKeyword = "solid";
+        constexpr StringView kInsetKeyword = "inset";
+        constexpr StringView kCssBlanks = " \t\r\n\f";  ///< form feed too, unlike `AsciiText::kWhitespace`
+        constexpr size_t kMaxCornerValues = 4;
+        constexpr size_t kMinShadowLengths = 2;
+        constexpr size_t kMaxShadowLengths = 4;
+        constexpr size_t kShadowBlurIndex = 2;
+        constexpr size_t kShadowSpreadIndex = 3;
+        constexpr float kAngleTop = 0.0f;
+        constexpr float kAngleRight = 90.0f;
+        constexpr float kAngleBottom = 180.0f;
+        constexpr float kAngleLeft = 270.0f;
 
         struct NamedColor {
             StringView name;
@@ -41,7 +41,7 @@ namespace BECore::UIWebText {
         };
 
         // The names a screen is likely to use; the rest is written as hex
-        constexpr NamedColor NamedColors[] = {
+        constexpr NamedColor kNamedColors[] = {
             {"transparent", {0, 0, 0, 0}},  {"black", {0, 0, 0, 255}},       {"white", {255, 255, 255, 255}},  {"red", {255, 0, 0, 255}},
             {"green", {0, 128, 0, 255}},    {"blue", {0, 0, 255, 255}},      {"yellow", {255, 255, 0, 255}},   {"orange", {255, 165, 0, 255}},
             {"gray", {128, 128, 128, 255}}, {"grey", {128, 128, 128, 255}},  {"silver", {192, 192, 192, 255}}, {"purple", {128, 0, 128, 255}},
@@ -50,7 +50,7 @@ namespace BECore::UIWebText {
 
         Optional<unsigned char> ParseHexDigits(StringView digits) {
             unsigned int value = 0;
-            const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), value, HexBase);
+            const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), value, kHexBase);
             if (error != std::errc{} || end != digits.data() + digits.size()) {
                 return std::nullopt;
             }
@@ -58,7 +58,7 @@ namespace BECore::UIWebText {
         }
 
         Optional<Color> ParseHexColor(StringView digits) {
-            if (digits.size() == ShortHexLength || digits.size() == ShortHexAlphaLength) {
+            if (digits.size() == kShortHexLength || digits.size() == kShortHexAlphaLength) {
                 // #rgb and #rgba: each digit is doubled
                 String expanded;
                 for (const char c : digits) {
@@ -67,13 +67,13 @@ namespace BECore::UIWebText {
                 }
                 return ParseHexColor(expanded);
             }
-            if (digits.size() != LongHexLength && digits.size() != LongHexAlphaLength) {
+            if (digits.size() != kLongHexLength && digits.size() != kLongHexAlphaLength) {
                 return std::nullopt;
             }
             const auto r = ParseHexDigits(digits.substr(0, 2));
             const auto g = ParseHexDigits(digits.substr(2, 2));
             const auto b = ParseHexDigits(digits.substr(4, 2));
-            const auto a = digits.size() == LongHexAlphaLength ? ParseHexDigits(digits.substr(6, 2)) : Optional<unsigned char>{OpaqueAlpha};
+            const auto a = digits.size() == kLongHexAlphaLength ? ParseHexDigits(digits.substr(6, 2)) : Optional<unsigned char>{kOpaqueAlpha};
             if (!r || !g || !b || !a) {
                 return std::nullopt;
             }
@@ -92,8 +92,8 @@ namespace BECore::UIWebText {
             if (!value) {
                 return std::nullopt;
             }
-            const float scaled = percent ? *value * PercentScale * ByteMax : *value;
-            return static_cast<unsigned char>(std::clamp(scaled + 0.5f, 0.0f, ByteMax));
+            const float scaled = percent ? *value * kPercentScale * kByteMax : *value;
+            return static_cast<unsigned char>(std::clamp(scaled + 0.5f, 0.0f, kByteMax));
         }
 
         /// An alpha as a number 0 to 1 or a percent
@@ -108,8 +108,8 @@ namespace BECore::UIWebText {
             if (!value) {
                 return std::nullopt;
             }
-            const float unit = percent ? *value * PercentScale : *value;
-            return static_cast<unsigned char>(std::clamp(unit * ByteMax + 0.5f, 0.0f, ByteMax));
+            const float unit = percent ? *value * kPercentScale : *value;
+            return static_cast<unsigned char>(std::clamp(unit * kByteMax + 0.5f, 0.0f, kByteMax));
         }
 
         Optional<Color> ParseFunctionColor(StringView arguments) {
@@ -137,7 +137,7 @@ namespace BECore::UIWebText {
             const auto r = ParseChannel(parts[0]);
             const auto g = ParseChannel(parts[1]);
             const auto b = ParseChannel(parts[2]);
-            const auto a = parts.size() == 4 ? ParseAlpha(parts[3]) : Optional<unsigned char>{OpaqueAlpha};
+            const auto a = parts.size() == 4 ? ParseAlpha(parts[3]) : Optional<unsigned char>{kOpaqueAlpha};
             if (!r || !g || !b || !a) {
                 return std::nullopt;
             }
@@ -158,13 +158,13 @@ namespace BECore::UIWebText {
                     return std::nullopt;
                 }
                 const String name = AsciiText::ToLowerString(TrimSpace(text.substr(0, open)));
-                if (name != RgbName && name != RgbaName) {
+                if (name != kRgbName && name != kRgbaName) {
                     return std::nullopt;
                 }
                 return ParseFunctionColor(text.substr(open + 1, text.size() - open - 2));
             }
             const String lower = AsciiText::ToLowerString(text);
-            for (const NamedColor& named : NamedColors) {
+            for (const NamedColor& named : kNamedColors) {
                 if (named.name == lower) {
                     return named.color;
                 }
@@ -201,16 +201,16 @@ namespace BECore::UIWebText {
             constexpr StringView degrees = "deg";
             if (normalized.size() > degrees.size() && StringView(normalized).substr(normalized.size() - degrees.size()) == degrees) {
                 const auto angle = UIText::ParseFloat(StringView(normalized).substr(0, normalized.size() - degrees.size()));
-                if (angle && *angle == AngleBottom) {
+                if (angle && *angle == kAngleBottom) {
                     return GradientDirectionWord{UIGradientDirection::Vertical, false};
                 }
-                if (angle && *angle == AngleTop) {
+                if (angle && *angle == kAngleTop) {
                     return GradientDirectionWord{UIGradientDirection::Vertical, true};
                 }
-                if (angle && *angle == AngleRight) {
+                if (angle && *angle == kAngleRight) {
                     return GradientDirectionWord{UIGradientDirection::Horizontal, false};
                 }
-                if (angle && *angle == AngleLeft) {
+                if (angle && *angle == kAngleLeft) {
                     return GradientDirectionWord{UIGradientDirection::Horizontal, true};
                 }
             }
@@ -227,7 +227,7 @@ namespace BECore::UIWebText {
             Vector<float> lengths;
             Optional<UIColor> color;
             for (const StringView word : SplitWords(text)) {
-                if (AsciiText::ToLowerString(word) == InsetKeyword) {
+                if (AsciiText::ToLowerString(word) == kInsetKeyword) {
                     return std::nullopt;
                 }
                 if (const auto length = ParsePixels(word)) {
@@ -238,15 +238,15 @@ namespace BECore::UIWebText {
                     return std::nullopt;
                 }
             }
-            if (!color || lengths.size() < MinShadowLengths || lengths.size() > MaxShadowLengths) {
+            if (!color || lengths.size() < kMinShadowLengths || lengths.size() > kMaxShadowLengths) {
                 return std::nullopt;
             }
             ShadowLayer layer;
             UIShadowSpec& shadow = layer.spec;
             shadow.offsetX = lengths[0];
             shadow.offsetY = lengths[1];
-            shadow.blur = lengths.size() > ShadowBlurIndex ? lengths[ShadowBlurIndex] : 0.0f;
-            shadow.spread = lengths.size() > ShadowSpreadIndex ? lengths[ShadowSpreadIndex] : 0.0f;
+            shadow.blur = lengths.size() > kShadowBlurIndex ? lengths[kShadowBlurIndex] : 0.0f;
+            shadow.spread = lengths.size() > kShadowSpreadIndex ? lengths[kShadowSpreadIndex] : 0.0f;
             shadow.color = *color;
             layer.token = color->token;
             if (shadow.blur < 0.0f) {
@@ -258,11 +258,11 @@ namespace BECore::UIWebText {
     }  // namespace
 
     bool IsSpace(char c) {
-        return CssBlanks.find(c) != StringView::npos;
+        return kCssBlanks.find(c) != StringView::npos;
     }
 
     StringView TrimSpace(StringView text) {
-        return AsciiText::Trim(text, CssBlanks);
+        return AsciiText::Trim(text, kCssBlanks);
     }
 
     Vector<StringView> SplitTopLevel(StringView text, char separator) {
@@ -343,10 +343,10 @@ namespace BECore::UIWebText {
         if (open != StringView::npos && text.back() == ')' && AsciiText::ToLowerString(TrimSpace(text.substr(0, open))) == varName) {
             // `var(--name)`: a theme token. A fallback (a comma) is not read
             StringView name = TrimSpace(text.substr(open + 1, text.size() - open - 2));
-            if (name.size() <= TokenPrefix.size() || name.substr(0, TokenPrefix.size()) != TokenPrefix) {
+            if (name.size() <= kTokenPrefix.size() || name.substr(0, kTokenPrefix.size()) != kTokenPrefix) {
                 return std::nullopt;
             }
-            name.remove_prefix(TokenPrefix.size());
+            name.remove_prefix(kTokenPrefix.size());
             if (!UIThemes::IsValidToken(name)) {
                 return std::nullopt;
             }
@@ -361,10 +361,10 @@ namespace BECore::UIWebText {
 
     Optional<String> ParseUrl(StringView text) {
         text = TrimSpace(text);
-        if (text.size() < UrlName.size() + 2 || AsciiText::ToLowerString(text.substr(0, UrlName.size())) != UrlName || text[UrlName.size()] != '(' || text.back() != ')') {
+        if (text.size() < kUrlName.size() + 2 || AsciiText::ToLowerString(text.substr(0, kUrlName.size())) != kUrlName || text[kUrlName.size()] != '(' || text.back() != ')') {
             return std::nullopt;
         }
-        StringView inner = TrimSpace(text.substr(UrlName.size() + 1, text.size() - UrlName.size() - 2));
+        StringView inner = TrimSpace(text.substr(kUrlName.size() + 1, text.size() - kUrlName.size() - 2));
         if (inner.size() >= 2 && (inner.front() == '"' || inner.front() == '\'') && inner.back() == inner.front()) {
             inner = inner.substr(1, inner.size() - 2);
         }
@@ -373,10 +373,10 @@ namespace BECore::UIWebText {
 
     Optional<UICorners> ParseCornerRadii(StringView text) {
         const auto words = SplitWords(text);
-        if (words.empty() || words.size() > MaxCornerValues) {
+        if (words.empty() || words.size() > kMaxCornerValues) {
             return std::nullopt;
         }
-        float radii[MaxCornerValues] = {};
+        float radii[kMaxCornerValues] = {};
         for (size_t i = 0; i < words.size(); ++i) {
             const auto radius = ParsePixels(words[i]);
             if (!radius || *radius < 0.0f) {
@@ -403,11 +403,11 @@ namespace BECore::UIWebText {
         Optional<bool> solid;
         for (const StringView word : SplitWords(text)) {
             const String lower = AsciiText::ToLowerString(word);
-            if (lower == SolidKeyword || lower == NoneKeyword) {
+            if (lower == kSolidKeyword || lower == kNoneKeyword) {
                 if (solid) {
                     return std::nullopt;
                 }
-                solid = lower == SolidKeyword;
+                solid = lower == kSolidKeyword;
             } else if (const auto length = ParsePixels(word)) {
                 if (width || *length < 0.0f) {
                     return std::nullopt;
@@ -434,10 +434,10 @@ namespace BECore::UIWebText {
 
     Optional<GradientSpec> ParseLinearGradient(StringView text) {
         text = TrimSpace(text);
-        if (text.size() <= GradientName.size() + 2 || AsciiText::ToLowerString(text.substr(0, GradientName.size())) != GradientName || text[GradientName.size()] != '(' || text.back() != ')') {
+        if (text.size() <= kGradientName.size() + 2 || AsciiText::ToLowerString(text.substr(0, kGradientName.size())) != kGradientName || text[kGradientName.size()] != '(' || text.back() != ')') {
             return std::nullopt;
         }
-        const auto parts = SplitTopLevel(text.substr(GradientName.size() + 1, text.size() - GradientName.size() - 2), ',');
+        const auto parts = SplitTopLevel(text.substr(kGradientName.size() + 1, text.size() - kGradientName.size() - 2), ',');
         constexpr size_t stopsOnly = 2;
         constexpr size_t withDirection = 3;
         if (parts.size() != stopsOnly && parts.size() != withDirection) {
@@ -466,7 +466,7 @@ namespace BECore::UIWebText {
     Optional<BoxShadows> ParseBoxShadows(StringView text) {
         text = TrimSpace(text);
         BoxShadows shadows;
-        if (AsciiText::ToLowerString(text) == NoneKeyword) {
+        if (AsciiText::ToLowerString(text) == kNoneKeyword) {
             return shadows;
         }
         for (const StringView layer : SplitTopLevel(text, ',')) {
