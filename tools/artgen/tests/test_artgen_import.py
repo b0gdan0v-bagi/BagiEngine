@@ -54,6 +54,8 @@ class ImportEditor(FakeEditor):
             if name == self.fail_accept_of:
                 raise ControlError("artgen_accept_failed", f"cannot write {name}")
             self.accepts.append((name, params, variant))
+            if variant["kind"] == "model":
+                return {"model": f"assets/artgen/{name}.glb", "file": f"assets/artgen/{name}.glb", "triangles": 4}
             if variant["kind"] == "audio":
                 return {"clip": name, "wav": f"assets/artgen/{name}.wav", "seconds": 1.5}
             return {"sprite": name, "png": f"assets/artgen/{name}.png", "width": 64, "height": 48}

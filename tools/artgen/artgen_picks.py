@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
 from pathlib import Path
 
+import artgen_model
 import artgen_service
 
 BAGI_CI_COMMAND = ["bagi-ci"]
@@ -22,14 +23,16 @@ EXIT_OK = 0
 EXIT_SOME_MISSING = 1  # something could not be taken; the program names it and the command can be run again
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
 AUDIO_SUFFIXES = (".flac",)
+MODEL_SUFFIXES = (artgen_model.MODEL_SUFFIX,)
 KIND_IMAGE = "image"
 KIND_AUDIO = "audio"
+KIND_MODEL = "model"
 # The editor's own rule (ArtGenAccept.cpp IsValidSpriteName, kMaxSpriteNameLength): the name is also a file stem
 MAX_NAME_LENGTH = 64
 NAME_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}")
 LIBRARY_FILE = Path("config") / "TextureLibrary.xml"
 ASSETS_FOLDER = Path("assets") / "artgen"
-ACCEPTED_SUFFIXES = (".png", ".wav")
+ACCEPTED_SUFFIXES = (".png", ".wav", artgen_model.MODEL_SUFFIX)
 
 
 class PicksError(Exception):
@@ -76,7 +79,10 @@ def fetch(run, folder, command=BAGI_CI_COMMAND):
 
 
 def kind_of(path):
-    return KIND_AUDIO if path.suffix.lower() in AUDIO_SUFFIXES else KIND_IMAGE
+    suffix = path.suffix.lower()
+    if suffix in MODEL_SUFFIXES:
+        return KIND_MODEL
+    return KIND_AUDIO if suffix in AUDIO_SUFFIXES else KIND_IMAGE
 
 
 def read_pick(path):
@@ -101,14 +107,14 @@ def read_pick(path):
 
 
 def find(folder):
-    """Every picture and sound under `folder` at any depth with its provenance, by path (the order of every later step and of
+    """Every picture, sound and model under `folder` at any depth with its provenance, by path (the order of every later step and of
     `--name`). A PicksRefused names the file that lacks a usable provenance, or says that the folder holds no pick."""
     root = Path(folder)
-    suffixes = IMAGE_SUFFIXES + AUDIO_SUFFIXES
+    suffixes = IMAGE_SUFFIXES + AUDIO_SUFFIXES + MODEL_SUFFIXES
     files = sorted((path for path in root.rglob("*") if path.is_file() and path.suffix.lower() in suffixes),
                    key=lambda path: path.relative_to(root).as_posix())
     if not files:
-        raise PicksRefused(f"{root} holds no picked picture or sound")
+        raise PicksRefused(f"{root} holds no picked picture, sound or model")
     return [read_pick(path) for path in files]
 
 
@@ -150,8 +156,8 @@ def check_names(names, picks, taken, replace=False):
 
 
 def taken_names(game_root):
-    """What the game already calls its sprites and the pictures and sounds of `assets/artgen`: the sprite names of
-    `config/TextureLibrary.xml` and the stems of `assets/artgen/*.png` and `*.wav`."""
+    """What the game already calls its sprites and the pictures, sounds and models of `assets/artgen`: the sprite names of
+    `config/TextureLibrary.xml` and the stems of `assets/artgen/*.png`, `*.wav` and `*.glb`."""
     root = Path(game_root)
     names = set()
     library = root / LIBRARY_FILE

@@ -217,8 +217,13 @@ def describe_accept(pick, name, folder):
 
 
 def accepted_line(pick, name, answer):
-    written = answer.get("png") or answer.get("wav")
-    size = f"{answer['width']}x{answer['height']}" if "width" in answer else f"{answer.get('seconds', 0):.2f} s"
+    written = answer.get("png") or answer.get("wav") or answer.get("file")
+    if "width" in answer:
+        size = f"{answer['width']}x{answer['height']}"
+    elif "triangles" in answer:
+        size = f"{answer['triangles']} triangles"
+    else:
+        size = f"{answer.get('seconds', 0):.2f} s"
     return f"accepted {name}: {written}, {size}"
 
 

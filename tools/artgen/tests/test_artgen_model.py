@@ -1,10 +1,12 @@
-"""The kind `model`: its presets, a run over the fake generator, the engine's verdict in the provenance and on the command line."""
+"""The kind `model`: its presets, a run over the fake generator, the engine's verdict in the provenance and on the command line, the
+bridge and the picks of a CI run."""
 
 import json
 import os
 import re
 import struct
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -13,13 +15,19 @@ ARTGEN_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ARTGEN_DIR))
 
 import artgen  # noqa: E402
+import artgen_bridge  # noqa: E402
 import artgen_comfyui  # noqa: E402
+import artgen_import  # noqa: E402
 import artgen_model  # noqa: E402
+import artgen_picks  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_service  # noqa: E402
 import comfyui_check  # noqa: E402
+import fake_bagi_ci  # noqa: E402
 from artgen_generators import FakeGenerator, GeneratorState, GeneratorStatus, RequestError, tiny_glb  # noqa: E402
+from test_artgen_bridge import WAIT_LIMIT_S, FakeEditor  # noqa: E402
 from test_artgen_headless import debug_stress_executable  # noqa: E402
+from test_artgen_import import ImportEditor  # noqa: E402
 
 WORKFLOW = "model_test"
 PRESET = {"preset": 1, "title": "Toy models", "workflow": WORKFLOW, "prompt": "a {subject}, toy"}
@@ -231,6 +239,69 @@ def test_check_judges_a_glb_by_the_engine_beside_a_png(tmp_path, capsys):
     assert artgen.main(["check", str(model), "--engine", str(tmp_path / "missing")]) == 1
     assert "not checked" in capsys.readouterr().out
     assert artgen.main(["check", str(tmp_path / "none.glb"), "--engine", str(tmp_path / "missing")]) == 2
+
+
+# --- the bridge
+
+
+def run_in_bridge(game, engine_program):
+    editor = FakeEditor(game)
+    bridge = artgen_bridge.Bridge(editor, FakeGenerator(), log=lambda *a: None, engine_program=engine_program)
+    bridge.tick()
+    bridge.tick()
+    editor.request("toy", "rook", count=1, seed=7)
+    deadline = time.monotonic() + WAIT_LIMIT_S
+    while editor.run["state"] in ("Queued", "Running") and time.monotonic() < deadline:
+        bridge.tick()
+        time.sleep(0.01)
+    assert editor.run["state"] == "Done", editor.run
+    return editor
+
+
+def test_the_bridge_reports_a_model_and_judges_it_by_its_own_program(game, tmp_path):
+    editor = run_in_bridge(game, stand_in(tmp_path, READS))
+    assert {row["name"]: row.get("kind") for row in editor.polls[-1]["presets"]}["toy"] == "model"
+    variant = editor.run["variants"][0]
+    assert variant["kind"] == "model" and variant["path"].endswith("rook_7.glb")
+    assert json.loads(Path(variant["provenance"]).read_text(encoding="utf-8"))["checks"]["passed"] is True
+
+
+@pytest.mark.parametrize("flags, program", [(["--engine", "of/the/flag"], "of/the/flag"), ([], "of/the/settings")])
+def test_the_bridge_takes_the_program_of_its_flag_else_of_the_settings(monkeypatch, flags, program):
+    comfyui_check.LOCAL_SETTINGS.write_text(json.dumps({"engineProgram": "of/the/settings"}), encoding="utf-8")
+    served = {}
+    monkeypatch.setattr(artgen_bridge, "serve", lambda *args, **options: served.update(options))
+    assert artgen_bridge.main(["--generator", "fake", *flags]) == 0
+    assert served["engine_program"] == program
+
+
+# --- the picks of a CI run
+
+
+@pytest.fixture
+def picked(tmp_path):
+    source_game = tmp_path / "source_game"
+    write_model_preset(source_game)
+    return fake_bagi_ci.make_source(tmp_path / "source", [("toy", "white rook", 1, 7)], source_game)
+
+
+def test_a_glb_pick_is_named_past_the_models_the_game_has(picked, tmp_path):
+    assets = tmp_path / "game" / "assets" / "artgen"
+    assets.mkdir(parents=True)
+    (assets / "White_Rook_1.glb").write_bytes(b"x")
+    picks = artgen_picks.find(picked)
+    assert [(pick.kind, pick.path.name) for pick in picks] == [("model", "white_rook_7.glb")]
+    assert artgen_picks.derive_names(picks, artgen_picks.taken_names(tmp_path / "game")) == ["white_rook_2"]
+
+
+def test_a_model_pick_is_accepted_by_name(picked, tmp_path, capsys):
+    editor = ImportEditor(tmp_path)
+    picks = artgen_picks.find(picked)
+    answers = artgen_import.import_picks(editor, picks, ["rook"])
+    assert [run["preset"]["workflow"] for run in editor.runs] == [WORKFLOW]
+    assert editor.runs[0]["variants"][0]["kind"] == "model"
+    assert [params for _, params, _ in editor.accepts] == [{"seed": 7, "name": "rook"}]
+    assert artgen.accepted_line(picks[0], "rook", answers[0]) == "accepted rook: assets/artgen/rook.glb, 4 triangles"
 
 
 # --- the engine itself

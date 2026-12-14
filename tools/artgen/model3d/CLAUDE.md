@@ -18,3 +18,9 @@ The engine judges a model, not Python: `artgen_model.check_model` runs `<program
 | No verdict: the program cannot be run, does not answer in time or answers something else | `passed: null`, `error`; it says nothing about the model |
 
 **The engine program** is any game executable: `--engine` of `artgen.py generate` and `check`, else `engineProgram` of the git-ignored `../local.json`. Without one a variant has no `checks` and `check` refuses a `.glb`. A program built before the mode starts the game instead, and the time limit ends it.
+
+The bridge takes `--engine` (else the same setting) once at its start and judges every run with it: a request of the control API never names a program to run.
+
+## Picks of a CI run
+
+A `.glb` pick is found, named and accepted by `name` like a sound (`../ci/CLAUDE.md`); its name may not be that of a model already in `assets/artgen`.
