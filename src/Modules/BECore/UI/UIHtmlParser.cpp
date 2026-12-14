@@ -1,22 +1,23 @@
 #include "UIHtmlParser.h"
 
 #include <BECore/UI/UIWebText.h>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
 
     namespace {
 
-        constexpr StringView HtmlSource = "html";
-        constexpr StringView CommentOpen = "<!--";
-        constexpr StringView CommentClose = "-->";
-        constexpr int HexBase = 16;
-        constexpr int DecimalBase = 10;
-        constexpr uint32_t MaxCodePoint = 0x10FFFF;
-        constexpr uint32_t FirstSurrogate = 0xD800;  // not characters: UTF-8 has no form for them
-        constexpr uint32_t LastSurrogate = 0xDFFF;
+        constexpr StringView kHtmlSource = "html";
+        constexpr StringView kCommentOpen = "<!--";
+        constexpr StringView kCommentClose = "-->";
+        constexpr int kHexBase = 16;
+        constexpr int kDecimalBase = 10;
+        constexpr uint32_t kMaxCodePoint = 0x10FFFF;
+        constexpr uint32_t kFirstSurrogate = 0xD800;  // not characters: UTF-8 has no form for them
+        constexpr uint32_t kLastSurrogate = 0xDFFF;
 
-        const char* const VoidElements[] = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"};
-        const char* const RawTextElements[] = {"style", "script"};
+        const char* const kVoidElements[] = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"};
+        const char* const kRawTextElements[] = {"style", "script"};
 
         bool IsOneOf(StringView tag, const char* const* names, size_t count) {
             for (size_t i = 0; i < count; ++i) {
@@ -28,11 +29,11 @@ namespace BECore {
         }
 
         bool IsVoidElement(StringView tag) {
-            return IsOneOf(tag, VoidElements, std::size(VoidElements));
+            return IsOneOf(tag, kVoidElements, std::size(kVoidElements));
         }
 
         bool IsRawTextElement(StringView tag) {
-            return IsOneOf(tag, RawTextElements, std::size(RawTextElements));
+            return IsOneOf(tag, kRawTextElements, std::size(kRawTextElements));
         }
 
         bool IsNameChar(char c) {
@@ -44,7 +45,7 @@ namespace BECore {
         }
 
         void AppendCodePoint(String& out, uint32_t codePoint) {
-            if (codePoint == 0 || codePoint > MaxCodePoint || (codePoint >= FirstSurrogate && codePoint <= LastSurrogate)) {
+            if (codePoint == 0 || codePoint > kMaxCodePoint || (codePoint >= kFirstSurrogate && codePoint <= kLastSurrogate)) {
                 out.push_back('?');
             } else if (codePoint < 0x80) {
                 out.push_back(static_cast<char>(codePoint));
@@ -95,7 +96,7 @@ namespace BECore {
                     const bool hex = entity.size() > 1 && (entity[1] == 'x' || entity[1] == 'X');
                     const StringView digits = entity.substr(hex ? 2 : 1);
                     uint32_t codePoint = 0;
-                    const auto [parsedEnd, error] = std::from_chars(digits.data(), digits.data() + digits.size(), codePoint, hex ? HexBase : DecimalBase);
+                    const auto [parsedEnd, error] = std::from_chars(digits.data(), digits.data() + digits.size(), codePoint, hex ? kHexBase : kDecimalBase);
                     known = !digits.empty() && error == std::errc{} && parsedEnd == digits.data() + digits.size();
                     if (known) {
                         AppendCodePoint(out, codePoint);
@@ -119,12 +120,12 @@ namespace BECore {
             void Run() {
                 UIHtmlNode root;
                 _document.nodes.push_back(std::move(root));
-                _current = UIHtmlDocument::RootIndex;
+                _current = UIHtmlDocument::kRootIndex;
                 _depths.push_back(0);
                 while (_pos < _html.size()) {
                     if (_html[_pos] != '<') {
                         ReadText();
-                    } else if (StartsWith(CommentOpen)) {
+                    } else if (StartsWith(kCommentOpen)) {
                         SkipComment();
                     } else if (StartsWith("<!") || StartsWith("<?")) {
                         SkipTo('>');
@@ -138,15 +139,15 @@ namespace BECore {
                         Advance(1);
                     }
                 }
-                if (!_stopped && _current != UIHtmlDocument::RootIndex) {
-                    _report.AddOnce(HtmlSource, _document.nodes[_current].line, Format("<{}> is never closed", _document.nodes[_current].tag.c_str()));
+                if (!_stopped && _current != UIHtmlDocument::kRootIndex) {
+                    _report.AddOnce(kHtmlSource, _document.nodes[_current].line, Format("<{}> is never closed", _document.nodes[_current].tag.c_str()));
                 }
             }
 
         private:
             /// Reports @p why at the current line and ends the read: the rest of the document is left out
             void Stop(String why) {
-                _report.AddOnce(HtmlSource, _line, std::move(why));
+                _report.AddOnce(kHtmlSource, _line, std::move(why));
                 _pos = _html.size();
                 _stopped = true;
             }
@@ -169,8 +170,8 @@ namespace BECore {
             }
 
             void SkipComment() {
-                const size_t end = _html.find(CommentClose, _pos + CommentOpen.size());
-                Advance(end == StringView::npos ? _html.size() - _pos : end + CommentClose.size() - _pos);
+                const size_t end = _html.find(kCommentClose, _pos + kCommentOpen.size());
+                Advance(end == StringView::npos ? _html.size() - _pos : end + kCommentClose.size() - _pos);
             }
 
             void SkipSpaces() {
@@ -179,11 +180,11 @@ namespace BECore {
                 }
             }
 
-            /// The index of the new child of the open element, or NoNode when the document has too many nodes (the read has stopped)
+            /// The index of the new child of the open element, or kNoNode when the document has too many nodes (the read has stopped)
             int AddNode(UIHtmlNode node) {
                 if (_document.nodes.size() > UIHtmlParser::kMaxNodes) {
                     Stop(Format("the document has more than {} elements and pieces of text: the rest is left out", UIHtmlParser::kMaxNodes));
-                    return UIHtmlNode::NoNode;
+                    return UIHtmlNode::kNoNode;
                 }
                 node.parent = _current;
                 const int index = static_cast<int>(_document.nodes.size());
@@ -221,16 +222,16 @@ namespace BECore {
                 while (_pos < _html.size() && IsNameChar(_html[_pos])) {
                     Advance(1);
                 }
-                const String name = UIWebText::ToLower(_html.substr(nameStart, _pos - nameStart));
+                const String name = AsciiText::ToLowerString(_html.substr(nameStart, _pos - nameStart));
                 SkipTo('>');
                 // Close the nearest open element of that name
-                for (int node = _current; node != UIHtmlDocument::RootIndex; node = _document.nodes[node].parent) {
+                for (int node = _current; node != UIHtmlDocument::kRootIndex; node = _document.nodes[node].parent) {
                     if (_document.nodes[node].tag == name) {
                         _current = _document.nodes[node].parent;
                         return;
                     }
                 }
-                _report.AddOnce(HtmlSource, _line, Format("</{}> closes nothing", name.c_str()));
+                _report.AddOnce(kHtmlSource, _line, Format("</{}> closes nothing", name.c_str()));
             }
 
             void ReadStartTag() {
@@ -241,7 +242,7 @@ namespace BECore {
                     Advance(1);
                 }
                 UIHtmlNode element;
-                element.tag = UIWebText::ToLower(_html.substr(nameStart, _pos - nameStart));
+                element.tag = AsciiText::ToLowerString(_html.substr(nameStart, _pos - nameStart));
                 bool selfClosing = false;
                 ReadAttributes(element, selfClosing);
 
@@ -252,7 +253,7 @@ namespace BECore {
                 }
                 const String tag = element.tag;
                 const int index = AddNode(std::move(element));
-                if (index == UIHtmlNode::NoNode || selfClosing || IsVoidElement(tag)) {
+                if (index == UIHtmlNode::kNoNode || selfClosing || IsVoidElement(tag)) {
                     return;
                 }
                 if (IsRawTextElement(tag)) {
@@ -283,7 +284,7 @@ namespace BECore {
                         Advance(1);
                     }
                     UIHtmlAttribute attribute;
-                    attribute.name = UIWebText::ToLower(_html.substr(nameStart, _pos - nameStart));
+                    attribute.name = AsciiText::ToLowerString(_html.substr(nameStart, _pos - nameStart));
                     SkipSpaces();
                     if (_pos < _html.size() && _html[_pos] == '=') {
                         Advance(1);
@@ -292,9 +293,9 @@ namespace BECore {
                     }
                     if (!attribute.name.empty()) {
                         if (element.attributes.size() >= UIHtmlParser::kMaxAttributes) {
-                            _report.AddOnce(HtmlSource, _line, Format("<{}> has more than {} attributes: the rest are left out", element.tag.c_str(), UIHtmlParser::kMaxAttributes));
+                            _report.AddOnce(kHtmlSource, _line, Format("<{}> has more than {} attributes: the rest are left out", element.tag.c_str(), UIHtmlParser::kMaxAttributes));
                         } else if (attribute.name.size() > UIHtmlParser::kMaxAttributeBytes || attribute.value.size() > UIHtmlParser::kMaxAttributeBytes) {
-                            _report.AddOnce(HtmlSource, _line, Format("an attribute of <{}> is longer than {} bytes: it is left out", element.tag.c_str(), UIHtmlParser::kMaxAttributeBytes));
+                            _report.AddOnce(kHtmlSource, _line, Format("an attribute of <{}> is longer than {} bytes: it is left out", element.tag.c_str(), UIHtmlParser::kMaxAttributeBytes));
                         } else {
                             element.attributes.push_back(std::move(attribute));
                         }
@@ -333,7 +334,7 @@ namespace BECore {
                     if (end == StringView::npos) {
                         break;
                     }
-                    if (UIWebText::ToLower(_html.substr(end, closing.size())) == closing) {
+                    if (AsciiText::ToLowerString(_html.substr(end, closing.size())) == closing) {
                         break;
                     }
                     ++end;
@@ -359,7 +360,7 @@ namespace BECore {
             UIWebReport& _report;
             size_t _pos = 0;
             uint32_t _line = 1;
-            int _current = UIHtmlDocument::RootIndex;
+            int _current = UIHtmlDocument::kRootIndex;
             bool _stopped = false;     ///< a limit ended the read: what is still open is not "never closed"
             Vector<uint32_t> _depths;  ///< per node, the number of elements open around it (the document node: 0)
         };
@@ -401,7 +402,7 @@ namespace BECore {
     UIHtmlDocument UIHtmlParser::Parse(StringView html, UIWebReport& report) {
         UIHtmlDocument document;
         if (html.size() > kMaxDocumentBytes) {
-            report.AddOnce(HtmlSource, 1, Format("the document is longer than {} bytes: the rest is left out", kMaxDocumentBytes));
+            report.AddOnce(kHtmlSource, 1, Format("the document is longer than {} bytes: the rest is left out", kMaxDocumentBytes));
             html = html.substr(0, kMaxDocumentBytes);
         }
         Reader(html, document, report).Run();

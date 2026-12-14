@@ -289,6 +289,7 @@ namespace BECore::Stress {
         line.AddNumber("batchBreakBoundary", summary.batchBreaks[+BatchBreak::Boundary]);
         line.AddNumber("batchBreakClip", summary.batchBreaks[+BatchBreak::Clip]);
         line.AddNumber("batchBreakFull", summary.batchBreaks[+BatchBreak::Full]);
+        line.AddNumber("batchBreakMaterial", summary.batchBreaks[+BatchBreak::Material]);
         line.AddNumber("batchBreakTexture", summary.batchBreaks[+BatchBreak::Texture]);
         line.AddNumber("batchBreakUnbatched", summary.batchBreaks[+BatchBreak::Unbatched]);
         line.AddInteger("batching", context.batching ? 1 : 0);

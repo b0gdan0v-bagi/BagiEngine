@@ -12,7 +12,8 @@ namespace BECore {
     CORE_ENUM(UICssPseudo, uint8_t, None, Hover, Active, Disabled, Checked)
 
     struct UICssDeclaration {
-        static constexpr uint32_t HtmlSource = 0xFFFFFFFFu;  ///< `sourceId` of a declaration from a `style=""` attribute
+        static constexpr uint32_t kHtmlSource = 0xFFFFFFFFu;  ///< `sourceId` of a declaration from a `style=""` attribute
+        [[deprecated("use kHtmlSource")]] static constexpr uint32_t HtmlSource = kHtmlSource;
 
         String property;  ///< lower case
         String value;
@@ -32,7 +33,7 @@ namespace BECore {
 
     struct UICssSelector {
         Vector<UICssCompound> compounds;  ///< left to right; the last one is the element itself
-        uint32_t specificity = 0;         ///< ids << 16 | classes and pseudo-classes << 8 | tags
+        uint32_t specificity = 0;         ///< ids << 16 | classes and pseudo-classes << 8 | tags; each field stops at 255
     };
 
     struct UICssRule {
@@ -65,7 +66,7 @@ namespace BECore {
      * and pseudo-elements, `@import`, `@font-face`, `@keyframes`, nested `@media`) is reported as an issue and left out. A declaration is kept as text; the
      * compiler decides whether it can apply it.
      *
-     * **Limits** (as in `UIHtmlParser`: a style sheet can be made as large as one likes). A sheet over its size, rules or declarations over theirs are one entry in
+     * **Limits** (as in `UIHtmlParser`: a style sheet can be made as large as one likes). A sheet over its size, or a compile (all its sheets) over the rules or declarations, is one entry in
      * the report and the rest of the sheet is left out (what was read stays); a block, a selector or a media query over its limit is left out with an entry, and the
      * sheet goes on after it.
      */
@@ -73,7 +74,7 @@ namespace BECore {
     public:
         /// Bytes of one style sheet read; the rest of a longer one is left out
         static constexpr size_t kMaxSheetBytes = 1024 * 1024;
-        /// Rules of one sheet (an `@media` block counts its own rules too), and declarations of all rules of one sheet
+        /// Rules of one compile (all its sheets; an `@media` block counts its own rules too), and declarations of all rules of one compile (inline `style=""` included)
         static constexpr size_t kMaxRules = 1024;
         static constexpr size_t kMaxDeclarations = 16 * 1024;
         static constexpr size_t kMaxDeclarationsPerRule = 256;

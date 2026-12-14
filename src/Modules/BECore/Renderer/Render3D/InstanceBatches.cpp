@@ -1,5 +1,6 @@
 #include "InstanceBatches.h"
 
+#include <BECore/Renderer/Material/MaterialResource.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 
@@ -19,7 +20,8 @@ namespace BECore {
         void Append(Vector<InstanceBatch>& draws, InstanceBatch draw, uint32_t position) {
             if (!draws.empty()) {
                 InstanceBatch& last = draws.back();
-                if (last.mesh == draw.mesh && last.texture == draw.texture && last.normalMap == draw.normalMap && last.surface == draw.surface && last.doubleSided == draw.doubleSided) {
+                if (last.mesh == draw.mesh && last.texture == draw.texture && last.normalMap == draw.normalMap && last.surface == draw.surface && last.doubleSided == draw.doubleSided &&
+                    last.material == draw.material) {
                     ++last.instanceCount;
                     return;
                 }
@@ -35,13 +37,16 @@ namespace BECore {
         const Material& material = instance.material;
         const bool cutout = material.alphaCutoff > 0.0f;
         const bool skinned = instance.mesh != nullptr && instance.mesh->JointCount() != 0;
+        const MaterialResource* const own = material.asset != nullptr && material.asset->HasOwnPipeline() ? material.asset : nullptr;
+        const bool keepsListOrder = own != nullptr && own->KeepsListOrder();
         return Key{.mesh = instance.mesh,
                    .texture = material.texture.Get(),
                    .normalMap = material.normalMap.Get(),
                    .surface = skinned || cutout || material.normalMap || material.doubleSided,
                    .doubleSided = material.doubleSided,
-                   .opaque = cutout || material.tint.a == kOpaqueAlpha,
-                   .skinned = skinned};
+                   .opaque = !keepsListOrder && (cutout || material.tint.a == kOpaqueAlpha),
+                   .skinned = skinned,
+                   .material = own};
     }
 
     bool InstanceBatches::HasSameKeys(Span<const MeshInstance> instances) const {
@@ -83,6 +88,9 @@ namespace BECore {
             }
             if (a.key.surface != b.key.surface) {
                 return b.key.surface;
+            }
+            if (a.key.material != b.key.material) {
+                return AddressOf(a.key.material) < AddressOf(b.key.material);
             }
             return a.index < b.index;
         });
@@ -194,7 +202,9 @@ namespace BECore {
             }
             const Key& key = _keys[index];
             const uint32_t position = AddData(instances[index], _firstJoints[index]);
-            Append(_litDraws, InstanceBatch{.mesh = key.mesh, .texture = key.texture, .normalMap = key.normalMap, .surface = key.surface, .doubleSided = key.doubleSided, .skinned = key.skinned},
+            Append(_litDraws,
+                   InstanceBatch{
+                       .mesh = key.mesh, .texture = key.texture, .normalMap = key.normalMap, .surface = key.surface, .doubleSided = key.doubleSided, .skinned = key.skinned, .material = key.material},
                    position);
             if (sameSet) {
                 Append(_shadowDraws, shadowDrawOf(key), position);

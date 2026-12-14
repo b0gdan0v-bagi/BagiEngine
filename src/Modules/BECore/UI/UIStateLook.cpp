@@ -6,10 +6,6 @@ namespace BECore {
 
     namespace {
 
-        unsigned char ShiftChannel(unsigned char channel, int delta) {
-            return static_cast<unsigned char>(std::clamp(static_cast<int>(channel) + delta, 0, 255));
-        }
-
         // A colour with no alpha has channels nobody sees; the blend takes them from the other end so the visible colour does not drift through them
         Color LerpColor(const Color& from, const Color& to, float t) {
             if (from.a == 0 && to.a != 0) {

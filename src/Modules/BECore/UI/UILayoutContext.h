@@ -22,10 +22,8 @@ namespace BECore {
         Rect worldBox;  ///< World canvases: the node's unturned box (NodeBox.h) in scene units
 
         [[nodiscard]] bool operator==(const UILayoutContext& other) const {
-            const auto same = [](const Rect& a, const Rect& b) { return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h; };
-            return outputWidth == other.outputWidth && outputHeight == other.outputHeight && pixelDensity == other.pixelDensity && displayScale == other.displayScale &&
-                   same(safeArea, other.safeArea) && userScale == other.userScale && sceneViewWidth == other.sceneViewWidth && sceneViewHeight == other.sceneViewHeight &&
-                   same(worldBox, other.worldBox);
+            return outputWidth == other.outputWidth && outputHeight == other.outputHeight && pixelDensity == other.pixelDensity && displayScale == other.displayScale && safeArea == other.safeArea &&
+                   userScale == other.userScale && sceneViewWidth == other.sceneViewWidth && sceneViewHeight == other.sceneViewHeight && worldBox == other.worldBox;
         }
     };
 

@@ -50,7 +50,9 @@ The camera button in the viewport's toolbar, or `F9`, saves the picture of the v
 
 The Asset Browser is also the place to drag a file onto the viewport: that adds a node made from it. The Game panel shows the actions and the state of a running game that can be controlled, and what it marks for the panel (`BE_REFLECT_FIELD`, `BE_FUNCTION`). Before Play it says `No game is active`. While the demo plays, the panel shows `Demo` with a Reset button, an action for each other scene that switches to it (such as `switch_scene scene=BoardScene`), the state, and an empty list of fields, since the demo marks nothing.
 
-There are more windows, and each is one menu item away: the Profiler (`Ctrl+Shift+P`), Pool Strings (the engine's table of names), File changes, Field Help (the texts of the tooltips), String Table and Theme Editor (the words and the colours of the screens; below), Activity (who is talking to the control API), Generate (pictures and sounds from an art service), Export, Attach (to another running game), History (`Edit` menu; section 5), Physics (below) and Preferences (`Ctrl+,`). Each has a `CLAUDE.md` next to its code, in `src/Widgets/`, for the exact rules.
+There are more windows, and each is one menu item away: the Profiler (`Ctrl+Shift+P`), Pool Strings (the engine's table of names), File changes, Shaders (below), Field Help (the texts of the tooltips), String Table and Theme Editor (the words and the colours of the screens; below), Activity (who is talking to the control API), Generate (pictures and sounds from an art service), Export, Attach (to another running game), History (`Edit` menu; section 5), Physics (below) and Preferences (`Ctrl+,`). Each has a `CLAUDE.md` next to its code, in `src/Widgets/`, for the exact rules.
+
+You can edit a shader (a `.slang` file in `config/shaders/`) while the editor runs on a desktop: save it, and the picture follows in a few seconds, with no restart. A shader that does not build changes nothing on the screen, because the engine keeps the last good one. The Shaders window (`View` menu) then lists the shader, the file and line, and the error, and its button opens the file there with the command of Preferences, "Open files with".
 
 The Theme Editor (`View` menu) edits the theme file of the game, `UIThemes.xml`. Pick a theme in the list and it becomes the theme of the running game; each colour token of it has a swatch and the four channels, and a change recolours the open screens at once. A token that the theme does not define itself shows the default theme's colour and is marked `(default)`: editing it defines the token in this theme. **Duplicate** adds a theme with the colours of the shown one under the name you typed. **Save** changes only what you edited, so the order and the comments of the file stay; **Revert** puts the file's colours back. If the file has `<contrast text="text" on="plate" min="4.5"/>` lines, the panel shows the ratio of each pair in the shown theme and marks the ones below their minimum with `Fail`; the lines belong to the game, and a file with none says so. The panel adds no token and deletes none, because the tokens are the names your screens use.
 
@@ -122,6 +124,54 @@ Most rows of the inspector are a number, a checkbox, a line of text or a list. S
 - **A node** has a button that opens the tree of the scene. The demo has one: `emitterNode` of the `DemoControlsComponent` on the node `Panel`. The field holds the node's name only, so the list and the button's tooltip warn you when no node, or more than one, has that name.
 
 The same editors appear in the Config Editor's typed view. A field gets one by its type (a colour, a point) or by a mark in the code: `asset(Texture)`, `drawer(sprite)` or `drawer(node)` in its `BE_FIELD_ATTRS` ([Config and reflection](config-and-reflection.md)). A game adds an editor of its own with `RegisterFieldDrawer`, for a type or for a name that a field asks for; `src/Widgets/FieldDrawers/CLAUDE.md` shows how.
+
+### Materials
+
+A material says how something is drawn: a shader, how it is blended and the values the shader reads. It is a file whose name ends in `.material.xml`, kept under `assets` or `config`, and one file serves every object that names it.
+
+There are two kinds. A **sprite material** is for a flat picture, and its shader is a sprite shader. The engine ships four in `assets/materials/`:
+
+- `SpriteFlash` paints the picture over with one colour.
+- `SpriteGrayscale` takes its colour away.
+- `SpriteDissolve` burns it away in patches with a lit edge.
+- `SpriteOutline` draws a line around what is opaque. It stays inside the picture's own rectangle, so the picture needs a transparent border.
+
+The Vulkan, SDL GPU and WebGL renderers draw them. The `SDL_Renderer` backend, which headless runs use, draws the plain picture. To give one other values, copy the file into your game under a new name and set them there:
+
+<!-- illustration: a game's own copy of a stock material with another colour -->
+```xml
+<Material shader="SpriteFlash">
+  <parameters>
+    <item name="color" x="1" y="0.2" z="0.2"/>
+  </parameters>
+</Material>
+```
+
+A **surface material** is for a 3D shape or model. None ships with the engine, so this one is made up:
+
+<!-- illustration: the engine ships no surface material, this is one a game would write -->
+```xml
+<Material cull="None">
+  <parameters>
+    <item name="tint" x="0.2" y="0.6" z="0.9" w="1"/>
+  </parameters>
+  <textures>
+    <item name="baseColor" texturePath="assets/water.png"/>
+  </textures>
+</Material>
+```
+
+A root with no `shader` is the engine's lit surface. `tint` is a colour written as you pick it, and whatever a file leaves out has the default.
+
+**Assign it.** For a sprite material: pick a node with a sprite renderer, or the `UIImageComponent` of a UI element, open **material** and pick the file in its `materialPath` field. The `x` below it is this object's own strength of the effect, added to the material's, so two objects with one material can differ. On a sprite renderer a clip can animate it; on a UI element it cannot.
+
+For a surface material: write the file, pick a node with a mesh or a model renderer, and pick the file in its `materialPath` field.
+
+**Edit it.** Double-click the file in the Asset Browser. Its window has the shader, cull, blend and the two depth switches, then a widget for each value and each texture of the shader: a swatch for a colour, numbers you drag, and the two picking buttons for a texture (a file or a sprite; picking one clears the other). A sprite material reads neither cull nor the depth switches, and has no picking buttons for the picture it is drawn on, which the object gives. Whatever uses the file changes while you drag. Letting go makes one undo step, and **Save** writes the file and keeps its comments. A small button next to a value the file sets takes it out of the file, back to the default. A name that the file sets and the shader does not have is listed at the bottom, where you can remove it. A control client edits the same document, so what it writes shows in the window.
+
+**Watch it.** Above the values the window shows the material. A sprite material is drawn flat on **Picture**: with none picked, a disc in four colours with room around it, so that an outline has somewhere to go. The four **Values** sliders are the `x y z w` of one object; try them here, they are not written to the file. A renderer that draws no materials shows the plain picture and says so. (Seen in an editor with a hidden window on a Mac: the outline on the disc, and the first slider burning the dissolve material away. Not observed: picking a picture.)
+
+For a surface material it draws a shape, chosen in **Shape**: a sphere, a cube, a flat square that faces you, or `Model`, which asks you to pick a model file. Drag the picture to turn it. It follows every change, unsaved ones too. It is lit by the light of the active scene, so you see the colours as that scene would, without shadows. The shape is not part of the file. (Seen in a headless editor: the window of a file like the one above, with its widgets. Seen in an editor with a hidden window on a Mac: the sphere, the cube and the square in the colour of `tint`, and a drag that turns the cube. Not observed: assigning a file to a node, picking a model, the picture during a drag of a value, and dragging, picking and saving the values, which are read from the code and its tests.)
 
 ## 3. A small task: make the fountain stronger
 
@@ -206,7 +256,7 @@ What is different. The writer built the page (`web-editor`) and drove it in a he
 - **Two builds.** The page notes which build your edits were made on (the commits it was built from and its content version) in a small record kept with them, written with the first save that reaches the browser's storage. When you open a page of another build than that record (a newer deploy of the same game and address), the notice is replaced by a window titled `Your edits are from another build`, which says that the files of your edits still win over the new content. It has three buttons: **Export Changes** (the same as the menu item; the window stays open), **Discard My Edits** (closes it and asks the usual confirmation) and **Keep Editing**. The page never drops your edits by itself. Keep Editing leaves the record as it is, so the export keeps naming the older build until you discard; `apply_edits.py` then compares your files with that build, which is how it tells your change from the newer deploy's. A page that finds edits but no record (they were made before pages wrote one) shows a window titled `Your edits may be from another build` instead, and its export names the page's own build, which may be wrong: check the result before you apply it. Seen, with a script on a page of the editor build whose `manifest.json` was served with other commits after a reload: the record was stored with the first flush and read back after a reload as the same build; on the page of the other build the page said `changed` with a text that names the first seven digits of both builds, the export named the older build, and the discard left an empty layer recorded on the new one. Not observed: the window and its buttons (they are drawn on the canvas), a real deploy, and the window for edits with no record.
 - **The game waits for Play**, as in the desktop editor: until then the scene stands as its file has it. Not observed.
 - **The same panels** of the `Scene` workspace, in a page 1600 pixels wide. Seen: the Scene Editor is narrow there and its Inspector is cut off at the right; drag the border between the panels to give it room.
-- **Hidden:** Generate, Export, File changes and the Profiler's Chrome trace, because each needs a program or a folder that a page does not have. Attach is hidden as well: a page opens no link to another program. The viewport has no camera button, because a file that a page writes is gone at the next reload. Preferences has no "Open files with".
+- **Hidden:** Generate, Export, File changes, Shaders and the Profiler's Chrome trace, because each needs a program or a folder that a page does not have. Attach is hidden as well: a page opens no link to another program. The viewport has no camera button, because a file that a page writes is gone at the next reload. Preferences has no "Open files with".
 - **The keys.** `Ctrl` or `Cmd` with `S`, `P`, `,` and the other chords of the table above work, and the page stops the browser's own reaction to them (so `Cmd+S` does not open the browser's save dialog). On a Mac page `Cmd` is the editor's `Ctrl`: in the run, a press of `Control+S` did nothing, and the Save button worked. `Ctrl+C`, `V` and `X` are left to the browser, because it allows the clipboard only after a gesture of yours. `Ctrl+W`, `T`, `N` and `Q` belong to the browser and cannot be hotkeys.
 - **File > Quit** ends the game and leaves the page stopped until you reload it. A phone is not a target.
 

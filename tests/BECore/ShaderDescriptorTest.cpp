@@ -15,6 +15,7 @@ namespace BECore::Tests {
         constexpr StringView kGood = "<Shader source=\"Lit3D.slang\" vertexEntry=\"vsMain\" fragmentEntry=\"fsMain\">\n"
                                      "  <defines><item value=\"SHADOWED\"/><item value=\"LEVELS=4\"/></defines>\n"
                                      "  <webGlDefines><item value=\"BAGI_STORAGE_TEXTURE\"/></webGlDefines>\n"
+                                     "  <parameters><item name=\"tint\" x=\"1\" y=\"0.5\" w=\"1\" color=\"true\"/><item name=\"gloss\" x=\"0.25\"/></parameters>\n"
                                      "</Shader>\n";
 
     }  // namespace
@@ -29,6 +30,12 @@ namespace BECore::Tests {
         ASSERT_EQ(read->defines.size(), 2u);
         EXPECT_EQ(read->defines[1], "LEVELS=4");
         ASSERT_EQ(read->webGlDefines.size(), 1u);
+        ASSERT_EQ(read->parameters.size(), 2u);
+        EXPECT_EQ(read->parameters[0].name, "tint");
+        EXPECT_EQ(read->parameters[0].y, 0.5f);
+        EXPECT_EQ(read->parameters[0].z, 0.0f);
+        EXPECT_TRUE(read->parameters[0].color);
+        EXPECT_FALSE(read->parameters[1].color);
     }
 
     TEST(ShaderDescriptorTest, ADepthOnlyShaderHasNoFragmentEntry) {
@@ -54,6 +61,10 @@ namespace BECore::Tests {
             {"<Shader source=\"A.slang\" vertexEntry=\"vsMain\"><defines><item value=\"X=\"/></defines></Shader>", "not NAME or NAME=value"},
             {"<Shader source=\"A.slang\" vertexEntry=\"vsMain\"><webGlDefines><item value=\"X Y\"/></webGlDefines></Shader>", "webGlDefines[0]"},
             {"<Shader source=\"A.slang\" vertexEntry=\"vsMain\"><sources/></Shader>", "sources"},
+            {"<Shader source=\"A.slang\" vertexEntry=\"vsMain\"><parameters><item x=\"1\"/></parameters></Shader>", "not a field name"},
+            {"<Shader source=\"A.slang\" vertexEntry=\"vsMain\"><parameters><item name=\"a\"/><item name=\"a\"/></parameters></Shader>", "listed twice"},
+            {"<Shader source=\"A.slang\" vertexEntry=\"vsMain\"><parameters><item name=\"a\" x=\"much\"/></parameters></Shader>", "much"},
+            {"<Shader source=\"A.slang\" vertexEntry=\"vsMain\"><parameters><item name=\"a\" colour=\"true\"/></parameters></Shader>", "colour"},
             {"<Config source=\"A.slang\" vertexEntry=\"vsMain\"/>", "root element"},
             {"<Shader source=\"A.slang\" vertexEntry=\"vsMain\"", "not XML"},
         };

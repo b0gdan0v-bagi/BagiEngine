@@ -1,10 +1,12 @@
 #include "AssetInspectorRegistry.h"
 
 #include <BECore/File/Path.h>
+#include <BECore/Renderer/Material/MaterialAsset.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/AssetInspector/ConfigAssetInspector.h>
 #include <Widgets/AssetInspector/FontAssetInspector.h>
+#include <Widgets/AssetInspector/MaterialAssetInspector.h>
 #include <Widgets/AssetInspector/ModelAssetInspector.h>
 #include <Widgets/AssetInspector/NodeAssetInspector.h>
 #include <Widgets/AssetInspector/SkeletonAssetInspector.h>
@@ -43,6 +45,7 @@ namespace BECore {
             AddBuiltIn<NodeAssetInspector>(types, AssetKind::Node);
             // Not `.skeleton.bin`: its extension `.bin` would put every binary file into the Asset Browser, and a binary skeleton is cooked from the xml
             AddBuiltInSuffix<SkeletonAssetInspector>(types, ".skeleton.xml");
+            AddBuiltInSuffix<MaterialAssetInspector>(types, kMaterialFileSuffix);
         }
 
         bool TakesSameFiles(const AssetInspectorType& left, const AssetInspectorType& right) {

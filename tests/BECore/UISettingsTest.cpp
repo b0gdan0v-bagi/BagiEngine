@@ -1,9 +1,11 @@
+#include <BECore/Format/Format.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UISettings.h>
 #include <Common/EngineEnvironment.h>
 #include <gtest/gtest.h>
+#include <limits>
 
 namespace BECore::Tests {
 
@@ -71,6 +73,24 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(settings.userScale, 1.5f);
         EXPECT_FLOAT_EQ(settings.minTouchSize, 44.0f);
         EXPECT_FLOAT_EQ(settings.hotReloadInterval, 2.0f);
+    }
+
+    TEST(UISettingsPureTest, ANumberThatIsNotFiniteKeepsTheDefault) {
+        const UISettings defaults;
+        for (const char* number : {"nan", "inf", "-inf"}) {
+            SCOPED_TRACE(number);
+            const String xml = Format(R"(<UIConfig userScale="{0}" minTouchSize="{0}" hotReloadInterval="{0}" stateTransition="{0}"/>)", number);
+            const UISettings settings = Parse(xml.c_str());
+
+            EXPECT_FLOAT_EQ(settings.userScale, defaults.userScale);
+            EXPECT_FLOAT_EQ(settings.minTouchSize, defaults.minTouchSize);
+            EXPECT_FLOAT_EQ(settings.hotReloadInterval, defaults.hotReloadInterval);
+            EXPECT_FLOAT_EQ(settings.stateTransition, defaults.stateTransition);
+        }
+    }
+
+    TEST(UISettingsPureTest, AUserScaleThatIsNotANumberIsTheDefaultOne) {
+        EXPECT_FLOAT_EQ(UISettings::ClampUserScale(std::numeric_limits<float>::quiet_NaN()), UISettings{}.userScale);
     }
 
     TEST(UISettingsPureTest, ZeroTurnsHotReloadOffAndANegativeIntervalIsZero) {

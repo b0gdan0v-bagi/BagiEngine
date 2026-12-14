@@ -175,8 +175,10 @@ namespace BECore {
                 shared = &MakeModel(renderer, resource);
             }
             if (shared->data) {
+                const size_t first = _scene3D.instances.size();
                 shared->data->AppendInstances(resource->GetData(), component->GetNodeMatrices(), component->GetSkinPalettes(), GetSpatialWorld(component->GetNode()), _scene3D.instances,
                                               &_scene3D.camera);
+                component->OverrideMaterials({_scene3D.instances.data() + first, _scene3D.instances.size() - first});
             }
         }
         DropUnused(renderer);
@@ -184,10 +186,15 @@ namespace BECore {
             return false;
         }
 
-        const DirectionalLightComponent* const light = FindShown(_lights);
-        _scene3D.light = light != nullptr ? light->MakeLight() : DirectionalLight{};
-        _scene3D.ambient = light != nullptr ? light->MakeAmbient() : Ambient{};
+        const Lights3D lights = FindLights();
+        _scene3D.light = lights.light;
+        _scene3D.ambient = lights.ambient;
         return true;
+    }
+
+    Lights3D SceneSpatialSystem::FindLights() const {
+        const DirectionalLightComponent* const light = FindShown(_lights);
+        return light != nullptr ? Lights3D{light->MakeLight(), light->MakeAmbient()} : Lights3D{};
     }
 
     Optional<SpatialHit> SceneSpatialSystem::PickAt(const Vec2& outputPoint, SpatialPickKind kind) const {
@@ -412,6 +419,7 @@ namespace BECore {
 
     void SceneSpatialSystem::RemoveRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>) {
         RemoveFrom(_renderers, component);
+        _scene3D.instances.clear();
         _targetPick.reset();
     }
 
@@ -429,6 +437,10 @@ namespace BECore {
     void SceneSpatialSystem::OnModelChanged(PassKey<ModelRendererComponent>) {
         _scene3D.instances.clear();
         _targetPick.reset();
+    }
+
+    void SceneSpatialSystem::OnMaterialChanged(PassKey<MeshRendererComponent>) {
+        _scene3D.instances.clear();
     }
 
     void SceneSpatialSystem::AddCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>) {

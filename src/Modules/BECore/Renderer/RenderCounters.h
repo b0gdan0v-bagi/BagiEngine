@@ -7,12 +7,12 @@
 
 namespace BECore {
 
-    /// Why a batch was submitted (IRenderer::Flush()). `Texture`: the next draw has another texture, or none against one. `Blend`: the same
-    /// texture under another blend mode. `Full`: kMaxBatchQuads or kMaxBatchVertices. `Clip`: the clip changes. `Unbatched`: a draw made at once follows.
-    /// `Boundary`: everything else (the end of a pass, frame or target, a clear, a present, a capture, ImGui, a counters pause, batching off).
-    CORE_ENUM(BatchBreak, uint8_t, Texture, Blend, Full, Clip, Unbatched, Boundary)
+    /// Why a batch was submitted (IRenderer::Flush()). `Texture`: the next draw has another texture, or none against one. `Material`: the same
+    /// texture with another sprite material, or one against none. `Blend`: the same texture and material under another blend mode. `Full`: kMaxBatchQuads or kMaxBatchVertices. `Clip`: the clip
+    /// changes. `Unbatched`: a draw made at once follows. `Boundary`: everything else (the end of a pass, frame or target, a clear, a present, a capture, ImGui, a counters pause, batching off).
+    CORE_ENUM(BatchBreak, uint8_t, Texture, Blend, Full, Clip, Unbatched, Boundary, Material)
 
-    inline constexpr size_t kBatchBreakCount = 6;
+    inline constexpr size_t kBatchBreakCount = 7;
     static_assert(kBatchBreakCount == EnumUtils<BatchBreak>::Count(), "kBatchBreakCount follows BatchBreak");
 
     /// What a renderer drew and uploaded since the counters were last taken (IRenderer::TakeRenderCounters)

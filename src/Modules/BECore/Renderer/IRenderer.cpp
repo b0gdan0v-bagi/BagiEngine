@@ -2,6 +2,7 @@
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Renderer/Material/MaterialResource.h>
 #include <Generated/IRenderer.gen.hpp>
 
 namespace BECore {
@@ -67,6 +68,22 @@ namespace BECore {
         return taken;
     }
 
+    void IRenderer::SetDrawMaterial(const DrawMaterial& material) {
+        const bool drawn = material.resource != nullptr && CanDrawMaterials() && material.resource->PrepareForSprite();
+        _material = drawn ? material : DrawMaterial{};
+    }
+
+    BlendMode IRenderer::GetDrawBlendMode() const {
+        const BlendMode own = _material.resource != nullptr ? _material.resource->GetAsset().blend : BlendMode::Alpha;
+        return own != BlendMode::Alpha ? own : _blendMode;
+    }
+
+    void IRenderer::StartBatch(RenderBatch& batch, ITexture* texture) const {
+        batch.texture = IntrusivePtr<ITexture>(texture);
+        batch.material = IntrusivePtr<MaterialResource>(_material.resource);
+        batch.blend = GetDrawBlendMode();
+    }
+
     RenderQuad IRenderer::MakeQuad(ITexture* texture, const Rect* srcRect, const Rect& rect, const Color& color, const DrawTransform& transform) const {
         const ViewTransform& view = _viewTransform;
         RenderQuad quad;
@@ -129,9 +146,8 @@ namespace BECore {
         if (!uvs) {
             return;
         }
-        _immediate.texture = IntrusivePtr<ITexture>(quad.texture);
-        _immediate.blend = _blendMode;
-        _immediate.AddQuad(quad.MakeCorners(), *uvs, quad.color);
+        StartBatch(_immediate, quad.texture);
+        _immediate.AddQuad(quad.MakeCorners(), *uvs, quad.color, _material.values);
         IRenderer::DrawGeometryNow(_immediate);
         _immediate.Reset();
     }
@@ -159,15 +175,15 @@ namespace BECore {
             }
             Flush(BatchBreak::Unbatched);
         }
-        _immediate.texture = IntrusivePtr<ITexture>(texture);
-        _immediate.blend = _blendMode;
+        StartBatch(_immediate, texture);
         AppendTriangles(_immediate, vertices, triangles, translateX, translateY);
         DrawGeometryNow(_immediate);
         _immediate.Reset();
     }
 
     void IRenderer::AppendTriangles(RenderBatch& batch, Span<const GeometryVertex> vertices, Span<const int> triangles, float translateX, float translateY) const {
-        const int first = static_cast<int>(batch.vertices.size());
+        const size_t firstVertex = batch.vertices.size();
+        const int first = static_cast<int>(firstVertex);
         for (const GeometryVertex& vertex : vertices) {
             batch.vertices.push_back(GeometryVertex{(vertex.x + translateX) * _viewTransform.scale + _viewTransform.offsetX, (vertex.y + translateY) * _viewTransform.scale + _viewTransform.offsetY,
                                                     ApplyOpacity(vertex.color), vertex.u, vertex.v});
@@ -175,6 +191,7 @@ namespace BECore {
         for (const int index : triangles) {
             batch.indices.push_back(first + index);
         }
+        batch.AddMaterialData(firstVertex, _material.values);
     }
 
     void IRenderer::DrawGeometryNow(const RenderBatch& draw) {
@@ -188,28 +205,31 @@ namespace BECore {
     void IRenderer::AppendQuad(const RenderQuad& quad) {
         const Optional<Array<Vec2, 4>> uvs = quad.MakeUvs();
         if (uvs && OpenBatch(quad.texture, uvs->size(), 1)) {
-            _batch.AddQuad(quad.MakeCorners(), *uvs, quad.color);
+            _batch.AddQuad(quad.MakeCorners(), *uvs, quad.color, _material.values);
             CountPrimitive(kQuadTriangles);
         }
     }
 
     bool IRenderer::OpenBatch(ITexture* texture, size_t vertexCount, uint32_t quads) {
-        const BlendMode blend = _blendMode;
         const bool open = !_batch.IsEmpty();
         const bool sameTexture = open && _batch.texture.Get() == texture;
-        const bool sameKey = sameTexture && _batch.blend == blend;
+        const bool sameMaterial = sameTexture && _batch.material.Get() == _material.resource;
+        const bool sameKey = sameMaterial && _batch.blend == GetDrawBlendMode();
         // Asked when a draw opens a batch for a texture; a refused one is dropped without disturbing the batch that is open
         if (!sameKey && texture != nullptr && !CanDrawTexture(*texture)) {
             return false;
         }
-        if (open && !sameKey) {
-            Flush(sameTexture ? BatchBreak::Blend : BatchBreak::Texture);
+        if (open && !sameTexture) {
+            Flush(BatchBreak::Texture);
+        } else if (open && !sameMaterial) {
+            Flush(BatchBreak::Material);
+        } else if (open && !sameKey) {
+            Flush(BatchBreak::Blend);
         } else if (open && (_batch.quads + quads > kMaxBatchQuads || _batch.vertices.size() + vertexCount > kMaxBatchVertices)) {
             Flush(BatchBreak::Full);
         }
         if (_batch.IsEmpty()) {
-            _batch.texture = IntrusivePtr<ITexture>(texture);
-            _batch.blend = blend;
+            StartBatch(_batch, texture);
         }
         return true;
     }

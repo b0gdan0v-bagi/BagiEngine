@@ -47,4 +47,10 @@ namespace BECore {
             return changed;
         }
     };
+
+    /// Whether two colors have the same four channels (Color has no `operator==`)
+    [[nodiscard]] constexpr bool ColorsEqual(const Color& a, const Color& b) {
+        return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+    }
+
 }  // namespace BECore

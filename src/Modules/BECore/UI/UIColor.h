@@ -33,9 +33,18 @@ namespace BECore {
             return !token.Empty();
         }
 
+        [[deprecated("use HasToken")]] [[nodiscard]] constexpr bool IsToken() const {
+            return HasToken();
+        }
+
+        /// Whether the colour paints anything: a token does (its theme decides the channels), a literal does with a non-zero alpha
+        [[nodiscard]] constexpr bool IsVisible() const {
+            return HasToken() || a != 0;
+        }
+
         /// The same channels and the same token. (ColorsEqual() looks at the channels only)
         [[nodiscard]] constexpr bool operator==(const UIColor& other) const {
-            return r == other.r && g == other.g && b == other.b && a == other.a && token == other.token;
+            return ColorsEqual(*this, other) && token == other.token;
         }
 
         /// The inspector edits the channels; an edit makes it a literal colour, so the token that would overwrite the channels at the next draw is dropped (an edit of a token is a
@@ -49,15 +58,14 @@ namespace BECore {
         }
     };
 
-    /// @p color with every channel moved by @p delta (clamped to 0..255), the alpha kept: the lighter and darker states of a control are derived with it
-    [[nodiscard]] inline Color ShiftColor(const Color& color, int delta) {
-        const auto shift = [delta](unsigned char channel) { return static_cast<unsigned char>(std::clamp(static_cast<int>(channel) + delta, 0, 255)); };
-        return {shift(color.r), shift(color.g), shift(color.b), color.a};
+    /// One channel of ShiftColor(), for a caller that moves the alpha too
+    [[nodiscard]] inline unsigned char ShiftChannel(unsigned char channel, int delta) {
+        return static_cast<unsigned char>(std::clamp(static_cast<int>(channel) + delta, 0, 255));
     }
 
-    /// Whether two colors have the same four channels (Color has no `operator==`)
-    [[nodiscard]] inline bool ColorsEqual(const Color& a, const Color& b) {
-        return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+    /// @p color with every channel moved by @p delta (clamped to 0..255), the alpha kept: the lighter and darker states of a control are derived with it
+    [[nodiscard]] inline Color ShiftColor(const Color& color, int delta) {
+        return {ShiftChannel(color.r, delta), ShiftChannel(color.g, delta), ShiftChannel(color.b, delta), color.a};
     }
 
     /// @p color with its alpha multiplied by @p factor (0..1): the disabled look of a control
@@ -70,16 +78,28 @@ namespace BECore {
     inline constexpr int kPressDarken = 36;        ///< taken from every channel while pressed (the pointer still over the control)
     inline constexpr float kDisabledAlpha = 0.5f;  ///< the share of its alpha a disabled control keeps
 
+    /// What a control derives its looks from where nothing gives it a colour
+    inline constexpr Color kWhite{255, 255, 255, 255};
+
     /// The fill of a switched-on or filled part (the toggle's track while on, the progress bar's filled part, the slider's track before the thumb) when a file sets no `fillColor`.
     /// Shared by those controls; a control that wants another fallback adds a constant of its own
     inline constexpr Color kFillFallback{60, 160, 90, 255};
+
+    namespace UIText {
+
+        /// The attribute text of @p color: `@name` for a token, else FormatColor()
+        [[nodiscard]] inline String FormatColorRef(const UIColor& color) {
+            return FormatColorRef(color, color.token);
+        }
+
+    }  // namespace UIText
 
     namespace Ser {
 
         template <>
         struct DataAccessor<UIColor> {
             static void Save(ISerializer& s, const UIColor& value, StringView key) {
-                const String text = UIText::FormatColorRef(value, value.token);
+                const String text = UIText::FormatColorRef(value);
                 s.WriteAttribute(key, StringView(text));
             }
 

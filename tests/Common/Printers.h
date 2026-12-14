@@ -41,7 +41,7 @@ namespace BECore {
         *os << "\")";
     }
 
-    /// Color has no `operator==`: compare with `EXPECT_PRED2(ColorsEqual, a, b)` (UI/UIColor.h), which prints both through this
+    /// Color has no `operator==`: compare with `EXPECT_PRED2(ColorsEqual, a, b)` (Math/Color.h), which prints both through this
     inline void PrintTo(const Color& value, std::ostream* os) {
         *os << "Color{" << static_cast<int>(value.r) << ", " << static_cast<int>(value.g) << ", " << static_cast<int>(value.b) << ", " << static_cast<int>(value.a) << "}";
     }

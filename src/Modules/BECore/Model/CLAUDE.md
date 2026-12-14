@@ -21,7 +21,7 @@ Only what the `.glb` itself holds is read. Refused: a buffer with a `uri` or a s
 
 - Meshes keep the order and number of the file's, so an index of the file names the same mesh; one may end up with no primitive.
 - A primitive is a `MeshData` the 3D renderer takes, with its skin influences beside it (the layout of `Vertex3D` is a GPU format and does not grow for skins). Without normals it gets flat ones, so its vertices are no longer shared.
-- A material is its base colour and normal map; metallic, roughness, emissive and occlusion are not read. Images stay encoded (PNG or JPEG, told by their bytes, not by `mimeType`): decoding is the renderer side's.
+- A material is its base colour and normal map and the metallic, roughness and emissive factors, which nothing draws with yet; their textures and occlusion are not read. Images stay encoded (PNG or JPEG, told by their bytes, not by `mimeType`): decoding is the renderer side's.
 - `nodes` is the whole hierarchy of the file with **every parent before its children**, so one pass composes it. This is not the file's order: whatever names a node (a skin, a channel) is remapped on import. A file's `scenes` are not read.
 - A skin has at most `kMaxSkinJoints` joints, because its matrices go to a vertex shader in one block and phones and WebGL2 keep those small. A mesh and its skin meet on a node, where the influences are checked against the joints; a skin's joints stay in the file's order, since the influences index that list.
 - A clip animates the translation, rotation and scale of nodes, never one whose transform is a `matrix`. Clips, skins and meshes keep the file's order.
@@ -63,6 +63,7 @@ One `ModelRenderData` per model and renderer holds the meshes and textures; ever
 
 Given a camera, `AppendInstances()` draws of a node with levels the one its **screen size** asks for: the share of the picture's height that the diameter of the sphere around level 0 (the world box of its primitives, in the pose) covers (`Camera3D::ScreenSize()`). That is the first level whose value of `screenSizes` the size reaches, and nothing below the last. Without a camera, as in the asset preview, it is level 0. There is no margin at a threshold.
 
+- Each material of the file, and the default one, is a `MaterialResource` in memory (`Renderer/Material/CLAUDE.md`) that lives as long as the render data; a primitive's `Material` is what its `Apply()` gives, so `Material::asset` names it.
 - A primitive gets only the forms its nodes ask for: skinned for a node with a skin, rigid for a node without one (and for a primitive without influences). A skinned instance takes the model's matrix and its skin's palette, a rigid one the model's matrix times its node's.
 - `Opaque` ignores alpha: the tint's is 255, and so is that of an image only opaque materials show (one that a masked or blended material shows too keeps its own). `Mask` is a cutout, and one with a cutoff of 0 is `Opaque`. `Blend` has a tint alpha below 255, so it is drawn in list order, unsorted.
 - A cutout casts a solid shadow, and textures clamp to the edge, like every engine texture.

@@ -14,12 +14,13 @@ namespace BECore {
 
     /// A node of a parsed HTML document: an element (`tag` is set) or a piece of text. Nodes refer to each other by index into UIHtmlDocument::nodes
     struct UIHtmlNode {
-        static constexpr int NoNode = -1;
+        static constexpr int kNoNode = -1;
+        [[deprecated("use kNoNode")]] static constexpr int NoNode = kNoNode;
 
         String tag;   ///< lower case; empty for a text node and for the document node
         String text;  ///< a text node: its characters with the entities decoded (the text of `<style>` is raw)
         Vector<UIHtmlAttribute> attributes;
-        int parent = NoNode;
+        int parent = kNoNode;
         Vector<int> children;
         uint32_t line = 0;
 
@@ -37,7 +38,8 @@ namespace BECore {
 
     /// A parsed document: `nodes[0]` is the document node, a parent always comes before its children
     struct UIHtmlDocument {
-        static constexpr int RootIndex = 0;
+        static constexpr int kRootIndex = 0;
+        [[deprecated("use kRootIndex")]] static constexpr int RootIndex = kRootIndex;
         Vector<UIHtmlNode> nodes;
     };
 

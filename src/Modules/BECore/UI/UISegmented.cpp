@@ -1,28 +1,18 @@
 #include "UISegmented.h"
 
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/UI/UIChoice.h>
-#include <BECore/UI/UIVars.h>
 #include <Generated/UISegmented.gen.hpp>
 
 namespace BECore {
 
     StringView UISegmented::GetSelectedValue() const {
-        if (bind.Empty()) {
-            return {};
-        }
-        return CoreManager::GetUIVars().Get(bind);
+        return UIChoice::GetBoundValue(bind);
     }
 
     void UISegmented::SyncChildren() {
         const StringView chosen = GetSelectedValue();
-        for (const auto& child : children) {
-            if (!UIChoice::IsOption(*child)) {
-                continue;
-            }
-            child->selected = !chosen.empty() && UIChoice::GetValue(*child).ToStringView() == chosen;
-            child->groupDisabled = disabled;
-        }
+        // Every option with the value is selected, not only the first
+        UIChoice::SyncOptions(*this, [chosen](const UIElement& option) { return UIChoice::HasValue(option, chosen); }, disabled);
     }
 
     void UISegmented::DrawSelf(IRenderer& renderer) {

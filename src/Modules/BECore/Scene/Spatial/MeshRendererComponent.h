@@ -6,6 +6,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/Material.h>
 #include <BECore/Resource/ResourceHandle.h>
 #include <BECore/Scene/IComponent.h>
@@ -17,10 +18,12 @@ namespace BECore {
 
     class SceneSpatialSystem;
 
-    /// What one part of a mesh renderer looks like: the texture multiplied by the tint, the tint alone without a texture
+    /// What one part of a mesh renderer looks like: the texture multiplied by the tint, the tint alone without a texture. With a material file
+    /// the tint multiplies the material's, and a texture or a sprite named here replaces its `baseColor`
     struct MeshRendererMaterial {
         BE_CLASS(MeshRendererMaterial)
 
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(Material)) PoolString materialPath;  ///< a `.material.xml`; empty: the lit surface of the fields below
         BE_REFLECT_FIELD Color tint{255, 255, 255, 255};
         BE_REFLECT_FIELD BE_FIELD_ATTRS(drawer(sprite)) PoolString spriteId;  ///< of the TextureLibrary, whose texture and source rect win over `texturePath`
         BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(Texture)) PoolString texturePath;
@@ -29,8 +32,8 @@ namespace BECore {
     /**
      * @brief A box, a rounded box or a plane drawn in 3D at the node's world matrix (`Scene/Spatial/CLAUDE.md`)
      *
-     * The geometry has the size of the fields, centered on the node's origin. The fields are read at every draw, but for the textures of the
-     * materials, which are loaded at the attach and on OnPropertyWritten().
+     * The geometry has the size of the fields, centered on the node's origin. The fields are read at every draw, but for the textures and material
+     * files of the materials, which are loaded at the attach and on OnPropertyWritten().
      */
     class MeshRendererComponent : public IComponent {
         BE_CLASS(MeshRendererComponent, ICON = box, CATEGORY = render)
@@ -56,12 +59,12 @@ namespace BECore {
 
         [[nodiscard]] SpatialMeshKey GetMeshKey() const;
 
-        /// Loads the textures of the materials again: for code that writes a sprite id or a texture path
+        /// Loads the textures and material files of the materials again: for code that writes a sprite id, a texture path or a material path
         void ReloadTextures();
 
         /// What the renderer draws the body of a box, or a plane, with
         [[nodiscard]] Material MakeBodyMaterial() const;
-        /// What the renderer draws the face of a box with
+        /// What the renderer draws the face of a box with. Like MakeBodyMaterial() it prepares a material file at its first use
         [[nodiscard]] Material MakeFaceMaterial() const;
 
         BE_REFLECT_FIELD MeshShape _shape = MeshShape::Box;
@@ -72,21 +75,23 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<MeshRendererMaterial> _faceMaterial;  ///< of the +Y side of a box; unset: `_material`
 
     private:
-        /// The texture of a material, with the names it was loaded for
-        struct LoadedTexture {
+        /// What one part loaded, with the names it was loaded for
+        struct LoadedPart {
             PoolString spriteId;
             PoolString texturePath;
+            PoolString materialPath;
             ResourceHandle<ITexture> texture;
             Rect uvRect{0.0f, 0.0f, 1.0f, 1.0f};
+            ResourceHandle<MaterialResource> material;
         };
 
         /// Loads what @p loaded does not hold already, so a failure is logged once and not at every write of another field
-        static void Load(const MeshRendererMaterial& material, LoadedTexture& loaded);
-        static Material MakeMaterial(const MeshRendererMaterial& material, const LoadedTexture& loaded);
-        void LoadChangedTextures();
+        static void Load(const MeshRendererMaterial& material, LoadedPart& loaded);
+        static Material MakeMaterial(const MeshRendererMaterial& material, const LoadedPart& loaded);
+        void LoadChanged();
 
-        LoadedTexture _bodyTexture;
-        LoadedTexture _faceTexture;
+        LoadedPart _body;
+        LoadedPart _face;
         SceneSpatialSystem* _system = nullptr;  // set while registered
     };
 

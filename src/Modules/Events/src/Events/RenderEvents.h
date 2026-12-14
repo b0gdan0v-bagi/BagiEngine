@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/PoolString/PoolString.h>
 #include <Events/EventBase.h>
 
 namespace BECore {
@@ -23,6 +24,13 @@ namespace BECore {
             bool targetsOnly = false;
 
             explicit DeviceRestoredEvent(bool targets) : targetsOnly(targets) {}
+        };
+
+        /// `ShaderLibrary::Replace` put a newer build of the shader @c shader (its `ShaderId`) in place; what was made from the old one is stale
+        struct ShaderReplacedEvent : public EventBase<ShaderReplacedEvent> {
+            PoolString shader;
+
+            explicit ShaderReplacedEvent(PoolString replaced) : shader(replaced) {}
         };
 
         // Emitted by ImGuiWidget, handled by every renderer backend.

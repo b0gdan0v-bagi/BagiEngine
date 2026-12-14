@@ -73,16 +73,13 @@ namespace BECore {
             }
         }
 
-        // ES 3.00 has no binding numbers, so the textures are found by the names the shaders of the build give them
-        void BindSamplers(uint32_t program, uint32_t textureSlots) {
+        // ES 3.00 has no binding numbers, so the textures are found by the names the shader gives them
+        void BindSamplers(uint32_t program, Span<const String> textureNames) {
             glUseProgram(program);
-            BindSampler(program, "image", 0);
-            BindSampler(program, "baseColor", 0);
-            BindSampler(program, "shadowMap", 1);
-            BindSampler(program, "jointColumns", kWebGlStorageUnit);
-            if (textureSlots > 0) {
-                BindSampler(program, "normalMap", textureSlots - 1);  // it comes behind what the plain shader reads
+            for (uint32_t slot = 0; slot < textureNames.size(); ++slot) {
+                BindSampler(program, textureNames[slot].c_str(), slot);
             }
+            BindSampler(program, "jointColumns", kWebGlStorageUnit);  // the storage block, no texture slot
         }
 
     }  // namespace
@@ -115,7 +112,7 @@ namespace BECore {
             glDeleteProgram(*program);
             return std::unexpected(Refusal(desc, bound.error()));
         }
-        BindSamplers(*program, declared.textureSlots);
+        BindSamplers(*program, shader->textureNames);
         WebGlHandles handles;
         handles.program = *program;
         return New<WebGlPipeline>(desc, declared.textureSlots, FindReadAttributes(desc.vertexLayout, declared), FindReadAttributes(desc.instanceLayout, declared), objects, handles);

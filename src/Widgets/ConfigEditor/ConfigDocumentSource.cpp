@@ -4,6 +4,7 @@
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/Renderer/Material/MaterialAsset.h>
 #include <BECore/Widgets/ContentCheck.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <Widgets/ConfigEditor/ConfigDocumentAccess.h>
@@ -112,12 +113,19 @@ namespace BECore {
         const ConfigManager& manager = _store.GetConfigManager();
         for (const PoolString name : manager.GetAllConfigNames()) {
             if (IsSourceFile(name, manager.GetConfig(name))) {
-                out.push_back(MakeState(manager, name, _store.Find(name)));
+                EditorDocumentState state = MakeState(manager, name, _store.Find(name));
+                // A material under config/ is loaded as a config too; its row is the material source's
+                if (!StringView(state.path).ends_with(kMaterialFileSuffix)) {
+                    out.push_back(std::move(state));
+                }
             }
         }
     }
 
     std::expected<ContentDocument*, ControlError> ConfigDocumentSource::Open(StringView path) {
+        if (path.ends_with(kMaterialFileSuffix)) {
+            return nullptr;
+        }
         const ConfigManager& manager = _store.GetConfigManager();
         for (const PoolString name : manager.GetAllConfigNames()) {
             // Another source's file is left to it, whichever of the two is asked first

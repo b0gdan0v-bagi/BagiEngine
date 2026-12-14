@@ -134,15 +134,15 @@ A scene says how big its picture is in scene units: `<scene type="Scene" name="G
 | `TransformComponent` | `_x`, `_y`, `_z`, `_rotation`, `_scale[XYZ]` | Position, turn and scale: "Transform hierarchy" |
 | `RectComponent` | `_width`, `_height`, `_pivotX`, `_pivotY` | The size of the node's box and the pivot of its turn (`NodeBox`) |
 | `QuadRendererComponent` | `_color`, `_blend` | `SceneDrawSystem` fills the node's box; one quad per node counts |
-| `SpriteRendererComponent` | `_spriteId`, `_texturePath`, `_srcRect`, `_fit`, `_blend`, `_flipX`, `_flipY` | Drawn as the quad is; one sprite per node counts, none without a texture. `_fit`: `SpriteFit` (`Contain` keeps the source's aspect). |
+| `SpriteRendererComponent` | `_spriteId`, `_texturePath`, `_srcRect`, `_fit`, `_blend`, `_flipX`, `_flipY`, `_material` | Drawn as the quad is; one sprite per node counts, none without a texture. `_fit`: `Contain` keeps the source's aspect. `_material`: `Renderer/Material/CLAUDE.md`, "A sprite shader". |
 | `PointerTargetComponent` | none (base) | The base of a scene object that takes the pointer at its place in the draw order: shape and pointer callbacks (`Input/CLAUDE.md`) |
 | `ClickableComponent` | `_actionName`, `_shape`, `_blocksInput` | A `PointerTargetComponent`: a press in the node's box (or its ellipse) emits `InputEvents::ActionEvent` |
 | `ClipRectComponent` | none | The node's upright rect clips the node and its subtree, what they draw and what they hit (`Input/CLAUDE.md`) |
 | `SortingGroupComponent` | none | The node's subtree is one block of the draw order ("Draw order") |
 | `TextComponent` | `_text`, `_fontPath`, `_fontSize`, `_color`, `_align`, ... | Draws text in the node's box in `OnDraw()` (`Text/CLAUDE.md`) |
 | `UICanvasComponent` | `_space`, `_visible`, `_elements`, ... | A canvas of in-game UI (`UI/CLAUDE.md`) |
-| `ParticleEmitterComponent` | `_effect`, `_playOnStart`, `_burstAction` | Plays a `ParticleEffect` at the node, one `DrawGeometry` batch (`Particles/CLAUDE.md`) |
-| `SkeletonComponent` | `_skeleton`, `_skins`, `_clip`, `_loop`, `_speed` | Plays a `.skeleton.xml` at the node's box and draws it; `state` is readonly and never saved (`Skeleton2D/CLAUDE.md`, "The component") |
+| `ParticleEmitterComponent` | `_effect`, `_playOnStart`, `_burstAction` | Plays a `ParticleEffect` at the node (`Particles/CLAUDE.md`) |
+| `SkeletonComponent` | `_skeleton`, `_skins`, `_clip`, `_loop`, `_speed` | Plays a `.skeleton.xml` at the node's box and draws it (`Skeleton2D/CLAUDE.md`, "The component") |
 | `AnimationPlayerComponent` | `_clipName`, `_clip`, `_playOnStart`, `_speed` | A clip by name or in the file, and layers, on its node (`Clips/CLAUDE.md`) |
 
 ## Adding a component

@@ -1,8 +1,8 @@
 #include "MeshRendererComponent.h"
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Renderer/Material/SurfacePicture.h>
 #include <BECore/Resource/ResourceManager.h>
-#include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
@@ -15,16 +15,6 @@ namespace BECore {
 
         float FiniteOrZero(float value) {
             return std::isfinite(value) ? value : 0.0f;
-        }
-
-        /// @p source, in texels of @p texture, as a part of it in UV units; the whole texture for an empty rect
-        Rect UvRectOf(const Rect& source, const ITexture& texture) {
-            const float width = texture.GetWidth();
-            const float height = texture.GetHeight();
-            if (source.w <= 0.0f || source.h <= 0.0f || width <= 0.0f || height <= 0.0f) {
-                return {0.0f, 0.0f, 1.0f, 1.0f};
-            }
-            return {source.x / width, source.y / height, source.w / width, source.h / height};
         }
 
     }  // namespace
@@ -58,7 +48,7 @@ namespace BECore {
     void MeshRendererComponent::OnPropertyWritten(StringView field) {
         // An empty name is the inspector's: any field may have changed
         if (field.empty() || field == "material" || field == "faceMaterial") {
-            LoadChangedTextures();
+            LoadChanged();
         }
     }
 
@@ -71,53 +61,51 @@ namespace BECore {
     }
 
     void MeshRendererComponent::ReloadTextures() {
-        _bodyTexture = {};
-        _faceTexture = {};
-        LoadChangedTextures();
+        _body = {};
+        _face = {};
+        LoadChanged();
     }
 
-    void MeshRendererComponent::LoadChangedTextures() {
-        Load(_material, _bodyTexture);
-        Load(_faceMaterial ? *_faceMaterial : MeshRendererMaterial{}, _faceTexture);
-    }
-
-    void MeshRendererComponent::Load(const MeshRendererMaterial& material, LoadedTexture& loaded) {
-        if (material.spriteId == loaded.spriteId && material.texturePath == loaded.texturePath) {
-            return;
+    void MeshRendererComponent::LoadChanged() {
+        Load(_material, _body);
+        Load(_faceMaterial ? *_faceMaterial : MeshRendererMaterial{}, _face);
+        // The instances of the last fill borrow the material files that were just let go
+        if (_system != nullptr) {
+            _system->OnMaterialChanged({});
         }
-        loaded = {material.spriteId, material.texturePath};
+    }
 
-        PoolString path = material.texturePath;
-        Rect source{};
-        if (!material.spriteId.Empty()) {
-            if (const SpriteEntry* const sprite = CoreManager::GetTextureLibrary().GetSprite(material.spriteId)) {
-                path = sprite->texturePath;
-                source = sprite->srcRect;
-            } else {
-                LOG_ERROR("MeshRendererComponent: sprite '{}' not found in TextureLibrary", material.spriteId.ToStringView());
+    void MeshRendererComponent::Load(const MeshRendererMaterial& material, LoadedPart& loaded) {
+        if (material.spriteId != loaded.spriteId || material.texturePath != loaded.texturePath) {
+            SurfacePicture picture = LoadSurfacePicture(material.spriteId, material.texturePath, "MeshRendererComponent");
+            loaded.spriteId = material.spriteId;
+            loaded.texturePath = material.texturePath;
+            loaded.texture = std::move(picture.texture);
+            loaded.uvRect = picture.uvRect;
+        }
+        if (material.materialPath != loaded.materialPath) {
+            loaded.materialPath = material.materialPath;
+            loaded.material = {};
+            if (!material.materialPath.Empty()) {
+                loaded.material = CoreManager::GetResourceManager().Load<MaterialResource>(material.materialPath.ToStringView());
             }
         }
-        if (path.Empty()) {
-            return;
-        }
-        loaded.texture = CoreManager::GetResourceManager().Load<ITexture>(path.ToStringView());
-        if (!loaded.texture) {
-            LOG_ERROR("MeshRendererComponent: failed to load texture '{}'", path.ToStringView());
-            return;
-        }
-        loaded.uvRect = UvRectOf(source, *loaded.texture);
     }
 
-    Material MeshRendererComponent::MakeMaterial(const MeshRendererMaterial& material, const LoadedTexture& loaded) {
-        return {loaded.texture.GetPtr(), material.tint, loaded.uvRect};
+    Material MeshRendererComponent::MakeMaterial(const MeshRendererMaterial& material, const LoadedPart& loaded) {
+        Material surface{loaded.texture.GetPtr(), material.tint, loaded.uvRect};
+        if (loaded.material) {
+            loaded.material->Apply(surface);
+        }
+        return surface;
     }
 
     Material MeshRendererComponent::MakeBodyMaterial() const {
-        return MakeMaterial(_material, _bodyTexture);
+        return MakeMaterial(_material, _body);
     }
 
     Material MeshRendererComponent::MakeFaceMaterial() const {
-        return _faceMaterial ? MakeMaterial(*_faceMaterial, _faceTexture) : MakeBodyMaterial();
+        return _faceMaterial ? MakeMaterial(*_faceMaterial, _face) : MakeBodyMaterial();
     }
 
 }  // namespace BECore

@@ -96,6 +96,9 @@ namespace BECore {
                 const OwnerState& owner = _owners[static_cast<size_t>(entry.inheritSlot)];
                 element.SetInheritedState(&owner.state, owner.duration);
             }
+            if (element.selected) {
+                element.ResolveAccentTheme(themes);
+            }
             if (entry.ownSlot >= 0) {
                 _owners[static_cast<size_t>(entry.ownSlot)] = {element.GetVisualState(), element.GetStateDuration()};
             }

@@ -1,5 +1,8 @@
 #include "ShaderBinary.h"
 
+#include <bit>
+#include <cmath>
+
 namespace BECore {
 
     namespace {
@@ -8,6 +11,11 @@ namespace BECore {
             for (uint32_t shift = 0; shift < 32; shift += 8) {
                 out.push_back(static_cast<uint8_t>((value >> shift) & 0xFF));
             }
+        }
+
+        void PutText(Vector<uint8_t>& out, StringView text) {
+            PutU32(out, static_cast<uint32_t>(text.size()));
+            out.insert(out.end(), text.begin(), text.end());
         }
 
         /// The cursor over the bytes of a file: a read that does not fit is refused and moves nothing
@@ -68,6 +76,96 @@ namespace BECore {
             return false;
         }
 
+        std::expected<String, String> ReadMemberName(Cursor& cursor) {
+            uint32_t length = 0;
+            if (!cursor.ReadU32(length)) {
+                return Refuse(kTruncated);
+            }
+            if (length == 0 || length > kMaxShaderMemberNameBytes) {
+                return Refuse("a parameter or texture name is empty or too long");
+            }
+            const Optional<Span<const uint8_t>> name = cursor.Take(length);
+            if (!name) {
+                return Refuse(kTruncated);
+            }
+            if (HasControlCharacter(*name)) {
+                return Refuse("a parameter or texture name holds a control character");
+            }
+            return String(reinterpret_cast<const char*>(name->data()), name->size());
+        }
+
+        std::expected<ShaderParameter, String> ReadParameter(Cursor& cursor, uint32_t drawConstantsSize) {
+            auto name = ReadMemberName(cursor);
+            if (!name) {
+                return std::unexpected(std::move(name.error()));
+            }
+            ShaderParameter parameter;
+            parameter.name = std::move(*name);
+            uint8_t components = 0;
+            if (!cursor.ReadU32(parameter.offset) || !cursor.ReadU8(components)) {
+                return Refuse(kTruncated);
+            }
+            if (components == 0 || components > parameter.defaultValue.size()) {
+                return Refuse("a parameter has no component or more than four");
+            }
+            parameter.components = components;
+            if (parameter.offset % sizeof(float) != 0 || parameter.offset > drawConstantsSize || components * sizeof(float) > drawConstantsSize - parameter.offset) {
+                return Refuse("a parameter lies outside the draw block");
+            }
+            for (float& value : parameter.defaultValue) {
+                uint32_t bits = 0;
+                if (!cursor.ReadU32(bits)) {
+                    return Refuse(kTruncated);
+                }
+                value = std::bit_cast<float>(bits);
+                if (!std::isfinite(value)) {
+                    return Refuse("a parameter's default is not finite");
+                }
+            }
+            uint8_t color = 0;
+            if (!cursor.ReadU8(color)) {
+                return Refuse(kTruncated);
+            }
+            if (color > 1) {
+                return Refuse("a parameter's colour mark is neither 0 nor 1");
+            }
+            parameter.color = color == 1;
+            return parameter;
+        }
+
+        /// The texture names and the parameters, after the fixed fields and the vertex locations of @p reflection
+        std::expected<void, String> ReadMembers(Cursor& cursor, ShaderReflection& reflection) {
+            uint32_t textureCount = 0;
+            if (!cursor.ReadU32(textureCount)) {
+                return Refuse(kTruncated);
+            }
+            if (textureCount != reflection.textureSlots) {
+                return Refuse("the texture names are not as many as the texture slots");
+            }
+            for (uint32_t i = 0; i < textureCount; ++i) {
+                auto name = ReadMemberName(cursor);
+                if (!name) {
+                    return std::unexpected(std::move(name.error()));
+                }
+                reflection.textureNames.push_back(std::move(*name));
+            }
+            uint32_t parameterCount = 0;
+            if (!cursor.ReadU32(parameterCount)) {
+                return Refuse(kTruncated);
+            }
+            if (parameterCount > kMaxShaderParameters) {
+                return Refuse("the shader has more parameters than a draw block holds");
+            }
+            for (uint32_t i = 0; i < parameterCount; ++i) {
+                auto parameter = ReadParameter(cursor, reflection.drawConstantsSize);
+                if (!parameter) {
+                    return std::unexpected(std::move(parameter.error()));
+                }
+                reflection.parameters.push_back(std::move(*parameter));
+            }
+            return {};
+        }
+
         struct BlobEntry {
             ShaderForm form;
             ShaderStage stage;
@@ -81,8 +179,7 @@ namespace BECore {
         Vector<uint8_t> out;
         out.insert(out.end(), kShaderBinaryMagic.begin(), kShaderBinaryMagic.end());
         PutU32(out, kShaderBinaryVersion);
-        PutU32(out, static_cast<uint32_t>(shader.name.size()));
-        out.insert(out.end(), shader.name.begin(), shader.name.end());
+        PutText(out, shader.name);
 
         const ShaderReflection& reflection = shader.reflection;
         PutU32(out, reflection.frameConstantsSize);
@@ -93,6 +190,20 @@ namespace BECore {
         PutU32(out, static_cast<uint32_t>(reflection.vertexLocations.size()));
         for (const uint32_t location : reflection.vertexLocations) {
             PutU32(out, location);
+        }
+        PutU32(out, static_cast<uint32_t>(reflection.textureNames.size()));
+        for (const String& name : reflection.textureNames) {
+            PutText(out, name);
+        }
+        PutU32(out, static_cast<uint32_t>(reflection.parameters.size()));
+        for (const ShaderParameter& parameter : reflection.parameters) {
+            PutText(out, parameter.name);
+            PutU32(out, parameter.offset);
+            out.push_back(static_cast<uint8_t>(parameter.components));
+            for (const float value : parameter.defaultValue) {
+                PutU32(out, std::bit_cast<uint32_t>(value));
+            }
+            out.push_back(parameter.color ? 1 : 0);
         }
 
         Vector<BlobEntry> table;
@@ -168,6 +279,9 @@ namespace BECore {
         if (reflection.textureSlots > kMaxShaderTextureSlots) {
             return Refuse("the shader declares more texture slots than the engine has");
         }
+        if (reflection.drawConstantsSize > kMaxDrawConstantsBytes) {
+            return Refuse("the draw block is larger than a draw may have");
+        }
         if (locationCount > kMaxShaderVertexLocations) {
             return Refuse("the shader reads more vertex locations than the engine allows");
         }
@@ -179,6 +293,10 @@ namespace BECore {
             if (!cursor.ReadU32(location)) {
                 return Refuse("the file ends inside the vertex locations");
             }
+        }
+
+        if (auto members = ReadMembers(cursor, reflection); !members) {
+            return std::unexpected(std::move(members.error()));
         }
 
         uint32_t blobCount = 0;

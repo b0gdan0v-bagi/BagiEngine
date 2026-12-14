@@ -2,16 +2,19 @@
 
 #include <BECore/UI/UIValueText.h>
 #include <BECore/UI/UIWebText.h>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
 
     namespace {
 
-        constexpr uint32_t IdSpecificity = 1u << 16;
-        constexpr uint32_t ClassSpecificity = 1u << 8;
-        constexpr uint32_t TagSpecificity = 1u;
-        constexpr StringView ImportantSuffix = "important";
-        constexpr StringView HtmlSource = "html";
+        constexpr uint32_t kIdSpecificity = 1u << 16;
+        constexpr uint32_t kClassSpecificity = 1u << 8;
+        constexpr uint32_t kTagSpecificity = 1u;
+        /// The most one field of `UICssSelector::specificity` holds: a longer count would carry into the field above
+        constexpr uint32_t kMaxSpecificityField = 0xFF;
+        constexpr StringView kImportantSuffix = "important";
+        constexpr StringView kHtmlSource = "html";
 
         bool IsIdentChar(char c) {
             return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
@@ -109,6 +112,9 @@ namespace BECore {
                 return std::nullopt;
             }
             UICssSelector selector;
+            uint32_t ids = 0;
+            uint32_t classes = 0;  // pseudo-classes included
+            uint32_t tags = 0;
             size_t pos = 0;
             UICssCombinator pending = UICssCombinator::None;
             while (pos < text.size()) {
@@ -143,8 +149,8 @@ namespace BECore {
                     while (pos < text.size() && IsIdentChar(text[pos])) {
                         ++pos;
                     }
-                    compound.tag = UIWebText::ToLower(text.substr(start, pos - start));
-                    selector.specificity += TagSpecificity;
+                    compound.tag = AsciiText::ToLowerString(text.substr(start, pos - start));
+                    ++tags;
                 }
                 bool any = !compound.tag.empty() || c == '*';
                 while (pos < text.size() && !UIWebText::IsSpace(text[pos]) && text[pos] != '>') {
@@ -173,18 +179,18 @@ namespace BECore {
                     }
                     if (marker == '#') {
                         compound.id = String(name);
-                        selector.specificity += IdSpecificity;
+                        ++ids;
                     } else if (marker == '.') {
                         compound.classes.push_back(String(name));
-                        selector.specificity += ClassSpecificity;
+                        ++classes;
                     } else {
-                        const auto pseudo = ParsePseudo(UIWebText::ToLower(name));
+                        const auto pseudo = ParsePseudo(AsciiText::ToLowerString(name));
                         if (!pseudo) {
                             why = Format("the pseudo-class ':{}'", String(name).c_str());
                             return std::nullopt;
                         }
                         compound.pseudo = *pseudo;
-                        selector.specificity += ClassSpecificity;
+                        ++classes;
                     }
                     any = true;
                 }
@@ -208,6 +214,8 @@ namespace BECore {
                     return std::nullopt;
                 }
             }
+            selector.specificity =
+                std::min(ids, kMaxSpecificityField) * kIdSpecificity + std::min(classes, kMaxSpecificityField) * kClassSpecificity + std::min(tags, kMaxSpecificityField) * kTagSpecificity;
             return selector;
         }
 
@@ -229,7 +237,7 @@ namespace BECore {
         Optional<UIVariantCondition> ParseMediaQuery(StringView query, String& why) {
             UIVariantCondition condition;
             for (const StringView word : UIWebText::SplitWords(query)) {
-                const String lower = UIWebText::ToLower(word);
+                const String lower = AsciiText::ToLowerString(word);
                 if (lower == "and" || lower == "screen" || lower == "all") {
                     continue;
                 }
@@ -303,11 +311,11 @@ namespace BECore {
                     continue;
                 }
                 UICssDeclaration declaration;
-                declaration.property = UIWebText::ToLower(UIWebText::TrimSpace(part.substr(0, colon)));
+                declaration.property = AsciiText::ToLowerString(UIWebText::TrimSpace(part.substr(0, colon)));
                 StringView value = UIWebText::TrimSpace(part.substr(colon + 1));
                 // "... !important", also written "! important"
                 const size_t bang = value.rfind('!');
-                if (bang != StringView::npos && UIWebText::ToLower(UIWebText::TrimSpace(value.substr(bang + 1))) == ImportantSuffix) {
+                if (bang != StringView::npos && AsciiText::ToLowerString(UIWebText::TrimSpace(value.substr(bang + 1))) == kImportantSuffix) {
                     declaration.important = true;
                     value = UIWebText::TrimSpace(value.substr(0, bang));
                 }
@@ -366,7 +374,7 @@ namespace BECore {
                 while (nameEnd < end && IsIdentChar(_text[nameEnd])) {
                     ++nameEnd;
                 }
-                const String name = UIWebText::ToLower(_text.substr(pos + 1, nameEnd - pos - 1));
+                const String name = AsciiText::ToLowerString(_text.substr(pos + 1, nameEnd - pos - 1));
                 const size_t semicolon = _text.find(';', nameEnd);
                 const size_t open = _text.find('{', nameEnd);
                 const bool hasBlock = open != StringView::npos && open < end && (semicolon == StringView::npos || open < semicolon);
@@ -472,7 +480,7 @@ namespace BECore {
     Vector<UICssDeclaration> UICssParser::ParseDeclarations(StringView text, uint32_t line, uint32_t sourceId, UIWebReport& report) {
         const String stripped = StripComments(text);
         const LineIndex lines(stripped, line);
-        return ReadDeclarations(stripped, lines, sourceId, HtmlSource, report);
+        return ReadDeclarations(stripped, lines, sourceId, kHtmlSource, report);
     }
 
 }  // namespace BECore

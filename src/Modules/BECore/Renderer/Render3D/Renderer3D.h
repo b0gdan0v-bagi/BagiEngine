@@ -5,6 +5,7 @@
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Renderer/Render3D/InstanceBatches.h>
+#include <BECore/Renderer/Render3D/MaterialPipelines.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
 #include <BECore/Types/Types.h>
@@ -21,7 +22,8 @@ namespace BECore {
      *
      * Needs a renderer that has a device to draw a mesh (RequireGpuDevice(); the SDL 2D renderer has none, so Render() says why and records nothing). Keeps what it
      * made for the last device it drew on (the pipelines it has needed, a depth texture of the target's size, the shadow map, a white 1 x 1
-     * texture), and makes it again for another device. Main thread, between BeginFrame() and EndFrame() of the renderer; call Reset() before the
+     * texture), and makes it again for another device; a pipeline whose shader was replaced in the ShaderLibrary is made anew at the next
+     * Render(). Main thread, between BeginFrame() and EndFrame() of the renderer; call Reset() before the
      * renderer is destroyed.
      *
      * The passes are the 3D ones only and come before the 2D scene and the UI: the caller opens those later with PassLoadOp::Load.
@@ -37,6 +39,9 @@ namespace BECore {
          * @p base says where the lit pass draws (its `target`, see PassDesc) and what the color attachment does on opening (`colorLoadOp`,
          * `clearColor`); its `depth` is ignored: the pass gets a depth attachment of the size of the target (the output size when it is null),
          * cleared to 1. An instance without a mesh is skipped; one without a texture is drawn with a white one, so its tint is its color.
+         *
+         * A material with content of its own (Material::asset) gives the shader, the state and the parameter block of its instances
+         * (`Renderer/Material/CLAUDE.md`, "Drawing").
          *
          * Instances of one mesh that bind the same textures and want the same pipeline are one instanced draw (Scene3D says the order). Their data
          * goes to the device once per call and both passes draw from it; when the device has no memory for it (it logs why) the passes open and
@@ -119,9 +124,12 @@ namespace BECore {
         /// Writes into _visibility the passes that draw each instance of @p scene on a target of @p aspect
         CulledCounts Cull(const Scene3D& scene, float aspect);
         std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height);
-        /// Makes the pipelines the built batches need and have not been made
+        void FollowShaderReplacements(IGpuDevice& device);
+        /// Makes the pipelines the built batches need and have not been made, and says in _litBindings what each lit batch is drawn with
         std::expected<void, String> PreparePipelines(IGpuDevice& device, bool shadowed);
         std::expected<void, String> PrepareShadowMap(IGpuDevice& device, uint32_t resolution);
+        /// Binds the parameter block and the textures of a batch drawn by a material's own shader
+        void BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed);
         /// The depth-only pass that draws @p instances of the built batches as the light sees them into the shadow map
         void DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, const Mat4& lightViewProjection);
 
@@ -132,7 +140,10 @@ namespace BECore {
         IntrusivePtr<IGpuDepthTexture> _shadowMap;
         IntrusivePtr<ITexture> _white;
         InstanceBatches _batches;
-        Vector<uint8_t> _visibility;  ///< per instance of the scene, for InstanceBatches::Build()
+        MaterialPipelines _materialPipelines;
+        Vector<LitBinding> _litBindings;  ///< per InstanceBatches::LitDraws()
+        Vector<uint8_t> _visibility;      ///< per instance of the scene, for InstanceBatches::Build()
+        uint64_t _shaderRevision = 0;     ///< of the ShaderLibrary, as the pipelines were last held against it
         bool _cullingEnabled = true;
     };
 

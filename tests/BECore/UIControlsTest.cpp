@@ -265,7 +265,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Get<UIDropdown>("Pick").disabled);
         EXPECT_TRUE(Get<UIDropdown>("Pick").interactive);
         EXPECT_EQ(Get<UIDropdown>("Pick").children.size(), 1u);
-        EXPECT_FALSE(Get<UIDropdown>("Pick").IsOpen());
+        EXPECT_FALSE(Get<UIDropdown>("Pick").IsPopupOpen());
     }
 
     TEST_F(UIControlsTest, TheControlsSaveAndLoadBack) {

@@ -2,6 +2,7 @@
 
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Renderer/Material/MaterialAsset.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
@@ -11,7 +12,7 @@ namespace BECore {
     namespace {
 
         /// The extensions of two parts: a rename that kept only the last one would make another kind of file
-        constexpr Array<StringView, 2> kDoubleExtensions = {".ui.xml", ".ui.html"};
+        constexpr Array<StringView, 3> kDoubleExtensions = {".ui.xml", ".ui.html", kMaterialFileSuffix};
 
         /// The mount point of a content path and the path below it
         struct ContentPath {
@@ -112,7 +113,7 @@ namespace BECore {
 
     bool IsChangeableAssetKind(AssetKind kind) {
         return kind == AssetKind::Texture || kind == AssetKind::Font || kind == AssetKind::Sound || kind == AssetKind::UiDocument || kind == AssetKind::Node || kind == AssetKind::Model ||
-               kind == AssetKind::Other;
+               kind == AssetKind::Material || kind == AssetKind::Other;
     }
 
     std::expected<Path, String> ResolveContentRootFile(const FileSystem& fileSystem, StringView path) {

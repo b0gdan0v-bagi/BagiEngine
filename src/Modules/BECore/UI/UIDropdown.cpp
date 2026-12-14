@@ -1,13 +1,11 @@
 #include "UIDropdown.h"
 
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/UI/UIChoice.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIThemes.h>
-#include <BECore/UI/UIVars.h>
 #include <Events/InputEvents.h>
 #include <Generated/UIDropdown.gen.hpp>
 
@@ -100,19 +98,13 @@ namespace BECore {
     }
 
     StringView UIDropdown::GetSelectedValue() const {
-        if (bind.Empty()) {
-            return {};
-        }
-        return CoreManager::GetUIVars().Get(bind);
+        return UIChoice::GetBoundValue(bind);
     }
 
     UIElement* UIDropdown::FindChosenOption() const {
         const StringView chosen = GetSelectedValue();
-        if (chosen.empty()) {
-            return nullptr;
-        }
         for (const auto& child : children) {
-            if (UIChoice::IsOption(*child) && UIChoice::GetValue(*child).ToStringView() == chosen) {
+            if (UIChoice::HasValue(*child, chosen)) {
                 return child.Get();
             }
         }
@@ -124,13 +116,7 @@ namespace BECore {
             _open = false;  // a list never stays open behind a dropdown that got disabled
         }
         const UIElement* chosen = FindChosenOption();
-        for (const auto& child : children) {
-            if (!UIChoice::IsOption(*child)) {
-                continue;
-            }
-            child->selected = child.Get() == chosen;
-            child->groupDisabled = disabled;
-        }
+        UIChoice::SyncOptions(*this, [chosen](const UIElement& option) { return &option == chosen; }, disabled);
     }
 
     Rect UIDropdown::GetComponentArea() const {
@@ -140,10 +126,6 @@ namespace BECore {
     const String* UIDropdown::GetTextOverride() const {
         const UIElement* chosen = FindChosenOption();
         return chosen ? &UIChoice::GetText(*chosen) : nullptr;
-    }
-
-    Color UIDropdown::GetCurrentFill() const {
-        return GetCurrentBox().fill;
     }
 
     UIStateLook::Look UIDropdown::GetCurrentBox() const {
@@ -164,7 +146,7 @@ namespace BECore {
 
     Color UIDropdown::GetCurrentArrow() const {
         const UITextComponent* header = GetComponent<UITextComponent>();
-        const Color base = arrowColor.a > 0 ? Color(arrowColor) : (header ? Color(header->textColor) : Color(255, 255, 255, 255));
+        const Color base = arrowColor.a > 0 ? Color(arrowColor) : (header ? Color(header->textColor) : kWhite);
         return disabled ? WithAlpha(base, kDisabledAlpha) : base;
     }
 

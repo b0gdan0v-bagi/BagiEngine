@@ -8,9 +8,9 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView ConfigName = "UIStrings";
-        constexpr StringView LanguageElement = "language";
-        constexpr StringView StringElement = "string";
+        constexpr StringView kConfigName = "UIStrings";
+        constexpr StringView kLanguageElement = "language";
+        constexpr StringView kStringElement = "string";
 
         /// The end of the reference that starts at @p open (the position of its `{`), or npos when it is not one: not `{#`, unclosed, or empty (`{#}`)
         size_t ReferenceEnd(StringView text, size_t open) {
@@ -33,10 +33,10 @@ namespace BECore {
 
     void UIStrings::Initialize() {
         const ConfigManager& configs = CoreManager::GetConfigManager();
-        if (!configs.HasConfig(ConfigName)) {
+        if (!configs.HasConfig(kConfigName)) {
             return;
         }
-        for (const String& problem : LoadFromXml(configs.GetConfig(ConfigName))) {
+        for (const String& problem : LoadFromXml(configs.GetConfig(kConfigName))) {
             LOG_WARNING("UIStrings: {}", problem);
         }
     }
@@ -164,8 +164,8 @@ namespace BECore {
     }
 
     Vector<String> UIStrings::LoadFromXml(const XmlNode& node) {
-        static constexpr UIKeyedTablesSchema Schema{LanguageElement, StringElement, "strings", "a language has no id: its strings are skipped",
-                                                    [](StringView name) { return Format("unknown element: {}", name); }};
+        static constexpr UIKeyedTablesSchema kSchema{kLanguageElement, kStringElement, "strings", "a language has no id: its strings are skipped",
+                                                     [](StringView name) { return Format("unknown element: {}", name); }};
         const auto loadString = [this](PoolString language, StringView id, const XmlNode& entry, Vector<String>& problems) {
             const auto key = entry.GetAttribute("key");
             if (!key || key->empty()) {
@@ -188,7 +188,7 @@ namespace BECore {
             Set(language, *key, *text);
             return true;
         };
-        return _tables.LoadFromXml(node, Schema, loadString, [this](PoolString language) { SetDefaultLanguage(language); });
+        return _tables.LoadFromXml(node, kSchema, loadString, [this](PoolString language) { SetDefaultLanguage(language); });
     }
 
 }  // namespace BECore

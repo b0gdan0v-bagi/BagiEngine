@@ -35,9 +35,10 @@ namespace BECore {
         static constexpr float kMinUserScale = 0.5f;
         static constexpr float kMaxUserScale = 3.0f;
 
+        /// @p scale cut to that range, an infinity too; a NaN is the default scale
         [[nodiscard]] static float ClampUserScale(float scale);
 
-        /// Reads @p node over the defaults: a missing or malformed attribute keeps its default
+        /// Reads @p node over the defaults: a missing, malformed or non-finite (`nan`, `inf`) attribute keeps its default
         [[nodiscard]] static UISettings FromConfig(const XmlNode& node);
     };
 

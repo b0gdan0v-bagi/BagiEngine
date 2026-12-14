@@ -90,14 +90,18 @@ namespace BECore::Tests {
         Game("assets/ui/menu.ui.xml", "menu");
         Game("assets/ui/data.v2.json", "data");
         Game("config/nodes/Hud.xml", "<node name=\"Hud\"/>");
+        Game("assets/water.material.xml", "<Material/>");
 
         const auto document = RenameAsset(Files(), "assets/ui/menu.ui.xml", "main.menu");
+        const auto material = RenameAsset(Files(), "assets/water.material.xml", "sea");
         const auto data = RenameAsset(Files(), "assets/ui/data.v2.json", "data");
         const auto node = RenameAsset(Files(), "config/nodes/Hud.xml", "Score_2");
 
         ASSERT_TRUE(document.has_value()) << document.error().c_str();
         ASSERT_TRUE(data.has_value()) << data.error().c_str();
         ASSERT_TRUE(node.has_value()) << node.error().c_str();
+        ASSERT_TRUE(material.has_value()) << material.error().c_str();
+        EXPECT_EQ(material->newPath, "assets/sea.material.xml");
         EXPECT_EQ(document->newPath, "assets/ui/main.menu.ui.xml");
         EXPECT_EQ(data->newPath, "assets/ui/data.json");
         EXPECT_EQ(node->newPath, "config/nodes/Score_2.xml");

@@ -63,11 +63,12 @@ namespace BECore::AsciiText {
         return text.size() >= prefix.size() && EqualsIgnoreCase(text.substr(0, prefix.size()), prefix);
     }
 
-    /// @p text without the characters of @p blanks at both ends
+    /// @p text without the characters of @p blanks at both ends. An all-blank @p text gives an empty view at its end, never a null one: a caller
+    /// may subtract `data()` to find the place in the source
     [[nodiscard]] constexpr StringView Trim(StringView text, StringView blanks) noexcept {
         const size_t first = text.find_first_not_of(blanks);
         if (first == StringView::npos) {
-            return {};
+            return text.substr(text.size());
         }
         return text.substr(first, text.find_last_not_of(blanks) - first + 1);
     }

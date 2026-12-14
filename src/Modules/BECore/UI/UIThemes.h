@@ -29,8 +29,8 @@ namespace BECore {
      *
      * A token name is `[A-Za-z][A-Za-z0-9_-]*`, so the same name is a CSS custom property name in the HTML front-end.
      *
-     * The table is pure data: no scene, no services. It is loaded from `config/UIThemes.xml` by Initialize() (a game ships the file, the engine ships none), and the game picks the
-     * theme in code. Main thread only.
+     * The table is pure data apart from Initialize(), which reads the `ConfigManager` and logs the problems of the file, and Resolve(), which logs one warning per token that is in no theme. It is
+     * loaded from `config/UIThemes.xml` by Initialize() (a game ships the file, the engine ships none), and the game picks the theme in code. Main thread only.
      *
      * ```xml
      * <UIThemes default="light">
@@ -73,6 +73,7 @@ namespace BECore {
 
         /// The colour of @p token in the current theme, else in the default theme, else nothing. Records nothing
         [[nodiscard]] Optional<Color> Find(StringView token) const;
+        [[nodiscard]] Optional<Color> Find(PoolString token) const;
 
         /**
          * @brief Writes into @p color the channels of its token: the colour of Find(), else kMissingTokenColor with the token recorded in GetMissing() and logged, once per token.

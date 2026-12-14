@@ -2,6 +2,7 @@
 
 #include <BECore/File/Path.h>
 #include <BECore/Format/Format.h>
+#include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/Shader/ShaderCompile.h>
 #include <BECore/Renderer/Shader/ShaderDescriptor.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
@@ -91,6 +92,74 @@ float4 fsMain(VertexOutput input) : SV_Target {{
 }}
 )",
                       withUv ? "    [[vk::location(1)]] float2 uv : TEXCOORD0;" : "");
+    }
+
+    /// A shader with a draw block and two textures; `half` keeps a float out of the parameters, and 40 bytes of fields make a block to be rounded up
+    inline String SurfaceSource() {
+        return String(R"(#include "ShaderBindings.slangh"
+
+struct DrawConstants {
+    float4 tint;
+    float2 scale;
+    float gloss;
+    int layers;
+    half sharpness;
+};
+BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> draw;
+BAGI_TEXTURE(0) Sampler2D baseColor;
+BAGI_TEXTURE(1) Sampler2D detail;
+
+struct VertexOutput {
+    float4 position : SV_Position;
+    [[vk::location(0)]] float2 uv : TEXCOORD0;
+};
+
+[shader("vertex")]
+VertexOutput vsMain([[vk::location(0)]] float2 position : POSITION) {
+    VertexOutput output;
+    output.position = float4(position * draw.scale, 0.0, 1.0);
+    output.uv = position;
+    return output;
+}
+
+[shader("fragment")]
+float4 fsMain(VertexOutput input) : SV_Target {
+    return draw.tint * baseColor.Sample(input.uv) * detail.Sample(input.uv) * (draw.gloss + draw.layers + draw.sharpness);
+}
+)");
+    }
+
+    /// A compiled shader made in code, which needs no tool and writes to a `.shaderbin` that reads back
+    inline CompiledShader MakeCooked(StringView name, uint32_t frameConstantsSize) {
+        CompiledShader shader;
+        shader.name = String(name);
+        shader.reflection.frameConstantsSize = frameConstantsSize;
+        shader.reflection.vertexLocations = {0};
+        shader.reflection.fragmentStage = true;
+        shader.blobs.Set(ShaderForm::VulkanSpirv, ShaderStage::Vertex, {1, 2, 3, 4});
+        shader.blobs.Set(ShaderForm::VulkanSpirv, ShaderStage::Fragment, {5, 6});
+        return shader;
+    }
+
+    /// MakeCooked() of a sprite shader as its reflection would say it, with the parameter `color` and the textures `sprite` and `pattern`
+    inline CompiledShader MakeCookedSprite(StringView name, uint32_t drawConstantsSize) {
+        CompiledShader shader = MakeCooked(name, static_cast<uint32_t>(sizeof(Draw2DConstants)));
+        shader.reflection.drawConstantsSize = drawConstantsSize;
+        shader.reflection.vertexLocations = {kDraw2DPositionLocation, kDraw2DColorLocation, kDraw2DUvLocation, kSprite2DBoundsLocation, kSprite2DValuesLocation};
+        shader.reflection.textureSlots = 2;
+        shader.reflection.textureNames = {"sprite", "pattern"};
+        shader.reflection.parameters = {{.name = "color", .offset = 0, .components = 4, .defaultValue = {1.0f, 1.0f, 1.0f, 1.0f}, .color = true}};
+        return shader;
+    }
+
+    /// The environment of a compile of the Vulkan form alone, with a work folder inside @p tree; the test is skipped without the tools
+    inline ShaderCompileEnvironment MakeEnvironment(const CookTestTree& tree) {
+        ShaderCompileEnvironment environment;
+        environment.tools = *TestShaderTools();
+        environment.workFolder = String((tree.Root() / "work").View());
+        environment.forms = {ShaderForm::VulkanSpirv};
+        MakeDirectory(tree.Root() / "work");
+        return environment;
     }
 
     /// The binding macros of the engine's shaders as an include of the layer: what a content shader includes from a lower layer

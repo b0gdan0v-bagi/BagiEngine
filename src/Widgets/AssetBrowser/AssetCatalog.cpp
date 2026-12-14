@@ -4,6 +4,7 @@
 #include <BECore/File/Path.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/Renderer/Material/MaterialAsset.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
@@ -118,6 +119,9 @@ namespace BECore {
         }
         if (EndsWithIgnoreAsciiCase(name, kUiXmlSuffix)) {
             return AssetKind::UiDocument;
+        }
+        if (EndsWithIgnoreAsciiCase(name, kMaterialFileSuffix)) {
+            return AssetKind::Material;
         }
         const StringView extension = PathExtension(name);
         for (const AssetExtension& listed : kAssetExtensions) {

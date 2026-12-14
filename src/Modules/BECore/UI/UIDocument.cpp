@@ -6,7 +6,7 @@
 namespace BECore {
 
     IntrusivePtr<UIDocument> UIDocument::Create() {
-        return IntrusivePtr<UIDocument>(new UIDocument());
+        return New<UIDocument>();
     }
 
     ResourceState UIDocument::GetState() const {
