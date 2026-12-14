@@ -1,9 +1,22 @@
 #include "UISettings.h"
 
+#include <cmath>
+
 namespace BECore {
 
+    namespace {
+
+        /// The attribute @p name of @p node; nothing when it is missing, is no number or is not finite
+        Optional<float> ReadFinite(const XmlNode& node, StringView name) {
+            const Optional<float> value = node.ParseAttribute<float>(name);
+            return value && std::isfinite(*value) ? value : std::nullopt;
+        }
+
+    }  // namespace
+
     float UISettings::ClampUserScale(float scale) {
-        return std::clamp(scale, kMinUserScale, kMaxUserScale);
+        // std::clamp hands a NaN through
+        return std::isnan(scale) ? UISettings{}.userScale : std::clamp(scale, kMinUserScale, kMaxUserScale);
     }
 
     float UISettings::ClampStateTransition(float seconds) {
@@ -15,16 +28,16 @@ namespace BECore {
         if (!node) {
             return settings;
         }
-        if (auto userScale = node.ParseAttribute<float>("userScale")) {
+        if (auto userScale = ReadFinite(node, "userScale")) {
             settings.userScale = ClampUserScale(*userScale);
         }
-        if (auto minTouchSize = node.ParseAttribute<float>("minTouchSize")) {
+        if (auto minTouchSize = ReadFinite(node, "minTouchSize")) {
             settings.minTouchSize = std::max(*minTouchSize, 0.0f);
         }
-        if (auto hotReloadInterval = node.ParseAttribute<float>("hotReloadInterval")) {
+        if (auto hotReloadInterval = ReadFinite(node, "hotReloadInterval")) {
             settings.hotReloadInterval = std::max(*hotReloadInterval, 0.0f);
         }
-        if (auto stateTransition = node.ParseAttribute<float>("stateTransition")) {
+        if (auto stateTransition = ReadFinite(node, "stateTransition")) {
             settings.stateTransition = ClampStateTransition(*stateTransition);
         }
         return settings;

@@ -1408,6 +1408,17 @@ input:disabled { background: #404040 }
         EXPECT_EQ(compiled->Attr("b", "height"), "2");
     }
 
+    TEST_F(UIWebTest, NoNumberOfClassesBeatsAnId) {
+        String classes;
+        for (int i = 0; i < 300; ++i) {
+            classes += ".a";
+        }
+        const auto compiled = Compile(R"(<div id="b" class="a"></div>)", Format("{0} {{ width: 1px }} #b {{ width: 2px; height: 2px }} {0} {{ height: 1px }}", classes));
+        EXPECT_FALSE(compiled->report.HasIssues());
+        EXPECT_EQ(compiled->Attr("b", "width"), "2");
+        EXPECT_EQ(compiled->Attr("b", "height"), "2");
+    }
+
     TEST_F(UIWebTest, ImportantBeatsSpecificityAndAStyleAttributeBeatsRules) {
         const auto compiled = Compile(R"(<div id="a" style="width: 5px; height: 6px"></div>)", "#a { width: 10px !important; height: 20px } div { width: 99px }");
         EXPECT_EQ(compiled->Attr("a", "width"), "10") << "!important in a rule beats the style attribute";

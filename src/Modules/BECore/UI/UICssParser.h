@@ -32,7 +32,7 @@ namespace BECore {
 
     struct UICssSelector {
         Vector<UICssCompound> compounds;  ///< left to right; the last one is the element itself
-        uint32_t specificity = 0;         ///< ids << 16 | classes and pseudo-classes << 8 | tags
+        uint32_t specificity = 0;         ///< ids << 16 | classes and pseudo-classes << 8 | tags; each field stops at 255
     };
 
     struct UICssRule {

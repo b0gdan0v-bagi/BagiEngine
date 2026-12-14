@@ -11,6 +11,8 @@ namespace BECore {
         constexpr uint32_t IdSpecificity = 1u << 16;
         constexpr uint32_t ClassSpecificity = 1u << 8;
         constexpr uint32_t TagSpecificity = 1u;
+        /// The most one field of `UICssSelector::specificity` holds: a longer count would carry into the field above
+        constexpr uint32_t kMaxSpecificityField = 0xFF;
         constexpr StringView ImportantSuffix = "important";
         constexpr StringView HtmlSource = "html";
 
@@ -110,6 +112,9 @@ namespace BECore {
                 return std::nullopt;
             }
             UICssSelector selector;
+            uint32_t ids = 0;
+            uint32_t classes = 0;  // pseudo-classes included
+            uint32_t tags = 0;
             size_t pos = 0;
             UICssCombinator pending = UICssCombinator::None;
             while (pos < text.size()) {
@@ -145,7 +150,7 @@ namespace BECore {
                         ++pos;
                     }
                     compound.tag = AsciiText::ToLowerString(text.substr(start, pos - start));
-                    selector.specificity += TagSpecificity;
+                    ++tags;
                 }
                 bool any = !compound.tag.empty() || c == '*';
                 while (pos < text.size() && !UIWebText::IsSpace(text[pos]) && text[pos] != '>') {
@@ -174,10 +179,10 @@ namespace BECore {
                     }
                     if (marker == '#') {
                         compound.id = String(name);
-                        selector.specificity += IdSpecificity;
+                        ++ids;
                     } else if (marker == '.') {
                         compound.classes.push_back(String(name));
-                        selector.specificity += ClassSpecificity;
+                        ++classes;
                     } else {
                         const auto pseudo = ParsePseudo(AsciiText::ToLowerString(name));
                         if (!pseudo) {
@@ -185,7 +190,7 @@ namespace BECore {
                             return std::nullopt;
                         }
                         compound.pseudo = *pseudo;
-                        selector.specificity += ClassSpecificity;
+                        ++classes;
                     }
                     any = true;
                 }
@@ -209,6 +214,8 @@ namespace BECore {
                     return std::nullopt;
                 }
             }
+            selector.specificity =
+                std::min(ids, kMaxSpecificityField) * IdSpecificity + std::min(classes, kMaxSpecificityField) * ClassSpecificity + std::min(tags, kMaxSpecificityField) * TagSpecificity;
             return selector;
         }
 
