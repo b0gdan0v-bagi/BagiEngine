@@ -21,7 +21,7 @@ sys.path.insert(0, str(TOOL_DIR.parent / "agentchat"))
 PROFILES = (LOCAL, EDITOR)
 # A call written in a text; a method of an object (`ui.SetVar`, `self:on`) is not one
 CALL = re.compile(r"(?<![\w.:])([a-z][a-z0-9_]*)\(")
-# The topics that hold Luau, and what such a text calls that is no tool: the hooks of a script, a handler, a builtin
+# The topics that write Luau calls with no object, which are no tools: the hooks of a script, a handler, a builtin
 LUAU_TOPICS = ("scripts",)
 LUAU_NAMES = {"start", "update", "stop", "save", "restore", "handler", "print"}
 REPOSITORY_REFERENCE = re.compile(r"\.claude|CLAUDE\.md|AGENTS\.md|README|\.md\b|\bdocs/|\bskill", re.IGNORECASE)

@@ -23,9 +23,13 @@ The bindings document is the one content file you write yourself, with your own 
 
 <!-- include: tools/control/guide/project-bindings.xml -->
 
+## Rules that compute
+
+A bindings rule calls a method when an event happens: enough to set a text, show a canvas or switch a scene. What has to remember or work something out (a count, a score, turns, an opponent) is a Luau script, with no C++. script_write makes the file under `assets/`, and a `ScriptComponent` whose field `script` names it runs it on its node while the game plays. A node holds one `ScriptComponent`, so put everything that node does into one script. A script switches scenes by the method `ShowSceneNamed` of the root `game`. guide("scripts") says how a script runs and how to test one, and `script_guide()` lists what this game's scripts can reach.
+
 ## Steps
 
-Make the folder, write the document above into it as `config/GameBindings.xml`, then build the screen in the editor and play it. Scenes are changed with the tools only, never by writing their XML.
+Make the folder, write the document above into it as `config/GameBindings.xml`, then build the screen in the editor and play it. Scenes are changed with the tools only, never by writing their XML. A script on the node `Screen` counts the presses of the button and writes the count on it.
 
 ```python
 project_new(folder="/absolute/path/MyGame", name="MyGame")
@@ -59,6 +63,26 @@ scene_set(node="Screen", component="UICanvasComponent", path="elements[1].compon
 scene_list_insert(node="Screen", component="UICanvasComponent", path="elements[1].components", type="UIInputClicker")
 scene_set(node="Screen", component="UICanvasComponent", path="elements[1].components[1].action", value="Greet")
 
+# a script on the node of the canvas counts the presses and writes the count on the button
+script_write(path="assets/scripts/counter.luau", text="""local Counter = { greets = 0 }
+
+function Counter:start()
+    self.canvas = self:component("UICanvasComponent")
+    self:on("ActionEvent", self.onAction)
+end
+
+function Counter:onAction(event)
+    if event.action == "Greet" then
+        self.greets += 1
+        bagi.set(self.canvas, "elements[1].components[0].text", "Greets: " .. self.greets)
+    end
+end
+
+return Counter
+""")
+scene_add_component(node="Screen", type="ScriptComponent")
+scene_set(node="Screen", component="ScriptComponent", path="script", value="assets/scripts/counter.luau")
+
 content_validate()
 scene_save()
 
@@ -67,9 +91,10 @@ play()
 step(frames=2)
 ui_click(name="Greet")
 step(frames=2)
-ui_tree()  # the text of Message is what the rule set
+ui_tree()  # the text of Message is what the rule set, the text of Greet is what the script counted
 screenshot()
 log_since(mark=0)  # a clean run: no warnings, no errors
+script_log()  # what scripts printed, and their errors
 stop()
 ```
 
@@ -87,4 +112,4 @@ One node of the scene holds `PhysicsWorld2DComponent`. A falling box is a node w
 
 ## What needs C++
 
-A component of your own, and actions and state for a client: say so to the person instead of working around it. Rules that compute (a score earned in play, turns, an opponent) need no C++: script_write makes a Luau file under `assets/`, a `ScriptComponent` whose field `script` names it runs it on its node while the game plays, and script_log holds its errors. A script switches scenes by the method ShowSceneNamed of the root `game`.
+A component of your own, and actions and state for a client: say so to the person instead of working around it. Rules that compute need no C++: they are scripts (above).

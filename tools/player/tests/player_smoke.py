@@ -2,9 +2,9 @@
 
 The real executable on copies of the sample project in a temp folder: the cook of a project, the refusal of a folder that is none, the play of the
 sample in the headless editor, its script and the hot reload of it, the saves of the editor and the script writes, which go into the project and never
-into the checkout, the migration of an older copy on open, the recipe of the MCP guide topic `project` on a new project, with a script of its own added to it, a new project of every game
-template played and one made through the editor's "New game" dialog. No session leaves a Warning or Error in the log. Exit codes as
-tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
+into the checkout, the migration of an older copy on open, the recipe of the MCP guide topic `project` on a new project (its script included, with
+the script guide of that program), a new project of every game template played and one made through the editor's "New game" dialog. No session leaves
+a Warning or Error in the log. Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 """
 
 import argparse
@@ -23,6 +23,7 @@ sys.path.insert(0, str(ENGINE_DIR / "tools" / "control"))
 sys.path.insert(0, str(ENGINE_DIR / "tools" / "control" / "tests"))
 
 import bagi_guide  # noqa: E402
+import bagi_scripts  # noqa: E402
 from bagi_control_client import BagiControlClient  # noqa: E402
 from bagi_project import BINDINGS_FILE, content_version, create_project, engine_version, template_ids  # noqa: E402
 from game_process import preset_executable  # noqa: E402
@@ -41,9 +42,6 @@ SCRIPT_STARTED = "level.luau: started"  # what its `start` prints
 FLAG_STEP = 60  # the script's `step`: how far a press of Score lifts the flag
 WRITTEN_STEP = 100  # what `script_write` changes it to
 OUTSIDE_STEP = 30  # and what an edit of the file from outside changes it to
-NEW_SCRIPT = "assets/scripts/hello.luau"  # in a project that has no script folder yet
-NEW_SCRIPT_STARTED = "hello.luau: started"
-NEW_SCRIPT_TEXT = f'local Hello = {{}}\nfunction Hello:start()\n    print("{NEW_SCRIPT_STARTED}")\nend\nreturn Hello\n'
 BELLS = 4  # of the template echo-bells
 BELL_ROUNDS = 2  # enough to see the tune grow
 DROPS = 4  # of the template rain-barrel
@@ -267,37 +265,36 @@ def make_recipe_project(folder: Path, calls: list[tuple[str, dict]]) -> list[tup
     return rest
 
 
-def check_new_script(client: BagiControlClient, project: Path) -> None:
-    """A new project has no script folder: `script_write` makes the file inside it, and a ScriptComponent of the scene runs it."""
-    target = project / NEW_SCRIPT
-    before = checkout_files()
-    written = client.call("script_write", {"path": NEW_SCRIPT, "text": NEW_SCRIPT_TEXT})
-    check(written["created"] is True and "error" not in written, f"script_write of a new script answered {written}")
-    check(Path(written["file"]).resolve() == target and target.is_file(), f"script_write wrote {written['file']}, not {target}")
-    client.call("scene_add_component", {"node": "Screen", "type": "ScriptComponent"})
-    client.call("scene_set", {"node": "Screen", "component": "ScriptComponent", "path": "script", "value": NEW_SCRIPT})
-
-    mark = client.call("script_log")["next"]
-    client.call("play")
-    client.call("step", {"frames": 2})
-    check(NEW_SCRIPT_STARTED in script_lines(client, mark), f"the new script did not start: {script_lines(client, mark)}")
-    error = node_value(client, "Screen", "ScriptComponent", "error")
-    check(error == "", f"the new script failed: {error}")
-    client.call("stop")
-    check_checkout_unchanged(before, "a new script")
-    check_clean_log(client)
+def check_script_guide(client: BagiControlClient) -> None:
+    """What `script_guide` makes of the real schema names what a first script needs, whole."""
+    text = bagi_scripts.script_guide(client.call)
+    missing = [line for line in ("- game: ", "- ActionEvent: ", "- ScriptComponent: ") if f"\n{line}" not in text]
+    check(not missing, f"script_guide of the player has no lines {missing}")
+    check(not text.endswith(bagi_scripts.CUT_NOTE), f"script_guide of the player is over {bagi_scripts.MAX_GUIDE_CHARS} characters and cut")
 
 
 def check_recipe(client: BagiControlClient, project: Path, calls: list[tuple[str, dict]]) -> None:
-    """The tools of the recipe are named as the control methods and take their params, so each call goes to the program as written."""
+    """The tools of the recipe are named as the control methods and take their params, so each call goes to the program as written. Its script is
+    the first of a project that has no script folder: `script_write` makes the file inside the project, and it runs."""
+    folder = project / "assets" / "scripts"
+    check(not folder.exists(), f"{folder} is there before the recipe writes its script")
+    before = checkout_files()
     answers = {tool: client.call(tool, arguments) for tool, arguments in calls}
+
+    written = answers["script_write"]
+    target = project / dict(calls)["script_write"]["path"]
+    check(written["created"] is True and "error" not in written, f"script_write of the recipe answered {written}")
+    check(Path(written["file"]).resolve() == target and target.is_file(), f"script_write wrote {written['file']}, not {target}")
     checked = answers["content_validate"]
     check(not checked["errors"] and not checked["warnings"], f"content_validate of the recipe's screen: {checked}")
     check(answers["ui_click"]["action"] == "Greet", f"the click of the recipe answered {answers['ui_click']}")
     message = find_ui_element(answers["ui_tree"], "Message")
     check(message is not None and message["text"] == "Hello from a rule", f"the rule of the recipe did not set the text: {message}")
+    button = find_ui_element(answers["ui_tree"], "Greet")
+    check(button is not None and button["text"] == "Greets: 1", f"the script of the recipe did not count the press: {button}")
+    check_checkout_unchanged(before, "the recipe")
     check_clean_log(client)
-    check_new_script(client, project)
+    check_script_guide(client)
 
 
 def check_status(client: BagiControlClient, expected: str) -> None:
