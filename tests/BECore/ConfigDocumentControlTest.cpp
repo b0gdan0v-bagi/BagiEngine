@@ -51,6 +51,8 @@ namespace BECore::Tests {
             WriteFile(_root / "config" / "TextureLibrary.xml", "<TextureLibrary>\n  <sprites />\n</TextureLibrary>\n");
             WriteFile(_root / "config" / "SceneConfig.xml", Format("<SceneManager contentVersion=\"{}\"/>\n", kContentVersion));
             WriteFile(_root / "config" / "nodes" / "DocNode.xml", Format("<node name=\"DocNode\" contentVersion=\"{}\"/>\n", kContentVersion));
+            // Loaded as a config like any other xml of the folder, and another source's document
+            WriteFile(_root / "config" / "DocWater.material.xml", "<Material/>\n");
             MakeDirectory(_root / "assets");
         }
 
@@ -133,6 +135,7 @@ namespace BECore::Tests {
             rows.push_back(Format("{} {} {}", StringOf(item, "id"), StringOf(item, "path"), BoolOf(item, "open").value_or(true)));
         }
         EXPECT_EQ(rows, (Vector<String>{"config:DocTextConfig config/DocTextConfig.xml false", "config:LoggerConfig config/LoggerConfig.xml false"}));
+        EXPECT_EQ(Call("doc_open", R"({"path":"config/DocWater.material.xml"})").ErrorCode(), "unknown_document");
     }
 
     TEST_F(ConfigDocumentControlTest, AClientReadsWritesAndSavesOneLineOfAConfig) {

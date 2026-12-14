@@ -6,6 +6,21 @@
 
 namespace BECore {
 
+    /// One `<item>` of a descriptor's `<parameters>`: what the reflection cannot say about a field of the Draw block
+    struct ShaderParameterDescriptor {
+        BE_CLASS(ShaderParameterDescriptor)
+
+        BE_REFLECT_FIELD String name;
+        /// The value of a material that sets none, as many as the field has components
+        BE_REFLECT_FIELD float x = 0.0f;
+        BE_REFLECT_FIELD float y = 0.0f;
+        BE_REFLECT_FIELD float z = 0.0f;
+        /// Not written is 1, so a colour without its alpha is opaque
+        BE_REFLECT_FIELD float w = 1.0f;
+        /// A `float3` or `float4` colour, written as sRGB
+        BE_REFLECT_FIELD bool color = false;
+    };
+
     /**
      * @brief What a `config/shaders/<Name>.shader` file says: the source and entry points of one shader, and the macros of its variant
      *
@@ -24,6 +39,8 @@ namespace BECore {
         BE_REFLECT_FIELD Vector<String> defines;
         /// Added for the GLSL ES form only: what the skinned shaders need in place of a storage buffer
         BE_REFLECT_FIELD Vector<String> webGlDefines;
+        /// Defaults and colour marks of fields of the Draw block; a name that is no such field fails the compile
+        BE_REFLECT_FIELD Vector<ShaderParameterDescriptor> parameters;
 
         [[nodiscard]] bool HasFragmentStage() const {
             return !fragmentEntry.empty();

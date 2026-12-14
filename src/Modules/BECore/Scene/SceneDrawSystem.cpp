@@ -160,6 +160,7 @@ namespace BECore {
             const float srcWidth = src ? src->w : texture.GetWidth();
             const float srcHeight = src ? src->h : texture.GetHeight();
             const ScopedBlendMode blend(renderer, sprite._blend);
+            const ScopedDrawMaterial material(renderer, sprite._material.GetResource(), sprite._material.GetValues());
             if (box.sheared) {
                 // The map holds the mirror of the world: only the sprite's own flips are in the UVs
                 if (const Optional<Array<Vec2, 4>> uvs = MakeQuadUvs(texture, src, sprite._flipX, sprite._flipY)) {

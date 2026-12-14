@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <gtest/gtest.h>
+#include <numbers>
 
 namespace BECore::Tests {
 
@@ -14,6 +15,9 @@ namespace BECore::Tests {
         constexpr float kRadius = 0.25f;
         constexpr uint32_t kSegments = 3;
         constexpr Vec3 kUp{0.0f, 1.0f, 0.0f};
+        constexpr float kSphereRadius = 2.0f;
+        constexpr uint32_t kSphereSegments = 32;
+        constexpr uint32_t kSphereRings = 16;
 
         struct Bounds {
             Vec3 min{INFINITY, INFINITY, INFINITY};
@@ -178,6 +182,59 @@ namespace BECore::Tests {
         ExpectTopRect(plane, 3.0f, 0.0f, 2.0f);
     }
 
+    TEST(MeshShapesTest, SphereIsAClosedSurfaceOfOutwardTriangles) {
+        const MeshData sphere = MakeSphere(kSphereRadius, kSphereSegments, kSphereRings);
+        ExpectSound(sphere);
+        for (const Vertex3D& vertex : sphere.vertices) {
+            ExpectVecNear(vertex.position, vertex.normal * kSphereRadius);
+        }
+        Bounds bounds;
+        bounds.Add(sphere);
+        ExpectVecNear(bounds.max, {kSphereRadius, kSphereRadius, kSphereRadius});
+        ExpectVecNear(bounds.min, {-kSphereRadius, -kSphereRadius, -kSphereRadius});
+        const float volume = 4.0f / 3.0f * std::numbers::pi_v<float> * kSphereRadius * kSphereRadius * kSphereRadius;
+        EXPECT_LT(EnclosedVolume({sphere, {}}), volume);
+        EXPECT_GT(EnclosedVolume({sphere, {}}), volume * 0.95f);
+    }
+
+    TEST(MeshShapesTest, ATextureGoesOnceAroundASphereFromPoleToPole) {
+        const MeshData sphere = MakeSphere(kSphereRadius, kSphereSegments, kSphereRings);
+        size_t seam = 0;
+        for (const Vertex3D& vertex : sphere.vertices) {
+            EXPECT_GE(vertex.uv.x, 0.0f);
+            EXPECT_LE(vertex.uv.x, 1.0f);
+            EXPECT_GE(vertex.uv.y, 0.0f);
+            EXPECT_LE(vertex.uv.y, 1.0f);
+            if (vertex.uv.y == 0.0f) {
+                ExpectVecNear(vertex.position, {0.0f, kSphereRadius, 0.0f});
+            }
+            if (vertex.uv.y == 1.0f) {
+                ExpectVecNear(vertex.position, {0.0f, -kSphereRadius, 0.0f});
+            }
+            // The middle of the texture faces +Z, with u growing to the right of who looks at it from there
+            if (vertex.uv.x == 0.5f) {
+                EXPECT_NEAR(vertex.position.x, 0.0f, kTolerance);
+                EXPECT_GE(vertex.position.z, -kTolerance);
+            }
+            if (vertex.uv.x == 0.75f) {
+                EXPECT_GE(vertex.position.x, -kTolerance);
+            }
+            if (vertex.uv.x == 0.0f) {
+                ++seam;
+                EXPECT_TRUE(std::any_of(sphere.vertices.begin(), sphere.vertices.end(),
+                                        [&vertex](const Vertex3D& other) { return other.uv.x == 1.0f && other.uv.y == vertex.uv.y && (other.position - vertex.position).Length() < kTolerance; }));
+            }
+        }
+        EXPECT_EQ(seam, kSphereRings + 1);
+    }
+
+    TEST(MeshShapesTest, SphereDivisionsAreClampedToTheRange) {
+        const MeshData smallest = MakeSphere(kSphereRadius, 0, 0);
+        ExpectSound(smallest);
+        EXPECT_EQ(smallest.indices, MakeSphere(kSphereRadius, kMinSphereSegments, kMinSphereRings).indices);
+        EXPECT_EQ(MakeSphere(kSphereRadius, 100000, kMinSphereRings).indices.size(), MakeSphere(kSphereRadius, kMaxSphereDivisions, kMinSphereRings).indices.size());
+    }
+
     TEST(MeshShapesTest, SizeThatIsNotPositiveGivesNothing) {
         for (const Vec3& size : {Vec3{0.0f, 1.0f, 1.0f}, Vec3{1.0f, -1.0f, 1.0f}, Vec3{1.0f, 1.0f, NAN}}) {
             for (const BoxMeshData& box : {MakeBox(size), MakeRoundedBox(size, kRadius, kSegments)}) {
@@ -187,6 +244,9 @@ namespace BECore::Tests {
         }
         EXPECT_TRUE(MakePlane({1.0f, 0.0f}).vertices.empty());
         EXPECT_TRUE(MakePlane({-1.0f, 1.0f}).vertices.empty());
+        for (const float radius : {0.0f, -1.0f, NAN}) {
+            EXPECT_TRUE(MakeSphere(radius, kSphereSegments, kSphereRings).vertices.empty());
+        }
     }
 
 }  // namespace BECore::Tests

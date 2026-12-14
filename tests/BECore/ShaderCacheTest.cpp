@@ -18,6 +18,8 @@ namespace BECore::Tests {
             shader.reflection.frameConstantsSize = frameConstantsSize;
             shader.reflection.vertexLocations = {0};
             shader.reflection.fragmentStage = true;
+            shader.reflection.drawConstantsSize = 16;
+            shader.reflection.parameters = {{.name = "gloss", .offset = 0, .components = 1, .defaultValue = {0.5f}}};
             shader.blobs.Set(ShaderForm::VulkanSpirv, ShaderStage::Vertex, {1, 2, 3, 4});
             shader.blobs.Set(ShaderForm::VulkanSpirv, ShaderStage::Fragment, {5, 6});
             return shader;

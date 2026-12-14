@@ -25,6 +25,11 @@ namespace BECore {
     constexpr uint32_t kMinRoundedBoxSegments = 1;
     constexpr uint32_t kMaxRoundedBoxSegments = 16;
 
+    /// Fewer segments or rings of MakeSphere leave no solid, and more than the largest of either are not made
+    constexpr uint32_t kMinSphereSegments = 3;
+    constexpr uint32_t kMinSphereRings = 2;
+    constexpr uint32_t kMaxSphereDivisions = 256;
+
     // The shapes below are built at their real size (a node scale would stretch a rounding out of its circle), centered on the origin.
     // A size with a component that is not positive gives empty meshes.
 
@@ -32,6 +37,14 @@ namespace BECore {
 
     /// @p radius is clamped to half the smallest side (0 or less gives MakeBox), @p segments to the range above
     [[nodiscard]] BoxMeshData MakeRoundedBox(const Vec3& size, float radius, uint32_t segments);
+
+    /**
+     * @brief A sphere of @p segments around the Y axis and @p rings from pole to pole, both clamped to the range above
+     *
+     * u runs once around the whole texture, to the right seen from outside, from its seam at -Z back to it; v is 0 at the +Y pole and 1 at the -Y
+     * one. A radius that is not positive gives an empty mesh.
+     */
+    [[nodiscard]] MeshData MakeSphere(float radius, uint32_t segments, uint32_t rings);
 
     /// A one-sided rectangle in XZ that faces +Y: @p size.x along X, @p size.y along Z; u along +X, v along +Z
     [[nodiscard]] MeshData MakePlane(const Vec2& size);

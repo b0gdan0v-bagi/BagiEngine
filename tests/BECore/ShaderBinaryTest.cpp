@@ -12,7 +12,7 @@ namespace BECore::Tests {
             return Vector<uint8_t>(text.begin(), text.end());
         }
 
-        /// A shader made in code: two forms of both stages, a frame block, three vertex inputs, a texture
+        /// A shader made in code: two forms of both stages, a frame block, three vertex inputs, a texture and a parameter
         CompiledShader MakeTinyShader() {
             CompiledShader shader;
             shader.name = "Tiny";
@@ -21,6 +21,8 @@ namespace BECore::Tests {
             shader.reflection.textureSlots = 1;
             shader.reflection.fragmentStage = true;
             shader.reflection.vertexLocations = {0, 1, 2};
+            shader.reflection.textureNames = {"baseColor"};
+            shader.reflection.parameters = {{.name = "tint", .offset = 64, .components = 4, .defaultValue = {0.5f, 0.25f, 1.0f, 1.0f}, .color = true}};
             shader.blobs.Set(ShaderForm::VulkanSpirv, ShaderStage::Vertex, {1, 2, 3, 4});
             shader.blobs.Set(ShaderForm::VulkanSpirv, ShaderStage::Fragment, {5, 6});
             shader.blobs.Set(ShaderForm::Metal, ShaderStage::Vertex, Bytes("vs"));
@@ -28,15 +30,24 @@ namespace BECore::Tests {
             return shader;
         }
 
-        // Where the fields of MakeTinyShader sit in its bytes (the layout of ShaderBinary.h, a four byte name, three locations)
+        // Where the fields of MakeTinyShader sit in its bytes (the layout of ShaderBinary.h, a four byte name, three locations, a texture, a parameter)
         constexpr size_t kVersionAt = 4;
         constexpr size_t kNameLengthAt = 8;
         constexpr size_t kNameAt = 12;
+        constexpr size_t kDrawSizeAt = 20;
         constexpr size_t kTextureSlotsAt = 24;
         constexpr size_t kFragmentFlagAt = 32;
         constexpr size_t kLocationCountAt = 33;
-        constexpr size_t kBlobCountAt = 49;
-        constexpr size_t kTableAt = 53;
+        constexpr size_t kTextureCountAt = 49;
+        constexpr size_t kTextureNameLengthAt = 53;
+        constexpr size_t kParameterCountAt = 66;
+        constexpr size_t kParameterNameAt = 74;
+        constexpr size_t kParameterOffsetAt = 78;
+        constexpr size_t kComponentsAt = 82;
+        constexpr size_t kDefaultAt = 83;
+        constexpr size_t kColorAt = 99;
+        constexpr size_t kBlobCountAt = 100;
+        constexpr size_t kTableAt = 104;
         constexpr size_t kEntryBytes = 10;
 
         size_t EntryAt(size_t index) {
@@ -94,6 +105,7 @@ namespace BECore::Tests {
         CompiledShader shader = MakeTinyShader();
         shader.reflection.fragmentStage = false;
         shader.reflection.textureSlots = 0;
+        shader.reflection.textureNames.clear();
         shader.blobs = {};
         shader.blobs.Set(ShaderForm::Metal, ShaderStage::Vertex, Bytes("vs"));
         const auto read = Read(WriteShaderBinary(shader));
@@ -168,6 +180,31 @@ namespace BECore::Tests {
         Vector<uint8_t> unreachable = TinyBytes();
         SetU32(unreachable, kLocationCountAt, kMaxShaderVertexLocations);
         ExpectRefused(unreachable, "vertex locations");
+    }
+
+    TEST(ShaderBinaryTest, HostileTextureNamesAndParametersAreRefused) {
+        const auto refusedU32 = [](size_t at, uint32_t value, const char* phrase) {
+            Vector<uint8_t> bytes = TinyBytes();
+            SetU32(bytes, at, value);
+            ExpectRefused(bytes, phrase);
+        };
+        const auto refusedByte = [](size_t at, uint8_t value, const char* phrase) {
+            Vector<uint8_t> bytes = TinyBytes();
+            bytes[at] = value;
+            ExpectRefused(bytes, phrase);
+        };
+        refusedU32(kDrawSizeAt, kMaxDrawConstantsBytes + kConstantsAlignment, "draw block is larger");
+        refusedU32(kTextureCountAt, 0, "texture names");
+        refusedU32(kTextureNameLengthAt, 0, "empty or too long");
+        refusedU32(kTextureNameLengthAt, 0xFFFFFFFFu, "empty or too long");
+        refusedU32(kParameterCountAt, static_cast<uint32_t>(kMaxShaderParameters) + 1, "more parameters");
+        refusedByte(kParameterNameAt, '\n', "control character");
+        refusedU32(kParameterOffsetAt, 68, "outside the draw block");
+        refusedU32(kParameterOffsetAt, 0xFFFFFFFCu, "outside the draw block");
+        refusedU32(kDefaultAt, 0x7FC00000u, "not finite");
+        refusedByte(kComponentsAt, 0, "no component or more than four");
+        refusedByte(kComponentsAt, 5, "no component or more than four");
+        refusedByte(kColorAt, 2, "colour mark");
     }
 
     TEST(ShaderBinaryTest, ABlobCountOutsideTheLimitsIsRefused) {

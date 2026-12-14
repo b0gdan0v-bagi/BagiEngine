@@ -9,6 +9,7 @@
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -170,6 +171,10 @@ namespace BECore::Tests {
         std::expected<IntrusivePtr<IGpuPipeline>, String> CreatePipeline(const PipelineDesc& desc) override {
             if (GpuValidation valid = ValidatePipelineDesc(desc); !valid) {
                 return std::unexpected(valid.error());
+            }
+            if (refusePipeline && refusePipeline(desc)) {
+                ++pipelinesRefused;
+                return std::unexpected(String("refused by the test"));
             }
             ++pipelinesCreated;
             return IntrusivePtr<IGpuPipeline>(New<RecordedGpuPipeline>(desc));
@@ -549,6 +554,9 @@ namespace BECore::Tests {
         Vector<String> errors;  ///< one reason per call that broke a rule
         uint32_t buffersCreated = 0;
         uint32_t pipelinesCreated = 0;
+        uint32_t pipelinesRefused = 0;
+        /// A description this answers true for is refused, as a driver may
+        MoveOnlyFunction<bool(const PipelineDesc&)> refusePipeline;
         uint32_t depthTexturesCreated = 0;
 
     private:
@@ -598,6 +606,28 @@ namespace BECore::Tests {
         Vector<InstanceBlock> _instanceBlocks;
         Vector<StorageBlock> _storageBlocks;
         uint64_t _frame = 0;
+    };
+
+    /// Takes the calls of a frame and records none, so that what the renderer above allocates is all there is to count
+    class QuietFrameDevice : public RecordingGpuDevice {
+    public:
+        void BeginPass(const PassDesc&) override {}
+        void EndPass() override {}
+        void SetPipeline(IGpuPipeline&) override {}
+        void SetVertexBuffer(IGpuBuffer&) override {}
+        void SetIndexBuffer(IGpuBuffer&, IndexType) override {}
+        void SetTexture(uint32_t, ITexture&) override {}
+        void SetDepthTexture(uint32_t, IGpuDepthTexture&) override {}
+        void SetConstants(ConstantsSlot, Span<const std::byte>) override {}
+        void SetFrameInstances(const GpuFrameInstances&, uint32_t) override {}
+        void SetFrameStorage(const GpuFrameStorage&) override {}
+        void DrawIndexedInstanced(uint32_t, uint32_t, int32_t, uint32_t) override {}
+        GpuFrameInstances AddFrameInstances(Span<const std::byte> bytes, uint32_t stride) override {
+            return {static_cast<uint32_t>(bytes.size() / stride), stride};
+        }
+        GpuFrameStorage AddFrameStorage(Span<const std::byte> bytes, uint32_t stride) override {
+            return {static_cast<uint32_t>(bytes.size() / stride), stride};
+        }
     };
 
 }  // namespace BECore::Tests

@@ -65,7 +65,8 @@ namespace BECore {
          */
         bool Fill(IRenderer& renderer);
 
-        /// What the last Fill() left; emptied by a model renderer that leaves or takes another model, whose joints the instances point into
+        /// What the last Fill() left; emptied by a renderer that leaves or takes another model or material, whose joints and material the instances
+        /// point into
         [[nodiscard]] const Scene3D& GetFilledScene() const {
             return _scene3D;
         }
@@ -75,6 +76,9 @@ namespace BECore {
 
         /// The camera the pass and the pick look through: the first shown one in registration order, empty without one
         [[nodiscard]] Optional<Camera3D> FindViewCamera() const;
+
+        /// The lights of the picture: those of the first shown DirectionalLightComponent, else the defaults of Scene3D
+        [[nodiscard]] Lights3D FindLights() const;
 
         /// The mesh renderers of the scene, shown or not, in the order they registered
         [[nodiscard]] const Vector<const MeshRendererComponent*>& GetRenderers() const {
@@ -110,8 +114,10 @@ namespace BECore {
         void RemoveRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>);
         void AddModel(const ModelRendererComponent& component, PassKey<ModelRendererComponent>);
         void RemoveModel(const ModelRendererComponent& component, PassKey<ModelRendererComponent>);
-        /// A model renderer took another model, or none
+        /// A model renderer took another model or material, or none
         void OnModelChanged(PassKey<ModelRendererComponent>);
+        /// A mesh renderer took other textures or material files
+        void OnMaterialChanged(PassKey<MeshRendererComponent>);
         void AddCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>);
         void RemoveCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>);
         void AddLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>);

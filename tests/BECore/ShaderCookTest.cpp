@@ -83,6 +83,26 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(FindRow(verified, 0, "shaders/Tiny.slang")).outcome, CookOutcome::Skipped);
     }
 
+    TEST_F(ShaderCookTest, TheCookedShaderKeepsTheParametersAndTextureNames) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        _tree.Write(0, "shaders/Surface.shader", R"(<Shader source="Surface.slang" vertexEntry="vsMain" fragmentEntry="fsMain">
+  <parameters><item name="gloss" x="0.5"/></parameters>
+</Shader>)");
+        _tree.Write(0, "shaders/Surface.slang", SurfaceSource());
+        WriteTinyBindings(_tree, 0);
+
+        const CookReport report = Cook();
+        ASSERT_TRUE(report.Ok()) << report.ToText().c_str();
+        CookedContent cooked(_tree.Out(), CookTestTree::kLayers);
+        ShaderLibrary library;
+        Vector<String> findings;
+        library.LoadCooked(cooked.Files(), findings);
+        const ShaderReflection& surface = Require(library.Find("Surface"_intern)).reflection;
+        EXPECT_EQ(surface.textureNames, (Vector<String>{"baseColor", "detail"}));
+        ASSERT_EQ(surface.parameters.size(), 3u);
+        EXPECT_EQ(surface.parameters[2], (ShaderParameter{.name = "gloss", .offset = 24, .components = 1, .defaultValue = {0.5f, 0.0f, 0.0f, 1.0f}}));
+    }
+
     TEST_F(ShaderCookTest, TheSameInputsGiveTheSameBytes) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         WriteTiny();

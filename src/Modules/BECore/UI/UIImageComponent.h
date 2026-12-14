@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Renderer/Material/SpriteMaterial.h>
 #include <BECore/UI/UIColor.h>
 #include <BECore/UI/UIComponent.h>
 #include <BECore/UI/UISprite.h>
@@ -16,6 +17,9 @@ namespace BECore {
      * of `UIStateLook::ResolveTint` (lighter under the pointer, darker pressed, half transparent disabled); a selected picture is left alone. The state is the owner's, or, when the owner has no
      * `UIInputClicker`, that of the nearest ancestor that has one (`UIElement::GetVisualState`): the picture in a child of a button follows the button. To put an icon beside a caption, make two
      * children of a stack: this component has no geometry of its own beyond the owner's rect.
+     *
+     * `material` draws the picture with a sprite shader (`Renderer/Material/CLAUDE.md`, "A sprite shader"); the tint still applies. Its file is taken at
+     * the next draw, so whoever writes the field calls nothing.
      */
     class UIImageComponent : public UIComponent {
         BE_CLASS(UIImageComponent)
@@ -29,6 +33,7 @@ namespace BECore {
         BE_REFLECT_FIELD UIColor pressedTint;   ///< while pressed; transparent: `tint` darkened
         BE_REFLECT_FIELD UIColor disabledTint;  ///< when the owner is disabled; transparent: `tint` at half alpha
         BE_REFLECT_FIELD bool stretch = false;  ///< fill the rect, whatever the proportions of the sprite
+        BE_REFLECT_FIELD SpriteMaterial material;
 
         /// The icon of a button, as a share of the shorter side of the rect when the element has no size of its own (the numbers the HTML compiler writes for an `img` beside a caption)
         static constexpr float kIconOnlyShare = 0.6f;      ///< a button with no caption

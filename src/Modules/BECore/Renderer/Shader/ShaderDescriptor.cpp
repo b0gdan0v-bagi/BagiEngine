@@ -4,6 +4,7 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Utils/AsciiText.h>
 #include <Generated/ShaderDescriptor.gen.hpp>
+#include <cmath>
 
 namespace BECore {
 
@@ -50,6 +51,20 @@ namespace BECore {
             }
         }
 
+        void CheckParameters(const Vector<ShaderParameterDescriptor>& parameters, Vector<String>& findings) {
+            for (size_t i = 0; i < parameters.size(); ++i) {
+                const ShaderParameterDescriptor& parameter = parameters[i];
+                if (!IsIdentifier(parameter.name)) {
+                    findings.push_back(Format("parameters[{}]: '{}' is not a field name", i, parameter.name));
+                } else if (std::ranges::find(parameters.begin(), parameters.begin() + i, parameter.name, &ShaderParameterDescriptor::name) != parameters.begin() + i) {
+                    findings.push_back(Format("parameters[{}]: '{}' is listed twice", i, parameter.name));
+                }
+                if (!std::isfinite(parameter.x) || !std::isfinite(parameter.y) || !std::isfinite(parameter.z) || !std::isfinite(parameter.w)) {
+                    findings.push_back(Format("parameters[{}]: the default of '{}' is not finite", i, parameter.name));
+                }
+            }
+        }
+
         String DescribeFinding(const DeserializeError& error) {
             String text = error.path.empty() ? error.errorMessage : Format("{}: {}", error.path, error.errorMessage);
             return error.line == 0 ? text : Format("{} (line {})", text, error.line);
@@ -74,6 +89,7 @@ namespace BECore {
         }
         CheckDefines("defines", descriptor.defines, findings);
         CheckDefines("webGlDefines", descriptor.webGlDefines, findings);
+        CheckParameters(descriptor.parameters, findings);
         return findings;
     }
 

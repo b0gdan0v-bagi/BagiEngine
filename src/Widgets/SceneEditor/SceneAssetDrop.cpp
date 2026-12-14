@@ -88,6 +88,7 @@ namespace BECore {
             case AssetKind::UiDocument:
             case AssetKind::Config:
             case AssetKind::Model:
+            case AssetKind::Material:
             case AssetKind::Other:
                 break;
         }

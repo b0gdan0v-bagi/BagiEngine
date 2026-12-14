@@ -44,7 +44,7 @@ namespace BECore::Tests {
         constexpr StringView kGoodVertex =
             R"({"version":"1.1","parameters":[)"
             R"({"name":"frame","binding":{"kind":"descriptorTableSlot","index":0},"type":{"kind":"constantBuffer","elementVarLayout":{"binding":{"kind":"uniform","offset":0,"size":64}}}},)"
-            R"({"name":"draw","binding":{"kind":"pushConstantBuffer","index":0},"type":{"kind":"constantBuffer","elementVarLayout":{"binding":{"kind":"uniform","offset":0,"size":80}}}},)"
+            R"({"name":"draw","binding":{"kind":"pushConstantBuffer","index":0},"type":{"kind":"constantBuffer","elementVarLayout":{"type":{"kind":"struct","fields":[]},"binding":{"kind":"uniform","offset":0,"size":80}}}},)"
             R"({"name":"joints","binding":{"kind":"descriptorTableSlot","index":1},"type":{"kind":"resource","baseShape":"structuredBuffer","resultType":{"kind":"vector","sizes":[{"kind":"uniform","value":12,"alignment":16}]}}},)"
             R"({"name":"image","binding":{"kind":"descriptorTableSlot","space":1,"index":0},"type":{"kind":"resource","baseShape":"texture2D"}}],)"
             R"("entryPoints":[{"name":"vsMain","stage":"vertex","parameters":[{"name":"input","binding":{"kind":"varyingInput","index":0,"count":3},"type":{"kind":"struct","fields":[)"
@@ -63,6 +63,37 @@ namespace BECore::Tests {
             R"("entryPoints":[{"name":"fsMain","stage":"fragment","bindings":[)"
             R"({"name":"image","binding":{"kind":"descriptorTableSlot","space":1,"index":0,"used":1}},{"name":"shadow","binding":{"kind":"descriptorTableSlot","space":2,"index":0,"used":1}},)"
             R"({"name":"unused","binding":{"kind":"descriptorTableSlot","space":3,"index":0,"used":0}}]}]})";
+
+        /// A vertex entry whose push constant block holds @p fields, a block of @p size bytes
+        String DrawBlockDocument(uint32_t size, StringView fields) {
+            return Format(R"({{"parameters":[{{"name":"draw","binding":{{"kind":"pushConstantBuffer","index":0}},"type":{{"kind":"constantBuffer","elementVarLayout":{{)"
+                          R"("type":{{"kind":"struct","fields":[{}]}},"binding":{{"kind":"uniform","offset":0,"size":{}}}}}}}}}],)"
+                          R"("entryPoints":[{{"name":"vsMain","stage":"vertex"}}]}})",
+                          fields, size);
+        }
+
+        String Field(StringView name, StringView type, uint32_t offset) {
+            return Format(R"({{"name":"{}","type":{},"binding":{{"kind":"uniform","offset":{}}}}})", name, type, offset);
+        }
+
+        constexpr StringView kFloat = R"({"kind":"scalar","scalarType":"float32"})";
+        constexpr StringView kInt = R"({"kind":"scalar","scalarType":"int32"})";
+        constexpr StringView kFloat2 = R"({"kind":"vector","elementCount":2,"elementType":{"kind":"scalar","scalarType":"float32"}})";
+        constexpr StringView kFloat3 = R"({"kind":"vector","elementCount":3,"elementType":{"kind":"scalar","scalarType":"float32"}})";
+        constexpr StringView kFloat4 = R"({"kind":"vector","elementCount":4,"elementType":{"kind":"scalar","scalarType":"float32"}})";
+        constexpr StringView kFloat4x4 = R"({"kind":"matrix","rowCount":4,"columnCount":4,"elementType":{"kind":"scalar","scalarType":"float32"}})";
+        constexpr StringView kFloatArray = R"({"kind":"array","elementCount":2,"elementType":{"kind":"scalar","scalarType":"float32"}})";
+
+        String Fields(std::initializer_list<String> fields) {
+            String text;
+            for (const String& field : fields) {
+                if (!text.empty()) {
+                    text += ",";
+                }
+                text += field;
+            }
+            return text;
+        }
 
         String Replaced(StringView text, StringView from, StringView to) {
             String result(text);
@@ -177,6 +208,84 @@ namespace BECore::Tests {
         EXPECT_EQ(shader.textureSlots, 0u);
     }
 
+    TEST(ShaderReflectionParseTest, TheFloatFieldsOfTheDrawBlockAreItsParameters) {
+        const String document = DrawBlockDocument(108, Fields({Field("model", kFloat4x4, 0), Field("tint", kFloat4, 64), Field("direction", kFloat3, 80), Field("count", kInt, 92),
+                                                               Field("offset", kFloat2, 96), Field("gloss", kFloat, 104)}));
+        // A float3 gives its fourth float to the int behind it everywhere but in Metal, so what follows is out of step there
+        EXPECT_NE(RefusalOf(document, std::nullopt).find("'offset' is not at the same byte"), String::npos) << RefusalOf(document, std::nullopt).c_str();
+
+        const auto parsed =
+            ParseShaderReflection(DrawBlockDocument(120, Fields({Field("model", kFloat4x4, 0), Field("tint", kFloat4, 64), Field("direction", kFloat3, 80), Field("offset", kFloat2, 96),
+                                                                 Field("count", kInt, 104), Field("gloss", kFloat, 108), Field("weights", kFloatArray, 112)})),
+                                  std::nullopt);
+        const ShaderReflection& shader = Require(parsed);
+        // The block of 120 bytes is rounded up to what a pipeline may declare
+        EXPECT_EQ(shader.drawConstantsSize, 128u);
+        EXPECT_EQ(shader.parameters, (Vector<ShaderParameter>{{.name = "tint", .offset = 64, .components = 4},
+                                                              {.name = "direction", .offset = 80, .components = 3},
+                                                              {.name = "offset", .offset = 96, .components = 2},
+                                                              {.name = "gloss", .offset = 108, .components = 1}}));
+    }
+
+    TEST(ShaderReflectionParseTest, AFloatBehindAnArrayOfFloatsIsRefused) {
+        const String refusal = RefusalOf(DrawBlockDocument(16, Fields({Field("weights", kFloatArray, 0), Field("gloss", kFloat, 8)})), std::nullopt);
+        EXPECT_NE(refusal.find("'gloss' is not at the same byte"), String::npos) << refusal.c_str();
+    }
+
+    TEST(ShaderReflectionParseTest, ADrawBlockOverTheLimitIsRefused) {
+        const String refusal = RefusalOf(DrawBlockDocument(kMaxDrawConstantsBytes + sizeof(float), Field("gloss", kFloat, 0)), std::nullopt);
+        EXPECT_NE(refusal.find("132 bytes"), String::npos) << refusal.c_str();
+    }
+
+    TEST(ShaderReflectionParseTest, TheDescriptorGivesParametersTheirDefaults) {
+        ShaderReflection reflection;
+        reflection.parameters = {{.name = "tint", .offset = 0, .components = 4}, {.name = "gloss", .offset = 16, .components = 1}};
+        ShaderParameterDescriptor value;
+        value.name = "tint";
+        value.x = 0.5f;
+        value.color = true;
+        ASSERT_TRUE(ApplyShaderParameters({&value, 1}, reflection).has_value());
+        EXPECT_EQ(reflection.parameters[0].defaultValue[0], 0.5f);
+        EXPECT_TRUE(reflection.parameters[0].color);
+
+        value.name = "gloss";
+        const auto colourScalar = ApplyShaderParameters({&value, 1}, reflection);
+        ASSERT_FALSE(colourScalar.has_value());
+        EXPECT_NE(colourScalar.error().find("'gloss' is marked as a colour"), String::npos);
+
+        value.name = "shine";
+        const auto unknown = ApplyShaderParameters({&value, 1}, reflection);
+        ASSERT_FALSE(unknown.has_value());
+        EXPECT_NE(unknown.error().find("'shine'"), String::npos);
+    }
+
+    TEST(ShaderReflectionTest, ACompiledShaderSaysWhatAMaterialCanSet) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        const TestTempFolder work("ShaderReflectionTest");
+        const String source = work.Write("Surface.slang", SurfaceSource());
+        ShaderDescriptor descriptor = MakeDescriptor("Surface.slang", "vsMain", "fsMain");
+        ShaderParameterDescriptor tint;
+        tint.name = "tint";
+        tint.x = 1.0f;
+        tint.color = true;
+        descriptor.parameters.push_back(tint);
+        ShaderCompileRequest request = MakeEngineShaderRequest(std::move(descriptor), work.PathOf("."));
+        request.sourcePath = source;
+
+        const auto reflected = ReflectShader(request);
+        ASSERT_TRUE(reflected.has_value()) << reflected.error().c_str();
+        EXPECT_EQ(reflected->textureNames, (Vector<String>{"baseColor", "detail"}));
+        EXPECT_EQ(reflected->drawConstantsSize, 48u);
+        EXPECT_EQ(reflected->parameters, (Vector<ShaderParameter>{{.name = "tint", .offset = 0, .components = 4, .defaultValue = {1.0f, 0.0f, 0.0f, 1.0f}, .color = true},
+                                                                  {.name = "scale", .offset = 16, .components = 2},
+                                                                  {.name = "gloss", .offset = 24, .components = 1}}));
+
+        request.descriptor.parameters.back().name = "shine";
+        const auto refused = ReflectShader(request);
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_NE(refused.error().find("'shine'"), String::npos) << refused.error().c_str();
+    }
+
     TEST(ShaderReflectionParseTest, ADocumentThatIsNotJsonIsRefused) {
         EXPECT_NE(RefusalOf("{\"parameters\": [", std::nullopt).find("vertex"), String::npos);
         EXPECT_FALSE(RefusalOf("", std::nullopt).empty());
@@ -188,6 +297,7 @@ namespace BECore::Tests {
         EXPECT_NE(RefusalOf(Replaced(kGoodVertex, "\"stage\":\"vertex\"", "\"phase\":\"vertex\""), std::nullopt).find("'stage'"), String::npos);
         EXPECT_NE(RefusalOf(Replaced(kGoodVertex, "\"size\":64", "\"extent\":64"), std::nullopt).find("'size'"), String::npos);
         EXPECT_NE(RefusalOf(Replaced(kGoodVertex, "\"resultType\"", "\"element\""), std::nullopt).find("'resultType'"), String::npos);
+        EXPECT_NE(RefusalOf(Replaced(kGoodVertex, "\"fields\":[]", "\"members\":[]"), std::nullopt).find("'fields'"), String::npos);
     }
 
     TEST(ShaderReflectionParseTest, ADocumentWithNoEntryPointIsRefused) {

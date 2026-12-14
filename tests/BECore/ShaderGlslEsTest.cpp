@@ -132,14 +132,14 @@ namespace BECore::Tests {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         const TestTempFolder work("ShaderGlslEsTest");
         ShaderLibrary library;
-        for (const StringView name : {"Draw2D", "Lit3D", "ShadowDepth3D", "EmptyFragment"}) {
+        for (const StringView name : {"Draw2D", "Lit3D", "ShadowDepth3D", "EmptyFragment", "SpriteFlash", "SpriteOutline", "SpriteDissolve", "SpriteGrayscale"}) {
             ShaderCompileRequest request = MakeEngineShaderRequest(ShippedDescriptor(name), work.PathOf("."));
             request.forms = {ShaderForm::GlslEs};
             const auto compiled = CompileShader(name, request);
             library.Add(Require(compiled));
         }
 
-        for (const StringView name : {"Draw2D", "Lit3D", "ShadowDepth3D"}) {
+        for (const StringView name : {"Draw2D", "Lit3D", "ShadowDepth3D", "SpriteFlash", "SpriteOutline", "SpriteDissolve", "SpriteGrayscale"}) {
             const auto program = FindGlslEsProgram(library, PoolString::Intern(name));
             const GlslEsProgram& found = Require(program);
             ExpectEsText(found.vertex, name);

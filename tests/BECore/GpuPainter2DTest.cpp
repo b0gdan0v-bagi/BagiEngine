@@ -1,6 +1,10 @@
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
+#include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/RenderBatch.h>
+#include <BECore/ShaderTestSupport.h>
 #include <Common/AllocCheck.h>
+#include <Common/LogRecorder.h>
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
 #include <gtest/gtest.h>
@@ -18,6 +22,26 @@ namespace BECore::Tests {
             batch.texture = texture;
             batch.blend = blend;
             batch.AddQuad({Vec2{1, 2}, Vec2{11, 2}, Vec2{1, 12}, Vec2{11, 12}}, {Vec2{0, 0}, Vec2{1, 0}, Vec2{0, 1}, Vec2{1, 1}}, kRed);
+            return batch;
+        }
+
+        constexpr StringView kSpriteShader = "RecordedSprite";
+        constexpr uint32_t kSpriteBlockBytes = 32;
+        constexpr Vec4 kSpriteValues{0.25f, 0.5f, 0.75f, 1.0f};
+
+        /// A material of the sprite shader kSpriteShader, which the library has to hold
+        IntrusivePtr<MaterialResource> MakeSpriteMaterial() {
+            MaterialAsset asset;
+            asset.shader = PoolString::Intern(kSpriteShader);
+            return MaterialResource::Create("painter.material.xml"_intern, std::move(asset));
+        }
+
+        RenderBatch MakeMaterialBatch(const IntrusivePtr<MaterialResource>& material, const IntrusivePtr<ITexture>& texture, BlendMode blend = BlendMode::Alpha) {
+            RenderBatch batch;
+            batch.texture = texture;
+            batch.material = material;
+            batch.blend = blend;
+            batch.AddQuad({Vec2{1, 2}, Vec2{11, 2}, Vec2{1, 12}, Vec2{11, 12}}, {Vec2{0, 0}, Vec2{0.5f, 0}, Vec2{0, 1}, Vec2{0.5f, 1}}, kRed, kSpriteValues);
             return batch;
         }
 
@@ -237,16 +261,117 @@ namespace BECore::Tests {
         const IntrusivePtr<ITexture> texture = MakeTexture(*renderer, 4, 4);
         const RenderBatch plain = MakeBatch({});
         const RenderBatch textured = MakeBatch(texture, BlendMode::Add);
+        EngineEnvironment::EnsureCoreServices();
+        CoreManager::GetShaderLibrary().Add(MakeCookedSprite(kSpriteShader, kSpriteBlockBytes));
+        const RenderBatch shaded = MakeMaterialBatch(MakeSpriteMaterial(), texture);
         GpuPainter2D painter;
         const auto frame = [&] {
             painter.NewPass(kWidth, kHeight, true);
             painter.Draw(*renderer, *device, plain, {});
             painter.Draw(*renderer, *device, textured, Rect{0, 0, 20, 20});
             painter.Draw(*renderer, *device, plain, {});
+            painter.Draw(*renderer, *device, shaded, {});
         };
         frame();
         ExpectNoAllocations(frame);
-        EXPECT_EQ(device->draws, 6u);
+        EXPECT_EQ(device->draws, 8u);
+        CoreManager::GetShaderLibrary().Refresh();
+    }
+
+    /// The library is the program's: what a test put there goes with it
+    class GpuPainter2DMaterialTest : public ::testing::Test {
+    protected:
+        void SetUp() override {
+            EngineEnvironment::EnsureCoreServices();
+            CoreManager::GetShaderLibrary().Add(MakeCookedSprite(kSpriteShader, kSpriteBlockBytes));
+        }
+
+        void TearDown() override {
+            CoreManager::GetShaderLibrary().Refresh();
+        }
+    };
+
+    TEST_F(GpuPainter2DMaterialTest, AMaterialBatchIsDrawnWithItsShaderItsTexturesAndItsValuesAsTheyAreNow) {
+        Painting painting;
+        const IntrusivePtr<ITexture> texture = MakeTexture(*painting.renderer, 4, 4);
+        const IntrusivePtr<ITexture> pattern = MakeTexture(*painting.renderer, 2, 2);
+        const IntrusivePtr<MaterialResource> material = MakeSpriteMaterial();
+        material->SetTexture("pattern"_intern, pattern);
+        const RenderBatch batch = MakeMaterialBatch(material, texture, BlendMode::Add);
+        using enum GpuCommandKind;
+
+        EXPECT_EQ(painting.Draw(batch), (Kinds{SetPipeline, SetConstants, SetConstants, SetTexture, SetTexture, SetScissor, SetFrameGeometry, DrawIndexed}));
+        EXPECT_TRUE(material->SetParameter("color"_intern, {0.0f, 1.0f, 0.0f, 1.0f}));
+        EXPECT_EQ(painting.Draw(batch), (Kinds{SetConstants, SetFrameGeometry, DrawIndexed}));
+
+        ASSERT_EQ(painting.device->draws.size(), 2u);
+        const RecordedDraw& draw = painting.device->draws[1];
+        const PipelineDesc& desc = draw.pipeline->GetDesc();
+        EXPECT_EQ(desc.shader.ToStringView(), kSpriteShader);
+        EXPECT_EQ(desc.blend, BlendMode::Add);
+        EXPECT_EQ(draw.textures[0], texture.Get());
+        EXPECT_EQ(draw.textures[1], pattern.Get());
+        const Span<const uint8_t> values = material->GetConstants();
+        const Vector<std::byte>& block = draw.constants[static_cast<size_t>(ConstantsSlot::Draw)];
+        ASSERT_EQ(block.size(), values.size());
+        EXPECT_EQ(std::memcmp(block.data(), values.data(), block.size()), 0);
+        EXPECT_NE(block, painting.device->draws[0].constants[static_cast<size_t>(ConstantsSlot::Draw)]) << "the parameter changed between the two";
+
+        ASSERT_EQ(draw.frameVertices.size(), batch.vertices.size() * sizeof(SpriteGpuVertex));
+        ASSERT_EQ(desc.vertexLayout.stride, sizeof(SpriteGpuVertex));
+        for (size_t i = 0; i < batch.vertices.size(); ++i) {
+            SpriteGpuVertex seen{};
+            std::memcpy(&seen, draw.frameVertices.data() + i * sizeof(SpriteGpuVertex), sizeof(seen));
+            EXPECT_EQ(std::memcmp(&seen.vertex, &batch.vertices[i], sizeof(GeometryVertex)), 0) << i;
+            EXPECT_EQ(seen.data.bounds.z, 0.5f) << i;
+            EXPECT_EQ(seen.data.values.y, kSpriteValues.y) << i;
+        }
+        EXPECT_TRUE(painting.device->errors.empty()) << painting.device->errors.front().c_str();
+    }
+
+    TEST_F(GpuPainter2DMaterialTest, PlainAndMaterialBatchesOfOnePassEachBindWhatTheyRead) {
+        Painting painting;
+        const RenderBatch plain = MakeBatch({});
+        const RenderBatch shaded = MakeMaterialBatch(MakeSpriteMaterial(), {});
+        using enum GpuCommandKind;
+
+        painting.Draw(plain);
+        // A texture the material does not name is the white one, which this batch without a texture has in slot 0 already
+        EXPECT_EQ(painting.Draw(shaded), (Kinds{SetPipeline, SetConstants, SetConstants, SetTexture, SetFrameGeometry, DrawIndexed}));
+        EXPECT_EQ(painting.Draw(plain), (Kinds{SetPipeline, SetConstants, SetFrameGeometry, DrawIndexed}));
+        EXPECT_EQ(painting.Draw(shaded), (Kinds{SetPipeline, SetConstants, SetConstants, SetFrameGeometry, DrawIndexed}));
+
+        ASSERT_EQ(painting.device->draws.size(), 4u);
+        EXPECT_EQ(painting.device->draws[1].textures[1], painting.device->draws[0].textures[0]);
+        EXPECT_EQ(painting.device->draws[2].frameVertices.size(), plain.vertices.size() * sizeof(GeometryVertex));
+        EXPECT_EQ(painting.device->pipelinesCreated, 2u);
+        EXPECT_TRUE(painting.device->errors.empty()) << painting.device->errors.front().c_str();
+    }
+
+    TEST_F(GpuPainter2DMaterialTest, AMaterialThatCannotDrawLeavesItsBatchPlain) {
+        Painting painting;
+        painting.device->refusePipeline = [](const PipelineDesc& desc) { return desc.shader != ShaderIds::draw2D; };
+        const IntrusivePtr<MaterialResource> material = MakeSpriteMaterial();
+        const RenderBatch batch = MakeMaterialBatch(material, {});
+
+        LogRecorder log;
+        painting.Draw(batch);
+        painting.Draw(batch);
+        LogEvent::Flush();
+        EXPECT_EQ(painting.device->pipelinesRefused, 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {kSpriteShader, "refused"}), 1u);
+
+        // No sprite material any more by the time the batch is submitted
+        painting.device->refusePipeline = {};
+        material->Reload(MaterialAsset{});
+        painting.Draw(batch);
+
+        ASSERT_EQ(painting.device->draws.size(), 3u);
+        for (const RecordedDraw& draw : painting.device->draws) {
+            EXPECT_EQ(draw.pipeline->GetDesc().shader, ShaderIds::draw2D);
+            EXPECT_EQ(draw.frameVertices.size(), batch.vertices.size() * sizeof(GeometryVertex));
+        }
+        EXPECT_TRUE(painting.device->errors.empty()) << painting.device->errors.front().c_str();
     }
 
 }  // namespace BECore::Tests

@@ -23,6 +23,7 @@ namespace BECore {
     }  // namespace
 
     void SpriteRendererComponent::OnAttached() {
+        _material.Load();
         ResolveFromLibrary(_spriteId, _texturePath, _srcRect);
 
         if (_texturePath.Empty()) {
@@ -35,6 +36,10 @@ namespace BECore {
     }
 
     void SpriteRendererComponent::OnPropertyWritten(StringView field) {
+        // An empty name is the inspector's: any field may have changed
+        if (field.empty() || field == "material") {
+            _material.Load();
+        }
         // Any other field is read at draw time, and a reload would drop a texture of SetTexture()
         if (field == "spriteId" || field == "texturePath") {
             ReloadTexture();

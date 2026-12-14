@@ -1,7 +1,12 @@
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Math/Frustum.h>
+#include <BECore/Renderer/Gpu/PipelineRemake.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/Material/MaterialPacking.h>
+#include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
+#include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <cmath>
 
 namespace BECore {
@@ -28,6 +33,11 @@ namespace BECore {
         constexpr float kSteepLightY = 0.99f;  // a light nearer to the vertical than this has no use for the world's up
         constexpr uint8_t kWhiteByte = 255;
         constexpr uint32_t kWhitePixelBytes = 4;
+
+        /// The textures of a material's shader that are not the material's to fill
+        struct TextureNames {
+            static constexpr auto shadowMap = "shadowMap"_intern;
+        };
 
         template <typename T>
         Span<const std::byte> BytesOf(const T& value) {
@@ -121,7 +131,8 @@ namespace BECore {
                     return;
                 }
                 _device.SetPipeline(pipeline);
-                _device.SetConstants(ConstantsSlot::Frame, _frameConstants);
+                // A shader without shadows reads the front of the shadowed block
+                _device.SetConstants(ConstantsSlot::Frame, _frameConstants.first(pipeline.GetDesc().frameConstantsSize));
                 _bound = &pipeline;
             }
 
@@ -270,6 +281,8 @@ namespace BECore {
         _depth = {};
         _shadowDepthPipelines = {};
         _litPipelines = {};
+        _materialPipelines.Clear();
+        _litBindings.clear();
         _device = {};
     }
 
@@ -314,6 +327,24 @@ namespace BECore {
         return {};
     }
 
+    void Renderer3D::FollowShaderReplacements(IGpuDevice& device) {
+        const ShaderLibrary& library = CoreManager::GetShaderLibrary();
+        const uint64_t revision = library.GetRevision();
+        if (revision == _shaderRevision) {
+            return;
+        }
+        for (Array<IntrusivePtr<IGpuPipeline>, kLitVariantCount>& pipelines : _litPipelines) {
+            for (IntrusivePtr<IGpuPipeline>& pipeline : pipelines) {
+                RemakeIfShaderReplaced(device, library, _shaderRevision, pipeline);
+            }
+        }
+        for (IntrusivePtr<IGpuPipeline>& pipeline : _shadowDepthPipelines) {
+            RemakeIfShaderReplaced(device, library, _shaderRevision, pipeline);
+        }
+        _materialPipelines.FollowShaderReplacements(device, _shaderRevision);
+        _shaderRevision = revision;
+    }
+
     std::expected<void, String> Renderer3D::PreparePipelines(IGpuDevice& device, bool shadowed) {
         if (shadowed) {
             for (const InstanceBatch& draw : _batches.ShadowDraws()) {
@@ -330,15 +361,28 @@ namespace BECore {
                 }
             }
         }
+        _litBindings.clear();
         for (const InstanceBatch& draw : _batches.LitDraws()) {
             const size_t variant = LitVariantOf(draw);
-            IntrusivePtr<IGpuPipeline>& pipeline = _litPipelines[shadowed ? 1 : 0][variant];
-            if (pipeline) {
-                continue;
+            LitBinding binding;
+            if (const MaterialResource* const material = draw.material) {
+                if (!material->GetShader().Empty()) {
+                    binding = _materialPipelines.FindOwnShader(device, *material, draw.skinned, shadowed, draw.doubleSided);
+                }
+                if (binding.pipeline == nullptr) {
+                    binding.pipeline = _materialPipelines.FindSurface(device, *material, MakeLitVariantDesc(shadowed, variant), variant, shadowed, draw.doubleSided);
+                }
             }
-            if (std::expected<void, String> made = MakePipeline(device, MakeLitVariantDesc(shadowed, variant), pipeline); !made) {
-                return made;
+            if (binding.pipeline == nullptr) {
+                IntrusivePtr<IGpuPipeline>& pipeline = _litPipelines[shadowed ? 1 : 0][variant];
+                if (!pipeline) {
+                    if (std::expected<void, String> made = MakePipeline(device, MakeLitVariantDesc(shadowed, variant), pipeline); !made) {
+                        return made;
+                    }
+                }
+                binding.pipeline = pipeline.Get();
             }
+            _litBindings.push_back(binding);
         }
         return {};
     }
@@ -363,6 +407,31 @@ namespace BECore {
         PassPipeline pipeline(device, BytesOf(frame));
         DrawBatches(device, instances, joints, _batches.ShadowDraws(), [this, &pipeline](const InstanceBatch& draw) { pipeline.Use(*_shadowDepthPipelines[ShadowVariantOf(draw)]); });
         device.EndPass();
+    }
+
+    void Renderer3D::BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed) {
+        const MaterialResource& material = *draw.material;
+        if (const Span<const uint8_t> block = material.GetConstants(); !block.empty()) {
+            device.SetConstants(ConstantsSlot::Draw, BytesOfAll(block));
+        }
+        for (uint32_t slot = 0; slot < binding.textureCount; ++slot) {
+            const PoolString name = binding.textureNames[slot];
+            if (shadowed && name == TextureNames::shadowMap) {
+                device.SetDepthTexture(slot, *_shadowMap);
+                continue;
+            }
+            // The instance's maps are the material's where it has none of its own (MaterialResource::Apply()), which leaves off a normal map
+            // lying elsewhere than the colour: that one is never fetched from the material here
+            ITexture* texture = nullptr;
+            if (name == SurfaceTextureNames::normalMap) {
+                texture = draw.normalMap;
+            } else if (name == SurfaceTextureNames::baseColor && draw.texture != nullptr) {
+                texture = draw.texture;
+            } else {
+                texture = material.FindTexture(name);
+            }
+            device.SetTexture(slot, texture != nullptr ? *texture : *_white);
+        }
     }
 
     std::expected<void, String> Renderer3D::Render(IRenderer& renderer, const Scene3D& scene, const PassDesc& base) {
@@ -392,6 +461,7 @@ namespace BECore {
         if (std::expected<void, String> prepared = Prepare(renderer, gpu, static_cast<uint32_t>(width), static_cast<uint32_t>(height)); !prepared) {
             return prepared;
         }
+        FollowShaderReplacements(gpu);
         CulledCounts culled;
         Span<const uint8_t> visibility;
         if (_cullingEnabled) {
@@ -430,11 +500,22 @@ namespace BECore {
         if (shadow) {
             gpu.SetDepthTexture(kShadowTextureSlot, *_shadowMap);
         }
-        const auto& pipelines = _litPipelines[shadow ? 1 : 0];
         const uint32_t normalMapSlot = shadow ? kShadowedNormalMapSlot : kNormalMapSlot;
-        PassPipeline pipeline(gpu, shadow ? BytesOf(frame) : BytesOf(frame.lit));
-        DrawBatches(gpu, instances, joints, _batches.LitDraws(), [&](const InstanceBatch& draw) {
-            pipeline.Use(*pipelines[LitVariantOf(draw)]);
+        const Span<const InstanceBatch> draws = _batches.LitDraws();
+        PassPipeline pipeline(gpu, BytesOf(frame));
+        bool shadowSlotTaken = false;  // a material's shader may put a texture of its own where the surface shaders read the shadow map
+        DrawBatches(gpu, instances, joints, draws, [&](const InstanceBatch& draw) {
+            const LitBinding& binding = _litBindings[static_cast<size_t>(&draw - draws.data())];
+            pipeline.Use(*binding.pipeline);
+            if (binding.ownShader) {
+                BindMaterial(gpu, draw, binding, shadow.has_value());
+                shadowSlotTaken = true;
+                return;
+            }
+            if (shadow && shadowSlotTaken) {
+                gpu.SetDepthTexture(kShadowTextureSlot, *_shadowMap);
+                shadowSlotTaken = false;
+            }
             gpu.SetTexture(kLitTextureSlot, draw.texture != nullptr ? *draw.texture : *_white);
             if (draw.surface) {
                 gpu.SetTexture(normalMapSlot, draw.normalMap != nullptr ? *draw.normalMap : *_white);

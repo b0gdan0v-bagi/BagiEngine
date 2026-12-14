@@ -189,6 +189,42 @@ namespace BECore {
         return MakeBoxParts(size, std::min(radius, halfSmallest), std::clamp(segments, kMinRoundedBoxSegments, kMaxRoundedBoxSegments));
     }
 
+    MeshData MakeSphere(float radius, uint32_t segments, uint32_t rings) {
+        MeshData mesh;
+        if (!(radius > 0.0f)) {
+            return mesh;
+        }
+        segments = std::clamp(segments, kMinSphereSegments, kMaxSphereDivisions);
+        rings = std::clamp(rings, kMinSphereRings, kMaxSphereDivisions);
+        // The vertices of the seam are there twice, with a u of 0 and of 1
+        const uint32_t width = segments + 1;
+        mesh.vertices.reserve(size_t{width} * (rings + 1));
+        for (uint32_t ring = 0; ring <= rings; ++ring) {
+            const float v = static_cast<float>(ring) / static_cast<float>(rings);
+            const float fromTop = v * std::numbers::pi_v<float>;
+            for (uint32_t segment = 0; segment <= segments; ++segment) {
+                const float u = static_cast<float>(segment) / static_cast<float>(segments);
+                const float fromFront = (2.0f * u - 1.0f) * std::numbers::pi_v<float>;
+                const Vec3 normal{std::sin(fromTop) * std::sin(fromFront), std::cos(fromTop), std::sin(fromTop) * std::cos(fromFront)};
+                mesh.vertices.push_back(Vertex3D{normal * radius, normal, {u, v}});
+            }
+        }
+        for (uint32_t ring = 0; ring < rings; ++ring) {
+            for (uint32_t segment = 0; segment < segments; ++segment) {
+                const uint32_t upper = ring * width + segment;
+                const uint32_t lower = upper + width;
+                // At a pole one side of the cell is a point, so only one of its two triangles has an area
+                if (ring + 1 < rings) {
+                    mesh.indices.insert(mesh.indices.end(), {upper, lower, lower + 1});
+                }
+                if (ring > 0) {
+                    mesh.indices.insert(mesh.indices.end(), {upper, lower + 1, upper + 1});
+                }
+            }
+        }
+        return mesh;
+    }
+
     MeshData MakePlane(const Vec2& size) {
         if (!(size.x > 0.0f && size.y > 0.0f)) {
             return {};

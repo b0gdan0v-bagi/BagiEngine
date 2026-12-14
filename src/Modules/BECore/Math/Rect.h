@@ -15,6 +15,8 @@ namespace BECore {
             return w == 0.0f || h == 0.0f;
         }
 
+        [[nodiscard]] constexpr bool operator==(const Rect&) const = default;
+
         template <typename Serializer>
         void Serialize(Serializer& s) const {
             s.WriteAttribute("x", x);

@@ -19,6 +19,10 @@ namespace BECore::Fuzz {
             shader.reflection.frameConstantsSize = 80;
             shader.reflection.textureSlots = 1;
             shader.reflection.vertexLocations = {0, 1, 2};
+            shader.reflection.textureNames = {"baseColor"};
+            shader.reflection.drawConstantsSize = 32;
+            shader.reflection.parameters = {{.name = "tint", .offset = 0, .components = 4, .defaultValue = {1.0f, 0.5f, 0.25f, 1.0f}, .color = true},
+                                            {.name = "gloss", .offset = 16, .components = 1, .defaultValue = {0.5f}}};
             shader.blobs.Set(ShaderForm::VulkanSpirv, ShaderStage::Vertex, {0x03, 0x02, 0x23, 0x07, 0x00, 0x03, 0x01, 0x00});
             shader.blobs.Set(ShaderForm::VulkanSpirv, ShaderStage::Fragment, {0x03, 0x02, 0x23, 0x07, 0x00, 0x03, 0x01, 0x00, 0x01});
             shader.blobs.Set(ShaderForm::GlslEs, ShaderStage::Vertex, Code("#version 300 es\nvoid main() {}\n"));

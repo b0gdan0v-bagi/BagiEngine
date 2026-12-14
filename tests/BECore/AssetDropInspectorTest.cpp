@@ -157,6 +157,8 @@ namespace BECore::Tests {
         EXPECT_EQ(AssetOfField("TextComponent", "fontPath"), AssetKind::Font);
         EXPECT_EQ(AssetOfField("UITextComponent", "font"), AssetKind::Font);
         EXPECT_EQ(AssetOfField("UICanvasComponent", "source"), AssetKind::UiDocument);
+        EXPECT_EQ(AssetOfField("ModelRendererComponent", "materialPath"), AssetKind::Material);
+        EXPECT_EQ(AssetOfField("MeshRendererMaterial", "materialPath"), AssetKind::Material);
     }
 
     TEST_F(AssetDropInspectorTest, AFileOfTheFieldsKindReplacesThePathAndReportsAChange) {

@@ -243,6 +243,23 @@ namespace BECore::Tests {
         EXPECT_EQ(scene.ambient.intensity, Ambient{}.intensity);
     }
 
+    TEST_F(SceneSpatialTest, TheLightsAreAnsweredWithNoPictureDrawn) {
+        const Lights3D lit = System().FindLights();
+        EXPECT_EQ(lit.light.color.g, 0);
+        EXPECT_EQ(lit.light.intensity, 2.0f);
+        EXPECT_EQ(lit.ambient.intensity, 0.5f);
+
+        Node("Sun").SetVisible(false);
+        const Lights3D hidden = System().FindLights();
+        EXPECT_EQ(hidden.light.intensity, DirectionalLight{}.intensity);
+        EXPECT_EQ(hidden.ambient.intensity, Ambient{}.intensity);
+
+        const Lights3D none = GetScene("Blind").FindSystem<SceneSpatialSystem>()->FindLights();
+        EXPECT_EQ(none.light.direction, DirectionalLight{}.direction);
+        EXPECT_FALSE(none.light.shadow.has_value());
+        EXPECT_EQ(none.ambient.intensity, Ambient{}.intensity);
+    }
+
     TEST_F(SceneSpatialTest, HiddenDisabledAndRemovedNodesLeaveAndKeepTheirMeshWhileTheyAreThere) {
         const auto device = GiveADevice();
         ASSERT_EQ(FillCount(), kInstances);

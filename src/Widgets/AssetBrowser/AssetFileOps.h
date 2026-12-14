@@ -37,7 +37,7 @@ namespace BECore {
         bool lowerLayerShows = false;
     };
 
-    /// The part of the file's name a rename replaces: all but the extension, which is `.ui.xml` or `.ui.html` for such a file; a view into @p virtualPath
+    /// The part of the file's name a rename replaces: all but the extension, which is `.ui.xml`, `.ui.html` or `.material.xml` for such a file; a view into @p virtualPath
     [[nodiscard]] StringView AssetRenameStem(StringView virtualPath);
 
     /// Whether a file of this kind may be deleted or renamed

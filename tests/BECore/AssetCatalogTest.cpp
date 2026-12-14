@@ -76,6 +76,8 @@ namespace BECore::Tests {
             Engine(name);
         }
         Engine("config/menu.ui.xml");
+        Engine("assets/water.material.xml");
+        Engine("config/Stone.MATERIAL.xml");
 
         Rebuild();
 
@@ -98,6 +100,8 @@ namespace BECore::Tests {
         EXPECT_EQ(KindOf("assets/sheet.json"), AssetKind::Other);
         EXPECT_EQ(KindOf("assets/hero.glb"), AssetKind::Model);
         EXPECT_EQ(KindOf("assets/BOSS.GLB"), AssetKind::Model);
+        EXPECT_EQ(KindOf("assets/water.material.xml"), AssetKind::Material);
+        EXPECT_EQ(KindOf("config/Stone.MATERIAL.xml"), AssetKind::Material);
     }
 
     TEST_F(AssetCatalogTest, AnXmlUnderConfigIsToldByItsContent) {

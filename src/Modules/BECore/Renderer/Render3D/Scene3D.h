@@ -29,12 +29,19 @@ namespace BECore {
         return TransformBounds(instance.model, *bounds);
     }
 
+    /// The lights of one 3D picture, for whoever hands them to another; the defaults are those of a Scene3D
+    struct Lights3D {
+        DirectionalLight light;
+        Ambient ambient;
+    };
+
     /**
      * @brief Everything one 3D pass draws: a camera, the lights and the instances.
      *
      * The list order is not the draw order: instances with an opaque tint or an alpha cutoff are drawn first, gathered by mesh and what their
      * material binds (InstanceBatches), then those with a tint alpha below 255 and no cutoff in list order. So an instance whose texels are
-     * translucent and that must keep its place in the list needs a tint alpha below 255.
+     * translucent and that must keep its place in the list needs a tint alpha below 255, or a material that keeps the list order
+     * (MaterialResource::KeepsListOrder()).
      *
      * Instances of a skinned mesh are grouped by the same rules, so a crowd of one character is one draw in as many poses. Those next to each
      * other in the list that name the same joints (the meshes of one character) send them to the GPU once.

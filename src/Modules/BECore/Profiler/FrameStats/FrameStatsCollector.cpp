@@ -138,6 +138,7 @@ namespace BECore {
         BE_PROFILE_COUNTER("Batch breaks: clip", draws.GetBatchBreaks(BatchBreak::Clip));
         BE_PROFILE_COUNTER("Batch breaks: unbatched", draws.GetBatchBreaks(BatchBreak::Unbatched));
         BE_PROFILE_COUNTER("Batch breaks: boundary", draws.GetBatchBreaks(BatchBreak::Boundary));
+        BE_PROFILE_COUNTER("Batch breaks: material", draws.GetBatchBreaks(BatchBreak::Material));
         BE_PROFILE_COUNTER("Geometry upload bytes", draws.geometryUploadBytes);
         BE_PROFILE_COUNTER("Texture upload bytes", draws.textureUploadBytes);
         BE_PROFILE_COUNTER("Allocations", _current.allocCount);
