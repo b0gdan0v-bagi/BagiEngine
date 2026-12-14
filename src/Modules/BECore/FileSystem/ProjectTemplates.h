@@ -7,6 +7,11 @@
 
 namespace BECore {
 
+    class FileSystem;
+
+    /// Below a content root: the templates a program ships, a project folder each
+    inline constexpr StringView kProjectTemplatesFolder = "templates";
+
     /// A project folder that new projects are copied from
     struct ProjectTemplate {
         PoolString id;  ///< the name of its folder
@@ -14,6 +19,9 @@ namespace BECore {
         String description;
         Path folder;
     };
+
+    /// The template folders of the content roots, lowest priority first; the open project's own is content of the user, not of the program
+    Vector<Path> ProjectTemplateFolders(const FileSystem& fileSystem);
 
     /// The templates right below @p folder, by id. One whose manifest does not read is left out with a warning; a missing @p folder holds none
     Vector<ProjectTemplate> ListProjectTemplates(const Path& folder);

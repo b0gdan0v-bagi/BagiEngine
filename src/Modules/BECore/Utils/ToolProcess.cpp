@@ -57,32 +57,53 @@ namespace BECore {
             SDL_WaitProcess(process, true, nullptr);
         }
 
+        /// The null-terminated copies of an argument list: StringView has no terminating zero, and SDL wants a C array
+        class CArguments {
+        public:
+            template <typename TText>
+            explicit CArguments(Span<const TText> argv) {
+                _texts.reserve(argv.size());
+                for (const TText& argument : argv) {
+                    _texts.emplace_back(argument);
+                }
+                _pointers.reserve(_texts.size() + 1);
+                for (const String& text : _texts) {
+                    _pointers.push_back(text.c_str());
+                }
+                _pointers.push_back(nullptr);
+            }
+
+            const char** Data() {
+                return _pointers.data();
+            }
+
+        private:
+            Vector<String> _texts;
+            Vector<const char*> _pointers;
+        };
+
+        /// Why @p program cannot be started, whatever it is
+        std::expected<void, String> CheckCanStart(StringView program) {
+            if (program.empty()) {
+                return std::unexpected(String("no program to run"));
+            }
+            if constexpr (!kHasProcesses) {
+                return std::unexpected(Format("cannot run {}: this platform has no processes", program));
+            }
+            return {};
+        }
+
     }  // namespace
 
     std::expected<ToolResult, String> RunTool(Span<const StringView> argv, const ToolRunLimits& limits) {
-        if (argv.empty() || argv.front().empty()) {
-            return std::unexpected(String("no program to run"));
+        const String program(argv.empty() ? StringView() : argv.front());
+        if (const auto possible = CheckCanStart(program); !possible) {
+            return std::unexpected(possible.error());
         }
-        const String program(argv.front());
-        if constexpr (!kHasProcesses) {
-            return std::unexpected(Format("cannot run {}: this platform has no processes", program));
-        }
-
-        // StringView has no terminating zero, and SDL wants a C array
-        Vector<String> arguments;
-        arguments.reserve(argv.size());
-        for (const StringView argument : argv) {
-            arguments.emplace_back(argument);
-        }
-        Vector<const char*> pointers;
-        pointers.reserve(arguments.size() + 1);
-        for (const String& argument : arguments) {
-            pointers.push_back(argument.c_str());
-        }
-        pointers.push_back(nullptr);
+        CArguments arguments(argv);
 
         const SDL_PropertiesID props = SDL_CreateProperties();
-        SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, pointers.data());
+        SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, arguments.Data());
         SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP);
         SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_APP);
         SDL_Process* process = SDL_CreateProcessWithProperties(props);
@@ -119,6 +140,25 @@ namespace BECore {
         }
         SDL_DestroyProcess(process);
         return ToolResult{exitCode, std::move(output.text), std::move(errors.text)};
+    }
+
+    std::expected<void, String> StartDetachedProgram(Span<const String> argv) {
+        const StringView program = argv.empty() ? StringView() : StringView(argv.front());
+        if (auto possible = CheckCanStart(program); !possible) {
+            return possible;
+        }
+        CArguments arguments(argv);
+        const SDL_PropertiesID props = SDL_CreateProperties();
+        SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, arguments.Data());
+        SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true);
+        SDL_Process* process = SDL_CreateProcessWithProperties(props);
+        const String problem = process == nullptr ? Format("could not start {}: {}", program, SDL_GetError()) : String();
+        SDL_DestroyProperties(props);
+        if (process == nullptr) {
+            return std::unexpected(problem);
+        }
+        SDL_DestroyProcess(process);
+        return {};
     }
 
     Optional<String> FindShaderTool(StringView name) {

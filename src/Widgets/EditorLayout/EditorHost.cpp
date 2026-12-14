@@ -1,5 +1,8 @@
 #include "EditorHost.h"
 
+#include <BECore/FileSystem/ProjectTemplates.h>
+#include <BECore/GameManager/CoreManager.h>
+
 namespace BECore {
 
     namespace {
@@ -11,10 +14,14 @@ namespace BECore {
 #endif
 
         /// What a browser cannot do: a command id, or with a trailing dot every command whose id starts so.
-        /// Generate needs the art service and ComfyUI as processes, Export the build tools as processes, File changes a watch of the project's files, the
+        /// Generate needs the art service and ComfyUI as processes, Export the build tools as processes, a new game a second program on a new folder,
+        /// File changes a watch of the project's files, the
         /// Chrome trace a file to open, a page opens no control link to attach with, and a saved picture of the viewport would be gone at the next reload
-        constexpr StringView kNotInBrowser[] = {"view.generate", "artgen.",        "view.export", "export.", "view.fileChanges",
+        constexpr StringView kNotInBrowser[] = {"view.generate", "artgen.",        "view.export", "export.", "view.fileChanges", "project.",
                                                 "fileChanges.",  "profiler.trace", "view.attach", "remote.", "viewport.capture"};
+
+        /// What needs a template to copy, matched like kNotInBrowser
+        constexpr StringView kNeedsTemplates[] = {"project."};
 
         /// What only a browser has, matched like kNotInBrowser: the commands of the page's edit layer, a folder of the page's own file system that the page keeps in IndexedDB
         constexpr StringView kOnlyInBrowser[] = {"editLayer."};
@@ -22,6 +29,18 @@ namespace BECore {
         template <size_t N>
         bool IsListed(const StringView (&table)[N], StringView commandId) {
             return std::ranges::any_of(table, [commandId](StringView entry) { return entry.ends_with('.') ? commandId.starts_with(entry) : commandId == entry; });
+        }
+
+        Optional<bool>& TemplatesOfTest() {
+            static Optional<bool> shipped;
+            return shipped;
+        }
+
+        bool ShipsTemplates() {
+            if (const Optional<bool> shipped = TemplatesOfTest()) {
+                return *shipped;
+            }
+            return CoreManager::IsInstanceCreated() && !ProjectTemplateFolders(CoreManager::GetFileSystem()).empty();
         }
 
         EditorHostKind& CurrentHost() {
@@ -39,7 +58,14 @@ namespace BECore {
         CurrentHost() = host;
     }
 
+    void SetEditorProjectTemplates(Optional<bool> shipped) {
+        TemplatesOfTest() = shipped;
+    }
+
     bool IsEditorCommandAvailable(StringView commandId) {
+        if (IsListed(kNeedsTemplates, commandId) && !ShipsTemplates()) {
+            return false;
+        }
         if (GetEditorHost() != EditorHostKind::Browser) {
             return !IsListed(kOnlyInBrowser, commandId);
         }

@@ -3,6 +3,7 @@
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/File/File.h>
+#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/Utils/EngineVersion.h>
 
@@ -111,6 +112,20 @@ namespace BECore {
         }
 
     }  // namespace
+
+    Vector<Path> ProjectTemplateFolders(const FileSystem& fileSystem) {
+        Vector<Path> folders;
+        for (const Path& root : fileSystem.GetContentRoots()) {
+            if (root == fileSystem.GetProjectFolder()) {
+                continue;
+            }
+            Path folder = root / kProjectTemplatesFolder;
+            if (const auto info = GetFileInfo(folder.View()); info && info->kind == FileKind::Directory) {
+                folders.push_back(std::move(folder));
+            }
+        }
+        return folders;
+    }
 
     Vector<ProjectTemplate> ListProjectTemplates(const Path& folder) {
         Vector<ProjectTemplate> templates;
