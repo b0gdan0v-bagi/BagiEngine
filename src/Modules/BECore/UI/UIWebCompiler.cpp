@@ -57,7 +57,6 @@ namespace BECore {
         constexpr ButtonTextDefault ToggleTextDefaults[] = {{"verticalAlign", "Center"}, {"wrap", "false"}};  // what the caption of a toggle does with its text
         constexpr StringView SwitchSuffix = "Switch";
         constexpr const char* FadeWhenDisabledKey = "fadeWhenDisabled";  ///< the caption of a toggle fades while it is disabled
-        constexpr Color CaptionWhite{255, 255, 255, 255};                ///< the caption colour the switch component's own fallbacks assume
 
         // The component of an `<input>` and the values of its `data-filter`
         constexpr StringView FieldKeys[] = {"bind",       "action",     "placeholder", "maxLength",        "filter",         "allowed",    "font",
@@ -2113,7 +2112,7 @@ namespace BECore {
                     }
                     return;
                 }
-                if (ColorsEqual(*r.textColor, CaptionWhite)) {
+                if (ColorsEqual(*r.textColor, kWhite)) {  // the caption colour the switch component's own fallbacks assume
                     return;
                 }
                 if (!given(r.trackColor)) {

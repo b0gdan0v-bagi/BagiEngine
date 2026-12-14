@@ -160,7 +160,7 @@ namespace BECore {
 
     Color UIDropdown::GetCurrentArrow() const {
         const UITextComponent* header = GetComponent<UITextComponent>();
-        const Color base = arrowColor.a > 0 ? Color(arrowColor) : (header ? Color(header->textColor) : Color(255, 255, 255, 255));
+        const Color base = arrowColor.a > 0 ? Color(arrowColor) : (header ? Color(header->textColor) : kWhite);
         return disabled ? WithAlpha(base, kDisabledAlpha) : base;
     }
 

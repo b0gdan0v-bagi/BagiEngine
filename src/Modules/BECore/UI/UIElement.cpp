@@ -16,10 +16,6 @@
 
 namespace BECore {
 
-    namespace {
-        constexpr Color kDefaultStateAccent{255, 255, 255, 255};  // the accent of a box without a caption
-    }  // namespace
-
     IntrusivePtr<UIElement> UIElement::AddChild(PoolString childName) {
         auto child = New<UIElement>();
         child->name = childName;
@@ -135,7 +131,7 @@ namespace BECore {
                 return caption->textColor;
             }
         }
-        return kDefaultStateAccent;
+        return kWhite;  // the accent of a box without a caption
     }
 
     bool UIElement::GivesStateLook() const {

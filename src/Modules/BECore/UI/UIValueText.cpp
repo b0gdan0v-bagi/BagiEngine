@@ -22,6 +22,11 @@ namespace BECore::UIText {
         constexpr unsigned char OpaqueAlpha = 255;
         constexpr char TokenSign = '@';
 
+        /// The `#RRGGBBAA` literal of the composite attributes, whose own parts are comma separated
+        String FormatHexColor(const Color& color) {
+            return Format("#{:02X}{:02X}{:02X}{:02X}", static_cast<int>(color.r), static_cast<int>(color.g), static_cast<int>(color.b), static_cast<int>(color.a));
+        }
+
         /// A colour text of a composite attribute: a literal, or a token when @p token is given. Without @p token a "@name" is refused
         bool ParseColorPart(StringView text, Color& color, PoolString* token, TokenPool pool) {
             const auto parsed = ParseColorRef(text, pool);
@@ -203,8 +208,7 @@ namespace BECore::UIText {
         if (!colorToken.Empty()) {
             return Format("{},{},{},{},@{}", shadow.offsetX, shadow.offsetY, shadow.blur, shadow.spread, colorToken.ToStringView());
         }
-        return Format("{},{},{},{},#{:02X}{:02X}{:02X}{:02X}", shadow.offsetX, shadow.offsetY, shadow.blur, shadow.spread, static_cast<int>(shadow.color.r), static_cast<int>(shadow.color.g),
-                      static_cast<int>(shadow.color.b), static_cast<int>(shadow.color.a));
+        return Format("{},{},{},{},{}", shadow.offsetX, shadow.offsetY, shadow.blur, shadow.spread, FormatHexColor(shadow.color));
     }
 
     Optional<UIShadowSpec> ParseShadow(StringView text, PoolString* colorToken, TokenPool pool) {
@@ -233,7 +237,7 @@ namespace BECore::UIText {
         if (!token.Empty()) {
             return Format("{},@{}", width, token.ToStringView());
         }
-        return Format("{},#{:02X}{:02X}{:02X}{:02X}", width, static_cast<int>(color.r), static_cast<int>(color.g), static_cast<int>(color.b), static_cast<int>(color.a));
+        return Format("{},{}", width, FormatHexColor(color));
     }
 
     bool ParseTextOutline(StringView text, float& width, Color& color, PoolString* token, TokenPool pool) {
@@ -256,7 +260,7 @@ namespace BECore::UIText {
         if (!token.Empty()) {
             return Format("{},{},@{}", offsetX, offsetY, token.ToStringView());
         }
-        return Format("{},{},#{:02X}{:02X}{:02X}{:02X}", offsetX, offsetY, static_cast<int>(color.r), static_cast<int>(color.g), static_cast<int>(color.b), static_cast<int>(color.a));
+        return Format("{},{},{}", offsetX, offsetY, FormatHexColor(color));
     }
 
     bool ParseTextShadow(StringView text, float& offsetX, float& offsetY, Color& color, PoolString* token, TokenPool pool) {
