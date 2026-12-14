@@ -1,6 +1,7 @@
 #include <BECore/Application/ApplicationConfig.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/MemTag.h>
+#include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Resource/IResourceLoader.h>
@@ -13,6 +14,12 @@ namespace BECore {
     namespace {
 
         constexpr uint64_t kBytesPerMB = 1024 * 1024;
+
+        /// The frame counters of the loads that are on the way
+        struct CounterNames {
+            static constexpr auto pending = "Pending loads"_intern;
+            static constexpr auto cacheMB = "Asset cache MB"_intern;
+        };
 
         /// A frame in flight may still draw from a texture that is about to lose its last holder
         void WaitForGpu() {
@@ -45,12 +52,40 @@ namespace BECore {
             return;
         }
         BE_PROFILE_SCOPE("ResourceManager::Update");
+        const bool loading = _loads.GetPendingCount() > 0;
         FreeReleased();
         _loads.Update(size_t{_settings._uploadKBPerFrame} * 1024);
         TrimToBudget();  // after the deliveries, so what arrived in this frame is weighed with the rest
+        if (loading) {
+            SetFrameCounters();  // also in the frame of the last delivery, so a graph ends at nothing pending
+        }
         // With frames on demand, what is still on the way needs the next frame to arrive
         if (_loads.GetPendingCount() > 0) {
             CoreManager::GetFrameDemand().Request();
+        }
+    }
+
+    void ResourceManager::SetFrameCounters() const {
+        FrameStatsCollector& stats = CoreManager::GetFrameStats();
+        stats.SetCounter(CounterNames::pending, static_cast<double>(_loads.GetPendingCount()));
+        stats.SetCounter(CounterNames::cacheMB, static_cast<double>(_cache.GetTotalMemoryUsage()) / static_cast<double>(kBytesPerMB));
+    }
+
+    void ResourceManager::RecordLoad(PoolString path, uint64_t startTicks, const IResource* resource) {
+        const double ms = LoadStats::MsSince(startTicks);
+        const bool heldMain = TaskManager::GetInstance().IsMainThread();
+        _stats.Record(path, heldMain ? 0.0 : ms, heldMain ? ms : 0.0, resource);
+    }
+
+    uint64_t ResourceManager::GetBudgetBytes() const {
+        return _settings._budgetMB * kBytesPerMB;
+    }
+
+    void ResourceManager::ForEachGroup(FunctionRef<void(const AssetGroup&)> visit) const {
+        for (const auto& [name, group] : _groups) {
+            if (group->GetTotalCount() > 0) {
+                visit(*group);
+            }
         }
     }
 
@@ -102,7 +137,7 @@ namespace BECore {
         _trimWanted = false;
         _trimmedStores = _cache.GetStoreCount();  // read first: a store during the walk is weighed by the next one
 
-        const uint64_t budget = _settings._budgetMB * kBytesPerMB;
+        const uint64_t budget = GetBudgetBytes();
         Vector<IntrusivePtr<IResource>> evicted;
         const uint64_t left = _cache.TakeLeastRecentlyUsed(budget, evicted);
         if (!evicted.empty()) {

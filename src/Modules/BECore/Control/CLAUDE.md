@@ -116,6 +116,7 @@ Off by default (`--control`, `control="true"`); the command line beats the attri
 | `BECore/Widgets/ContentValidateControl` | `content_validate` (`control-validate-api.md`) |
 | `BECore/Audio/AudioControl` | `audio_state`, `audio_set`; `Audio/CLAUDE.md` |
 | `BECore/Bindings/BindingsControl` | `bindings_state`; `Bindings/CLAUDE.md` |
+| `BECore/Resource/AssetControl` | `asset_stats`; `Resource/CLAUDE.md` |
 | `Physics/Physics*Control` | `physics_debug_draw`, `physics_pause`, `physics_step`; `Physics/CLAUDE.md` |
 | `LuauHost/ScriptControl` | `script_*`; `LuauHost/CLAUDE.md`, "Control methods" |
 | `BECore/Tutorial/TutorialControl` | `tutorial_state`, `tutorial_start` (`{id, replay?}`), `tutorial_advance`, `tutorial_skip`; `Tutorial/CLAUDE.md` |
@@ -123,7 +124,7 @@ Off by default (`--control`, `control="true"`); the command line beats the attri
 | `Widgets/AgentChat/AgentChatSession` (editor) | `agentchat_poll`, `_delta`, `_tool`, `_done` (the sidecar's pull and reports), `agentchat_send`, `_stop`, `_clear`, `agentchat_state`; `Widgets/AgentChat/CLAUDE.md` |
 | `Games/GameControl` | `list_games`, `switch_game`, `reset`, `get_state`, `list_actions`, `perform_action`, `set_state`, `run_until`, `record_start`, `record_stop`, `replay` (`Games/CLAUDE.md`; shape of `run_until`: `.claude/rules/control-qa-api.md`) |
 
-The game methods describe only what `GameControl` itself reads; the parameters of `perform_action` and `set_state` are the game's.
+Game methods describe what `GameControl` reads; `perform_action` and `set_state` parameters are the game's.
 
 ## Adding a method
 

@@ -46,6 +46,7 @@
 #include <BECore/Renderer/Shader/ShaderCache.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/Renderer/Shader/ShaderReloader.h>
+#include <BECore/Resource/AssetControl.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
@@ -263,6 +264,7 @@ namespace BECore {
         RegisterPoolStringsControl(*_controlService, *_poolStringMonitor);
         RegisterClipboardControl(*_controlService);
         RegisterAudioControl(*_controlService, *_audioManager);
+        RegisterAssetControl(*_controlService, *_resourceManager);
         RegisterTutorialControl(*_controlService, *_tutorials);
         RegisterFileWatchControl(*_controlService, *_fileWatcher);
         RegisterEditorStateControl(*_controlService, *_editorDocuments);

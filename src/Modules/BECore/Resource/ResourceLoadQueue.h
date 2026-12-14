@@ -5,6 +5,7 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Resource/IResourceLoadJob.h>
+#include <BECore/Resource/LoadStats.h>
 #include <BECore/Resource/ResourceCache.h>
 #include <BECore/Resource/ResourceRequest.h>
 #include <BECore/Threading/Mutex.h>
@@ -26,7 +27,8 @@ namespace BECore {
     public:
         static constexpr size_t kMaxInFlight = 4;
 
-        explicit ResourceLoadQueue(ResourceCache& cache);
+        /// Every load a job ran is noted in @p stats
+        ResourceLoadQueue(ResourceCache& cache, LoadStats& stats);
         ~ResourceLoadQueue() = default;
 
         ResourceLoadQueue(const ResourceLoadQueue&) = delete;
@@ -59,6 +61,7 @@ namespace BECore {
         struct Decoded {
             IntrusivePtr<ResourceRequest> request;
             UniquePtr<IResourceLoadJob> job;
+            double decodeMs = 0.0;
         };
 
         /// Where the pool tasks leave their jobs; shared with them, so a late one never writes into a destroyed queue
@@ -76,6 +79,7 @@ namespace BECore {
         void Deliver(ResourceRequest& request, IntrusivePtr<IResource> resource);
 
         ResourceCache& _cache;
+        LoadStats& _stats;
         IntrusivePtr<Mailbox> _mailbox;
         UnorderedPoolMap<IntrusivePtr<ResourceRequest>> _pending;  // what a new request of a path joins
         Fifo<IntrusivePtr<ResourceRequest>> _queued;

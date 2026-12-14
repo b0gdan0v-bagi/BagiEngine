@@ -4,6 +4,7 @@
 #include <BECore/Logger/Logger.h>
 #include <BECore/Memory/MemTag.h>
 #include <BECore/PoolString/PoolString.h>
+#include <BECore/Profiler/ProfilerClock.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/OpenDeserializer.h>
@@ -13,12 +14,14 @@
 #include <BECore/Resource/AssetSettings.h>
 #include <BECore/Resource/IResource.h>
 #include <BECore/Resource/IResourceLoader.h>
+#include <BECore/Resource/LoadStats.h>
 #include <BECore/Resource/ResourceCache.h>
 #include <BECore/Resource/ResourceHandle.h>
 #include <BECore/Resource/ResourceLoadQueue.h>
 #include <BECore/Resource/ResourceRequest.h>
 #include <BECore/Resource/XmlResource.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <TaskSystem/Awaitables.h>
 #include <TaskSystem/Task.h>
 #include <concepts>
@@ -74,6 +77,9 @@ namespace BECore {
         /// The group of @p name, made empty on first use; main thread only
         AssetGroup& GetGroup(PoolString name);
 
+        /// Calls @p visit for every group that holds something, in no order; main thread only, @p visit must not add or release
+        void ForEachGroup(FunctionRef<void(const AssetGroup&)> visit) const;
+
         /**
          * @brief Empties the group of @p name; the next Update() frees what nothing else holds. Main thread only, callable in any part of a frame.
          *
@@ -101,6 +107,14 @@ namespace BECore {
 
         [[nodiscard]] const AssetSettings& GetSettings() const {
             return _settings;
+        }
+
+        /// The budget of the settings in bytes, 0 when there is none
+        [[nodiscard]] uint64_t GetBudgetBytes() const;
+
+        /// The loads this manager made, blocking and in the background
+        [[nodiscard]] const LoadStats& GetLoadStats() const {
+            return _stats;
         }
 
         /// A new budget applies at the next Update()
@@ -176,6 +190,11 @@ namespace BECore {
 
         IntrusivePtr<ResourceRequest> RequestResource(PoolString path, LoadInterest interest);
 
+        /// Notes a load made by a direct call of a loader since @p startTicks, on the thread it ends on
+        void RecordLoad(PoolString path, uint64_t startTicks, const IResource* resource);
+
+        void SetFrameCounters() const;
+
         void FreeReleased();
 
         /// Whether the cache may have grown over the budget since the last trim
@@ -196,11 +215,12 @@ namespace BECore {
         static Optional<T> ReadPartObject(StringView path, AssetPurpose part);
 
         ResourceCache _cache;
+        LoadStats _stats;
         Vector<IntrusivePtr<IResourceLoader>> _loaders;
         AssetSettings _settings;
         UnorderedPoolMap<UniquePtr<AssetGroup>> _groups;
         Vector<IntrusivePtr<ResourceRequest>> _released;  // of released groups, until Update() can wait for the GPU
-        ResourceLoadQueue _loads{_cache};                 // after the loaders: its jobs may refer to them
+        ResourceLoadQueue _loads{_cache, _stats};         // after the loaders: its jobs may refer to them
         uint64_t _trimmedStores = 0;                      // the cache's store count at the last trim
         bool _trimWanted = false;                         // a release or new settings, which no store tells
         bool _overBudgetReported = false;                 // one warning until what is held fits again
@@ -219,10 +239,13 @@ namespace BECore {
         auto* loader = FindLoaderForPath(path);
         if (!loader) {
             LOG_ERROR("No loader found for: {}", path);
+            _stats.Record(pathKey, 0.0, 0.0, nullptr);
             co_return ResourceHandle<T>();
         }
 
+        const uint64_t start = ProfilerClock::Now();
         auto resourceResult = co_await loader->LoadAsync(pathKey);
+        RecordLoad(pathKey, start, resourceResult.has_value() ? resourceResult.value().Get() : nullptr);
         if (!resourceResult.has_value() || !resourceResult.value()) {
             LOG_ERROR("Failed to load resource: {}", path);
             co_return ResourceHandle<T>();
@@ -252,10 +275,13 @@ namespace BECore {
         auto* loader = FindLoaderForPath(path);
         if (!loader) {
             LOG_ERROR("No loader found for: {}", path);
+            _stats.Record(pathKey, 0.0, 0.0, nullptr);
             return ResourceHandle<T>();
         }
 
+        const uint64_t start = ProfilerClock::Now();
         auto loaded = loader->LoadSync(pathKey);
+        RecordLoad(pathKey, start, loaded.Get());
         if (!loaded) {
             LOG_ERROR("Failed to load resource: {}", path);
             return ResourceHandle<T>();

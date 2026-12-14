@@ -6,6 +6,8 @@
 #include <BECore/Threading/Mutex.h>
 #include <TaskSystem/TaskManager.h>
 #include <atomic>
+#include <chrono>
+#include <thread>
 
 namespace BECore::Tests {
 
@@ -97,6 +99,7 @@ namespace BECore::Tests {
         }
 
         IntrusivePtr<IResource> LoadSync(PoolString path) override {
+            std::this_thread::sleep_for(pause);
             return Make(path);
         }
 
@@ -110,6 +113,7 @@ namespace BECore::Tests {
             return _decoded;
         }
 
+        std::chrono::milliseconds pause{0};  ///< what a Decode() and a LoadSync() take at least
         size_t uploadBytes = 0;
         uint64_t resourceBytes = 1;     ///< what the resources made from now on report
         ProbeDeaths* deaths = nullptr;  ///< where they write their end down; it must outlive them
@@ -125,6 +129,7 @@ namespace BECore::Tests {
                 if (!TaskManager::GetInstance().IsMainThread()) {
                     ++_loader.offMainDecodes;
                 }
+                std::this_thread::sleep_for(_loader.pause);
                 LockGuard lock(_loader._mutex);
                 _loader._decoded.push_back(_path);
             }

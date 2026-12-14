@@ -1,13 +1,14 @@
 #include "ResourceLoadQueue.h"
 
 #include <BECore/Memory/MemTag.h>
+#include <BECore/Profiler/ProfilerClock.h>
 #include <BECore/Resource/IResourceLoader.h>
 #include <TaskSystem/Awaitables.h>
 #include <TaskSystem/TaskManager.h>
 
 namespace BECore {
 
-    ResourceLoadQueue::ResourceLoadQueue(ResourceCache& cache) : _cache(cache), _mailbox(New<Mailbox>()) {}
+    ResourceLoadQueue::ResourceLoadQueue(ResourceCache& cache, LoadStats& stats) : _cache(cache), _stats(stats), _mailbox(New<Mailbox>()) {}
 
     IntrusivePtr<ResourceRequest> ResourceLoadQueue::Add(PoolString path, IResourceLoader* loader, LoadInterest interest) {
         BE_MEM_TAG(Resource);
@@ -27,6 +28,7 @@ namespace BECore {
         if (!loader) {
             request->_state = ResourceState::Failed;
             LOG_ERROR("No loader found for: {}", path.ToStringView());
+            _stats.Record(path, 0.0, 0.0, nullptr);
             return request;
         }
         request->_loader = loader;
@@ -120,12 +122,14 @@ namespace BECore {
     Task<void> ResourceLoadQueue::DecodeInBackground(IntrusivePtr<Mailbox> mailbox, IntrusivePtr<ResourceRequest> request, UniquePtr<IResourceLoadJob> job) {
         // A single-thread build runs a task's first slice inside Run(): yielding puts each decode under the frame budget
         co_await Yield();
+        const uint64_t start = ProfilerClock::Now();
         {
             BE_MEM_TAG(Resource);
             job->Decode();
         }
+        const double decodeMs = LoadStats::MsSince(start);
         LockGuard lock(mailbox->mutex);
-        mailbox->decoded.push_back({std::move(request), std::move(job)});
+        mailbox->decoded.push_back({std::move(request), std::move(job), decodeMs});
     }
 
     void ResourceLoadQueue::Dispatch() {
@@ -141,6 +145,7 @@ namespace BECore {
             }
             UniquePtr<IResourceLoadJob> job = request->_loader->MakeLoadJob(request->GetPath());
             if (!job) {
+                _stats.Record(request->GetPath(), 0.0, 0.0, nullptr);
                 Deliver(*request, {});
                 continue;
             }
@@ -153,7 +158,9 @@ namespace BECore {
         IntrusivePtr<IResource> resource = std::move(cached);
         if (!resource) {
             BE_MEM_TAG(Resource);
+            const uint64_t start = ProfilerClock::Now();
             resource = load.job->Finish();
+            _stats.Record(load.request->GetPath(), load.decodeMs, LoadStats::MsSince(start), resource.Get());
             if (resource && load.request->_cacheResult) {
                 resource = _cache.GetOrPut<IResource>(load.request->GetPath(), std::move(resource));
             }

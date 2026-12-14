@@ -91,6 +91,10 @@ A `SpriteRendererComponent` with `loadInBackground` requests its texture and fil
 
 `<assets budgetMB>` (`AssetSettings`; 0, the engine's desktop config, is no budget; the web and phone configs set one) bounds the sum of `GetMemoryUsage()` over the cache: `Update` drops the least recently looked up or stored resources that only the cache holds. **So whoever needs a resource to stay holds a handle**, never a raw pointer into the cache; a dropped path loads again at its next use. The trim runs only after a store, a release or new settings, so dropping a handle alone frees nothing until then; what is held may exceed the budget, with one warning.
 
+## Load statistics
+
+`GetLoadStats()` notes every load a loader made, blocking or background (a cache hit is none): `decodeMs` is the work that did not hold the main thread, `mainMs` what did (`Finish`, a blocking `Load`), and a load that loads others includes their time. The control method `asset_stats` (`AssetControl.h`) answers them with the cache against the budget and the groups; while requests are pending, `Update` sets the frame counters `Pending loads` and `Asset cache MB`.
+
 ## Adding a loader
 
 Derive from `IResourceLoader` with `BE_CLASS(MyLoader)`, implement `CanLoad` / `LoadAsync` / `LoadSync` (see `SDL/CoreSDL/SDLTextureLoader.h`). A loader is chosen by the longest suffix of the file name that some loader accepts (`ResourceManager::FindLoaderForPath`): `ui/hud.ui.xml` asks for `.ui.xml` and then `.xml`, so a format inside XML files gets a loader of its own and `CanLoad` receives the whole suffix. **No manual registration**: the generator registers the class in `AbstractFactory<IResourceLoader>` from its `.gen.hpp`, and `ResourceManager::Initialize()` creates and registers every registered type. Include the `.gen.hpp` in the loader's own `.cpp`, and make sure its directory is in `reflection_targets.json`.
@@ -124,4 +128,4 @@ For `Request` the default job runs `LoadSync` in `Finish`, one such load per fra
 
 ## Testing
 
-`tests/BECore/ResourceManagerTest.cpp` covers sync/async loading, cache hits, invalid paths and memory tracking; `ResourceRequestTest.cpp` the requests; `AssetGroupTest.cpp` the groups; `ResourceBudgetTest.cpp` the budget; `AssetPartsTest.cpp` and `AssetPurposeTest.cpp` the parts and the filter.
+`tests/BECore/ResourceManagerTest.cpp` covers sync/async loading, cache hits, invalid paths and memory tracking; `ResourceRequestTest.cpp` the requests; `AssetGroupTest.cpp` the groups; `ResourceBudgetTest.cpp` the budget; `AssetStatsTest.cpp` the statistics and `asset_stats`; `AssetPartsTest.cpp` and `AssetPurposeTest.cpp` the parts and the filter.
