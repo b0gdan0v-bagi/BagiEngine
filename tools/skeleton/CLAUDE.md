@@ -5,10 +5,12 @@ Offline converters into the engine's `*.skeleton.xml` (`src/Modules/BECore/Skele
 | File | Purpose |
 |------|---------|
 | `skeleton_xml.py` | the format as dataclasses, its limits, checks and the XML writer; no source format in it, so every importer writes through it |
-| `spine_import.py` | the Spine JSON export: CLI, bones, slots, skins (`Converter`, `main(argv)`) |
+| `import_cli.py` | the command line every importer shares, how a run reports and writes (`run`), and how finely a curve is baked |
+| `json_reads.py` | typed reads of parsed JSON and `Warnings`, for every importer |
+| `spine_import.py` | the Spine JSON export: bones, slots, skins (`Converter`, `main(argv)`) |
 | `spine_clips.py` | its animations (`ClipConverter`) |
-| `spine_json.py` | typed reads of the export and `Warnings`, for both |
-| `tests/` | pytest (`.venv/bin/python -m pytest tools/skeleton/tests`), `fixtures/*.json` written by hand and `expected/*.skeleton.xml` |
+| `gltf_file.py` | checked reads of a binary glTF 2.0 file (`.glb`): the document and its accessors; untrusted input, refused by one sentence |
+| `tests/` | pytest (`.venv/bin/python -m pytest tools/skeleton/tests`), `fixtures/*.json` written by hand and `expected/*.skeleton.xml`; `make_gltf_fixtures.py` builds the `.glb` files |
 
 ```bash
 python3 engine/tools/skeleton/spine_import.py <export.json> -o <name>.skeleton.xml [--sprite-prefix <text>] [--check]

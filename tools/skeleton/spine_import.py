@@ -8,26 +8,17 @@ clockwise degrees, so every point is `(x, -y)` and every angle is negated; lengt
 hold is a `warning:` line, what cannot be read is one `error:` line and no file. Standard library only, Python 3.10+.
 """
 
-import argparse
 import json
 import math
-import os
 import re
-import sys
-from pathlib import Path
 
-from skeleton_xml import MAX_INFLUENCES, Attachment, Bone, Influence, Skeleton, SkeletonError, Skin, SkinEntry, Slot, quote, render
+import import_cli
+from json_reads import Warnings, array, as_object, color, member, number, numbers, required, string, whole
+from skeleton_xml import MAX_INFLUENCES, Attachment, Bone, Influence, Skeleton, SkeletonError, Skin, SkinEntry, Slot, quote
 from spine_clips import ClipConverter
-from spine_json import Warnings, array, as_object, color, member, number, numbers, required, string, to_number, whole
-
-SUFFIX = ".skeleton.xml"
 
 OLDEST_VERSION = (3, 8)
 NEWEST_VERSION = (4, 2)
-
-EXIT_OK = 0
-EXIT_REFUSED = 1
-EXIT_USAGE = 2
 
 # Spine's transform mode to the engine's, and whether Spine also drops a reflection that the engine's mode keeps
 INHERIT_MODES = {
@@ -286,63 +277,15 @@ def read_export(source: bytes) -> dict:
     return as_object(export, "export")
 
 
-def sprite_names(skeleton: Skeleton) -> list[str]:
-    """Every sprite the skeleton draws, once, in the order of the file."""
-    return list(dict.fromkeys(entry.attachment.sprite for skin in skeleton.skins for entry in skin.entries))
-
-
-def _parse_arguments(argv: list[str] | None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Converts a Spine JSON export into the engine's skeleton file.")
-    parser.add_argument("export", type=Path, help="the Spine JSON export")
-    parser.add_argument("-o", "--output", type=Path, required=True, metavar=f"NAME{SUFFIX}", help="the file to write; NAME is the skeleton's name")
-    parser.add_argument("--sprite-prefix", default="", metavar="TEXT", help="put before every sprite name")
-    parser.add_argument("--check", action="store_true", help="write nothing; exit 1 when the file differs from the conversion")
-    arguments = parser.parse_args(argv)
-    if not arguments.output.name.endswith(SUFFIX) or arguments.output.name == SUFFIX:
-        parser.error(f"the output is named NAME{SUFFIX}")
-    return arguments
-
-
 def main(argv: list[str] | None = None) -> int:
-    arguments = _parse_arguments(argv)
-    try:
-        source = arguments.export.read_bytes()
-    except OSError as error:
-        print(f"error: {arguments.export}: cannot read: {error.strerror}", file=sys.stderr)
-        return EXIT_USAGE
+    parser = import_cli.argument_parser("Converts a Spine JSON export into the engine's skeleton file.", "export", "the Spine JSON export")
+    arguments = import_cli.parse_arguments(parser, argv)
 
-    warnings = Warnings()
-    failure = None
-    try:
-        converter = Converter(read_export(source), arguments.sprite_prefix, warnings)
-        skeleton = converter.convert(arguments.output.name.removesuffix(SUFFIX))
-        data = render(skeleton)
-    except SkeletonError as error:
-        failure = error
-    for line in warnings.lines():
-        print(line, file=sys.stderr)
-    if failure is not None:
-        print(f"error: {failure.where}: {failure.what}", file=sys.stderr)
-        return EXIT_REFUSED
+    def convert(source: bytes, name: str, warnings: Warnings) -> Skeleton:
+        return Converter(read_export(source), arguments.sprite_prefix, warnings).convert(name)
 
-    try:
-        if arguments.check:
-            if not arguments.output.is_file() or arguments.output.read_bytes() != data:
-                print(f"error: {arguments.output}: differs from the conversion of {arguments.export}", file=sys.stderr)
-                return EXIT_REFUSED
-        else:
-            temporary = arguments.output.with_name(arguments.output.name + ".tmp")
-            temporary.write_bytes(data)
-            os.replace(temporary, arguments.output)
-    except OSError as error:
-        print(f"error: {arguments.output}: {error.strerror}", file=sys.stderr)
-        return EXIT_USAGE
-    for sprite in sprite_names(skeleton):
-        print(sprite)
-    return EXIT_OK
+    return import_cli.run(arguments.export, arguments, convert)
 
 
 if __name__ == "__main__":
-    for stream in (sys.stdout, sys.stderr):  # a name of the export must print on any console
-        stream.reconfigure(encoding="utf-8", errors="backslashreplace")
-    sys.exit(main())
+    import_cli.exit_with(main)

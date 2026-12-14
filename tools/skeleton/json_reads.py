@@ -1,4 +1,4 @@
-"""Typed reads of a Spine JSON export: a value of another type is an error naming its place, never a traceback. Standard library only."""
+"""Typed reads of parsed JSON from a source file: a value of another type is an error naming its place, never a traceback. Standard library only."""
 
 import re
 

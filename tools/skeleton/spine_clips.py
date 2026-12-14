@@ -9,13 +9,10 @@ from bisect import bisect_right
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from import_cli import BAKE_KEYS_PER_SECOND, MIN_BAKE_KEYS, STEP_LEAD
+from json_reads import Warnings, array, as_object, color, member, number, required, string, to_number, whole
 from skeleton_xml import DECIMALS, MAX_COLOR_CHANNEL, MAX_DURATION, MAX_KEYS, AttachmentKey, BoneTimeline, Clip, ClipEvent, DrawOrderKey, Key, SkeletonError, Slot, SlotTimeline, quote
-from spine_json import Warnings, array, as_object, color, member, number, required, string, to_number, whole
 
-# A segment that one engine curve cannot hold becomes this many linear keys a second, and no fewer than the minimum
-BAKE_KEYS_PER_SECOND = 30
-MIN_BAKE_KEYS = 4
-STEP_LEAD = 0.001  # seconds a baked stretch holds its values before a jump, so that the jump stays one
 CURVE_TOLERANCE = 1e-3  # controls closer than this are one curve; also the slack of a control's time, as a part of its segment and in seconds
 FLAT_TOLERANCE = 10**-DECIMALS  # a smaller change is not one in the file
 SOLVE_STEPS = 24
