@@ -26,8 +26,9 @@ namespace BECore {
      * @brief Writes the generated model @p sourceFile into @p assetsDir (the game's top `assets` layer) as `artgen/<name>.glb`, with
      * `artgen/<name>.artgen.json`: the generation's record plus `accepted`, replacing an earlier accept of the name. No services.
      *
-     * The bytes go in as they are, and only after ImportGlb read them: a bad name, an unreadable source and a file the engine refuses are
-     * errors and nothing is written.
+     * The bytes go in as they are, and only after ImportGlb read them: a bad name, an unreadable source, a file the engine refuses and an
+     * `attribution` of the provenance that ReadArtGenAttribution refuses are errors and nothing is written. The game's notices file, beside
+     * @p assetsDir, gets the row of an attribution that needs one and loses the row of the path otherwise (EditArtGenNotices).
      */
     std::expected<ArtGenModelWritten, String> WriteModelIntoAssets(const Path& sourceFile, const Path& provenance, const Path& assetsDir, StringView name);
 

@@ -22,6 +22,7 @@
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/ArtGen/Model3D/ArtGenModelAccept.h>
+#include <Widgets/ArtGen/Model3D/ArtGenNotices.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -45,6 +46,15 @@ namespace BECore::Tests {
 <node name="Plain"/>)";
 
         constexpr StringView kRookPath = "assets/artgen/rook.glb";
+
+        ArtGenAttribution Attribution(StringView title, StringView licence = "CC-BY-4.0") {
+            return ArtGenAttribution{String(title), String("Jane Doe"), String("https://example.com/rook"), String(licence)};
+        }
+
+        /// A provenance with an `attribution` of @p licence
+        String StockRecord(StringView licence) {
+            return Format(R"({{"seed": 0, "attribution": {{"title": "Old rook", "author": "Jane Doe", "source": "https://example.com/rook", "licence": "{}"}}}})", licence);
+        }
 
     }  // namespace
 
@@ -98,6 +108,60 @@ namespace BECore::Tests {
         EXPECT_FALSE(WriteModelIntoAssets(source, provenance, folder / "assets", "../rook").has_value());
         EXPECT_FALSE(WriteModelIntoAssets(folder / "out" / "gone.glb", provenance, folder / "assets", "rook").has_value());
         EXPECT_FALSE(PathExists(folder / "assets" / "artgen"));
+    }
+
+    TEST_F(ArtGenModelAcceptTest, ACcByFileGetsARowInTheGamesNoticesAndAFileWithoutOneLosesIt) {
+        const Path notices = folder / "THIRD_PARTY_NOTICES.md";
+        ASSERT_TRUE(WriteModelIntoAssets(source, provenance, folder / "assets", "rook").has_value());
+        EXPECT_FALSE(PathExists(notices)) << "a generated model adds no file";
+
+        WriteFile(provenance, StockRecord("CC-BY-4.0"));
+        ASSERT_TRUE(WriteModelIntoAssets(source, provenance, folder / "assets", "rook").has_value());
+        EXPECT_EQ(ReadFile(notices), "# Third-party notices\n\n## Models\n\n| Path | Component | Version | Licence | Licence file | In a game |\n"
+                                     "|------|-----------|---------|---------|--------------|-----------|\n"
+                                     "| `assets/artgen/rook.glb` | \"Old rook\" by Jane Doe, https://example.com/rook | - | CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ | "
+                                     "none, the licence is at the address | ships |\n");
+
+        WriteFile(provenance, StockRecord("CC0-1.0"));
+        ASSERT_TRUE(WriteModelIntoAssets(source, provenance, folder / "assets", "rook").has_value());
+        EXPECT_EQ(ReadFile(notices).find("rook.glb"), String::npos) << "the row went with the file it was for";
+    }
+
+    TEST_F(ArtGenModelAcceptTest, AnAttributionThatIsNotTakenWritesNothing) {
+        for (const StringView licence : {StringView("CC-BY-NC-4.0"), StringView("CC-BY-4.0 |"), StringView("")}) {
+            WriteFile(provenance, StockRecord(licence));
+            EXPECT_FALSE(WriteModelIntoAssets(source, provenance, folder / "assets", "rook").has_value()) << String(licence).c_str();
+        }
+        WriteFile(provenance, R"({"attribution": {"title": "a`b", "author": "c", "source": "d", "licence": "CC-BY-4.0"}})");
+        EXPECT_FALSE(WriteModelIntoAssets(source, provenance, folder / "assets", "rook").has_value());
+        EXPECT_FALSE(PathExists(folder / "assets" / "artgen"));
+        EXPECT_FALSE(PathExists(folder / "THIRD_PARTY_NOTICES.md"));
+    }
+
+    TEST(ArtGenNoticesTest, ARowIsAddedReplacedAndRemovedAndAllOtherTextStays) {
+        constexpr StringView kOwn = "# Notices\r\n\r\n## Models\r\n\r\n| Path | Component | Version | Licence | Licence file | In a game |\r\n|---|---|---|---|---|---|\r\n"
+                                    "| `assets/a.glb` | A | - | L | F | ships |\r\n\r\nA note.\r\n\r\n## Fonts\r\n\r\n| `assets/f.ttf` | F | 1 | OFL | `f.txt` | ships |\r\n";
+        const String added = EditArtGenNotices(kOwn, "assets/artgen/rook.glb", Attribution("Old rook"));
+        const size_t first = added.find("`assets/a.glb`");
+        const size_t row = added.find("`assets/artgen/rook.glb`");
+        ASSERT_NE(row, String::npos);
+        EXPECT_GT(row, first) << "at the end of the table of models";
+        EXPECT_LT(row, added.find("A note."));
+
+        const String replaced = EditArtGenNotices(StringView(added), "assets/artgen/rook.glb", Attribution("New rook", "CC-BY-3.0"));
+        EXPECT_EQ(replaced.find("Old rook"), String::npos);
+        EXPECT_NE(replaced.find("\"New rook\""), String::npos);
+        EXPECT_NE(replaced.find("by/3.0/"), String::npos);
+
+        EXPECT_EQ(EditArtGenNotices(StringView(replaced), "assets/artgen/rook.glb", std::nullopt), String(kOwn));
+        EXPECT_EQ(EditArtGenNotices(kOwn, "assets/artgen/rook.glb", std::nullopt), String(kOwn));
+    }
+
+    TEST(ArtGenNoticesTest, AFileWithoutATableOfModelsGetsOneAtItsEnd) {
+        const String edited = EditArtGenNotices("# Notices\n\n## Fonts\n\n| `a.ttf` | A | 1 | OFL | `a.txt` | ships |\n", "assets/artgen/rook.glb", Attribution("Rook"));
+        const size_t heading = edited.find("\n\n## Models\n\n| Path |");
+        ASSERT_NE(heading, String::npos) << edited.c_str();
+        EXPECT_GT(heading, edited.find("`a.ttf`"));
     }
 
     /// The editor's accept over a temporary folder as the top `assets` layer, with a scene whose node shows a model

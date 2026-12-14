@@ -5,6 +5,7 @@ A run of `model` variants (`.glb`, `tools/artgen/model3d/CLAUDE.md`) goes throug
 | File | Purpose |
 |------|---------|
 | `ArtGenModelAccept.{h,cpp}` | Accept of a model: the write into the game's assets, the reload of what shows it, Use on a node (`AcceptModelForControl`) |
+| `ArtGenNotices.{h,cpp}` | The `attribution` of a provenance and the pure edit of a game's `THIRD_PARTY_NOTICES.md` |
 | `ArtGenModelSlot.{h,cpp}` | The slot `artgenModels` of the Generate tab: the rows of a run of models and the preview of the picked one |
 | `ArtGenModelView.{h,cpp}` | The preview of one `.glb` on disk, for both tabs |
 
@@ -19,6 +20,13 @@ A run of `model` variants (`.glb`, `tools/artgen/model3d/CLAUDE.md`) goes throug
 - **The engine judges the bytes.** `ImportGlb` reads them first; a refusal carries its sentence and nothing is written, whatever the run's `checks` said (a variant may have none).
 - **Files.** The bytes as they are into `<game assets>/artgen/<name>.glb`, written atomically, and beside them `<name>.artgen.json`: the generation's record plus `accepted` (source, model path, counts). An earlier accept of the name is replaced; Keep adds `kept`.
 - **Reload.** The path is evicted from the resource cache and every `ModelRendererComponent` of the active scene that names it takes the new file. Use on selected sets the node's `model` as one step of the scene edit history; an undo takes back the node's model and none of the files.
+
+## Attribution
+
+A provenance with `attribution {title, author, source, licence}` is a file somebody else made (`artgen.py stock`). `CC0-1.0`, `CC-BY-3.0` and `CC-BY-4.0` are taken; any other licence, a missing field, or a `|`, backtick or line break in one (it would break the table) is `artgen_accept_failed` with nothing written.
+
+- **The row.** A CC-BY file has one row in `<game root>/THIRD_PARTY_NOTICES.md` (the file beside the `assets` layer written to), keyed by the model's path, in the six-column table the release bundle reads (`CI/scripts/third_party_notices_bundle.py`). Accept writes or replaces it; an accept of a CC0 or generated file under that name removes it. All other text of the file is the game's and stays.
+- **Order.** A row goes in before the file it is for and comes out after the file that needs none, so a failure in between never leaves a file in the game without the row its licence asks for. The file is written only when its text changes.
 
 ## The program that judges a run
 

@@ -24,3 +24,14 @@ The bridge takes `--engine` (else the same setting) once at its start and judges
 ## Picks of a CI run
 
 A `.glb` pick is found, named and accepted by `name` like a sound (`../ci/CLAUDE.md`); its name may not be that of a model already in `assets/artgen`.
+
+## A stock model
+
+```bash
+python3 tools/artgen/artgen.py stock <file.glb> --game-root <g> --name rook --title "Old rook" --author "Jane Doe" \
+    --source <url> --licence CC-BY-4.0 --exe <the game's Debug editor> [--replace] [--dry-run]
+```
+
+A model somebody else made comes in through the same Accept as a generated one (`artgen_stock.py`): the file is staged as `<game root>/artgen/out/stock/<name>.glb` with a provenance that holds its `attribution`, so the editor judges the bytes, writes the asset and keeps the row in the game's `THIRD_PARTY_NOTICES.md` (`src/Widgets/ArtGen/Model3D/CLAUDE.md`, "Attribution"). A CLI that knows the licence rules refuses early, before an editor starts; the editor holds the same rules.
+
+The release build reads that file only when it is there at configure time: after the first row of a game run `cmake --preset` again.

@@ -13,6 +13,7 @@
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
+#include <Widgets/ArtGen/Model3D/ArtGenNotices.h>
 
 namespace BECore {
 
@@ -45,6 +46,42 @@ namespace BECore {
             writer.EndObject();
         }
 
+        std::expected<Optional<ArtGenAttribution>, String> AttributionOf(const JsonMemberMap& record) {
+            const String* const text = record.Find("attribution");
+            if (text == nullptr) {
+                return Optional<ArtGenAttribution>();
+            }
+            JsonTape tape;
+            if (!tape.Parse(StringView(*text))) {
+                return std::unexpected(String("'attribution' cannot be read"));
+            }
+            auto attribution = ReadArtGenAttribution(JsonView(tape, 0));
+            if (!attribution) {
+                return std::unexpected(attribution.error());
+            }
+            return Optional<ArtGenAttribution>(std::move(*attribution));
+        }
+
+        /// Writes the notices file only when the edit changes it; a file that is there and cannot be read is never written over
+        std::expected<void, String> UpdateNotices(const Path& file, StringView path, const Optional<ArtGenAttribution>& attribution) {
+            String text;
+            if (const auto info = GetFileInfo(file)) {
+                auto read = ReadTextFile(file);
+                if (!read) {
+                    return std::unexpected(Format("cannot read '{}': {}", file.View(), read.error()));
+                }
+                text = String(read->data(), read->size());
+            }
+            const String edited = EditArtGenNotices(StringView(text), path, attribution);
+            if (edited == text) {
+                return {};
+            }
+            if (const auto result = WriteFileAtomically(file, StringView(edited)); !result) {
+                return std::unexpected(Format("cannot write '{}': {}", file.View(), result.error()));
+            }
+            return {};
+        }
+
         void SetCounts(ArtGenAcceptAnswer& reply, const ModelCounts& counts) {
             reply.meshes = static_cast<uint32_t>(counts.meshes);
             reply.vertices = static_cast<uint32_t>(counts.vertices);
@@ -71,6 +108,12 @@ namespace BECore {
             return std::unexpected(Format("'{}': {}", sourceFile.View(), model.error()));
         }
 
+        JsonMemberMap record = ReadArtGenProvenance(provenance);
+        const auto attribution = AttributionOf(record);
+        if (!attribution) {
+            return std::unexpected(attribution.error());
+        }
+
         ArtGenModelWritten written;
         written.modelPath = ArtGenGameFile(name, kKindModel);
         written.modelFile = assetsDir / kArtGenAssetsFolder / Format("{}.glb", name);
@@ -81,11 +124,24 @@ namespace BECore {
         if (const auto made = CreateDirectories(folder); !made) {
             return std::unexpected(Format("cannot create '{}': {}", folder.View(), made.error()));
         }
+        // A row is written before the file it is for and taken out after the file that needs none, so a failure between the two never
+        // leaves a file in the game without the row its licence asks for
+        const Path notices = assetsDir.Parent() / kArtGenNoticesFile;
+        const bool rowNeeded = *attribution && (*attribution)->NeedsRow();
+        if (rowNeeded) {
+            if (const auto updated = UpdateNotices(notices, StringView(written.modelPath), *attribution); !updated) {
+                return std::unexpected(updated.error());
+            }
+        }
         if (const auto result = WriteFileAtomically(written.modelFile, Span<const uint8_t>(bytes->data(), bytes->size())); !result) {
             return std::unexpected(Format("cannot write '{}': {}", written.modelFile.View(), result.error()));
         }
+        if (!rowNeeded) {
+            if (const auto updated = UpdateNotices(notices, StringView(written.modelPath), *attribution); !updated) {
+                return std::unexpected(updated.error());
+            }
+        }
 
-        JsonMemberMap record = ReadArtGenProvenance(provenance);
         record.SetWith("accepted", [&](JsonWriter& writer) { WriteAccepted(writer, sourceFile, written); });
         if (auto result = WriteArtGenProvenance(written.provenanceFile, record); !result) {
             return std::unexpected(result.error());

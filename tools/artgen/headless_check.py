@@ -26,6 +26,7 @@ ARTGEN_DIR = Path(__file__).resolve().parent
 CONTROL_DIR = ARTGEN_DIR.parent / "control"
 sys.path.insert(0, str(CONTROL_DIR))
 
+import artgen_stock  # noqa: E402
 from bagi_session import GameSession, SessionError  # noqa: E402
 from bagi_control_client import ControlError  # noqa: E402
 
@@ -209,6 +210,8 @@ def accepting_into(game_root: Path) -> Iterator[None]:
     """
     library = game_root / LIBRARY_FILE
     library_bytes = library.read_bytes() if library.is_file() else None
+    notices = game_root / artgen_stock.NOTICES_FILE
+    notices_bytes = notices.read_bytes() if notices.is_file() else None
     sprites = game_root / SPRITES_FOLDER
     before = snapshot(sprites)
     if library_bytes is None:
@@ -222,6 +225,10 @@ def accepting_into(game_root: Path) -> Iterator[None]:
             library.unlink(missing_ok=True)
         else:
             library.write_bytes(library_bytes)
+        if notices_bytes is None:
+            notices.unlink(missing_ok=True)
+        else:
+            notices.write_bytes(notices_bytes)
 
 
 def accept_image(session: GameSession, sprite: str, run: dict[str, Any]) -> None:
