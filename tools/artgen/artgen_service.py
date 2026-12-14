@@ -16,7 +16,7 @@ import artgen_preset
 import artgen_providers
 import artgen_reference
 import artgen_spend
-from artgen_generators import Cancelled, GeneratorState, Job, JobReference, RequestError, flac_info
+from artgen_generators import Cancelled, GenerationError, GeneratorState, Job, JobReference, RequestError, flac_info
 
 PROVENANCE_FORMAT = 1
 PROVENANCE_SUFFIX = ".artgen.json"
@@ -209,7 +209,7 @@ def budget_of(request, session, ledger=None):
     return artgen_spend.Budget(ledger or artgen_spend.Ledger(), artgen_spend.load_limits(), estimate, request.max_cost)
 
 
-def generate(request, generator, on_progress=None, cancel=None, rng=random, ledger=None):
+def generate(request, generator, on_progress=None, cancel=None, rng=random, ledger=None, on_error=None):
     """Runs the images one by one and writes each as soon as it is there, so a cancel keeps what was done.
 
     `on_progress(event)` gets dicts: {"kind": "step", "image": i, "count": n, "step": s, "steps": m, "seed": seed} while an
@@ -225,6 +225,9 @@ def generate(request, generator, on_progress=None, cancel=None, rng=random, ledg
     out before the first call and {"kind": "spent", "amount"} at the end, however the run ends. An extra that no longer fits is not
     made: {"kind": "budget", "reason"}; a base image that no longer fits raises artgen_spend.OverBudget. A cancel waits for the call
     in flight, whose file is written, and raises `Cancelled` then.
+
+    `on_error(seed, attempt, error)` is asked about a GenerationError of a free session (`attempt` from 1 for that seed): True makes
+    the seed again, False leaves its picture out and goes on, a raise ends the run. A paid call is never made again by itself.
     """
     check_request(request)
     if not generator.serves(request.preset.provider):
@@ -251,6 +254,19 @@ def generate(request, generator, on_progress=None, cancel=None, rng=random, ledg
         if cancel is not None and cancel.is_set():
             raise Cancelled()
 
+    def run_seed(seed, step):
+        """The Output of `seed`, None when `on_error` leaves the picture out."""
+        attempt = 1
+        while True:
+            try:
+                return session.run(seed, on_progress=step, cancel=None if budget else cancel)
+            except GenerationError as error:
+                if budget or on_error is None:
+                    raise
+                if not on_error(seed, attempt, error):
+                    return None
+                attempt += 1
+
     def make_image(seed, count, extra):
         """`count` is what the events say the run holds so far: the request's for a base image, the images planned up to this one
         for an extra, so the editor's label never reads past its total."""
@@ -264,11 +280,13 @@ def generate(request, generator, on_progress=None, cancel=None, rng=random, ledg
             stop_if_cancelled()
             reservation = budget.reserve()
         try:
-            output = session.run(seed, on_progress=step, cancel=None if budget else cancel)
+            output = run_seed(seed, step)
         except BaseException as error:  # Ctrl+C too: the reservation must be closed by what is known of the call
             if budget:
                 budget.fail(reservation, error)
             raise
+        if output is None:
+            return
         cost = budget.charged(output.cost) if budget else None
         try:
             image = output.images[0]

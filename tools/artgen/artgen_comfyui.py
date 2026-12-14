@@ -31,6 +31,9 @@ from artgen_ws import OP_TEXT, WebSocketClient, WebSocketClosed
 
 REQUEST_TIMEOUT_S = 30.0
 WS_POLL_S = 0.5
+HISTORY_POLL_S = 0.1
+# How long the history entry of a prompt may lag behind the message that says it is done
+HISTORY_WAIT_S = 30.0
 DEFAULT_RUN_TIMEOUT_S = 600.0
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
 ENGINE_WORKFLOWS = Path(__file__).resolve().parent / "workflows"
@@ -518,7 +521,7 @@ class ComfyUIGenerator(Generator):
                     if status.get("status_str") == "error":
                         raise GenerationError(f"ComfyUI failed: {json.dumps(status.get('messages', []))[:800]}")
                     if status.get("completed"):
-                        return self._images(prompt_id)
+                        return self._images(prompt_id, clock)
                 time.sleep(WS_POLL_S)
                 continue
             try:
@@ -540,10 +543,22 @@ class ComfyUIGenerator(Generator):
             elif kind == "execution_interrupted":
                 raise Cancelled()
             elif kind in ("executing", "execution_success") and data.get("prompt_id") == prompt_id and data.get("node") is None:
-                return self._images(prompt_id)
+                return self._images(prompt_id, clock)
 
-    def _images(self, prompt_id):
-        entry = self._http(f"/history/{prompt_id}").get(prompt_id) or {}
+    def _finished_entry(self, prompt_id, clock):
+        """The history entry of a prompt ComfyUI said is done. `execution_success` is sent before the entry is written, so the
+        first read may find none."""
+        deadline = clock() + HISTORY_WAIT_S
+        while True:
+            entry = self._http(f"/history/{prompt_id}").get(prompt_id)
+            if entry:
+                return entry
+            if clock() >= deadline:
+                raise GenerationError(f"ComfyUI finished the prompt, but {HISTORY_WAIT_S:.0f} s later its history has no entry of it")
+            time.sleep(HISTORY_POLL_S)
+
+    def _images(self, prompt_id, clock):
+        entry = self._finished_entry(prompt_id, clock)
         images = []
         for output in entry.get("outputs", {}).values():
             # SaveImage reports "images", SaveAudio "audio"; both are fetched by /view
