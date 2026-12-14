@@ -1,12 +1,14 @@
-"""Assembles a built game into a macOS app bundle and a zip of it, from the manifest its build wrote. Standard library only.
+"""Assembles a built target into a macOS app bundle and a zip of it, from the manifest its build wrote: the editor's download, or
+a game's app. Standard library only.
 
-The layout, the order of the steps and why: tools/export/CLAUDE.md, "The macOS app". What every package of the editor has (its
-content, the cooked shaders, the platform layer) is here too, for package_windows.py. The command line is export.py.
+The layout, the order of the steps and why: tools/export/CLAUDE.md, "The macOS app" and "A game's app". What every package of the
+editor has (its content, the cooked shaders, the platform layer) is here too, for package_windows.py. The command line is export.py.
 """
 
 from __future__ import annotations
 
 import html
+import re
 import shutil
 import subprocess
 import sys
@@ -17,23 +19,36 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "changelog"))
 
 import changelog  # noqa: E402
 import package_desktop  # noqa: E402
+import scenes  # noqa: E402
 from package_desktop import CONTENT_FOLDER, ENGINE_FOLDER, GAME_FOLDER, MARKER_NAME, NOTICES_NAME, Manifest, PackageError, Runner  # noqa: E402
 
 APP_NAME = "BagiEngine"
-BUNDLE_NAME = f"{APP_NAME}.app"
+BUNDLE_NAME = f"{APP_NAME}.app"  # the editor's
 BUNDLE_ID = "dev.bagiengine.editor"
+# A game's app is named after its target, in the bundle id too
+GAME_ID_PREFIX = "dev.bagiengine."
 # The content readers use floating std::from_chars, which Apple's libc++ has from this version
 MINIMUM_SYSTEM = "26.0"
 ARCHITECTURE = "arm64"
 DOCUMENTS_USAGE = "BagiEngine opens and saves the project folders you choose."
 # src/Modules/BECore/FileSystem/PackagedContent.h reads them
 PLATFORM_FOLDER = "platform"
-# The marker's second line: the program keeps its writes out of a package of the editor
+# The marker's second line: the program keeps its writes out of a package of the editor, and out of a game's app
 EDITOR_LINE = "editor"
+APP_LINE = "app"
 # The game's templates of new projects lie beside its config/ and assets/ (BECore/FileSystem/ProjectTemplates.h)
 TEMPLATES_FOLDER = "templates"
-# What the platform layer of the app puts over the game's content
-PLATFORM_CONFIG = Path(__file__).resolve().parent / "macos" / "config"
+# A game's root holds its own icon in this folder; the engine's default and the overlay lie in the one beside this file
+MACOS_FOLDER = "macos"
+ICON_NAME = "AppIcon"
+ICON_FILE = f"{ICON_NAME}.icns"
+DEFAULT_ICON = Path(__file__).resolve().parent / MACOS_FOLDER / ICON_FILE
+# What the platform layer of the editor's app puts over the game's content
+PLATFORM_CONFIG = Path(__file__).resolve().parent / MACOS_FOLDER / "config"
+APPLICATION_CONFIG_NAME = "ApplicationConfig.xml"
+# What a game's app takes of PLATFORM_CONFIG's application config: the rest is the game's own
+RENDERER_ATTRIBUTES = ("renderer", "fallbackRenderer")
+GAME_MODE = "Game"
 # The editor reads it and asks its address for a newer release (src/Widgets/EditorLayout/CLAUDE.md)
 RELEASE_CONFIG_NAME = "ReleaseConfig.xml"
 RELEASE_SCHEMES = ("https://", "file://")
@@ -72,6 +87,39 @@ def zip_name(version: str) -> str:
     return f"{APP_NAME}-{version}-macos-{ARCHITECTURE}.zip"
 
 
+def game_zip_name(name: str) -> str:
+    # No version: a CI job names the file it hands on beforehand (pipelines.toml)
+    return f"{name}-macos-{ARCHITECTURE}.zip"
+
+
+def game_bundle_id(name: str) -> str:
+    """The rule of the default name of an Android package (tools/mobile/android_apk.py)."""
+    slug = re.sub(r"[^a-z0-9]", "", name.lower())
+    slug = slug.removeprefix("bagi") or slug
+    if not slug or not slug[0].isalpha():
+        slug = "game" + slug
+    return GAME_ID_PREFIX + slug
+
+
+def game_application_config(manifest: Manifest) -> bytes:
+    """The application config of a game's app: the file the game reads, set to draw over Metal and to start the game."""
+    sources = [root / "config" / APPLICATION_CONFIG_NAME for root in (manifest.game_root, manifest.engine_root)]
+    source = next((path for path in sources if path.is_file()), None)
+    if source is None:
+        raise PackageError(f"there is no {sources[0]} and no {sources[1]}")
+    overlay = scenes.root_attributes((PLATFORM_CONFIG / APPLICATION_CONFIG_NAME).read_bytes())
+    values = {name: overlay[name] for name in RENDERER_ATTRIBUTES}
+    text = scenes.set_root_attributes(source.read_bytes(), {**values, "mode": GAME_MODE})
+    if text is None:
+        raise PackageError(f"{source} has no <root> element")
+    return text
+
+
+def app_icon(game_root: Path) -> Path:
+    own = game_root / MACOS_FOLDER / ICON_FILE
+    return own if own.is_file() else DEFAULT_ICON
+
+
 def engine_version(engine_root: Path) -> str:
     try:
         return changelog.version_text(changelog.read_version_header(engine_root))
@@ -79,21 +127,23 @@ def engine_version(engine_root: Path) -> str:
         raise PackageError(f"cannot read the engine version: {error}") from error
 
 
-def info_plist(executable: str, version: str) -> str:
+def info_plist(executable: str, version: str, *, name: str, bundle_id: str, documents_usage: str | None) -> str:
     # Written by hand: plistlib needs pyexpat, which a Homebrew Python can lack (scenes.py)
     values = {
         "CFBundleDevelopmentRegion": "en",
-        "CFBundleDisplayName": APP_NAME,
+        "CFBundleDisplayName": name,
         "CFBundleExecutable": executable,
-        "CFBundleIdentifier": BUNDLE_ID,
+        "CFBundleIconFile": ICON_NAME,
+        "CFBundleIdentifier": bundle_id,
         "CFBundleInfoDictionaryVersion": "6.0",
-        "CFBundleName": APP_NAME,
+        "CFBundleName": name,
         "CFBundlePackageType": "APPL",
         "CFBundleShortVersionString": version,
         "CFBundleVersion": version,
         "LSMinimumSystemVersion": MINIMUM_SYSTEM,
-        "NSDocumentsFolderUsageDescription": DOCUMENTS_USAGE,
     }
+    if documents_usage:
+        values["NSDocumentsFolderUsageDescription"] = documents_usage
     entries = "".join(f"  <key>{key}</key>\n  <string>{html.escape(value, quote=False)}</string>\n" for key, value in values.items())
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
@@ -102,13 +152,15 @@ def info_plist(executable: str, version: str) -> str:
             "</dict>\n</plist>\n")
 
 
-def _assemble(manifest: Manifest, app: Path, version: str, checkpoint: Callable[[], None]) -> list[Path]:
+def _assemble(manifest: Manifest, app: Path, version: str, game: bool, checkpoint: Callable[[], None]) -> list[Path]:
     """Makes the bundle and returns its binaries, the libraries first and the executable last."""
     binaries_folder = app / "Contents" / "MacOS"
     resources = app / "Contents" / "Resources"
     binaries_folder.mkdir(parents=True)
     resources.mkdir()
-    (app / "Contents" / "Info.plist").write_text(info_plist(manifest.executable.name, version), encoding="utf-8")
+    plist = info_plist(manifest.executable.name, version, name=app.stem, bundle_id=game_bundle_id(app.stem) if game else BUNDLE_ID,
+                       documents_usage=None if game else DOCUMENTS_USAGE)
+    (app / "Contents" / "Info.plist").write_text(plist, encoding="utf-8")
     binaries = []
     for library in manifest.libraries:
         shutil.copy(library.source, binaries_folder / library.name)
@@ -116,9 +168,14 @@ def _assemble(manifest: Manifest, app: Path, version: str, checkpoint: Callable[
     shutil.copy2(manifest.executable, binaries_folder / manifest.executable.name)
     binaries.append(binaries_folder / manifest.executable.name)
     # The executable reads Resources/content because of the marker beside it
-    (resources / MARKER_NAME).write_text(f"{manifest.executable.name}\n{EDITOR_LINE}\n", encoding="utf-8")
+    (resources / MARKER_NAME).write_text(f"{manifest.executable.name}\n{APP_LINE if game else EDITOR_LINE}\n", encoding="utf-8")
     shutil.copyfile(manifest.notices, resources / NOTICES_NAME)
-    copy_editor_content(manifest, resources / CONTENT_FOLDER, checkpoint)
+    shutil.copyfile(app_icon(manifest.game_root), resources / ICON_FILE)
+    if game:
+        for name, root in ((ENGINE_FOLDER, manifest.engine_root), (GAME_FOLDER, manifest.game_root)):
+            package_desktop.copy_content(root, resources / CONTENT_FOLDER / name, checkpoint)
+    else:
+        copy_editor_content(manifest, resources / CONTENT_FOLDER, checkpoint)
     return binaries
 
 
@@ -200,38 +257,54 @@ def write_platform(content: Path, overlay: Path, release_url: str | None) -> Non
 
 
 def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Runner, otool: Otool = otool_output,
-            release_url: str | None = None, checkpoint: Callable[[], None] = lambda: None) -> Path:
-    """Makes `<out_dir>/BagiEngine.app` and its zip from the manifest's target and returns that folder, resolved.
+            game: bool = False, release: bool = False, release_url: str | None = None,
+            checkpoint: Callable[[], None] = lambda: None) -> Path:
+    """Makes the app bundle and its zip from the manifest's target and returns `out_dir`, resolved.
 
-    `runner` runs the tools and the cook, `otool` reads the binaries, `checkpoint` raises to give the export up. Whatever fails
-    or raises, a package that was in `out_dir` stays as it was."""
+    Without `game` it is `BagiEngine.app`, the editor, and `release_url` is the address it asks for a newer release. With `game` it
+    is the app of the game, named after its executable, and `release` ships cooked config. `runner` runs the tools and the cook,
+    `otool` reads the binaries, `checkpoint` raises to give the export up. Whatever fails or raises, a package that was in
+    `out_dir` stays as it was."""
     if release_url is not None:
         check_release_url(release_url)
     manifest = package_desktop.read_manifest(manifest_file)
     version = engine_version(manifest.engine_root)
+    # Read before anything is written, so a game without a usable file is refused at once
+    game_config = game_application_config(manifest) if game else b""
+    name = manifest.executable.name if game else APP_NAME
+    bundle = f"{name}.app"
+    archive = game_zip_name(name) if game else zip_name(version)
     out = out_dir.resolve()
     # The manifest lies in <build folder>/export/
     package_desktop.check_output(out, (manifest.engine_root, manifest.game_root), project_dir, manifest_file.resolve().parent.parent)
     with package_desktop.partial_package(out) as partial:
         partial.mkdir(parents=True)
         # First: it makes what a killed export leaves behind replaceable
-        (partial / MARKER_NAME).write_text(f"{BUNDLE_NAME}/Contents/MacOS/{manifest.executable.name}\n", encoding="utf-8")
-        app = partial / BUNDLE_NAME
-        binaries = _assemble(manifest, app, version, checkpoint)
+        (partial / MARKER_NAME).write_text(f"{bundle}/Contents/MacOS/{manifest.executable.name}\n", encoding="utf-8")
+        app = partial / bundle
+        binaries = _assemble(manifest, app, version, game, checkpoint)
         _relocate(binaries, runner, otool)
         # Before the cook: the system kills a program whose binary changed after it was signed
         for binary in binaries:
             _sign(binary, runner)
         content = app / "Contents" / "Resources" / CONTENT_FOLDER
-        cook_shaders(binaries[-1], content, runner)
+        if game and release:
+            package_desktop.cook_content(binaries[-1], content, runner)
+        else:
+            cook_shaders(binaries[-1], content, runner)
         checkpoint()
         # After the cook, which must read the content without the overlay
-        write_platform(content, PLATFORM_CONFIG, release_url)
+        if game:
+            overlay = content / PLATFORM_FOLDER / "config"
+            overlay.mkdir(parents=True)
+            (overlay / APPLICATION_CONFIG_NAME).write_bytes(game_config)
+        else:
+            write_platform(content, PLATFORM_CONFIG, release_url)
         _sign(app, runner)
         if runner(["codesign", "--verify", "--deep", "--strict", str(app)], partial) != 0:
-            raise PackageError(f"the signature of {BUNDLE_NAME} does not verify")
+            raise PackageError(f"the signature of {bundle} does not verify")
         # ditto, not a zip library: it keeps the executable bits and the signature
-        if runner(["ditto", "-c", "-k", "--keepParent", str(app), str(partial / zip_name(version))], partial) != 0:
+        if runner(["ditto", "-c", "-k", "--keepParent", str(app), str(partial / archive)], partial) != 0:
             raise PackageError("cannot zip the app")
         checkpoint()
     return out

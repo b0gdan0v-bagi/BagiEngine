@@ -45,6 +45,7 @@ CMakeLists.txt text eol=lf
 *.jpeg binary
 *.bmp  binary
 *.ico  binary
+*.icns binary
 *.tga  binary
 *.dds  binary
 *.ttf  binary

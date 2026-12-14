@@ -1,21 +1,21 @@
 # tools/export
 
-Turns a game into a folder that runs without the sources or the build: a desktop package, a package of the editor (macOS app, Windows folder) or a web page. Python, standard library only. `export.py` is the command, `package_desktop.py`, `package_app.py`, `package_windows.py` and `package_web.py` the packaging, `scenes.py` what it leaves out.
+Turns a game into a folder that runs without the sources or the build: a desktop package, a macOS app of the game, a package of the editor (macOS app, Windows folder) or a web page. Python, standard library only. `export.py` is the command, `package_desktop.py`, `package_app.py`, `package_windows.py` and `package_web.py` the packaging, `scenes.py` what it leaves out.
 
 ## Command
 
 ```bash
 export.py build (--exe <path> | --project <dir> --target <name>) --config debug|release [--platform desktop|web]
                 [--out <dir>] [--preset <p>] [--shader-dir <dir>] [--exclude-scene <name>]... [--cancel-on-stdin-close] [--dry-run]
-                [--app [--release-url <url>]]
+                [--app [--game | --release-url <url>]]
 export.py run --dir <package>
 export.py serve --dir <web package> [--port <p>] [--open] [--cancel-on-stdin-close]
 ```
 
 - `--exe` takes the executable of a build (what a running editor knows of itself): the first `CMakeCache.txt` above it names the project, its file name the target. A packaged executable has none and cannot export.
-- **Build folder** `<project>/build/export/<preset>` (`<preset>-app` with `--app`, whose definitions would stay in the cache for a plain export), tests off, never the preset's own `build/<preset>`: building there would overwrite the editor that runs the export. So the first export is a full build. The desktop preset is the host's Ninja preset of `--config` (macOS or Windows; another host needs `--preset`), the web one `web-<config>` on every host ("Web target").
+- **Build folder** `<project>/build/export/<preset>` (`<preset>-app` with `--app`, with or without `--game`, whose definitions would stay in the cache for a plain export), tests off, never the preset's own `build/<preset>`: building there would overwrite the editor that runs the export. So the first export is a full build. The desktop preset is the host's Ninja preset of `--config` (macOS or Windows; another host needs `--preset`), the web one `web-<config>` on every host ("Web target").
 - **Output** `--out`, by default `<project>/dist/<target>-<config>`, on the web `<project>/dist/<target>-web-<config>`.
-- `run` (desktop packages only) starts the executable the marker names with `--game`, the package as its working folder, detached and with no standard streams; a package of `--app` without `--game`, since it is the editor.
+- `run` (desktop packages only) starts the executable the marker names with `--game`, the package as its working folder, detached and with no standard streams; an app (`--app`) without `--game`, since its own config says what it starts.
 
 ## Serving a web package
 
@@ -60,12 +60,12 @@ Only the libraries the manifest lists travel: a game that links shared libraries
 
 ## The macOS app
 
-`export.py build --project . --target BagiPlayer --config release --app` (no `--exclude-scene`) makes the editor as one download for the host: on macOS the app below, on Windows "The Windows package". The build takes the preset `macos-release-editor` (`macos-debug` for `--config debug`; a plain release build has no editor), for Apple silicon and the oldest system of `MINIMUM_SYSTEM`. The output is `<project>/dist/<target>-app`:
+`export.py build --project . --target BagiPlayer --config release --app` (no `--exclude-scene`, no `--game`) makes the editor as one download for the host: on macOS the app below, on Windows "The Windows package". The build takes the preset `macos-release-editor` (`macos-debug` for `--config debug`; a plain release build has no editor), for Apple silicon and the oldest system of `MINIMUM_SYSTEM`. The output is `<project>/dist/<target>-app`:
 
 | In the output | What |
 |---------------|------|
 | `BagiEngine.app/Contents/MacOS/` | the executable and its libraries, nothing else: code is signed, content is sealed |
-| `BagiEngine.app/Contents/Resources/` | `bagi-package.txt` (its second line `editor` keeps the program's writes out of the app: `src/Modules/BECore/FileSystem/CLAUDE.md`), `content/engine`, `content/game` (with the game's `templates/`), `content/platform`, `THIRD_PARTY_NOTICES.txt` |
+| `BagiEngine.app/Contents/Resources/` | `bagi-package.txt` (its second line `editor` keeps the program's writes out of the app: `src/Modules/BECore/FileSystem/CLAUDE.md`), `content/engine`, `content/game` (with the game's `templates/`), `content/platform`, `THIRD_PARTY_NOTICES.txt`, `AppIcon.icns` |
 | `BagiEngine-<engine version>-macos-arm64.zip` | the app, zipped by `ditto` so that executable bits and the signature survive |
 | `bagi-package.txt` | the marker of `run` and of a replaceable folder; its first line is the executable inside the app |
 
@@ -76,6 +76,19 @@ The order of the steps matters:
 **Before a release's macOS zip is sent,** run the `/qa` charter of a person without C++ on its app (`tools/player/e2e/CHARTER.md`, `--app`): it spends a model's account, so no ctest stands in for it.
 
 The signature has no identity and nothing is notarised, so a downloaded app is opened past Gatekeeper by hand. The safety of the output folder and the output lines are those of the other packages. `Info.plist` is written by hand: `plistlib` needs `pyexpat` ("Scenes left out").
+
+## A game's app
+
+`export.py build --project . --target <T> --config debug|release --app --game` makes `<T>.app` and `<T>-macos-arm64.zip` (no version in the name, so a CI job can name the file it hands on) in `<project>/dist/<target>-app`. macOS only, no `--release-url`. It is made as the editor's app, with these differences:
+
+- The build takes the plain preset (`macos-release` / `macos-debug`), so a release has no editor. The bundle is named after the target, its id is `dev.bagiengine.<target>` (lower case, letters and digits, a leading `bagi` cut).
+- The marker's second line is `app`: the writes go to a per-user folder under the executable's name, so two games share no saves.
+- `content/` has `config/` and `assets/` only. A release ships the cooked config, as a desktop package does; a debug one the XML and the cooked shaders.
+- `content/platform/config/ApplicationConfig.xml` is the file the game reads (the game root's, else the engine's) with `renderer` and `fallbackRenderer` of `macos/config/` and `mode="Game"`, the rest kept: the game's window and colour stay, and a game without a file of its own does not open in the editor. It is XML in a release too, and the upper layer wins over the cooked file.
+
+**The icon** of either app is `<game root>/macos/AppIcon.icns` when the game has one, else `macos/AppIcon.icns` here, copied before the bundle is signed.
+
+ctest `BagiDemoAppSmoke` runs the demo's app (`tools/demo/CLAUDE.md`, "Tests").
 
 ## The Windows package
 

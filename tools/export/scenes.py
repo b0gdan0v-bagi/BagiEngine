@@ -1,7 +1,8 @@
-"""Leaves scenes out of a copy of a game's content that an export ships. Standard library only; the rules: tools/export/CLAUDE.md.
+"""Leaves scenes out of a copy of a game's content that an export ships, and reads or sets the attributes of a config's `<root>`.
+Standard library only; the rules: tools/export/CLAUDE.md.
 
-The file is read with patterns, not `xml.etree`: its parser needs pyexpat, which a Homebrew Python can lack, and it refuses a
-`--` inside a comment, which the engine's reader accepts. The elements left out are cut from the bytes, so the rest stays as it was.
+A file is read with patterns, not `xml.etree`: its parser needs pyexpat, which a Homebrew Python can lack, and it refuses a
+`--` inside a comment, which the engine's reader accepts. An edit is made in the bytes, so the rest stays as it was.
 """
 
 from __future__ import annotations
@@ -37,6 +38,46 @@ class _Scene:
     name: str
     start: int  # the bytes of the whole element
     end: int
+
+
+def _root_element(data: bytes) -> re.Match[bytes] | None:
+    """The start tag of the document's element when it is `<root>`."""
+    for match in _MARKUP.finditer(data):
+        if match["broken"]:
+            return None
+        if match["tag"] is not None:
+            return match if not match["close"] and match["tag"] == b"root" else None
+    return None
+
+
+def root_attributes(data: bytes) -> dict[str, str] | None:
+    """The attributes of the `<root>` of a document; None when it has no such element."""
+    root = _root_element(data)
+    if root is None:
+        return None
+    return {match["key"].decode("utf-8", "replace"):
+            html.unescape((match["double"] if match["double"] is not None else match["single"]).decode("utf-8", "replace"))
+            for match in _ATTRIBUTE.finditer(root["attributes"])}
+
+
+def set_root_attributes(data: bytes, values: dict[str, str]) -> bytes | None:
+    """`data` with the attributes of its `<root>` set to `values`, the missing ones added; None when it has no such element."""
+    root = _root_element(data)
+    if root is None:
+        return None
+    attributes = root["attributes"]
+    # The slash of a tag that closes itself stays behind what is added
+    body = attributes.removesuffix(b"/").rstrip()
+    closing = attributes[len(body):]
+    for key, value in values.items():
+        written = f'"{html.escape(value)}"'.encode()
+        found = next((match for match in _ATTRIBUTE.finditer(body) if match["key"] == key.encode()), None)
+        if found:
+            quoted = "double" if found["double"] is not None else "single"
+            body = body[:found.start(quoted) - 1] + written + body[found.end(quoted) + 1:]
+        else:
+            body += f" {key}=".encode() + written
+    return data[:root.start("attributes")] + body + closing + data[root.end("attributes"):]
 
 
 def _name_of(attributes: bytes) -> str:
