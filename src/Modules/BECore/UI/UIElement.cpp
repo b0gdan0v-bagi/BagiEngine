@@ -35,6 +35,18 @@ namespace BECore {
         return nullptr;
     }
 
+    bool UIElement::HasInSubtree(const UIElement& searched) const {
+        if (this == &searched) {
+            return true;
+        }
+        for (const auto& child : children) {
+            if (child->HasInSubtree(searched)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     void UIElement::Initialize() {
         opacity = IRenderer::ClampOpacity(opacity);
         // The second of a type is dropped, as `AddComponent` would never have made it

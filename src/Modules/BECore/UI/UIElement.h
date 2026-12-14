@@ -155,6 +155,9 @@ namespace BECore {
         /// The first element named @p searched, this one included, depth first; null when there is none
         [[nodiscard]] UIElement* FindByName(PoolString searched);
 
+        /// Whether @p searched is this element or lies below it
+        [[nodiscard]] bool HasInSubtree(const UIElement& searched) const;
+
         /// The first component of type T, null when there is none
         template <typename T>
         [[nodiscard]] T* GetComponent() const {

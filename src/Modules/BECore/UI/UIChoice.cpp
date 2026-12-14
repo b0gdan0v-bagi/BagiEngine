@@ -1,7 +1,9 @@
 #include "UIChoice.h"
 
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/UI/UIInputClicker.h>
 #include <BECore/UI/UITextComponent.h>
+#include <BECore/UI/UIVars.h>
 
 namespace BECore::UIChoice {
 
@@ -10,22 +12,6 @@ namespace BECore::UIChoice {
         const String& EmptyText() {
             static const String none;
             return none;
-        }
-
-        /// The text component of the first descendant of @p element that has one; a subtree whose root has a clicker is another button's and is not entered
-        const UITextComponent* FindCaption(const UIElement& element) {
-            for (const auto& child : element.children) {
-                if (child->GetComponent<UIInputClicker>()) {
-                    continue;
-                }
-                if (const UITextComponent* caption = child->GetComponent<UITextComponent>()) {
-                    return caption;
-                }
-                if (const UITextComponent* deeper = FindCaption(*child)) {
-                    return deeper;
-                }
-            }
-            return nullptr;
         }
 
     }  // namespace
@@ -39,12 +25,45 @@ namespace BECore::UIChoice {
         return clicker ? clicker->value : PoolString{};
     }
 
-    const String& GetText(const UIElement& element) {
+    const UITextComponent* FindCaption(const UIElement& element) {
         if (const UITextComponent* own = element.GetComponent<UITextComponent>()) {
-            return own->text;
+            return own;
         }
+        for (const auto& child : element.children) {
+            if (IsOption(*child)) {
+                continue;  // another button: what it shows is its own
+            }
+            if (const UITextComponent* caption = FindCaption(*child)) {
+                return caption;
+            }
+        }
+        return nullptr;
+    }
+
+    const String& GetText(const UIElement& element) {
         const UITextComponent* caption = FindCaption(element);
         return caption ? caption->text : EmptyText();
+    }
+
+    StringView GetBoundValue(PoolString bind) {
+        if (bind.Empty()) {
+            return {};
+        }
+        return CoreManager::GetUIVars().Get(bind);
+    }
+
+    bool HasValue(const UIElement& option, StringView value) {
+        return !value.empty() && GetValue(option).ToStringView() == value;
+    }
+
+    void SyncOptions(UIElement& group, FunctionRef<bool(const UIElement&)> isChosen, bool disabled) {
+        for (const auto& child : group.children) {
+            if (!IsOption(*child)) {
+                continue;
+            }
+            child->selected = isChosen(*child);
+            child->groupDisabled = disabled;
+        }
     }
 
 }  // namespace BECore::UIChoice

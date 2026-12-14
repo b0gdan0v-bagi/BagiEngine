@@ -51,18 +51,6 @@ namespace BECore {
             return found;
         }
 
-        bool Contains(const UIElement& root, const UIElement& searched) {
-            if (&root == &searched) {
-                return true;
-            }
-            for (const auto& child : root.children) {
-                if (Contains(*child, searched)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
         /// What a transition does to what is drawn inside the scope: the view transform composed with the scale and the slide about @p pivot, and the opacity multiplied by the progress. Puts both
         /// back
         class ScopedTransitionDraw {
@@ -327,7 +315,7 @@ namespace BECore {
         // The last popup in tree order that holds the element wins; inside it the first child that does
         _layout.ForEachOpenPopup([&](UIElement& popup) {
             for (const auto& candidate : popup.children) {
-                if (Contains(*candidate, element)) {
+                if (candidate->HasInSubtree(element)) {
                     child = candidate.Get();
                     found = &popup;
                     return;
@@ -342,7 +330,7 @@ namespace BECore {
             return false;
         }
         bool inside = false;
-        _layout.ForEachOpenPopup([&](UIElement& popup) { inside = inside || Contains(popup, *element); });
+        _layout.ForEachOpenPopup([&](UIElement& popup) { inside = inside || popup.HasInSubtree(*element); });
         return inside;
     }
 
