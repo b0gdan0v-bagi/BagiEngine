@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<!--
+    The overlay of the Windows package of the editor (its content/platform, tools/export/CLAUDE.md, "The Windows package"): it
+    replaces the engine's file whole. It draws with Vulkan; on a machine whose driver has none the SDL renderer draws 2D and the UI.
+-->
+<root
+  type="SDL3ApplicationFabric"
+  renderer="VulkanRendererBackend"
+  fallbackRenderer="SDLRendererBackend"
+  path="config/SDLWindowConfig.xml"
+  mode="Editor">
+  <clearColor r="30" g="30" b="30" a="255" />
+</root>

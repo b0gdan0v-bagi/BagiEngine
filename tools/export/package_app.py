@@ -1,6 +1,7 @@
 """Assembles a built game into a macOS app bundle and a zip of it, from the manifest its build wrote. Standard library only.
 
-The layout, the order of the steps and why: tools/export/CLAUDE.md, "The macOS app". The command line is export.py.
+The layout, the order of the steps and why: tools/export/CLAUDE.md, "The macOS app". What every package of the editor has (its
+content, the cooked shaders, the platform layer) is here too, for package_windows.py. The command line is export.py.
 """
 
 from __future__ import annotations
@@ -25,8 +26,10 @@ BUNDLE_ID = "dev.bagiengine.editor"
 MINIMUM_SYSTEM = "26.0"
 ARCHITECTURE = "arm64"
 DOCUMENTS_USAGE = "BagiEngine opens and saves the project folders you choose."
-# src/Modules/BECore/FileSystem/PackagedContent.h reads it
+# src/Modules/BECore/FileSystem/PackagedContent.h reads them
 PLATFORM_FOLDER = "platform"
+# The marker's second line: the program keeps its writes out of a package of the editor
+EDITOR_LINE = "editor"
 # The game's templates of new projects lie beside its config/ and assets/ (BECore/FileSystem/ProjectTemplates.h)
 TEMPLATES_FOLDER = "templates"
 # What the platform layer of the app puts over the game's content
@@ -113,12 +116,16 @@ def _assemble(manifest: Manifest, app: Path, version: str, checkpoint: Callable[
     shutil.copy2(manifest.executable, binaries_folder / manifest.executable.name)
     binaries.append(binaries_folder / manifest.executable.name)
     # The executable reads Resources/content because of the marker beside it
-    (resources / MARKER_NAME).write_text(manifest.executable.name + "\n", encoding="utf-8")
+    (resources / MARKER_NAME).write_text(f"{manifest.executable.name}\n{EDITOR_LINE}\n", encoding="utf-8")
     shutil.copyfile(manifest.notices, resources / NOTICES_NAME)
-    content = resources / CONTENT_FOLDER
+    copy_editor_content(manifest, resources / CONTENT_FOLDER, checkpoint)
+    return binaries
+
+
+def copy_editor_content(manifest: Manifest, content: Path, checkpoint: Callable[[], None]) -> None:
+    """Copies the content of the two roots into `content`, the game's templates of new projects among it."""
     package_desktop.copy_content(manifest.engine_root, content / ENGINE_FOLDER, checkpoint)
     package_desktop.copy_content(manifest.game_root, content / GAME_FOLDER, checkpoint, (*package_desktop.MOUNT_FOLDERS, TEMPLATES_FOLDER))
-    return binaries
 
 
 def _dependencies(listing: str) -> list[str]:
@@ -170,7 +177,7 @@ def _sign(path: Path, runner: Runner) -> None:
         raise PackageError(f"cannot sign {path}")
 
 
-def _cook_shaders(executable: Path, content: Path, runner: Runner) -> None:
+def cook_shaders(executable: Path, content: Path, runner: Runner) -> None:
     """Puts the cooked shaders beside their sources: the machines the app runs on have no shader tools. The configs stay XML."""
     with package_desktop.cooked_layers(executable, content, runner) as layers:
         for config, cooked in layers:
@@ -180,11 +187,16 @@ def _cook_shaders(executable: Path, content: Path, runner: Runner) -> None:
                 shutil.copyfile(file, target)
 
 
-def _write_platform(content: Path, release_url: str | None) -> None:
+def release_config_text(url: str) -> str:
+    return f'<?xml version="1.0"?>\n<root url="{html.escape(url)}"/>\n'
+
+
+def write_platform(content: Path, overlay: Path, release_url: str | None) -> None:
+    """Makes the platform layer of the packaged `content`: the files of `overlay` and, with an address, the release config."""
     config = content / PLATFORM_FOLDER / "config"
-    shutil.copytree(PLATFORM_CONFIG, config, copy_function=shutil.copyfile)
+    shutil.copytree(overlay, config, copy_function=shutil.copyfile)
     if release_url is not None:
-        (config / RELEASE_CONFIG_NAME).write_text(f'<?xml version="1.0"?>\n<root url="{html.escape(release_url)}"/>\n', encoding="utf-8")
+        (config / RELEASE_CONFIG_NAME).write_text(release_config_text(release_url), encoding="utf-8")
 
 
 def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Runner, otool: Otool = otool_output,
@@ -211,10 +223,10 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
         for binary in binaries:
             _sign(binary, runner)
         content = app / "Contents" / "Resources" / CONTENT_FOLDER
-        _cook_shaders(binaries[-1], content, runner)
+        cook_shaders(binaries[-1], content, runner)
         checkpoint()
         # After the cook, which must read the content without the overlay
-        _write_platform(content, release_url)
+        write_platform(content, PLATFORM_CONFIG, release_url)
         _sign(app, runner)
         if runner(["codesign", "--verify", "--deep", "--strict", str(app)], partial) != 0:
             raise PackageError(f"the signature of {BUNDLE_NAME} does not verify")

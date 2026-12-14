@@ -139,6 +139,10 @@ namespace BECore {
     /// The working folder of the process, without a trailing separator (except for a root), `/` between the names on every platform
     [[nodiscard]] std::expected<String, String> CurrentDirectory();
 
+    /// Makes the folder @p path the working folder of the process, for every thread at once, so it belongs to the start-up. Not named
+    /// `SetCurrentDirectory`: windows.h defines that macro
+    [[nodiscard]] std::expected<void, String> ChangeCurrentDirectory(StringView path);
+
     /// @p path made absolute by the working folder and lexically normal (`Path::LexicallyNormal`): the path need not exist and no link is resolved
     [[nodiscard]] std::expected<String, String> AbsolutePath(StringView path);
 

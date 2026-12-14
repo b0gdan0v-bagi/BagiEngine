@@ -15,10 +15,9 @@
 #include <unistd.h>
 #endif
 
-#ifdef PLATFORM_MACOS
+#if !defined(__EMSCRIPTEN__) && !defined(PLATFORM_ANDROID)
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/EditLayer.h>
-#include <unistd.h>
 #endif
 
 #ifdef __EMSCRIPTEN__
@@ -38,32 +37,31 @@ namespace BagiContentRoots {
 }  // namespace BagiContentRoots
 #endif
 
-#ifdef PLATFORM_MACOS
+#if !defined(__EMSCRIPTEN__) && !defined(PLATFORM_ANDROID)
 namespace {
 
-    /// Finder and `open` start an app bundle in `/`, where no relative write succeeds, and a write into the bundle breaks its signature.
+    /// A package of the editor takes no writes: an app bundle is sealed by its signature, and an update replaces the whole package.
     /// A failure is logged and the program goes on
-    void KeepWritesOutOfTheBundle(BECore::FileSystem& fileSystem, const BECore::CommandLine& commandLine) {
-        const BECore::Path userFolder = BECore::BundleUserDirectory();
+    void KeepWritesOutOfThePackage(BECore::FileSystem& fileSystem, const BECore::CommandLine& commandLine) {
+        const BECore::Path userFolder = BECore::PackageUserDirectory();
         if (userFolder.Empty()) {
-            LOG_ERROR("App bundle: the system gives no per-user folder");
+            LOG_ERROR("Editor package: the system gives no per-user folder");
             return;
         }
-        // Only `/` is left: a start from a terminal keeps the folder its relative paths were written for
-        if (const auto current = BECore::CurrentDirectory(); current && *current == "/") {
-            const auto made = BECore::CreateDirectories(userFolder.View());
-            if (!made) {
-                LOG_ERROR("App bundle: {}", made.error());
-            } else if (chdir(userFolder.CStr()) != 0) {
-                LOG_ERROR("App bundle: cannot work in '{}'", userFolder.View());
+        // A start from a terminal elsewhere keeps the folder its relative paths were written for
+        if (const auto current = BECore::CurrentDirectory(); current && BECore::MustLeaveWorkingFolder(BECore::Path(*current), BECore::ExecutableDirectory())) {
+            if (const auto made = BECore::CreateDirectories(userFolder.View()); !made) {
+                LOG_ERROR("Editor package: {}", made.error());
+            } else if (const auto changed = BECore::ChangeCurrentDirectory(userFolder.View()); !changed) {
+                LOG_ERROR("Editor package: {}", changed.error());
             }
         }
         // A project takes the writes itself, and so does the overlay of the flag
         if (fileSystem.GetProjectFolder().Empty() && !commandLine.Find(BECore::kContentOverlayFlag)) {
-            if (const auto set = fileSystem.SetContentOverlay(BECore::BundleNoProjectOverlay(userFolder)); !set) {
-                LOG_ERROR("App bundle: {}", set.error());
+            if (const auto set = fileSystem.SetContentOverlay(BECore::PackageNoProjectOverlay(userFolder)); !set) {
+                LOG_ERROR("Editor package: {}", set.error());
             } else {
-                LOG_INFO("App bundle: no project, editor writes go to {}", fileSystem.GetContentOverlay().View());
+                LOG_INFO("Editor package: no project, editor writes go to {}", fileSystem.GetContentOverlay().View());
             }
         }
     }
@@ -110,7 +108,8 @@ int RunApplication(int argc, const char* const* argv) {
     }
 #else
     // An exported package runs without the checkouts: its own content replaces the compiled-in paths, never adds to them
-    if (const auto packaged = BECore::FindPackagedContentRoots(BECore::ExecutableDirectory())) {
+    const auto packaged = BECore::FindPackagedContentRoots(BECore::ExecutableDirectory());
+    if (packaged) {
         BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->engine);
         BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->game);
         if (!packaged->platform.Empty()) {
@@ -161,12 +160,10 @@ int RunApplication(int argc, const char* const* argv) {
     if (cook->has_value()) {
         return BECore::Application::GetInstance().RunCook(**cook);
     }
-#endif
 
-#ifdef PLATFORM_MACOS
     // After the cook, which must not read an extra layer, and before the loggers open their files
-    if (BECore::IsAppBundleFolder(BECore::ExecutableDirectory())) {
-        KeepWritesOutOfTheBundle(BECore::CoreManager::GetFileSystem(), BECore::CoreManager::GetCommandLine());
+    if (packaged && packaged->editor) {
+        KeepWritesOutOfThePackage(BECore::CoreManager::GetFileSystem(), BECore::CoreManager::GetCommandLine());
     }
 #endif
 

@@ -286,6 +286,28 @@ namespace BECore::Tests {
     }
 #endif
 
+    TEST_F(FileDirectoryTest, ChangeCurrentDirectoryMovesTheWorkingFolder) {
+        MakeTree();
+        // Puts the old folder back when the case ends
+        const ScopedCurrentDirectory restored{Path(Root())};
+
+        const auto changed = ChangeCurrentDirectory(_folder.PathOf("tree/sub"));
+
+        ASSERT_TRUE(changed.has_value()) << changed.error();
+        EXPECT_EQ(Read("b.txt"), "bb");
+    }
+
+    TEST_F(FileDirectoryTest, ChangeCurrentDirectoryToAMissingFolderIsAnErrorThatNamesIt) {
+        const String missing = _folder.PathOf("missing");
+        const String before = OsCurrentDirectory();
+
+        const auto changed = ChangeCurrentDirectory(missing);
+
+        ASSERT_FALSE(changed.has_value());
+        EXPECT_NE(changed.error().find(missing), String::npos) << changed.error();
+        EXPECT_EQ(OsCurrentDirectory(), before);
+    }
+
     TEST_F(FileDirectoryTest, AbsolutePathOfAnAbsolutePathIsItsNormalForm) {
         const String base = Root();
 

@@ -22,8 +22,8 @@ CHECKOUT_RPATH = "/Users/builder/checkout/build/lib"
 class MacGame(FakeGame):
     """A FakeGame with the engine's version header and the game's templates."""
 
-    def __init__(self, root: Path):
-        super().__init__(root)
+    def __init__(self, root: Path, preset: str = "preset"):
+        super().__init__(root, preset)
         header = "".join(f"#define BE_ENGINE_VERSION_{name} {number}\n" for name, number in zip(("MAJOR", "MINOR", "PATCH"), (1, 2, 3)))
         write(self.engine_root / "src/Modules/BECore/Utils/EngineVersion.h", header)
         write(self.game_root / "templates" / "empty" / "project.xml")
@@ -91,6 +91,8 @@ def test_the_package_is_a_bundle_and_its_zip(tmp_path):
     out = make(game, tmp_path / "out")
 
     assert (out / "bagi-package.txt").read_text(encoding="utf-8") == f"BagiEngine.app/Contents/MacOS/{TARGET}\n"
+    # The second line is what makes the program keep its writes out of the bundle
+    assert (out / "BagiEngine.app/Contents/Resources/bagi-package.txt").read_text(encoding="utf-8") == f"{TARGET}\neditor\n"
     assert (out / f"BagiEngine-{VERSION}-macos-arm64.zip").is_file()
     assert files_of(out / "BagiEngine.app" / "Contents") == {
         "Info.plist", f"MacOS/{TARGET}", f"MacOS/{LIBRARY}",
@@ -205,9 +207,9 @@ def test_a_command_line_that_makes_no_app_is_refused(extra):
     assert refused.value.code == 2
 
 
-def test_an_app_is_made_on_macos_only(tmp_path, capsys):
+def test_an_app_is_made_on_macos_and_windows_only(tmp_path, capsys):
     code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", "release", "--app", "--dry-run"],
-                       system="Windows")
+                       system="Linux")
 
     assert code == 1
     assert last_line(capsys).startswith("== export failed: ")
@@ -219,13 +221,14 @@ def test_a_dry_run_shows_the_build_of_the_app(tmp_path, capsys, config, preset):
 
     output = capsys.readouterr().out
     assert code == 0
-    assert f"cmake --preset {preset} " in output
+    # A folder of the app's own, so what it defines does not reach the cache of a plain export
+    assert f"cmake --preset {preset} -B {tmp_path.resolve() / 'build' / 'export' / f'{preset}-app'} " in output
     assert "-DCMAKE_OSX_DEPLOYMENT_TARGET=26.0" in output
     assert str(Path("dist") / f"{TARGET}-app" / "BagiEngine.app") in output
 
 
 def test_the_command_builds_and_packages_the_app(tmp_path):
-    game = MacGame(tmp_path)
+    game = MacGame(tmp_path, preset="preset-app")
     tools = FakeTools()
 
     def runner(command, cwd, env, cancel):
