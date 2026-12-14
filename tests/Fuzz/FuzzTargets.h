@@ -121,6 +121,12 @@ namespace BECore::Fuzz {
     /// other file is a refusal that is a line for the log
     void FuzzShaderBinary(const uint8_t* data, size_t size);
 
+    /// A script file in a LuauVm with small budgets over a script host: loaded, instanced, its hooks run; failures have a message, the VM serves the next chunk and stays about its cap
+    void FuzzScriptSource(const uint8_t* data, size_t size);
+
+    /// A stream of operations on a ScriptHost (FuzzScriptCallInput.h): a refusal has a message, a refused write changes nothing, a refused call runs no method, an ended handle stays ended
+    void FuzzScriptCall(const uint8_t* data, size_t size);
+
     /// The schema FuzzSaveEnvelope loads with; the save seeds are named after its versions (current, oldest, one outside each end)
     inline constexpr SaveSchema kFuzzSaveSchema{"FuzzGame", 3, 2};
 

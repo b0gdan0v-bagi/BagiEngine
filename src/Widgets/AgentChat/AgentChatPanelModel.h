@@ -3,8 +3,10 @@
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
+#include <Events/SubscriptionHolder.h>
 #include <Widgets/AgentChat/AgentChatSlots.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
+#include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <cstdint>
 
 namespace BECore {
@@ -12,6 +14,7 @@ namespace BECore {
     class AgentChatSession;
     class ControlService;
     class Scene;
+    struct ViewportEditClickEvent;
 
     /// The literal `argument`s of the `agentChat.service` button (EditorCommands.h); any other text does nothing
     namespace AgentChatPanelArgs {
@@ -52,6 +55,9 @@ namespace BECore {
         BE_REFLECT_FIELD bool hasBridgeError = false;
         /// A node is selected in the Scene Editor and no turn is in work: Attach selection
         BE_REFLECT_FIELD bool canAttach = false;
+        /// In the Chat layout, what the last pick in the viewport hit ("About: Board/Cell +2 more"): the next message carries it
+        BE_REFLECT_FIELD String citationText;
+        BE_REFLECT_FIELD bool hasCitation = false;
         /// Revert turn: no turn is in work and the newest applied step of the active scene's history is the agent's (nothing else is on top of it)
         BE_REFLECT_FIELD bool canRevert = false;
         /// What the last turn used, as the sidecar reported it ("Last turn: 120 tokens in, 34 out, $0.0123"); `hasUsage` is false when it reported nothing
@@ -78,13 +84,16 @@ namespace BECore {
      * @brief The model of the Agent Chat panel asset (source `chat`): what its buttons and its input do over the session, and the view they bind.
      *
      * Commands (only while the panel is open): `agentChat.send` sends the typed text and empties the input, `agentChat.stop` stops the turn in work,
-     * `agentChat.clear` forgets the conversation, `agentChat.service` with the argument `start` or `disconnect` starts the sidecar (the control API first, when it
-     * is off) and asks it to stop, `agentChat.attachSelection` appends the Scene Editor's selection to the typed text, `agentChat.revert` undoes the agent's turn. A message with no sidecar connected
-     * is queued, not refused (`queued`). `agentChat.revert` takes the agent's newest step back when `canRevert` says it is on top of the history. The control methods are registered in `Initialize`
-     * with the slot `agentChatTranscript` (`AgentChatSlots`), so they exist while the window is closed (src/Widgets/AgentChat/CLAUDE.md, "Lifetime and threads"). The view is made again only when the
-     * session's version or the service line moved, so a frame with nothing new allocates nothing.
+     * `agentChat.clear` forgets the conversation, `agentChat.dropCitation` drops the cited pick, `agentChat.service` with the argument `start` or `disconnect` starts the sidecar (the control API
+     * first, when it is off) and asks it to stop, `agentChat.attachSelection` appends the Scene Editor's selection to the typed text, `agentChat.revert` undoes the agent's turn. A message with no
+     * sidecar connected is queued, not refused (`queued`). `agentChat.revert` takes the agent's newest step back when `canRevert` says it is on top of the history. The control methods are registered
+     * in `Initialize` with the slot `agentChatTranscript` (`AgentChatSlots`), so they exist while the window is closed (src/Widgets/AgentChat/CLAUDE.md, "Lifetime and threads"). The view is made
+     * again only when the session's version or the service line moved, so a frame with nothing new allocates nothing.
+     *
+     * In the Chat layout a pick in the viewport is cited: the selection the Scene Editor made of it is read at the next `Update`, shown in the view and appended to
+     * the next message sent (src/Widgets/AgentChat/CLAUDE.md, "The citation").
      */
-    class AgentChatPanelModel : public IPanelModel {
+    class AgentChatPanelModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(AgentChatPanelModel)
     public:
         AgentChatPanelModel() = default;
@@ -108,6 +117,11 @@ namespace BECore {
     private:
         void SendTyped();
         void AttachSelection();
+        void OnViewportClick(const ViewportEditClickEvent& event);
+        /// Takes the citation of a pick that waits for it, and drops one whose node is gone or whose layout is left
+        void RefreshCitation();
+        void SetCitation(SceneSelectionRead selection);
+        void DropCitation();
         void RevertTurn();
         /// The active scene when the newest applied step of its edit history is the agent's and nothing may keep an undo from taking it; else null
         [[nodiscard]] Scene* FindRevertScene() const;
@@ -123,6 +137,8 @@ namespace BECore {
         AgentChatPanelView _view;
         AgentChatPanelServices _services;
         AgentChatSlots _slots{*this};
+        SceneSelectionRead _citation;  ///< meaningful while `_view.hasCitation`
+        bool _pickPending = false;     ///< a pick was made and the selection it gave is not read yet
         uint64_t _lastVersion = 0;
         bool _seen = false;   ///< the view was made at least once
         bool _stale = false;  ///< what the service part of the view shows changed outside the session (a start, an error)

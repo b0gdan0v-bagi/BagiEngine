@@ -15,7 +15,4 @@ namespace BECore {
      */
     void DrawPhysicsDebug3D(PhysicsWorld3DState& state, const Scene& scene, const PhysicsDebugDrawOptions& options, IRenderer& renderer);
 
-    /// Lets go of the shapes and models that a draw without a world made
-    void ReleasePhysicsDebugPreview3D(PhysicsWorld3DState& state);
-
 }  // namespace BECore

@@ -1,0 +1,10 @@
+GET /link
+host: localhost
+origin: https://editor.example
+cookie: session=@SESSION@
+
+{"bagiControlLink":1}
+@CHANNEL@ {"id":"@ID@","ok":true,"result":{}}
+@CHANNEL@ {"id":"@ID@","ok":true,"result":0}
+@CHANNEL@ {"id":"@ID@","ok":true,"result":{}}
+@CHANNEL@ {"id":"@ID@","ok":true,"result":{"nodes":[]}}

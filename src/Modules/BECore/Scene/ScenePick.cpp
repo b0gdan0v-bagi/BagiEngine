@@ -1,5 +1,6 @@
 #include "ScenePick.h"
 
+#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/UI/UIPreviewOverlay.h>
 
 namespace BECore::ScenePick {
@@ -167,6 +168,14 @@ namespace BECore::ScenePick {
             }
         };
         VisitVisible(scene.GetRootNode(), offer);
+        // Every 2D layer is drawn over the 3D, so the 3D is asked only where no 2D candidate is
+        if (best.hit.node == nullptr) {
+            if (const SceneSpatialSystem* const spatial = scene.FindSystem<SceneSpatialSystem>()) {
+                if (const Optional<SpatialHit> spatialHit = spatial->PickAt({outputX, outputY}, SpatialPickKind::Editor)) {
+                    best.hit.node = &spatialHit->component->GetNode();
+                }
+            }
+        }
         return best.hit;
     }
 

@@ -1,6 +1,7 @@
 """guide_shots.py against the control tests' fake game: no built game is needed."""
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -45,6 +46,21 @@ def test_a_row_writes_its_picture_after_its_steps_in_order(tmp_path, fake_bin, m
     steps = calls[calls.index("step") :]
     assert steps == ["step", "ping", "step", "screenshot"]
     assert (out / "one.png").read_bytes().startswith(PNG_SIGNATURE)
+
+
+def test_the_editor_of_a_row_is_told_to_open_the_whole_editor(tmp_path, fake_bin, monkeypatch):
+    seen = {}
+    launch = guide_shots.GameSession.launch
+
+    def recording_launch(self, *args, **kwargs):
+        folder = Path(os.environ[guide_shots.EDITOR_DIRECTORY_VARIABLE])
+        seen.update(json.loads((folder / "preferences.json").read_text()))
+        return launch(self, *args, **kwargs)
+
+    monkeypatch.setattr(guide_shots.GameSession, "launch", recording_launch)
+    manifest = write_manifest(tmp_path, [row()])
+    assert guide_shots.main(["--manifest", str(manifest), "--out", str(tmp_path / "img"), "--bin", str(fake_bin)]) == 0
+    assert seen["layout"] == "desktop"
 
 
 def test_only_takes_the_named_rows_and_an_unknown_name_is_an_error(tmp_path, fake_bin):

@@ -29,6 +29,7 @@
             <element type="PanelButton" id="layoutAuto" icon="smartphone" text="Layout: Auto" width="12" command="view.layoutAuto" closePopup="true"/>
             <element type="PanelButton" id="layoutDesktop" icon="monitor" text="Layout: Desktop" width="12" command="view.layoutDesktop" closePopup="true"/>
             <element type="PanelButton" id="layoutPhone" icon="smartphone" text="Layout: Phone" width="12" command="view.layoutPhone" closePopup="true"/>
+            <element type="PanelButton" id="layoutChat" icon="send" text="Layout: Chat" width="12" command="view.layoutChat" closePopup="true"/>
           </elements>
         </element>
       </elements>

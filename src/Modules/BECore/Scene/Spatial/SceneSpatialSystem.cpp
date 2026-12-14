@@ -35,6 +35,13 @@ namespace BECore {
             components.erase(std::remove(components.begin(), components.end(), &component), components.end());
         }
 
+        /// True for a node whose shapes stand for what it draws: it has a mesh or model renderer that is enabled
+        bool HasRenderer(const SceneNode& node) {
+            const auto& components = node.GetComponents();
+            return std::any_of(components.begin(), components.end(),
+                               [](const IntrusivePtr<IComponent>& component) { return component->IsEnabled() && (component->Is<MeshRendererComponent>() || component->Is<ModelRendererComponent>()); });
+        }
+
         BoxMeshData BuildMeshData(const SpatialMeshKey& key) {
             switch (key.shape) {
                 case MeshShape::Plane:
@@ -190,7 +197,7 @@ namespace BECore {
         return light != nullptr ? Lights3D{light->MakeLight(), light->MakeAmbient()} : Lights3D{};
     }
 
-    Optional<SpatialHit> SceneSpatialSystem::PickAt(const Vec2& outputPoint) const {
+    Optional<SpatialHit> SceneSpatialSystem::PickAt(const Vec2& outputPoint, SpatialPickKind kind) const {
         const Vec2 output = _scene.GetDrawOutputSize();
         const Optional<Camera3D> eye = FindViewCamera();
         if (!eye || !(output.x > 0.0f && output.y > 0.0f)) {
@@ -203,30 +210,89 @@ namespace BECore {
         const Ray3 ray = eye->MakeRay(ndc, output.x / output.y);
 
         Optional<SpatialHit> nearest;
-        const IComponent* tested = nullptr;
-        const auto take = [&ray, &eye, &nearest, &tested](const SpatialBox& box) {
-            const Optional<float> depth = EnterSpatialBox(box, ray);
+        const auto offer = [&eye](Optional<SpatialHit>& best, const IComponent& component, float depth) {
             // Only what lies between the planes is drawn; of two at one depth the first stays, as it does in the depth test
-            if (depth && *depth >= eye->nearPlane && *depth <= eye->farPlane && (!nearest || *depth < nearest->depth)) {
-                nearest = SpatialHit{tested, *depth};
+            if (depth >= eye->nearPlane && depth <= eye->farPlane && (!best || depth < best->depth)) {
+                best = SpatialHit{&component, depth};
             }
         };
+        const IComponent* tested = nullptr;
+        const auto take = [&ray, &nearest, &tested, &offer](const SpatialBox& box) {
+            if (const Optional<float> depth = EnterSpatialBox(box, ray)) {
+                offer(nearest, *tested, *depth);
+            }
+        };
+        /// True where a solid shape of the node stands for @p component, which is then met there and not at its boxes
+        const auto takeShape = [this, &ray, &eye, &nearest, &offer](const IComponent& component) {
+            const NodeShape shape = FindSolidShape(component.GetNode(), ray, eye->farPlane);
+            if (shape.enter) {
+                offer(nearest, component, *shape.enter);
+            }
+            return shape.isSolid;
+        };
         for (const MeshRendererComponent* component : _renderers) {
-            if (IsShown(*component)) {
+            if (IsShown(*component) && !takeShape(*component)) {
                 tested = component;
                 VisitSpatialBoxes(*component, take);
             }
         }
         for (const ModelRendererComponent* component : _modelRenderers) {
+            if (!IsShown(*component) || takeShape(*component)) {
+                continue;
+            }
             const Optional<ModelBounds>& around = component->GetPoseBounds();
             // One box around the model first: a model has a box per joint to test
-            if (!around || !IsShown(*component) || !EnterSpatialBox({GetSpatialWorld(component->GetNode()), (around->min + around->max) * 0.5f, (around->max - around->min) * 0.5f}, ray)) {
+            if (!around || !EnterSpatialBox({GetSpatialWorld(component->GetNode()), (around->min + around->max) * 0.5f, (around->max - around->min) * 0.5f}, ray)) {
                 continue;
             }
             tested = component;
             VisitSpatialBoxes(*component, take);
         }
+
+        // The shapes of the nodes that draw nothing
+        Optional<SpatialHit> sensor;
+        const auto offerBare = [this, &ray, &eye, &offer](const IComponent& component, Optional<SpatialHit>& solidInto, Optional<SpatialHit>& sensorInto) {
+            if (!IsShown(component) || HasRenderer(component.GetNode())) {
+                return;
+            }
+            const Optional<ScenePickShape> shape = _scene.FindPickShape(component, ray, eye->farPlane);
+            if (shape && shape->enter) {
+                offer(shape->isSensor ? sensorInto : solidInto, component, *shape->enter);
+            }
+        };
+        if (kind == SpatialPickKind::Editor) {
+            _scene.VisitPickShapes([&offerBare, &nearest, &sensor](const IComponent& component) { offerBare(component, nearest, sensor); });
+            // A sensor is taken only where nothing else is
+            return nearest ? nearest : sensor;
+        }
+        // A player is stopped only by what was made to be clicked: the shapes of a node with its own target, a sensor's like any other
+        for (const PointerTarget3DComponent* target : _targets) {
+            if (!IsShown(*target)) {
+                continue;
+            }
+            for (const IntrusivePtr<IComponent>& component : target->GetNode().GetComponents()) {
+                offerBare(*component, nearest, nearest);
+            }
+        }
         return nearest;
+    }
+
+    SceneSpatialSystem::NodeShape SceneSpatialSystem::FindSolidShape(const SceneNode& node, const Ray3& ray, float reach) const {
+        NodeShape found;
+        for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
+            if (!component->IsEnabled()) {
+                continue;
+            }
+            const Optional<ScenePickShape> shape = _scene.FindPickShape(*component, ray, reach);
+            if (!shape || shape->isSensor) {
+                continue;
+            }
+            found.isSolid = true;
+            if (shape->enter && (!found.enter || *shape->enter < *found.enter)) {
+                found.enter = shape->enter;
+            }
+        }
+        return found;
     }
 
     const PointerTarget3DComponent* SceneSpatialSystem::FindTargetAt(const Vec2& outputPoint) {

@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlRoots.h>
 #include <BECore/Control/JsonPayload.h>
 #include <BECore/Control/ReflectionControl.h>
+#include <BECore/Reflection/MathTypes.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
@@ -199,6 +200,11 @@ namespace BECore {
                 result->values = std::move(values);
                 break;
             }
+            case TypeKind::Opaque:
+                if (const Optional<MathType> math = MathTypeOf(desc)) {
+                    result->object = ToText(EnumUtils<MathType>::ToString(*math));
+                }
+                break;
             case TypeKind::List:
             case TypeKind::Map:
                 result->resizable = desc.resizable;

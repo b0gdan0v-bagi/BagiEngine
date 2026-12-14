@@ -451,8 +451,8 @@ namespace BECore::Stress::Tests {
     TEST_F(StressPhysics3DTest, MeshesAddPicturesToObjectsFloorAndWallsAndNoMeshesAddNone) {
         StartPhysics({"--stress-count=12", "--stress-physics-shape=mixed", "--stress-physics-floor=mesh"}, true);
         Step();
-        // An object each, the four walls and the box's floor, and the model of the mesh floor
-        EXPECT_EQ(Pictures(), 12u + 5u + 1u);
+        // An object each, the box's floor and its walls but the front one, and the model of the mesh floor
+        EXPECT_EQ(Pictures(), 12u + 4u + 1u);
     }
 
     TEST_F(StressPhysics3DTest, WithoutMeshesTheSceneHoldsNothingToDrawAndLogsNothing) {

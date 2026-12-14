@@ -10,7 +10,7 @@ The light profiler for a shipped build, also the web page: `ENGINE_PROFILER_STAT
 
 - **Code is marked only with the macros of `Profile.h`** (`BE_PROFILE_SCOPE`, `_FUNCTION`, `_FRAME`, `_COUNTER`, `_THREAD`, `_NO_ALLOC`; included by the PCH). No backend name appears outside `Backends/`. With `BE_PROFILER=0` a macro is `static_cast<void>(0)`: its arguments are not evaluated, so they must have no side effect the program needs.
 - **What compiles in every build:** the recorder (`ChromeTraceBackend`), `Profiler`, `ProfileZone`, `ScopedTrace`, the flags. Only the macros compile out, so the everyday Debug tests cover the logic and a test can drive a recorder directly.
-- **A zone name is a string literal** (the macro keeps a `static constexpr ProfileSite` whose address is the zone's identity); a thread name may be built at run time (`BE_PROFILE_THREAD` copies it). Counters are named by literals too.
+- **A zone name is a string literal** (the macro keeps a `static constexpr ProfileSite` whose address is the zone's identity), or a text and a site that live as long as the process (the script zones, `LuauHost`); a thread name may be built at run time (`BE_PROFILE_THREAD` copies it). Counters are named by literals too.
 - **Zones are coarse**: a frame stage, a system, a task, one rollout of a search. A zone costs a clock read and a store when recording and an atomic load with no backend (`HowToProfile.md`); a function called millions of times a second gets no zone, the sampling profiler sees it.
 
 ## Why not a CoreManager service
@@ -24,7 +24,7 @@ The light profiler for a shipped build, also the web page: `ENGINE_PROFILER_STAT
 | `ProfileSite` | `{name, function, file, line, color}`, laid out like Tracy's source location (checked only in the Tracy backend) |
 | `IProfilerBackend` | `Start` / `Stop`, `BeginZone` → token, `EndZone(token, site, allocs)`, `RecordZone(site, beginTicks, endTicks)`, `FrameMark`, `LoopWaited`, `Counter`, `SetThreadName`, `OnAlloc` / `OnFree`, and the lock events of a backend that `WantsLockEvents()` (Tracy). Called from any thread |
 | `Profiler` | the primary backend (`SetBackend`; `GetPrimaryBackend()` is what the application chose) and the effective one that zones read (`GetBackend()`: the primary, or with the ring on the ring itself or a `FanOutBackend`), thread ids (1, 2, ... in the order threads first ask), names and sort indexes (kept here, so a backend installed later still names the threads), `Start(settings)` / `Finish()` of an application run, the process's `ChromeTraceBackend` |
-| `ProfilerClock` | `mach_absolute_time` on macOS (measurably cheaper than `steady_clock`), `steady_clock` elsewhere; ticks converted only when written |
+| `ProfilerClock` | `mach_absolute_time` on macOS, `steady_clock` elsewhere; ticks converted only when written |
 | `ChromeTraceBackend` | per-thread chunked buffers, no lock on the recording path; writes Chrome trace JSON (below) |
 | `FrameRingBackend`, `FanOutBackend` | the ring of recent zones (below) and the immutable (primary, ring) pair that runs it beside any other backend |
 | `Ring/` analysis | pure, in every build: `RingSnapshot` (plain copy of the ring), `ZoneStats` (per site: calls, total, self, p95, allocations; `ComputeZoneStats(..., rows)` refills in place from the scratch arena, allocation-free once grown; `ExclusiveStageMs`: segments without double counting, `Other` the rest of `cpuMs`, `WaitStage` last so "work only" is all but the last; `FrameWorkMs`, `SummarizeWorkWait`), `SpikeCapture` (frozen slow frames), `FrozenTrace` / `RingTraceExport` (frozen frames and the last seconds of the ring as a Chrome trace), `TimelineView` (zoom, lanes, hit test) |
@@ -85,4 +85,4 @@ Zones sit in `Application::RunFrame` (`Frame`, `Idle` for a manual-clock pass, `
 
 ## Tests
 
-Traps: `AllocTrackerTest` calls `::operator new` explicitly so the optimizer keeps the calls; `EastlAlignedAllocTest` runs under the Debug CRT's heap checks on Windows (a report ends the process) and is skipped under ASan; `ProfilerCostTest` is disabled and `HowToProfile.md` quotes it.
+Traps: `AllocTrackerTest` calls `::operator new` explicitly so the optimizer keeps the calls; `EastlAlignedAllocTest` runs under the Debug CRT's heap checks on Windows (a report ends the process) and is skipped under ASan;

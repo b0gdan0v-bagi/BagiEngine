@@ -40,6 +40,8 @@ namespace BECore {
                 return EditorLayoutKind::Desktop;
             case EditorLayoutChoice::Phone:
                 return EditorLayoutKind::Phone;
+            case EditorLayoutChoice::Chat:
+                return EditorLayoutKind::Chat;
             case EditorLayoutChoice::Auto:
                 break;
         }

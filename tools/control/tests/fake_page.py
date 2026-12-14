@@ -27,12 +27,12 @@ PAGE_ORIGIN = "http://localhost:8080"
 class RawWebSocket:
     """One connection to a server on 127.0.0.1; a refused handshake raises HandshakeError."""
 
-    def __init__(self, port: int, origin: str | None = None, host: str | None = None):
+    def __init__(self, port: int, origin: str | None = None, host: str | None = None, path: str = "/link", headers: dict[str, str] | None = None):
         self._socket = socket.create_connection(("127.0.0.1", port), timeout=WAIT_SECONDS)
         self._reader = FrameReader()
         self._send_lock = threading.Lock()
         lines = [
-            "GET /link HTTP/1.1",
+            f"GET {path} HTTP/1.1",
             f"Host: {host if host is not None else f'127.0.0.1:{port}'}",
             "Upgrade: websocket",
             "Connection: Upgrade",
@@ -41,6 +41,7 @@ class RawWebSocket:
         ]
         if origin is not None:
             lines.append(f"Origin: {origin}")
+        lines.extend(f"{name}: {value}" for name, value in (headers or {}).items())
         self._socket.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("ascii"))
         data = b""
         while b"\r\n\r\n" not in data:
@@ -99,15 +100,25 @@ class RawWebSocket:
 
 class FakePage:
     """A page that has dialled the bridge and sent its hello. `handler(channel, request)` gives the answer to send (None:
-    none); every message of the bridge is also kept for next_message()."""
+    none); every message of the bridge is also kept for next_message(). With no `token` the hello has none, as a page of the
+    remote gateway sends it; `path` and `headers` are those of the upgrade."""
 
-    def __init__(self, port: int, token: str, handler: Callable[[int, str], str | None] | None = None, origin: str = PAGE_ORIGIN):
+    def __init__(
+        self,
+        port: int,
+        token: str | None,
+        handler: Callable[[int, str], str | None] | None = None,
+        origin: str | None = PAGE_ORIGIN,
+        path: str = "/link",
+        headers: dict[str, str] | None = None,
+        host: str | None = None,
+    ):
         self._handler = handler
-        self.socket = RawWebSocket(port, origin=origin)
+        self.socket = RawWebSocket(port, origin=origin, host=host, path=path, headers=headers)
         self.messages: queue.Queue[str] = queue.Queue()
         self.close_status: tuple[int, str] | None = None
         self._closed = threading.Event()
-        self.socket.send_text(json.dumps({"bagiControlLink": 1, "token": token}))
+        self.socket.send_text(json.dumps({"bagiControlLink": 1} | ({} if token is None else {"token": token})))
         self._thread = threading.Thread(target=self._serve, daemon=True)
         self._thread.start()
 

@@ -12,6 +12,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <CoreSDL/SDLWindowConfig.h>
+#include <Widgets/EditorLayout/EditorConfig.h>
 
 namespace BECore::Tests {
 
@@ -41,6 +42,7 @@ namespace BECore::Tests {
                 {"LoggerConfig", [](IDeserializer& d) { New<LoggerManager>()->Deserialize(d); }},
                 {"AssertHandlersConfig", [](IDeserializer& d) { New<AssertHandlerManager>()->Deserialize(d); }},
                 {"AudioConfig", [](IDeserializer& d) { AudioSettings{}.Deserialize(d); }},
+                {"EditorConfig", [](IDeserializer& d) { EditorConfig{}.Deserialize(d); }},
                 {"FieldHelpConfig", [](IDeserializer& d) { FieldHelpConfig{}.Deserialize(d); }},
                 {"TestsConfig", [](IDeserializer& d) { New<Tests::TestList>()->Deserialize(d); }},
                 {"SDLWindowConfig",

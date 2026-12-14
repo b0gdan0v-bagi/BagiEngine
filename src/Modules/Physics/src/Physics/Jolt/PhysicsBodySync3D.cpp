@@ -100,7 +100,7 @@ namespace BECore {
             JPH::BodyCreationSettings settings(&shape, record.pose.position, record.pose.rotation, ToMotionType(type), ToLayer(type));
             // A write of the type must not need a body made anew, which would lose the velocities
             settings.mAllowDynamicOrKinematic = true;
-            settings.mUserData = reinterpret_cast<uint64_t>(record.component);
+            settings.mUserData = ToBodyUserData3D(record.component->GetNode());
             settings.mOverrideMassProperties = JPH::EOverrideMassProperties::MassAndInertiaProvided;
             settings.mMassPropertiesOverride = MassOf(shape, record.massless);
             settings.mAllowedDOFs = ToDegreesOfFreedom(record.applied.fixedRotation);

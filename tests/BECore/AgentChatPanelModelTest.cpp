@@ -4,6 +4,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/FakeControlEndpoint.h>
 #include <BECore/SceneEditorHostProbe.h>
+#include <BECore/ScopedEditorHost.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
@@ -13,10 +14,14 @@
 #include <Widgets/AgentChat/AgentChatPanelModel.h>
 #include <Widgets/AgentChat/AgentChatSession.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/RemoteEditor/RemoteSession.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
+#include <Widgets/SceneEditor/SceneEditorWidget.h>
+#include <Widgets/Viewport/ViewportEvents.h>
 #include <gtest/gtest.h>
+#include <imgui.h>
 
 namespace BECore::Tests {
 
@@ -26,6 +31,26 @@ namespace BECore::Tests {
         constexpr StringView kReadyPoll = R"({"backend":"fake","state":"ready"})";
         constexpr uint16_t kPort = 8765;
         constexpr StringView kRemoteAddress = "ws://127.0.0.1:8765";
+        constexpr StringView kBoxScene = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes><node name="Box"><components>
+            <component type="TransformComponent" x="300" y="300"/><component type="RectComponent" width="200" height="200"/>
+            <component type="QuadRendererComponent"/></components></node></nodes></scene></scenes></SceneManager>)";
+
+        class ScopedEditorLayout {
+        public:
+            explicit ScopedEditorLayout(EditorLayoutKind kind) : _previous(GetActiveEditorLayout()) {
+                SetActiveEditorLayout(kind);
+            }
+
+            ~ScopedEditorLayout() {
+                SetActiveEditorLayout(_previous);
+            }
+
+            ScopedEditorLayout(const ScopedEditorLayout&) = delete;
+            ScopedEditorLayout& operator=(const ScopedEditorLayout&) = delete;
+
+        private:
+            EditorLayoutKind _previous;
+        };
 
         class ToastRecorder : public SubscriptionHolder {
         public:
@@ -104,6 +129,18 @@ namespace BECore::Tests {
 
             const AgentChatPanelView& View() const {
                 return model.GetView();
+            }
+
+            /// A tap on the viewport picked @p nodes, which the host now reads, and the frame after it ran
+            void Pick(Vector<SceneSelectedNode> nodes, size_t count = 0) {
+                Select(std::move(nodes), count);
+                ViewportEditClickEvent::Emit(1.0f, 1.0f, 0);
+                model.Update();
+            }
+
+            /// The text of the last message of the conversation
+            String LastMessage() const {
+                return session.GetMessages().empty() ? String() : session.GetMessages().back().text;
             }
 
             double now = 100.0;
@@ -392,6 +429,20 @@ namespace BECore::Tests {
         });
     }
 
+    TEST_F(AgentChatPanelModelTest, ABrowserPageOffersNoStartAndNoCommandLine) {
+        const ScopedEditorHost browser(EditorHostKind::Browser);
+        Listen();
+        launchError = "no interpreter";
+        model.Update();
+        EXPECT_FALSE(model.GetView().canStart);
+
+        ASSERT_TRUE(RunService("start"));
+        model.Update();
+
+        EXPECT_FALSE(model.GetView().canStart);
+        EXPECT_FALSE(model.GetView().hasByHand);
+    }
+
     TEST_F(AgentChatPanelModelTest, StartWithTheControlApiOffTurnsItOnAndStartsTheSidecarOnceItListens) {
         EXPECT_TRUE(View().canStart);
         EXPECT_FALSE(View().canDisconnect);
@@ -547,6 +598,166 @@ namespace BECore::Tests {
         Type("hi");
         Run(EditorCommandIds::kAgentChatSend);
         EXPECT_FALSE(View().canAttach);
+    }
+
+    /// The citation of a pick, in the Chat layout
+    class AgentChatCitationTest : public AgentChatPanelModelTest {
+    protected:
+        void SetUp() override {
+            AgentChatPanelModelTest::SetUp();
+            hostHandle = SceneEditorHostRegistry::GetInstance().Register(host);
+        }
+
+        ScopedEditorLayout chat{EditorLayoutKind::Chat};
+    };
+
+    TEST_F(AgentChatCitationTest, ThePickIsShownAndGoesWithTheNextMessageOnce) {
+        Pick({Node(4, "Board")});
+        EXPECT_TRUE(View().hasCitation);
+        EXPECT_EQ(View().citationText, "About: Board");
+
+        Type("bigger");
+        Run(EditorCommandIds::kAgentChatSend);
+        EXPECT_EQ(LastMessage(), "bigger [selected: Board]");
+        EXPECT_FALSE(View().hasCitation);
+        EXPECT_EQ(View().input, "");
+    }
+
+    TEST_F(AgentChatCitationTest, ThePickIsReadOnceAndOnlyInTheFrameAfterIt) {
+        Select({Node(4, "Board")});
+        ViewportEditClickEvent::Emit(1.0f, 1.0f, 0);
+        EXPECT_EQ(host.selectionReads, 0u) << "not inside the event: the Scene Editor picks in its own handler of it";
+
+        model.Update();
+        model.Update();
+        EXPECT_EQ(host.selectionReads, 1u);
+    }
+
+    TEST_F(AgentChatCitationTest, ARightClickCitesNothing) {
+        Select({Node(4, "Board")});
+        ViewportEditClickEvent::Emit(1.0f, 1.0f, 1);
+        model.Update();
+        EXPECT_FALSE(View().hasCitation);
+    }
+
+    TEST_F(AgentChatCitationTest, AUiElementAndTheOtherNodesAreNamedAfterThePrimary) {
+        host.selection.hasUIElement = true;
+        host.selection.uiName = "Ok";
+        Pick({Node(4, "Board"), Node(9, "Canvas")});
+        EXPECT_EQ(View().citationText, "About: Canvas (element Ok) +1 more");
+
+        Type("move");
+        Run(EditorCommandIds::kAgentChatSend);
+        EXPECT_EQ(LastMessage(), "move [selected: Canvas (element Ok), Board]");
+    }
+
+    TEST_F(AgentChatCitationTest, ATapOnEmptySpaceDropsIt) {
+        Pick({Node(4, "Board")});
+        Pick({});
+        EXPECT_FALSE(View().hasCitation);
+
+        Type("hi");
+        Run(EditorCommandIds::kAgentChatSend);
+        EXPECT_EQ(LastMessage(), "hi");
+    }
+
+    TEST_F(AgentChatCitationTest, ItsButtonAndClearDropIt) {
+        Pick({Node(4, "Board")});
+        Run(EditorCommandIds::kAgentChatDropCitation);
+        EXPECT_FALSE(View().hasCitation);
+
+        Call("agentchat_poll", kReadyPoll);
+        Type("hi");
+        Run(EditorCommandIds::kAgentChatSend);
+        Call("agentchat_poll", kReadyPoll);
+        Call("agentchat_done", Format(R"({{"turn":{},"status":"ok"}})", session.GetTurn().id));
+        Pick({Node(4, "Board")});
+        ASSERT_TRUE(View().hasCitation);
+        Run(EditorCommandIds::kAgentChatClear);
+        EXPECT_FALSE(View().hasCitation);
+    }
+
+    TEST_F(AgentChatCitationTest, ANodeThatIsGoneDropsIt) {
+        Pick({Node(4, "Board"), Node(9, "Coin")});
+        host.gone.push_back(4);
+        model.Update();
+        EXPECT_FALSE(View().hasCitation);
+    }
+
+    TEST_F(AgentChatCitationTest, AMessageSentDuringATurnIsRefusedAndKeepsIt) {
+        Type("first");
+        Run(EditorCommandIds::kAgentChatSend);
+        Pick({Node(4, "Board")});
+        Type("second");
+        Run(EditorCommandIds::kAgentChatSend);
+        EXPECT_TRUE(View().hasCitation);
+        EXPECT_EQ(View().input, "second");
+    }
+
+    TEST_F(AgentChatCitationTest, AMessageWithNoRoomForItIsNotSentAndKeepsBoth) {
+        Pick({Node(4, "Board")});
+        const String full(AgentChatSession::kMaxMessageBytes, 'a');
+        Type(full);
+        Run(EditorCommandIds::kAgentChatSend);
+        EXPECT_TRUE(session.GetMessages().empty());
+        EXPECT_EQ(View().input, full);
+        EXPECT_TRUE(View().hasCitation);
+        EXPECT_EQ(toasts.texts.size(), 1u);
+    }
+
+    TEST_F(AgentChatCitationTest, OutsideTheChatLayoutAPickCitesNothingAndLeavingItDropsTheCitation) {
+        Pick({Node(4, "Board")});
+        SetActiveEditorLayout(EditorLayoutKind::Desktop);
+        Type("hi");
+        Run(EditorCommandIds::kAgentChatSend);
+        EXPECT_EQ(LastMessage(), "hi");
+        EXPECT_FALSE(View().hasCitation);
+
+        Pick({Node(4, "Board")});
+        EXPECT_FALSE(View().hasCitation);
+        EXPECT_EQ(host.selectionReads, 1u);
+    }
+
+    TEST_F(AgentChatCitationTest, ASteadyFrameWithACitationAllocatesNothing) {
+        Pick({Node(4, "Board")});
+        ExpectNoAllocations([&] {
+            for (int i = 0; i < kSteadyFrames; ++i) {
+                model.Update();
+            }
+        });
+    }
+
+    TEST_F(AgentChatPanelModelTest, ATapOnANodeOfARealSceneIsCitedInTheSentMessageUntilTheNodeIsRemoved) {
+        const ScopedEditorLayout chat(EditorLayoutKind::Chat);
+        // The Scene Editor asks ImGui for the active item
+        ImGui::CreateContext();
+        {
+            AgentChatTestScene scene(kBoxScene);
+            ControlService editorService;
+            const IntrusivePtr<SceneEditorWidget> editor = New<SceneEditorWidget>();
+            editor->SetControlService(editorService);
+            XmlDeserializer widgetConfig;
+            ASSERT_TRUE(editor->Initialize(widgetConfig));
+            editor->Update();
+            const auto tap = [this, &editor] {
+                ViewportEditClickEvent::Emit(350.0f, 350.0f, 0);
+                editor->Update();
+                model.Update();
+            };
+
+            tap();
+            EXPECT_EQ(View().citationText, "About: Box");
+            Type("bigger");
+            Run(EditorCommandIds::kAgentChatSend);
+            EXPECT_EQ(LastMessage(), "bigger [selected: Box]");
+
+            tap();
+            ASSERT_TRUE(View().hasCitation);
+            ASSERT_TRUE(AgentChatTestScene::History().RemoveNode(scene.GetScene(), Require(scene.Find("Box"))));
+            model.Update();
+            EXPECT_FALSE(View().hasCitation);
+        }
+        ImGui::DestroyContext();
     }
 
 }  // namespace BECore::Tests

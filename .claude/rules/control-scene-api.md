@@ -208,7 +208,7 @@ The Generate panel's own buttons record nothing, `artgen_accept_set` touches no 
 ## Picking a node on the screen (`scene_pick`)
 
 - `x` and `y` are **fractions of the screen** from 0 to 1, from its left and top: of the render output, so of a `screenshot` at any `maxSize`, the bars of a view size included. A client needs no output size.
-- The answer is the node of the topmost thing there by `ScenePick::PickAt` over the scene's last `Draw()` (`Scene::GetDrawOutputSize()`), as a click in the editor's viewport picks; for a canvas element it is the canvas's node. A locked node is picked, a hidden one is not.
+- The answer is the node of the topmost thing there by `ScenePick::PickAt` over the scene's last `Draw()` (`Scene::GetDrawOutputSize()`), as a click in the editor's viewport picks; for a canvas element it is the canvas's node. Where no 2D thing is, it is the node of the 3D mesh, model or collider under the point, colliders that draw nothing and sensors included (`Scene/Spatial/CLAUDE.md`, "Picking"). A locked node is picked, a hidden one is not.
 - A miss is `hit: false` with `id: 0` and `node: ""` (an empty `node` with `hit: true` is a top-level node with an empty name): nothing under the point, a scene that never drew, or a node no path can name (the root, a node past the limits of a path).
 - The screen is the scene only in the **Game** run mode. A program in the Editor mode draws the scene into its viewport's target and its screenshot is the editor window: `not_screen_view`. The mode is asked on every request.
 
@@ -218,7 +218,7 @@ Clicks a node by name through `UIInput`, as `click_at` clicks a point: a point o
 
 - `button` and `which` are those of `click_at`.
 - **The renderers of the node** are the mesh and model renderers on it and below it, but for those a 3D pointer target below it has as its own. Only the shown ones that draw something count.
-- **The point** is the first of the projected middles and face middles of their boxes (a model has one per joint, `Scene/Spatial/CLAUDE.md`, "Picking"), then of points drawn in from the corners, that is on the output and whose nearest renderer is one of them. A node that shows only elsewhere is refused: nothing else is tried.
+- **The point** is the first of the projected middles and face middles of their boxes (a model has one per joint, `Scene/Spatial/CLAUDE.md`, "Picking"), then of points drawn in from the corners, that is on the output and whose nearest renderer is one of them. A renderer with a solid collider on its node is hit at the collider, so a point the collider misses is none. A node that shows only elsewhere is refused: nothing else is tried.
 - `takenBy`: `node` (the 3D pointer target of what is there took the press), `other` (a handler above it: a canvas, a 2D target) or `none` (nobody, so the game got the raw mouse events).
 - It reads the camera and the output of the scene's last `Draw()` (`step` a frame first) and needs no GPU device, so it works headless.
 - `not_clickable` (the message says why: no mesh or model, hidden, no camera, never drawn, off screen, facing away or outside the near and far planes, covered by which node): nothing is pressed.

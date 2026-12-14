@@ -141,6 +141,10 @@ if(Python3_FOUND)
     # in the everyday run too: a commit made outside the todo loop (a deploy's copy) runs no other check of the CLAUDE.md sizes
     add_test(NAME BagiDocBudget
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_doc_budget.py --root ${BAGI_ENGINE_DIR})
+    # the MCP input of the remote gateway is untrusted: mutated requests into its app (tools/agentremote/CLAUDE.md, "Fuzzing"); 77 without `mcp`
+    add_test(NAME BagiAgentRemoteFuzz
+        COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/agentremote/tests/agentremote_fuzz.py)
+    set_tests_properties(BagiAgentRemoteFuzz PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     # a quoted include is allowed only for a source file's own header; every other include is <...> from an include root
     add_test(NAME BagiIncludeStyle
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_includes.py --root ${BAGI_ENGINE_DIR})

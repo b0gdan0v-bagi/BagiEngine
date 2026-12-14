@@ -10,6 +10,7 @@
 #include <BECore/Scene/SceneSystem.h>
 #include <BECore/Scene/Spatial/SpatialMeshKey.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/PassKey.h>
 #include <Events/RenderEvents.h>
 #include <Events/SubscriptionHolder.h>
@@ -25,10 +26,15 @@ namespace BECore {
     class ModelRendererComponent;
     class PointerTarget3DComponent;
     class Scene;
+    class SceneNode;
+    struct Ray3;
+
+    /// Who a pick is for: the pointer of a game, or the editor, which also takes what a player does not see (`Scene/Spatial/CLAUDE.md`, "Picking")
+    CORE_ENUM(SpatialPickKind, uint8_t, Pointer, Editor)
 
     /// What SceneSpatialSystem::PickAt() found
     struct SpatialHit {
-        const IComponent* component = nullptr;  ///< a MeshRendererComponent or a ModelRendererComponent
+        const IComponent* component = nullptr;  ///< a MeshRendererComponent, a ModelRendererComponent, or a shape of a system on a node with neither
         float depth = 0.0f;                     ///< the view depth of the point where the ray enters it
     };
 
@@ -88,13 +94,13 @@ namespace BECore {
         [[nodiscard]] const PointerTarget3DComponent* FindTargetOf(const IComponent& drawn) const;
 
         /**
-         * @brief The shown mesh or model nearest to the camera under @p outputPoint, in pixels of the output the scene last drew into
-         * (`Scene/Spatial/CLAUDE.md`, "Picking").
+         * @brief What is nearest to the camera under @p outputPoint, in pixels of the output the scene last drew into: a shown mesh or model, at
+         * the solid shape of its node where a system has one, or a shape on a node that draws none (`Scene/Spatial/CLAUDE.md`, "Picking").
          *
          * Reads the components as they are now and needs no GPU device. Empty without a camera, before the first draw and off the output.
-         * Allocates nothing but what a transform makes at its first read.
+         * A pick of an unchanged scene allocates nothing.
          */
-        [[nodiscard]] Optional<SpatialHit> PickAt(const Vec2& outputPoint) const;
+        [[nodiscard]] Optional<SpatialHit> PickAt(const Vec2& outputPoint, SpatialPickKind kind = SpatialPickKind::Pointer) const;
 
         /**
          * @brief The 3D pointer target under @p outputPoint: that of what PickAt() finds there, null without a hit or a target of it
@@ -140,6 +146,13 @@ namespace BECore {
             const PointerTarget3DComponent* target = nullptr;  // compared only
         };
 
+        /// What the systems of the scene have of the solid shapes of a node
+        struct NodeShape {
+            bool isSolid = false;   ///< one of its components has a solid shape that takes part
+            Optional<float> enter;  ///< the nearest of the parameters where the ray enters one
+        };
+
+        [[nodiscard]] NodeShape FindSolidShape(const SceneNode& node, const Ray3& ray, float reach) const;
         [[nodiscard]] SharedMesh* FindMesh(const SpatialMeshKey& key);
         SharedMesh& MakeMesh(IGpuDevice& device, const SpatialMeshKey& key);
         [[nodiscard]] SharedModel* FindModel(const ModelResource& resource);

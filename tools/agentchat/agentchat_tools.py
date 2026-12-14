@@ -9,6 +9,7 @@ SERVER_NAME = "bagi"
 TOOL_PREFIX = f"mcp__{SERVER_NAME}__"
 
 # The content editing tools of tools/control/bagi_mcp.py (tools/control/CLAUDE.md, "Content editing") and the readers a model needs before it writes.
+# The `script_*` ones are the only way the agent writes code: a `.luau` under assets/, which the editor's own path check holds it to.
 # No screenshot: it is the editor window; the Viewport's picture is `viewport_screenshot` of the context tools.
 CONTENT_TOOLS = (
     "scene_tree",
@@ -40,6 +41,11 @@ CONTENT_TOOLS = (
     "describe_type",
     "schema",
     "editor_state",
+    "script_list",
+    "script_read",
+    "script_write",
+    "script_reload",
+    "script_log",
 )
 
 # The tools that write the scene (or a document the scenes read): the editor's call gate gives them to the owner of an open edit group alone, so the
@@ -60,17 +66,26 @@ SCENE_WRITE_TOOLS = (
     "doc_set",
 )
 
-# The tools the editor refuses while a group is open, its owner included: the server commits the turn's group before them
-GROUP_ENDING_TOOLS = ("undo", "redo", "scene_save", "doc_save")
+# The tools the editor refuses while a group is open, its owner included, and `script_run`, whose Play ends a group: the server commits the turn's
+# group before them
+GROUP_ENDING_TOOLS = ("undo", "redo", "scene_save", "doc_save", "script_run")
 
 # The tools of agentchat_artgen.py over the editor's art session
 ARTGEN_TOOLS = ("generate_image", "generate_status", "accept_image")
+
+# The tools of agentchat_scripts.py: what writing a script needs beyond the control methods of CONTENT_TOOLS
+SCRIPT_TOOLS = ("script_guide", "script_run")
 
 # What the agent may ask for besides editing: the editor's selection and the Viewport's picture (control methods of the same names),
 # a picture of a variant of the current art run and the game's docs (agentchat_files.py)
 CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot", "view_variant", "game_docs")
 
-ALLOWED_TOOLS = tuple(f"{TOOL_PREFIX}{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS)
+# What a client of the remote gateway gets: no art tool (the art service of the editor's machine), no file tool, which opens a file on the
+# gateway's own disk at a path the other end names, and no script tool: nothing at the other end of a network writes the editor's code
+REMOTE_CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot")
+REMOTE_TOOLS = tuple(name for name in CONTENT_TOOLS if not name.startswith("script_")) + REMOTE_CONTEXT_TOOLS
+
+ALLOWED_TOOLS = tuple(f"{TOOL_PREFIX}{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS + SCRIPT_TOOLS + CONTEXT_TOOLS)
 
 # Every built-in tool of Claude Code that reads or writes files, runs a program, reaches the network or starts another agent
 DENIED_BUILT_INS = (

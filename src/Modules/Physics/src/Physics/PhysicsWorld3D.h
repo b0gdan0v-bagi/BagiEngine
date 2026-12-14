@@ -4,7 +4,9 @@
 #include <BECore/Scene/SceneSystem.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/PassKey.h>
+#include <Physics/Components/CharacterControllerComponent.h>
 #include <Physics/PhysicsContacts.h>
+#include <Physics/PhysicsQueries3D.h>
 #include <cstdint>
 
 namespace BECore {
@@ -12,6 +14,7 @@ namespace BECore {
     class ColliderComponent;
     class IRenderer;
     class JointComponent;
+    class PhysicsWorld2D;
     class PhysicsWorld3DComponent;
     class RigidBodyComponent;
     class Scene;
@@ -33,8 +36,23 @@ namespace BECore {
         /// The wireframes of `PhysicsDebugDraw`, while it is on, over a scene that this world simulates
         void DrawOverlay(IRenderer& renderer) override;
 
+        /// Every collider, for a pick of the scene, when the scene is simulated in 3D
+        void VisitPickShapes(FunctionRef<void(const IComponent&)> visit) override;
+        /// The shape of a collider where its node is now (`Jolt/Query/CLAUDE.md`, "Pick")
+        Optional<ScenePickShape> FindPickShape(const IComponent& component, const Ray3& ray, float reach) override;
+
         /// True while there is a Jolt world
         [[nodiscard]] bool IsBuilt() const;
+
+        /// The nearest collider on the segment from @p from to @p to, both in scene units (`Jolt/Query/CLAUDE.md`)
+        [[nodiscard]] Optional<PhysicsQueryHit> RayCast(const Vec3& from, const Vec3& to, const PhysicsQueryFilter& filter = {}) const;
+        /// Every collider on that segment, nearest first, into @p out, which is emptied and keeps its storage
+        void RayCastAll(const Vec3& from, const Vec3& to, const PhysicsQueryFilter& filter, Vector<PhysicsQueryHit>& out) const;
+
+        /// The first collider that @p shape meets as its centre goes from @p from to @p to
+        [[nodiscard]] Optional<PhysicsQueryHit> ShapeCast(const PhysicsQueryShape& shape, const Vec3& from, const Vec3& to, const PhysicsQueryFilter& filter = {}) const;
+        /// Every collider that @p shape touches with its centre at @p center, into @p out as RayCastAll() fills it
+        void Overlap(const PhysicsQueryShape& shape, const Vec3& center, const PhysicsQueryFilter& filter, Vector<PhysicsQueryHit>& out) const;
 
         /// The contacts of one kind that the last step saw, valid until the next step or until the world is dropped, which empties them
         [[nodiscard]] Span<const PhysicsContact> GetContacts(PhysicsContactKind kind) const;
@@ -78,6 +96,21 @@ namespace BECore {
         void RemoveCollider(ColliderComponent& component, PassKey<ColliderComponent>);
         /// After a field of the collider was written from outside: its shape is made anew at the next step
         void ApplyChange(const ColliderComponent& component, PassKey<ColliderComponent>);
+
+        void AddCharacter(CharacterControllerComponent& component, PassKey<CharacterControllerComponent>);
+        void RemoveCharacter(CharacterControllerComponent& component, PassKey<CharacterControllerComponent>);
+        /// After the character was switched on or off: off, it is gone at once, and the next step makes it again
+        void ApplyEnabled(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>);
+        /// After a field of the character was written: the next step takes it
+        void ApplyChange(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>);
+        void Jump(const CharacterControllerComponent& component, float speed, PassKey<CharacterControllerComponent>);
+        /// The four below answer for a component with no character as for one in the air that does not move
+        [[nodiscard]] Vec3 FindVelocity(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const;
+        [[nodiscard]] CharacterGroundState FindGroundState(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const;
+        [[nodiscard]] Vec3 FindGroundNormal(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const;
+        [[nodiscard]] SceneNode* FindGroundNode(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const;
+        /// For a scene that is simulated in 2D, which makes no character: an error for each that has not had one
+        void ReportCharactersIn2D(PassKey<PhysicsWorld2D>);
 
         void AddJoint(JointComponent& component, PassKey<JointComponent>);
         void RemoveJoint(JointComponent& component, PassKey<JointComponent>);

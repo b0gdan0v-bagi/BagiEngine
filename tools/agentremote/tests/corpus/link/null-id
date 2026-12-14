@@ -1,0 +1,10 @@
+GET /link
+host: localhost
+origin: https://editor.example
+cookie: session=@SESSION@
+
+{"bagiControlLink":1}
+@CHANNEL@ {"id":"@ID@","ok":true,"result":{}}
+@CHANNEL@ {"id":"@ID@","ok":true,"result":{"active":"Fake","games":[{"name":"Fake","controllable":true}]}}
+@CHANNEL@ {"id":"@ID@","ok":true,"result":{"manualClock":false}}
+@CHANNEL@ {"id":null,"ok":false,"error":{"code":"invalid_params","message":"no"}}
