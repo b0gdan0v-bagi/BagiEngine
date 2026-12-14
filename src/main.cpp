@@ -41,28 +41,29 @@ namespace BagiContentRoots {
 #if !defined(__EMSCRIPTEN__) && !defined(PLATFORM_ANDROID)
 namespace {
 
-    /// A package of the editor takes no writes: an app bundle is sealed by its signature, and an update replaces the whole package.
-    /// A failure is logged and the program goes on
-    void KeepWritesOutOfThePackage(BECore::FileSystem& fileSystem, const BECore::CommandLine& commandLine) {
-        const BECore::Path userFolder = BECore::PackageUserDirectory();
+    /// A package of the editor and a game's app bundle take no writes: a bundle is sealed by its signature, and an update replaces the
+    /// whole package. A failure is logged and the program goes on
+    void KeepWritesOutOfThePackage(const BECore::PackagedContentRoots& package, BECore::FileSystem& fileSystem, const BECore::CommandLine& commandLine) {
+        // A game's folder is its own, so that two games share no files
+        const BECore::Path userFolder = package.app ? BECore::PackageUserDirectory(package.program.c_str()) : BECore::PackageUserDirectory();
         if (userFolder.Empty()) {
-            LOG_ERROR("Editor package: the system gives no per-user folder");
+            LOG_ERROR("Package: the system gives no per-user folder");
             return;
         }
         // A start from a terminal elsewhere keeps the folder its relative paths were written for
         if (const auto current = BECore::CurrentDirectory(); current && BECore::MustLeaveWorkingFolder(BECore::Path(*current), BECore::ExecutableDirectory())) {
             if (const auto made = BECore::CreateDirectories(userFolder.View()); !made) {
-                LOG_ERROR("Editor package: {}", made.error());
+                LOG_ERROR("Package: {}", made.error());
             } else if (const auto changed = BECore::ChangeCurrentDirectory(userFolder.View()); !changed) {
-                LOG_ERROR("Editor package: {}", changed.error());
+                LOG_ERROR("Package: {}", changed.error());
             }
         }
         // A project takes the writes itself, and so does the overlay of the flag
         if (fileSystem.GetProjectFolder().Empty() && !commandLine.Find(BECore::kContentOverlayFlag)) {
             if (const auto set = fileSystem.SetContentOverlay(BECore::PackageNoProjectOverlay(userFolder)); !set) {
-                LOG_ERROR("Editor package: {}", set.error());
+                LOG_ERROR("Package: {}", set.error());
             } else {
-                LOG_INFO("Editor package: no project, editor writes go to {}", fileSystem.GetContentOverlay().View());
+                LOG_INFO("Package: no project, content writes go to {}", fileSystem.GetContentOverlay().View());
             }
         }
     }
@@ -173,8 +174,8 @@ int RunApplication(int argc, const char* const* argv) {
     }
 
     // After the cook, which must not read an extra layer, and before the loggers open their files
-    if (packaged && packaged->editor) {
-        KeepWritesOutOfThePackage(BECore::CoreManager::GetFileSystem(), BECore::CoreManager::GetCommandLine());
+    if (packaged && (packaged->editor || packaged->app)) {
+        KeepWritesOutOfThePackage(*packaged, BECore::CoreManager::GetFileSystem(), BECore::CoreManager::GetCommandLine());
     }
 #endif
 

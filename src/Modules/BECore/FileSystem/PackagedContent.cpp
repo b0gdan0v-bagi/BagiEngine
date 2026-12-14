@@ -12,18 +12,19 @@ namespace BECore {
     namespace {
 
         constexpr const char* kUserOrganization = "BagiEngine";
-        constexpr const char* kUserApplication = "Player";
         constexpr StringView kNoProjectFolder = "no-project";
 
-        /// Whether the second line of the marker says that the package is the editor's; false for a marker that cannot be read
-        bool IsEditorMarker(const Path& marker) {
+        /// The program and the kind of package that the marker names; a marker that cannot be read leaves @p roots as they are
+        void ReadMarker(const Path& marker, PackagedContentRoots& roots) {
             const auto text = ReadTextFile(marker.View());
             if (!text) {
-                return false;
+                return;
             }
             TextReader lines(*text);
-            static_cast<void>(lines.ReadLine());  // the executable
-            return lines.ReadLine() == PackageLayout::kEditorLine;
+            roots.program = String(lines.ReadLine().value_or(StringView()));
+            const Optional<StringView> kind = lines.ReadLine();
+            roots.editor = kind == PackageLayout::kEditorLine;
+            roots.app = kind == PackageLayout::kAppLine;
         }
 
     }  // namespace
@@ -44,7 +45,7 @@ namespace BECore {
         if (const Optional<FileInfo> info = GetFileInfo(platform.View()); info && info->kind == FileKind::Directory) {
             roots.platform = std::move(platform);
         }
-        roots.editor = IsEditorMarker(markerFile);
+        ReadMarker(markerFile, roots);
         return roots;
     }
 
@@ -70,12 +71,12 @@ namespace BECore {
         return false;
     }
 
-    Path PackageUserDirectory() {
+    Path PackageUserDirectory(const char* application) {
         if (const char* configured = SDL_getenv(kPackageUserDirectoryVariable); configured != nullptr && configured[0] != '\0') {
             // Absolute now: the program may move its working folder afterwards
             return AbsoluteNormalPath(Path(configured));
         }
-        char* pref = SDL_GetPrefPath(kUserOrganization, kUserApplication);
+        char* pref = SDL_GetPrefPath(kUserOrganization, application);
         if (pref == nullptr) {
             return {};
         }

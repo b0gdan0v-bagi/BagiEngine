@@ -1,6 +1,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/FileSystem/PackagedContent.h>
+#include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -102,18 +103,28 @@ namespace BECore::Tests {
         EXPECT_EQ(withPlatform->platform, package / "content/platform");
     }
 
-    TEST(PackagedContentTest, OnlyTheMarkersSecondLineMakesAnEditorPackage) {
-        const TestTempFolder folder("PackagedContentEditor");
+    TEST(PackagedContentTest, OnlyTheMarkersSecondLineTellsTheKindOfThePackage) {
+        const TestTempFolder folder("PackagedContentKind");
         const Path package(folder.PathOf("package"));
-        const auto isEditor = [&](StringView marker) {
+        const auto read = [&](StringView marker) {
             WriteFile(package / "bagi-package.txt", marker);
-            return Require(FindPackagedContentRoots(package)).editor;
+            return Require(FindPackagedContentRoots(package));
         };
 
-        EXPECT_TRUE(isEditor("Game\neditor\n"));
-        EXPECT_TRUE(isEditor("Game.exe\r\neditor\r\n"));
-        EXPECT_FALSE(isEditor("Game\n"));
-        EXPECT_FALSE(isEditor("editor\n"));
+        EXPECT_TRUE(read("Game\neditor\n").editor);
+        EXPECT_TRUE(read("Game.exe\r\neditor\r\n").editor);
+        EXPECT_FALSE(read("Game\neditor\n").app);
+
+        const PackagedContentRoots app = read("Game\r\napp\r\n");
+        EXPECT_TRUE(app.app);
+        EXPECT_FALSE(app.editor);
+        EXPECT_EQ(app.program, "Game");
+
+        for (const StringView flat : {"Game\n", "editor\n", "app\n"}) {
+            const PackagedContentRoots roots = read(flat);
+            EXPECT_FALSE(roots.editor) << String(flat).c_str();
+            EXPECT_FALSE(roots.app) << String(flat).c_str();
+        }
     }
 
     TEST(PackagedContentTest, TheRootAndTheFoldersOfThePackageAreNoWorkingFolder) {
@@ -151,12 +162,13 @@ namespace BECore::Tests {
         EXPECT_TRUE(written.IsUnder(AbsoluteNormalPath(user))) << written.CStr();
     }
 
-    TEST(PackagedContentTest, TheVariableReplacesTheUserFolderOfAnEditorPackage) {
+    TEST(PackagedContentTest, TheVariableReplacesTheUserFolderOfAnEditorAndOfAGame) {
         const TestTempFolder folder("PackagedContentUser");
         const Path user(folder.PathOf("user"));
         const ScopedUserDirectoryVariable variable(user);
 
         EXPECT_EQ(PackageUserDirectory(), AbsoluteNormalPath(user));
+        EXPECT_EQ(PackageUserDirectory("Game"), AbsoluteNormalPath(user));
     }
 
 }  // namespace BECore::Tests
