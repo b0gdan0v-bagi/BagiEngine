@@ -31,7 +31,7 @@ namespace BECore {
     inline constexpr StringView kProjectBackupFolder = ".bagi-backup";
 
     /// What brings an older project up to date on open, the originals into `backup`: MigrateProjectContent, or a test's stand-in
-    using ProjectMigrator = FunctionRef<std::expected<void, String>(const FileSystem& fileSystem, const Path& folder, const Path& backup)>;
+    using ProjectMigrator = FunctionRef<std::expected<void, String>(const Path& folder, const Path& backup)>;
 
     /// The root element of the manifest, `<project name="..." startScene="..."/>`; those two are required and not empty
     struct ProjectManifest {

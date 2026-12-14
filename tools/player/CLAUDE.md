@@ -23,7 +23,7 @@ A person makes one in the editor with File > New game... (`project.new`, `src/Wi
 
 **The versions** are written by whatever saves: `project_new`, a save of content into the open project (scenes, configs, node files, `script_write`; `NoteProjectFileWritten`) and `tools/migrate`. A play writes nothing, and nobody edits them by hand.
 
-**An older project** is migrated when it is opened, the originals kept under `.bagi-backup/`; a newer one is refused with "update the editor" (`src/Modules/BECore/FileSystem/CLAUDE.md`, "Project folder").
+**An older project** is migrated when it is opened, by the program itself (no Python), the originals kept under `.bagi-backup/`; a newer one is refused with "update the editor" (`src/Modules/BECore/FileSystem/CLAUDE.md`, "Project folder").
 
 The folder is the top content root (`src/Modules/BECore/FileSystem/CLAUDE.md`, "Project folder"): a file there replaces the engine's of the same virtual path, program configs (`ApplicationConfig.xml`, ...) included, so a project holds content and none of those. The editor saves into the folder; `--content-overlay` still wins. Content files carry `contentVersion` as any other (`tools/migrate/CLAUDE.md`).
 

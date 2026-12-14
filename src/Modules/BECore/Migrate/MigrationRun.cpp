@@ -234,7 +234,7 @@ namespace BECore::Migrate {
             }
         }
 
-        /// A file that is only there, a link that points nowhere included: opening it would write where it points
+        /// Whether the name is in use, by a link that points nowhere too: opening such a link would write where it points
         bool IsTaken(const Path& path) {
             return GetFileInfo(path.View()).has_value() || IsSymbolicLink(path.View());
         }

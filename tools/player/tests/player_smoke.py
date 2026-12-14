@@ -452,8 +452,8 @@ def main() -> int:
         (bare / SCENE_CONFIG).unlink()
         (bare / "project.xml").write_text('<project name="Bare" startScene="NoProject"/>\n', encoding="utf-8")
 
-        # The player migrates it with the Python that runs this test
-        os.environ["BAGI_PYTHON"] = sys.executable
+        # The player migrates it in its own process: no Python it could start is there
+        os.environ["BAGI_PYTHON"] = str(work / "no-python")
         older = copy_sample(work / "older")
         originals = turn_back(older)
 
