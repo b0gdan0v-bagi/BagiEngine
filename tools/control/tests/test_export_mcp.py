@@ -14,7 +14,7 @@ mcp = pytest.importorskip("mcp")
 # export_mcp puts tools/agentchat on the path
 import agentchat_mcp  # noqa: E402
 import bagi_mcp  # noqa: E402
-from agentchat_tools import REMOTE_TOOLS  # noqa: E402
+from agentchat_tools import APP_TOOLS  # noqa: E402
 
 SAMPLES = {"string": "a", "integer": 1, "number": 0.5, "boolean": True, "array": [], "object": {}}
 
@@ -41,8 +41,8 @@ def test_a_changed_docstring_makes_the_file_stale(monkeypatch):
     assert export_mcp.main(["--check"]) == export_mcp.EXIT_STALE
 
 
-def test_the_file_serves_the_tools_of_the_remote_profile():
-    assert [tool["name"] for tool in table()["tools"]] == list(REMOTE_TOOLS)
+def test_the_file_serves_the_tools_of_the_editors_own_server():
+    assert [tool["name"] for tool in table()["tools"]] == list(APP_TOOLS)
 
 
 def test_no_guide_topic_has_an_unresolved_include():
@@ -52,9 +52,10 @@ def test_no_guide_topic_has_an_unresolved_include():
 
 def test_a_call_by_the_table_is_the_call_the_python_tool_makes():
     """The C++ server's rule: the arguments are the params, renamed as the tool says, a null left out unless the schema requires the member."""
-    fake = FakeControlServer(lambda method, params: {"png_base64": base64.b64encode(b"png").decode()} if method == "viewport_screenshot" else {})
-    link = agentchat_mcp.EditorLink("127.0.0.1", fake.start(), profile=agentchat_mcp.REMOTE)
-    server = agentchat_mcp.build_server(agentchat_mcp.REMOTE, lambda: link)
+    answers = {"viewport_screenshot": {"png_base64": base64.b64encode(b"png").decode()}, "script_guide": {"text": ""}}
+    fake = FakeControlServer(lambda method, params: answers.get(method, {}))
+    link = agentchat_mcp.EditorLink("127.0.0.1", fake.start(), profile=agentchat_mcp.APP)
+    server = agentchat_mcp.build_server(agentchat_mcp.APP, lambda: link)
 
     async def run() -> None:
         async with mcp.Client(server) as client:

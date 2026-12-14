@@ -13,9 +13,10 @@ namespace BECore {
 
     /// How a tool of the table is served
     CORE_ENUM(McpToolRun, uint8_t,
-              Call,   ///< the control method of the tool's name
-              Guide,  ///< the guide topics of the table, with no editor
-              Image)  ///< the control method, whose `png_base64` is answered as an image
+              Call,         ///< the control method of the tool's name
+              Guide,        ///< the guide topics of the table, with no editor
+              Image,        ///< the control method, whose `png_base64` is answered as an image
+              ScriptGuide)  ///< the control method, whose `text` is answered as it is, after the table's script guide when the call names no `type`
 
     /// An argument the control method names otherwise
     struct McpRename {
@@ -94,6 +95,11 @@ namespace BECore {
         /// The text of a guide topic, null for a topic that is none
         [[nodiscard]] const String* FindTopic(StringView topic) const;
 
+        /// How a script runs, which goes in front of the index a `ScriptGuide` tool answers
+        [[nodiscard]] const String& GetScriptGuide() const {
+            return _scriptGuide;
+        }
+
         /// The names of the topics, `, ` between them
         [[nodiscard]] const String& GetTopicNames() const {
             return _topicNames;
@@ -118,6 +124,7 @@ namespace BECore {
         String _instructions;
         String _chatInstructions;
         String _chatSystemPrompt;
+        String _scriptGuide;
     };
 
 }  // namespace BECore

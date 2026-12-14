@@ -3,7 +3,7 @@
 import re
 
 import agentchat_prompt
-from agentchat_tools import ALLOWED_TOOLS, CONTEXT_TOOLS, REMOTE_TOOLS, SERVER_NAME, TOOL_PREFIX
+from agentchat_tools import ALLOWED_TOOLS, APP_TOOLS, CONTEXT_TOOLS, SERVER_NAME, TOOL_PREFIX
 
 TOOL_NAMES = {name.removeprefix(TOOL_PREFIX) for name in ALLOWED_TOOLS}
 NAMEABLE = TOOL_NAMES | {SERVER_NAME}
@@ -53,8 +53,19 @@ def test_the_prompt_names_the_rules():
 def test_the_editors_own_chat_is_told_only_of_what_its_server_has():
     text = agentchat_prompt.load(sidecar=False)
     named = {word for word in BACKTICKED.findall(text) if IDENTIFIER.fullmatch(word)}
-    assert named <= set(REMOTE_TOOLS) | {SERVER_NAME}, f"not served: {sorted(named - set(REMOTE_TOOLS) - {SERVER_NAME})}"
+    assert named <= set(APP_TOOLS) | {SERVER_NAME}, f"not served: {sorted(named - set(APP_TOOLS) - {SERVER_NAME})}"
+    assert "script_run" not in text
     assert "<!--" not in text and "<!--" not in prompt()
+
+
+def test_the_editors_own_chat_writes_scripts_and_has_the_person_play_them():
+    text = agentchat_prompt.load(sidecar=False)
+    assert "The only code you write is Luau scripts" in text
+    scripts = text[text.index("## Scripts") : text.index("## Saving")]
+    for name in ("script_guide", "script_write", "scene_add_component", "script_log"):
+        assert f"`{name}`" in scripts, name
+    assert "ask the person to press Play" in scripts
+    assert "ask the person to press Play" not in prompt()
 
 
 def test_the_model_is_told_how_a_script_is_attached_and_that_undo_does_not_take_a_write_back():

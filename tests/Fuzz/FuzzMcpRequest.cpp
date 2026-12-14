@@ -35,7 +35,7 @@ namespace BECore::Fuzz {
 {"name":"undo","description":"d","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":true,"endsGroup":true},
 {"name":"viewport_screenshot","description":"d","inputSchema":{"type":"object"},"run":"image","renames":{"max_size":"maxSize"},"writes":false,"endsGroup":false},
 {"name":"guide","description":"d","inputSchema":{"type":"object"},"run":"guide","renames":{},"writes":false,"endsGroup":false}],
-"guide":{"start":"read the tree first"},"hints":{"node_not_found":"read the tree again"},"deniedBuiltIns":["Bash"]})";
+"guide":{"start":"read the tree first"},"scriptGuide":"how a script runs","hints":{"node_not_found":"read the tree again"},"deniedBuiltIns":["Bash"]})";
 
         constexpr const char* kScene = R"(<SceneManager><scenes><scene type="Scene" name="Fuzz"><nodes>
   <node name="Board"><components><component type="TransformComponent" x="1" y="2"/></components><children>

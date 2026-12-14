@@ -37,6 +37,7 @@ import bagi_mcp  # noqa: E402
 import bagi_scripts  # noqa: E402
 from agentchat_group import DEFAULT_LABEL, TurnGroup  # noqa: E402
 from agentchat_tools import (  # noqa: E402
+    APP_TOOLS,
     ARTGEN_TOOLS,
     CONTENT_TOOLS,
     CONTEXT_TOOLS,
@@ -72,12 +73,25 @@ Context: editor_selection (what is selected), viewport_screenshot (the Viewport'
 Not served: image generation, the game's files, scripts, edit groups, running the game.
 """
 
-# The editor's own chat, served by the editor itself (tools/control/export_mcp.py): the remote list, but a turn of the chat is one history step
-CHAT_INSTRUCTIONS = """\
-Edits the content of the running BagiEngine editor (the scene, node files, screens, configs, the sprite library) through its control API.
-Call guide() first. Read (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. The edits of a turn are one step of the editor's history: the server opens it at your first edit and commits it when the turn ends or before undo, redo and the saves.
+# The scripts of the editor's own server, which does not play the game: both of its instructions say this
+_APP_SCRIPTS = "Scripts: script_guide (the API, read it first), script_list, script_read, script_write (a Luau file under assets/, on disk at once and not undone), script_reload, script_log. The game is not run from here: ask the person to press Play, then read script_log."
+
+# The editor's own MCP server, which the editor serves itself (tools/control/export_mcp.py)
+APP_INSTRUCTIONS = f"""\
+Edits the content of your running BagiEngine editor (the scene, node files, screens, configs, the sprite library) and writes its Luau scripts, through its control API.
+Call guide() first. Read (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. Each write is its own step of the editor's history and undo takes one back; save (scene_save, doc_save) only when asked.
+{_APP_SCRIPTS}
 Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture).
-Not served: image generation, the game's files, scripts, running the game.
+Not served: image generation, the game's files, edit groups, running the game.
+"""
+
+# The editor's own chat over that server: a turn of the chat is one history step
+CHAT_INSTRUCTIONS = f"""\
+Edits the content of the running BagiEngine editor (the scene, node files, screens, configs, the sprite library) and writes its Luau scripts, through its control API.
+Call guide() first. Read (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. The edits of a turn are one step of the editor's history: the server opens it at your first edit and commits it when the turn ends or before undo, redo and the saves.
+{_APP_SCRIPTS}
+Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture).
+Not served: image generation, the game's files, running the game.
 """
 
 # No host, port or reason: they are the gateway's own, and the person at the other end can act on none of them
@@ -95,11 +109,14 @@ class Profile:
     tools: tuple[str, ...]
     instructions: str
     not_reachable: str  # may name {host}, {port} and {reason}
+    guide: str  # the profile of bagi_guide.py its `guide` tool serves
     remote: bool = False
 
 
-STDIO = Profile(CONTENT_TOOLS + ARTGEN_TOOLS + SCRIPT_TOOLS + CONTEXT_TOOLS + GUIDE_TOOLS, INSTRUCTIONS, NOT_REACHABLE)
-REMOTE = Profile(REMOTE_TOOLS, REMOTE_INSTRUCTIONS, REMOTE_NOT_REACHABLE, remote=True)
+STDIO = Profile(CONTENT_TOOLS + ARTGEN_TOOLS + SCRIPT_TOOLS + CONTEXT_TOOLS + GUIDE_TOOLS, INSTRUCTIONS, NOT_REACHABLE, bagi_guide.APP)
+REMOTE = Profile(REMOTE_TOOLS, REMOTE_INSTRUCTIONS, REMOTE_NOT_REACHABLE, bagi_guide.EDITOR, remote=True)
+# What the editor's own server is generated from; no Python program serves it. Like the gateway it sees no end of a turn
+APP = Profile(APP_TOOLS, APP_INSTRUCTIONS, NOT_REACHABLE, bagi_guide.APP, remote=True)
 
 # The session of the call that runs in this thread or task
 _CALL_SESSION: ContextVar[GameSession | None] = ContextVar("agentchat_call_session", default=None)
@@ -317,13 +334,18 @@ def make_context_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
     return {"editor_selection": editor_selection, "viewport_screenshot": viewport_screenshot, "view_variant": view_variant, "game_docs": game_docs}
 
 
-@reports_refusals
-def guide(topic: str = "start") -> str:
-    """How to use these tools; read it first. No topic: what the engine is, the workflow and the list of topics.
+def make_guide_tool(profile: str) -> Callable[..., str]:
+    """The `guide` tool over the topics of one profile of bagi_guide.py."""
 
-    topic: "content", "bindings" and the others the start topic lists.
-    """
-    return bagi_guide.read(topic, bagi_guide.EDITOR)
+    @reports_refusals
+    def guide(topic: str = "start") -> str:
+        """How to use these tools; read it first. No topic: what the engine is, the workflow and the list of topics.
+
+        topic: "content", "bindings" and the others the start topic lists.
+        """
+        return bagi_guide.read(topic, profile)
+
+    return guide
 
 
 def build_server(profile: Profile, current_link: Callable[[], EditorLink]) -> MCPServer:
@@ -332,6 +354,7 @@ def build_server(profile: Profile, current_link: Callable[[], EditorLink]) -> MC
         bagi_mcp.session = SessionRouter(bagi_mcp.session)
     server = MCPServer(SERVER_NAME, instructions=profile.instructions, subscriptions=False if profile.remote else None)
     own_tools = {**make_artgen_tools(current_link), **make_script_tools(current_link), **make_context_tools(current_link)}
+    guide = make_guide_tool(profile.guide)
     for name in profile.tools:
         if name in GUIDE_TOOLS:
             server.add_tool(guide, name=name)  # not `served`: it reads no editor

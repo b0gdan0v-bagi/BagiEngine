@@ -1,7 +1,7 @@
 """The system prompt of the agent (tools/agentchat/system_prompt.md), read from the file beside this one.
 
 One text serves two chats. What a `<!-- sidecar -->` ... `<!-- /sidecar -->` pair of lines encloses needs the Python sidecar (the art tools, the file
-tools, the scripts): the editor's own chat, which tools/control/export_mcp.py writes the prompt for, gets the text without it, and with what a
+tools, `script_run`): the editor's own chat, which tools/control/export_mcp.py writes the prompt for, gets the text without it, and with what a
 `<!-- editor -->` ... `<!-- /editor -->` pair encloses, which the sidecar does not get.
 """
 

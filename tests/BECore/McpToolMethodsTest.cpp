@@ -20,6 +20,7 @@
 #include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/EditorStateControl.h>
 #include <Common/EngineEnvironment.h>
+#include <LuauHost/ScriptControl.h>
 #include <Widgets/SceneEditor/EditorSelectionControl.h>
 #include <Widgets/Viewport/ViewportCapture.h>
 #include <Widgets/Viewport/ViewportControl.h>
@@ -56,6 +57,7 @@ namespace BECore::Tests {
         RegisterEditorStateControl(service, panels);
         RegisterEditorSelectionControl(service);
         RegisterViewportControl(service, viewport);
+        RegisterScriptControl(service);
 
         const auto methods = service.GetMethods();
         for (const McpTool& tool : (*table)->GetTools()) {

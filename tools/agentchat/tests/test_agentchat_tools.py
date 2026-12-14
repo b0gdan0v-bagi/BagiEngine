@@ -10,6 +10,7 @@ import pytest
 import agentchat_tools
 from agentchat_tools import (
     ALLOWED_TOOLS,
+    APP_TOOLS,
     ARTGEN_TOOLS,
     CONTENT_TOOLS,
     CONTEXT_TOOLS,
@@ -126,6 +127,11 @@ def test_the_remote_tools_are_the_content_tools_two_context_tools_and_the_guide_
     assert REMOTE_TOOLS == tuple(name for name in CONTENT_TOOLS if not name.startswith("script_")) + REMOTE_CONTEXT_TOOLS + GUIDE_TOOLS
     assert not set(REMOTE_TOOLS) & {*ARTGEN_TOOLS, *SCRIPT_TOOLS, "view_variant", "game_docs", "edit_begin", "edit_commit", "edit_rollback", *FORBIDDEN}
     assert not [name for name in REMOTE_TOOLS if name.startswith("script_")], "a client over a network writes no code into the editor's game"
+
+
+def test_the_editors_own_server_adds_the_scripts_and_their_guide_and_neither_a_run_nor_art_file_or_group_tools():
+    assert APP_TOOLS == CONTENT_TOOLS + ("script_guide",) + REMOTE_CONTEXT_TOOLS + GUIDE_TOOLS
+    assert not set(APP_TOOLS) & {*ARTGEN_TOOLS, "script_run", "view_variant", "game_docs", "edit_begin", "edit_commit", "edit_rollback", *FORBIDDEN}
 
 
 def test_no_tool_that_runs_or_drives_a_game_is_allowed():

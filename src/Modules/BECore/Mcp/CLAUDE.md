@@ -19,6 +19,7 @@ What an agent's MCP client says, answered over the control service, with no sock
 - A notification does nothing, a `tools/call` without an `id` too.
 - An unknown tool and a bad shape are JSON-RPC errors. A refusal of the editor is a **result** with `isError` and the text `code: message` plus the hint of the code, which is what a model can act on.
 - `tools/call` passes `arguments` on as the params of the method, with the table's renames; a `null` argument is left out unless the schema requires it (`scene_move_node.parent`: the scene root). The method judges the values.
+- A row's `run` says how a call is answered: the method's result as JSON, a guide topic of the table, the method's picture, or (`script_guide`) the method's text as it is, after the table's `scriptGuide` when the call named no type.
 - A transport may stand round the post of a call (`McpCallGuard`): post calls of its own around it, or refuse it by not running the post, which the protocol answers as a refused result.
 - A call answers when the control service does, after frames for a deferred one, on the main thread; a destroyed service never answers, so the transport bounds its wait.
 
