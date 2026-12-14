@@ -49,7 +49,7 @@ A game keeps no copy of the skills. It links the engine's by symlink, as [NEW_GA
 |-------|--------------|
 | [`cpp-senior-programmer`](../../.claude/skills/cpp-senior-programmer/SKILL.md) | a map of which `CLAUDE.md` to read and which file to copy for a C++ task |
 | [`script-port`](../../.claude/skills/script-port/SKILL.md) | moves a mechanic from a Luau script to a C++ component and checks that both answer the same; also takes a prototype from a web page into a game of its own |
-| [`artgen`](../../.claude/skills/artgen/SKILL.md) | makes a sprite or a sound through the editor's Generate panel and puts the one you choose into the game |
+| [`artgen`](../../.claude/skills/artgen/SKILL.md) | makes a sprite or a sound through the editor's Generate panel and puts the one you choose into the game. A 3D model needs a preset of your own game, since the engine has none; a model somebody else made goes in with their credit |
 
 ### Look after the agents' own docs
 

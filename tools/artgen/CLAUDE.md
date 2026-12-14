@@ -12,7 +12,7 @@ The image generator of the games' art is **ComfyUI**, today on the owner's Windo
 | `comfyui/CLAUDE.md` | The setup, what may enter the manifest, the health check and the panel's setup actions |
 | `comfyui_check.py` | The health check: reachable, version, devices, every manifest model present; `--generate` makes one image; `--json` for the service and the editor panel |
 | `artgen_bridge.py` | The link to the editor's Generate panel: a control API client that pulls requests (`artgen_poll`) and reports progress, images and the end |
-| `headless_check.py` | The flow of the skill `/artgen` in a headless editor with the bridge on `--generator fake`: Generate, a set, a pick, a Gemini preset, and with `--accept SPRITE` / `--accept-sound NAME` an Accept (undone afterwards, the game's library included). Exit 0 / 1, 77 (no executable, a build without the editor) |
+| `headless_check.py` | The flow of the skill `/artgen` in a headless editor with the bridge on `--generator fake`: Generate, a set, a pick, models, a Gemini preset, and with `--accept`, `--accept-sound` or `--accept-model` an Accept (undone afterwards, the game's library included). Exit 0 / 1, 77 (no executable, a build without the editor) |
 | `artgen.py` | The service on the command line: `status [--provider NAME]`, `presets`, `generate` (`--json` prints one progress event per line, then `done`; `--min-pass` / `--extra`; `--reference-image` with `--reference-mode` / `--reference-weight`, the image alone meaning `init`; `--max-cost`), `check <png or glb>... [--preset NAME]`, `pipeline` (the CI block of a game, `--check`), `accept --ci-run N`, `stock <glb>` (`model3d/CLAUDE.md`) |
 | `artgen_service.py` | `generate(request, generator, on_progress, cancel)`: N images of one preset and subject, each written with its provenance as soon as it is there |
 | `artgen_preset.py` | Presets: load and check them (`parse_preset` on a file's content or a draft's), find them in the game and the engine (`find_presets`) |
@@ -105,7 +105,7 @@ The contract is the editor's (`src/Widgets/ArtGen/CLAUDE.md`, "The contract"): t
 
 ```bash
 python -m pytest tools/artgen/tests        # .venv/bin/python on macOS
-python tools/artgen/headless_check.py build/macos-debug/bin/BagiStress [--accept NAME] [--accept-sound NAME]
+python tools/artgen/headless_check.py build/macos-debug/bin/BagiStress [--accept NAME] [--accept-sound NAME] [--accept-model NAME]
 ```
 
 The `artgen_*` methods answer at once and never wait for a frame (`src/Widgets/ArtGen/CLAUDE.md`, "Lifetime and threads"), so a headless editor on the manual clock needs no `step`. `headless_check.py` is the proof and runs in the tests when a Debug `BagiStress` is built. An Accept writes into the game's real `assets/artgen/` and `config/TextureLibrary.xml` (the editor cannot be given another game root), so the flags are off by default; BagiStress has no library, so `accepting_into` lays an empty one down and gives the folders back (the tests of `accept` use it too).
