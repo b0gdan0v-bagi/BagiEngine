@@ -1,6 +1,6 @@
 # tools/export
 
-Turns a game into a folder that runs without the sources or the build: a desktop package, a macOS app of the editor or a web page. Python, standard library only. `export.py` is the command, `package_desktop.py`, `package_app.py` and `package_web.py` the packaging, `scenes.py` what it leaves out.
+Turns a game into a folder that runs without the sources or the build: a desktop package, a package of the editor (macOS app, Windows folder) or a web page. Python, standard library only. `export.py` is the command, `package_desktop.py`, `package_app.py`, `package_windows.py` and `package_web.py` the packaging, `scenes.py` what it leaves out.
 
 ## Command
 
@@ -13,9 +13,9 @@ export.py serve --dir <web package> [--port <p>] [--open] [--cancel-on-stdin-clo
 ```
 
 - `--exe` takes the executable of a build (what a running editor knows of itself): the first `CMakeCache.txt` above it names the project, its file name the target. A packaged executable has none and cannot export.
-- **Build folder** `<project>/build/export/<preset>`, tests off, never the preset's own `build/<preset>`: building there would overwrite the editor that runs the export. So the first export is a full build. The desktop preset is the host's Ninja preset of `--config` (macOS or Windows; another host needs `--preset`), the web one `web-<config>` on every host ("Web target").
+- **Build folder** `<project>/build/export/<preset>` (`<preset>-app` with `--app`, whose definitions would stay in the cache for a plain export), tests off, never the preset's own `build/<preset>`: building there would overwrite the editor that runs the export. So the first export is a full build. The desktop preset is the host's Ninja preset of `--config` (macOS or Windows; another host needs `--preset`), the web one `web-<config>` on every host ("Web target").
 - **Output** `--out`, by default `<project>/dist/<target>-<config>`, on the web `<project>/dist/<target>-web-<config>`.
-- `run` (desktop packages only) starts the executable the marker names with `--game`, the package as its working folder, detached and with no standard streams; the app of `--app` without `--game`, since it is the editor.
+- `run` (desktop packages only) starts the executable the marker names with `--game`, the package as its working folder, detached and with no standard streams; a package of `--app` without `--game`, since it is the editor.
 
 ## Serving a web package
 
@@ -60,7 +60,7 @@ Only the libraries the manifest lists travel: a game that links shared libraries
 
 ## The macOS app
 
-`export.py build --project . --target BagiPlayer --config release --app` (macOS only, no `--exclude-scene`) makes the editor as one download. The build takes the preset `macos-release-editor` (`macos-debug` for `--config debug`; a plain release build has no editor), for Apple silicon and the oldest system of `MINIMUM_SYSTEM`. The output is `<project>/dist/<target>-app`:
+`export.py build --project . --target BagiPlayer --config release --app` (no `--exclude-scene`) makes the editor as one download for the host: on macOS the app below, on Windows "The Windows package". The build takes the preset `macos-release-editor` (`macos-debug` for `--config debug`; a plain release build has no editor), for Apple silicon and the oldest system of `MINIMUM_SYSTEM`. The output is `<project>/dist/<target>-app`:
 
 | In the output | What |
 |---------------|------|
@@ -74,6 +74,20 @@ The order of the steps matters:
 1. Copy. 2. Delete every search path of the binaries that is not relative (`install_name_tool`): the build's point into the checkout, where the friend's machine has nothing and the builder's would hide a missing library; a dependency that is neither a system library nor in `Contents/MacOS` is refused. 3. Sign the binaries ad hoc, libraries first: the system kills a program changed after its signature. 4. Run the app's executable `--cook=<temp> --cook-verify` and copy only the `.shaderbin` files beside their sources, because a friend's machine has no `slangc` or `spirv-cross`; the configs stay XML, which the editor's panels edit. 5. Only then write `content/platform/config/`, which the cook must not read: `macos/config/` (Metal through `SdlGpuRendererBackend`, so no Vulkan driver) and, with `--release-url`, `ReleaseConfig.xml` (`src/Widgets/EditorLayout/CLAUDE.md`, "The check for a newer release"). 6. Sign the bundle, verify it, zip it.
 
 The signature has no identity and nothing is notarised, so a downloaded app is opened past Gatekeeper by hand. The safety of the output folder and the output lines are those of the other packages. `Info.plist` is written by hand: `plistlib` needs `pyexpat` ("Scenes left out").
+
+## The Windows package
+
+The same command on Windows. The build takes `windows-clang-release` (`windows-clang-debug`) with the editor on and everything inside the executable: the static release C runtime, SDL, SDL_image and its codecs (the shape of the mixin `asan-windows-crt` of `CMakePresets.json`), because a clean Windows has no compiler runtime. In `<project>/dist/<target>-app`:
+
+| In the output | What |
+|---------------|------|
+| `BagiEngine/` | `BagiEngine.exe` (the target's executable under this name), its libraries (`vulkan-1.dll`), `THIRD_PARTY_NOTICES.txt`, `bagi-package.txt` with the second line `editor`, `content/` as in the app |
+| `BagiEngine-<engine version>-windows-x64.zip` | that folder under its name; unsigned, no installer |
+| `bagi-package.txt` | the marker of `run`; its first line is the executable in the folder |
+
+1. Copy the program. 2. Refuse, before the long copies, a binary that would not load on a friend's machine: `pe_imports.py` reads what the exe and every library import (delay loads too). Refused are a compiler runtime by name and, when the package does not hold it, a DLL that lies beside the build's executable or the Vulkan loader, which Windows has only with a GPU driver. No allow list of Windows' own libraries: an incomplete one would refuse a good package. 3. Copy the content. 4. Cook the shaders with the packaged executable. 5. Write `content/platform/config/`: `windows/config/` (Vulkan, the SDL renderer when it cannot start) and `ReleaseConfig.xml`. 6. Zip.
+
+Nothing of this has run on Windows yet.
 
 ## Scenes left out
 
@@ -99,4 +113,4 @@ The checks compare the folders themselves, not their spelling, so a link or anot
 
 ## Tests
 
-`.venv/bin/python -m pytest tools/export/tests`: a fake built game in a temp folder and a fake runner for the commands (and a fake `otool` for the app); no build is made. The cancel cases start real processes, the serve cases a real server on a free port.
+`.venv/bin/python -m pytest tools/export/tests`: a fake built game in a temp folder and a fake runner for the commands (a fake `otool` for the app, a fake import reader for the Windows package); no build is made. The cancel cases start real processes, the serve cases a real server on a free port.
