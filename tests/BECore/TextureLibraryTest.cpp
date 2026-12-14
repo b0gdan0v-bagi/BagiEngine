@@ -688,6 +688,22 @@ namespace BECore::Tests {
         EXPECT_EQ(library.MipsFor("assets/unnamed.png"_intern), TextureMips::Full());
     }
 
+    TEST(TextureLibraryTest, OneSpriteThatSaysNoCompressionSpeaksForItsWholeFileAndTheAttributeRoundTrips) {
+        TextureLibrary library;
+        ASSERT_NO_FATAL_FAILURE(LoadInto(library, R"(<root><sprites>
+            <sprite name="Silent" texturePath="pixels.png"/>
+            <sprite name="Off" texturePath="pixels.png" compress="false"/>
+            <sprite name="On" texturePath="photo.png" compress="true"/>
+        </sprites></root>)"));
+        TextureLibrary copy;
+        ASSERT_NO_FATAL_FAILURE(LoadInto(copy, WriteToString(library)));
+
+        EXPECT_FALSE(copy.CompressFor("pixels.png"_intern));
+        EXPECT_TRUE(copy.CompressFor("photo.png"_intern));
+        EXPECT_TRUE(copy.CompressFor("unnamed.png"_intern));
+        EXPECT_FALSE(copy.GetSprite("Silent"_intern)->compress.has_value()) << "written only when given";
+    }
+
     TEST(TextureLibraryTest, APackedAtlasHasAsManyLevelsAsItsPaddingKeepsApart) {
         /// The padding of the pack record and the levels the atlas may have
         constexpr Array<Pair<int, uint32_t>, 7> kCases{{{-1, 1}, {0, 1}, {1, 1}, {2, 2}, {3, 2}, {4, 3}, {8, 4}}};

@@ -789,9 +789,10 @@ endif()
 # Application loop, widgets and the editor UI. Linked into every game executable.
 add_subdirectory(${BAGI_ENGINE_DIR}/src)
 
-# The cook of the textures; it needs the Basis Universal encoder, which only a desktop builds
+# The cook of the textures and its program; it needs the Basis Universal encoder, which only a desktop builds
 if(NOT ENGINE_TARGET_WEB AND NOT ENGINE_TARGET_MOBILE)
     add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/TextureCook)
+    add_subdirectory(${BAGI_ENGINE_DIR}/tools/textures)
 endif()
 
 # The content migration as a program of a checkout; the web and a phone have no checkout to migrate

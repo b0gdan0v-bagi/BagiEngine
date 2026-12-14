@@ -121,6 +121,10 @@ namespace BECore {
         return Format("cook {} mips {} size {} sha256 {}", kTextureCookVersion, mips.GetMaxLevels(), source.size(), HexDigest(source));
     }
 
+    bool HasCookedSourceKey(Span<const uint8_t> file) {
+        return FindKeyValue(file, kCookedSourceKeyName).has_value();
+    }
+
     std::expected<void, String> SealCookedTexture(Span<uint8_t> file) {
         const auto value = FindKeyValue({file.data(), file.size()}, kCookedDigestKeyName);
         if (!value || value->size != kCookedDigestLength) {

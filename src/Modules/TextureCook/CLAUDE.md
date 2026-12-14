@@ -18,3 +18,18 @@ A level smaller than a block, or with a side that is no multiple of 4, is padded
 ## Using it
 
 `EncodeCookedTexture()` (`TextureCook/TextureEncoder.h`) takes the pixels, their `MipChain` and the source key. `CookedTexture::Open()` then `ReadBlocks()` (`BlockImage`, a `TextureBlockFormat`) or `ReadRgba()`; neither gives more levels than the file has.
+
+## The folder cook
+
+```bash
+cmake --build --preset macos-debug --target BagiTextureCook
+build/macos-debug/bin/BagiTextureCook engine . [--force]   # a game, from its root; the engine alone: `.`
+```
+
+The roots are content roots, the lowest layer first; the pictures the texture loaders read under each `<root>/assets/` are cooked (`CookTextureFolders()`, `TextureCook/TextureFolderCook.h`). Nothing runs it: a game runs it before an export, and whether it commits the cooked files is its choice.
+
+- **The library** is `config/TextureLibrary.xml` of the highest root that has one, as a game's file wins at run time. It says a picture's mip limit and, with `compress="false"`, that it stays as it is.
+- **Stays RGBA8**, reported with the reason: opted out, or a side that is no multiple of 4 (WebGL and Direct3D take block textures of whole blocks only).
+- **Only its own files** (a KTX2 with `BagiSource`, `HasCookedSourceKey()`) are written over or removed. It removes one whose picture is gone or stays RGBA8 now; a foreign file in the place of a cooked one fails that picture.
+- A file whose key is current is left alone; a damaged one is cooked again. A write goes through a temporary file and a rename.
+- Exit 0; 1 when a picture failed (the others are cooked); 2 for bad arguments, a root or a library that cannot be read.

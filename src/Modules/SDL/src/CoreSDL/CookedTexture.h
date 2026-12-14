@@ -34,6 +34,9 @@ namespace BECore {
     /// its own key is this text
     [[nodiscard]] String CookedSourceKey(Span<const uint8_t> source, TextureMips mips);
 
+    /// Whether @p file is a KTX2 file with the source key of the cook, whole or damaged: what the cook may write over or remove
+    [[nodiscard]] bool HasCookedSourceKey(Span<const uint8_t> file);
+
     /// The last step of the writer: the digest of @p file goes into the value of its kCookedDigestKeyName key
     [[nodiscard]] std::expected<void, String> SealCookedTexture(Span<uint8_t> file);
 

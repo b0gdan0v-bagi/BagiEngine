@@ -20,6 +20,7 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | `changelog` | engine version and changelog fragments |
 | `migrate` | rewrites a game's content files to the engine's format: `migrate.py` builds and runs `BagiMigrate` |
 | `schema` | XSDs of the config files and script stubs (LuaLS) from reflection |
+| `textures` | `BagiTextureCook`, the C++ program that cooks the pictures of content roots into KTX2 files (`src/Modules/TextureCook/CLAUDE.md`) |
 | `skeleton` | offline converters into `*.skeleton.xml` (the Spine JSON export and glTF `.glb`) and the script of the sample skeleton (`skeleton/CLAUDE.md`) |
 | `tables` | CSV sheets (a Google Sheet by its link) of balance data to generated, checked XML configs of reflected types (`tables.py fetch` / `import` / `export` / `check`) |
 | `codemod` | moves `eastl::` / `std::` names to the `BECore` aliases; `log`: `LOG_X(Format(...))` to `LOG_X("...", args)` |

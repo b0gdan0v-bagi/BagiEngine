@@ -508,8 +508,9 @@ namespace BECore {
         if (existing == nullptr) {
             return entry;
         }
-        // The author's opt-out stays with the sprite: new pixels are still the same kind of picture
+        // The author's opt-outs stay with the sprite: new pixels are still the same kind of picture
         entry.mipmaps = existing->mipmaps;
+        entry.compress = existing->compress;
         if (!existing->atlas.has_value()) {
             return entry;
         }
