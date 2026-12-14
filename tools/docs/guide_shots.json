@@ -217,6 +217,16 @@
       ],
       "about": "BagiDemo at the second step of its tour: the dim, the Burst button framed and pointed at, the plate with the text and Skip",
       "maxSize": 800
+    },
+    {
+      "name": "skeleton",
+      "exe": "BagiDemo",
+      "window": "1280x720",
+      "contentOverlay": "docs/guide/examples/skeleton",
+      "steps": [
+        ["step", {"frames": 20, "dt": 0.016}]
+      ],
+      "about": "BagiDemo on the example of the skeleton page (docs/guide/examples/skeleton) at frame 20: one puppet walks and waves, the other stands in the knight skin"
     }
   ]
 }
