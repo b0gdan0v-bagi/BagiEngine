@@ -28,4 +28,17 @@ if(ENGINE_BUILD_TESTS)
     )
     be_add_game_control_tests(BagiPlayer SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/player_smoke.py)
     be_add_game_cook_test(BagiPlayer)
+    # The macOS app of the editor, made from this build and run as on a friend's Mac (tools/export/CLAUDE.md, "The macOS app"). Not for a
+    # sanitizer build, whose runtime library an app does not carry
+    if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND Python3_FOUND AND ENGINE_WITH_REMOTE_CONTROL AND NOT ENGINE_SANITIZE AND NOT ENGINE_FUZZ AND NOT CMAKE_CONFIGURATION_TYPES)
+        add_test(NAME BagiEditorAppSmoke COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/app_smoke.py --exe $<TARGET_FILE:BagiPlayer>)
+        # TIMEOUT: the shaders of the app are cooked anew on a machine whose shader cache is empty
+        set_tests_properties(BagiEditorAppSmoke PROPERTIES
+            SKIP_RETURN_CODE 77
+            TIMEOUT 300
+            RESOURCE_LOCK bagi_control_smoke
+            LABELS "smoke;extended"
+            ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
+        )
+    endif()
 endif()
