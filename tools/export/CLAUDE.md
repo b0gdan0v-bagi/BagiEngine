@@ -87,7 +87,7 @@ The same command on Windows. The build takes `windows-clang-release` (`windows-c
 
 1. Copy the program. 2. Refuse, before the long copies, a binary that would not load on a friend's machine: `pe_imports.py` reads what the exe and every library import (delay loads too). Refused are a compiler runtime by name and, when the package does not hold it, a DLL that lies beside the build's executable or the Vulkan loader, which Windows has only with a GPU driver. No allow list of Windows' own libraries: an incomplete one would refuse a good package. 3. Copy the content. 4. Cook the shaders with the packaged executable. 5. Write `content/platform/config/`: `windows/config/` (Vulkan, the SDL renderer when it cannot start) and `ReleaseConfig.xml`. 6. Zip.
 
-Nothing of this has run on Windows yet.
+Nothing of this has run on Windows yet; `BagiEditorFlatAppSmoke` (`tools/player/CLAUDE.md`, "Tests") runs the layout from a build of the host.
 
 ## Scenes left out
 
