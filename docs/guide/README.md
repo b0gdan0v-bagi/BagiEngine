@@ -37,6 +37,7 @@ A guide for a person who is new to the engine. Each page is one task, done from 
 22. [Physics](physics.md): run the demo's 2D and 3D physics scenes, pour objects with a click and with the control API, read a ball as a body and a collider, make a hull and a mesh collider from a model, and read what the world did.
 23. [Animation clips](animation-clips.md): make a badge pulse from a file of tracks, with an event, a clip inside a clip, a particle effect and a sound on the same line of time, and see what a mistyped path leaves in the log.
 24. [Connect your coding agent](agent-setup.md): give Claude Code, opencode or Cursor the engine's MCP server, and ask the agent for a small game.
+25. [The editor as a Mac app](editor-app.md): package the editor as one zip, open it on another Mac, make a project and connect an agent, with no build there.
 
 ## Where to start
 
