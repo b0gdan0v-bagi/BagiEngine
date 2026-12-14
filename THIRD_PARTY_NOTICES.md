@@ -37,6 +37,10 @@ rows to the file. A row that ships without a licence file is a to-do for "Open p
 | `src/Modules/JoltPhysics` | Jolt Physics (Jorrit Rouwe) | 5.7.0 | MIT | `src/Modules/JoltPhysics/LICENSE` | ships |
 | `src/Modules/Luau` | Luau, the VM and the compiler (Roblox) | 0.750 | MIT | `src/Modules/Luau/LICENSE.txt` | ships |
 | `src/Modules/Luau` | The parts of Lua 5.1 inside Luau (Lua.org, PUC-Rio) | those of Luau 0.750 | MIT | `src/Modules/Luau/lua_LICENSE.txt` | ships |
+| `src/Modules/basisu` | Basis Universal transcoder (Binomial LLC) | 2.50 | Apache 2.0 | `src/Modules/basisu/LICENSE` | ships |
+| `src/Modules/basisu` | The attribution notices of Basis Universal, which its licence asks to keep with it | 2.50 | Apache 2.0 | `src/Modules/basisu/NOTICE` | ships |
+| `src/Modules/basisu/zstd` | Zstandard (Meta), bundled with Basis Universal | 1.5.7 | BSD 3-Clause | `src/Modules/basisu/zstd/LICENSE` | ships |
+| `src/Modules/basisu/encoder` | Basis Universal encoder with what it bundles: `3rdparty/` (the Android ASTC decoder, Apache 2.0; TinyEXR and its readers, BSD 3-Clause; TinyDDS and QOI, MIT), jpgd (public domain or Apache 2.0) and pvpngreader (public domain) | 2.50 | Apache 2.0; the bundled files as listed, each in its header | `src/Modules/basisu/LICENSE` | build only (the desktop tool that cooks textures) |
 | `src/Modules/tracy` | Tracy Profiler client (Bartosz Taudul) | 0.15.0 | BSD 3-Clause; its `libbacktrace` BSD 3-Clause | `src/Modules/tracy/LICENSE` | ships if `ENGINE_PROFILER_TRACY` (profile builds only) |
 | `src/Widgets/Icons/IconsLucide.h` | IconFontCppHeaders (Juliette Foucaut, Doug Binks) | commit 780f044 | zlib | `src/Widgets/Icons/IconsLucide.h` (its header) | ships with the editor |
 | `external/SDL` | SDL 3 (Sam Lantinga and contributors) | release-3.2.0 | zlib (its `src/hidapi` is used under its BSD option) | `external/SDL/LICENSE.txt` | ships |
