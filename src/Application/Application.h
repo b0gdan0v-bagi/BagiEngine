@@ -22,6 +22,7 @@ namespace BECore {
     struct CookRequest;
 #if BE_WITH_REMOTE_CONTROL
     class WebSocketServer;
+    class McpServer;
 #endif
 
     class Application : public Singleton<Application>, public SubscriptionHolder {
@@ -85,6 +86,12 @@ namespace BECore {
         /// StartControlServerRequestEvent: the default port, else a free one; the reason of a failure goes to the log
         void OnStartControlServerRequest();
 #endif
+#if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
+        /// Starts the editor's MCP server on @p port, without one on the default port or a free one. False, with the reason in the log, when it cannot
+        bool StartMcpServer(Optional<uint16_t> port);
+        /// StartMcpServerRequestEvent
+        void OnStartMcpServerRequest();
+#endif
 
         bool _isRunning = false;
         bool _coreStarted = false;  // the core services are up: a shutdown is the whole Cleanup()
@@ -100,6 +107,9 @@ namespace BECore {
         Vector<String> _arguments;
 #if BE_WITH_REMOTE_CONTROL
         UniquePtr<WebSocketServer> _controlServer;
+#endif
+#if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
+        UniquePtr<McpServer> _mcpServer;  // the editor's (`--mcp`)
 #endif
 #if BE_CONTROL_LINK
         UniquePtr<ControlLink> _controlLink;  // a web Debug page that was asked to dial the bridge

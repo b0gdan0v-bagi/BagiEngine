@@ -21,7 +21,9 @@ namespace BECore {
                                             ControlFlagFields::kDensity,
                                             ControlFlagFields::kBackend,
                                             ControlFlagFields::kHiddenWindow,
-                                            ControlFlagFields::kIdleExit};
+                                            ControlFlagFields::kIdleExit,
+                                            ControlFlagFields::kMcp,
+                                            ControlFlagFields::kMcpPort};
 
         /// The paths of the ApplicationConfig fields that are control settings (the names of the attributes)
         bool IsControlField(StringView path) {
@@ -96,6 +98,8 @@ namespace BECore {
         settings.windowSize = flags._window;
         settings.density = flags._density;
         settings.hiddenWindow = flags._hiddenWindow;
+        settings.mcp = flags._mcp;
+        settings.mcpPort = flags._mcpPort;
         if (const Optional<CommandLineArgument> backend = commandLine.Find(ControlArguments::kBackend)) {
             const Optional<RenderBackendChoice> parsed = ParseRenderBackend(flags._backend);
             if (!parsed) {
@@ -108,6 +112,9 @@ namespace BECore {
 
         if (commandLine.Find(ControlArguments::kControlPort) && !settings.enabled) {
             return std::unexpected(InvalidSetting(Format("{}=N has no effect without {}", ControlArguments::kControlPort, ControlArguments::kControl)));
+        }
+        if (settings.mcpPort && !settings.mcp) {
+            return std::unexpected(InvalidSetting(Format("{}=N has no effect without {}", ControlArguments::kMcpPort, ControlArguments::kMcp)));
         }
         if (settings.manualClock && !settings.enabled) {
             return std::unexpected(InvalidSetting(Format("{} needs {}: without the control API nobody could step the game", ControlArguments::kManualClock, ControlArguments::kControl)));

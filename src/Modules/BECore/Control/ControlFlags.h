@@ -19,11 +19,13 @@ namespace BECore {
         inline constexpr StringView kBackend = "backend";
         inline constexpr StringView kHiddenWindow = "hiddenWindow";
         inline constexpr StringView kIdleExit = "idleExit";
+        inline constexpr StringView kMcp = "mcp";
+        inline constexpr StringView kMcpPort = "mcpPort";
     }  // namespace ControlFlagFields
 
     /**
      * @brief The control settings that exist only as command-line flags (`--replay=FILE`, `--replay-exit`, `--window=WxH`,
-     *        `--density=D`, `--backend=NAME`, `--hidden-window`, `--idle-exit=SECONDS`), read by a CommandLineDeserializer in ResolveControlSettings.
+     *        `--density=D`, `--backend=NAME`, `--hidden-window`, `--idle-exit=SECONDS`, `--mcp`, `--mcp-port=N`), read by a CommandLineDeserializer in ResolveControlSettings.
      *
      * They are not attributes of ApplicationConfig.xml: a new attribute would change a public format. Every field has the value of
      * "not given"; the combination rules and the limits are ResolveControlSettings's.
@@ -40,6 +42,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool _hiddenWindow = false;
         /// Optional: 0 is a value of its own (no limit), unlike "not given"
         BE_REFLECT_FIELD Optional<uint32_t> _idleExit;
+        BE_REFLECT_FIELD bool _mcp = false;
+        BE_REFLECT_FIELD Optional<uint16_t> _mcpPort;
     };
 
     namespace Ser {

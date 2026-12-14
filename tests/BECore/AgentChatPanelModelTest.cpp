@@ -12,6 +12,7 @@
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/AgentChat/AgentChatLaunch.h>
 #include <Widgets/AgentChat/AgentChatPanelModel.h>
+#include <Widgets/AgentChat/AgentChatRunner.h>
 #include <Widgets/AgentChat/AgentChatSession.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
@@ -65,14 +66,17 @@ namespace BECore::Tests {
             Vector<String> texts;
         };
 
-        /// The panel's model over a session, a control service and a clock of its own; the sidecar's start and the control API's are fakes
+        /// The panel's model over a session, a control service, a runner and a clock of its own; what Start does outside them is faked. `agent.json` asks
+        /// for the sidecar unless a case says otherwise
         class AgentChatPanelModelTest : public ::testing::Test {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
             }
 
-            AgentChatPanelModelTest() : session([this] { return now; }) {}
+            AgentChatPanelModelTest() : session([this] { return now; }), runner({.session = &session}) {
+                settings.agent = AgentChatAgentKind::Sidecar;
+            }
 
             void SetUp() override {
                 AgentChatPanelServices services;
@@ -86,6 +90,19 @@ namespace BECore::Tests {
                     return launchError.empty();
                 };
                 services.startControl = [this] { ++controlStarts; };
+                services.runner = &runner;
+                services.mcpStatus = [this] { return mcp; };
+                services.startMcp = [this] { ++mcpStarts; };
+                services.loadSettings = [this]() -> std::expected<AgentChatSettings, String> {
+                    if (!settingsError.empty()) {
+                        return std::unexpected(settingsError);
+                    }
+                    return settings;
+                };
+                services.copyText = [this](StringView text) {
+                    copied.emplace_back(text.data(), text.size());
+                    return true;
+                };
                 model.SetServices(std::move(services));
                 model.Initialize();
             }
@@ -148,11 +165,17 @@ namespace BECore::Tests {
             Vector<uint16_t> launchedPorts;
             String launchError;
             int controlStarts = 0;
+            ControlServerStatus mcp;
+            int mcpStarts = 0;
+            AgentChatSettings settings;
+            String settingsError;
+            Vector<String> copied;
             ProbeSceneEditorHost host;
             SceneEditorHostHandle hostHandle;
             ToastRecorder toasts;
             ControlService service;
             AgentChatSession session;
+            AgentChatRunner runner;
             AgentChatPanelModel model;
 
         private:
@@ -450,7 +473,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(RunService(AgentChatPanelArgs::kStart));
         EXPECT_EQ(controlStarts, 1);
         EXPECT_TRUE(launchedPorts.empty());
-        EXPECT_TRUE(View().controlFailed) << "the control API is still off: the panel says it did not start";
+        EXPECT_TRUE(View().startFailed) << "the control API is still off: the panel says it did not start";
+        EXPECT_NE(View().startFailedText.find("control API"), String::npos);
 
         Listen();
         model.Update();
@@ -458,7 +482,7 @@ namespace BECore::Tests {
         ASSERT_EQ(launchedPorts.size(), 1u);
         EXPECT_EQ(launchedPorts[0], kPort);
         EXPECT_FALSE(View().canStart);
-        EXPECT_FALSE(View().controlFailed);
+        EXPECT_FALSE(View().startFailed);
         model.Update();
         EXPECT_EQ(launchedPorts.size(), 1u) << "the sidecar starts once";
     }
@@ -531,6 +555,52 @@ namespace BECore::Tests {
         EXPECT_TRUE(RunService({}));
         EXPECT_TRUE(launchedPorts.empty());
         EXPECT_EQ(controlStarts, 0);
+    }
+
+    TEST_F(AgentChatPanelModelTest, StartTurnsTheMcpServerOnAndConnectsTheRunnerOnceItListens) {
+        settings = AgentChatSettings{};
+        settings.command = {String("no-such-program-of-the-test")};
+
+        EXPECT_TRUE(RunService(AgentChatPanelArgs::kStart));
+        EXPECT_EQ(mcpStarts, 1);
+        EXPECT_EQ(controlStarts, 0) << "the agent in the editor needs no control API";
+        EXPECT_TRUE(launchedPorts.empty());
+        EXPECT_FALSE(runner.IsConnected());
+        EXPECT_TRUE(View().startFailed);
+        EXPECT_NE(View().startFailedText.find("MCP server"), String::npos);
+
+        mcp.listening = true;
+        model.Update();
+        EXPECT_TRUE(runner.IsConnected());
+        EXPECT_FALSE(View().startFailed);
+        EXPECT_EQ(View().serviceLine, AgentChatServiceLine::NotConfigured);
+        EXPECT_NE(View().serviceText.find("no-such-program-of-the-test"), String::npos);
+        EXPECT_TRUE(View().canDisconnect);
+        EXPECT_FALSE(View().canStart);
+
+        EXPECT_TRUE(RunService(AgentChatPanelArgs::kDisconnect));
+        EXPECT_FALSE(runner.IsConnected());
+        EXPECT_EQ(View().serviceLine, AgentChatServiceLine::NotConnected);
+        EXPECT_TRUE(View().canStart);
+    }
+
+    TEST_F(AgentChatPanelModelTest, ABadSettingsFileIsShownAndNothingStarts) {
+        settingsError = "agent.json: 'agent' is \"claude\" or \"sidecar\"";
+        RunService(AgentChatPanelArgs::kStart);
+        EXPECT_TRUE(View().hasBridgeError);
+        EXPECT_EQ(View().bridgeError, settingsError);
+        EXPECT_EQ(mcpStarts, 0);
+        EXPECT_EQ(controlStarts, 0);
+        EXPECT_TRUE(launchedPorts.empty());
+    }
+
+    TEST_F(AgentChatPanelModelTest, TheSetupLineWithNoServerIsAWarningAndCopiesNothing) {
+        const PoolString copySetup = EditorCommandIds::kAgentChatCopySetup;
+        EXPECT_TRUE(model.RunCommand(copySetup.ToStringView(), {}));
+        EXPECT_EQ(mcpStarts, 1) << "asking for the line turns the server on";
+        EXPECT_TRUE(copied.empty());
+        ASSERT_EQ(toasts.texts.size(), 1u);
+        EXPECT_NE(toasts.texts[0].find("no setup line"), String::npos);
     }
 
     TEST_F(AgentChatPanelModelTest, AttachAppendsTheSelectedPathsToTheTypedText) {

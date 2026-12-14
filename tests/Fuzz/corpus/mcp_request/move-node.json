@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scene_move_node","arguments":{"node":"Board/Cell","parent":null,"index":0}}}

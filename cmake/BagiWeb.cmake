@@ -59,6 +59,9 @@
 #       folder or layer that is not there stops the configure and names the target <target>Cook that writes it. The page has no shader
 #       tool, so a configure needs ENGINE_WEB_COOKED_DIR or ENGINE_WEB_SHADER_DIR (the same folder of a desktop cook: the XML page takes
 #       its .shaderbin files from it) and stops with the cook command when it has neither.
+#   be_web_preload_project(<target> <folder>)
+#       Packs the project folder <folder> (tools/player/CLAUDE.md) into the page of <target> at BE_WEB_PROJECT_ROOT and relinks when
+#       its files change, as the content roots do. One folder a page; call it after be_add_game_executable().
 include_guard(GLOBAL)
 
 # The page the link produces is <target>.html next to <target>.js, <target>.wasm and <target>.data
@@ -70,6 +73,8 @@ set(BE_WEB_ENGINE_ROOT "/bagi/engine")
 set(BE_WEB_GAME_ROOT "/bagi/game")
 set(BE_WEB_WEB_ROOT "/bagi/web")
 set(BE_WEB_GAME_WEB_ROOT "/bagi/game-web")
+# A page has no command line to name a project folder, so src/main.cpp opens the one packed here, when there is one
+set(BE_WEB_PROJECT_ROOT "/bagi/project")
 
 # <target>.editor beside the page: the package of such a page says so, and it is served and deployed only behind access control
 set(BE_WEB_EDITOR_MARKER_SUFFIX ".editor")
@@ -406,7 +411,14 @@ function(be_web_configure_target TARGET_NAME)
         "BAGI_GAME_ROOT=\"${BE_WEB_GAME_ROOT}\""
         "BAGI_WEB_ROOT=\"${BE_WEB_WEB_ROOT}\""
         "BAGI_GAME_WEB_ROOT=\"${BE_WEB_GAME_WEB_ROOT}\""
+        "BAGI_WEB_PROJECT_ROOT=\"${BE_WEB_PROJECT_ROOT}\""
     )
+endfunction()
+
+function(be_web_preload_project TARGET_NAME FOLDER)
+    string(REPLACE "@" "@@" _source "${FOLDER}")
+    target_link_options(${TARGET_NAME} PRIVATE "SHELL:--preload-file \"${_source}@${BE_WEB_PROJECT_ROOT}\"")
+    _be_web_follow_content(${TARGET_NAME} "${FOLDER}" "${BE_WEB_PROJECT_ROOT}")
 endfunction()
 
 # Optimisation of the web configurations (see be_web_link_options). They are plain variables, set where this file is included, so

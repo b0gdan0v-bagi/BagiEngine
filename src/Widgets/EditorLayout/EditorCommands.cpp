@@ -27,6 +27,13 @@ namespace BECore {
             using namespace EditorCommandIds;
             static const Vector<EditorCommand> table = {
                 {kFileQuit, "Quit", std::nullopt, true},
+                {kProjectNew, "New Game", std::nullopt, true},
+                {kProjectNewCreate, "New Game: Create", std::nullopt, false},
+                {kProjectNewChooseFolder, "New Game: Choose Folder", std::nullopt, false},
+                {kProjectNewCancel, "New Game: Cancel", std::nullopt, false},
+                {kProjectOpen, "Open Project", std::nullopt, true},
+                {kProjectOpenClose, "Open Project: Close", std::nullopt, false},
+                {kHelpOpenRelease, "Open Release Page", std::nullopt, false},
                 {kEditLayerExport, "Export Changes", std::nullopt, false},
                 {kEditLayerDiscard, "Discard My Edits", std::nullopt, false},
                 {kViewCommandPalette, "Command Palette", kCtrlP, true},
@@ -120,6 +127,7 @@ namespace BECore {
                 {kAgentChatAttachSelection, "Agent Chat: Attach Selection", std::nullopt, false},
                 {kAgentChatDropCitation, "Agent Chat: Drop Citation", std::nullopt, false},
                 {kAgentChatRevert, "Agent Chat: Revert Turn", std::nullopt, false},
+                {kAgentChatCopySetup, "Agent Chat: Copy Setup Line", std::nullopt, false},
                 {kViewHistory, "History", std::nullopt, true},
                 {kHistoryJump, "History: Jump To Step", std::nullopt, false},
                 {kViewPhysics, "Physics", std::nullopt, true},

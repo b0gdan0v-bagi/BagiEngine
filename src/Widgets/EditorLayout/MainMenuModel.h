@@ -27,6 +27,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool layoutIsDesktop = false;
         BE_REFLECT_FIELD bool layoutIsPhone = false;
         BE_REFLECT_FIELD bool layoutIsChat = false;
+        /// A newer release is known (ReleaseCheck); the menu that opens its page is shown only then
+        BE_REFLECT_FIELD bool hasRelease = false;
     };
 
     /**
@@ -34,8 +36,8 @@ namespace BECore {
      *
      * The folder is read when the first `Update` finds a layouts folder and again on `layouts.menuOpened`, the `openCommand` of the two layout menus, so an open menu
      * never scans on a draw and a layout saved or deleted elsewhere shows the next time the menu opens. `layouts.load` hands the name to the host
-     * (`IEditorLayoutHost::LoadLayout`), `layouts.delete` removes the file; both do nothing for an empty name or a layout that is not saved. The other commands of the menus
-     * (quit, undo and redo, the panels, `game.pause`) are the editor's, not the model's.
+     * (`IEditorLayoutHost::LoadLayout`), `layouts.delete` removes the file; both do nothing for an empty name or a layout that is not saved. It also drives the
+     * process's `ReleaseCheck` and answers `help.openRelease`. The other commands of the menus (quit, undo and redo, the panels, `game.pause`) are the editor's, not the model's.
      */
     class MainMenuModel : public IPanelModel {
         BE_CLASS(MainMenuModel)
@@ -54,6 +56,8 @@ namespace BECore {
         void Rescan(IEditorLayoutHost& host);
         /// Reads the layout choice from the host's preferences
         void ReadLayoutChoice();
+        /// Asks for a newer release at the first call of the program and shows the answer
+        void FollowReleaseCheck();
 
         MainMenuView _view;
         bool _scanned = false;

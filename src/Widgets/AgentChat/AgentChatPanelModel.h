@@ -4,6 +4,7 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <Events/SubscriptionHolder.h>
+#include <Widgets/AgentChat/AgentChatSettings.h>
 #include <Widgets/AgentChat/AgentChatSlots.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
@@ -11,6 +12,7 @@
 
 namespace BECore {
 
+    class AgentChatRunner;
     class AgentChatSession;
     class ControlService;
     class Scene;
@@ -22,8 +24,8 @@ namespace BECore {
         inline constexpr StringView kDisconnect = "disconnect";
     }  // namespace AgentChatPanelArgs
 
-    /// What the service line of the panel says: the sidecar is gone (or never came), was started by the panel and has not polled yet, or what it reported in
-    /// its last poll
+    /// What the service line of the panel says: the agent is gone (or never came), is a sidecar the panel started that has not polled yet, or what it last
+    /// said about itself (the sidecar in a poll, the runner when it changed)
     CORE_ENUM(AgentChatServiceLine, uint8_t, NotConnected, Starting, Ready, Busy, NotConfigured)
 
     /// What `AgentChatPanel.xml` binds to (the source `chat`)
@@ -40,17 +42,19 @@ namespace BECore {
         BE_REFLECT_FIELD bool queued = false;
         BE_REFLECT_FIELD AgentChatServiceLine serviceLine = AgentChatServiceLine::NotConnected;
         BE_REFLECT_FIELD String serviceText;
-        /// The Start button: no sidecar polls and the panel is not starting one
+        /// The Start button: no agent is connected and the panel is not starting one
         BE_REFLECT_FIELD bool canStart = false;
-        /// The Disconnect button: a sidecar polls
+        /// The Disconnect button: an agent is connected
         BE_REFLECT_FIELD bool canDisconnect = false;
-        BE_REFLECT_FIELD String startTip;
-        /// Start turned the control API on and it is still off
-        BE_REFLECT_FIELD bool controlFailed = false;
+        /// Copy setup line: not in a page or a build without the sockets, which serve no agent
+        BE_REFLECT_FIELD bool canCopySetup = false;
+        /// Start asked for a server (the editor's MCP server, or the control API of the sidecar) and it is still off
+        BE_REFLECT_FIELD bool startFailed = false;
+        BE_REFLECT_FIELD String startFailedText;
         /// How to run the sidecar by hand, with the control API's port; shown only when Start did not give one (`hasByHand`)
         BE_REFLECT_FIELD String byHandText;
         BE_REFLECT_FIELD bool hasByHand = false;
-        /// Why the sidecar could not be started
+        /// Why the agent could not be started: a bad agent.json, a sidecar that could not be run
         BE_REFLECT_FIELD String bridgeError;
         BE_REFLECT_FIELD bool hasBridgeError = false;
         /// A node is selected in the Scene Editor and no turn is in work: Attach selection
@@ -67,26 +71,35 @@ namespace BECore {
         BE_REFLECT_FIELD uint64_t version = 0;
     };
 
-    /// What a test replaces: the session and the control service the model registers the methods on (the editor's own when null; both must outlive the model),
-    /// and what Start does outside the process. An empty function is the real thing.
+    /// What a test replaces: the session, the control service the model registers the methods on and the runner (the editor's own when null; each must
+    /// outlive the model), and what the commands do outside the model. An empty function is the real thing.
     struct AgentChatPanelServices {
         AgentChatSession* session = nullptr;
         ControlService* control = nullptr;
+        AgentChatRunner* runner = nullptr;
         MoveOnlyFunction<ControlServerStatus()> controlStatus;  ///< the control service's status
+        MoveOnlyFunction<ControlServerStatus()> mcpStatus;      ///< the status of the editor's MCP server
         MoveOnlyFunction<double()> clock;                       ///< monotonic seconds; the steady clock
         /// Starts the sidecar for the control API on @p port; false with @p error. The engine checkout's (AgentChatLaunch.h)
         MoveOnlyFunction<bool(uint16_t port, String& error)> launchBridge;
         /// Asks the application to turn the control API on (ApplicationEvents::StartControlServerRequestEvent)
         MoveOnlyFunction<void()> startControl;
+        /// Asks the application to turn the MCP server on (ApplicationEvents::StartMcpServerRequestEvent)
+        MoveOnlyFunction<void()> startMcp;
+        /// `agent.json` of the editor's user folder
+        MoveOnlyFunction<std::expected<AgentChatSettings, String>()> loadSettings;
+        /// Puts @p text on the clipboard; false when there is none
+        MoveOnlyFunction<bool(StringView text)> copyText;
     };
 
     /**
      * @brief The model of the Agent Chat panel asset (source `chat`): what its buttons and its input do over the session, and the view they bind.
      *
      * Commands (only while the panel is open): `agentChat.send` sends the typed text and empties the input, `agentChat.stop` stops the turn in work,
-     * `agentChat.clear` forgets the conversation, `agentChat.dropCitation` drops the cited pick, `agentChat.service` with the argument `start` or `disconnect` starts the sidecar (the control API
-     * first, when it is off) and asks it to stop, `agentChat.attachSelection` appends the Scene Editor's selection to the typed text, `agentChat.revert` undoes the agent's turn. A message with no
-     * sidecar connected is queued, not refused (`queued`). `agentChat.revert` takes the agent's newest step back when `canRevert` says it is on top of the history. The control methods are registered
+     * `agentChat.clear` forgets the conversation, `agentChat.dropCitation` drops the cited pick, `agentChat.service` with the argument `start` or `disconnect` connects the agent (the runner over
+     * the MCP server, or the sidecar over the control API: `agent.json`; the server is turned on first when it is off) and lets it go, `agentChat.copySetup` puts the command that connects the
+     * person's own agent on the clipboard, `agentChat.attachSelection` appends the Scene Editor's selection to the typed text, `agentChat.revert` undoes the agent's turn. A message with no
+     * agent connected is queued, not refused (`queued`). `agentChat.revert` takes the agent's newest step back when `canRevert` says it is on top of the history. The control methods are registered
      * in `Initialize` with the slot `agentChatTranscript` (`AgentChatSlots`), so they exist while the window is closed (src/Widgets/AgentChat/CLAUDE.md, "Lifetime and threads"). The view is made
      * again only when the session's version or the service line moved, so a frame with nothing new allocates nothing.
      *
@@ -126,9 +139,15 @@ namespace BECore {
         /// The active scene when the newest applied step of its edit history is the agent's and nothing may keep an undo from taking it; else null
         [[nodiscard]] Scene* FindRevertScene() const;
         void RunService(StringView argument);
+        /// Start: by `agent.json`, the runner once the MCP server listens or the sidecar once the control API does
+        void StartAgent();
+        void CopySetupLine();
         void StartBridge(uint16_t port);
+        void StartMcpServer();
+        [[nodiscard]] AgentChatRunner& Runner() const;
         [[nodiscard]] bool IsStarting();
         [[nodiscard]] ControlServerStatus ControlStatus();
+        [[nodiscard]] ControlServerStatus McpStatus();
         [[nodiscard]] double Now();
         void RefreshService(AgentChatServiceLine line);
         void RefreshUsage();
@@ -149,6 +168,12 @@ namespace BECore {
         double _bridgeStartedAt = -1.0;
         bool _bridgeWaitsForControl = false;  ///< Start turned the control API on: the sidecar starts once it listens
         String _bridgeError;
+        String _settingsError;
+
+        // Start asked for the runner: it connects with these once the MCP server listens
+        AgentChatSettings _runnerSettings;
+        bool _runnerWaitsForMcp = false;
+        bool _mcpListening = false;
     };
 
 }  // namespace BECore

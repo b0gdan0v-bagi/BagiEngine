@@ -3,6 +3,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
@@ -222,6 +223,7 @@ namespace BECore {
         if (!writer.SaveToFile(target)) {
             return std::unexpected<String>(Format("cannot write '{}'", target.View()));
         }
+        NoteProjectFileWritten(Files(), target);
         table.entries = eastl::move(entries);
         RebuildListing();
         ++_version;

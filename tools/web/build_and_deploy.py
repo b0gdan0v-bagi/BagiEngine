@@ -39,6 +39,8 @@ made with a fetch of that one branch and never a push, pull, merge, reset or bra
 the ones that travel with the page, a missing SDK is installed there, and with --deploy a commit without a green full test run gets
 tools/alltests/alltests.py started here (a hand run without --fetch only says how). --alltests-results does not go with --fetch: that
 run records into the default results file.
+A target with `release` deploys only a commit with a release tag: without one the run stops after the fetch, before the tests and the
+build. A run without --deploy does not ask.
 --status-file FILE is rewritten at every stage (fetch, tests, build, package, deploy) with the state, the commits and the error
 (deploy_status.py); `done` at deploy means railway accepted the upload, not that the page is live (for a site page: the site answered
 200 and switched it; the file then holds `url` and the site's `answer`). A dry run writes nothing.
@@ -68,6 +70,7 @@ import alltests_results  # noqa: E402
 import deploy_checkout  # noqa: E402
 import deploy_status  # noqa: E402
 import deploy_targets  # noqa: E402
+import publish_gate  # noqa: E402
 import site_upload  # noqa: E402
 import serve  # noqa: E402  (the access rule of an editor page is the server's own)
 import setup_emsdk  # noqa: E402
@@ -418,7 +421,8 @@ def fail(status: deploy_status.Status, message: str, code: int) -> int:
 
 
 def run(argv: list[str] | None = None, emsdk_dir: Path = EMSDK_DIR, which=shutil.which, runner=subprocess.run, gate=alltests_results.check,
-        checkout=deploy_checkout.prepare, changes=alltests_results.uncommitted, upload=site_upload.upload) -> int:
+        checkout=deploy_checkout.prepare, changes=alltests_results.uncommitted, upload=site_upload.upload,
+        release_tag=publish_gate.release_tag) -> int:
     parser = argparse.ArgumentParser(description="Build the game for the web, package it and deploy it to a Railway service or a page of a site.")
     parser.add_argument("--target", help="a named target of <source>/web/targets.json: game, preset and the Railway service or the site page come from it, and no free option is allowed")
     parser.add_argument("--game", help=f"the game target (default: {DEFAULT_GAME})")
@@ -476,6 +480,18 @@ def run(argv: list[str] | None = None, emsdk_dir: Path = EMSDK_DIR, which=shutil
         except (deploy_checkout.CheckoutError, OSError) as error:
             return fail(status, f"cannot make the checkout: {error}", 2)
         status.set(commit=fetched.commit, engineCommit=fetched.engine_commit)
+        if args.deploy and target and target.release:
+            if args.dry_run:
+                print(f"release tag: asked after the fetch, on origin/{base}", flush=True)
+            else:
+                try:
+                    tag = release_tag(fetched.path, fetched.commit)
+                except (alltests_results.GitError, OSError) as error:
+                    return fail(status, f"cannot read the tags of {fetched.path}: {error}", 2)
+                if not tag:
+                    return fail(status, f"commit {fetched.commit[:12]} of origin/{base} has no release tag v<X.Y.Z>, and {target.name} "
+                                        "takes releases only", 2)
+                print(f"release tag: {tag}", flush=True)
         # The checkout's engine may pin another SDK than this script's: its own setup_emsdk.py is the first step, and does nothing
         # when that version is installed on the machine; a hand run refuses instead and says how
         plan = CheckoutPlan(fetched.engine_dir / SETUP_EMSDK_SCRIPT,

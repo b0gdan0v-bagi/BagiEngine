@@ -28,6 +28,7 @@ from typing import Any, Callable, Sequence
 
 import scenario
 from bagi_control_client import DEFAULT_HOST, DEFAULT_PORT, BagiControlClient, ConnectionClosed, ControlError
+from bagi_project import PROJECT_MANIFEST
 from game_process import DEFAULT_SHUTDOWN_TIMEOUT, DEFAULT_STARTUP_TIMEOUT, GameLaunchError, GameProcess, build_game_command, free_port, preset_executable
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shots"))
@@ -53,6 +54,7 @@ IMGUI_WAIT_FRAMES = 600  # kMaxImGuiWaitFrames: the frames the game's own wait m
 WINDOW_FLAG = "--window="
 DENSITY_FLAG = "--density="
 EDITOR_FLAG = "--editor"
+PROJECT_FLAG = "--project="
 CONTENT_OVERLAY_FLAG = "--content-overlay="
 EDITOR_STATE_METHOD = "editor_state"
 NOT_EDITOR_CODE = "not_editor"
@@ -143,6 +145,7 @@ class GameSession:
         density: float | None = None,
         editor: bool = False,
         content_overlay: str | None = None,
+        project: str | None = None,
     ) -> dict[str, Any]:
         """Starts a game with the control API on a free port and connects to it. A game that this session started earlier is stopped.
 
@@ -151,7 +154,8 @@ class GameSession:
         set_window changes later. `editor` starts the game in the Editor run mode (`--editor`; a build without the editor runs Game: `status.runMode` says which).
         An editor starts with its scenes edited (`status.playState` `Edit`): no game is active until `call("play")`, and the answer's `game` names the one it is on.
         `content_overlay` is a folder (made when missing) that every write through the config save, the node-file save and the mounted paths goes into instead of the content files, in either run mode (`--content-overlay=`; the Generate panel's presets and sets are not redirected); it has to lie outside every git work tree, so that a QA session never leaves a change
-        in a repository, and it is not part of a recording's header (a path of this machine). `extra` are more start flags for the game. `record` is the path of a scenario file to record the session to (start_recording).
+        in a repository, and it is not part of a recording's header (a path of this machine). `project` is a project folder for the game to run
+        (`--project=`), not part of the header for the same reason. `extra` are more start flags for the game. `record` is the path of a scenario file to record the session to (start_recording).
         """
         by_path = bool(exe)
         by_preset = bool(preset) or bool(game)
@@ -159,6 +163,7 @@ class GameSession:
             raise SessionError("name the game either by `exe` (the path of the built executable) or by `preset` and `game` together (build/<preset>/bin/<game>), not both and not neither")
         window_flags = self._window_flags(window, density, headless) + [EDITOR_FLAG] * editor
         overlay_flags = [] if content_overlay is None else [CONTENT_OVERLAY_FLAG + str(self._check_overlay_target(Path(content_overlay)))]
+        project_flags = [] if project is None else [PROJECT_FLAG + str(self._check_project(Path(project)))]
         self.close()
         if record is not None:
             self._check_record_target(Path(record), record_expect)
@@ -168,7 +173,7 @@ class GameSession:
             raise SessionError(f"there is no game executable at {exe_path}{hint}")
 
         port = free_port()
-        process = GameProcess(build_game_command(exe_path, port, headless, manual_clock, (*window_flags, *overlay_flags, *extra)), cwd=exe_path.parent)
+        process = GameProcess(build_game_command(exe_path, port, headless, manual_clock, (*window_flags, *overlay_flags, *project_flags, *extra)), cwd=exe_path.parent)
         try:
             process.start()
             client = process.connect(port, startup_timeout, self._client_name)
@@ -620,6 +625,13 @@ class GameSession:
         folder = path.expanduser().resolve().parent
         if not folder.is_dir():
             raise SessionError(f"cannot record to {path}: the folder {folder} does not exist")
+
+    @staticmethod
+    def _check_project(path: Path) -> Path:
+        folder = path.expanduser().resolve()
+        if not (folder / PROJECT_MANIFEST).is_file():
+            raise SessionError(f"{folder} is no project folder: it has no {PROJECT_MANIFEST} (project_new makes a project)")
+        return folder
 
     @staticmethod
     def _check_overlay_target(path: Path) -> Path:

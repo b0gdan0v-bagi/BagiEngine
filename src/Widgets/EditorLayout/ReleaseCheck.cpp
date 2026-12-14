@@ -1,0 +1,221 @@
+#include "ReleaseCheck.h"
+
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/Control/JsonTape.h>
+#include <BECore/Control/JsonView.h>
+#include <BECore/Reflection/OpenDeserializer.h>
+#include <BECore/Time/FrameWake.h>
+#include <BECore/Utils/AsciiText.h>
+#include <BECore/Utils/ChildProcess.h>
+#include <BECore/Utils/VersionText.h>
+#include <Generated/ReleaseCheck.gen.hpp>
+#include <SDL3/SDL_error.h>
+#include <SDL3/SDL_misc.h>
+#include <SDL3/SDL_platform_defines.h>
+#include <Widgets/Feedback/ToastEvents.h>
+
+namespace BECore {
+
+    namespace {
+
+        constexpr auto kReleaseConfigName = "ReleaseConfig"_intern;
+        constexpr StringView kSecureScheme = "https://";
+        constexpr StringView kFileScheme = "file://";
+        constexpr StringView kVersionKey = "version";
+        constexpr StringView kUrlKey = "url";
+
+#if defined(SDL_PLATFORM_MACOS)
+        /// The system's own: what `PATH` names first may be anything
+        constexpr StringView kCurlProgram = "/usr/bin/curl";
+#else
+        constexpr StringView kCurlProgram = "curl";
+#endif
+        constexpr uint32_t kCurlMaxSeconds = 10;
+        /// Short: quitting the editor waits for a request still under way
+        constexpr uint32_t kCurlKillGraceMs = 500;
+
+        /// Whether @p link may be shown and opened: `https://` and a text with nothing that could break a line
+        bool IsReleaseLink(StringView link) {
+            return link.size() > kSecureScheme.size() && link.starts_with(kSecureScheme) && std::all_of(link.begin(), link.end(), [](char symbol) { return symbol > ' ' && symbol <= '~'; });
+        }
+
+        void LogNoCheck(StringView reason) {
+            LOG_WARNING("Editor: no check for a newer release: {}", reason);
+        }
+
+        class DesktopReleaseServices final : public IReleaseServices {
+        public:
+            std::expected<void, String> Ask(StringView address) override {
+                ChildProcessOptions options;
+                // `-q` must come first: a person's `.curlrc` would change what the program prints
+                options.arguments = {String(kCurlProgram),
+                                     "-q",
+                                     "--silent",
+                                     "--show-error",
+                                     "--fail",
+                                     "--location",
+                                     "--globoff",
+                                     "--max-time",
+                                     Format("{}", kCurlMaxSeconds),
+                                     "--max-filesize",
+                                     Format("{}", kMaxReleaseAnswerBytes),
+                                     "--proto",
+                                     "=https,file",
+                                     "--proto-redir",
+                                     "=https",
+                                     "--url",
+                                     String(address.data(), address.size())};
+                options.maxLineBytes = kMaxReleaseAnswerBytes;
+                options.killGraceMs = kCurlKillGraceMs;
+                options.onActivity = [] { WakeMainLoop(); };
+                auto process = ChildProcess::Start(std::move(options));
+                if (!process) {
+                    return std::unexpected(std::move(process.error()));
+                }
+                _process = std::move(*process);
+                return {};
+            }
+
+            Optional<std::expected<String, String>> TakeAnswer() override {
+                if (!_process) {
+                    return std::nullopt;
+                }
+                const Optional<int> exitCode = _process->Poll(_lines);
+                for (const String& line : _lines) {
+                    // `--max-filesize` stops only a transfer whose size the server tells, on an older curl
+                    _tooLong = _tooLong || _text.size() + line.size() > kMaxReleaseAnswerBytes;
+                    if (!_tooLong) {
+                        _text.append(line);
+                        _text.push_back('\n');
+                    }
+                }
+                if (!exitCode) {
+                    return std::nullopt;
+                }
+                std::expected<String, String> answer = std::move(_text);
+                if (*exitCode != 0) {
+                    String errors = _process->GetErrorTail();
+                    std::replace(errors.begin(), errors.end(), '\n', ' ');
+                    answer = std::unexpected(Format("curl ended with {}: {}", *exitCode, AsciiText::TrimWhitespace(errors)));
+                } else if (_tooLong) {
+                    answer = std::unexpected(Format("the answer is over {} bytes", kMaxReleaseAnswerBytes));
+                }
+                _process.reset();
+                return answer;
+            }
+
+            void OpenLink(const String& url) override {
+                if (!SDL_OpenURL(url.c_str())) {
+                    LOG_WARNING("Editor: cannot open '{}': {}", url, SDL_GetError());
+                }
+            }
+
+        private:
+            UniquePtr<ChildProcess> _process;
+            Vector<String> _lines;
+            String _text;
+            bool _tooLong = false;
+        };
+
+    }  // namespace
+
+    std::expected<Optional<ReleaseOffer>, String> ParseReleaseAnswer(StringView text) {
+        if (text.size() > kMaxReleaseAnswerBytes) {
+            return std::unexpected(Format("the answer is over {} bytes", kMaxReleaseAnswerBytes));
+        }
+        JsonTape tape;
+        if (const auto parsed = tape.Parse(text); !parsed) {
+            return std::unexpected(Format("the answer is not JSON: {}", parsed.error().message));
+        }
+        const JsonView root(tape, 0);
+        const Optional<JsonView> version = root.Find(kVersionKey);
+        const Optional<JsonView> url = root.Find(kUrlKey);
+        ReleaseOffer offer;
+        if (!version || !version->ReadText(offer.version) || !url || !url->ReadText(offer.url)) {
+            return std::unexpected(String("the answer is not an object with the texts 'version' and 'url'"));
+        }
+        const Optional<VersionNumbers> numbers = ParseVersion(offer.version);
+        if (!numbers) {
+            return std::unexpected(String("'version' of the answer is not MAJOR.MINOR.PATCH"));
+        }
+        if (!IsReleaseLink(offer.url)) {
+            return std::unexpected(String("'url' of the answer is not an https:// link"));
+        }
+        if (!IsNewerThanEngine(*numbers)) {
+            return Optional<ReleaseOffer>();
+        }
+        return Optional<ReleaseOffer>(std::move(offer));
+    }
+
+    Optional<String> ReadReleaseAddress(const ConfigManager& configs) {
+        const PoolString name = kReleaseConfigName;
+        const UniquePtr<IDeserializer> deserializer = configs.CreateDeserializer(name);
+        if (!deserializer) {
+            return std::nullopt;
+        }
+        ReleaseSettings settings;
+        settings.Deserialize(*deserializer);
+        deserializer->FinishLoad();
+        LogDeserializeErrors(name.ToStringView(), *deserializer);
+        return std::move(settings.url);
+    }
+
+    UniquePtr<IReleaseServices> MakeDesktopReleaseServices() {
+        return MakeUnique<DesktopReleaseServices>();
+    }
+
+    void ReleaseCheck::Start(const Optional<String>& address) {
+        if (_started) {
+            return;
+        }
+        _started = true;
+        if (!address) {
+            return;
+        }
+        if (!StringView(*address).starts_with(kSecureScheme) && !StringView(*address).starts_with(kFileScheme)) {
+            LogNoCheck("the url of ReleaseConfig.xml is neither https:// nor file://");
+            return;
+        }
+        if (!_services) {
+            _services = MakeDesktopReleaseServices();
+        }
+        if (const auto asked = _services->Ask(*address); !asked) {
+            LogNoCheck(asked.error());
+            return;
+        }
+        _waiting = true;
+    }
+
+    void ReleaseCheck::Update() {
+        if (!_waiting) {
+            return;
+        }
+        const Optional<std::expected<String, String>> answer = _services->TakeAnswer();
+        if (!answer) {
+            return;
+        }
+        _waiting = false;
+        if (!answer->has_value()) {
+            LogNoCheck(answer->error());
+            return;
+        }
+        auto offer = ParseReleaseAnswer(**answer);
+        if (!offer) {
+            LogNoCheck(offer.error());
+            return;
+        }
+        _offer = std::move(*offer);
+        if (_offer) {
+            const String text = Format("Version {} is available: {}", _offer->version, _offer->url);
+            LOG_INFO("Editor: {}", text);
+            EditorToastEvent::Emit(ToastLevel::Info, text);
+        }
+    }
+
+    void ReleaseCheck::OpenOffer() {
+        if (_offer) {
+            _services->OpenLink(_offer->url);
+        }
+    }
+
+}  // namespace BECore

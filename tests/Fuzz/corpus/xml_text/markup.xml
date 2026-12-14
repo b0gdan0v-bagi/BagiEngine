@@ -1,0 +1,6 @@
+﻿<?xml version="1.0"?>
+<!DOCTYPE a [ <!ENTITY e "x>y"> ]>
+<!-- head -->
+<a b = 'x' c="&quot;&amp;&#65;&#x42;"
+   d="1" >text<![CDATA[ <x> ]]><?pi data?><b/><e ></e ></a >
+<!-- tail -->

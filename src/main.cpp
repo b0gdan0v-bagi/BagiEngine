@@ -3,6 +3,7 @@
 #include <BECore/Cook/CookCommand.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/PackagedContent.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <cstdio>
 
@@ -12,6 +13,11 @@
 // Renames main() below to SDL_main, which SDL's Java activity calls once the libraries are loaded
 #include <SDL3/SDL_main.h>
 #include <unistd.h>
+#endif
+
+#if !defined(__EMSCRIPTEN__) && !defined(PLATFORM_ANDROID)
+#include <BECore/File/File.h>
+#include <BECore/FileSystem/EditLayer.h>
 #endif
 
 #ifdef __EMSCRIPTEN__
@@ -29,6 +35,38 @@ namespace BagiContentRoots {
     extern const char* const kEngine;
     extern const char* const kGame;
 }  // namespace BagiContentRoots
+#endif
+
+#if !defined(__EMSCRIPTEN__) && !defined(PLATFORM_ANDROID)
+namespace {
+
+    /// A package of the editor takes no writes: an app bundle is sealed by its signature, and an update replaces the whole package.
+    /// A failure is logged and the program goes on
+    void KeepWritesOutOfThePackage(BECore::FileSystem& fileSystem, const BECore::CommandLine& commandLine) {
+        const BECore::Path userFolder = BECore::PackageUserDirectory();
+        if (userFolder.Empty()) {
+            LOG_ERROR("Editor package: the system gives no per-user folder");
+            return;
+        }
+        // A start from a terminal elsewhere keeps the folder its relative paths were written for
+        if (const auto current = BECore::CurrentDirectory(); current && BECore::MustLeaveWorkingFolder(BECore::Path(*current), BECore::ExecutableDirectory())) {
+            if (const auto made = BECore::CreateDirectories(userFolder.View()); !made) {
+                LOG_ERROR("Editor package: {}", made.error());
+            } else if (const auto changed = BECore::ChangeCurrentDirectory(userFolder.View()); !changed) {
+                LOG_ERROR("Editor package: {}", changed.error());
+            }
+        }
+        // A project takes the writes itself, and so does the overlay of the flag
+        if (fileSystem.GetProjectFolder().Empty() && !commandLine.Find(BECore::kContentOverlayFlag)) {
+            if (const auto set = fileSystem.SetContentOverlay(BECore::PackageNoProjectOverlay(userFolder)); !set) {
+                LOG_ERROR("Editor package: {}", set.error());
+            } else {
+                LOG_INFO("Editor package: no project, editor writes go to {}", fileSystem.GetContentOverlay().View());
+            }
+        }
+    }
+
+}  // namespace
 #endif
 
 int RunApplication(int argc, const char* const* argv) {
@@ -70,9 +108,13 @@ int RunApplication(int argc, const char* const* argv) {
     }
 #else
     // An exported package runs without the checkouts: its own content replaces the compiled-in paths, never adds to them
-    if (const auto packaged = BECore::FindPackagedContentRoots(BECore::ExecutableDirectory())) {
+    const auto packaged = BECore::FindPackagedContentRoots(BECore::ExecutableDirectory());
+    if (packaged) {
         BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->engine);
         BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->game);
+        if (!packaged->platform.Empty()) {
+            BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->platform);
+        }
     } else {
         BECore::CoreManager::GetFileSystem().AddContentRoot(BagiContentRoots::kEngine);
         BECore::CoreManager::GetFileSystem().AddContentRoot(BagiContentRoots::kGame);
@@ -95,6 +137,19 @@ int RunApplication(int argc, const char* const* argv) {
     BECore::Application::GetInstance().SetArguments(argc, argv);
 #endif
 
+#ifdef BAGI_WEB_ROOT
+    // A page passes no flag: it opens the project it was packed with, when it has one
+    const BECore::Path packedProject(BAGI_WEB_PROJECT_ROOT);
+#else
+    const BECore::Path packedProject;
+#endif
+    // Over every content root and before the cook and the application, so both see the project's folder as the top layer
+    const auto project = BECore::OpenProjectFromCommandLine(BECore::CoreManager::GetFileSystem(), BECore::CoreManager::GetCommandLine(), packedProject);
+    if (!project) {
+        std::fprintf(stderr, "%s\n", project.error().c_str());  //-NoStd: the loggers are not up, the message is the program's output
+        return BECore::kProjectExitUsage;
+    }
+
 #if !defined(__EMSCRIPTEN__) && !defined(PLATFORM_ANDROID)
     // The cook is a mode of this executable (its types decide the layout hash): it runs before anything of the window or the GPU exists
     const auto cook = BECore::ParseCookArguments(BECore::CoreManager::GetCommandLine().GetArguments());
@@ -104,6 +159,11 @@ int RunApplication(int argc, const char* const* argv) {
     }
     if (cook->has_value()) {
         return BECore::Application::GetInstance().RunCook(**cook);
+    }
+
+    // After the cook, which must not read an extra layer, and before the loggers open their files
+    if (packaged && packaged->editor) {
+        KeepWritesOutOfThePackage(BECore::CoreManager::GetFileSystem(), BECore::CoreManager::GetCommandLine());
     }
 #endif
 

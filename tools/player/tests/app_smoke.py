@@ -1,0 +1,293 @@
+"""Smoke test of a package of the editor: the macOS app (ctest BagiEditorAppSmoke) and the flat folder of the Windows package
+(BagiEditorFlatAppSmoke); tools/export/CLAUDE.md, "The macOS app" and "The Windows package".
+
+    python tools/player/tests/app_smoke.py --exe build/macos-debug/bin/BagiPlayer          # makes the app from that build's manifest
+    python tools/player/tests/app_smoke.py --flat --exe build/macos-debug/bin/BagiPlayer   # makes the Windows layout from it
+    python tools/player/tests/app_smoke.py --app dist/BagiPlayer-app/BagiEngine.app        # takes an app that exists
+    python tools/player/tests/app_smoke.py --app dist/BagiPlayer-app/BagiEngine            # and a package made on Windows
+
+The package runs as on a friend's machine: started where a double click starts it (`/` for the app, the package's own folder for the flat
+one), with an empty PATH, no VULKAN_SDK and no Python, its per-user folders in a temp folder. An older copy of the sample opens, is
+migrated and backed up, the program logs a newer release of a `file://` address, the MCP server answers with its token, "New game"
+without a project makes one from a template of the package, that and a save leave the package byte for byte (the app with its signature
+intact), and the app draws over Metal in a hidden window. A package that exists is never written to: its copy gets the release address.
+Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the app without macOS or a window session, no executable, a
+build without the editor).
+"""
+
+import argparse
+import base64
+import contextlib
+import json
+import os
+import plistlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+ENGINE_DIR = Path(os.environ["BAGI_ENGINE_DIR"]) if "BAGI_ENGINE_DIR" in os.environ else Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(ENGINE_DIR / "tools" / "export"))
+
+import package_app  # noqa: E402
+import package_desktop  # noqa: E402
+import package_windows  # noqa: E402
+import player_smoke  # noqa: E402  (also puts tools/control on the path)
+from game_process import GameLaunchError, GameProcess, free_port  # noqa: E402
+from png_reader import read_png  # noqa: E402
+from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, MIN_SCREENSHOT_COLORS, SmokeFailure, check  # noqa: E402
+
+NEWER_VERSION = "999.0.0"
+RELEASE_LINK = "https://example.invalid/releases/latest"
+RELEASE_LINE = f"Editor: Version {NEWER_VERSION} is available: {RELEASE_LINK}"
+METAL_LINE = "SdlGpuRendererBackend: Initialized on metal"
+EDITOR_RUN_MODE = "Editor"
+POLLS = 200  # frames waited for the answer of the release address: curl reads a local file
+TOOL_TIMEOUT_SECONDS = 300.0  # of the packaging's tools, a cold cook of the shaders included
+MCP_TIMEOUT_SECONDS = 30.0
+MCP_PROTOCOL = "2025-03-26"
+SCREENSHOT_SIZE = 1280
+# What a program keeps of the environment a person's machine gives it (macOS, then what Windows needs to run at all); everything
+# else, the developer's tools among it, is gone
+KEPT_VARIABLES = ("HOME", "TMPDIR", "USER", "LOGNAME", "__CF_USER_TEXT_ENCODING",
+                  "SystemRoot", "SystemDrive", "windir", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA")
+
+
+class Skipped(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Package:
+    root: Path  # what no run may write: the bundle or the package folder
+    executable: Path
+    content: Path
+    version: str
+    start_folder: Path  # the working folder a double click gives the program
+    bundle: bool  # a macOS app: signed, and drawing over Metal
+
+
+def has_window_session() -> bool:
+    """Whether a window can be made: a shell of a remote login or a service has no window server."""
+    result = subprocess.run(["/bin/launchctl", "managername"], capture_output=True, text=True)
+    return result.stdout.strip() == "Aqua"
+
+
+def tool(command: list[str], cwd: Path) -> int:
+    print(f"$ {subprocess.list2cmdline(command)}", flush=True)
+    return subprocess.run(command, cwd=cwd, timeout=TOOL_TIMEOUT_SECONDS).returncode
+
+
+def bundle_of(app: Path) -> Package:
+    info = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
+    return Package(app, app / "Contents" / "MacOS" / info["CFBundleExecutable"], app / "Contents" / "Resources" / package_desktop.CONTENT_FOLDER,
+                   info["CFBundleShortVersionString"], Path("/"), bundle=True)
+
+
+def flat_of(folder: Path) -> Package:
+    lines = (folder / package_desktop.MARKER_NAME).read_text(encoding="utf-8").splitlines()
+    check(lines[1:2] == [package_app.EDITOR_LINE], f"{folder} is no package of the editor")
+    return Package(folder, folder / lines[0], folder / package_desktop.CONTENT_FOLDER, package_app.engine_version(ENGINE_DIR), folder,
+                   bundle=False)
+
+
+def make_package(exe: Path, work: Path, release_address: str, flat: bool) -> Package:
+    """The package of the build that made `exe`, from the manifest of that build."""
+    manifest = exe.parent.parent / "export" / f"{exe.name.removesuffix('.exe')}.json"
+    out = work / "package"
+    if flat:
+        # No import is reported: a developer's build loads the compiler's runtime, which only a release must not
+        package_windows.package(manifest, out, project_dir=ENGINE_DIR, runner=tool, imports=lambda _binary: [],
+                                release_url=release_address)
+        return flat_of(out / package_windows.APP_FOLDER)
+    package_app.package(manifest, out, project_dir=ENGINE_DIR, runner=tool, release_url=release_address)
+    return bundle_of(out / package_app.BUNDLE_NAME)
+
+
+def copy_package(given: Path, work: Path, release_address: str) -> Package:
+    """A copy of the package `given` that asks `release_address`: the given one stays as it is."""
+    copy = work / "package" / given.name
+    flat = (given / package_desktop.MARKER_NAME).is_file()
+    if flat:
+        shutil.copytree(given, copy)
+    else:
+        check(tool(["ditto", str(given), str(copy)], work) == 0, f"cannot copy {given}")
+    package = flat_of(copy) if flat else bundle_of(copy)
+    config = package.content / package_app.PLATFORM_FOLDER / "config"
+    (config / package_app.RELEASE_CONFIG_NAME).write_text(package_app.release_config_text(release_address), encoding="utf-8")
+    if package.bundle:
+        check(tool(["codesign", "--force", "--sign", "-", str(copy)], work) == 0, f"cannot sign {copy}")
+    return package
+
+
+def package_files(package: Package) -> dict[Path, bytes]:
+    return {path: path.read_bytes() for path in package.root.rglob("*") if path.is_file()}
+
+
+def check_untouched(package: Package, before: dict[Path, bytes], what: str) -> None:
+    after = package_files(package)
+    changed = sorted(str(path) for path in before.keys() | after.keys() if before.get(path) != after.get(path))
+    check(not changed, f"{what} changed files of the package: {changed}")
+    if package.bundle:
+        result = subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(package.root)], capture_output=True, text=True)
+        check(result.returncode == 0, f"the signature of the app does not verify after {what}: {result.stderr}")
+
+
+def friend_environment(work: Path) -> None:
+    """Leaves this process, whose environment its children take, with what a friend's machine would give the program."""
+    kept = {name: os.environ[name] for name in KEPT_VARIABLES if name in os.environ}
+    os.environ.clear()
+    os.environ.update(kept)
+    os.environ["PATH"] = ""
+    os.environ["BAGI_PYTHON"] = str(work / "no-python")
+    os.environ["BAGI_PACKAGE_USER_DIR"] = str(work / "user")
+    os.environ["BAGI_EDITOR_DIR"] = str(work / "editor")
+
+
+@contextlib.contextmanager
+def running(package: Package, work: Path, flags: list[str]) -> Iterator[tuple]:
+    """(client, process) of the package's editor with the control API, started where a double click starts it. Quits it and reads its
+    log when the block ends well: no line of a Warning or worse is allowed, and engine.log must lie in the user folder."""
+    port = free_port()
+    log = work / "user" / "engine.log"
+    log.unlink(missing_ok=True)
+    with GameProcess([str(package.executable), "--control", f"--control-port={port}", *flags], cwd=package.start_folder) as process:
+        client = process.connect(port)
+        try:
+            status = client.call("status")
+            if status["runMode"] != EDITOR_RUN_MODE:
+                raise Skipped(f"this build has no editor: it runs in the {status['runMode']} mode")
+            yield client, process
+            client.call("quit")
+            code = process.stop()
+            check(code == 0, f"the app exited with {code}:\n{process.log_tail()}")
+            problems = process.log_problems()
+            check(not problems, "the app logged:\n" + "\n".join(problems[:10]))
+            check(log.is_file(), f"there is no {log}")
+        except BaseException:
+            print(f"--- log of the app (tail) ---\n{process.log_tail()}", flush=True)
+            raise
+        finally:
+            client.close()
+            process.stop(timeout=0)
+
+
+def check_release_and_migration(package: Package, work: Path) -> None:
+    older = player_smoke.copy_sample(work / "older")
+    originals = player_smoke.turn_back(older)
+    with running(package, work, ["--headless", "--manual-clock", f"--project={older}"]) as (client, process):
+        player_smoke.check_migrated(client, older, originals)
+        for _ in range(POLLS):
+            if RELEASE_LINE in process.log_path.read_text(errors="replace"):
+                break
+            client.call("step", {"frames": 1})
+        check(RELEASE_LINE in process.log_path.read_text(errors="replace"), f"the app did not log {RELEASE_LINE!r}")
+
+
+def mcp_call(port: int, token: str, message: dict) -> dict:
+    request = urllib.request.Request(f"http://127.0.0.1:{port}/mcp", data=json.dumps(message).encode(),
+                                     headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"})
+    # No proxy of the system stands between this and the loopback
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(request, timeout=MCP_TIMEOUT_SECONDS) as answer:
+        return json.loads(answer.read())
+
+
+def check_mcp(package: Package, work: Path) -> None:
+    port = free_port()
+    with running(package, work, ["--headless", "--mcp", f"--mcp-port={port}"]) as (_client, _process):
+        token = (work / "editor" / "mcp-token").read_text(encoding="utf-8").strip()
+        opened = mcp_call(port, token, {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                                        "params": {"protocolVersion": MCP_PROTOCOL, "capabilities": {},
+                                                   "clientInfo": {"name": "app_smoke", "version": "1"}}})
+        check("serverInfo" in opened.get("result", {}), f"initialize answered {opened}")
+        listed = mcp_call(port, token, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+        check(bool(listed.get("result", {}).get("tools")), f"tools/list answered {listed}")
+
+
+def check_without_project(package: Package, work: Path) -> None:
+    before = package_files(package)
+    with running(package, work, ["--headless", "--manual-clock"]) as (client, _process):
+        client.call("step", {"frames": 2})
+        player_smoke.check_new_game(client, work / "from-dialog")
+        client.call("scene_set", {"node": "Message", "component": "UICanvasComponent", "path": "referenceWidth",
+                                  "value": player_smoke.EDITED_WIDTH})
+        saved = Path(client.call("scene_save")["file"])
+        expected = work / "user" / "no-project" / package.version / player_smoke.SCENE_CONFIG
+        check(saved.resolve() == expected.resolve(), f"scene_save wrote {saved}, not {expected}")
+        check(f'referenceWidth="{player_smoke.EDITED_WIDTH}"' in expected.read_text(encoding="utf-8"), f"{expected} does not hold the edit")
+    check_untouched(package, before, "a new game and a save without a project")
+
+
+def check_window(package: Package, work: Path, picture: Path | None) -> None:
+    before = package_files(package)
+    project = player_smoke.copy_sample(work / "window")
+    with running(package, work, ["--hidden-window", "--manual-clock", f"--project={project}"]) as (client, process):
+        client.call("step", {"frames": 5})
+        check(METAL_LINE in process.log_path.read_text(errors="replace"), f"the app's log has no line {METAL_LINE!r}")
+        shot = client.call("screenshot", {"maxSize": SCREENSHOT_SIZE})
+        png = base64.b64decode(shot["png_base64"])
+        if picture:
+            picture.write_bytes(png)
+        colors = len(read_png(png).colors())
+        check(colors >= MIN_SCREENSHOT_COLORS, f"the screenshot of the window has {colors} colours")
+    check_untouched(package, before, "a run in a window")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--exe", type=Path, help="a built BagiPlayer with the editor: the package is made from its build")
+    source.add_argument("--app", type=Path, help="a package that exists: the app, or the BagiEngine folder of the Windows one")
+    parser.add_argument("--flat", action="store_true", help="with --exe: make the layout of the Windows package, not the app")
+    parser.add_argument("--picture", type=Path, help="the app only: where to keep the screenshot of the window")
+    args = parser.parse_args(argv)
+    if args.flat and args.app:
+        parser.error("--flat goes with --exe: the layout of --app is seen in its folder")
+    given = (args.app or args.exe).expanduser().resolve()
+    if not given.exists():
+        print(f"SKIPPED: there is no {given}")
+        return EXIT_SKIPPED
+    flat = args.flat or (args.app is not None and (given / package_desktop.MARKER_NAME).is_file())
+    if not flat and sys.platform != "darwin":
+        print("SKIPPED: a macOS app")
+        return EXIT_SKIPPED
+    if not flat and not has_window_session():
+        print("SKIPPED: no window session")
+        return EXIT_SKIPPED
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
+        work = Path(temp_dir).resolve()  # the app answers with resolved paths, and /tmp of macOS is a link
+        answer = work / "latest.json"
+        answer.write_text(json.dumps({"version": NEWER_VERSION, "url": RELEASE_LINK}), encoding="utf-8")
+        try:
+            package = copy_package(given, work, answer.as_uri()) if args.app else make_package(given, work, answer.as_uri(), flat)
+            picture = args.picture.resolve() if args.picture else None
+            friend_environment(work)
+            steps: list[tuple[str, Callable[[], None]]] = [
+                ("older project and release", lambda: check_release_and_migration(package, work)),
+                ("MCP", lambda: check_mcp(package, work)),
+                ("without a project", lambda: check_without_project(package, work)),
+            ]
+            if package.bundle:  # the line it looks for is Metal's
+                steps.append(("window", lambda: check_window(package, work, picture)))
+            for name, step in steps:
+                print(f"{name}: running", flush=True)
+                step()
+        except Skipped as reason:
+            print(f"SKIPPED: {reason}")
+            return EXIT_SKIPPED
+        except (SmokeFailure, GameLaunchError, package_desktop.PackageError) as error:
+            print(f"FAILED: {error}")
+            return EXIT_FAILED
+    print("PASSED")
+    return EXIT_PASSED
+
+
+if __name__ == "__main__":
+    sys.exit(main())

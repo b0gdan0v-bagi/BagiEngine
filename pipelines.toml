@@ -5,7 +5,8 @@
 # through git.
 version = 1
 
-# The demo for the browser and Android: built, tried by the owner while the tests run, and then the same files go to the engine's site.
+# The demo for the browser and Android: built, tried by the owner while the tests run, and then the same files go to the engine's site:
+# the web build to the page workplace of approved people, and to the open page demo too when the commit is a release.
 # A todo/ branch gets the two builds only: it is never published.
 [pipelines.demo]
 title = "BagiDemo: web and APK, to the site after the tests"
@@ -49,16 +50,24 @@ steps = ["${python} tools/web/web_target.py --target engine-demo-preview --publi
 title = "Check the demo and the APK"
 needs = ["preview", "apk"]
 branches = ["main"]
-gate = { ask = "Open the web demo, install the APK and check both. Approve: they go to the site as soon as the tests are green.", files = ["apk.apk"] }
+gate = { ask = "Open the web demo, install the APK and check both. Approve: once the tests are green, the web build goes to the page workplace and the APK to demo-android; the open page demo changes only for a release commit.", files = ["apk.apk"] }
 
 # The variables have the names the publish commands read (tools/alltests/publish_gate.py)
+[pipelines.demo.jobs.publish-workplace]
+title = "To the page workplace"
+needs = ["try", "tests"]
+runs-on = ["macos"]
+branches = ["main"]
+env = { TODO_PUBLISH_FILE = "${artifacts.web.package}", TODO_BUILD_BRANCH = "${branch}", TODO_BUILD_SHA = "${sha}" }
+steps = ["${python} tools/web/web_target.py --target engine-workplace --publish-file"]
+
 [pipelines.demo.jobs.publish-web]
 title = "To the page demo"
 needs = ["try", "tests"]
 runs-on = ["macos"]
 branches = ["main"]
 env = { TODO_PUBLISH_FILE = "${artifacts.web.package}", TODO_BUILD_BRANCH = "${branch}", TODO_BUILD_SHA = "${sha}" }
-steps = ["${python} tools/web/web_target.py --target engine-demo --publish-file"]
+steps = ["${python} tools/web/web_target.py --target engine-demo --publish-file --skip-unreleased"]
 
 [pipelines.demo.jobs.publish-apk]
 title = "To the page demo-android"

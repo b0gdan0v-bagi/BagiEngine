@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<!-- A falling box of the sample's level; the scene places the instances -->
+<node contentVersion="8" name="Crate">
+  <components>
+    <component type="TransformComponent" x="0" y="0" />
+    <component type="RectComponent" width="64" height="64" />
+    <component type="QuadRendererComponent">
+      <color r="214" g="110" b="52" a="255" />
+    </component>
+    <component type="RigidBodyComponent" />
+    <component type="BoxColliderComponent" />
+  </components>
+</node>

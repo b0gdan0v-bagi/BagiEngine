@@ -48,7 +48,7 @@ namespace BECore::Tests {
     TEST(EditorHostTest, ABrowserDoesNotOfferWhatNeedsAProcessAFileWatchOrAFileToTakeAway) {
         const ScopedEditorHost host(EditorHostKind::Browser);
         for (const StringView id : {"view.generate", "artgen.run", "artgen.accept", "view.export", "export.start", "view.fileChanges", "fileChanges.apply", "profiler.trace", "view.attach",
-                                    "remote.attach", "remote.detach"}) {
+                                    "remote.attach", "remote.detach", "project.new", "project.new.create"}) {
             EXPECT_FALSE(IsEditorCommandAvailable(id)) << id.data();
         }
         for (const StringView id : {"scene.save", "view.profiler", "profiler.spikeClear", "file.quit", "view.console", "game.pause"}) {
@@ -58,10 +58,42 @@ namespace BECore::Tests {
 
     TEST(EditorHostTest, ADesktopOffersEveryCommandOfTheTableButTheOnesOfTheBrowserAlone) {
         const ScopedEditorHost host(EditorHostKind::Desktop);
+        const ScopedProjectTemplates templates(true);
+        const ScopedEngineTools tools(true);
         for (const EditorCommand& command : GetEditorCommands()) {
             EXPECT_EQ(IsEditorCommandAvailable(command.id.ToStringView()), command.id != EditorCommandIds::kEditLayerDiscard && command.id != EditorCommandIds::kEditLayerExport)
                 << command.id.ToStringView().data();
         }
+    }
+
+    TEST(EditorHostTest, ANewGameIsOfferedOnlyByAProgramWithTemplates) {
+        const ScopedEditorHost host(EditorHostKind::Desktop);
+        for (const bool shipped : {false, true}) {
+            const ScopedProjectTemplates templates(shipped);
+            EXPECT_EQ(IsEditorCommandAvailable("project.new"), shipped);
+            EXPECT_EQ(IsEditorCommandAvailable("project.open"), shipped);
+            EXPECT_EQ(Offers(FilterCommands("new game", GetEditorCommands()), "project.new"), shipped);
+        }
+    }
+
+    TEST(EditorHostTest, ExportAndGenerateAreOfferedOnlyWithTheirPythonTools) {
+        const ScopedEditorHost host(EditorHostKind::Desktop);
+        for (const bool shipped : {false, true}) {
+            const ScopedEngineTools tools(shipped);
+            for (const StringView id : {"view.export", "export.start", "view.generate", "artgen.run"}) {
+                EXPECT_EQ(IsEditorCommandAvailable(id), shipped) << id.data();
+            }
+            EXPECT_EQ(Offers(FilterCommands("export", GetEditorCommands()), "view.export"), shipped);
+            EXPECT_TRUE(IsEditorCommandAvailable("view.console"));
+        }
+    }
+
+    TEST(EditorHostTest, TheEnginesCheckoutHasTheScriptsOfExportAndGenerate) {
+        EngineEnvironment::EnsureCoreServices();
+        const ScopedEditorHost host(EditorHostKind::Desktop);
+
+        EXPECT_TRUE(IsEditorCommandAvailable("view.export"));
+        EXPECT_TRUE(IsEditorCommandAvailable("view.generate"));
     }
 
     TEST(EditorHostTest, TheEditLayerCommandIsInTheTableAndOnlyABrowserOffersIt) {

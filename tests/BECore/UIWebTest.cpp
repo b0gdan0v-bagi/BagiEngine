@@ -1668,7 +1668,7 @@ input:disabled { background: #404040 }
                                       "#b { width: 120px; height: 56px; font-size: 24px; color: #010203; font-weight: 700; background: #202020 } #b:hover { background: #303030 }");
         ASSERT_FALSE(compiled->deserializeErrors) << compiled->xml.c_str();
         EXPECT_TRUE(compiled->report.issues.empty());
-        // The element `s0001_ui_button_to_components.py` makes of `<element type="UIButton" name="b" width="120" height="56" text="Go" fontSize="24" textColor="1,2,3,255" fontWeight="700"
+        // The element step 1 of the content migration makes of `<element type="UIButton" name="b" width="120" height="56" text="Go" fontSize="24" textColor="1,2,3,255" fontWeight="700"
         // action="Go" value="v" disabled="true" tooltip="Tip" color="32,32,32,255" hoverColor="48,48,48,255"/>`
         constexpr const char* kStepOutput = R"(<element type="UIElement" name="b" width="120" height="56" fontSize="24" color="32,32,32,255" hoverColor="48,48,48,255">
   <components>
@@ -1688,7 +1688,7 @@ input:disabled { background: #404040 }
                                       "#Left { width: 136px; height: 56px; font-size: 24px; background: #202020 } #Only { width: 56px; height: 56px; background: #202020; -be-icon-color: #ffcc00 }");
         ASSERT_FALSE(compiled->deserializeErrors) << compiled->xml.c_str();
         EXPECT_TRUE(compiled->report.issues.empty());
-        // What `s0001_ui_button_to_components.py` makes of the two `UIButton`s with the same attributes (`icon`, `text`, `fontSize`, `iconTint`, `tooltip`)
+        // What step 1 of the content migration makes of the two `UIButton`s with the same attributes (`icon`, `text`, `fontSize`, `iconTint`, `tooltip`)
         constexpr const char* kStepOutput = R"(<elements>
   <element type="UIElement" name="Left" width="136" height="56" color="32,32,32,255" layout="Stack" direction="Horizontal" padding="8,0,0,0" spacing="6" crossAlign="Center">
     <components><component type="UIInputClicker" action="Opt"/></components>
@@ -1903,7 +1903,7 @@ input:disabled { background: #404040 }
 )");
         ASSERT_FALSE(compiled->deserializeErrors) << compiled->xml.c_str();
         EXPECT_TRUE(compiled->report.issues.empty()) << compiled->report.issues[0].message.c_str();
-        // The same numbers as tools/migrate/steps/_ui_value.py: the text colour at the alpha of UISwitchComponent::kOffTrackAlpha (cut, not rounded), and the text colour
+        // The same numbers as step 3 of the content migration: the text colour at the alpha of UISwitchComponent::kOffTrackAlpha (cut, not rounded), and the text colour
         EXPECT_EQ(compiled->ComponentAttr("darkSwitch", "UISwitchComponent", "trackColor"), "190,196,190,89");
         EXPECT_EQ(compiled->ComponentAttr("darkSwitch", "UISwitchComponent", "thumbColor"), "190,196,190,255");
         EXPECT_EQ(compiled->ComponentAttr("darkCaption", "UITextComponent", "textColor"), "190,196,190,255");

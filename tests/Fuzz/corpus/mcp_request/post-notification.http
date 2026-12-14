@@ -1,0 +1,8 @@
+POST /mcp HTTP/1.1
+Host: 127.0.0.1:8767
+Content-Type: application/json
+Accept: application/json, text/event-stream
+Authorization: Bearer 5eed0000000000000000000000000000000000000000000000000000000070ce
+Content-Length: 54
+
+{"jsonrpc":"2.0","method":"notifications/initialized"}

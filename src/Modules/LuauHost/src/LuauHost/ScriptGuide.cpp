@@ -1,0 +1,339 @@
+#include "ScriptGuide.h"
+
+#include <BECore/Control/ControlParams.h>
+#include <BECore/Control/JsonWriter.h>
+#include <BECore/Control/ReflectionControl.h>
+#include <BECore/Control/SchemaAnswers.h>
+#include <BECore/Reflection/MathTypes.h>
+#include <BECore/Reflection/TypeDesc.h>
+#include <EASTL/algorithm.h>
+
+namespace BECore {
+
+    namespace {
+
+        /// The factory whose types a script asks a node for
+        constexpr StringView kComponentBase = "IComponent";
+        constexpr StringView kCutNote = "(cut here: ask script_guide for one type)\n";
+
+        constexpr StringView kRootsHead = "## This game's API\n\n"
+                                          "Call script_guide with `type` for the types of the fields and the methods of one of these, or of a type they name.\n\n"
+                                          "### Roots of `bagi.root(name)`\n\n";
+        constexpr StringView kEventsHead = "\n### Global events of `self:on(name, handler)`, with the fields of `event`\n\n";
+        constexpr StringView kComponentsHead = "\n### Components of `self:component(name)` and `self:find(path, name)`, with their fields\n\n";
+        /// A root has a type only while it resolves to an object, which the game's does not while the scene is edited
+        constexpr StringView kNoRootType = "(no object while the scene is edited, so no type here; list_types with base IGame names the games)";
+        constexpr StringView kNoFields = "(no fields)";
+
+        constexpr StringView kAny = "any";
+        constexpr StringView kSelfParameter = "self";
+        constexpr Array<StringView, 22> kLuaKeywords = {"and", "break", "do",  "else", "elseif", "end",    "false",  "for",  "function", "goto",  "if",
+                                                        "in",  "local", "nil", "not",  "or",     "repeat", "return", "then", "true",     "until", "while"};
+
+        using TypeMap = HashMap<StringView, const TypeSchemaEntry*>;
+
+        /// EASTL's string takes no view in `+=`
+        void Append(String& out, StringView text) {
+            out.append(text.data(), text.size());
+        }
+
+        bool IsLuaKeyword(StringView name) {
+            return eastl::find(kLuaKeywords.begin(), kLuaKeywords.end(), name) != kLuaKeywords.end();
+        }
+
+        /// A kind that is none of the reflection's (a foreign JSON value) is `Unknown`
+        TypeKind KindOf(const TypeSchemaDesc& desc) {
+            for (const TypeKind kind : EnumUtils<TypeKind>::Values()) {
+                if (TypeKindName(kind) == desc.kind.View()) {
+                    return kind;
+                }
+            }
+            return TypeKind::Unknown;
+        }
+
+        bool IsMathObject(const TypeSchemaDesc& desc) {
+            return desc.object && EnumUtils<MathType>::Cast(desc.object->View()).has_value();
+        }
+
+        String Quoted(StringView text) {
+            String quoted;
+            JsonWriter writer(quoted);
+            writer.Value(text);
+            return quoted;
+        }
+
+        String LuaType(const TypeSchemaDesc* desc, const TypeMap& types) {
+            if (desc == nullptr) {
+                return String(kAny);
+            }
+            switch (KindOf(*desc)) {
+                case TypeKind::Bool:
+                    return "boolean";
+                case TypeKind::Int8:
+                case TypeKind::Int16:
+                case TypeKind::Int32:
+                case TypeKind::Int64:
+                case TypeKind::UInt8:
+                case TypeKind::UInt16:
+                case TypeKind::UInt32:
+                case TypeKind::UInt64:
+                    return "integer";
+                case TypeKind::Float:
+                case TypeKind::Double:
+                    return "number";
+                case TypeKind::String:
+                    return "string";
+                case TypeKind::Enum: {
+                    String values;
+                    if (desc->values) {
+                        for (const TextView& value : *desc->values) {
+                            values += values.empty() ? "" : "|";
+                            values += Quoted(value.View());
+                        }
+                    }
+                    return values.empty() ? String("string") : values;
+                }
+                case TypeKind::Opaque:
+                    return IsMathObject(*desc) ? String(desc->object->View()) : String(kAny);
+                case TypeKind::Object:
+                case TypeKind::Pointer:
+                    return desc->object && types.contains(desc->object->View()) ? String(desc->object->View()) : String(kAny);
+                case TypeKind::List: {
+                    const String element = LuaType(desc->element.Get(), types);
+                    return element.find('|') == String::npos ? "{}[]"_format(element) : "({})[]"_format(element);
+                }
+                case TypeKind::Map:
+                    return "table<{}, {}>"_format(LuaType(desc->key.Get(), types), LuaType(desc->element.Get(), types));
+                case TypeKind::Optional: {
+                    const String element = LuaType(desc->element.Get(), types);
+                    return element == kAny ? element : "{}|nil"_format(element);
+                }
+                default:
+                    return String(kAny);
+            }
+        }
+
+        /// The value an optional holds, else the value itself
+        const TypeSchemaDesc& Held(const TypeSchemaDesc& desc) {
+            return KindOf(desc) == TypeKind::Optional && desc.element ? *desc.element.Get() : desc;
+        }
+
+        /// Whether a method may take or give @p desc when a script calls it (BECore/Scripting/CLAUDE.md, "Calls")
+        bool CrossesAsValue(const TypeSchemaDesc& desc) {
+            const TypeSchemaDesc& held = Held(desc);
+            switch (KindOf(held)) {
+                case TypeKind::Bool:
+                case TypeKind::Int8:
+                case TypeKind::Int16:
+                case TypeKind::Int32:
+                case TypeKind::Int64:
+                case TypeKind::UInt8:
+                case TypeKind::UInt16:
+                case TypeKind::UInt32:
+                case TypeKind::UInt64:
+                case TypeKind::Float:
+                case TypeKind::Double:
+                case TypeKind::String:
+                case TypeKind::Enum:
+                    return true;
+                case TypeKind::Opaque:
+                    return IsMathObject(held);
+                default:
+                    return false;
+            }
+        }
+
+        bool ScriptCanCall(const TypeSchemaMethod& method) {
+            return method.callable && eastl::all_of(method.params.begin(), method.params.end(), [](const TypeSchemaParam& param) { return CrossesAsValue(*param.type.Get()); }) &&
+                   (KindOf(*method.result.Get()) == TypeKind::Void || CrossesAsValue(*method.result.Get()));
+        }
+
+        /// The entries of a type and of its ancestors, the type first; empty for a name the schema does not have
+        Vector<const TypeSchemaEntry*> Chain(StringView name, const TypeMap& types) {
+            Vector<const TypeSchemaEntry*> chain;
+            for (auto found = types.find(name); found != types.end();) {
+                const TypeSchemaEntry* const entry = found->second;
+                if (eastl::find(chain.begin(), chain.end(), entry) != chain.end()) {
+                    break;
+                }
+                chain.push_back(entry);
+                found = entry->parent ? types.find(entry->parent->View()) : types.end();
+            }
+            return chain;
+        }
+
+        /// A comment of an annotation ends with its line
+        String OneLine(StringView text) {
+            constexpr StringView kBlanks = " \t\r\n\v\f";
+            String line;
+            bool blank = false;
+            for (const char letter : text) {
+                if (kBlanks.find(letter) != StringView::npos) {
+                    blank = !line.empty();
+                    continue;
+                }
+                if (blank) {
+                    line += ' ';
+                    blank = false;
+                }
+                line += letter;
+            }
+            return line;
+        }
+
+        String FieldLine(const TypeSchemaField& field, const TypeMap& types) {
+            String notes;
+            const auto note = [&notes](StringView text) {
+                notes += notes.empty() ? " # " : "; ";
+                Append(notes, text);
+            };
+            if (field.attributes.readonly.value_or(false)) {
+                note("read-only");
+            }
+            if (field.attributes.hidden.value_or(false)) {
+                note("hidden: cannot be written");
+            }
+            const TypeKind held = KindOf(Held(*field.type.Get()));
+            if (held == TypeKind::List || held == TypeKind::Map || held == TypeKind::Pointer) {
+                note("not a value: read by path with bagi.get");
+            }
+            if (field.attributes.tooltip && !field.attributes.tooltip->View().empty()) {
+                note(OneLine(field.attributes.tooltip->View()));
+            }
+            return "---@field {} {}{}"_format(field.name.View(), LuaType(field.type.Get(), types), notes);
+        }
+
+        void AppendMethodStub(Vector<String>& lines, StringView owner, const TypeSchemaMethod& method, const TypeMap& types) {
+            String names;
+            for (const TypeSchemaParam& param : method.params) {
+                String name(param.name.View());
+                if (IsLuaKeyword(name) || name == kSelfParameter) {
+                    name += '_';
+                }
+                names += names.empty() ? "" : ", ";
+                names += name;
+                const bool optional = KindOf(*param.type.Get()) == TypeKind::Optional;
+                lines.push_back("---@param {}{} {}"_format(name, optional ? "?" : "", LuaType(&Held(*param.type.Get()), types)));
+            }
+            if (KindOf(*method.result.Get()) != TypeKind::Void) {
+                lines.push_back("---@return {}"_format(LuaType(method.result.Get(), types)));
+            }
+            lines.push_back("function {}:{}({}) end"_format(owner, method.name.View(), names));
+        }
+
+        String ClassBlock(const TypeSchemaEntry& entry, const TypeMap& types) {
+            const StringView name = entry.name.View();
+            Vector<String> annotations;
+            annotations.push_back(entry.parent && types.contains(entry.parent->View()) ? "---@class {} : {}"_format(name, entry.parent->View()) : "---@class {}"_format(name));
+            for (const TypeSchemaField& field : entry.fields) {
+                annotations.push_back(FieldLine(field, types));
+            }
+
+            // A field wins over a method of the same name
+            HashSet<StringView> fieldNames;
+            for (const TypeSchemaEntry* const owner : Chain(name, types)) {
+                for (const TypeSchemaField& field : owner->fields) {
+                    fieldNames.insert(field.name.View());
+                }
+            }
+            Vector<String> stubs;
+            for (const TypeSchemaMethod& method : entry.methods) {
+                if (ScriptCanCall(method) && !fieldNames.contains(method.name.View()) && !IsLuaKeyword(method.name.View())) {
+                    stubs.push_back({});
+                    AppendMethodStub(stubs, name, method, types);
+                }
+            }
+
+            String block;
+            if (stubs.empty()) {
+                for (const String& line : annotations) {
+                    block += line;
+                    block += '\n';
+                }
+                return block;
+            }
+            // A block per class: a Lua function holds a limited number of locals, and the language server says so
+            annotations.push_back("local {} = {{}}"_format(name));
+            block = "do\n";
+            for (const Vector<String>* const lines : {&annotations, &stubs}) {
+                for (const String& line : *lines) {
+                    block += line.empty() ? "" : "    ";
+                    block += line;
+                    block += '\n';
+                }
+            }
+            block += "end\n";
+            return block;
+        }
+
+        /// The names of the fields a script sees on an object of the type, the ancestors' first; a hidden one is the engine's own
+        String FieldNames(StringView type, const TypeMap& types) {
+            const Vector<const TypeSchemaEntry*> chain = Chain(type, types);
+            String names;
+            for (auto entry = chain.rbegin(); entry != chain.rend(); ++entry) {
+                for (const TypeSchemaField& field : (*entry)->fields) {
+                    if (!field.attributes.hidden.value_or(false)) {
+                        names += names.empty() ? "" : ", ";
+                        Append(names, field.name.View());
+                    }
+                }
+            }
+            return names.empty() ? String(kNoFields) : names;
+        }
+
+        String Index(const SchemaAnswer& schema, const TypeMap& types) {
+            String text(kRootsHead);
+            for (const TypeSchemaRoot& root : schema.roots) {
+                const StringView type = root.type ? root.type->View() : StringView();
+                text += "- {}: {}\n"_format(StringView(root.name.data(), root.name.size()), type.empty() ? kNoRootType : type);
+            }
+            Append(text, kEventsHead);
+            for (const TypeSchemaEvent& event : schema.events) {
+                text += "- {}: {}\n"_format(event.name.View(), FieldNames(event.name.View(), types));
+            }
+            Append(text, kComponentsHead);
+            for (const TypeSchemaFactory& factory : schema.factories) {
+                if (factory.base.View() == kComponentBase) {
+                    for (const TextView& component : factory.derived) {
+                        text += "- {}: {}\n"_format(component.View(), FieldNames(component.View(), types));
+                    }
+                }
+            }
+            return text;
+        }
+
+        String Limited(String text) {
+            if (text.size() <= kMaxScriptGuideBytes) {
+                return text;
+            }
+            const size_t end = text.rfind('\n', kMaxScriptGuideBytes - kCutNote.size() - 1);
+            text.resize(end == String::npos ? 0 : end + 1);
+            Append(text, kCutNote);
+            return text;
+        }
+
+    }  // namespace
+
+    std::expected<String, ControlError> MakeScriptGuide(const SchemaAnswer& schema, StringView type) {
+        TypeMap types;
+        for (const TypeSchemaEntry& entry : schema.types) {
+            types[entry.name.View()] = &entry;
+        }
+        if (type.empty()) {
+            return Limited(Index(schema, types));
+        }
+
+        const Vector<const TypeSchemaEntry*> chain = Chain(type, types);
+        if (chain.empty()) {
+            return std::unexpected(
+                MakeControlError(ReflectionControlErrors::kUnknownType, Format("there is no type '{}' in this game; call script_guide with no type for the list", ShownClientText(type))));
+        }
+        String blocks;
+        for (const TypeSchemaEntry* const entry : chain) {
+            blocks += blocks.empty() ? "" : "\n";
+            blocks += ClassBlock(*entry, types);
+        }
+        return Limited(std::move(blocks));
+    }
+
+}  // namespace BECore

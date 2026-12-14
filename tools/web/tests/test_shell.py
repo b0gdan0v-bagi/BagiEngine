@@ -95,7 +95,7 @@ class ShellMarkupTest(unittest.TestCase):
         # a closed service uses Basic auth: a manifest request without credentials would get 401
         self.assertRegex(self.markup, r'<link rel="manifest" href="manifest\.webmanifest" crossorigin="use-credentials">')
         self.assertRegex(self.markup, r'<link rel="apple-touch-icon" href="icons/apple-touch-icon\.png">')
-        self.assertNotIn("manifest.json", self.markup)  # that name is the package manifest of package.py
+        self.assertNotIn('href="manifest.json"', self.markup)  # that name is the package manifest of package.py
 
     def test_the_tab_icon_is_a_png_the_package_always_writes(self):
         icon = f"{package.ICONS_FOLDER}/{package.APPLE_TOUCH_ICON_NAME}"

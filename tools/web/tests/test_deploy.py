@@ -1199,6 +1199,10 @@ class FakeUpload:
 SITE_TOKEN = "SITETOKENMARKER-9d41"
 
 
+def unasked_tag(*_):
+    raise AssertionError("the release tag was asked")
+
+
 class SitePageTest(DeployTestCase):
     """--target of a page of a site: no Railway, no staging; the package goes up as one tar through `upload`."""
 
@@ -1222,7 +1226,7 @@ class SitePageTest(DeployTestCase):
         self.events.append("fetch")
         return self.fake_checkout(*args, **kwargs)
 
-    def deploy(self, *extra, runner=None, upload=None, gate=None, environment_token: str | None = SITE_TOKEN):
+    def deploy(self, *extra, runner=None, upload=None, gate=None, environment_token: str | None = SITE_TOKEN, release_tag=unasked_tag):
         runner = runner or SiteRunner()
         if environment_token is None:
             os.environ.pop(site_upload.ENV_VARIABLE, None)
@@ -1230,7 +1234,8 @@ class SitePageTest(DeployTestCase):
         arguments = ["--source-dir", str(self.source), "--target", "engine-demo", "--checkout-dir", str(self.checkout_dir), *extra]
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = build_and_deploy.run(arguments, emsdk_dir=self.emsdk, which=no_tools, runner=runner, gate=gate or self.gate,
-                                        checkout=self.checkout, changes=lambda *_: [], upload=upload or self.upload)
+                                        checkout=self.checkout, changes=lambda *_: [], upload=upload or self.upload,
+                                        release_tag=release_tag)
         return code, out.getvalue(), err.getvalue(), runner
 
     def status(self) -> dict:
@@ -1385,6 +1390,48 @@ class SitePageTest(DeployTestCase):
         code, _, err, _ = self.deploy("--service", "x")
         self.assertEqual(code, 2)
         self.assertIn("--service", err)
+
+    def release_only(self):
+        path = self.source / "web" / "targets.json"
+        document = json.loads(path.read_text(encoding="utf-8"))
+        document["targets"]["engine-demo"]["release"] = True
+        path.write_text(json.dumps(document), encoding="utf-8")
+
+    def tag_of(self, name: str):
+        def release_tag(root, commit):
+            self.events.append("tag")
+            self.assertEqual((root, commit), (self.checkout_dir, GREEN_COMMIT))
+            return name
+
+        return release_tag
+
+    def test_a_release_target_stops_after_the_fetch_when_the_commit_has_no_release_tag(self):
+        self.release_only()
+        runner = SiteRunner()
+        code, _, err, _ = self.deploy("--deploy", "--status-file", str(self.status_file), runner=runner, release_tag=self.tag_of(""))
+        self.assertEqual(code, 2)
+        self.assertIn(f"commit {GREEN_COMMIT[:12]} of origin/main has no release tag", err)
+        self.assertEqual((self.events, runner.calls, self.upload.calls), (["fetch", "tag"], [], []))
+        self.assertEqual((self.status()["state"], self.status()["stage"]), ("failed", "fetch"))
+
+    def test_a_release_target_deploys_a_tagged_commit_behind_the_gate(self):
+        self.release_only()
+        code, out, err, _ = self.deploy("--deploy", release_tag=self.tag_of("v1.2.3"))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.events, ["fetch", "tag", "gate", "upload"])
+        self.assertIn("release tag: v1.2.3", out)
+
+    def test_a_dry_run_of_a_release_target_asks_no_tag_and_says_when_it_is_asked(self):
+        self.release_only()
+        code, out, err, _ = self.deploy("--deploy", "--dry-run")
+        self.assertEqual(code, 0, err)
+        self.assertIn("release tag: asked after the fetch, on origin/main", out)
+
+    def test_a_release_target_builds_without_a_tag_when_nothing_is_deployed(self):
+        self.release_only()
+        code, _, err, _ = self.deploy()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.upload.calls, [])
 
 
 class DeployFilesTest(unittest.TestCase):

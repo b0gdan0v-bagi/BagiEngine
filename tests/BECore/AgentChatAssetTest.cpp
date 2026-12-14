@@ -43,6 +43,7 @@ namespace BECore::Tests {
         constexpr StringView kInputField = "##input";
         constexpr StringView kStartButton = "Start the agent";
         constexpr StringView kDisconnectButton = " Disconnect";
+        constexpr StringView kCopySetupButton = " Copy setup line";
         constexpr StringView kAttachButton = " Attach selection";
         constexpr StringView kRevertButton = " Revert turn";
         constexpr StringView kDropCitationButton = "##dropCitation";
@@ -210,6 +211,7 @@ namespace BECore::Tests {
         EXPECT_NE(text.find("Agent not connected"), String::npos) << text.c_str();
         EXPECT_EQ(text.find("agentchat_bridge.py"), String::npos) << "no command to type: " << text.c_str();
         EXPECT_NE(Find(kStartButton), nullptr);
+        EXPECT_NE(Find(kCopySetupButton), nullptr);
         EXPECT_EQ(Find(kDisconnectButton), nullptr);
     }
 
@@ -402,6 +404,7 @@ namespace BECore::Tests {
     TEST_F(AgentChatBrowserAssetTest, ThereIsNoStartAndAConnectedSidecarCanStillBeDisconnected) {
         Open();
         EXPECT_EQ(Find(kStartButton), nullptr);
+        EXPECT_EQ(Find(kCopySetupButton), nullptr) << "a page serves no agent";
 
         Call("agentchat_poll", kReadyPoll);
         EXPECT_NE(Find(kDisconnectButton), nullptr);

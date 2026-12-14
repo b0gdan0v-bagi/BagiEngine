@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
 Exports a game for the desktop or the web: configures and builds it in a build folder of the export's own and packages the
-result (package_desktop.py, package_web.py). The editor's Export panel starts this script and reads its output; a person can
-run it too. The command line, the output lines and the cancel contract: tools/export/CLAUDE.md. Standard library only.
+result (package_desktop.py, package_app.py, package_windows.py, package_web.py). The editor's Export panel starts this script and reads its
+output; a person can run it too. The command line, the output lines and the cancel contract: tools/export/CLAUDE.md. Standard library only.
 
     python3 tools/export/export.py build --project . --target BagiStress --config release
     python3 tools/export/export.py build --exe build/macos-debug/bin/BagiStress --config debug
+    python3 tools/export/export.py build --project . --target BagiPlayer --config release --app
     python3 tools/export/export.py build --project . --target BagiStress --config release --platform web
     python3 tools/export/export.py run --dir dist/BagiStress-release
     python3 tools/export/export.py serve --dir dist/BagiStress-web-release --open
@@ -33,8 +34,11 @@ sys.path.insert(0, str(ENGINE_DIR / "tools" / "web"))
 
 import build_and_deploy  # noqa: E402
 import dev  # noqa: E402
+import package_app  # noqa: E402
 import package_desktop  # noqa: E402
 import package_web  # noqa: E402
+import package_windows  # noqa: E402
+import pe_imports  # noqa: E402
 import scenes  # noqa: E402
 import shader_cook  # noqa: E402
 import serve as web_server  # noqa: E402
@@ -54,6 +58,20 @@ SERVE_HOST = "127.0.0.1"  # this machine only: the page is served to whoever exp
 STEPS = ("configure", "build", "package")
 DESKTOP = "desktop"
 WEB = "web"
+# By the host's system: the build of the app, which is the editor
+APP_PRESETS = {
+    "Darwin": {"release": "macos-release-editor", "debug": "macos-debug"},
+    "Windows": {"release": "windows-clang-release", "debug": "windows-clang-debug"},
+}
+APP_DEFINITIONS = {
+    # The app's oldest system and its processor, whatever the machine that builds it
+    "Darwin": (f"-DCMAKE_OSX_DEPLOYMENT_TARGET={package_app.MINIMUM_SYSTEM}", f"-DCMAKE_OSX_ARCHITECTURES={package_app.ARCHITECTURE}"),
+    # The editor, which a release preset leaves out, and the C runtime, SDL and the image codecs inside the executable
+    "Windows": ("-DBE_WITH_EDITOR=ON", "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded", "-DENGINE_STATIC_SDL=ON",
+                "-DSDLIMAGE_DEPS_SHARED=OFF", "-DSDLIMAGE_WEBP_SHARED=OFF", "-DSDLIMAGE_TIF_SHARED=OFF"),
+}
+# Added to the app's build folder: what it defines stays in a CMake cache, which a plain export of the same preset must not read
+APP_BUILD_SUFFIX = "-app"
 # The content folders of a web page: empty for the sources, else what takes the place of their config/ (cmake/BagiWeb.cmake)
 WEB_CONTENT_DEFINITION = "-DENGINE_WEB_COOKED_DIR="
 # The page has no shader tools: the shaders a desktop build cooked (tools/web/shader_cook.py), kept by both configures
@@ -221,19 +239,23 @@ def configure_command(preset: str, build_dir: Path, *definitions: str) -> list[s
     return ["cmake", "--preset", preset, "-B", str(build_dir), *definitions]
 
 
-def build_commands(build_dir: Path, preset: str, target: str, platform_name: str, shader_dir: Path | None = None) -> list[list[str]]:
+def build_commands(build_dir: Path, preset: str, target: str, platform_name: str, shader_dir: Path | None = None,
+                   app_definitions: tuple[str, ...] = ()) -> list[list[str]]:
     """The commands of the steps `configure` and `build`; `shader_dir` is the cooked shaders of a web page."""
     # Web: the folder an earlier export left in the cache is cleared. Desktop: nothing of the tests is exported
     definitions = (WEB_CONTENT_DEFINITION, f"{WEB_SHADER_DEFINITION}{shader_dir}") if platform_name == WEB else ("-DENGINE_BUILD_TESTS=OFF",)
     commands = [
-        configure_command(preset, build_dir, *definitions),
+        configure_command(preset, build_dir, *definitions, *app_definitions),
         ["cmake", "--build", str(build_dir), "--target", target],
     ]
     return commands
 
 
-def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str, emsdk_dir: Path) -> Path:
+def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str, emsdk_dir: Path,
+           otool: package_app.Otool, imports: package_windows.Imports) -> Path:
     """Runs the steps of `build` and returns the package folder."""
+    if args.app and system not in APP_PRESETS:
+        raise ExportError("--app makes the editor's package for the host, on macOS or Windows")
     if args.exe:
         project, target = resolve_executable(args.exe)
     else:
@@ -241,9 +263,12 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
     if not project.is_dir():
         raise ExportError(f"no project folder {project}")
     web = args.platform == WEB
-    preset = args.preset or (f"{WEB}-{args.config}" if web else preset_for(args.config, system))
-    build_dir = project / "build" / "export" / preset
-    name = f"{target}-{WEB}-{args.config}" if web else f"{target}-{args.config}"
+    if args.app:
+        preset = args.preset or APP_PRESETS[system][args.config]
+    else:
+        preset = args.preset or (f"{WEB}-{args.config}" if web else preset_for(args.config, system))
+    build_dir = project / "build" / "export" / (preset + APP_BUILD_SUFFIX if args.app else preset)
+    name = f"{target}-app" if args.app else f"{target}-{WEB}-{args.config}" if web else f"{target}-{args.config}"
     out = (args.out or project / "dist" / name).resolve()
     manifest_file = build_dir / "export" / f"{target}.json"
     env = dev.tool_env(project)
@@ -276,7 +301,7 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
                 shader_dir = shader_cook.cook_shader_dir(project, target, shader_cook.host_preset(system), run, args.dry_run)
         except shader_cook.ShaderCookError as error:
             raise ExportError(str(error)) from None
-    configure, build = build_commands(build_dir, preset, target, args.platform, shader_dir)
+    configure, build = build_commands(build_dir, preset, target, args.platform, shader_dir, APP_DEFINITIONS[system] if args.app else ())
     run_step("configure", configure)
     if web:
         content = build_dir / package_web.CONTENT_FOLDER
@@ -297,7 +322,14 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
 
     announce(3)
     if args.dry_run:
-        say(f"would package {target} into {out}{without}")
+        app_name = package_windows.APP_FOLDER if system == "Windows" else package_app.BUNDLE_NAME
+        say(f"would package {target} into {out / app_name} and its zip" if args.app else f"would package {target} into {out}{without}")
+    elif args.app and system == "Windows":
+        package_windows.package(manifest_file, out, project_dir=project, runner=run, imports=imports, release_url=args.release_url,
+                                checkpoint=cancel.check)
+    elif args.app:
+        package_app.package(manifest_file, out, project_dir=project, runner=run, otool=otool, release_url=args.release_url,
+                            checkpoint=cancel.check)
     elif web:
         package_web.package(manifest_file, out, target=target, single_thread=build_and_deploy.SINGLE_THREAD_SUFFIX in preset,
                             project_dir=project, app_file=project / build_and_deploy.APP_FILE, runner=run, checkpoint=cancel.check)
@@ -325,12 +357,14 @@ def launch(package_dir: Path) -> Path:
     folder, name = read_marker(package_dir)
     if name == package_web.INDEX_NAME:
         raise ExportError(f"{folder} is a web package: serve it with `export.py serve --dir`")
-    if not name or Path(name).name != name or not (folder / name).is_file():
+    # An app is the editor, which is what its own config starts
+    is_app = package_app.is_bundle_executable(name) or package_windows.is_app_executable(name)
+    if not name or (Path(name).name != name and not is_app) or not (folder / name).is_file():
         raise ExportError(f"{folder / package_desktop.MARKER_NAME} names no executable of the package: {name!r}")
     options = ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
                else {"start_new_session": True})
     try:
-        subprocess.Popen([str(folder / name), "--game"], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        subprocess.Popen([str(folder / name), *([] if is_app else ["--game"])], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, **options)
     except OSError as error:
         raise ExportError(f"cannot start {folder / name}: {error}") from error
@@ -386,6 +420,9 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     build.add_argument("--preset", help="the configure preset (default: the host's Ninja preset of --config, or web-<config>)")
     build.add_argument("--shader-dir", type=Path, help="web: a folder a desktop cook wrote (<desktop build>/cooked/<target>): its shaders go "
                        "into the page and no cook is run (default: this OS's release preset cooks <target>Cook first)")
+    build.add_argument("--app", action="store_true", help="make the editor as one download for this system, macOS (BagiEngine.app) or "
+                       "Windows (a BagiEngine folder), and a zip of it (default folder <project>/dist/<target>-app)")
+    build.add_argument("--release-url", metavar="URL", help="with --app: the https:// or file:// address the app asks for a newer release")
     build.add_argument("--exclude-scene", action="append", default=[], metavar="NAME",
                        help="a scene of SceneConfig.xml the package leaves out; once per scene")
     build.add_argument("--cancel-on-stdin-close", action="store_true", help="give up on a `cancel` line or the end of stdin")
@@ -400,11 +437,25 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.command == "build" and bool(args.target) != bool(args.project):
         build.error("--target goes with --project, and --project needs it")
+    if args.command == "build":
+        if args.app and args.platform != DESKTOP:
+            build.error("--app is a desktop package")
+        if args.app and args.exclude_scene:
+            build.error("--app takes no --exclude-scene: its scenes are the editor's own")
+        if args.release_url is not None:
+            if not args.app:
+                build.error("--release-url goes with --app")
+            try:
+                package_app.check_release_url(args.release_url)
+            except package_desktop.PackageError as error:
+                build.error(str(error))
     return args
 
 
 def main(argv: list[str] | None = None, *, runner: Runner = run_child, system: str | None = None,
-         emsdk_dir: Path = build_and_deploy.EMSDK_DIR, opener: Callable[[str], object] = webbrowser.open) -> int:
+         emsdk_dir: Path = build_and_deploy.EMSDK_DIR, opener: Callable[[str], object] = webbrowser.open,
+         otool: package_app.Otool = package_app.otool_output,
+         imports: package_windows.Imports = pe_imports.imported_libraries) -> int:
     args = parse_arguments(argv)
     cancel = Cancel()
     previous = {}
@@ -418,7 +469,7 @@ def main(argv: list[str] | None = None, *, runner: Runner = run_child, system: s
         elif args.command == "serve":
             serve(args.dir, args.port, cancel, opener if args.open else None)  # ends only by raising
         else:
-            folder = export(args, cancel, runner, system or platform.system(), emsdk_dir)
+            folder = export(args, cancel, runner, system or platform.system(), emsdk_dir, otool, imports)
     except Cancelled:
         say(RESULT_CANCELLED)
         return EXIT_CANCELLED

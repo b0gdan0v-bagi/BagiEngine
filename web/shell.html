@@ -22,8 +22,11 @@
       screen.orientation.lock for the orientation of manifest.webmanifest (written by tools/web/package.py from the game's web/app.json).
       iOS Safari has no fullscreen API for a page, so there the button stays hidden and the home-screen app (apple meta tags below,
       display: fullscreen of the manifest elsewhere) is the way. Every call can be refused: the page then starts and plays as before.
+    - "Report a problem": a button beside that toggle, shown only where the host answers that it takes reports. Its form sends
+      the person's text with the page's recent log lines, over a failed or stopped game too (the script "bagi-web-report").
 
-    Checked by tools/web/tests/test_shell.py (text only; check_bagi_web.cmake checks the copy CMake makes). Built with emsdk 4.0.23:
+    Checked by tools/web/tests/test_shell.py (text only; check_bagi_web.cmake checks the copy CMake makes) and, for the report, by
+    test_shell_report.py (node and headless Chromium). Built with emsdk 4.0.23:
     emcc replaces the SCRIPT placeholder and, at -O2, minifies the page (the tag#id selectors survive). tools/web/tests/web_smoke.py
     runs the built page of a game in Chromium and Edge (tools/web/tests/CLAUDE.md); the two messages above and the
     loading bar were also looked at by hand with WebGL off, without the headers and on a throttled network.
@@ -131,6 +134,123 @@
             display: block;
         }
 
+        /* "Report a problem": its button sits beside the fullscreen toggle, or in its place where that one is hidden (hence the
+           order of the two in the markup); the form covers both */
+        button#report-toggle {
+            position: fixed;
+            top: 8px;
+            right: 52px;
+            top: calc(8px + env(safe-area-inset-top, 0px));
+            right: calc(52px + env(safe-area-inset-right, 0px));
+            z-index: 10;
+            width: 36px;
+            height: 36px;
+            box-sizing: border-box;
+            padding: 6px;
+            border: 0;
+            border-radius: 8px;
+            background: rgba(16, 17, 20, 0.55);
+            color: #ffffff;
+            opacity: 0.35;
+            cursor: pointer;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        button#fullscreen-toggle[hidden] ~ button#report-toggle {
+            right: 8px;
+            right: calc(8px + env(safe-area-inset-right, 0px));
+        }
+
+        button#report-toggle[hidden] {
+            display: none;
+        }
+
+        button#report-toggle:hover {
+            opacity: 0.9;
+        }
+
+        button#report-toggle svg {
+            display: block;
+            width: 100%;
+            height: 100%;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        /* At the top: the keyboard of a phone takes the lower half of the screen */
+        form#report-form {
+            position: fixed;
+            top: 8px;
+            top: calc(8px + env(safe-area-inset-top, 0px));
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 11;
+            width: 420px;
+            max-width: calc(100% - 16px);
+            max-height: calc(100% - 16px);
+            overflow: auto;
+            box-sizing: border-box;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            border: 1px solid #2a2d36;
+            border-radius: 8px;
+            background: #181a20;
+            font-size: 0.85rem;
+        }
+
+        form#report-form[hidden] {
+            display: none;
+        }
+
+        textarea#report-text {
+            flex-shrink: 0;
+            box-sizing: border-box;
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #2a2d36;
+            border-radius: 5px;
+            background: #101114;
+            color: inherit;
+            font-family: inherit;
+            font-size: 16px;  /* iOS zooms the page into a smaller field */
+            resize: vertical;
+        }
+
+        div#report-note {
+            color: #98a0b0;
+        }
+
+        div#report-buttons {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+
+        div#report-buttons button {
+            padding: 6px 14px;
+            border: 0;
+            border-radius: 5px;
+            background: #2a2d36;
+            color: inherit;
+            font: inherit;
+            cursor: pointer;
+        }
+
+        div#report-buttons button:disabled {
+            opacity: 0.4;
+            cursor: default;
+        }
+
+        a#report-link {
+            color: #5aa0ff;
+        }
+
         .panel {
             position: fixed;
             left: 0;
@@ -225,6 +345,20 @@
         <svg class="enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
         <svg class="leave" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg>
     </button>
+
+    <button id="report-toggle" type="button" tabindex="-1" aria-label="Report a problem" title="Report a problem" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11h-9l-5 4v-4H4zM12 8v3M12 13v.01"/></svg>
+    </button>
+
+    <form id="report-form" aria-label="Report a problem" hidden>
+        <textarea id="report-text" rows="4" maxlength="2000" aria-label="What went wrong" placeholder="What went wrong?"></textarea>
+        <div id="report-note">Sent with your text: the page's recent log lines, the build's commits and your browser's name.</div>
+        <div id="report-buttons">
+            <button id="report-cancel" type="button">Cancel</button>
+            <button id="report-send" type="submit" disabled>Send</button>
+        </div>
+        <div role="status"><span id="report-status"></span> <a id="report-link" target="_blank" rel="noopener" hidden></a></div>
+    </form>
 
     <noscript>
         <div class="panel">
@@ -361,6 +495,352 @@
             }
 
             window.bagiWebPost = {start: start, poll: poll};
+        })();
+    </script>
+
+    <!--
+        window.bagiWebReport: "Report a problem" (tools/web/CLAUDE.md, "Problem reports", is the contract with the host). A script
+        of its own before the main one, so it works when the game never starts and has the lines of a failed start. It keeps the
+        last console lines and errors in memory, asks the host whether it takes reports and sends nothing else until send() is
+        called. offered resolves to true or false; send(text) resolves to {kind: "sent" (id), "signIn" or "access" (address),
+        "tooLarge", "tooOften", "refused" or "notSent"}. Neither rejects.
+    -->
+    <script id="bagi-web-report">
+        (function () {
+            "use strict";
+
+            var kMaxLines = 200;
+            var kMaxLineUnits = 500;
+            var kMaxTextUnits = 2000;
+            var kMaxBrowserUnits = 300;
+            var kMaxBodyBytes = 16384;
+            var kSendTimeLimitMs = 30000;
+            var kManifestTimeLimitMs = 10000;
+
+            var kToken = /(token=)[^&#\s"']+/gi;
+            var kSurrogates = /[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff]/g;
+            // A path of this origin: one leading "/", not "//", no backslash. No space or control character either: a browser
+            // drops a tab or a newline inside an address, which can turn it into "//host"
+            var kOwnPath = /^\/(?!\/)[^\\\x00-\x20\x7f]*$/;
+            var kCommit = /^[0-9a-f]{7,64}$/;
+
+            var lines = [];  // oldest first
+            var commits = {};
+
+            // The host's database refuses a lone surrogate, and JSON would carry one to it
+            function wellFormed(text) {
+                return String(text).replace(kSurrogates, function (found) {
+                    return found.length === 2 ? found : "�";
+                });
+            }
+
+            // text is well formed, so a high surrogate at the cut is the first half of a pair
+            function cut(text, units) {
+                if (text.length <= units) {
+                    return text;
+                }
+                var last = text.charCodeAt(units - 1);
+                return text.slice(0, last >= 0xd800 && last <= 0xdbff ? units - 1 : units);
+            }
+
+            function cleanLine(text) {
+                return cut(wellFormed(text).replace(kToken, "$1***"), kMaxLineUnits);
+            }
+
+            function describe(value) {
+                if (value instanceof Error) {
+                    var name = String(value);
+                    var stack = String(value.stack || "");
+                    return stack.indexOf(name) === 0 ? stack : name + "\n" + stack;  // only some browsers put the message in the stack
+                }
+                return String(value);
+            }
+
+            function keep(prefix, values) {
+                try {
+                    lines.push(cleanLine(prefix + values.map(describe).join(" ")));
+                    if (lines.length > kMaxLines) {
+                        lines.shift();
+                    }
+                } catch (error) {
+                    // a value that cannot be turned into text is not kept
+                }
+            }
+
+            [["log", ""], ["info", ""], ["warn", "warn: "], ["error", "error: "], ["debug", ""]].forEach(function (level) {
+                var original = console[level[0]];
+                if (typeof original !== "function") {
+                    return;
+                }
+                console[level[0]] = function () {
+                    keep(level[1], Array.prototype.slice.call(arguments));
+                    return original.apply(console, arguments);
+                };
+            });
+
+            // The main script shows these two in its panel and does not log them
+            window.addEventListener("error", function (event) {
+                keep("uncaught error: ", [event && (event.error || event.message)]);
+            });
+            window.addEventListener("unhandledrejection", function (event) {
+                keep("unhandled rejection: ", [event && event.reason]);
+            });
+
+            // fetch and the reading of its answer under one time limit
+            function fetchWithLimit(path, options, limitMs, read) {
+                var controller = new AbortController();
+                var timer = setTimeout(function () {
+                    controller.abort();
+                }, limitMs);
+                options.signal = controller.signal;
+                return fetch(path, options).then(read).then(function (result) {
+                    clearTimeout(timer);
+                    return result;
+                }, function (error) {
+                    clearTimeout(timer);
+                    throw error;
+                });
+            }
+
+            // The commits of the build this page was loaded from: read at load, so a later deploy cannot name another one
+            function readCommits() {
+                return fetchWithLimit("manifest.json", {cache: "no-store", credentials: "same-origin"}, kManifestTimeLimitMs, function (response) {
+                    return response.ok ? response.json() : null;
+                }).then(function (manifest) {
+                    ["engine", "game"].forEach(function (key) {
+                        var hash = manifest && manifest.commits && manifest.commits[key];
+                        if (typeof hash === "string" && kCommit.test(hash)) {
+                            commits[key] = hash;
+                        }
+                    });
+                }).catch(function () {});
+            }
+
+            function askHost() {
+                var options = {method: "HEAD", cache: "no-store", credentials: "same-origin", redirect: "manual"};
+                return fetch(window.location.pathname, options).then(function (response) {
+                    if (!response.ok || response.headers.get("X-Bagi-Report") !== "1") {
+                        return false;
+                    }
+                    return readCommits().then(function () {
+                        return true;
+                    });
+                });
+            }
+
+            // The body of a report, or null without a text. The oldest lines give way until it fits
+            function reportBody(text, lastLine) {
+                var message = cut(wellFormed(text), kMaxTextUnits);
+                if (message.trim() === "") {
+                    return null;
+                }
+                var kept = (lastLine ? lines.concat(cleanLine(lastLine)) : lines).slice(-kMaxLines);
+                var report = {
+                    version: 1,
+                    text: message,
+                    commits: commits,
+                    browser: cut(wellFormed(window.navigator.userAgent), kMaxBrowserUnits),
+                    log: []
+                };
+                var encoder = new TextEncoder();
+                function bytes(value) {
+                    return encoder.encode(JSON.stringify(value)).length;
+                }
+                var size = bytes(report);
+                var first = kept.length;
+                while (first > 0) {
+                    var added = bytes(kept[first - 1]) + (first < kept.length ? 1 : 0);  // 1: the comma
+                    if (size + added > kMaxBodyBytes) {
+                        break;
+                    }
+                    size += added;
+                    --first;
+                }
+                report.log = kept.slice(first);
+                return JSON.stringify(report);
+            }
+
+            function withAddress(kind, address) {
+                var answer = {kind: kind};
+                if (typeof address === "string" && kOwnPath.test(address)) {
+                    answer.address = address;
+                }
+                return answer;
+            }
+
+            function readAnswer(response) {
+                return response.json().catch(function () {
+                    return null;
+                }).then(function (data) {
+                    var fields = data || {};
+                    if (response.ok) {
+                        return typeof fields.id === "string" ? {kind: "sent", id: fields.id} : {kind: "sent"};
+                    }
+                    switch (response.status) {
+                        case 401:
+                            return withAddress("signIn", fields.signIn || response.headers.get("X-Sign-In"));
+                        case 403:
+                            // without account it is not about the person: the request came from another origin
+                            return fields.account ? withAddress("access", fields.account) : {kind: "refused"};
+                        case 413:
+                            return {kind: "tooLarge"};
+                        case 429:
+                            return {kind: "tooOften"};
+                        default:
+                            return {kind: "notSent"};
+                    }
+                });
+            }
+
+            // lastLine: an optional line that goes after the kept ones, under the same rules
+            function send(text, lastLine) {
+                return Promise.resolve().then(function () {
+                    var body = reportBody(text, lastLine);
+                    if (body === null) {
+                        return {kind: "notSent"};
+                    }
+                    // a redirect is not followed: the 200 of a sign-in page would read as "sent"
+                    var options = {method: "POST", headers: {"Content-Type": "application/json"}, body: body,
+                                   credentials: "same-origin", cache: "no-store", redirect: "manual"};
+                    return fetchWithLimit("report", options, kSendTimeLimitMs, readAnswer);
+                }).catch(function () {
+                    return {kind: "notSent"};
+                });
+            }
+
+            var offered = Promise.resolve().then(askHost).catch(function () {
+                return false;
+            });
+
+            window.bagiWebReport = {offered: offered, send: send};
+
+            // The button and the form. Only textContent is used: an answer of the host is not HTML
+            function setUpForm() {
+                var toggle = document.getElementById("report-toggle");
+                var form = document.getElementById("report-form");
+                var field = document.getElementById("report-text");
+                var sendButton = document.getElementById("report-send");
+                var status = document.getElementById("report-status");
+                var link = document.getElementById("report-link");
+                var pending = false;
+
+                function updateSend() {
+                    sendButton.disabled = pending || field.value.trim() === "";
+                }
+
+                function show(message, address, linkText) {
+                    status.textContent = message;
+                    link.textContent = address ? linkText : "";
+                    link.hidden = !address;
+                    if (address) {
+                        link.href = address;
+                    } else {
+                        link.removeAttribute("href");
+                    }
+                }
+
+                function showAnswer(answer) {
+                    switch (answer.kind) {
+                        case "sent":
+                            show("Sent, thank you." + (answer.id ? " Report " + answer.id : ""));
+                            break;
+                        case "signIn":
+                            show(answer.address ? "Sign in, then send again." : "Sign in to this site, then send again.",
+                                 answer.address, "Sign in");
+                            break;
+                        case "access":
+                            show("Not sent: your account has no access yet.", answer.address, "Ask for access");
+                            break;
+                        case "tooLarge":
+                            show("Not sent: the report is too large. Shorten the text.");
+                            break;
+                        case "tooOften":
+                            show("Not sent: too many reports. Try again later.");
+                            break;
+                        case "refused":
+                            show("Not sent: the server refused the report.");
+                            break;
+                        default:
+                            show("Not sent. Check the connection and try again.");
+                    }
+                }
+
+                // What the error panel of the page says, when it is up: a failed start has it only there
+                function errorLine() {
+                    if (document.getElementById("error").hidden) {
+                        return "";
+                    }
+                    var detail = document.getElementById("message-detail").textContent;
+                    return "error panel: " + document.getElementById("error-title").textContent + (detail ? ": " + detail : "");
+                }
+
+                function close() {
+                    field.blur();  // or the keys would go on into a hidden field
+                    form.hidden = true;
+                }
+
+                toggle.addEventListener("click", function () {
+                    toggle.blur();
+                    if (!form.hidden) {
+                        close();
+                        return;
+                    }
+                    form.hidden = false;
+                    updateSend();
+                    field.focus();
+                });
+                document.getElementById("report-cancel").addEventListener("click", close);
+                field.addEventListener("input", updateSend);
+                form.addEventListener("keydown", function (event) {
+                    if (event.key === "Escape" && !event.isComposing) {
+                        event.preventDefault();
+                        close();
+                    }
+                });
+                form.addEventListener("submit", function (event) {
+                    event.preventDefault();
+                    var text = field.value;
+                    if (pending || text.trim() === "") {
+                        return;
+                    }
+                    pending = true;
+                    updateSend();
+                    show("Sending ...");
+                    send(text, errorLine()).then(function (answer) {
+                        pending = false;
+                        if (answer.kind === "sent" && field.value === text) {
+                            field.value = "";  // what was typed while the post was pending stays
+                        }
+                        updateSend();
+                        showAnswer(answer);
+                    }).catch(function () {});
+                });
+
+                // The game listens for keys on the window and for the mouse on the document: what happens here is not for it
+                var pointerEvents = ["pointerdown", "pointerup", "pointermove", "pointercancel", "mousedown", "mouseup", "mousemove",
+                                     "touchstart", "touchend", "touchmove", "touchcancel", "wheel"];
+                function keepFromTheGame(element, names) {
+                    names.forEach(function (name) {
+                        element.addEventListener(name, function (event) {
+                            event.stopPropagation();
+                        });
+                    });
+                }
+                keepFromTheGame(toggle, pointerEvents);
+                keepFromTheGame(form, pointerEvents.concat(["keydown", "keyup", "keypress"]));
+
+                offered.then(function (yes) {
+                    toggle.hidden = !yes;
+                }).catch(function () {});
+            }
+
+            if (typeof document !== "undefined") {
+                try {
+                    setUpForm();
+                } catch (error) {
+                    console.warn("The report button was not set up: " + error);
+                }
+            }
         })();
     </script>
 
@@ -712,8 +1192,16 @@
                     window.removeEventListener("pointerup", onFirstTap, true);
                 }
 
+                // A tap on the report button or in its form is not the tap that asks
+                function inReport(target) {
+                    return ["report-toggle", "report-form"].some(function (id) {
+                        var element = document.getElementById(id);
+                        return !!element && element.contains(target);
+                    });
+                }
+
                 function onFirstTap(event) {
-                    if (event.pointerType !== "touch" || toggle.contains(event.target)) {
+                    if (event.pointerType !== "touch" || toggle.contains(event.target) || inReport(event.target)) {
                         return;
                     }
                     stopAskingOnTap();

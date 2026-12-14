@@ -89,9 +89,10 @@ The file of a script is watched while a component that started it, or failed to,
 
 ## Control methods
 
-`ScriptControl.h` holds the contract of `script_list`, `script_read`, `script_write`, `script_reload`, `script_profile` and `script_log`.
+`ScriptControl.h` holds the contract of `script_list`, `script_read`, `script_write`, `script_reload`, `script_guide`, `script_profile` and `script_log`.
 
-- A write is a file on disk at once: a script is no document with an edit history, and a reload reads the file, so Undo does not take a write back. With `--content-overlay` it goes into the copy. A client writes scripts and nothing else.
+- `script_guide` is what an MCP server tells a model about this program's API (`ScriptGuide.cpp`, over the `schema` answer): an index, or the annotation of one type, since every type's stubs are too large for a model. The Python servers put `tools/control/guide/scripts.md` in front of the index.
+- A write is a file on disk at once: a script is no document with an edit history, and a reload reads the file, so Undo does not take a write back. It goes where the editor's saves go: with `--project` into the project folder, with `--content-overlay` into the copy. A client writes scripts and nothing else.
 - A text that does not compile is written too: the client mends the file it sees.
 - `script_log` is what `log_since` does not keep: every line this module logged, `print` included. A line is chosen by the folder of its log site, so what another module says about a script is not there.
 
@@ -127,7 +128,7 @@ bagi.set(player, "slots[0]", 3)
 
 An error is the string `<chunk>:<line>: <ScriptStatus name>: <message>`, caught by `pcall`. A run error that reaches C++ is `<chunk>:<line>: message` followed by the stack trace; an error value with no position, or that is no string, gets the line that raised it.
 
-An editor completes and type-checks scripts from LuaLS stubs of the running game's schema (`tools/schema/CLAUDE.md`), so a change of this API or of the value table changes `tools/schema/schema_to_luals.py` too, and the Chat agent's guide `tools/agentchat/script_guide.md`, which also retells the lifecycle, the events and the errors above:
+An editor completes and type-checks scripts from LuaLS stubs of the running game's schema (`tools/schema/CLAUDE.md`), so a change of this API or of the value table changes `tools/schema/schema_to_luals.py` and `ScriptGuide.cpp`, which writes the same annotations, too, and the script guide of the MCP servers `tools/control/guide/scripts.md`, which also retells the lifecycle, the events and the errors above:
 
 ```bash
 python3 tools/schema/export_schema.py --preset macos-debug --game BagiStress --out build/schema.json
@@ -156,4 +157,4 @@ The VM is built with `LUA_USE_LONGJMP`: `lua_error`, `luaL_error` and `luaL_chec
 
 **Where the zero-allocation line is:** the script tier allocates in the VM and collects garbage; the engine side of a hook call allocates nothing in a steady frame; a scene with no script pays nothing. After the first use, reading, writing and calling scalars and `vector` values through cached objects, `self:component`, `self:find` and calling a method of an instance allocate nothing in the engine or in the VM. A table of a math value, a text and the table of an event allocate in the VM; a refusal allocates in both.
 
-Tests: `tests/BECore/LuauHostTest.cpp` (the binding), `LuauScriptTest.cpp` (classes and calls), `LuauLimitsTest.cpp`, `LuauSandboxTest.cpp`, `ScriptLimitsTest.cpp`, `ScriptComponentTest.cpp`, `ScriptReloadTest.cpp`, `ScriptControlTest.cpp` and `ScriptProfileTest.cpp`; the engine's allocation counts need `macos-profile`, the VM's do not. Fuzzed: script files by `FuzzScriptSource`, the host by `FuzzScriptCall` (`tests/Fuzz/CLAUDE.md`).
+Tests: `tests/BECore/LuauHostTest.cpp` (the binding), `LuauScriptTest.cpp` (classes and calls), `LuauLimitsTest.cpp`, `LuauSandboxTest.cpp`, `ScriptLimitsTest.cpp`, `ScriptComponentTest.cpp`, `ScriptReloadTest.cpp`, `ScriptControlTest.cpp`, `ScriptGuideTest.cpp` and `ScriptProfileTest.cpp`; the engine's allocation counts need `macos-profile`, the VM's do not. Fuzzed: script files by `FuzzScriptSource`, the host by `FuzzScriptCall` (`tests/Fuzz/CLAUDE.md`).

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The bindings document of the recipe of the guide topic `project`; BagiPlayerControlSmoke plays the recipe with it -->
+<Bindings>
+  <context ui="BindingUi" game="ProjectGame"/>
+  <bindings>
+    <binding id="greet" on="ActionEvent" when="event.action == 'Greet'" call="ui.SetVar" args="'message', 'Hello from a rule'"/>
+  </bindings>
+</Bindings>

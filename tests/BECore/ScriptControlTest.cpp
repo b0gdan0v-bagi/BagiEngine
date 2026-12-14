@@ -155,6 +155,23 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    // The text itself is ScriptGuideTest.cpp's: here the method over the program's own registry
+    TEST_F(ScriptFilesControlTest, TheGuideIsTheIndexOfThisProgramsApiOrOneOfItsTypes) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        const ControlReply index = Call("script_guide");
+        ASSERT_TRUE(index.IsOk()) << index.ErrorMessage().c_str();
+        const String listed = StringOf(index.Result(), "text");
+        EXPECT_NE(listed.find("\n- ScriptComponent: script, error\n"), String::npos) << listed.c_str();
+        EXPECT_EQ(StringOf(Call("script_guide", R"({"type":""})").Result(), "text"), listed);
+
+        const String type = StringOf(Call("script_guide", R"({"type":"ScriptComponent"})").Result(), "text");
+        EXPECT_NE(type.find("---@class ScriptComponent : IComponent\n"), String::npos) << type.c_str();
+
+        EXPECT_EQ(Call("script_guide", R"({"type":"Nothing"})").ErrorCode(), "unknown_type");
+        EXPECT_EQ(Call("script_guide", R"({"type":7})").ErrorCode(), "invalid_params");
+    }
+
     TEST_F(ScriptFilesControlTest, AWrittenScriptIsReadBackAndListedWithItsNewFolders) {
         ASSERT_NO_FATAL_FAILURE(Start());
         constexpr StringView kSource = "-- \"quoted\"\nreturn {}\n";
@@ -215,6 +232,26 @@ namespace BECore::Tests {
         EXPECT_FALSE(PathExists(_base / "root" / "assets" / "new.luau"));
         // A file of both layers is one file
         EXPECT_EQ(Listed(), R"(["assets/a.luau","assets/new.luau"])");
+    }
+
+    TEST_F(ScriptFilesControlTest, AFileThatLiesInNoLayerIsLeftAloneAndTheWriteGoesIntoTheTopLayer) {
+        // A root whose assets/ is made after Initialize is no layer, and ResolvePath still finds what it holds
+        MakeDirectory(_base / "lower");
+        _files.AddContentRoot(_base / "lower");
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const Path outside = _base / "lower" / "assets" / "a.luau";
+        const Path inside = _base / "root" / "assets" / "a.luau";
+        MakeDirectory(_base / "lower" / "assets");
+        WriteFile(outside, "return { 1 }");
+        ASSERT_EQ(TextOf("assets/a.luau"), "return { 1 }");
+
+        const ControlReply reply = Write("assets/a.luau", "return { 2 }");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(BoolOf(reply.Result(), "created"), Optional<bool>(true));
+        EXPECT_EQ(StringOf(reply.Result(), "file"), String(inside.View()));
+        EXPECT_EQ(ReadFile(inside), "return { 2 }");
+        EXPECT_EQ(ReadFile(outside), "return { 1 }");
     }
 
     TEST_F(ScriptFilesControlTest, ATextThatDoesNotCompileIsWrittenAndAnsweredWithItsPlace) {

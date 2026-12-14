@@ -1,6 +1,7 @@
 #include "ExportLaunch.h"
 
 #include <BECore/File/FileStream.h>
+#include <BECore/Utils/ToolProcess.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_process.h>
@@ -111,21 +112,7 @@ namespace BECore {
             }
 
             std::expected<void, String> StartDetached(Span<const String> arguments) override {
-                if (arguments.empty()) {
-                    return std::unexpected(String("nothing to start"));
-                }
-                Vector<const char*> argv = ArgumentPointers(arguments);
-                const SDL_PropertiesID props = SDL_CreateProperties();
-                SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv.data());
-                SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true);
-                SDL_Process* process = SDL_CreateProcessWithProperties(props);
-                const String problem = process == nullptr ? Format("could not start {}: {}", arguments[0], SDL_GetError()) : String();
-                SDL_DestroyProperties(props);
-                if (process == nullptr) {
-                    return std::unexpected(problem);
-                }
-                SDL_DestroyProcess(process);
-                return {};
+                return StartDetachedProgram(arguments);
             }
 
         private:

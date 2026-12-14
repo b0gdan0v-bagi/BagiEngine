@@ -259,7 +259,7 @@ And the places where your Python does the work, with no C++ in them:
   - `tools/perf`: the benchmark runner of the skills `perf` and `perf-investigate` (`tools/perf/CLAUDE.md`);
   - `tools/qa`: the library behind the skill `/qa`, which plays a game by a charter and checks every step (`tools/qa/CLAUDE.md`);
   - `tools/shots`: before and after pictures of a game's scenes and a text diff of them (`tools/shots/CLAUDE.md`);
-  - `tools/migrate`: rewrites a game's content files to the format the engine reads now (`tools/migrate/CLAUDE.md`);
+  - `tools/migrate`: rewrites a game's content files to the format the engine reads now, by running the engine's own C++ migration (`tools/migrate/CLAUDE.md`);
   - `tools/codemod`: moves `eastl::` and `std::` names to the engine's names, and `LOG_X(Format(...))` to the formatted form (`tools/codemod/CLAUDE.md`).
 
 Each of these six says it is Python 3.10 or later, and all but `tools/control` also say "standard library only"; `tools/CLAUDE.md` states no rule for every tool, so check the file of the one you run.

@@ -1,0 +1,172 @@
+# The editor as one download
+
+You can give the editor to a friend as one zip file, for a Mac or for a Windows PC. The friend needs no build and no Python. They make a game on their own computer and ask an agent to help.
+
+The first part of this page is for you, who build the zip. The rest is for the person who gets it, so you can send them the page.
+
+| Package | It runs on |
+|---------|------------|
+| Mac | a Mac with Apple silicon (M1 or newer) and macOS 26 or newer |
+| Windows | a 64-bit (x64) PC with Windows 10 version 1803 or newer |
+
+**The Windows package has not been built or run on Windows yet.** What this page says about Windows comes from the code, so a step there may go differently. Say so when you send the zip.
+
+## 1. Make the package
+
+Each zip is made on the system it is for: the Mac one on a Mac, the Windows one on a Windows PC. Make both from the same release tag or commit, so they carry the same version.
+
+You need what the [README](../../README.md) says a build needs on your system. The package also compiles the engine's shaders, so the Vulkan SDK with `slangc` has to be on your machine.
+
+### On a Mac
+
+Run this from the folder of the engine:
+
+<!-- command -->
+```bash
+python3 tools/export/export.py build --project . --target BagiPlayer --config release --app
+```
+
+The first run is a full build in a folder of its own, so it takes a while. The last line starts with `== export ok:`. The folder it names, `dist/BagiPlayer-app`, holds:
+
+| File | What it is |
+|------|------------|
+| `BagiEngine.app` | the editor, with the engine's content inside |
+| `BagiEngine-<version>-macos-arm64.zip` | the same app, ready to send |
+| `bagi-package.txt` | a marker for the next export, which replaces the folder |
+
+### On Windows
+
+Besides Git and Python, a Windows PC needs the Visual Studio Build Tools with the C++ workload, CMake, Ninja, LLVM and the Vulkan SDK. The command is the same, from the folder of the engine:
+
+<!-- illustration: not run on Windows yet -->
+```powershell
+python tools\export\export.py build --project . --target BagiPlayer --config release --app
+```
+
+The folder `dist\BagiPlayer-app` then holds:
+
+| File | What it is |
+|------|------------|
+| `BagiEngine\` | the editor: `BagiEngine.exe` and the engine's content beside it |
+| `BagiEngine-<version>-windows-x64.zip` | the same folder, ready to send |
+| `bagi-package.txt` | a marker for the next export, which replaces the folder |
+
+The program carries the C runtime and SDL inside, so your friend installs no extra runtime. The export stops with a message when the program would need one.
+
+### Try it before you send it (Mac)
+
+Let an agent play your friend first: it makes a snake game in the app you just built, with a model in the Chat panel. Ask Claude Code, in the folder of the engine:
+
+<!-- illustration: typed into Claude Code, not a shell; it spends your subscription, and the writer did not run it -->
+```text
+/qa A person without C++ makes a snake with their own agent, with the app dist/BagiPlayer-app/BagiEngine.app
+```
+
+It takes a while and uses your subscription. It tells you the step at which your friend would get stuck.
+
+Send the zip. Where you put it is up to you.
+
+### Tell the program where new versions are
+
+The program can look for a newer release when it starts. Give the package the address of a small file that you will publish. The address starts with `https://`:
+
+<!-- command -->
+```bash
+python3 tools/export/export.py build --project . --target BagiPlayer --config release --app --release-url https://example.com/bagiengine/latest.json
+```
+
+The file at that address is one line of JSON:
+
+<!-- illustration: a file you publish yourself; the engine has no server of releases -->
+```json
+{"version": "1.2.0", "url": "https://example.com/bagiengine/download"}
+```
+
+`version` has three numbers. `url` starts with `https://` and is the page you want people to open. When the version is higher than the program's own, the program shows the menu **Update available** and a short notice. Without an address it looks for nothing.
+
+One file serves both packages: give both the same address, and let the page at `url` offer both zips.
+
+## 2. Install it
+
+**On a Mac**, unzip the file (a double click does it) and move `BagiEngine.app` to **Applications**.
+
+**On Windows**, right click the zip, open **Properties**, tick **Unblock** if the box is there, and press **OK**. Then right click the zip again and choose **Extract All...**. The `BagiEngine` folder can lie anywhere in your own folders. It has no installer.
+
+## 3. Open it the first time
+
+The package has no signature of Apple or Microsoft, so the system warns about a downloaded copy. Open it only when the zip comes from a person you trust.
+
+### On a Mac
+
+macOS refuses to open the app. Do this once:
+
+1. Double click the app. macOS says it cannot check it. Close that message.
+2. Open **System Settings**, then **Privacy & Security**.
+3. Scroll down to the message about `BagiEngine` and press **Open Anyway**.
+
+Or remove the mark that the download put on the app, in Terminal:
+
+<!-- illustration: only a downloaded file carries the mark; the writer ran the command on an unzipped copy that had none -->
+```bash
+xattr -dr com.apple.quarantine /Applications/BagiEngine.app
+```
+
+### On Windows
+
+Double click `BagiEngine.exe` in the `BagiEngine` folder. SmartScreen may say that Windows protected your PC. Press **More info**, then **Run anyway**. When you unblocked the zip in step 2, the message should not come.
+
+The editor draws with Vulkan, which your graphics driver brings. On a PC whose driver has none, it draws 2D and the UI only.
+
+## 4. Make a project
+
+A project is an ordinary folder with your game in it. It lies outside the app, and outside the `BagiEngine` folder on Windows.
+
+- **File**, then **New game...**: choose a template, a name and a folder, then press **Create**. With **Open after creating** ticked, the editor opens the new project in a new window.
+- **File**, then **Open project...**: choose a folder that has a `project.xml`. A folder that cannot be opened says why, and nothing in it changes.
+
+macOS asks once whether the app may use your **Documents** folder. Say yes, or keep your projects somewhere else. On Windows, **Controlled folder access**, when it is on, may stop the editor from writing into **Documents**: keep your projects somewhere else then.
+
+The editor itself is described in [The editor](editor.md). Its **Play** button runs your game.
+
+## 5. Connect an agent
+
+The agent is Claude Code on your own computer. Install it and sign in once, by running `claude` in Terminal. It uses your subscription. On Windows, use the native installer of Claude Code, which gives `claude.exe`. The editor cannot start the `claude.cmd` of an npm install.
+
+In the editor, open **View**, then **Agent Chat**, and press **Start the agent**. Type what you want, for example "add a button that counts how many times I press it". What the agent can do, and how to take it back, is in [The Chat panel](editor.md#the-chat-panel).
+
+If you prefer the agent in your own terminal, press **Copy setup line** in the same panel and paste the line into the terminal. The line holds a secret token, so paste it nowhere else.
+
+The editor looks for `claude` on the `PATH` and in the usual install folders. If yours is somewhere else, name it in a file `agent.json`. It lies in `~/Library/Application Support/BagiEngine/Editor/` on a Mac and in `%APPDATA%\BagiEngine\Editor\` on Windows:
+
+<!-- illustration: a file you write yourself; the path is the one of your own install -->
+```json
+{"command": "/Users/you/tools/claude"}
+```
+
+On Windows each `\` of the path is written twice:
+
+<!-- illustration: a file you write yourself; not run on Windows yet -->
+```json
+{"command": "C:\\Users\\you\\tools\\claude.exe"}
+```
+
+## Update it
+
+Your projects are not inside the package, so they stay. **On a Mac**, unzip the new version and put it in **Applications** over the old one. **On Windows**, delete the old `BagiEngine` folder and extract the new zip, so that no file of the old version stays behind.
+
+A newer version may bring an older project up to date when it opens it, and keeps the old files in the project's `.bagi-backup` folder. An older one refuses a project whose files are in a newer format than it knows.
+
+## What the package cannot do
+
+- It runs on the systems in the table at the top only. There is no package for Linux, for an Intel Mac or for Windows on ARM.
+- A shader that your project adds is not compiled: the package has no shader tools.
+- It cannot export your game. That needs a build of the engine.
+- The panels that need Python (Export, Generate Art) are not there.
+- It has no signature, hence step 3.
+- The program holds the folder paths of the machine that built it, so your user name on that machine travels with the zip.
+
+When something goes wrong after a double click, the log is `engine.log`. It lies in `~/Library/Application Support/BagiEngine/Player/` on a Mac and in `%APPDATA%\BagiEngine\Player\` on Windows.
+
+## What you did
+
+You made a zip of the editor, opened it on another computer, made a project outside the package and connected an agent to it.

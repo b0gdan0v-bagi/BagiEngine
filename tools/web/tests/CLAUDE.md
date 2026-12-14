@@ -1,6 +1,6 @@
 # The browser smoke, the WebGL tests' runner and the tests of `tools/web`
 
-Loaded when `web_smoke.py` or a test of `tools/web` is worked on; the tools themselves are in `../CLAUDE.md`. `python -m unittest discover tools/web/tests` runs the tests from the engine root (the path form `unittest tools/web/tests/x.py` fails at import: `web_fixtures` puts `tools/web` on `sys.path`).
+Loaded when `web_smoke.py` or a test of `tools/web` is worked on; the tools themselves are in `../CLAUDE.md`. `python -m unittest discover tools/web/tests` runs the tests from the engine root (the path form `unittest tools/web/tests/x.py` fails at import: `web_fixtures` puts `tools/web` on `sys.path`). `test_shell_report.py` covers "Report a problem" of `web/shell.html`; its browser cases need the web venv's interpreter ("The browser smoke").
 
 ## The runner of the WebGL tests
 

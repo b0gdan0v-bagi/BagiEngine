@@ -1,5 +1,13 @@
 #include "EditorHost.h"
 
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
+#include <BECore/FileSystem/ProjectTemplates.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Utils/EngineTools.h>
+#include <Widgets/ArtGen/ArtGenLaunch.h>
+#include <Widgets/Export/ExportLaunch.h>
+
 namespace BECore {
 
     namespace {
@@ -11,10 +19,18 @@ namespace BECore {
 #endif
 
         /// What a browser cannot do: a command id, or with a trailing dot every command whose id starts so.
-        /// Generate needs the art service and ComfyUI as processes, Export the build tools as processes, File changes a watch of the project's files, the
-        /// Chrome trace a file to open, Shaders a compiler and another program, a page opens no control link to attach with, and a saved picture of the viewport would be gone at the next reload
-        constexpr StringView kNotInBrowser[] = {"view.generate",  "artgen.",     "view.export", "export.",          "view.fileChanges", "fileChanges.",
+        /// Generate needs the art service and ComfyUI as processes, Export the build tools as processes, a new game a second program on a new folder,
+        /// File changes a watch of the project's files, the Chrome trace a file to open, Shaders a compiler and another program, a page opens no control
+        /// link to attach with, and a saved picture of the viewport would be gone at the next reload
+        constexpr StringView kNotInBrowser[] = {"view.generate",  "artgen.",     "view.export", "export.",          "view.fileChanges", "project.", "fileChanges.",
                                                 "profiler.trace", "view.attach", "remote.",     "viewport.capture", "view.shaders",     "shaders."};
+
+        /// What needs a template to copy, matched like kNotInBrowser
+        constexpr StringView kNeedsTemplates[] = {"project."};
+
+        /// What runs a Python tool of the engine, matched like kNotInBrowser
+        constexpr StringView kNeedsExportScript[] = {"view.export", "export."};
+        constexpr StringView kNeedsArtGenBridge[] = {"view.generate", "artgen."};
 
         /// What only a browser has, matched like kNotInBrowser: the commands of the page's edit layer, a folder of the page's own file system that the page keeps in IndexedDB
         constexpr StringView kOnlyInBrowser[] = {"editLayer."};
@@ -22,6 +38,39 @@ namespace BECore {
         template <size_t N>
         bool IsListed(const StringView (&table)[N], StringView commandId) {
             return std::ranges::any_of(table, [commandId](StringView entry) { return entry.ends_with('.') ? commandId.starts_with(entry) : commandId == entry; });
+        }
+
+        Optional<bool>& TemplatesOfTest() {
+            static Optional<bool> shipped;
+            return shipped;
+        }
+
+        bool ShipsTemplates() {
+            if (const Optional<bool> shipped = TemplatesOfTest()) {
+                return *shipped;
+            }
+            return CoreManager::IsInstanceCreated() && !ProjectTemplateFolders(CoreManager::GetFileSystem()).empty();
+        }
+
+        Optional<bool>& EngineToolsOfTest() {
+            static Optional<bool> shipped;
+            return shipped;
+        }
+
+        /// Whether the script of every tool that @p commandId runs lies below a content root, which a package's content does not
+        bool HasEngineTool(StringView commandId) {
+            const bool exports = IsListed(kNeedsExportScript, commandId);
+            if (!exports && !IsListed(kNeedsArtGenBridge, commandId)) {
+                return true;
+            }
+            if (const Optional<bool> shipped = EngineToolsOfTest()) {
+                return *shipped;
+            }
+            if (!CoreManager::IsInstanceCreated()) {
+                return false;
+            }
+            const Vector<Path> layers = CoreManager::GetFileSystem().GetMountLayers(MountPoints::config);
+            return (exports ? FindEngineScript(layers, kExportScript) : FindArtGenBridge(layers)).has_value();
         }
 
         EditorHostKind& CurrentHost() {
@@ -39,9 +88,20 @@ namespace BECore {
         CurrentHost() = host;
     }
 
+    void SetEditorProjectTemplates(Optional<bool> shipped) {
+        TemplatesOfTest() = shipped;
+    }
+
+    void SetEditorEngineTools(Optional<bool> shipped) {
+        EngineToolsOfTest() = shipped;
+    }
+
     bool IsEditorCommandAvailable(StringView commandId) {
+        if (IsListed(kNeedsTemplates, commandId) && !ShipsTemplates()) {
+            return false;
+        }
         if (GetEditorHost() != EditorHostKind::Browser) {
-            return !IsListed(kOnlyInBrowser, commandId);
+            return !IsListed(kOnlyInBrowser, commandId) && HasEngineTool(commandId);
         }
         return !IsListed(kNotInBrowser, commandId);
     }

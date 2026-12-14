@@ -10,7 +10,7 @@ The editor's side of the export, desktop and web. The work (build, package, canc
 | `ExportPanelModel.{h,cpp}` | the model of the Export window and its reflected view; no ImGui |
 | `ExportSlots.{h,cpp}` | the slot `exportOutput`, the output list: the one part that draws with ImGui |
 
-The script is found among the content roots and run by the Python of `Widgets/EditorLayout/EngineTools.h`, which the Generate panel's bridge shares. What it gets as `--exe` is `argv[0]` (`CommandLine::GetProgramPath`) made absolute: an editor started by a bare name from `PATH`, or a packaged one, cannot export.
+The script is found among the content roots and run by the Python of `BECore/Utils/EngineTools.h`, which the Generate panel's bridge shares. What it gets as `--exe` is `argv[0]` (`CommandLine::GetProgramPath`) made absolute: an editor started by a bare name from `PATH`, or a packaged one, cannot export.
 
 ## Process
 

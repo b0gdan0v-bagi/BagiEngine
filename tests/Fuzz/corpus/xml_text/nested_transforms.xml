@@ -1,0 +1,49 @@
+<?xml version="1.0"?>
+<SceneManager contentVersion="6">
+  <scenes>
+    <scene type="Scene" name="Main" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="Board">
+          <components>
+            <component type="TransformComponent" x="100.2" y="50" width="400" height="300"/>
+          </components>
+          <children>
+            <node name="Tile">
+              <components>
+                <component type="TransformComponent" x="167.5" y="20" width="32" height="32"/>
+              </components>
+              <children>
+                <node name="Mark">
+                  <components>
+                    <component type="TransformComponent" x="170" y="20" width="4" height="4" rotation="45"/>
+                  </components>
+                </node>
+              </children>
+            </node>
+            <node name="Group">
+              <children>
+                <node name="Under">
+                  <components>
+                    <component type="TransformComponent" y="50.1" width="8" height="8"/>
+                  </components>
+                </node>
+              </children>
+            </node>
+          </children>
+        </node>
+        <node name="Column">
+          <components>
+            <component type="TransformComponent" y="200"/>
+          </components>
+          <children>
+            <node name="Cell">
+              <components>
+                <component type="TransformComponent" x="12" y="200"/>
+              </components>
+            </node>
+          </children>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>

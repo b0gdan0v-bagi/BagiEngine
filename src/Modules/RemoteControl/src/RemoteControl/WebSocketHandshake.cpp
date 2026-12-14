@@ -37,31 +37,6 @@ namespace BECore {
             return HandshakeError{status, std::move(message)};
         }
 
-        /// `127.0.0.1`, `localhost` or `[::1]`, each optionally followed by `:port` (the form of a Host header and of an Origin authority)
-        bool IsLoopbackAuthority(StringView authority) {
-            StringView host = authority;
-            if (authority.starts_with('[')) {
-                const size_t close = authority.find(']');
-                if (close == StringView::npos) {
-                    return false;
-                }
-                host = authority.substr(0, close + 1);
-                const StringView rest = authority.substr(close + 1);
-                if (!rest.empty() && !(rest.starts_with(':') && AsciiText::IsPort(rest.substr(1)))) {
-                    return false;
-                }
-            } else {
-                const size_t colon = authority.find(':');
-                if (colon != StringView::npos) {
-                    if (!AsciiText::IsPort(authority.substr(colon + 1))) {
-                        return false;
-                    }
-                    host = authority.substr(0, colon);
-                }
-            }
-            return AsciiText::EqualsIgnoreCase(host, "127.0.0.1") || AsciiText::EqualsIgnoreCase(host, "localhost") || host == "[::1]";
-        }
-
         /// `http://127.0.0.1:3000` and `https://localhost`; a path after the authority is tolerated. The `null` origin of a file page is not loopback.
         bool IsLoopbackOrigin(StringView origin) {
             StringView rest;
@@ -283,6 +258,30 @@ namespace BECore {
         }
 
     }  // namespace
+
+    bool IsLoopbackAuthority(StringView authority) {
+        StringView host = authority;
+        if (authority.starts_with('[')) {
+            const size_t close = authority.find(']');
+            if (close == StringView::npos) {
+                return false;
+            }
+            host = authority.substr(0, close + 1);
+            const StringView rest = authority.substr(close + 1);
+            if (!rest.empty() && !(rest.starts_with(':') && AsciiText::IsPort(rest.substr(1)))) {
+                return false;
+            }
+        } else {
+            const size_t colon = authority.find(':');
+            if (colon != StringView::npos) {
+                if (!AsciiText::IsPort(authority.substr(colon + 1))) {
+                    return false;
+                }
+                host = authority.substr(0, colon);
+            }
+        }
+        return AsciiText::EqualsIgnoreCase(host, "127.0.0.1") || AsciiText::EqualsIgnoreCase(host, "localhost") || host == "[::1]";
+    }
 
     String QuoteForMessage(StringView text) {
         String quoted;

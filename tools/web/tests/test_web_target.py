@@ -386,6 +386,7 @@ class DryRunTest(WebTargetTestCase):
 
 SITE_TARGET, SERVICE_TARGET, PLACED_TARGET, EDITOR_TARGET = "game-page", "game-service", "game-placed", "game-editor"
 PREVIEW_TARGET = "game-preview"
+RELEASE_TARGET = "game-release"
 PROJECT = "01234567-89ab-cdef-0123-456789abcdef"
 PUBLISH_TARGETS = {
     SITE_TARGET: {"game": "BagiGame", "preset": "web-release", "site": "site.test", "page": "game", "access": "approved"},
@@ -394,6 +395,7 @@ PUBLISH_TARGETS = {
                     "project": PROJECT, "environment": "production"},
     EDITOR_TARGET: {"game": "BagiGame", "preset": "web-editor", "service": "studio", "address": "studio.test"},
     PREVIEW_TARGET: {"game": "BagiGame", "preset": "web-release", "site": "site.test", "page": "game-preview", "access": "owner"},
+    RELEASE_TARGET: {"game": "BagiGame", "preset": "web-release", "site": "site.test", "page": "demo", "release": True},
 }
 SITE_TOKEN = "SITETOKENMARKER-51ac"
 RAILWAY_TOKEN = "RAILWAYTOKENMARKER-77d0"
@@ -655,6 +657,79 @@ class PreviewPublishTest(PublishTestCase):
         self.assertIn("refuses: todo/x", done.out)
         self.assertIn("PUT https://site.test/api/v1/builds/game-preview, access owner", done.out)
         self.assertEqual((done.alltests.asked, self.uploads), (0, []))
+
+
+class ReleasePublishTest(PublishTestCase):
+    """A target with `release` takes a commit with a tag `v<X.Y.Z>` only."""
+
+    def tag(self, name: str, commit: str | None = None, *options):
+        git(self.main, "tag", *options, name, commit or self.head)
+
+    def test_a_commit_with_a_release_tag_goes_up_behind_the_gate(self):
+        for name, options in (("v1.2.3", ()), ("v0.48.0", ("-a", "-m", "v0.48.0"))):
+            with self.subTest(tag=name):
+                self.uploads.clear()
+                self.tag(name, None, *options)
+                done = self.publish(RELEASE_TARGET, self.tar())
+                git(self.main, "tag", "-d", name)
+                self.assertEqual(done.code, 0, done.err)
+                self.assertIn("releases only", done.out.splitlines()[0])
+                self.assertEqual(done.alltests.asked, 1)
+                self.assertEqual([call["page"] for call in self.uploads], ["demo"])
+
+    def test_without_a_release_tag_on_the_commit_it_is_refused_before_the_token_and_the_gate(self):
+        self.environment()
+        cases = {"no tag": [], "a tag on the parent": [("v1.2.3", f"{self.head}~1")], "other tags": [("v1", None), ("nightly", None),
+                                                                                                  ("v1.2.3-rc1", None)]}
+        for name, tags in cases.items():
+            with self.subTest(name):
+                for tag, commit in tags:
+                    self.tag(tag, commit)
+                done = self.publish(RELEASE_TARGET, self.tar())
+                for tag, _ in tags:
+                    git(self.main, "tag", "-d", tag)
+                self.assert_refused(done, f"commit {self.head[:12]} has no release tag")
+                self.assertEqual((done.alltests.asked, done.alltests.runs), (0, []))
+
+    def test_skip_unreleased_leaves_an_unreleased_commit_alone_and_needs_no_tar_or_token(self):
+        self.environment()
+        done = self.publish(RELEASE_TARGET, None, "--skip-unreleased", environ={"TODO_BUILD_SHA": self.head})
+        self.assertEqual(done.code, 0, done.err)
+        self.assertTrue(done.out.splitlines()[-1].startswith(f"skipped: commit {self.head[:12]} has no release tag"), done.out)
+        self.assertEqual((done.alltests.asked, done.alltests.runs, self.uploads), (0, [], []))
+
+    def test_skip_unreleased_fails_on_a_folder_at_another_commit_than_the_build(self):
+        done = self.publish(RELEASE_TARGET, self.tar(), "--skip-unreleased", environ={"TODO_BUILD_SHA": "f" * 40})
+        self.assert_refused(done, "the build was made at")
+        self.assertNotIn("skipped:", done.out)
+
+    def test_skip_unreleased_changes_nothing_for_a_released_commit_or_a_target_without_the_rule(self):
+        for target, tag in ((RELEASE_TARGET, "v1.2.3"), (SITE_TARGET, None)):
+            with self.subTest(target):
+                self.uploads.clear()
+                if tag:
+                    self.tag(tag)
+                done = self.publish(target, self.tar(), "--skip-unreleased")
+                self.assertEqual(done.code, 0, done.err)
+                self.assertNotIn("skipped:", done.out)
+                self.assertEqual(len(self.uploads), 1)
+
+    def test_a_dry_run_says_what_the_tag_of_the_commit_means(self):
+        refused = self.publish(RELEASE_TARGET, None, "--dry-run")
+        skipped = self.publish(RELEASE_TARGET, None, "--dry-run", "--skip-unreleased")
+        self.tag("v1.2.3")
+        released = self.publish(RELEASE_TARGET, None, "--dry-run")
+        for done, word in ((refused, "so a publish refuses"), (skipped, "would be skipped"), (released, "carries v1.2.3")):
+            with self.subTest(word):
+                self.assertEqual(done.code, 0, done.err)
+                self.assertIn(word, done.out)
+        self.assertNotIn("PUT ", skipped.out)
+        self.assertEqual(self.uploads, [])
+
+    def test_skip_unreleased_belongs_to_a_publish(self):
+        with self.assertRaises(SystemExit) as caught:
+            self.run_target(self.main, "--skip-unreleased")
+        self.assertEqual(caught.exception.code, 2)
 
 
 class ServicePublishTest(PublishTestCase):

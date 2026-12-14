@@ -32,11 +32,21 @@
 
 ## Tool processes
 
-`ToolProcess.h`: `RunTool(argv, limits)` runs a program to its end over SDL's process API and gives its exit code, standard output and standard error; `FindShaderTool(name)` finds `slangc` or `spirv-cross` (`VULKAN_SDK`, then `PATH`). The shader cook and the shader library are its callers.
+`ToolProcess.h`: `RunTool(argv, limits)` runs a program to its end over SDL's process API and gives its exit code, standard output and standard error; `StartDetachedProgram(argv)` starts one that goes on without this process; `FindShaderTool(name)` finds `slangc` or `spirv-cross` (`VULKAN_SDK`, then `PATH`). The shader cook and the shader library are its callers. `EngineTools.h` (`FindScriptInRoots`, `FindEngineScript`, `EnginePython`) finds a Python tool of the engine and the Python to run it, for the editor's panels.
 
 - **No shell:** `argv` is the program and its arguments as they are, so a path with a space or a quote needs no escaping and no text of a content file can become a command.
 - **Bounded:** a tool that runs past `timeoutMs` or writes past `maxOutputBytes` (each output on its own) is killed and refused, so a hung or runaway compiler ends a cook with a message. The two outputs are polled together; draining one to its end first would hang a tool that fills the other pipe.
 - **A non-zero exit is a result,** not an error: the caller reads the tool's own message. An error is a program that did not start, a limit, or a platform with no processes (the web, a phone), which says so and still compiles.
+
+## Child processes
+
+`ChildProcess.h`: `ChildProcess::Start(options)` for a program that runs beside this one and is read while it runs (an agent's CLI); `RunTool` is for one that ends by itself soon. A thread of the object reads both pipes, `Poll` hands the lines and then the exit code over without waiting, `onActivity` wakes a sleeping loop. `FindProgram` searches `PATH` and then the usual install folders, because an application started from a desktop has a short `PATH`.
+
+- **No shell,** here too. On Windows a batch file is refused: `cmd.exe` would read its arguments by its own rules.
+- **Own platform code** (`ChildProcessPosix.cpp`, `ChildProcessWindows.cpp`) because SDL 3.2 starts a process in no chosen folder.
+- **Ending takes the tree:** a POSIX child leads a process group and a Windows one sits in a job, so what it started does not outlive `Terminate`. The other side of that: Ctrl+C in this process's terminal does not reach a POSIX child.
+- **The program inherits the three standard streams only** (on Linux, what has no `FD_CLOEXEC` is closed one by one): a held socket would keep a port of the editor taken after it.
+- **The destructor waits** for the end, at most about the kill grace.
 
 ## EASTL operators
 
@@ -47,4 +57,5 @@
 `EngineVersion.h` holds `MAJOR.MINOR.PATCH` of the engine (`0.MINOR.PATCH` while it is young: a breaking change raises MINOR, anything else PATCH).
 
 - A game may rely on the macros `BE_ENGINE_VERSION_MAJOR/MINOR/PATCH` and `BE_ENGINE_VERSION_AT_LEAST(a, b, c)` in `#if` (the constants cannot be used there), on `BE_ENGINE_VERSION_STRING`, and on the constants `kEngineVersionMajor/Minor/Patch` and `kEngineVersion`. The string is built from the macros, so it cannot drift from the numbers.
+- A version that arrives as text (a project manifest, the answer of the release check) is read by `VersionText.h`, not by `EngineVersion.h`, which the changelog tool writes.
 - The numbers are changed only by `tools/changelog/changelog.py` (run by `todo-merge` with the changelog fragment of the merged entry), which rewrites the three `#define` lines; a developer never edits them.

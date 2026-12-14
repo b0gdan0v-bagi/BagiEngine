@@ -1,0 +1,51 @@
+# Migrate (BECore)
+
+Rewrites content files to the format the engine reads. Here: the lossless XML model a step edits (`XmlTextDocument.h`; `XmlTextParser.h` is its own), the step API and registry, the engine's steps (`Steps/`), what they do to one file in memory, the run over a folder and the command of `BagiMigrate`. An older project is migrated on open by the program itself (`FileSystem/ProjectMigration.h`), so every program carries the engine's steps and its game's. There is no other implementation: `tools/migrate/migrate.py` runs `BagiMigrate` (`tools/migrate/CLAUDE.md`).
+
+## Steps
+
+- **A step** (`MigrationStep`, `MigrationStep.h`) is a plain function over the document that takes a file of its track one version up. It reads nothing else. It `Report`s what it changed and `Fail`s on an element it cannot carry over with the same behaviour, instead of guessing; an edit the model refuses is such a failure.
+- **The engine's steps** are named in `Steps/EngineSteps.cpp`, one explicit list: this is a static library, so the linker would drop a step that only registered itself. **A game's step** is a source compiled into the program that migrates, with a static `MigrationStepRegistrar` and a track of its own, recorded as `contentVersion.<track>`.
+- **`MigrationRegistry::Create`** refuses, naming the step and its `origin`: a gap, two steps from one version, a repeated name, a game's step on the engine's track. The engine's track runs first.
+- **`ProcessContentFile` / `ProcessManifest`** (`MigrationFile.h`) touch no file: the caller writes `after`, which is there only when every step succeeded and the file changes. Holding back the stamp of a manifest whose content files failed is the caller's too.
+- Tests `tests/BECore/MigrationRegistryTest.cpp`, `MigrationFileTest.cpp`.
+
+## The folder run and the command
+
+- **`RunMigration`** (`MigrationRun.h`) prints nothing: it returns its lines and exit code, for the caller to print or log. Every file is processed before one is written, so a `check` run tells whether the whole folder would pass.
+- **A user's folder may be in no version control.** A backup writes over nothing, and a file it cannot copy is left. A link to a folder is not entered; a link to a file is replaced by the new file, so what it names, maybe outside the folder, is not written. The new file has the default rights.
+- **`BagiMigrate`** (`tools/migrate/BagiMigrate.cpp`, `MigrationCommand.h` has the arguments): `--out DIR` puts the new texts there and leaves the sources, so that a diff can be made outside the program (`migrate.py --diff`). ctest `BagiMigrateCheck` holds the engine's own content current.
+- Tests `tests/BECore/MigrationRunTest.cpp`.
+
+## The engine's steps
+
+Each source file says what its step rewrites and refuses. A step is frozen: it writes what was right for its version and does not follow a later change of a component.
+
+| From | Step | Source |
+|------|------|--------|
+| 1 | `ui-button-to-components` | `Steps/S0001UIButtonToComponents.cpp` |
+| 2 | `ui-group-children-to-components` | `Steps/S0002UIGroupChildrenToComponents.cpp` |
+| 3 | `ui-toggle-slider-to-components` | `Steps/S0003UIToggleSliderToComponents.cpp` |
+| 4 | `ui-text-image-dropdown-to-components` | `Steps/S0004UITextImageDropdownToComponents.cpp` |
+| 5 | `scene-component-enabled` | `Steps/S0005ComponentEnabled.cpp` |
+| 6 | `transform-3d` | `Steps/S0006Transform3D.cpp` |
+| 7 | `node-override-patches` | `Steps/S0007NodeOverridePatches.cpp` |
+
+- `Steps/ElementComposer` is what the composing steps write with, `Steps/ButtonComposer` the mapping of steps 1 and 2; a change of either changes what frozen steps write. `Steps/StepFunctions.h` declares what `EngineSteps.cpp` lists.
+- A step that rewrites components or elements also treats what a `patch-add` holds and what a `patch-set` writes, whose names and place only its `at-path` says.
+- What a step rewrote must not match it again. Where the new shape cannot be told from the old one, only the version stamp holds that, and the step's source says so.
+- A position a step computes must not depend on the binary fraction or the compiler: decimal differences are `Steps/ExactDecimal`, and a source that does floating-point arithmetic is listed in `BECore/CMakeLists.txt` without contraction.
+- **An engine change that moves the content format** (it renames or removes a reflected class or field a content file can name, moves a field, or turns a control into components) adds, in one commit: a `Steps/S<NNNN><Name>.cpp` from the current version, declared in `StepFunctions.h` and listed in `EngineSteps.cpp`; `<case>.before.xml` / `.after.xml` pairs in a folder of `tools/migrate/tests/fixtures/`, one per shape and rule (a refusal has no `after`; an `after` keeps the stamp of its `before`); a gtest that each gives the `after` bytes and stays unchanged when run again, and that the new form behaves as before (`ContentMigrationAfterTest`); `kContentVersion` + 1 (`Config/ContentVersion.h`, held to the last step by `MigrationRegistryTest`); and the engine's own content as `python3 tools/migrate/migrate.py --root .` rewrites it. A game's content is never edited by hand: its owner runs that command after updating the engine, and `todo-merge` names the step and the command in the changelog's `Migration` section.
+- Tests `tests/BECore/MigrationStep*Test.cpp` over the fixture pairs of `tools/migrate/tests/fixtures/` (`tests/Common/MigrationFixtures.h`).
+
+## The text model
+
+The step fixtures (`tools/migrate/tests/fixtures/`) compare bytes, so a change of its layout rules changes what a migration writes.
+
+- **Unchanged is byte equal, an edit touches what it names.** A start tag is held as its parts (the whitespace before each attribute, the text around `=`, the quote, the raw value, the whitespace before the bracket) and everything else as source text, so the diff of a migration stays reviewable. pugixml would re-indent the file and rewrite every attribute.
+- **About text, not XML semantics.** It finds the tags and no more: a byte above ASCII is a letter of a name, no entity is expanded, no DTD is read. A character reference that names no character stays as written.
+- **New content looks like the file:** its line ending, and the indentation step of the parsed source.
+- **The input is a file nobody trusts** (an older project). `Parse` refuses with line and column: not UTF-8, not well-formed, longer than `kMaxXmlDocumentBytes`, nested past `kMaxXmlDepth`. The document owns every element flat and nothing here recurses; the depth limit holds for edits too, so a walk over a model may recurse.
+- **Refusal over half an edit:** `AddChild` and `ReplaceChildren` that answer an error changed nothing.
+- **Trap:** `AddChild` to an element that stands inline and has no child elements drops its text and comments.
+- Fuzz target `XmlText` (`tests/Fuzz/CLAUDE.md`), tests `tests/BECore/XmlTextDocumentTest.cpp`.

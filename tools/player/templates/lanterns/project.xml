@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A template of a new project (tools/player/CLAUDE.md, "Templates") -->
+<project name="Lantern Row" startScene="Main" description="A puzzle: a button under a lantern toggles it and its neighbours, light all five." contentVersion="8"/>

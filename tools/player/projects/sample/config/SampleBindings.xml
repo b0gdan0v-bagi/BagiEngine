@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- How the two buttons of the sample switch scenes: the node Bindings of each scene runs this document. The grammar: src/Modules/BECore/Bindings/CLAUDE.md -->
+<Bindings>
+  <context game="ProjectGame"/>
+  <bindings>
+    <binding id="play" on="ActionEvent" when="event.action == 'SamplePlay'" call="game.ShowScene" args="'Level'"/>
+    <binding id="menu" on="ActionEvent" when="event.action == 'SampleMenu'" call="game.ShowScene" args="'Menu'"/>
+  </bindings>
+</Bindings>

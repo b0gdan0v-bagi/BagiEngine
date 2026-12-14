@@ -40,6 +40,14 @@ namespace BECore {
     [[nodiscard]] std::expected<ToolResult, String> RunTool(Span<const StringView> argv, const ToolRunLimits& limits = {});
 
     /**
+     * @brief Starts a program that goes on after this one ends, with no standard streams, and forgets it: nothing tells how it ended.
+     *
+     * No shell, @p argv as in RunTool, held as the strings a caller builds. The error is a program that could not be started, or a platform without
+     * processes.
+     */
+    [[nodiscard]] std::expected<void, String> StartDetachedProgram(Span<const String> argv);
+
+    /**
      * @brief Where a command line tool of the shader pipeline (`slangc`, `spirv-cross`) is.
      *
      * `<VULKAN_SDK>/bin/<name>` (`Bin\<name>.exe` on Windows) when that file is there, else @p name itself for the OS to find on `PATH`. A candidate is

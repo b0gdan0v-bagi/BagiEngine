@@ -52,7 +52,8 @@ namespace BECore {
         constexpr StringView kIconSuffix = "Icon";
         constexpr StringView kCaptionSuffix = "Caption";
 
-        // The composed toggle and slider (`ui-controls.md`, "Components"): the attributes of their components and the row of a toggle, which `tools/migrate/steps/_ui_value.py` writes the same
+        // The composed toggle and slider (`ui-controls.md`, "Components"): the attributes of their components and the row of a toggle, which step 3 of the content migration (`BECore/Migrate/Steps/`)
+        // writes the same
         constexpr StringView kToggleKeys[] = {"bind", "action", "onValue", "offValue"};
         constexpr StringView kSwitchKeys[] = {"trackColor", "fillColor", "thumbColor", "partShape"};  // the switch of a toggle and the slider have them under the same names
         constexpr StringView kSliderKeys[] = {"bind", "action", "minValue", "maxValue", "step"};
@@ -2099,7 +2100,7 @@ namespace BECore {
             }
 
             /// The off track and the thumb of a toggle followed the colour of its own text; the switch is a child that cannot see the caption, so the colours are written when the text
-            /// is not white (`tools/migrate/steps/_ui_value.py` does the same). A colour the author gave stays; a theme token cannot be given an alpha, so it is the thumb only
+            /// is not white (step 3 of the content migration does the same). A colour the author gave stays; a theme token cannot be given an alpha, so it is the thumb only
             static void AddDerivedSwitchColors(Attrs& attrs, const Resolved& r, UIWebReport* report) {
                 if (!r.textColor) {
                     return;
@@ -2543,7 +2544,7 @@ namespace BECore {
             }
 
             /// A button as an element with the components of a button: the text, always a clicker, a tooltip, and for an icon one child (the image) or two (the image and the caption).
-            /// `ui-controls.md` ("Components") has the forms; `tools/migrate/steps/s0001_ui_button_to_components.py` writes the same ones
+            /// `ui-controls.md` ("Components") has the forms; step 1 of the content migration (`Migrate/Steps/ButtonComposer.h`) writes the same ones
             void WriteButton(pugi::xml_node parent, int index) {
                 const WebNode& node = _nodes[index];
                 const Attrs& attrs = _baseAttrs[index];
@@ -2631,7 +2632,7 @@ namespace BECore {
             }
 
             /// A toggle as a row: an element with a clicker (`disabled`) and the toggle component (`bind`, `action`, `onValue`, `offValue`), laid out as a horizontal stack of the caption and the
-            /// switch, each a child. `ui-controls.md` ("Components") has the form; `tools/migrate/steps/s0003_ui_toggle_slider_to_components.py` writes the same one
+            /// switch, each a child. `ui-controls.md` ("Components") has the form; step 3 of the content migration (`Migrate/Steps/`) writes the same one
             void WriteToggle(pugi::xml_node parent, int index) {
                 const WebNode& node = _nodes[index];
                 const Attrs& attrs = _baseAttrs[index];

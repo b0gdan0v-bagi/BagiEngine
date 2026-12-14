@@ -24,6 +24,11 @@ namespace BECore::Tests {
                     return true;
                 };
                 services.startControl = [] { ++controlStarts; };
+                services.loadSettings = []() -> std::expected<AgentChatSettings, String> {
+                    AgentChatSettings settings;
+                    settings.agent = AgentChatAgentKind::Sidecar;
+                    return settings;
+                };
                 SetServices(std::move(services));
             }
         }

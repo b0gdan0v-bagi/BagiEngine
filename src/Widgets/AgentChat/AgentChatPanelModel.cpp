@@ -1,5 +1,6 @@
 #include "AgentChatPanelModel.h"
 
+#include <BECore/Clipboard/Clipboard.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
@@ -9,6 +10,7 @@
 #include <Events/ApplicationEvents.h>
 #include <Generated/AgentChatPanelModel.gen.hpp>
 #include <Widgets/AgentChat/AgentChatLaunch.h>
+#include <Widgets/AgentChat/AgentChatRunner.h>
 #include <Widgets/AgentChat/AgentChatSession.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>
@@ -31,8 +33,10 @@ namespace BECore {
         constexpr StringView kUsagePrefix = "Last turn: ";
         constexpr StringView kUsageSeparator = ", ";
         constexpr StringView kBridgeLog = "agentchat-bridge.log";
-        constexpr StringView kStartControlTip = "Turn on the editor's control API and run the agent for it; it stops when the editor closes";
-        constexpr StringView kStartBridgeTip = "Run tools/agentchat/agentchat_bridge.py of the engine for this editor; it stops when the editor closes";
+        constexpr StringView kControlFailedText = "The control API did not start (the Console says why).";
+        constexpr StringView kMcpFailedText = "The MCP server did not start (the Console says why).";
+        constexpr StringView kCopiedText = "Copied the setup line: run it in a terminal to connect your own claude. It holds the editor's secret token";
+        constexpr StringView kNoSetupText = "There is no setup line: the editor's MCP server is not running (the Console says why)";
         constexpr StringView kNothingToRevertText = "Nothing to revert now: the agent's turn is not the newest step of the open scene's history (use Undo or the History panel)";
         constexpr StringView kNoSelectionText = "Select a node in the Scene Editor first";
         constexpr StringView kAttachOpen = " [selected: ";
@@ -55,6 +59,11 @@ namespace BECore {
                 return false;
             }
             return LaunchAgentChatBridge(*script, port, EditorUserDirectory() / kBridgeLog, error);
+        }
+
+        std::expected<AgentChatSettings, String> LoadEditorAgentSettings() {
+            const Path folder = EditorUserDirectory();
+            return LoadAgentChatSettings(folder.Empty() ? Path() : folder / kAgentChatSettingsFile);
         }
 
         /// A node's name in the attached line: its `scene_tree` path, or its id when no path names it
@@ -172,6 +181,26 @@ namespace BECore {
         return control.GetServerStatus();
     }
 
+    ControlServerStatus AgentChatPanelModel::McpStatus() {
+        if (_services.mcpStatus) {
+            return _services.mcpStatus();
+        }
+        ControlService& control = _services.control != nullptr ? *_services.control : CoreManager::GetControlService();
+        return control.GetMcpStatus();
+    }
+
+    AgentChatRunner& AgentChatPanelModel::Runner() const {
+        return _services.runner != nullptr ? *_services.runner : AgentChatRunner::GetInstance();
+    }
+
+    void AgentChatPanelModel::StartMcpServer() {
+        if (_services.startMcp) {
+            _services.startMcp();
+        } else {
+            ApplicationEvents::StartMcpServerRequestEvent::Emit();
+        }
+    }
+
     double AgentChatPanelModel::Now() {
         return _services.clock ? _services.clock() : SteadySeconds();
     }
@@ -236,12 +265,40 @@ namespace BECore {
 
     void AgentChatPanelModel::RunService(StringView argument) {
         if (argument == AgentChatPanelArgs::kDisconnect) {
-            GetSession().RequestSidecarStop();
+            _bridgeWaitsForControl = false;
+            _runnerWaitsForMcp = false;
+            _stale = true;
+            // The MCP server stays: the person's own agent may be connected to it
+            if (Runner().IsConnected()) {
+                Runner().Disconnect();
+            } else {
+                GetSession().RequestSidecarStop();
+            }
+        } else if (argument == AgentChatPanelArgs::kStart) {
+            StartAgent();
+        }
+    }
+
+    void AgentChatPanelModel::StartAgent() {
+        _stale = true;
+        _settingsError.clear();
+        _bridgeError.clear();
+        std::expected<AgentChatSettings, String> settings = _services.loadSettings ? _services.loadSettings() : LoadEditorAgentSettings();
+        if (!settings) {
+            _settingsError = std::move(settings.error());
             return;
         }
-        if (argument != AgentChatPanelArgs::kStart) {
+
+        if (settings->agent == AgentChatAgentKind::Claude) {
+            // The next Update connects the runner once the server listens
+            _runnerSettings = std::move(*settings);
+            _runnerWaitsForMcp = true;
+            if (!McpStatus().listening) {
+                StartMcpServer();
+            }
             return;
         }
+
         const ControlServerStatus control = ControlStatus();
         if (control.listening) {
             StartBridge(control.port);
@@ -249,7 +306,6 @@ namespace BECore {
         }
         // The sidecar talks to the editor over the control API, so Start turns it on first and the next Update starts the sidecar once it listens
         _bridgeWaitsForControl = true;
-        _stale = true;
         if (_services.startControl) {
             _services.startControl();
         } else {
@@ -257,25 +313,45 @@ namespace BECore {
         }
     }
 
+    void AgentChatPanelModel::CopySetupLine() {
+        if (!McpStatus().listening) {
+            StartMcpServer();
+        }
+        // The token is in this line: it goes to the clipboard and nowhere else, so no error or toast quotes it
+        const Optional<String> line = Runner().MakeSetupLine();
+        const bool copied = line && (_services.copyText ? _services.copyText(StringView(*line)) : CoreManager::GetClipboard().SetText(StringView(*line)));
+        if (copied) {
+            EditorToastEvent::Emit(ToastLevel::Info, kCopiedText);
+        } else {
+            ShowError(kNoSetupText);
+        }
+    }
+
     void AgentChatPanelModel::RefreshService(AgentChatServiceLine line) {
         AgentChatSession& session = GetSession();
-        const bool listening = _controlListening;
         const bool connected = line != AgentChatServiceLine::NotConnected && line != AgentChatServiceLine::Starting;
         SetServiceText(_view.serviceText, line, session.GetSidecar());
-        // A browser page starts no process: its sidecar, if any, comes over a bridge from outside
+        // A browser page starts no process and serves no socket: its sidecar, if any, comes over a bridge from outside
         const bool startsProcesses = GetEditorHost() != EditorHostKind::Browser;
         _view.canStart = startsProcesses && line == AgentChatServiceLine::NotConnected;
         _view.canDisconnect = connected;
-        _view.startTip = listening ? String(kStartBridgeTip) : String(kStartControlTip);
-        _view.controlFailed = !listening && _bridgeWaitsForControl;
+        _view.canCopySetup = startsProcesses && BE_WITH_REMOTE_CONTROL != 0;
+        const bool controlFailed = !_controlListening && _bridgeWaitsForControl;
+        const bool mcpFailed = !_mcpListening && _runnerWaitsForMcp;
+        _view.startFailed = controlFailed || mcpFailed;
+        _view.startFailedText.clear();
+        if (_view.startFailed) {
+            const StringView text = mcpFailed ? kMcpFailedText : kControlFailedText;
+            _view.startFailedText.append(text.data(), text.size());
+        }
         // Shown while no sidecar polls and the panel's Start has given none: it failed to start one, or the one it started did not connect
         const bool didNotConnect = _bridgeStartedAt >= 0.0 && _bridgeError.empty() && line == AgentChatServiceLine::NotConnected;
         _view.hasByHand = startsProcesses && line == AgentChatServiceLine::NotConnected && (didNotConnect || !_bridgeError.empty());
         _view.byHandText = didNotConnect
                                ? Format("It did not connect: see {} in the editor's user folder, or run it by hand: python engine/{} --port {}", kBridgeLog, kAgentChatBridgeScript, _controlPort)
                                : Format("Run it by hand: python engine/{} --port {}", kAgentChatBridgeScript, _controlPort);
-        _view.bridgeError = _bridgeError;
-        _view.hasBridgeError = !_bridgeError.empty() && line == AgentChatServiceLine::NotConnected;
+        _view.bridgeError = _settingsError.empty() ? _bridgeError : _settingsError;
+        _view.hasBridgeError = !_view.bridgeError.empty() && line == AgentChatServiceLine::NotConnected;
     }
 
     void AgentChatPanelModel::RefreshUsage() {
@@ -320,14 +396,22 @@ namespace BECore {
             _bridgeWaitsForControl = false;
             StartBridge(control.port);
         }
+        const ControlServerStatus mcp = McpStatus();
+        if (mcp.listening && _runnerWaitsForMcp) {
+            _runnerWaitsForMcp = false;
+            _stale = true;
+            Runner().Connect(std::move(_runnerSettings));
+        }
         const bool connected = session.IsServiceConnected();
         if (connected && _bridgeStartedAt >= 0.0) {
             _bridgeStartedAt = -1.0;
             _stale = true;
         }
         const AgentChatServiceLine line = LineOf(session, !connected && IsStarting());
-        if (!_seen || _stale || session.GetVersion() != _lastVersion || line != _view.serviceLine || control.listening != _controlListening || control.port != _controlPort) {
+        if (!_seen || _stale || session.GetVersion() != _lastVersion || line != _view.serviceLine || control.listening != _controlListening || control.port != _controlPort ||
+            mcp.listening != _mcpListening) {
             _controlListening = control.listening;
+            _mcpListening = mcp.listening;
             _controlPort = control.port;
             _view.serviceLine = line;
             RefreshService(line);
@@ -458,6 +542,7 @@ namespace BECore {
         const PoolString attach = EditorCommandIds::kAgentChatAttachSelection;
         const PoolString revert = EditorCommandIds::kAgentChatRevert;
         const PoolString dropCitation = EditorCommandIds::kAgentChatDropCitation;
+        const PoolString copySetup = EditorCommandIds::kAgentChatCopySetup;
         if (id == send.ToStringView()) {
             SendTyped();
         } else if (id == stop.ToStringView()) {
@@ -476,6 +561,8 @@ namespace BECore {
             RevertTurn();
         } else if (id == dropCitation.ToStringView()) {
             DropCitation();
+        } else if (id == copySetup.ToStringView()) {
+            CopySetupLine();
         } else {
             return false;
         }

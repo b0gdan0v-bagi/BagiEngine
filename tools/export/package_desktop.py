@@ -125,6 +125,18 @@ def _skipped(_folder: str, names: list[str]) -> list[str]:
     return [name for name in names if name.startswith(".") or name in SKIPPED_NAMES or name.endswith(SKIPPED_SUFFIXES)]
 
 
+def copy_content(root: Path, packaged: Path, checkpoint: Callable[[], None], folders: Sequence[str] = MOUNT_FOLDERS) -> None:
+    """Makes `packaged` and copies into it the `folders` of the content root `root`, without what no game reads."""
+    def copy_file(source: str, target: str) -> None:
+        checkpoint()
+        shutil.copyfile(source, target)
+
+    packaged.mkdir(parents=True)
+    for folder in folders:
+        if (root / folder).is_dir():
+            shutil.copytree(root / folder, packaged / folder, ignore=_skipped, copy_function=copy_file)
+
+
 def _assemble(manifest: Manifest, folder: Path, checkpoint: Callable[[], None]) -> None:
     folder.mkdir(parents=True)
     # First: it makes what a killed export leaves behind replaceable, and the cook reads the packaged content because of it
@@ -133,33 +145,33 @@ def _assemble(manifest: Manifest, folder: Path, checkpoint: Callable[[], None]) 
     for library in manifest.libraries:
         shutil.copy(library.source, folder / library.name)
     shutil.copyfile(manifest.notices, folder / NOTICES_NAME)
-
-    def copy_content(source: str, target: str) -> None:
-        checkpoint()
-        shutil.copyfile(source, target)
-
     for name, root in ((ENGINE_FOLDER, manifest.engine_root), (GAME_FOLDER, manifest.game_root)):
-        packaged = folder / CONTENT_FOLDER / name
-        packaged.mkdir(parents=True)
-        for mount in MOUNT_FOLDERS:
-            if (root / mount).is_dir():
-                shutil.copytree(root / mount, packaged / mount, ignore=_skipped, copy_function=copy_content)
+        copy_content(root, folder / CONTENT_FOLDER / name, checkpoint)
+
+
+@contextlib.contextmanager
+def cooked_layers(executable: Path, content: Path, runner: Runner) -> Iterator[list[tuple[Path, Path]]]:
+    """Has the packaged `executable` cook the packaged `content` and gives, per layer, its config/ and the cooked folder of it.
+    The cooked folders are gone when the block ends."""
+    # The cook numbers the layers it sees, lowest first: a root without config/ is none
+    configs = [content / name / "config" for name in (ENGINE_FOLDER, GAME_FOLDER)]
+    configs = [config for config in configs if config.is_dir()]
+    with tempfile.TemporaryDirectory(prefix=COOK_TEMP_PREFIX) as cooked_root:
+        # In the temp folder: the cook of a game leaves a log file in its working directory, which is no part of a package
+        code = runner([str(executable), f"--cook={cooked_root}", "--cook-verify"], Path(cooked_root))
+        if code != 0:
+            raise PackageError(f"the cook failed with exit code {code}: its report is above")
+        layers = [(config, Path(cooked_root) / f"layer{layer}" / "config") for layer, config in enumerate(configs)]
+        for _, cooked in layers:
+            if not cooked.is_dir():
+                raise PackageError(f"the cook wrote no {cooked}")
+        yield layers
 
 
 def _cook(manifest: Manifest, folder: Path, runner: Runner) -> None:
     """Replaces each packaged config/ with what the packaged executable cooks from it."""
-    # The cook numbers the layers it sees, lowest first: a root without config/ is none
-    configs = [folder / CONTENT_FOLDER / name / "config" for name in (ENGINE_FOLDER, GAME_FOLDER)]
-    configs = [config for config in configs if config.is_dir()]
-    with tempfile.TemporaryDirectory(prefix=COOK_TEMP_PREFIX) as cooked_root:
-        # In the temp folder: the cook of a game leaves a log file in its working directory, which is no part of a package
-        code = runner([str(folder / manifest.executable.name), f"--cook={cooked_root}", "--cook-verify"], Path(cooked_root))
-        if code != 0:
-            raise PackageError(f"the cook failed with exit code {code}: its report is above")
-        for layer, config in enumerate(configs):
-            cooked = Path(cooked_root) / f"layer{layer}" / "config"
-            if not cooked.is_dir():
-                raise PackageError(f"the cook wrote no {cooked}")
+    with cooked_layers(folder / manifest.executable.name, folder / CONTENT_FOLDER, runner) as layers:
+        for config, cooked in layers:
             shutil.rmtree(config)
             config.mkdir()
             # Copied, not moved: the folders the engine makes are closed to other users of the machine, a package's are not

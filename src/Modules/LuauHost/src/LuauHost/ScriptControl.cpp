@@ -4,16 +4,21 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Control/SchemaExport.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Profiler/ProfilerClock.h>
+#include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <LuauHost/LuauVm.h>
+#include <LuauHost/ScriptGuide.h>
 #include <LuauHost/ScriptLog.h>
 #include <LuauHost/ScriptProfiler.h>
 #include <LuauHost/ScriptSystem.h>
@@ -163,6 +168,10 @@ namespace BECore {
             });
         }
 
+        bool IsInLayer(const Vector<Path>& layers, const Path& file) {
+            return eastl::any_of(layers.begin(), layers.end(), [&file](const Path& layer) { return file.IsUnder(layer); });
+        }
+
         void HandleWrite(ControlCall& call, const FileSystem& files) {
             const auto path = ReadScriptPath(call.Params());
             if (!path) {
@@ -175,7 +184,9 @@ namespace BECore {
                 return;
             }
 
-            const Path existing = files.ResolvePath(*path);
+            // ResolvePath also finds a file relative to a content root or to the current directory, and WriteTarget would leave the write there
+            const Path found = files.ResolvePath(*path);
+            const Path existing = IsInLayer(files.GetMountLayers(MountPoints::assets), found) ? found : Path{};
             const Path target = existing.Empty() ? files.PathInTopLayer(*path) : files.WriteTarget(existing);
             if (target.Empty()) {
                 call.Fail(kWriteFailed, Format("{}: no content folder takes a new file", *path));
@@ -185,6 +196,7 @@ namespace BECore {
                 call.Fail(kWriteFailed, written.error());
                 return;
             }
+            NoteProjectFileWritten(files, target);
 
             const Optional<String> syntaxError = LuauVm::CheckSyntax(*path, *text);
             const ReloadedScripts reloaded = ReloadScripts(StringView(*path));
@@ -201,6 +213,29 @@ namespace BECore {
                 writer.Member("file", target.View());
                 writer.Member("path", StringView(*path));
                 writer.Member("swapped", script.swapped);
+                writer.EndObject();
+            });
+        }
+
+        void HandleGuide(ControlCall& call, const ControlService& service) {
+            String type;
+            if (FindParam(call.Params(), "type")) {
+                const auto given = GetParamString(call.Params(), "type");
+                if (!given) {
+                    call.Fail(ControlErrors::kInvalidParams, "'type' has to be the name of a type, or left out for the index");
+                    return;
+                }
+                type = *given;
+            }
+
+            const auto text = MakeScriptGuide(MakeSchemaAnswer(TypeRegistry::GetInstance(), service.Roots()), type);
+            if (!text) {
+                call.Fail(text.error());
+                return;
+            }
+            call.Reply([&text](JsonWriter& writer) {
+                writer.BeginObject();
+                writer.Member("text", StringView(*text));
                 writer.EndObject();
             });
         }
@@ -359,6 +394,7 @@ namespace BECore {
         service.RegisterHandler("script_read", [&files](ControlCall& call) { HandleRead(call, files); });
         service.RegisterHandler("script_write", [&files](ControlCall& call) { HandleWrite(call, files); });
         service.RegisterHandler("script_reload", HandleReload);
+        service.RegisterHandler("script_guide", [&service](ControlCall& call) { HandleGuide(call, service); });
         service.RegisterHandler("script_profile", HandleProfile);
         // The handler owns the log: it listens as long as the method is registered
         service.RegisterHandler("script_log", [log = New<ScriptLog>()](ControlCall& call) { HandleLog(call, *log); });
@@ -370,6 +406,9 @@ namespace BECore {
                                                  {"text", "string", true, Format("The whole text of the file, at most {} bytes", kMaxScriptBytes)}}});
         service.DescribeMethod("script_reload", {"Reads the changed script files again and replaces the running code; answers per script whether it was swapped and why it could not be",
                                                  {{"path", "string", false, "The virtual path of one script; every script of every scene when omitted"}}});
+        service.DescribeMethod("script_guide", {"The script API of this game: the roots, events and components; with a type its fields and methods, and those of its ancestors",
+                                                {{"type", "string", false, "A type of the game; the index of the API when omitted or empty"}},
+                                                /*quiet=*/true});
         service.DescribeMethod("script_log", {"The lines scripts printed and their errors since a mark",
                                               {{"mark", "integer", false, "The 'next' of an earlier answer; every kept line when omitted"}},
                                               /*quiet=*/true});

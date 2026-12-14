@@ -80,6 +80,10 @@ namespace BECore::Fuzz {
     /// ControlService::Post of the bytes with the builtins and the game methods registered: one answer per request, with the request's id
     void FuzzControlRequest(const uint8_t* data, size_t size);
 
+    /// A request to the editor's MCP server, whole or the body of one that carries the token (it opens with `{`): the parser, the local policy and
+    /// the protocol over a service with scene methods. Only tools of the table are called, every answer is whole HTTP and JSON-RPC, none tells the token
+    void FuzzMcpRequest(const uint8_t* data, size_t size);
+
     /// The web-style UI front end: `html, NUL, css` through UIWebCompiler::Compile (twice), the report judged, the compiled XML read by XmlDeserializer and UIScreenContent
     void FuzzWebUi(const uint8_t* data, size_t size);
 
@@ -126,6 +130,10 @@ namespace BECore::Fuzz {
 
     /// A stream of operations on a ScriptHost (FuzzScriptCallInput.h): a refusal has a message, a refused write changes nothing, a refused call runs no method, an ended handle stays ended
     void FuzzScriptCall(const uint8_t* data, size_t size);
+
+    /// The lossless XML model of the content migration (BECore/Migrate): a refusal with a place, or a text written back byte for byte whose
+    /// edited form parses to the tree the model holds
+    void FuzzXmlText(const uint8_t* data, size_t size);
 
     /// The schema FuzzSaveEnvelope loads with; the save seeds are named after its versions (current, oldest, one outside each end)
     inline constexpr SaveSchema kFuzzSaveSchema{"FuzzGame", 3, 2};

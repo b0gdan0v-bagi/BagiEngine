@@ -73,19 +73,26 @@ GROUP_ENDING_TOOLS = ("undo", "redo", "scene_save", "doc_save", "script_run")
 # The tools of agentchat_artgen.py over the editor's art session
 ARTGEN_TOOLS = ("generate_image", "generate_status", "accept_image")
 
-# The tools of agentchat_scripts.py: what writing a script needs beyond the control methods of CONTENT_TOOLS
+# What writing a script needs beyond the control methods of CONTENT_TOOLS (bagi_scripts.py, agentchat_scripts.py)
 SCRIPT_TOOLS = ("script_guide", "script_run")
 
 # What the agent may ask for besides editing: the editor's selection and the Viewport's picture (control methods of the same names),
 # a picture of a variant of the current art run and the game's docs (agentchat_files.py)
 CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot", "view_variant", "game_docs")
 
+# How to use the tools, for a model that has no file of the repository. Served with no editor connected
+GUIDE_TOOLS = ("guide",)
+
 # What a client of the remote gateway gets: no art tool (the art service of the editor's machine), no file tool, which opens a file on the
 # gateway's own disk at a path the other end names, and no script tool: nothing at the other end of a network writes the editor's code
 REMOTE_CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot")
-REMOTE_TOOLS = tuple(name for name in CONTENT_TOOLS if not name.startswith("script_")) + REMOTE_CONTEXT_TOOLS
+REMOTE_TOOLS = tuple(name for name in CONTENT_TOOLS if not name.startswith("script_")) + REMOTE_CONTEXT_TOOLS + GUIDE_TOOLS
 
-ALLOWED_TOOLS = tuple(f"{TOOL_PREFIX}{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS + SCRIPT_TOOLS + CONTEXT_TOOLS)
+# What the editor's own MCP server gets (tools/control/export_mcp.py), for a program on the editor's machine: the scripts too, but no `script_run`
+# (it does not play the game), and no art or file tool, which the Python sidecar has to serve
+APP_TOOLS = CONTENT_TOOLS + ("script_guide",) + REMOTE_CONTEXT_TOOLS + GUIDE_TOOLS
+
+ALLOWED_TOOLS = tuple(f"{TOOL_PREFIX}{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS + SCRIPT_TOOLS + CONTEXT_TOOLS + GUIDE_TOOLS)
 
 # Every built-in tool of Claude Code that reads or writes files, runs a program, reaches the network or starts another agent
 DENIED_BUILT_INS = (

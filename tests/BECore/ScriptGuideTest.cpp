@@ -1,0 +1,218 @@
+// The text of `script_guide` (LuauHost/ScriptGuide) over a small hand-made schema; the method over a ControlService is in ScriptControlTest.cpp
+
+#include <BECore/Control/SchemaAnswers.h>
+#include <BECore/Format/Format.h>
+#include <Common/ScratchScopeFixture.h>
+#include <LuauHost/ScriptGuide.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        using Desc = IntrusivePtr<TypeSchemaDesc>;
+
+        /// Over the limit of one answer as lines of the index
+        constexpr size_t kManyComponents = 4000;
+
+        Desc Kind(StringView kind) {
+            Desc desc = New<TypeSchemaDesc>();
+            desc->kind = TextView(kind);
+            return desc;
+        }
+
+        Desc Named(StringView kind, StringView object) {
+            Desc desc = Kind(kind);
+            desc->object = TextView(object);
+            return desc;
+        }
+
+        Desc Holding(StringView kind, Desc element, Desc key = {}) {
+            Desc desc = Kind(kind);
+            desc->element = std::move(element);
+            desc->key = std::move(key);
+            return desc;
+        }
+
+        Desc EnumOf(std::initializer_list<StringView> names) {
+            Desc desc = Kind("enum");
+            ArenaVector<TextView> values;
+            for (const StringView name : names) {
+                values.push_back(TextView(name));
+            }
+            desc->values = std::move(values);
+            return desc;
+        }
+
+        TypeSchemaField Field(StringView name, Desc type) {
+            TypeSchemaField field;
+            field.name = TextView(name);
+            field.type = std::move(type);
+            return field;
+        }
+
+        TypeSchemaMethod Method(StringView name, std::initializer_list<Pair<StringView, Desc>> params, Desc result, bool callable = true) {
+            TypeSchemaMethod method;
+            method.name = TextView(name);
+            method.callable = callable;
+            method.result = std::move(result);
+            for (const auto& [paramName, type] : params) {
+                TypeSchemaParam& param = method.params.emplace_back();
+                param.name = TextView(paramName);
+                param.type = type;
+            }
+            return method;
+        }
+
+        TypeSchemaEntry& Add(SchemaAnswer& schema, StringView name, StringView parent = {}) {
+            TypeSchemaEntry& entry = schema.types.emplace_back();
+            entry.name = TextView(name);
+            if (!parent.empty()) {
+                entry.parent = TextView(parent);
+            }
+            return entry;
+        }
+
+        void AddRoot(SchemaAnswer& schema, StringView name, StringView type = {}) {
+            TypeSchemaRoot& root = schema.roots.emplace_back();
+            root.name.assign(name.begin(), name.end());
+            if (!type.empty()) {
+                root.type = TextView(type);
+            }
+        }
+
+        void AddEvent(SchemaAnswer& schema, StringView name) {
+            schema.events.emplace_back().name = TextView(name);
+        }
+
+        void AddFactory(SchemaAnswer& schema, StringView base, std::initializer_list<StringView> derived) {
+            TypeSchemaFactory& factory = schema.factories.emplace_back();
+            factory.base = TextView(base);
+            for (const StringView name : derived) {
+                factory.derived.push_back(TextView(name));
+            }
+        }
+
+        SchemaAnswer MakeSchema() {
+            SchemaAnswer schema;
+            AddRoot(schema, "empty");
+            AddRoot(schema, "game", "Game");
+            AddEvent(schema, "ActionEvent");
+            AddEvent(schema, "TickEvent");
+            AddFactory(schema, "IComponent", {"DoorComponent", "SlidingDoor", "TickerComponent"});
+            AddFactory(schema, "IWidget", {"HudWidget"});
+
+            TypeSchemaEntry& component = Add(schema, "IComponent");
+            component.fields.push_back(Field("enabled", Kind("bool")));
+            component.fields.back().attributes.hidden = true;
+
+            TypeSchemaEntry& door = Add(schema, "DoorComponent", "IComponent");
+            door.fields.push_back(Field("width", Kind("float")));
+            door.fields.back().attributes.readonly = true;
+            door.fields.back().attributes.tooltip = TextView("  The width,\n  in pixels ");
+            door.fields.push_back(Field("mode", EnumOf({"Closed", "Open"})));
+            door.fields.push_back(Field("tags", Holding("list", Holding("optional", Kind("string")))));
+            door.fields.push_back(Field("links", Holding("map", Kind("int32"), Kind("string"))));
+            door.fields.push_back(Field("target", Named("pointer", "Nowhere")));
+            door.fields.push_back(Field("tint", Named("opaque", "Color")));
+            door.fields.push_back(Field("Toggle", Kind("bool")));
+            door.methods.push_back(Method("Move", {{"end", Named("opaque", "Vec3")}, {"self", Holding("optional", Kind("double"))}}, Kind("bool")));
+            door.methods.push_back(Method("Push", {{"other", Named("object", "DoorComponent")}}, Kind("void")));
+            door.methods.push_back(Method("Toggle", {}, Kind("void")));
+            door.methods.push_back(Method("Secret", {}, Kind("void"), false));
+
+            Add(schema, "SlidingDoor", "DoorComponent").fields.push_back(Field("speed", Kind("float")));
+            Add(schema, "TickerComponent", "IComponent");
+            TypeSchemaEntry& action = Add(schema, "ActionEvent");
+            action.fields.push_back(Field("action", Kind("string")));
+            action.fields.push_back(Field("value", Kind("string")));
+            Add(schema, "TickEvent");
+            Add(schema, "Game");
+            Add(schema, "HudWidget");
+            return schema;
+        }
+
+        using ScriptGuideTest = ScratchScopeFixture;
+
+    }  // namespace
+
+    TEST_F(ScriptGuideTest, TheIndexNamesTheRootsTheEventsAndTheComponentsWithTheFieldsAScriptSees) {
+        const auto text = MakeScriptGuide(MakeSchema(), "");
+
+        ASSERT_TRUE(text.has_value());
+        EXPECT_EQ(*text, "## This game's API\n"
+                         "\n"
+                         "Call script_guide with `type` for the types of the fields and the methods of one of these, or of a type they name.\n"
+                         "\n"
+                         "### Roots of `bagi.root(name)`\n"
+                         "\n"
+                         "- empty: (no object while the scene is edited, so no type here; list_types with base IGame names the games)\n"
+                         "- game: Game\n"
+                         "\n"
+                         "### Global events of `self:on(name, handler)`, with the fields of `event`\n"
+                         "\n"
+                         "- ActionEvent: action, value\n"
+                         "- TickEvent: (no fields)\n"
+                         "\n"
+                         "### Components of `self:component(name)` and `self:find(path, name)`, with their fields\n"
+                         "\n"
+                         "- DoorComponent: width, mode, tags, links, target, tint, Toggle\n"
+                         "- SlidingDoor: width, mode, tags, links, target, tint, Toggle, speed\n"
+                         "- TickerComponent: (no fields)\n");
+    }
+
+    TEST_F(ScriptGuideTest, ATypeIsItsAnnotationAndThenItsAncestorsAsTheStubsHaveThem) {
+        const auto text = MakeScriptGuide(MakeSchema(), "DoorComponent");
+
+        ASSERT_TRUE(text.has_value());
+        EXPECT_EQ(*text, "do\n"
+                         "    ---@class DoorComponent : IComponent\n"
+                         "    ---@field width number # read-only; The width, in pixels\n"
+                         "    ---@field mode \"Closed\"|\"Open\"\n"
+                         "    ---@field tags (string|nil)[] # not a value: read by path with bagi.get\n"
+                         "    ---@field links table<string, integer> # not a value: read by path with bagi.get\n"
+                         "    ---@field target any # not a value: read by path with bagi.get\n"
+                         "    ---@field tint Color\n"
+                         "    ---@field Toggle boolean\n"
+                         "    local DoorComponent = {}\n"
+                         "\n"
+                         "    ---@param end_ Vec3\n"
+                         "    ---@param self_? number\n"
+                         "    ---@return boolean\n"
+                         "    function DoorComponent:Move(end_, self_) end\n"
+                         "end\n"
+                         "\n"
+                         "---@class IComponent\n"
+                         "---@field enabled boolean # hidden: cannot be written\n");
+    }
+
+    TEST_F(ScriptGuideTest, AnUnknownTypeIsRefusedWithTheWayToTheList) {
+        const auto text = MakeScriptGuide(MakeSchema(), "Nothing");
+
+        ASSERT_FALSE(text.has_value());
+        EXPECT_EQ(text.error().code, "unknown_type");
+        EXPECT_EQ(text.error().message, "there is no type 'Nothing' in this game; call script_guide with no type for the list");
+    }
+
+    TEST_F(ScriptGuideTest, ALongTextIsCutAtTheEndOfALineAndSaysSo) {
+        Vector<String> names;
+        names.reserve(kManyComponents);
+        for (size_t number = 0; number < kManyComponents; ++number) {
+            names.push_back("Component{}"_format(number));
+        }
+        SchemaAnswer schema;
+        TypeSchemaFactory& factory = schema.factories.emplace_back();
+        factory.base = TextView("IComponent");
+        for (const String& name : names) {
+            factory.derived.push_back(TextView(StringView(name)));
+            Add(schema, name).fields.push_back(Field("width", Kind("float")));
+        }
+
+        const auto text = MakeScriptGuide(schema, "");
+
+        ASSERT_TRUE(text.has_value());
+        EXPECT_LE(text->size(), kMaxScriptGuideBytes);
+        EXPECT_TRUE(StringView(*text).ends_with(": width\n(cut here: ask script_guide for one type)\n"));
+    }
+
+}  // namespace BECore::Tests

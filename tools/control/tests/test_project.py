@@ -1,0 +1,165 @@
+"""The project folder `project_new` makes (bagi_project.py) and `launch(project=)`, which hands it to the game. That the real program plays such a
+project is BagiPlayerControlSmoke's."""
+
+import json
+import re
+import xml.etree.ElementTree as ElementTree
+from pathlib import Path
+
+import pytest
+
+import bagi_guide
+from bagi_project import CONTENT_VERSION_HEADER, TEMPLATES_DIR, ProjectError, content_version, create_project, engine_version, template_ids
+from bagi_session import GameSession, SessionError
+
+
+@pytest.fixture(name="session")
+def game_session():
+    session = GameSession()
+    yield session
+    session.close()
+
+
+def test_a_new_project_has_a_manifest_its_scenes_and_a_bindings_document(tmp_path):
+    made = create_project(tmp_path / "game", 'Jump & "Run"', ["Menu", "Level"])
+
+    folder = Path(made["folder"])
+    assert [Path(file).relative_to(folder).as_posix() for file in made["files"]] == ["project.xml", "config/SceneConfig.xml", "config/GameBindings.xml"]
+    manifest = ElementTree.parse(folder / "project.xml").getroot()
+    assert manifest.attrib == {"name": 'Jump & "Run"', "startScene": "Menu", "engineVersion": engine_version(), "contentVersion": str(content_version())}
+    scenes = ElementTree.parse(folder / "config" / "SceneConfig.xml").getroot()
+    assert [scene.get("name") for scene in scenes.iter("scene")] == ["Menu", "Level"]
+    for scene in scenes.iter("scene"):
+        assert {node.get("name"): node.find("components/component").get("type") for node in scene.iter("node")} == {"Bindings": "BindingsComponent", "Screen": "UICanvasComponent"}
+    assert ElementTree.parse(folder / "config" / "GameBindings.xml").getroot().tag == "Bindings"
+
+
+def test_the_scenes_carry_the_content_version_of_the_engine(tmp_path):
+    made = create_project(tmp_path, "Game")
+
+    engine = re.search(r"kContentVersion = (\d+);", CONTENT_VERSION_HEADER.read_text(encoding="utf-8"))[1]
+    assert ElementTree.parse(Path(made["folder"]) / "config" / "SceneConfig.xml").getroot().get("contentVersion") == engine
+    assert made["scenes"] == ["Main"]
+
+
+@pytest.mark.parametrize(
+    "name, scenes, reason",
+    [
+        ("", ["Main"], "name of a game"),
+        ("two\nlines", ["Main"], "name of a game"),
+        ("Game", [], "at least one scene"),
+        ("Game", ["Main", "1st"], "'1st'"),
+        ("Game", ["A B"], "'A B'"),
+        ("Game", ["Main", "Main"], "one name"),
+    ],
+)
+def test_a_project_that_could_not_be_opened_is_refused_and_writes_nothing(tmp_path, name, scenes, reason):
+    with pytest.raises(ProjectError, match=reason):
+        create_project(tmp_path / "game", name, scenes)
+
+    assert not (tmp_path / "game").exists()
+
+
+def test_a_folder_that_holds_something_is_left_alone(tmp_path):
+    (tmp_path / "notes.txt").write_text("mine")
+
+    with pytest.raises(ProjectError, match="not an empty folder"):
+        create_project(tmp_path, "Game")
+    with pytest.raises(ProjectError, match="not an empty folder"):
+        create_project(tmp_path / "notes.txt", "Game")
+    with pytest.raises(ProjectError, match="name the folder"):
+        create_project("", "Game")
+    assert [path.name for path in tmp_path.iterdir()] == ["notes.txt"]
+
+
+def read_project(folder: Path) -> dict[str, bytes]:
+    return {path.relative_to(folder).as_posix(): path.read_bytes() for path in folder.rglob("*") if path.is_file()}
+
+
+def test_the_empty_template_is_what_a_project_is_without_one(tmp_path):
+    plain = create_project(tmp_path / "plain", "Game")
+    templated = create_project(tmp_path / "templated", "Game", template="empty")
+
+    assert read_project(Path(templated["folder"])) == read_project(Path(plain["folder"]))
+    assert templated["scenes"] == plain["scenes"]
+
+
+def test_a_template_is_copied_with_a_manifest_of_the_new_project(tmp_path):
+    made = create_project(tmp_path / "game", "Mine", template="lanterns")
+
+    folder = Path(made["folder"])
+    manifest = ElementTree.parse(folder / "project.xml").getroot()
+    assert manifest.attrib == {"name": "Mine", "startScene": "Main", "engineVersion": engine_version(), "contentVersion": str(content_version())}
+    copied = read_project(folder)
+    assert sorted(copied) == sorted(Path(file).relative_to(folder).as_posix() for file in made["files"])
+    shipped = read_project(TEMPLATES_DIR / "lanterns")
+    del copied["project.xml"], shipped["project.xml"]
+    assert copied == shipped
+
+
+@pytest.mark.parametrize(
+    "template, scenes, reason",
+    [("nowhere", None, "there is no template 'nowhere': there are .*empty"), ("empty", ["Main"], "leave scenes out")],
+)
+def test_a_template_that_cannot_be_used_is_refused_and_writes_nothing(tmp_path, template, scenes, reason):
+    with pytest.raises(ProjectError, match=reason):
+        create_project(tmp_path / "game", "Game", scenes, template)
+
+    assert not (tmp_path / "game").exists()
+
+
+def test_a_write_that_fails_leaves_no_half_project(tmp_path, monkeypatch):
+    write = Path.write_bytes
+
+    def fail_at_the_manifest(path, data):
+        if path.name == "project.xml":
+            raise OSError("disk full")
+        return write(path, data)
+
+    monkeypatch.setattr(Path, "write_bytes", fail_at_the_manifest)
+    (tmp_path / "kept").mkdir()
+
+    with pytest.raises(ProjectError, match="disk full"):
+        create_project(tmp_path / "game", "Game", template="lanterns")
+    with pytest.raises(ProjectError, match="disk full"):
+        create_project(tmp_path / "kept", "Game")
+
+    assert not (tmp_path / "game").exists()
+    assert list((tmp_path / "kept").iterdir()) == []
+
+
+def test_the_guide_names_every_template():
+    text = bagi_guide.read("project", bagi_guide.LOCAL)
+
+    assert [template for template in template_ids() if f"`{template}`" not in text] == []
+
+
+def test_launch_hands_the_project_to_the_game_and_keeps_it_out_of_a_recording(session, fake_game_exe, tmp_path, monkeypatch):
+    create_project(tmp_path / "game", "Game")
+    monkeypatch.chdir(tmp_path)  # the game runs in its own folder, so a relative path has to arrive resolved
+    recording = tmp_path / "run.jsonl"
+
+    session.launch(str(fake_game_exe), project="game", record=str(recording))
+    assert f"--project={tmp_path.resolve() / 'game'}" in session._game.command  # the fake game does not echo a flag with a value
+    session.quit()
+
+    assert json.loads(recording.read_text().splitlines()[0])["flags"] == ["--headless", "--manual-clock"]
+
+
+def test_launch_refuses_a_folder_without_a_manifest_and_keeps_the_running_game(session, fake_game_exe, tmp_path):
+    session.launch(str(fake_game_exe))
+
+    with pytest.raises(SessionError, match="project_new"):
+        session.launch(str(fake_game_exe), project=str(tmp_path))
+    assert session.is_connected
+
+
+def test_the_server_offers_project_new_and_the_project_of_a_launch():
+    pytest.importorskip("mcp")
+    import bagi_mcp
+
+    tools = {tool.name: tool for tool in bagi_mcp.server._tool_manager.list_tools()}  # no public list outside the async protocol
+
+    assert "project" in tools["launch_game"].parameters["properties"]
+    assert set(tools["project_new"].parameters["required"]) == {"folder", "name"}
+    assert all(f'"{template}"' in tools["project_new"].description for template in template_ids())

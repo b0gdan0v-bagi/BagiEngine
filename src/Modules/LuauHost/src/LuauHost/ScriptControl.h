@@ -6,19 +6,22 @@ namespace BECore {
     class FileSystem;
 
     /**
-     * @brief Registers the control methods of the script files and of the script log
+     * @brief Registers the control methods of the script files, of the script guide and of the script log
      *
      * A script path is a virtual path under `assets/` that ends in `.luau`; `script_read` and `script_write` refuse any other with `invalid_params`.
      *
      * - `script_list` to `{scripts: [path]}`: every script file of the `assets` mount, sorted, a file of several layers once.
      * - `script_read {path}` to `{path, text}`; `unknown_script` when there is no file to read.
      * - `script_write {path, text}` to `{path, file, created, swapped, error?}`: writes the file to disk, making its folders, where a write
-     *   of the content goes (FileSystem::WriteTarget), then reads it again as `script_reload` does. `file` is the real path, `error` why the
-     *   text does not compile or cannot replace the running code: the file is written all the same. A text over the size limit is `invalid_params`,
-     *   a failed write `write_failed`. A refused call writes nothing.
+     *   of the content goes (FileSystem::WriteTarget), then reads it again as `script_reload` does. A file exists when it lies in a layer of
+     *   `assets`: one that FileSystem::ResolvePath finds elsewhere is left alone, and the write makes the file in the top layer. `file` is the real
+     *   path, `error` why the text does not compile or cannot replace the running code: the file is written all the same. A text over the size
+     *   limit is `invalid_params`, a failed write `write_failed`. A refused call writes nothing.
      * - `script_reload {path?}` to `{scripts: [{path, swapped, error?}]}`: reads the scripts of every scene again. A script here is a file some
      *   ScriptComponent has started, or failed to start; with `path` only that one, else `unknown_script`. `swapped` says the call replaced
      *   the code, which the components take up at their next update; `error` why the file cannot be used.
+     * - `script_guide {type?}` to `{text}`: what a script sees of this program's API (ScriptGuide.h); the index when `type` is absent or empty,
+     *   else the annotation of that type and of its ancestors. `unknown_type` for a type there is not, `invalid_params` for a `type` that is no string.
      * - `script_profile {enable?, reset?, limit?}` to `{enabled, functions: [{path, name, line, selfMs, samples}], hooks: [{path, hook, calls, totalMs,
      *   maxMs}]}` (ScriptProfiler): `enable` switches profiling and it stays so; both lists sorted by time, hottest first, at most `limit` rows
      *   each; with `reset` the record is dropped after the answer. A function's time is its own, a hook's holds everything its call did.
