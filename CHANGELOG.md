@@ -181,6 +181,29 @@ Entry: `shaders-2d`. Bump: patch.
 - `.shaderbin` version is 2: a web or Android build needs a new desktop cook (`ENGINE_WEB_SHADER_DIR`, `ENGINE_ANDROID_SHADER_DIR`); recook after updating the engine.
 - `AssetKind` has `Material` before `Other`, and `BatchBreak` has `Material` (`kBatchBreakCount` is 7).
 
+## 0.49.15 - 2026-12-14 - Artgen: a ComfyUI picture is lost to a race with /history, and one failed picture loses the whole CI run
+
+Entry: `artgen-comfyui-history-race`. Bump: patch.
+
+### Changed
+
+- Artgen's ComfyUI client waits for the `/history` entry of a prompt after the success message instead of reading it once, so a picture ComfyUI made is no longer lost with "ComfyUI finished without an output file". Adapt: nothing.
+- The CI step `ci_generate.py` makes a failed picture again (`ATTEMPTS` in all), then leaves it out with a `warning:` line; `MAX_LOST_IN_A_ROW` lost in a row or an error of a later service run ends the run early. A run that made any picture exits 0 and hands them on; exit 1 only when it made none. Adapt: a pipeline that relied on a failed picture failing the whole run reads the run's last lines for what is missing.
+
+## 0.49.14 - 2026-12-13 - Artgen CI: one run draws many objects, many variants each
+
+Entry: `artgen-ci-batch`. Bump: patch.
+
+### Added
+
+- The subject of an `artgen` CI run may list many objects under a `subjects:` line, one `name: text` or
+  `name [preset]: text` each; an object takes the shape of `artgen/sketches/<name>.png` when the game has it,
+  and its pictures and picks carry its name. Print the pipeline block again with `artgen.py pipeline`.
+
+### Changed
+
+- A CI run of `artgen` takes up to 64 pictures of each object and may run for up to 240 minutes.
+
 ## 0.49.13 - 2026-12-13 - Scripting: prototypes in Luau with an agent, the hit moved to C++
 
 Entry: `script-prototype-tier`. Bump: patch.

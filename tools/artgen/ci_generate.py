@@ -10,11 +10,20 @@ command line would need quoting that a shell is not asked to do; it is a single 
 todo entry (a pipeline param with `todo`) is the file the CI writes (`--subject-file ${params.subject.file}`): UTF-8 of at most
 MAX_FILE_BYTES with the title, a blank line and the body, joined into one line (every run of whitespace is one space) and, past
 MAX_FILE_SUBJECT characters, cut at the last space within the limit (a hard cut without one); the run says so on stdout (`subject
-cut: ...`, a line that does not start with `[`). The file wins when `ARTGEN_SUBJECT` is set too. `--count` is read here (1 to 16),
-as the CI hands it over as plain text, and the preset is a name the game (or the engine's starters) has.
+cut: ...`, a line that does not start with `[`). The file wins when `ARTGEN_SUBJECT` is set too. `--count` is read here (1 to
+MAX_CI_COUNT, of each object), as the CI hands it over as plain text, and the preset is a name the game (or the engine's starters) has.
 
-Exit codes: 0 done (a failed check of a picture is data, not an error), 1 the run could not be made (ComfyUI not installed, not
-reachable or not started, a generator error, no image), 2 a refusal before anything ran (bad subject, a subject file that is missing,
+A subject file whose text has a line `subjects:` orders many objects in one run: every line after it (blank and `#` lines aside)
+is `- name: text` or `- name [preset]: text` (the dash is optional; without a preset the run's). `--count` pictures are made of each,
+as `<name>_<seed>.png`, with seeds unique in the run, and a picture `artgen/sketches/<name>.png` of the game root is the shape of
+that object (a `structure` reference). One object, or a count above the service's most, is made in several service runs; extra
+images of a preset's `regenerate` are made only for a plain run that fits one.
+
+A picture that fails is made again (ATTEMPTS in all) and then left out with a `warning:` line; MAX_LOST_IN_A_ROW left out in a row,
+or an error of a later service run, ends the run early. A run that made any picture exits 0, so the CI hands them on.
+
+Exit codes: 0 done (a failed check or a lost picture is data, not an error), 1 the run could not be made (ComfyUI not installed, not
+reachable or not started, an error before the first picture, no image), 2 a refusal before anything ran (bad subject, a subject file that is missing,
 too big, no UTF-8, with a control character or empty, bad count, preset or folder, a paid preset; nothing is written), 130 cancelled.
 
 ComfyUI is brought up here and taken down after (`bring_up`): a local one that is installed but not running is started and stopped when
@@ -31,6 +40,7 @@ own, and it is what the pipeline's `artifacts` hands on. The progress is ninja-l
 
 import argparse
 import os
+import random
 import re
 import sys
 import threading
@@ -57,6 +67,18 @@ MAX_SUBJECT = 200
 MAX_FILE_BYTES = 64 * 1024
 MAX_FILE_SUBJECT = 500
 MIN_COUNT = 1
+# A run of the CI is picked from later, so it may hold more of one subject than a run of the editor: it is split into service runs
+MAX_CI_COUNT = int(artgen_ci.COUNT_OPTIONS[-1])
+# The most pictures the CI takes in one folder
+MAX_PICTURES = 500
+# A picture that fails is made again, then left out: the CI hands on nothing of a failed step, so one picture must not cost the rest
+ATTEMPTS = 2
+# This many left out in a row means the generator is broken, and the run ends with what it has
+MAX_LOST_IN_A_ROW = 3
+BATCH_MARK = "subjects:"
+# A name is the file stem and, with `_<n>`, the sprite's name
+BATCH_LINE = re.compile(r"(?:-\s+)?([A-Za-z0-9_-]{1,48})(?:\s+\[([A-Za-z0-9_-]{1,64})\])?\s*:\s*(\S.*)")
+SKETCHES = "artgen/sketches"
 CI_OUT = artgen_ci.CI_OUT
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -66,6 +88,9 @@ EXIT_CANCELLED = 130
 
 class Refusal(Exception):
     """A request that is wrong before anything runs (exit 2)."""
+
+
+Item = namedtuple("Item", "name preset text")  # `name` "": the subject's slug; `preset` "": the run's
 
 
 def subject_of(environ):
@@ -81,9 +106,8 @@ def subject_of(environ):
     return value
 
 
-def subject_from_file(path):
-    """The subject of a todo entry's file as `(subject, characters before the cut)`: UTF-8 without a BOM, whitespace of every kind
-    made one space, cut to MAX_FILE_SUBJECT at the last space; a Refusal for a file that cannot be read or holds no text."""
+def read_subject_file(path):
+    """The text of a subject file as it is written (UTF-8, a BOM dropped); a Refusal for a file that cannot be read or holds no text."""
     try:
         with open(path, "rb") as file:
             raw = file.read(MAX_FILE_BYTES + 1)
@@ -99,22 +123,60 @@ def subject_from_file(path):
         raise Refusal(f"--subject-file {path} holds a NUL character")
     if any(unicodedata.category(char) == "Cc" and char not in "\t\r\n" for char in text):
         raise Refusal(f"--subject-file {path} holds a control character")
-    text = " ".join(text.split())
-    if not text:
+    if not text.strip():
         raise Refusal(f"--subject-file {path} is empty: the subject of the pictures is needed")
+    return text
+
+
+def batch_of(text):
+    """The objects of a subject text with a `subjects:` line as a list of Item, None without one; a Refusal for a line after it that
+    is no object, a name twice (without case: a file system may not tell them apart), a text too long or an empty list."""
+    lines = [line.strip() for line in text.splitlines()]
+    marks = [index for index, line in enumerate(lines) if line.lower() == BATCH_MARK]
+    if not marks:
+        return None
+    items, seen = [], set()
+    for line in lines[marks[0] + 1:]:
+        if not line or line.startswith("#"):
+            continue
+        match = BATCH_LINE.fullmatch(line)
+        if not match:
+            raise Refusal(f"after `{BATCH_MARK}` a line must be `- name: text` or `- name [preset]: text`, not {line!r}")
+        name, preset, words = match.groups()
+        words = " ".join(words.split())
+        if name.casefold() in seen:
+            raise Refusal(f"the object '{name}' is listed twice")
+        if len(words) > MAX_FILE_SUBJECT:
+            raise Refusal(f"the text of '{name}' is {len(words)} characters, at most {MAX_FILE_SUBJECT}")
+        seen.add(name.casefold())
+        items.append(Item(name, preset or "", words))
+    if not items:
+        raise Refusal(f"no object is listed after `{BATCH_MARK}`")
+    return items
+
+
+def one_line(text):
+    """A subject text as `(subject, characters before the cut)`: whitespace of every kind made one space, cut to MAX_FILE_SUBJECT at
+    the last space."""
+    text = " ".join(text.split())
     if len(text) <= MAX_FILE_SUBJECT:
         return text, len(text)
     space = text.rfind(" ", 0, MAX_FILE_SUBJECT + 1)
     return (text[:space] if space > 0 else text[:MAX_FILE_SUBJECT]).rstrip(), len(text)
 
 
+def subject_from_file(path):
+    """`one_line` of a subject file."""
+    return one_line(read_subject_file(path))
+
+
 def count_of(text):
-    """`--count` as the CI hands it over, plain text: an integer from MIN_COUNT to the service's most."""
+    """`--count` as the CI hands it over, plain text: an integer from MIN_COUNT to MAX_CI_COUNT."""
     if not re.fullmatch(r"[0-9]{1,3}", text or ""):
-        raise Refusal(f"--count must be a whole number from {MIN_COUNT} to {artgen_service.MAX_COUNT}, not {text!r}")
+        raise Refusal(f"--count must be a whole number from {MIN_COUNT} to {MAX_CI_COUNT}, not {text!r}")
     value = int(text)
-    if not MIN_COUNT <= value <= artgen_service.MAX_COUNT:
-        raise Refusal(f"--count must be from {MIN_COUNT} to {artgen_service.MAX_COUNT}, not {value}")
+    if not MIN_COUNT <= value <= MAX_CI_COUNT:
+        raise Refusal(f"--count must be from {MIN_COUNT} to {MAX_CI_COUNT}, not {value}")
     return value
 
 
@@ -207,16 +269,62 @@ def take_down(args, owned):
             print("the ComfyUI of this job is already gone: nothing to stop", flush=True)
 
 
-def run(args, subject, count, preset, folder):
-    request = artgen_service.Request(preset, subject, count, args.seed, folder, "", None, Path(args.game_root))
+def requests_of(args, items, count, presets, folder):
+    """The service runs of the objects: at most MAX_COUNT pictures each, seeds consecutive over the whole run, so that no two
+    pictures of it share one (the Accept of the picks tells them apart by it)."""
+    game_root = Path(args.game_root)
+    plain = len(items) == 1 and not items[0].name and count <= artgen_service.MAX_COUNT
+    seed = args.seed
+    if seed is None and not plain:
+        seed = random.randrange(artgen_service.SEED_RANGE)
+    requests = []
+    for item in items:
+        preset = presets[item.preset]
+        sketch = f"{SKETCHES}/{item.name}.png"
+        reference = None
+        if item.name and preset.kind == artgen_preset.KIND_IMAGE and (game_root / sketch).is_file():
+            reference = {"mode": "structure", "image": sketch}
+        for first in range(0, count, artgen_service.MAX_COUNT):
+            size = min(count - first, artgen_service.MAX_COUNT)
+            requests.append(artgen_service.Request(preset, item.text, size, seed, folder, item.name, reference, game_root,
+                                                   extra=None if plain else 0))
+            if seed is not None:
+                seed += size
+    return requests
+
+
+def run(args, requests):
     cancel = threading.Event()
+    planned = sum(request.count for request in requests)
+    made = failing = lost = lost_in_a_row = 0
+    before = 0  # pictures of the requests already over
 
     def progress(event):
+        nonlocal made, failing, lost_in_a_row
         if event["kind"] == "image":
-            print(f"[{event['image'] + 1}/{event['count']}] {Path(event['path']).name}", flush=True)
+            made += 1
+            lost_in_a_row = 0
+            failing += event.get("checks", {}).get("passed") is False
+            # `count` of an event grows past its request's by the extra images of that run
+            total = planned + max(0, event["count"] - request.count)
+            print(f"[{before + event['image'] + 1}/{total}] {Path(event['path']).name}", flush=True)
+
+    def on_error(seed, attempt, error):
+        nonlocal lost, lost_in_a_row
+        if attempt < ATTEMPTS:
+            print(f"warning: seed {seed} failed, trying again: {error}", file=sys.stderr, flush=True)
+            return True
+        lost += 1
+        lost_in_a_row += 1
+        print(f"warning: seed {seed} is left out after {attempt} attempts: {error}", file=sys.stderr, flush=True)
+        if lost_in_a_row >= MAX_LOST_IN_A_ROW:
+            raise GenerationError(f"{lost_in_a_row} pictures in a row failed")
+        return False
 
     try:
-        results = artgen_service.generate(request, artgen.generator_for(args, preset.provider), progress, cancel)
+        for request in requests:
+            artgen_service.generate(request, artgen.generator_for(args, request.preset.provider), progress, cancel, on_error=on_error)
+            before = made
     except KeyboardInterrupt:
         cancel.set()
         print("cancelled", file=sys.stderr)
@@ -226,11 +334,14 @@ def run(args, subject, count, preset, folder):
         return EXIT_CANCELLED
     except (artgen_preset.PresetError, artgen_service.RequestError, GenerationError) as error:
         print(f"error: {error}", file=sys.stderr)
-        return EXIT_FAILED
-    if not results:
+        if not made:
+            return EXIT_FAILED
+        print(f"the run ended early: handing on what it made, {made} of {planned} planned", flush=True)
+    if not made:
         print("error: no image was made", file=sys.stderr)
         return EXIT_FAILED
-    print(f"made {len(results)} images, {artgen_service.count_passing(results)} pass their checks", flush=True)
+    left_out = f", {lost} left out after errors" if lost else ""
+    print(f"made {made} images, {made - failing} pass their checks{left_out}", flush=True)
     return EXIT_OK
 
 
@@ -238,7 +349,7 @@ def main(argv=None, environ=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--game-root", required=True, help="the game repository (its artgen/presets/)")
     parser.add_argument("--preset", required=True, help="a preset name of the game or the engine")
-    parser.add_argument("--count", required=True, help=f"{MIN_COUNT} to {artgen_service.MAX_COUNT}")
+    parser.add_argument("--count", required=True, help=f"{MIN_COUNT} to {MAX_CI_COUNT}, of each object")
     parser.add_argument("--subject-file", help=f"a UTF-8 file with the subject instead of {SUBJECT_ENV} (cut to {MAX_FILE_SUBJECT} characters, which the run says)")
     parser.add_argument("--seed", type=int)
     parser.add_argument("--out", help=f"the folder of the images (default <game root>/{CI_OUT})")
@@ -247,14 +358,22 @@ def main(argv=None, environ=None):
     parser.add_argument("--keep-comfyui", action="store_true", help="leave the ComfyUI this run started (or found left) running, also when `start --auto-stop` armed it")
     args = parser.parse_args(argv)
     try:
+        items = None
         if args.subject_file:
-            subject, whole = subject_from_file(args.subject_file)
-            if len(subject) < whole:
-                print(f"subject cut: the text has {whole} characters, the first {len(subject)} are used", flush=True)
+            text = read_subject_file(args.subject_file)
+            items = batch_of(text)
+            if items is None:
+                subject, whole = one_line(text)
+                if len(subject) < whole:
+                    print(f"subject cut: the text has {whole} characters, the first {len(subject)} are used", flush=True)
         else:
             subject = subject_of(os.environ if environ is None else environ)
+        items = items or [Item("", "", subject)]
         count = count_of(args.count)
-        preset = preset_of(args.game_root, args.preset)
+        if len(items) * count > MAX_PICTURES:
+            raise Refusal(f"{len(items)} objects of {count} pictures are more than the {MAX_PICTURES} a run may hold")
+        presets = {"": preset_of(args.game_root, args.preset)}
+        presets.update({item.preset: preset_of(args.game_root, item.preset) for item in items if item.preset})
         folder = Path(args.out) if args.out else Path(args.game_root).joinpath(*CI_OUT.split("/"))
         check_folder(folder)
     except Refusal as error:
@@ -264,7 +383,7 @@ def main(argv=None, environ=None):
     try:
         if args.generator == "comfyui" and not bring_up(args, owned):
             return EXIT_FAILED
-        return run(args, subject, count, preset, folder)
+        return run(args, requests_of(args, items, count, presets, folder))
     except KeyboardInterrupt:
         print("cancelled", file=sys.stderr)
         return EXIT_CANCELLED

@@ -15,7 +15,7 @@ sys.path.insert(0, str(ARTGEN_DIR))
 
 import artgen_setup  # noqa: E402
 import ci_generate  # noqa: E402
-from artgen_generators import FakeGenerator, GeneratorState  # noqa: E402
+from artgen_generators import FakeGenerator, GenerationError, GeneratorState  # noqa: E402
 
 PROGRESS_LINE = re.compile(r"^\[(\d+)/(\d+)\] ", re.MULTILINE)
 SUBJECT = 'a "rook"; rm -rf x $HOME'
@@ -208,7 +208,7 @@ def test_a_text_without_a_space_is_cut_hard(tmp_path):
     assert subject == "x" * ci_generate.MAX_FILE_SUBJECT and whole == len(text)
 
 
-@pytest.mark.parametrize("count", ["0", "17", "abc", "4; x", "", "-1", "2.5", " 4", "1e1", "٣"])
+@pytest.mark.parametrize("count", ["0", "65", "abc", "4; x", "", "-1", "2.5", " 4", "1e1", "٣"])
 def test_a_bad_count_is_refused_and_writes_nothing(game, subject, capsys, count):
     assert run(game, count=count) == ci_generate.EXIT_REFUSED
     assert "--count" in capsys.readouterr().err and not (game / "artgen" / "out").exists()
@@ -308,6 +308,55 @@ def comfyui(game, subject, tmp_path, monkeypatch):
     monkeypatch.setattr(ci_generate.artgen, "generator_for", lambda args, provider: generator)
     machine.generator = generator
     return machine
+
+
+class Flaky(FakeGenerator):
+    """Fails the calls whose number (from 1) is in `broken`."""
+
+    def __init__(self, broken):
+        super().__init__()
+        self.broken = broken
+        self.calls = 0
+
+    def render(self, job, seed, on_progress=None, cancel=None):
+        self.calls += 1
+        if self.calls in self.broken:
+            raise GenerationError("no output")
+        return super().render(job, seed, on_progress, cancel)
+
+
+def run_flaky(game, monkeypatch, broken, count="6"):
+    generator = Flaky(broken)
+    monkeypatch.setattr(ci_generate.artgen, "generator_for", lambda args, provider: generator)
+    return run(game, "--seed", "10", count=count), generator
+
+
+def test_a_picture_that_fails_once_is_made_again(game, subject, monkeypatch, capsys):
+    code, generator = run_flaky(game, monkeypatch, {2}, count="3")
+    assert code == ci_generate.EXIT_OK and generator.seeds == [10, 11, 12]
+    captured = capsys.readouterr()
+    assert PROGRESS_LINE.findall(captured.out) == [("1", "3"), ("2", "3"), ("3", "3")]
+    assert "seed 11 failed, trying again" in captured.err
+
+
+def test_a_picture_that_keeps_failing_is_left_out_and_the_rest_is_made(game, subject, monkeypatch, capsys):
+    code, generator = run_flaky(game, monkeypatch, {2, 3}, count="3")
+    assert code == ci_generate.EXIT_OK and generator.seeds == [10, 12]
+    captured = capsys.readouterr()
+    assert "made 2 images, 2 pass their checks, 1 left out after errors" in captured.out
+    assert "seed 11 is left out" in captured.err
+
+
+def test_a_broken_generator_ends_the_run_early_and_hands_on_what_it_made(game, subject, monkeypatch, capsys):
+    code, generator = run_flaky(game, monkeypatch, set(range(3, 100)))
+    assert code == ci_generate.EXIT_OK and generator.seeds == [10, 11]
+    assert generator.calls == 2 + ci_generate.ATTEMPTS * ci_generate.MAX_LOST_IN_A_ROW
+    assert "handing on what it made, 2 of 6 planned" in capsys.readouterr().out
+
+
+def test_a_run_that_made_nothing_fails(game, subject, monkeypatch):
+    code, _ = run_flaky(game, monkeypatch, set(range(1, 100)))
+    assert code == ci_generate.EXIT_FAILED
 
 
 def run_comfyui(game, *extra, preset="wood", count="2"):
@@ -463,3 +512,56 @@ def test_the_real_status_of_an_installed_comfyui_that_is_down_asks_for_a_start(g
     monkeypatch.setattr(artgen_setup, "start", refuse)
     assert ci_generate.main(["--game-root", str(game), "--preset", "wood", "--count", "1", "--url", url]) == ci_generate.EXIT_FAILED
     assert started == [(root, url)] and "no window for a test" in capsys.readouterr().err
+
+
+def listed(tmp_path, *lines):
+    file = tmp_path / "subject.txt"
+    file.write_text("\n".join(["The pieces", "", "subjects:", *lines]), encoding="utf-8")
+    return str(file)
+
+
+def records(game):
+    return [json.loads(path.read_text(encoding="utf-8")) for path in sorted(out_of(game).glob("*.artgen.json"))]
+
+
+def test_a_list_of_objects_makes_the_count_of_each_under_its_name(game, tmp_path, capsys):
+    write_preset(game, "stone", {"preset": 1, "title": "Stone", "workflow": "sdxl_basic", "prompt": "{subject}, stone", "size": [64, 64]})
+    sketches = game / "artgen" / "sketches"
+    sketches.mkdir(parents=True)
+    (sketches / "plane.png").write_bytes(b"\x89PNG\r\n\x1a\nsketch")
+    file = listed(tmp_path, "- bomb: a round bomb", "# not yet: rocket", "plane [stone]:  a toy   plane")
+    assert run(game, "--subject-file", file, "--seed", "5", count="20") == ci_generate.EXIT_OK
+    found = PROGRESS_LINE.findall(capsys.readouterr().out)
+    assert [int(done) for done, _ in found] == list(range(1, 41)) and {total for _, total in found} == {"40"}
+    made = records(game)
+    assert sorted(path.name for path in out_of(game).glob("*.png")) == sorted(
+        [f"bomb_{seed}.png" for seed in range(5, 25)] + [f"plane_{seed}.png" for seed in range(25, 45)])
+    bombs = [record for record in made if record["subject"] == "a round bomb"]
+    planes = [record for record in made if record["subject"] == "a toy plane"]
+    assert len(bombs) == 20 and all(record["preset"] == "wood" and "reference" not in record for record in bombs)
+    assert len(planes) == 20 and all(record["preset"] == "stone" for record in planes)
+    assert {record["name"] for record in bombs} == {"bomb"} and {record["name"] for record in planes} == {"plane"}
+    assert all(record["reference"]["mode"] == "structure" and record["reference"]["image"] == "artgen/sketches/plane.png" for record in planes)
+
+
+def test_a_count_above_one_service_run_is_split(game, subject):
+    assert run(game, "--seed", "1", count="40") == ci_generate.EXIT_OK
+    assert sorted(record["seed"] for record in records(game)) == list(range(1, 41))
+
+
+@pytest.mark.parametrize("lines, message", [
+    ([], "no object"),
+    (["bomb"], "name: text"),
+    (["bomb: a", "Bomb: b"], "twice"),
+    (["bomb [no_such]: a"], "no_such"),
+    (["bomb [paid]: a"], "paid"),
+])
+def test_a_bad_list_is_refused_and_writes_nothing(game, tmp_path, capsys, lines, message):
+    assert run(game, "--subject-file", listed(tmp_path, *lines)) == ci_generate.EXIT_REFUSED
+    assert message in capsys.readouterr().err and not (game / "artgen" / "out").exists()
+
+
+def test_a_list_of_more_pictures_than_a_run_holds_is_refused(game, tmp_path, capsys):
+    file = listed(tmp_path, *[f"o{index}: thing" for index in range(8)])
+    assert run(game, "--subject-file", file, count="64") == ci_generate.EXIT_REFUSED
+    assert "500" in capsys.readouterr().err
