@@ -230,11 +230,12 @@ class ComfyUISpec(ProviderSpec):
         kind = data.get(artgen_preset.KIND_KEY, workflow.kind)
         self.check_kind(kind, label)
         if kind != workflow.kind:
-            raise PresetError(f"{label}: an {kind} preset cannot use the workflow '{workflow.name}', which makes {workflow.kind}")
+            article = "a" if kind == artgen_preset.KIND_MODEL else "an"
+            raise PresetError(f"{label}: {article} {kind} preset cannot use the workflow '{workflow.name}', which makes {workflow.kind}")
         size = data.get("size")
         if kind == artgen_preset.KIND_AUDIO and size is not None:
             raise PresetError(f"{label}: \"size\" is for an image; a sound has \"params\": {{\"duration\": seconds}}")
-        if size is not None and not ("width" in workflow.inputs and "height" in workflow.inputs):
+        if kind == artgen_preset.KIND_IMAGE and size is not None and not ("width" in workflow.inputs and "height" in workflow.inputs):
             raise PresetError(f"{label}: the workflow '{workflow.name}' has no width and height inputs for \"size\"")
         if data.get("negative") and "negative" not in workflow.inputs:
             raise PresetError(f"{label}: the workflow '{workflow.name}' has no negative input")
@@ -362,7 +363,9 @@ class ComfyUISession(Session):
         if kinds is not None:
             kind = self.plan.job.kind
             if kind not in kinds:
-                raise RequestError(f"the generator makes no {kind}: its models are missing (artgen_setup.py install --{kind})")
+                # The setup installs nothing for a model yet
+                how = "" if kind == artgen_preset.KIND_MODEL else f" (artgen_setup.py install --{kind})"
+                raise RequestError(f"the generator makes no {kind}: its models are missing{how}")
             needed = artgen_reference.MODES[reference.mode].kind if reference else None
             if needed is not None and needed not in kinds:
                 raise RequestError(

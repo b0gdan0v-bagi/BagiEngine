@@ -1,0 +1,20 @@
+# 3D models in the art pipeline
+
+A preset whose workflow's inputs say `"kind": "model"` makes `.glb` files. The rest of the service is as for pictures and sounds (`../CLAUDE.md`, "The service").
+
+## A model preset
+
+- It takes no `size`, `checks`, `regenerate`, `reference`, `accept` or `atlas`, and a request no `reference` or `extra`: nothing reads them for a model, so they are refused rather than ignored.
+- The engine has no model workflow: a game brings its own (`artgen/workflows/`). Only the fake generator runs one today, since the health check of ComfyUI reports no `model` kind (the setup installs nothing for it).
+
+## The verdict
+
+The engine judges a model, not Python: `artgen_model.check_model` runs `<program> --check-model=<absolute path>` (`src/Modules/BECore/Model/CLAUDE.md`), which is `ImportGlb()` itself, and records the answer as the variant's `checks`.
+
+| Answer | `checks` |
+|--------|----------|
+| The file is read | `passed: true`, `failed: []`, `metrics` (the counts and the warnings) |
+| The file is refused | `passed: false`, `failed: ["import"]`, `error` (the sentence of `ImportGlb()`) |
+| No verdict: the program cannot be run, does not answer in time or answers something else | `passed: null`, `error`; it says nothing about the model |
+
+**The engine program** is any game executable: `--engine` of `artgen.py generate` and `check`, else `engineProgram` of the git-ignored `../local.json`. Without one a variant has no `checks` and `check` refuses a `.glb`. A program built before the mode starts the game instead, and the time limit ends it.

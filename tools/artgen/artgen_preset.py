@@ -29,13 +29,16 @@ REFERENCE_KEY = "reference"
 KIND_KEY = "kind"
 KIND_IMAGE = "image"
 KIND_AUDIO = "audio"
-KINDS = (KIND_IMAGE, KIND_AUDIO)
+KIND_MODEL = "model"
+KINDS = (KIND_IMAGE, KIND_AUDIO, KIND_MODEL)
 # A preset's key: false, or the thresholds of artgen_checks.DEFAULTS to change
 CHECKS_KEY = "checks"
 # A preset's key: how many extra images the service may make when too few pass their checks (artgen_service.py), at most MAX_EXTRA
 REGENERATE_KEY = "regenerate"
 REGENERATE_NAMES = ("extra", "minPass")
 MAX_EXTRA = 16
+# What only a picture has so far: a model preset refuses each
+MODEL_REFUSED_KEYS = ("size", CHECKS_KEY, "regenerate", REFERENCE_KEY, "accept", "atlas")
 # The length of a sound in seconds, a param of a sound preset
 DURATION_INPUT = "duration"
 # What a preset is called on disk and in a request: a safe file name on every platform
@@ -67,7 +70,7 @@ class Preset:
     data: dict = field(default_factory=dict)  # the preset as written, for the form and the provenance
     kind: str = KIND_IMAGE  # what the preset makes
     reference: dict | None = None  # the checked `reference` of the file (artgen_reference.parse_reference), None when it has none
-    checks: dict | None = None  # the thresholds of the cut-out checks (defaults merged with the file's), None when off or for a sound
+    checks: dict | None = None  # the thresholds of the cut-out checks (defaults merged with the file's), None when off or for no image
     regenerate: dict | None = None  # {"minPass": int | None, "extra": int} of the file, None when it has none
 
     @property
@@ -135,6 +138,10 @@ def parse_preset(data, name, game_root=None, label=None, path=None, source=SOURC
         raise PresetError(f"{label}: \"params\" must be an object")
     spec = artgen_providers.spec_of(data.get(PROVIDER_KEY, DEFAULT_PROVIDER), label)
     kind, settings = spec.check_preset(data, label, game_root)
+    if kind == KIND_MODEL:
+        for key in MODEL_REFUSED_KEYS:
+            if key in data:
+                raise PresetError(f"{label}: a model has no \"{key}\"")
     reference = None
     if REFERENCE_KEY in data:
         if kind != KIND_IMAGE:

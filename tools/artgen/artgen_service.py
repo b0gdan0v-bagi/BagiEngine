@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import artgen_checks
+import artgen_model
 import artgen_preset
 import artgen_providers
 import artgen_reference
@@ -29,7 +30,9 @@ EVENT_CHECK_KEYS = ("passed", "failed", "error")
 SEED_LIMIT = 2**63
 # How far past the base seeds an extra image looks for a seed whose file is not there yet
 MAX_SEED_PROBES = 1000
-OUTPUT_SUFFIXES = (".png", ".flac")
+# What a file of each kind is called when the generator's own name has no extension
+DEFAULT_SUFFIXES = {artgen_preset.KIND_IMAGE: ".png", artgen_preset.KIND_AUDIO: ".flac", artgen_preset.KIND_MODEL: artgen_model.MODEL_SUFFIX}
+OUTPUT_SUFFIXES = tuple(DEFAULT_SUFFIXES.values())
 
 
 @dataclass
@@ -47,6 +50,7 @@ class Request:
     min_pass: int | None = None
     extra: int | None = None
     max_cost: float | None = None  # USD this run may spend on a paid provider; can only lower the limit of a run (artgen_spend.py)
+    engine_program: str | Path | None = None  # judges the files of a model preset (artgen_model.py); None: no verdict
 
 
 @dataclass
@@ -78,6 +82,8 @@ def check_request(request):
     if request.extra is not None and not 0 <= request.extra <= artgen_preset.MAX_EXTRA:
         raise RequestError(f"extra must be 0 to {artgen_preset.MAX_EXTRA}, not {request.extra}")
     if request.extra:
+        if request.preset.kind == artgen_preset.KIND_MODEL:
+            raise RequestError("extra is for an image: a model is not made again when its check fails")
         if request.preset.kind != artgen_preset.KIND_IMAGE:
             raise RequestError("extra is for an image: a sound has no checks that could fail")
         if request.preset.checks is None:
@@ -143,9 +149,9 @@ def job_of(preset, subject, references=(), file_prefix="artgen"):
     )
 
 
-def provenance_of(request, job, seed, output, generator_info, now=None, reference=None, cost=None):
+def provenance_of(request, job, seed, output, generator_info, now=None, reference=None, cost=None, file=None):
     """The record of the first image of `output`. `reference` is the checked reference of the run (prepare_reference), `cost` what a
-    paid provider is charged for it."""
+    paid provider is charged for it, `file` where the image was written."""
     preset = request.preset
     capabilities = artgen_providers.spec_of(preset.provider, preset.name).capabilities
     image = output.images[0]
@@ -191,6 +197,10 @@ def provenance_of(request, job, seed, output, generator_info, now=None, referenc
         record["duration"] = preset.duration
         info = flac_info(image.data)
         record["sampleRate"], record["channels"], record["seconds"] = info if info else (None, None, None)
+    elif preset.kind == artgen_preset.KIND_MODEL:
+        # The engine judges the written file; without a program there is no verdict and no key
+        if request.engine_program and file:
+            record["checks"] = artgen_model.check_model(request.engine_program, file)
     elif preset.checks is not None:
         # No alpha channel (an icon) gives no verdict and no key; a picture that cannot be read is a verdict with an error, never a failed run
         verdict = artgen_checks.check_png(image.data, preset.checks)
@@ -211,8 +221,8 @@ def generate(request, generator, on_progress=None, cancel=None, rng=random, ledg
     """Runs the images one by one and writes each as soon as it is there, so a cancel keeps what was done.
 
     `on_progress(event)` gets dicts: {"kind": "step", "image": i, "count": n, "step": s, "steps": m, "seed": seed} while an
-    image (or a sound) runs and {"kind": "image", "image": i, "count": n, "seed": seed, "path": str, "output": "image" | "audio"} when it
-    is written, with "checks": {"passed", "failed"} (or "error") when the variant has a verdict. After the `count` images, while
+    image (or a sound, or a model) runs and {"kind": "image", "image": i, "count": n, "seed": seed, "path": str, "output": the
+    preset's kind} when it is written, with "checks": {"passed", "failed"} (or "error") when the variant has a verdict. After the `count` images, while
     fewer than `min_pass` of them are not failing and fewer than `extra` extra images were made, one more is made on the next free
     seed (artgen_service.free_seed); its events say "extra": true and a `count` of the images planned so far. Short at the limit is
     not an error: the verdicts are in the provenance. Returns the results; `Cancelled` and `GenerationError` of the generator pass
@@ -270,11 +280,10 @@ def generate(request, generator, on_progress=None, cancel=None, rng=random, ledg
         cost = budget.charged(output.cost) if budget else None
         try:
             image = output.images[0]
-            default_suffix = ".flac" if request.preset.kind == artgen_preset.KIND_AUDIO else ".png"
-            suffix = Path(image.name).suffix.lower() or default_suffix
+            suffix = Path(image.name).suffix.lower() or DEFAULT_SUFFIXES[request.preset.kind]
             path = out_dir / f"{stem}_{seed}{suffix}"
             path.write_bytes(image.data)
-            provenance = provenance_of(request, job, seed, output, info, reference=reference, cost=cost)
+            provenance = provenance_of(request, job, seed, output, info, reference=reference, cost=cost, file=path)
             provenance_path = path.with_name(path.stem + PROVENANCE_SUFFIX)
             provenance_path.write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
             results.append(Result(path, provenance_path, seed, provenance, extra))

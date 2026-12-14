@@ -4,6 +4,7 @@ tests. The service makes a `Job` of a preset and a request, opens it on a genera
 job becomes (a graph, a request to an API) is the provider's, and the provider's module is the only one that knows.
 """
 
+import json
 import struct
 import zlib
 from dataclasses import dataclass, field
@@ -92,7 +93,7 @@ class Job:
 
 @dataclass
 class Image:
-    """One output file of a run: an image, or a sound (the name's extension says which)."""
+    """One output file of a run: an image, a sound or a model (the name's extension says which)."""
 
     data: bytes
     name: str  # the generator's own file name, for the log and the extension
@@ -248,6 +249,46 @@ def tiny_png(width, height, rgb):
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", raw) + chunk(b"IEND", b"")
 
 
+GLB_MAGIC = 0x46546C67
+GLB_JSON_CHUNK = 0x4E4F534A
+GLB_BIN_CHUNK = 0x004E4942
+GLTF_FLOAT = 5126
+GLTF_UNSIGNED_SHORT = 5123
+
+
+def tiny_glb(rgb):
+    """A glTF binary of a tetrahedron in one colour (the fake generator's models): one JSON and one BIN chunk, so any reader takes it."""
+    corners = ((0.0, 1.0, 0.0), (-0.8, 0.0, 0.5), (0.8, 0.0, 0.5), (0.0, 0.0, -0.9))
+    indices = (0, 1, 2, 0, 2, 3, 0, 3, 1, 1, 3, 2)  # counter-clockwise from outside
+    positions = b"".join(struct.pack("<3f", *corner) for corner in corners)
+    binary = positions + struct.pack(f"<{len(indices)}H", *indices)
+    document = {
+        "asset": {"version": "2.0"},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}]}],
+        "materials": [{"pbrMetallicRoughness": {"baseColorFactor": [value / 255 for value in rgb] + [1.0], "metallicFactor": 0.0}}],
+        "accessors": [
+            {"bufferView": 0, "componentType": GLTF_FLOAT, "count": len(corners), "type": "VEC3",
+             "min": [min(axis) for axis in zip(*corners)], "max": [max(axis) for axis in zip(*corners)]},
+            {"bufferView": 1, "componentType": GLTF_UNSIGNED_SHORT, "count": len(indices), "type": "SCALAR"},
+        ],
+        "bufferViews": [
+            {"buffer": 0, "byteOffset": 0, "byteLength": len(positions)},
+            {"buffer": 0, "byteOffset": len(positions), "byteLength": len(binary) - len(positions)},
+        ],
+        "buffers": [{"byteLength": len(binary)}],
+    }
+
+    def chunk(kind, data, padding):
+        data += padding * (-len(data) % 4)
+        return struct.pack("<II", len(data), kind) + data
+
+    body = chunk(GLB_JSON_CHUNK, json.dumps(document, separators=(",", ":")).encode("utf-8"), b" ") + chunk(GLB_BIN_CHUNK, binary, b"\0")
+    return struct.pack("<III", GLB_MAGIC, 2, 12 + len(body)) + body
+
+
 FLAC_RATE = 44100
 FLAC_BLOCK = 4096
 FAKE_MAX_SECONDS = 0.5
@@ -331,9 +372,9 @@ class FakeSession(Session):
 
 
 class FakeGenerator(Generator):
-    """Stands for any provider: records the jobs and the seeds and answers each seed with a small PNG whose colour follows it, or a
-    short FLAC tone for a sound; `state` and `fail` steer it. A ComfyUI job is checked and recorded in the provenance as ComfyUI
-    would."""
+    """Stands for any provider: records the jobs and the seeds and answers each seed with a small PNG whose colour follows it, a
+    short FLAC tone for a sound or a tiny .glb of that colour for a model; `state` and `fail` steer it. A ComfyUI job is checked and
+    recorded in the provenance as ComfyUI would."""
 
     name = "fake"
 
@@ -348,7 +389,7 @@ class FakeGenerator(Generator):
         self.seeds = []  # of every image asked for
 
     def status(self):
-        details = {"kinds": ["audio", "image", "structure", "style"]}
+        details = {"kinds": ["audio", "image", "model", "structure", "style"]}
         return GeneratorStatus(self.state, "" if self.state == GeneratorState.READY else f"fake: {self.state}", details)
 
     def info(self):
@@ -381,4 +422,6 @@ class FakeGenerator(Generator):
             seconds = job.params.get(artgen_preset.DURATION_INPUT, FAKE_MAX_SECONDS)
             return [Image(tiny_flac(min(float(seconds), FAKE_MAX_SECONDS), 220.0 + seed % 440), f"fake_{seed}.flac")]
         rgb = (seed % 256, (seed // 256) % 256, 128)
+        if job.kind == artgen_preset.KIND_MODEL:
+            return [Image(tiny_glb(rgb), f"fake_{seed}.glb")]
         return [Image(tiny_png(8, 8, rgb), f"fake_{seed}.png")]

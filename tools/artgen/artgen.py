@@ -8,14 +8,17 @@ The art generation service on the command line (tools/artgen/CLAUDE.md). Standar
                                             [--count 4] [--seed N] [--out <folder>] [--name <stem>] [--json]
                                             [--min-pass N] [--extra N] [--max-cost USD]
                                             [--reference-image <path> [--reference-mode init] [--reference-weight 0.4]]
-    python3 tools/artgen/artgen.py check    <png>... [--preset <name or file> [--game-root <game repository>]] [--json]
+                                            [--engine <a game executable>]
+    python3 tools/artgen/artgen.py check    <png|glb>... [--preset <name or file> [--game-root <game repository>]] [--json]
+                                            [--engine <a game executable>]
     python3 tools/artgen/artgen.py pipeline --game-root <game repository> [--engine-dir engine] [--name artgen] [--title T]
                                             [--todo-tag TAG] [--check <pipelines.toml>]
     python3 tools/artgen/artgen.py accept   --ci-run <N> --game-root <game repository> [--exe <the game's Debug editor>]
                                             [--into <folder>] [--name a,b,c] [--replace] [--dry-run] [--bagi-ci <program>]
 
 `check` runs the cut-out checks (artgen_checks.py) on files already on disk: exit 0 when every file passes or has no alpha
-channel, 1 when one fails or cannot be read, 2 for a file or preset that cannot be opened.
+channel, 1 when one fails or cannot be read, 2 for a file or preset that cannot be opened. A `.glb` is judged by the engine
+program instead (tools/artgen/model3d/CLAUDE.md): `--engine`, else `engineProgram` of local.json, and exit 2 without one.
 
 `pipeline` prints the pipeline block `artgen` of a game's pipelines.toml from the game's own ComfyUI presets (tools/artgen/ci/CLAUDE.md;
 `--title` names the game, the folder's name by default); with `--check FILE` it says instead what of the file no longer fits the
@@ -57,6 +60,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import artgen_checks  # noqa: E402
 import artgen_ci  # noqa: E402
 import artgen_import  # noqa: E402
+import artgen_model  # noqa: E402
 import artgen_picks  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_providers  # noqa: E402
@@ -158,7 +162,7 @@ def cmd_generate(args):
     out_dir = Path(args.out) if args.out else Path(args.game_root) / "artgen" / "out"
     request = artgen_service.Request(
         preset, args.subject, args.count, args.seed, out_dir, args.name, reference_of_args(args), Path(args.game_root),
-        min_pass=args.min_pass, extra=args.extra, max_cost=args.max_cost,
+        min_pass=args.min_pass, extra=args.extra, max_cost=args.max_cost, engine_program=artgen_model.engine_program(args.engine),
     )
     cancel = threading.Event()
 
@@ -252,28 +256,44 @@ def cmd_accept(args):
     return EXIT_OK
 
 
+def is_model(path):
+    return Path(path).suffix.lower() == artgen_model.MODEL_SUFFIX
+
+
 def check_line(path, verdict):
     if verdict is None:
         return f"{path}: not applicable (no alpha channel)"
     if verdict["passed"] is None:
-        return f"{path}: cannot be read: {verdict['error']}"
-    return f"{path}: passed" if verdict["passed"] else f"{path}: FAILED {', '.join(verdict['failed'])}"
+        return f"{path}: {'not checked' if is_model(path) else 'cannot be read'}: {verdict['error']}"
+    if verdict["passed"]:
+        return f"{path}: passed"
+    why = f": {verdict['error']}" if "error" in verdict else ""
+    return f"{path}: FAILED {', '.join(verdict['failed'])}{why}"
 
 
 def cmd_check(args):
     """The verdict of each PNG with the thresholds of the named preset (the defaults when it names none, or has the checks off: the
-    person asked for them here). A picture that cannot be read counts as a failure, one without alpha does not."""
+    person asked for them here), and of each .glb by the engine program. A file that gets no verdict counts as a failure, a picture
+    without alpha does not."""
     thresholds = None
     if args.preset:
         thresholds = load_named_preset(args.game_root, args.preset).checks
+    engine = artgen_model.engine_program(args.engine)
     results = []
-    for name in args.png:
+    for name in args.files:
         try:
             data = Path(name).read_bytes()
         except OSError as error:
             print(f"error: {error}", file=sys.stderr)
             return EXIT_USAGE
-        results.append((name, artgen_checks.check_png(data, thresholds)))
+        if not is_model(name):
+            results.append((name, artgen_checks.check_png(data, thresholds)))
+        elif engine:
+            results.append((name, artgen_model.check_model(engine, name)))
+        else:
+            print(f"error: {name}: the engine checks a model: pass --engine <a game executable> or set "
+                  f"\"{artgen_model.ENGINE_SETTING}\" in local.json", file=sys.stderr)
+            return EXIT_USAGE
     if args.json:
         print(json.dumps([{"path": name, "checks": verdict} for name, verdict in results], indent=2))
     else:
@@ -308,8 +328,10 @@ def main(argv=None):
             p.add_argument("--reference-image", help="a picture to start from: under the game root, or an absolute path")
             p.add_argument("--reference-mode", help=f"how the picture is used (default {DEFAULT_REFERENCE_MODE})")
             p.add_argument("--reference-weight", type=float, help="how strongly the picture holds, above 0 and below 1 (higher keeps more)")
-    check = sub.add_parser("check", help="run the checks of a cut-out on PNG files")
-    check.add_argument("png", nargs="+")
+            p.add_argument("--engine", help="the game executable that judges a model (default: engineProgram of local.json)")
+    check = sub.add_parser("check", help="run the checks of a cut-out on PNG files, or the engine's on .glb files")
+    check.add_argument("files", nargs="+", metavar="file")
+    check.add_argument("--engine", help="the game executable that judges a .glb (default: engineProgram of local.json)")
     check.add_argument("--preset", help="a preset name or .json file whose thresholds are used (default: the defaults)")
     check.add_argument("--game-root", help="the game repository, to find the preset")
     check.add_argument("--json", action="store_true")
