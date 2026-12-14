@@ -2,20 +2,19 @@
 
 #include <BECore/Model/ModelCheckCommand.h>
 #include <BECore/Types/Types.h>
+#include <Widgets/ArtGen/Model3D/ArtGenModelView.h>
 
 namespace BECore {
 
     class ArtGenPanelModel;
     struct ArtGenVerdict;
-    class ModelPreview;
     struct ArtGenRun;
 
     /**
      * @brief What the Generate panel shows of a run of models: a row per variant and the preview of the picked one (the slot `artgenModels`)
      *
-     * A variant's file is read by ImportGlb, the engine's own reader, so a row says what a game would get. The preview draws what was read into
-     * a target of its own and is turned by a drag. It is made and dropped in Sync and Drop only, which the panel calls before it draws: the draw
-     * data of a frame names the preview's target.
+     * A variant's file is read by ImportGlb, so a row says what a game would get. The preview is made and dropped in Sync and Drop only, which
+     * the panel calls before it draws (ArtGenModelView).
      */
     class ArtGenModelSlot {
     public:
@@ -25,9 +24,6 @@ namespace BECore {
             String error;  // the sentence of a file the engine refuses; empty otherwise
             ModelCounts counts;
         };
-
-        ArtGenModelSlot();
-        ~ArtGenModelSlot();
 
         /// Reads the variants @p run has and the rows do not, and makes the preview follow @p picked (a seed of the run, or none)
         void Sync(const ArtGenRun& run, const Optional<int64_t>& picked);
@@ -44,23 +40,20 @@ namespace BECore {
 
         /// The picked model in its preview; null with none picked, or one the engine refuses
         [[nodiscard]] ModelPreview* GetPreview() {
-            return _preview.get();
+            return _view.GetPreview();
         }
 
         /// Why the last Draw showed no picture; empty when it did
         [[nodiscard]] StringView GetPreviewProblem() const {
-            return _problem;
+            return _view.GetProblem();
         }
 
     private:
         void SyncRows(const ArtGenRun& run);
         void SyncPreview(const ArtGenRun& run, const Optional<int64_t>& picked);
-        void DrawPreview();
 
         Vector<Row> _rows;
-        UniquePtr<ModelPreview> _preview;
-        String _previewPath;  // the variant the preview was made of, also when it could not be
-        String _problem;
+        ArtGenModelView _view;
     };
 
 }  // namespace BECore

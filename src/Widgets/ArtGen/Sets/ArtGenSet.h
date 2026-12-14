@@ -25,7 +25,7 @@ namespace BECore {
     inline constexpr int32_t kArtGenSetDefaultCount = 4;
     /// A row never holds more variants than this, so "more variants" cannot grow the Set tab's rows without a bound
     inline constexpr int32_t kArtGenJobMaxVariants = 64;
-    /// The two kinds of what a preset makes, as the service reports them and the manifest keeps them
+    /// The kinds of what a preset makes, as the service reports them and the manifest keeps them
     inline constexpr StringView kKindImage = "image";
     inline constexpr StringView kKindAudio = "audio";
     inline constexpr StringView kKindModel = "model";
@@ -36,12 +36,12 @@ namespace BECore {
         String subject;
     };
 
-    /// One image or sound a job made. Paths are relative to the set's folder with `/`, so the folder can be moved
+    /// One image, sound or model a job made. Paths are relative to the set's folder with `/`, so the folder can be moved
     struct ArtGenSetVariant {
         int64_t seed = 0;
         String file;
         String provenance;
-        String kind = "image";  // "image" or "audio"
+        String kind = "image";  // "image", "audio" or "model"
     };
 
     /// What Accept all did to a job: the sprite or clip name it was accepted as and when (UTC, `ArtGenTimestamp`).

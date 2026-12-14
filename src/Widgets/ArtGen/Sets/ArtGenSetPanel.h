@@ -6,6 +6,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <Widgets/ArtGen/ArtGenVerdict.h>
+#include <Widgets/ArtGen/Model3D/ArtGenModelView.h>
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
 #include <cstdint>
 #include <imgui.h>
@@ -82,6 +83,8 @@ namespace BECore {
      */
     class ArtGenSetPanel {
     public:
+        ArtGenSetPanel() = default;
+        ArtGenSetPanel& operator=(ArtGenSetPanel&&) = default;
         ~ArtGenSetPanel();
 
         /// The Set tab: the subject rows and Queue, the list of sets, and one row per job of the selected set
@@ -94,8 +97,13 @@ namespace BECore {
         /// once when the thumbnail loads, so a test can see what was read
         [[nodiscard]] const ArtGenVerdict* VerdictOf(size_t jobIndex, int64_t seed) const;
 
+        /// The preview of a set of models: of the variant last clicked. A seam for the tests
+        [[nodiscard]] ArtGenModelView& GetModelView() {
+            return _modelView;
+        }
+
     private:
-        /// One variant of a row: its picture, or its clip for a sound. A file that is gone is kept as a gap
+        /// One variant of a row: its picture, or its clip for a sound, nothing for a model. A file that is gone is kept as a gap
         struct Thumb {
             int64_t seed = 0;
             String path;
@@ -128,6 +136,8 @@ namespace BECore {
         void DrawSetList(const ArtGenSession& session);
         /// The selected set: its progress and its buttons
         void DrawSetHeader(ArtGenSession& session, const ArtGenSet& set);
+        /// The preview above the rows of a set of models
+        void DrawModelPreview(const ArtGenSet& set);
         /// One row per job of @p set in a child, the clipper showing only the rows on screen
         void DrawSetRows(ArtGenSession& session, const ArtGenSet& set, const ArtGenSetPanelSound& sound);
         /// Makes the row's "in the game or not, and which file" line again when its status, names or kind changed
@@ -164,6 +174,11 @@ namespace BECore {
         uint64_t _frame = 0;
         int64_t _playingSeed = 0;
         int32_t _playingJob = -1;
+        // The variant of a set of models the preview shows; a click names it, the next frame reads its file
+        ArtGenModelView _modelView;
+        String _viewedPath;
+        int64_t _viewedSeed = 0;
+        Optional<size_t> _viewedJob;
     };
 
 }  // namespace BECore

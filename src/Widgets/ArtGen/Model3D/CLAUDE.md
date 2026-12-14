@@ -6,6 +6,7 @@ A run of `model` variants (`.glb`, `tools/artgen/model3d/CLAUDE.md`) goes throug
 |------|---------|
 | `ArtGenModelAccept.{h,cpp}` | Accept of a model: the write into the game's assets, the reload of what shows it, Use on a node (`AcceptModelForControl`) |
 | `ArtGenModelSlot.{h,cpp}` | The slot `artgenModels` of the Generate tab: the rows of a run of models and the preview of the picked one |
+| `ArtGenModelView.{h,cpp}` | The preview of one `.glb` on disk, for both tabs |
 
 ## The contract
 
@@ -29,3 +30,7 @@ A preset is one of models by its workflow's `kind` (or its provider's only one):
 
 - **A row per variant** with the verdict mark, the dice and the counts. The counts are of `ImportGlb` on the variant's file, read once as it arrives, so a run with no `checks` has them too; a file the engine refuses says so.
 - **The preview** is a `ModelPreview` (`Widgets/AssetInspector/CLAUDE.md`, "Model") of the picked variant over the bytes just imported, turned by a drag, with no asset written and nothing in the resource cache. It is made and dropped in the model's `Update`, before the frame's draw data names its target; closing the panel keeps it. Without 3D it says why, and the rows and Accept work.
+
+## Sets
+
+A set of models (`Sets/CLAUDE.md`) is picked by hand, as a set of sounds: no first variant is taken for the person, and it has no frame, atlas or library batch. Its variants are tiles with the verdict mark; a click picks one and shows it in the same preview above the rows, also on a row that takes no pick any more. The preview goes when another set is selected or the variant leaves its row (a Retry writes new files under the same paths).

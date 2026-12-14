@@ -77,12 +77,13 @@ namespace BECore {
             text += text.empty() ? Format("{}: {}", label, joined) : Format("; {}: {}", label, joined);
         }
 
-        /// The seed Accept all writes for a job: its pick, else for images its first variant; none for a sound with no pick (a person listens)
+        /// The seed Accept all writes for a job: its pick, else for images its first variant; none for a sound or a model with no pick (a
+        /// person listens to the one and looks at the other)
         Optional<int64_t> CandidateSeedOf(const ArtGenSet& set, const ArtGenSetJob& job) {
             if (job.pick) {
                 return job.pick;
             }
-            if (StringView(set.kind) != kKindAudio && !job.variants.empty()) {
+            if (StringView(set.kind) == kKindImage && !job.variants.empty()) {
                 return job.variants.front().seed;
             }
             return std::nullopt;
@@ -188,6 +189,23 @@ namespace BECore {
             _sets = LoadSets(RootPath(_gameRoot));
         }
         ++_version;
+    }
+
+    bool ArtGenSession::CanWriteKind(StringView kind) const {
+        if (kind == kKindAudio) {
+            return _soundAcceptor != nullptr;
+        }
+        return kind == kKindModel ? _modelAcceptor != nullptr : _acceptor != nullptr;
+    }
+
+    std::expected<ArtGenAcceptAnswer, ControlError> ArtGenSession::WriteRow(const ArtGenVariant& variant, StringView name, const ArtGenImagePlan& plan) const {
+        if (variant.IsAudio()) {
+            return _soundAcceptor(variant, ArtGenSoundTarget{String(name), String()}, ArtGenSoundSettings{}, nullptr);
+        }
+        if (variant.IsModel()) {
+            return _modelAcceptor(variant, name, nullptr);
+        }
+        return _acceptor(variant, name, plan, nullptr);
     }
 
     std::expected<Optional<ArtGenSetProcessing>, String> ArtGenSession::ProcessingOfSet(const ArtGenSet& set, const Path& root) const {
@@ -718,20 +736,18 @@ namespace BECore {
         if (const ArtGenSet* newer = FindNewerOwner(*set, *job)) {
             return fail(Format("the game's '{}' comes from the set '{}' now, which accepted it later; switch it there", job->accepted->as, newer->name));
         }
-        const bool sound = StringView(set->kind) == kKindAudio;
-        if (sound ? _soundAcceptor == nullptr : _acceptor == nullptr) {
+        if (!CanWriteKind(StringView(set->kind))) {
             return fail(String("switching is not available here"));
         }
         const String name = job->accepted->as;
         if (!IsValidSpriteName(name)) {
-            return fail(Format("the row was accepted as '{}', which is not a valid sprite or clip name", name));
+            return fail(Format("the row was accepted as '{}', which is not a valid sprite, clip or model name", name));
         }
         const auto variant = VariantToWrite(RootPath(_gameRoot), *set, *job, seed);
         if (!variant) {
             return fail(Format("the job '{}': {}", job->name, variant.error()));
         }
-        auto answer =
-            sound ? _soundAcceptor(*variant, ArtGenSoundTarget{name, String()}, ArtGenSoundSettings{}, nullptr) : _acceptor(*variant, name, PlanOf(set->processing, set->atlas, false), nullptr);
+        auto answer = WriteRow(*variant, StringView(name), PlanOf(set->processing, set->atlas, false));
         if (!answer) {
             return fail(Format("the job '{}': {}; the row still names seed {}", job->name, answer.error().message, job->pick ? *job->pick : 0));
         }
@@ -754,8 +770,9 @@ namespace BECore {
         if (BECore::FindVariant(*job, seed) == nullptr) {
             return std::unexpected(MakeError(kNoVariantCode, Format("the job '{}' has no variant of seed {}", jobName, seed)));
         }
-        if (StringView(set->kind) == kKindAudio) {
-            return std::unexpected(MakeError(kAcceptFailedCode, Format("the job '{}' makes sounds, and a sound is not a sprite", jobName)));
+        if (StringView(set->kind) != kKindImage) {
+            const StringView thing = StringView(set->kind) == kKindAudio ? "sound" : "model";
+            return std::unexpected(MakeError(kAcceptFailedCode, Format("the job '{}' makes {}s, and a {} is not a sprite", jobName, thing, thing)));
         }
         if (_acceptor == nullptr) {
             return std::unexpected(MakeError(kAcceptFailedCode, String("accepting is not available here")));
@@ -797,13 +814,13 @@ namespace BECore {
                  ControlParamInfo{"set", "string", false, "the set's name and folder under artgen/out, 1 to 64 of A-Z a-z 0-9 _ - (default <preset>-<date>-<time>)"},
                  ControlParamInfo{"frameOf", "string", false,
                                   "an image set that already has a frame (it is fixed at its first Accept all): this set is cut and scaled by the same frame, so a replacement of one row "
-                                  "comes out the size of the others; refused when the set is unknown, a sound set or has no frame"},
+                                  "comes out the size of the others; refused when the set is unknown, no image set or has no frame"},
                  ControlParamInfo{"reference", "object", false,
                                   "{mode, image, weight?}: the picture every job's images start from or are drawn in the style of (as artgen_generate's), kept in the set so Retry and more "
-                                  "variants use it; a sound has none, so a sound set's jobs fail"},
+                                  "variants use it; a sound or a model has none, so the jobs of such a set fail"},
                  ControlParamInfo{"atlas", "string", false,
                                   "an image set: the atlas group its sprites join, packed into assets/atlases/<group>.png (Accept all packs once); \"\" for none; missing takes the preset's "
-                                  "atlas key at this call, and the set keeps it; refused for a sound set"}}});
+                                  "atlas key at this call, and the set keeps it; refused for a sound or model set"}}});
         service.DescribeMethod("artgen_set", ControlMethodInfo{"One set as its manifest.json, plus state (Active while a job is pending or running, else Complete)",
                                                                {ControlParamInfo{"set", "string", true, "the set's name"}},
                                                                /*quiet=*/true});
@@ -814,13 +831,12 @@ namespace BECore {
                                                   ControlParamInfo{"seed", "integer", true, "the seed of one of the job's variants"}}});
         service.DescribeMethod("artgen_retry", ControlMethodInfo{"Puts the failed and cancelled jobs of a set (or one job) back to pending; what the earlier try made is forgotten",
                                                                  {ControlParamInfo{"set", "string", true, "the set's name"}, ControlParamInfo{"job", "string", false, "only this job"}}});
-        service.DescribeMethod(
-            "artgen_accept_set",
-            ControlMethodInfo{
-                "Accepts the candidate of every job of a finished set into the game, as the job name (a sprite, or a clip assets/artgen/<name>.wav): the pick, else for images the first variant "
-                "(recorded as the pick); a sound needs a pick on every row. The other variants stay switchable with artgen_pick; a kept row, and a row another set accepted under the same name later, "
-                "are skipped; repeatable",
-                {ControlParamInfo{"set", "string", true, "the set name; every job must be done (a sound: and picked)"}}});
+        service.DescribeMethod("artgen_accept_set", ControlMethodInfo{"Accepts the candidate of every job of a finished set into the game, as the job name (a sprite, a clip assets/artgen/<name>.wav "
+                                                                      "or a model assets/artgen/<name>.glb): the pick, else for images the first variant "
+                                                                      "(recorded as the pick); a sound or a model needs a pick on every row. The other variants stay switchable with artgen_pick; a "
+                                                                      "kept row, and a row another set accepted under the same name later, "
+                                                                      "are skipped; repeatable",
+                                                                      {ControlParamInfo{"set", "string", true, "the set name; every job must be done (a sound or a model: and picked)"}}});
         service.DescribeMethod("artgen_keep",
                                ControlMethodInfo{"Keeps the choice of the live rows of a set (accepted, not kept), or of one job: the game keeps the picked variant for good, the job's other variants "
                                                  "leave the manifest and switching is refused after. Final: the way back is a new set. Nothing live to keep is invalid_params; a row another set "
@@ -1073,7 +1089,8 @@ namespace BECore {
             AppendNames(which, "cancelled", cancelled);
             return std::unexpected(MakeError(kSetIncompleteCode, Format("the set '{}' is not ready to accept: {}", setName, which)));
         }
-        const bool sound = StringView(set->kind) == kKindAudio;
+        // Only pictures have a frame, an atlas and a library file
+        const bool image = StringView(set->kind) == kKindImage;
         const Path root = RootPath(_gameRoot);
         struct Planned {
             size_t row = 0;
@@ -1086,11 +1103,11 @@ namespace BECore {
             if ((job.accepted && job.accepted->kept) || newer[row] != nullptr) {
                 continue;
             }
-            if (planned.empty() && (sound ? _soundAcceptor == nullptr : _acceptor == nullptr)) {
+            if (planned.empty() && !CanWriteKind(StringView(set->kind))) {
                 return std::unexpected(MakeError(kAcceptFailedCode, String("accepting is not available here")));
             }
             if (!IsValidSpriteName(job.name)) {
-                return std::unexpected(MakeError(kAcceptFailedCode, Format("the job name '{}' is not a valid sprite or clip name", job.name)));
+                return std::unexpected(MakeError(kAcceptFailedCode, Format("the job name '{}' is not a valid sprite, clip or model name", job.name)));
             }
             const int64_t seed = *CandidateSeedOf(*set, job);
             auto variant = VariantToWrite(root, *set, job, seed);
@@ -1102,7 +1119,7 @@ namespace BECore {
 
         // The frame comes after the cheap checks: it decodes every variant of the set. A refusal changes nothing
         Optional<ArtGenSetProcessing> processing = set->processing;
-        if (!sound && !planned.empty()) {
+        if (image && !planned.empty()) {
             auto measured = ProcessingOfSet(*set, root);
             if (!measured) {
                 return std::unexpected(MakeError(kAcceptFailedCode, Format("the set '{}': the frame of its pictures cannot be made: {}", setName, measured.error())));
@@ -1110,12 +1127,12 @@ namespace BECore {
             processing = std::move(*measured);
         }
         // The rows join the group loose and the group is packed once after the last one; with no packer each row packs by itself
-        const bool deferPack = !sound && !set->atlas.empty() && _atlasPacker != nullptr;
-        const ArtGenImagePlan imagePlan = PlanOf(processing, sound ? String() : set->atlas, deferPack);
+        const bool deferPack = image && !set->atlas.empty() && _atlasPacker != nullptr;
+        const ArtGenImagePlan imagePlan = PlanOf(processing, image ? set->atlas : String(), deferPack);
 
         // A failure halfway leaves the rows done accepted; the call can be made again, an accept replaces the same name. With the batch hooks
         // the library is saved once after the last file and the rows are marked only then, so a rolled-back library entry is never marked
-        const bool batched = !sound && !planned.empty() && _batchBegin != nullptr && _batchEnd != nullptr;
+        const bool batched = image && !planned.empty() && _batchBegin != nullptr && _batchEnd != nullptr;
         struct Written {
             ArtGenSetJob* job = nullptr;
             int64_t seed = 0;
@@ -1125,7 +1142,7 @@ namespace BECore {
             job.pick = seed;
             job.accepted = ArtGenSetAccepted{job.name, NewAcceptDate(*set, job.name), false};
             // The frame is kept with the first row written, so a refusal or a failed first row leaves the set as it was
-            if (!sound && !set->processing) {
+            if (image && !set->processing) {
                 set->processing = processing;
             }
         };
@@ -1150,7 +1167,7 @@ namespace BECore {
                 continue;
             }
             Planned& plan = planned[next++];
-            auto answer = sound ? _soundAcceptor(plan.variant, ArtGenSoundTarget{job.name, String()}, ArtGenSoundSettings{}, nullptr) : _acceptor(plan.variant, job.name, imagePlan, nullptr);
+            auto answer = WriteRow(plan.variant, StringView(job.name), imagePlan);
             if (!answer) {
                 String doneNames;
                 AppendNames(doneNames, "accepted before it", done);

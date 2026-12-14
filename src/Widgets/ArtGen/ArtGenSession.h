@@ -467,6 +467,11 @@ namespace BECore {
         [[nodiscard]] String KindOfContent(JsonView preset) const;
         /// The kind of the set's preset (the catalog's) or of its draft's content; the set's own kind while the polls do not tell it
         [[nodiscard]] String KindOfSet(const ArtGenSet& set) const;
+        /// The acceptor of @p kind is installed
+        [[nodiscard]] bool CanWriteKind(StringView kind) const;
+        /// A variant of a set written into the game as @p name by the acceptor of its kind (a sound with the default settings, no node); only
+        /// an image takes @p plan
+        std::expected<ArtGenAcceptAnswer, ControlError> WriteRow(const ArtGenVariant& variant, StringView name, const ArtGenImagePlan& plan) const;
         void StartJob(ArtGenSet& set, ArtGenSetJob& job);
         /// The run just ended: the job it was the work of takes its state (Done, Failed, Cancelled with @p cancelReason) and the manifest is written
         void EndSetJob(StringView cancelReason);
