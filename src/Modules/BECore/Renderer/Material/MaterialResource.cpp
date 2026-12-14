@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
+#include <Events/RenderEvents.h>
 #include <Generated/MaterialResource.gen.hpp>
 
 namespace BECore {
@@ -27,7 +28,8 @@ namespace BECore {
     }
 
     uint64_t MaterialResource::GetMemoryUsage() const {
-        return sizeof(*this) + _asset.parameters.capacity() * sizeof(MaterialParameter) + _asset.textures.capacity() * sizeof(MaterialTexture) + _pictures.capacity() * sizeof(NamedPicture);
+        return sizeof(*this) + _asset.parameters.capacity() * sizeof(MaterialParameter) + _asset.textures.capacity() * sizeof(MaterialTexture) + _pictures.capacity() * sizeof(NamedPicture) +
+               _written.capacity() * sizeof(WrittenValue);
     }
 
     PoolString MaterialResource::GetTypeName() const {
@@ -91,9 +93,32 @@ namespace BECore {
             return;
         }
         _prepared = true;
+        FollowShader();
         ResolveShader();
         Pack();
         LoadTextures();
+    }
+
+    void MaterialResource::FollowShader() {
+        if (!_followsShader && !_asset.shader.Empty()) {
+            Subscribe<RenderEvents::ShaderReplacedEvent, &MaterialResource::OnShaderReplaced>(this);
+            _followsShader = true;
+        }
+    }
+
+    void MaterialResource::OnShaderReplaced(const RenderEvents::ShaderReplacedEvent& event) {
+        // The block is that of the family's base shader, whatever its other members say
+        if (event.shader != _asset.shader) {
+            return;
+        }
+        ResolveShader();
+        Pack();
+        for (const WrittenValue& written : _written) {
+            if (const ShaderParameter* const parameter = FindParameter(written.name.ToStringView())) {
+                WriteParameter(*parameter, written.values, _packed);
+            }
+        }
+        ReloadTextures();
     }
 
     void MaterialResource::Pack() {
@@ -121,10 +146,12 @@ namespace BECore {
         const bool newTextures = newShader || asset.textures != _asset.textures;
         _asset = std::move(asset);
         _state = ResourceState::Loaded;
+        _written.clear();
         if (!_prepared) {
             return;
         }
         if (newShader) {
+            FollowShader();
             _shader = {};
             _reflection = {};
             _packed.findings.clear();
@@ -132,10 +159,14 @@ namespace BECore {
         }
         Pack();
         if (newTextures) {
-            // The resource cache keeps what is let go here, so a draw recorded this frame still has its texture
-            eastl::erase_if(_pictures, [](const NamedPicture& named) { return !named.given; });
-            LoadTextures();
+            ReloadTextures();
         }
+    }
+
+    void MaterialResource::ReloadTextures() {
+        // The resource cache keeps what is let go here, so a draw recorded this frame still has its texture
+        eastl::erase_if(_pictures, [](const NamedPicture& named) { return !named.given; });
+        LoadTextures();
     }
 
     const SurfacePicture* MaterialResource::FindPicture(StringView name) const {
@@ -152,13 +183,18 @@ namespace BECore {
         return picture != nullptr ? picture->texture.Get() : nullptr;
     }
 
-    Array<float, 4> MaterialResource::ReadValue(StringView name) const {
+    const ShaderParameter* MaterialResource::FindParameter(StringView name) const {
         for (const ShaderParameter& parameter : Interface().parameters) {
             if (StringView(parameter.name) == name) {
-                return ReadParameter(parameter, _packed);
+                return &parameter;
             }
         }
-        return {};
+        return nullptr;
+    }
+
+    Array<float, 4> MaterialResource::ReadValue(StringView name) const {
+        const ShaderParameter* const parameter = FindParameter(name);
+        return parameter != nullptr ? ReadParameter(*parameter, _packed) : Array<float, 4>{};
     }
 
     bool MaterialResource::SetParameter(PoolString name, const Array<float, 4>& value) {
@@ -166,13 +202,18 @@ namespace BECore {
         if (!_prepared) {
             return false;
         }
-        for (const ShaderParameter& parameter : Interface().parameters) {
-            if (StringView(parameter.name) == name.ToStringView()) {
-                WriteParameter(parameter, value, _packed);
-                return true;
-            }
+        const ShaderParameter* const parameter = FindParameter(name.ToStringView());
+        if (parameter == nullptr) {
+            return false;
         }
-        return false;
+        WriteParameter(*parameter, value, _packed);
+        const auto written = std::ranges::find(_written, name, &WrittenValue::name);
+        if (written != _written.end()) {
+            written->values = value;
+        } else {
+            _written.push_back({name, value});
+        }
+        return true;
     }
 
     void MaterialResource::Apply(Material& material) {

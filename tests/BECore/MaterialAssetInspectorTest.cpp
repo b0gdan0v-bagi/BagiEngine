@@ -345,6 +345,23 @@ namespace BECore::Tests {
         EXPECT_EQ(Parameters(view), (Vector<String>{"+speed"}));
     }
 
+    TEST_F(MaterialAssetInspectorTest, TheListOfAnOpenWindowFollowsAReplacedShader) {
+        Write(kOwnShader);
+        Open(kWaterPath);
+        ASSERT_EQ(Parameters(Inspector().GetView()), (Vector<String>{"tint", "+speed", "+?old"}));
+
+        CompiledShader next;
+        next.name = kShader;
+        next.reflection.drawConstantsSize = 32;
+        next.reflection.parameters = {{.name = "old", .offset = 0, .components = 1}, {.name = "added", .offset = 4, .components = 1}};
+        _shaders.Replace(std::move(next));
+        Settle();
+
+        EXPECT_EQ(Parameters(Inspector().GetView()), (Vector<String>{"+old", "added", "+?speed"}));
+        EXPECT_EQ(Textures(Inspector().GetView()), (Vector<String>{"+?foam"}));
+        EXPECT_FALSE(Inspector().HasUnsavedEdits());
+    }
+
     TEST_F(MaterialAssetInspectorTest, APickIsAStepThatSavesAndIsUndone) {
         Write(kPlain);
         Open(kWaterPath);
@@ -432,6 +449,23 @@ namespace BECore::Tests {
         EXPECT_EQ(Asset().parameters.front().x, 0.125f);
         const ResourceHandle<MaterialResource> material = CoreManager::GetResourceManager().Load<MaterialResource>(kWaterPath);
         EXPECT_EQ(material->GetAsset().parameters.front().x, 0.125f);
+    }
+
+    TEST_F(MaterialAssetInspectorTest, AShaderReplacedDuringAGestureGivesTheDocumentBack) {
+        Write(kPlain);
+        Open(kWaterPath);
+        const float before = DrawnRed();
+        ASSERT_NO_FATAL_FAILURE(DragRed());
+        ASSERT_NE(DrawnRed(), before);
+
+        CompiledShader next;
+        next.name = kShader;
+        _shaders.Replace(std::move(next));
+        Settle();
+        Release();
+
+        EXPECT_EQ(DrawnRed(), before);
+        EXPECT_EQ(Inspector().GetHistory().GetStepCount(), 0u);
     }
 
     TEST_F(MaterialAssetInspectorTest, AValueTypedIntoAFieldOutlivesThePickThatLeavesIt) {

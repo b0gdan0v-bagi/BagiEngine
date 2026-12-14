@@ -28,20 +28,21 @@ namespace BECore::Tests {
         constexpr const char* kMaterial = "test_material_preview/shown.material.xml";
         constexpr StringView kShader = "MaterialPreviewSurface";
         constexpr uint32_t kBlockBytes = 32;
+        constexpr uint32_t kWiderBlockBytes = 48;
         constexpr size_t kCubeIndices = 36;
         constexpr size_t kQuadIndices = 6;
 
         /// A surface shader for static meshes alone, so a skinned mesh takes the engine's
-        void AddSurfaceShader() {
+        CompiledShader MakeSurfaceShader(uint32_t blockBytes) {
             CompiledShader shader;
             shader.name = String(kShader);
             shader.reflection.frameConstantsSize = static_cast<uint32_t>(sizeof(FrameConstants));
-            shader.reflection.drawConstantsSize = kBlockBytes;
+            shader.reflection.drawConstantsSize = blockBytes;
             shader.reflection.vertexLocations = {0, 1, 2, 3, 4, 5, 6, 7, 8};
             shader.reflection.textureSlots = 1;
             shader.reflection.textureNames = {"baseColor"};
             shader.reflection.parameters = {{.name = "speed", .offset = 0, .components = 1}};
-            CoreManager::GetShaderLibrary().Add(std::move(shader));
+            return shader;
         }
 
         MaterialAsset SurfaceAsset() {
@@ -93,7 +94,7 @@ namespace BECore::Tests {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
-            AddSurfaceShader();
+            CoreManager::GetShaderLibrary().Add(MakeSurfaceShader(kBlockBytes));
         }
 
         void SetUp() override {
@@ -216,6 +217,18 @@ namespace BECore::Tests {
         _material->Reload(asset);
         ASSERT_EQ(Draw(preview).size(), 1u);
         EXPECT_EQ(_device->draws[0].pipeline->GetDesc().cullMode, CullMode::None);
+    }
+
+    TEST_F(MaterialPreviewTest, AReplacedShaderShowsAtTheNextRenderWithItsBlock) {
+        MaterialPreview preview(PoolString::Intern(kMaterial));
+        ASSERT_EQ(Draw(preview).size(), 1u);
+
+        CoreManager::GetShaderLibrary().Replace(MakeSurfaceShader(kWiderBlockBytes));
+
+        ASSERT_EQ(Draw(preview).size(), 1u);
+        EXPECT_EQ(_device->draws[0].pipeline->GetDesc().shader.ToStringView(), kShader);
+        EXPECT_EQ(_device->draws[0].constants[static_cast<size_t>(ConstantsSlot::Draw)].size(), kWiderBlockBytes);
+        CoreManager::GetShaderLibrary().Replace(MakeSurfaceShader(kBlockBytes));
     }
 
     TEST_F(MaterialPreviewTest, APickedModelIsDrawnWithTheMaterialOnEverySurface) {

@@ -85,8 +85,10 @@ namespace BECore {
             return;
         }
         if (_view.Sync(*GetDocument()) && _held) {
-            // Another writer wrote while an item was held: its value wins, and the drag ends here
+            // Another writer wrote or a shader was replaced while an item was held: the document wins, and the drag ends here
+            // Not DropGesture(), which would make the view just made stale
             _held.reset();
+            GetDocument()->Preview(GetDocument()->GetAsset());
             ImGui::ClearActiveID();
         }
         ImGui::PushID("materialAsset");

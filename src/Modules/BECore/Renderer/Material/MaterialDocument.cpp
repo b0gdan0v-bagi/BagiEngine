@@ -174,6 +174,10 @@ namespace BECore {
         return AssetOf(GetForm());
     }
 
+    uint64_t MaterialDocument::GetShaderRevision() const {
+        return _shaders.GetRevision();
+    }
+
     Vector<ShaderId> MaterialDocument::GetShaderNames() const {
         return _shaders.GetNames();
     }

@@ -253,8 +253,6 @@ namespace BECore::Tests {
         Render();
 
         Library().Replace(MakeSurface("RelWidened", {"baseColor"}, kWiderBlockBytes));
-        scene.instances.clear();
-        Add(SurfaceOf(MakeMaterial("RelWidened")));
         const RecordedDraw draw = At(Render(), 0);
 
         EXPECT_EQ(ShaderOf(draw), "RelWidened");
