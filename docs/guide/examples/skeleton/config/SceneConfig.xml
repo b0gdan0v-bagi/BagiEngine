@@ -1,0 +1,55 @@
+<?xml version="1.0"?>
+<SceneManager contentVersion="8">
+  <scenes>
+    <scene type="Scene" name="DemoScene" viewWidth="640" viewHeight="360">
+      <nodes>
+        <node name="Sky" layer="-1">
+          <components>
+            <component type="TransformComponent" />
+            <component type="RectComponent" width="640" height="360" />
+            <component type="QuadRendererComponent">
+              <color r="36" g="44" b="66" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="Title">
+          <components>
+            <component type="TransformComponent" x="20" y="14" />
+            <component type="RectComponent" width="600" height="36" />
+            <component type="TextComponent" text="Click the knight" fontFamily="Russo One" fontSize="26" align="Center" wrap="false" overflow="AutoFit" outlineWidth="2">
+              <color r="255" g="226" b="140" a="255" />
+              <outlineColor r="90" g="45" b="10" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="Walker">
+          <components>
+            <component type="TransformComponent" x="90" y="70" />
+            <component type="RectComponent" width="160" height="280" />
+            <component type="SkeletonComponent" skeleton="assets/skeleton/puppet.skeleton.xml" clip="walk">
+              <layers>
+                <item name="arm" clip="wave">
+                  <bones>
+                    <item value="front-upper-arm" />
+                  </bones>
+                </item>
+              </layers>
+            </component>
+          </components>
+        </node>
+        <node name="Knight">
+          <components>
+            <component type="TransformComponent" x="390" y="70" />
+            <component type="RectComponent" width="160" height="280" />
+            <component type="SkeletonComponent" skeleton="assets/skeleton/puppet.skeleton.xml" clip="idle">
+              <skins>
+                <item value="knight" />
+              </skins>
+            </component>
+            <component type="ClickableComponent" actionName="PuppetClick" />
+          </components>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>
