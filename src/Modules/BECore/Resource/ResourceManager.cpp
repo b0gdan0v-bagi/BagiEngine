@@ -10,6 +10,19 @@
 
 namespace BECore {
 
+    namespace {
+
+        constexpr uint64_t kBytesPerMB = 1024 * 1024;
+
+        /// A frame in flight may still draw from a texture that is about to lose its last holder
+        void WaitForGpu() {
+            if (const auto& renderer = CoreManager::GetRenderer()) {
+                renderer->WaitIdle();
+            }
+        }
+
+    }  // namespace
+
     void ResourceManager::Initialize() {
         BE_PROFILE_SCOPE("ResourceManager::Initialize");
         BE_MEM_TAG(Resource);
@@ -23,17 +36,18 @@ namespace BECore {
             }
         }
 
-        _settings = LoadApplicationConfig().config._assets;
+        SetSettings(LoadApplicationConfig().config._assets);
         LOG_INFO("ResourceManager initialized with {} loaders", _loaders.size());
     }
 
     void ResourceManager::Update() {
-        if (_loads.GetPendingCount() == 0 && _released.empty()) {
+        if (_loads.GetPendingCount() == 0 && _released.empty() && !IsTrimDue()) {
             return;
         }
         BE_PROFILE_SCOPE("ResourceManager::Update");
         FreeReleased();
         _loads.Update(size_t{_settings._uploadKBPerFrame} * 1024);
+        TrimToBudget();  // after the deliveries, so what arrived in this frame is weighed with the rest
         // With frames on demand, what is still on the way needs the next frame to arrive
         if (_loads.GetPendingCount() > 0) {
             CoreManager::GetFrameDemand().Request();
@@ -66,16 +80,42 @@ namespace BECore {
         if (_released.empty()) {
             return;
         }
-        // A frame in flight may still draw from a texture that loses its last holder here
-        if (const auto& renderer = CoreManager::GetRenderer()) {
-            renderer->WaitIdle();
-        }
+        WaitForGpu();
         for (IntrusivePtr<ResourceRequest>& request : _released) {
             const PoolString path = request->GetPath();
             request.Reset();
             _cache.RemoveIfUnused(path);
         }
         _released.clear();
+        _trimWanted = true;
+    }
+
+    bool ResourceManager::IsTrimDue() const {
+        return _settings._budgetMB != 0 && (_trimWanted || _cache.GetStoreCount() != _trimmedStores);
+    }
+
+    void ResourceManager::TrimToBudget() {
+        if (!IsTrimDue()) {
+            return;
+        }
+        BE_PROFILE_SCOPE("ResourceManager::TrimToBudget");
+        _trimWanted = false;
+        _trimmedStores = _cache.GetStoreCount();  // read first: a store during the walk is weighed by the next one
+
+        const uint64_t budget = _settings._budgetMB * kBytesPerMB;
+        Vector<IntrusivePtr<IResource>> evicted;
+        const uint64_t left = _cache.TakeLeastRecentlyUsed(budget, evicted);
+        if (!evicted.empty()) {
+            WaitForGpu();
+            evicted.clear();
+        }
+
+        if (left <= budget) {
+            _overBudgetReported = false;
+        } else if (!_overBudgetReported) {
+            _overBudgetReported = true;
+            LOG_WARNING("ResourceManager: the resources in use take {} MB, over the budget of {} MB", left / kBytesPerMB, _settings._budgetMB);
+        }
     }
 
     IntrusivePtr<ResourceRequest> ResourceManager::RequestResource(PoolString path, LoadInterest interest) {

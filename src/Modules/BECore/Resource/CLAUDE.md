@@ -8,7 +8,7 @@ Loading, caching and lifetime of game assets: blocking, task (`Task<T>`) and bac
 
 ```
 ResourceManager (CoreManager::GetResourceManager())
-    ├── ResourceCache        thread-safe (SharedMutex), no automatic eviction (Evict drops one path)
+    ├── ResourceCache        thread-safe (SharedMutex); Evict drops one path, a budget the least recently used
     └── IResourceLoader[]    picked by file extension via CanLoad()
          ├── XmlResourceLoader   (.xml  → XmlResource)
          ├── SDLTextureLoader / VulkanTextureLoader / SdlGpuTextureLoader / WebGlTextureLoader   (images → ITexture of the active renderer, read by `ReadImageFile` of `CoreSDL/ImageFile.h`, never `IMG_Load`: straight alpha on every platform)
@@ -87,6 +87,10 @@ A `SpriteRendererComponent` with `loadInBackground` requests its texture and fil
 
 `GetGroup(name)` preloads a named list through `Request`'s queue (`AssetGroup`: progress, counts, memory) and holds what it loaded; a preload lists its textures itself, because what a document or a material loads lazily is not followed. `ReleaseGroup` empties it, and the next `Update` waits for the GPU once and then drops from the cache what no handle and no other group holds; a pending load that only released groups asked for is cancelled (a direct `Request` of the path keeps it).
 
+## Memory budget
+
+`<assets budgetMB>` (`AssetSettings`; 0, the engine's desktop config, is no budget; the web and phone configs set one) bounds the sum of `GetMemoryUsage()` over the cache: `Update` drops the least recently looked up or stored resources that only the cache holds. **So whoever needs a resource to stay holds a handle**, never a raw pointer into the cache; a dropped path loads again at its next use. The trim runs only after a store, a release or new settings, so dropping a handle alone frees nothing until then; what is held may exceed the budget, with one warning.
+
 ## Adding a loader
 
 Derive from `IResourceLoader` with `BE_CLASS(MyLoader)`, implement `CanLoad` / `LoadAsync` / `LoadSync` (see `SDL/CoreSDL/SDLTextureLoader.h`). A loader is chosen by the longest suffix of the file name that some loader accepts (`ResourceManager::FindLoaderForPath`): `ui/hud.ui.xml` asks for `.ui.xml` and then `.xml`, so a format inside XML files gets a loader of its own and `CanLoad` receives the whole suffix. **No manual registration**: the generator registers the class in `AbstractFactory<IResourceLoader>` from its `.gen.hpp`, and `ResourceManager::Initialize()` creates and registers every registered type. Include the `.gen.hpp` in the loader's own `.cpp`, and make sure its directory is in `reflection_targets.json`.
@@ -120,4 +124,4 @@ For `Request` the default job runs `LoadSync` in `Finish`, one such load per fra
 
 ## Testing
 
-`tests/BECore/ResourceManagerTest.cpp` covers sync/async loading, cache hits, invalid paths and memory tracking; `ResourceRequestTest.cpp` the requests; `AssetGroupTest.cpp` the groups; `AssetPartsTest.cpp` and `AssetPurposeTest.cpp` the parts and the filter.
+`tests/BECore/ResourceManagerTest.cpp` covers sync/async loading, cache hits, invalid paths and memory tracking; `ResourceRequestTest.cpp` the requests; `AssetGroupTest.cpp` the groups; `ResourceBudgetTest.cpp` the budget; `AssetPartsTest.cpp` and `AssetPurposeTest.cpp` the parts and the filter.

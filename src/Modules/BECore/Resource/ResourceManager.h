@@ -84,7 +84,8 @@ namespace BECore {
         /**
          * @brief Frees what released groups held and delivers the decoded requests, within the upload budget of the settings
          *
-         * CoreManager calls it once a frame, before anything draws; main thread only. Waits for the GPU before it frees.
+         * Then drops the least recently used unheld resources while the cache is over the budget of the settings. CoreManager calls it once a
+         * frame, before anything draws; main thread only. Waits for the GPU before it frees.
          */
         void Update();
 
@@ -102,8 +103,10 @@ namespace BECore {
             return _settings;
         }
 
+        /// A new budget applies at the next Update()
         void SetSettings(const AssetSettings& settings) {
             _settings = settings;
+            _trimWanted = true;
         }
 
         /**
@@ -175,6 +178,11 @@ namespace BECore {
 
         void FreeReleased();
 
+        /// Whether the cache may have grown over the budget since the last trim
+        [[nodiscard]] bool IsTrimDue() const;
+
+        void TrimToBudget();
+
         IResourceLoader* FindLoader(StringView extension) const;
 
         /**
@@ -193,6 +201,9 @@ namespace BECore {
         UnorderedPoolMap<UniquePtr<AssetGroup>> _groups;
         Vector<IntrusivePtr<ResourceRequest>> _released;  // of released groups, until Update() can wait for the GPU
         ResourceLoadQueue _loads{_cache};                 // after the loaders: its jobs may refer to them
+        uint64_t _trimmedStores = 0;                      // the cache's store count at the last trim
+        bool _trimWanted = false;                         // a release or new settings, which no store tells
+        bool _overBudgetReported = false;                 // one warning until what is held fits again
     };
 
     template <typename T>

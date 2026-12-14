@@ -6,7 +6,9 @@
 #include <BECore/Resource/IResource.h>
 #include <BECore/Threading/LockGuards.h>
 #include <BECore/Threading/SharedMutex.h>
+#include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <atomic>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -17,7 +19,8 @@ namespace BECore {
     /**
      * @brief Thread-safe cache of loaded resources by virtual path (shared lock for reads, exclusive for writes).
      *
-     * Nothing is evicted by itself: a resource stays until Remove(), Clear() or shutdown.
+     * Nothing is evicted by itself: a resource stays until Remove(), Clear(), a trim or shutdown. Every Get() and store counts as a use,
+     * which orders TakeLeastRecentlyUsed().
      */
     class ResourceCache {
     public:
@@ -45,11 +48,13 @@ namespace BECore {
         template <std::derived_from<IResource> TResource>
         IntrusivePtr<IResource> GetOrPut(PoolString path, IntrusivePtr<IResource> resource) {
             UniqueLock lock(_mutex);
-            IntrusivePtr<IResource>& resident = _cache[path];
-            if (!dynamic_cast<TResource*>(resident.Get())) {
-                resident = std::move(resource);
+            Entry& entry = _cache[path];
+            if (!dynamic_cast<TResource*>(entry.resource.Get())) {
+                Store(entry, std::move(resource));
+            } else {
+                Touch(entry);
             }
-            return resident;
+            return entry.resource;
         }
 
         bool Contains(PoolString path) const;
@@ -75,14 +80,45 @@ namespace BECore {
         /// @return How many were dropped
         size_t RemoveUnused();
 
+        /**
+         * @brief Moves resources only the cache holds into @p taken, least recently used first, until the rest is within @p budgetBytes
+         *
+         * The caller drops them, outside the lock and when the GPU no longer reads them.
+         * @return The sum of GetMemoryUsage() over what stays: above the budget when everything left is held
+         */
+        uint64_t TakeLeastRecentlyUsed(uint64_t budgetBytes, Vector<IntrusivePtr<IResource>>& taken);
+
+        /// Grows with every store, so a trim knows whether there is anything new to weigh
+        [[nodiscard]] uint64_t GetStoreCount() const {
+            return _stores.load(std::memory_order_relaxed);
+        }
+
         /** @return The sum of GetMemoryUsage() over the cached resources. */
         uint64_t GetTotalMemoryUsage() const;
 
         size_t GetCount() const;
 
     private:
+        struct Entry {
+            IntrusivePtr<IResource> resource;
+            // Written through atomic_ref: readers under the shared lock stamp it side by side
+            alignas(std::atomic_ref<uint64_t>::required_alignment) mutable uint64_t lastUse = 0;
+        };
+
+        void Touch(const Entry& entry) const {
+            std::atomic_ref<uint64_t>(entry.lastUse).store(_uses.fetch_add(1, std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+        }
+
+        void Store(Entry& entry, IntrusivePtr<IResource> resource) {
+            entry.resource = std::move(resource);
+            Touch(entry);
+            _stores.fetch_add(1, std::memory_order_relaxed);
+        }
+
         mutable SharedMutex _mutex{BE_LOCK_SITE("Resource cache")};
-        UnorderedPoolMap<IntrusivePtr<IResource>> _cache;
+        UnorderedPoolMap<Entry> _cache;
+        mutable std::atomic<uint64_t> _uses{0};
+        std::atomic<uint64_t> _stores{0};
     };
 
 }  // namespace BECore

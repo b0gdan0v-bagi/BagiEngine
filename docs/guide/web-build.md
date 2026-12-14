@@ -159,8 +159,11 @@ The engine has a few config files that only a page reads, in its `web/config/`. 
   path="config/SDLWindowConfig.xml"
   mode="Game">
   <clearColor r="30" g="30" b="30" a="255" />
+  <assets budgetMB="256" />
 </root>
 ```
+
+`budgetMB` is how many megabytes of loaded files the page keeps in memory, because a browser tab has less of it than a computer. Past that, the files that were not used for the longest time and that nothing holds are dropped, and are loaded again when they are needed.
 
 So a value you wrote in your game's `config/ApplicationConfig.xml` does not reach the page. To set it there, copy the engine's file into a folder `web/config/` of your game and change the copy, for example `clearColor`, the colour around the game when the window has another shape than it. Keep the other lines: your file replaces the engine's as a whole, and the page needs them.
 
