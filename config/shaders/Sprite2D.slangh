@@ -1,0 +1,66 @@
+// What a sprite shader is built on: one that includes this file fits the sprite pipeline (GpuPainter2D::MakeSpritePipelineDesc) and draws the sprites
+// and UI images of the materials that name it. It adds its DrawConstants (the material's block), further textures from slot 1, which the material
+// names and which are white where it does not, and fsMain (Renderer/Material/CLAUDE.md, "A sprite shader").
+
+#include "ShaderBindings.slangh"
+
+// Draw2DConstants of GpuPainter2D.h, field by field: the bytes arrive as they are
+struct FrameConstants {
+    float4x4 projection;  // output pixels, Y down, to clip space
+    float4 options;       // x: not 0 for an sRGB target; y: game time in seconds
+};
+
+BAGI_FRAME_BLOCK ConstantBuffer<FrameConstants> frame;
+BAGI_TEXTURE(0) Sampler2D sprite;  // what is drawn
+
+// SpriteGpuVertex of SpriteVertexData.h
+struct SpriteVertexInput {
+    [[vk::location(0)]] float2 position : POSITION;
+    [[vk::location(1)]] float4 color : COLOR0;  // an sRGB value, straight alpha
+    [[vk::location(2)]] float2 uv : TEXCOORD0;
+    [[vk::location(3)]] float4 bounds : TEXCOORD1;  // the least uv of the primitive, then the largest
+    [[vk::location(4)]] float4 values : TEXCOORD2;  // the per-sprite values
+};
+
+struct SpriteVertexOutput {
+    float4 position : SV_Position;
+    [[vk::location(0)]] float4 color : COLOR0;  // the tint, in the space the target takes
+    [[vk::location(1)]] float2 uv : TEXCOORD0;
+    [[vk::location(2)]] nointerpolation float4 bounds : TEXCOORD1;
+    [[vk::location(3)]] nointerpolation float4 values : TEXCOORD2;
+};
+
+// The exact sRGB transfer function
+float3 SrgbToLinear(float3 value) {
+    const float3 low = value / 12.92;
+    const float3 high = pow((value + 0.055) / 1.055, float3(2.4));
+    return select(value <= float3(0.04045), low, high);
+}
+
+// Where the pixel lies in the picture, 0 to 1 over the primitive whatever part of the texture that is, an atlas sprite included. It follows the
+// texture and not the screen, so it mirrors with a flipped sprite
+float2 SpritePictureUv(SpriteVertexOutput input) {
+    // A primitive that samples one texel has bounds of no size
+    static const float kLeastExtent = 1.0e-6;
+    return (input.uv - input.bounds.xy) / max(input.bounds.zw - input.bounds.xy, float2(kLeastExtent));
+}
+
+// The texel at uv with alpha 0 outside the primitive's own part of the texture, so that a neighbour in an atlas never shows. Sampled before the
+// test: the derivatives of a sample need every pixel to run it
+float4 SampleSpriteInside(SpriteVertexOutput input, float2 uv) {
+    const float4 texel = sprite.Sample(uv);
+    const bool inside = all(uv >= input.bounds.xy) && all(uv <= input.bounds.zw);
+    return float4(texel.rgb, inside ? texel.a : 0.0);
+}
+
+[shader("vertex")]
+SpriteVertexOutput vsMain(SpriteVertexInput input) {
+    SpriteVertexOutput output;
+    output.position = mul(frame.projection, float4(input.position, 0.0, 1.0));
+    // As Draw2D.slang: an sRGB target encodes on write, so its colour is made linear here
+    output.color = float4(frame.options.x != 0.0 ? SrgbToLinear(input.color.rgb) : input.color.rgb, input.color.a);
+    output.uv = input.uv;
+    output.bounds = input.bounds;
+    output.values = input.values;
+    return output;
+}

@@ -1,6 +1,8 @@
 #include "MaterialResource.h"
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Renderer/Gpu/GpuPainter2D.h>
+#include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <Events/RenderEvents.h>
@@ -63,6 +65,7 @@ namespace BECore {
     }
 
     void MaterialResource::ResolveShader() {
+        _drawsSprites.reset();
         if (_asset.shader.Empty()) {
             return;
         }
@@ -97,6 +100,30 @@ namespace BECore {
         ResolveShader();
         Pack();
         LoadTextures();
+    }
+
+    bool MaterialResource::PrepareForSprite() {
+        Prepare();
+        if (!_prepared) {
+            return false;
+        }
+        if (!_drawsSprites) {
+            _drawsSprites = CheckSpriteShader();
+        }
+        return *_drawsSprites;
+    }
+
+    bool MaterialResource::CheckSpriteShader() const {
+        if (_shader.Empty()) {
+            LOG_WARNING("Material '{}': no sprite shader, sprites draw without the material: it has no shader of its own that builds", _path.ToStringView());
+            return false;
+        }
+        const PipelineDesc desc = GpuPainter2D::MakeSpritePipelineDesc(_shader, _asset.blend, _reflection.drawConstantsSize);
+        if (const GpuValidation fits = ValidatePipelineShader(desc, _reflection.ToInterface()); !fits) {
+            LOG_WARNING("Material '{}': no sprite shader, sprites draw without the material: '{}' does not fit: {}", _path.ToStringView(), _shader.ToStringView(), fits.error());
+            return false;
+        }
+        return true;
     }
 
     void MaterialResource::FollowShader() {

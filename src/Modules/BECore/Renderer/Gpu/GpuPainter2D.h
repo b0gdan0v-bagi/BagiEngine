@@ -23,11 +23,15 @@ namespace BECore {
     constexpr uint32_t kDraw2DPositionLocation = 0;
     constexpr uint32_t kDraw2DColorLocation = 1;
     constexpr uint32_t kDraw2DUvLocation = 2;
+    /// The inputs a sprite shader reads besides them: SpriteVertexData
+    constexpr uint32_t kSprite2DBoundsLocation = 3;
+    constexpr uint32_t kSprite2DValuesLocation = 4;
 
-    /// The one constant block of the 2D path, in ConstantsSlot::Frame, as Draw2D.slang reads it
+    /// The one constant block of the 2D path, in ConstantsSlot::Frame, as Draw2D.slang and Sprite2D.slangh read it
     struct Draw2DConstants {
         Mat4 projection;  ///< output pixels, Y down, to clip space
-        Vec4 options;     ///< x: 1 where the vertex colors are made linear (an sRGB target), else 0; the rest is not read
+        /// x: 1 where the vertex colors are made linear (an sRGB target), else 0; y: game time in seconds, which a sprite shader animates by
+        Vec4 options;
     };
 
     static_assert(sizeof(Draw2DConstants) % kConstantsAlignment == 0);
@@ -51,9 +55,13 @@ namespace BECore {
         /// The description of the pipeline of @p blend (the shader `Draw2D`, the GeometryVertex layout)
         [[nodiscard]] static PipelineDesc MakePipelineDesc(BlendMode blend);
 
+        /// The description of the pipeline of the sprite shader @p shader (one that includes `Sprite2D.slangh`): SpriteGpuVertex, the Frame block
+        /// of the 2D path and a Draw block of @p drawConstantsSize bytes, the material's
+        [[nodiscard]] static PipelineDesc MakeSpritePipelineDesc(ShaderId shader, BlendMode blend, uint32_t drawConstantsSize);
+
         /// The constants of a target of @p width x @p height pixels; @p srgbTarget: it encodes on write, so the colors, which are sRGB values,
-        /// are made linear first. Another target gets them as they are
-        [[nodiscard]] static Draw2DConstants MakeConstants(uint32_t width, uint32_t height, bool srgbTarget);
+        /// are made linear first. Another target gets them as they are. @p gameTime is in seconds
+        [[nodiscard]] static Draw2DConstants MakeConstants(uint32_t width, uint32_t height, bool srgbTarget, float gameTime = 0.0f);
 
         /// The draws that follow go into a pass nothing of the painter's is bound in, into a target as MakeConstants() takes it
         void NewPass(uint32_t width, uint32_t height, bool srgbTarget);

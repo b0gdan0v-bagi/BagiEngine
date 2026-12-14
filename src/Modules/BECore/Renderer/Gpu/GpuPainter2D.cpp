@@ -7,6 +7,8 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/RenderBatch.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
+#include <BECore/Renderer/SpriteVertexData.h>
+#include <BECore/Time/Time.h>
 
 namespace BECore {
 
@@ -35,6 +37,16 @@ namespace BECore {
             return layout;
         }
 
+        /// The layout of SpriteGpuVertex: a GeometryVertex with SpriteVertexData behind it
+        VertexLayout MakeSpriteVertexLayout() {
+            VertexLayout layout = MakeGeometryVertexLayout();
+            layout.stride = sizeof(SpriteGpuVertex);
+            constexpr auto kData = static_cast<uint32_t>(offsetof(SpriteGpuVertex, data));
+            layout.AddAttribute(kSprite2DBoundsLocation, VertexFormat::Float4, kData + offsetof(SpriteVertexData, bounds));
+            layout.AddAttribute(kSprite2DValuesLocation, VertexFormat::Float4, kData + offsetof(SpriteVertexData, values));
+            return layout;
+        }
+
         bool IsSame(const GpuPixelRect& a, const GpuPixelRect& b) {
             return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height;
         }
@@ -51,15 +63,26 @@ namespace BECore {
         return desc;
     }
 
-    Draw2DConstants GpuPainter2D::MakeConstants(uint32_t width, uint32_t height, bool srgbTarget) {
+    PipelineDesc GpuPainter2D::MakeSpritePipelineDesc(ShaderId shader, BlendMode blend, uint32_t drawConstantsSize) {
+        PipelineDesc desc;
+        desc.shader = shader;
+        desc.vertexLayout = MakeSpriteVertexLayout();
+        desc.blend = blend;
+        desc.frameConstantsSize = sizeof(Draw2DConstants);
+        desc.drawConstantsSize = drawConstantsSize;
+        desc.debugName = shader;
+        return desc;
+    }
+
+    Draw2DConstants GpuPainter2D::MakeConstants(uint32_t width, uint32_t height, bool srgbTarget, float gameTime) {
         // The bottom edge is the far end of the pixels, since their Y points down
-        return {Mat4::Orthographic(0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, kNearPlane, kFarPlane), Vec4(srgbTarget ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f)};
+        return {Mat4::Orthographic(0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, kNearPlane, kFarPlane), Vec4(srgbTarget ? 1.0f : 0.0f, gameTime, 0.0f, 0.0f)};
     }
 
     void GpuPainter2D::NewPass(uint32_t width, uint32_t height, bool srgbTarget) {
         _width = width;
         _height = height;
-        _constants = MakeConstants(width, height, srgbTarget);
+        _constants = MakeConstants(width, height, srgbTarget, static_cast<float>(CoreManager::GetTime().GetTotalTime()));
         _bound = {};
     }
 
