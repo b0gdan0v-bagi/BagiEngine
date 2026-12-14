@@ -15,6 +15,7 @@
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/Spatial/ModelRendererComponent.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenSessionControl.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
@@ -139,6 +140,9 @@ namespace BECore {
         if (variant->IsAudio()) {
             return std::unexpected(ControlError{String(kAcceptFailedCode), String("a sound is accepted as a clip (name or clip), not a sprite")});
         }
+        if (variant->IsModel()) {
+            return std::unexpected(ControlError{String(kAcceptFailedCode), String("a model is accepted by name, not as a sprite")});
+        }
         if (_acceptor == nullptr) {
             return std::unexpected(ControlError{String(kAcceptFailedCode), String("accepting is not available here")});
         }
@@ -164,7 +168,7 @@ namespace BECore {
             return std::unexpected(ControlError{String(kNoVariantCode), Format("the current run has no sound of seed {}", seed)});
         }
         if (!variant->IsAudio()) {
-            return std::unexpected(ControlError{String(kAcceptFailedCode), String("an image is accepted as a sprite, not a clip")});
+            return std::unexpected(ControlError{String(kAcceptFailedCode), String(variant->IsModel() ? "a model is accepted by name, not as a clip" : "an image is accepted as a sprite, not a clip")});
         }
         if (_soundAcceptor == nullptr) {
             return std::unexpected(ControlError{String(kAcceptFailedCode), String("accepting a sound is not available here")});
@@ -179,6 +183,31 @@ namespace BECore {
         auto accepted = _soundAcceptor(*variant, target, settings, node);
         if (accepted && node != nullptr) {
             ReportUsedOn<AudioSourceComponent>(_registeredOn, *node, "clip");
+        }
+        return accepted;
+    }
+
+    std::expected<ArtGenAcceptAnswer, ControlError> ArtGenSession::AcceptModel(int64_t seed, StringView name, bool useOnSelected) {
+        const ArtGenVariant* variant = FindVariant(seed);
+        if (variant == nullptr) {
+            return std::unexpected(ControlError{String(kNoVariantCode), Format("the current run has no model of seed {}", seed)});
+        }
+        if (!variant->IsModel()) {
+            return std::unexpected(ControlError{String(kAcceptFailedCode), String("only a model is accepted as a model")});
+        }
+        if (_modelAcceptor == nullptr) {
+            return std::unexpected(ControlError{String(kAcceptFailedCode), String("accepting a model is not available here")});
+        }
+        SceneNode* node = nullptr;
+        if (useOnSelected) {
+            node = GetSelectedNodeIfAlive();
+            if (node == nullptr) {
+                return std::unexpected(ControlError{String(kAcceptFailedCode), String("no node is selected in the scene editor")});
+            }
+        }
+        auto accepted = _modelAcceptor(*variant, name, node);
+        if (accepted && node != nullptr) {
+            ReportUsedOn<ModelRendererComponent>(_registeredOn, *node, "model");
         }
         return accepted;
     }
@@ -216,14 +245,15 @@ namespace BECore {
             "artgen_accept",
             ControlMethodInfo{
                 "Makes an image of the current run a sprite of the game (trimmed to what is drawn and downscaled, a PNG into assets/artgen, "
-                "TextureLibrary entry, reload), or a sound a clip (processed, a WAV into assets/artgen or over a clip path of the game, reload)",
-                {ControlParamInfo{"seed", "integer", true, "the seed of the image or sound (artgen_state.run.variants)"},
+                "TextureLibrary entry, reload), a sound a clip (processed, a WAV into assets/artgen or over a clip path of the game, reload), or a "
+                "model a .glb of the game (checked by the engine, into assets/artgen, reload)",
+                {ControlParamInfo{"seed", "integer", true, "the seed of the image, sound or model (artgen_state.run.variants)"},
                  ControlParamInfo{"sprite", "string", false, "an image: the sprite name, 1 to 64 of A-Z a-z 0-9 _ -"},
                  ControlParamInfo{"image", "object", false,
                                   "an image: trim, padding (percent, 0 to 25), maxSize (pixels, 0 or 16 to 4096); a missing key keeps the preset's value (its accept key, else the "
                                   "defaults)"},
                  ControlParamInfo{"atlas", "string", false, "an image: the atlas group the sprite joins and packs into; \"\" for none; missing keeps the preset's atlas key (none when it has none)"},
-                 ControlParamInfo{"name", "string", false, "a sound: the clip assets/artgen/<name>.wav"},
+                 ControlParamInfo{"name", "string", false, "a sound: the clip assets/artgen/<name>.wav; a model (required, 1 to 64 of A-Z a-z 0-9 _ -): assets/artgen/<name>.glb"},
                  ControlParamInfo{"clip", "string", false, "a sound: instead of name, the game's clip to replace (assets/.../x.wav)"},
                  ControlParamInfo{"sound", "object", false, "a sound: mono, trimDb, maxSeconds, sampleRate, fadeInMs, fadeOutMs, peakDb (null: off)"},
                  ControlParamInfo{"useOnSelected", "boolean", false, "also put it on the node selected in the scene editor"}}});
@@ -906,6 +936,16 @@ namespace BECore {
         }
         const bool useOnSelected = use && use->AsBool().value_or(false);
         const ArtGenVariant* variant = FindVariant(*seed);
+        if (variant != nullptr && variant->IsModel()) {
+            if (IsGiven(params, "sprite") || IsGiven(params, "clip")) {
+                return std::unexpected(MakeError(kAcceptFailedCode, String("a model is accepted by name, not as a sprite or a clip")));
+            }
+            const auto name = GetParamString(params, "name");
+            if (!name) {
+                return std::unexpected(InvalidParams("'name' (string) is required for a model"));
+            }
+            return AcceptModel(*seed, *name, useOnSelected);
+        }
         if (variant != nullptr && variant->IsAudio()) {
             ArtGenSoundTarget target;
             target.name = GetParamString(params, "name").value_or(String());

@@ -9,6 +9,9 @@ namespace BECore {
     class ArtGenPresetForm;
     struct ArtGenWorkflowInput;
 
+    /// The tip of the dice of a sound's and a model's row
+    inline constexpr const char* kArtGenSeedDiceTip = "Use this seed for the next Generate";
+
     /**
      * @brief The drawers of `GeneratePanel.xml` that the format cannot say
      *
@@ -18,6 +21,7 @@ namespace BECore {
      * session's reference slot. `artgenVariants`: the grid of the run's variants (thumbnails on a checkerboard, the drag source of an image, the
      * verdict mark, the seed with its dice, Use as reference on the picked one); a click is noted in the model and applied in its `EndUpdate`.
      * `artgenSounds`: a row per sound variant (Play / Stop, the waveform that picks it, its seed, length and peak, the dice), noted the same way.
+     * `artgenModels`: the list and preview of a run of models (`ArtGenModelSlot`).
      * `artgenSetTab`: the Set tab (`ArtGenSetPanel::DrawSetTab`) with the model's form and player; the model gives the tab's pictures and sound back
      * after a frame that did not draw it.
      */
@@ -33,6 +37,7 @@ namespace BECore {
         void DrawReferencePicture();
         void DrawVariants();
         void DrawSounds();
+        void DrawModels();
         void DrawSetTab();
 
         /// Where an input's value comes from while the preset sets none, said by its tooltips
@@ -47,6 +52,7 @@ namespace BECore {
         PanelSlotHandle _referencePicture;
         PanelSlotHandle _variants;
         PanelSlotHandle _sounds;
+        PanelSlotHandle _models;
         PanelSlotHandle _setTab;
     };
 

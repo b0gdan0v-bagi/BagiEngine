@@ -59,7 +59,7 @@ namespace BECore::Tests {
             return names;
         }
 
-        constexpr StringView kUnreadableTip = "Checks could not read the picture";
+        constexpr StringView kUnreadableTip = "Checks gave no verdict";
 
         // The keys of provenance_of around the checks of a real record
         constexpr StringView kRealRecord =
@@ -88,6 +88,12 @@ namespace BECore::Tests {
             const ArtGenVerdict verdict = VerdictOf(Format(R"({{"checks":{{"passed":false,"failed":["{}"]}}}})", name));
             EXPECT_TRUE(Contains(verdict.tip, " (")) << name;
         }
+    }
+
+    TEST(ArtGenVerdictTest, ARefusedModelSaysWhatTheEngineSaid) {
+        const ArtGenVerdict verdict = VerdictOf(R"({"checks":{"passed":false,"failed":["import"],"error":"a sparse accessor"}})");
+        EXPECT_EQ(verdict.kind, ArtGenVerdictKind::Failed);
+        EXPECT_EQ(verdict.tip, "Checks failed: import (the engine cannot read the model): a sparse accessor");
     }
 
     TEST(ArtGenVerdictTest, AnUnknownNameIsShownAsItIs) {
@@ -124,7 +130,7 @@ namespace BECore::Tests {
     TEST(ArtGenVerdictTest, UnreadableHasTheServicesError) {
         const ArtGenVerdict verdict = VerdictOf(R"({"checks":{"passed":null,"error":"not a PNG"}})");
         EXPECT_EQ(verdict.kind, ArtGenVerdictKind::Unreadable);
-        EXPECT_EQ(verdict.tip, "Checks could not read the picture: not a PNG");
+        EXPECT_EQ(verdict.tip, "Checks gave no verdict: not a PNG");
     }
 
     TEST(ArtGenVerdictTest, UnreadableWithoutAnErrorHasTheFixedText) {

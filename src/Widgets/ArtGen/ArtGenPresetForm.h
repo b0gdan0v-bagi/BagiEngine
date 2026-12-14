@@ -17,7 +17,7 @@ namespace BECore {
     struct ArtGenWorkflow {
         String name;
         String source;  // "game" or "engine"
-        String kind;    // what it makes: "image" or "audio"
+        String kind;    // what it makes: "image", "audio" or "model"
         String error;
         Vector<ArtGenWorkflowInput> inputs;
 
@@ -35,7 +35,7 @@ namespace BECore {
         String name;
         String title;
         String source;
-        String kind;  // "image" or "audio": its workflow's
+        String kind;  // "image", "audio" or "model": its workflow's
         String error;
         String data;
         String provider = String(kArtGenDefaultProvider);  // what makes its files
@@ -193,6 +193,8 @@ namespace BECore {
         bool ReadReference(JsonView value);
         /// Drops the params that have none of @p inputs
         void KeepParams(const Vector<ArtGenWorkflowInput>& inputs);
+        /// A model preset refuses these and its Settings show none of them, so they could not be removed by hand
+        void DropPictureKeys();
 
         bool _holdsPreset = false;
         String _provider = String(kArtGenDefaultProvider);

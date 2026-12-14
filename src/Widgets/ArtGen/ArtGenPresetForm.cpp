@@ -5,6 +5,7 @@
 #include <BECore/Control/JsonViewOps.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
+#include <Widgets/ArtGen/Sets/ArtGenSet.h>
 
 namespace BECore {
 
@@ -423,8 +424,22 @@ namespace BECore {
             if (!described->HasSize()) {
                 width = height = 0;
             }
+            if (described->kind == kKindModel) {
+                DropPictureKeys();
+            }
         }
         Touch();
+    }
+
+    void ArtGenPresetForm::DropPictureKeys() {
+        _accept = {};
+        _acceptInFile = false;
+        _acceptAsLoaded.clear();
+        _reference.reset();
+        _regenerateExtra = 0;
+        for (const char* key : {"accept", "atlas", "checks", "reference", "regenerate"}) {
+            _extra.Erase(key);
+        }
     }
 
     void ArtGenPresetForm::SetImageAccept(const ArtGenImageSettings& settings) {

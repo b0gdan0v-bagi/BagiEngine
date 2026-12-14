@@ -5,6 +5,7 @@
 #include <BECore/FileSystem/PackagedContent.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Model/ModelCheckCommand.h>
 #include <cstdio>
 
 #ifdef PLATFORM_ANDROID
@@ -159,6 +160,16 @@ int RunApplication(int argc, const char* const* argv) {
     }
     if (cook->has_value()) {
         return BECore::Application::GetInstance().RunCook(**cook);
+    }
+
+    // The engine's verdict on a model file needs no content, window or GPU, so it answers before any of them exists
+    const auto modelCheck = BECore::ParseModelCheckArguments(BECore::CoreManager::GetCommandLine().GetArguments());
+    if (!modelCheck) {
+        std::fprintf(stderr, "%s\n", modelCheck.error().c_str());  //-NoStd: the loggers are not up, the message is the program's output
+        return BECore::kModelCheckExitUsage;
+    }
+    if (modelCheck->has_value()) {
+        return BECore::RunModelCheckCommand(**modelCheck);
     }
 
     // After the cook, which must not read an extra layer, and before the loggers open their files

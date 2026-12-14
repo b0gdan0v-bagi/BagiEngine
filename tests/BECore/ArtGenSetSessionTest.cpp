@@ -61,6 +61,7 @@ namespace BECore::Tests {
             bool image = true;
             bool withNode = false;
             bool defaultSettings = true;
+            bool model = false;
         };
         Vector<AcceptedRow> gAccepted;
         String gFailOn;  // a row of this name is refused by the fake acceptors
@@ -173,6 +174,14 @@ namespace BECore::Tests {
             return Answer(variant, target.name, false, node != nullptr, settings == ArtGenSoundSettings{} && target.clip.empty());
         }
 
+        std::expected<ArtGenAcceptAnswer, ControlError> FakeModelAcceptor(const ArtGenVariant& variant, StringView name, SceneNode* node) {
+            auto answer = Answer(variant, name, false, node != nullptr, true);
+            if (answer) {
+                gAccepted.back().model = true;
+            }
+            return answer;
+        }
+
     }  // namespace
 
     class ArtGenSetSessionTest : public ::testing::Test {
@@ -186,6 +195,7 @@ namespace BECore::Tests {
             session.RegisterControl(service);
             session.SetAcceptor(&FakeAcceptor);
             session.SetSoundAcceptor(&FakeSoundAcceptor);
+            session.SetModelAcceptor(&FakeModelAcceptor);
             session.SetKeeper(&FakeKeeper);
             session.SetFrameMeasurer(&FakeMeasurer);
             session.SetAtlasPacker(&FakePacker);
@@ -271,7 +281,7 @@ namespace BECore::Tests {
             const int64_t seed = Require(IntOf(request, "seed"));
             const String outDir = StringOf(request, "outDir");
             const String name = StringOf(request, "name");
-            const StringView extension = kind == "audio" ? "flac" : "png";
+            const StringView extension = kind == "audio" ? "flac" : (kind == "model" ? "glb" : "png");
             if (status == "ok") {
                 const int64_t count = Require(IntOf(request, "count"));
                 for (int64_t i = 0; i < count; ++i) {
@@ -1571,6 +1581,48 @@ namespace BECore::Tests {
         ASSERT_EQ(gAccepted.size(), 1u);
         EXPECT_EQ(gAccepted[0].name, "a");
         EXPECT_EQ(OnDisk("again").jobs[0].pick, Optional<int64_t>(kSetSeed));
+    }
+
+    TEST_F(ArtGenSetSessionTest, ASetOfModelsIsPickedByHandAndWrittenByTheModelAcceptor) {
+        Call("artgen_poll", R"({"generator":"fake","presets":[{"kind":"model","name":"crate","title":"crate"}],"state":"ready"})");
+        ArtGenSetRequest request;
+        request.preset = "crate";
+        request.subjects = Require(ParseArtGenSubjects("barrel\nbox"));
+        request.count = 2;
+        request.seed = kSetSeed;
+        request.name = "props";
+        ASSERT_TRUE(session.EnqueueSet(request).has_value());
+        ASSERT_NO_FATAL_FAILURE(RunAll("model"));
+        EXPECT_EQ(OnDisk("props").kind, "model");
+        ASSERT_EQ(session.PickVariant("props", "barrel", kSetSeed), ArtGenSetEdit::Ok);
+        ASSERT_NO_FATAL_FAILURE(MakeFiles("props"));
+
+        const ControlReply refused = AcceptAllCall("props");
+        EXPECT_EQ(refused.ErrorCode(), "artgen_set_incomplete");
+        EXPECT_NE(refused.ErrorMessage().find("not picked: box"), String::npos) << "no first variant is taken for the person";
+
+        ASSERT_EQ(session.PickVariant("props", "box", kSetSeed + 1), ArtGenSetEdit::Ok);
+        ASSERT_EQ(AcceptAllCall("props").ErrorCode(), "");
+        ASSERT_EQ(gAccepted.size(), 2u);
+        EXPECT_TRUE(gAccepted[0].model && gAccepted[1].model);
+        EXPECT_EQ(gAccepted[0].name, "barrel");
+        EXPECT_EQ(gAccepted[1].seed, kSetSeed + 1);
+        EXPECT_EQ(gEvents, (Vector<String>{"accept barrel", "accept box"})) << "no library batch and no atlas";
+        EXPECT_TRUE(gMeasures.empty());
+        EXPECT_FALSE(Require(session.FindSet("props")).processing.has_value()) << "no frame";
+
+        gAccepted.clear();
+        EXPECT_EQ(session.PickVariant("props", "barrel", kSetSeed + 1), ArtGenSetEdit::Ok);
+        ASSERT_EQ(gAccepted.size(), 1u);
+        EXPECT_TRUE(gAccepted[0].model) << "a live row switches through the model acceptor";
+
+        const auto sprite = session.AcceptSetVariant("props", "barrel", kSetSeed, "x");
+        ASSERT_FALSE(sprite.has_value());
+        EXPECT_NE(sprite.error().message.find("a model is not a sprite"), String::npos);
+
+        EXPECT_TRUE(session.KeepSet("props").has_value());
+        ASSERT_EQ(gKept.size(), 2u);
+        EXPECT_EQ(gKept[0].kind, "model");
     }
 
     TEST_F(ArtGenSetSessionTest, ASoundRowSwitchesThroughTheSoundAcceptor) {

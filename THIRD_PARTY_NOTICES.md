@@ -120,6 +120,8 @@ reference (`install --style`) adds the IP-Adapter model (Apache 2.0) and its CLI
 `ComfyUI_IPAdapter_plus` (GPL-3.0): ComfyUI, itself GPL-3.0, loads it from its own `custom_nodes/` folder after a `git` fetch at a pinned
 commit; it is never linked, copied into this repository or shipped. The structure reference (`install --structure`) adds the canny ControlNet for SDXL (xinsir, Apache 2.0), a model file the owner downloads and ComfyUI's own nodes run: it is never copied into this repository or shipped. The provenance file next to every generated asset names its model.
 
+A model somebody else made (`artgen.py stock`) gets its row in the game's own `THIRD_PARTY_NOTICES.md`, written by the editor's Accept, not in this file; the release build reads the game's file from the next `cmake --preset` after it first appears.
+
 ## Open points for the owner
 
 - **The Windows Vulkan loader**: the SDK version of the vendored `vulkan-1.lib` is unknown (`external/Vulkan-Loader/README.md`,

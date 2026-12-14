@@ -3,6 +3,7 @@
 #include <BECore/Math/Rect.h>
 #include <BECore/PoolString/StaticPoolString.h>
 #include <BECore/Types/Types.h>
+#include <Common/GlbBuilder.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -32,6 +33,21 @@ namespace BECore::Tests {
             image.pixels[i * kBytesPerPixel + 3] = kOpaque;
         }
         return image;
+    }
+
+    /// The bytes of a `.glb` of @p triangles triangles with no normals, so the engine holds three vertices for each
+    inline String MakeTriangleModelBytes(size_t triangles) {
+        Vector<float> positions;
+        for (size_t i = 0; i < triangles; ++i) {
+            const float x = static_cast<float>(i);
+            for (const float value : {x, 0.0f, 0.0f, x + 1.0f, 0.0f, 0.0f, x, 1.0f, 0.0f}) {
+                positions.push_back(value);
+            }
+        }
+        GlbBuilder glb;
+        const uint32_t accessor = glb.Accessor<float>("VEC3", Span<const float>(positions.data(), positions.size()));
+        const Vector<uint8_t> bytes = glb.Build(Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}}}}]}}],"nodes":[{{"mesh":0}}])", accessor));
+        return String(reinterpret_cast<const char*>(bytes.data()), bytes.size());
     }
 
     /// True when every pixel of the rect @p at of @p atlas has the colour of a MakeSolid image

@@ -11,7 +11,7 @@ namespace BECore {
         return FindEngineScript(configLayers, kArtGenBridgeScript);
     }
 
-    Vector<String> BuildBridgeLaunch(StringView python, StringView script, uint16_t port, StringView log) {
+    Vector<String> BuildBridgeLaunch(StringView python, StringView script, uint16_t port, StringView log, StringView engine) {
         Vector<String> arguments;
         arguments.push_back(String(python));
         arguments.push_back(String(script));
@@ -20,13 +20,17 @@ namespace BECore {
         arguments.push_back(String("--exit-with-editor"));
         arguments.push_back(String("--log"));
         arguments.push_back(String(log));
+        if (!engine.empty()) {
+            arguments.push_back(String("--engine"));
+            arguments.push_back(String(engine));
+        }
         return arguments;
     }
 
-    bool LaunchArtGenBridge(const Path& script, uint16_t port, const Path& log, String& error) {
+    bool LaunchArtGenBridge(const Path& script, uint16_t port, const Path& log, String& error, StringView engine) {
         error.clear();
         const String python = EnginePython();
-        const Vector<String> arguments = BuildBridgeLaunch(python, script.View(), port, log.View());
+        const Vector<String> arguments = BuildBridgeLaunch(python, script.View(), port, log.View(), engine);
         Vector<const char*> argv;
         argv.reserve(arguments.size() + 1);
         for (const String& argument : arguments) {

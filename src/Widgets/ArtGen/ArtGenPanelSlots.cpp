@@ -20,9 +20,9 @@ namespace BECore {
         constexpr StringView kVariantsSlotName = "artgenVariants";
         constexpr float kThumbnailSize = 160.0f;
         constexpr StringView kSoundsSlotName = "artgenSounds";
+        constexpr StringView kModelsSlotName = "artgenModels";
         constexpr StringView kSetTabSlotName = "artgenSetTab";
         constexpr const char* kDiceTip = "Use this seed for the next Generate (with another subject, a close picture)";
-        constexpr const char* kSoundDiceTip = "Use this seed for the next Generate";
         constexpr float kWaveformWidth = 220.0f;
         constexpr float kWaveformHeight = 40.0f;
 
@@ -50,6 +50,7 @@ namespace BECore {
         _referencePicture = slots.Register(kReferencePictureSlotName, [this] { DrawReferencePicture(); });
         _variants = slots.Register(kVariantsSlotName, [this] { DrawVariants(); });
         _sounds = slots.Register(kSoundsSlotName, [this] { DrawSounds(); });
+        _models = slots.Register(kModelsSlotName, [this] { DrawModels(); });
         _setTab = slots.Register(kSetTabSlotName, [this] { DrawSetTab(); });
     }
 
@@ -103,12 +104,16 @@ namespace BECore {
             }
             ImGui::EndGroup();
             ImGui::SameLine();
-            if (IconButton(ICON_LC_DICES, kSoundDiceTip, "##seed")) {
+            if (IconButton(ICON_LC_DICES, kArtGenSeedDiceTip, "##seed")) {
                 _model.NoteDice(variant.seed);
             }
             ImGui::PopID();
         }
         ImGui::EndChild();
+    }
+
+    void ArtGenPanelSlots::DrawModels() {
+        _model._models.Draw(_model, _model._verdicts);
     }
 
     void ArtGenPanelSlots::DrawReferencePicture() {

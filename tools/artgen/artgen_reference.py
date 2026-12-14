@@ -131,7 +131,7 @@ def images_of(reference):
 
 def reference_of(preset, request_reference):
     """The reference of a run: the request's replaces the preset's whole (no key-by-key merge); None when neither has one. A
-    sound has none."""
+    preset of no image has none."""
     import artgen_providers  # a provider's module builds on this one
 
     if request_reference is not None:
@@ -140,7 +140,8 @@ def reference_of(preset, request_reference):
     else:
         reference = preset.reference
     if reference is not None and preset.kind != artgen_preset.KIND_IMAGE:
-        raise artgen_preset.PresetError(f"the preset '{preset.name}' makes a sound, which has no reference")
+        made = "a sound" if preset.kind == artgen_preset.KIND_AUDIO else f"a {preset.kind}"
+        raise artgen_preset.PresetError(f"the preset '{preset.name}' makes {made}, which has no reference")
     return reference
 
 

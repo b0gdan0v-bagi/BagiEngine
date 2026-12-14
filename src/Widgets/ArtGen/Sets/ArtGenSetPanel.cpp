@@ -62,10 +62,18 @@ namespace BECore {
         constexpr const char* kRetryJobTip = "Put this job back in the queue; its earlier images are dropped";
         // A row's thumbnail is smaller than the Generate grid's, so a row of four fits the panel
         constexpr float kThumbnailSize = 112.0f;
+        constexpr float kPreviewHeightEm = 14.0f;
         // The verdict's mark: a square of this many ems in the thumbnail's top-right corner, over a backing of the window colour
         constexpr float kVerdictMarkEm = 1.5f;
         constexpr float kVerdictMarkBackingAlpha = 0.7f;
         constexpr float kVerdictMarkRounding = 3.0f;
+
+        const char* IconOfSetKind(StringView kind) {
+            if (kind == kKindAudio) {
+                return ICON_LC_AUDIO_LINES;
+            }
+            return kind == kKindModel ? ICON_LC_BOX : ICON_LC_IMAGE;
+        }
 
         const char* IconOfState(ArtGenSetJobState state) {
             switch (state) {
@@ -261,7 +269,7 @@ namespace BECore {
 
     void FormatArtGenQueueReference(const Optional<ArtGenReference>& slot, bool makesImages, bool takesWeight, char* out, size_t size) {
         if (!makesImages) {
-            std::snprintf(out, size, "No reference: a sound takes none.");
+            std::snprintf(out, size, "No reference: a sound and a model take none.");
         } else if (!slot) {
             std::snprintf(out, size, "No reference: the preset's own reference applies, if it has one. Use as reference fills the slot.");
         } else {
@@ -469,7 +477,7 @@ namespace BECore {
                 at.x += ImGui::CalcTextSize(text).x + style.ItemSpacing.x;
             };
             char name[kLabelSize];
-            std::snprintf(name, sizeof(name), "%s %s", set.kind == kKindAudio ? ICON_LC_AUDIO_LINES : ICON_LC_IMAGE, set.name.c_str());
+            std::snprintf(name, sizeof(name), "%s %s", IconOfSetKind(StringView(set.kind)), set.name.c_str());
             put(name, ImGui::GetColorU32(ImGuiCol_Text));
             put(set.preset.c_str(), ImGui::GetColorU32(palette.textDisabled));
             char summary[kLabelSize];
@@ -486,7 +494,7 @@ namespace BECore {
         const bool active = IsActive(set);
         const int32_t failedOrCancelled = CountJobs(set, ArtGenSetJobState::Failed) + CountJobs(set, ArtGenSetJobState::Cancelled);
 
-        ImGui::Text("%s %s", set.kind == kKindAudio ? ICON_LC_AUDIO_LINES : ICON_LC_IMAGE, set.name.c_str());
+        ImGui::Text("%s %s", IconOfSetKind(StringView(set.kind)), set.name.c_str());
         ImGui::SameLine();
         ImGui::TextDisabled("%s", set.preset.c_str());
         if (set.reference) {
@@ -548,6 +556,22 @@ namespace BECore {
             _acceptMessage = reply ? DescribeMore(*reply) : reply.error().message;
         }
         ImGui::EndDisabled();
+    }
+
+    void ArtGenSetPanel::DrawModelPreview(const ArtGenSet& set) {
+        // A Retry drops the variants and writes new files under the same paths, so a variant that left the row is let go
+        if (_viewedJob && (*_viewedJob >= set.jobs.size() || FindVariant(set.jobs[*_viewedJob], _viewedSeed) == nullptr)) {
+            _viewedJob.reset();
+            _viewedPath.clear();
+        }
+        _modelView.Show(StringView(_viewedPath));
+        if (set.kind != kKindModel) {
+            return;
+        }
+        if (_viewedPath.empty()) {
+            ImGui::TextDisabled("Click a model to see it here");
+        }
+        _modelView.Draw(kPreviewHeightEm);
     }
 
     ArtGenSetPanel::~ArtGenSetPanel() {
@@ -619,7 +643,9 @@ namespace BECore {
                 if (StringView(variant.kind) == kKindAudio) {
                     thumb.clip = resources.Load<AudioClip>(StringView(thumb.path));
                 } else {
-                    thumb.texture = resources.Load<ITexture>(StringView(thumb.path));
+                    if (StringView(variant.kind) == kKindImage) {
+                        thumb.texture = resources.Load<ITexture>(StringView(thumb.path));
+                    }
                     // A name AbsoluteInSet refuses (`..`) gives an empty path, which reads as no verdict
                     if (!variant.provenance.empty()) {
                         thumb.verdict = ReadArtGenVerdict(AbsoluteInSet(root, StringView(set.name), StringView(variant.provenance)));
@@ -659,7 +685,10 @@ namespace BECore {
             DropThumbnails();
             _loadedSet = set.name;
             _acceptMessage.clear();
+            _viewedJob.reset();
+            _viewedPath.clear();
         }
+        DrawModelPreview(set);
         _rows.resize(set.jobs.size());
         ++_frame;
         // The one place a frame asks who owns each row's name: the rows, their cells and the footer use these answers
@@ -679,7 +708,7 @@ namespace BECore {
 
         const ImGuiStyle& style = ImGui::GetStyle();
         const float lineHeight = ImGui::GetTextLineHeightWithSpacing();
-        const bool frameLine = set.kind != kKindAudio && (set.processing || IsLegacyAccepted(set));
+        const bool frameLine = set.kind == kKindImage && (set.processing || IsLegacyAccepted(set));
         const float footerHeight = ImGui::GetFrameHeightWithSpacing() + (_acceptMessage.empty() ? 0.0f : lineHeight) + (frameLine ? lineHeight * kFrameLineCount : 0.0f);
         const float rowsHeight = std::max(ImGui::GetContentRegionAvail().y - footerHeight, lineHeight * kRowsMinLines);
         ImGui::BeginChild("##setRows", ImVec2(0.0f, rowsHeight));
@@ -735,7 +764,7 @@ namespace BECore {
         row.statusNewer = String(newerName);
         row.statusKind = set.kind;
         const String file = ArtGenGameFile(name, set.kind);
-        const bool image = set.kind != kKindAudio;
+        const bool image = set.kind == kKindImage;
         switch (status) {
             case ArtGenRowStatus::NotInGame:
                 row.statusLine = Format("Not in the game. Accept all writes {}", file);
@@ -835,7 +864,7 @@ namespace BECore {
                     ImGui::EndDisabled();
                 }
                 // The sprite in the game under the row's name, not the draft: a replaced row's name belongs to another set
-                if (set.kind != kKindAudio && job.accepted && status != ArtGenRowStatus::Replaced) {
+                if (set.kind == kKindImage && job.accepted && status != ArtGenRowStatus::Replaced) {
                     ImGui::SameLine();
                     if (IconButton(ICON_LC_IMAGE_PLUS, kArtGenUseAsReferenceTip, "##referenceSprite")) {
                         session.SetReferenceSlot(ArtGenReferenceOfSprite(StringView(job.accepted->as)));
@@ -862,13 +891,15 @@ namespace BECore {
         const ArtGenSetVariant& variant = job.variants[variantIndex];
         const Thumb* thumb = FindThumb(_rows[jobIndex], variant.seed);
         const bool audio = StringView(variant.kind) == kKindAudio;
+        const bool model = StringView(variant.kind) == kKindModel;
+        const bool image = !audio && !model;
         const bool missing = thumb != nullptr && thumb->missing;
 
         ImGui::PushID(static_cast<int>(variantIndex));
         ImGui::BeginGroup();
         const ImVec2 origin = ImGui::GetCursorScreenPos();
         // A picture that is on disk can be a reference; its button sits over the tile, like the sound's play button
-        const bool offerReference = !audio && thumb != nullptr && !thumb->missing && !thumb->path.empty();
+        const bool offerReference = image && thumb != nullptr && !thumb->missing && !thumb->path.empty();
         if (audio || offerReference) {
             ImGui::SetNextItemAllowOverlap();
         }
@@ -878,8 +909,14 @@ namespace BECore {
         const bool clicked = ImGui::InvisibleButton("##pick", ImVec2(kThumbnailSize, kThumbnailSize));
         const ITexture* texture = thumb != nullptr ? thumb->texture.Get() : nullptr;
         const bool pictureLoaded = texture != nullptr && texture->GetState() == ResourceState::Loaded;
-        if (!audio && !missing && pictureLoaded) {
+        if (image && !missing && pictureLoaded) {
             DrawArtGenVariantDragSource([&] { return MakeArtGenDragPayload(ArtGenDragKind::Image, variant.seed, StringView(set.name), StringView(job.name), StringView(job.name)); }, texture);
+        }
+        // Looking is not picking: a row that takes no pick still shows its models
+        if (clicked && model) {
+            _viewedJob = jobIndex;
+            _viewedSeed = variant.seed;
+            _viewedPath = thumb != nullptr ? thumb->path : String();
         }
         if (clicked && !kept && !replaced) {
             ArtGenSwitch write;
@@ -907,7 +944,7 @@ namespace BECore {
             drawList->AddImage(id, origin, corner);
         } else {
             drawList->AddRectFilled(origin, corner, ImGui::GetColorU32(palette.frameBg));
-            const char* icon = missing ? ICON_LC_IMAGE_OFF : (audio ? ICON_LC_AUDIO_LINES : ICON_LC_LOADER);
+            const char* icon = missing ? ICON_LC_IMAGE_OFF : (image ? ICON_LC_LOADER : IconOfSetKind(StringView(variant.kind)));
             const ImVec2 iconSize = ImGui::CalcTextSize(icon);
             const ImVec2 at(origin.x + (kThumbnailSize - iconSize.x) * 0.5f, origin.y + (kThumbnailSize - iconSize.y) * 0.5f);
             drawList->AddText(at, ImGui::GetColorU32(missing ? palette.warning : palette.textDisabled), icon);
@@ -974,6 +1011,8 @@ namespace BECore {
             blocker = "A job failed or was cancelled: retry it first";
         } else if (set.kind == kKindAudio && picked != total) {
             blocker = "Listen and pick a variant of every row first";
+        } else if (set.kind == kKindModel && picked != total) {
+            blocker = "Look and pick a variant of every row first";
         } else if (kept + replacedRows == total) {
             blocker = "Every row is kept or replaced by a newer set";
         }
@@ -1015,7 +1054,7 @@ namespace BECore {
             _acceptMessage = result ? Format("Kept {} row(s)", result->kept.size()) : result.error().message;
         }
         ImGui::EndDisabled();
-        if (set.kind != kKindAudio) {
+        if (set.kind == kKindImage) {
             if (set.processing) {
                 const ArtGenImageFrame& frame = set.processing->frame;
                 ImGui::PushTextWrapPos(0.0f);

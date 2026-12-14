@@ -102,10 +102,11 @@ namespace BECore {
     };
 
     /**
-     * @brief What an accept of an image or a sound answered: `artgen_accept`, the `switched` of `artgen_pick` and, as the parent of a row,
-     * `artgen_accept_set`. One flat struct, every member `Optional`, because the two kinds share nothing but `usedOn`: exactly one group is set.
+     * @brief What an accept of an image, a sound or a model answered: `artgen_accept`, the `switched` of `artgen_pick` and, as the parent of a row,
+     * `artgen_accept_set`. One flat struct, every member `Optional`, because the kinds share nothing but `usedOn`: exactly one group is set.
      * An image has `sprite, texturePath, png, width, height, processing, reloadedSprites, atlasGroup, atlas`; a sound has `clip, wav, sampleRate,
-     * channels, seconds, peakDb, reloadedSources`. `usedOn` (the node's name) is present only when the accept put it on a node.
+     * channels, seconds, peakDb, reloadedSources`; a model has `model, file, reloadedModels` and the counts of `ModelCounts` (the artgen CLI prints
+     * `file` and `triangles`). `usedOn` (the node's name) is present only when the accept put it on a node.
      * `atlasGroup` is the group the sprite joined and `atlas` the file that was packed; `atlas` stays absent while a pack is deferred.
      */
     struct ArtGenAcceptAnswer {
@@ -115,17 +116,28 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<String> atlasGroup;
         BE_REFLECT_FIELD Optional<uint32_t> channels;
         BE_REFLECT_FIELD Optional<String> clip;
+        BE_REFLECT_FIELD Optional<uint32_t> clips;
+        BE_REFLECT_FIELD Optional<String> file;
         BE_REFLECT_FIELD Optional<uint32_t> height;
+        BE_REFLECT_FIELD Optional<uint32_t> images;
+        BE_REFLECT_FIELD Optional<uint32_t> joints;
+        BE_REFLECT_FIELD Optional<uint32_t> materials;
+        BE_REFLECT_FIELD Optional<uint32_t> meshes;
+        BE_REFLECT_FIELD Optional<String> model;
         BE_REFLECT_FIELD Optional<double> peakDb;
         BE_REFLECT_FIELD Optional<String> png;
         BE_REFLECT_FIELD Optional<ArtGenProcessingAnswer> processing;
+        BE_REFLECT_FIELD Optional<uint32_t> reloadedModels;
         BE_REFLECT_FIELD Optional<uint32_t> reloadedSources;
         BE_REFLECT_FIELD Optional<uint32_t> reloadedSprites;
         BE_REFLECT_FIELD Optional<uint32_t> sampleRate;
         BE_REFLECT_FIELD Optional<double> seconds;
+        BE_REFLECT_FIELD Optional<uint32_t> skins;
         BE_REFLECT_FIELD Optional<String> sprite;
         BE_REFLECT_FIELD Optional<String> texturePath;
+        BE_REFLECT_FIELD Optional<uint32_t> triangles;
         BE_REFLECT_FIELD Optional<String> usedOn;
+        BE_REFLECT_FIELD Optional<uint32_t> vertices;
         BE_REFLECT_FIELD Optional<String> wav;
         BE_REFLECT_FIELD Optional<uint32_t> width;
     };

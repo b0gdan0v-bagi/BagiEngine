@@ -8,14 +8,20 @@ The art generation service on the command line (tools/artgen/CLAUDE.md). Standar
                                             [--count 4] [--seed N] [--out <folder>] [--name <stem>] [--json]
                                             [--min-pass N] [--extra N] [--max-cost USD]
                                             [--reference-image <path> [--reference-mode init] [--reference-weight 0.4]]
-    python3 tools/artgen/artgen.py check    <png>... [--preset <name or file> [--game-root <game repository>]] [--json]
+                                            [--engine <a game executable>]
+    python3 tools/artgen/artgen.py check    <png|glb>... [--preset <name or file> [--game-root <game repository>]] [--json]
+                                            [--engine <a game executable>]
     python3 tools/artgen/artgen.py pipeline --game-root <game repository> [--engine-dir engine] [--name artgen] [--title T]
                                             [--todo-tag TAG] [--check <pipelines.toml>]
     python3 tools/artgen/artgen.py accept   --ci-run <N> --game-root <game repository> [--exe <the game's Debug editor>]
                                             [--into <folder>] [--name a,b,c] [--replace] [--dry-run] [--bagi-ci <program>]
+    python3 tools/artgen/artgen.py stock    <file.glb> --game-root <game repository> --name <name> --title <title> --author <author>
+                                            --source <url> --licence CC0-1.0|CC-BY-3.0|CC-BY-4.0 [--exe <the game's Debug editor>]
+                                            [--replace] [--dry-run]
 
 `check` runs the cut-out checks (artgen_checks.py) on files already on disk: exit 0 when every file passes or has no alpha
-channel, 1 when one fails or cannot be read, 2 for a file or preset that cannot be opened.
+channel, 1 when one fails or cannot be read, 2 for a file or preset that cannot be opened. A `.glb` is judged by the engine
+program instead (tools/artgen/model3d/CLAUDE.md): `--engine`, else `engineProgram` of local.json, and exit 2 without one.
 
 `pipeline` prints the pipeline block `artgen` of a game's pipelines.toml from the game's own ComfyUI presets (tools/artgen/ci/CLAUDE.md;
 `--title` names the game, the folder's name by default); with `--check FILE` it says instead what of the file no longer fits the
@@ -29,6 +35,11 @@ holds either form without it.
 and the game's own headless Debug editor (`--exe`) Accepts them: the files and the library entries are the editor's, to be reviewed
 with git and committed by the person. `--dry-run` downloads and lists, no editor starts. Exit 0, 1 (a download, the editor or an
 Accept failed), 2 (a refusal: a bad name, no pick, no `--exe`, no `bagi-ci`).
+
+`stock` takes a model somebody else made into the game through the same Accept, with who made it in its provenance and, for a
+CC-BY licence, a row in the game's THIRD_PARTY_NOTICES.md (tools/artgen/model3d/CLAUDE.md). `--dry-run` checks the fields, the
+name and, with `--exe` or `engineProgram`, the file, and writes nothing. Exit 0, 1 (the editor or the Accept failed), 2 (a
+refusal: a field, the licence, the name, the file, no `--exe`).
 
 `generate` makes up to `--extra` more images (on the next seeds) while fewer than `--min-pass` pass their checks; both default to
 the preset's `regenerate`, and a run still short at the limit exits 0 (the verdicts are in the provenance).
@@ -57,11 +68,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import artgen_checks  # noqa: E402
 import artgen_ci  # noqa: E402
 import artgen_import  # noqa: E402
+import artgen_model  # noqa: E402
 import artgen_picks  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_providers  # noqa: E402
-import artgen_service  # noqa: E402
+import artgen_service
 import artgen_spend  # noqa: E402
+import artgen_stock  # noqa: E402
 from artgen_generators import Cancelled, GenerationError, GeneratorState  # noqa: E402
 
 EXIT_OK = 0
@@ -158,7 +171,7 @@ def cmd_generate(args):
     out_dir = Path(args.out) if args.out else Path(args.game_root) / "artgen" / "out"
     request = artgen_service.Request(
         preset, args.subject, args.count, args.seed, out_dir, args.name, reference_of_args(args), Path(args.game_root),
-        min_pass=args.min_pass, extra=args.extra, max_cost=args.max_cost,
+        min_pass=args.min_pass, extra=args.extra, max_cost=args.max_cost, engine_program=artgen_model.engine_program(args.engine),
     )
     cancel = threading.Event()
 
@@ -213,8 +226,13 @@ def describe_accept(pick, name, folder):
 
 
 def accepted_line(pick, name, answer):
-    written = answer.get("png") or answer.get("wav")
-    size = f"{answer['width']}x{answer['height']}" if "width" in answer else f"{answer.get('seconds', 0):.2f} s"
+    written = answer.get("png") or answer.get("wav") or answer.get("file")
+    if "width" in answer:
+        size = f"{answer['width']}x{answer['height']}"
+    elif "triangles" in answer:
+        size = f"{answer['triangles']} triangles"
+    else:
+        size = f"{answer.get('seconds', 0):.2f} s"
     return f"accepted {name}: {written}, {size}"
 
 
@@ -252,28 +270,77 @@ def cmd_accept(args):
     return EXIT_OK
 
 
+def cmd_stock(args):
+    """A model somebody else made through the editor's Accept; the refusals (exit 2) are found before anything is written."""
+    from bagi_control_client import ControlError
+    from bagi_session import SessionError
+
+    game_root = Path(args.game_root)
+    source = Path(args.file)
+    try:
+        if not args.dry_run and not args.exe:
+            raise artgen_picks.PicksRefused("--exe (the game's Debug editor) is needed, or --dry-run to only check the file")
+        attribution = artgen_stock.attribution_of(args.title, args.author, args.source, args.licence)
+        artgen_stock.check_name(game_root, source, args.name, attribution, args.replace)
+        verdict = artgen_stock.check(source, artgen_model.engine_program(args.exe))
+        print(artgen_stock.describe(source, args.name, attribution, verdict), flush=True)
+        if args.dry_run:
+            return EXIT_OK
+        notices = game_root / artgen_stock.NOTICES_FILE
+        had_notices = notices.is_file()
+        with artgen_import.launch_editor(args.exe, game_root) as editor:
+            pick = artgen_stock.stage(game_root, source, args.name, attribution, verdict)
+            artgen_import.import_picks(editor, [pick], [args.name], lambda pick, name, answer: print(accepted_line(pick, name, answer), flush=True))
+    except artgen_picks.PicksRefused as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_USAGE
+    except (artgen_picks.PicksError, ControlError, SessionError, OSError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    if notices.is_file() and not had_notices:
+        print(f"{artgen_stock.NOTICES_FILE} is new: run cmake --preset again, so the release build ships its rows", flush=True)
+    print("review with git status and commit", flush=True)
+    return EXIT_OK
+
+
+def is_model(path):
+    return Path(path).suffix.lower() == artgen_model.MODEL_SUFFIX
+
+
 def check_line(path, verdict):
     if verdict is None:
         return f"{path}: not applicable (no alpha channel)"
     if verdict["passed"] is None:
-        return f"{path}: cannot be read: {verdict['error']}"
-    return f"{path}: passed" if verdict["passed"] else f"{path}: FAILED {', '.join(verdict['failed'])}"
+        return f"{path}: {'not checked' if is_model(path) else 'cannot be read'}: {verdict['error']}"
+    if verdict["passed"]:
+        return f"{path}: passed"
+    why = f": {verdict['error']}" if "error" in verdict else ""
+    return f"{path}: FAILED {', '.join(verdict['failed'])}{why}"
 
 
 def cmd_check(args):
     """The verdict of each PNG with the thresholds of the named preset (the defaults when it names none, or has the checks off: the
-    person asked for them here). A picture that cannot be read counts as a failure, one without alpha does not."""
+    person asked for them here), and of each .glb by the engine program. A file that gets no verdict counts as a failure, a picture
+    without alpha does not."""
     thresholds = None
     if args.preset:
         thresholds = load_named_preset(args.game_root, args.preset).checks
+    engine = artgen_model.engine_program(args.engine)
     results = []
-    for name in args.png:
+    for name in args.files:
         try:
             data = Path(name).read_bytes()
         except OSError as error:
             print(f"error: {error}", file=sys.stderr)
             return EXIT_USAGE
-        results.append((name, artgen_checks.check_png(data, thresholds)))
+        if not is_model(name):
+            results.append((name, artgen_checks.check_png(data, thresholds)))
+        elif engine:
+            results.append((name, artgen_model.check_model(engine, name)))
+        else:
+            print(f"error: {name}: the engine checks a model: pass --engine <a game executable> or set "
+                  f"\"{artgen_model.ENGINE_SETTING}\" in local.json", file=sys.stderr)
+            return EXIT_USAGE
     if args.json:
         print(json.dumps([{"path": name, "checks": verdict} for name, verdict in results], indent=2))
     else:
@@ -308,8 +375,10 @@ def main(argv=None):
             p.add_argument("--reference-image", help="a picture to start from: under the game root, or an absolute path")
             p.add_argument("--reference-mode", help=f"how the picture is used (default {DEFAULT_REFERENCE_MODE})")
             p.add_argument("--reference-weight", type=float, help="how strongly the picture holds, above 0 and below 1 (higher keeps more)")
-    check = sub.add_parser("check", help="run the checks of a cut-out on PNG files")
-    check.add_argument("png", nargs="+")
+            p.add_argument("--engine", help="the game executable that judges a model (default: engineProgram of local.json)")
+    check = sub.add_parser("check", help="run the checks of a cut-out on PNG files, or the engine's on .glb files")
+    check.add_argument("files", nargs="+", metavar="file")
+    check.add_argument("--engine", help="the game executable that judges a .glb (default: engineProgram of local.json)")
     check.add_argument("--preset", help="a preset name or .json file whose thresholds are used (default: the defaults)")
     check.add_argument("--game-root", help="the game repository, to find the preset")
     check.add_argument("--json", action="store_true")
@@ -329,10 +398,21 @@ def main(argv=None):
     accept.add_argument("--replace", action="store_true", help="let a --name replace a sprite or a file the game already has")
     accept.add_argument("--dry-run", action="store_true", help="download and list the picks with their names, change nothing in the game")
     accept.add_argument("--bagi-ci", metavar="PROGRAM", help="the CI client (default bagi-ci on PATH)")
+    stock = sub.add_parser("stock", help="take a model somebody else made into the game, with its attribution")
+    stock.add_argument("file", help="the .glb to take")
+    stock.add_argument("--game-root", required=True, help="the game repository")
+    stock.add_argument("--name", required=True, help="the name of the model in the game (assets/artgen/<name>.glb)")
+    stock.add_argument("--title", required=True, help="what its author calls it")
+    stock.add_argument("--author", required=True, help="who made it")
+    stock.add_argument("--source", required=True, metavar="URL", help="where it was taken from")
+    stock.add_argument("--licence", required=True, help=f"one of {', '.join(artgen_stock.LICENCES)}")
+    stock.add_argument("--exe", help="the game's Debug editor (a build with the editor); not needed with --dry-run")
+    stock.add_argument("--replace", action="store_true", help="let --name replace a file the game already has")
+    stock.add_argument("--dry-run", action="store_true", help="check and list, change nothing in the game")
     args = parser.parse_args(argv)
     try:
         commands = {"status": cmd_status, "presets": cmd_presets, "generate": cmd_generate, "check": cmd_check, "pipeline": cmd_pipeline,
-                    "accept": cmd_accept}
+                    "accept": cmd_accept, "stock": cmd_stock}
         return commands[args.command](args)
     except (artgen_preset.PresetError, artgen_service.RequestError, GenerationError, artgen_ci.PipelineError) as error:
         print(f"error: {error}", file=sys.stderr)

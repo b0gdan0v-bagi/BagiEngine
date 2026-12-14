@@ -24,7 +24,7 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | `tables` | CSV sheets (a Google Sheet by its link) of balance data to generated, checked XML configs of reflected types (`tables.py fetch` / `import` / `export` / `check`) |
 | `codemod` | moves `eastl::` / `std::` names to the `BECore` aliases; `log`: `LOG_X(Format(...))` to `LOG_X("...", args)` |
 | `dev` | `dev.py`: a game's products from its `dev.json` |
-| `artgen` | AI art and sounds: ComfyUI, presets (skill `artgen`) |
+| `artgen` | AI art, sounds and 3D models: ComfyUI, presets (skill `artgen`) |
 | `agentchat` | the sidecar of the editor's Agent Chat panel: the bridge to the control API, the backends (`fake`, `claude_code`, `agent_sdk`) and the agent's tool server, a narrowed MCP over the control API (`agentchat/CLAUDE.md`) |
 | `agentremote` | the same narrowed tools for any MCP client over Streamable HTTP, behind a bearer token per user, to a control endpoint or the user's linked editor page; served on this machine or mounted by a host (`agentremote/CLAUDE.md`) |
 | `ccache` | shared cache hits |

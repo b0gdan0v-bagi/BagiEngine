@@ -1,5 +1,6 @@
 #include "ArtGenPanelModel.h"
 
+#include <BECore/Application/CommandLine.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
@@ -12,8 +13,10 @@
 #include <Widgets/ArtGen/ArtGenDrag.h>
 #include <Widgets/ArtGen/ArtGenLaunch.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
+#include <Widgets/ArtGen/Model3D/ArtGenModelAccept.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
+#include <Widgets/Export/ExportLaunch.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <chrono>
 
@@ -45,7 +48,9 @@ namespace BECore {
                 error = Format("no {} under the content roots (a packaged build?)", kArtGenBridgeScript);
                 return false;
             }
-            return LaunchArtGenBridge(*script, port, EditorUserDirectory() / kBridgeLog, error);
+            // The bridge judges a model with the editor's own program; a path that cannot be told leaves models without checks
+            const auto executable = ResolveExportExecutable(CoreManager::GetCommandLine().GetProgramPath());
+            return LaunchArtGenBridge(*script, port, EditorUserDirectory() / kBridgeLog, error, executable ? StringView(*executable) : StringView());
         }
 
         StringView DoingOf(ArtGenSetupAction action) {
@@ -105,6 +110,7 @@ namespace BECore {
         session.SetGameRoot(CoreManager::GetFileSystem().GetRootPath().View());
         session.SetAcceptor(&AcceptForControl);
         session.SetSoundAcceptor(&AcceptSoundForControl);
+        session.SetModelAcceptor(&AcceptModelForControl);
         session.SetKeeper(&KeepForControl);
         session.SetAtlasPacker(&PackAtlasForControl);
         session.SetFrameMeasurer(&MeasureFrameForControl);
@@ -172,6 +178,11 @@ namespace BECore {
             SyncSounds(session.GetRun());
         } else {
             DropSounds();
+        }
+        if (_view.run.hasModels && !_view.run.isSetJob) {
+            _models.Sync(session.GetRun(), _selectedSeed);
+        } else {
+            _models.Drop();
         }
         UpdateSoundAccept();
 

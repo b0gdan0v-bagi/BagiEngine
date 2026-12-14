@@ -8,7 +8,7 @@ You need the build from [Run the demo](run-the-demo.md). No C++ is written here.
 
 The engine keeps data apart from code. In the words of the repository's `README.md`: scenes, UI, text and settings are XML under `config/` and `assets/`, a game's file of the same name wins, and a release build reads the cooked `.bin` files.
 
-So you can change, with no programmer: the scenes and their nodes, the screens, the words and colours, the settings, the pictures, fonts and sounds. What a component *does* is code: a new kind of thing, a component that does not exist yet, needs a programmer, or an agent ([Ask for a change](ask-for-a-change.md)). You change the data of the kinds that exist.
+So you can change, with no programmer: the scenes and their nodes, the screens, the words and colours, the settings, the pictures, fonts, sounds and 3D models. What a component *does* is code: a new kind of thing, a component that does not exist yet, needs a programmer, or an agent ([Ask for a change](ask-for-a-change.md)). You change the data of the kinds that exist.
 
 ## Where a file is
 

@@ -347,6 +347,15 @@ namespace BECore::Tests {
         EXPECT_TRUE(set->created.empty());
     }
 
+    TEST(ArtGenSetTest, ASetOfModelsReadsBack) {
+        const JsonDoc doc{R"({"manifest":1,"set":"s","kind":"model","preset":"p","count":2,"seed":7,"jobs":[{"name":"a","subject":"x","state":"Done",)"
+                          R"("variants":[{"seed":7,"file":"a/a_7.glb","kind":"model"}],"pick":7}]})"};
+        const auto set = ReadArtGenSet(doc);
+        ASSERT_TRUE(set.has_value()) << set.error();
+        EXPECT_EQ(set->kind, "model");
+        EXPECT_EQ(At(At(set->jobs, 0).variants, 0).kind, "model");
+    }
+
     TEST(ArtGenSetTest, UnknownKeysAreIgnored) {
         const String future = JsonWith(kMinimalManifest, "/future", "1");
         EXPECT_TRUE(ReadText(JsonWith(future, "/jobs/0/note", R"("x")")).has_value());

@@ -1,6 +1,7 @@
 #include <BECore/File/File.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Profiler/Alloc/AllocTracker.h>
+#include <Common/ArtGenTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/JsonDoc.h>
 #include <Common/Require.h>
@@ -12,6 +13,7 @@
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
 #include <Widgets/ArtGen/Sets/ArtGenSetPanel.h>
 #include <Widgets/ArtGen/Sets/ArtGenSetStore.h>
+#include <Widgets/AssetInspector/ModelPreview.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
@@ -594,6 +596,35 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(session.GetReferenceSlot().has_value());
         EXPECT_EQ(session.GetReferenceSlot()->image, "assets/artgen/queen.png");
+    }
+
+    TEST_F(ArtGenSetPanelTest, AClickOnAModelVariantPicksItAndShowsItAboveTheRows) {
+        ArtGenSet set = MakeSet("chess", "2026-11-17T12:00:00Z", ArtGenSetJobState::Done);
+        set.kind = "model";
+        set.jobs[0].pick.reset();
+        for (ArtGenSetVariant& variant : set.jobs[0].variants) {
+            variant.kind = "model";
+            variant.file = Format("king/king_{}.glb", variant.seed);
+        }
+        MakeDirectory(VariantFolder("king"));
+        WriteFile(VariantFolder("king") / "king_5.glb", MakeTriangleModelBytes(1));
+        WriteFile(VariantFolder("king") / "king_6.glb", "not a model");
+        LoadSets({set});
+        Frame();
+        EXPECT_EQ(panel.GetModelView().GetPreview(), nullptr) << "nothing was clicked";
+
+        ClickAt(Locate(PickId(0, 0)));
+        Frame();
+        EXPECT_EQ(JobOf("king").pick, Optional<int64_t>(5));
+        ModelPreview* const preview = panel.GetModelView().GetPreview();
+        ASSERT_NE(preview, nullptr);
+        EXPECT_EQ(Require(preview->GetData()).meshes.size(), 1u);
+
+        ClickAt(Locate(PickId(0, 1)));
+        Frame();
+        EXPECT_EQ(JobOf("king").pick, Optional<int64_t>(6));
+        EXPECT_EQ(panel.GetModelView().GetPreview(), nullptr);
+        EXPECT_FALSE(panel.GetModelView().GetProblem().empty()) << "the engine's sentence on a file it refuses";
     }
 
     TEST_F(ArtGenSetPanelTest, ThePanelHoldsTheVerdictOfEachVariantFromItsProvenanceFile) {

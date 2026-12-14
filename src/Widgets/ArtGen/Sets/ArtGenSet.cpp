@@ -35,7 +35,7 @@ namespace BECore {
         }
 
         bool IsKind(StringView kind) {
-            return kind == kKindImage || kind == kKindAudio;
+            return kind == kKindImage || kind == kKindAudio || kind == kKindModel;
         }
 
         struct Civil {
@@ -118,7 +118,7 @@ namespace BECore {
             variant.provenance = std::move(*provenance);
             if (!kind->empty()) {
                 if (!IsKind(*kind)) {
-                    return std::unexpected(Format("{}: 'kind' must be image or audio", where));
+                    return std::unexpected(Format("{}: 'kind' must be image, audio or model", where));
                 }
                 variant.kind = std::move(*kind);
             }
@@ -624,7 +624,7 @@ namespace BECore {
             return std::unexpected(Format("manifest: '{}' is not a valid set name", *name));
         }
         if (!IsKind(*kind)) {
-            return std::unexpected(String("manifest: 'kind' must be image or audio"));
+            return std::unexpected(String("manifest: 'kind' must be image, audio or model"));
         }
         if (*count < 1 || *count > kArtGenSetMaxCount) {
             return std::unexpected(Format("manifest: 'count' must be 1 to {}", kArtGenSetMaxCount));

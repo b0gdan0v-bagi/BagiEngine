@@ -59,6 +59,13 @@ namespace BECore::Tests {
         EXPECT_FALSE(EnginePython().empty());
     }
 
+    TEST(ArtGenLaunchTest, TheBridgeIsToldTheProgramThatJudgesModels) {
+        const Vector<String> arguments = BuildBridgeLaunch("python3", "/e/bridge.py", 8765, "/u/log", "/g/bin/Chess");
+        ASSERT_GE(arguments.size(), 2u);
+        EXPECT_EQ(arguments[arguments.size() - 2], "--engine");
+        EXPECT_EQ(arguments.back(), "/g/bin/Chess");
+    }
+
     // The real start: in the background, without the standard streams of the editor (one started from the desktop has none), and the script
     // gets its arguments. A stand-in script writes them to the log path it was given.
     TEST(ArtGenLaunchTest, TheBridgeStartsInTheBackgroundAndGetsItsArguments) {
