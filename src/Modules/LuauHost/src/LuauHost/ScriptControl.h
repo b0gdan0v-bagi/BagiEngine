@@ -6,7 +6,7 @@ namespace BECore {
     class FileSystem;
 
     /**
-     * @brief Registers the control methods of the script files and of the script log
+     * @brief Registers the control methods of the script files, of the script guide and of the script log
      *
      * A script path is a virtual path under `assets/` that ends in `.luau`; `script_read` and `script_write` refuse any other with `invalid_params`.
      *
@@ -20,6 +20,8 @@ namespace BECore {
      * - `script_reload {path?}` to `{scripts: [{path, swapped, error?}]}`: reads the scripts of every scene again. A script here is a file some
      *   ScriptComponent has started, or failed to start; with `path` only that one, else `unknown_script`. `swapped` says the call replaced
      *   the code, which the components take up at their next update; `error` why the file cannot be used.
+     * - `script_guide {type?}` to `{text}`: what a script sees of this program's API (ScriptGuide.h); the index when `type` is absent or empty,
+     *   else the annotation of that type and of its ancestors. `unknown_type` for a type there is not, `invalid_params` for a `type` that is no string.
      * - `script_profile {enable?, reset?, limit?}` to `{enabled, functions: [{path, name, line, selfMs, samples}], hooks: [{path, hook, calls, totalMs,
      *   maxMs}]}` (ScriptProfiler): `enable` switches profiling and it stays so; both lists sorted by time, hottest first, at most `limit` rows
      *   each; with `reset` the record is dropped after the answer. A function's time is its own, a hook's holds everything its call did.

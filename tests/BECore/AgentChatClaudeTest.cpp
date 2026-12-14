@@ -18,6 +18,7 @@ namespace BECore::Tests {
             "deniedBuiltIns": ["Bash", "Write"],
             "hints": {},
             "guide": {"start": "s"},
+            "scriptGuide": "g",
             "tools": [
                 {"name": "scene_tree", "description": "d", "inputSchema": {"type": "object"}, "run": "call", "renames": {}, "writes": false, "endsGroup": false},
                 {"name": "scene_put", "description": "d", "inputSchema": {"type": "object"}, "run": "call", "renames": {}, "writes": true, "endsGroup": false}

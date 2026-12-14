@@ -1,4 +1,4 @@
-// The MCP protocol of the editor over a ControlService with the scene methods: what a client of an agent sends and reads back.
+// The MCP protocol of the editor over a ControlService with the scene and script methods: what a client of an agent sends and reads back.
 
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlCall.h>
@@ -20,6 +20,7 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <LuauHost/ScriptControl.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -57,6 +58,7 @@ namespace BECore::Tests {
                 RegisterSceneControl(_service, scene, {}, &_history);
                 RegisterSceneStructureControl(_service, scene, [] { return false; }, _history);
                 RegisterSceneUndoControl(_service, scene, _history);
+                RegisterScriptControl(_service);
                 _client = _service.OpenLocalClient("mcp");
             }
 
@@ -278,6 +280,40 @@ namespace BECore::Tests {
         const ControlReply unknown = CallTool("guide", R"({"topic":"testing"})");
         EXPECT_TRUE(IsToolError(unknown));
         EXPECT_NE(ContentOf(unknown, "text").find(_table->GetTopicNames()), String::npos);
+    }
+
+    TEST_F(McpProtocolTest, TheScriptGuideIsHowAScriptRunsAndTheIndexOfTheApiOrOneTypeAlone) {
+        ASSERT_FALSE(_table->GetScriptGuide().empty());
+        const String head = "{}\n\n## This game's API\n"_format(_table->GetScriptGuide());
+        for (const StringView arguments : {StringView("{}"), StringView(R"({"type":""})"), StringView(R"({"type":null})")}) {
+            const String index = ContentOf(CallTool("script_guide", arguments), "text");
+            EXPECT_TRUE(StringView(index).starts_with(head)) << arguments.data() << "\n" << index.c_str();
+        }
+
+        const ControlReply type = CallTool("script_guide", R"({"type":"TransformComponent"})");
+        EXPECT_FALSE(IsToolError(type));
+        const String annotation = ContentOf(type, "text");
+        EXPECT_NE(annotation.find("---@class TransformComponent : IComponent\n"), String::npos) << annotation.c_str();
+        EXPECT_EQ(annotation.find(_table->GetScriptGuide()), String::npos);
+    }
+
+    TEST_F(McpProtocolTest, AnUnknownTypeOfTheScriptGuideIsARefusedResultWithItsHint) {
+        const ControlReply reply = CallTool("script_guide", R"({"type":"Nothing"})");
+
+        EXPECT_TRUE(IsToolError(reply));
+        const String text = ContentOf(reply, "text");
+        EXPECT_TRUE(StringView(text).starts_with("unknown_type: there is no type 'Nothing'")) << text.c_str();
+        EXPECT_NE(text.find(Require(_table->FindHint("unknown_type"))), String::npos) << text.c_str();
+    }
+
+    TEST_F(McpProtocolTest, TheScriptToolsAndTheirTopicAreServed) {
+        const ControlReply listed = CallTool("script_list");
+        EXPECT_FALSE(IsToolError(listed));
+        const ControlReply scripts(ContentOf(listed, "text"));
+        EXPECT_TRUE(MemberOf(scripts.View(), "scripts").IsArray()) << scripts.Text().data();
+
+        const String topic = ContentOf(CallTool("guide", R"({"topic":"scripts"})"), "text");
+        EXPECT_TRUE(StringView(topic).starts_with("# Scripts of this engine")) << topic.c_str();
     }
 
     TEST_F(McpProtocolTest, ALayerAboveTheEngineCannotReplaceTheTable) {

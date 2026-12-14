@@ -88,6 +88,10 @@ GUIDE_TOOLS = ("guide",)
 REMOTE_CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot")
 REMOTE_TOOLS = tuple(name for name in CONTENT_TOOLS if not name.startswith("script_")) + REMOTE_CONTEXT_TOOLS + GUIDE_TOOLS
 
+# What the editor's own MCP server gets (tools/control/export_mcp.py), for a program on the editor's machine: the scripts too, but no `script_run`
+# (it does not play the game), and no art or file tool, which the Python sidecar has to serve
+APP_TOOLS = CONTENT_TOOLS + ("script_guide",) + REMOTE_CONTEXT_TOOLS + GUIDE_TOOLS
+
 ALLOWED_TOOLS = tuple(f"{TOOL_PREFIX}{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS + SCRIPT_TOOLS + CONTEXT_TOOLS + GUIDE_TOOLS)
 
 # Every built-in tool of Claude Code that reads or writes files, runs a program, reaches the network or starts another agent

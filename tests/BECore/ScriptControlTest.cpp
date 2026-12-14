@@ -155,6 +155,23 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    // The text itself is ScriptGuideTest.cpp's: here the method over the program's own registry
+    TEST_F(ScriptFilesControlTest, TheGuideIsTheIndexOfThisProgramsApiOrOneOfItsTypes) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        const ControlReply index = Call("script_guide");
+        ASSERT_TRUE(index.IsOk()) << index.ErrorMessage().c_str();
+        const String listed = StringOf(index.Result(), "text");
+        EXPECT_NE(listed.find("\n- ScriptComponent: script, error\n"), String::npos) << listed.c_str();
+        EXPECT_EQ(StringOf(Call("script_guide", R"({"type":""})").Result(), "text"), listed);
+
+        const String type = StringOf(Call("script_guide", R"({"type":"ScriptComponent"})").Result(), "text");
+        EXPECT_NE(type.find("---@class ScriptComponent : IComponent\n"), String::npos) << type.c_str();
+
+        EXPECT_EQ(Call("script_guide", R"({"type":"Nothing"})").ErrorCode(), "unknown_type");
+        EXPECT_EQ(Call("script_guide", R"({"type":7})").ErrorCode(), "invalid_params");
+    }
+
     TEST_F(ScriptFilesControlTest, AWrittenScriptIsReadBackAndListedWithItsNewFolders) {
         ASSERT_NO_FATAL_FAILURE(Start());
         constexpr StringView kSource = "-- \"quoted\"\nreturn {}\n";

@@ -11,14 +11,14 @@ import pytest
 
 import bagi_guide
 from bagi_control_client import ControlError
-from bagi_guide import EDITOR, LOCAL, GuideError
+from bagi_guide import APP, EDITOR, LOCAL, GuideError
 from bagi_hints import HINTS, LOCAL_ONLY, explain
 from fake_control_server import FakeControlServer, FakeError
 
 TOOL_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOL_DIR.parent / "agentchat"))
 
-PROFILES = (LOCAL, EDITOR)
+PROFILES = (LOCAL, APP, EDITOR)
 # A call written in a text; a method of an object (`ui.SetVar`, `self:on`) is not one
 CALL = re.compile(r"(?<![\w.:])([a-z][a-z0-9_]*)\(")
 # The topics that write Luau calls with no object, which are no tools: the hooks of a script, a handler, a builtin
@@ -36,7 +36,13 @@ def instructions() -> dict[str, str]:
     import agentchat_mcp
     import bagi_mcp
 
-    return {"local": bagi_mcp.INSTRUCTIONS, "chat": agentchat_mcp.INSTRUCTIONS, "remote": agentchat_mcp.REMOTE_INSTRUCTIONS}
+    return {
+        "local": bagi_mcp.INSTRUCTIONS,
+        "chat": agentchat_mcp.INSTRUCTIONS,
+        "app": agentchat_mcp.APP_INSTRUCTIONS,
+        "app chat": agentchat_mcp.CHAT_INSTRUCTIONS,
+        "remote": agentchat_mcp.REMOTE_INSTRUCTIONS,
+    }
 
 
 @pytest.mark.parametrize("profile", PROFILES)
@@ -70,8 +76,9 @@ def test_every_call_a_topic_writes_is_a_tool_of_every_server_that_serves_it():
 
     servers = {
         "local": (LOCAL, {tool.name for tool in bagi_mcp.server._tool_manager.list_tools()}),  # no public list outside the async protocol
-        "chat": (EDITOR, set(agentchat_mcp.STDIO.tools)),
-        "remote": (EDITOR, set(agentchat_mcp.REMOTE.tools)),
+        "chat": (agentchat_mcp.STDIO.guide, set(agentchat_mcp.STDIO.tools)),
+        "app": (agentchat_mcp.APP.guide, set(agentchat_mcp.APP.tools)),
+        "remote": (agentchat_mcp.REMOTE.guide, set(agentchat_mcp.REMOTE.tools)),
     }
     for server, (profile, tools) in servers.items():
         for topic, text in texts(profile).items():
@@ -88,6 +95,27 @@ def test_no_topic_and_no_instruction_sends_the_model_to_a_file_of_the_repository
 def test_every_server_says_to_call_the_guide_first():
     for name, text in instructions().items():
         assert "Call guide() first" in text, name
+
+
+@pytest.mark.parametrize("profile,served", [("STDIO", True), ("APP", True), ("REMOTE", False)])
+def test_the_scripts_topic_is_served_where_the_script_tools_are(profile, served):
+    mcp = pytest.importorskip("mcp")
+    import agentchat_mcp
+    import bagi_mcp
+
+    session = bagi_mcp.session
+    server = agentchat_mcp.build_server(getattr(agentchat_mcp, profile), lambda: None)  # the guide reads no editor
+
+    async def run():
+        async with mcp.Client(server) as client:
+            return await client.call_tool("guide", {"topic": "scripts"})
+
+    try:
+        answer = asyncio.run(run())
+    finally:
+        bagi_mcp.session = session
+    assert answer.is_error is not served, answer.content
+    assert ("# Scripts of this engine" in answer.content[0].text) is served
 
 
 def test_the_start_topic_lists_the_topics_its_server_has():
@@ -171,6 +199,7 @@ def servers() -> dict:
     built = {
         "local": bagi_mcp.server,
         "chat": agentchat_mcp.build_server(agentchat_mcp.STDIO, lambda: None),
+        "app": agentchat_mcp.build_server(agentchat_mcp.APP, lambda: None),
         "remote": agentchat_mcp.build_server(agentchat_mcp.REMOTE, lambda: None),
     }
     return {name: {tool.name: tool for tool in asyncio.run(server.list_tools())} for name, server in built.items()}

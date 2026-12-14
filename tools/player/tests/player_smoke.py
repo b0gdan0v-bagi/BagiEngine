@@ -48,6 +48,7 @@ DROPS = 4  # of the template rain-barrel
 CAUGHT = 2  # a score reached by steering both ways
 POLLS = 400  # more than a game needs to get where the smoke takes it
 PLAY_ON = {"frames": 1, "dt": 0.1}  # game time between two looks at a game: one frame, since each one costs real time
+GUIDE_CUT_MARK = "(cut here:"  # the last line of a `script_guide` answer that was over its limit (LuauHost/ScriptGuide.cpp)
 EXIT_NO_PROJECT = 2  # kProjectExitUsage
 RUN_TIMEOUT_SECONDS = 60.0  # of a run with no control API: a cook, a refused start
 
@@ -270,7 +271,7 @@ def check_script_guide(client: BagiControlClient) -> None:
     text = bagi_scripts.script_guide(client.call)
     missing = [line for line in ("- game: ", "- ActionEvent: ", "- ScriptComponent: ") if f"\n{line}" not in text]
     check(not missing, f"script_guide of the player has no lines {missing}")
-    check(not text.endswith(bagi_scripts.CUT_NOTE), f"script_guide of the player is over {bagi_scripts.MAX_GUIDE_CHARS} characters and cut")
+    check(GUIDE_CUT_MARK not in text, "script_guide of the player is over its limit and cut")
 
 
 def check_recipe(client: BagiControlClient, project: Path, calls: list[tuple[str, dict]]) -> None:

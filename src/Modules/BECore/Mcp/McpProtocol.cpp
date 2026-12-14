@@ -33,6 +33,7 @@ namespace BECore {
         constexpr StringView kRpcVersion = "2.0";
         constexpr StringView kDefaultTopic = "start";
         constexpr StringView kImageMember = "png_base64";
+        constexpr StringView kTextMember = "text";
         /// The id of the request posted to the control service: the reply goes to its own function, so one does for all
         constexpr int64_t kControlRequestId = 1;
 
@@ -99,8 +100,8 @@ namespace BECore {
             });
         }
 
-        /// What the control service answered, as the result of the tool
-        String MakeToolResult(const McpTable& table, StringView id, McpToolRun run, StringView reply) {
+        /// What the control service answered, as the result of the tool; @p withScriptGuide puts the table's script guide in front of a `ScriptGuide` text
+        String MakeToolResult(const McpTable& table, StringView id, McpToolRun run, bool withScriptGuide, StringView reply) {
             JsonTape tape;
             const bool parsed = tape.Parse(reply).has_value();
             const JsonView root(tape, 0);
@@ -125,6 +126,13 @@ namespace BECore {
             if (run == McpToolRun::Image) {
                 const String base64 = GetParamString(value, kImageMember).value_or(String());
                 return base64.empty() ? MakeTextResult(id, "the picture of the editor could not be read", true) : MakeImageResult(id, base64);
+            }
+            if (run == McpToolRun::ScriptGuide) {
+                const Optional<String> text = GetParamString(value, kTextMember);
+                if (!text) {
+                    return MakeTextResult(id, "the guide of the editor could not be read", true);
+                }
+                return MakeTextResult(id, withScriptGuide ? "{}\n\n{}"_format(table.GetScriptGuide(), *text) : *text, false);
             }
             return MakeTextResult(id, value.Raw(), false);
         }
@@ -189,13 +197,16 @@ namespace BECore {
                 done(AnswerGuide(*table, id, arguments));
                 return;
             }
+            // A `type` that is absent, `null` or empty asks for the index; one that is no string is the method's to refuse
+            const bool withScriptGuide = GetParamString(arguments, "type").value_or(String()).empty();
             bool posted = false;
             const auto post = [&] {
                 posted = true;
                 // The table stays with the reply: the service may answer after the server that asked is gone
                 service.Post(
                     MakeControlRequest(*tool, arguments),
-                    [table, id = String(id), run = tool->run, done = std::move(done)](const String& reply) mutable { done(MakeToolResult(*table, id, run, reply)); }, client);
+                    [table, id = String(id), run = tool->run, withScriptGuide, done = std::move(done)](const String& reply) mutable { done(MakeToolResult(*table, id, run, withScriptGuide, reply)); },
+                    client);
             };
             if (guard) {
                 guard(*tool, post);

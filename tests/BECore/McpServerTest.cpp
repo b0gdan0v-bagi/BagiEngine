@@ -26,7 +26,7 @@ namespace BECore::Tests {
 
         constexpr const char* kTable = R"({"server":"test","instructions":"","chat":{"instructions":"","systemPrompt":""},
             "tools":[{"name":"poke","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false}],
-            "guide":{},"hints":{},"deniedBuiltIns":[]})";
+            "guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[]})";
 
         constexpr StringView kPoke = R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"poke"}})";
 

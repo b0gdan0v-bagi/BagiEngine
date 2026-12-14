@@ -30,6 +30,7 @@ namespace BECore {
             constexpr StringView kWrites = "writes";
             constexpr StringView kEndsGroup = "endsGroup";
             constexpr StringView kGuide = "guide";
+            constexpr StringView kScriptGuide = "scriptGuide";
             constexpr StringView kHints = "hints";
             constexpr StringView kDeniedBuiltIns = "deniedBuiltIns";
         }  // namespace Keys
@@ -38,6 +39,7 @@ namespace BECore {
             constexpr StringView kCall = "call";
             constexpr StringView kGuide = "guide";
             constexpr StringView kImage = "image";
+            constexpr StringView kScriptGuide = "scriptGuide";
         }  // namespace RunNames
 
         bool ReadMember(JsonView object, StringView key, String& out) {
@@ -73,6 +75,9 @@ namespace BECore {
             }
             if (name == RunNames::kImage) {
                 return McpToolRun::Image;
+            }
+            if (name == RunNames::kScriptGuide) {
+                return McpToolRun::ScriptGuide;
             }
             return std::nullopt;
         }
@@ -133,6 +138,9 @@ namespace BECore {
         const Optional<JsonView> chat = root.Find(Keys::kChat);
         if (!chat || !ReadMember(*chat, Keys::kInstructions, table->_chatInstructions) || !ReadMember(*chat, Keys::kSystemPrompt, table->_chatSystemPrompt)) {
             return wrong(Keys::kChat);
+        }
+        if (!ReadMember(root, Keys::kScriptGuide, table->_scriptGuide)) {
+            return wrong(Keys::kScriptGuide);
         }
 
         const Optional<JsonView> tools = root.Find(Keys::kTools);

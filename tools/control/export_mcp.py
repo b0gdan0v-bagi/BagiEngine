@@ -22,11 +22,13 @@ sys.path.insert(0, str(ENGINE_ROOT / "tools" / "agentchat"))
 
 OUTPUT = ENGINE_ROOT / "assets" / "mcp" / "editor.json"
 
-# `run` of a tool: the C++ server calls the control method of the tool's name, except for these two kinds
+# `run` of a tool: the C++ server calls the control method of the tool's name, except for these three kinds
 RUN_CALL = "call"
 RUN_GUIDE = "guide"  # answered from the file's guide topics, with no editor
 RUN_IMAGE = "image"  # the method's `png_base64` is answered as an image content
+RUN_SCRIPT_GUIDE = "scriptGuide"  # the method's `text` as plain text, after the file's `scriptGuide` when the call named no type
 IMAGE_TOOLS = ("viewport_screenshot",)
+SCRIPT_GUIDE_TOOLS = ("script_guide",)
 # The arguments the control method names otherwise
 RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}}
 
@@ -41,10 +43,13 @@ def build() -> dict[str, Any]:
     import agentchat_prompt
     import bagi_guide
     import bagi_hints
+    import bagi_scripts
     from agentchat_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
 
-    # The gateway's own list, so a client sees the same schemas from either server; listing calls no tool, so there is no link
-    server = agentchat_mcp.build_server(agentchat_mcp.REMOTE, lambda: None)
+    # The Python definitions of the editor's own list, so a client sees the same schemas from either server; listing calls no tool, so there is no link
+    profile = agentchat_mcp.APP
+    server = agentchat_mcp.build_server(profile, lambda: None)
+    runs = {**dict.fromkeys(GUIDE_TOOLS, RUN_GUIDE), **dict.fromkeys(IMAGE_TOOLS, RUN_IMAGE), **dict.fromkeys(SCRIPT_GUIDE_TOOLS, RUN_SCRIPT_GUIDE)}
     tools = []
     for tool in asyncio.run(server.list_tools()):
         tools.append(
@@ -53,7 +58,7 @@ def build() -> dict[str, Any]:
                 # Python 3.13 strips a docstring's indentation and older ones keep it: the file must not depend on who wrote it
                 "description": inspect.cleandoc(tool.description or ""),
                 "inputSchema": tool.model_dump(mode="json", by_alias=True)["inputSchema"],
-                "run": RUN_GUIDE if tool.name in GUIDE_TOOLS else RUN_IMAGE if tool.name in IMAGE_TOOLS else RUN_CALL,
+                "run": runs.get(tool.name, RUN_CALL),
                 "renames": RENAMES.get(tool.name, {}),
                 "writes": tool.name in SCENE_WRITE_TOOLS,
                 "endsGroup": tool.name in GROUP_ENDING_TOOLS,
@@ -61,10 +66,11 @@ def build() -> dict[str, Any]:
         )
     return {
         "server": SERVER_NAME,
-        "instructions": agentchat_mcp.REMOTE_INSTRUCTIONS,
+        "instructions": profile.instructions,
         "chat": {"instructions": agentchat_mcp.CHAT_INSTRUCTIONS, "systemPrompt": agentchat_prompt.load(sidecar=False)},
         "tools": tools,
-        "guide": {topic: bagi_guide.read(topic, bagi_guide.EDITOR) for topic in bagi_guide.topics(bagi_guide.EDITOR)},
+        "guide": {topic: bagi_guide.read(topic, profile.guide) for topic in bagi_guide.topics(profile.guide)},
+        "scriptGuide": bagi_scripts.GUIDE_FILE.read_text(encoding="utf-8").strip(),
         "hints": bagi_hints.HINTS,
         "deniedBuiltIns": list(DENIED_BUILT_INS),
     }
