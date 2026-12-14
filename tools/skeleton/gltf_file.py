@@ -64,6 +64,7 @@ class Mesh:
 @dataclass
 class Material:
     image_name: str  # of the image the base colour texture shows, "" when there is none
+    base_color: tuple[float, ...]  # RGBA, linear, 0 to 1
 
 
 @dataclass
@@ -348,7 +349,10 @@ def _materials(document: dict) -> list[Material]:
             source = _optional_index(textures[texture], "source", len(images), f"texture {texture}")
             if source is not None:
                 name = string(images[source], "name", "", f"image {source}")
-        materials.append(Material(name))
+        factor = _vector(surface, "baseColorFactor", (1.0, 1.0, 1.0, 1.0), where)
+        if not all(0.0 <= channel <= 1.0 for channel in factor):
+            raise SkeletonError(f"{where} baseColorFactor", "expected numbers 0 to 1")
+        materials.append(Material(name, factor))
     return materials
 
 

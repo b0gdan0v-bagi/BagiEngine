@@ -10,6 +10,7 @@ importer's maths, so the numbers a test works out hold the importer to a second 
 import json
 import math
 import struct
+import zlib
 from pathlib import Path
 
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
@@ -64,6 +65,34 @@ def pack(document: bytes, binary: bytes = b"") -> bytes:
         chunks.append((BINARY_CHUNK, binary + bytes(-len(binary) % 4)))
     body = b"".join(struct.pack("<II", len(data), kind) + data for kind, data in chunks)
     return struct.pack("<4sII", b"glTF", 2, 12 + len(body)) + body
+
+
+def png() -> bytes:
+    """A white pixel, the same bytes with any zlib: its deflate stream is one stored block written by hand."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    row = b"\x00\xff\xff\xff\xff"
+    stream = b"\x78\x01\x01" + struct.pack("<HH", len(row), len(row) ^ 0xFFFF) + row + struct.pack(">I", zlib.adler32(row))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0)) + chunk(b"IDAT", stream) + chunk(b"IEND", b"")
+
+
+def textured(glb: Glb, image: str, factor: tuple) -> int:
+    """A material of an embedded picture named `image` and a base colour factor."""
+    source = glb.add("images", {"name": image, "mimeType": "image/png", "bufferView": glb.view(png())})
+    surface = {"baseColorTexture": {"index": glb.add("textures", {"source": source})}, "baseColorFactor": list(factor)}
+    return glb.add("materials", {"pbrMetallicRoughness": surface})
+
+
+def rectangle(glb: Glb, half_x: float, half_y: float) -> dict:
+    """A flat unskinned quad about the origin of its node, the whole of a sprite."""
+    corners = [(-half_x, -half_y, 0.0), (half_x, -half_y, 0.0), (half_x, half_y, 0.0), (-half_x, half_y, 0.0)]
+    return primitive(glb, corners, [(0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0)], [0, 1, 2, 0, 2, 3])
+
+
+def turned_point(quaternion: tuple, point: tuple) -> tuple:
+    return tuple(sum(row[k] * value for k, value in enumerate(point)) for row in matrix(rotation=quaternion)[:3])
 
 
 # Node values go into the JSON as text: rounded, so that a last-bit difference of a platform's sine changes no byte
@@ -130,7 +159,8 @@ def primitive(glb: Glb, positions: list, uvs: list, indices: list, joints: list 
 
 
 # `gltf_rig`: an armature turned, scaled and lifted out of the plane; a chain of three bones, each rolled about its own axis; a strip
-# skinned to it and a quad parented to its last bone. Angles are degrees about Z, counter-clockwise, 0 along +Y.
+# skinned to it and a quad parented to its last bone. Around them: a second skin of the strip, a hidden alternative of the quad on another
+# bone and a quad that lies behind the strip though the file lists it later. Angles are degrees about Z, counter-clockwise, 0 along +Y.
 ARMATURE_TRANSLATION, ARMATURE_TURN, ARMATURE_SCALE = (0.2, 0.4, 0.1), 30.0, 0.5
 ROOT_HEAD = (0.3, 0.2, 0.0)  # in the armature
 # name: (heading in the armature at bind, roll, length)
@@ -139,6 +169,8 @@ BONES = {"root": (10.0, 35.0, 1.0), "mid": (40.0, 120.0, 0.8), "tip": (-15.0, -7
 REST_TURN, REST_STRETCH = 25.0, 1.5
 HALF_STRIP = 0.2
 HAND_HALF = (0.2, 0.1)
+# A material factor is linear; as sRGB it is (188, 124, 255, 204) of 255
+HAND_FACTOR = (0.5, 0.2, 1.0, 0.8)
 
 
 def along(heading: float, distance: float, side: float = 0.0) -> tuple:
@@ -185,29 +217,39 @@ def rig() -> bytes:
     weights = [(1.0, 0.0, 0.0, 0.0)] * 2 + [(0.25, 0.75, 0.0, 0.0)] * 4
     strip = primitive(glb, positions, uvs, [0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4], joints, weights)
 
-    half_x, half_y = HAND_HALF
-    quad = primitive(glb, [(-half_x, -half_y, 0.0), (half_x, -half_y, 0.0), (half_x, half_y, 0.0), (-half_x, half_y, 0.0)],
-                     [(0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0)], [0, 1, 2, 0, 2, 3])
+    hand_quad = rectangle(glb, *HAND_HALF) | {"material": textured(glb, "glove", HAND_FACTOR)}
     body_mesh = glb.add("meshes", {"name": "body", "primitives": [strip]})
-    hand_mesh = glb.add("meshes", {"name": "hand", "primitives": [quad]})
+    hand_mesh = glb.add("meshes", {"name": "hand", "primitives": [hand_quad]})
+    badge_mesh = glb.add("meshes", {"name": "badge", "primitives": [rectangle(glb, 0.1, 0.1)]})
+    fist_mesh = glb.add("meshes", {"name": "fist", "primitives": [rectangle(glb, 0.15, 0.15)]})
 
     def bind_local(name: str, parent: str) -> tuple:
         return turned(conjugate(orientation[parent]), orientation[name])
 
     # mid at rest: turned about the armature's Z from its bind orientation
     mid_rest = turned(conjugate(orientation["root"]), about(2, REST_TURN), orientation["mid"])
-    unroll = conjugate(about(1, BONES["tip"][1]))
-    hand_translation = tuple(sum(row[k] * value for k, value in enumerate((0.1, 0.3, 0.0))) for row in matrix(rotation=unroll)[:3])
 
-    # Children before parents in the file; the two mesh nodes come after the bones and the armature
-    body_node, hand_node = 4, 5
+    def on_bone(name: str, bone: str, offset: tuple, turn: float, **members) -> dict:
+        """A node under a bone that lies flat in the armature: `offset` is along the bone's heading, its roll taken back."""
+        unroll = conjugate(about(1, BONES[bone][1]))
+        return node(name, turned_point(unroll, offset), turned(unroll, about(2, turn)), **members)
+
+    # Children before parents in the file; the mesh nodes come after the bones and the armature
+    body_node, hand_node, badge_node, fist_node, red_node = 4, 5, 6, 7, 8
     tip = glb.add("nodes", node("tip", (0.0, BONES["mid"][2], 0.0), bind_local("tip", "mid"), children=[hand_node]))
-    mid = glb.add("nodes", node("mid", (0.0, BONES["root"][2], 0.0), mid_rest, (1.0, REST_STRETCH, 1.0), children=[tip]))
-    root = glb.add("nodes", node("root", ROOT_HEAD, orientation["root"], children=[mid]))
-    armature = glb.add("nodes", node("armature", ARMATURE_TRANSLATION, about(2, ARMATURE_TURN), (ARMATURE_SCALE,) * 3, children=[root, body_node]))
+    mid = glb.add("nodes", node("mid", (0.0, BONES["root"][2], 0.0), mid_rest, (1.0, REST_STRETCH, 1.0), children=[tip, fist_node]))
+    root = glb.add("nodes", node("root", ROOT_HEAD, orientation["root"], children=[mid, badge_node]))
+    armature = glb.add(
+        "nodes", node("armature", ARMATURE_TRANSLATION, about(2, ARMATURE_TURN), (ARMATURE_SCALE,) * 3, children=[root, body_node, red_node])
+    )
     # The transform of a skinned mesh's own node moves nothing
     glb.add("nodes", node("body", (3.0, -2.0, 0.0), mesh=body_mesh, skin=0))
-    glb.add("nodes", node("hand", hand_translation, turned(unroll, about(2, 20.0)), mesh=hand_mesh))
+    glb.add("nodes", on_bone("hand", "tip", (0.1, 0.3, 0.0), 20.0, mesh=hand_mesh))
+    # Behind the strip: its depth is below that of the armature's plane
+    glb.add("nodes", on_bone("badge", "root", (0.0, 0.5, -0.4), 0.0, mesh=badge_mesh))
+    glb.add("nodes", on_bone("fist", "mid", (0.1, 0.4, 0.0), -10.0, mesh=fist_mesh, extras={"slot": "hand", "hidden": True}))
+    variant = {"slot": "body", "attachment": "body", "skin": "red", "sprite": "body_red"}
+    glb.add("nodes", node("body-red", mesh=body_mesh, skin=0, extras=variant))
     glb.document["scenes"] = [{"nodes": [armature]}]
     glb.document["scene"] = 0
 

@@ -66,12 +66,32 @@ namespace BECore::Tests {
         Vector<Mat4> world;
         ComputeWorldMatrices(model, pose, world);
 
-        // A skinned mesh and one parented to a bone
-        const PoolString parts[] = {"body"_intern, "hand"_intern};
+        // A skinned mesh and two parented to bones
+        const PoolString parts[] = {"body"_intern, "hand"_intern, "badge"_intern};
         for (const PoolString name : parts) {
             SCOPED_TRACE(name.CStr());
             ExpectSame(SetupVertices(data, name), ModelVertices(model, world, name));
         }
+        // An alternative of a slot whose bone is not the one it hangs from
+        ExpectSame(SetupVertices(data, "hand"_intern, {}, "fist"_intern), ModelVertices(model, world, "fist"_intern));
+    }
+
+    TEST(SkeletonGltfImportTest, TheSlotsAreBackToFrontAndASkinOverridesTheDefaultOne) {
+        const SkeletonData data = ReadExpected("gltf_rig.skeleton.xml");
+        ASSERT_EQ(data.slots.size(), 3u);
+        EXPECT_EQ(data.slots[0].name, "badge"_intern);
+        EXPECT_EQ(data.slots[1].name, "body"_intern);
+        EXPECT_EQ(data.slots[2].name, "hand"_intern);
+
+        const Optional<uint32_t> red = data.FindSkin("red"_intern);
+        ASSERT_TRUE(red);
+        const uint32_t skins[] = {*red};
+        const SkeletonAttachment* plain = ResolveAttachment(data, {}, 1, "body"_intern);
+        const SkeletonAttachment* variant = ResolveAttachment(data, {skins, 1}, 1, "body"_intern);
+        ASSERT_NE(plain, nullptr);
+        ASSERT_NE(variant, nullptr);
+        EXPECT_EQ(plain->sprite, "body"_intern);
+        EXPECT_EQ(variant->sprite, "body_red"_intern);
     }
 
 }  // namespace BECore::Tests

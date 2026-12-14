@@ -42,14 +42,14 @@ namespace BECore::Tests {
         return std::move(*skeleton);
     }
 
-    /// The world vertices of what the setup pose shows in @p slotName with @p skins on
-    inline Vector<Vec2> SetupVertices(const SkeletonData& data, PoolString slotName, Span<const uint32_t> skins = {}) {
+    /// The world vertices of what the setup pose shows in @p slotName with @p skins on, or of @p attachmentName put there
+    inline Vector<Vec2> SetupVertices(const SkeletonData& data, PoolString slotName, Span<const uint32_t> skins = {}, PoolString attachmentName = {}) {
         const Optional<uint32_t> slot = data.FindSlot(slotName);
         if (!slot) {
             ADD_FAILURE() << "no slot " << slotName.CStr();
             return {};
         }
-        const SkeletonAttachment* attachment = ResolveAttachment(data, skins, *slot, data.slots[*slot].attachment);
+        const SkeletonAttachment* attachment = ResolveAttachment(data, skins, *slot, attachmentName.Empty() ? data.slots[*slot].attachment : attachmentName);
         if (attachment == nullptr) {
             ADD_FAILURE() << "the slot " << slotName.CStr() << " shows nothing";
             return {};

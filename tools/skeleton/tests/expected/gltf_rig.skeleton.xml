@@ -7,6 +7,7 @@
       <item name="tip" parent="1" x="40" rotation="55"/>
     </bones>
     <slots>
+      <item name="badge" attachment="badge"/>
       <item name="body" attachment="body"/>
       <item name="hand" bone="2" attachment="hand"/>
     </slots>
@@ -14,6 +15,38 @@
       <item name="default">
         <entries>
           <item>
+            <attachment name="badge" kind="Mesh" sprite="badge">
+              <uvs>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="0"/>
+                <item value="0"/>
+                <item value="0"/>
+              </uvs>
+              <triangles>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="2"/>
+                <item value="0"/>
+                <item value="2"/>
+                <item value="3"/>
+              </triangles>
+              <positions>
+                <item value="20"/>
+                <item value="-5"/>
+                <item value="20"/>
+                <item value="5"/>
+                <item value="30"/>
+                <item value="5"/>
+                <item value="30"/>
+                <item value="-5"/>
+              </positions>
+            </attachment>
+          </item>
+          <item slot="1">
             <attachment name="body" kind="Mesh" sprite="body">
               <uvs>
                 <item value="0"/>
@@ -65,8 +98,9 @@
               </influences>
             </attachment>
           </item>
-          <item slot="1">
-            <attachment name="hand" kind="Mesh" sprite="hand">
+          <item slot="2">
+            <attachment name="hand" kind="Mesh" sprite="glove">
+              <color r="188" g="124" b="255" a="204"/>
               <uvs>
                 <item value="0"/>
                 <item value="1"/>
@@ -95,6 +129,96 @@
                 <item value="16.2783"/>
                 <item value="-6.107"/>
               </positions>
+            </attachment>
+          </item>
+          <item slot="2">
+            <attachment name="fist" kind="Mesh" sprite="fist">
+              <uvs>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="0"/>
+                <item value="0"/>
+                <item value="0"/>
+              </uvs>
+              <triangles>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="2"/>
+                <item value="0"/>
+                <item value="2"/>
+                <item value="3"/>
+              </triangles>
+              <influenceCounts>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="1"/>
+              </influenceCounts>
+              <influences>
+                <item bone="1" x="13.9163" y="-3.6884"/>
+                <item bone="1" x="11.3116" y="11.0837"/>
+                <item bone="1" x="26.0837" y="13.6884"/>
+                <item bone="1" x="28.6884" y="-1.0837"/>
+              </influences>
+            </attachment>
+          </item>
+        </entries>
+      </item>
+      <item name="red">
+        <entries>
+          <item slot="1">
+            <attachment name="body" kind="Mesh" sprite="body_red">
+              <uvs>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="0"/>
+                <item value="0.5"/>
+                <item value="1"/>
+                <item value="0.5"/>
+                <item value="0"/>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="0"/>
+              </uvs>
+              <triangles>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="3"/>
+                <item value="0"/>
+                <item value="3"/>
+                <item value="2"/>
+                <item value="2"/>
+                <item value="3"/>
+                <item value="5"/>
+                <item value="2"/>
+                <item value="5"/>
+                <item value="4"/>
+              </triangles>
+              <influenceCounts>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="2"/>
+                <item value="2"/>
+                <item value="2"/>
+                <item value="2"/>
+              </influenceCounts>
+              <influences>
+                <item y="-10"/>
+                <item y="10"/>
+                <item x="45" y="-8.6603" weight="0.25"/>
+                <item bone="1" y="-10" weight="0.75"/>
+                <item x="55" y="8.6603" weight="0.25"/>
+                <item bone="1" y="10" weight="0.75"/>
+                <item bone="1" x="48.1915" y="-5.7358" weight="0.25"/>
+                <item bone="2" y="-10" weight="0.75"/>
+                <item bone="1" x="31.8085" y="5.7358" weight="0.25"/>
+                <item bone="2" y="10" weight="0.75"/>
+              </influences>
             </attachment>
           </item>
         </entries>

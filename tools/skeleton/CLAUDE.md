@@ -10,7 +10,8 @@ Offline converters into the engine's `*.skeleton.xml` (`src/Modules/BECore/Skele
 | `spine_import.py` | the Spine JSON export: bones, slots, skins (`Converter`, `main(argv)`) |
 | `spine_clips.py` | its animations (`ClipConverter`) |
 | `gltf_file.py` | checked reads of a binary glTF 2.0 file (`.glb`): the document and its accessors; untrusted input, refused by one sentence |
-| `gltf_import.py` | a `.glb`: CLI, meshes into slots and attachments (`Converter`, `main(argv)`) |
+| `gltf_import.py` | a `.glb`: CLI, meshes into attachments (`Converter`, `main(argv)`) |
+| `gltf_parts.py` | a node's `extras`, and those attachments into slots and skins (`assemble`) |
 | `gltf_rig.py` | its bones: which nodes, their frames, where each is at a pose of the nodes (`Rig`) |
 | `gltf_math.py` | 3D affine transforms and the 2D maps of the bones |
 | `tests/` | pytest (`.venv/bin/python -m pytest tools/skeleton/tests`), `fixtures/*.json` written by hand, `fixtures/*.glb` built by `make_gltf_fixtures.py`, and `expected/*.skeleton.xml` |
@@ -55,10 +56,30 @@ Offsets from the setup pose in both formats, so only the reflection applies to t
 
 ## glTF
 
+### A file from Blender
+
+Draw the rig flat in the front view (X right, Z up), one mesh object per part, and export glTF Binary with **Custom Properties** on (+Y up, the default). A part follows its bones by vertex weights (a rigid one: all vertices on one bone) or by bone parenting. Its **object** custom properties (mesh data ones are not read):
+
+| Property | Value | Without it |
+|----------|-------|------------|
+| `slot`, `attachment` | text: parts of one slot are its alternatives | the object's name |
+| `skin` | text; a skin holds only what it changes over `default` | `default` |
+| `sprite` | text, the `TextureLibrary` name before `--sprite-prefix` | the name of the base colour image, else the attachment's |
+| `order` | number; the larger, the nearer to the front | 0 |
+| `hidden` | bool or number: in its skin, but not what the slot starts with | shown |
+| `blend` | `normal`, `add`, `multiply` | `normal` |
+
+- **A slot** starts with its first part (in the file's node order) of `default` that is not hidden, else of any skin, else with nothing. That part, else the slot's first, gives the slot its bone (the one that moves it the most), its `order` and `blend` (another part's when it says none; parts that differ warn) and its depth.
+- **Draw order:** by `order`, then by the depth of that part at rest (move a part toward the viewer to draw it in front), then node order.
+- **Colour** of an attachment is the material's base colour factor, converted to sRGB.
+- **Warned and dropped:** vertex colours, shape keys (morph targets), primitives that are not triangles, a mesh no bone moves; a UV outside 0 to 1 is warned, a sprite does not repeat.
+
+### The mapping
+
 - **Space:** the rig is drawn in the XY plane, +Y up, seen from +Z (in Blender the front view, exported with +Y up). A point is `scale * (x, -y)` and an angle is negated; `--scale` is engine units per metre.
 - **Bones** are the joints of the glTF skins, parents first; a bone's parent is the nearest joint above its node, and the nodes between (an armature, empties) count through their transforms. glTF marks bones in no other way, so a file without a skin is refused.
 - **The frame of a bone** comes from the bind pose alone: its place there, its x axis along the joint's local +Y (where Blender's bones point), no scale. The bone then moves as the skin does (`joint matrix * inverse bind matrix`), with the depth dropped. So the roll of a bone and the scale of an armature show nowhere, and a rest pose that differs from the bind pose becomes the setup pose. A turn out of the drawing plane is a warning.
-- **Meshes:** every part is a `Mesh` (a quad is one of four vertices). A skinned one gives each vertex in the bind frame of each bone that moves it, whatever the transform of its own node (glTF ignores it). One without a skin under a bone (bone parenting) is unweighted on that bone, where the rest pose puts it; under no bone it is skipped. Each primitive is a slot of its node's name (`#<n>` after the first), on the bone that moves it the most, in the file's order. UVs stay (v down in both), and winding.
+- **Meshes:** every part is a `Mesh` (a quad is one of four vertices). A skinned one gives each vertex in the bind frame of each bone that moves it, whatever the transform of its own node (glTF ignores it). One without a skin under a bone (bone parenting) is unweighted on that bone, where the rest pose puts it; under no bone it is skipped. Each primitive is a part (`#<n>` is added to the slot and attachment names after the first). A bone-parented part that shares a slot of another bone is written with influences of its own bone. UVs stay (v down in both), and winding.
 - **Refused:** sparse accessors, a `uri`, any required extension (so no Draco compression), a mesh without UVs, a vertex without a weight, a setup scale of 0.
 
 ## Unconfirmed against a real export
