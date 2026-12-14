@@ -189,7 +189,14 @@ namespace BECore {
         // whoever sets one puts the previous one back (ScopedDrawMaterial). It is kept only where it can be drawn, which is when CanDrawMaterials()
         // and its PrepareForSprite() say yes: otherwise there is none, and the draws are plain and batch as without one. The blend mode of a kept
         // material wins over GetBlendMode() when it is not Alpha.
-        void SetDrawMaterial(const DrawMaterial& material);
+        void SetDrawMaterial(const DrawMaterial& material) {
+            // Every sprite sets one, most of them none: that case stays inline
+            if (material.resource == nullptr) {
+                _material = {};
+                return;
+            }
+            KeepDrawMaterial(material);
+        }
         [[nodiscard]] const DrawMaterial& GetDrawMaterial() const {
             return _material;
         }
@@ -393,8 +400,14 @@ namespace BECore {
         // Gathers @p quad or draws it at once
         void DrawQuad(const RenderQuad& quad);
         void AppendQuad(const RenderQuad& quad);
-        // The blend mode of the draw at hand: the draw material's when it is not Alpha, else GetBlendMode()
-        [[nodiscard]] BlendMode GetDrawBlendMode() const;
+        // The blend mode of the draw at hand: the draw material's when it is not Alpha, else GetBlendMode(). Asked for every quad
+        [[nodiscard]] BlendMode GetDrawBlendMode() const {
+            return _material.resource != nullptr ? GetMaterialBlendMode() : _blendMode;
+        }
+        // GetDrawBlendMode() while a draw material is set: requires a non-null resource
+        [[nodiscard]] BlendMode GetMaterialBlendMode() const;
+        // SetDrawMaterial() of a material, which requires a non-null resource: kept only where it can be drawn
+        void KeepDrawMaterial(const DrawMaterial& material);
         // Makes the open batch one that takes @p vertexCount more vertices, @p quads quads of them, of @p texture under the draw material and the
         // blend mode in effect, submitting it first when it is not. False, with the batch as it was, for a texture the backend cannot draw
         [[nodiscard]] bool OpenBatch(ITexture* texture, size_t vertexCount, uint32_t quads);

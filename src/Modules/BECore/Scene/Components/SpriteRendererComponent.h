@@ -61,7 +61,10 @@ namespace BECore {
 
         /// The texture handle (empty when the sprite has none or it is still on the way), read by SceneDrawSystem at draw time. Takes over what a
         /// background load has delivered
-        const ResourceHandle<ITexture>& GetTexture() const;
+        const ResourceHandle<ITexture>& GetTexture() const {
+            // Asked for every sprite of every frame; almost none has a load on the way
+            return _pending.HasRequest() ? TakeDelivered() : _texture;
+        }
 
         /// Whether a background load of the texture is pending: the sprite draws its placeholder then
         [[nodiscard]] bool IsTextureLoading() const {
@@ -71,6 +74,8 @@ namespace BECore {
     private:
         /// Loads or requests _texturePath, which is not empty
         void LoadTexture();
+        /// GetTexture() while a request is held: takes over a delivered texture, or drops a failed request with one log line
+        const ResourceHandle<ITexture>& TakeDelivered() const;
 
         mutable ResourceHandle<ITexture> _texture;
         mutable AsyncHandle<ITexture> _pending;  // until GetTexture() takes its result over

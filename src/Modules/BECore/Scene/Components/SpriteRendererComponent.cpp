@@ -75,7 +75,7 @@ namespace BECore {
         _texture = ResourceHandle<ITexture>(std::move(texture));
     }
 
-    const ResourceHandle<ITexture>& SpriteRendererComponent::GetTexture() const {
+    const ResourceHandle<ITexture>& SpriteRendererComponent::TakeDelivered() const {
         if (_pending.IsReady()) {
             _texture = _pending.GetHandle();
             _pending.Reset();
