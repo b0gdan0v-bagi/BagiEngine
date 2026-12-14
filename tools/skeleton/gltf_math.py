@@ -9,6 +9,7 @@ Matrix = tuple[tuple[float, float, float, float], ...]  # the three rows of an a
 IDENTITY: Matrix = ((1.0, 0.0, 0.0, 0.0), (0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0))
 SINGULAR = 1e-12  # a determinant this small against the lengths of the columns is none
 AFFINE_TOLERANCE = 1e-6
+SLERP_AS_LINE = 0.9995  # the cosine of two quaternions from which the arc between them is a line
 # The source is single precision: more decimals would only churn the diffs of the written file
 SOURCE_DECIMALS = 4
 
@@ -30,6 +31,18 @@ def from_trs(translation: Vector, rotation: tuple[float, ...], scale: Vector) ->
         (2.0 * (x * z - y * w), 2.0 * (y * z + x * w), 1.0 - 2.0 * (x * x + y * y)),
     )
     return tuple((*(value * factor for value, factor in zip(row, scale)), offset) for row, offset in zip(rows, translation))
+
+
+def slerp(a: tuple[float, ...], b: tuple[float, ...], progress: float) -> tuple[float, ...]:
+    """From one unit quaternion to another the shorter way, `progress` from 0 to 1. The result is a unit one only up to its length."""
+    cosine = sum(x * y for x, y in zip(a, b))
+    if cosine < 0.0:  # the same turn, written the other way round
+        b, cosine = tuple(-value for value in b), -cosine
+    if cosine > SLERP_AS_LINE:
+        return tuple(x + (y - x) * progress for x, y in zip(a, b))
+    angle = math.acos(cosine)
+    from_a, from_b = math.sin((1.0 - progress) * angle), math.sin(progress * angle)
+    return tuple((x * from_a + y * from_b) / math.sin(angle) for x, y in zip(a, b))
 
 
 def multiply(outer: Matrix, inner: Matrix) -> Matrix:

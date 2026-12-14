@@ -6,6 +6,7 @@ roll of a bone, the scale of an armature and the pose at rest do not change what
 """
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from gltf_file import GltfFile, Node
@@ -74,7 +75,8 @@ class Rig:
         if len(binds) > MAX_BONES:
             raise SkeletonError("skeleton", f"{len(binds)} bones, the limit is {MAX_BONES}")
 
-        self.rest_world = world_matrices(file, [node_matrix(node, f"node {index}") for index, node in enumerate(file.nodes)])
+        self.rest_locals = [node_matrix(node, f"node {index}") for index, node in enumerate(file.nodes)]
+        self.rest_world = world_matrices(file, self.rest_locals)
         self.bone_of_node: dict[int, int] = {}
         self.joints: list[Joint] = []
         names: set[str] = set()
@@ -95,7 +97,7 @@ class Rig:
             node = self._file.nodes[node].parent
         return None if node is None else self.bone_of_node[node]
 
-    def plane_map(self, bone: int, world: list[Matrix]) -> Affine:
+    def plane_map(self, bone: int, world: Mapping[int, Matrix] | list[Matrix]) -> Affine:
         """The bone in the drawing plane of the file (+Y up) when the nodes are at `world`."""
         joint = self.joints[bone]
         rows = multiply(world[joint.node], joint.inverse_bind)
@@ -104,23 +106,22 @@ class Rig:
         deformation = Affine((rows[0][0], rows[1][0]), (rows[0][1], rows[1][1]), (rows[0][3] + rows[0][2] * joint.depth, rows[1][3] + rows[1][2] * joint.depth))
         return deformation @ joint.frame
 
-    def engine_map(self, bone: int, world: list[Matrix]) -> Affine:
+    def engine_map(self, bone: int, world: Mapping[int, Matrix] | list[Matrix]) -> Affine:
         """`plane_map` in the engine's space: +Y down, engine units, the bone's own axes reflected too."""
         (ax, ay), (bx, by), (x, y) = self.plane_map(bone, world)
         return Affine((ax, -ay), (-bx, by), (self._scale * x, -self._scale * y))
 
-    def local_maps(self, world: list[Matrix]) -> list[Affine | None]:
-        """Per bone its map in its parent's space (a root: in the skeleton's); None under a parent that flattens the plane."""
-        maps = [self.engine_map(index, world) for index in range(len(self.joints))]
-        backs = [each.inverse() for each in maps]
-        locals_of_bones: list[Affine | None] = []
-        for joint, own in zip(self.joints, maps):
-            if joint.parent < 0:
-                locals_of_bones.append(own)
-            else:
-                back = backs[joint.parent]
-                locals_of_bones.append(None if back is None else back @ own)
-        return locals_of_bones
+    def local_map(self, bone: int, world: Mapping[int, Matrix] | list[Matrix]) -> Affine | None:
+        """
+        The bone in its parent's space (a root: in the skeleton's) when its joint's node and its parent's are at `world`; None under a parent
+        that flattens the plane.
+        """
+        own = self.engine_map(bone, world)
+        parent = self.joints[bone].parent
+        if parent < 0:
+            return own
+        back = self.engine_map(parent, world).inverse()
+        return None if back is None else back @ own
 
     def point(self, x: float, y: float) -> tuple[float, float]:
         """A point of a bone's space or of the drawing plane, in the engine's."""
@@ -128,7 +129,8 @@ class Rig:
 
     def setup_bones(self) -> list[Bone]:
         bones = []
-        for joint, local in zip(self.joints, self.local_maps(self.rest_world)):
+        for index, joint in enumerate(self.joints):
+            local = self.local_map(index, self.rest_world)
             where = f"bone {quote(joint.name)}"
             if local is None or local.inverse() is None:
                 raise SkeletonError(where, "its setup scale is 0")

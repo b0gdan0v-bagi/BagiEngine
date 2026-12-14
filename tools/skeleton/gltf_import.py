@@ -12,6 +12,7 @@ import math
 from collections.abc import Callable
 
 import import_cli
+from gltf_clips import ClipConverter
 from gltf_file import TRIANGLES, GltfFile, Primitive
 from gltf_math import multiply, rounded, transform
 from gltf_parts import DEFAULT_SKIN, Part, Properties, assemble, read_properties
@@ -53,7 +54,8 @@ class Converter:
                     raise SkeletonError("skeleton", "the meshes hold more vertices and triangles than a skeleton file can")
                 parts.append(part)
         slots, skins = assemble(parts, self._warnings)
-        return Skeleton(name=name, bones=bones, slots=slots, skins=skins)
+        clips = ClipConverter(self._file, self._rig, bones, self._warnings).convert()
+        return Skeleton(name=name, bones=bones, slots=slots, skins=skins, clips=clips)
 
     def _part(self, node: int, number: int, primitive: Primitive, properties: Properties) -> Part | None:
         """One primitive of a mesh node; None for one that is skipped."""

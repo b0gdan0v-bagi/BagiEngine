@@ -16,6 +16,11 @@ namespace BECore::Tests {
         constexpr float kScale = 100.0f;
         /// The importer writes four decimals, and the model code computes in single precision
         constexpr float kPoseTolerance = 1e-2f;
+        /// At a key of the source: the importer drops the keys a line nearly gives, and what it leaves out adds up along a chain of bones
+        constexpr float kKeyTolerance = 0.05f;
+        /// Between them, where a curve that no engine curve holds is baked into lines
+        constexpr float kBakedTolerance = 0.2f;
+        constexpr float kSamplesPerSecond = 100.0f;
 
         ModelData ReadModel(const char* file) {
             const Vector<uint8_t> bytes = ReadFileBytes(SkeletonToolTests() / "fixtures" / file);
@@ -48,12 +53,30 @@ namespace BECore::Tests {
             return vertices;
         }
 
-        void ExpectSame(const Vector<Vec2>& actual, const Vector<Vec2>& expected) {
+        void ExpectSame(const Vector<Vec2>& actual, const Vector<Vec2>& expected, float tolerance = kPoseTolerance) {
             ASSERT_EQ(actual.size(), expected.size());
             for (size_t i = 0; i < actual.size(); ++i) {
-                EXPECT_NEAR(actual[i].x, expected[i].x, kPoseTolerance) << "vertex " << i;
-                EXPECT_NEAR(actual[i].y, expected[i].y, kPoseTolerance) << "vertex " << i;
+                EXPECT_NEAR(actual[i].x, expected[i].x, tolerance) << "vertex " << i;
+                EXPECT_NEAR(actual[i].y, expected[i].y, tolerance) << "vertex " << i;
             }
+        }
+
+        /// The vertices of what @p slotName shows in the pose @p pose of @p data
+        Vector<Vec2> PosedVertices(const SkeletonData& data, const SkeletonPose& pose, PoolString slotName) {
+            const uint32_t slot = Require(data.FindSlot(slotName));
+            const SkeletonAttachment* attachment = ResolveAttachment(data, {}, slot, data.slots[slot].attachment);
+            if (attachment == nullptr) {
+                ADD_FAILURE() << "the slot " << slotName.CStr() << " shows nothing";
+                return {};
+            }
+            Vector<Vec2> vertices(GetAttachmentVertexCount(*attachment));
+            EXPECT_TRUE(ComputeAttachmentVertices(data, pose, slot, *attachment, {vertices.data(), vertices.size()}));
+            return vertices;
+        }
+
+        bool IsKeyOf(const ModelClip& clip, float time) {
+            return eastl::any_of(clip.channels.begin(), clip.channels.end(),
+                                 [time](const ModelChannel& channel) { return eastl::find(channel.times.begin(), channel.times.end(), time) != channel.times.end(); });
         }
 
     }  // namespace
@@ -92,6 +115,53 @@ namespace BECore::Tests {
         ASSERT_NE(variant, nullptr);
         EXPECT_EQ(plain->sprite, "body"_intern);
         EXPECT_EQ(variant->sprite, "body_red"_intern);
+    }
+
+    TEST(SkeletonGltfImportTest, TheClipsPoseTheSkeletonAsTheModelPosesItself) {
+        const SkeletonData data = ReadExpected("gltf_clips.skeleton.xml");
+        const ModelData model = ReadModel("gltf_clips.glb");
+        ASSERT_EQ(data.clips.size(), model.clips.size());
+        const PoolString parts[] = {"body"_intern, "on_root"_intern, "on_arm"_intern, "on_hand"_intern};
+
+        for (const ModelClip& clip : model.clips) {
+            SCOPED_TRACE(clip.name.CStr());
+            const uint32_t steps = static_cast<uint32_t>(clip.duration * kSamplesPerSecond);
+            for (uint32_t step = 0; step <= steps; ++step) {
+                const float time = static_cast<float>(step) / kSamplesPerSecond;
+                SCOPED_TRACE(time);
+                ModelPose modelPose;
+                ResetToRest(model, modelPose);
+                SampleClip(clip, time, modelPose);
+                Vector<Mat4> world;
+                ComputeWorldMatrices(model, modelPose, world);
+                SkeletonPose pose = Sampled(data, clip.name, time);
+                pose.ComputeWorld();
+
+                const float tolerance = IsKeyOf(clip, time) ? kKeyTolerance : kBakedTolerance;
+                for (const PoolString name : parts) {
+                    SCOPED_TRACE(name.CStr());
+                    ExpectSame(PosedVertices(data, pose, name), ModelVertices(model, world, name), tolerance);
+                }
+            }
+        }
+    }
+
+    TEST(SkeletonGltfImportTest, TheEventsOfAnAnimationArrive) {
+        const SkeletonData data = ReadExpected("gltf_clips.skeleton.xml");
+        const SkeletonClip& move = data.clips[Require(data.FindClip("move"_intern))];
+        ASSERT_EQ(move.events.size(), 2u);
+        EXPECT_EQ(move.events[0].name, "step"_intern);
+        EXPECT_EQ(move.events[0].time, 0.5f);
+        EXPECT_EQ(move.events[0].intValue, 3);
+        EXPECT_EQ(move.events[0].floatValue, 0.25f);
+        EXPECT_EQ(StringView(move.events[0].stringValue), "left");
+        EXPECT_EQ(move.events[1].time, 1.5f);
+
+        // An animation without a name, its events written as a text
+        const SkeletonClip& unnamed = data.clips[Require(data.FindClip("clip1"_intern))];
+        ASSERT_EQ(unnamed.events.size(), 1u);
+        EXPECT_EQ(unnamed.events[0].name, "wave"_intern);
+        EXPECT_EQ(unnamed.events[0].time, 0.25f);
     }
 
 }  // namespace BECore::Tests

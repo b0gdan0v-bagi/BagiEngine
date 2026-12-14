@@ -13,6 +13,7 @@ Offline converters into the engine's `*.skeleton.xml` (`src/Modules/BECore/Skele
 | `gltf_import.py` | a `.glb`: CLI, meshes into attachments (`Converter`, `main(argv)`) |
 | `gltf_parts.py` | a node's `extras`, and those attachments into slots and skins (`assemble`) |
 | `gltf_rig.py` | its bones: which nodes, their frames, where each is at a pose of the nodes (`Rig`) |
+| `gltf_clips.py` | its animations (`ClipConverter`) |
 | `gltf_math.py` | 3D affine transforms and the 2D maps of the bones |
 | `tests/` | pytest (`.venv/bin/python -m pytest tools/skeleton/tests`), `fixtures/*.json` written by hand, `fixtures/*.glb` built by `make_gltf_fixtures.py`, and `expected/*.skeleton.xml` |
 
@@ -82,6 +83,19 @@ Draw the rig flat in the front view (X right, Z up), one mesh object per part, a
 - **Meshes:** every part is a `Mesh` (a quad is one of four vertices). A skinned one gives each vertex in the bind frame of each bone that moves it, whatever the transform of its own node (glTF ignores it). One without a skin under a bone (bone parenting) is unweighted on that bone, where the rest pose puts it; under no bone it is skipped. Each primitive is a part (`#<n>` is added to the slot and attachment names after the first). A bone-parented part that shares a slot of another bone is written with influences of its own bone. UVs stay (v down in both), and winding.
 - **Refused:** sparse accessors, a `uri`, any required extension (so no Draco compression), a mesh without UVs, a vertex without a weight, a setup scale of 0.
 
+### Clips of a glTF file
+
+glTF animates nodes in 3D, each value apart, so every bone is sampled: at the key times of the nodes its local map comes from (its own and those up to its parent bone; a root: all above) and at places between them. The values are offsets from the setup.
+
+- **The curve of a stretch,** per channel: nothing moves = one key (stepped when the value jumps at the end); on a line = linear; anything else (cubic splines, the shear of an uneven scale above a turned node) is baked into linear keys, ending in a stepped key just before a jump. Then keys that a line between their neighbours gives are dropped, and a channel that stays at the setup is left out.
+- **Angles** go on past a half turn as the source turns, and a scale through zero comes out as one negated axis, not as a half turn: both decide what the engine does between two keys.
+- **A clip** is named by the animation, else `clip<n>`; it lasts to the latest key or event, dropped channels included, so a loop keeps its length.
+- **Events:** glTF has none. They are `animations[i].extras.events`, a list of `{time, name, int, float, string}` or a text holding that JSON (what Blender's property editor can type into a custom property of the action). They live in the source file: a hand edit of the written XML is lost at the next conversion.
+- **Not in glTF:** animation of the attachment, the draw order or the colour of a slot.
+- **Warned and dropped:** morph target weights, an animated node that moves no bone (the own animation of a mesh object is one: animate a bone), motion in depth.
+
 ## Unconfirmed against a real export
+
+No Blender was at hand: that object custom properties arrive as node `extras`, those of an action as animation `extras`, and that an armature exports as a skin with no further option is to be checked with a real export.
 
 No export of Spine was at hand, and the public page describes only older spellings. Read tolerantly, to be checked with a real one: the 4.x keys (`value`, `rgba`, `rgb`, `alpha`, `rgba2`, `rgb2`, an omitted `alpha` value as 0), and a 4.x curve's control times being seconds (the page says frames; they would be refused as outside their segment).

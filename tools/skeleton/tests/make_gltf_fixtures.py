@@ -259,8 +259,77 @@ def rig() -> bytes:
     return glb.bytes()
 
 
+def animate(glb: Glb, channels: list, **members) -> int:
+    """An animation of channels `(node, path, key times, values)`, with an interpolation as a fifth item when it is not the linear one."""
+    animation: dict = {"channels": [], "samplers": []}
+    for target, path, times, values, *interpolation in channels:
+        kind = "VEC4" if path == "rotation" else "VEC3"
+        sampler = {"input": glb.accessor("SCALAR", FLOAT, times), "output": glb.accessor(kind, FLOAT, values)}
+        if interpolation:
+            sampler["interpolation"] = interpolation[0]
+        animation["channels"].append({"sampler": len(animation["samplers"]), "target": {"node": target, "path": path}})
+        animation["samplers"].append(sampler)
+    return glb.add("animations", animation | members)
+
+
+# `gltf_clips`: an empty above a chain of three bones bound as they rest, a node between the last two that is no bone, a strip skinned to
+# the bones and a quad on each
+CLIP_JOINT_HEIGHTS = (0.0, 1.0, 2.0)  # root, arm, hand; all on the Y axis
+HAND_TURN = 45.0
+CLIP_EVENTS = [{"time": 0.5, "name": "step", "int": 3, "float": 0.25, "string": "left"}, {"time": 1.5, "name": "step"}]
+
+
+def clips() -> bytes:
+    glb = Glb()
+    positions = [(side, height, 0.0) for height in CLIP_JOINT_HEIGHTS for side in (-HALF_STRIP, HALF_STRIP)]
+    uvs = [(u, 1.0 - row / 2.0) for row in range(3) for u in (0.0, 1.0)]
+    joints = [(0, 0, 0, 0)] * 2 + [(0, 1, 0, 0)] * 2 + [(1, 2, 0, 0)] * 2
+    weights = [(1.0, 0.0, 0.0, 0.0)] * 2 + [(0.5, 0.5, 0.0, 0.0)] * 4
+    body_mesh = glb.add("meshes", {"name": "body", "primitives": [primitive(glb, positions, uvs, [0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4], joints, weights)]})
+    quads = [glb.add("meshes", {"name": name, "primitives": [rectangle(glb, 0.1, 0.1)]}) for name in ("on_root", "on_arm", "on_hand")]
+
+    mover, root, arm, squash, hand, body, on_root, on_arm, on_hand = range(9)
+    glb.add("nodes", node("mover", children=[root, body]))
+    glb.add("nodes", node("root", children=[arm, on_root]))
+    glb.add("nodes", node("arm", (0.0, 1.0, 0.0), children=[squash, on_arm]))
+    glb.add("nodes", node("squash", (0.0, 0.5, 0.0), children=[hand]))
+    glb.add("nodes", node("hand", (0.0, 0.5, 0.0), about(2, HAND_TURN), children=[on_hand]))
+    glb.add("nodes", node("body", mesh=body_mesh, skin=0))
+    glb.add("nodes", node("on_root", (0.5, 0.3, 0.0), mesh=quads[0]))
+    glb.add("nodes", node("on_arm", (0.5, 0.2, 0.0), mesh=quads[1]))
+    glb.add("nodes", node("on_hand", (0.0, 0.5, 0.0), mesh=quads[2]))
+    glb.document["scenes"] = [{"nodes": [mover]}]
+    glb.document["scene"] = 0
+
+    turns = (0.0, 0.0, HAND_TURN)
+    inverse_binds = [product(matrix(rotation=about(2, -turn)), matrix((0.0, -height, 0.0))) for height, turn in zip(CLIP_JOINT_HEIGHTS, turns)]
+    matrices = glb.accessor("MAT4", FLOAT, [columns(value) for value in inverse_binds])
+    glb.add("skins", {"joints": [root, arm, hand], "inverseBindMatrices": matrices})
+
+    # A cubic spline has three values a key: the tangent in, the value, the tangent out
+    still = (0.0, 0.0, 0.0, 0.0)
+    swing = [still, about(2, HAND_TURN), (0.0, 0.0, 0.5, 0.0), still, about(2, HAND_TURN + 90.0), still, still, about(2, HAND_TURN), still]
+    animate(
+        glb,
+        [
+            (mover, "translation", [0.0, 1.0, 2.0], [(0.0, 0.0, 0.0), (0.5, 0.2, 0.0), (0.0, 0.0, 0.0)]),
+            # The bone heads past a half turn of the engine's angle on its way
+            (root, "rotation", [0.0, 1.0, 2.0], [about(2, 60.0), about(2, 120.0), about(2, 60.0)]),
+            (arm, "scale", [0.0, 0.5, 1.5], [(1.0, 1.0, 1.0), (1.0, 1.5, 1.0), (1.0, 1.0, 1.0)], "STEP"),
+            # An uneven scale above a turned bone shears it
+            (squash, "scale", [0.0, 2.0], [(1.0, 1.0, 1.0), (2.0, 1.0, 1.0)]),
+            (hand, "rotation", [0.0, 1.0, 2.0], swing, "CUBICSPLINE"),
+        ],
+        name="move",
+        extras={"events": CLIP_EVENTS},
+    )
+    # No name, and the events as the text Blender's property editor can hold
+    animate(glb, [(hand, "rotation", [0.0, 1.0], [about(2, HAND_TURN), about(2, 90.0)])], extras={"events": '[{"time": 0.25, "name": "wave"}]'})
+    return glb.bytes()
+
+
 # The committed fixtures, by the name of the file
-FIXTURES = {"gltf_rig": rig}
+FIXTURES = {"gltf_rig": rig, "gltf_clips": clips}
 
 
 def main() -> None:
