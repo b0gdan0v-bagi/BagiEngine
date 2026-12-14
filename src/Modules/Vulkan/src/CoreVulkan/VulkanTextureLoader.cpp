@@ -48,7 +48,8 @@ namespace BECore {
         }
 
         // The bytes are R,G,B,A in memory, which is what VK_FORMAT_R8G8B8A8_SRGB reads
-        return VulkanTextureUpload::Upload(*backend, path, image->image.pixels.data(), image->chain, TexelContent::Color);
+        const RgbaLevels& rgba = std::get<RgbaLevels>(*image);
+        return VulkanTextureUpload::Upload(*backend, path, rgba.image.pixels.data(), rgba.chain, TexelContent::Color);
     }
 
 }  // namespace BECore

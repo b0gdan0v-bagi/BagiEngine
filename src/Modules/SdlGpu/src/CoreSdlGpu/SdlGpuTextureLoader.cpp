@@ -41,7 +41,8 @@ namespace BECore {
             return New<SdlGpuTexture>(path);
         }
 
-        IntrusivePtr<ITexture> texture = backend->CreateFileTexture(path, image->image.pixels.data(), image->chain);
+        const RgbaLevels& rgba = std::get<RgbaLevels>(*image);
+        IntrusivePtr<ITexture> texture = backend->CreateFileTexture(path, rgba.image.pixels.data(), rgba.chain);
         if (!texture) {
             LOG_ERROR("SdlGpuTextureLoader: no texture for '{}'", path.ToStringView());
             return New<SdlGpuTexture>(path);

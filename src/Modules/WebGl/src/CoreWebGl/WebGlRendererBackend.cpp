@@ -7,7 +7,6 @@
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Resource/ResourceManager.h>
-#include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/UI/UIBoxTextureCache.h>
 #include <CoreSDL/ImageFile.h>
@@ -496,14 +495,17 @@ void main() {
         });
         for (WebGlTexture* texture : files) {
             const PoolString path = texture->GetPath();
-            const std::expected<TextureImage, String> image = ReadTextureImage(path, CoreManager::GetTextureLibrary().MipsFor(path));
+            const std::expected<TextureImage, String> image = ReadTextureImage(path, MakeTextureLoadOptions(path));
             if (!image) {
                 LOG_ERROR("WebGlRendererBackend: after the GL context was lost, {}", image.error());
+                ++counts.failed;  // it draws nothing from now on (CanDrawTexture)
+                continue;
             }
-            if (image && texture->Remake(*this, _maxTextureSide, image->image.pixels.data(), image->chain)) {
+            const RgbaLevels& rgba = std::get<RgbaLevels>(*image);
+            if (texture->Remake(*this, _maxTextureSide, rgba.image.pixels.data(), rgba.chain)) {
                 ++counts.textures;
             } else {
-                ++counts.failed;  // it draws nothing from now on (CanDrawTexture)
+                ++counts.failed;
             }
         }
         for (WebGlRenderTarget* target : _objects.GetTargets()) {

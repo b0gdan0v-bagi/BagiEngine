@@ -2,6 +2,7 @@
 
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Renderer/BlockImage.h>
 #include <BECore/Renderer/MipChain.h>
 #include <BECore/Renderer/TextureMips.h>
 #include <BECore/Resource/IResource.h>
@@ -13,14 +14,33 @@
 
 namespace BECore {
 
-    /// An image file read for a texture: level 0 as the file holds it, and the levels below it
-    struct TextureImage {
+    /// Level 0 of a picture as RGBA8, and the levels below it
+    struct RgbaLevels {
         RgbaImage image;
         MipChain chain;
     };
 
-    /// Resolves @p path, reads the file and builds the levels @p mips allows. Any thread. The error is a line for a log that names the file
-    [[nodiscard]] std::expected<TextureImage, String> ReadTextureImage(PoolString path, TextureMips mips);
+    /// What a texture is made of: RGBA8 levels, or the blocks of the cooked file in the format the load asked for
+    using TextureImage = Variant<RgbaLevels, BlockImage>;
+
+    /// What a load takes of a picture, asked on the main thread before any file is read
+    struct TextureLoadOptions {
+        TextureMips mips;
+        bool useCooked = true;                     ///< false: the picture is read even when a cooked file lies beside it
+        Optional<TextureBlockFormat> blockFormat;  ///< what the backend samples; none: a cooked file is read as RGBA8
+    };
+
+    /// Main thread: what TextureLibrary says about @p path, for a backend that samples @p blockFormat
+    [[nodiscard]] TextureLoadOptions MakeTextureLoadOptions(PoolString path, Optional<TextureBlockFormat> blockFormat = std::nullopt);
+
+    /**
+     * @brief Resolves @p path and reads the texture: from the cooked file beside the picture (CoreSDL/CookedTexture.h) while its source key
+     * is that of the picture's bytes, else from the picture, the levels of which are built here
+     *
+     * A cooked file that is stale or does not read is a warning in the log, and the picture is read. Any thread. The error is a line for a
+     * log that names the file.
+     */
+    [[nodiscard]] std::expected<TextureImage, String> ReadTextureImage(PoolString path, const TextureLoadOptions& options);
 
     /// The last step of a texture loader, on the main thread: the texture of the active backend from @p image. Never null: a Failed texture,
     /// already logged, when the file was not read or the backend makes none
@@ -29,8 +49,8 @@ namespace BECore {
     /// The load of a texture from an image file, for the loader of every backend: Decode() reads and filters, Finish() only uploads
     class ImageLoadJob final : public IResourceLoadJob {
     public:
-        /// Main thread: asks TextureLibrary for the levels of @p path
-        ImageLoadJob(PoolString path, TextureUpload upload);
+        /// Main thread: MakeTextureLoadOptions() of @p path
+        ImageLoadJob(PoolString path, TextureUpload upload, Optional<TextureBlockFormat> blockFormat = std::nullopt);
 
         void Decode() override;
         [[nodiscard]] size_t UploadBytes() const override;
@@ -38,12 +58,12 @@ namespace BECore {
 
     private:
         PoolString _path;
-        TextureMips _mips;
+        TextureLoadOptions _options;
         TextureUpload _upload;
         std::expected<TextureImage, String> _image;
     };
 
     /// The blocking load of a texture loader: the same job, run through on the calling (main) thread
-    [[nodiscard]] IntrusivePtr<IResource> LoadImageTexture(PoolString path, TextureUpload upload);
+    [[nodiscard]] IntrusivePtr<IResource> LoadImageTexture(PoolString path, TextureUpload upload, Optional<TextureBlockFormat> blockFormat = std::nullopt);
 
 }  // namespace BECore

@@ -52,6 +52,9 @@ namespace BECore {
         /// Builds the levels @p mips allows from @p rgba, which holds `width * height * kTexelBytes` bytes, rows from the top
         MipChain(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips, TexelContent content = TexelContent::Color);
 
+        /// Takes levels that are built already: @p levels holds levels 1 to @p levelCount - 1, packed as GetPixels() gives them
+        MipChain(uint32_t width, uint32_t height, uint32_t levelCount, Vector<uint8_t> levels);
+
         /// Level 0 included
         [[nodiscard]] uint32_t GetLevelCount() const {
             return _levelCount;
