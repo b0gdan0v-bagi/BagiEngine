@@ -168,9 +168,9 @@ def cooked_layers(executable: Path, content: Path, runner: Runner) -> Iterator[l
         yield layers
 
 
-def _cook(manifest: Manifest, folder: Path, runner: Runner) -> None:
-    """Replaces each packaged config/ with what the packaged executable cooks from it."""
-    with cooked_layers(folder / manifest.executable.name, folder / CONTENT_FOLDER, runner) as layers:
+def cook_content(executable: Path, content: Path, runner: Runner) -> None:
+    """Replaces each config/ of the packaged `content` with what the packaged `executable` cooks from it."""
+    with cooked_layers(executable, content, runner) as layers:
         for config, cooked in layers:
             shutil.rmtree(config)
             config.mkdir()
@@ -230,6 +230,6 @@ def package(manifest_file: Path, out_dir: Path, *, release: bool, project_dir: P
             layers = [partial / CONTENT_FOLDER / name / "config" for name in (ENGINE_FOLDER, GAME_FOLDER)]
             scenes.exclude_scenes(layers, excluded_scenes)
         if release:
-            _cook(manifest, partial, runner)
+            cook_content(partial / manifest.executable.name, partial / CONTENT_FOLDER, runner)
         checkpoint()
     return out
