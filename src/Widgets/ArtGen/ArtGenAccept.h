@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Control/ControlTypes.h>
+#include <BECore/Control/JsonMemberMap.h>
 #include <BECore/File/Path.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Resource/TextureLibrary.h>
@@ -15,6 +16,7 @@
 
 namespace BECore {
 
+    class IComponent;
     class SceneNode;
     struct ArtGenVariant;
 
@@ -25,7 +27,8 @@ namespace BECore {
     /// A sprite name the panel accepts: 1 to kMaxSpriteNameLength of `A-Z a-z 0-9 _ -` (also the file name, so no path can be smuggled in)
     [[nodiscard]] bool IsValidSpriteName(StringView name);
 
-    /// The virtual path Accept writes for @p name: `assets/artgen/<name>.png` for kind `image`, `.wav` for `audio`. The name is not checked here
+    /// The virtual path Accept writes for @p name: `assets/artgen/<name>.png` for kind `image`, `.wav` for `audio`, `.glb` for `model`. The name
+    /// is not checked here
     [[nodiscard]] String ArtGenGameFile(StringView name, StringView kind);
 
     /// The pixel size from the IHDR chunk of a PNG file, or empty when the file is not a PNG
@@ -267,7 +270,17 @@ namespace BECore {
      */
     std::expected<ArtGenImageFrame, String> MeasureFrameForControl(const Vector<String>& pngFiles, const ArtGenImageSettings& settings);
 
-    /// The provenance file beside a game's image or clip: the file's name with its extension replaced by `.artgen.json`
+    /// The members of the object in the record file @p file; a missing, unreadable or non-object file is an empty record, and so is an empty path
+    [[nodiscard]] JsonMemberMap ReadArtGenProvenance(const Path& file);
+
+    /// Writes @p record as a provenance file, atomically, with its keys sorted. The service writes the `.artgen.json` record and Accept merges
+    /// `accepted` and `kept` into it, so every other key is a payload of another program that no struct of the engine types
+    std::expected<void, String> WriteArtGenProvenance(const Path& file, const JsonMemberMap& record);
+
+    /// Runs @p write, which writes into @p component of a node of the active scene, as one step of the scene edit history
+    void WriteArtGenStep(IComponent& component, StringView label, FunctionRef<void()> write);
+
+    /// The provenance file beside a game's image, clip or model: the file's name with its extension replaced by `.artgen.json`
     [[nodiscard]] Path ProvenanceFileOf(const Path& mediaFile);
 
     /// Adds `"kept": {"seed", "date"}` to the provenance file @p file (replacing an earlier one), the rest of it as it was, written atomically;
@@ -276,8 +289,8 @@ namespace BECore {
     std::expected<void, String> MarkProvenanceKept(const Path& file, int64_t seed, StringView date);
 
     /**
-     * @brief The editor's ArtGenSession::Keeper: MarkProvenanceKept on the game's file of the sprite or clip @p name (@p kind `image` or
-     * `audio`) under the top `assets` layer. A failure is `artgen_accept_failed` with the reason.
+     * @brief The editor's ArtGenSession::Keeper: MarkProvenanceKept on the game's file of the sprite, clip or model @p name (@p kind `image`,
+     * `audio` or `model`) under the top `assets` layer. A failure is `artgen_accept_failed` with the reason.
      */
     std::expected<void, ControlError> KeepForControl(StringView kind, StringView name, int64_t seed, StringView date);
 

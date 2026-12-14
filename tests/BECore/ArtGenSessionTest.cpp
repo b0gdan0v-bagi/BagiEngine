@@ -99,6 +99,25 @@ namespace BECore::Tests {
             return reply;
         }
 
+        /// What the fake model acceptor was called with
+        struct ModelAcceptCall {
+            int64_t seed = -1;
+            String name;
+            bool withNode = false;
+            int calls = 0;
+        };
+        ModelAcceptCall gModelAccepted;
+
+        std::expected<ArtGenAcceptAnswer, ControlError> FakeModelAcceptor(const ArtGenVariant& variant, StringView name, SceneNode* node) {
+            gModelAccepted.seed = variant.seed;
+            gModelAccepted.name = String(name);
+            gModelAccepted.withNode = node != nullptr;
+            ++gModelAccepted.calls;
+            ArtGenAcceptAnswer reply;
+            reply.model = String(name);
+            return reply;
+        }
+
         std::expected<ArtGenAcceptAnswer, ControlError> FakeAcceptor(const ArtGenVariant& variant, StringView sprite, const ArtGenImagePlan& plan, SceneNode* node) {
             gAccepted.seed = variant.seed;
             gAccepted.settings = plan.settings;
@@ -120,6 +139,7 @@ namespace BECore::Tests {
         constexpr StringView kArtNodes = R"(<node name="Hero"><components>
   <component type="SpriteRendererComponent"/>
   <component type="AudioSourceComponent"/>
+  <component type="ModelRendererComponent"/>
 </components></node>)";
 
     }  // namespace
@@ -168,6 +188,7 @@ namespace BECore::Tests {
         void SetUp() override {
             gAccepted = AcceptCall{};
             gSoundAccepted = SoundAcceptCall{};
+            gModelAccepted = ModelAcceptCall{};
             session.SetGameRoot("D:/Games/Chess");
             session.RegisterControl(service);
         }
@@ -369,6 +390,7 @@ namespace BECore::Tests {
             session.SetSelectedNode(hero);
             session.SetAcceptor(&FakeAcceptor);
             session.SetSoundAcceptor(&FakeSoundAcceptor);
+            session.SetModelAcceptor(&FakeModelAcceptor);
             caller = service.OpenLocalClient("tool");
         }
 
@@ -415,6 +437,42 @@ namespace BECore::Tests {
         ASSERT_TRUE(Call("artgen_accept", R"({"name":"knock","seed":7,"useOnSelected":true})").IsOk());
         EXPECT_EQ(service.Touches().Size(), 1u);
         ExpectTouched("AudioSourceComponent", "clip");
+    }
+
+    TEST_F(ArtGenSessionTouchTest, AModelAcceptedOntoTheSelectedNodeTouchesTheModel) {
+        const uint32_t id = Require(session.Request("wood", "rook", 1, Optional<int64_t>(7)));
+        Call("artgen_poll", kReadyPoll);
+        Call("artgen_image", Report(id, R"("kind":"model","path":"D:/out/rook_7.glb","seed":7)"));
+
+        ASSERT_TRUE(Call("artgen_accept", R"({"name":"rook","seed":7,"useOnSelected":true})").IsOk());
+        EXPECT_TRUE(gModelAccepted.withNode);
+        ExpectTouched("ModelRendererComponent", "model");
+    }
+
+    TEST_F(ArtGenSessionTest, AModelIsAcceptedByNameAndNeverAsASpriteOrAClip) {
+        const uint32_t id = Require(session.Request("wood", "rook", 1, Optional<int64_t>(7)));
+        Call("artgen_poll", kReadyPoll);
+        Call("artgen_image", Report(id, R"("kind":"model","path":"D:/out/rook_7.glb","seed":7)"));
+        const ControlReply state = Call("artgen_state");
+        EXPECT_EQ(StringOf(ItemAt(MemberOf(MemberOf(state.Result(), "run"), "variants"), 0), "kind"), "model");
+
+        EXPECT_EQ(Call("artgen_accept", R"({"name":"rook","seed":7})").ErrorCode(), "artgen_accept_failed") << "no acceptor yet";
+        session.SetAcceptor(&FakeAcceptor);
+        session.SetSoundAcceptor(&FakeSoundAcceptor);
+        session.SetModelAcceptor(&FakeModelAcceptor);
+        EXPECT_EQ(Call("artgen_accept", R"({"seed":7,"sprite":"rook"})").ErrorCode(), "artgen_accept_failed");
+        EXPECT_EQ(Call("artgen_accept", R"({"clip":"assets/a.wav","seed":7})").ErrorCode(), "artgen_accept_failed");
+        EXPECT_EQ(Call("artgen_accept", R"({"seed":7})").ErrorCode(), "invalid_params");
+        EXPECT_FALSE(session.Accept(7, "rook", false).has_value());
+        EXPECT_FALSE(session.AcceptSound(7, ArtGenSoundTarget{"rook", ""}, ArtGenSoundSettings{}, false).has_value());
+        EXPECT_EQ(gAccepted.calls, 0);
+        EXPECT_EQ(gSoundAccepted.calls, 0);
+
+        const ControlReply accepted = Call("artgen_accept", R"({"name":"rook","seed":7})");
+        EXPECT_EQ(StringOf(accepted.Result(), "model"), "rook") << String(accepted.Text()).c_str();
+        ASSERT_EQ(gModelAccepted.calls, 1);
+        EXPECT_EQ(gModelAccepted.seed, 7);
+        EXPECT_FALSE(gModelAccepted.withNode);
     }
 
     TEST_F(ArtGenSessionTouchTest, AFailedAcceptAndThePanelsOwnAcceptTouchNothing) {

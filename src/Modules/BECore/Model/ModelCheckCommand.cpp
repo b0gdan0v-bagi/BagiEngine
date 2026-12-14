@@ -13,27 +13,15 @@ namespace BECore {
         constexpr StringView kCheckFlag = "--check-model";
 
         void WriteCounts(JsonWriter& writer, const ModelData& model) {
-            size_t vertices = 0;
-            size_t indices = 0;
-            for (const ModelMesh& mesh : model.meshes) {
-                for (const ModelPrimitive& primitive : mesh.primitives) {
-                    vertices += primitive.mesh.vertices.size();
-                    indices += primitive.mesh.indices.size();
-                }
-            }
-            size_t joints = 0;
-            for (const ModelSkin& skin : model.skins) {
-                joints = eastl::max(joints, skin.joints.size());
-            }
-
-            writer.Member("meshes", model.meshes.size());
-            writer.Member("vertices", vertices);
-            writer.Member("triangles", indices / 3);
-            writer.Member("materials", model.materials.size());
-            writer.Member("images", model.images.size());
-            writer.Member("skins", model.skins.size());
-            writer.Member("joints", joints);
-            writer.Member("clips", model.clips.size());
+            const ModelCounts counts = CountModel(model);
+            writer.Member("meshes", counts.meshes);
+            writer.Member("vertices", counts.vertices);
+            writer.Member("triangles", counts.triangles);
+            writer.Member("materials", counts.materials);
+            writer.Member("images", counts.images);
+            writer.Member("skins", counts.skins);
+            writer.Member("joints", counts.joints);
+            writer.Member("clips", counts.clips);
             writer.Key("warnings");
             writer.BeginArray();
             for (const String& warning : model.warnings) {
@@ -43,6 +31,27 @@ namespace BECore {
         }
 
     }  // namespace
+
+    ModelCounts CountModel(const ModelData& model) {
+        ModelCounts counts;
+        size_t indices = 0;
+        for (const ModelMesh& mesh : model.meshes) {
+            for (const ModelPrimitive& primitive : mesh.primitives) {
+                counts.vertices += primitive.mesh.vertices.size();
+                indices += primitive.mesh.indices.size();
+            }
+        }
+        for (const ModelSkin& skin : model.skins) {
+            counts.joints = eastl::max(counts.joints, skin.joints.size());
+        }
+        counts.meshes = model.meshes.size();
+        counts.triangles = indices / 3;
+        counts.materials = model.materials.size();
+        counts.images = model.images.size();
+        counts.skins = model.skins.size();
+        counts.clips = model.clips.size();
+        return counts;
+    }
 
     std::expected<Optional<String>, String> ParseModelCheckArguments(Span<const String> arguments) {
         Optional<String> file;

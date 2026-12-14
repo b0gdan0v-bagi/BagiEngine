@@ -1,6 +1,8 @@
 #pragma once
 
+#include <BECore/Model/ModelData.h>
 #include <BECore/Types/Types.h>
+#include <cstddef>
 #include <expected>
 
 namespace BECore {
@@ -15,6 +17,20 @@ namespace BECore {
         int exitCode = 0;  ///< 0 or kModelCheckExitRefused
     };
 
+    /// The counts of a model as the engine holds it
+    struct ModelCounts {
+        size_t meshes = 0;
+        size_t vertices = 0;   ///< over every primitive of every mesh: levels of detail included, a shared mesh counted once
+        size_t triangles = 0;  ///< as vertices
+        size_t materials = 0;
+        size_t images = 0;
+        size_t skins = 0;
+        size_t joints = 0;  ///< of the largest skin
+        size_t clips = 0;
+    };
+
+    [[nodiscard]] ModelCounts CountModel(const ModelData& model);
+
     /**
      * @brief The file named by `--check-model=<file>` among the program's arguments (without the program's name)
      *
@@ -26,10 +42,8 @@ namespace BECore {
     /**
      * @brief What ImportGlb makes of the file at @p path, a real path; takes no service, window or GPU
      *
-     * A file it reads is `{"ok":true,...}` with the counts of `meshes`, `vertices` and `triangles` (over every primitive of every mesh, as
-     * the engine holds them: levels of detail included, a shared mesh counted once), `materials`, `images`, `skins`, `joints` (of the
-     * largest skin), `clips` and the `warnings`. A refused one is `{"ok":false,"error":"<the sentence of ImportGlb>"}`. The error is a
-     * file that cannot be read.
+     * A file it reads is `{"ok":true,...}` with the members of `ModelCounts` and the `warnings`. A refused one is
+     * `{"ok":false,"error":"<the sentence of ImportGlb>"}`. The error is a file that cannot be read.
      */
     std::expected<ModelVerdict, String> CheckModelFile(StringView path);
 

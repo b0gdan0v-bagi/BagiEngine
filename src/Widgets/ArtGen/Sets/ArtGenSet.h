@@ -28,6 +28,7 @@ namespace BECore {
     /// The two kinds of what a preset makes, as the service reports them and the manifest keeps them
     inline constexpr StringView kKindImage = "image";
     inline constexpr StringView kKindAudio = "audio";
+    inline constexpr StringView kKindModel = "model";
 
     /// One line of the subjects of a set: the job's name (folder, file stem, sprite or clip name) and what to make
     struct ArtGenSubject {

@@ -14,13 +14,14 @@ namespace BECore {
             StringView meaning;
         };
 
-        // Sorted by name; the names are `artgen_checks.CHECK_NAMES`. A name that is not here is shown as it is
-        constexpr Array<CheckMeaning, 8> kCheckMeanings{{
+        // Sorted by name; the names are `artgen_checks.CHECK_NAMES` and the `import` of `artgen_model`. A name that is not here is shown as it is
+        constexpr Array<CheckMeaning, 9> kCheckMeanings{{
             {"background", "the background was not removed"},
             {"bodies", "several objects side by side"},
             {"edge", "the object touches the edge of the frame"},
             {"empty", "nothing is drawn"},
             {"halo", "a halo of half-transparent pixels"},
+            {"import", "the engine cannot read the model"},
             {"offCentre", "the object is far off centre"},
             {"pieces", "several separate pieces"},
             {"small", "the object is too small"},
@@ -28,7 +29,7 @@ namespace BECore {
 
         constexpr StringView kPassedTip = "Checks passed";
         constexpr StringView kFailedTip = "Checks failed";
-        constexpr StringView kUnreadableTip = "Checks could not read the picture";
+        constexpr StringView kUnreadableTip = "Checks gave no verdict";
         constexpr uint8_t kUtf8ContinuationMask = 0xC0;
         constexpr uint8_t kUtf8ContinuationBits = 0x80;
 
@@ -69,10 +70,19 @@ namespace BECore {
             return names;
         }
 
-        ArtGenVerdict FailedVerdict(const Optional<JsonView>& failed) {
-            const Vector<String> names = FailedNamesOf(failed);
+        /// Appends the service's `error` of @p checks to the tooltip of @p verdict, cut to kMaxVerdictError
+        void AppendError(ArtGenVerdict& verdict, JsonView checks) {
+            if (const Optional<String> error = GetParamString(checks, "error"); error && !error->empty()) {
+                Append(verdict.tip, ": ");
+                Append(verdict.tip, CutAtCharacter(StringView(error->data(), error->size()), kMaxVerdictError));
+            }
+        }
+
+        ArtGenVerdict FailedVerdict(JsonView checks) {
+            const Vector<String> names = FailedNamesOf(FindParam(checks, "failed"));
             ArtGenVerdict verdict{ArtGenVerdictKind::Failed, String(kFailedTip)};
             if (names.empty()) {
+                AppendError(verdict, checks);
                 return verdict;
             }
             Append(verdict.tip, ": ");
@@ -91,15 +101,13 @@ namespace BECore {
             if (names.size() > shown) {
                 verdict.tip += Format("; and {} more", names.size() - shown);
             }
+            AppendError(verdict, checks);
             return verdict;
         }
 
         ArtGenVerdict UnreadableVerdict(JsonView checks) {
             ArtGenVerdict verdict{ArtGenVerdictKind::Unreadable, String(kUnreadableTip)};
-            if (const Optional<String> error = GetParamString(checks, "error"); error && !error->empty()) {
-                Append(verdict.tip, ": ");
-                Append(verdict.tip, CutAtCharacter(StringView(error->data(), error->size()), kMaxVerdictError));
-            }
+            AppendError(verdict, checks);
             return verdict;
         }
 
@@ -124,7 +132,7 @@ namespace BECore {
         if (*value) {
             return {ArtGenVerdictKind::Passed, String(kPassedTip)};
         }
-        return FailedVerdict(FindParam(*checks, "failed"));
+        return FailedVerdict(*checks);
     }
 
     ArtGenVerdict ReadArtGenVerdict(const Path& provenanceFile) {

@@ -46,12 +46,15 @@ namespace BECore {
 
     struct ArtGenVariant {
         int64_t seed = 0;
-        String path;  // real path of the file the service wrote: a PNG, or a FLAC for a sound
+        String path;  // real path of the file the service wrote: a PNG, a FLAC for a sound or a .glb for a model
         String provenancePath;
-        String kind = "image";  // "image" or "audio"
+        String kind = "image";  // "image", "audio" or "model"
 
         [[nodiscard]] bool IsAudio() const {
-            return kind == "audio";
+            return kind == kKindAudio;
+        }
+        [[nodiscard]] bool IsModel() const {
+            return kind == kKindModel;
         }
     };
 
@@ -180,6 +183,8 @@ namespace BECore {
         using Acceptor = std::expected<ArtGenAcceptAnswer, ControlError> (*)(const ArtGenVariant& variant, StringView sprite, const ArtGenImagePlan& plan, SceneNode* node);
         /// Accepts a sound variant as a clip at @p target, processed by @p settings, and puts it on @p node's AudioSourceComponent when given
         using SoundAcceptor = std::expected<ArtGenAcceptAnswer, ControlError> (*)(const ArtGenVariant& variant, const ArtGenSoundTarget& target, const ArtGenSoundSettings& settings, SceneNode* node);
+        /// Accepts a model variant as the game's model @p name and puts it on @p node's ModelRendererComponent when given
+        using ModelAcceptor = std::expected<ArtGenAcceptAnswer, ControlError> (*)(const ArtGenVariant& variant, StringView name, SceneNode* node);
         /// The frame every image of a set is cut from: the union of the drawn boxes of the PNG files @p pngFiles (real paths, all of one size)
         /// grown and scaled by @p settings. Decodes them, so it is injected like the acceptors (a fake in the tests)
         using FrameMeasurer = std::expected<ArtGenImageFrame, String> (*)(const Vector<String>& pngFiles, const ArtGenImageSettings& settings);
@@ -268,6 +273,10 @@ namespace BECore {
         void SetSoundAcceptor(SoundAcceptor acceptor) {
             _soundAcceptor = acceptor;
         }
+        /// What a model variant's Accept runs (ArtGenModelAccept.h in the editor; a fake in the tests)
+        void SetModelAcceptor(ModelAcceptor acceptor) {
+            _modelAcceptor = acceptor;
+        }
         /// What Keep runs for each row it keeps, before the manifest changes (ArtGenAccept.h in the editor; a fake in the tests)
         void SetKeeper(Keeper keeper) {
             _keeper = keeper;
@@ -306,6 +315,8 @@ namespace BECore {
         /// Accepts the sound variant @p seed as a clip at @p target, processed by @p settings; on the selected node's AudioSourceComponent
         /// when @p useOnSelected
         std::expected<ArtGenAcceptAnswer, ControlError> AcceptSound(int64_t seed, const ArtGenSoundTarget& target, const ArtGenSoundSettings& settings, bool useOnSelected);
+        /// Accepts the model variant @p seed as the model @p name; on the selected node's ModelRendererComponent when @p useOnSelected
+        std::expected<ArtGenAcceptAnswer, ControlError> AcceptModel(int64_t seed, StringView name, bool useOnSelected);
 
         [[nodiscard]] bool IsServiceConnected() const;
         [[nodiscard]] const ArtGenServiceStatus& GetServiceStatus() const {
@@ -470,6 +481,7 @@ namespace BECore {
         Clock _clock;
         Acceptor _acceptor = nullptr;
         SoundAcceptor _soundAcceptor = nullptr;
+        ModelAcceptor _modelAcceptor = nullptr;
         Keeper _keeper = nullptr;
         FrameMeasurer _frameMeasurer = nullptr;
         AtlasPacker _atlasPacker = nullptr;
