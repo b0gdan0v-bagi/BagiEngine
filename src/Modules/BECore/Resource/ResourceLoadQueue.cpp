@@ -1,0 +1,146 @@
+#include "ResourceLoadQueue.h"
+
+#include <BECore/Memory/MemTag.h>
+#include <BECore/Resource/IResourceLoader.h>
+#include <TaskSystem/Awaitables.h>
+#include <TaskSystem/TaskManager.h>
+
+namespace BECore {
+
+    ResourceLoadQueue::ResourceLoadQueue(ResourceCache& cache) : _cache(cache), _mailbox(New<Mailbox>()) {}
+
+    IntrusivePtr<ResourceRequest> ResourceLoadQueue::Add(PoolString path, IResourceLoader* loader) {
+        BE_MEM_TAG(Resource);
+        if (IntrusivePtr<IResource> cached = _cache.Get(path)) {
+            IntrusivePtr<ResourceRequest> request = New<ResourceRequest>(path);
+            Deliver(*request, std::move(cached));
+            return request;
+        }
+        if (const auto it = _pending.Find(path); it != _pending.end()) {
+            return it->second;
+        }
+
+        IntrusivePtr<ResourceRequest> request = New<ResourceRequest>(path);
+        if (!loader) {
+            request->_state = ResourceState::Failed;
+            LOG_ERROR("No loader found for: {}", path.ToStringView());
+            return request;
+        }
+        request->_loader = loader;
+        _pending[path] = request;
+        _queued.push_back(request);
+        Dispatch();
+        return request;
+    }
+
+    void ResourceLoadQueue::Update(size_t uploadBudget) {
+        {
+            LockGuard lock(_mailbox->mutex);
+            while (!_mailbox->decoded.empty()) {
+                _ready.push_back(std::move(_mailbox->decoded.front()));
+                _mailbox->decoded.pop_front();
+            }
+        }
+
+        size_t spent = 0;
+        while (!_ready.empty()) {
+            const Decoded& next = _ready.front();
+            // A blocking Load may have cached the path meanwhile: its object is the one, and nothing is uploaded
+            IntrusivePtr<IResource> cached = next.request->_cacheResult ? _cache.Get(next.request->GetPath()) : IntrusivePtr<IResource>();
+            const size_t bytes = cached ? 0 : next.job->UploadBytes();
+            const size_t left = spent < uploadBudget ? uploadBudget - spent : 0;
+            if (spent > 0 && bytes > left) {
+                break;
+            }
+            spent = bytes > IResourceLoadJob::kWholeFrame - spent ? IResourceLoadJob::kWholeFrame : spent + bytes;
+
+            // Taken out before Finish, which runs loader code that may request again
+            Decoded load = std::move(_ready.front());
+            _ready.pop_front();
+            Finish(std::move(load), std::move(cached));
+            --_inFlight;
+        }
+        Dispatch();
+    }
+
+    void ResourceLoadQueue::Detach(PoolString path) {
+        if (const auto it = _pending.find(path); it != _pending.end()) {
+            it->second->_cacheResult = false;
+            _pending.erase(it);
+        }
+    }
+
+    void ResourceLoadQueue::DetachAll() {
+        for (const auto& [path, request] : _pending) {
+            request->_cacheResult = false;
+        }
+        _pending.clear();
+    }
+
+    size_t ResourceLoadQueue::GetDecodedCount() const {
+        LockGuard lock(_mailbox->mutex);
+        return _mailbox->decoded.size() + _ready.size();
+    }
+
+    Task<void> ResourceLoadQueue::DecodeInBackground(IntrusivePtr<Mailbox> mailbox, IntrusivePtr<ResourceRequest> request, UniquePtr<IResourceLoadJob> job) {
+        // A single-thread build runs a task's first slice inside Run(): yielding puts each decode under the frame budget
+        co_await Yield();
+        {
+            BE_MEM_TAG(Resource);
+            job->Decode();
+        }
+        LockGuard lock(mailbox->mutex);
+        mailbox->decoded.push_back({std::move(request), std::move(job)});
+    }
+
+    void ResourceLoadQueue::Dispatch() {
+        while (_inFlight < kMaxInFlight && !_queued.empty()) {
+            IntrusivePtr<ResourceRequest> request = std::move(_queued.front());
+            _queued.pop_front();
+
+            if (request->_cacheResult) {
+                if (IntrusivePtr<IResource> cached = _cache.Get(request->GetPath())) {
+                    Deliver(*request, std::move(cached));
+                    continue;
+                }
+            }
+            UniquePtr<IResourceLoadJob> job = request->_loader->MakeLoadJob(request->GetPath());
+            if (!job) {
+                Deliver(*request, {});
+                continue;
+            }
+            ++_inFlight;
+            TaskManager::GetInstance().Run(DecodeInBackground(_mailbox, std::move(request), std::move(job)), TaskPriority::Normal, ThreadType::Background, BE_TASK_LABEL("Decode resource"));
+        }
+    }
+
+    void ResourceLoadQueue::Finish(Decoded load, IntrusivePtr<IResource> cached) {
+        IntrusivePtr<IResource> resource = std::move(cached);
+        if (!resource) {
+            BE_MEM_TAG(Resource);
+            resource = load.job->Finish();
+            if (resource && load.request->_cacheResult) {
+                resource = _cache.GetOrPut<IResource>(load.request->GetPath(), std::move(resource));
+            }
+        }
+        Deliver(*load.request, std::move(resource));
+    }
+
+    void ResourceLoadQueue::Deliver(ResourceRequest& request, IntrusivePtr<IResource> resource) {
+        const bool wasPending = request._loader != nullptr;
+        if (const auto it = _pending.find(request.GetPath()); it != _pending.end() && it->second.Get() == &request) {
+            _pending.erase(it);
+        }
+        if (resource && resource->GetState() != ResourceState::Failed) {
+            request._resource = std::move(resource);
+            request._state = ResourceState::Loaded;
+            return;
+        }
+        request._state = ResourceState::Failed;
+        // A failure that was cached was said when it happened
+        if (wasPending) {
+            LOG_ERROR("Failed to load resource: {}", request.GetPath().ToStringView());
+        }
+    }
+
+}  // namespace BECore

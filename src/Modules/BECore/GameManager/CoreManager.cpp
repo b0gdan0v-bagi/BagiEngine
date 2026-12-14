@@ -325,6 +325,7 @@ namespace BECore {
             _controlService->Drain();                                // commands of the control API see this frame's input and run before the tasks and the logic
             _playSession->ApplyRequests(_widgetManager->GetMode());  // here no scene updates or draws and no widget is inside a call
             _nodeFileSync->Update();                                 // and neither here, after a Stop too
+            _resourceManager->Update();                              // in every frame kind, before the logic reads what a background load delivered
             UpdateGame(kind);
             {
                 // Every kind of frame: a paused game keeps its music fed (a held frame has a frame time of 0, so the fades stand still)

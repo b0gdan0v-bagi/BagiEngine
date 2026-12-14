@@ -1,0 +1,97 @@
+#pragma once
+
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/RefCounted/RefCounted.h>
+#include <BECore/Resource/IResource.h>
+#include <BECore/Resource/ResourceHandle.h>
+#include <concepts>
+#include <utility>
+
+namespace BECore {
+
+    class IResourceLoader;
+
+    /**
+     * @brief One load asked of ResourceManager::Request, shared by everybody who asked for the path while it was on the way.
+     *
+     * Read on the main thread only. Its state leaves Loading once, for Loaded or Failed, inside ResourceManager::Update (or is so from
+     * the start). The count is atomic because the pool task that decodes it holds a reference.
+     */
+    class ResourceRequest : public RefCountedAtomic {
+    public:
+        explicit ResourceRequest(PoolString path) : _path(path) {}
+
+        [[nodiscard]] PoolString GetPath() const {
+            return _path;
+        }
+
+        [[nodiscard]] ResourceState GetState() const {
+            return _state;
+        }
+
+        /// Null unless the state is Loaded
+        [[nodiscard]] const IntrusivePtr<IResource>& GetResource() const {
+            return _resource;
+        }
+
+    private:
+        friend class ResourceLoadQueue;
+
+        PoolString _path;
+        IntrusivePtr<IResource> _resource;
+        IResourceLoader* _loader = nullptr;
+        ResourceState _state = ResourceState::Loading;
+        bool _cacheResult = true;  // false once the path was evicted while this load was pending
+    };
+
+    /**
+     * @brief Typed view of a ResourceRequest: what a caller of ResourceManager::Request keeps and asks each frame.
+     *
+     * A default-made handle is neither loading, ready nor failed. A resource that is not a T reads as failed.
+     */
+    template <typename T>
+    requires std::derived_from<T, IResource> class AsyncHandle {
+    public:
+        AsyncHandle() = default;
+
+        explicit AsyncHandle(IntrusivePtr<ResourceRequest> request) : _request(std::move(request)) {}
+
+        [[nodiscard]] bool IsLoading() const noexcept {
+            return _request && _request->GetState() == ResourceState::Loading;
+        }
+
+        [[nodiscard]] bool IsReady() const {
+            return Get() != nullptr;
+        }
+
+        [[nodiscard]] bool IsFailed() const {
+            return _request && !IsLoading() && !IsReady();
+        }
+
+        /// The resource, null until it is ready
+        [[nodiscard]] T* Get() const {
+            return _request ? dynamic_cast<T*>(_request->GetResource().Get()) : nullptr;
+        }
+
+        /// Empty until the resource is ready
+        [[nodiscard]] ResourceHandle<T> GetHandle() const {
+            return ResourceHandle<T>(IntrusivePtr<T>(Get()));
+        }
+
+        /// The resource, or @p fallback until it is ready and after a failure
+        [[nodiscard]] T* GetOr(T* fallback) const {
+            T* resource = Get();
+            return resource ? resource : fallback;
+        }
+
+        /// Drops the interest; the load goes on and fills the cache
+        void Reset() noexcept {
+            _request.Reset();
+        }
+
+    private:
+        IntrusivePtr<ResourceRequest> _request;
+    };
+
+}  // namespace BECore

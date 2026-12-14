@@ -1,7 +1,11 @@
+#include <BECore/Application/ApplicationConfig.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Resource/IResourceLoader.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Time/FrameDemand.h>
+#include <TaskSystem/TaskManager.h>
 
 namespace BECore {
 
@@ -18,7 +22,29 @@ namespace BECore {
             }
         }
 
+        _settings = LoadApplicationConfig().config._assets;
         LOG_INFO("ResourceManager initialized with {} loaders", _loaders.size());
+    }
+
+    void ResourceManager::Update() {
+        if (_loads.GetPendingCount() == 0) {
+            return;
+        }
+        BE_PROFILE_SCOPE("ResourceManager::Update");
+        _loads.Update(size_t{_settings._uploadKBPerFrame} * 1024);
+        // With frames on demand, what is still on the way needs the next frame to arrive
+        if (_loads.GetPendingCount() > 0) {
+            CoreManager::GetFrameDemand().Request();
+        }
+    }
+
+    IntrusivePtr<ResourceRequest> ResourceManager::RequestResource(PoolString path) {
+        ASSERT(TaskManager::GetInstance().IsMainThread(), "ResourceManager::Request is main-thread only");
+        IntrusivePtr<ResourceRequest> request = _loads.Add(path, FindLoaderForPath(path.ToStringView()));
+        if (request->GetState() == ResourceState::Loading) {
+            CoreManager::GetFrameDemand().Request();
+        }
+        return request;
     }
 
     void ResourceManager::RegisterLoader(IntrusivePtr<IResourceLoader> loader) {
@@ -32,6 +58,7 @@ namespace BECore {
 
     void ResourceManager::ClearCache() {
         LOG_INFO("Clearing resource cache ({} resources)", _cache.GetCount());
+        _loads.DetachAll();
         _cache.Clear();
     }
 
@@ -40,7 +67,9 @@ namespace BECore {
     }
 
     bool ResourceManager::Evict(StringView path) {
-        return _cache.Remove(PoolString::Intern(path));
+        const PoolString key = PoolString::Intern(path);
+        _loads.Detach(key);
+        return _cache.Remove(key);
     }
 
     const ResourceCache& ResourceManager::GetCache() const {

@@ -9,10 +9,13 @@
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Reflection/TypeTraits.h>
 #include <BECore/Resource/AssetParts.h>
+#include <BECore/Resource/AssetSettings.h>
 #include <BECore/Resource/IResource.h>
 #include <BECore/Resource/IResourceLoader.h>
 #include <BECore/Resource/ResourceCache.h>
 #include <BECore/Resource/ResourceHandle.h>
+#include <BECore/Resource/ResourceLoadQueue.h>
+#include <BECore/Resource/ResourceRequest.h>
 #include <BECore/Resource/XmlResource.h>
 #include <BECore/Types/Types.h>
 #include <TaskSystem/Awaitables.h>
@@ -36,7 +39,7 @@ namespace BECore {
         ResourceManager(ResourceManager&&) = delete;
         ResourceManager& operator=(ResourceManager&&) = delete;
 
-        /** @brief Creates and registers every loader in AbstractFactory<IResourceLoader>; call once at startup. */
+        /** @brief Creates and registers every loader in AbstractFactory<IResourceLoader> and reads the asset settings; call once at startup. */
         void Initialize();
 
         /**
@@ -55,6 +58,38 @@ namespace BECore {
         /** @brief The blocking form of LoadAsync, with the same cache and failure rules. */
         template <typename T>
         requires std::derived_from<T, IResource> ResourceHandle<T> Load(StringView path);
+
+        /**
+         * @brief Loads @p path in the background: the handle is ready in a later frame, after Update(), or at once for a cached resource.
+         *
+         * Main thread only. Does not wait and uploads nothing itself. A cached resource is taken as it is: unlike Load, one that is not a T
+         * is not loaded again, the handle reads as failed. A failure is logged once, when it happens.
+         */
+        template <typename T>
+        requires std::derived_from<T, IResource> AsyncHandle<T> Request(StringView path) {
+            return AsyncHandle<T>(RequestResource(PoolString::Intern(path)));
+        }
+
+        /// Delivers the requests that are decoded, within the upload budget of the settings. CoreManager calls it once a frame; main thread only
+        void Update();
+
+        /// Requests not delivered yet: 0 says everything asked for is ready or failed
+        [[nodiscard]] size_t GetPendingCount() const {
+            return _loads.GetPendingCount();
+        }
+
+        /// Those of them that are decoded and wait for Update()
+        [[nodiscard]] size_t GetDecodedCount() const {
+            return _loads.GetDecodedCount();
+        }
+
+        [[nodiscard]] const AssetSettings& GetSettings() const {
+            return _settings;
+        }
+
+        void SetSettings(const AssetSettings& settings) {
+            _settings = settings;
+        }
 
         /**
          * @brief Deserializes T from a file opened with OpenDeserializer() (the extension picks XML or binary).
@@ -89,6 +124,7 @@ namespace BECore {
         /** @brief Loaders are asked in registration order; a null loader is refused. */
         void RegisterLoader(IntrusivePtr<IResourceLoader> loader);
 
+        /// Releases every cached resource; a load still pending answers its handles without filling the cache
         void ClearCache();
 
         /// Drops the cached resources no handle holds any more (low memory: `Lifecycle/AppLifecycle.h`); a resource in use stays
@@ -98,7 +134,8 @@ namespace BECore {
         /**
          * @brief Drops one path from the cache, so the next Load reads the file again (a file rewritten on disk, a texture the editor no longer shows).
          *
-         * A handle already given out keeps the old resource; whoever holds one loads the path again to see the new file.
+         * A handle already given out keeps the old resource; whoever holds one loads the path again to see the new file. A request of the
+         * path that is still pending answers its handles with what it reads and does not cache it.
          * @return Whether the path was cached
          */
         bool Evict(StringView path);
@@ -117,6 +154,8 @@ namespace BECore {
         template <HasReflection T>
         Task<Optional<T>> LoadSerializedPartOwnedPathAsync(String path, AssetPurpose part);
 
+        IntrusivePtr<ResourceRequest> RequestResource(PoolString path);
+
         IResourceLoader* FindLoader(StringView extension) const;
 
         /**
@@ -131,6 +170,8 @@ namespace BECore {
 
         ResourceCache _cache;
         Vector<IntrusivePtr<IResourceLoader>> _loaders;
+        AssetSettings _settings;
+        ResourceLoadQueue _loads{_cache};  // after the loaders: its jobs may refer to them
     };
 
     template <typename T>

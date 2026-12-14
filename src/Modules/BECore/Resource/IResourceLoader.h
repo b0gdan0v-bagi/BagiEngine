@@ -5,6 +5,7 @@
 #include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Resource/IResource.h>
+#include <BECore/Resource/IResourceLoadJob.h>
 #include <BECore/Types/Types.h>
 #include <TaskSystem/Task.h>
 
@@ -31,6 +32,19 @@ namespace BECore {
 
         /** @return The loaded resource, or nullptr on failure. */
         virtual IntrusivePtr<IResource> LoadSync(PoolString path) = 0;
+
+        /// Whether LoadSync is safe on a pool thread, several calls at once (no GPU call, no main-thread service)
+        [[nodiscard]] virtual bool LoadsOnAnyThread() const {
+            return false;
+        }
+
+        /**
+         * @brief The background load of @p path (ResourceManager::Request). Main thread, so it may read main-thread services into the job.
+         *
+         * The default job is safe for any loader: LoadSync in Decode() when LoadsOnAnyThread(), else LoadSync in Finish(), alone in its frame.
+         * The job may refer to the loader, which outlives it. nullptr is a failed load.
+         */
+        [[nodiscard]] virtual UniquePtr<IResourceLoadJob> MakeLoadJob(PoolString path);
     };
 
 }  // namespace BECore
