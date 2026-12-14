@@ -42,7 +42,7 @@ A `ScriptComponent` of the project's scenes runs a Luau file of `assets/scripts/
 
 ## Cook
 
-`--cook=DIR` with `--project` writes the project's configs as the last `layer<k>` of `DIR`. Bindings documents stay XML: the program cannot know their names in advance.
+`--cook=DIR` with `--project` writes the project's configs as the last `layer<k>` of `DIR`. Bindings documents stay XML: the program cannot know their names in advance. Scripts are assets, which are not cooked.
 
 ## Web page
 
@@ -51,10 +51,10 @@ python3 tools/web/build_and_deploy.py --game BagiPlayer --preset web-editor   # 
 python3 tools/web/serve.py --root build/web-editor-dist --host 127.0.0.1
 ```
 
-The page has the editor and opens `projects/sample`, packed into it (`web/CLAUDE.md`, "A packed project"); it cannot open another folder. A save does not write the packed project: it goes to the page's edit layer in the browser (IndexedDB), so it outlives a reload and a new build of the page, and stays on top of the new content until it is discarded. The export of those edits (`tools/webedit`) makes a package for a game's checkout, not for a project folder.
+The page has the editor and opens `projects/sample`, packed into it (`web/CLAUDE.md`, "A packed project"); it cannot open another folder. A save does not write the packed project: it goes to the page's edit layer in the browser (IndexedDB), so it outlives a reload and a new build of the page, and stays on top of the new content until it is discarded. The packed script runs on the page, and a `script_write` goes to the same layer; nothing watches files there, so a file changed by other means is read by `script_reload` or by a Stop and a new Play. The export of those edits (`tools/webedit`) makes a package for a game's checkout, not for a project folder.
 
 ## Tests
 
-`PlayerTests` (`tests/`) loads the sample from the source tree through the player's types and clicks its buttons.
+`PlayerTests` (`tests/`) loads the sample from the source tree through the player's types, clicks its buttons and runs its script.
 
-ctest `BagiPlayerControlSmoke` (`tests/player_smoke.py`) drives the real executable on copies of the sample in a temp folder: the cook, the refused folder, the play, the editor's saves, which must leave the checkout alone, and the recipe of the MCP guide topic `project` on a new project. `BagiPlayerCookVerify` cooks the player's own content, with no project.
+ctest `BagiPlayerControlSmoke` (`tests/player_smoke.py`) drives the real executable on copies of the sample in a temp folder: the cook, the refused folder, the play, the sample's script and its hot reload (`script_write`, an edit of the file from outside), the editor's saves and script writes, which must leave the checkout alone, and the recipe of the MCP guide topic `project` on a new project, followed by the first script of that project. `BagiPlayerCookVerify` cooks the player's own content, with no project.
