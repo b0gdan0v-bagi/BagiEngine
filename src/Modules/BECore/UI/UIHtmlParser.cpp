@@ -1,6 +1,7 @@
 #include "UIHtmlParser.h"
 
 #include <BECore/UI/UIWebText.h>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
 
@@ -221,7 +222,7 @@ namespace BECore {
                 while (_pos < _html.size() && IsNameChar(_html[_pos])) {
                     Advance(1);
                 }
-                const String name = UIWebText::ToLower(_html.substr(nameStart, _pos - nameStart));
+                const String name = AsciiText::ToLowerString(_html.substr(nameStart, _pos - nameStart));
                 SkipTo('>');
                 // Close the nearest open element of that name
                 for (int node = _current; node != UIHtmlDocument::RootIndex; node = _document.nodes[node].parent) {
@@ -241,7 +242,7 @@ namespace BECore {
                     Advance(1);
                 }
                 UIHtmlNode element;
-                element.tag = UIWebText::ToLower(_html.substr(nameStart, _pos - nameStart));
+                element.tag = AsciiText::ToLowerString(_html.substr(nameStart, _pos - nameStart));
                 bool selfClosing = false;
                 ReadAttributes(element, selfClosing);
 
@@ -283,7 +284,7 @@ namespace BECore {
                         Advance(1);
                     }
                     UIHtmlAttribute attribute;
-                    attribute.name = UIWebText::ToLower(_html.substr(nameStart, _pos - nameStart));
+                    attribute.name = AsciiText::ToLowerString(_html.substr(nameStart, _pos - nameStart));
                     SkipSpaces();
                     if (_pos < _html.size() && _html[_pos] == '=') {
                         Advance(1);
@@ -333,7 +334,7 @@ namespace BECore {
                     if (end == StringView::npos) {
                         break;
                     }
-                    if (UIWebText::ToLower(_html.substr(end, closing.size())) == closing) {
+                    if (AsciiText::ToLowerString(_html.substr(end, closing.size())) == closing) {
                         break;
                     }
                     ++end;

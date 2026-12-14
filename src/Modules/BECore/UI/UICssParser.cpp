@@ -2,6 +2,7 @@
 
 #include <BECore/UI/UIValueText.h>
 #include <BECore/UI/UIWebText.h>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
 
@@ -143,7 +144,7 @@ namespace BECore {
                     while (pos < text.size() && IsIdentChar(text[pos])) {
                         ++pos;
                     }
-                    compound.tag = UIWebText::ToLower(text.substr(start, pos - start));
+                    compound.tag = AsciiText::ToLowerString(text.substr(start, pos - start));
                     selector.specificity += TagSpecificity;
                 }
                 bool any = !compound.tag.empty() || c == '*';
@@ -178,7 +179,7 @@ namespace BECore {
                         compound.classes.push_back(String(name));
                         selector.specificity += ClassSpecificity;
                     } else {
-                        const auto pseudo = ParsePseudo(UIWebText::ToLower(name));
+                        const auto pseudo = ParsePseudo(AsciiText::ToLowerString(name));
                         if (!pseudo) {
                             why = Format("the pseudo-class ':{}'", String(name).c_str());
                             return std::nullopt;
@@ -229,7 +230,7 @@ namespace BECore {
         Optional<UIVariantCondition> ParseMediaQuery(StringView query, String& why) {
             UIVariantCondition condition;
             for (const StringView word : UIWebText::SplitWords(query)) {
-                const String lower = UIWebText::ToLower(word);
+                const String lower = AsciiText::ToLowerString(word);
                 if (lower == "and" || lower == "screen" || lower == "all") {
                     continue;
                 }
@@ -303,11 +304,11 @@ namespace BECore {
                     continue;
                 }
                 UICssDeclaration declaration;
-                declaration.property = UIWebText::ToLower(UIWebText::TrimSpace(part.substr(0, colon)));
+                declaration.property = AsciiText::ToLowerString(UIWebText::TrimSpace(part.substr(0, colon)));
                 StringView value = UIWebText::TrimSpace(part.substr(colon + 1));
                 // "... !important", also written "! important"
                 const size_t bang = value.rfind('!');
-                if (bang != StringView::npos && UIWebText::ToLower(UIWebText::TrimSpace(value.substr(bang + 1))) == ImportantSuffix) {
+                if (bang != StringView::npos && AsciiText::ToLowerString(UIWebText::TrimSpace(value.substr(bang + 1))) == ImportantSuffix) {
                     declaration.important = true;
                     value = UIWebText::TrimSpace(value.substr(0, bang));
                 }
@@ -366,7 +367,7 @@ namespace BECore {
                 while (nameEnd < end && IsIdentChar(_text[nameEnd])) {
                     ++nameEnd;
                 }
-                const String name = UIWebText::ToLower(_text.substr(pos + 1, nameEnd - pos - 1));
+                const String name = AsciiText::ToLowerString(_text.substr(pos + 1, nameEnd - pos - 1));
                 const size_t semicolon = _text.find(';', nameEnd);
                 const size_t open = _text.find('{', nameEnd);
                 const bool hasBlock = open != StringView::npos && open < end && (semicolon == StringView::npos || open < semicolon);

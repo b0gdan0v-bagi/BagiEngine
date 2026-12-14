@@ -4,7 +4,7 @@
 #include <BECore/Reflection/ISerializer.h>
 #include <BECore/Reflection/PropertyVisitorDispatch.h>
 #include <BECore/UI/UIAttributeIO.h>
-#include <cctype>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
 
@@ -277,7 +277,7 @@ namespace BECore {
                 firstProperty = false;
                 const StringView name = EnumUtils<UIOverrideProperty>::ToString(property);
                 // The files spell a property with a small first letter (anchorMin)
-                text += static_cast<char>(std::tolower(static_cast<unsigned char>(name[0])));
+                text += AsciiText::ToLower(name[0]);
                 text.append(name.data() + 1, name.size() - 1);
             }
         }

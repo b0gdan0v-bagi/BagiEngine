@@ -2,6 +2,7 @@
 
 #include <BECore/UI/UIBoxMesh.h>
 #include <BECore/UI/UIRectSpec.h>
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/FunctionRef.h>
 
 namespace BECore {
@@ -89,8 +90,9 @@ namespace BECore {
         /// reversed
         [[nodiscard]] float ValueInRange(StringView text, float minValue, float maxValue);
 
-        /// @p text without its leading and trailing spaces
-        [[nodiscard]] StringView Trim(StringView text);
+        [[deprecated("use AsciiText::TrimBlanks")]] [[nodiscard]] inline StringView Trim(StringView text) {
+            return AsciiText::TrimBlanks(text);
+        }
 
     }  // namespace UIText
 

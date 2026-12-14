@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/UI/UIBoxMesh.h>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore::UIWebText {
 
@@ -9,7 +10,9 @@ namespace BECore::UIWebText {
     /// @p text without its leading and trailing white space (spaces, tabs and line breaks)
     [[nodiscard]] StringView TrimSpace(StringView text);
 
-    [[nodiscard]] String ToLower(StringView text);
+    [[deprecated("use AsciiText::ToLowerString")]] [[nodiscard]] inline String ToLower(StringView text) {
+        return AsciiText::ToLowerString(text);
+    }
 
     /// The parts of @p text between @p separator characters that are outside parentheses and quotes, trimmed. Empty parts are kept
     [[nodiscard]] Vector<StringView> SplitTopLevel(StringView text, char separator);

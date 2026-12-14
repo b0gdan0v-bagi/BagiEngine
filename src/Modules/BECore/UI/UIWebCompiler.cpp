@@ -9,6 +9,7 @@
 #include <BECore/UI/UITextPainter.h>
 #include <BECore/UI/UIValueText.h>
 #include <BECore/UI/UIWebText.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/hash_set.h>
 
 namespace BECore {
@@ -239,7 +240,7 @@ namespace BECore {
 
         /// A CSS time: `.2s` or `200ms`, not negative
         Optional<float> ParseTime(StringView text) {
-            const String lower = UIWebText::ToLower(UIWebText::TrimSpace(text));
+            const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(text));
             float scale = 1.0f;
             StringView number = lower;
             if (number.size() > 2 && number.substr(number.size() - 2) == "ms") {
@@ -300,7 +301,7 @@ namespace BECore {
         /// `transition`: `<property> <time> [<easing>] [<delay>]` entries, comma separated. A delay, an easing the engine has no curve for and a property it does not animate are
         /// noted and left out; the declaration is not understood when no entry is
         bool ParseTransition(Resolved& r, StringView value) {
-            if (UIWebText::ToLower(UIWebText::TrimSpace(value)) == "none") {
+            if (AsciiText::ToLowerString(UIWebText::TrimSpace(value)) == "none") {
                 r.transition.reset();
                 return true;
             }
@@ -314,7 +315,7 @@ namespace BECore {
                 String property;
                 bool understood = true;
                 for (const StringView word : UIWebText::SplitWords(entry)) {
-                    const String lower = UIWebText::ToLower(word);
+                    const String lower = AsciiText::ToLowerString(word);
                     if (const auto time = ParseTime(lower)) {
                         (duration ? delay : duration) = *time;
                     } else if (const auto curve = ParseEase(lower)) {
@@ -371,7 +372,7 @@ namespace BECore {
         }
 
         bool ParseOffset(StringView value, Optional<float>& out) {
-            if (UIWebText::ToLower(value) == "auto") {
+            if (AsciiText::ToLowerString(value) == "auto") {
                 out.reset();
                 return true;
             }
@@ -384,7 +385,7 @@ namespace BECore {
         }
 
         bool ParseSize(StringView value, Optional<UILength>& out) {
-            const String lower = UIWebText::ToLower(value);
+            const String lower = AsciiText::ToLowerString(value);
             if (lower == "auto" || lower == "none") {
                 out.reset();
                 return true;
@@ -423,7 +424,7 @@ namespace BECore {
             static const Pair<StringView, const char*> Names[] = {
                 {"top-left", "TopLeft"},       {"top", "Top"},       {"top-right", "TopRight"},       {"left", "Left"},      {"center", "Center"}, {"right", "Right"},
                 {"bottom-left", "BottomLeft"}, {"bottom", "Bottom"}, {"bottom-right", "BottomRight"}, {"stretch", "Stretch"}};
-            const String lower = UIWebText::ToLower(value);
+            const String lower = AsciiText::ToLowerString(value);
             for (const auto& [css, name] : Names) {
                 if (lower == css) {
                     return name;
@@ -434,7 +435,7 @@ namespace BECore {
 
         /// `flex`: the first number is the grow factor (`1`, `1 1 0`, `2 0 100px`); `auto` is 1, `none` is 0
         bool ParseFlexGrow(StringView value, Optional<float>& out) {
-            const String lower = UIWebText::ToLower(value);
+            const String lower = AsciiText::ToLowerString(value);
             if (lower == "none") {
                 out = 0.0f;
                 return true;
@@ -513,7 +514,7 @@ namespace BECore {
         const PropertyHandler PropertyHandlers[] = {
             {"display",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower == "none") {
                      r.displayNone = true;
                  } else if (lower == "flex" || lower == "inline-flex") {
@@ -529,7 +530,7 @@ namespace BECore {
              }},
             {"visibility",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower != "visible" && lower != "hidden") {
                      return false;
                  }
@@ -569,7 +570,7 @@ namespace BECore {
             {"max-height", [](Resolved& r, StringView v) { return ParseSize(v, r.maxHeight); }},
             {"aspect-ratio",
              [](Resolved& r, StringView v) {
-                 if (UIWebText::ToLower(v) == "auto") {
+                 if (AsciiText::ToLowerString(v) == "auto") {
                      r.aspectRatio.reset();
                      return true;
                  }
@@ -584,7 +585,7 @@ namespace BECore {
              }},
             {"object-fit",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (!IsOneOf(lower, {"contain", "cover", "fill", "none", "scale-down"})) {
                      return false;
                  }
@@ -644,7 +645,7 @@ namespace BECore {
             {"flex-grow", [](Resolved& r, StringView v) { return ParseFlexGrow(v, r.flexGrow); }},
             {"flex-direction",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower == "row") {
                      r.flexDirection = "Horizontal";
                  } else if (lower == "column") {
@@ -656,7 +657,7 @@ namespace BECore {
              }},
             {"flex-wrap",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower != "wrap" && lower != "nowrap") {
                      return false;
                  }
@@ -665,7 +666,7 @@ namespace BECore {
              }},
             {"align-items",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower == "flex-start" || lower == "start") {
                      r.alignItems = "Start";
                  } else if (lower == "center") {
@@ -696,7 +697,7 @@ namespace BECore {
                      return false;
                  }
                  for (const StringView word : words) {
-                     if (UIWebText::ToLower(word) != "none" && !ParseImageWord(word, parsed)) {
+                     if (AsciiText::ToLowerString(word) != "none" && !ParseImageWord(word, parsed)) {
                          return false;
                      }
                  }
@@ -709,7 +710,7 @@ namespace BECore {
                  // A color, a url and a linear-gradient, in any order; the repeat and position words that mean nothing here are skipped
                  Resolved parsed;
                  for (const StringView word : UIWebText::SplitWords(v)) {
-                     const String lower = UIWebText::ToLower(word);
+                     const String lower = AsciiText::ToLowerString(word);
                      if (lower == "none" || lower == "no-repeat" || lower == "center") {
                          continue;
                      }
@@ -770,7 +771,7 @@ namespace BECore {
              }},
             {"border-style",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(UIWebText::TrimSpace(v));
+                 const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(v));
                  if (lower != "solid" && lower != "none") {
                      return false;
                  }
@@ -790,7 +791,7 @@ namespace BECore {
                  // Plain numbers in pixels of the sprite (CSS says "pixels" for a bare number); `fill` is the only keyword and is the behavior of a sliced panel anyway
                  String cleaned;
                  for (const StringView word : UIWebText::SplitWords(v)) {
-                     if (UIWebText::ToLower(word) == "fill") {
+                     if (AsciiText::ToLowerString(word) == "fill") {
                          continue;
                      }
                      cleaned.append(word.data(), word.size());
@@ -805,7 +806,7 @@ namespace BECore {
              }},
             {"pointer-events",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower == "none") {
                      r.pointerEvents = false;
                  } else if (lower == "auto" || lower == "all") {
@@ -842,7 +843,7 @@ namespace BECore {
              }},
             {"-be-transition-input",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(UIWebText::TrimSpace(v));
+                 const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(v));
                  if (lower != "allow" && lower != "block") {
                      return false;
                  }
@@ -881,14 +882,14 @@ namespace BECore {
                  r.fontFamily.clear();
                  if (first.find('/') != StringView::npos || first.find('.') != StringView::npos) {
                      r.fontPath = String(first);
-                 } else if (!IsOneOf(UIWebText::ToLower(first), {"sans-serif", "serif", "monospace", "system-ui", "cursive", "fantasy"})) {
+                 } else if (!IsOneOf(AsciiText::ToLowerString(first), {"sans-serif", "serif", "monospace", "system-ui", "cursive", "fantasy"})) {
                      r.fontFamily = String(first);
                  }
                  return true;
              }},
             {"font-weight",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(UIWebText::TrimSpace(v));
+                 const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(v));
                  if (lower == "normal") {
                      r.fontWeight = FontWeightNormal;
                  } else if (lower == "bold") {
@@ -905,7 +906,7 @@ namespace BECore {
              }},
             {"text-shadow",
              [](Resolved& r, StringView v) {
-                 if (UIWebText::ToLower(UIWebText::TrimSpace(v)) == "none") {
+                 if (AsciiText::ToLowerString(UIWebText::TrimSpace(v)) == "none") {
                      r.textShadow.reset();
                      return true;
                  }
@@ -943,7 +944,7 @@ namespace BECore {
              }},
             {"-be-text-outline",
              [](Resolved& r, StringView v) {
-                 if (UIWebText::ToLower(UIWebText::TrimSpace(v)) == "none") {
+                 if (AsciiText::ToLowerString(UIWebText::TrimSpace(v)) == "none") {
                      r.textOutline.reset();
                      return true;
                  }
@@ -963,7 +964,7 @@ namespace BECore {
              }},
             {"text-align",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower == "left" || lower == "start") {
                      r.textAlign = "Left";
                  } else if (lower == "center") {
@@ -977,7 +978,7 @@ namespace BECore {
              }},
             {"vertical-align",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower == "top") {
                      r.verticalAlign = "Top";
                  } else if (lower == "middle") {
@@ -991,7 +992,7 @@ namespace BECore {
              }},
             {"text-overflow",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower == "ellipsis") {
                      r.textOverflow = "Ellipsis";
                  } else if (lower == "clip") {
@@ -1003,7 +1004,7 @@ namespace BECore {
              }},
             {"-be-text-fit",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower != "shrink" && lower != "none") {
                      return false;
                  }
@@ -1029,7 +1030,7 @@ namespace BECore {
              }},
             {"-be-shape",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(UIWebText::TrimSpace(v));
+                 const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(v));
                  if (lower != "square" && lower != "round") {
                      return false;
                  }
@@ -1070,7 +1071,7 @@ namespace BECore {
              }},
             {"caret-color",
              [](Resolved& r, StringView v) {
-                 if (UIWebText::ToLower(UIWebText::TrimSpace(v)) == "auto") {
+                 if (AsciiText::ToLowerString(UIWebText::TrimSpace(v)) == "auto") {
                      r.caretColor.reset();
                      return true;
                  }
@@ -1081,7 +1082,7 @@ namespace BECore {
             {"-be-focus-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.focusColor); }},
             {"white-space",
              [](Resolved& r, StringView v) {
-                 const String lower = UIWebText::ToLower(v);
+                 const String lower = AsciiText::ToLowerString(v);
                  if (lower != "normal" && lower != "nowrap") {
                      return false;
                  }
@@ -1090,7 +1091,7 @@ namespace BECore {
              }},
             {"line-height",
              [](Resolved& r, StringView v) {
-                 if (UIWebText::ToLower(v) == "normal") {
+                 if (AsciiText::ToLowerString(v) == "normal") {
                      r.lineHeightRatio = 1.0f;
                      r.lineHeightPixels.reset();
                      return true;
@@ -1118,7 +1119,7 @@ namespace BECore {
         // Properties that are accepted and mean nothing to a UI that is not a browser, so they are not a defect
         bool IsIgnorable(StringView property, StringView value) {
             if (property == "position") {
-                return IsOneOf(UIWebText::ToLower(value), {"absolute", "relative", "static", "fixed"});
+                return IsOneOf(AsciiText::ToLowerString(value), {"absolute", "relative", "static", "fixed"});
             }
             return IsOneOf(property, {"box-sizing", "cursor", "user-select", "-webkit-user-select", "-webkit-tap-highlight-color"});
         }
@@ -1283,7 +1284,7 @@ namespace BECore {
             void ReadLink(const UIHtmlNode& link) {
                 const String* rel = link.FindAttribute("rel");
                 const String* href = link.FindAttribute("href");
-                if (rel == nullptr || href == nullptr || UIWebText::ToLower(*rel) != "stylesheet") {
+                if (rel == nullptr || href == nullptr || AsciiText::ToLowerString(*rel) != "stylesheet") {
                     return;
                 }
                 Optional<String> css = _loader ? _loader(*href) : std::nullopt;
@@ -1334,7 +1335,7 @@ namespace BECore {
                 if (result == ApplyResult::Applied || result == ApplyResult::Ignored) {
                     return;
                 }
-                const bool hasVar = UIWebText::ToLower(declaration.value).find("var(") != String::npos;
+                const bool hasVar = AsciiText::ToLowerString(declaration.value).find("var(") != String::npos;
                 const String message = result == ApplyResult::UnknownProperty ? Format("property '{}' is not supported", UIText::Excerpt(declaration.property).c_str())
                                        : hasVar                               ? Format("'{}: {}': var() is read only as var(--name) of a theme token, with no fallback value, where a color is read",
                                                                                        UIText::Excerpt(declaration.property).c_str(), UIText::Excerpt(declaration.value).c_str())
@@ -1610,7 +1611,7 @@ namespace BECore {
 
             /// The kind a `data-widget` value names (not case sensitive); nothing for a name that is not a widget
             [[nodiscard]] static Optional<WebKind> WidgetKindOf(const String& widget) {
-                const String lower = UIWebText::ToLower(widget);
+                const String lower = AsciiText::ToLowerString(widget);
                 for (const WidgetName& entry : WidgetNames) {
                     if (lower == entry.name) {
                         return entry.kind;
@@ -1672,7 +1673,7 @@ namespace BECore {
 
             /// The placement a `data-icon-position` names
             [[nodiscard]] static const char* IconPlacementOf(const String& position) {
-                const String lower = UIWebText::ToLower(UIWebText::TrimSpace(position));
+                const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(position));
                 if (lower == "left") {
                     return "Left";
                 }
@@ -1690,7 +1691,7 @@ namespace BECore {
                     }
                     return;
                 }
-                if (const String* type = html.FindAttribute("type"); type != nullptr && !type->empty() && UIWebText::ToLower(*type) != "text") {
+                if (const String* type = html.FindAttribute("type"); type != nullptr && !type->empty() && AsciiText::ToLowerString(*type) != "text") {
                     report(Format("<input type=\"{}\"> is not supported (only text): it is read as a text field", type->c_str()));
                 }
                 if (html.HasAttribute("value")) {
@@ -1718,7 +1719,7 @@ namespace BECore {
             }
 
             [[nodiscard]] static Optional<UITextFilter> FilterOf(const String& name) {
-                const String lower = UIWebText::ToLower(UIWebText::TrimSpace(name));
+                const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(name));
                 for (const FilterName& entry : FilterNames) {
                     if (lower == entry.name) {
                         return entry.filter;

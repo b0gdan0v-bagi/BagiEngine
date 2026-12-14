@@ -2,6 +2,7 @@
 
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIValueText.h>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore::UIWebText {
 
@@ -23,6 +24,7 @@ namespace BECore::UIWebText {
         constexpr StringView NoneKeyword = "none";
         constexpr StringView SolidKeyword = "solid";
         constexpr StringView InsetKeyword = "inset";
+        constexpr StringView CssBlanks = " \t\r\n\f";  ///< form feed too, unlike `AsciiText::kWhitespace`
         constexpr size_t MaxCornerValues = 4;
         constexpr size_t MinShadowLengths = 2;
         constexpr size_t MaxShadowLengths = 4;
@@ -155,13 +157,13 @@ namespace BECore::UIWebText {
                 if (text.back() != ')') {
                     return std::nullopt;
                 }
-                const String name = ToLower(TrimSpace(text.substr(0, open)));
+                const String name = AsciiText::ToLowerString(TrimSpace(text.substr(0, open)));
                 if (name != RgbName && name != RgbaName) {
                     return std::nullopt;
                 }
                 return ParseFunctionColor(text.substr(open + 1, text.size() - open - 2));
             }
-            const String lower = ToLower(text);
+            const String lower = AsciiText::ToLowerString(text);
             for (const NamedColor& named : NamedColors) {
                 if (named.name == lower) {
                     return named.color;
@@ -182,7 +184,7 @@ namespace BECore::UIWebText {
                 if (!normalized.empty()) {
                     normalized.push_back(' ');
                 }
-                normalized.append(ToLower(word));
+                normalized.append(AsciiText::ToLowerString(word));
             }
             if (normalized == "to bottom") {
                 return GradientDirectionWord{UIGradientDirection::Vertical, false};
@@ -225,7 +227,7 @@ namespace BECore::UIWebText {
             Vector<float> lengths;
             Optional<WebColor> color;
             for (const StringView word : SplitWords(text)) {
-                if (ToLower(word) == InsetKeyword) {
+                if (AsciiText::ToLowerString(word) == InsetKeyword) {
                     return std::nullopt;
                 }
                 if (const auto length = ParsePixels(word)) {
@@ -256,26 +258,11 @@ namespace BECore::UIWebText {
     }  // namespace
 
     bool IsSpace(char c) {
-        return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f';
+        return CssBlanks.find(c) != StringView::npos;
     }
 
     StringView TrimSpace(StringView text) {
-        while (!text.empty() && IsSpace(text.front())) {
-            text.remove_prefix(1);
-        }
-        while (!text.empty() && IsSpace(text.back())) {
-            text.remove_suffix(1);
-        }
-        return text;
-    }
-
-    String ToLower(StringView text) {
-        String result;
-        result.reserve(text.size());
-        for (const char c : text) {
-            result.push_back((c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c);
-        }
-        return result;
+        return AsciiText::Trim(text, CssBlanks);
     }
 
     Vector<StringView> SplitTopLevel(StringView text, char separator) {
@@ -357,7 +344,7 @@ namespace BECore::UIWebText {
         text = TrimSpace(text);
         constexpr StringView varName = "var";
         const size_t open = text.find('(');
-        if (open != StringView::npos && text.back() == ')' && ToLower(TrimSpace(text.substr(0, open))) == varName) {
+        if (open != StringView::npos && text.back() == ')' && AsciiText::ToLowerString(TrimSpace(text.substr(0, open))) == varName) {
             // `var(--name)`: a theme token. A fallback (a comma) is not read
             StringView name = TrimSpace(text.substr(open + 1, text.size() - open - 2));
             if (name.size() <= TokenPrefix.size() || name.substr(0, TokenPrefix.size()) != TokenPrefix) {
@@ -380,7 +367,7 @@ namespace BECore::UIWebText {
 
     Optional<String> ParseUrl(StringView text) {
         text = TrimSpace(text);
-        if (text.size() < UrlName.size() + 2 || ToLower(text.substr(0, UrlName.size())) != UrlName || text[UrlName.size()] != '(' || text.back() != ')') {
+        if (text.size() < UrlName.size() + 2 || AsciiText::ToLowerString(text.substr(0, UrlName.size())) != UrlName || text[UrlName.size()] != '(' || text.back() != ')') {
             return std::nullopt;
         }
         StringView inner = TrimSpace(text.substr(UrlName.size() + 1, text.size() - UrlName.size() - 2));
@@ -421,7 +408,7 @@ namespace BECore::UIWebText {
         Optional<WebColor> color;
         Optional<bool> solid;
         for (const StringView word : SplitWords(text)) {
-            const String lower = ToLower(word);
+            const String lower = AsciiText::ToLowerString(word);
             if (lower == SolidKeyword || lower == NoneKeyword) {
                 if (solid) {
                     return std::nullopt;
@@ -453,7 +440,7 @@ namespace BECore::UIWebText {
 
     Optional<GradientSpec> ParseLinearGradient(StringView text) {
         text = TrimSpace(text);
-        if (text.size() <= GradientName.size() + 2 || ToLower(text.substr(0, GradientName.size())) != GradientName || text[GradientName.size()] != '(' || text.back() != ')') {
+        if (text.size() <= GradientName.size() + 2 || AsciiText::ToLowerString(text.substr(0, GradientName.size())) != GradientName || text[GradientName.size()] != '(' || text.back() != ')') {
             return std::nullopt;
         }
         const auto parts = SplitTopLevel(text.substr(GradientName.size() + 1, text.size() - GradientName.size() - 2), ',');
@@ -485,7 +472,7 @@ namespace BECore::UIWebText {
     Optional<BoxShadows> ParseBoxShadows(StringView text) {
         text = TrimSpace(text);
         BoxShadows shadows;
-        if (ToLower(text) == NoneKeyword) {
+        if (AsciiText::ToLowerString(text) == NoneKeyword) {
             return shadows;
         }
         for (const StringView layer : SplitTopLevel(text, ',')) {

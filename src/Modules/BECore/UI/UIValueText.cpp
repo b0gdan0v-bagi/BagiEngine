@@ -1,6 +1,7 @@
 #include "UIValueText.h"
 
 #include <BECore/UI/UIThemes.h>
+#include <BECore/Utils/AsciiText.h>
 #include <cmath>
 
 namespace BECore::UIText {
@@ -41,7 +42,7 @@ namespace BECore::UIText {
         }
 
         Optional<unsigned char> ParseByte(StringView text) {
-            text = Trim(text);
+            text = AsciiText::TrimBlanks(text);
             unsigned int value = 0;
             const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
             if (error != std::errc{} || end != text.data() + text.size() || value > OpaqueAlpha) {
@@ -61,18 +62,8 @@ namespace BECore::UIText {
 
     }  // namespace
 
-    StringView Trim(StringView text) {
-        while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) {
-            text.remove_prefix(1);
-        }
-        while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) {
-            text.remove_suffix(1);
-        }
-        return text;
-    }
-
     Optional<float> ParseFloat(StringView text) {
-        text = Trim(text);
+        text = AsciiText::TrimBlanks(text);
         float value = 0.0f;
         const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
         if (text.empty() || error != std::errc{} || end != text.data() + text.size()) {
@@ -111,7 +102,7 @@ namespace BECore::UIText {
     }
 
     Optional<UILength> ParseLength(StringView text) {
-        text = Trim(text);
+        text = AsciiText::TrimBlanks(text);
         UIUnit unit = UIUnit::Pixels;
         if (!text.empty() && text.back() == PercentSign) {
             unit = UIUnit::Percent;
@@ -131,13 +122,13 @@ namespace BECore::UIText {
     }
 
     Optional<Vec2> ParseFraction2(StringView text) {
-        const auto parts = StringUtils::Split(Trim(text), ',');
+        const auto parts = StringUtils::Split(AsciiText::TrimBlanks(text), ',');
         if (parts.size() != FractionPartCount) {
             return std::nullopt;
         }
         float fractions[FractionPartCount] = {};
         for (size_t i = 0; i < FractionPartCount; ++i) {
-            StringView part = Trim(parts[i]);
+            StringView part = AsciiText::TrimBlanks(parts[i]);
             float divisor = 1.0f;
             if (!part.empty() && part.back() == PercentSign) {
                 part.remove_suffix(1);
@@ -160,7 +151,7 @@ namespace BECore::UIText {
     }
 
     Optional<UIEdges> ParseEdges(StringView text) {
-        const auto parts = StringUtils::Split(Trim(text), ',');
+        const auto parts = StringUtils::Split(AsciiText::TrimBlanks(text), ',');
         if (parts.size() == 1) {
             const auto all = ParseFloat(parts[0]);
             if (!all) {
@@ -189,7 +180,7 @@ namespace BECore::UIText {
     }
 
     Optional<UICorners> ParseCorners(StringView text) {
-        const auto parts = StringUtils::Split(Trim(text), ',');
+        const auto parts = StringUtils::Split(AsciiText::TrimBlanks(text), ',');
         if (parts.size() != 1 && parts.size() != CornerCount) {
             return std::nullopt;
         }
@@ -212,7 +203,7 @@ namespace BECore::UIText {
     }
 
     Optional<UIShadowSpec> ParseShadow(StringView text, PoolString* colorToken, TokenPool pool) {
-        text = Trim(text);
+        text = AsciiText::TrimBlanks(text);
         float numbers[ShadowNumberCount] = {};
         for (float& number : numbers) {
             const size_t comma = text.find(',');
@@ -241,7 +232,7 @@ namespace BECore::UIText {
     }
 
     bool ParseTextOutline(StringView text, float& width, Color& color, PoolString* token, TokenPool pool) {
-        text = Trim(text);
+        text = AsciiText::TrimBlanks(text);
         const size_t comma = text.find(',');
         if (comma == StringView::npos) {
             return false;
@@ -264,7 +255,7 @@ namespace BECore::UIText {
     }
 
     bool ParseTextShadow(StringView text, float& offsetX, float& offsetY, Color& color, PoolString* token, TokenPool pool) {
-        text = Trim(text);
+        text = AsciiText::TrimBlanks(text);
         float numbers[TextShadowNumberCount] = {};
         for (float& number : numbers) {
             const size_t comma = text.find(',');
@@ -293,7 +284,7 @@ namespace BECore::UIText {
     }
 
     Optional<Color> ParseColor(StringView text) {
-        text = Trim(text);
+        text = AsciiText::TrimBlanks(text);
         if (!text.empty() && text.front() == '#') {
             text.remove_prefix(1);
             if (text.size() != HexRgbLength && text.size() != HexRgbaLength) {
@@ -334,7 +325,7 @@ namespace BECore::UIText {
     }
 
     Optional<ColorRef> ParseColorRef(StringView text, TokenPool pool) {
-        text = Trim(text);
+        text = AsciiText::TrimBlanks(text);
         if (!text.empty() && text.front() == TokenSign) {
             const StringView name = text.substr(1);
             if (!UIThemes::IsValidToken(name)) {
