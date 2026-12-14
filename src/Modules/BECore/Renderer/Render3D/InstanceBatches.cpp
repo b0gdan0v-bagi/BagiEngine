@@ -16,18 +16,23 @@ namespace BECore {
             return reinterpret_cast<uintptr_t>(pointer);
         }
 
-        /// Adds the instance at @p position to the last draw of @p draws when that binds what @p draw does, or starts one with it
-        void Append(Vector<InstanceBatch>& draws, InstanceBatch draw, uint32_t position) {
-            if (!draws.empty()) {
-                InstanceBatch& last = draws.back();
-                if (last.mesh == draw.mesh && last.texture == draw.texture && last.normalMap == draw.normalMap && last.surface == draw.surface && last.doubleSided == draw.doubleSided &&
-                    last.material == draw.material) {
-                    ++last.instanceCount;
-                    return;
-                }
+        bool BindSame(const InstanceBatch& a, const InstanceBatch& b) {
+            return a.mesh == b.mesh && a.texture == b.texture && a.normalMap == b.normalMap && a.surface == b.surface && a.doubleSided == b.doubleSided && a.material == b.material;
+        }
+
+        InstanceBatch ShadowDrawOf(const InstanceBatch& lit) {
+            return InstanceBatch{.mesh = lit.mesh, .doubleSided = lit.doubleSided, .skinned = lit.skinned};
+        }
+
+        /// Adds @p count instances from @p first to the last draw of @p draws when that binds what @p draw does, or starts one with them. Runs of
+        /// one binding meet where the instances between them are not drawn, or across the end of the opaque ones
+        void Append(Vector<InstanceBatch>& draws, InstanceBatch draw, uint32_t first, uint32_t count) {
+            if (!draws.empty() && BindSame(draws.back(), draw)) {
+                draws.back().instanceCount += count;
+                return;
             }
-            draw.firstInstance = position;
-            draw.instanceCount = 1;
+            draw.firstInstance = first;
+            draw.instanceCount = count;
             draws.push_back(draw);
         }
 
@@ -117,6 +122,21 @@ namespace BECore {
                 _order.push_back(i);
             }
         }
+        MakeRuns();
+    }
+
+    void InstanceBatches::MakeRuns() {
+        _runs.clear();
+        for (uint32_t position = 0; position < _order.size(); ++position) {
+            const Key& key = _keys[_order[position]];
+            const InstanceBatch draw{
+                .mesh = key.mesh, .texture = key.texture, .normalMap = key.normalMap, .surface = key.surface, .doubleSided = key.doubleSided, .skinned = key.skinned, .material = key.material};
+            if (!_runs.empty() && BindSame(_runs.back().draw, draw)) {
+                _runs.back().end = position + 1;
+                continue;
+            }
+            _runs.push_back(Run{draw, position, position + 1});
+        }
     }
 
     void InstanceBatches::FindFirsts() {
@@ -168,13 +188,14 @@ namespace BECore {
         }
     }
 
-    uint32_t InstanceBatches::AddData(const MeshInstance& instance, uint32_t firstJoint, const ObjectLights& lights) {
+    void InstanceBatches::AddData(const MeshInstance& instance, uint32_t firstJoint, const ObjectLights& lights) {
         const Material& material = instance.material;
         const Rect& uv = material.uvRect;
         // A scale of 0 over the white texture, which stands in for a missing normal map, leaves the surface as it is
         const Vec4 params{static_cast<float>(firstJoint), material.normalMap ? material.normalScale : 0.0f, eastl::max(material.alphaCutoff, 0.0f), static_cast<float>(lights.count)};
-        _data.push_back(InstanceData{instance.model, ColorToLinear(material.tint), Vec4{uv.x, uv.y, uv.w, uv.h}, params, lights.indices});
-        return static_cast<uint32_t>(_data.size() - 1);
+        const Color& tint = material.tint;
+        const Vec4 linearTint{_srgbToLinear[tint.r], _srgbToLinear[tint.g], _srgbToLinear[tint.b], static_cast<float>(tint.a) / Details::kByteMax};
+        _data.push_back(InstanceData{instance.model, linearTint, Vec4{uv.x, uv.y, uv.w, uv.h}, params, lights.indices});
     }
 
     bool InstanceBatches::Build(Span<const MeshInstance> instances, Span<const uint8_t> visibility, Span<const ObjectLights> lights) {
@@ -194,28 +215,37 @@ namespace BECore {
         _litDraws.clear();
         _shadowDraws.clear();
 
+        const ObjectLights none;
         const auto passesOf = [visibility](uint32_t index) { return visibility.empty() ? kDrawnInBoth : visibility[index]; };
-        const auto lightsOf = [lights](uint32_t index) { return lights.empty() ? ObjectLights{} : lights[index]; };
         const bool sameSet = eastl::all_of(_order.begin(), _order.end(), [&passesOf](uint32_t index) { return passesOf(index) == 0 || passesOf(index) == kDrawnInBoth; });
-        const auto shadowDrawOf = [](const Key& key) { return InstanceBatch{.mesh = key.mesh, .doubleSided = key.doubleSided, .skinned = key.skinned}; };
-        for (const uint32_t index : _order) {
-            if ((passesOf(index) & kDrawnInPicture) == 0) {
+        // Adds the instances of @p run that @p pass draws and returns how many
+        const auto addRun = [&](const Run& run, uint8_t pass) {
+            const size_t first = _data.size();
+            for (uint32_t position = run.begin; position < run.end; ++position) {
+                const uint32_t index = _order[position];
+                if ((passesOf(index) & pass) != 0) {
+                    AddData(instances[index], _firstJoints[index], lights.empty() ? none : lights[index]);
+                }
+            }
+            return static_cast<uint32_t>(_data.size() - first);
+        };
+        for (const Run& run : _runs) {
+            const auto first = static_cast<uint32_t>(_data.size());
+            const uint32_t count = addRun(run, kDrawnInPicture);
+            if (count == 0) {
                 continue;
             }
-            const Key& key = _keys[index];
-            const uint32_t position = AddData(instances[index], _firstJoints[index], lightsOf(index));
-            Append(_litDraws,
-                   InstanceBatch{
-                       .mesh = key.mesh, .texture = key.texture, .normalMap = key.normalMap, .surface = key.surface, .doubleSided = key.doubleSided, .skinned = key.skinned, .material = key.material},
-                   position);
+            Append(_litDraws, run.draw, first, count);
             if (sameSet) {
-                Append(_shadowDraws, shadowDrawOf(key), position);
+                Append(_shadowDraws, ShadowDrawOf(run.draw), first, count);
             }
         }
         if (!sameSet) {
-            for (const uint32_t index : _order) {
-                if ((passesOf(index) & kDrawnInShadowMap) != 0) {
-                    Append(_shadowDraws, shadowDrawOf(_keys[index]), AddData(instances[index], _firstJoints[index], lightsOf(index)));
+            for (const Run& run : _runs) {
+                const auto first = static_cast<uint32_t>(_data.size());
+                const uint32_t count = addRun(run, kDrawnInShadowMap);
+                if (count != 0) {
+                    Append(_shadowDraws, ShadowDrawOf(run.draw), first, count);
                 }
             }
         }

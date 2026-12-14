@@ -188,6 +188,17 @@ namespace BECore {
         return static_cast<uint8_t>(std::clamp(encoded, 0.0f, 1.0f) * Details::kByteMax + 0.5f);
     }
 
+    inline constexpr size_t kSrgbByteValues = 256;
+
+    /// SrgbToLinear() of each byte, by the byte: the same floats without the power, for code that converts many colours
+    [[nodiscard]] inline Array<float, kSrgbByteValues> MakeSrgbToLinearTable() {
+        Array<float, kSrgbByteValues> table{};
+        for (size_t value = 0; value < kSrgbByteValues; ++value) {
+            table[value] = SrgbToLinear(static_cast<uint8_t>(value));
+        }
+        return table;
+    }
+
     /// The linear rgb of @p color (sRGB bytes) and its alpha as 0 to 1 (alpha is not a color, it is not converted)
     [[nodiscard]] inline Vec4 ColorToLinear(const Color& color) {
         return {SrgbToLinear(color.r), SrgbToLinear(color.g), SrgbToLinear(color.b), static_cast<float>(color.a) / Details::kByteMax};
