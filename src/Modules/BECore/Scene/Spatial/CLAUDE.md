@@ -8,6 +8,8 @@ These components put 3D into the same scene graph as the 2D, and `SceneSpatialSy
 | `ModelRendererComponent` | The model of a `.glb` (`model`; `Model/CLAUDE.md`) in the pose it holds ("The pose of a model"), placed by the world matrix |
 | `Camera3DComponent` | Stands at the node and looks along its -Z with its +Y up. The size of a scale does not matter, a negative one mirrors the axis |
 | `DirectionalLightComponent` | The light travels along the node's -Z; the shadow box is centered on the node. The ambient light is a field of it too |
+| `PointLightComponent` | A lamp at the node that shines to every side. `range` is in world units, whatever the node's scale |
+| `SpotLightComponent` | As the point light, in a cone along the node's -Z; its angles are of the whole cone, in degrees |
 
 ## The pose of a model
 
@@ -38,7 +40,8 @@ One `TransformComponent` places both kinds. 3D reads its world matrix: right-han
 
 - `Scene::Draw()` runs the system before the 2D draws, and only when a spatial component made it: a 2D scene asks the renderer nothing.
 - It covers the **whole output**, not the scene's view (the camera's aspect is the output's), over the frame's clear colour. **Every 2D layer, negative ones too, is over it.**
-- Takes part: enabled, on a node that is visible and not hidden by the editor, up to the root. The first such camera and light in registration order (the order of the file at a load, then of adding) are used; code switches with `SetEnabled()`. No camera: no 3D pass and one warning. No light: the defaults of `Scene3D`.
+- Takes part: enabled, on a node that is visible and not hidden by the editor, up to the root. The first such camera and directional light in registration order (the order of the file at a load, then of adding) are used; code switches with `SetEnabled()`. No camera: no 3D pass and one warning. No directional light: the defaults of `Scene3D`.
+- Every point and spot light that takes part goes to `Scene3D::localLights`, in registration order; `Renderer3D` chooses the ones the picture and each instance get (`.claude/rules/rendering-module.md`, "Local lights"). `FindLights()`, which previews take, is the sun and the ambient alone.
 - Meshes, then models, each in registration order, drawn as `InstanceBatches` groups them. Translucent ones (a tint alpha below 255) are **not sorted by distance**.
 - A model with levels of detail draws the one its size seen from the camera asks for, or nothing, in the shadow map too (`Model/CLAUDE.md`, "On the GPU"); picking goes by level 0 whatever is drawn.
 - What a box puts outside the view or the light's box is not drawn there (`Renderer3D`; `SetCullingEnabled()`).
