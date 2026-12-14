@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<PanelAsset id="NewGame" title="New game" command="project.new" open="true" window="Dialogs">
+  <sources>
+    <item name="newGame" model="NewGamePanelModel"/>
+  </sources>
+  <elements>
+    <element type="PanelPopup" id="dialog" title="New Game" open="newGame.open" closeCommand="project.new.cancel">
+      <elements>
+        <element type="PanelText" id="templateLabel" text="Template:"/>
+        <element type="PanelCombo" id="template" bind="newGame.templateIndex" items="newGame.templates" itemField="name" width="28"/>
+        <element type="PanelText" id="description" bind="newGame.description" style="Disabled" wrap="true"/>
+        <element type="PanelText" id="nameLabel" text="Name of the game:"/>
+        <element type="PanelInput" id="name" bind="newGame.name" width="28" focus="true" submitCommand="project.new.create"/>
+        <element type="PanelText" id="folderLabel" text="Folder:"/>
+        <element type="PanelRow" id="folderRow">
+          <elements>
+            <element type="PanelInput" id="folder" bind="newGame.folder" width="28" submitCommand="project.new.create"/>
+            <element type="PanelButton" id="choose" icon="folder-open" text="Choose..." command="project.new.chooseFolder" tooltip="An empty folder takes the project; in any other one the project gets a folder of its own"/>
+          </elements>
+        </element>
+        <element type="PanelCheckbox" id="openAfter" bind="newGame.openAfter" text="Open after creating" tooltip="Open the project in a new window of this program"/>
+        <element type="PanelText" id="error" bind="newGame.error" style="Error" wrap="true" visible="newGame.hasError"/>
+        <element type="PanelRow" id="buttons">
+          <elements>
+            <element type="PanelButton" id="create" text="Create" command="project.new.create" enableWhen="newGame.canCreate"/>
+            <element type="PanelButton" id="cancel" text="Cancel" command="project.new.cancel"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>

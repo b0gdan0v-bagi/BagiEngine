@@ -1,0 +1,154 @@
+#pragma once
+
+#include <BECore/File/Path.h>
+#include <BECore/FileSystem/ProjectTemplates.h>
+#include <BECore/RefCounted/New.h>
+#include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Threading/Mutex.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
+#include <Widgets/PanelAssets/IPanelModel.h>
+#include <cstdint>
+#include <expected>
+
+namespace BECore {
+
+    class CommandLine;
+    class FileSystem;
+
+    /// What a folder dialog answered: the folder, nothing when the person closed it, or why there is no dialog
+    using FolderAnswer = std::expected<Optional<String>, String>;
+
+    /// Where the answer of a folder dialog waits for the main thread; the dialog holds it too, so it may answer after the model is gone
+    class FolderMailbox : public RefCountedAtomic {
+    public:
+        /// Any thread
+        void Put(FolderAnswer answer);
+        /// The answer that arrived since the last call
+        [[nodiscard]] Optional<FolderAnswer> Take();
+
+    private:
+        Mutex _mutex{BE_LOCK_SITE("New game folder dialog")};
+        Optional<FolderAnswer> _answer;
+    };
+
+    /// A template, as the combo of the dialog lists it
+    struct NewGameTemplateRow {
+        BE_CLASS(NewGameTemplateRow)
+
+        BE_REFLECT_FIELD String name;
+    };
+
+    /**
+     * @brief What the "New game" dialog binds to
+     *
+     * `templateIndex`, `name`, `folder` and `openAfter` are written by the controls; the rest is the model's.
+     */
+    struct NewGamePanelView {
+        BE_CLASS(NewGamePanelView)
+
+        /// The `open` of the popup
+        BE_REFLECT_FIELD bool open = false;
+        BE_REFLECT_FIELD Vector<NewGameTemplateRow> templates;
+        BE_REFLECT_FIELD int32_t templateIndex = 0;
+        /// Of the chosen template
+        BE_REFLECT_FIELD String description;
+        BE_REFLECT_FIELD String name;
+        /// Where the project goes; follows the name until the person writes another
+        BE_REFLECT_FIELD String folder;
+        BE_REFLECT_FIELD bool openAfter = true;
+        BE_REFLECT_FIELD bool canCreate = false;
+        /// Why the last Create or Choose did nothing
+        BE_REFLECT_FIELD String error;
+        BE_REFLECT_FIELD bool hasError = false;
+    };
+
+    /**
+     * @brief The model of the "New game" dialog: makes a project from a template and opens it in a second program, with no ImGui
+     *
+     * The templates are those of ProjectTemplateFolders(), listed at each opening; of two with one id the higher content root's one is taken.
+     * The project folder is set before the application starts, so opening starts this program again with `--editor --project=<folder>`. This one
+     * quits only when it had no project open, so no unsaved work is lost.
+     *
+     * Commands (`EditorCommandIds`): `project.new` opens the dialog, `project.new.create`, `project.new.chooseFolder` and `project.new.cancel`
+     * (also the popup's `closeCommand`) act on an open one.
+     */
+    class NewGamePanelModel : public IPanelModel {
+        BE_CLASS(NewGamePanelModel)
+    public:
+        /// Takes the answer of a folder dialog; called once, on any thread
+        using FolderSink = MoveOnlyFunction<void(FolderAnswer answer)>;
+        /// Asks the person for a folder, starting at @p start
+        using FolderPicker = MoveOnlyFunction<void(StringView start, FolderSink done)>;
+        /// Starts a program that outlives this one; the first argument is its file
+        using ProgramLauncher = MoveOnlyFunction<std::expected<void, String>(Span<const String> arguments)>;
+
+        NewGamePanelModel();
+
+        [[nodiscard]] TypedRef GetObject() override;
+        void Update() override;
+        bool RunCommand(StringView id, StringView argument) override;
+
+        void SetFolderPicker(FolderPicker picker) {
+            _folderPicker = std::move(picker);
+        }
+
+        void SetLauncher(ProgramLauncher launcher) {
+            _launcher = std::move(launcher);
+        }
+
+        /// Suggests folders below @p folder instead of `Bagi` in the person's documents
+        void SetProjectsFolder(const Path& folder) {
+            _projectsFolder = folder;
+        }
+
+        /// Takes the program to start from @p commandLine instead of CoreManager's; it must outlive the model
+        void SetCommandLine(const CommandLine& commandLine) {
+            _commandLine = &commandLine;
+        }
+
+        /// Looks for templates and an open project in @p fileSystem instead of CoreManager's; it must outlive the model
+        void SetFileSystem(const FileSystem& fileSystem) {
+            _fileSystem = &fileSystem;
+        }
+
+        [[nodiscard]] const NewGamePanelView& GetView() const {
+            return _view;
+        }
+        [[nodiscard]] NewGamePanelView& GetView() {
+            return _view;
+        }
+
+    private:
+        void Open();
+        void Create();
+        /// Starts this program on the project in @p folder, and quits this one when it has no project
+        [[nodiscard]] std::expected<void, String> OpenProject(StringView folder);
+        void ChooseFolder();
+        /// An empty folder is the project's; in any other one the project gets a folder of its own, named after the game
+        void TakeFolder(StringView chosen);
+        /// Makes what follows from the controls: the folder, the description and `canCreate`
+        void Sync();
+        void SuggestFolder();
+        void ShowError(String error);
+        [[nodiscard]] const FileSystem& Files() const;
+
+        NewGamePanelView _view;
+        Vector<ProjectTemplate> _templates;
+        FolderPicker _folderPicker;
+        ProgramLauncher _launcher;
+        IntrusivePtr<FolderMailbox> _mailbox;
+        /// Empty: `Bagi` in the documents
+        Path _projectsFolder;
+        /// The folder a suggestion goes into
+        Path _baseFolder;
+        /// The folder the model wrote last; `folder` follows the name while it still holds it
+        String _suggested;
+        /// The name `_suggested` was made from
+        String _suggestedFor;
+        int32_t _describedIndex = -1;
+        const CommandLine* _commandLine = nullptr;
+        const FileSystem* _fileSystem = nullptr;
+    };
+
+}  // namespace BECore

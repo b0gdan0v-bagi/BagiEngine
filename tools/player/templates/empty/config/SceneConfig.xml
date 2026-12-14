@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SceneManager contentVersion="8">
+  <scenes>
+    <scene type="Scene" name="Main" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="Bindings">
+          <components>
+            <component type="BindingsComponent" document="GameBindings" />
+          </components>
+        </node>
+        <node name="Screen" layer="10">
+          <components>
+            <component type="UICanvasComponent" space="SceneView" />
+          </components>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>

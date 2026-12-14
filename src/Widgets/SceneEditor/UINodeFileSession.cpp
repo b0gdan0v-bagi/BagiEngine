@@ -3,6 +3,7 @@
 #include <BECore/Edit/DrawWriteLedger.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
@@ -85,11 +86,13 @@ namespace BECore {
             return true;
         };
         const auto write = [&fileSystem](StringView ref, StringView text, String& error) {
-            const auto written = WriteFileAtomically(fileSystem.WriteTarget(NodeFilePath(fileSystem, ref)), text);
+            const Path target = fileSystem.WriteTarget(NodeFilePath(fileSystem, ref));
+            const auto written = WriteFileAtomically(target, text);
             if (!written) {
                 error = written.error();
                 return false;
             }
+            NoteProjectFileWritten(fileSystem, target);
             return true;
         };
         const UINodeFileIo io{read, write};

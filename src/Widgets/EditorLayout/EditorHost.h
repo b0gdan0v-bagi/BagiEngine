@@ -16,11 +16,15 @@ namespace BECore {
     /// For the tests of the browser editor on a desktop. Set it before the panels are made: they ask once, when their asset is prepared
     void SetEditorHost(EditorHostKind host);
 
+    /// Says whether the program ships project templates, for a test; nothing (the default) has the content roots asked
+    void SetEditorProjectTemplates(Optional<bool> shipped);
+
     /**
      * @brief Whether the host can do what @p commandId asks for; an unavailable command is not offered and its panel is not hosted.
      *
      * The command table stays whole in every host, because the shipped panel assets name these ids and their validator has to know them.
-     * An empty or unknown id counts as available. A command of the browser alone (the page's edit layer) is unavailable on a desktop.
+     * An empty or unknown id counts as available. A command of the browser alone (the page's edit layer) is unavailable on a desktop, and
+     * `project.*` in a program with no `templates/` below a content root.
      */
     [[nodiscard]] bool IsEditorCommandAvailable(StringView commandId);
 

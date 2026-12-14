@@ -1,6 +1,6 @@
 # A small game from data alone
 
-The program `BagiPlayer` runs a project folder: no C++. `guide()` lists whether it is built here; launch_game takes it as `game="BagiPlayer"`.
+The program `BagiPlayer` runs a project folder: no C++. `guide()` lists whether it is built here; launch_game takes it as `game="BagiPlayer"`. What the folder and `project.xml` hold, and what another version of them does: guide("format").
 
 ## The folder
 
@@ -9,6 +9,13 @@ project_new(folder, name) makes it, since no other tool creates a content file:
 - `project.xml`: the name of the game and `startScene`, the scene it starts with.
 - `config/SceneConfig.xml`: the scenes, `["Main"]` unless `scenes` says more. Each has a node `Screen` with an empty UI canvas and a node `Bindings` that runs the bindings document.
 - `config/GameBindings.xml`: the bindings document, with no rule yet.
+
+project_new(folder, name, template=...) starts from a ready project instead, which is also the place to see how a script plays a game:
+
+- `empty`: what project_new makes without a template.
+- `lanterns`: Lantern Row, a puzzle of lanterns and buttons; a UI canvas driven by one script.
+- `rain-barrel`: Rain Barrel, a barrel moved under falling drops; a script that moves scene nodes each step.
+- `echo-bells`: Echo Bells, a sequence of lit bells to repeat; a script that keeps time.
 
 ## Rules
 

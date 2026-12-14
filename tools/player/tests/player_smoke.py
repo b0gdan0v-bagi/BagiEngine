@@ -2,8 +2,9 @@
 
 The real executable on copies of the sample project in a temp folder: the cook of a project, the refusal of a folder that is none, the play of the
 sample in the headless editor, its script and the hot reload of it, the saves of the editor and the script writes, which go into the project and never
-into the checkout, and the recipe of the MCP guide topic `project` on a new project, with a script of its own added to it. No session leaves a
-Warning or Error in the log. Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
+into the checkout, the migration of an older copy on open, the recipe of the MCP guide topic `project` on a new project, with a script of its own added to it, a new project of every game
+template played and one made through the editor's "New game" dialog. No session leaves a Warning or Error in the log. Exit codes as
+tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 """
 
 import argparse
@@ -14,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 ENGINE_DIR = Path(os.environ["BAGI_ENGINE_DIR"]) if "BAGI_ENGINE_DIR" in os.environ else Path(__file__).resolve().parents[3]
@@ -22,7 +24,7 @@ sys.path.insert(0, str(ENGINE_DIR / "tools" / "control" / "tests"))
 
 import bagi_guide  # noqa: E402
 from bagi_control_client import BagiControlClient  # noqa: E402
-from bagi_project import BINDINGS_FILE, create_project  # noqa: E402
+from bagi_project import BINDINGS_FILE, content_version, create_project, engine_version, template_ids  # noqa: E402
 from game_process import preset_executable  # noqa: E402
 from smoke import EXIT_FAILED, SmokeFailure, check, find_ui_element, run_smoke  # noqa: E402
 
@@ -30,6 +32,7 @@ PLAYER_DIR = ENGINE_DIR / "tools" / "player"
 SAMPLE_DIR = PLAYER_DIR / "projects" / "sample"
 CHECKOUT_CONTENT = [ENGINE_DIR / "config", ENGINE_DIR / "assets", PLAYER_DIR / "config", SAMPLE_DIR]  # what no editor session on a copy may write
 SCENE_CONFIG = Path("config") / "SceneConfig.xml"
+NODE_FILE = Path("config") / "nodes" / "Crate.xml"
 BINDINGS = Path("config") / "SampleBindings.xml"
 RECIPE_BINDINGS = ENGINE_DIR / "tools" / "control" / "guide" / "project-bindings.xml"
 EDITED_WIDTH = 1000  # a referenceWidth that neither scene file holds
@@ -41,6 +44,12 @@ OUTSIDE_STEP = 30  # and what an edit of the file from outside changes it to
 NEW_SCRIPT = "assets/scripts/hello.luau"  # in a project that has no script folder yet
 NEW_SCRIPT_STARTED = "hello.luau: started"
 NEW_SCRIPT_TEXT = f'local Hello = {{}}\nfunction Hello:start()\n    print("{NEW_SCRIPT_STARTED}")\nend\nreturn Hello\n'
+BELLS = 4  # of the template echo-bells
+BELL_ROUNDS = 2  # enough to see the tune grow
+DROPS = 4  # of the template rain-barrel
+CAUGHT = 2  # a score reached by steering both ways
+POLLS = 400  # more than a game needs to get where the smoke takes it
+PLAY_ON = {"frames": 1, "dt": 0.1}  # game time between two looks at a game: one frame, since each one costs real time
 EXIT_NO_PROJECT = 2  # kProjectExitUsage
 RUN_TIMEOUT_SECONDS = 60.0  # of a run with no control API: a cook, a refused start
 
@@ -126,6 +135,42 @@ def check_checkout_unchanged(before: dict[Path, bytes], what: str) -> None:
     check(not changed, f"{what} changed files of the checkout: {changed}")
 
 
+def check_stamped(project: Path) -> None:
+    """A save into the project leaves its manifest saying which engine wrote it."""
+    manifest = ElementTree.parse(project / "project.xml").getroot()
+    recorded = (manifest.get("engineVersion"), manifest.get("contentVersion"))
+    check(recorded == (engine_version(), str(content_version())), f"{project.name}/project.xml records {recorded} after a save")
+
+
+def turn_back(project: Path) -> dict[Path, bytes]:
+    """Makes a copy of the sample an older project (manifest, scene file, node file) and answers its files as they then are."""
+    current, older = (f'contentVersion="{version}"'.encode() for version in (content_version(), content_version() - 1))
+    originals = {}
+    for relative in (Path("project.xml"), SCENE_CONFIG, NODE_FILE):
+        path = project / relative
+        text = path.read_bytes()
+        check(current in text, f"{relative} of the sample is not at content version {content_version()}")
+        originals[relative] = text.replace(current, older)
+        path.write_bytes(originals[relative])
+    return originals
+
+
+def check_migrated(client: BagiControlClient, project: Path, originals: dict[Path, bytes]) -> None:
+    """The open has migrated the project and kept the originals, and the game plays it."""
+    backup = project / ".bagi-backup" / f"content-{content_version() - 1}"
+    current = f'contentVersion="{content_version()}"'.encode()
+    for relative, original in originals.items():
+        check(current in (project / relative).read_bytes(), f"{relative} was not migrated")
+        kept = backup / relative
+        check(kept.is_file() and kept.read_bytes() == original, f"{kept} is not the original of {relative}")
+    client.call("play")
+    check_shown(client, "Menu", "Play")
+    click(client, "Play", "SamplePlay")
+    check_shown(client, "Level", "Back")
+    client.call("stop")
+    check_clean_log(client)
+
+
 def node_value(client: BagiControlClient, node: str, component: str, field: str) -> object:
     return client.call("scene_get", {"node": node, "component": component, "path": field})["value"]
 
@@ -178,6 +223,7 @@ def check_script(client: BagiControlClient, project: Path) -> None:
     check(Path(written["file"]).resolve() == changed, f"script_write wrote {written['file']}, not {changed}")
     client.call("step", {"frames": 2})
     check_flag(client, home - WRITTEN_STEP, "the written step, with the score kept")
+    check_stamped(project)
 
     # The watcher may have delivered this already: files_apply then has nothing left to do
     changed.write_text(source.replace(line, f"step = {OUTSIDE_STEP}"), encoding="utf-8")
@@ -200,6 +246,7 @@ def check_save(client: BagiControlClient, project: Path, node: str) -> None:
     target = project / SCENE_CONFIG
     check(Path(saved["file"]).resolve() == target, f"scene_save wrote {saved['file']}, not {target}")
     check(f'referenceWidth="{EDITED_WIDTH}"' in target.read_text(encoding="utf-8"), f"{target} does not hold the edit")
+    check_stamped(project)
     check_checkout_unchanged(before, "a save into the project")
     check_clean_log(client)
 
@@ -253,6 +300,127 @@ def check_recipe(client: BagiControlClient, project: Path, calls: list[tuple[str
     check_new_script(client, project)
 
 
+def check_status(client: BagiControlClient, expected: str) -> None:
+    status = find_ui_element(client.call("ui_tree"), "Status")
+    check(status is not None and status.get("text") == expected, f"Status does not say {expected!r}: {status}")
+
+
+def press(client: BagiControlClient, element: str) -> None:
+    client.call("ui_click", {"name": element})
+    client.call("step", {"frames": 2})
+
+
+def play_lanterns(client: BagiControlClient) -> None:
+    press(client, "Press1")
+    press(client, "Press3")
+    check_status(client, "All five are lit, in 2 moves!")
+    press(client, "Restart")
+    check_status(client, "Light all five lanterns")
+
+
+def text_of(client: BagiControlClient, element: str) -> str:
+    found = find_ui_element(client.call("ui_tree"), element)
+    check(found is not None, f"ui_tree has no {element}")
+    return found["text"]
+
+
+def steer_barrel(client: BagiControlClient) -> None:
+    """One press towards the drop that lands next, when the barrel is not under it."""
+    falling = [f"Drop{i}" for i in range(1, DROPS + 1) if node_value(client, f"Drop{i}", "QuadRendererComponent", "color.a")]
+    if not falling:
+        return
+    drop = max(falling, key=lambda node: node_value(client, node, "TransformComponent", "y"))
+    middles = [node_value(client, node, "TransformComponent", "x") + node_value(client, node, "RectComponent", "width") / 2 for node in (drop, "Barrel")]
+    if abs(middles[0] - middles[1]) > 1:
+        client.call("ui_click", {"name": "Left" if middles[0] < middles[1] else "Right"})
+
+
+def play_rain_barrel(client: BagiControlClient) -> None:
+    for _ in range(POLLS):
+        if text_of(client, "Caught") == f"Caught {CAUGHT} / 10":
+            break
+        steer_barrel(client)
+        client.call("step", PLAY_ON)
+    check(text_of(client, "Caught") == f"Caught {CAUGHT} / 10" and text_of(client, "Missed") == "Missed 0 / 3",
+          f"the steered barrel holds {text_of(client, 'Caught')!r}, {text_of(client, 'Missed')!r}")
+    press(client, "Restart")
+    check(text_of(client, "Caught") == "Caught 0 / 10", "Restart did not empty the barrel")
+
+
+def listen_to_bells(client: BagiControlClient) -> list[str]:
+    """Steps while the round is played and answers the bells that lit up in turn."""
+    heard: list[str] = []
+    lit = None
+    for poll in range(POLLS):
+        tree = client.call("ui_tree")
+        now = next((bell for bell in (f"Bell{i}" for i in range(1, BELLS + 1)) if find_ui_element(tree, bell)["children"][0]["visible"]), None)
+        # What is lit at the first look is the bell just pressed
+        if poll and now is not None and now != lit:
+            heard.append(now)
+        lit = now
+        if find_ui_element(tree, "Status")["text"] == "Your turn":
+            return heard
+        client.call("step", PLAY_ON)
+    raise SmokeFailure(f"the bells never ended their round, heard {heard}")
+
+
+def play_echo_bells(client: BagiControlClient) -> None:
+    press(client, "Start")
+    for round_number in range(1, BELL_ROUNDS + 1):
+        heard = listen_to_bells(client)
+        check(len(heard) == round_number, f"round {round_number} of the bells played {heard}")
+        for bell in heard:
+            press(client, bell)
+    check_status(client, f"Listen: {BELL_ROUNDS + 1} of 6")
+
+
+# How each template that is a game is played; `empty` has nothing to play
+TEMPLATE_GAMES = {"lanterns": play_lanterns, "rain-barrel": play_rain_barrel, "echo-bells": play_echo_bells}
+
+
+def check_template(client: BagiControlClient, template: str) -> None:
+    """A project made from a game template is valid content and plays, in the Game run mode: no editor to draw, and no `play` to ask for."""
+    checked = client.call("content_validate")
+    check(not checked["errors"] and not checked["warnings"], f"content_validate of the template {template}: {checked}")
+    client.call("step", {"frames": 2})
+    TEMPLATE_GAMES[template](client)
+    error = node_value(client, "Screen", "ScriptComponent", "error")
+    check(error == "", f"the script of the template {template} failed: {error}")
+    check_clean_log(client)
+
+
+def click_item(client: BagiControlClient, **item: str) -> None:
+    """A click on the one visible item of the editor's ImGui that imgui_find names."""
+    matches = client.call("imgui_find", {**item, "kind": "item", "visibleOnly": True})["matches"]
+    check(len(matches) == 1, f"{len(matches)} visible ImGui items match {item}, expected one")
+    found = matches[0]
+    client.call("imgui_input", {"events": [{"type": "click", "x": found["x"] + found["width"] / 2, "y": found["y"] + found["height"] / 2}]})
+
+
+def check_new_game(client: BagiControlClient, target: Path) -> None:
+    """File > New game... makes a project from the chosen template; "Open after creating" is off, so no second program starts."""
+    click_item(client, label="File")
+    click_item(client, label="New game...")
+    client.call("step", {"frames": 2})
+    # ImGui reports no label for a combo: it is the unlabelled item right above the name field
+    items = client.call("imgui_find", {"kind": "item", "window": "New Game", "visibleOnly": True})["matches"]
+    name_top = next(item["y"] for item in items if item["label"] == "##name")
+    combo = max((item for item in items if not item["label"] and item["y"] < name_top), key=lambda item: item["y"])
+    client.call("imgui_input", {"events": [{"type": "click", "x": combo["x"] + combo["width"] / 2, "y": combo["y"] + combo["height"] / 2}]})
+    click_item(client, label="Lantern Row")
+    click_item(client, labelContains="##folder")
+    client.call("imgui_input", {"events": [{"type": "key", "key": "A", "mods": ["ctrl"]}, {"type": "text", "text": str(target)}]})
+    click_item(client, label="Open after creating")
+    click_item(client, label="Create")
+    client.call("step", {"frames": 2})
+    check((target / "project.xml").is_file(), f"Create of the New game dialog made no project in {target}")
+    manifest = ElementTree.parse(target / "project.xml").getroot()
+    check((manifest.get("name"), manifest.get("startScene")) == ("My Game", "Main"), f"the manifest of the new game: {manifest.attrib}")
+    check((target / "assets" / "scripts" / "lanterns.luau").is_file(), "the new game has no script of its template")
+    check(not client.call("imgui_find", {"label": "Create"})["matches"], "the dialog stayed open after Create")
+    check_clean_log(client)
+
+
 def executable_argument() -> Path | None:
     """The executable run_smoke() will play, for the checks that start it without the control API."""
     parser = argparse.ArgumentParser(add_help=False)
@@ -286,16 +454,34 @@ def main() -> int:
         (bare / SCENE_CONFIG).unlink()
         (bare / "project.xml").write_text('<project name="Bare" startScene="NoProject"/>\n', encoding="utf-8")
 
+        # The player migrates it with the Python that runs this test
+        os.environ["BAGI_PYTHON"] = sys.executable
+        older = copy_sample(work / "older")
+        originals = turn_back(older)
+
         recipe = work / "recipe"
         calls = make_recipe_project(recipe, recipe_calls())
 
         editor = ["--manual-clock", "--editor"]
+        games = [template for template in template_ids() if template != "empty"]
+        if set(games) != set(TEMPLATE_GAMES):
+            print(f"FAILED: the game templates are {games}, the smoke plays {sorted(TEMPLATE_GAMES)}")
+            return EXIT_FAILED
+        template_sessions = []
+        for template in games:
+            made = work / f"template-{template}"
+            create_project(made, f"My {template}", template=template)
+            template_sessions.append((f"template {template}", ["--manual-clock", "--game", f"--project={made}"], lambda client, headless, template=template: check_template(client, template)))
+
         return run_smoke(__doc__, [
             ("play", [*editor, f"--project={played}"], check_play),
             ("script", [*editor, f"--project={scripted}"], lambda client, headless: check_script(client, scripted)),
             ("save", [*editor, f"--project={saved}"], lambda client, headless: check_save(client, saved, "Screen")),
             ("first save", [*editor, f"--project={bare}"], lambda client, headless: check_save(client, bare, "Message")),
             ("guide recipe", [*editor, f"--project={recipe}"], lambda client, headless: check_recipe(client, recipe, calls)),
+            ("older project", [*editor, f"--project={older}"], lambda client, headless: check_migrated(client, older, originals)),
+            ("new game dialog", [*editor, f"--project={copy_sample(work / 'dialog')}"], lambda client, headless: check_new_game(client, work / "from-dialog")),
+            *template_sessions,
         ])
 
 

@@ -27,6 +27,10 @@ namespace BECore {
             using namespace EditorCommandIds;
             static const Vector<EditorCommand> table = {
                 {kFileQuit, "Quit", std::nullopt, true},
+                {kProjectNew, "New Game", std::nullopt, true},
+                {kProjectNewCreate, "New Game: Create", std::nullopt, false},
+                {kProjectNewChooseFolder, "New Game: Choose Folder", std::nullopt, false},
+                {kProjectNewCancel, "New Game: Cancel", std::nullopt, false},
                 {kEditLayerExport, "Export Changes", std::nullopt, false},
                 {kEditLayerDiscard, "Discard My Edits", std::nullopt, false},
                 {kViewCommandPalette, "Command Palette", kCtrlP, true},

@@ -5,6 +5,7 @@
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/Widgets/ContentFindings.h>
 #include <EASTL/algorithm.h>
 
@@ -126,6 +127,7 @@ namespace BECore {
         }
         _base = _current;
         LOG_INFO("{}: saved to {}", LogName(), target.View());
+        NoteProjectFileWritten(_fileSystem, target);
         for (String& note : _pendingNotes) {
             notes.push_back(std::move(note));
         }
@@ -154,6 +156,7 @@ namespace BECore {
         _fileText = String(text);
         _base = _current;
         LOG_INFO("{}: restored to the bytes it had, in {}", LogName(), target.View());
+        NoteProjectFileWritten(_fileSystem, target);
         return {};
     }
 

@@ -100,6 +100,13 @@ def test_an_unknown_topic_is_refused_with_the_list_of_topics(topic):
         bagi_guide.read(topic, EDITOR)
 
 
+@pytest.mark.parametrize("profile", PROFILES)
+def test_every_server_says_what_the_format_of_a_project_is(profile):
+    text = bagi_guide.read("format", profile)
+
+    assert "`startScene`" in text and "`contentVersion`" in text and ".bagi-backup/" in text and "update the editor" in text
+
+
 def test_a_topic_of_the_local_server_alone_is_unknown_to_the_editor():
     assert bagi_guide.read("testing", LOCAL)
     with pytest.raises(GuideError):

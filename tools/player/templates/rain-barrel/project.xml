@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A template of a new project (tools/player/CLAUDE.md, "Templates") -->
+<project name="Rain Barrel" startScene="Main" description="An arcade game: move the barrel under the falling drops with two buttons." contentVersion="8"/>

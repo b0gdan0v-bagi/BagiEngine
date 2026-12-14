@@ -5,6 +5,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Reflection/BinaryContent.h>
@@ -328,6 +329,7 @@ namespace BECore {
                 // The file keeps the layout of what was there, so its text is read back: the hash must be the one the watcher will see
                 entry.fileHash = HashFileOnDisk(entry.filePath);
                 LOG_INFO("[ConfigManager] Saved config '{}' to {}", name.ToStringView(), entry.filePath.View());
+                NoteProjectFileWritten(GetFileSystem(), target);
             } else {
                 LOG_ERROR("[ConfigManager] Failed to save config '{}' to {}", name.ToStringView(), target.View());
             }
@@ -368,6 +370,7 @@ namespace BECore {
             entry.filePath = target;
             entry.fileHash = HashFileOnDisk(entry.filePath);
             LOG_INFO("[ConfigManager] Saved config '{}' to {}", name.ToStringView(), entry.filePath.View());
+            NoteProjectFileWritten(GetFileSystem(), target);
         }
         ConfigEvents::ConfigChangedEvent::Emit(name, ConfigEvents::ConfigChangeCause::Saved);  // the lock is released: a subscriber may call the manager
         return true;

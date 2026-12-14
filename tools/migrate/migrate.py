@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Rewrites the content files of a game (the scenes and node files of a `config/` folder) to the current content version.
 
-    python3 engine/tools/migrate/migrate.py [ROOT | --root DIR] [--steps DIR]... [--check] [--diff]
+    python3 engine/tools/migrate/migrate.py [ROOT | --root DIR] [--steps DIR]... [--check] [--diff] [--backup DIR] [--content-version N]
 
-A content file carries `contentVersion="N"` on its root element (absent: 1). The engine has migration steps, one module each in
+A content file carries `contentVersion="N"` on its root element (absent: 1), and so does the manifest of a project folder
+(`project.xml`), which no step edits: it is stamped once every content file below it is current. The engine has migration steps, one module each in
 `steps/`, `@step(from_version=N, name=..., track="engine")` on a function `fn(doc, ctx)` over the lossless text model of
 `xmltext.py`; the tool applies every step a file still needs, in order, and stamps the new version. A game's own steps (`--steps DIR`)
 declare their own track, whose version is the attribute `contentVersion.<track>`. Standard library only. `CLAUDE.md` has the contract.
@@ -32,9 +33,13 @@ ENGINE_TRACK = "engine"
 VERSION_ATTRIBUTE = "contentVersion"
 CONTENT_ROOTS = ("SceneManager", "node")
 CONFIG_FOLDER = "config"
+MANIFEST_NAME = "project.xml"  # kProjectManifestFile
+MANIFEST_ROOT = "project"
+MANIFEST_MARK = "startScene"  # what tells the manifest of a project from another `<project>` document
 FIRST_VERSION = 1
 ENGINE_STEPS_DIR = Path(__file__).resolve().parent / "steps"
-SKIPPED_FOLDERS = {".git", "node_modules", ".venv", "external", "__pycache__"}
+BACKUP_FOLDER = ".bagi-backup"  # kProjectBackupFolder: the originals the engine keeps when it migrates a project on open
+SKIPPED_FOLDERS = {".git", "node_modules", ".venv", "external", "__pycache__", BACKUP_FOLDER}
 SKIPPED_FOLDER_PREFIXES = ("build",)
 ENGINE_SUBMODULE = "engine"
 EXIT_OK, EXIT_PENDING, EXIT_ERROR = 0, 1, 2
@@ -204,6 +209,7 @@ class FileResult:
         self.pending = False  # some track is behind
         self.before = b""
         self.after = b""
+        self.manifest_stamp: Optional[str] = None  # of a project manifest: what the stamp changes, for the report
 
     @property
     def ok(self) -> bool:
@@ -279,6 +285,33 @@ def process_file(path: Path, rel: str, registry: Registry) -> FileResult:
     return result
 
 
+def process_manifest(path: Path, rel: str, registry: Registry) -> Optional[FileResult]:
+    """The stamp of a project manifest, in memory; None for a `project.xml` that is no manifest. One that does not parse cannot say
+    which it is and is left to the engine."""
+    try:
+        data = path.read_bytes()
+        doc = xmltext.parse_bytes(data)
+    except (OSError, xmltext.XmlTextError):
+        return None
+    if doc.root.name != MANIFEST_ROOT or doc.root.get(MANIFEST_MARK) is None:
+        return None
+    result = FileResult(rel)
+    result.before = result.after = data
+    latest = registry.latest(ENGINE_TRACK)
+    raw = doc.root.get(VERSION_ATTRIBUTE)
+    if raw is not None:
+        try:
+            if read_version(doc.root, ENGINE_TRACK, latest) == latest:
+                return result
+        except ValueError as e:
+            result.error = f"{rel}:{doc.root.line}: {e}"
+            return result
+    result.manifest_stamp = f"{VERSION_ATTRIBUTE} {'absent' if raw is None else raw} to {latest}"
+    doc.root.set(VERSION_ATTRIBUTE, str(latest))
+    result.after = doc.to_bytes()
+    return result
+
+
 def write_atomically(path: Path, data: bytes) -> None:
     descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
     try:
@@ -294,10 +327,41 @@ def write_atomically(path: Path, data: bytes) -> None:
         raise
 
 
+def back_up(path: Path, rel: str, backup: Path) -> None:
+    """Copies the file as it is on disk to `backup/rel`, on the disk before the call returns. Nothing there is ever written over: a
+    copy with other bytes stays and this one takes the next free `<name>.<n>`."""
+    data = path.read_bytes()
+    first = backup / rel
+    first.parent.mkdir(parents=True, exist_ok=True)
+    candidate, number = first, 1
+    while True:
+        try:
+            f = open(candidate, "xb")
+        except FileExistsError:
+            # A link, or the file itself under another name, is no copy of it
+            if not candidate.is_symlink() and not candidate.samefile(path) and candidate.read_bytes() == data:
+                return
+            number += 1
+            candidate = first.with_name(f"{first.name}.{number}")
+            continue
+        try:
+            with f:
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+        except BaseException:
+            candidate.unlink(missing_ok=True)
+            raise
+        return
+
+
 # ---- finding the files ------------------------------------------------------------------------------------------------------
 
 
 def _skip_folder(parent: Path, root: Path, name: str) -> bool:
+    # Everything below a `config` folder is content the engine loads, whatever its name (`config/nodes/buildings`)
+    if CONFIG_FOLDER in parent.relative_to(root).parts or parent.name == CONFIG_FOLDER:
+        return False
     if name in SKIPPED_FOLDERS or name.startswith(SKIPPED_FOLDER_PREFIXES):
         return True
     if parent == root and name == ENGINE_SUBMODULE:
@@ -306,25 +370,37 @@ def _skip_folder(parent: Path, root: Path, name: str) -> bool:
     return False
 
 
-def find_content_files(root: Path) -> Iterator[Tuple[Path, str]]:
-    """(path, path relative to `root` with forward slashes) of every `*.xml` with a `config` folder in its path whose root element
-    is one of `CONTENT_ROOTS`, in path order."""
+def _walk(root: Path) -> Iterator[Tuple[Path, Tuple[str, ...], List[str]]]:
+    """(folder, its parts below `root`, its files in name order) of every folder that is not skipped, in path order."""
     for folder, subfolders, files in os.walk(root):
         parent = Path(folder)
         subfolders[:] = sorted(n for n in subfolders if not _skip_folder(parent, root, n))
-        relative = parent.relative_to(root).parts
+        yield parent, parent.relative_to(root).parts, sorted(files)
+
+
+def _root_name_of(path: Path) -> Optional[str]:
+    try:
+        return sniff_root_name(path.read_bytes().decode("utf-8", errors="replace"))
+    except OSError:
+        return None
+
+
+def find_content_files(root: Path) -> Iterator[Tuple[Path, str]]:
+    """(path, path relative to `root` with forward slashes) of every `*.xml` with a `config` folder in its path whose root element
+    is one of `CONTENT_ROOTS`, in path order."""
+    for parent, relative, files in _walk(root):
         if CONFIG_FOLDER not in relative and root.name != CONFIG_FOLDER:
             continue
-        for name in sorted(files):
-            if not name.endswith(".xml"):
-                continue
-            path = parent / name
-            try:
-                text = path.read_bytes().decode("utf-8", errors="replace")
-            except OSError:
-                continue
-            if sniff_root_name(text) in CONTENT_ROOTS:
-                yield path, "/".join(relative + (name,))
+        for name in files:
+            if name.endswith(".xml") and _root_name_of(parent / name) in CONTENT_ROOTS:
+                yield parent / name, "/".join(relative + (name,))
+
+
+def find_manifests(root: Path) -> Iterator[Tuple[Path, str]]:
+    """(path, path relative to `root`) of every `project.xml` with a `<project>` root, in path order."""
+    for parent, relative, files in _walk(root):
+        if MANIFEST_NAME in files and _root_name_of(parent / MANIFEST_NAME) == MANIFEST_ROOT:
+            yield parent / MANIFEST_NAME, "/".join(relative + (MANIFEST_NAME,))
 
 
 # ---- the command ------------------------------------------------------------------------------------------------------------
@@ -335,6 +411,8 @@ def _plural(n: int, noun: str) -> str:
 
 
 def _report(result: FileResult, out) -> None:
+    if result.manifest_stamp:
+        print(f"{result.rel}: {result.manifest_stamp}", file=out)
     for applied in result.applied:
         s = applied.step
         count = len(applied.notes)
@@ -362,35 +440,50 @@ def _diff(result: FileResult, out) -> None:
         out.write(line if line.endswith("\n") else line + "\n\\ No newline at end of file\n")
 
 
-def run(root: Path, registry: Registry, check: bool, show_diff: bool, out=None, err=None) -> int:
+def run(root: Path, registry: Registry, check: bool, show_diff: bool, backup: Optional[Path] = None, out=None, err=None) -> int:
     out = out or sys.stdout
     err = err or sys.stderr
     results = [process_file(path, rel, registry) for path, rel in find_content_files(root)]
+    manifests = [m for m in (process_manifest(path, rel, registry) for path, rel in find_manifests(root)) if m is not None]
     changed = failed = current = 0
-    for result in results:
+    unfinished: List[str] = []  # the content files that did not come through; the manifests are taken after them all
+    for result in results + manifests:
+        is_manifest = result.rel.rpartition("/")[2] == MANIFEST_NAME
         if not result.ok:
             failed += 1
+            unfinished.append(result.rel)
             _report_problems(result, err)
             continue
         if not result.changed:
             current += 1
             continue
+        if is_manifest and any(rel.startswith(result.rel[: -len(MANIFEST_NAME)]) for rel in unfinished):
+            failed += 1
+            print(f"{result.rel}: not stamped: a content file of its project failed", file=err)
+            continue
         changed += 1
         if check:
-            print(f"{result.rel}: needs migration ({', '.join(f'{a.step.from_version} to {a.step.to_version}' for a in result.applied)})", file=out)
+            steps = result.manifest_stamp or ", ".join(f"{a.step.from_version} to {a.step.to_version}" for a in result.applied)
+            print(f"{result.rel}: needs migration ({steps})", file=out)
         else:
             _report(result, out)
         if show_diff:
             _diff(result, out)
         if not check and not show_diff:
+            doing = "backed up, so it is not changed"
             try:
+                if backup is not None:
+                    back_up(root / result.rel, result.rel, backup)
+                doing = "written"
                 write_atomically(root / result.rel, result.after)
             except OSError as e:
                 failed += 1
                 changed -= 1
-                print(f"{result.rel}: cannot be written: {e.strerror or e}", file=err)
+                unfinished.append(result.rel)
+                print(f"{result.rel}: cannot be {doing}: {e.strerror or e}", file=err)
     verb = "need migration" if check else ("would change" if show_diff else "changed")
-    print(f"migrate: {_plural(len(results), 'content file')}: {changed} {verb}, {current} current, {failed} failed", file=out)
+    found = _plural(len(results), "content file") + (f", {_plural(len(manifests), 'project manifest')}" if manifests else "")
+    print(f"migrate: {found}: {changed} {verb}, {current} current, {failed} failed", file=out)
     if failed:
         return EXIT_ERROR
     if check and changed:
@@ -405,6 +498,8 @@ def main(argv: Optional[Sequence[str]] = None, engine_steps: Path = ENGINE_STEPS
     parser.add_argument("--steps", action="append", default=[], metavar="DIR", help="a folder of a game's own step modules (a track of its own); repeatable")
     parser.add_argument("--check", action="store_true", help="write nothing; exit 1 when a file needs a step")
     parser.add_argument("--diff", action="store_true", help="print a unified diff of what would change and write nothing")
+    parser.add_argument("--backup", metavar="DIR", help="copy the original of every file to DIR/<its path below the root> before it is rewritten")
+    parser.add_argument("--content-version", type=int, metavar="N", help="do nothing and fail unless the engine's steps end at content version N")
     args = parser.parse_args(argv)
     if args.folder and args.root and Path(args.folder).resolve() != Path(args.root).resolve():
         parser.error("the folder and --root differ")
@@ -417,7 +512,11 @@ def main(argv: Optional[Sequence[str]] = None, engine_steps: Path = ENGINE_STEPS
     except RegistryError as e:
         print(f"migrate: {e}", file=sys.stderr)
         return EXIT_ERROR
-    return run(root, registry, args.check, args.diff)
+    latest = registry.latest(ENGINE_TRACK)
+    if args.content_version is not None and args.content_version != latest:
+        print(f"migrate: this tool migrates to content version {latest}, not {args.content_version}: the engine's checkout and the program differ", file=sys.stderr)
+        return EXIT_ERROR
+    return run(root, registry, args.check, args.diff, Path(args.backup).resolve() if args.backup else None)
 
 
 if __name__ == "__main__":

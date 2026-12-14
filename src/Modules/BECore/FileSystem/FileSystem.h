@@ -41,6 +41,14 @@ namespace BECore {
          */
         void AddContentRoot(const Path& root);
 
+        /// The roots of AddContentRoot(), lowest priority first; what finds a file of the engine before Initialize() has mounted anything
+        const Vector<Path>& GetContentRoots() const {
+            return _roots;
+        }
+
+        /// Whether SetProjectFolder() would take @p folder, asked without making or changing anything
+        [[nodiscard]] std::expected<void, String> CheckProjectFolder(const Path& folder) const;
+
         /**
          * @brief Add @p folder as the content root of a project: the top layer, and where writes of files outside it go
          *

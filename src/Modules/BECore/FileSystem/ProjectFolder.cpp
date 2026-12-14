@@ -2,10 +2,13 @@
 
 #include <BECore/Application/CommandLine.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Config/XmlTextPatch.h>
 #include <BECore/File/File.h>
+#include <BECore/FileSystem/EditLayer.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Utils/EngineVersion.h>
 #include <Generated/ProjectFolder.gen.hpp>
 
 namespace BECore {
@@ -13,10 +16,100 @@ namespace BECore {
     namespace {
 
         constexpr StringView kManifestElement = "project";
+        constexpr StringView kEngineVersionAttribute = "engineVersion";
+        constexpr StringView kContentFolder = "config";
+        constexpr StringView kContentExtension = ".xml";
 
         bool IsFileOfKind(const Path& path, FileKind kind) {
             const Optional<FileInfo> info = GetFileInfo(path.View());
             return info.has_value() && info->kind == kind;
+        }
+
+        void AddContentFile(const Path& file, ProjectContentVersions& versions) {
+            XmlDocument document;
+            if (!document.LoadFromFile(file)) {
+                return;
+            }
+            const pugi::xml_node root = document.GetRoot().GetPugiNode();
+            if (!root || !IsContentRoot(root.name())) {
+                return;
+            }
+            if (const auto version = GetContentVersion(root)) {
+                versions.oldest = std::min(versions.oldest, *version);
+                versions.newest = std::max(versions.newest, *version);
+            }
+        }
+
+        /// The numbers of `MAJOR.MINOR.PATCH`, most significant first
+        Optional<Array<uint32_t, 3>> ParseEngineVersion(StringView text) {
+            Array<uint32_t, 3> numbers{};
+            const char* at = text.data();
+            const char* const end = at + text.size();
+            for (size_t i = 0; i < numbers.size(); ++i) {
+                if (i > 0) {
+                    if (at == end || *at != '.') {
+                        return std::nullopt;
+                    }
+                    ++at;
+                }
+                const auto [parsedEnd, error] = std::from_chars(at, end, numbers[i]);
+                if (error != std::errc{}) {
+                    return std::nullopt;
+                }
+                at = parsedEnd;
+            }
+            if (at != end) {
+                return std::nullopt;
+            }
+            return numbers;
+        }
+
+        void WarnOfNewerEngine(const Path& folder, const ProjectManifest& manifest) {
+            if (manifest._engineVersion.empty()) {
+                return;
+            }
+            const auto recorded = ParseEngineVersion(manifest._engineVersion);
+            if (!recorded) {
+                LOG_WARNING("'{}': engineVersion '{}' of the manifest is no version", folder.View(), manifest._engineVersion);
+                return;
+            }
+            const Array<uint32_t, 3> own{kEngineVersionMajor, kEngineVersionMinor, kEngineVersionPatch};
+            if (std::lexicographical_compare(own.begin(), own.end(), recorded->begin(), recorded->end())) {
+                LOG_WARNING("'{}' was saved by engine {}, this program is {}", folder.View(), manifest._engineVersion, kEngineVersion);
+            }
+        }
+
+        std::expected<void, String> CheckNotNewer(const Path& folder, const ProjectContentVersions& versions) {
+            if (versions.newest > kContentVersion) {
+                return std::unexpected(Format("'{}': content version {} is newer than this program reads ({}): update the editor", folder.View(), versions.newest, kContentVersion));
+            }
+            return {};
+        }
+
+        /// Refuses newer content and has older content migrated, so that every content file is at kContentVersion on success
+        std::expected<void, String> BringContentUpToDate(const FileSystem& fileSystem, const CommandLine& commandLine, const Path& folder, const ProjectManifest& manifest, ProjectMigrator migrate) {
+            const ProjectContentVersions found = ReadProjectContentVersions(folder, manifest);
+            if (auto notNewer = CheckNotNewer(folder, found); !notNewer) {
+                return notNewer;
+            }
+            if (found.oldest >= kContentVersion) {
+                return {};
+            }
+            const String older = Format("'{}': content version {}, this program reads {}", folder.View(), found.oldest, kContentVersion);
+            // A run with an overlay promises to leave every file it opens as it was
+            if (commandLine.Find(kContentOverlayFlag)) {
+                return std::unexpected(Format("{}, and with {} nothing is migrated. Run: python3 <engine>/tools/migrate/migrate.py \"{}\"", older, kContentOverlayFlag, folder.View()));
+            }
+            const Path backup = AbsoluteNormalPath(folder) / kProjectBackupFolder / "content-{}"_format(found.oldest);
+            if (auto migrated = migrate(fileSystem, AbsoluteNormalPath(folder), backup); !migrated) {
+                return std::unexpected(Format("{}: {}", older, migrated.error()));
+            }
+            // The files decide, not the answer of the tool
+            const ProjectContentVersions left = ReadProjectContentVersions(folder, manifest);
+            if (left.oldest < kContentVersion) {
+                return std::unexpected(Format("'{}': content version {} is left after the migration", folder.View(), left.oldest));
+            }
+            return CheckNotNewer(folder, left);
         }
 
     }  // namespace
@@ -52,7 +145,74 @@ namespace BECore {
         return manifest;
     }
 
-    std::expected<void, String> OpenProjectFromCommandLine(FileSystem& fileSystem, const CommandLine& commandLine, const Path& fallbackFolder) {
+    ProjectContentVersions ReadProjectContentVersions(const Path& folder, const ProjectManifest& manifest) {
+        ProjectContentVersions versions;
+        if (manifest._contentVersion) {
+            versions.newest = std::max(versions.newest, *manifest._contentVersion);
+        }
+        const Path config = folder / kContentFolder;
+        if (!IsFileOfKind(config, FileKind::Directory)) {
+            return versions;
+        }
+        const auto walked = WalkDirectory(config.View(), WalkMode::Tree, [&config, &versions](StringView relativePath, FileKind kind) {
+            if (kind == FileKind::File && relativePath.ends_with(kContentExtension)) {
+                AddContentFile(config / relativePath, versions);
+            }
+            return true;
+        });
+        if (!walked) {
+            LOG_WARNING("The content versions of '{}' are unknown: {}", config.View(), walked.error());
+        }
+        return versions;
+    }
+
+    std::expected<void, String> StampProjectManifest(const Path& folder) {
+        const Path file = folder / kProjectManifestFile;
+        const auto text = ReadTextFile(file.View());
+        if (!text) {
+            return std::unexpected(text.error());
+        }
+        pugi::xml_document document;
+        String error;
+        if (!XmlTextPatch::Parse(*text, document, error)) {
+            return std::unexpected(Format("'{}': {}", file.View(), error));
+        }
+        const pugi::xml_node root = document.document_element();
+        if (StringView(root.name()) != kManifestElement) {
+            return std::unexpected(Format("'{}': the root element must be <{}>", file.View(), kManifestElement));
+        }
+
+        const String contentVersion = "{}"_format(kContentVersion);
+        if (StringView(root.attribute(kEngineVersionAttribute.data()).value()) == kEngineVersion && StringView(root.attribute(kContentVersionAttribute.data()).value()) == contentVersion) {
+            return {};
+        }
+        XmlTextPatch::ElementEdit edit;
+        edit.element = root;
+        edit.attributes.push_back({String(kEngineVersionAttribute), String(kEngineVersion)});
+        edit.attributes.push_back({String(kContentVersionAttribute), contentVersion});
+        String stamped;
+        if (!XmlTextPatch::Apply(*text, Span<const XmlTextPatch::ElementEdit>(&edit, 1), stamped, error)) {
+            return std::unexpected(Format("'{}': {}", file.View(), error));
+        }
+        // The file a link names is replaced, not the link
+        const auto target = CanonicalPath(file.View());
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        return WriteFileAtomically(*target, stamped);
+    }
+
+    void NoteProjectFileWritten(const FileSystem& fileSystem, const Path& written) {
+        const Path& project = fileSystem.GetProjectFolder();
+        if (project.Empty() || !AbsoluteNormalPath(written).IsUnder(project)) {
+            return;
+        }
+        if (const auto stamped = StampProjectManifest(project); !stamped) {
+            LOG_WARNING("The versions of the project '{}' are not recorded: {}", project.View(), stamped.error());
+        }
+    }
+
+    std::expected<void, String> OpenProjectFromCommandLine(FileSystem& fileSystem, const CommandLine& commandLine, const Path& fallbackFolder, ProjectMigrator migrate) {
         const Optional<CommandLineArgument> flag = commandLine.Find(kProjectFlag);
         Path folder = fallbackFolder;
         if (flag) {
@@ -70,6 +230,14 @@ namespace BECore {
         const auto manifest = ReadProjectManifest(folder);
         if (!manifest) {
             return std::unexpected(manifest.error());
+        }
+        WarnOfNewerEngine(folder, *manifest);
+        // Asked before the migration: a folder that cannot be a project is not written
+        if (auto fits = fileSystem.CheckProjectFolder(folder); !fits) {
+            return fits;
+        }
+        if (auto current = BringContentUpToDate(fileSystem, commandLine, folder, *manifest, migrate); !current) {
+            return current;
         }
         if (auto set = fileSystem.SetProjectFolder(folder); !set) {
             return set;

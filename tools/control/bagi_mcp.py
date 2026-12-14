@@ -103,16 +103,21 @@ def launch_game(
 
 @server.tool()
 @reports_errors
-def project_new(folder: str, name: str, scenes: list[str] | None = None) -> dict[str, Any]:
+def project_new(folder: str, name: str, scenes: list[str] | None = None, template: str | None = None) -> dict[str, Any]:
     """Makes the folder of a data-only game, which launch_game(game="BagiPlayer", project=folder) runs; guide("project") has the steps.
 
     folder: a folder that does not exist or is empty, relative to where this server runs or absolute.
     name: the name of the game.
     scenes: the names of its scenes (letters, digits and _), ["Main"] without it. The first is the scene the game starts with and the editor edits.
     Each scene gets a node `Screen` with an empty UI canvas and a node `Bindings` that runs the bindings document `GameBindings`, which has no rule yet.
+    template: start from a ready project instead (scenes is then left out):
+      "empty": what project_new makes without it.
+      "lanterns": Lantern Row, a puzzle of five lanterns, a UI canvas driven by one script.
+      "rain-barrel": Rain Barrel, move a barrel under falling drops; scene nodes moved by one script.
+      "echo-bells": Echo Bells, repeat a growing sequence of lit bells; a script that keeps time.
     Answers the absolute folder, the scenes and the files written.
     """
-    return bagi_project.create_project(folder, name, bagi_project.DEFAULT_SCENES if scenes is None else scenes)
+    return bagi_project.create_project(folder, name, scenes, template)
 
 
 @server.tool()

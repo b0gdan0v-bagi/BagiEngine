@@ -152,7 +152,7 @@ namespace BECore {
         }
     }
 
-    std::expected<void, String> FileSystem::SetProjectFolder(const Path& folder) {
+    std::expected<void, String> FileSystem::CheckProjectFolder(const Path& folder) const {
         const Path normalized = AbsoluteNormalPath(folder);
         if (normalized.Empty() || !IsDirectory(normalized)) {
             return std::unexpected(Format("the project folder '{}' does not exist", folder.View()));
@@ -164,6 +164,14 @@ namespace BECore {
                 return std::unexpected(Format("'{}' cannot be a project: it is or holds the content root '{}'", normalized.View(), root.View()));
             }
         }
+        return {};
+    }
+
+    std::expected<void, String> FileSystem::SetProjectFolder(const Path& folder) {
+        if (auto fits = CheckProjectFolder(folder); !fits) {
+            return fits;
+        }
+        const Path normalized = AbsoluteNormalPath(folder);
         for (const PoolString name : Array<PoolString, 2>{MountPoints::config, MountPoints::assets}) {
             if (const auto made = CreateDirectories((normalized / name.ToStringView()).View()); !made) {
                 return std::unexpected(made.error());

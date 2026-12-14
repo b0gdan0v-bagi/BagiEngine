@@ -2,6 +2,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/ProjectFolder.h>
+#include <BECore/Utils/EngineVersion.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -16,6 +17,10 @@ namespace BECore::Tests {
 
         constexpr StringView kManifestText = "<project name=\"Sample\" startScene=\"Menu\"/>\n";
         constexpr StringView kLowerText = "<ProjectConfig value=\"lower\"/>\n";
+
+        String SceneText(uint32_t contentVersion) {
+            return Format("<SceneManager contentVersion=\"{}\"/>\n", contentVersion);
+        }
 
         /// Folders of one test: a content root below, a project with a manifest, and a folder for the content overlay
         class ProjectFolderTest : public ::testing::Test {
@@ -50,14 +55,39 @@ namespace BECore::Tests {
                 return (_project / relative).LexicallyNormal();
             }
 
-            static std::expected<void, String> Ask(FileSystem& fileSystem, StringView argument, const Path& fallback = {}) {
+            /// The error of opening the project of the test, empty when it opens
+            String OpenError(ProjectMigrator migrate = &ExpectNoMigration, StringView secondArgument = {}) const {
+                FileSystem fileSystem;
+                const auto opened = Ask(fileSystem, FlagFor(_project), {}, migrate, secondArgument);
+                if (opened) {
+                    return {};
+                }
+                EXPECT_TRUE(fileSystem.GetProjectFolder().Empty());
+                return opened.error();
+            }
+
+            void WriteManifest(StringView attributes) const {
+                WriteFile(_project / "project.xml", Format("<project name=\"Sample\" startScene=\"Menu\" {}/>\n", attributes));
+            }
+
+            /// The migrator of a case that must not migrate: the real one would run Python on the folder of the test
+            static std::expected<void, String> ExpectNoMigration(const FileSystem&, const Path& folder, const Path&) {
+                ADD_FAILURE() << "asked to migrate " << folder.CStr();
+                return std::unexpected(String("not expected"));
+            }
+
+            static std::expected<void, String> Ask(FileSystem& fileSystem, StringView argument, const Path& fallback = {}, ProjectMigrator migrate = &ExpectNoMigration,
+                                                   StringView secondArgument = {}) {
                 CommandLine commandLine;
                 Vector<String> arguments;
                 if (!argument.empty()) {
                     arguments.emplace_back(argument);
                 }
+                if (!secondArgument.empty()) {
+                    arguments.emplace_back(secondArgument);
+                }
                 commandLine.Set(arguments);
-                return OpenProjectFromCommandLine(fileSystem, commandLine, fallback);
+                return OpenProjectFromCommandLine(fileSystem, commandLine, fallback, migrate);
             }
 
             static String FlagFor(const Path& folder) {
@@ -108,6 +138,8 @@ namespace BECore::Tests {
 
         EXPECT_EQ(ReadFile(_lowerFile), String(kLowerText));
         EXPECT_EQ(manager.GetConfigFilePath(kPanelConfig), InProject("config/ProjectConfig.xml"));
+        EXPECT_EQ(Require(ReadProjectManifest(_project))._contentVersion, kContentVersion);
+        EXPECT_EQ(Require(ReadProjectManifest(_project))._engineVersion, String(kEngineVersion));
         ASSERT_TRUE(manager.ReloadConfig(kPanelConfig));
         EXPECT_STREQ(manager.GetConfig(kPanelConfig).GetPugiNode().attribute("value").as_string(), "saved");
     }
@@ -121,6 +153,9 @@ namespace BECore::Tests {
 
         EXPECT_EQ(fileSystem.WriteTarget(_lowerFile), expected);
         EXPECT_EQ(fileSystem.WriteTarget(InProject("config/ProjectConfig.xml")), expected);
+
+        NoteProjectFileWritten(fileSystem, expected);
+        EXPECT_EQ(ReadFile(_project / "project.xml"), String(kManifestText));
     }
 
     TEST_F(ProjectFolderTest, AContentRootAndAFolderThatHoldsOneAreRefused) {
@@ -208,6 +243,108 @@ namespace BECore::Tests {
 
         EXPECT_EQ(fileSystem.GetProjectFolder(), _project.LexicallyNormal());
         EXPECT_FALSE(PathExists(other / "config"));
+    }
+
+    TEST_F(ProjectFolderTest, ContentNewerThanTheProgramReadsIsRefusedWhoeverRecordsIt) {
+        const String newer = "{}"_format(kContentVersion + 1);
+
+        WriteManifest(Format("contentVersion=\"{}\"", newer));
+        EXPECT_NE(OpenError().find("update the editor"), String::npos);
+        EXPECT_NE(OpenError().find(newer), String::npos);
+
+        for (const StringView file : {"config/SceneConfig.xml", "config/nodes/deep/Card.xml"}) {
+            for (const StringView recorded : {"", "contentVersion=\"1\""}) {
+                WriteManifest(recorded);
+                const StringView root = file == "config/SceneConfig.xml" ? "SceneManager" : "node";
+                WriteFile(_project / file, Format("<{} contentVersion=\"{}\"/>\n", root, newer));
+
+                EXPECT_NE(OpenError().find("update the editor"), String::npos) << String(file).c_str();
+
+                RemoveFileIfPresent(_project / file);
+            }
+        }
+    }
+
+    TEST_F(ProjectFolderTest, AnOldRecordInTheManifestOverCurrentFilesAsksForNoMigration) {
+        WriteManifest("contentVersion=\"1\"");
+        WriteFile(_project / "config" / "SceneConfig.xml", SceneText(kContentVersion));
+
+        EXPECT_EQ(OpenError(), String());
+    }
+
+    TEST_F(ProjectFolderTest, AnOlderContentFileIsMigratedWithABackupFolderOfTheOldestVersion) {
+        const Path scene = _project / "config" / "SceneConfig.xml";
+        const Path node = _project / "config" / "nodes" / "Card.xml";
+        WriteFile(scene, SceneText(kContentVersion - 1));
+        WriteFile(node, Format("<node contentVersion=\"{}\"/>\n", kContentVersion - 2));
+        int calls = 0;
+        const auto migrate = [&](const FileSystem&, const Path& folder, const Path& backup) -> std::expected<void, String> {
+            ++calls;
+            EXPECT_EQ(folder, _project.LexicallyNormal());
+            EXPECT_EQ(backup, InProject(Format(".bagi-backup/content-{}", kContentVersion - 2)));
+            WriteFile(scene, SceneText(kContentVersion));
+            WriteFile(node, Format("<node contentVersion=\"{}\"/>\n", kContentVersion));
+            return {};
+        };
+
+        EXPECT_EQ(OpenError(migrate), String());
+        EXPECT_EQ(calls, 1);
+    }
+
+    TEST_F(ProjectFolderTest, AFailedMigrationAndOneThatLeavesAnOldFileDoNotOpen) {
+        WriteFile(_project / "config" / "SceneConfig.xml", SceneText(kContentVersion - 1));
+        const auto failing = [](const FileSystem&, const Path&, const Path&) -> std::expected<void, String> { return std::unexpected(String("the tool says no")); };
+        const auto idle = [](const FileSystem&, const Path&, const Path&) -> std::expected<void, String> { return {}; };
+
+        EXPECT_NE(OpenError(failing).find("the tool says no"), String::npos);
+        EXPECT_NE(OpenError(idle).find("left after the migration"), String::npos);
+    }
+
+    TEST_F(ProjectFolderTest, WithAContentOverlayNothingIsMigrated) {
+        WriteFile(_project / "config" / "SceneConfig.xml", SceneText(kContentVersion - 1));
+
+        const String error = OpenError(&ExpectNoMigration, Format("--content-overlay={}", (_base / "overlay").View()));
+
+        EXPECT_NE(error.find("migrate.py"), String::npos) << error.c_str();
+    }
+
+    TEST_F(ProjectFolderTest, AFolderThatCannotBeAProjectIsNotMigrated) {
+        const Path inside = _project / "engine";
+        MakeDirectory(inside / "config");
+        WriteFile(_project / "config" / "SceneConfig.xml", SceneText(kContentVersion - 1));
+        FileSystem fileSystem;
+        fileSystem.AddContentRoot(inside);
+
+        EXPECT_FALSE(Ask(fileSystem, FlagFor(_project)));
+    }
+
+    TEST_F(ProjectFolderTest, ANewerEngineVersionAndFilesTheLoaderJudgesDoNotRefuse) {
+        WriteManifest("engineVersion=\"999.0.0\" description=\"A game\"");
+        WriteFile(_project / "config" / "UIConfig.xml", "<UIConfig contentVersion=\"999\"/>\n");
+        WriteFile(_project / "config" / "Broken.xml", "<SceneManager contentVersion=\"999\"");
+        WriteFile(_project / "config" / "Odd.xml", "<node contentVersion=\"new\"/>\n");
+
+        EXPECT_EQ(OpenError(), String());
+        EXPECT_EQ(Require(ReadProjectManifest(_project))._description, "A game");
+    }
+
+    TEST_F(ProjectFolderTest, TheStampRecordsThisProgramAndKeepsTheRestOfTheText) {
+        const Path manifest = _project / "project.xml";
+        WriteFile(manifest, "<!-- mine -->\n<project name='Sample'\n         startScene=\"Menu\" contentVersion=\"1\"/>\n");
+
+        ASSERT_TRUE(StampProjectManifest(_project));
+
+        const String expected = Format("<!-- mine -->\n<project name='Sample'\n         startScene=\"Menu\" contentVersion=\"{}\"", kContentVersion);
+        EXPECT_EQ(ReadFile(manifest).find(expected), 0u) << ReadFile(manifest).c_str();
+        const auto read = ReadProjectManifest(_project);
+        EXPECT_EQ(Require(read)._engineVersion, String(kEngineVersion));
+        EXPECT_EQ(Require(read)._contentVersion, kContentVersion);
+
+        const auto writtenAt = GetFileInfo(manifest.View());
+        const String stamped = ReadFile(manifest);
+        ASSERT_TRUE(StampProjectManifest(_project));
+        EXPECT_EQ(ReadFile(manifest), stamped);
+        EXPECT_EQ(GetFileInfo(manifest.View())->modifyTimeNs, writtenAt->modifyTimeNs);
     }
 
 }  // namespace BECore::Tests

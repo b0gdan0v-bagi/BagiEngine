@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Echo Bells: four bells on a beam and the Start button; the rules are assets/scripts/echo_bells.luau -->
+<SceneManager contentVersion="8">
+  <scenes>
+    <scene type="Scene" name="Main" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="Bindings">
+          <components>
+            <component type="BindingsComponent" document="GameBindings" />
+          </components>
+        </node>
+        <node name="Sky">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="1280" height="720" />
+            <component type="QuadRendererComponent">
+              <color r="34" g="24" b="44" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="Beam">
+          <components>
+            <component type="TransformComponent" x="140" y="150" />
+            <component type="RectComponent" width="1000" height="18" />
+            <component type="QuadRendererComponent">
+              <color r="110" g="86" b="70" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="Screen" layer="10">
+          <components>
+            <component type="UICanvasComponent" space="SceneView">
+              <elements>
+                <element type="UIElement" name="Title" anchor="TopLeft" x="240" y="24" width="800" height="72" fontSize="52">
+                  <components>
+                    <component type="UITextComponent" text="Echo Bells" textColor="255,214,140,255" align="Center" verticalAlign="Center" wrap="false" />
+                  </components>
+                </element>
+                <element type="UIElement" name="Status" anchor="TopLeft" x="140" y="96" width="1000" height="44" fontSize="30">
+                  <components>
+                    <component type="UITextComponent" text="Press Start and listen" textColor="255,255,255,255" align="Center" verticalAlign="Center" wrap="false" />
+                  </components>
+                </element>
+                <element type="UIElement" name="Hook1" anchor="TopLeft" x="268" y="166" width="24" height="28" color="150,120,90,255" cornerRadius="8" />
+                <element type="UIElement" name="Bell1" anchor="TopLeft" x="190" y="190" width="180" height="230" color="122,50,56,255" cornerRadius="90,90,24,24">
+                  <components>
+                    <component type="UIInputClicker" action="BellRing" value="1" />
+                  </components>
+                  <children>
+                    <element type="UIElement" name="Light" anchor="Stretch" color="255,96,104,255" cornerRadius="90,90,24,24" glow="0,0,36,6,#FF606888" visible="false" />
+                  </children>
+                </element>
+                <element type="UIElement" name="Clapper1" anchor="TopLeft" x="258" y="428" width="44" height="44" color="122,50,56,255" cornerRadius="22" />
+                <element type="UIElement" name="Hook2" anchor="TopLeft" x="508" y="166" width="24" height="28" color="150,120,90,255" cornerRadius="8" />
+                <element type="UIElement" name="Bell2" anchor="TopLeft" x="430" y="190" width="180" height="230" color="128,104,36,255" cornerRadius="90,90,24,24">
+                  <components>
+                    <component type="UIInputClicker" action="BellRing" value="2" />
+                  </components>
+                  <children>
+                    <element type="UIElement" name="Light" anchor="Stretch" color="255,216,72,255" cornerRadius="90,90,24,24" glow="0,0,36,6,#FFD84888" visible="false" />
+                  </children>
+                </element>
+                <element type="UIElement" name="Clapper2" anchor="TopLeft" x="498" y="428" width="44" height="44" color="128,104,36,255" cornerRadius="22" />
+                <element type="UIElement" name="Hook3" anchor="TopLeft" x="748" y="166" width="24" height="28" color="150,120,90,255" cornerRadius="8" />
+                <element type="UIElement" name="Bell3" anchor="TopLeft" x="670" y="190" width="180" height="230" color="38,108,66,255" cornerRadius="90,90,24,24">
+                  <components>
+                    <component type="UIInputClicker" action="BellRing" value="3" />
+                  </components>
+                  <children>
+                    <element type="UIElement" name="Light" anchor="Stretch" color="80,230,130,255" cornerRadius="90,90,24,24" glow="0,0,36,6,#50E68288" visible="false" />
+                  </children>
+                </element>
+                <element type="UIElement" name="Clapper3" anchor="TopLeft" x="738" y="428" width="44" height="44" color="38,108,66,255" cornerRadius="22" />
+                <element type="UIElement" name="Hook4" anchor="TopLeft" x="988" y="166" width="24" height="28" color="150,120,90,255" cornerRadius="8" />
+                <element type="UIElement" name="Bell4" anchor="TopLeft" x="910" y="190" width="180" height="230" color="48,70,136,255" cornerRadius="90,90,24,24">
+                  <components>
+                    <component type="UIInputClicker" action="BellRing" value="4" />
+                  </components>
+                  <children>
+                    <element type="UIElement" name="Light" anchor="Stretch" color="96,160,255,255" cornerRadius="90,90,24,24" glow="0,0,36,6,#60A0FF88" visible="false" />
+                  </children>
+                </element>
+                <element type="UIElement" name="Clapper4" anchor="TopLeft" x="978" y="428" width="44" height="44" color="48,70,136,255" cornerRadius="22" />
+                <element type="UIElement" name="Start" anchor="TopLeft" x="520" y="560" width="240" height="96" fontSize="32" color="214,110,52,255" cornerRadius="16">
+                  <components>
+                    <component type="UITextComponent" text="Start" textColor="255,255,255,255" align="Center" verticalAlign="Center" wrap="false" />
+                    <component type="UIInputClicker" action="BellStart" />
+                  </components>
+                </element>
+              </elements>
+            </component>
+            <component type="ScriptComponent" script="assets/scripts/echo_bells.luau" />
+          </components>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>

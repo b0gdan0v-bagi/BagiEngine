@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from bagi_project import CONTENT_VERSION_HEADER, ProjectError, create_project
+import bagi_guide
+from bagi_project import CONTENT_VERSION_HEADER, TEMPLATES_DIR, ProjectError, content_version, create_project, engine_version, template_ids
 from bagi_session import GameSession, SessionError
 
 
@@ -25,7 +26,7 @@ def test_a_new_project_has_a_manifest_its_scenes_and_a_bindings_document(tmp_pat
     folder = Path(made["folder"])
     assert [Path(file).relative_to(folder).as_posix() for file in made["files"]] == ["project.xml", "config/SceneConfig.xml", "config/GameBindings.xml"]
     manifest = ElementTree.parse(folder / "project.xml").getroot()
-    assert manifest.attrib == {"name": 'Jump & "Run"', "startScene": "Menu"}
+    assert manifest.attrib == {"name": 'Jump & "Run"', "startScene": "Menu", "engineVersion": engine_version(), "contentVersion": str(content_version())}
     scenes = ElementTree.parse(folder / "config" / "SceneConfig.xml").getroot()
     assert [scene.get("name") for scene in scenes.iter("scene")] == ["Menu", "Level"]
     for scene in scenes.iter("scene"):
@@ -71,6 +72,68 @@ def test_a_folder_that_holds_something_is_left_alone(tmp_path):
     assert [path.name for path in tmp_path.iterdir()] == ["notes.txt"]
 
 
+def read_project(folder: Path) -> dict[str, bytes]:
+    return {path.relative_to(folder).as_posix(): path.read_bytes() for path in folder.rglob("*") if path.is_file()}
+
+
+def test_the_empty_template_is_what_a_project_is_without_one(tmp_path):
+    plain = create_project(tmp_path / "plain", "Game")
+    templated = create_project(tmp_path / "templated", "Game", template="empty")
+
+    assert read_project(Path(templated["folder"])) == read_project(Path(plain["folder"]))
+    assert templated["scenes"] == plain["scenes"]
+
+
+def test_a_template_is_copied_with_a_manifest_of_the_new_project(tmp_path):
+    made = create_project(tmp_path / "game", "Mine", template="lanterns")
+
+    folder = Path(made["folder"])
+    manifest = ElementTree.parse(folder / "project.xml").getroot()
+    assert manifest.attrib == {"name": "Mine", "startScene": "Main", "engineVersion": engine_version(), "contentVersion": str(content_version())}
+    copied = read_project(folder)
+    assert sorted(copied) == sorted(Path(file).relative_to(folder).as_posix() for file in made["files"])
+    shipped = read_project(TEMPLATES_DIR / "lanterns")
+    del copied["project.xml"], shipped["project.xml"]
+    assert copied == shipped
+
+
+@pytest.mark.parametrize(
+    "template, scenes, reason",
+    [("nowhere", None, "there is no template 'nowhere': there are .*empty"), ("empty", ["Main"], "leave scenes out")],
+)
+def test_a_template_that_cannot_be_used_is_refused_and_writes_nothing(tmp_path, template, scenes, reason):
+    with pytest.raises(ProjectError, match=reason):
+        create_project(tmp_path / "game", "Game", scenes, template)
+
+    assert not (tmp_path / "game").exists()
+
+
+def test_a_write_that_fails_leaves_no_half_project(tmp_path, monkeypatch):
+    write = Path.write_bytes
+
+    def fail_at_the_manifest(path, data):
+        if path.name == "project.xml":
+            raise OSError("disk full")
+        return write(path, data)
+
+    monkeypatch.setattr(Path, "write_bytes", fail_at_the_manifest)
+    (tmp_path / "kept").mkdir()
+
+    with pytest.raises(ProjectError, match="disk full"):
+        create_project(tmp_path / "game", "Game", template="lanterns")
+    with pytest.raises(ProjectError, match="disk full"):
+        create_project(tmp_path / "kept", "Game")
+
+    assert not (tmp_path / "game").exists()
+    assert list((tmp_path / "kept").iterdir()) == []
+
+
+def test_the_guide_names_every_template():
+    text = bagi_guide.read("project", bagi_guide.LOCAL)
+
+    assert [template for template in template_ids() if f"`{template}`" not in text] == []
+
+
 def test_launch_hands_the_project_to_the_game_and_keeps_it_out_of_a_recording(session, fake_game_exe, tmp_path, monkeypatch):
     create_project(tmp_path / "game", "Game")
     monkeypatch.chdir(tmp_path)  # the game runs in its own folder, so a relative path has to arrive resolved
@@ -99,3 +162,4 @@ def test_the_server_offers_project_new_and_the_project_of_a_launch():
 
     assert "project" in tools["launch_game"].parameters["properties"]
     assert set(tools["project_new"].parameters["required"]) == {"folder", "name"}
+    assert all(f'"{template}"' in tools["project_new"].description for template in template_ids())

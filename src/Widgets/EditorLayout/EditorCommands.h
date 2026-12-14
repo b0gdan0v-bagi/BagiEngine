@@ -40,6 +40,12 @@ namespace BECore {
     /// Ids of the commands (a panel compares the id of an event with the ones it owns)
     namespace EditorCommandIds {
         inline constexpr auto kFileQuit = "file.quit"_intern;
+        /// Opens the "New game" dialog. NewGamePanelModel owns it and the dialog's buttons; none takes an argument. Only a program that ships project
+        /// templates offers them (EditorHost.h)
+        inline constexpr auto kProjectNew = "project.new"_intern;
+        inline constexpr auto kProjectNewCreate = "project.new.create"_intern;
+        inline constexpr auto kProjectNewChooseFolder = "project.new.chooseFolder"_intern;
+        inline constexpr auto kProjectNewCancel = "project.new.cancel"_intern;
         /// Drops the edits the page keeps and reloads it (EditLayer.h); EditorLayoutWidget asks first. Only a browser host offers it (EditorHost.h)
         inline constexpr auto kEditLayerDiscard = "editLayer.discard"_intern;
         /// Downloads the saved edits of the page as a package for tools/webedit/apply_edits.py (EditLayer.h); EditorLayoutWidget runs it and toasts the result. Only a browser host offers it
