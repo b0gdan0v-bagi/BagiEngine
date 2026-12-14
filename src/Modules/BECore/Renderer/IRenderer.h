@@ -404,8 +404,9 @@ namespace BECore {
         [[nodiscard]] BlendMode GetDrawBlendMode() const {
             return _material.resource != nullptr ? GetMaterialBlendMode() : _blendMode;
         }
+        // GetDrawBlendMode() while a draw material is set: requires a non-null resource
         [[nodiscard]] BlendMode GetMaterialBlendMode() const;
-        // SetDrawMaterial() of a material: kept only where it can be drawn
+        // SetDrawMaterial() of a material, which requires a non-null resource: kept only where it can be drawn
         void KeepDrawMaterial(const DrawMaterial& material);
         // Makes the open batch one that takes @p vertexCount more vertices, @p quads quads of them, of @p texture under the draw material and the
         // blend mode in effect, submitting it first when it is not. False, with the batch as it was, for a texture the backend cannot draw

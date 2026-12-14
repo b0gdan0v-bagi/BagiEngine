@@ -69,11 +69,13 @@ namespace BECore {
     }
 
     void IRenderer::KeepDrawMaterial(const DrawMaterial& material) {
+        ASSERT(material.resource != nullptr);
         const bool drawn = CanDrawMaterials() && material.resource->PrepareForSprite();
         _material = drawn ? material : DrawMaterial{};
     }
 
     BlendMode IRenderer::GetMaterialBlendMode() const {
+        ASSERT(_material.resource != nullptr);
         const BlendMode own = _material.resource->GetAsset().blend;
         return own != BlendMode::Alpha ? own : _blendMode;
     }
