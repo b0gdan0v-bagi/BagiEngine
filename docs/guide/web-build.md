@@ -2,7 +2,7 @@
 
 You will build the demo for a browser, serve it from your own machine and open it at `http://127.0.0.1:8080/`. The engine is compiled to WebAssembly, so a game is a folder of static files that any web server can hand out. The first run takes about ten minutes, most of it downloading the compiler once.
 
-You need the checkout of the repository, Python 3.10 or newer, and the two shader tools `slangc` and `spirv-cross`, which turn the engine's shaders into the browser's; a Vulkan SDK has both. The compiler for the web lands inside the checkout and needs no administrator rights.
+You need the checkout of the repository, Python 3.10 or newer, and the two shader tools `slangc` and `spirv-cross`, which turn the engine's shaders into the browser's; the Vulkan SDK 1.4.363.0 or newer has both. The compiler for the web lands inside the checkout and needs no administrator rights.
 
 ## 1. What you get
 

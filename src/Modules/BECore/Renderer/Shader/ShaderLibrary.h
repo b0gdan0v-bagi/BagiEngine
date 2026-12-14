@@ -46,7 +46,7 @@ namespace BECore {
     /// `slangc` and `spirv-cross` as `FindShaderTool` finds them; nullopt without `slangc` (the other may be empty, and a compile of the GLSL ES form says so)
     [[nodiscard]] Optional<ShaderToolPaths> FindShaderToolPaths();
 
-    /// Why @p environment cannot compile (a tool of a form it asks for is missing, no work folder), or an empty string
+    /// Why @p environment cannot compile (a tool of a form it asks for is missing, a `slangc` below the minimum, no work folder), or an empty string; asks `slangc` its version once per process
     [[nodiscard]] String CheckShaderCompileEnvironment(const ShaderCompileEnvironment& environment);
 
     /**
