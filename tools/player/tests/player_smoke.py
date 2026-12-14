@@ -395,8 +395,9 @@ def click_item(client: BagiControlClient, **item: str) -> None:
     client.call("imgui_input", {"events": [{"type": "click", "x": found["x"] + found["width"] / 2, "y": found["y"] + found["height"] / 2}]})
 
 
-def check_new_game(client: BagiControlClient, target: Path) -> None:
-    """File > New game... makes a project from the chosen template; "Open after creating" is off, so no second program starts."""
+def new_game(client: BagiControlClient, target: Path, template: str) -> None:
+    """File > New game... makes a project from the template a person sees as `template`; "Open after creating" is off, so no second
+    program starts."""
     click_item(client, label="File")
     click_item(client, label="New game...")
     client.call("step", {"frames": 2})
@@ -405,18 +406,22 @@ def check_new_game(client: BagiControlClient, target: Path) -> None:
     name_top = next(item["y"] for item in items if item["label"] == "##name")
     combo = max((item for item in items if not item["label"] and item["y"] < name_top), key=lambda item: item["y"])
     client.call("imgui_input", {"events": [{"type": "click", "x": combo["x"] + combo["width"] / 2, "y": combo["y"] + combo["height"] / 2}]})
-    click_item(client, label="Lantern Row")
+    click_item(client, label=template)
     click_item(client, labelContains="##folder")
     client.call("imgui_input", {"events": [{"type": "key", "key": "A", "mods": ["ctrl"]}, {"type": "text", "text": str(target)}]})
     click_item(client, label="Open after creating")
     click_item(client, label="Create")
     client.call("step", {"frames": 2})
     check((target / "project.xml").is_file(), f"Create of the New game dialog made no project in {target}")
+    check(not client.call("imgui_find", {"label": "Create"})["matches"], "the dialog stayed open after Create")
+    check_clean_log(client)
+
+
+def check_new_game(client: BagiControlClient, target: Path, template: str = "Lantern Row") -> None:
+    new_game(client, target, template)
     manifest = ElementTree.parse(target / "project.xml").getroot()
     check((manifest.get("name"), manifest.get("startScene")) == ("My Game", "Main"), f"the manifest of the new game: {manifest.attrib}")
     check((target / "assets" / "scripts" / "lanterns.luau").is_file(), "the new game has no script of its template")
-    check(not client.call("imgui_find", {"label": "Create"})["matches"], "the dialog stayed open after Create")
-    check_clean_log(client)
 
 
 def executable_argument() -> Path | None:
