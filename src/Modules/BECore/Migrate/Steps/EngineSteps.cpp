@@ -9,6 +9,8 @@ namespace BECore::Migrate {
         constexpr MigrationStep kEngineSteps[] = {
             {1, "ui-button-to-components", &MigrateUIButtons, kEngineTrack, "S0001UIButtonToComponents.cpp"},
             {2, "ui-group-children-to-components", &MigrateUIGroupChildren, kEngineTrack, "S0002UIGroupChildrenToComponents.cpp"},
+            {3, "ui-toggle-slider-to-components", &MigrateUITogglesAndSliders, kEngineTrack, "S0003UIToggleSliderToComponents.cpp"},
+            {4, "ui-text-image-dropdown-to-components", &MigrateUITextsAndImages, kEngineTrack, "S0004UITextImageDropdownToComponents.cpp"},
         };
 
     }  // namespace

@@ -78,6 +78,22 @@ namespace BECore::Tests::MigrationTwin {
         return run;
     }
 
+    /// The values of @p attribute (empty where it is absent) of the elements of @p source whose @p key is @p value
+    inline Vector<String> ValuesWhere(StringView source, StringView key, StringView value, StringView attribute) {
+        Vector<String> values;
+        auto parsed = Migrate::XmlTextDocument::Parse(source);
+        if (!parsed) {
+            ADD_FAILURE() << parsed.error().ToString().c_str();
+            return values;
+        }
+        for (const Migrate::XmlTextElement* element : (*parsed)->Root().Descendants()) {
+            if (StringView(element->Get(key).value_or(String{})) == value) {
+                values.push_back(element->Get(attribute).value_or(String{}));
+            }
+        }
+        return values;
+    }
+
     /// The content file @p source under every step of the engine
     inline Migrate::MigrationFileResult ProcessWithEngineSteps(StringView source) {
         auto registry = Migrate::MigrationRegistry::Create(Migrate::EngineMigrationSteps());

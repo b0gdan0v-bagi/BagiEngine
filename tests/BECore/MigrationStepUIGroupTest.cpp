@@ -7,9 +7,6 @@
 namespace BECore::Tests {
 
     using namespace MigrationTwin;
-    using Migrate::XmlTextDocument;
-    using Migrate::XmlTextElement;
-
     namespace {
 
         constexpr uint32_t kFromVersion = 2;
@@ -24,22 +21,6 @@ namespace BECore::Tests {
 
         String Fixture(StringView file) {
             return ReadFile(Fixtures() / String(file));
-        }
-
-        /// The values of @p attribute (empty where it is absent) of the elements of @p source whose @p key is @p value
-        Vector<String> ValuesWhere(StringView source, StringView key, StringView value, StringView attribute) {
-            Vector<String> values;
-            auto parsed = XmlTextDocument::Parse(source);
-            if (!parsed) {
-                ADD_FAILURE() << parsed.error().ToString().c_str();
-                return values;
-            }
-            for (XmlTextElement* element : (*parsed)->Root().Descendants()) {
-                if (StringView(element->Get(key).value_or(String{})) == value) {
-                    values.push_back(element->Get(attribute).value_or(String{}));
-                }
-            }
-            return values;
         }
 
         String WithoutComment(const String& text) {

@@ -18,8 +18,10 @@ Each source file says what its step rewrites and refuses. A step is frozen: it w
 |------|------|--------|
 | 1 | `ui-button-to-components` | `Steps/S0001UIButtonToComponents.cpp` |
 | 2 | `ui-group-children-to-components` | `Steps/S0002UIGroupChildrenToComponents.cpp` |
+| 3 | `ui-toggle-slider-to-components` | `Steps/S0003UIToggleSliderToComponents.cpp` |
+| 4 | `ui-text-image-dropdown-to-components` | `Steps/S0004UITextImageDropdownToComponents.cpp` |
 
-- `Steps/ButtonComposer` is the mapping both share; `Steps/StepFunctions.h` declares what `EngineSteps.cpp` lists.
+- `Steps/ElementComposer` is what the composing steps write with, `Steps/ButtonComposer` the mapping of steps 1 and 2; a change of either changes what frozen steps write. `Steps/StepFunctions.h` declares what `EngineSteps.cpp` lists.
 - Tests `tests/BECore/MigrationStep*Test.cpp` over the fixture pairs of `tools/migrate/tests/fixtures/` (`tests/Common/MigrationFixtures.h`).
 
 ## The text model

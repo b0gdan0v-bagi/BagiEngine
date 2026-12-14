@@ -1,6 +1,5 @@
 #include "XmlTextDocument.h"
 
-#include <BECore/Format/Format.h>
 #include <BECore/Migrate/XmlTextParser.h>
 #include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>

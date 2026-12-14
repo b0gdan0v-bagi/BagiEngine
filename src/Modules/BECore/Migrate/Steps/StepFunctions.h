@@ -10,5 +10,9 @@ namespace BECore::Migrate {
     void MigrateUIButtons(XmlTextDocument& document, MigrationContext& context);
     /// `S0002UIGroupChildrenToComponents.cpp`
     void MigrateUIGroupChildren(XmlTextDocument& document, MigrationContext& context);
+    /// `S0003UIToggleSliderToComponents.cpp`
+    void MigrateUITogglesAndSliders(XmlTextDocument& document, MigrationContext& context);
+    /// `S0004UITextImageDropdownToComponents.cpp`
+    void MigrateUITextsAndImages(XmlTextDocument& document, MigrationContext& context);
 
 }  // namespace BECore::Migrate

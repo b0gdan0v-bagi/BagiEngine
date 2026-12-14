@@ -1,7 +1,6 @@
 #include "MigrationRegistry.h"
 
 #include <BECore/Config/ContentVersion.h>
-#include <BECore/Format/Format.h>
 #include <BECore/Utils/AsciiText.h>
 
 namespace BECore::Migrate {

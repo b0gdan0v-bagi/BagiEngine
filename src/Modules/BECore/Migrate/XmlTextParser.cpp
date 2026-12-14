@@ -1,6 +1,5 @@
 #include "XmlTextParser.h"
 
-#include <BECore/Format/Format.h>
 #include <BECore/Utils/AsciiText.h>
 
 namespace BECore::Migrate {

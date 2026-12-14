@@ -2,10 +2,8 @@
 
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/FileSystem/ProjectFolder.h>
-#include <BECore/Format/Format.h>
 #include <BECore/Migrate/MigrationRegistry.h>
 #include <BECore/Migrate/XmlTextDocument.h>
-#include <BECore/Utils/StringUtils.h>
 
 namespace BECore::Migrate {
 
