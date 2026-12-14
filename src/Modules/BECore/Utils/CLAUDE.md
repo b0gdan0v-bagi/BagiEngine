@@ -57,4 +57,5 @@
 `EngineVersion.h` holds `MAJOR.MINOR.PATCH` of the engine (`0.MINOR.PATCH` while it is young: a breaking change raises MINOR, anything else PATCH).
 
 - A game may rely on the macros `BE_ENGINE_VERSION_MAJOR/MINOR/PATCH` and `BE_ENGINE_VERSION_AT_LEAST(a, b, c)` in `#if` (the constants cannot be used there), on `BE_ENGINE_VERSION_STRING`, and on the constants `kEngineVersionMajor/Minor/Patch` and `kEngineVersion`. The string is built from the macros, so it cannot drift from the numbers.
+- A version that arrives as text (a project manifest, the answer of the release check) is read by `VersionText.h`, not by `EngineVersion.h`, which the changelog tool writes.
 - The numbers are changed only by `tools/changelog/changelog.py` (run by `todo-merge` with the changelog fragment of the merged entry), which rewrites the three `#define` lines; a developer never edits them.

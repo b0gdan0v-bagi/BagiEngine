@@ -81,5 +81,10 @@
         </element>
       </elements>
     </element>
+    <element type="PanelMenu" id="release" title="Update available" visible="menu.hasRelease">
+      <elements>
+        <element type="PanelMenuItem" id="openRelease" text="Open the download page" command="help.openRelease"/>
+      </elements>
+    </element>
   </elements>
 </PanelAsset>

@@ -7,6 +7,7 @@
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/ReleaseServicesProbe.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/ScopedEditorHost.h>
 #include <Common/AllocCheck.h>
@@ -102,6 +103,7 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _widget.Reset();
+            ReleaseCheck::DestroyInstance();
             _index.Disarm();
             ImGui::DestroyContext();
             SetActiveImGuiFonts({});
@@ -265,6 +267,19 @@ namespace BECore::Tests {
         EXPECT_NE(Find("quit"), nullptr);
         EXPECT_EQ(Find("discardEdits"), nullptr);
         EXPECT_EQ(Find("exportEdits"), nullptr);
+    }
+
+    TEST_F(MainMenuAssetTest, TheUpdateMenuIsThereOnlyWithANewerReleaseAndOpensItsPage) {
+        ProbeReleaseServices& services = FreshReleaseCheck();
+        ReleaseCheck::GetInstance().Start(String("https://releases.example/latest.json"));
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        EXPECT_EQ(Find("release"), nullptr);
+
+        services.answer = String(R"({"version": "999.0.0", "url": "https://releases.example/download"})");
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click("release"));
+        ASSERT_NO_FATAL_FAILURE(Click("openRelease"));
+        EXPECT_EQ(services.opened.size(), 1u);
     }
 
     TEST_F(MainMenuAssetTest, TheViewMenuListsThePanelsInTheOrderOfTheOldMenu) {

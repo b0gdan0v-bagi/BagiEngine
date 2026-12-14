@@ -33,6 +33,7 @@ namespace BECore {
                 {kProjectNewCancel, "New Game: Cancel", std::nullopt, false},
                 {kProjectOpen, "Open Project", std::nullopt, true},
                 {kProjectOpenClose, "Open Project: Close", std::nullopt, false},
+                {kHelpOpenRelease, "Open Release Page", std::nullopt, false},
                 {kEditLayerExport, "Export Changes", std::nullopt, false},
                 {kEditLayerDiscard, "Discard My Edits", std::nullopt, false},
                 {kViewCommandPalette, "Command Palette", kCtrlP, true},

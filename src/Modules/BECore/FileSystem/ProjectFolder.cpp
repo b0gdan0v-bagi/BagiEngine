@@ -9,6 +9,7 @@
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Utils/EngineVersion.h>
+#include <BECore/Utils/VersionText.h>
 #include <Generated/ProjectFolder.gen.hpp>
 
 namespace BECore {
@@ -39,41 +40,16 @@ namespace BECore {
             }
         }
 
-        /// The numbers of `MAJOR.MINOR.PATCH`, most significant first
-        Optional<Array<uint32_t, 3>> ParseEngineVersion(StringView text) {
-            Array<uint32_t, 3> numbers{};
-            const char* at = text.data();
-            const char* const end = at + text.size();
-            for (size_t i = 0; i < numbers.size(); ++i) {
-                if (i > 0) {
-                    if (at == end || *at != '.') {
-                        return std::nullopt;
-                    }
-                    ++at;
-                }
-                const auto [parsedEnd, error] = std::from_chars(at, end, numbers[i]);
-                if (error != std::errc{}) {
-                    return std::nullopt;
-                }
-                at = parsedEnd;
-            }
-            if (at != end) {
-                return std::nullopt;
-            }
-            return numbers;
-        }
-
         void WarnOfNewerEngine(const Path& folder, const ProjectManifest& manifest) {
             if (manifest._engineVersion.empty()) {
                 return;
             }
-            const auto recorded = ParseEngineVersion(manifest._engineVersion);
+            const auto recorded = ParseVersion(manifest._engineVersion);
             if (!recorded) {
                 LOG_WARNING("'{}': engineVersion '{}' of the manifest is no version", folder.View(), manifest._engineVersion);
                 return;
             }
-            const Array<uint32_t, 3> own{kEngineVersionMajor, kEngineVersionMinor, kEngineVersionPatch};
-            if (std::lexicographical_compare(own.begin(), own.end(), recorded->begin(), recorded->end())) {
+            if (IsNewerThanEngine(*recorded)) {
                 LOG_WARNING("'{}' was saved by engine {}, this program is {}", folder.View(), manifest._engineVersion, kEngineVersion);
             }
         }
