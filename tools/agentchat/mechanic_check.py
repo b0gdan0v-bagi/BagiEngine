@@ -8,7 +8,7 @@ read: the script has to be a file of the overlay and the one the node runs, cont
 with no script error.
 
 By default the `claude` program is tests/fake_claude.py (mode `mcp`) with reference solutions as its steps, which proves the chain and the tasks with no account;
-every Luau block of script_guide.md also has to compile through script_write. `--live` runs the real `claude` program (command and budget of local.json) on the
+every Luau block of the script guide (bagi_scripts.GUIDE_FILE) also has to compile through script_write. `--live` runs the real `claude` program (command and budget of local.json) on the
 account it is logged in to, and prints per task pass or fail and the tools the model called: only the owner runs it.
 Exit codes: 0 passed, 1 failed, 77 skipped (no executable, a build without the editor, no `mcp`; with --live no `claude` program).
 """
@@ -35,9 +35,10 @@ headless = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(headless)
 
 import agentchat_settings  # noqa: E402
-from agentchat_scripts import GUIDE_FILE, MAX_TREE_NODES, SCRIPT_COMPONENT  # noqa: E402
+from agentchat_scripts import MAX_TREE_NODES, SCRIPT_COMPONENT  # noqa: E402
 from agentchat_tools import TOOL_PREFIX  # noqa: E402
 from bagi_control_client import ControlError  # noqa: E402
+from bagi_scripts import GUIDE_FILE  # noqa: E402
 from bagi_session import GameSession, SessionError  # noqa: E402
 
 FAILURES = (headless.CheckFailed, SessionError, ControlError)

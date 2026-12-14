@@ -19,8 +19,11 @@ TOOL_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOL_DIR.parent / "agentchat"))
 
 PROFILES = (LOCAL, EDITOR)
-# A call written in a text; a method of an object (`ui.SetVar`) is not one
-CALL = re.compile(r"(?<![\w.])([a-z][a-z0-9_]*)\(")
+# A call written in a text; a method of an object (`ui.SetVar`, `self:on`) is not one
+CALL = re.compile(r"(?<![\w.:])([a-z][a-z0-9_]*)\(")
+# The topics that hold Luau, and what such a text calls that is no tool: the hooks of a script, a handler, a builtin
+LUAU_TOPICS = ("scripts",)
+LUAU_NAMES = {"start", "update", "stop", "save", "restore", "handler", "print"}
 REPOSITORY_REFERENCE = re.compile(r"\.claude|CLAUDE\.md|AGENTS\.md|README|\.md\b|\bdocs/|\bskill", re.IGNORECASE)
 
 
@@ -72,7 +75,8 @@ def test_every_call_a_topic_writes_is_a_tool_of_every_server_that_serves_it():
     }
     for server, (profile, tools) in servers.items():
         for topic, text in texts(profile).items():
-            assert set(CALL.findall(text)) <= tools, f"{topic} on the {server} server: {sorted(set(CALL.findall(text)) - tools)}"
+            calls = set(CALL.findall(text)) - (LUAU_NAMES if topic in LUAU_TOPICS else set())
+            assert calls <= tools, f"{topic} on the {server} server: {sorted(calls - tools)}"
 
 
 def test_no_topic_and_no_instruction_sends_the_model_to_a_file_of_the_repository():
@@ -214,6 +218,25 @@ def test_the_errors_topic_is_the_table_of_hints():
     text = bagi_guide.read("errors", EDITOR)
 
     assert all(f"- `{code}`: {hint}" in text for code, hint in HINTS.items())
+
+
+# Script codes whose message says all there is to do
+SELF_EXPLANATORY_SCRIPT_CODES = {"too_long", "no_visitor", "not_fixed", "too_many_paths"}
+
+
+def script_status_names() -> list[str]:
+    header = (bagi_guide.ENGINE_ROOT / "src/Modules/BECore/Scripting/ScriptValue.h").read_text(encoding="utf-8")
+    names = re.search(r"CORE_ENUM\(ScriptStatus, \w+,([^)]*)\)", header)
+    assert names, "the enum was not found: the test needs an update"
+    return [name.strip() for name in names[1].split(",")]
+
+
+def test_every_code_a_script_can_be_refused_with_has_a_hint_or_is_self_explanatory():
+    names = script_status_names()
+
+    assert "stale_handle" in names
+    assert [name for name in names if name not in HINTS and name not in SELF_EXPLANATORY_SCRIPT_CODES] == []
+    assert SELF_EXPLANATORY_SCRIPT_CODES <= set(names) - HINTS.keys()
 
 
 def test_a_refusal_without_a_hint_is_its_message_alone():

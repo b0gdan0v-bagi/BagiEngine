@@ -34,6 +34,7 @@ import agentchat_scripts  # noqa: E402
 import bagi_guide  # noqa: E402
 import bagi_hints  # noqa: E402
 import bagi_mcp  # noqa: E402
+import bagi_scripts  # noqa: E402
 from agentchat_group import DEFAULT_LABEL, TurnGroup  # noqa: E402
 from agentchat_tools import (  # noqa: E402
     ARTGEN_TOOLS,
@@ -189,7 +190,7 @@ def reports_refusals(tool: Callable[..., Any]) -> Callable[..., Any]:
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         try:
             return tool(*args, **kwargs)
-        except (agentchat_artgen.ToolRefused, ControlError, SessionError, bagi_guide.GuideError) as error:
+        except (agentchat_artgen.ToolRefused, ControlError, SessionError, bagi_guide.GuideError, bagi_scripts.ScriptGuideError) as error:
             raise ToolError(bagi_hints.explain(error)) from error
 
     return wrapper
@@ -237,7 +238,7 @@ def make_artgen_tools(current_link: Callable[[], EditorLink]) -> dict[str, Calla
 
 
 def make_script_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
-    """The script tools over the link's control calls; the logic is agentchat_scripts.py's."""
+    """The script tools over the link's control calls; the logic is bagi_scripts.py's and agentchat_scripts.py's."""
 
     call = link_call(current_link)
 
@@ -248,7 +249,7 @@ def make_script_tools(current_link: Callable[[], EditorLink]) -> dict[str, Calla
         With no type: how a script runs, a worked example, and the roots, global events and components this game has, with their fields.
         type: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
         """
-        return agentchat_scripts.script_guide(call, type)
+        return bagi_scripts.script_guide(call, type)
 
     @reports_refusals
     def script_run(frames: int = agentchat_scripts.DEFAULT_FRAMES, clicks: list[str] | None = None, watch: list[dict[str, Any]] | None = None) -> dict[str, Any]:
