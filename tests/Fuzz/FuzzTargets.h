@@ -131,6 +131,10 @@ namespace BECore::Fuzz {
     /// A stream of operations on a ScriptHost (FuzzScriptCallInput.h): a refusal has a message, a refused write changes nothing, a refused call runs no method, an ended handle stays ended
     void FuzzScriptCall(const uint8_t* data, size_t size);
 
+    /// The lossless XML model of the content migration (BECore/Migrate): a refusal with a place, or a text written back byte for byte whose
+    /// edited form parses to the tree the model holds
+    void FuzzXmlText(const uint8_t* data, size_t size);
+
     /// The schema FuzzSaveEnvelope loads with; the save seeds are named after its versions (current, oldest, one outside each end)
     inline constexpr SaveSchema kFuzzSaveSchema{"FuzzGame", 3, 2};
 
