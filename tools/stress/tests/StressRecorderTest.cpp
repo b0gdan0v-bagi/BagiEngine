@@ -32,6 +32,7 @@ namespace BECore::Stress::Tests {
                                          "batchBreakBoundary",
                                          "batchBreakClip",
                                          "batchBreakFull",
+                                         "batchBreakMaterial",
                                          "batchBreakTexture",
                                          "batchBreakUnbatched",
                                          "batching",
@@ -453,7 +454,7 @@ namespace BECore::Stress::Tests {
 
     TEST(StressRecorderTest, EveryBatchBreakAndUploadKeyOfTheLineHoldsItsOwnValue) {
         StressSummary summary;
-        constexpr const char* kBreakKeys[] = {"batchBreakTexture", "batchBreakBlend", "batchBreakFull", "batchBreakClip", "batchBreakUnbatched", "batchBreakBoundary"};
+        constexpr const char* kBreakKeys[] = {"batchBreakTexture", "batchBreakBlend", "batchBreakFull", "batchBreakClip", "batchBreakUnbatched", "batchBreakBoundary", "batchBreakMaterial"};
         static_assert(std::size(kBreakKeys) == kBatchBreakCount);
         for (size_t i = 0; i < kBatchBreakCount; ++i) {
             summary.batchBreaks[i] = static_cast<double>(i + 1);

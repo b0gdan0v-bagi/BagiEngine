@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Math/Color.h>
+#include <BECore/Math/Vec4.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
@@ -26,6 +27,7 @@ namespace BECore {
     class IGpuDevice;
     class IMainWindow;
     class ITexture;
+    class MaterialResource;
 
     /// An image of the output: RGBA8 (red first), the rows packed one after another from the top, so `rgba.size()` is `width * height * 4`
     struct PixelBuffer {
@@ -48,6 +50,12 @@ namespace BECore {
         /// Answers the held request, if any, and holds nothing. The target is released before the callback runs, which may destroy the
         /// renderer
         void Answer(CaptureResult result);
+    };
+
+    /// The sprite material draws are made with and the values of the one sprite (IRenderer::SetDrawMaterial())
+    struct DrawMaterial {
+        MaterialResource* resource = nullptr;  ///< borrowed for as long as it is the draw material; null: the draws are plain
+        Vec4 values;
     };
 
     class IRenderer : public RefCounted, public SubscriptionHolder {
@@ -177,6 +185,20 @@ namespace BECore {
             return _blendMode;
         }
 
+        // The sprite material of what is drawn next (Renderer/Material/CLAUDE.md, "A sprite shader"). State of the interface like the blend mode, so
+        // whoever sets one puts the previous one back (ScopedDrawMaterial). It is kept only where it can be drawn, which is when CanDrawMaterials()
+        // and its PrepareForSprite() say yes: otherwise there is none, and the draws are plain and batch as without one. The blend mode of a kept
+        // material wins over GetBlendMode() when it is not Alpha.
+        void SetDrawMaterial(const DrawMaterial& material);
+        [[nodiscard]] const DrawMaterial& GetDrawMaterial() const {
+            return _material;
+        }
+
+        // Whether the backend draws sprite materials. The default does not: it is handed no batch with one
+        [[nodiscard]] virtual bool CanDrawMaterials() const {
+            return false;
+        }
+
         // The opacity of what is drawn next, 0 to 1 (a NaN is 1, a value outside the range is cut to it). State of the interface like the blend
         // mode: every primitive multiplies its alpha by it, once, before it reaches the backend. It is a per-draw multiply, not a composite of a group, so overlapping draws
         // blend through each other. Whoever sets another value puts the previous one back (ScopedOpacity, which nests by multiplying).
@@ -263,8 +285,8 @@ namespace BECore {
         // The minimum of a backend (.claude/rules/rendering-module.md, "The minimum of a backend"): SubmitBatch(), the textures, the targets, the
         // frame calls, the output size and the capture. The rest of this block is optional.
 
-        /// Carries out one batch: its triangles, which are in output pixels, with its texture and its blend mode (not GetBlendMode()), under the
-        /// clip in effect (GetClipRect()), as one submission. The renderer has counted it; @p batch is emptied after the call
+        /// Carries out one batch: its triangles, which are in output pixels, with its texture, its material and its blend mode (not GetBlendMode()),
+        /// under the clip in effect (GetClipRect()), as one submission. The renderer has counted it; @p batch is emptied after the call
         virtual void SubmitBatch(const RenderBatch& batch) = 0;
 
         /// Whether a draw can reach the output now; false drops it, uncounted. Every draw asks it before anything else, so a backend that opens its
@@ -343,6 +365,9 @@ namespace BECore {
             }
         }
 
+        /// Gives the empty @p batch the key of the draw at hand: @p texture, the draw material and the blend mode
+        void StartBatch(RenderBatch& batch, ITexture* texture) const;
+
         /// Drops the open batch unsubmitted (the backend is being destroyed and its target is gone)
         void DiscardBatch() {
             _batch.Reset();
@@ -358,8 +383,10 @@ namespace BECore {
         // Gathers @p quad or draws it at once
         void DrawQuad(const RenderQuad& quad);
         void AppendQuad(const RenderQuad& quad);
-        // Makes the open batch one that takes @p vertexCount more vertices, @p quads quads of them, of @p texture under the blend mode in effect,
-        // submitting it first when it is not. False, with the batch as it was, for a texture the backend cannot draw
+        // The blend mode of the draw at hand: the draw material's when it is not Alpha, else GetBlendMode()
+        [[nodiscard]] BlendMode GetDrawBlendMode() const;
+        // Makes the open batch one that takes @p vertexCount more vertices, @p quads quads of them, of @p texture under the draw material and the
+        // blend mode in effect, submitting it first when it is not. False, with the batch as it was, for a texture the backend cannot draw
         [[nodiscard]] bool OpenBatch(ITexture* texture, size_t vertexCount, uint32_t quads);
         // Appends a DrawGeometry() call to @p batch: moved, mapped by the view transform and faded, the indices counted from its first vertex
         void AppendTriangles(RenderBatch& batch, Span<const GeometryVertex> vertices, Span<const int> triangles, float translateX, float translateY) const;
@@ -381,6 +408,7 @@ namespace BECore {
         uint64_t _id = 0;
         ViewTransform _viewTransform;
         BlendMode _blendMode = BlendMode::Alpha;
+        DrawMaterial _material;
         float _opacity = 1.0f;
         // Each entry is already intersected with the one below it
         Vector<Rect> _clipStack;
@@ -428,6 +456,24 @@ namespace BECore {
     private:
         IRenderer& _renderer;
         BlendMode _previous;
+    };
+
+    /// Sets a draw material on a renderer for the length of a scope and puts the previous one back; a null @p material draws the scope plain
+    class ScopedDrawMaterial {
+    public:
+        ScopedDrawMaterial(IRenderer& renderer, MaterialResource* material, const Vec4& values = {}) : _renderer(renderer), _previous(renderer.GetDrawMaterial()) {
+            _renderer.SetDrawMaterial({material, values});
+        }
+        ~ScopedDrawMaterial() {
+            _renderer.SetDrawMaterial(_previous);
+        }
+
+        ScopedDrawMaterial(const ScopedDrawMaterial&) = delete;
+        ScopedDrawMaterial& operator=(const ScopedDrawMaterial&) = delete;
+
+    private:
+        IRenderer& _renderer;
+        DrawMaterial _previous;
     };
 
     /// Multiplies the opacity of a renderer by @p factor for the length of a scope and puts the previous value back, so a subtree inside a subtree
