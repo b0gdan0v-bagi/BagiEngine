@@ -206,6 +206,25 @@ if(Python3_FOUND)
         OUT_DIR ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/roster/expected
         CSV_DIR ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/roster/csv
         SCHEMA ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/schema.json)
+    # tools/skeleton: each hand-written export converts to its expected file, which SkeletonSpineImportTest reads with the engine's loader
+    file(GLOB SPINE_FIXTURES CONFIGURE_DEPENDS ${BAGI_ENGINE_DIR}/tools/skeleton/tests/fixtures/*.json)
+    foreach(SPINE_FIXTURE IN LISTS SPINE_FIXTURES)
+        get_filename_component(SPINE_NAME ${SPINE_FIXTURE} NAME_WE)
+        add_test(NAME BagiSpineImport.${SPINE_NAME}
+            COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/skeleton/spine_import.py ${SPINE_FIXTURE}
+                -o ${BAGI_ENGINE_DIR}/tools/skeleton/tests/expected/${SPINE_NAME}.skeleton.xml --check)
+    endforeach()
+    # The same for the glTF importer; SkeletonGltfImportTest also holds those files to what the engine's model reader makes of the same .glb
+    file(GLOB GLTF_FIXTURES CONFIGURE_DEPENDS ${BAGI_ENGINE_DIR}/tools/skeleton/tests/fixtures/*.glb)
+    foreach(GLTF_FIXTURE IN LISTS GLTF_FIXTURES)
+        get_filename_component(GLTF_NAME ${GLTF_FIXTURE} NAME_WE)
+        add_test(NAME BagiGltfImport.${GLTF_NAME}
+            COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/skeleton/gltf_import.py ${GLTF_FIXTURE}
+                -o ${BAGI_ENGINE_DIR}/tools/skeleton/tests/expected/${GLTF_NAME}.skeleton.xml --check)
+    endforeach()
+    # The committed sample (assets/skeleton/ and the guide example's sprite entries) is what its script builds
+    add_test(NAME BagiSkeletonSample
+        COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/skeleton/make_sample_skeleton.py --check)
     # The hygiene checks read the whole tree and none of them tests behaviour: the full run (<preset>-all) has them, the everyday one does not
     set_tests_properties(BagiThirdPartyNotices BagiIncludeStyle BagiPoolStrings BagiTypesCheck BagiLogCalls BagiHeadersStandalone PROPERTIES LABELS extended)
 endif()

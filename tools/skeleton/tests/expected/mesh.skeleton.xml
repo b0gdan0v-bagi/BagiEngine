@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root>
+  <skeleton name="mesh">
+    <bones>
+      <item name="root"/>
+      <item name="left" parent="0" x="10"/>
+      <item name="right" parent="0" x="20"/>
+      <item name="turn" parent="0" y="-5" rotation="-90"/>
+    </bones>
+    <slots>
+      <item name="body" bone="3" attachment="body"/>
+      <item name="cape" attachment="cape"/>
+    </slots>
+    <skins>
+      <item name="default">
+        <entries>
+          <item>
+            <attachment name="body" kind="Mesh" sprite="body">
+              <uvs>
+                <item value="0"/>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="0"/>
+                <item value="0"/>
+                <item value="1"/>
+              </uvs>
+              <triangles>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="2"/>
+              </triangles>
+              <positions>
+                <item value="1"/>
+                <item value="0"/>
+                <item value="2"/>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="-1"/>
+              </positions>
+            </attachment>
+          </item>
+          <item slot="1">
+            <attachment name="cape" kind="Mesh" sprite="cape">
+              <uvs>
+                <item value="0"/>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="0"/>
+                <item value="0.5"/>
+                <item value="1"/>
+              </uvs>
+              <triangles>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="2"/>
+              </triangles>
+              <influenceCounts>
+                <item value="2"/>
+                <item value="2"/>
+                <item value="1"/>
+              </influenceCounts>
+              <influences>
+                <item bone="1" x="1" y="-2" weight="0.25"/>
+                <item bone="2" x="-9" y="-2" weight="0.75"/>
+                <item bone="1" x="1" y="-2" weight="0.25"/>
+                <item bone="2" y="-2" weight="0.75"/>
+                <item x="3" y="-4"/>
+              </influences>
+            </attachment>
+          </item>
+        </entries>
+      </item>
+      <item name="red">
+        <entries>
+          <item>
+            <attachment name="body" kind="Mesh" sprite="red/body">
+              <color r="255" g="0" b="0" a="255"/>
+              <uvs>
+                <item value="0"/>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="0"/>
+                <item value="0"/>
+                <item value="1"/>
+              </uvs>
+              <triangles>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="2"/>
+              </triangles>
+              <positions>
+                <item value="1"/>
+                <item value="0"/>
+                <item value="2"/>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="-1"/>
+              </positions>
+            </attachment>
+          </item>
+        </entries>
+      </item>
+    </skins>
+  </skeleton>
+</root>

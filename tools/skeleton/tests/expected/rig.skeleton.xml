@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root>
+  <skeleton name="rig">
+    <bones>
+      <item name="root"/>
+      <item name="arm" parent="0" length="8" x="10" y="-20" rotation="-90"/>
+      <item name="hand" parent="1" x="8" scaleX="2" shearY="-5" inherit="OnlyTranslation"/>
+      <item name="foot" parent="0" y="4" scaleY="0.5" shearX="3" inherit="NoScale"/>
+    </bones>
+    <slots>
+      <item name="arm" bone="1" attachment="arm"/>
+      <item name="hand" bone="2" attachment="hand" blend="Add">
+        <color r="255" g="128" b="64" a="192"/>
+      </item>
+    </slots>
+    <skins>
+      <item name="default">
+        <entries>
+          <item>
+            <attachment name="arm" sprite="arm" x="5" width="4" height="2"/>
+          </item>
+          <item slot="1">
+            <attachment name="hand" sprite="parts/hand" x="1" y="-2" rotation="-45" scaleX="2" width="3" height="3">
+              <color r="128" g="255" b="255" a="255"/>
+            </attachment>
+          </item>
+        </entries>
+      </item>
+      <item name="gold">
+        <entries>
+          <item>
+            <attachment name="arm" sprite="gold/arm" x="5" width="4" height="2"/>
+          </item>
+        </entries>
+      </item>
+    </skins>
+  </skeleton>
+</root>

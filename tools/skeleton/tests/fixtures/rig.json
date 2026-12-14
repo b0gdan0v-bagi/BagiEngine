@@ -1,0 +1,28 @@
+{
+  "skeleton": { "spine": "3.8.99" },
+  "bones": [
+    { "name": "root" },
+    { "name": "arm", "parent": "root", "x": 10, "y": 20, "rotation": 90, "length": 8 },
+    { "name": "hand", "parent": "arm", "x": 8, "transform": "onlyTranslation", "scaleX": 2, "shearY": 5 },
+    { "name": "foot", "parent": "root", "y": -4, "scaleY": 0.5, "shearX": -3, "transform": "noScale" }
+  ],
+  "slots": [
+    { "name": "arm", "bone": "arm", "attachment": "arm" },
+    { "name": "hand", "bone": "hand", "attachment": "hand", "color": "ff8040c0", "blend": "additive" }
+  ],
+  "skins": [
+    {
+      "name": "gold",
+      "attachments": {
+        "arm": { "arm": { "name": "gold/arm", "x": 5, "width": 4, "height": 2 } }
+      }
+    },
+    {
+      "name": "default",
+      "attachments": {
+        "arm": { "arm": { "x": 5, "width": 4, "height": 2 } },
+        "hand": { "hand": { "path": "parts/hand", "x": 1, "y": 2, "rotation": 45, "scaleX": 2, "width": 3, "height": 3, "color": "80ffffff" } }
+      }
+    }
+  ]
+}

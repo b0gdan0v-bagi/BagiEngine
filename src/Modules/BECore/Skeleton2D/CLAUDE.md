@@ -98,7 +98,7 @@ The twin of `ModelAnimator` (`Model/CLAUDE.md`, "Playing"): the same rules unles
 ## The component (`Scene/Components/SkeletonComponent.h`)
 
 - **One sprite set per resource and scene**, in `SkeletonSpriteSystem` (a `SceneSystem`): the textures are GPU objects that go on `ApplicationCleanUpEvent` (after `WaitIdle()`, as `SceneSpatialSystem` does), before the components die, so no component owns them. `Acquire` / `Release` count the components; a set keeps its address while acquired. `Refresh()` rebinds every set once when `TextureLibrary::GetRevision()` moved (an integer compare per update); after the clean-up nothing is bound again.
-- **Made at the first update**, not at attach: the node's transform and rect may attach later, and a missing file must not fail the attach. A file that fails to load is not tried again before a write of `skeleton`; the loader already said why. A scene that is never updated (the editor's Edit state) draws nothing.
+- **Made at the first update**, not at attach: the node's transform and rect may attach later, and a missing file must not fail it. A file that fails to load is not tried again before a write of `skeleton`. A scene never updated (the editor's Edit state) draws nothing until a write of `skeleton` binds it (setup pose).
 - **Origin and placement:** the origin is the bottom centre of the node's unturned box (`FindNodeBox`), because figures stand on their feet; the box map is the whole transform, so a turned, scaled or mirrored node carries the skeleton. A node with no rect has a box of no size: the origin is its position. No transform draws nothing (one warning); a flat box too.
 - **Built and drawn together** in `OnDraw()`: the textures of the runs are valid until the set is bound again, which only an update does.
 - **Layers and calls:** the base clip is track 0 and `_layers[i]` is track i + 1 (a bone mask, a weight); `Play` / `Stop` / `SetLayerWeight` write the fields, so a reloaded skeleton goes on with them, and refuse with nothing changed an unknown layer or clip (one error per name until the skeleton changes). A longer or shorter list written by code makes the player again. `state` (readonly, never saved) is one `SkeletonTrackState` per track.
@@ -112,4 +112,4 @@ The twin of `ModelAnimator` (`Model/CLAUDE.md`, "Playing"): the same rules unles
 </component>
 ```
 
-Tests: `tests/BECore/Skeleton*Test.cpp`; `tests/BECore/SkeletonTest/SkeletonTestData.h` builds the skeleton every test uses.
+Tests: `tests/BECore/Skeleton*Test.cpp`; `tests/BECore/SkeletonTest/SkeletonTestData.h` builds their shared skeleton.

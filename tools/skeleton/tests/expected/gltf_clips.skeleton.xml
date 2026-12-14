@@ -1,0 +1,397 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root>
+  <skeleton name="gltf_clips">
+    <bones>
+      <item name="root" rotation="-90"/>
+      <item name="arm" parent="0" x="100"/>
+      <item name="hand" parent="1" x="100" rotation="-45"/>
+    </bones>
+    <slots>
+      <item name="body" attachment="body"/>
+      <item name="on_root" attachment="on_root"/>
+      <item name="on_arm" bone="1" attachment="on_arm"/>
+      <item name="on_hand" bone="2" attachment="on_hand"/>
+    </slots>
+    <skins>
+      <item name="default">
+        <entries>
+          <item>
+            <attachment name="body" kind="Mesh" sprite="body">
+              <uvs>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="0"/>
+                <item value="0.5"/>
+                <item value="1"/>
+                <item value="0.5"/>
+                <item value="0"/>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="0"/>
+              </uvs>
+              <triangles>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="3"/>
+                <item value="0"/>
+                <item value="3"/>
+                <item value="2"/>
+                <item value="2"/>
+                <item value="3"/>
+                <item value="5"/>
+                <item value="2"/>
+                <item value="5"/>
+                <item value="4"/>
+              </triangles>
+              <influenceCounts>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="2"/>
+                <item value="2"/>
+                <item value="2"/>
+                <item value="2"/>
+              </influenceCounts>
+              <influences>
+                <item y="-20"/>
+                <item y="20"/>
+                <item x="100" y="-20" weight="0.5"/>
+                <item bone="1" y="-20" weight="0.5"/>
+                <item x="100" y="20" weight="0.5"/>
+                <item bone="1" y="20" weight="0.5"/>
+                <item bone="1" x="100" y="-20" weight="0.5"/>
+                <item bone="2" x="14.1421" y="-14.1421" weight="0.5"/>
+                <item bone="1" x="100" y="20" weight="0.5"/>
+                <item bone="2" x="-14.1421" y="14.1421" weight="0.5"/>
+              </influences>
+            </attachment>
+          </item>
+          <item slot="1">
+            <attachment name="on_root" kind="Mesh" sprite="on_root">
+              <uvs>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="0"/>
+                <item value="0"/>
+                <item value="0"/>
+              </uvs>
+              <triangles>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="2"/>
+                <item value="0"/>
+                <item value="2"/>
+                <item value="3"/>
+              </triangles>
+              <positions>
+                <item value="20"/>
+                <item value="40"/>
+                <item value="20"/>
+                <item value="60"/>
+                <item value="40"/>
+                <item value="60"/>
+                <item value="40"/>
+                <item value="40"/>
+              </positions>
+            </attachment>
+          </item>
+          <item slot="2">
+            <attachment name="on_arm" kind="Mesh" sprite="on_arm">
+              <uvs>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="0"/>
+                <item value="0"/>
+                <item value="0"/>
+              </uvs>
+              <triangles>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="2"/>
+                <item value="0"/>
+                <item value="2"/>
+                <item value="3"/>
+              </triangles>
+              <positions>
+                <item value="10"/>
+                <item value="40"/>
+                <item value="10"/>
+                <item value="60"/>
+                <item value="30"/>
+                <item value="60"/>
+                <item value="30"/>
+                <item value="40"/>
+              </positions>
+            </attachment>
+          </item>
+          <item slot="3">
+            <attachment name="on_hand" kind="Mesh" sprite="on_hand">
+              <uvs>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="1"/>
+                <item value="0"/>
+                <item value="0"/>
+                <item value="0"/>
+              </uvs>
+              <triangles>
+                <item value="0"/>
+                <item value="1"/>
+                <item value="2"/>
+                <item value="0"/>
+                <item value="2"/>
+                <item value="3"/>
+              </triangles>
+              <positions>
+                <item value="40"/>
+                <item value="-10"/>
+                <item value="40"/>
+                <item value="10"/>
+                <item value="60"/>
+                <item value="10"/>
+                <item value="60"/>
+                <item value="-10"/>
+              </positions>
+            </attachment>
+          </item>
+        </entries>
+      </item>
+    </skins>
+    <clips>
+      <item name="move" duration="2">
+        <boneTimelines>
+          <item>
+            <rotate>
+              <item v0="-60"/>
+              <item time="1" v0="-120"/>
+              <item time="2" v0="-60"/>
+            </rotate>
+            <translate>
+              <item/>
+              <item time="1" v0="50" v1="-20"/>
+              <item time="2"/>
+            </translate>
+          </item>
+          <item bone="1">
+            <scale>
+              <item v0="1" v1="1" curve="Stepped"/>
+              <item time="0.5" v0="1.5" v1="1" curve="Stepped"/>
+              <item time="1.5" v0="1" v1="1"/>
+            </scale>
+          </item>
+          <item bone="2">
+            <rotate>
+              <item/>
+              <item time="0.033333" v0="-2.3754"/>
+              <item time="0.066667" v0="-5.0022"/>
+              <item time="0.1" v0="-7.8559"/>
+              <item time="0.133333" v0="-10.9098"/>
+              <item time="0.166667" v0="-14.135"/>
+              <item time="0.2" v0="-17.5005"/>
+              <item time="0.233333" v0="-20.9742"/>
+              <item time="0.266667" v0="-24.524"/>
+              <item time="0.366667" v0="-35.3258"/>
+              <item time="0.4" v0="-38.889"/>
+              <item time="0.433333" v0="-42.3974"/>
+              <item time="0.466667" v0="-45.8345"/>
+              <item time="0.5" v0="-49.1863"/>
+              <item time="0.533333" v0="-52.4408"/>
+              <item time="0.566667" v0="-55.587"/>
+              <item time="0.6" v0="-58.6138"/>
+              <item time="0.633333" v0="-61.5092"/>
+              <item time="0.666667" v0="-64.2594"/>
+              <item time="0.7" v0="-66.848"/>
+              <item time="0.733333" v0="-69.2557"/>
+              <item time="0.766667" v0="-71.4597"/>
+              <item time="0.8" v0="-73.4339"/>
+              <item time="0.833333" v0="-75.149"/>
+              <item time="0.866667" v0="-76.5732"/>
+              <item time="0.9" v0="-77.673"/>
+              <item time="0.933333" v0="-78.4142"/>
+              <item time="0.966667" v0="-78.7634"/>
+              <item time="1" v0="-78.6901"/>
+              <item time="1.033333" v0="-78.156"/>
+              <item time="1.066667" v0="-77.1699"/>
+              <item time="1.1" v0="-75.7782"/>
+              <item time="1.133333" v0="-74.0306"/>
+              <item time="1.166667" v0="-71.98"/>
+              <item time="1.2" v0="-69.68"/>
+              <item time="1.233333" v0="-67.1837"/>
+              <item time="1.266667" v0="-64.5414"/>
+              <item time="1.3" v0="-61.7986"/>
+              <item time="1.333333" v0="-58.9951"/>
+              <item time="1.4" v0="-53.3315"/>
+              <item time="1.433333" v0="-50.5176"/>
+              <item time="1.466667" v0="-47.7369"/>
+              <item time="1.5" v0="-45"/>
+              <item time="1.533333" v0="-42.3146"/>
+              <item time="1.566667" v0="-39.6875"/>
+              <item time="1.6" v0="-37.1254"/>
+              <item time="1.633333" v0="-34.637"/>
+              <item time="1.666667" v0="-32.2335"/>
+              <item time="1.7" v0="-29.9303"/>
+              <item time="1.733333" v0="-27.747"/>
+              <item time="1.766667" v0="-25.7087"/>
+              <item time="1.8" v0="-23.8451"/>
+              <item time="1.833333" v0="-22.1909"/>
+              <item time="1.866667" v0="-20.7843"/>
+              <item time="1.9" v0="-19.6658"/>
+              <item time="1.933333" v0="-18.8763"/>
+              <item time="1.966667" v0="-18.4546"/>
+              <item time="2" v0="-18.4349"/>
+            </rotate>
+            <scale>
+              <item v0="1" v1="1"/>
+              <item time="0.033333" v0="1.0089" v1="1.0078"/>
+              <item time="0.066667" v0="1.0192" v1="1.0144"/>
+              <item time="0.1" v0="1.0309" v1="1.0197"/>
+              <item time="0.133333" v0="1.0443" v1="1.0233"/>
+              <item time="0.166667" v0="1.0594" v1="1.0253"/>
+              <item time="0.2" v0="1.0762" v1="1.0256"/>
+              <item time="0.233333" v0="1.0945" v1="1.0242"/>
+              <item time="0.266667" v0="1.1141" v1="1.0214"/>
+              <item time="0.3" v0="1.1347" v1="1.0174"/>
+              <item time="0.366667" v0="1.1767" v1="1.0078"/>
+              <item time="0.4" v0="1.197" v1="1.0036"/>
+              <item time="0.433333" v0="1.2161" v1="1.0007"/>
+              <item time="0.466667" v0="1.2333" v1="1.0001"/>
+              <item time="0.5" v0="1.2481" v1="1.0023"/>
+              <item time="0.533333" v0="1.2603" v1="1.008"/>
+              <item time="0.566667" v0="1.2695" v1="1.0174"/>
+              <item time="0.6" v0="1.2758" v1="1.0306"/>
+              <item time="0.633333" v0="1.2793" v1="1.0474"/>
+              <item time="0.666667" v0="1.2803" v1="1.0671"/>
+              <item time="0.7" v0="1.2791" v1="1.0892"/>
+              <item time="0.733333" v0="1.2764" v1="1.1129"/>
+              <item time="0.766667" v0="1.2727" v1="1.1375"/>
+              <item time="0.8" v0="1.2687" v1="1.162"/>
+              <item time="0.833333" v0="1.2651" v1="1.186"/>
+              <item time="0.866667" v0="1.2624" v1="1.2086"/>
+              <item time="0.9" v0="1.2614" v1="1.2293"/>
+              <item time="0.933333" v0="1.2627" v1="1.2476"/>
+              <item time="0.966667" v0="1.267" v1="1.263"/>
+              <item time="1" v0="1.2748" v1="1.2748"/>
+              <item time="1.033333" v0="1.2869" v1="1.2822"/>
+              <item time="1.066667" v0="1.3038" v1="1.285"/>
+              <item time="1.1" v0="1.3256" v1="1.2827"/>
+              <item time="1.133333" v0="1.3521" v1="1.2752"/>
+              <item time="1.166667" v0="1.3833" v1="1.2623"/>
+              <item time="1.2" v0="1.4187" v1="1.2439"/>
+              <item time="1.233333" v0="1.4577" v1="1.2202"/>
+              <item time="1.266667" v0="1.4994" v1="1.1914"/>
+              <item time="1.3" v0="1.5427" v1="1.1586"/>
+              <item time="1.333333" v0="1.5862" v1="1.1232"/>
+              <item time="1.366667" v0="1.6283" v1="1.0873"/>
+              <item time="1.4" v0="1.6672" v1="1.0537"/>
+              <item time="1.433333" v0="1.7014" v1="1.0257"/>
+              <item time="1.466667" v0="1.7294" v1="1.0068"/>
+              <item time="1.5" v0="1.75" v1="1"/>
+              <item time="1.533333" v0="1.7626" v1="1.0072"/>
+              <item time="1.566667" v0="1.7669" v1="1.0288"/>
+              <item time="1.6" v0="1.7633" v1="1.0634"/>
+              <item time="1.633333" v0="1.7526" v1="1.1084"/>
+              <item time="1.666667" v0="1.736" v1="1.1608"/>
+              <item time="1.7" v0="1.7149" v1="1.2172"/>
+              <item time="1.733333" v0="1.691" v1="1.2747"/>
+              <item time="1.766667" v0="1.666" v1="1.331"/>
+              <item time="1.8" v0="1.6414" v1="1.3841"/>
+              <item time="1.833333" v0="1.6188" v1="1.4328"/>
+              <item time="1.866667" v0="1.5997" v1="1.4761"/>
+              <item time="1.9" v0="1.5852" v1="1.5131"/>
+              <item time="1.933333" v0="1.5766" v1="1.5434"/>
+              <item time="1.966667" v0="1.5749" v1="1.5663"/>
+              <item time="2" v0="1.5811" v1="1.5811"/>
+            </scale>
+            <shear>
+              <item/>
+              <item time="0.033333" v1="0.9449"/>
+              <item time="0.066667" v1="1.8594"/>
+              <item time="0.1" v1="2.7228"/>
+              <item time="0.133333" v1="3.5079"/>
+              <item time="0.166667" v1="4.1815"/>
+              <item time="0.2" v1="4.7062"/>
+              <item time="0.233333" v1="5.0416"/>
+              <item time="0.266667" v1="5.1473"/>
+              <item time="0.3" v1="4.9861"/>
+              <item time="0.333333" v1="4.5273"/>
+              <item time="0.366667" v1="3.7513"/>
+              <item time="0.4" v1="2.6534"/>
+              <item time="0.433333" v1="1.2468"/>
+              <item time="0.466667" v1="-0.4347"/>
+              <item time="0.5" v1="-2.3381"/>
+              <item time="0.533333" v1="-4.3939"/>
+              <item time="0.6" v1="-8.6447"/>
+              <item time="0.633333" v1="-10.6859"/>
+              <item time="0.666667" v1="-12.5873"/>
+              <item time="0.7" v1="-14.3083"/>
+              <item time="0.733333" v1="-15.8281"/>
+              <item time="0.766667" v1="-17.144"/>
+              <item time="0.8" v1="-18.2686"/>
+              <item time="0.833333" v1="-19.2257"/>
+              <item time="0.866667" v1="-20.0465"/>
+              <item time="0.9" v1="-20.7653"/>
+              <item time="0.933333" v1="-21.4157"/>
+              <item time="1" v1="-22.6199"/>
+              <item time="1.033333" v1="-23.2021"/>
+              <item time="1.066667" v1="-23.7635"/>
+              <item time="1.1" v1="-24.2743"/>
+              <item time="1.133333" v1="-24.6875"/>
+              <item time="1.166667" v1="-24.9397"/>
+              <item time="1.2" v1="-24.9534"/>
+              <item time="1.233333" v1="-24.6387"/>
+              <item time="1.266667" v1="-23.8957"/>
+              <item time="1.3" v1="-22.6181"/>
+              <item time="1.333333" v1="-20.7007"/>
+              <item time="1.366667" v1="-18.0507"/>
+              <item time="1.4" v1="-14.6079"/>
+              <item time="1.433333" v1="-10.3726"/>
+              <item time="1.466667" v1="-5.4364"/>
+              <item time="1.5"/>
+              <item time="1.533333" v1="5.643"/>
+              <item time="1.566667" v1="11.1618"/>
+              <item time="1.6" v1="16.2636"/>
+              <item time="1.633333" v1="20.7485"/>
+              <item time="1.666667" v1="24.5249"/>
+              <item time="1.7" v1="27.5915"/>
+              <item time="1.733333" v1="30.0063"/>
+              <item time="1.766667" v1="31.8585"/>
+              <item time="1.8" v1="33.2485"/>
+              <item time="1.833333" v1="34.2768"/>
+              <item time="1.866667" v1="35.0374"/>
+              <item time="1.9" v1="35.614"/>
+              <item time="1.933333" v1="36.0778"/>
+              <item time="1.966667" v1="36.4842"/>
+              <item time="2" v1="36.8699"/>
+            </shear>
+          </item>
+        </boneTimelines>
+        <events>
+          <item name="step" time="0.5" intValue="3" floatValue="0.25" stringValue="left"/>
+          <item name="step" time="1.5"/>
+        </events>
+      </item>
+      <item name="clip1" duration="1">
+        <boneTimelines>
+          <item bone="2">
+            <rotate>
+              <item/>
+              <item time="1" v0="-45"/>
+            </rotate>
+          </item>
+        </boneTimelines>
+        <events>
+          <item name="wave" time="0.25"/>
+        </events>
+      </item>
+    </clips>
+  </skeleton>
+</root>

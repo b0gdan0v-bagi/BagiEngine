@@ -38,10 +38,11 @@ A guide for a person who is new to the engine. Each page is one task, done from 
 23. [Animation clips](animation-clips.md): make a badge pulse from a file of tracks, with an event, a clip inside a clip, a particle effect and a sound on the same line of time, and see what a mistyped path leaves in the log.
 24. [Connect your coding agent](agent-setup.md): give Claude Code, opencode or Cursor the engine's MCP server, and ask the agent for a small game.
 25. [The editor as one download](editor-app.md): package the editor as one zip for a Mac or Windows, open it on another computer, make a project and connect an agent, with no build there.
+24. [A 2D skeleton](skeleton.md): play a puppet of parts that walks and waves, put a skin on it, hear its steps and switch its clip on a click, and bring a character of your own from Spine or Blender.
 
 ## Where to start
 
-**You make scenes and screens (a designer, an artist).** Start with "Run the demo", then "Your first scene", "A UI screen", "A prefab and its overrides", "A tween and a timeline", "Animation clips", "Config and reflection", "Input actions", "The editor" and "Where the data lives", "An animated 3D model" when your game has 3D characters, and "Physics" when things should fall and bump.
+**You make scenes and screens (a designer, an artist).** Start with "Run the demo", then "Your first scene", "A UI screen", "A prefab and its overrides", "A tween and a timeline", "Animation clips", "Config and reflection", "Input actions", "The editor" and "Where the data lives", "An animated 3D model" when your game has 3D characters, "A 2D skeleton" when it has 2D ones made of parts, and "Physics" when things should fall and bump.
 
 **You write Python (tools, bots, tests).** "Run the demo" shows the game you will drive, then "The C++ rules" for the code you will read next to it, then "Config and reflection", "Input actions", "The control API from Python" and "Test a game", and "Where the data lives" when you touch content.
 

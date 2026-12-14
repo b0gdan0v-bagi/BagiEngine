@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root>
+  <skeleton name="clips">
+    <bones>
+      <item name="root"/>
+      <item name="arm" parent="0" x="3" y="-5" rotation="-30"/>
+    </bones>
+    <slots>
+      <item name="body" attachment="body"/>
+      <item name="arm" bone="1" attachment="arm"/>
+      <item name="hat" attachment="hat"/>
+    </slots>
+    <skins>
+      <item name="default"/>
+    </skins>
+    <clips>
+      <item name="turn" duration="1">
+        <boneTimelines>
+          <item bone="1">
+            <rotate>
+              <item/>
+              <item time="1" v0="-90"/>
+            </rotate>
+            <translate>
+              <item/>
+              <item time="1" v0="10" v1="-4"/>
+            </translate>
+          </item>
+        </boneTimelines>
+      </item>
+      <item name="ease" duration="1">
+        <boneTimelines>
+          <item bone="1">
+            <rotate>
+              <item curve="Bezier" cx2="0.5"/>
+              <item time="1" v0="-90"/>
+            </rotate>
+          </item>
+        </boneTimelines>
+      </item>
+      <item name="late" duration="1">
+        <boneTimelines>
+          <item bone="1">
+            <rotate>
+              <item curve="Stepped"/>
+              <item time="0.5" v0="-90"/>
+              <item time="1" v0="-90"/>
+            </rotate>
+          </item>
+        </boneTimelines>
+        <drawOrder>
+          <item time="0.5">
+            <order>
+              <item value="1"/>
+              <item value="2"/>
+              <item value="0"/>
+            </order>
+          </item>
+          <item time="1"/>
+        </drawOrder>
+        <events>
+          <item name="step" time="0.25" intValue="1" floatValue="0.5" stringValue="left"/>
+          <item name="step" time="0.75" intValue="2" floatValue="0.5" stringValue="right"/>
+        </events>
+      </item>
+      <item name="fade" duration="1">
+        <boneTimelines>
+          <item bone="1">
+            <scale>
+              <item v0="1" v1="1" curve="Stepped"/>
+              <item time="1" v0="2" v1="0.5"/>
+            </scale>
+            <shear>
+              <item/>
+              <item time="1" v0="-10"/>
+            </shear>
+          </item>
+        </boneTimelines>
+        <slotTimelines>
+          <item slot="1">
+            <color>
+              <item v0="255" v1="255" v2="255" v3="255"/>
+              <item time="1" v0="255"/>
+            </color>
+          </item>
+          <item slot="2">
+            <attachment>
+              <item time="0.5"/>
+              <item time="1" name="hat"/>
+            </attachment>
+          </item>
+        </slotTimelines>
+      </item>
+    </clips>
+  </skeleton>
+</root>
