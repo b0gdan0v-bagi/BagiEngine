@@ -190,7 +190,7 @@ def reports_refusals(tool: Callable[..., Any]) -> Callable[..., Any]:
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         try:
             return tool(*args, **kwargs)
-        except (agentchat_artgen.ToolRefused, ControlError, SessionError, bagi_guide.GuideError, bagi_scripts.ScriptGuideError) as error:
+        except (agentchat_artgen.ToolRefused, ControlError, SessionError, bagi_guide.GuideError) as error:
             raise ToolError(bagi_hints.explain(error)) from error
 
     return wrapper

@@ -50,7 +50,7 @@ def reports_errors(tool: Callable[..., Any]) -> Callable[..., Any]:
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         try:
             return tool(*args, **kwargs)
-        except (ControlError, SessionError, ImageError, bagi_guide.GuideError, bagi_project.ProjectError, bagi_scripts.ScriptGuideError) as error:
+        except (ControlError, SessionError, ImageError, bagi_guide.GuideError, bagi_project.ProjectError) as error:
             raise ToolError(bagi_hints.explain(error)) from error
 
     return wrapper
