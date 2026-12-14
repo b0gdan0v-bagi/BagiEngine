@@ -35,7 +35,7 @@ namespace BECore {
 
         /// The same channels and the same token. (ColorsEqual() looks at the channels only)
         [[nodiscard]] constexpr bool operator==(const UIColor& other) const {
-            return r == other.r && g == other.g && b == other.b && a == other.a && token == other.token;
+            return ColorsEqual(*this, other) && token == other.token;
         }
 
         /// The inspector edits the channels; an edit makes it a literal colour, so the token that would overwrite the channels at the next draw is dropped (an edit of a token is a
@@ -53,11 +53,6 @@ namespace BECore {
     [[nodiscard]] inline Color ShiftColor(const Color& color, int delta) {
         const auto shift = [delta](unsigned char channel) { return static_cast<unsigned char>(std::clamp(static_cast<int>(channel) + delta, 0, 255)); };
         return {shift(color.r), shift(color.g), shift(color.b), color.a};
-    }
-
-    /// Whether two colors have the same four channels (Color has no `operator==`)
-    [[nodiscard]] inline bool ColorsEqual(const Color& a, const Color& b) {
-        return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
     }
 
     /// @p color with its alpha multiplied by @p factor (0..1): the disabled look of a control

@@ -7,10 +7,6 @@ namespace BECore {
 
     namespace {
 
-        bool SameRect(const Rect& a, const Rect& b) {
-            return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
-        }
-
         /// The topmost visible element at a point that @p accepts: a child before its parent, a later sibling before an earlier one
         template <typename TAccept>
         UIElement* FindIn(UIElement& element, float x, float y, const TAccept& accept) {
@@ -126,7 +122,7 @@ namespace BECore {
 
         // The variants depend on the bounds only: a change of the safe area or of the density that leaves them alone does not choose again
         bool variantsChosen = false;
-        if (!_valid || !_variantsChosen || !SameRect(_resolved.bounds, _variantBounds)) {
+        if (!_valid || !_variantsChosen || _resolved.bounds != _variantBounds) {
             UIVariants::Apply(*root, variants, _resolved.bounds);
             _variantBounds = _resolved.bounds;
             _variantsChosen = true;
