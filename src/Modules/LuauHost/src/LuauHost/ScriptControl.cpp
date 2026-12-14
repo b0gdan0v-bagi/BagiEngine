@@ -12,6 +12,7 @@
 #include <BECore/Profiler/ProfilerClock.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <LuauHost/LuauVm.h>
 #include <LuauHost/ScriptLog.h>
@@ -163,6 +164,10 @@ namespace BECore {
             });
         }
 
+        bool IsInLayer(const Vector<Path>& layers, const Path& file) {
+            return eastl::any_of(layers.begin(), layers.end(), [&file](const Path& layer) { return file.IsUnder(layer); });
+        }
+
         void HandleWrite(ControlCall& call, const FileSystem& files) {
             const auto path = ReadScriptPath(call.Params());
             if (!path) {
@@ -175,7 +180,9 @@ namespace BECore {
                 return;
             }
 
-            const Path existing = files.ResolvePath(*path);
+            // ResolvePath also finds a file relative to a content root or to the current directory, and WriteTarget would leave the write there
+            const Path found = files.ResolvePath(*path);
+            const Path existing = IsInLayer(files.GetMountLayers(MountPoints::assets), found) ? found : Path{};
             const Path target = existing.Empty() ? files.PathInTopLayer(*path) : files.WriteTarget(existing);
             if (target.Empty()) {
                 call.Fail(kWriteFailed, Format("{}: no content folder takes a new file", *path));

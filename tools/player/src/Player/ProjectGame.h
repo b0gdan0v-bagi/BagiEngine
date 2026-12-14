@@ -28,7 +28,7 @@ namespace BECore::Player {
         /// Shows the loaded scene @p name; an unknown one is an error of the log and changes nothing. What a binding calls
         BE_FUNCTION void ShowScene(PoolString name);
 
-        /// The same for a control client: `call_method` refuses a `PoolString` parameter, which would intern what the client sends
+        /// The same for a control client and a script: both are refused a `PoolString` parameter, which would intern what they send
         BE_FUNCTION void ShowSceneNamed(const String& name);
 
         /// Stands for the project of @p manifest from now on. For a test, which cannot take a project root out of the global file system

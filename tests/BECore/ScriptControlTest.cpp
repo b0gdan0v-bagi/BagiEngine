@@ -217,6 +217,26 @@ namespace BECore::Tests {
         EXPECT_EQ(Listed(), R"(["assets/a.luau","assets/new.luau"])");
     }
 
+    TEST_F(ScriptFilesControlTest, AFileThatLiesInNoLayerIsLeftAloneAndTheWriteGoesIntoTheTopLayer) {
+        // A root whose assets/ is made after Initialize is no layer, and ResolvePath still finds what it holds
+        MakeDirectory(_base / "lower");
+        _files.AddContentRoot(_base / "lower");
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const Path outside = _base / "lower" / "assets" / "a.luau";
+        const Path inside = _base / "root" / "assets" / "a.luau";
+        MakeDirectory(_base / "lower" / "assets");
+        WriteFile(outside, "return { 1 }");
+        ASSERT_EQ(TextOf("assets/a.luau"), "return { 1 }");
+
+        const ControlReply reply = Write("assets/a.luau", "return { 2 }");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(BoolOf(reply.Result(), "created"), Optional<bool>(true));
+        EXPECT_EQ(StringOf(reply.Result(), "file"), String(inside.View()));
+        EXPECT_EQ(ReadFile(inside), "return { 2 }");
+        EXPECT_EQ(ReadFile(outside), "return { 1 }");
+    }
+
     TEST_F(ScriptFilesControlTest, ATextThatDoesNotCompileIsWrittenAndAnsweredWithItsPlace) {
         ASSERT_NO_FATAL_FAILURE(Start());
         constexpr StringView kBroken = "local S = {}\nfunction (\n";

@@ -1,6 +1,6 @@
 # tools/player
 
-`BagiPlayer` is the generic game: it runs a **project folder** of data alone, so making a game needs no C++. `projects/sample/` is the worked example.
+`BagiPlayer` is the generic game: it runs a **project folder** of data and scripts, so making a game needs no C++. `projects/sample/` is the worked example.
 
 ```bash
 cmake --build --preset macos-debug --target BagiPlayer
@@ -19,7 +19,7 @@ An agent makes a project with the MCP tool `project_new` and opens it with `laun
 | `project.xml` | the manifest: `<project name="..." startScene="..."/>`. Both are required and read strictly (`BECore/FileSystem/ProjectFolder.h`); a folder without one is no project and the program exits |
 | `config/SceneConfig.xml` | the scenes; it replaces the player's file as a whole |
 | `config/` | node files (`nodes/`), bindings documents and every other config |
-| `assets/` | pictures, sounds, `.ui.xml` screens |
+| `assets/` | pictures, sounds, `.ui.xml` screens, scripts (`scripts/*.luau`) |
 
 The folder is the top content root (`src/Modules/BECore/FileSystem/CLAUDE.md`, "Project folder"): a file there replaces the engine's of the same virtual path, program configs (`ApplicationConfig.xml`, ...) included, so a project holds content and none of those. The editor saves into the folder; `--content-overlay` still wins. Content files carry `contentVersion` as any other (`tools/migrate/CLAUDE.md`).
 
@@ -35,6 +35,10 @@ The folder is the top content root (`src/Modules/BECore/FileSystem/CLAUDE.md`, "
 ```
 
 A control client shows a scene with `call_method {root: "game", method: "ShowSceneNamed", arguments: {name}}`: `ShowScene` takes a `PoolString`, which a client may not intern.
+
+## Scripts
+
+A `ScriptComponent` of the project's scenes runs a Luau file of `assets/scripts/`, with no build step. A script switches scenes by `bagi.root("game"):ShowSceneNamed(name)`; `ShowScene` refuses it with `interning`. The lifecycle, hot reload and the `script_*` methods are those of `src/Modules/LuauHost/CLAUDE.md`, and a `script_write` goes into the project.
 
 ## Cook
 
