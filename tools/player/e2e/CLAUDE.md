@@ -19,6 +19,8 @@ $P run --maker reference --exe build/macos-debug/bin/BagiPlayer   # the whole pa
 
 ctest `BagiEditorNoCppSmoke` (macOS, label `extended`) is that `run`: it needs a window session and `slangc`, as the app's smoke does.
 
+`CHARTER.md` is the other way to run it: a real model as the maker and an agent as the person, a `/qa` charter for a release of the app.
+
 `--agent-command .venv/bin/python tools/agentchat/tests/fake_claude.py` is the scripted maker (the `FAKE_CLAUDE_*` variables of `start` reach it); without it the app finds the person's own `claude`, and a `say` spends their account.
 
 - **One app, many commands.** `start` leaves the app running, `DIR/session.json` names it, and `finish` stops that process and no other. An app nobody calls quits by itself after hours (`--idle-exit`).

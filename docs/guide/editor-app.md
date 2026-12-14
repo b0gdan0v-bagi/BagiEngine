@@ -53,6 +53,17 @@ The folder `dist\BagiPlayer-app` then holds:
 
 The program carries the C runtime and SDL inside, so your friend installs no extra runtime. The export stops with a message when the program would need one.
 
+### Try it before you send it (Mac)
+
+Let an agent play your friend first: it makes a snake game in the app you just built, with a model in the Chat panel. Ask Claude Code, in the folder of the engine:
+
+<!-- illustration: typed into Claude Code, not a shell; it spends your subscription, and the writer did not run it -->
+```text
+/qa A person without C++ makes a snake with their own agent, with the app dist/BagiPlayer-app/BagiEngine.app
+```
+
+It takes a while and uses your subscription. It tells you the step at which your friend would get stuck.
+
 Send the zip. Where you put it is up to you.
 
 ### Tell the program where new versions are
