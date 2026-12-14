@@ -46,6 +46,10 @@ namespace BECore {
             _entries.clear();
         }
 
+        /// The description a material's shader of the name @p id is held to, by the member of a family its suffix says it is; the draw block is
+        /// the material's own and the size here is 0
+        [[nodiscard]] static PipelineDesc MakeMemberDesc(ShaderId id);
+
     private:
         /// What a pipeline is made of; an empty shader is a surface pipeline in another state
         struct Key {

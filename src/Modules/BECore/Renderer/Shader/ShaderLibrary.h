@@ -194,6 +194,8 @@ namespace BECore {
         UnorderedPoolMap<CompiledShader> _shaders;
         UnorderedPoolMap<String> _descriptors;
         UnorderedPoolMap<bool> _failed;
+        /// The names a reload job was made for, which count as asked for while the job runs
+        UnorderedPoolMap<bool> _prepared;
         UnorderedPoolMap<uint64_t> _revisions;
         Vector<ShaderProblem> _problems;
         uint64_t _revision = 0;

@@ -55,6 +55,7 @@ namespace BECore {
     class SceneManager;
     class ShaderCache;
     class ShaderLibrary;
+    class ShaderReloader;
     class TaskManager;
     class TestManager;
     class UIBoxTextureCache;
@@ -340,6 +341,9 @@ namespace BECore {
         // builtin control methods
         void InitializeCoreServices();
 
+        // `FileWatcher::Update` and what takes its changes outside the callbacks, asking for a frame when either did something
+        void UpdateFileConsumers();
+
         // Game time of the delayed tasks, tasks, tweens and the scene update: everything a Held frame leaves out. Does nothing for FrameKind::Held
         void UpdateGame(FrameKind kind);
 
@@ -394,6 +398,7 @@ namespace BECore {
         UniquePtr<DrawWriteLedger> _drawWriteLedger;  // after _sceneManager: the elements it holds go as those of the scenes do
         UniquePtr<ShaderCache> _shaderCache;          // before _shaderLibrary: the library keeps a pointer to it
         UniquePtr<ShaderLibrary> _shaderLibrary;
+        UniquePtr<ShaderReloader> _shaderReloader;  // after _shaderLibrary and _fileWatcher: it holds the one and watches through the other
         UniquePtr<TextureLibrary> _textureLibrary;
         UniquePtr<FontAtlasLibrary> _fontAtlasLibrary;
         UniquePtr<UIBoxTextureCache> _uiBoxTextureCache;

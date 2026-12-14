@@ -332,6 +332,7 @@ namespace BECore {
         }
         _shaders.clear();
         _failed.clear();
+        _prepared.clear();
         if (!_problems.empty()) {
             _problems.clear();
             ++_problemsRevision;
@@ -446,6 +447,9 @@ namespace BECore {
             for (const auto& [id, failed] : _failed) {
                 addBuilt(id);
             }
+            for (const auto& [id, prepared] : _prepared) {
+                addBuilt(id);
+            }
             for (const ShaderProblem& problem : _problems) {
                 addBuilt(problem.id);
             }
@@ -468,6 +472,7 @@ namespace BECore {
         if (!input) {
             return std::unexpected(std::move(input.error()));
         }
+        _prepared[id] = true;
         return ShaderReloadJob({}, id, file, std::move(input->text), std::move(input->request), _cache, std::move(work));
     }
 

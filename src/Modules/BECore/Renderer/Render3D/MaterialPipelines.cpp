@@ -10,17 +10,20 @@ namespace BECore {
 
     namespace {
 
-        /// A member of a shader family: what its name adds to the material's shader, and whether it reads the shadow map
+        /// A member of a shader family: what its name adds to the material's shader, the mesh it draws and whether it reads the shadow map
         struct Member {
             StringView suffix;
+            bool skinned = false;
             bool shadowed = false;
         };
 
+        /// Every member there is, the skinned ones first and then the longer suffix, so that a name is matched by the whole of its suffix
+        constexpr Array<Member, 4> kMembers{Member{"SkinnedShadowed", true, true}, Member{"Skinned", true, false}, Member{"Shadowed", false, true}, Member{"", false, false}};
+        constexpr size_t kMembersOfAMesh = 2;
+
         /// The members that may draw a mesh, the first the family has wins; a static mesh needs none of the skinned ones
         Span<const Member> CandidatesFor(bool skinned, bool shadowed) {
-            static constexpr Array<Member, 2> kStatic{Member{"Shadowed", true}, Member{"", false}};
-            static constexpr Array<Member, 2> kSkinned{Member{"SkinnedShadowed", true}, Member{"Skinned", false}};
-            const Span<const Member> members = skinned ? Span<const Member>(kSkinned.data(), kSkinned.size()) : Span<const Member>(kStatic.data(), kStatic.size());
+            const Span<const Member> members = Span<const Member>(kMembers.data(), kMembers.size()).subspan(skinned ? 0 : kMembersOfAMesh, kMembersOfAMesh);
             return shadowed ? members : members.subspan(1);
         }
 
@@ -36,6 +39,12 @@ namespace BECore {
         }
 
     }  // namespace
+
+    PipelineDesc MaterialPipelines::MakeMemberDesc(ShaderId id) {
+        const StringView name = id.ToStringView();
+        const auto member = std::ranges::find_if(kMembers, [&](const Member& known) { return name.ends_with(known.suffix); });
+        return MakeFamilyDesc(member->skinned, member->shadowed);
+    }
 
     const MaterialPipelines::Entry* MaterialPipelines::Find(const Key& key) const {
         for (const Entry& entry : _entries) {
