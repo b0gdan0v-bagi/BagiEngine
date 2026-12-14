@@ -135,6 +135,9 @@ namespace BECore::Fuzz {
     /// edited form parses to the tree the model holds
     void FuzzXmlText(const uint8_t* data, size_t size);
 
+    /// CookedTexture::Open, the reader of a cooked KTX2 file (CoreSDL), the reads of what opens, and the key lookup and seal of the writer over any bytes
+    void FuzzCookedTexture(const uint8_t* data, size_t size);
+
     /// The schema FuzzSaveEnvelope loads with; the save seeds are named after its versions (current, oldest, one outside each end)
     inline constexpr SaveSchema kFuzzSaveSchema{"FuzzGame", 3, 2};
 

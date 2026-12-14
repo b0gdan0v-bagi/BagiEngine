@@ -56,10 +56,10 @@ namespace BECore {
         uint32_t width = 0;  // of level 0, in texels
         uint32_t height = 0;
         uint32_t count = 0;
-        Span<const std::byte> first;                      // the start of the buffer
-        Span<const std::byte> rest;                       // what follows it
-        Array<VkDeviceSize, kMaxMipLevels> offsets{};     // where each level starts
-        VkDeviceSize bytes = 0;                           // of all levels
+        Span<const std::byte> first;                   // the start of the buffer
+        Span<const std::byte> rest;                    // what follows it
+        Array<VkDeviceSize, kMaxMipLevels> offsets{};  // where each level starts
+        VkDeviceSize bytes = 0;                        // of all levels
     };
 
     IntrusivePtr<VulkanTexture> VulkanTextureUpload::Upload(VulkanRendererBackend& backend, PoolString path, const uint8_t* rgba, const MipChain& chain, TexelContent content) {
