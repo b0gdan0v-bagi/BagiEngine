@@ -324,6 +324,123 @@ namespace BECore::Tests {
         EXPECT_EQ(material->FindTexture("foam"_intern), nullptr);
     }
 
+    namespace {
+
+        /// What a reload puts in place of a shader of the name: the float parameters @p names, four bytes each, and the textures @p textures
+        void ReplaceShader(StringView name, std::initializer_list<StringView> names, Vector<String> textures = {}) {
+            CompiledShader shader;
+            shader.name = String(name);
+            for (const StringView parameter : names) {
+                const auto offset = static_cast<uint32_t>(shader.reflection.parameters.size() * sizeof(float));
+                shader.reflection.parameters.push_back({.name = String(parameter), .offset = offset, .components = 1, .defaultValue = {9.0f}});
+            }
+            shader.reflection.drawConstantsSize = kConstantsAlignment;
+            shader.reflection.textureSlots = static_cast<uint32_t>(textures.size());
+            shader.reflection.textureNames = std::move(textures);
+            CoreManager::GetShaderLibrary().Replace(std::move(shader));
+        }
+
+    }  // namespace
+
+    TEST_F(MaterialResourceTest, AReplacedShaderTakesTheValuesByNameAndSaysWhatItLost) {
+        ReplaceShader("MaterialFollowValues", {"first", "second", "third"});
+        LogRecorder log;
+        MaterialAsset asset;
+        asset.shader = "MaterialFollowValues"_intern;
+        asset.parameters = {ValueOf("first"_intern, 1.0f), ValueOf("third"_intern, 3.0f)};
+        const IntrusivePtr<MaterialResource> material = MaterialResource::Create("follow.material.xml"_intern, asset);
+        material->Prepare();
+        ASSERT_TRUE(material->SetParameter("second"_intern, {2.0f}));
+        ASSERT_TRUE(material->SetParameter("third"_intern, {33.0f}));
+
+        // Reordered, `first` renamed and `added` new
+        ReplaceShader("MaterialFollowValues", {"third", "added", "renamed", "second"});
+        LogEvent::Flush();
+
+        ASSERT_EQ(material->GetConstants().size(), kConstantsAlignment);
+        EXPECT_EQ(FloatAt(material->GetConstants(), 0), 33.0f);
+        EXPECT_EQ(FloatAt(material->GetConstants(), 4), 9.0f);
+        EXPECT_EQ(FloatAt(material->GetConstants(), 8), 9.0f);
+        EXPECT_EQ(FloatAt(material->GetConstants(), 12), 2.0f);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"follow.material.xml", "first"}), 1u);
+        EXPECT_EQ(material->GetAsset(), asset);
+
+        // A name that comes back gets what the file and the program said of it
+        ReplaceShader("MaterialFollowValues", {"first"});
+        ReplaceShader("MaterialFollowValues", {"second", "first"});
+        EXPECT_EQ(FloatAt(material->GetConstants(), 0), 2.0f);
+        EXPECT_EQ(FloatAt(material->GetConstants(), 4), 1.0f);
+    }
+
+    TEST_F(MaterialResourceTest, AReplacedShaderLoadsTheTexturesItNowNames) {
+        ReplaceShader("MaterialFollowTextures", {}, {"foam"});
+        const IntrusivePtr<RecordedTexture> given = New<RecordedTexture>(Vector<uint8_t>(4, 255), 1u, 1u);
+        MaterialAsset asset;
+        asset.shader = "MaterialFollowTextures"_intern;
+        asset.textures = {PictureOf("foam"_intern, "evictprobe/MaterialBase.evictprobe"_intern), PictureOf("detail"_intern, "evictprobe/MaterialNormal.evictprobe"_intern)};
+        const IntrusivePtr<MaterialResource> material = MaterialResource::Create("textures.material.xml"_intern, asset);
+        material->SetTexture("mine"_intern, given);
+        material->Prepare();
+        ASSERT_EQ(material->FindTexture("detail"_intern), nullptr);
+
+        ReplaceShader("MaterialFollowTextures", {}, {"detail"});
+
+        EXPECT_NE(material->FindTexture("detail"_intern), nullptr);
+        EXPECT_EQ(material->FindTexture("foam"_intern), nullptr);
+        EXPECT_EQ(material->FindTexture("mine"_intern), given.Get());
+    }
+
+    TEST_F(MaterialResourceTest, AShaderThatFailedOrThatNoLayerHadIsTakenOnceItBuilds) {
+        MaterialAsset asset;
+        asset.shader = "MaterialFollowLater"_intern;
+        asset.parameters = {ValueOf("speed"_intern, 4.0f)};
+        const IntrusivePtr<MaterialResource> material = MaterialResource::Create("later.material.xml"_intern, asset);
+        material->Prepare();
+        ASSERT_TRUE(material->GetShader().Empty());
+        ASSERT_FALSE(material->HasOwnPipeline());
+
+        ReplaceShader("MaterialFollowLater", {"speed"});
+
+        EXPECT_EQ(material->GetShader(), "MaterialFollowLater"_intern);
+        EXPECT_TRUE(material->HasOwnPipeline());
+        EXPECT_EQ(FloatAt(material->GetConstants(), 0), 4.0f);
+    }
+
+    TEST_F(MaterialResourceTest, AReloadOfTheAssetDropsWhatWasSetAndFollowsItsNewShader) {
+        ReplaceShader("MaterialFollowFirst", {"speed"});
+        ReplaceShader("MaterialFollowSecond", {"speed"});
+        const IntrusivePtr<MaterialResource> material = MaterialResource::Create("swapped.material.xml"_intern, {});
+        material->Prepare();
+        MaterialAsset asset;
+        asset.shader = "MaterialFollowFirst"_intern;
+        material->Reload(asset);
+        ASSERT_TRUE(material->SetParameter("speed"_intern, {5.0f}));
+
+        asset.shader = "MaterialFollowSecond"_intern;
+        material->Reload(asset);
+        ReplaceShader("MaterialFollowSecond", {"speed", "added"});
+
+        EXPECT_EQ(material->GetConstants().size(), kConstantsAlignment);
+        EXPECT_EQ(FloatAt(material->GetConstants(), 0), 9.0f);
+        EXPECT_EQ(FloatAt(material->GetConstants(), 4), 9.0f);
+    }
+
+    TEST_F(MaterialResourceTest, ADroppedMaterialFollowsNothing) {
+        ReplaceShader("MaterialFollowDropped", {"speed"});
+        MaterialAsset asset;
+        asset.shader = "MaterialFollowDropped"_intern;
+        asset.parameters = {ValueOf("speed"_intern, 4.0f)};
+        IntrusivePtr<MaterialResource> material = MaterialResource::Create("dropped.material.xml"_intern, asset);
+        material->Prepare();
+        material.Reset();
+        LogRecorder log;
+
+        ReplaceShader("MaterialFollowDropped", {"other"});
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"dropped.material.xml"}), 0u);
+    }
+
     TEST_F(MaterialResourceTest, ValueWritesSayNoFindingAndNoMissingShaderAgain) {
         LogRecorder log;
         MaterialAsset lit;

@@ -24,10 +24,11 @@ namespace BECore {
     }  // namespace
 
     bool MaterialInspectorView::Sync(const MaterialDocument& document) {
-        if (_revision == document.GetRevision()) {
+        if (_revision == document.GetRevision() && _shaderRevision == document.GetShaderRevision()) {
             return false;
         }
         _revision = document.GetRevision();
+        _shaderRevision = document.GetShaderRevision();
         _asset = document.GetAsset();
         const MaterialDocument::Interface shader = document.FindInterface(_asset);
         _shaderError = shader.error;

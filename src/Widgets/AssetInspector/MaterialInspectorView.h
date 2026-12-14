@@ -11,11 +11,12 @@ namespace BECore {
     class MaterialDocument;
 
     /**
-     * @brief What the material window shows, made from the document only when its revision moves, so a steady frame reads and builds nothing
+     * @brief What the material window shows, made from the document only when its revision or that of the shaders moves, so a steady frame reads and
+     * builds nothing
      */
     class MaterialInspectorView {
     public:
-        /// Makes the view again when the document's revision moved or after Invalidate(); true when it did. Reads no file
+        /// Makes the view again when the document's revision or the shaders' moved or after Invalidate(); true when it did. Reads no file
         bool Sync(const MaterialDocument& document);
 
         void Invalidate() {
@@ -56,6 +57,7 @@ namespace BECore {
 
     private:
         Optional<uint64_t> _revision;
+        uint64_t _shaderRevision = 0;
         MaterialAsset _asset;
         Vector<MaterialEdits::ParameterRow> _parameters;
         Vector<MaterialEdits::TextureRow> _textures;

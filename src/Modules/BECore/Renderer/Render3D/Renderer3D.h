@@ -22,7 +22,8 @@ namespace BECore {
      *
      * Needs a renderer that has a device to draw a mesh (RequireGpuDevice(); the SDL 2D renderer has none, so Render() says why and records nothing). Keeps what it
      * made for the last device it drew on (the pipelines it has needed, a depth texture of the target's size, the shadow map, a white 1 x 1
-     * texture), and makes it again for another device. Main thread, between BeginFrame() and EndFrame() of the renderer; call Reset() before the
+     * texture), and makes it again for another device; a pipeline whose shader was replaced in the ShaderLibrary is made anew at the next
+     * Render(). Main thread, between BeginFrame() and EndFrame() of the renderer; call Reset() before the
      * renderer is destroyed.
      *
      * The passes are the 3D ones only and come before the 2D scene and the UI: the caller opens those later with PassLoadOp::Load.
@@ -123,6 +124,7 @@ namespace BECore {
         /// Writes into _visibility the passes that draw each instance of @p scene on a target of @p aspect
         CulledCounts Cull(const Scene3D& scene, float aspect);
         std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height);
+        void FollowShaderReplacements(IGpuDevice& device);
         /// Makes the pipelines the built batches need and have not been made, and says in _litBindings what each lit batch is drawn with
         std::expected<void, String> PreparePipelines(IGpuDevice& device, bool shadowed);
         std::expected<void, String> PrepareShadowMap(IGpuDevice& device, uint32_t resolution);
@@ -141,6 +143,7 @@ namespace BECore {
         MaterialPipelines _materialPipelines;
         Vector<LitBinding> _litBindings;  ///< per InstanceBatches::LitDraws()
         Vector<uint8_t> _visibility;      ///< per instance of the scene, for InstanceBatches::Build()
+        uint64_t _shaderRevision = 0;     ///< of the ShaderLibrary, as the pipelines were last held against it
         bool _cullingEnabled = true;
     };
 

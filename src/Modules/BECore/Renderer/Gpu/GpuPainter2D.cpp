@@ -1,9 +1,12 @@
 #include "GpuPainter2D.h"
 
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Renderer/GeometryVertex.h>
+#include <BECore/Renderer/Gpu/PipelineRemake.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/RenderBatch.h>
+#include <BECore/Renderer/Shader/ShaderLibrary.h>
 
 namespace BECore {
 
@@ -73,6 +76,7 @@ namespace BECore {
             Reset();
             _device = IntrusivePtr<IGpuDevice>(&device);
         }
+        FollowShaderReplacements(device);
         IGpuPipeline* pipeline = FindPipeline(device, batch.blend);
         ITexture* texture = batch.texture ? batch.texture.Get() : FindWhiteTexture(renderer);
         if (pipeline == nullptr || texture == nullptr) {
@@ -103,6 +107,20 @@ namespace BECore {
         _pipelines = {};
         _pipelineFailed = {};
         _device = {};
+    }
+
+    void GpuPainter2D::FollowShaderReplacements(IGpuDevice& device) {
+        const ShaderLibrary& library = CoreManager::GetShaderLibrary();
+        const uint64_t revision = library.GetRevision();
+        if (revision == _shaderRevision) {
+            return;
+        }
+        for (IntrusivePtr<IGpuPipeline>& pipeline : _pipelines) {
+            RemakeIfShaderReplaced(device, library, _shaderRevision, pipeline);
+        }
+        _pipelineFailed = {};
+        _bound.pipeline = nullptr;  // a new pipeline may lie at the address of the one it replaced
+        _shaderRevision = revision;
     }
 
     IGpuPipeline* GpuPainter2D::FindPipeline(IGpuDevice& device, BlendMode blend) {

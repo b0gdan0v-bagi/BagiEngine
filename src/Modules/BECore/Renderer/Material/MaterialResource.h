@@ -10,17 +10,22 @@
 #include <BECore/Renderer/Shader/ShaderReflection.h>
 #include <BECore/Resource/IResource.h>
 #include <BECore/Types/Types.h>
+#include <Events/SubscriptionHolder.h>
 #include <cstdint>
 
 namespace BECore {
+
+    namespace RenderEvents {
+        struct ShaderReplacedEvent;
+    }
 
     /**
      * @brief A material ready to draw with: the file of a `.material.xml`, or one made in memory (`Renderer/Material/CLAUDE.md`, "The resource")
      *
      * Loading only reads and parses. `Prepare()`, at the first use by a drawer, asks the ShaderLibrary and loads the textures; it and everything
-     * behind it is of the main thread.
+     * behind it is of the main thread. A prepared one follows the replacements of its shader, so its last reference goes on the main thread.
      */
-    class MaterialResource : public IResource {
+    class MaterialResource : public IResource, public SubscriptionHolder {
         BE_CLASS(MaterialResource)
     public:
         MaterialResource() = default;
@@ -62,7 +67,7 @@ namespace BECore {
         void Apply(Material& material);
 
         /// Changes what a parameter of the shader in use is drawn with, in the units of the file (a colour as sRGB); false when it has no such one.
-        /// Every user of this resource sees it, and `GetAsset()` does not
+        /// Every user of this resource sees it, and `GetAsset()` does not. It lasts over a replacement of the shader, not over a Reload()
         bool SetParameter(PoolString name, const Array<float, 4>& value);
 
         /// As read: `Failed` ones keep the default
@@ -108,13 +113,26 @@ namespace BECore {
 
         /// The interface the parameter block is laid out by: the shader's, else that of the lit surface
         [[nodiscard]] const ShaderReflection& Interface() const;
+        /// Null when the block has none of the name
+        [[nodiscard]] const ShaderParameter* FindParameter(StringView name) const;
+        /// Subscribes to the replacements of shaders once the asset names one
+        void FollowShader();
+        void OnShaderReplaced(const RenderEvents::ShaderReplacedEvent& event);
         void ResolveShader();
         /// Lays the values of the asset out for the shader in use; a finding the block before had already is not logged again
         void Pack();
         void LoadTextures();
+        /// Lets go of the loaded pictures and loads those the block names now
+        void ReloadTextures();
         [[nodiscard]] const SurfacePicture* FindPicture(StringView name) const;
         /// The parameter @p name of the block, zeros when the shader has none
         [[nodiscard]] Array<float, 4> ReadValue(StringView name) const;
+
+        /// What SetParameter() wrote, kept by name for the block of another shader
+        struct WrittenValue {
+            PoolString name;
+            Array<float, 4> values{};
+        };
 
         PoolString _path;
         MaterialAsset _asset;
@@ -122,8 +140,10 @@ namespace BECore {
         ShaderReflection _reflection;  ///< a copy: the library's moves with a refresh
         PackedMaterial _packed;
         Vector<NamedPicture> _pictures;
+        Vector<WrittenValue> _written;
         ResourceState _state = ResourceState::Unloaded;
         bool _prepared = false;
+        bool _followsShader = false;
     };
 
 }  // namespace BECore

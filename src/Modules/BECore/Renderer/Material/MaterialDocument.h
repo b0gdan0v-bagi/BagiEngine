@@ -41,6 +41,9 @@ namespace BECore {
         /// The interface of the shader of @p asset, compiling it when it has to be
         [[nodiscard]] Interface FindInterface(const MaterialAsset& asset) const;
 
+        /// Moves when a shader is replaced, which may change what FindInterface() and GetShaderNames() answer
+        [[nodiscard]] uint64_t GetShaderRevision() const;
+
         /// The values `shader` takes besides `""`
         [[nodiscard]] Vector<ShaderId> GetShaderNames() const;
 

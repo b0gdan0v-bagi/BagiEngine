@@ -128,6 +128,28 @@ float4 fsMain(VertexOutput input) : SV_Target {
 )");
     }
 
+    /// A compiled shader made in code, which needs no tool and writes to a `.shaderbin` that reads back
+    inline CompiledShader MakeCooked(StringView name, uint32_t frameConstantsSize) {
+        CompiledShader shader;
+        shader.name = String(name);
+        shader.reflection.frameConstantsSize = frameConstantsSize;
+        shader.reflection.vertexLocations = {0};
+        shader.reflection.fragmentStage = true;
+        shader.blobs.Set(ShaderForm::VulkanSpirv, ShaderStage::Vertex, {1, 2, 3, 4});
+        shader.blobs.Set(ShaderForm::VulkanSpirv, ShaderStage::Fragment, {5, 6});
+        return shader;
+    }
+
+    /// The environment of a compile of the Vulkan form alone, with a work folder inside @p tree; the test is skipped without the tools
+    inline ShaderCompileEnvironment MakeEnvironment(const CookTestTree& tree) {
+        ShaderCompileEnvironment environment;
+        environment.tools = *TestShaderTools();
+        environment.workFolder = String((tree.Root() / "work").View());
+        environment.forms = {ShaderForm::VulkanSpirv};
+        MakeDirectory(tree.Root() / "work");
+        return environment;
+    }
+
     /// The binding macros of the engine's shaders as an include of the layer: what a content shader includes from a lower layer
     inline void WriteTinyBindings(const CookTestTree& tree, size_t layer) {
         tree.Write(layer, "shaders/ShaderBindings.slangh", ReadFile(EngineShaderFolder() / "ShaderBindings.slangh").c_str());

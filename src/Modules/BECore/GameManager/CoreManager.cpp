@@ -41,9 +41,11 @@
 #include <BECore/Profiler/ProfilerControl.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Material/MaterialDocumentSource.h>
+#include <BECore/Renderer/Render3D/ShaderReplacementCheck.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Renderer/Shader/ShaderCache.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
+#include <BECore/Renderer/Shader/ShaderReloader.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
@@ -113,10 +115,11 @@ namespace BECore {
           _eventsProviderManager(MakeUnique<EventsProviderManager>()), _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()),
           _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()), _uiInput(MakeUnique<UIInput>()), _uiEnvironment(MakeUnique<UIEnvironment>()),
           _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()), _tutorials(MakeUnique<TutorialHub>()), _actionsLibrary(MakeUnique<ActionsLibrary>()),
-          _drawWriteLedger(MakeUnique<DrawWriteLedger>()), _shaderCache(MakeUnique<ShaderCache>()), _shaderLibrary(MakeUnique<ShaderLibrary>()), _textureLibrary(MakeUnique<TextureLibrary>()),
-          _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()), _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<GamePause>()),
-          _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()), _tweenManager(MakeUnique<TweenManager>(*_frameDemand)), _frameStats(MakeUnique<FrameStatsCollector>()),
-          _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())), _controlService(MakeUnique<ControlService>()) {}
+          _drawWriteLedger(MakeUnique<DrawWriteLedger>()), _shaderCache(MakeUnique<ShaderCache>()), _shaderLibrary(MakeUnique<ShaderLibrary>()),
+          _shaderReloader(MakeUnique<ShaderReloader>(*_shaderLibrary, &FindShaderReplacementRefusal)), _textureLibrary(MakeUnique<TextureLibrary>()), _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()),
+          _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<GamePause>()), _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()),
+          _tweenManager(MakeUnique<TweenManager>(*_frameDemand)), _frameStats(MakeUnique<FrameStatsCollector>()), _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())),
+          _controlService(MakeUnique<ControlService>()) {}
 
     CoreManager::~CoreManager() = default;
 
@@ -166,6 +169,7 @@ namespace BECore {
         _configManager->StopWatching();
         _nodeFileSync->StopWatching();
         _materialDocuments->StopWatching();
+        _shaderReloader->Stop();  // waits for a compile that runs, so before the task system goes
         _fileWatcher->Stop();
         TaskManager::GetInstance().Shutdown(PassKey<CoreManager>{});
     }
@@ -293,6 +297,15 @@ namespace BECore {
             _configManager->StartWatching(*_fileWatcher);
             _nodeFileSync->StartWatching(*_fileWatcher);
             _materialDocuments->StartWatching(*_fileWatcher);
+            _shaderReloader->StartWatching(*_fileWatcher);
+        }
+    }
+
+    void CoreManager::UpdateFileConsumers() {
+        const bool delivered = _fileWatcher->Update();
+        // After the watcher: the changes it delivered just now start their compile in the same frame
+        if (_shaderReloader->Update() || delivered) {
+            _frameDemand->Request();  // what a callback or a new shader changed may take another frame to show
         }
     }
 
@@ -307,9 +320,7 @@ namespace BECore {
                 _eventsProviderManager->ProcessEvents();
                 _clipboard->Update();  // the answers of the reads and the pastes of the page, after the input that asked for them
                 _uiInput->GetTextInput().Update();
-                if (_fileWatcher->Update()) {
-                    _frameDemand->Request();  // what a callback changed may take another frame to show
-                }
+                UpdateFileConsumers();
             }
             _controlService->Drain();                                // commands of the control API see this frame's input and run before the tasks and the logic
             _playSession->ApplyRequests(_widgetManager->GetMode());  // here no scene updates or draws and no widget is inside a call
@@ -374,7 +385,7 @@ namespace BECore {
 
     void CoreManager::OnIdleCycle(PassKey<Application>) {
         _eventsProviderManager->ProcessEvents();  // the window keeps answering and a close still quits
-        _fileWatcher->Update();                   // a native backend posts from its own thread: without a take the queue would grow while the clock stands still
+        UpdateFileConsumers();                    // a native backend posts from its own thread: without a take the queue would grow while the clock stands still
         _controlService->Drain();
         _nodeFileSync->Update();
         _audioManager->Update(0.0f);  // the manual clock between steps: the music is still fed, its fades wait for game time
@@ -444,9 +455,7 @@ namespace BECore {
             const double awaited = _time->SkipWait(clock(), plan.awaitedGameSeconds);
             TaskManager::GetInstance().AdvanceGameTime(PassKey<CoreManager>{}, awaited);
         }
-        if (_fileWatcher->Update()) {
-            _frameDemand->Request();
-        }
+        UpdateFileConsumers();
         _audioManager->Update(0.0f);
     }
 
@@ -476,6 +485,7 @@ namespace BECore {
         _configManager->StopWatching();
         _nodeFileSync->StopWatching();
         _materialDocuments->StopWatching();
+        _shaderReloader->Stop();  // waits for a compile that runs, so before the task system goes
         _fileWatcher->Stop();
         TaskManager::GetInstance().Shutdown(PassKey<CoreManager>{});
     }

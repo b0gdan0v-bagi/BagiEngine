@@ -11,18 +11,6 @@ namespace BECore::Tests {
 
         constexpr StringView kTiny = "Tiny";
 
-        /// A compiled shader made in code, which `LoadCooked` reads back from a file
-        CompiledShader MakeCooked(StringView name, uint32_t frameConstantsSize) {
-            CompiledShader shader;
-            shader.name = String(name);
-            shader.reflection.frameConstantsSize = frameConstantsSize;
-            shader.reflection.vertexLocations = {0};
-            shader.reflection.fragmentStage = true;
-            shader.blobs.Set(ShaderForm::VulkanSpirv, ShaderStage::Vertex, {1, 2, 3, 4});
-            shader.blobs.Set(ShaderForm::VulkanSpirv, ShaderStage::Fragment, {5, 6});
-            return shader;
-        }
-
         void WriteCooked(const CookTestTree& tree, size_t layer, StringView fileName, const CompiledShader& shader) {
             const Vector<uint8_t> bytes = WriteShaderBinary(shader);
             tree.Write(layer, Format("shaders/{}", fileName), StringView(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
@@ -35,15 +23,6 @@ namespace BECore::Tests {
                 }
             }
             return false;
-        }
-
-        ShaderCompileEnvironment MakeEnvironment(const CookTestTree& tree) {
-            ShaderCompileEnvironment environment;
-            environment.tools = *TestShaderTools();
-            environment.workFolder = String((tree.Root() / "work").View());
-            environment.forms = {ShaderForm::VulkanSpirv};
-            MakeDirectory(tree.Root() / "work");
-            return environment;
         }
 
     }  // namespace
