@@ -534,6 +534,7 @@ class FakeComfy:
         self.uploads = []  # (filename, bytes, {field: text}) of each POST /upload/image
         self.upload_refusal = None  # the text of a 400 answer to an upload
         self.upload_answer = None  # replaces the answer of an upload
+        self.history_misses = 0  # reads of /history answered before the entry is written
 
     def events_for(self, prompt_id):
         progress = [{"type": "progress", "data": {"value": v, "max": 3, "prompt_id": prompt_id}} for v in (1, 2, 3)]
@@ -542,7 +543,8 @@ class FakeComfy:
         if self.mode == "hang":
             return progress[:1]
         return ([{"type": "status", "data": {}}, {"type": "progress", "data": {"value": 9, "max": 9, "prompt_id": "other"}}]
-                + progress + [{"type": "executing", "data": {"node": None, "prompt_id": prompt_id}}])
+                + progress + [{"type": "execution_success", "data": {"prompt_id": prompt_id}},
+                              {"type": "executing", "data": {"node": None, "prompt_id": prompt_id}}])
 
     def queue_prompt(self, body):
         if self.mode == "refuse":
@@ -590,6 +592,9 @@ def comfy(monkeypatch):
                 return self._json({node_class: {}} if node_class in state.node_classes else {})
             if path.startswith("/history/"):
                 prompt_id = path[len("/history/"):]
+                if state.history_misses > 0:
+                    state.history_misses -= 1
+                    return self._json({})
                 return self._json({prompt_id: state.history[prompt_id]} if prompt_id in state.history else {})
             if path.startswith("/view?"):
                 return self._json(None, raw=tiny_png(4, 4, (1, 2, 3)))
@@ -669,6 +674,19 @@ def test_comfyui_streams_progress_and_returns_only_output_images(comfy):
     images = ComfyUIGenerator(comfy.url).run({"1": {"inputs": {}}}, on_progress=lambda v, m: steps.append((v, m)), timeout_s=10)
     assert steps == [(1, 3), (2, 3), (3, 3)]
     assert [i.name for i in images] == ["p1.png"] and images[0].data.startswith(b"\x89PNG")
+
+
+def test_comfyui_waits_for_a_history_entry_written_after_the_success_message(comfy):
+    comfy.history_misses = 2
+    images = ComfyUIGenerator(comfy.url).run({"1": {"inputs": {}}}, timeout_s=10)
+    assert [i.name for i in images] == ["p1.png"]
+
+
+def test_comfyui_a_history_entry_that_never_comes_is_an_error(comfy, monkeypatch):
+    monkeypatch.setattr(artgen_comfyui, "HISTORY_WAIT_S", 0.0)
+    comfy.history_misses = 10**9
+    with pytest.raises(GenerationError, match="history has no entry"):
+        ComfyUIGenerator(comfy.url).run({}, timeout_s=10)
 
 
 def test_comfyui_without_a_progress_stream_polls_the_history(comfy):

@@ -19,8 +19,11 @@ as `<name>_<seed>.png`, with seeds unique in the run, and a picture `artgen/sket
 that object (a `structure` reference). One object, or a count above the service's most, is made in several service runs; extra
 images of a preset's `regenerate` are made only for a plain run that fits one.
 
-Exit codes: 0 done (a failed check of a picture is data, not an error), 1 the run could not be made (ComfyUI not installed, not
-reachable or not started, a generator error, no image), 2 a refusal before anything ran (bad subject, a subject file that is missing,
+A picture that fails is made again (ATTEMPTS in all) and then left out with a `warning:` line; MAX_LOST_IN_A_ROW left out in a row,
+or an error of a later service run, ends the run early. A run that made any picture exits 0, so the CI hands them on.
+
+Exit codes: 0 done (a failed check or a lost picture is data, not an error), 1 the run could not be made (ComfyUI not installed, not
+reachable or not started, an error before the first picture, no image), 2 a refusal before anything ran (bad subject, a subject file that is missing,
 too big, no UTF-8, with a control character or empty, bad count, preset or folder, a paid preset; nothing is written), 130 cancelled.
 
 ComfyUI is brought up here and taken down after (`bring_up`): a local one that is installed but not running is started and stopped when
@@ -68,6 +71,10 @@ MIN_COUNT = 1
 MAX_CI_COUNT = int(artgen_ci.COUNT_OPTIONS[-1])
 # The most pictures the CI takes in one folder
 MAX_PICTURES = 500
+# A picture that fails is made again, then left out: the CI hands on nothing of a failed step, so one picture must not cost the rest
+ATTEMPTS = 2
+# This many left out in a row means the generator is broken, and the run ends with what it has
+MAX_LOST_IN_A_ROW = 3
 BATCH_MARK = "subjects:"
 # A name is the file stem and, with `_<n>`, the sprite's name
 BATCH_LINE = re.compile(r"(?:-\s+)?([A-Za-z0-9_-]{1,48})(?:\s+\[([A-Za-z0-9_-]{1,64})\])?\s*:\s*(\S.*)")
@@ -289,17 +296,35 @@ def requests_of(args, items, count, presets, folder):
 def run(args, requests):
     cancel = threading.Event()
     planned = sum(request.count for request in requests)
-    results = []
+    made = failing = lost = lost_in_a_row = 0
+    before = 0  # pictures of the requests already over
 
     def progress(event):
+        nonlocal made, failing, lost_in_a_row
         if event["kind"] == "image":
+            made += 1
+            lost_in_a_row = 0
+            failing += event.get("checks", {}).get("passed") is False
             # `count` of an event grows past its request's by the extra images of that run
             total = planned + max(0, event["count"] - request.count)
-            print(f"[{len(results) + event['image'] + 1}/{total}] {Path(event['path']).name}", flush=True)
+            print(f"[{before + event['image'] + 1}/{total}] {Path(event['path']).name}", flush=True)
+
+    def on_error(seed, attempt, error):
+        nonlocal lost, lost_in_a_row
+        if attempt < ATTEMPTS:
+            print(f"warning: seed {seed} failed, trying again: {error}", file=sys.stderr, flush=True)
+            return True
+        lost += 1
+        lost_in_a_row += 1
+        print(f"warning: seed {seed} is left out after {attempt} attempts: {error}", file=sys.stderr, flush=True)
+        if lost_in_a_row >= MAX_LOST_IN_A_ROW:
+            raise GenerationError(f"{lost_in_a_row} pictures in a row failed")
+        return False
 
     try:
         for request in requests:
-            results += artgen_service.generate(request, artgen.generator_for(args, request.preset.provider), progress, cancel)
+            artgen_service.generate(request, artgen.generator_for(args, request.preset.provider), progress, cancel, on_error=on_error)
+            before = made
     except KeyboardInterrupt:
         cancel.set()
         print("cancelled", file=sys.stderr)
@@ -309,11 +334,14 @@ def run(args, requests):
         return EXIT_CANCELLED
     except (artgen_preset.PresetError, artgen_service.RequestError, GenerationError) as error:
         print(f"error: {error}", file=sys.stderr)
-        return EXIT_FAILED
-    if not results:
+        if not made:
+            return EXIT_FAILED
+        print(f"the run ended early: handing on what it made, {made} of {planned} planned", flush=True)
+    if not made:
         print("error: no image was made", file=sys.stderr)
         return EXIT_FAILED
-    print(f"made {len(results)} images, {artgen_service.count_passing(results)} pass their checks", flush=True)
+    left_out = f", {lost} left out after errors" if lost else ""
+    print(f"made {made} images, {made - failing} pass their checks{left_out}", flush=True)
     return EXIT_OK
 
 

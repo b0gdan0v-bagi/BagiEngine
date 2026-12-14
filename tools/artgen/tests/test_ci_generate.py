@@ -15,7 +15,7 @@ sys.path.insert(0, str(ARTGEN_DIR))
 
 import artgen_setup  # noqa: E402
 import ci_generate  # noqa: E402
-from artgen_generators import FakeGenerator, GeneratorState  # noqa: E402
+from artgen_generators import FakeGenerator, GenerationError, GeneratorState  # noqa: E402
 
 PROGRESS_LINE = re.compile(r"^\[(\d+)/(\d+)\] ", re.MULTILINE)
 SUBJECT = 'a "rook"; rm -rf x $HOME'
@@ -308,6 +308,55 @@ def comfyui(game, subject, tmp_path, monkeypatch):
     monkeypatch.setattr(ci_generate.artgen, "generator_for", lambda args, provider: generator)
     machine.generator = generator
     return machine
+
+
+class Flaky(FakeGenerator):
+    """Fails the calls whose number (from 1) is in `broken`."""
+
+    def __init__(self, broken):
+        super().__init__()
+        self.broken = broken
+        self.calls = 0
+
+    def render(self, job, seed, on_progress=None, cancel=None):
+        self.calls += 1
+        if self.calls in self.broken:
+            raise GenerationError("no output")
+        return super().render(job, seed, on_progress, cancel)
+
+
+def run_flaky(game, monkeypatch, broken, count="6"):
+    generator = Flaky(broken)
+    monkeypatch.setattr(ci_generate.artgen, "generator_for", lambda args, provider: generator)
+    return run(game, "--seed", "10", count=count), generator
+
+
+def test_a_picture_that_fails_once_is_made_again(game, subject, monkeypatch, capsys):
+    code, generator = run_flaky(game, monkeypatch, {2}, count="3")
+    assert code == ci_generate.EXIT_OK and generator.seeds == [10, 11, 12]
+    captured = capsys.readouterr()
+    assert PROGRESS_LINE.findall(captured.out) == [("1", "3"), ("2", "3"), ("3", "3")]
+    assert "seed 11 failed, trying again" in captured.err
+
+
+def test_a_picture_that_keeps_failing_is_left_out_and_the_rest_is_made(game, subject, monkeypatch, capsys):
+    code, generator = run_flaky(game, monkeypatch, {2, 3}, count="3")
+    assert code == ci_generate.EXIT_OK and generator.seeds == [10, 12]
+    captured = capsys.readouterr()
+    assert "made 2 images, 2 pass their checks, 1 left out after errors" in captured.out
+    assert "seed 11 is left out" in captured.err
+
+
+def test_a_broken_generator_ends_the_run_early_and_hands_on_what_it_made(game, subject, monkeypatch, capsys):
+    code, generator = run_flaky(game, monkeypatch, set(range(3, 100)))
+    assert code == ci_generate.EXIT_OK and generator.seeds == [10, 11]
+    assert generator.calls == 2 + ci_generate.ATTEMPTS * ci_generate.MAX_LOST_IN_A_ROW
+    assert "handing on what it made, 2 of 6 planned" in capsys.readouterr().out
+
+
+def test_a_run_that_made_nothing_fails(game, subject, monkeypatch):
+    code, _ = run_flaky(game, monkeypatch, set(range(1, 100)))
+    assert code == ci_generate.EXIT_FAILED
 
 
 def run_comfyui(game, *extra, preset="wood", count="2"):
