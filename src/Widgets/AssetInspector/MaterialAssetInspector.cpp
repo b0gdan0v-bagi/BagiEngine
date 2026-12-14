@@ -27,6 +27,9 @@ namespace BECore {
     namespace {
 
         constexpr const char* kLitSurface = "(lit surface)";
+        /// The texture of a sprite shader that the engine binds to what is drawn (Sprite2D.slangh), so a material picks nothing for it
+        constexpr StringView kDrawnTexture = "sprite";
+        constexpr float kValueRange = 1.0f;  // of a slider of a per-sprite value; a typed one may leave it
         constexpr float kDragSpeed = 0.01f;
         constexpr size_t kIdSize = 128;
         /// The picture is this high in a tall window; in a short one it gives the height up to the values, down to the smallest
@@ -66,6 +69,15 @@ namespace BECore {
             const Scene* const scene = manager != nullptr ? manager->GetActiveScene() : nullptr;
             const SceneSpatialSystem* const system = scene != nullptr ? scene->FindSystem<SceneSpatialSystem>() : nullptr;
             return system != nullptr ? system->FindLights() : Lights3D{};
+        }
+
+        /// A picker of the file a preview shows and the value picked; answers a new pick
+        Optional<PoolString> DrawPreviewFile(const char* id, AssetKind kind, const char* label, PoolString current) {
+            const float width = ImGui::CalcItemWidth();
+            const Optional<PoolString> picked = DrawAssetPicker(id, kind, current.ToStringView());
+            ContinueFieldAfterPicker(width);
+            DrawPickedValue(label, current.ToStringView());
+            return picked;
         }
 
     }  // namespace
@@ -113,18 +125,10 @@ namespace BECore {
         if (!_preview) {
             _preview = MakeUnique<MaterialPreview>(GetPath());
         }
-        if (const Optional<MaterialPreviewShape> shape = DrawEnumCombo("Shape", _preview->GetShape())) {
-            _preview->SetShape(*shape);
-        }
-        if (_preview->GetShape() == MaterialPreviewShape::Model) {
-            const PoolString model = _preview->GetModelPath();
-            const float width = ImGui::CalcItemWidth();
-            const Optional<PoolString> picked = DrawAssetPicker("previewModel", AssetKind::Model, model.ToStringView());
-            ContinueFieldAfterPicker(width);
-            DrawPickedValue("Model", model.ToStringView());
-            if (picked) {
-                _preview->SetModelPath(*picked);
-            }
+        if (_preview->IsSpriteMaterial()) {
+            DrawSpriteControls();
+        } else {
+            DrawShapeControls();
         }
         // Drawn after the pickers: a swap of the model has to come ahead of this frame's draw of it
         IRenderer* const renderer = CoreManager::GetRenderer().Get();
@@ -137,11 +141,37 @@ namespace BECore {
             DrawAssetWarning(_preview->GetProblem());
             return;
         }
+        if (!_preview->GetNote().empty()) {
+            DrawAssetWarning(_preview->GetNote());
+        }
         const float em = ImGui::GetFontSize();
         const float below = em * kValuesHeightEm + kSeparatorPixels + ImGui::GetStyle().ItemSpacing.y * 2.0f;
         const float height = eastl::clamp(ImGui::GetContentRegionAvail().y - below, em * kSmallestPictureHeightEm, em * kPictureHeightEm);
         const Vec2 turn = DrawPreviewPicture(*target, height);
         _preview->Turn(turn.x, turn.y);
+    }
+
+    void MaterialAssetInspector::DrawShapeControls() {
+        if (const Optional<MaterialPreviewShape> shape = DrawEnumCombo("Shape", _preview->GetShape())) {
+            _preview->SetShape(*shape);
+        }
+        if (_preview->GetShape() == MaterialPreviewShape::Model) {
+            if (const Optional<PoolString> picked = DrawPreviewFile("previewModel", AssetKind::Model, "Model", _preview->GetModelPath())) {
+                _preview->SetModelPath(*picked);
+            }
+        }
+    }
+
+    void MaterialAssetInspector::DrawSpriteControls() {
+        if (const Optional<PoolString> picked = DrawPreviewFile("previewPicture", AssetKind::Texture, "Picture", _preview->GetPicturePath())) {
+            _preview->SetPicturePath(*picked);
+        }
+        const Vec4& shown = _preview->GetValues();
+        Array<float, 4> values = {shown.x, shown.y, shown.z, shown.w};
+        if (ImGui::SliderFloat4("Values", values.data(), -kValueRange, kValueRange)) {
+            _preview->SetValues({values[0], values[1], values[2], values[3]});
+        }
+        ImGui::SetItemTooltip("x y z w of one sprite, tried here and not written to the file");
     }
 
     void MaterialAssetInspector::DrawValues() {
@@ -247,8 +277,11 @@ namespace BECore {
 
     void MaterialAssetInspector::DrawTextures() {
         ImGui::SeparatorText("Textures");
+        const bool isSprite = _preview->IsSpriteMaterial();
         for (const MaterialEdits::TextureRow& row : _view.GetTextures()) {
-            if (!row.unknown) {
+            // A file that sets the drawn texture all the same keeps its row, for the button that takes it out
+            const bool isTheEngines = isSprite && !row.set && row.item.name.ToStringView() == kDrawnTexture;
+            if (!row.unknown && !isTheEngines) {
                 DrawTexture(row);
             }
         }

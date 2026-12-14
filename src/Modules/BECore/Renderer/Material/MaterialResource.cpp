@@ -65,7 +65,8 @@ namespace BECore {
     }
 
     void MaterialResource::ResolveShader() {
-        _drawsSprites.reset();
+        _spriteMisfit.reset();
+        _isSpriteMisfitSaid = false;
         if (_asset.shader.Empty()) {
             return;
         }
@@ -102,28 +103,37 @@ namespace BECore {
         LoadTextures();
     }
 
-    bool MaterialResource::PrepareForSprite() {
+    bool MaterialResource::FitsSprite() {
         Prepare();
         if (!_prepared) {
             return false;
         }
-        if (!_drawsSprites) {
-            _drawsSprites = CheckSpriteShader();
+        if (!_spriteMisfit) {
+            _spriteMisfit = FindSpriteMisfit();
         }
-        return *_drawsSprites;
+        return _spriteMisfit->empty();
     }
 
-    bool MaterialResource::CheckSpriteShader() const {
+    bool MaterialResource::PrepareForSprite() {
+        if (FitsSprite()) {
+            return true;
+        }
+        if (_prepared && !_isSpriteMisfitSaid) {
+            LOG_WARNING("Material '{}': no sprite shader, sprites draw without the material: {}", _path.ToStringView(), *_spriteMisfit);
+            _isSpriteMisfitSaid = true;
+        }
+        return false;
+    }
+
+    String MaterialResource::FindSpriteMisfit() const {
         if (_shader.Empty()) {
-            LOG_WARNING("Material '{}': no sprite shader, sprites draw without the material: it has no shader of its own that builds", _path.ToStringView());
-            return false;
+            return String("it has no shader of its own that builds");
         }
         const PipelineDesc desc = GpuPainter2D::MakeSpritePipelineDesc(_shader, _asset.blend, _reflection.drawConstantsSize);
         if (const GpuValidation fits = ValidatePipelineShader(desc, _reflection.ToInterface()); !fits) {
-            LOG_WARNING("Material '{}': no sprite shader, sprites draw without the material: '{}' does not fit: {}", _path.ToStringView(), _shader.ToStringView(), fits.error());
-            return false;
+            return Format("'{}' does not fit: {}", _shader.ToStringView(), fits.error());
         }
-        return true;
+        return {};
     }
 
     void MaterialResource::FollowShader() {

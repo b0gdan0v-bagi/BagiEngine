@@ -6,8 +6,10 @@
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/ShaderTestSupport.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/LogRecorder.h>
 #include <Common/MathTestSupport.h>
 #include <Common/Printers.h>
 #include <Common/RecordingGpuDevice.h>
@@ -27,6 +29,9 @@ namespace BECore::Tests {
         constexpr const char* kMadeModel = "test_material_preview/made.glb";
         constexpr const char* kMaterial = "test_material_preview/shown.material.xml";
         constexpr StringView kShader = "MaterialPreviewSurface";
+        constexpr const char* kSpriteMaterial = "test_material_preview/flat.material.xml";
+        constexpr const char* kSpriteShader = "MaterialPreviewSprite";
+        constexpr const char* kPicked = "test_material_preview/picked.png";
         constexpr uint32_t kBlockBytes = 32;
         constexpr uint32_t kWiderBlockBytes = 48;
         constexpr size_t kCubeIndices = 36;
@@ -95,6 +100,7 @@ namespace BECore::Tests {
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
             CoreManager::GetShaderLibrary().Add(MakeSurfaceShader(kBlockBytes));
+            CoreManager::GetShaderLibrary().Add(MakeCookedSprite(kSpriteShader, kBlockBytes / 2));
         }
 
         void SetUp() override {
@@ -125,6 +131,23 @@ namespace BECore::Tests {
         static void Put(StringView path, IntrusivePtr<IResource> resource) {
             // The manager has no way to hand it a resource, and the object behind the const view is not const
             const_cast<ResourceCache&>(CoreManager::GetResourceManager().GetCache()).Put(PoolString::Intern(path), std::move(resource));
+        }
+
+        /// A material of the sprite shader under `kSpriteMaterial`
+        static IntrusivePtr<MaterialResource> PutSpriteMaterial() {
+            MaterialAsset asset;
+            asset.shader = PoolString::Intern(StringView(kSpriteShader));
+            IntrusivePtr<MaterialResource> material = MaterialResource::Create(PoolString::Intern(kSpriteMaterial), std::move(asset));
+            Put(kSpriteMaterial, material);
+            return material;
+        }
+
+        /// The one draw of one more render of @p preview, which must give a picture; an empty one when it was not one draw
+        DrawCall DrawPicture(MaterialPreview& preview) {
+            _renderer->ClearCalls();
+            EXPECT_NE(preview.Render(*_renderer, {}), nullptr) << String(preview.GetProblem()).c_str();
+            EXPECT_EQ(_renderer->calls.size(), 1u);
+            return _renderer->calls.size() == 1 ? _renderer->calls.front() : DrawCall{};
         }
 
         /// The draws of one more frame of @p preview, which must give a picture
@@ -311,6 +334,84 @@ namespace BECore::Tests {
         const IntrusivePtr<TargetRenderer> flat = MakeRenderer({});
         EXPECT_EQ(preview.Render(*flat, {}), nullptr);
         EXPECT_TRUE(Contains(preview.GetProblem(), "cannot draw in 3D")) << String(preview.GetProblem()).c_str();
+    }
+
+    TEST_F(MaterialPreviewTest, ASpriteMaterialIsDrawnFlatOnAGeneratedPictureWithTheValuesOfTheView) {
+        const IntrusivePtr<MaterialResource> material = PutSpriteMaterial();
+        _renderer->canDrawMaterials = true;
+        LogRecorder log;
+        MaterialPreview preview(PoolString::Intern(kSpriteMaterial));
+        ASSERT_TRUE(preview.IsSpriteMaterial());
+        preview.SetValues({0.5f, 0.25f, 0.0f, 1.0f});
+
+        const DrawCall draw = DrawPicture(preview);
+        EXPECT_EQ(draw.material, material.Get());
+        ASSERT_FALSE(draw.data.empty());
+        EXPECT_EQ(draw.data.front().values, preview.GetValues());
+        EXPECT_EQ(_renderer->passes, 1);
+        EXPECT_EQ(_renderer->bound, nullptr) << "the back buffer is the target again";
+        EXPECT_TRUE(_device->draws.empty()) << "nothing of it is drawn in 3D";
+        EXPECT_TRUE(preview.GetNote().empty());
+        const auto* const picture = static_cast<const RecordedTexture*>(draw.texture);
+        ASSERT_NE(picture, nullptr);
+        const Vector<uint8_t>& pixels = picture->GetPixels();
+        const auto side = static_cast<size_t>(picture->GetWidth());
+        EXPECT_EQ(pixels[3], 0u) << "room around the opaque part, for what a shader draws outside it";
+        EXPECT_EQ(pixels[(side * side / 2 + side / 2) * 4 + 3], 255u);
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {"surface shader"}), 0u);
+    }
+
+    TEST_F(MaterialPreviewTest, AskingASurfaceMaterialWhetherItDrawsSpritesSaysNothing) {
+        LogRecorder log;
+        MaterialPreview preview(PoolString::Intern(kMaterial));
+
+        EXPECT_FALSE(preview.IsSpriteMaterial());
+        ASSERT_EQ(Draw(preview).size(), 1u);
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"no sprite shader"}), 0u);
+    }
+
+    TEST_F(MaterialPreviewTest, ARendererWithoutMaterialsShowsThePlainPictureAndSaysSo) {
+        PutSpriteMaterial();
+        MaterialPreview preview(PoolString::Intern(kSpriteMaterial));
+
+        EXPECT_NE(preview.Render(*_renderer, {}), nullptr) << String(preview.GetProblem()).c_str();
+        EXPECT_EQ(preview.GetNote(), MaterialPreview::kNoMaterials);
+        ASSERT_EQ(_renderer->calls.size(), 1u);
+        EXPECT_EQ(_renderer->calls.front().material, nullptr);
+    }
+
+    TEST_F(MaterialPreviewTest, APickedPictureTakesThePlaceOfTheGeneratedOneInItsProportions) {
+        PutSpriteMaterial();
+        const Vector<uint8_t> texels(4 * 2 * 4, 255);
+        const IntrusivePtr<ITexture> picked = _renderer->CreateTexture(texels.data(), 4, 2);
+        Put(kPicked, picked);
+        _renderer->canDrawMaterials = true;
+        MaterialPreview preview(PoolString::Intern(kSpriteMaterial));
+        preview.SetPicturePath(PoolString::Intern(kPicked));
+
+        const DrawCall draw = DrawPicture(preview);
+        EXPECT_EQ(draw.texture, picked.Get());
+        constexpr float kSide = static_cast<float>(MaterialPreview::kSpriteSide);
+        EXPECT_EQ(draw.rect.w, kSide);
+        EXPECT_EQ(draw.rect.h, kSide * 0.5f);
+        EXPECT_EQ(draw.rect.y, kSide * 0.25f);
+    }
+
+    TEST_F(MaterialPreviewTest, AWarmRenderOfASpriteMaterialAllocatesNothing) {
+        PutSpriteMaterial();
+        _renderer->canDrawMaterials = true;
+        MaterialPreview preview(PoolString::Intern(kSpriteMaterial));
+        DrawPicture(preview);
+        DrawPicture(preview);
+
+        ExpectNoAllocations([&] {
+            _renderer->ClearCalls();
+            preview.SetValues({0.75f, 0.0f, 0.0f, 0.0f});
+            EXPECT_TRUE(preview.IsSpriteMaterial());
+            EXPECT_NE(preview.Render(*_renderer, {}), nullptr);
+        });
     }
 
     TEST_F(MaterialPreviewTest, AWarmRenderAllocatesNothingAfterAChangeToo) {

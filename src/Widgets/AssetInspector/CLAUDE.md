@@ -88,6 +88,7 @@ The host watches both asset mounts (consumer `AssetInspector`). A notice only ma
   - Lit by the directional and ambient light of the active scene, else the defaults of `Scene3D`; the light stays in the world while the view turns. No shadow pass, so the `Shadowed` members of a shader family are not seen here.
   - The shape and the picked model are view state: no step of the document, and not kept for another window.
   - The pickers are drawn before the picture: a swap of the model must come ahead of the frame's draw of it ("Model" below). The picture and its drag are `DrawPreviewPicture`, the model window's too.
+- **A sprite material** (`MaterialResource::FitsSprite()`, asked every frame, so a pick of another shader switches the preview) has a sprite shader, which the 3D path refuses, so it is drawn by the 2D path on a flat picture: a picked texture, or a generated disc whose transparent margin leaves room for what a shader draws outside the opaque part. The picture and the four per-sprite values are view state, as the shape is. The row of the texture the engine binds to what is drawn is left out, and a renderer without materials shows the plain picture with a line that says so. Its target follows the rules of "UI document" below.
 
 ## The views
 
