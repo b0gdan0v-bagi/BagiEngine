@@ -1,5 +1,6 @@
 #include "ModelRenderData.h"
 
+#include <BECore/Model/ModelPickBounds.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Material/MaterialPacking.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
@@ -182,12 +183,16 @@ namespace BECore {
         size_t LevelOf(const ModelLod& lod, const Camera3D& view, Span<const MeshInstance> full) {
             Optional<Aabb> around;
             for (const MeshInstance& instance : full) {
-                if (const Optional<Aabb> box = WorldBounds(instance)) {
-                    if (around) {
-                        around->Extend(*box);
-                    } else {
-                        around = box;
-                    }
+                // The pose's own box, not MeshInstance::bounds: the level follows the size the model has now, as the box of every pose would not
+                const Optional<Aabb> own = instance.mesh != nullptr ? instance.mesh->GetBounds(instance.joints) : std::nullopt;
+                if (!own) {
+                    continue;
+                }
+                const Aabb box = TransformBounds(instance.model, *own);
+                if (around) {
+                    around->Extend(box);
+                } else {
+                    around = box;
                 }
             }
             if (!around) {
@@ -275,18 +280,19 @@ namespace BECore {
                 }
             }
         }
-        return New<ModelRenderData>(std::move(meshes), std::move(materials));
+        return New<ModelRenderData>(std::move(meshes), std::move(materials), ComputeAnimatedSkinBounds(model, ComputeMeshBounds(model)));
     }
 
     void ModelRenderData::AppendInstances(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances,
-                                          const Camera3D* view) const {
+                                          const Camera3D* view, bool exactSkinBounds) const {
+        const Optional<Aabb> skinBounds = exactSkinBounds ? std::nullopt : _skinBounds;
         for (size_t i = 0; i < model.nodes.size(); ++i) {
             const ModelNode& node = model.nodes[i];
             if (!node.mesh || node.isLowerLevel) {
                 continue;
             }
             const size_t first = instances.size();
-            AppendNode(node, world[i], palettes, modelMatrix, instances);
+            AppendNode(node, world[i], palettes, modelMatrix, skinBounds, instances);
             if (view == nullptr || !node.lod) {
                 continue;
             }
@@ -300,18 +306,19 @@ namespace BECore {
             if (level <= lod.levels.size()) {
                 const ModelNode& stand = model.nodes[lod.levels[level - 1]];
                 if (stand.mesh) {
-                    AppendNode(stand, world[i], palettes, modelMatrix, instances);
+                    AppendNode(stand, world[i], palettes, modelMatrix, skinBounds, instances);
                 }
             }
         }
     }
 
-    void ModelRenderData::AppendNode(const ModelNode& shape, const Mat4& nodeWorld, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances) const {
+    void ModelRenderData::AppendNode(const ModelNode& shape, const Mat4& nodeWorld, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, const Optional<Aabb>& skinBounds,
+                                     Vector<MeshInstance>& instances) const {
         for (const ModelRenderPrimitive& primitive : _meshes[*shape.mesh]) {
             if (shape.skin && primitive.skinned) {
                 // The joints alone place a skinned mesh: the transform of its node is not part of it (ModelPose.h)
                 const Vector<Mat4>& palette = palettes[*shape.skin];
-                instances.push_back(MeshInstance{primitive.skinned.Get(), primitive.material, modelMatrix, {palette.data(), palette.size()}});
+                instances.push_back(MeshInstance{primitive.skinned.Get(), primitive.material, modelMatrix, {palette.data(), palette.size()}, skinBounds});
             } else if (primitive.rigid) {
                 instances.push_back(MeshInstance{primitive.rigid.Get(), primitive.material, modelMatrix * nodeWorld});
             }

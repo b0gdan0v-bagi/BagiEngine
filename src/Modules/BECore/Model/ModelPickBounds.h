@@ -40,4 +40,19 @@ namespace BECore {
     /// The axis-aligned box around every box VisitPosedBounds() gives, in the space of the model; none when it gives none. Allocates nothing
     [[nodiscard]] Optional<ModelBounds> ComputePosedBounds(const ModelData& model, const ModelMeshBounds& bounds, Span<const Mat4> world, Span<const Vector<Mat4>> palettes);
 
+    /// What ComputeAnimatedSkinBounds() grows its box by on every side, as a share of the box's longest side
+    inline constexpr float kAnimatedSkinBoundsMargin = 0.1f;
+
+    /**
+     * @brief A box in the space of the model around its skinned primitives in the poses its clips give, so that culling needs no pose.
+     *
+     * The rest pose, and each clip alone over it at each of its keys and halfway between two, every level of detail included; then grown by
+     * kAnimatedSkinBoundsMargin. The samples do not prove every pose: a turn between two keys, a fade between clips and layers that mix them
+     * can reach past what they saw, which the margin is for. A clip that walks the root without root motion widens the box by the walk.
+     * None when the model has no skinned primitive. Allocates; costs a pose per sample, so it is made once per model.
+     *
+     * @param bounds ComputeMeshBounds() of this model
+     */
+    [[nodiscard]] Optional<ModelBounds> ComputeAnimatedSkinBounds(const ModelData& model, const ModelMeshBounds& bounds);
+
 }  // namespace BECore

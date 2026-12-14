@@ -49,7 +49,9 @@ namespace BECore {
         using Materials = Vector<IntrusivePtr<MaterialResource>>;
 
         /// @param materials what `Material::asset` of the primitives points into
-        explicit ModelRenderData(Vector<Primitives> meshes, Materials materials = {}) : _meshes(std::move(meshes)), _materials(std::move(materials)) {}
+        /// @param skinBounds what the skinned instances take as MeshInstance::bounds (ComputeAnimatedSkinBounds()); none: each its mesh's own
+        explicit ModelRenderData(Vector<Primitives> meshes, Materials materials = {}, Optional<Aabb> skinBounds = {})
+            : _meshes(std::move(meshes)), _materials(std::move(materials)), _skinBounds(skinBounds) {}
 
         /**
          * @brief Decodes the images of @p model and uploads them and its meshes.
@@ -72,16 +74,24 @@ namespace BECore {
          * @param palettes ComputeSkinPalette() of the pose: one per skin. The instances point into them (MeshInstance::joints)
          * @param modelMatrix model to world, for the whole model
          * @param view who looks, to choose among the levels of detail (ModelData::lods) by the size on screen; null draws level 0
+         * @param exactSkinBounds a skinned instance is culled by its mesh's box in the pose, one per joint at every use, and not by the box of
+         * every pose of the model made with this (MeshInstance::bounds): for a model whose layers or fades reach past that box
          */
         void AppendInstances(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances,
-                             const Camera3D* view = nullptr) const;
+                             const Camera3D* view = nullptr, bool exactSkinBounds = false) const;
+        /// The box of every pose of the model that its skinned instances take; none without a skinned primitive
+        [[nodiscard]] const Optional<Aabb>& GetSkinBounds() const {
+            return _skinBounds;
+        }
 
     private:
         /// What draws the mesh and skin of @p shape at the place @p nodeWorld of the model
-        void AppendNode(const ModelNode& shape, const Mat4& nodeWorld, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances) const;
+        void AppendNode(const ModelNode& shape, const Mat4& nodeWorld, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, const Optional<Aabb>& skinBounds,
+                        Vector<MeshInstance>& instances) const;
 
         Vector<Primitives> _meshes;
         Materials _materials;
+        Optional<Aabb> _skinBounds;
     };
 
 }  // namespace BECore

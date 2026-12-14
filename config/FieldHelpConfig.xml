@@ -46,6 +46,7 @@
     <item component="MeshRendererComponent" field="segments" text="How smooth the rounding of a RoundedBox is." />
     <item component="MeshRendererComponent" field="shape" text="A box, a box with rounded edges, or a flat plane that faces +Y." />
     <item component="MeshRendererComponent" field="size" text="The size in world units before the node's scale; a plane reads x and z. A change builds a new mesh, so animate the scale." />
+    <item component="ModelRendererComponent" field="exactBounds" text="Cull the animated parts by where they are in this frame, not by a box made at load around every clip. Costs more each frame; turn it on when layers or fades take the model past that box and it disappears at the edge of the view." />
     <item component="ModelRendererComponent" field="materialPath" text="A material file every part of the model is drawn with; textures it does not name stay the model&apos;s. Empty draws the model&apos;s own materials." />
     <item component="ModelRendererComponent" field="model" text="The .glb file to show, in its rest pose until code or an AnimatorComponent moves it; empty shows nothing." />
     <item component="ParticleEmitterComponent" field="burstAction" text="An action of this name fires a burst of the effect's burst count at the centre of the node; empty means none." />

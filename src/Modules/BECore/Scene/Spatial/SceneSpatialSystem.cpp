@@ -179,7 +179,7 @@ namespace BECore {
             if (shared->data) {
                 const size_t first = _scene3D.instances.size();
                 shared->data->AppendInstances(resource->GetData(), component->GetNodeMatrices(), component->GetSkinPalettes(), GetSpatialWorld(component->GetNode()), _scene3D.instances,
-                                              &_scene3D.camera);
+                                              &_scene3D.camera, component->_exactBounds);
                 component->OverrideMaterials({_scene3D.instances.data() + first, _scene3D.instances.size() - first});
             }
         }

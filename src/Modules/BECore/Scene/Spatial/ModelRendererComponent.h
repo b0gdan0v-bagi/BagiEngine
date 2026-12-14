@@ -87,6 +87,9 @@ namespace BECore {
         BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(Model)) PoolString _model;  ///< empty shows nothing
         /// A `.material.xml` every primitive is drawn with; empty: the materials of the model
         BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(Material)) PoolString _materialPath;
+        /// Cull the skinned meshes by their box in the pose, taken over every joint each frame, and not by the box of every pose of the model made
+        /// at its load (ModelRenderData::AppendInstances()): for a model whose layers or fades reach past that box
+        BE_REFLECT_FIELD bool _exactBounds = false;
 
     private:
         void ComputeMatrices();
