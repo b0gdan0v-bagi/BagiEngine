@@ -2,6 +2,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/ProjectFolder.h>
+#include <BECore/Utils/EngineVersion.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -16,6 +17,10 @@ namespace BECore::Tests {
 
         constexpr StringView kManifestText = "<project name=\"Sample\" startScene=\"Menu\"/>\n";
         constexpr StringView kLowerText = "<ProjectConfig value=\"lower\"/>\n";
+
+        String SceneText(uint32_t contentVersion) {
+            return Format("<SceneManager contentVersion=\"{}\"/>\n", contentVersion);
+        }
 
         /// Folders of one test: a content root below, a project with a manifest, and a folder for the content overlay
         class ProjectFolderTest : public ::testing::Test {
@@ -48,6 +53,21 @@ namespace BECore::Tests {
 
             Path InProject(StringView relative) const {
                 return (_project / relative).LexicallyNormal();
+            }
+
+            /// The error of opening the project of the test, empty when it opens
+            String OpenError() const {
+                FileSystem fileSystem;
+                const auto opened = Ask(fileSystem, FlagFor(_project));
+                if (opened) {
+                    return {};
+                }
+                EXPECT_TRUE(fileSystem.GetProjectFolder().Empty());
+                return opened.error();
+            }
+
+            void WriteManifest(StringView attributes) const {
+                WriteFile(_project / "project.xml", Format("<project name=\"Sample\" startScene=\"Menu\" {}/>\n", attributes));
             }
 
             static std::expected<void, String> Ask(FileSystem& fileSystem, StringView argument, const Path& fallback = {}) {
@@ -208,6 +228,64 @@ namespace BECore::Tests {
 
         EXPECT_EQ(fileSystem.GetProjectFolder(), _project.LexicallyNormal());
         EXPECT_FALSE(PathExists(other / "config"));
+    }
+
+    TEST_F(ProjectFolderTest, ContentNewerThanTheProgramReadsIsRefusedWhoeverRecordsIt) {
+        const String newer = "{}"_format(kContentVersion + 1);
+
+        WriteManifest(Format("contentVersion=\"{}\"", newer));
+        EXPECT_NE(OpenError().find("update the editor"), String::npos);
+        EXPECT_NE(OpenError().find(newer), String::npos);
+
+        for (const StringView file : {"config/SceneConfig.xml", "config/nodes/deep/Card.xml"}) {
+            for (const StringView recorded : {"", "contentVersion=\"1\""}) {
+                WriteManifest(recorded);
+                const StringView root = file == "config/SceneConfig.xml" ? "SceneManager" : "node";
+                WriteFile(_project / file, Format("<{} contentVersion=\"{}\"/>\n", root, newer));
+
+                EXPECT_NE(OpenError().find("update the editor"), String::npos) << String(file).c_str();
+
+                RemoveFileIfPresent(_project / file);
+            }
+        }
+    }
+
+    TEST_F(ProjectFolderTest, AnOlderContentFileIsRefusedAndAnOldRecordOverCurrentFilesIsNot) {
+        WriteManifest("contentVersion=\"1\"");
+        WriteFile(_project / "config" / "SceneConfig.xml", SceneText(kContentVersion));
+        EXPECT_EQ(OpenError(), String());
+
+        WriteFile(_project / "config" / "SceneConfig.xml", SceneText(kContentVersion - 1));
+        EXPECT_NE(OpenError().find("migrate.py"), String::npos);
+    }
+
+    TEST_F(ProjectFolderTest, ANewerEngineVersionAndFilesTheLoaderJudgesDoNotRefuse) {
+        WriteManifest("engineVersion=\"999.0.0\" description=\"A game\"");
+        WriteFile(_project / "config" / "UIConfig.xml", "<UIConfig contentVersion=\"999\"/>\n");
+        WriteFile(_project / "config" / "Broken.xml", "<SceneManager contentVersion=\"999\"");
+        WriteFile(_project / "config" / "Odd.xml", "<node contentVersion=\"new\"/>\n");
+
+        EXPECT_EQ(OpenError(), String());
+        EXPECT_EQ(Require(ReadProjectManifest(_project))._description, "A game");
+    }
+
+    TEST_F(ProjectFolderTest, TheStampRecordsThisProgramAndKeepsTheRestOfTheText) {
+        const Path manifest = _project / "project.xml";
+        WriteFile(manifest, "<!-- mine -->\n<project name='Sample'\n         startScene=\"Menu\" contentVersion=\"1\"/>\n");
+
+        ASSERT_TRUE(StampProjectManifest(_project));
+
+        const String expected = Format("<!-- mine -->\n<project name='Sample'\n         startScene=\"Menu\" contentVersion=\"{}\"", kContentVersion);
+        EXPECT_EQ(ReadFile(manifest).find(expected), 0u) << ReadFile(manifest).c_str();
+        const auto read = ReadProjectManifest(_project);
+        EXPECT_EQ(Require(read)._engineVersion, String(kEngineVersion));
+        EXPECT_EQ(Require(read)._contentVersion, kContentVersion);
+
+        const auto writtenAt = GetFileInfo(manifest.View());
+        const String stamped = ReadFile(manifest);
+        ASSERT_TRUE(StampProjectManifest(_project));
+        EXPECT_EQ(ReadFile(manifest), stamped);
+        EXPECT_EQ(GetFileInfo(manifest.View())->modifyTimeNs, writtenAt->modifyTimeNs);
     }
 
 }  // namespace BECore::Tests

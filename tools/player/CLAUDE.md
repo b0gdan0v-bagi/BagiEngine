@@ -16,7 +16,7 @@ An agent makes a project with the MCP tool `project_new` and opens it with `laun
 
 | Path | What |
 |------|------|
-| `project.xml` | the manifest: `<project name="..." startScene="..."/>`. Both are required and read strictly (`BECore/FileSystem/ProjectFolder.h`); a folder without one is no project and the program exits |
+| `project.xml` | the manifest: `<project name="..." startScene="..."/>`, both required, and optionally `engineVersion`, `contentVersion`, `description`; read strictly (`BECore/FileSystem/ProjectFolder.h`). A folder without one is no project and the program exits, as for content of another version (`src/Modules/BECore/FileSystem/CLAUDE.md`, "Project folder") |
 | `config/SceneConfig.xml` | the scenes; it replaces the player's file as a whole |
 | `config/` | node files (`nodes/`), bindings documents and every other config |
 | `assets/` | pictures, sounds, `.ui.xml` screens, scripts (`scripts/*.luau`) |

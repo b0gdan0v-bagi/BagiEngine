@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Config/ContentVersion.h>
 #include <BECore/File/Path.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
@@ -20,12 +21,25 @@ namespace BECore {
     /// The exit code of a program that was asked for a project it cannot open
     inline constexpr int kProjectExitUsage = 2;
 
-    /// The root element of the manifest, `<project name="..." startScene="..."/>`; both attributes are required and not empty
+    /// The root element of the manifest, `<project name="..." startScene="..."/>`; those two are required and not empty
     struct ProjectManifest {
         BE_CLASS(ProjectManifest)
 
         BE_REFLECT_FIELD String _name;
         BE_REFLECT_FIELD PoolString _startScene;
+        /// kEngineVersion of the program that last wrote the project; empty when not recorded
+        BE_REFLECT_FIELD String _engineVersion;
+        /// kContentVersion of the program that last wrote the project
+        BE_REFLECT_FIELD Optional<uint32_t> _contentVersion;
+        BE_REFLECT_FIELD String _description;
+    };
+
+    /// The content versions a project holds; each is kContentVersion when nothing says otherwise
+    struct ProjectContentVersions {
+        /// Of the content files alone: an old record in the manifest over current files asks for no migration
+        uint32_t oldest = kContentVersion;
+        /// Of the content files and the manifest
+        uint32_t newest = kContentVersion;
     };
 
     /**
@@ -36,12 +50,30 @@ namespace BECore {
     std::expected<ProjectManifest, String> ReadProjectManifest(const Path& folder);
 
     /**
+     * @brief The versions of @p manifest and of every content file (IsContentRoot) under `<folder>/config`
+     *
+     * A file that does not parse, or whose version is no number, is left out: the loader reports it.
+     */
+    ProjectContentVersions ReadProjectContentVersions(const Path& folder, const ProjectManifest& manifest);
+
+    /**
+     * @brief Writes kEngineVersion and kContentVersion into the manifest of @p folder, keeping the rest of its text byte for byte
+     *
+     * Writes nothing when both are recorded already.
+     */
+    std::expected<void, String> StampProjectManifest(const Path& folder);
+
+    /**
      * @brief Opens the project the program was asked for: FileSystem::SetProjectFolder() for the folder of `--project=<dir>`, else for
      * @p fallbackFolder when it has a manifest
      *
      * With neither, nothing happens. Call where FileSystem::SetProjectFolder() may be called.
      *
-     * @return an error line for a flag without a value, a folder that does not exist or cannot be a project, or a manifest that does not read
+     * A project with content newer than kContentVersion is refused, and so is one with an older content file. A newer engine version
+     * in the manifest is only a warning: the content version alone says whether the files can be read.
+     *
+     * @return an error line for a flag without a value, a folder that does not exist or cannot be a project, a manifest that does not read,
+     * or content of another version
      */
     std::expected<void, String> OpenProjectFromCommandLine(FileSystem& fileSystem, const CommandLine& commandLine, const Path& fallbackFolder = {});
 
