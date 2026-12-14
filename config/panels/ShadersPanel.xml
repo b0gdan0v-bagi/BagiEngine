@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<PanelAsset id="Shaders" title="Shaders" command="view.shaders" open="false" width="760" height="320">
+  <sources>
+    <item name="shaders" model="ShadersPanelModel"/>
+  </sources>
+  <elements>
+    <element type="PanelEmptyState" id="allBuild" icon="check-check" text="All shaders build" visible="!shaders.hasProblems"/>
+    <element type="PanelTable" id="problems" source="shaders.problems" visible="shaders.hasProblems">
+      <columns>
+        <item type="Text" id="shader" title="Shader" field="shader"/>
+        <item type="Text" id="place" title="Place" field="place" tooltipField="location"/>
+        <item type="Text" id="message" title="Error" field="message"/>
+        <item type="Button" id="open" icon="file-text" tooltip="Open the file at this line, with the command of Preferences, Open files with" command="shaders.open" argument="location" enableField="canOpen"/>
+      </columns>
+    </element>
+  </elements>
+</PanelAsset>

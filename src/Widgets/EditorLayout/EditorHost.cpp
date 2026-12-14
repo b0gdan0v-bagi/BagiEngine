@@ -12,9 +12,9 @@ namespace BECore {
 
         /// What a browser cannot do: a command id, or with a trailing dot every command whose id starts so.
         /// Generate needs the art service and ComfyUI as processes, Export the build tools as processes, File changes a watch of the project's files, the
-        /// Chrome trace a file to open, a page opens no control link to attach with, and a saved picture of the viewport would be gone at the next reload
-        constexpr StringView kNotInBrowser[] = {"view.generate", "artgen.",        "view.export", "export.", "view.fileChanges",
-                                                "fileChanges.",  "profiler.trace", "view.attach", "remote.", "viewport.capture"};
+        /// Chrome trace a file to open, Shaders a compiler and another program, a page opens no control link to attach with, and a saved picture of the viewport would be gone at the next reload
+        constexpr StringView kNotInBrowser[] = {"view.generate",  "artgen.",     "view.export", "export.",          "view.fileChanges", "fileChanges.",
+                                                "profiler.trace", "view.attach", "remote.",     "viewport.capture", "view.shaders",     "shaders."};
 
         /// What only a browser has, matched like kNotInBrowser: the commands of the page's edit layer, a folder of the page's own file system that the page keeps in IndexedDB
         constexpr StringView kOnlyInBrowser[] = {"editLayer."};

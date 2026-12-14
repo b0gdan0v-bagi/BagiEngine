@@ -138,6 +138,10 @@ namespace BECore {
         inline constexpr auto kViewFileChanges = "view.fileChanges"_intern;
         inline constexpr auto kViewSpriteLibrary = "view.spriteLibrary"_intern;
         inline constexpr auto kViewViewport = "view.viewport"_intern;
+        /// Show and hide the Shaders panel (the `command` of its asset), and the open button of its rows: the argument is the row's `location`, and
+        /// ShadersPanelModel runs it only while its panel is open
+        inline constexpr auto kViewShaders = "view.shaders"_intern;
+        inline constexpr auto kShadersOpen = "shaders.open"_intern;
         /// Shows and hides the Attach panel (editing a running game): the `command` of config/panels/AttachPanel.xml
         inline constexpr auto kViewAttach = "view.attach"_intern;
         /// The Attach panel's buttons (config/panels/AttachPanel.xml names them). AttachPanelModel owns them and runs them only while its panel is open; none takes an argument.

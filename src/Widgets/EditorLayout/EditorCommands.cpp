@@ -79,6 +79,8 @@ namespace BECore {
                 {kViewFileChanges, "File Changes", std::nullopt, true},
                 {kViewSpriteLibrary, "Sprite Library", std::nullopt, true},
                 {kViewViewport, "Viewport", std::nullopt, true},
+                {kViewShaders, "Shaders", std::nullopt, true},
+                {kShadersOpen, "Shaders: Open File", std::nullopt, false},
                 {kViewAssetBrowser, "Asset Browser", std::nullopt, true},
                 {kViewGenerate, "Generate Art", std::nullopt, true},
                 {kViewAttach, "Attach to a Running Game", std::nullopt, true},
