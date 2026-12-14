@@ -1,6 +1,6 @@
 # Migrate (BECore)
 
-Rewrites content files to the format the engine reads. Here: the lossless XML model a step edits (`XmlTextDocument.h`; `XmlTextParser.h` is its own), the step API and registry, and what they do to one file in memory. The engine's steps, the folder run and the command are `tools/migrate` (Python, `tools/migrate/CLAUDE.md`).
+Rewrites content files to the format the engine reads. Here: the lossless XML model a step edits (`XmlTextDocument.h`; `XmlTextParser.h` is its own), the step API and registry, the engine's steps (`Steps/`), and what they do to one file in memory. The folder run, the command and the steps a project is migrated by are `tools/migrate` (Python, `tools/migrate/CLAUDE.md`).
 
 ## Steps
 
@@ -9,6 +9,18 @@ Rewrites content files to the format the engine reads. Here: the lossless XML mo
 - **`MigrationRegistry::Create`** refuses, naming the step and its `origin`: a gap, two steps from one version, a repeated name, a game's step on the engine's track. The engine's track runs first.
 - **`ProcessContentFile` / `ProcessManifest`** (`MigrationFile.h`) touch no file: the caller writes `after`, which is there only when every step succeeded and the file changes. Holding back the stamp of a manifest whose content files failed is the caller's too.
 - Tests `tests/BECore/MigrationRegistryTest.cpp`, `MigrationFileTest.cpp`.
+
+## The engine's steps
+
+Each source file says what its step rewrites and refuses. A step is frozen: it writes what was right for its version and does not follow a later change of a component.
+
+| From | Step | Source |
+|------|------|--------|
+| 1 | `ui-button-to-components` | `Steps/S0001UIButtonToComponents.cpp` |
+| 2 | `ui-group-children-to-components` | `Steps/S0002UIGroupChildrenToComponents.cpp` |
+
+- `Steps/ButtonComposer` is the mapping both share; `Steps/StepFunctions.h` declares what `EngineSteps.cpp` lists.
+- Tests `tests/BECore/MigrationStep*Test.cpp` over the fixture pairs of `tools/migrate/tests/fixtures/` (`tests/Common/MigrationFixtures.h`).
 
 ## The text model
 

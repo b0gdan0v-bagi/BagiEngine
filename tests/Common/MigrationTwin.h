@@ -25,6 +25,7 @@
 #include <BECore/Utils/FunctionRef.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/MigrationFixtures.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/TestFiles.h>
@@ -44,8 +45,8 @@
 namespace BECore::Tests::MigrationTwin {
 
     /*
-     * What the tests of the migration steps share (`ContentMigrationAfterTest.cpp`): the fixture folders of `tools/migrate/tests/fixtures/<step>/`, a content file read as a scene
-     * manager, the pointer helpers, and a fixture class that loads a screen into canvases on a `RecordingRenderer`. A test loads a final `.after.xml` and checks the composed form on its own.
+     * What the tests of the migrated content share (`ContentMigrationAfterTest.cpp`): a content file read as a scene manager, the pointer helpers, and a fixture class that loads a
+     * screen into canvases on a `RecordingRenderer`. A test loads a final `.after.xml` and checks the composed form on its own; the fixture folders are `MigrationFixtures.h`'s.
      */
 
     inline constexpr float kLargeWidth = 1280.0f;
@@ -58,28 +59,6 @@ namespace BECore::Tests::MigrationTwin {
     inline constexpr float kTouchSize = 48.0f;
     inline constexpr float kOutside = -100.0f;  // a point on no element, to park the pointer
     inline constexpr const char* kNodeSceneName = "Main";
-
-    inline Path FixtureFolder(const char* step) {
-        return Path(__FILE__).Parent().Parent().Parent() / "tools" / "migrate" / "tests" / "fixtures" / step;
-    }
-
-    /// The names of the cases of a fixture folder: every `<case>.before.xml` that has an `<case>.after.xml`, sorted
-    inline Vector<String> CaseNames(const Path& folder) {
-        Vector<String> names;
-        const StringView suffix = ".before.xml";
-        const auto walked = WalkDirectory(folder, WalkMode::Folder, [&](StringView file, FileKind) {
-            if (file.size() > suffix.size() && file.substr(file.size() - suffix.size()) == suffix) {
-                const String name(file.substr(0, file.size() - suffix.size()));
-                if (PathExists(folder / Format("{}.after.xml", name))) {
-                    names.push_back(name);
-                }
-            }
-            return true;
-        });
-        EXPECT_TRUE(walked.has_value()) << folder.CStr() << ": " << (walked ? "" : walked.error().c_str());
-        std::sort(names.begin(), names.end());
-        return names;
-    }
 
     /// A content file as a scene manager the loader reads: a `SceneManager` is itself, a `node` goes into a scene of its own.
     /// A malformed file (an unclosed declaration or comment) fails the case and is handed back as it is
