@@ -10,6 +10,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
+#include <Common/ArtGenTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/GlbBuilder.h>
 #include <Common/JsonDoc.h>
@@ -26,21 +27,6 @@
 namespace BECore::Tests {
 
     namespace {
-
-        /// A file of @p triangles triangles with no normals, so the engine holds three vertices for each
-        String ModelBytes(size_t triangles) {
-            Vector<float> positions;
-            for (size_t i = 0; i < triangles; ++i) {
-                const float x = static_cast<float>(i);
-                for (const float value : {x, 0.0f, 0.0f, x + 1.0f, 0.0f, 0.0f, x, 1.0f, 0.0f}) {
-                    positions.push_back(value);
-                }
-            }
-            GlbBuilder glb;
-            const uint32_t accessor = glb.Accessor<float>("VEC3", Span<const float>(positions.data(), positions.size()));
-            const Vector<uint8_t> bytes = glb.Build(Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}}}}]}}],"nodes":[{{"mesh":0}}])", accessor));
-            return String(reinterpret_cast<const char*>(bytes.data()), bytes.size());
-        }
 
         uint32_t TrianglesOf(const ModelRendererComponent& renderer) {
             const ModelResource& model = Require(renderer.GetModel().Get());
@@ -71,7 +57,7 @@ namespace BECore::Tests {
             MakeDirectory(folder / "assets");
             source = folder / "out" / "rook_7.glb";
             provenance = folder / "out" / "rook_7.artgen.json";
-            WriteFile(source, ModelBytes(2));
+            WriteFile(source, MakeTriangleModelBytes(2));
             WriteFile(provenance, R"({"seed": 7, "subject": "rook"})");
         }
 
@@ -185,7 +171,7 @@ namespace BECore::Tests {
         EXPECT_EQ(renderer._model.ToStringView(), kRookPath);
         EXPECT_EQ(TrianglesOf(renderer), 2u);
 
-        WriteFile(source, ModelBytes(5));
+        WriteFile(source, MakeTriangleModelBytes(5));
         const auto second = AcceptModelForControl(variant, "rook", nullptr);
         ASSERT_TRUE(second.has_value()) << second.error().message.c_str();
         EXPECT_EQ(Require(second->reloadedModels), 1u);

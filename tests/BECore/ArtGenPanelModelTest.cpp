@@ -16,6 +16,7 @@
 #include <Widgets/ArtGen/ArtGenDrag.h>
 #include <Widgets/ArtGen/ArtGenPanelModel.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
+#include <Widgets/AssetInspector/ModelPreview.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <gtest/gtest.h>
 
@@ -81,6 +82,11 @@ namespace BECore::Tests {
             return PaidPollWith(R"("state":"ready","reason":"")", R"("state":"no_key","reason":"set GEMINI_API_KEY")");
         }
 
+        /// The game's preset `crate` of a workflow that makes models
+        constexpr StringView kModelPoll =
+            R"({"generator":"fake","presets":[{"kind":"model","name":"crate","preset":{"preset":1,"prompt":"a {subject}","title":"Crate","workflow":"mesh_basic"},"source":"game","title":"crate"}],)"
+            R"("state":"ready","workflows":[{"inputs":{},"kind":"model","name":"mesh_basic","source":"engine"}]})";
+
         /// A report of the service about the setup or run @p id with the members @p members
         String Report(uint32_t id, StringView members) {
             return Format(R"({{"id":{},{}}})", id, members);
@@ -124,6 +130,24 @@ namespace BECore::Tests {
             ArtGenAcceptAnswer reply;
             reply.clip = target.clip.empty() ? Format("assets/artgen/{}.wav", target.name) : target.clip;
             reply.reloadedSources = 0;
+            return reply;
+        }
+
+        /// What the fake model acceptor was called with
+        struct ModelAcceptCall {
+            int64_t seed = -1;
+            String name;
+            int calls = 0;
+        };
+        ModelAcceptCall gModelAccepted;
+
+        std::expected<ArtGenAcceptAnswer, ControlError> FakeModelAcceptor(const ArtGenVariant& variant, StringView name, SceneNode* /*node*/) {
+            gModelAccepted.seed = variant.seed;
+            gModelAccepted.name = String(name);
+            ++gModelAccepted.calls;
+            ArtGenAcceptAnswer reply;
+            reply.model = Format("assets/artgen/{}.glb", name);
+            reply.reloadedModels = 1;
             return reply;
         }
 
@@ -1174,6 +1198,68 @@ namespace BECore::Tests {
 
         Pick(1);
         EXPECT_TRUE(Accept().hasMessage) << "picking the same variant keeps the answer";
+    }
+
+    TEST_F(ArtGenPanelModelTest, ARunOfModelsIsListedPreviewedAndAcceptedByName) {
+        const TempGame game;
+        session.SetModelAcceptor(&FakeModelAcceptor);
+        gModelAccepted = ModelAcceptCall{};
+        Call("artgen_poll", kModelPoll);
+        EXPECT_TRUE(Preset().isModel);
+        EXPECT_FALSE(Preset().isAudio);
+        EXPECT_FALSE(RunView().images) << "no reference for a model";
+
+        const Path crate = game.Root() / "crate.glb";
+        const Path broken = game.Root() / "broken.glb";
+        WriteFile(crate, MakeTriangleModelBytes(2));
+        WriteFile(broken, "not a model");
+        const uint32_t id = Require(session.Request("crate", "Old Crate", 2, Optional<int64_t>(1)));
+        Call("artgen_poll", kModelPoll);
+        Call("artgen_progress", Report(id, R"("image":0,"step":5,"steps":25)"));
+        EXPECT_EQ(RunView().progressText, "model 1 of 2, step 5 of 25") << "said before the first file";
+        Call("artgen_image", Report(id, Format(R"("kind":"model","path":"{}","seed":1)", crate.View())));
+        Call("artgen_image", Report(id, Format(R"("kind":"model","path":"{}","seed":2)", broken.View())));
+        Call("artgen_done", Report(id, R"("status":"ok")"));
+        EXPECT_TRUE(RunView().hasModels);
+        EXPECT_FALSE(RunView().hasImages);
+        EXPECT_EQ(RunView().doneText, "2 model(s) of \"Old Crate\"");
+
+        const auto& rows = model.GetModelSlot().GetRows();
+        ASSERT_EQ(rows.size(), 2u);
+        EXPECT_EQ(rows[0].counts.triangles, 2u);
+        EXPECT_TRUE(rows[0].error.empty());
+        EXPECT_FALSE(rows[1].error.empty());
+        EXPECT_EQ(model.GetModelSlot().GetPreview(), nullptr) << "nothing is picked";
+
+        Pick(1);
+        EXPECT_EQ(Accept().sprite, "old_crate");
+        ModelPreview* const preview = model.GetModelSlot().GetPreview();
+        ASSERT_NE(preview, nullptr);
+        EXPECT_EQ(Require(preview->GetData()).meshes.size(), 1u);
+        Pick(2);
+        model.Update();
+        EXPECT_EQ(model.GetModelSlot().GetPreview(), nullptr);
+        EXPECT_FALSE(model.GetModelSlot().GetPreviewProblem().empty());
+
+        Pick(1);
+        model.Update();
+        model.GetMutableView().accept.sprite = "bad name";
+        Run(EditorCommandIds::kArtGenAccept, ArtGenPanelArgs::kModel);
+        EXPECT_EQ(gModelAccepted.calls, 0);
+        model.GetMutableView().accept.sprite = "crate";
+        Run(EditorCommandIds::kArtGenAccept, ArtGenPanelArgs::kModel);
+        EXPECT_EQ(gModelAccepted.calls, 1);
+        EXPECT_EQ(gModelAccepted.seed, 1);
+        EXPECT_EQ(gModelAccepted.name, "crate");
+        EXPECT_EQ(Accept().message, "Accepted as assets/artgen/crate.glb; 1 model(s) reloaded");
+        EXPECT_FALSE(Accept().hasAccepted) << "a model is no picture to start the next run from";
+
+        Call("artgen_poll", kCatalogPoll);
+        RunWithImages({game.SavePng("a.png", true)});
+        model.Update();
+        EXPECT_FALSE(RunView().hasModels);
+        EXPECT_TRUE(model.GetModelSlot().GetRows().empty()) << "the run was replaced";
+        EXPECT_EQ(model.GetModelSlot().GetPreview(), nullptr);
     }
 
     TEST_F(ArtGenPanelModelTest, ADroppedVariantIsAnsweredWhileThePanelIsClosed) {

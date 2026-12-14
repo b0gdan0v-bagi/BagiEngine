@@ -179,6 +179,11 @@ namespace BECore {
         } else {
             DropSounds();
         }
+        if (_view.run.hasModels && !_view.run.isSetJob) {
+            _models.Sync(session.GetRun(), _selectedSeed);
+        } else {
+            _models.Drop();
+        }
         UpdateSoundAccept();
 
         const ControlServerStatus control = ControlStatus();

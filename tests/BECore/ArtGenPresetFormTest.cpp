@@ -269,6 +269,19 @@ namespace BECore::Tests {
         EXPECT_FALSE(Has(form.ToJsonText(), "provider"));
     }
 
+    TEST(ArtGenPresetFormTest, AModelWorkflowDropsWhatAModelPresetRefuses) {
+        ArtGenPresetForm form;
+        form.Load(WoodPreset({{"accept", R"({"trim":false})"}, {"atlas", R"("pieces")"}, {"checks", "false"}, {"reference", R"({"mode":"init","image":"a.png"})"}, {"regenerate", R"({"extra":2})"}}));
+        ArtGenWorkflow mesh = Workflow("mesh", false);
+        mesh.kind = "model";
+        form.SetWorkflow("mesh", &mesh);
+        const String text = form.ToJsonText();
+        for (const char* key : {"accept", "atlas", "checks", "reference", "regenerate", "size"}) {
+            EXPECT_FALSE(Has(text, key)) << key;
+        }
+        EXPECT_TRUE(Has(text, "note")) << "a key that is nobody's stays";
+    }
+
     TEST(ArtGenPresetFormTest, AProviderWithoutWorkflowsDropsWhatItCannotTake) {
         const ArtGenPreset preset = WoodPreset({{"reference", R"({"mode":"style","image":"a.png","moreImages":["b.png","c.png","d.png"],"weight":null})"}});
         ArtGenPresetForm form;

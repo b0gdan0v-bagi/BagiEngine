@@ -12,6 +12,7 @@ namespace BECore {
 
         constexpr StringView kShapeMode = "structure";
         constexpr StringView kUseOnSelectedTip = "Put the sprite on the SpriteRendererComponent of the node selected in the Scene Editor";
+        constexpr StringView kModelUseOnSelectedTip = "Put the model on the ModelRendererComponent of the node selected in the Scene Editor";
         constexpr StringView kSelectANodeTip = "Select a node in the Scene Editor first";
         constexpr StringView kNothingDrawn = "Nothing is drawn: Accept would refuse this picture";
         constexpr StringView kPlaceholderName = "<name>";
@@ -37,13 +38,22 @@ namespace BECore {
         _view.accept.useOnSelectedTip = String(kSelectANodeTip);
     }
 
-    bool ArtGenPanelModel::PresetMakesImages() const {
+    StringView ArtGenPanelModel::PresetKind() const {
+        StringView kind;
         if (const ArtGenWorkflow* workflow = FormWorkflow()) {
-            return StringView(workflow->kind) != kKindAudio;
+            kind = StringView(workflow->kind);
+        } else if (const ArtGenProvider* provider = FormProvider(); provider != nullptr && provider->capabilities.kinds.size() == 1) {
+            // Without a workflow only a provider of one kind says which
+            kind = StringView(provider->capabilities.kinds.front());
         }
-        // Without a workflow only a provider of sounds alone says so
-        const ArtGenProvider* provider = FormProvider();
-        return provider == nullptr || provider->capabilities.kinds.size() != 1 || StringView(provider->capabilities.kinds.front()) != kKindAudio;
+        if (kind == kKindAudio) {
+            return kKindAudio;
+        }
+        return kind == kKindModel ? kKindModel : kKindImage;
+    }
+
+    bool ArtGenPanelModel::PresetMakesImages() const {
+        return PresetKind() == kKindImage;
     }
 
     void ArtGenPanelModel::RunReference(StringView argument) {
@@ -236,12 +246,16 @@ namespace BECore {
         view.setJobText = view.isSetJob ? Format("job {} of set {} (see the Set tab)", run.jobName, run.setName) : String();
         const int32_t made = static_cast<int32_t>(run.variants.size()) - run.keptVariants;
         view.progress = run.GetFraction();
-        view.progressText = run.state == ArtGenRunState::Running ? Format("image {} of {}, step {} of {}", made + 1, run.count, run.step, run.steps) : String();
-        view.doneText = run.state == ArtGenRunState::Done ? Format("{} image(s) of \"{}\"", run.variants.size(), run.subject) : String();
-        view.failedText = run.state == ArtGenRunState::Failed ? Format("Failed: {}", run.error) : String();
-        view.cancelledText = run.state == ArtGenRunState::Cancelled ? Format("Cancelled; {} image(s) kept", run.variants.size()) : String();
         view.hasSounds = std::any_of(run.variants.begin(), run.variants.end(), [](const ArtGenVariant& variant) { return variant.IsAudio(); });
-        view.hasImages = !view.hasSounds && !run.variants.empty();
+        view.hasModels = std::any_of(run.variants.begin(), run.variants.end(), [](const ArtGenVariant& variant) { return variant.IsModel(); });
+        view.hasImages = !view.hasSounds && !view.hasModels && !run.variants.empty();
+        // Before the first file the run says no kind; the preset it was sent with does
+        const bool models = view.hasModels || (run.variants.empty() && PresetKind() == kKindModel);
+        const char* const noun = models ? "model" : "image";
+        view.progressText = run.state == ArtGenRunState::Running ? Format("{} {} of {}, step {} of {}", noun, made + 1, run.count, run.step, run.steps) : String();
+        view.doneText = run.state == ArtGenRunState::Done ? Format("{} {}(s) of \"{}\"", run.variants.size(), noun, run.subject) : String();
+        view.failedText = run.state == ArtGenRunState::Failed ? Format("Failed: {}", run.error) : String();
+        view.cancelledText = run.state == ArtGenRunState::Cancelled ? Format("Cancelled; {} {}(s) kept", run.variants.size(), noun) : String();
     }
 
     void ArtGenPanelModel::UpdateAccept() {
@@ -249,9 +263,10 @@ namespace BECore {
         ArtGenAcceptView& view = _view.accept;
         const ArtGenVariant* variant = _selectedSeed ? session.FindVariant(*_selectedSeed) : nullptr;
         const bool haveNode = session.GetSelectedNodeIfAlive() != nullptr;
-        if (haveNode != view.haveNode) {
-            view.haveNode = haveNode;
-            view.useOnSelectedTip = String(haveNode ? kUseOnSelectedTip : kSelectANodeTip);
+        view.haveNode = haveNode;
+        const StringView nodeTip = !haveNode ? kSelectANodeTip : (variant != nullptr && variant->IsModel() ? kModelUseOnSelectedTip : kUseOnSelectedTip);
+        if (StringView(view.useOnSelectedTip) != nodeTip) {
+            view.useOnSelectedTip = String(nodeTip);
         }
         if (!haveNode) {
             view.useOnSelected = false;
@@ -268,7 +283,7 @@ namespace BECore {
             view.hasMessage = !_acceptMessage.empty();
             view.messageStyle = _acceptFailed ? PanelTextStyle::Error : PanelTextStyle::Success;
         }
-        if (variant != nullptr && !variant->IsAudio()) {
+        if (variant != nullptr && !variant->IsAudio() && !variant->IsModel()) {
             RefreshAcceptSummary(session.GetRun(), *variant);
         }
     }
@@ -317,6 +332,10 @@ namespace BECore {
             AcceptSound();
             return;
         }
+        if (argument == ArtGenPanelArgs::kModel) {
+            AcceptModel();
+            return;
+        }
         if (argument != ArtGenPanelArgs::kImage || !_selectedSeed) {
             return;
         }
@@ -327,6 +346,20 @@ namespace BECore {
         const ArtGenImageSettings settings = _form.GetImageAccept();
         const bool useOnSelected = view.useOnSelected && GetSession().GetSelectedNodeIfAlive() != nullptr;
         NoteImageAccepted(StringView(view.sprite), GetSession().Accept(*_selectedSeed, StringView(view.sprite), useOnSelected, &settings));
+    }
+
+    void ArtGenPanelModel::AcceptModel() {
+        const ArtGenVariant* variant = _selectedSeed ? GetSession().FindVariant(*_selectedSeed) : nullptr;
+        const ArtGenAcceptView& view = _view.accept;
+        if (variant == nullptr || !variant->IsModel() || !IsValidSpriteName(StringView(view.sprite))) {
+            return;
+        }
+        const bool useOnSelected = view.useOnSelected && GetSession().GetSelectedNodeIfAlive() != nullptr;
+        const auto result = GetSession().AcceptModel(*_selectedSeed, StringView(view.sprite), useOnSelected);
+        _acceptStale = true;
+        _acceptFailed = !result.has_value();
+        _acceptedSprite.clear();
+        _acceptMessage = result ? Format("Accepted as {}; {} model(s) reloaded", result->model.value_or(String()), result->reloadedModels.value_or(0)) : result.error().message;
     }
 
     void ArtGenPanelModel::OnVariantDropped(const ArtGenVariantDropEvent& event) {
@@ -399,7 +432,7 @@ namespace BECore {
         }
         if (const Optional<int64_t> seed = std::exchange(_referenceSeed, Optional<int64_t>())) {
             const ArtGenVariant* variant = session.FindVariant(*seed);
-            if (variant != nullptr && !variant->IsAudio()) {
+            if (variant != nullptr && !variant->IsAudio() && !variant->IsModel()) {
                 if (auto reference = ArtGenReferenceOfVariant(StringView(session.GetGameRoot()), kKindImage, StringView(variant->path))) {
                     session.SetReferenceSlot(std::move(*reference));
                 }
@@ -419,8 +452,8 @@ namespace BECore {
         auto& resources = CoreManager::GetResourceManager();
         while (_thumbnails.size() < run.variants.size()) {
             const ArtGenVariant& variant = run.variants[_thumbnails.size()];
-            // A sound has no picture: its slot stays empty and the grid draws a sound tile (playing it is the sound list's)
-            _thumbnails.push_back(variant.IsAudio() ? ResourceHandle<ITexture>() : resources.Load<ITexture>(StringView(variant.path.data(), variant.path.size())));
+            // A sound and a model have no picture, so their slot stays empty: each kind has a list of its own
+            _thumbnails.push_back(variant.IsAudio() || variant.IsModel() ? ResourceHandle<ITexture>() : resources.Load<ITexture>(StringView(variant.path.data(), variant.path.size())));
             _thumbnailPaths.push_back(variant.path);
             // Read once with the thumbnail: the service's image report carries no verdict, its provenance file does
             _verdicts.push_back(variant.IsAudio() ? ArtGenVerdict() : ReadArtGenVerdict(Path(variant.provenancePath)));

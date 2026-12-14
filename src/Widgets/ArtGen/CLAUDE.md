@@ -21,7 +21,7 @@ The editor's **Generate** panel (`config/panels/GeneratePanel.xml` over `ArtGenP
 | `ArtGenLaunch.{h,cpp}` | Start the service: finds the bridge of the engine checkout among the content roots and starts it |
 | `ArtGenDrag.{h,cpp}` | The payload, rules and event of dragging a variant out: the contract of every panel that takes one |
 | `ArtGenPanelModel.{h,cpp}`, `ArtGenPanel{Preset,Run,Sound}.cpp` | The panel's model, no ImGui: the view the asset binds (`art.<section>.<field>`), the `artgen.*` commands, the form, thumbnails, sounds |
-| `ArtGenPanelSlots.{h,cpp}` | The slots of the asset: `artgenWorkflowInputs`, `artgenReferencePicture`, `artgenVariants`, `artgenSounds`, `artgenSetTab` |
+| `ArtGenPanelSlots.{h,cpp}` | The slots of the asset: `artgenWorkflowInputs`, `artgenReferencePicture`, `artgenVariants`, `artgenSounds`, `artgenModels`, `artgenSetTab` |
 
 ## The contract
 

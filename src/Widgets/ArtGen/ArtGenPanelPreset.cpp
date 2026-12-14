@@ -293,8 +293,9 @@ namespace BECore {
         for (size_t i = 0; i < status.presets.size(); ++i) {
             const ArtGenPreset& preset = status.presets[i];
             ArtGenComboRow& row = view.rows.emplace_back();
-            row.label = Format("{}{}{}  ({}{})", preset.error.empty() ? "" : ICON_LC_CIRCLE_ALERT " ", StringView(preset.kind) == kKindAudio ? ICON_LC_AUDIO_LINES " " : "", preset.title, preset.name,
-                               StringView(preset.source) == kEngineSource ? ", engine" : "");
+            const char* const kindIcon = StringView(preset.kind) == kKindAudio ? ICON_LC_AUDIO_LINES " " : (StringView(preset.kind) == kKindModel ? ICON_LC_BOX " " : "");
+            row.label =
+                Format("{}{}{}  ({}{})", preset.error.empty() ? "" : ICON_LC_CIRCLE_ALERT " ", kindIcon, preset.title, preset.name, StringView(preset.source) == kEngineSource ? ", engine" : "");
             row.enabled = !preset.data.empty();
             row.tooltip = preset.error;
             if (!empty && preset.name == _form.GetBaseName()) {
@@ -335,7 +336,8 @@ namespace BECore {
         view.unknownWorkflow = view.usesWorkflows && workflow == nullptr;
         view.unknownWorkflowText = view.unknownWorkflow ? Format("The service does not know the workflow '{}'", _form.GetWorkflow()) : String();
         view.hasSettings = !empty && (view.usesWorkflows ? workflow != nullptr : provider != nullptr);
-        view.isAudio = !PresetMakesImages();
+        view.isAudio = PresetKind() == kKindAudio;
+        view.isModel = PresetKind() == kKindModel;
         RefreshSize(provider, workflow);
 
         const ArtGenImageSettings& settings = _form.GetImageAccept();

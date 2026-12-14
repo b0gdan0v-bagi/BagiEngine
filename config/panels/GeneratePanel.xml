@@ -97,7 +97,7 @@
           </elements>
         </element>
         <element type="PanelSlot" id="workflowInputs" name="artgenWorkflowInputs"/>
-        <element type="PanelSection" id="presetAccept" title="Accept (image)" look="Tree" defaultOpen="false" visible="!art.preset.isAudio">
+        <element type="PanelSection" id="presetAccept" title="Accept (image)" look="Tree" defaultOpen="false" visible="!art.preset.isAudio and !art.preset.isModel">
           <elements>
             <element type="PanelCheckbox" id="presetTrim" bind="art.preset.accept.trim" text="Trim to the drawn object" tooltip="Cut the file to the box of what is drawn (alpha above the haze). A set is cut to the box of all its pictures together, so a pawn stays smaller than a king"/>
             <element type="PanelNumber" id="presetPadding" bind="art.preset.accept.padding" slider="true" min="0" max="25" unit="%" width="10" text="Padding" enableWhen="art.preset.accept.trim" tooltip="The margin kept around the drawn box, in percent of its longer side"/>
@@ -109,7 +109,7 @@
             </element>
           </elements>
         </element>
-        <element type="PanelSection" id="presetReference" title="Reference" look="Tree" defaultOpen="false" visible="!art.preset.isAudio">
+        <element type="PanelSection" id="presetReference" title="Reference" look="Tree" defaultOpen="false" visible="!art.preset.isAudio and !art.preset.isModel">
           <elements>
             <element type="PanelText" id="presetRefNote" text="The reference saved with this preset. A Generate or Queue with a filled slot above replaces it for that run." style="Disabled" wrap="true"/>
             <element type="PanelText" id="presetRefUnreadable" text="The preset's reference is not readable (needs a mode and an image, a weight a number, moreImages a list of paths); it is kept as it is until it is replaced or removed." style="Warning" wrap="true" visible="art.presetRef.unreadable"/>
@@ -192,37 +192,48 @@
             <element type="PanelText" id="runBudget" icon="circle-alert" bind="art.run.budgetText" style="Warning" wrap="true" visible="art.run.hasBudgetNote"/>
             <element type="PanelText" id="runSpent" bind="art.run.spentText" visible="art.run.hasSpent"/>
 
-            <element type="PanelText" id="pickImage" text="Click an image to accept it into the game" style="Disabled" visible="!art.run.isSetJob and art.run.state != Idle and !art.run.hasSounds and !art.accept.hasPick"/>
-            <element type="PanelSeparator" id="imageAcceptLine" title="Accept" visible="!art.run.isSetJob and art.run.state != Idle and !art.run.hasSounds and art.accept.hasPick"/>
-            <element type="PanelText" id="imageSeed" bind="art.accept.seedText" style="Disabled" mono="true" visible="!art.run.isSetJob and art.run.state != Idle and !art.run.hasSounds and art.accept.hasPick"/>
-            <element type="PanelCheckbox" id="acceptTrim" bind="art.preset.accept.trim" text="Trim to the drawn object" visible="!art.run.isSetJob and art.run.state != Idle and !art.run.hasSounds and art.accept.hasPick" tooltip="Cut the file to the box of what is drawn (alpha above the haze). A set is cut to the box of all its pictures together, so a pawn stays smaller than a king"/>
-            <element type="PanelNumber" id="acceptPadding" bind="art.preset.accept.padding" slider="true" min="0" max="25" unit="%" width="10" text="Padding" enableWhen="art.preset.accept.trim" visible="!art.run.isSetJob and art.run.state != Idle and !art.run.hasSounds and art.accept.hasPick" tooltip="The margin kept around the drawn box, in percent of its longer side"/>
-            <element type="PanelRow" id="acceptMaxSizeRow" visible="!art.run.isSetJob and art.run.state != Idle and !art.run.hasSounds and art.accept.hasPick">
+            <element type="PanelText" id="pickImage" text="Click an image to accept it into the game" style="Disabled" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasImages and !art.accept.hasPick"/>
+            <element type="PanelSeparator" id="imageAcceptLine" title="Accept" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasImages and art.accept.hasPick"/>
+            <element type="PanelText" id="imageSeed" bind="art.accept.seedText" style="Disabled" mono="true" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasImages and art.accept.hasPick"/>
+            <element type="PanelCheckbox" id="acceptTrim" bind="art.preset.accept.trim" text="Trim to the drawn object" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasImages and art.accept.hasPick" tooltip="Cut the file to the box of what is drawn (alpha above the haze). A set is cut to the box of all its pictures together, so a pawn stays smaller than a king"/>
+            <element type="PanelNumber" id="acceptPadding" bind="art.preset.accept.padding" slider="true" min="0" max="25" unit="%" width="10" text="Padding" enableWhen="art.preset.accept.trim" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasImages and art.accept.hasPick" tooltip="The margin kept around the drawn box, in percent of its longer side"/>
+            <element type="PanelRow" id="acceptMaxSizeRow" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasImages and art.accept.hasPick">
               <elements>
                 <element type="PanelCombo" id="acceptMaxSize" bind="art.preset.accept.maxSizeIndex" items="art.preset.accept.maxSizes" previewBind="art.preset.accept.maxSizeText" width="10" text="Max size" tooltip="The longer side of the file in pixels; a bigger picture is scaled down, a smaller one is never scaled up"/>
                 <element type="PanelButton" id="acceptDefaults" icon="rotate-ccw" text="Defaults" command="artgen.preset" argument="acceptDefaults" visible="art.preset.accept.overridden" tooltip="Back to the defaults of Accept; the preset file then has no accept key"/>
               </elements>
             </element>
-            <element type="PanelText" id="acceptSummary" bind="art.accept.summary" style="Disabled" mono="true" visible="!art.run.isSetJob and !art.run.hasSounds and art.accept.hasPick and art.accept.hasSummary and art.accept.summaryStyle != Error"/>
-            <element type="PanelText" id="acceptSummaryError" bind="art.accept.summary" style="Error" mono="true" visible="!art.run.isSetJob and !art.run.hasSounds and art.accept.hasPick and art.accept.hasSummary and art.accept.summaryStyle == Error"/>
-            <element type="PanelInput" id="sprite" bind="art.accept.sprite" hint="white_knight" text="Sprite" visible="!art.run.isSetJob and art.run.state != Idle and !art.run.hasSounds and art.accept.hasPick" tooltip="The TextureLibrary name; the file goes to assets/artgen/&lt;name&gt;.png with its .artgen.json"/>
-            <element type="PanelCheckbox" id="imageUseOnSelected" bind="art.accept.useOnSelected" text="Use on the selected node" enableWhen="art.accept.haveNode" tooltipBind="art.accept.useOnSelectedTip" visible="!art.run.isSetJob and art.run.state != Idle and !art.run.hasSounds and art.accept.hasPick"/>
-            <element type="PanelRow" id="acceptImageRow" visible="!art.run.isSetJob and art.run.state != Idle and !art.run.hasSounds and art.accept.hasPick">
+            <element type="PanelText" id="acceptSummary" bind="art.accept.summary" style="Disabled" mono="true" visible="!art.run.isSetJob and art.run.hasImages and art.accept.hasPick and art.accept.hasSummary and art.accept.summaryStyle != Error"/>
+            <element type="PanelText" id="acceptSummaryError" bind="art.accept.summary" style="Error" mono="true" visible="!art.run.isSetJob and art.run.hasImages and art.accept.hasPick and art.accept.hasSummary and art.accept.summaryStyle == Error"/>
+            <element type="PanelInput" id="sprite" bind="art.accept.sprite" hint="white_knight" text="Sprite" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasImages and art.accept.hasPick" tooltip="The TextureLibrary name; the file goes to assets/artgen/&lt;name&gt;.png with its .artgen.json"/>
+            <element type="PanelCheckbox" id="imageUseOnSelected" bind="art.accept.useOnSelected" text="Use on the selected node" enableWhen="art.accept.haveNode" tooltipBind="art.accept.useOnSelectedTip" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasImages and art.accept.hasPick"/>
+            <element type="PanelRow" id="acceptImageRow" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasImages and art.accept.hasPick">
               <elements>
                 <element type="PanelButton" id="acceptImage" icon="check" text="Accept" command="artgen.accept" argument="image" enableWhen="art.accept.spriteValid" tooltipBind="art.accept.note"/>
                 <element type="PanelText" id="spriteInvalid" text="1 to 64 of A-Z a-z 0-9 _ -" style="Warning" visible="art.accept.nameWarning"/>
               </elements>
             </element>
-            <element type="PanelText" id="acceptNote" bind="art.accept.note" style="Disabled" wrap="true" visible="!art.run.isSetJob and art.run.state != Idle and !art.run.hasSounds and art.accept.hasPick"/>
-            <element type="PanelText" id="imageAccepted" bind="art.accept.message" style="Success" wrap="true" visible="!art.run.isSetJob and !art.run.hasSounds and art.accept.hasPick and art.accept.hasMessage and art.accept.messageStyle != Error"/>
-            <element type="PanelText" id="imageAcceptFailed" bind="art.accept.message" style="Error" wrap="true" visible="!art.run.isSetJob and !art.run.hasSounds and art.accept.hasPick and art.accept.hasMessage and art.accept.messageStyle == Error"/>
-            <element type="PanelRow" id="acceptedRow" visible="!art.run.isSetJob and art.run.state != Idle and !art.run.hasSounds and art.accept.hasPick and art.accept.hasAccepted">
+            <element type="PanelText" id="acceptNote" bind="art.accept.note" style="Disabled" wrap="true" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasImages and art.accept.hasPick"/>
+            <element type="PanelText" id="imageAccepted" bind="art.accept.message" style="Success" wrap="true" visible="!art.run.isSetJob and art.run.hasImages and art.accept.hasPick and art.accept.hasMessage and art.accept.messageStyle != Error"/>
+            <element type="PanelText" id="imageAcceptFailed" bind="art.accept.message" style="Error" wrap="true" visible="!art.run.isSetJob and art.run.hasImages and art.accept.hasPick and art.accept.hasMessage and art.accept.messageStyle == Error"/>
+            <element type="PanelRow" id="acceptedRow" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasImages and art.accept.hasPick and art.accept.hasAccepted">
               <elements>
                 <element type="PanelButton" id="useAsReference" icon="image-plus" text="Use as reference" command="artgen.reference" argument="useSprite" tooltip="Use this picture as the reference of the next single Generate (the Reference section of the Generate tab)"/>
                 <element type="PanelButton" id="useAsShape" icon="shapes" text="Use as shape" command="artgen.reference" argument="useShape" tooltip="Use this sprite's outline as the shape of the next single Generate (the Reference section of the Generate tab)"/>
               </elements>
             </element>
-            <element type="PanelSlot" id="variants" name="artgenVariants" visible="!art.run.isSetJob and art.run.state != Idle and !art.run.hasSounds"/>
+            <element type="PanelSlot" id="variants" name="artgenVariants" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasImages"/>
+
+            <element type="PanelText" id="pickModel" text="Click a model to see it and accept it into the game" style="Disabled" visible="!art.run.isSetJob and art.run.hasModels and !art.accept.hasPick"/>
+            <element type="PanelSeparator" id="modelAcceptLine" title="Accept" visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick"/>
+            <element type="PanelText" id="modelSeed" bind="art.accept.seedText" style="Disabled" mono="true" visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick"/>
+            <element type="PanelInput" id="modelName" bind="art.accept.sprite" hint="wooden_crate" text="Name" visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick" tooltip="The file goes to assets/artgen/&lt;name&gt;.glb with its .artgen.json"/>
+            <element type="PanelText" id="modelNameInvalid" text="1 to 64 of A-Z a-z 0-9 _ -" style="Warning" visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick and art.accept.nameWarning"/>
+            <element type="PanelCheckbox" id="modelUseOnSelected" bind="art.accept.useOnSelected" text="Use on the selected node" enableWhen="art.accept.haveNode" tooltipBind="art.accept.useOnSelectedTip" visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick"/>
+            <element type="PanelButton" id="acceptModel" icon="check" text="Accept" command="artgen.accept" argument="model" enableWhen="art.accept.spriteValid" tooltip="Write the file into the game and reload what shows it. The engine reads it first and refuses one it cannot load. Both files are in git." visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick"/>
+            <element type="PanelText" id="modelAccepted" bind="art.accept.message" style="Success" wrap="true" visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick and art.accept.hasMessage and art.accept.messageStyle != Error"/>
+            <element type="PanelText" id="modelAcceptFailed" bind="art.accept.message" style="Error" wrap="true" visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick and art.accept.hasMessage and art.accept.messageStyle == Error"/>
+            <element type="PanelSlot" id="models" name="artgenModels" visible="!art.run.isSetJob and art.run.hasModels"/>
 
             <element type="PanelText" id="pickSound" text="Listen, then click a waveform to accept that sound into the game" style="Disabled" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasSounds and !art.soundAccept.hasPick"/>
             <element type="PanelSeparator" id="soundAcceptLine" title="Accept" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasSounds and art.soundAccept.hasPick"/>

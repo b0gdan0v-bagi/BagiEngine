@@ -7,6 +7,7 @@
 #include <BECore/RefCounted/New.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Common/AllocCheck.h>
+#include <Common/ArtGenTestSupport.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -59,6 +60,20 @@ namespace BECore::Tests {
             R"("maxReferences":3,"negative":false,"localSetup":false,"sizes":[[1024,1024],[2048,2048]]},)"
             R"("inputs":{"height":{"default":1024},"sharp":{"default":true},"width":{"default":1024}}}],"state":"ready",)"
             R"("workflows":[{"inputs":{"height":{"default":768},"width":{"default":1024}},"name":"sdxl_basic","source":"engine"}]})";
+
+        /// The game's preset `crate` of a workflow that makes models
+        constexpr StringView kModelPoll =
+            R"({"generator":"fake","presets":[{"kind":"model","name":"crate","preset":{"preset":1,"prompt":"a {subject}","title":"Crate","workflow":"mesh_basic"},"source":"game","title":"crate"}],)"
+            R"("state":"ready","workflows":[{"inputs":{},"kind":"model","name":"mesh_basic","source":"engine"}]})";
+
+        int gModelAccepts = 0;
+
+        std::expected<ArtGenAcceptAnswer, ControlError> FakeModelAcceptor(const ArtGenVariant& /*variant*/, StringView name, SceneNode* /*node*/) {
+            ++gModelAccepts;
+            ArtGenAcceptAnswer reply;
+            reply.model = Format("assets/artgen/{}.glb", name);
+            return reply;
+        }
 
         Path ShippedAssetFile() {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "GeneratePanel.xml";
@@ -312,6 +327,36 @@ namespace BECore::Tests {
 
         EXPECT_NE(Find(ICON_LC_LIST_PLUS " Queue"), nullptr);
         EXPECT_EQ(Find("##referenceFile"), nullptr);
+    }
+
+    TEST_F(ArtGenPanelAssetTest, AModelPresetHasItsOwnControlsAndWorksWithoutARenderer) {
+        _control.listening = true;
+        _control.port = kPort;
+        _session.SetModelAcceptor(&FakeModelAcceptor);
+        gModelAccepts = 0;
+        Call("artgen_poll", kModelPoll);
+        Settle();
+        EXPECT_EQ(Find("##referenceFile"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click("###settings"));
+        EXPECT_EQ(Find("###presetAccept"), nullptr);
+        EXPECT_EQ(Find("###presetReference"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click("###settings"));
+
+        const Path crate = _game / "crate.glb";
+        WriteFile(crate, MakeTriangleModelBytes(2));
+        const uint32_t id = Require(_session.Request("crate", "crate", 1, Optional<int64_t>(7)));
+        Call("artgen_poll", kModelPoll);
+        Call("artgen_image", Format(R"({{"id":{},"kind":"model","path":"{}","seed":7}})", id, crate.View()));
+        Call("artgen_done", Format(R"({{"id":{},"status":"ok"}})", id));
+        Settle();
+        EXPECT_EQ(Find("##modelName"), nullptr) << "nothing is picked";
+
+        ASSERT_NO_FATAL_FAILURE(Click("2 triangles"));
+        EXPECT_FALSE(ArtGenPanelTestModel::instance->GetModelSlot().GetPreviewProblem().empty()) << "the preview says why it has no picture";
+        EXPECT_NE(Find("##modelName"), nullptr);
+        EXPECT_EQ(Find("##sprite"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_CHECK " Accept"));
+        EXPECT_EQ(gModelAccepts, 1);
     }
 
     TEST_F(ArtGenPanelAssetTest, ThePresetSectionShowsWhatItsProviderTakes) {

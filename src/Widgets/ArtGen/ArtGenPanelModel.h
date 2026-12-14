@@ -15,6 +15,7 @@
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/ArtGen/ArtGenSound.h>
 #include <Widgets/ArtGen/ArtGenVerdict.h>
+#include <Widgets/ArtGen/Model3D/ArtGenModelSlot.h>
 #include <Widgets/ArtGen/Reference/ArtGenReferencePanel.h>
 #include <Widgets/ArtGen/Sets/ArtGenSetPanel.h>
 #include <Widgets/Feedback/EditorProgress.h>
@@ -53,6 +54,7 @@ namespace BECore {
         inline constexpr StringView kGenerate = "generate";
         inline constexpr StringView kImage = "image";
         inline constexpr StringView kSound = "sound";
+        inline constexpr StringView kModel = "model";
     }  // namespace ArtGenPanelArgs
 
     /// Which service line the panel shows: the control API is off, the bridge was started and has not polled yet, nothing polls, or a service polls
@@ -220,6 +222,7 @@ namespace BECore {
         /// The service described where the Settings come from: the workflow, or the provider that has none
         BE_REFLECT_FIELD bool hasSettings = false;
         BE_REFLECT_FIELD bool isAudio = false;
+        BE_REFLECT_FIELD bool isModel = false;
         BE_REFLECT_FIELD bool hasSize = false;
         /// The defaults of the workflow or the provider while the form sets none; a write is clamped to 1..`ArtGenPresetForm::kMaxImageSide`
         BE_REFLECT_FIELD int32_t width = 0;
@@ -322,6 +325,7 @@ namespace BECore {
         BE_REFLECT_FIELD String cancelledText;
         /// The variants are sounds: the sound list and its Accept instead of the grid
         BE_REFLECT_FIELD bool hasSounds = false;
+        BE_REFLECT_FIELD bool hasModels = false;
         BE_REFLECT_FIELD bool hasImages = false;
         /// What the service reported of a paid run's money: the most it may cost, why an extra file was left out, what it cost
         BE_REFLECT_FIELD String estimateText;
@@ -469,6 +473,9 @@ namespace BECore {
      * files and evicted when the run replaces them or the model dies. A variant dragged into another panel is answered from `ArtGenVariantDropEvent`,
      * which the model subscribes to in `Initialize`, so also while the panel is closed.
      *
+     * Models: a run of model variants is the slot `artgenModels` (`ArtGenModelSlot`: a row per variant and the preview of the picked one). Its
+     * Accept shares the name and the node of the image's views.
+     *
      * Sounds: a run of sound variants is the slot `artgenSounds` (a waveform row per variant with Play / Stop and the dice; clicks noted, applied in
      * `EndUpdate`), its settings and Accept are views. One sound plays at a time on the `Ui` bus: a row, the processed preview or the Set tab's. The Set
      * tab is the slot `artgenSetTab` (`ArtGenSetPanel`); a frame in which it was not drawn (another tab, a collapsed window) and a close of the panel
@@ -477,7 +484,7 @@ namespace BECore {
      * Commands (`EditorCommandIds`, run only while the panel is open): `artgen.service` (`start`: the control API first when it is off, the bridge once
      * it listens; `disconnect`), `artgen.setup` (`plan`, `install`, `start`, `stop`, `cancel`, `dismiss`), `artgen.preset` (`new`, `duplicate`, `save`,
      * `saveAs`, `revert`, `resetSize`, `acceptDefaults`, `takeSlot`, `removeReference`), `artgen.saveAsOpened` (fills the Save-as name from the form),
-     * `artgen.reference` (`useFile`, `clear`, `useSprite`, `useShape`), `artgen.run` (`generate`, `cancel`), `artgen.accept` (`image`, `sound`) and
+     * `artgen.reference` (`useFile`, `clear`, `useSprite`, `useShape`), `artgen.run` (`generate`, `cancel`), `artgen.accept` (`image`, `sound`, `model`) and
      * `artgen.listen` (plays the picked sound as Accept would write it, or stops it).
      */
     class ArtGenPanelModel : public IPanelModel, public SubscriptionHolder {
@@ -556,6 +563,10 @@ namespace BECore {
             return _selectedSeed;
         }
 
+        [[nodiscard]] ArtGenModelSlot& GetModelSlot() {
+            return _models;
+        }
+
     private:
         friend class ArtGenPanelSlots;
 
@@ -611,6 +622,8 @@ namespace BECore {
         /// The price view of the next Generate, every frame without a string built
         void UpdatePrice();
         [[nodiscard]] bool IsGenerateGated() const;
+        /// `image`, `audio` or `model` (ArtGenSet's kinds): the workflow's, or the only one of a provider without workflows
+        [[nodiscard]] StringView PresetKind() const;
         [[nodiscard]] bool PresetMakesImages() const;
         void UpdateAccept();
         void RunAccept(StringView argument);
@@ -632,6 +645,7 @@ namespace BECore {
         void UpdateSoundAccept();
         void RunListen();
         void AcceptSound();
+        void AcceptModel();
         void PlaySound(const AudioClip& clip, int32_t row);
         /// Forgets a sound that ended by itself
         void RefreshPlaying();
@@ -684,6 +698,7 @@ namespace BECore {
         Vector<ResourceHandle<ITexture>> _thumbnails;
         Vector<String> _thumbnailPaths;
         Vector<ArtGenVerdict> _verdicts;
+        ArtGenModelSlot _models;
         Optional<int64_t> _selectedSeed;
         // Noted by the variants slot while it drew, applied in EndUpdate
         Optional<int64_t> _pickedSeed;

@@ -5,6 +5,7 @@ A run of `model` variants (`.glb`, `tools/artgen/model3d/CLAUDE.md`) goes throug
 | File | Purpose |
 |------|---------|
 | `ArtGenModelAccept.{h,cpp}` | Accept of a model: the write into the game's assets, the reload of what shows it, Use on a node (`AcceptModelForControl`) |
+| `ArtGenModelSlot.{h,cpp}` | The slot `artgenModels` of the Generate tab: the rows of a run of models and the preview of the picked one |
 
 ## The contract
 
@@ -21,3 +22,10 @@ A run of `model` variants (`.glb`, `tools/artgen/model3d/CLAUDE.md`) goes throug
 ## The program that judges a run
 
 The panel's **Start the service** passes `--engine <the editor's own executable>` to the bridge, so a run is judged by the build that will load the file. An editor that cannot tell its own path (started by a bare name from `PATH`) starts the bridge without it, and its models have no `checks`.
+
+## The panel
+
+A preset is one of models by its workflow's `kind` (or its provider's only one): the reference, the size and the image Accept are not offered, and picking such a workflow drops from the form the keys a model preset refuses, since its Settings no longer show them.
+
+- **A row per variant** with the verdict mark, the dice and the counts. The counts are of `ImportGlb` on the variant's file, read once as it arrives, so a run with no `checks` has them too; a file the engine refuses says so.
+- **The preview** is a `ModelPreview` (`Widgets/AssetInspector/CLAUDE.md`, "Model") of the picked variant over the bytes just imported, turned by a drag, with no asset written and nothing in the resource cache. It is made and dropped in the model's `Update`, before the frame's draw data names its target; closing the panel keeps it. Without 3D it says why, and the rows and Accept work.
