@@ -1,0 +1,51 @@
+{
+  "skeleton": { "spine": "4.2.22" },
+  "bones": [
+    { "name": "root" },
+    { "name": "left", "parent": "root", "x": 10 },
+    { "name": "right", "parent": "root", "x": 20 },
+    { "name": "turn", "parent": "root", "y": 5, "rotation": 90 }
+  ],
+  "slots": [
+    { "name": "body", "bone": "turn", "attachment": "body" },
+    { "name": "cape", "bone": "root", "attachment": "cape" }
+  ],
+  "skins": [
+    {
+      "name": "default",
+      "attachments": {
+        "body": {
+          "body": {
+            "type": "mesh",
+            "uvs": [0, 0, 1, 0, 0, 1],
+            "triangles": [0, 1, 2],
+            "vertices": [1, 0, 2, 0, 1, 1],
+            "hull": 3,
+            "width": 4,
+            "height": 4
+          }
+        },
+        "cape": {
+          "cape": {
+            "type": "mesh",
+            "uvs": [0, 0, 1, 0, 0.5, 1],
+            "triangles": [0, 1, 2],
+            "vertices": [
+              2, 1, 1, 2, 0.25, 2, -9, 2, 0.75,
+              2, 1, 1, 2, 0.25, 2, 0, 2, 0.75,
+              1, 0, 3, 4, 1
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "red",
+      "attachments": {
+        "body": {
+          "body": { "type": "linkedmesh", "parent": "body", "path": "red/body", "color": "ff0000ff" }
+        }
+      }
+    }
+  ]
+}

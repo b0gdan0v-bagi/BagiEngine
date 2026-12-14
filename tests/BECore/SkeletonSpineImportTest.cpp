@@ -87,4 +87,22 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(golden).sprite, "gold/arm"_intern);
     }
 
+    TEST(SkeletonSpineImportTest, AWeightedVertexFollowsEachOfItsBonesByItsShare) {
+        const SkeletonData data = ReadExpected("mesh.skeleton.xml");
+
+        // The second vertex sees two different points, (11, 2) and (20, 2): a swapped bone or weight moves it
+        ExpectVertices(SetupVertices(data, "cape"_intern), {{11.0f, -2.0f}, {17.75f, -2.0f}, {3.0f, -4.0f}});
+    }
+
+    TEST(SkeletonSpineImportTest, AMeshAndTheOneLinkedToItInAnotherSkinHaveTheSameVertices) {
+        const SkeletonData data = ReadExpected("mesh.skeleton.xml");
+        const uint32_t red[] = {Require(data.FindSkin("red"_intern))};
+        const uint32_t body = Require(data.FindSlot("body"_intern));
+        const std::initializer_list<Vec2> turned = {{0.0f, -6.0f}, {0.0f, -7.0f}, {-1.0f, -6.0f}};
+
+        ExpectVertices(SetupVertices(data, "body"_intern), turned);
+        ExpectVertices(SetupVertices(data, "body"_intern, red), turned);
+        EXPECT_EQ(Require(ResolveAttachment(data, red, body, "body"_intern)).sprite, "red/body"_intern);
+    }
+
 }  // namespace BECore::Tests

@@ -10,12 +10,13 @@ hold is a `warning:` line, what cannot be read is one `error:` line and no file.
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
 from pathlib import Path
 
-from skeleton_xml import WHITE, Attachment, Bone, Color, Skeleton, SkeletonError, Skin, SkinEntry, Slot, quote, render
+from skeleton_xml import MAX_INFLUENCES, WHITE, Attachment, Bone, Color, Influence, Skeleton, SkeletonError, Skin, SkinEntry, Slot, quote, render
 
 SUFFIX = ".skeleton.xml"
 
@@ -87,6 +88,17 @@ def _number(owner: dict, key: str, default: float, where: str) -> float:
     return _to_number(owner.get(key, default), f"{where} {key}")
 
 
+def _numbers(owner: dict, key: str, where: str) -> list[float]:
+    return [_to_number(value, f"{where} {key}") for value in _array(owner, key, where)]
+
+
+def _whole(value: object, where: str) -> int:
+    number = _to_number(value, where)
+    if not number.is_integer():
+        raise SkeletonError(where, "expected a whole number")
+    return int(number)
+
+
 def _string(owner: dict, key: str, default: str, where: str) -> str:
     value = owner.get(key)
     if value is None:
@@ -120,7 +132,9 @@ class Converter:
         self._sprite_prefix = sprite_prefix
         self._warnings = warnings
         self._bones: dict[str, int] = {}
+        self._bone_count = 0
         self._slots: dict[str, int] = {}
+        self._skin_attachments: dict[str, dict] = {}  # by skin name, as exported: where a linked mesh finds its parent
 
     def convert(self, name: str) -> Skeleton:
         self._check_version()
@@ -178,6 +192,7 @@ class Converter:
             mirrored.append(bone.scaleX < 0.0 or bone.scaleY < 0.0 or (parent >= 0 and mirrored[parent]))
             self._bones[name] = len(bones)
             bones.append(bone)
+        self._bone_count = len(bones)
         return bones
 
     def _inherit(self, data: dict, under_mirror: bool, where: str) -> str:
@@ -211,11 +226,13 @@ class Converter:
         return slots
 
     def _convert_skins(self) -> list[Skin]:
-        skins: list[Skin] = []
+        exported: list[tuple[str, dict]] = []
         for number, value in enumerate(_array(self._export, "skins", "export")):
             data = _object(value, f"skins[{number}]")
             name = _required(data, "name", f"skins[{number}]")
-            skins.append(self._convert_skin(name, data))
+            self._skin_attachments[name] = _member(data, "attachments", f"skin {quote(name)}")
+            exported.append((name, data))
+        skins = [self._convert_skin(name, data) for name, data in exported]
         # The default skin is the one every slot falls back to: the engine takes skin 0
         default = next((index for index, skin in enumerate(skins) if skin.name == DEFAULT_SKIN), None)
         skins.insert(0, Skin(DEFAULT_SKIN) if default is None else skins.pop(default))
@@ -227,24 +244,28 @@ class Converter:
             if data.get(key):
                 self._warnings.add(where, f"its '{key}' constraints are not supported")
         skin = Skin(name)
-        for slot_name, attachments in _member(data, "attachments", where).items():
+        for slot_name, attachments in self._skin_attachments[name].items():
             if slot_name not in self._slots:
                 raise SkeletonError(where, f"there is no slot {quote(slot_name)}")
             place = f"{where} slot {quote(slot_name)}"
             for key, value in _object(attachments, place).items():
                 attachment_place = f"{place} attachment {quote(key)}"
-                attachment = self._convert_attachment(key, _object(value, attachment_place), attachment_place)
+                attachment = self._convert_attachment(key, _object(value, attachment_place), slot_name, attachment_place)
                 if attachment is not None:
                     skin.entries.append(SkinEntry(self._slots[slot_name], attachment))
         return skin
 
-    def _convert_attachment(self, key: str, data: dict, where: str) -> Attachment | None:
+    def _convert_attachment(self, key: str, data: dict, slot_name: str, where: str) -> Attachment | None:
         """The attachment the engine knows by the placeholder `key`, or None for a kind it does not have."""
         kind = _string(data, "type", "region", where)
+        if kind not in ("region", "mesh", "linkedmesh"):
+            self._warnings.add(where, f"an attachment of the type {quote(kind)} is not supported, skipped")
+            return None
+        if "sequence" in data:
+            self._warnings.add(where, "a sequence is not supported, the sprite is the name without a frame number")
         if kind == "region":
             return self._convert_region(key, data, where)
-        self._warnings.add(where, f"an attachment of the type {quote(kind)} is not supported, skipped")
-        return None
+        return self._convert_mesh(key, data, slot_name, where)
 
     def _sprite(self, key: str, data: dict, where: str) -> str:
         """`path`, else the attachment's own `name`, else the placeholder: the name of the image."""
@@ -265,6 +286,74 @@ class Converter:
             width=_number(data, "width", 0.0, where),
             height=_number(data, "height", 0.0, where),
         )
+
+    def _convert_mesh(self, key: str, data: dict, slot_name: str, where: str) -> Attachment:
+        mesh = Attachment(name=key, kind="Mesh", sprite=self._sprite(key, data, where), color=_color(data, "color", where))
+        self._read_geometry(mesh, *self._geometry_source(data, slot_name, where))
+        return mesh
+
+    def _geometry_source(self, data: dict, slot_name: str, where: str) -> tuple[dict, str]:
+        """The mesh that holds the vertices of `data` and its place: itself, or the end of its chain of links."""
+        visited: set[tuple[str, str]] = set()
+        while _string(data, "type", "region", where) == "linkedmesh":
+            skin_name = _string(data, "skin", DEFAULT_SKIN, where)
+            parent = _required(data, "parent", where)
+            if (skin_name, parent) in visited:
+                raise SkeletonError(where, "the linked meshes form a cycle")
+            visited.add((skin_name, parent))
+            attachments = _member(self._skin_attachments.get(skin_name, {}), slot_name, f"skin {quote(skin_name)} slot")
+            if parent not in attachments:
+                raise SkeletonError(where, f"there is no parent mesh {quote(parent)} in this slot of the skin {quote(skin_name)}")
+            where = f"skin {quote(skin_name)} slot {quote(slot_name)} attachment {quote(parent)}"
+            data = _object(attachments[parent], where)
+        if _string(data, "type", "region", where) != "mesh":
+            raise SkeletonError(where, "the parent of a linked mesh is not a mesh")
+        return data, where
+
+    def _read_geometry(self, mesh: Attachment, data: dict, where: str) -> None:
+        mesh.uvs = _numbers(data, "uvs", where)  # both are v down over the image: not reflected
+        mesh.triangles = [_whole(value, f"{where} triangles") for value in _array(data, "triangles", where)]
+        vertices = _numbers(data, "vertices", where)
+        if len(mesh.uvs) % 2 or len(vertices) < len(mesh.uvs):
+            raise SkeletonError(where, f"{len(vertices)} vertex numbers do not fit {len(mesh.uvs)} uv numbers")
+        # The export marks a weighted mesh only by having more numbers than uvs
+        if len(vertices) == len(mesh.uvs):
+            mesh.positions = [-value if at % 2 else value for at, value in enumerate(vertices)]
+        else:
+            self._read_weights(mesh, vertices, where)
+
+    def _read_weights(self, mesh: Attachment, vertices: list[float], where: str) -> None:
+        """Per vertex the number of bones, then `(bone, x, y, weight)` for each of them."""
+        at = 0
+        for vertex in range(len(mesh.uvs) // 2):
+            count = _whole(vertices[at], f"{where} vertex {vertex}") if at < len(vertices) else 0
+            end = at + 1 + 4 * count
+            if count < 1 or end > len(vertices):
+                raise SkeletonError(where, f"the weighted vertices end early or have no bone at vertex {vertex}")
+            influences: list[Influence] = []
+            for start in range(at + 1, end, 4):
+                bone, x, y, weight = vertices[start : start + 4]
+                index = _whole(bone, f"{where} vertex {vertex}")
+                if not 0 <= index < self._bone_count:
+                    raise SkeletonError(where, f"vertex {vertex} names the bone {index}, which does not exist")
+                if not (math.isfinite(weight) and weight >= 0.0):
+                    raise SkeletonError(where, f"vertex {vertex} has a weight that is not a positive number")
+                if weight > 0.0:
+                    influences.append(Influence(index, x, -y, weight))
+            at = end
+            if not influences:
+                raise SkeletonError(where, f"vertex {vertex} has no weight")
+            if len(influences) > MAX_INFLUENCES:
+                self._warnings.add(where, f"more than {MAX_INFLUENCES} bones move a vertex, the {MAX_INFLUENCES} largest weights are kept")
+                heaviest = sorted(range(len(influences)), key=lambda number: -influences[number].weight)[:MAX_INFLUENCES]
+                influences = [influences[number] for number in sorted(heaviest)]
+            total = sum(influence.weight for influence in influences)
+            for influence in influences:
+                influence.weight /= total
+            mesh.influenceCounts.append(len(influences))
+            mesh.influences.extend(influences)
+        if at != len(vertices):
+            raise SkeletonError(where, f"{len(vertices) - at} numbers are left after the last weighted vertex")
 
 
 def read_export(source: bytes) -> dict:
