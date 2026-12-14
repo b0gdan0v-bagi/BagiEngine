@@ -15,6 +15,7 @@ Offline converters into the engine's `*.skeleton.xml` (`src/Modules/BECore/Skele
 | `gltf_rig.py` | its bones: which nodes, their frames, where each is at a pose of the nodes (`Rig`) |
 | `gltf_clips.py` | its animations (`ClipConverter`) |
 | `gltf_math.py` | 3D affine transforms and the 2D maps of the bones |
+| `make_sample_skeleton.py` | writes the engine's sample skeleton (`[--check]`; see "The sample") |
 | `tests/` | pytest (`.venv/bin/python -m pytest tools/skeleton/tests`), `fixtures/*.json` written by hand, `fixtures/*.glb` built by `make_gltf_fixtures.py`, and `expected/*.skeleton.xml` |
 
 ```bash
@@ -23,6 +24,10 @@ python3 engine/tools/skeleton/gltf_import.py <model.glb> -o <name>.skeleton.xml 
 ```
 
 The skeleton's `name` is `<name>`. The sprite names it draws are printed to stdout: the data holds no path, so the game adds them to its `TextureLibrary`. `--sprite-prefix` keeps two characters apart, because those names are global. `--check` writes nothing and exits 1 when the file differs. Exit 0, 1 (a refusal or a difference), 2 (a bad command line, a file that cannot be read or written).
+
+## The sample
+
+A puppet with an atlas of its own drawing (no third-party art), to look at and to test against: `assets/skeleton/puppet.skeleton.xml`, `assets/skeleton/puppet.png` and the sprite entries that name its parts, `docs/guide/examples/skeleton/config/TextureLibrary.xml` (the engine ships no library, a game brings its own). **None of the three is edited by hand:** change the script and run it (ctest `BagiSkeletonSample`).
 
 ## Licence
 

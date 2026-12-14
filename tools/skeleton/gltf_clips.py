@@ -33,7 +33,7 @@ PROBES = (0.25, 0.5, 0.75)  # the places of a stretch whose values say what curv
 FLAT_SCALE = 1e-6  # an axis this short has no heading
 # How far a value may be from what a line between two keys gives: degrees, engine units, a factor
 TOLERANCES = {"rotate": 0.01, "translate": 0.01, "scale": 1e-4, "shear": 0.01}
-IDENTITY = {"rotate": (0.0,), "translate": (0.0, 0.0), "scale": (1.0, 1.0), "shear": (0.0, 0.0)}
+NO_OFFSET = {"rotate": (0.0,), "translate": (0.0, 0.0), "scale": (1.0, 1.0), "shear": (0.0, 0.0)}
 # The most keys one line may replace, so a long run that does not change costs as much as any other
 MAX_DROPPED_IN_A_ROW = 64
 
@@ -272,7 +272,7 @@ class ClipConverter:
         planned = 0
         for bone, parts in stretches.items():
             values = self._offsets(bone, wanted[bone], locals_of, clip)
-            plans[bone] = {channel: [_plan(each, values, channel) for each in parts] for channel in IDENTITY}
+            plans[bone] = {channel: [_plan(each, values, channel) for each in parts] for channel in NO_OFFSET}
             baked[bone] = {time for plan in plans[bone].values() for keys in plan for time, _ in keys} - wanted[bone]
             planned += len(baked[bone])
             if planned > MAX_SAMPLED_MATRICES:  # every planned time is at least one matrix, and the plans themselves take memory
@@ -284,7 +284,7 @@ class ClipConverter:
             values = self._offsets(bone, wanted[bone] | baked[bone], locals_of, clip)
             line = BoneTimeline(bone=bone)
             last = stretches[bone][-1].end if stretches[bone] else 0.0
-            for channel, identity in IDENTITY.items():
+            for channel, identity in NO_OFFSET.items():
                 keys = [(time, values[time][channel], curve) for stretch in plan[channel] for time, curve in stretch]
                 keys.append((last, values[last][channel], "Linear"))
                 keys = _reduced(keys, TOLERANCES[channel])
@@ -343,7 +343,7 @@ class ClipConverter:
             local = locals_of[(bone, time)]
             if local is None:
                 self._warnings.add(f"{clip} bone {quote(setup.name)}", "its parent is flattened, it keeps its setup place there")
-                result[time] = IDENTITY
+                result[time] = NO_OFFSET
                 continue
             state = follow(local, state)
             result[time] = {

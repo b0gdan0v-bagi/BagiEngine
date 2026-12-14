@@ -22,8 +22,7 @@ namespace BECore::Tests {
     }
 
     /// A file the reader and the validator take with nothing to report, not even an unknown key; empty (and a failure) otherwise
-    inline SkeletonData ReadExpected(const char* file) {
-        const Path path = SkeletonToolTests() / "expected" / file;
+    inline SkeletonData ReadCleanSkeleton(const Path& path) {
         XmlDeserializer deserializer;
         deserializer.SetDiagnostics(DiagnosticsMode::Warn);
         if (!deserializer.LoadFromFile(path)) {
@@ -40,6 +39,10 @@ namespace BECore::Tests {
             ADD_FAILURE() << warning.path.c_str() << ": " << warning.errorMessage.c_str();
         }
         return std::move(*skeleton);
+    }
+
+    inline SkeletonData ReadExpected(const char* file) {
+        return ReadCleanSkeleton(SkeletonToolTests() / "expected" / file);
     }
 
     /// The world vertices of what the setup pose shows in @p slotName with @p skins on, or of @p attachmentName put there

@@ -212,6 +212,9 @@ if(Python3_FOUND)
             COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/skeleton/gltf_import.py ${GLTF_FIXTURE}
                 -o ${BAGI_ENGINE_DIR}/tools/skeleton/tests/expected/${GLTF_NAME}.skeleton.xml --check)
     endforeach()
+    # The committed sample (assets/skeleton/ and the guide example's sprite entries) is what its script builds
+    add_test(NAME BagiSkeletonSample
+        COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/skeleton/make_sample_skeleton.py --check)
     # The hygiene checks read the whole tree and none of them tests behaviour: the full run (<preset>-all) has them, the everyday one does not
     set_tests_properties(BagiThirdPartyNotices BagiIncludeStyle BagiPoolStrings BagiTypesCheck BagiLogCalls BagiHeadersStandalone PROPERTIES LABELS extended)
 endif()
