@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Resource/IResourceLoader.h>
+#include <CoreSDL/ImageLoadJob.h>
 #include <CoreSDL/SDLTexture.h>
 #include <expected>
 
@@ -17,14 +18,16 @@ namespace BECore {
         bool CanLoad(StringView extension) const override;
         Task<IntrusivePtr<IResource>> LoadAsync(PoolString path) override;
         IntrusivePtr<IResource> LoadSync(PoolString path) override;
+        UniquePtr<IResourceLoadJob> MakeLoadJob(PoolString path) override;
 
         /// Reads the image file at @p path and makes the textures of @p backend from it, with the mip levels
-        /// `TextureLibrary::MipsFor` gives the path (counted as uploads); the error says what failed. The loader's own step, also used to
-        /// make a texture again after a device reset (`SDLRendererBackend`)
+        /// `TextureLibrary::MipsFor` gives the path (counted as uploads); the error says what failed. For a texture made again after a
+        /// device reset (`SDLRendererBackend`)
         [[nodiscard]] static std::expected<SDLMipTextures, String> UploadFile(SDLRendererBackend& backend, PoolString path);
 
     private:
-        IntrusivePtr<SDLTexture> LoadInternal(PoolString path);
+        static IntrusivePtr<IResource> Upload(PoolString path, const std::expected<TextureImage, String>& image);
+        static std::expected<SDLMipTextures, String> UploadImage(SDLRendererBackend& backend, PoolString path, const TextureImage& image);
     };
 
 }  // namespace BECore

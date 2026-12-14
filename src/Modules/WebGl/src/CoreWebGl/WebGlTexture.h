@@ -10,6 +10,7 @@
 namespace BECore {
 
     class IRenderer;
+    class MipChain;
 
     /// A texture from pixels, in memory or of a file, with the mip levels of MipChain. It may be held past the backend, which takes its GL
     /// texture
@@ -28,9 +29,13 @@ namespace BECore {
         [[nodiscard]] static IntrusivePtr<WebGlTexture> Create(IRenderer& renderer, WebGlObjects& objects, uint32_t maxSide, PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height,
                                                                TextureMips mips, TexelContent content);
 
+        /// The same with level 0 at the size of @p chain, which holds the further levels, built from @p rgba for @p content
+        [[nodiscard]] static IntrusivePtr<WebGlTexture> Create(IRenderer& renderer, WebGlObjects& objects, uint32_t maxSide, PoolString path, const uint8_t* rgba, const MipChain& chain,
+                                                               TexelContent content);
+
         /// Pixels again for a texture a lost context emptied (WebGlObjects::Lose()), uploaded as Create() does: the holders keep the object.
         /// False (logged) when the pixels cannot be taken or the context makes no texture
-        bool Remake(IRenderer& renderer, uint32_t maxSide, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips);
+        bool Remake(IRenderer& renderer, uint32_t maxSide, const uint8_t* rgba, const MipChain& chain);
 
         ResourceState GetState() const override {
             return _handles ? ResourceState::Loaded : ResourceState::Failed;
@@ -67,8 +72,8 @@ namespace BECore {
             uint32_t mipLevels = 0;
         };
 
-        // The GL texture of @p rgba with its mip levels; empty (logged) when a side is zero or too long, or the context makes none
-        [[nodiscard]] static Optional<Uploaded> Upload(IRenderer& renderer, uint32_t maxSide, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips, TexelContent content);
+        // The GL texture of @p rgba with the levels of @p chain; empty (logged) when a side is zero or too long, or the context makes none
+        [[nodiscard]] static Optional<Uploaded> Upload(IRenderer& renderer, uint32_t maxSide, const uint8_t* rgba, const MipChain& chain, TexelContent content);
 
         PoolString _path;
         uint32_t _width = 0;

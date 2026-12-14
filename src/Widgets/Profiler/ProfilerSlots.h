@@ -13,7 +13,7 @@ namespace BECore {
 
     /**
      * @brief The drawers of `ProfilerPanel.xml` that the format cannot say: the frame bars, the timeline, the zone table, the list of frozen
-     * frames, the memory views and the allocation tree
+     * frames, the memory views, the allocation tree and the assets
      *
      * Owned by `ProfilerPanelModel`, which registers them in its `Initialize` and takes them back when it dies. The controls around them (budget, bar
      * mode, window, filter, the spike settings and buttons) are the asset's and reach a slot through the model's view; a slot reports its clicks back
@@ -24,7 +24,7 @@ namespace BECore {
     public:
         explicit ProfilerSlots(ProfilerPanelModel& model) : _model(model) {}
 
-        /// Registers the six slots in the global `PanelSlots`; the handles end with this object
+        /// Registers the seven slots in the global `PanelSlots`; the handles end with this object
         void Register();
 
         [[nodiscard]] const ProfilerMemoryPanel& GetMemoryPanel() const {
@@ -38,6 +38,7 @@ namespace BECore {
         void DrawSpikes();
         void DrawMemory();
         void DrawZoneAllocs();
+        void DrawAssets();
 
         ProfilerPanelModel& _model;
         ProfilerFramePlot _framePlot;
@@ -51,6 +52,7 @@ namespace BECore {
         PanelSlotHandle _spikesSlot;
         PanelSlotHandle _memorySlot;
         PanelSlotHandle _zoneAllocsSlot;
+        PanelSlotHandle _assetsSlot;
     };
 
 }  // namespace BECore

@@ -1,6 +1,5 @@
 #include "SDLTexture.h"
 
-#include <BECore/Renderer/MipChain.h>
 #include <CoreSDL/SDLRendererBackend.h>
 #include <CoreSDL/SDLUtils.h>
 #include <Generated/SDLTexture.gen.hpp>
@@ -24,8 +23,7 @@ namespace BECore {
         return *this;
     }
 
-    std::expected<SDLMipTextures, String> SDLMipTextures::Upload(SDLRendererBackend& backend, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
-        const MipChain chain(rgba, width, height, mips);
+    std::expected<SDLMipTextures, String> SDLMipTextures::Upload(SDLRendererBackend& backend, const uint8_t* rgba, const MipChain& chain) {
         SDLMipTextures textures;
         for (uint32_t level = 0; level < chain.GetLevelCount(); ++level) {
             const int levelWidth = static_cast<int>(chain.GetWidth(level));

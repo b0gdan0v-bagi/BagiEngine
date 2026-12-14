@@ -27,6 +27,10 @@ namespace BECore {
 
         IntrusivePtr<IResource> LoadSync(PoolString path) override;
 
+        bool LoadsOnAnyThread() const override {
+            return true;
+        }
+
     private:
         IntrusivePtr<XmlResource> LoadInternal(PoolString path);
     };

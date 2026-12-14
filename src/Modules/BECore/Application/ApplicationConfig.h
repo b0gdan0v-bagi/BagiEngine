@@ -8,6 +8,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Resource/AssetSettings.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
 
@@ -36,7 +37,8 @@ namespace BECore {
      * TaskManager); `physicsThreads` is how many threads a physics world steps with, 0 for those of the task pool and the stepping one (read as a
      * world is built); `fileWatch` is whether the FileWatcher runs (FileWatchSetting.h); `clearColor` (a child element `<clearColor r g b a/>`, not an
      * attribute) is the colour the application opens every frame with (IRenderer::BeginFrame); `framePacing` (a child element too,
-     * FramePacingSettings.h) says whether frames run on demand. Every field has the default of a missing attribute.
+     * FramePacingSettings.h) says whether frames run on demand; `assets` (a child element, AssetSettings.h) is how resources load in the
+     * background. Every field has the default of a missing attribute.
      */
     struct ApplicationConfig {
         BE_CLASS(ApplicationConfig)
@@ -55,6 +57,7 @@ namespace BECore {
         BE_REFLECT_FIELD FileWatchSetting _fileWatch = FileWatchSetting::Auto;
         BE_REFLECT_FIELD Color _clearColor{20, 20, 100, 255};
         BE_REFLECT_FIELD FramePacingSettings _framePacing;
+        BE_REFLECT_FIELD AssetSettings _assets;
     };
 
     /// An ApplicationConfig and what went wrong while reading it. A field with an error keeps its default. `warnings` are the

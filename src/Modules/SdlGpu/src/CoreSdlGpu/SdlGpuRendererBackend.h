@@ -31,6 +31,8 @@ namespace BECore {
     /// machine and the only answer a GPU test may skip itself on
     CORE_ENUM(SdlGpuError, uint8_t, NoDriver, Failed)
 
+    class MipChain;
+
     /**
      * IRenderer on the SDL3 GPU API. In a window or without one it draws into a back buffer of its own, which RequestCapture() reads back;
      * with a window Present() copies it into the swapchain.
@@ -75,8 +77,8 @@ namespace BECore {
         /// A texture for IGpuDevice::SetTexture(); one still held at Destroy() loses its SDL texture and is drawn by nothing
         [[nodiscard]] IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override;
         [[nodiscard]] IntrusivePtr<ITexture> CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) override;
-        /// As CreateTexture(), for the pixels of the file @p path, which the texture reports
-        [[nodiscard]] IntrusivePtr<ITexture> CreateFileTexture(PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips);
+        /// As CreateTexture(), for the pixels of the file @p path, which the texture reports, with the levels @p chain built from them
+        [[nodiscard]] IntrusivePtr<ITexture> CreateFileTexture(PoolString path, const uint8_t* rgba, const MipChain& chain);
         /// A target for passes; one still held at Destroy() loses its SDL texture and is drawn into by nothing
         [[nodiscard]] IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override;
         /// Binds @p target in an open frame, cleared. Dropped (logged): inside a pass of the device, and a target that is not of this backend

@@ -1,9 +1,34 @@
+#include <BECore/Application/ApplicationConfig.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/MemTag.h>
+#include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Reflection/AbstractFactory.h>
+#include <BECore/Renderer/IRenderer.h>
 #include <BECore/Resource/IResourceLoader.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Time/FrameDemand.h>
+#include <TaskSystem/TaskManager.h>
 
 namespace BECore {
+
+    namespace {
+
+        constexpr uint64_t kBytesPerMB = 1024 * 1024;
+
+        /// The frame counters of the loads that are on the way
+        struct CounterNames {
+            static constexpr auto pending = "Pending loads"_intern;
+            static constexpr auto cacheMB = "Asset cache MB"_intern;
+        };
+
+        /// A frame in flight may still draw from a texture that is about to lose its last holder
+        void WaitForGpu() {
+            if (const auto& renderer = CoreManager::GetRenderer()) {
+                renderer->WaitIdle();
+            }
+        }
+
+    }  // namespace
 
     void ResourceManager::Initialize() {
         BE_PROFILE_SCOPE("ResourceManager::Initialize");
@@ -18,7 +43,123 @@ namespace BECore {
             }
         }
 
+        SetSettings(LoadApplicationConfig().config._assets);
         LOG_INFO("ResourceManager initialized with {} loaders", _loaders.size());
+    }
+
+    void ResourceManager::Update() {
+        if (_loads.GetPendingCount() == 0 && _released.empty() && !IsTrimDue()) {
+            return;
+        }
+        BE_PROFILE_SCOPE("ResourceManager::Update");
+        const bool loading = _loads.GetPendingCount() > 0;
+        FreeReleased();
+        _loads.Update(size_t{_settings._uploadKBPerFrame} * 1024);
+        TrimToBudget();  // after the deliveries, so what arrived in this frame is weighed with the rest
+        if (loading) {
+            SetFrameCounters();  // also in the frame of the last delivery, so a graph ends at nothing pending
+        }
+        // With frames on demand, what is still on the way needs the next frame to arrive
+        if (_loads.GetPendingCount() > 0) {
+            CoreManager::GetFrameDemand().Request();
+        }
+    }
+
+    void ResourceManager::SetFrameCounters() const {
+        FrameStatsCollector& stats = CoreManager::GetFrameStats();
+        stats.SetCounter(CounterNames::pending, static_cast<double>(_loads.GetPendingCount()));
+        stats.SetCounter(CounterNames::cacheMB, static_cast<double>(_cache.GetTotalMemoryUsage()) / static_cast<double>(kBytesPerMB));
+    }
+
+    void ResourceManager::RecordLoad(PoolString path, uint64_t startTicks, const IResource* resource) {
+        const double ms = LoadStats::MsSince(startTicks);
+        const bool heldMain = TaskManager::GetInstance().IsMainThread();
+        _stats.Record(path, heldMain ? 0.0 : ms, heldMain ? ms : 0.0, resource);
+    }
+
+    uint64_t ResourceManager::GetBudgetBytes() const {
+        return _settings._budgetMB * kBytesPerMB;
+    }
+
+    void ResourceManager::ForEachGroup(FunctionRef<void(const AssetGroup&)> visit) const {
+        for (const auto& [name, group] : _groups) {
+            if (group->GetTotalCount() > 0) {
+                visit(*group);
+            }
+        }
+    }
+
+    AssetGroup& ResourceManager::GetGroup(PoolString name) {
+        BE_MEM_TAG(Resource);
+        UniquePtr<AssetGroup>& group = _groups[name];
+        if (!group) {
+            group = MakeUnique<AssetGroup>(*this, name);
+        }
+        return *group;
+    }
+
+    void ResourceManager::ReleaseGroup(PoolString name) {
+        ASSERT(TaskManager::GetInstance().IsMainThread(), "ResourceManager::ReleaseGroup is main-thread only");
+        const auto it = _groups.find(name);
+        if (it == _groups.end()) {
+            return;
+        }
+        it->second->Release(_released);
+        _loads.DropUnwanted();
+        if (!_released.empty()) {
+            CoreManager::GetFrameDemand().Request();
+        }
+    }
+
+    void ResourceManager::FreeReleased() {
+        if (_released.empty()) {
+            return;
+        }
+        WaitForGpu();
+        for (IntrusivePtr<ResourceRequest>& request : _released) {
+            const PoolString path = request->GetPath();
+            request.Reset();
+            _cache.RemoveIfUnused(path);
+        }
+        _released.clear();
+        _trimWanted = true;
+    }
+
+    bool ResourceManager::IsTrimDue() const {
+        return _settings._budgetMB != 0 && (_trimWanted || _cache.GetStoreCount() != _trimmedStores);
+    }
+
+    void ResourceManager::TrimToBudget() {
+        if (!IsTrimDue()) {
+            return;
+        }
+        BE_PROFILE_SCOPE("ResourceManager::TrimToBudget");
+        _trimWanted = false;
+        _trimmedStores = _cache.GetStoreCount();  // read first: a store during the walk is weighed by the next one
+
+        const uint64_t budget = GetBudgetBytes();
+        Vector<IntrusivePtr<IResource>> evicted;
+        const uint64_t left = _cache.TakeLeastRecentlyUsed(budget, evicted);
+        if (!evicted.empty()) {
+            WaitForGpu();
+            evicted.clear();
+        }
+
+        if (left <= budget) {
+            _overBudgetReported = false;
+        } else if (!_overBudgetReported) {
+            _overBudgetReported = true;
+            LOG_WARNING("ResourceManager: the resources in use take {} MB, over the budget of {} MB", left / kBytesPerMB, _settings._budgetMB);
+        }
+    }
+
+    IntrusivePtr<ResourceRequest> ResourceManager::RequestResource(PoolString path, LoadInterest interest) {
+        ASSERT(TaskManager::GetInstance().IsMainThread(), "ResourceManager::Request is main-thread only");
+        IntrusivePtr<ResourceRequest> request = _loads.Add(path, FindLoaderForPath(path.ToStringView()), interest);
+        if (request->GetState() == ResourceState::Loading) {
+            CoreManager::GetFrameDemand().Request();
+        }
+        return request;
     }
 
     void ResourceManager::RegisterLoader(IntrusivePtr<IResourceLoader> loader) {
@@ -32,6 +173,7 @@ namespace BECore {
 
     void ResourceManager::ClearCache() {
         LOG_INFO("Clearing resource cache ({} resources)", _cache.GetCount());
+        _loads.DetachAll();
         _cache.Clear();
     }
 
@@ -40,7 +182,9 @@ namespace BECore {
     }
 
     bool ResourceManager::Evict(StringView path) {
-        return _cache.Remove(PoolString::Intern(path));
+        const PoolString key = PoolString::Intern(path);
+        _loads.Detach(key);
+        return _cache.Remove(key);
     }
 
     const ResourceCache& ResourceManager::GetCache() const {

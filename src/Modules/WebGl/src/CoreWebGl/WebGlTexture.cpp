@@ -8,13 +8,25 @@
 
 namespace BECore {
 
-    Optional<WebGlTexture::Uploaded> WebGlTexture::Upload(IRenderer& renderer, uint32_t maxSide, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips, TexelContent content) {
-        // Checked here: GL would take the call and raise an error
-        if (!rgba || width == 0 || height == 0 || width > maxSide || height > maxSide) {
-            LOG_ERROR("WebGL: no texture of {} x {} can be made from these pixels", width, height);
+    namespace {
+
+        // GL would take such a call and raise an error
+        bool CanTake(const uint8_t* rgba, uint32_t width, uint32_t height, uint32_t maxSide) {
+            if (!rgba || width == 0 || height == 0 || width > maxSide || height > maxSide) {
+                LOG_ERROR("WebGL: no texture of {} x {} can be made from these pixels", width, height);
+                return false;
+            }
+            return true;
+        }
+
+    }  // namespace
+
+    Optional<WebGlTexture::Uploaded> WebGlTexture::Upload(IRenderer& renderer, uint32_t maxSide, const uint8_t* rgba, const MipChain& chain, TexelContent content) {
+        const uint32_t width = chain.GetWidth(0);
+        const uint32_t height = chain.GetHeight(0);
+        if (!CanTake(rgba, width, height, maxSide)) {
             return {};
         }
-        const MipChain chain(rgba, width, height, mips, content);
 
         Uploaded uploaded;
         uploaded.mipLevels = chain.GetLevelCount();
@@ -35,27 +47,35 @@ namespace BECore {
 
     IntrusivePtr<WebGlTexture> WebGlTexture::Create(IRenderer& renderer, WebGlObjects& objects, uint32_t maxSide, PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height,
                                                     TextureMips mips, TexelContent content) {
+        // Before the chain is built from them
+        if (!CanTake(rgba, width, height, maxSide)) {
+            return {};
+        }
+        return Create(renderer, objects, maxSide, path, rgba, MipChain(rgba, width, height, mips, content), content);
+    }
+
+    IntrusivePtr<WebGlTexture> WebGlTexture::Create(IRenderer& renderer, WebGlObjects& objects, uint32_t maxSide, PoolString path, const uint8_t* rgba, const MipChain& chain, TexelContent content) {
         BE_PROFILE_SCOPE("WebGlTexture::Create");
-        const Optional<Uploaded> uploaded = Upload(renderer, maxSide, rgba, width, height, mips, content);
+        const Optional<Uploaded> uploaded = Upload(renderer, maxSide, rgba, chain, content);
         if (!uploaded) {
             return {};
         }
-        return New<WebGlTexture>(path, width, height, uploaded->mipLevels, objects, uploaded->handles);
+        return New<WebGlTexture>(path, chain.GetWidth(0), chain.GetHeight(0), uploaded->mipLevels, objects, uploaded->handles);
     }
 
-    bool WebGlTexture::Remake(IRenderer& renderer, uint32_t maxSide, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
+    bool WebGlTexture::Remake(IRenderer& renderer, uint32_t maxSide, const uint8_t* rgba, const MipChain& chain) {
         BE_PROFILE_SCOPE("WebGlTexture::Remake");
         if (!_handles) {
             return false;
         }
         // Only a file texture is made again, and a file holds colours
-        const Optional<Uploaded> uploaded = Upload(renderer, maxSide, rgba, width, height, mips, TexelContent::Color);
+        const Optional<Uploaded> uploaded = Upload(renderer, maxSide, rgba, chain, TexelContent::Color);
         if (!uploaded) {
             return false;
         }
         _handles->Adopt(uploaded->handles);
-        _width = width;
-        _height = height;
+        _width = chain.GetWidth(0);
+        _height = chain.GetHeight(0);
         _mipLevels = uploaded->mipLevels;
         return true;
     }

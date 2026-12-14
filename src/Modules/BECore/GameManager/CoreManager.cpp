@@ -46,6 +46,7 @@
 #include <BECore/Renderer/Shader/ShaderCache.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/Renderer/Shader/ShaderReloader.h>
+#include <BECore/Resource/AssetControl.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
@@ -263,6 +264,7 @@ namespace BECore {
         RegisterPoolStringsControl(*_controlService, *_poolStringMonitor);
         RegisterClipboardControl(*_controlService);
         RegisterAudioControl(*_controlService, *_audioManager);
+        RegisterAssetControl(*_controlService, *_resourceManager);
         RegisterTutorialControl(*_controlService, *_tutorials);
         RegisterFileWatchControl(*_controlService, *_fileWatcher);
         RegisterEditorStateControl(*_controlService, *_editorDocuments);
@@ -325,6 +327,7 @@ namespace BECore {
             _controlService->Drain();                                // commands of the control API see this frame's input and run before the tasks and the logic
             _playSession->ApplyRequests(_widgetManager->GetMode());  // here no scene updates or draws and no widget is inside a call
             _nodeFileSync->Update();                                 // and neither here, after a Stop too
+            _resourceManager->Update();                              // in every frame kind, before the logic reads what a background load delivered
             UpdateGame(kind);
             {
                 // Every kind of frame: a paused game keeps its music fed (a held frame has a frame time of 0, so the fades stand still)

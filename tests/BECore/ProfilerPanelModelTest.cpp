@@ -3,7 +3,9 @@
 #include <BECore/Profiler/Backends/ChromeTraceBackend.h>
 #include <BECore/Profiler/Profiler.h>
 #include <BECore/Reflection/TypedRef.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <Common/AllocCheck.h>
+#include <Common/AssetProbe.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/ProfilerTestSupport.h>
@@ -541,6 +543,12 @@ namespace BECore::Tests {
         AllocTracker::ResetZoneStats();
         AllocateInZone(kFewBigSite, kBigBytes, 1);
         AllocateInZone(kManySmallSite, kSmallBytes, kSmallCount);
+        ResourceManager resources;
+        resources.RegisterLoader(New<PlainProbeLoader>());
+        ASSERT_TRUE(resources.Load<IResource>("panel/steady.plainprobe"));
+        resources.GetGroup("steady"_intern).Add("panel/steady.plainprobe");
+        _model->SetResourceManager(&resources);
+        View().assetsOpen = true;
         for (int i = 0; i < kSteadyFrames; ++i) {
             AddFrame(kSteadyFrameTicks);
             Frame();
@@ -551,6 +559,28 @@ namespace BECore::Tests {
                 Frame();
             }
         });
+    }
+
+    TEST_F(ProfilerPanelModelTest, TheAssetsAreReadOnlyWhileTheirSectionIsOpenAndPauseHoldsThem) {
+        ResourceManager resources;
+        resources.RegisterLoader(New<PlainProbeLoader>());
+        ASSERT_TRUE(resources.Load<IResource>("panel/first.plainprobe"));
+        _model->SetResourceManager(&resources);
+        Frame();
+        EXPECT_TRUE(_model->GetAssets().loads.empty());
+
+        View().paused = true;
+        View().assetsOpen = true;
+        Frame();
+        EXPECT_EQ(_model->GetAssets().loads.size(), 1u) << "a section opened under Pause is read";
+        ASSERT_TRUE(resources.Load<IResource>("panel/second.plainprobe"));
+        Frame();
+        EXPECT_EQ(_model->GetAssets().loads.size(), 1u);
+
+        View().paused = false;
+        Frame();
+        EXPECT_EQ(_model->GetAssets().loads.size(), 2u);
+        _model->SetResourceManager(nullptr);
     }
 
     TEST_F(ProfilerPanelModelTest, StopGivesBackTheBackendThatRecordReplacedAlsoNone) {

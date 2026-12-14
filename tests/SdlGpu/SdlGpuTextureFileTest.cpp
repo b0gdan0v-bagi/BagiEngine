@@ -5,6 +5,7 @@
 #include <BECore/Resource/TextureLibrary.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/TempPath.h>
+#include <Common/Wait.h>
 #include <CoreSDL/SDLScreenshot.h>
 #include <SdlGpu/SdlGpuTestSupport.h>
 
@@ -97,6 +98,26 @@ namespace BECore::Tests {
             CoreManager::GetTextureLibrary().Remove(optOut.name);
             resources.Evict(whole.c_str());
             resources.Evict(flat.c_str());
+        });
+    }
+
+    TEST_F(SdlGpuTextureFileTest, ARequestedFileIsUploadedByUpdateWithItsMipsAndDrawn) {
+        ForEachSdlGpuBackend(kSide, kSide, [](SdlGpuRendererBackend& backend, SdlGpuDriver) {
+            const ActiveRenderer active(backend);
+            const TestTempFolder folder("sdl_gpu_requested_texture");
+            const String path = WritePng(folder, "requested.png");
+            ResourceManager& resources = CoreManager::GetResourceManager();
+            {
+                const AsyncHandle<ITexture> handle = resources.Request<ITexture>(path.c_str());
+                ASSERT_TRUE(WaitUntil([&resources] {
+                    resources.Update();
+                    return resources.GetPendingCount() == 0;
+                }));
+                ASSERT_TRUE(handle.IsReady());
+                EXPECT_EQ(handle.Get()->GetMipLevelCount(), kLevels);
+                ExpectPixel(DrawAndRead(backend, *handle.Get()), kSide / 2, kSide / 2, kRed);
+            }
+            resources.Evict(path.c_str());
         });
     }
 

@@ -3,7 +3,7 @@
 #include <BECore/Math/Color.h>
 #include <BECore/Renderer/BlendMode.h>
 #include <BECore/Renderer/ITexture.h>
-#include <BECore/Renderer/TextureMips.h>
+#include <BECore/Renderer/MipChain.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
 #include <expected>
@@ -31,9 +31,10 @@ namespace BECore {
         SDLMipTextures(const SDLMipTextures&) = delete;
         SDLMipTextures& operator=(const SDLMipTextures&) = delete;
 
-        /// Static textures of @p backend for the levels @p mips allows of @p rgba (RGBA8, red first, straight alpha, rows from the top),
-        /// each blending by alpha and counted as an upload; the error is SDL's, and then nothing is left behind or counted
-        [[nodiscard]] static std::expected<SDLMipTextures, String> Upload(SDLRendererBackend& backend, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips);
+        /// Static textures of @p backend for level 0 in @p rgba (RGBA8, red first, straight alpha, rows from the top) and the further levels
+        /// of @p chain, which was built from it; each blends by alpha and is counted as an upload. The error is SDL's, and then nothing is
+        /// left behind or counted
+        [[nodiscard]] static std::expected<SDLMipTextures, String> Upload(SDLRendererBackend& backend, const uint8_t* rgba, const MipChain& chain);
 
         void Destroy();
 

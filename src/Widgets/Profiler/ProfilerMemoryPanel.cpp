@@ -20,6 +20,8 @@ namespace BECore {
         constexpr int kArenaColumns = 6;
         constexpr int kPoolColumns = 7;
         constexpr int kTreeColumns = 6;
+        constexpr int kGroupColumns = 4;
+        constexpr int kLoadColumns = 4;
         constexpr float kNumberWidthEm = 5.0f;
         constexpr float kBytesWidthEm = 6.0f;
         constexpr float kUsedWidthEm = 8.0f;
@@ -55,6 +57,22 @@ namespace BECore {
             ImGui::Text("Allocations %llu (%s), frees %llu", static_cast<unsigned long long>(totals.count), FormatBytes(totals.bytes).c_str(), static_cast<unsigned long long>(totals.frees));
             ImGui::Text("Live %s, peak %s, largest %s", FormatBytes(totals.liveBytes).c_str(), FormatBytes(totals.peakLiveBytes).c_str(), FormatBytes(totals.largest).c_str());
             ImGui::Text("Allocations in no-alloc scopes: %llu", static_cast<unsigned long long>(totals.noAllocViolations));
+        }
+
+        void MsCell(double ms) {
+            ImGui::TableNextColumn();
+            ImGui::Text("%.2f", ms);
+        }
+
+        void DrawCache(const ProfilerAssets& assets) {
+            ImGui::Text("Resources %llu, loads pending %llu", static_cast<unsigned long long>(assets.cacheCount), static_cast<unsigned long long>(assets.pending));
+            if (assets.budgetBytes == 0) {
+                ImGui::Text("Cache %s, no budget", FormatBytes(assets.cacheBytes).c_str());
+                return;
+            }
+            ImGui::Text("Cache %s of %s", FormatBytes(assets.cacheBytes).c_str(), FormatBytes(assets.budgetBytes).c_str());
+            const float fill = static_cast<float>(static_cast<double>(assets.cacheBytes) / static_cast<double>(assets.budgetBytes));
+            ImGui::ProgressBar(fill, ImVec2(-FLT_MIN, ImGui::GetTextLineHeight()), "");
         }
 
         float FrameArenaBytesAt(void* history, int index) {
@@ -156,6 +174,77 @@ namespace BECore {
                     BytesCell(pool.pageBytes);
                     NumberCell(pool.allocations);
                     ++_drawnPoolRows;
+                }
+            }
+            ImGui::EndTable();
+        }
+        ImGui::TreePop();
+    }
+
+    void ProfilerMemoryPanel::DrawAssets(const ProfilerAssets& assets) {
+        DrawCache(assets);
+        DrawGroups(assets.groups);
+        DrawLoads(assets.loads);
+    }
+
+    void ProfilerMemoryPanel::DrawGroups(const Vector<ProfilerAssetGroup>& groups) {
+        _drawnGroupRows = 0;
+        if (!ImGui::TreeNodeEx("Groups", ImGuiTreeNodeFlags_DefaultOpen)) {
+            return;
+        }
+        if (ImGui::BeginTable("##groups", kGroupColumns, kTableFlags, ImVec2(0.0f, TableHeight(eastl::min(groups.size(), kRegistryRowsShown))))) {
+            ImGui::TableSetupScrollFreeze(0, 1);
+            NameColumn("Group");
+            FixedColumn("Loaded", kUsedWidthEm);
+            FixedColumn("Failed", kNumberWidthEm);
+            FixedColumn("Memory", kBytesWidthEm);
+            ImGui::TableHeadersRow();
+            for (const ProfilerAssetGroup& group : groups) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(group.name.CStr());
+                ImGui::TableNextColumn();
+                char counts[kOverlayCapacity];
+                const FormatResult written = FormatToN(counts, kOverlayCapacity - 1, "{} of {}", group.loaded, group.items);
+                counts[eastl::min(written.size, kOverlayCapacity - 1)] = '\0';
+                ImGui::ProgressBar(group.progress, ImVec2(-FLT_MIN, ImGui::GetTextLineHeight()), counts);
+                NumberCell(group.failed);
+                BytesCell(group.bytes);
+                ++_drawnGroupRows;
+            }
+            ImGui::EndTable();
+        }
+        ImGui::TreePop();
+    }
+
+    void ProfilerMemoryPanel::DrawLoads(const Vector<LoadRecord>& loads) {
+        _drawnLoadRows = 0;
+        if (!ImGui::TreeNodeEx("Recent loads", ImGuiTreeNodeFlags_DefaultOpen)) {
+            return;
+        }
+        if (ImGui::BeginTable("##loads", kLoadColumns, kTableFlags, ImVec2(0.0f, TableHeight(eastl::min(loads.size(), kRegistryRowsShown))))) {
+            ImGui::TableSetupScrollFreeze(0, 1);
+            NameColumn("Path");
+            FixedColumn("Decode ms", kNumberWidthEm);
+            FixedColumn("Main ms", kNumberWidthEm);
+            FixedColumn("Memory", kBytesWidthEm);
+            ImGui::TableHeadersRow();
+            ImGuiListClipper clipper;
+            clipper.Begin(static_cast<int>(loads.size()));
+            while (clipper.Step()) {
+                for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
+                    const LoadRecord& load = loads[loads.size() - 1 - static_cast<size_t>(i)];
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    if (load.failed) {
+                        ImGui::TextColored(GetImGuiPalette().error, "%s (failed)", load.path.CStr());
+                    } else {
+                        ImGui::TextUnformatted(load.path.CStr());
+                    }
+                    MsCell(load.decodeMs);
+                    MsCell(load.mainMs);
+                    BytesCell(load.bytes);
+                    ++_drawnLoadRows;
                 }
             }
             ImGui::EndTable();

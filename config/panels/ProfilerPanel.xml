@@ -67,6 +67,11 @@
         <element type="PanelSlot" id="memorySlot" name="profilerMemory"/>
       </elements>
     </element>
+    <element type="PanelSection" id="assets" title="Assets" defaultOpen="false" openBind="profiler.assetsOpen">
+      <elements>
+        <element type="PanelSlot" id="assetsSlot" name="profilerAssets"/>
+      </elements>
+    </element>
     <element type="PanelSection" id="zoneAllocs" title="Allocations per zone" defaultOpen="false" visible="profiler.allocTracked and !layout.phone">
       <elements>
         <element type="PanelRow" id="zoneAllocControls">

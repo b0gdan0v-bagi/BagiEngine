@@ -22,6 +22,10 @@ namespace BECore {
         Task<IntrusivePtr<IResource>> LoadAsync(PoolString path) override;
         IntrusivePtr<IResource> LoadSync(PoolString path) override;
 
+        bool LoadsOnAnyThread() const override {
+            return true;
+        }
+
     private:
         static IntrusivePtr<AudioClip> LoadInternal(PoolString path);
     };

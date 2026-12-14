@@ -19,6 +19,8 @@ struct SDL_Window;
 
 namespace BECore {
 
+    class MipChain;
+
     /**
      * IRenderer on WebGL 2 in the browser and on OpenGL ES 3.0 on Android, the GPU backend of a phone. In a window or without one it draws
      * into a back buffer of its own, which RequestCapture() reads back; with a window Present() also draws it into the window (the canvas
@@ -64,8 +66,8 @@ namespace BECore {
         /// A texture still held at Destroy() loses its GL texture and is drawn by nothing
         [[nodiscard]] IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override;
         [[nodiscard]] IntrusivePtr<ITexture> CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) override;
-        /// As CreateTexture(), for the pixels of the file @p path, which the texture reports
-        [[nodiscard]] IntrusivePtr<ITexture> CreateFileTexture(PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips);
+        /// As CreateTexture(), for the pixels of the file @p path, which the texture reports, with the levels @p chain built from them
+        [[nodiscard]] IntrusivePtr<ITexture> CreateFileTexture(PoolString path, const uint8_t* rgba, const MipChain& chain);
         /// A target still held at Destroy() loses its GL objects and is drawn into by nothing
         [[nodiscard]] IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override;
         /// Binds @p target in an open frame, cleared. Dropped (logged) for a target that is not of this backend

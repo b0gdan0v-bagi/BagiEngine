@@ -305,7 +305,8 @@ namespace BECore {
         if (!_renderer || !rgba || width == 0 || height == 0) {
             return {};
         }
-        std::expected<SDLMipTextures, String> levels = SDLMipTextures::Upload(*this, rgba, width, height, mips);
+        const MipChain chain(rgba, width, height, mips);
+        std::expected<SDLMipTextures, String> levels = SDLMipTextures::Upload(*this, rgba, chain);
         if (!levels) {
             LOG_ERROR("SDLRendererBackend: {}", levels.error());
             return {};

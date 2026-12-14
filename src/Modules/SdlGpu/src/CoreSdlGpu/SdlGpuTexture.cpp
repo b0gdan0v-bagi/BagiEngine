@@ -46,16 +46,33 @@ namespace BECore {
                 });
         }
 
+        bool CanTake(const uint8_t* rgba, uint32_t width, uint32_t height) {
+            if (!rgba || width == 0 || height == 0 || width > kSdlGpuMaxTextureSide || height > kSdlGpuMaxTextureSide) {
+                LOG_ERROR("SDL GPU: no texture of {} x {} can be made from these pixels", width, height);
+                return false;
+            }
+            return true;
+        }
+
     }  // namespace
 
     IntrusivePtr<SdlGpuTexture> SdlGpuTexture::Create(IRenderer& renderer, SDL_GPUDevice& device, SdlGpuObjects& objects, PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height,
                                                       TextureMips mips, TexelContent content) {
-        BE_PROFILE_SCOPE("SdlGpuTexture::Create");
-        if (!rgba || width == 0 || height == 0 || width > kSdlGpuMaxTextureSide || height > kSdlGpuMaxTextureSide) {
-            LOG_ERROR("SDL GPU: no texture of {} x {} can be made from these pixels", width, height);
+        // Before the chain is built from them
+        if (!CanTake(rgba, width, height)) {
             return {};
         }
-        const MipChain chain(rgba, width, height, mips, content);
+        return Create(renderer, device, objects, path, rgba, MipChain(rgba, width, height, mips, content), content);
+    }
+
+    IntrusivePtr<SdlGpuTexture> SdlGpuTexture::Create(IRenderer& renderer, SDL_GPUDevice& device, SdlGpuObjects& objects, PoolString path, const uint8_t* rgba, const MipChain& chain,
+                                                      TexelContent content) {
+        BE_PROFILE_SCOPE("SdlGpuTexture::Create");
+        const uint32_t width = chain.GetWidth(0);
+        const uint32_t height = chain.GetHeight(0);
+        if (!CanTake(rgba, width, height)) {
+            return {};
+        }
 
         SDL_GPUTextureCreateInfo info{};
         info.type = SDL_GPU_TEXTURETYPE_2D;

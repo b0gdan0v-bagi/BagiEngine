@@ -2,13 +2,13 @@
 
 ## Overview
 
-Loading, caching and lifetime of game assets. Sync and async loading (`Task<T>`), a reference-counted cache and pluggable loaders. The headers carry one or two sentences of contract per call; the usage example is under "ResourceManager API" and `XmlResource` with `XmlResourceLoader` is the reference pair; this file records the rules and the non-obvious parts.
+Loading, caching and lifetime of game assets: blocking, task (`Task<T>`) and background (`Request`) loading, a reference-counted cache and pluggable loaders. The headers carry one or two sentences of contract per call; the usage example is under "ResourceManager API" and `XmlResource` with `XmlResourceLoader` is the reference pair; this file records the rules and the non-obvious parts.
 
 ## Architecture
 
 ```
 ResourceManager (CoreManager::GetResourceManager())
-    ├── ResourceCache        thread-safe (SharedMutex), no automatic eviction (Evict drops one path)
+    ├── ResourceCache        thread-safe (SharedMutex); Evict drops one path, a budget the least recently used
     └── IResourceLoader[]    picked by file extension via CanLoad()
          ├── XmlResourceLoader   (.xml  → XmlResource)
          ├── SDLTextureLoader / VulkanTextureLoader / SdlGpuTextureLoader / WebGlTextureLoader   (images → ITexture of the active renderer, read by `ReadImageFile` of `CoreSDL/ImageFile.h`, never `IMG_Load`: straight alpha on every platform)
@@ -77,11 +77,31 @@ Task<void> LoadAssets() {
 }
 ```
 
+## Background requests
+
+`Request<T>(path)` gives an `AsyncHandle<T>`, which leaves `IsLoading()` only in `ResourceManager::Update()` (`CoreManager`, every frame before the logic). **The frame it does so in depends on the machine, so game rules and replays must not branch on it.** Main thread only. A `Load` of a pending path does not wait: its object wins. A load is an `IResourceLoadJob` (`Decode` on the pool, `Finish` on the main thread); `<assets uploadKBPerFrame>` of `ApplicationConfig.xml` bounds what a frame finishes.
+
+A `SpriteRendererComponent` with `loadInBackground` requests its texture and fills its box with `<assets><placeholder r g b a/>` until it is delivered (a sheared box draws nothing). `SetTexture`, a new path and a detach drop the request.
+
+## Asset groups
+
+`GetGroup(name)` preloads a named list through `Request`'s queue (`AssetGroup`: progress, counts, memory) and holds what it loaded; a preload lists its textures itself, because what a document or a material loads lazily is not followed. `ReleaseGroup` empties it, and the next `Update` waits for the GPU once and then drops from the cache what no handle and no other group holds; a pending load that only released groups asked for is cancelled (a direct `Request` of the path keeps it).
+
+## Memory budget
+
+`<assets budgetMB>` (`AssetSettings`; 0, the engine's desktop config, is no budget; the web and phone configs set one) bounds the sum of `GetMemoryUsage()` over the cache: `Update` drops the least recently looked up or stored resources that only the cache holds. **So whoever needs a resource to stay holds a handle**, never a raw pointer into the cache; a dropped path loads again at its next use. The trim runs only after a store, a release or new settings, so dropping a handle alone frees nothing until then; what is held may exceed the budget, with one warning.
+
+## Load statistics
+
+`GetLoadStats()` notes every load a loader made, blocking or background (a cache hit is none): `decodeMs` is the work that did not hold the main thread, `mainMs` what did (`Finish`, a blocking `Load`), and a load that loads others includes their time. The control method `asset_stats` (`AssetControl.h`) answers them with the cache against the budget and the groups; while requests are pending, `Update` sets the frame counters `Pending loads` and `Asset cache MB`.
+
 ## Adding a loader
 
 Derive from `IResourceLoader` with `BE_CLASS(MyLoader)`, implement `CanLoad` / `LoadAsync` / `LoadSync` (see `SDL/CoreSDL/SDLTextureLoader.h`). A loader is chosen by the longest suffix of the file name that some loader accepts (`ResourceManager::FindLoaderForPath`): `ui/hud.ui.xml` asks for `.ui.xml` and then `.xml`, so a format inside XML files gets a loader of its own and `CanLoad` receives the whole suffix. **No manual registration**: the generator registers the class in `AbstractFactory<IResourceLoader>` from its `.gen.hpp`, and `ResourceManager::Initialize()` creates and registers every registered type. Include the `.gen.hpp` in the loader's own `.cpp`, and make sure its directory is in `reflection_targets.json`.
 
-`LoadAsync` must not block the caller. To leave the calling thread, `co_await SwitchToBackground()` (`TaskSystem/Awaitables.h`).
+`LoadAsync` should leave the calling thread (`co_await SwitchToBackground()`, `TaskSystem/Awaitables.h`). A texture loader's does not, because it uploads: `Request` is their background form (`SDL/CoreSDL/ImageLoadJob.h`).
+
+For `Request` the default job runs `LoadSync` in `Finish`, one such load per frame: override `LoadsOnAnyThread()` when `LoadSync` is safe on the pool, or `MakeLoadJob` to split decode from upload.
 
 ## Thread Safety
 
@@ -89,23 +109,23 @@ Derive from `IResourceLoader` with `BE_CLASS(MyLoader)`, implement `CanLoad` / `
 - `ResourceCache` takes shared locks for reads and an exclusive lock for `Put()` / `GetOrPut()` / `Clear()`. A holder that keeps a texture for a path (`UISprite`, `ParticleEmitterComponent`, the Sprite Library) notices an `Evict` by asking `Holds(path, handle)` and loads the path again; a handle given out stays valid but is the old picture.
 - Resources are immutable after loading, so concurrent reads are safe. The reference count is atomic (`IResource` derives from `RefCountedAtomic`): readers copy the same pointer out of the cache under a shared lock. The `IntrusivePtr<T>` of a resource is atomic by its counter: there is no conversion.
 - The `*Async` calls copy the path before they return, so a temporary string is safe as the argument.
-- Async loading runs on the TaskSystem thread pool.
+- `LoadAsync` leaves the calling thread only where the loader does (not for textures).
 - Tests that call `LoadAsync` must run it through `CoreManager::GetTaskManager().Run(...)` and wait on the handle (`.claude/rules/tests-module.md`).
 
 ## Best Practices
 
 **DO**
-- `LoadAsync<T>()` at startup and loading screens; check `if (handle)` and `GetState()` before use.
+- `Request<T>()` for what may arrive later (a loading screen, a picture with a placeholder); check `IsReady()`, or `if (handle)` and `GetState()` after a `Load`.
 - `LoadSerialized<T>()` for configuration-like objects.
 - Create a loader for each new asset type.
 - Hold `ResourceHandle<T>` / `IntrusivePtr`, not raw pointers.
 
 **DON'T**
-- Call sync `Load()` on the main thread during gameplay.
+- Call sync `Load()` on the main thread during gameplay: `Request` it.
 - Load the same path repeatedly: the cache already deduplicates.
 - Create circular resource dependencies.
 - Log with format arguments directly: `LOG_ERROR("Failed {}", path)`.
 
 ## Testing
 
-`tests/BECore/ResourceManagerTest.cpp` covers sync/async loading, cache hits, invalid paths and memory tracking; `AssetPartsTest.cpp` and `AssetPurposeTest.cpp` the parts and the filter.
+`tests/BECore/ResourceManagerTest.cpp` covers sync/async loading, cache hits, invalid paths and memory tracking; `ResourceRequestTest.cpp` the requests; `AssetGroupTest.cpp` the groups; `ResourceBudgetTest.cpp` the budget; `AssetStatsTest.cpp` the statistics and `asset_stats`; `AssetPartsTest.cpp` and `AssetPurposeTest.cpp` the parts and the filter.
