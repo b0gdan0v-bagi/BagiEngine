@@ -14,7 +14,9 @@
 
 Per-machine settings go in `CMakeUserPresets.json` (git-ignored). Without presets: `cmake -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++`.
 
-**Output goes under the binary dir of the build**: executables and shared libraries in `build/<preset>/bin`, static libraries in `build/<preset>/lib`, so Debug, Release and every other preset sit side by side and nothing needs deleting when you switch presets. A build without a preset gets `<-B dir>/bin`. A game that carries the engine as a submodule gets `build/<preset>/bin` in its own `build/`. Switching `BE_WITH_EDITOR` inside one preset still needs the rebuild of "The editor option".
+**Output goes under the binary dir of the build**: executables and shared libraries in `build/<preset>/bin`, static libraries in `build/<preset>/lib`, so Debug, Release and every other preset sit side by side and nothing needs deleting when you switch presets. A game gets the same below its own `build/`. Switching `BE_WITH_EDITOR` inside one preset still needs the rebuild of "The editor option".
+
+`BagiMigrate` (`tools/migrate/`, added by `BagiEngine.cmake` after the modules, so a game has it) is in every default build but the web's and Android's.
 
 ## The Windows toolchain
 
@@ -28,7 +30,7 @@ The Windows presets take `toolchains/windows.cmake`: it names the MSVC libraries
 - `ON`: also in Release (`-DBE_WITH_EDITOR=ON`, or the `*-release-editor` presets). `OFF`: none; **a Debug build ignores `OFF`** with a configure WARNING.
 - **A web build is the exception:** it has the editor only with `ON` (`web-editor`), also in Debug, so a page never carries it by accident. That page starts in Editor mode (`src/main.cpp`).
 - Configure prints `Editor: ENABLED|DISABLED`. The definition `BE_WITH_EDITOR=1|0` is on every target (`kEditorBuilt` in `BECore/Application/RunMode.h`); code that needs an editor header is guarded with `#if BE_WITH_EDITOR`. ImGui and `ImGuiWidget` are in every build.
-- `mode="Editor"` (or `--editor`) in a build without the editor starts in Game mode with one warning. With the editor, Ctrl+Shift+E switches modes at run time (`src/Modules/BECore/CLAUDE.md`, "Run mode").
+- What the run modes do with and without it: `src/Modules/BECore/CLAUDE.md`, "Run mode".
 
 ## Web-like build on the desktop
 

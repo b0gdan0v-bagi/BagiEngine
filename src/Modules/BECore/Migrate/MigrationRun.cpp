@@ -1,0 +1,397 @@
+#include "MigrationRun.h"
+
+#include <BECore/Config/ContentVersion.h>
+#include <BECore/File/File.h>
+#include <BECore/FileSystem/ProjectFolder.h>
+#include <BECore/Migrate/MigrationFile.h>
+#include <BECore/Migrate/MigrationRegistry.h>
+#include <BECore/Migrate/XmlTextParser.h>
+#include <EASTL/algorithm.h>
+#include <EASTL/sort.h>
+
+namespace BECore::Migrate {
+
+    namespace {
+
+        constexpr StringView kContentFolder = "config";
+        constexpr StringView kContentExtension = ".xml";
+
+        /// Not searched unless below a `config` folder: the engine loads all of one
+        constexpr Array<StringView, 6> kSkippedFolders{".git", "node_modules", ".venv", "external", "__pycache__", kProjectBackupFolder};
+        constexpr StringView kSkippedFolderPrefix = "build";
+
+        /// At the root: a game's engine, whose content is not the game's. Its own repository or this tool tell it from a folder of that name
+        constexpr StringView kEngineFolder = "engine";
+        constexpr StringView kRepositoryMark = ".git";
+        constexpr StringView kEngineMark = "tools/migrate/migrate.py";
+
+        struct ScannedFile {
+            Path path;
+            String rel;  ///< Below the root, `/` between the names
+        };
+
+        /// In the order of the folders, a folder's own files before the folders in it
+        struct Scan {
+            Vector<ScannedFile> content;
+            Vector<ScannedFile> manifests;
+        };
+
+        struct Processed {
+            MigrationFileResult result;
+            Path path;
+            bool isManifest = false;
+        };
+
+        bool IsFolder(const Path& path) {
+            const Optional<FileInfo> info = GetFileInfo(path.View());
+            return info && info->kind == FileKind::Directory;
+        }
+
+        /// Past the @p terminator found from @p from on, or npos
+        size_t PastTerminator(StringView text, size_t from, StringView terminator) {
+            const size_t found = text.find(terminator.data(), from, terminator.size());
+            return found == StringView::npos ? StringView::npos : found + terminator.size();
+        }
+
+        /// Past the `>` of a document type declaration whose name starts at @p at, or npos
+        size_t PastDoctype(StringView text, size_t at) {
+            while (at < text.size() && text[at] != '>') {
+                at = text[at] == '[' ? PastTerminator(text, at + 1, "]") : at + 1;
+            }
+            return at < text.size() ? at + 1 : StringView::npos;
+        }
+
+        /// The name of the root element, read without parsing, so a file that is no content file is not judged by its syntax
+        StringView SniffRootName(StringView text) {
+            constexpr StringView kBlanks = " \t\r\n\f\v";
+            constexpr StringView kNameEnd = " \t\r\n\f\v/>";
+            size_t at = text.starts_with(kByteOrderMark) ? kByteOrderMark.size() : 0;
+            while (at < text.size()) {
+                const StringView rest = text.substr(at);
+                size_t past = StringView::npos;
+                if (kBlanks.find(rest.front()) != StringView::npos) {
+                    past = at + 1;
+                } else if (rest.starts_with("<?")) {
+                    past = PastTerminator(text, at + 2, "?>");
+                } else if (rest.starts_with("<!--")) {
+                    past = PastTerminator(text, at + 4, "-->");
+                } else if (rest.starts_with("<!DOCTYPE")) {
+                    past = PastDoctype(text, at + 9);
+                }
+                if (past == StringView::npos) {
+                    break;
+                }
+                at = past;
+            }
+            if (at >= text.size() || text[at] != '<') {
+                return {};
+            }
+            size_t end = at + 1;
+            while (end < text.size() && kNameEnd.find(text[end]) == StringView::npos) {
+                ++end;
+            }
+            return text.substr(at + 1, end - at - 1);
+        }
+
+        /// Empty for a file that cannot be read
+        String RootNameOf(const Path& file) {
+            const auto text = ReadTextFile(file.View());
+            return text ? String(SniffRootName(*text)) : String();
+        }
+
+        bool IsSkippedFolder(const Path& parent, bool parentIsRoot, StringView name) {
+            if (eastl::find(kSkippedFolders.begin(), kSkippedFolders.end(), name) != kSkippedFolders.end() || name.starts_with(kSkippedFolderPrefix)) {
+                return true;
+            }
+            if (!parentIsRoot || name != kEngineFolder) {
+                return false;
+            }
+            const Path folder = parent / name;
+            return GetFileInfo((folder / kRepositoryMark).View()).has_value() || GetFileInfo((folder / kEngineMark).View()).has_value();
+        }
+
+        /// The names in @p folder, sorted. A symbolic link to a folder is left out: it is not entered
+        std::expected<void, String> ListFolder(const Path& folder, Vector<String>& files, Vector<String>& folders) {
+            files.clear();
+            folders.clear();
+            auto listed = WalkDirectory(folder.View(), WalkMode::Folder, [&folder, &files, &folders](StringView name, FileKind kind) {
+                if (kind == FileKind::File) {
+                    files.emplace_back(name);
+                } else if (kind == FileKind::Directory && !IsSymbolicLink((folder / name).View())) {
+                    folders.emplace_back(name);
+                }
+                return true;
+            });
+            eastl::sort(files.begin(), files.end());
+            eastl::sort(folders.begin(), folders.end());
+            return listed;
+        }
+
+        /// The error is the root that cannot be listed; a folder below it that cannot holds nothing the engine could load either
+        std::expected<Scan, String> ScanFolder(const Path& root) {
+            struct PendingFolder {
+                Path path;
+                String rel;  ///< Empty for the root
+                bool inConfig = false;
+            };
+
+            Scan scan;
+            Vector<PendingFolder> pending;
+            pending.push_back({root, {}, root.Filename().View() == kContentFolder});
+            Vector<String> files;
+            Vector<String> folders;
+            while (!pending.empty()) {
+                const PendingFolder folder = std::move(pending.back());
+                pending.pop_back();
+                if (const auto listed = ListFolder(folder.path, files, folders); !listed && folder.rel.empty()) {
+                    return std::unexpected(listed.error());
+                }
+                const auto relOf = [&folder](const String& name) { return folder.rel.empty() ? name : Format("{}/{}", folder.rel, name); };
+                for (const String& name : files) {
+                    const Path file = folder.path / name;
+                    if (folder.inConfig && StringView(name).ends_with(kContentExtension) && IsContentRoot(RootNameOf(file))) {
+                        scan.content.push_back({file, relOf(name)});
+                    }
+                    if (StringView(name) == kProjectManifestFile && RootNameOf(file) == kProjectManifestElement) {
+                        scan.manifests.push_back({file, relOf(name)});
+                    }
+                }
+                // Pushed last to first, so that they are taken first to last
+                for (auto name = folders.rbegin(); name != folders.rend(); ++name) {
+                    if (folder.inConfig || !IsSkippedFolder(folder.path, folder.rel.empty(), *name)) {
+                        pending.push_back({folder.path / *name, relOf(*name), folder.inConfig || StringView(*name) == kContentFolder});
+                    }
+                }
+            }
+            return scan;
+        }
+
+        /// The content files, then the manifests: a manifest is stamped only after what is below it
+        Vector<Processed> ProcessFiles(const Scan& scan, const MigrationRegistry& registry) {
+            Vector<Processed> processed;
+            for (const ScannedFile& file : scan.content) {
+                Processed entry;
+                entry.path = file.path;
+                if (const auto bytes = ReadTextFile(file.path.View())) {
+                    entry.result = ProcessContentFile(file.rel, *bytes, registry);
+                } else {
+                    entry.result.rel = file.rel;
+                    entry.result.error = Format("{}: cannot be read: {}", file.rel, bytes.error());
+                }
+                processed.push_back(std::move(entry));
+            }
+            for (const ScannedFile& file : scan.manifests) {
+                const auto bytes = ReadTextFile(file.path.View());
+                if (!bytes) {
+                    continue;
+                }
+                if (Optional<MigrationFileResult> result = ProcessManifest(file.rel, *bytes, registry)) {
+                    processed.push_back({std::move(*result), file.path, true});
+                }
+            }
+            return processed;
+        }
+
+        String Counted(size_t count, StringView noun) {
+            return Format("{} {}{}", count, noun, count == 1 ? "" : "s");
+        }
+
+        String Place(StringView rel, uint32_t line) {
+            return line == 0 ? String(rel) : Format("{}:{}", rel, line);
+        }
+
+        void ReportChanges(const MigrationFileResult& result, String& output) {
+            if (result.manifestStamp) {
+                AppendFormat(output, "{}: {}\n", result.rel, *result.manifestStamp);
+            }
+            for (const MigrationApplied& applied : result.applied) {
+                const size_t count = applied.notes.size();
+                AppendFormat(output, "{}: {} to {} ({}): {}\n", result.rel, applied.step.fromVersion, applied.step.fromVersion + 1, applied.step.name,
+                             count == 0 ? String("no element changed") : Counted(count, "element"));
+                for (const MigrationNote& note : applied.notes) {
+                    AppendFormat(output, "  {}: {}\n", Place(result.rel, note.line), note.text);
+                }
+            }
+        }
+
+        void ReportPending(const MigrationFileResult& result, String& output) {
+            String steps = result.manifestStamp.value_or(String());
+            for (const MigrationApplied& applied : result.applied) {
+                AppendFormat(steps, "{}{} to {}", steps.empty() ? "" : ", ", applied.step.fromVersion, applied.step.fromVersion + 1);
+            }
+            AppendFormat(output, "{}: needs migration ({})\n", result.rel, steps);
+        }
+
+        void ReportProblems(const MigrationFileResult& result, String& errors) {
+            if (result.error) {
+                AppendFormat(errors, "{}\n", *result.error);
+            }
+            for (const MigrationFailure& failure : result.failures) {
+                AppendFormat(errors, "{}: {}: {}\n", Place(result.rel, failure.note.line), failure.step.name, failure.note.text);
+            }
+            if (!result.failures.empty()) {
+                AppendFormat(errors, "{}: not changed: a step failed\n", result.rel);
+            }
+        }
+
+        /// A file that is only there, a link that points nowhere included: opening it would write where it points
+        bool IsTaken(const Path& path) {
+            return GetFileInfo(path.View()).has_value() || IsSymbolicLink(path.View());
+        }
+
+        /// On the disk before the call returns; nothing stays of a copy that failed
+        std::expected<void, String> WriteNewFile(const Path& path, StringView bytes) {
+            auto file = File::Open(path.View(), FileMode::CreateNew);
+            if (!file) {
+                return std::unexpected(std::move(file.error()));
+            }
+            std::expected<void, String> written = file->Write(bytes);
+            if (written) {
+                written = file->Sync();
+            }
+            if (written) {
+                written = file->Close();
+            }
+            if (!written) {
+                *file = File{};
+                static_cast<void>(RemoveFile(path.View()));
+            }
+            return written;
+        }
+
+        /**
+         * Copies @p file as it is on the disk to @p first. Nothing is written over: a copy with other bytes stays and this one takes
+         * the next free `<name>.<n>`.
+         */
+        std::expected<void, String> BackUp(const Path& file, const Path& first) {
+            const auto bytes = ReadTextFile(file.View());
+            if (!bytes) {
+                return std::unexpected(bytes.error());
+            }
+            if (auto made = CreateDirectories(first.Parent().View()); !made) {
+                return made;
+            }
+            Path candidate = first;
+            for (uint32_t number = 2; IsTaken(candidate); ++number) {
+                // A link, or the file itself under another name, is no copy of it
+                if (!IsSymbolicLink(candidate.View())) {
+                    const auto same = IsSameFile(candidate.View(), file.View());
+                    if (!same) {
+                        return std::unexpected(same.error());
+                    }
+                    if (!*same) {
+                        const auto kept = ReadTextFile(candidate.View());
+                        if (!kept) {
+                            return std::unexpected(kept.error());
+                        }
+                        if (*kept == *bytes) {
+                            return {};
+                        }
+                    }
+                }
+                candidate = Path(Format("{}.{}", first.View(), number));
+            }
+            return WriteNewFile(candidate, *bytes);
+        }
+
+        /// Puts the new text of a file where the options say
+        std::expected<void, String> WriteResult(const Processed& processed, const MigrationRunOptions& options) {
+            const String& text = *processed.result.after;
+            if (options.out) {
+                if (auto written = WriteFileAtomically((*options.out / processed.result.rel).View(), text, WriteDurability::Flushed); !written) {
+                    return std::unexpected(Format("cannot be written: {}", written.error()));
+                }
+                return {};
+            }
+            if (options.check) {
+                return {};
+            }
+            if (options.backup) {
+                if (auto kept = BackUp(processed.path, *options.backup / processed.result.rel); !kept) {
+                    return std::unexpected(Format("cannot be backed up, so it is not changed: {}", kept.error()));
+                }
+            }
+            if (auto written = WriteFileAtomically(processed.path.View(), text); !written) {
+                return std::unexpected(Format("cannot be written: {}", written.error()));
+            }
+            return {};
+        }
+
+        /// Whether a file below the folder of the manifest @p rel is among @p unfinished
+        bool HasUnfinishedBelow(StringView rel, const Vector<StringView>& unfinished) {
+            const StringView folder = rel.substr(0, rel.size() - kProjectManifestFile.size());
+            return eastl::any_of(unfinished.begin(), unfinished.end(), [folder](StringView other) { return other.starts_with(folder); });
+        }
+
+    }  // namespace
+
+    MigrationRunReport RunMigration(const Path& root, const MigrationRegistry& registry, const MigrationRunOptions& options) {
+        MigrationRunReport report;
+        // Resolved, so that a `config` folder reached by another name is still one
+        const auto folder = CanonicalPath(root.View());
+        if (!folder || !IsFolder(Path(*folder))) {
+            AppendFormat(report.errors, "migrate: {} is not a folder\n", root.View());
+            report.exitCode = kMigrationExitError;
+            return report;
+        }
+        const auto scan = ScanFolder(Path(*folder));
+        if (!scan) {
+            AppendFormat(report.errors, "migrate: {}\n", scan.error());
+            report.exitCode = kMigrationExitError;
+            return report;
+        }
+
+        // Every file is processed before one is written
+        const Vector<Processed> processed = ProcessFiles(*scan, registry);
+        size_t changed = 0;
+        size_t current = 0;
+        size_t failed = 0;
+        size_t manifests = 0;
+        Vector<StringView> unfinished;
+        for (const Processed& entry : processed) {
+            const MigrationFileResult& result = entry.result;
+            manifests += entry.isManifest ? 1 : 0;
+            if (!result.Ok()) {
+                ++failed;
+                unfinished.push_back(result.rel);
+                ReportProblems(result, report.errors);
+                continue;
+            }
+            if (!result.after) {
+                ++current;
+                continue;
+            }
+            if (entry.isManifest && HasUnfinishedBelow(result.rel, unfinished)) {
+                ++failed;
+                AppendFormat(report.errors, "{}: not stamped: a content file of its project failed\n", result.rel);
+                continue;
+            }
+            if (options.check) {
+                ReportPending(result, report.output);
+            } else {
+                ReportChanges(result, report.output);
+            }
+            if (const auto written = WriteResult(entry, options); !written) {
+                ++failed;
+                unfinished.push_back(result.rel);
+                AppendFormat(report.errors, "{}: {}\n", result.rel, written.error());
+                continue;
+            }
+            ++changed;
+        }
+
+        const StringView verb = options.check ? "need migration" : (options.out ? "would change" : "changed");
+        String found = Counted(processed.size() - manifests, "content file");
+        if (manifests > 0) {
+            AppendFormat(found, ", {}", Counted(manifests, "project manifest"));
+        }
+        AppendFormat(report.output, "migrate: {}: {} {}, {} current, {} failed\n", found, changed, verb, current, failed);
+        if (failed > 0) {
+            report.exitCode = kMigrationExitError;
+        } else if (options.check && changed > 0) {
+            report.exitCode = kMigrationExitPending;
+        }
+        return report;
+    }
+
+}  // namespace BECore::Migrate

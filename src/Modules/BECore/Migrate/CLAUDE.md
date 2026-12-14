@@ -1,6 +1,6 @@
 # Migrate (BECore)
 
-Rewrites content files to the format the engine reads. Here: the lossless XML model a step edits (`XmlTextDocument.h`; `XmlTextParser.h` is its own), the step API and registry, the engine's steps (`Steps/`), and what they do to one file in memory. The folder run, the command and the steps a project is migrated by are `tools/migrate` (Python, `tools/migrate/CLAUDE.md`).
+Rewrites content files to the format the engine reads. Here: the lossless XML model a step edits (`XmlTextDocument.h`; `XmlTextParser.h` is its own), the step API and registry, the engine's steps (`Steps/`), what they do to one file in memory, the run over a folder and the command of `BagiMigrate`. `tools/migrate/migrate.py` and the open of an older project still run the Python implementation (`tools/migrate/CLAUDE.md`).
 
 ## Steps
 
@@ -9,6 +9,13 @@ Rewrites content files to the format the engine reads. Here: the lossless XML mo
 - **`MigrationRegistry::Create`** refuses, naming the step and its `origin`: a gap, two steps from one version, a repeated name, a game's step on the engine's track. The engine's track runs first.
 - **`ProcessContentFile` / `ProcessManifest`** (`MigrationFile.h`) touch no file: the caller writes `after`, which is there only when every step succeeded and the file changes. Holding back the stamp of a manifest whose content files failed is the caller's too.
 - Tests `tests/BECore/MigrationRegistryTest.cpp`, `MigrationFileTest.cpp`.
+
+## The folder run and the command
+
+- **`RunMigration`** (`MigrationRun.h`) prints nothing: it returns its lines and exit code, for the caller to print or log. Every file is processed before one is written, so a `check` run tells whether the whole folder would pass.
+- **A user's folder may be in no version control.** A backup writes over nothing, and a file it cannot copy is left. A link to a folder is not entered; a link to a file is replaced by the new file, so what it names, maybe outside the folder, is not written. The new file has the default rights.
+- **`BagiMigrate`** (`tools/migrate/BagiMigrate.cpp`, `MigrationCommand.h` has the arguments): `--out DIR` puts the new texts there and leaves the sources, so that a diff can be made outside the program. ctest `BagiMigrateCheck` holds the engine's own content current.
+- Tests `tests/BECore/MigrationRunTest.cpp`.
 
 ## The engine's steps
 

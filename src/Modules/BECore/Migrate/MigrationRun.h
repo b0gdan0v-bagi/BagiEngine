@@ -1,0 +1,44 @@
+#pragma once
+
+#include <BECore/File/Path.h>
+#include <BECore/Types/Types.h>
+
+/// A migration over the content files of a folder: `CLAUDE.md` of this folder
+namespace BECore::Migrate {
+
+    class MigrationRegistry;
+
+    /// Every content file is current, or was written
+    inline constexpr int kMigrationExitOk = 0;
+    /// A check found a file that needs a step
+    inline constexpr int kMigrationExitPending = 1;
+    /// A file that cannot be migrated or written, or a run that could not start
+    inline constexpr int kMigrationExitError = 2;
+
+    struct MigrationRunOptions {
+        /// Writes no source file and says which files need a step
+        bool check = false;
+        /// Before a file is rewritten its original is copied to `<backup>/<path below the root>`; a file that cannot be copied is left
+        Optional<Path> backup;
+        /// The new text goes to `<out>/<path below the root>` and no source file is written
+        Optional<Path> out;
+    };
+
+    /// What a run says. It prints nothing itself
+    struct MigrationRunReport {
+        String output;  ///< The report, each line ended by a line feed
+        String errors;  ///< What failed, each line ended by a line feed
+        int exitCode = kMigrationExitOk;
+    };
+
+    /**
+     * @brief Migrates the content files and the project manifests below @p root
+     *
+     * A content file is an `*.xml` with a `config` folder in its path whose root element IsContentRoot() takes. Outside `config`
+     * the scan leaves out build folders, what belongs to other tools, the originals a migration kept and, at the root, an engine
+     * submodule. Every file is processed in memory before one is written; a file is written only when every step of it
+     * succeeded, a manifest only when the content files below it did.
+     */
+    [[nodiscard]] MigrationRunReport RunMigration(const Path& root, const MigrationRegistry& registry, const MigrationRunOptions& options = {});
+
+}  // namespace BECore::Migrate
