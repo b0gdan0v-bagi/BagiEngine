@@ -49,15 +49,13 @@ namespace BECore {
 
     }  // namespace
 
-    IntrusivePtr<VulkanTexture> VulkanTextureUpload::Upload(VulkanRendererBackend& backend, PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips,
-                                                            TexelContent content) {
+    IntrusivePtr<VulkanTexture> VulkanTextureUpload::Upload(VulkanRendererBackend& backend, PoolString path, const uint8_t* rgba, const MipChain& chain, TexelContent content) {
         BE_PROFILE_SCOPE("VulkanTextureUpload::Upload");
         auto texture = New<VulkanTexture>();
 
-        const uint32_t texWidth = width;
-        const uint32_t texHeight = height;
-        // Built on the CPU and not by GPU blits, so both backends show the same levels (a blit cannot weight the colour by alpha)
-        const MipChain chain(rgba, texWidth, texHeight, mips, content);
+        // The levels come built on the CPU and not by GPU blits, so all backends show the same ones (a blit cannot weight the colour by alpha)
+        const uint32_t texWidth = chain.GetWidth(0);
+        const uint32_t texHeight = chain.GetHeight(0);
         const VkFormat format = content == TexelContent::Data ? VK_FORMAT_R8G8B8A8_UNORM : VK_FORMAT_R8G8B8A8_SRGB;
         const uint32_t levels = chain.GetLevelCount();
         const VkDeviceSize baseSize = MipChain::ChainBytes(texWidth, texHeight, 1);

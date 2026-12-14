@@ -679,14 +679,17 @@ namespace BECore {
     }
 
     IntrusivePtr<ITexture> SdlGpuRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
-        return CreateFileTexture(TexturePaths::memory, rgba, width, height, mips);
-    }
-
-    IntrusivePtr<ITexture> SdlGpuRendererBackend::CreateFileTexture(PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
         if (!_device) {
             return {};
         }
-        return SdlGpuTexture::Create(*this, *_device, _objects, path, rgba, width, height, mips, TexelContent::Color);
+        return SdlGpuTexture::Create(*this, *_device, _objects, TexturePaths::memory, rgba, width, height, mips, TexelContent::Color);
+    }
+
+    IntrusivePtr<ITexture> SdlGpuRendererBackend::CreateFileTexture(PoolString path, const uint8_t* rgba, const MipChain& chain) {
+        if (!_device) {
+            return {};
+        }
+        return SdlGpuTexture::Create(*this, *_device, _objects, path, rgba, chain, TexelContent::Color);
     }
 
     IntrusivePtr<ITexture> SdlGpuRendererBackend::CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) {

@@ -1,10 +1,9 @@
 #pragma once
 
 #include <BECore/Resource/IResourceLoader.h>
+#include <CoreSDL/ImageLoadJob.h>
 
 namespace BECore {
-
-    class VulkanTexture;
 
     /**
      * Resource loader that creates VulkanTexture objects from image files.
@@ -21,9 +20,10 @@ namespace BECore {
         bool CanLoad(StringView extension) const override;
         Task<IntrusivePtr<IResource>> LoadAsync(PoolString path) override;
         IntrusivePtr<IResource> LoadSync(PoolString path) override;
+        UniquePtr<IResourceLoadJob> MakeLoadJob(PoolString path) override;
 
     private:
-        IntrusivePtr<VulkanTexture> LoadInternal(PoolString path);
+        static IntrusivePtr<IResource> Upload(PoolString path, const std::expected<TextureImage, String>& image);
     };
 
 }  // namespace BECore

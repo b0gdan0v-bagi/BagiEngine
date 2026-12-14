@@ -6,6 +6,7 @@
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Renderer/MipChain.h>
 #include <BECore/Utils/ScopeGuard.h>
 #include <CoreSDL/ImageFile.h>
 #include <CoreSDL/SDLMainWindow.h>
@@ -983,7 +984,8 @@ namespace BECore {
         if (!rgba || width == 0 || height == 0) {
             return {};
         }
-        auto texture = VulkanTextureUpload::Upload(*this, TexturePaths::memory, rgba, width, height, mips, content);
+        const MipChain chain(rgba, width, height, mips, content);
+        auto texture = VulkanTextureUpload::Upload(*this, TexturePaths::memory, rgba, chain, content);
         if (texture->GetState() != ResourceState::Loaded) {
             return {};
         }

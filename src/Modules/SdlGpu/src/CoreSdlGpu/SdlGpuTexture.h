@@ -13,6 +13,7 @@ struct SDL_GPUTexture;
 namespace BECore {
 
     class IRenderer;
+    class MipChain;
 
     /// A texture from pixels, in memory or of a file, with the mip levels of MipChain. It may be held past the backend, which takes its SDL
     /// texture
@@ -30,6 +31,10 @@ namespace BECore {
         /// when a side is zero or too long, or SDL fails
         [[nodiscard]] static IntrusivePtr<SdlGpuTexture> Create(IRenderer& renderer, SDL_GPUDevice& device, SdlGpuObjects& objects, PoolString path, const uint8_t* rgba, uint32_t width,
                                                                 uint32_t height, TextureMips mips, TexelContent content);
+
+        /// The same with level 0 at the size of @p chain, which holds the further levels, built from @p rgba for @p content
+        [[nodiscard]] static IntrusivePtr<SdlGpuTexture> Create(IRenderer& renderer, SDL_GPUDevice& device, SdlGpuObjects& objects, PoolString path, const uint8_t* rgba, const MipChain& chain,
+                                                                TexelContent content);
 
         ResourceState GetState() const override {
             return _handles ? ResourceState::Loaded : ResourceState::Failed;

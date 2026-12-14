@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/RefCounted/New.h>
 #include <BECore/Resource/IResourceLoader.h>
 #include <BECore/Threading/LockGuards.h>
 #include <BECore/Threading/Mutex.h>

@@ -1,9 +1,7 @@
 #include "VulkanTextureLoader.h"
 
-#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
-#include <BECore/Resource/TextureLibrary.h>
 #include <CoreSDL/ImageFile.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
 #include <CoreVulkan/VulkanTexture.h>
@@ -21,34 +19,36 @@ namespace BECore {
     }
 
     Task<IntrusivePtr<IResource>> VulkanTextureLoader::LoadAsync(PoolString path) {
-        co_return LoadInternal(path);
+        co_return LoadSync(path);
     }
 
     IntrusivePtr<IResource> VulkanTextureLoader::LoadSync(PoolString path) {
-        return LoadInternal(path);
+        BE_PROFILE_SCOPE("VulkanTextureLoader::Load");
+        return LoadImageTexture(path, &VulkanTextureLoader::Upload);
     }
 
-    IntrusivePtr<VulkanTexture> VulkanTextureLoader::LoadInternal(PoolString path) {
-        BE_PROFILE_SCOPE("VulkanTextureLoader::Load");
+    UniquePtr<IResourceLoadJob> VulkanTextureLoader::MakeLoadJob(PoolString path) {
+        return MakeUnique<ImageLoadJob>(path, &VulkanTextureLoader::Upload);
+    }
+
+    IntrusivePtr<IResource> VulkanTextureLoader::Upload(PoolString path, const std::expected<TextureImage, String>& image) {
+        const auto failed = [path] {
+            auto texture = New<VulkanTexture>();
+            texture->SetFailed(path);
+            return texture;
+        };
         auto* backend = dynamic_cast<VulkanRendererBackend*>(CoreManager::GetRenderer().Get());
         if (!backend) {
             LOG_ERROR("VulkanTextureLoader: renderer is not VulkanRendererBackend when loading '{}'", path.ToStringView());
-            auto texture = New<VulkanTexture>();
-            texture->SetFailed(path);
-            return texture;
+            return failed();
         }
-
-        const auto realPath = CoreManager::GetFileSystem().ResolvePath(path.ToStringView());
-        // The bytes are R,G,B,A in memory, which is what VK_FORMAT_R8G8B8A8_SRGB reads
-        const auto image = ReadImageFile(realPath);
         if (!image) {
-            LOG_ERROR("VulkanTextureLoader: failed to load image '{}': {}", path.ToStringView(), image.error());
-            auto texture = New<VulkanTexture>();
-            texture->SetFailed(path);
-            return texture;
+            LOG_ERROR("VulkanTextureLoader: {}", image.error());
+            return failed();
         }
 
-        return VulkanTextureUpload::Upload(*backend, path, image->pixels.data(), image->width, image->height, CoreManager::GetTextureLibrary().MipsFor(path), TexelContent::Color);
+        // The bytes are R,G,B,A in memory, which is what VK_FORMAT_R8G8B8A8_SRGB reads
+        return VulkanTextureUpload::Upload(*backend, path, image->image.pixels.data(), image->chain, TexelContent::Color);
     }
 
 }  // namespace BECore

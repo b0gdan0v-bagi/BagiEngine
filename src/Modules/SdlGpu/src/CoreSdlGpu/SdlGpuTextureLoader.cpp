@@ -1,9 +1,7 @@
 #include "SdlGpuTextureLoader.h"
 
-#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
-#include <BECore/Resource/TextureLibrary.h>
 #include <CoreSDL/ImageFile.h>
 #include <CoreSdlGpu/SdlGpuRendererBackend.h>
 #include <CoreSdlGpu/SdlGpuTexture.h>
@@ -20,29 +18,30 @@ namespace BECore {
     }
 
     Task<IntrusivePtr<IResource>> SdlGpuTextureLoader::LoadAsync(PoolString path) {
-        co_return LoadInternal(path);
+        co_return LoadSync(path);
     }
 
     IntrusivePtr<IResource> SdlGpuTextureLoader::LoadSync(PoolString path) {
-        return LoadInternal(path);
+        BE_PROFILE_SCOPE("SdlGpuTextureLoader::Load");
+        return LoadImageTexture(path, &SdlGpuTextureLoader::Upload);
     }
 
-    IntrusivePtr<IResource> SdlGpuTextureLoader::LoadInternal(PoolString path) {
-        BE_PROFILE_SCOPE("SdlGpuTextureLoader::Load");
+    UniquePtr<IResourceLoadJob> SdlGpuTextureLoader::MakeLoadJob(PoolString path) {
+        return MakeUnique<ImageLoadJob>(path, &SdlGpuTextureLoader::Upload);
+    }
+
+    IntrusivePtr<IResource> SdlGpuTextureLoader::Upload(PoolString path, const std::expected<TextureImage, String>& image) {
         auto* backend = dynamic_cast<SdlGpuRendererBackend*>(CoreManager::GetRenderer().Get());
         if (!backend) {
             LOG_ERROR("SdlGpuTextureLoader: renderer is not SdlGpuRendererBackend when loading '{}'", path.ToStringView());
             return New<SdlGpuTexture>(path);
         }
-
-        const auto realPath = CoreManager::GetFileSystem().ResolvePath(path.ToStringView());
-        const auto image = ReadImageFile(realPath);
         if (!image) {
-            LOG_ERROR("SdlGpuTextureLoader: failed to load image '{}': {}", path.ToStringView(), image.error());
+            LOG_ERROR("SdlGpuTextureLoader: {}", image.error());
             return New<SdlGpuTexture>(path);
         }
 
-        IntrusivePtr<ITexture> texture = backend->CreateFileTexture(path, image->pixels.data(), image->width, image->height, CoreManager::GetTextureLibrary().MipsFor(path));
+        IntrusivePtr<ITexture> texture = backend->CreateFileTexture(path, image->image.pixels.data(), image->chain);
         if (!texture) {
             LOG_ERROR("SdlGpuTextureLoader: no texture for '{}'", path.ToStringView());
             return New<SdlGpuTexture>(path);

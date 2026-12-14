@@ -3,12 +3,12 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/TexelContent.h>
-#include <BECore/Renderer/TextureMips.h>
 #include <cstdint>
 #include <vulkan/vulkan.h>
 
 namespace BECore {
 
+    class MipChain;
     class VulkanRendererBackend;
     class VulkanTexture;
 
@@ -23,11 +23,10 @@ namespace BECore {
     public:
         VulkanTextureUpload() = delete;
 
-        /// @p rgba holds width * height * 4 bytes, R,G,B,A in memory order. @p path names the texture in logs and in GetPath().
-        /// The levels of the mip chain @p mips allows are built here (MipChain) and uploaded with level 0; @p content picks the format and the
-        /// average of the levels.
+        /// @p rgba holds level 0 at the size of @p chain, 4 bytes a texel, R,G,B,A in memory order; @p chain holds the further levels,
+        /// built from it for @p content, which also picks the format. @p path names the texture in logs and in GetPath().
         /// The texture is in the Failed state when any step fails, never empty.
-        static IntrusivePtr<VulkanTexture> Upload(VulkanRendererBackend& backend, PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips, TexelContent content);
+        static IntrusivePtr<VulkanTexture> Upload(VulkanRendererBackend& backend, PoolString path, const uint8_t* rgba, const MipChain& chain, TexelContent content);
     };
 
 }  // namespace BECore

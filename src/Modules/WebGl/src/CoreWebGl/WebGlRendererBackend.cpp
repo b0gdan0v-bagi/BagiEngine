@@ -1,7 +1,6 @@
 #include "WebGlRendererBackend.h"
 
 #include <BECore/Application/CommandLine.h>
-#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/MainWindow/IMainWindow.h>
@@ -12,6 +11,7 @@
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/UI/UIBoxTextureCache.h>
 #include <CoreSDL/ImageFile.h>
+#include <CoreSDL/ImageLoadJob.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreWebGl/WebGlProgram.h>
 #include <CoreWebGl/WebGlStorage.h>
@@ -496,11 +496,11 @@ void main() {
         });
         for (WebGlTexture* texture : files) {
             const PoolString path = texture->GetPath();
-            const auto image = ReadImageFile(CoreManager::GetFileSystem().ResolvePath(path.ToStringView()));
+            const std::expected<TextureImage, String> image = ReadTextureImage(path, CoreManager::GetTextureLibrary().MipsFor(path));
             if (!image) {
-                LOG_ERROR("WebGlRendererBackend: after the GL context was lost, '{}' cannot be read: {}", path.ToStringView(), image.error());
+                LOG_ERROR("WebGlRendererBackend: after the GL context was lost, {}", image.error());
             }
-            if (image && texture->Remake(*this, _maxTextureSide, image->pixels.data(), image->width, image->height, CoreManager::GetTextureLibrary().MipsFor(path))) {
+            if (image && texture->Remake(*this, _maxTextureSide, image->image.pixels.data(), image->chain)) {
                 ++counts.textures;
             } else {
                 ++counts.failed;  // it draws nothing from now on (CanDrawTexture)
@@ -568,14 +568,17 @@ void main() {
     }
 
     IntrusivePtr<ITexture> WebGlRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
-        return CreateFileTexture(TexturePaths::memory, rgba, width, height, mips);
-    }
-
-    IntrusivePtr<ITexture> WebGlRendererBackend::CreateFileTexture(PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
         if (!_context) {
             return {};
         }
-        return WebGlTexture::Create(*this, _objects, _maxTextureSide, path, rgba, width, height, mips, TexelContent::Color);
+        return WebGlTexture::Create(*this, _objects, _maxTextureSide, TexturePaths::memory, rgba, width, height, mips, TexelContent::Color);
+    }
+
+    IntrusivePtr<ITexture> WebGlRendererBackend::CreateFileTexture(PoolString path, const uint8_t* rgba, const MipChain& chain) {
+        if (!_context) {
+            return {};
+        }
+        return WebGlTexture::Create(*this, _objects, _maxTextureSide, path, rgba, chain, TexelContent::Color);
     }
 
     IntrusivePtr<ITexture> WebGlRendererBackend::CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) {

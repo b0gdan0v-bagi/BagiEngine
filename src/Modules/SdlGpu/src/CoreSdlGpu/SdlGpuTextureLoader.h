@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Resource/IResourceLoader.h>
+#include <CoreSDL/ImageLoadJob.h>
 
 namespace BECore {
 
@@ -15,10 +16,10 @@ namespace BECore {
         bool CanLoad(StringView extension) const override;
         Task<IntrusivePtr<IResource>> LoadAsync(PoolString path) override;
         IntrusivePtr<IResource> LoadSync(PoolString path) override;
+        UniquePtr<IResourceLoadJob> MakeLoadJob(PoolString path) override;
 
     private:
-        // Never empty: a file that cannot be made a texture gives a failed one
-        IntrusivePtr<IResource> LoadInternal(PoolString path);
+        static IntrusivePtr<IResource> Upload(PoolString path, const std::expected<TextureImage, String>& image);
     };
 
 }  // namespace BECore
