@@ -159,6 +159,8 @@ namespace BECore {
     }
 
     void MaterialResource::Pack() {
+        // Room for a write of every parameter, also of the names a replaced shader brought: SetParameter() must not allocate in a warm frame
+        _written.reserve(_written.size() + Interface().parameters.size());
         if (_shader.Empty() && !_asset.shader.Empty()) {
             // The values were written for a shader that is not there: the lit surface takes the textures alone
             MaterialAsset texturesAlone;
