@@ -20,8 +20,13 @@ Each source file says what its step rewrites and refuses. A step is frozen: it w
 | 2 | `ui-group-children-to-components` | `Steps/S0002UIGroupChildrenToComponents.cpp` |
 | 3 | `ui-toggle-slider-to-components` | `Steps/S0003UIToggleSliderToComponents.cpp` |
 | 4 | `ui-text-image-dropdown-to-components` | `Steps/S0004UITextImageDropdownToComponents.cpp` |
+| 5 | `scene-component-enabled` | `Steps/S0005ComponentEnabled.cpp` |
+| 6 | `transform-3d` | `Steps/S0006Transform3D.cpp` |
+| 7 | `node-override-patches` | `Steps/S0007NodeOverridePatches.cpp` |
 
 - `Steps/ElementComposer` is what the composing steps write with, `Steps/ButtonComposer` the mapping of steps 1 and 2; a change of either changes what frozen steps write. `Steps/StepFunctions.h` declares what `EngineSteps.cpp` lists.
+- A position a step computes must not depend on the binary fraction or the compiler: decimal differences are `Steps/ExactDecimal`, and a source that does floating-point arithmetic is listed in `BECore/CMakeLists.txt` without contraction.
+- **An engine change that moves the content format** adds, in one commit: a `Steps/S<NNNN><Name>.cpp` from the current version, declared in `StepFunctions.h` and listed in `EngineSteps.cpp`; before/after fixture pairs in a folder of `tools/migrate/tests/fixtures/`; a gtest over them; `kContentVersion` + 1 (`Config/ContentVersion.h`, held to the last step by `MigrationRegistryTest`).
 - Tests `tests/BECore/MigrationStep*Test.cpp` over the fixture pairs of `tools/migrate/tests/fixtures/` (`tests/Common/MigrationFixtures.h`).
 
 ## The text model

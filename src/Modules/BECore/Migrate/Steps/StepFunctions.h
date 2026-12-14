@@ -14,5 +14,11 @@ namespace BECore::Migrate {
     void MigrateUITogglesAndSliders(XmlTextDocument& document, MigrationContext& context);
     /// `S0004UITextImageDropdownToComponents.cpp`
     void MigrateUITextsAndImages(XmlTextDocument& document, MigrationContext& context);
+    /// `S0005ComponentEnabled.cpp`
+    void MigrateComponentEnabled(XmlTextDocument& document, MigrationContext& context);
+    /// `S0006Transform3D.cpp`
+    void MigrateTransform3D(XmlTextDocument& document, MigrationContext& context);
+    /// `S0007NodeOverridePatches.cpp`
+    void MigrateNodeOverridePatches(XmlTextDocument& document, MigrationContext& context);
 
 }  // namespace BECore::Migrate

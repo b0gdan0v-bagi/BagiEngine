@@ -1,3 +1,4 @@
+#include <BECore/Config/ContentVersion.h>
 #include <BECore/Migrate/MigrationRegistry.h>
 #include <BECore/Migrate/Steps/EngineSteps.h>
 #include <BECore/Migrate/XmlTextDocument.h>
@@ -58,6 +59,12 @@ namespace BECore::Tests {
         ASSERT_EQ(registry->Tracks().size(), 1u);
         EXPECT_EQ(registry->EngineTrack().name, "engine");
         EXPECT_EQ(registry->EngineTrack().Latest(), 1u);
+    }
+
+    TEST(MigrationRegistryTest, TheEngineStepsEndAtTheContentVersionTheEngineReads) {
+        const auto registry = MigrationRegistry::Create(Migrate::EngineMigrationSteps());
+        ASSERT_TRUE(registry.has_value()) << registry.error().c_str();
+        EXPECT_EQ(registry->EngineTrack().Latest(), kContentVersion) << "a change of the content format adds a step AND bumps kContentVersion";
     }
 
     TEST(MigrationRegistryTest, AGapADuplicateAndARepeatedNameAreRefusedByName) {
