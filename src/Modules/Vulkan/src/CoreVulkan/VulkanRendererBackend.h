@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Renderer/BlockImage.h>
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
@@ -109,6 +110,15 @@ namespace BECore {
         VulkanTexturePipeline& GetTexturePipeline() {
             return _texturePipeline;
         }
+        /// Whether the device samples cooked textures as blocks of @p format
+        [[nodiscard]] bool SamplesBlockFormat(TextureBlockFormat format) const {
+            return _device.SamplesBlockFormat(format);
+        }
+        /// The block format the file loader asks cooked textures in; none: RGBA8
+        [[nodiscard]] Optional<TextureBlockFormat> GetSampledBlockFormat() const {
+            return PickBlockFormat([this](TextureBlockFormat format) { return SamplesBlockFormat(format); });
+        }
+
         const VulkanDevice& GetVulkanDevice() const {
             return _device;
         }

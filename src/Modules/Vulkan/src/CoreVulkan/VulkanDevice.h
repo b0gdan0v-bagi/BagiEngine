@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Renderer/BlockImage.h>
 #include <BECore/Types/Containers.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <EASTL/vector.h>
@@ -66,6 +67,11 @@ namespace BECore {
             return _queueFamilies;
         }
 
+        /// Whether the device samples textures of @p format, with linear filtering. False before there is a device
+        [[nodiscard]] bool SamplesBlockFormat(TextureBlockFormat format) const;
+        /// The Vulkan format of @p format: sRGB, as every block texture is colour
+        [[nodiscard]] static VkFormat ToBlockVkFormat(TextureBlockFormat format);
+
         /// The bits of a timestamp the graphics queue family writes (`timestampValidBits`); 0: it writes none
         uint32_t GetTimestampValidBits() const;
         /// The nanoseconds of a timestamp tick as the driver says now: it may calibrate the value while the program runs (MoltenVK)
@@ -96,6 +102,8 @@ namespace BECore {
         VkQueue _graphicsQueue = VK_NULL_HANDLE;
         VkQueue _presentQueue = VK_NULL_HANDLE;
         VulkanQueueFamilyIndices _queueFamilies;
+        /// What the logical device was made with
+        VkPhysicalDeviceFeatures _features{};
     };
 
 }  // namespace BECore

@@ -4,12 +4,14 @@
 #include <BECore/Renderer/MipChain.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <cstddef>
 #include <cstdint>
 
 namespace BECore {
 
-    /// A GPU block format that a cooked texture is transcoded to. Every one of them holds 4 x 4 texels in 16 bytes
+    /// A GPU block format that a cooked texture is transcoded to, in the order of preference (ASTC 4x4 loses nothing of the cooked file). Every
+    /// one of them holds 4 x 4 texels in 16 bytes
     CORE_ENUM(TextureBlockFormat, uint8_t,
               Astc4x4,    ///< ASTC LDR 4x4
               Bc7,        ///< BC7
@@ -19,6 +21,8 @@ namespace BECore {
     struct BlockImage {
         static constexpr uint32_t kBlockSide = 4;
         static constexpr size_t kBlockBytes = 16;
+        /// A block takes the bytes of this many RGBA8 texels, the unit IRenderer::CountTextureUpload() counts in
+        static constexpr uint32_t kRgbaTexelsPerBlock = kBlockBytes / MipChain::kTexelBytes;
 
         /// The blocks along a side of @p side texels: a last block that is partly outside the picture counts whole
         [[nodiscard]] static constexpr uint32_t BlocksAlong(uint32_t side) {
@@ -51,5 +55,15 @@ namespace BECore {
         uint32_t levelCount = 0;
         Vector<uint8_t> blocks;
     };
+
+    /// The format a backend asks its cooked textures in: the first one it @p samples. None: it takes them as RGBA8
+    [[nodiscard]] inline Optional<TextureBlockFormat> PickBlockFormat(FunctionRef<bool(TextureBlockFormat)> samples) {
+        for (const TextureBlockFormat format : EnumUtils<TextureBlockFormat>::Values()) {
+            if (samples(format)) {
+                return format;
+            }
+        }
+        return std::nullopt;
+    }
 
 }  // namespace BECore

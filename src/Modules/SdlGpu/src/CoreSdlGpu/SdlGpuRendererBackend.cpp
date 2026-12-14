@@ -692,6 +692,22 @@ namespace BECore {
         return SdlGpuTexture::Create(*this, *_device, _objects, path, rgba, chain, TexelContent::Color);
     }
 
+    IntrusivePtr<ITexture> SdlGpuRendererBackend::CreateFileTexture(PoolString path, const BlockImage& blocks) {
+        if (!_device) {
+            return {};
+        }
+        return SdlGpuTexture::Create(*this, *_device, _objects, path, blocks);
+    }
+
+    bool SdlGpuRendererBackend::SamplesBlockFormat(TextureBlockFormat format) const {
+        const Optional<SDL_GPUTextureFormat> sdlFormat = ToSdlGpuBlockFormat(format);
+        return _device && sdlFormat && SDL_GPUTextureSupportsFormat(_device, *sdlFormat, SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    }
+
+    Optional<TextureBlockFormat> SdlGpuRendererBackend::GetSampledBlockFormat() const {
+        return PickBlockFormat([this](TextureBlockFormat format) { return SamplesBlockFormat(format); });
+    }
+
     IntrusivePtr<ITexture> SdlGpuRendererBackend::CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) {
         if (!_device) {
             return {};

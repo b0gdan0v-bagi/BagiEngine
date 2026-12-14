@@ -1,10 +1,12 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <Common/CookedPicture.h>
 #include <Common/TempPath.h>
 #include <Common/Wait.h>
 #include <CoreSDL/SDLScreenshot.h>
 #include <CoreVulkan/VulkanTextureLoader.h>
+#include <CoreVulkan/VulkanTextureUpload.h>
 #include <Vulkan/VulkanTestSupport.h>
 
 namespace BECore::Tests {
@@ -69,6 +71,42 @@ namespace BECore::Tests {
             const PixelBuffer frame =
                 CaptureFrame(backend, kBackground, [&backend, &texture] { backend.DrawTexture(texture, nullptr, 0.0f, 0.0f, static_cast<float>(kSide), static_cast<float>(kSide)); });
             ExpectPixel(frame, kSide / 2, kSide / 2, kRed);
+        });
+    }
+
+    TEST(VulkanTextureFileTest, TheBlocksOfACookedPictureDrawAsThePictureInEveryFormatOfTheDevice) {
+        ForEachOffscreenBackend(kBlockFrameSide, kBlockFrameSide, [](VulkanRendererBackend& backend) {
+            const auto samples = [&backend](TextureBlockFormat format) { return backend.SamplesBlockFormat(format); };
+            const auto upload = [&backend](PoolString path, const TextureImage& image) -> IntrusivePtr<ITexture> {
+                if (const BlockImage* blocks = std::get_if<BlockImage>(&image)) {
+                    return VulkanTextureUpload::Upload(backend, path, *blocks);
+                }
+                const RgbaLevels& rgba = std::get<RgbaLevels>(image);
+                return VulkanTextureUpload::Upload(backend, path, rgba.image.pixels.data(), rgba.chain, TexelContent::Color);
+            };
+            const auto draw = [&backend](ITexture& texture, float side) {
+                return CaptureFrame(backend, kBackground, [&backend, &texture, side] { backend.DrawTexture(texture, nullptr, 0.0f, 0.0f, side, side); });
+            };
+            ExpectBlockFormatsDraw({backend, samples, upload, draw});
+        });
+    }
+
+    TEST(VulkanTextureFileTest, ACookedFileIsLoadedAsBlocksOfThePreferredFormat) {
+        ForEachOffscreenBackend(kSide, kSide, [](VulkanRendererBackend& backend) {
+            const ActiveRenderer active(backend);
+            const TestTempFolder folder("vulkan_cooked_texture");
+            const String path = WriteCookedPicture(folder, "cooked.png", MakeCookPicture(kBlockFrameSide, kBlockFrameSide));
+            ASSERT_TRUE(backend.GetSampledBlockFormat().has_value());
+            ResourceManager resources;
+            resources.RegisterLoader(New<VulkanTextureLoader>());
+
+            const ResourceHandle<ITexture> texture = resources.Load<ITexture>(path.c_str());
+
+            ASSERT_TRUE(texture);
+            ASSERT_EQ(texture->GetState(), ResourceState::Loaded);
+            const uint32_t levels = texture->GetMipLevelCount();
+            EXPECT_EQ(texture->GetMemoryUsage(), BlockImage::ChainBytes(kBlockFrameSide, kBlockFrameSide, levels));
+            static_cast<void>(CaptureFrame(backend, kBackground, [&backend, &texture] { backend.DrawTexture(*texture, nullptr, 0.0f, 0.0f, static_cast<float>(kSide), static_cast<float>(kSide)); }));
         });
     }
 

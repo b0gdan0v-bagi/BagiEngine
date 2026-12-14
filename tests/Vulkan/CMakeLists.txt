@@ -20,5 +20,8 @@ be_add_game_tests(BagiVulkanTests
 )
 be_deploy_vulkan_loader(BagiVulkanTests)
 
+# The cases of the block textures cook their pictures; the cook exists on a desktop only, as these tests do
+target_link_libraries(BagiVulkanTests PRIVATE TextureCookModule)
+
 # The target lists of the docs and the scripts name BagiEngineTests: building it builds this one too
 add_dependencies(BagiEngineTests BagiVulkanTests)

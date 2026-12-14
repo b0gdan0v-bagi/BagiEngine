@@ -23,5 +23,8 @@ be_add_game_tests(BagiSdlGpuTests
 # SDL's Vulkan driver is pointed at the loader next to the executable
 be_deploy_vulkan_loader(BagiSdlGpuTests)
 
+# The cases of the block textures cook their pictures; the cook exists on a desktop only, as these tests do
+target_link_libraries(BagiSdlGpuTests PRIVATE TextureCookModule)
+
 # The target lists of the docs and the scripts name BagiEngineTests: building it builds this one too
 add_dependencies(BagiEngineTests BagiSdlGpuTests)

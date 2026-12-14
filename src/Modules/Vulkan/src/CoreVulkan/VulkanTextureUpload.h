@@ -8,12 +8,13 @@
 
 namespace BECore {
 
+    struct BlockImage;
     class MipChain;
     class VulkanRendererBackend;
     class VulkanTexture;
 
     /**
-     * Turns RGBA8 pixels in memory into a VulkanTexture: staging buffer, device-local VkImage, view, sampler and
+     * Turns RGBA8 pixels or the blocks of a cooked texture in memory into a VulkanTexture: staging buffer, device-local VkImage, view, sampler and
      * descriptor set. Shared by VulkanTextureLoader (pixels decoded from a file) and by CreateTexture() and
      * CreateDataTexture() of VulkanRendererBackend (pixels made by the caller).
      *
@@ -27,6 +28,14 @@ namespace BECore {
         /// built from it for @p content, which also picks the format. @p path names the texture in logs and in GetPath().
         /// The texture is in the Failed state when any step fails, never empty.
         static IntrusivePtr<VulkanTexture> Upload(VulkanRendererBackend& backend, PoolString path, const uint8_t* rgba, const MipChain& chain, TexelContent content);
+
+        /// The same from @p blocks, of a format the backend samples (VulkanRendererBackend::SamplesBlockFormat)
+        static IntrusivePtr<VulkanTexture> Upload(VulkanRendererBackend& backend, PoolString path, const BlockImage& blocks);
+
+    private:
+        struct Levels;
+
+        static IntrusivePtr<VulkanTexture> UploadLevels(VulkanRendererBackend& backend, PoolString path, const Levels& data);
     };
 
 }  // namespace BECore
