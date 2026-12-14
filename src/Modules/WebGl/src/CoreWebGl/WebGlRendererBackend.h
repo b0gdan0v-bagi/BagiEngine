@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Math/Vec4.h>
+#include <BECore/Renderer/BlockImage.h>
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
@@ -68,6 +69,15 @@ namespace BECore {
         [[nodiscard]] IntrusivePtr<ITexture> CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) override;
         /// As CreateTexture(), for the pixels of the file @p path, which the texture reports, with the levels @p chain built from them
         [[nodiscard]] IntrusivePtr<ITexture> CreateFileTexture(PoolString path, const uint8_t* rgba, const MipChain& chain);
+        /// The same from the blocks of a cooked file; empty for a format the context does not sample
+        [[nodiscard]] IntrusivePtr<ITexture> CreateFileTexture(PoolString path, const BlockImage& blocks);
+
+        /// Whether the context samples cooked textures as blocks of @p format. A context made again is asked again
+        [[nodiscard]] bool SamplesBlockFormat(TextureBlockFormat format) const {
+            return _context && _blockFormats[static_cast<size_t>(format)];
+        }
+        /// The block format the file loader asks cooked textures in; none: RGBA8
+        [[nodiscard]] Optional<TextureBlockFormat> GetSampledBlockFormat() const;
         /// A target still held at Destroy() loses its GL objects and is drawn into by nothing
         [[nodiscard]] IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override;
         /// Binds @p target in an open frame, cleared. Dropped (logged) for a target that is not of this backend
@@ -183,6 +193,8 @@ namespace BECore {
         uint32_t _height = 0;
         // The longest side of a texture the context takes
         uint32_t _maxTextureSide = 0;
+        // By TextureBlockFormat: what the context of now samples
+        Array<bool, EnumUtils<TextureBlockFormat>::Count()> _blockFormats{};
         // What the textures and the targets own in the context
         WebGlObjects _objects;
         // Bound by SetRenderTarget(), null for the back buffer

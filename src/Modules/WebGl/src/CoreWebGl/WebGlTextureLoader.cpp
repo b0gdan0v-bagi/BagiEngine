@@ -9,6 +9,16 @@
 
 namespace BECore {
 
+    namespace {
+
+        /// What the load of a file asks for, of the renderer that will upload it
+        Optional<TextureBlockFormat> SampledBlockFormat() {
+            const auto* backend = dynamic_cast<WebGlRendererBackend*>(CoreManager::GetRenderer().Get());
+            return backend ? backend->GetSampledBlockFormat() : std::nullopt;
+        }
+
+    }  // namespace
+
     bool WebGlTextureLoader::CanLoad(StringView extension) const {
         if (!IsImageFileExtension(extension)) {
             return false;
@@ -23,11 +33,11 @@ namespace BECore {
 
     IntrusivePtr<IResource> WebGlTextureLoader::LoadSync(PoolString path) {
         BE_PROFILE_SCOPE("WebGlTextureLoader::Load");
-        return LoadImageTexture(path, &WebGlTextureLoader::Upload);
+        return LoadImageTexture(path, &WebGlTextureLoader::Upload, SampledBlockFormat());
     }
 
     UniquePtr<IResourceLoadJob> WebGlTextureLoader::MakeLoadJob(PoolString path) {
-        return MakeUnique<ImageLoadJob>(path, &WebGlTextureLoader::Upload);
+        return MakeUnique<ImageLoadJob>(path, &WebGlTextureLoader::Upload, SampledBlockFormat());
     }
 
     IntrusivePtr<IResource> WebGlTextureLoader::Upload(PoolString path, const std::expected<TextureImage, String>& image) {
@@ -41,8 +51,13 @@ namespace BECore {
             return New<WebGlTexture>(path);
         }
 
-        const RgbaLevels& rgba = std::get<RgbaLevels>(*image);
-        IntrusivePtr<ITexture> texture = backend->CreateFileTexture(path, rgba.image.pixels.data(), rgba.chain);
+        IntrusivePtr<ITexture> texture;
+        if (const BlockImage* blocks = std::get_if<BlockImage>(&*image)) {
+            texture = backend->CreateFileTexture(path, *blocks);
+        } else {
+            const RgbaLevels& rgba = std::get<RgbaLevels>(*image);
+            texture = backend->CreateFileTexture(path, rgba.image.pixels.data(), rgba.chain);
+        }
         if (!texture) {
             LOG_ERROR("WebGlTextureLoader: no texture for '{}'", path.ToStringView());
             return New<WebGlTexture>(path);

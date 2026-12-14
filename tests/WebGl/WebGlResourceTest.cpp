@@ -1,7 +1,6 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/MipChain.h>
-#include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <Common/EngineEnvironment.h>
@@ -23,19 +22,6 @@ namespace BECore::Tests {
         const Color kRed{255, 0, 0, 255};
         const Color kGreen{0, 200, 40, 255};
         const Color kBlack{0, 0, 0, 255};
-
-        // The backend as the active renderer, which is what picks its loader
-        class ActiveRenderer {
-        public:
-            explicit ActiveRenderer(WebGlRendererBackend& backend) {
-                CoreManager::GetRendererManager().SetRenderer(IntrusivePtr<IRenderer>(&backend));
-            }
-            ~ActiveRenderer() {
-                CoreManager::GetRendererManager().SetRenderer({});
-            }
-            ActiveRenderer(const ActiveRenderer&) = delete;
-            ActiveRenderer& operator=(const ActiveRenderer&) = delete;
-        };
 
         PixelBuffer SolidImage(uint32_t width, uint32_t height, const Color& colour) {
             PixelBuffer image;
@@ -179,7 +165,7 @@ namespace BECore::Tests {
     TEST(WebGlResourceTest, AFileLoadedThroughTheResourceManagerHasItsPixelsAndTheMipsItsFileAsksFor) {
         EngineEnvironment::EnsureCoreServices();
         WithWebGlBackend(kSide, kSide, [](WebGlRendererBackend& backend) {
-            const ActiveRenderer active(backend);
+            const ActiveWebGlRenderer active(backend);
             const TestTempFolder folder("web_gl_texture");
             const std::expected<PngImage, String> png = EncodePng(SolidImage(kTextureWidth, kTextureHeight, kRed), 0);
             ASSERT_TRUE(png) << png.error().c_str();

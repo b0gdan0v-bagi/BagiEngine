@@ -1,7 +1,9 @@
 #pragma once
 
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/Renderer/IRenderTarget.h>
+#include <BECore/Renderer/RendererManager.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/FrameCapture.h>
@@ -14,6 +16,19 @@ namespace BECore::Tests {
 
     /// What the shared cases take for the frames a GPU may still be drawing
     inline constexpr auto kWebGlFramesInFlight = static_cast<uint32_t>(WebGlFrameGeometry::kFrameCount);
+
+    /// The backend as the active renderer, which is what picks its loader
+    class ActiveWebGlRenderer {
+    public:
+        explicit ActiveWebGlRenderer(WebGlRendererBackend& backend) {
+            CoreManager::GetRendererManager().SetRenderer(IntrusivePtr<IRenderer>(&backend));
+        }
+        ~ActiveWebGlRenderer() {
+            CoreManager::GetRendererManager().SetRenderer({});
+        }
+        ActiveWebGlRenderer(const ActiveWebGlRenderer&) = delete;
+        ActiveWebGlRenderer& operator=(const ActiveWebGlRenderer&) = delete;
+    };
 
     /// The calls of a case so far left no GL error behind
     inline void ExpectNoGlError() {
