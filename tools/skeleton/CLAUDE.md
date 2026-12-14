@@ -5,7 +5,9 @@ Offline converters into the engine's `*.skeleton.xml` (`src/Modules/BECore/Skele
 | File | Purpose |
 |------|---------|
 | `skeleton_xml.py` | the format as dataclasses, its limits, checks and the XML writer; no source format in it, so every importer writes through it |
-| `spine_import.py` | the Spine JSON export (`Converter`, `main(argv)`) |
+| `spine_import.py` | the Spine JSON export: CLI, bones, slots, skins (`Converter`, `main(argv)`) |
+| `spine_clips.py` | its animations (`ClipConverter`) |
+| `spine_json.py` | typed reads of the export and `Warnings`, for both |
 | `tests/` | pytest (`.venv/bin/python -m pytest tools/skeleton/tests`), `fixtures/*.json` written by hand and `expected/*.skeleton.xml` |
 
 ```bash
@@ -32,4 +34,17 @@ The converter is written from the public description of the JSON export format (
 - **Skins:** the engine's fallback is skin 0, so `default` is moved there, or made empty.
 - **Attachments** are named by their placeholder key, which is what slots name; `path`, else `name`, else the key is the sprite.
 - **Meshes:** `uvs` are top-left, v down in both formats, so they are not reflected, and triangles keep their winding (no renderer culls faces). A mesh is weighted when `vertices` holds more numbers than `uvs`. The engine takes a limited number of bones per vertex, so the smallest weights are dropped with a warning and the rest scaled to add up to 1. A `linkedmesh` gets a copy of its parent's geometry (same slot, the skin it names), with its own sprite and colour.
-- **Warned and dropped:** IK, transform, path and physics constraints, the two-colour tint, the `screen` blend (drawn as normal), bounding box, path, point, clipping and unknown attachment types, a `sequence` (the still sprite is used), unknown top-level keys.
+- **Warned and dropped** (the setup parts; for animations see "Clips"): IK, transform, path and physics constraints, the two-colour tint, the `screen` blend (drawn as normal), bounding box, path, point, clipping and unknown attachment types, a `sequence` (the still sprite is used), unknown top-level keys.
+
+## Clips
+
+Offsets from the setup pose in both formats, so only the reflection applies to them. 3.8 turns the shortest way between two keys, so its rotations are unwrapped; 4.x ones are kept as written. A 3.8 curve is one, normalised to its segment; a 4.x one is absolute (seconds, the value's unit) and per value, so it is reflected, then normalised.
+
+- **One curve a key** is the engine's limit, while Spine has one per value and splits timelines (`translatex`, `rgb` and `alpha`). The keys are the union of the values' times. A value that does not change over a stretch asks nothing; when the others agree (stepped, linear, or one Bezier over exactly that stretch) the key holds that curve. Anything else is **baked** into linear keys with a warning, ending in a stepped key just before a jump, so the jump stays one. A very steep start of a curve is only as close as the baking rate allows.
+- **Before its first key** Spine shows the setup and the engine holds the first key, so a bone or colour timeline that starts late gets a setup key at 0. Attachment and draw order timelines need none.
+- **The duration** is the latest time anywhere in the animation, what is dropped included, so a loop keeps its length.
+- **Warned and dropped:** deform and attachment timelines, IK, transform, path and physics ones, `inherit`, unknown ones, the dark colour of a two-colour timeline, the sound of an event.
+
+## Unconfirmed against a real export
+
+No export of Spine was at hand, and the public page describes only older spellings. Read tolerantly, to be checked with a real one: the 4.x keys (`value`, `rgba`, `rgb`, `alpha`, `rgba2`, `rgb2`, an omitted `alpha` value as 0), and a 4.x curve's control times being seconds (the page says frames; they would be refused as outside their segment).

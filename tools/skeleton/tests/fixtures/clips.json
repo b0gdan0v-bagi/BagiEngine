@@ -1,0 +1,57 @@
+{
+  "skeleton": { "spine": "4.1.24" },
+  "bones": [
+    { "name": "root" },
+    { "name": "arm", "parent": "root", "x": 3, "y": 5, "rotation": 30 }
+  ],
+  "slots": [
+    { "name": "body", "bone": "root", "attachment": "body" },
+    { "name": "arm", "bone": "arm", "attachment": "arm" },
+    { "name": "hat", "bone": "root", "attachment": "hat" }
+  ],
+  "skins": [ { "name": "default" } ],
+  "events": { "step": { "int": 1, "float": 0.5, "string": "left" } },
+  "animations": {
+    "turn": {
+      "bones": {
+        "arm": {
+          "rotate": [ {}, { "time": 1, "value": 90 } ],
+          "translate": [ {}, { "time": 1, "x": 10, "y": 4 } ]
+        }
+      }
+    },
+    "ease": {
+      "bones": {
+        "arm": { "rotate": [ { "curve": [ 0, 0, 0.5, 90 ] }, { "time": 1, "value": 90 } ] }
+      }
+    },
+    "late": {
+      "bones": {
+        "arm": { "rotate": [ { "time": 0.5, "value": 90 }, { "time": 1, "value": 90 } ] }
+      },
+      "events": [
+        { "time": 0.25, "name": "step" },
+        { "time": 0.75, "name": "step", "int": 2, "string": "right" }
+      ],
+      "drawOrder": [
+        { "time": 0.5, "offsets": [ { "slot": "body", "offset": 2 } ] },
+        { "time": 1 }
+      ]
+    },
+    "fade": {
+      "bones": {
+        "arm": {
+          "scale": [ { "curve": "stepped" }, { "time": 1, "x": 2, "y": 0.5 } ],
+          "shear": [ {}, { "time": 1, "x": 10 } ]
+        }
+      },
+      "slots": {
+        "arm": {
+          "rgb": [ { "color": "ffffff" }, { "time": 1, "color": "ff0000" } ],
+          "alpha": [ { "value": 1 }, { "time": 1 } ]
+        },
+        "hat": { "attachment": [ { "time": 0.5, "name": null }, { "time": 1, "name": "hat" } ] }
+      }
+    }
+  }
+}

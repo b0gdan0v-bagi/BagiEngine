@@ -16,7 +16,9 @@ import re
 import sys
 from pathlib import Path
 
-from skeleton_xml import MAX_INFLUENCES, WHITE, Attachment, Bone, Color, Influence, Skeleton, SkeletonError, Skin, SkinEntry, Slot, quote, render
+from skeleton_xml import MAX_INFLUENCES, Attachment, Bone, Influence, Skeleton, SkeletonError, Skin, SkinEntry, Slot, quote, render
+from spine_clips import ClipConverter
+from spine_json import Warnings, array, as_object, color, member, number, numbers, required, string, to_number, whole
 
 SUFFIX = ".skeleton.xml"
 
@@ -42,90 +44,6 @@ TOP_KEYS = frozenset(("skeleton", "bones", "slots", "skins", "events", "animatio
 DEFAULT_SKIN = "default"
 
 
-class Warnings:
-    """What the conversion dropped or approximated: each (place, sentence) once, in the order it was met."""
-
-    def __init__(self):
-        self._lines: dict[tuple[str, str], None] = {}
-
-    def add(self, where: str, what: str) -> None:
-        self._lines[(where, what)] = None
-
-    def lines(self) -> list[str]:
-        return [f"warning: {where}: {what}" for where, what in self._lines]
-
-
-# ---- typed reads: a value of another type is an error naming its place, never a traceback
-
-
-def _object(value: object, where: str) -> dict:
-    if not isinstance(value, dict):
-        raise SkeletonError(where, "expected an object")
-    return value
-
-
-def _member(owner: dict, key: str, where: str) -> dict:
-    return _object(owner.get(key, {}), f"{where} {key}")
-
-
-def _array(owner: dict, key: str, where: str) -> list:
-    value = owner.get(key, [])
-    if not isinstance(value, list):
-        raise SkeletonError(f"{where} {key}", "expected a list")
-    return value
-
-
-def _to_number(value: object, where: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise SkeletonError(where, "expected a number")
-    try:
-        return float(value)
-    except OverflowError:
-        raise SkeletonError(where, "the number is too large") from None
-
-
-def _number(owner: dict, key: str, default: float, where: str) -> float:
-    return _to_number(owner.get(key, default), f"{where} {key}")
-
-
-def _numbers(owner: dict, key: str, where: str) -> list[float]:
-    return [_to_number(value, f"{where} {key}") for value in _array(owner, key, where)]
-
-
-def _whole(value: object, where: str) -> int:
-    number = _to_number(value, where)
-    if not number.is_integer():
-        raise SkeletonError(where, "expected a whole number")
-    return int(number)
-
-
-def _string(owner: dict, key: str, default: str, where: str) -> str:
-    value = owner.get(key)
-    if value is None:
-        return default
-    if not isinstance(value, str):
-        raise SkeletonError(f"{where} {key}", "expected a text")
-    return value
-
-
-def _required(owner: dict, key: str, where: str) -> str:
-    value = _string(owner, key, "", where)
-    if not value:
-        raise SkeletonError(where, f"no '{key}'")
-    return value
-
-
-def _color(owner: dict, key: str, where: str) -> Color:
-    """`RRGGBBAA`, alpha may be left out."""
-    text = _string(owner, key, "", where)
-    if not text:
-        return WHITE
-    if not re.fullmatch(r"[0-9a-fA-F]{6}([0-9a-fA-F]{2})?", text):
-        raise SkeletonError(f"{where} {key}", f"{quote(text)} is not a colour RRGGBBAA")
-    channels = [int(text[at : at + 2], 16) for at in range(0, len(text), 2)]
-    return Color(*channels, *([255] if len(channels) == 3 else []))
-
-
 class Converter:
     def __init__(self, export: dict, sprite_prefix: str, warnings: Warnings):
         self._export = export
@@ -137,21 +55,25 @@ class Converter:
         self._skin_attachments: dict[str, dict] = {}  # by skin name, as exported: where a linked mesh finds its parent
 
     def convert(self, name: str) -> Skeleton:
-        self._check_version()
+        legacy = self._check_version()
         self._check_top_keys()
-        return Skeleton(name=name, bones=self._convert_bones(), slots=self._convert_slots(), skins=self._convert_skins())
+        bones, slots, skins = self._convert_bones(), self._convert_slots(), self._convert_skins()
+        clips = ClipConverter(self._export, legacy, self._bones, slots, self._warnings).convert()
+        return Skeleton(name=name, bones=bones, slots=slots, skins=skins, clips=clips)
 
-    def _check_version(self) -> None:
-        text = _string(_member(self._export, "skeleton", "export"), "spine", "", "skeleton")
+    def _check_version(self) -> bool:
+        """True for a 3.8 export, whose animations are spelled differently."""
+        text = string(member(self._export, "skeleton", "export"), "spine", "", "skeleton")
         found = re.match(r"(\d+)\.(\d+)", text)
         if not found:
             self._warnings.add("skeleton", f"no readable Spine version, read as {NEWEST_VERSION[0]}.x")
-            return
+            return False
         version = (int(found[1]), int(found[2]))
         if version < OLDEST_VERSION:
             raise SkeletonError("skeleton", f"exported by Spine {quote(text)}; export with {OLDEST_VERSION[0]}.{OLDEST_VERSION[1]} or later")
         if version > NEWEST_VERSION:
             self._warnings.add("skeleton", f"Spine {quote(text)} is newer than {NEWEST_VERSION[0]}.{NEWEST_VERSION[1]}, read as {NEWEST_VERSION[0]}.x")
+        return version < (4, 0)
 
     def _check_top_keys(self) -> None:
         for key, value in self._export.items():
@@ -166,25 +88,25 @@ class Converter:
             raise SkeletonError("bones", "the export has no bones (not a Spine JSON export?)")
         bones: list[Bone] = []
         mirrored: list[bool] = []  # the bone or one above it has a negative scale
-        for number, value in enumerate(_array(self._export, "bones", "export")):
-            data = _object(value, f"bones[{number}]")
-            name = _required(data, "name", f"bones[{number}]")
+        for index, value in enumerate(array(self._export, "bones", "export")):
+            data = as_object(value, f"bones[{index}]")
+            name = required(data, "name", f"bones[{index}]")
             where = f"bone {quote(name)}"
-            parent_name = _string(data, "parent", "", where)
+            parent_name = string(data, "parent", "", where)
             parent = self._bones.get(parent_name, -1)
             if parent_name and parent < 0:
                 raise SkeletonError(where, f"the parent {quote(parent_name)} is not a bone before it")
             bone = Bone(
                 name=name,
                 parent=parent,
-                length=_number(data, "length", 0.0, where),
-                x=_number(data, "x", 0.0, where),
-                y=-_number(data, "y", 0.0, where),
-                rotation=-_number(data, "rotation", 0.0, where),
-                scaleX=_number(data, "scaleX", 1.0, where),
-                scaleY=_number(data, "scaleY", 1.0, where),
-                shearX=-_number(data, "shearX", 0.0, where),
-                shearY=-_number(data, "shearY", 0.0, where),
+                length=number(data, "length", 0.0, where),
+                x=number(data, "x", 0.0, where),
+                y=-number(data, "y", 0.0, where),
+                rotation=-number(data, "rotation", 0.0, where),
+                scaleX=number(data, "scaleX", 1.0, where),
+                scaleY=number(data, "scaleY", 1.0, where),
+                shearX=-number(data, "shearX", 0.0, where),
+                shearY=-number(data, "shearY", 0.0, where),
                 inherit=self._inherit(data, parent >= 0 and mirrored[parent], where),
             )
             if data.get("skin"):
@@ -197,7 +119,7 @@ class Converter:
 
     def _inherit(self, data: dict, under_mirror: bool, where: str) -> str:
         key = "inherit" if "inherit" in data else "transform"  # 4.2 renamed it
-        text = _string(data, key, "normal", where)
+        text = string(data, key, "normal", where)
         if text not in INHERIT_MODES:
             raise SkeletonError(where, f"unknown transform mode {quote(text)}")
         mode, drops_reflection = INHERIT_MODES[text]
@@ -207,14 +129,14 @@ class Converter:
 
     def _convert_slots(self) -> list[Slot]:
         slots: list[Slot] = []
-        for number, value in enumerate(_array(self._export, "slots", "export")):
-            data = _object(value, f"slots[{number}]")
-            name = _required(data, "name", f"slots[{number}]")
+        for index, value in enumerate(array(self._export, "slots", "export")):
+            data = as_object(value, f"slots[{index}]")
+            name = required(data, "name", f"slots[{index}]")
             where = f"slot {quote(name)}"
-            bone = _required(data, "bone", where)
+            bone = required(data, "bone", where)
             if bone not in self._bones:
                 raise SkeletonError(where, f"there is no bone {quote(bone)}")
-            blend = _string(data, "blend", "normal", where)
+            blend = string(data, "blend", "normal", where)
             if blend not in BLEND_MODES:
                 raise SkeletonError(where, f"unknown blend mode {quote(blend)}")
             if blend == "screen":
@@ -222,15 +144,15 @@ class Converter:
             if "dark" in data:
                 self._warnings.add(where, "the two-colour tint ('dark') is not supported")
             self._slots[name] = len(slots)
-            slots.append(Slot(name=name, bone=self._bones[bone], color=_color(data, "color", where), attachment=_string(data, "attachment", "", where), blend=BLEND_MODES[blend]))
+            slots.append(Slot(name=name, bone=self._bones[bone], color=color(data, "color", where), attachment=string(data, "attachment", "", where), blend=BLEND_MODES[blend]))
         return slots
 
     def _convert_skins(self) -> list[Skin]:
         exported: list[tuple[str, dict]] = []
-        for number, value in enumerate(_array(self._export, "skins", "export")):
-            data = _object(value, f"skins[{number}]")
-            name = _required(data, "name", f"skins[{number}]")
-            self._skin_attachments[name] = _member(data, "attachments", f"skin {quote(name)}")
+        for index, value in enumerate(array(self._export, "skins", "export")):
+            data = as_object(value, f"skins[{index}]")
+            name = required(data, "name", f"skins[{index}]")
+            self._skin_attachments[name] = member(data, "attachments", f"skin {quote(name)}")
             exported.append((name, data))
         skins = [self._convert_skin(name, data) for name, data in exported]
         # The default skin is the one every slot falls back to: the engine takes skin 0
@@ -248,16 +170,16 @@ class Converter:
             if slot_name not in self._slots:
                 raise SkeletonError(where, f"there is no slot {quote(slot_name)}")
             place = f"{where} slot {quote(slot_name)}"
-            for key, value in _object(attachments, place).items():
+            for key, value in as_object(attachments, place).items():
                 attachment_place = f"{place} attachment {quote(key)}"
-                attachment = self._convert_attachment(key, _object(value, attachment_place), slot_name, attachment_place)
+                attachment = self._convert_attachment(key, as_object(value, attachment_place), slot_name, attachment_place)
                 if attachment is not None:
                     skin.entries.append(SkinEntry(self._slots[slot_name], attachment))
         return skin
 
     def _convert_attachment(self, key: str, data: dict, slot_name: str, where: str) -> Attachment | None:
         """The attachment the engine knows by the placeholder `key`, or None for a kind it does not have."""
-        kind = _string(data, "type", "region", where)
+        kind = string(data, "type", "region", where)
         if kind not in ("region", "mesh", "linkedmesh"):
             self._warnings.add(where, f"an attachment of the type {quote(kind)} is not supported, skipped")
             return None
@@ -269,7 +191,7 @@ class Converter:
 
     def _sprite(self, key: str, data: dict, where: str) -> str:
         """`path`, else the attachment's own `name`, else the placeholder: the name of the image."""
-        return self._sprite_prefix + (_string(data, "path", "", where) or _string(data, "name", "", where) or key)
+        return self._sprite_prefix + (string(data, "path", "", where) or string(data, "name", "", where) or key)
 
     def _convert_region(self, key: str, data: dict, where: str) -> Attachment:
         if "width" not in data or "height" not in data:
@@ -277,43 +199,43 @@ class Converter:
         return Attachment(
             name=key,
             sprite=self._sprite(key, data, where),
-            color=_color(data, "color", where),
-            x=_number(data, "x", 0.0, where),
-            y=-_number(data, "y", 0.0, where),
-            rotation=-_number(data, "rotation", 0.0, where),
-            scaleX=_number(data, "scaleX", 1.0, where),
-            scaleY=_number(data, "scaleY", 1.0, where),
-            width=_number(data, "width", 0.0, where),
-            height=_number(data, "height", 0.0, where),
+            color=color(data, "color", where),
+            x=number(data, "x", 0.0, where),
+            y=-number(data, "y", 0.0, where),
+            rotation=-number(data, "rotation", 0.0, where),
+            scaleX=number(data, "scaleX", 1.0, where),
+            scaleY=number(data, "scaleY", 1.0, where),
+            width=number(data, "width", 0.0, where),
+            height=number(data, "height", 0.0, where),
         )
 
     def _convert_mesh(self, key: str, data: dict, slot_name: str, where: str) -> Attachment:
-        mesh = Attachment(name=key, kind="Mesh", sprite=self._sprite(key, data, where), color=_color(data, "color", where))
+        mesh = Attachment(name=key, kind="Mesh", sprite=self._sprite(key, data, where), color=color(data, "color", where))
         self._read_geometry(mesh, *self._geometry_source(data, slot_name, where))
         return mesh
 
     def _geometry_source(self, data: dict, slot_name: str, where: str) -> tuple[dict, str]:
         """The mesh that holds the vertices of `data` and its place: itself, or the end of its chain of links."""
         visited: set[tuple[str, str]] = set()
-        while _string(data, "type", "region", where) == "linkedmesh":
-            skin_name = _string(data, "skin", DEFAULT_SKIN, where)
-            parent = _required(data, "parent", where)
+        while string(data, "type", "region", where) == "linkedmesh":
+            skin_name = string(data, "skin", DEFAULT_SKIN, where)
+            parent = required(data, "parent", where)
             if (skin_name, parent) in visited:
                 raise SkeletonError(where, "the linked meshes form a cycle")
             visited.add((skin_name, parent))
-            attachments = _member(self._skin_attachments.get(skin_name, {}), slot_name, f"skin {quote(skin_name)} slot")
+            attachments = member(self._skin_attachments.get(skin_name, {}), slot_name, f"skin {quote(skin_name)} slot")
             if parent not in attachments:
                 raise SkeletonError(where, f"there is no parent mesh {quote(parent)} in this slot of the skin {quote(skin_name)}")
             where = f"skin {quote(skin_name)} slot {quote(slot_name)} attachment {quote(parent)}"
-            data = _object(attachments[parent], where)
-        if _string(data, "type", "region", where) != "mesh":
+            data = as_object(attachments[parent], where)
+        if string(data, "type", "region", where) != "mesh":
             raise SkeletonError(where, "the parent of a linked mesh is not a mesh")
         return data, where
 
     def _read_geometry(self, mesh: Attachment, data: dict, where: str) -> None:
-        mesh.uvs = _numbers(data, "uvs", where)  # both are v down over the image: not reflected
-        mesh.triangles = [_whole(value, f"{where} triangles") for value in _array(data, "triangles", where)]
-        vertices = _numbers(data, "vertices", where)
+        mesh.uvs = numbers(data, "uvs", where)  # both are v down over the image: not reflected
+        mesh.triangles = [whole(value, f"{where} triangles") for value in array(data, "triangles", where)]
+        vertices = numbers(data, "vertices", where)
         if len(mesh.uvs) % 2 or len(vertices) < len(mesh.uvs):
             raise SkeletonError(where, f"{len(vertices)} vertex numbers do not fit {len(mesh.uvs)} uv numbers")
         # The export marks a weighted mesh only by having more numbers than uvs
@@ -326,14 +248,14 @@ class Converter:
         """Per vertex the number of bones, then `(bone, x, y, weight)` for each of them."""
         at = 0
         for vertex in range(len(mesh.uvs) // 2):
-            count = _whole(vertices[at], f"{where} vertex {vertex}") if at < len(vertices) else 0
+            count = whole(vertices[at], f"{where} vertex {vertex}") if at < len(vertices) else 0
             end = at + 1 + 4 * count
             if count < 1 or end > len(vertices):
                 raise SkeletonError(where, f"the weighted vertices end early or have no bone at vertex {vertex}")
             influences: list[Influence] = []
             for start in range(at + 1, end, 4):
                 bone, x, y, weight = vertices[start : start + 4]
-                index = _whole(bone, f"{where} vertex {vertex}")
+                index = whole(bone, f"{where} vertex {vertex}")
                 if not 0 <= index < self._bone_count:
                     raise SkeletonError(where, f"vertex {vertex} names the bone {index}, which does not exist")
                 if not (math.isfinite(weight) and weight >= 0.0):
@@ -345,8 +267,8 @@ class Converter:
                 raise SkeletonError(where, f"vertex {vertex} has no weight")
             if len(influences) > MAX_INFLUENCES:
                 self._warnings.add(where, f"more than {MAX_INFLUENCES} bones move a vertex, the {MAX_INFLUENCES} largest weights are kept")
-                heaviest = sorted(range(len(influences)), key=lambda number: -influences[number].weight)[:MAX_INFLUENCES]
-                influences = [influences[number] for number in sorted(heaviest)]
+                heaviest = sorted(range(len(influences)), key=lambda index: -influences[index].weight)[:MAX_INFLUENCES]
+                influences = [influences[index] for index in sorted(heaviest)]
             total = sum(influence.weight for influence in influences)
             for influence in influences:
                 influence.weight /= total
@@ -361,7 +283,7 @@ def read_export(source: bytes) -> dict:
         export = json.loads(source.decode("utf-8-sig"))
     except (UnicodeDecodeError, ValueError, RecursionError) as error:
         raise SkeletonError("export", f"not a JSON export: {error}") from None
-    return _object(export, "export")
+    return as_object(export, "export")
 
 
 def sprite_names(skeleton: Skeleton) -> list[str]:
