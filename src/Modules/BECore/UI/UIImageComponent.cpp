@@ -33,6 +33,8 @@ namespace BECore {
         }
         const Rect source = _sprite.GetSource();
         const Rect target = stretch ? owner.rect : UISprite::FitInto(owner.rect, source);
+        material.Load();
+        const ScopedDrawMaterial drawMaterial(renderer, material.GetResource(), material.GetValues());
         renderer.DrawTexture(*texture, &source, target.x, target.y, target.w, target.h, stateTint);
     }
 

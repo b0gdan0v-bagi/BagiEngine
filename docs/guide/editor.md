@@ -144,7 +144,9 @@ A **surface material** is for a 3D shape or model. None ships with the engine, s
 
 A root with no `shader` is the engine's lit surface. `tint` is a colour written as you pick it, and whatever a file leaves out has the default.
 
-**Assign it.** For a surface material: write the file, pick a node with a mesh or a model renderer, and pick the file in its `materialPath` field.
+**Assign it.** For a sprite material: pick a node with a sprite renderer, or the `UIImageComponent` of a UI element, open **material** and pick the file in its `materialPath` field. The `x` below it is this object's own strength of the effect, added to the material's, so two objects with one material can differ. On a sprite renderer a clip can animate it; on a UI element it cannot.
+
+For a surface material: write the file, pick a node with a mesh or a model renderer, and pick the file in its `materialPath` field.
 
 **Edit it.** Double-click the file in the Asset Browser. Its window has the shader, cull, blend and the two depth switches, then a widget for each value and each texture of the shader: a swatch for a colour, numbers you drag, and the two picking buttons for a texture (a file or a sprite; picking one clears the other). The shapes that use the file change while you drag. Letting go makes one undo step, and **Save** writes the file and keeps its comments. A small button next to a value the file sets takes it out of the file, back to the default. A name that the file sets and the shader does not have is listed at the bottom, where you can remove it. A control client edits the same document, so what it writes shows in the window.
 
