@@ -62,11 +62,14 @@ namespace BECore {
             writer.Member("drawCalls", stats.draws.drawCalls);
             writer.Member("driverAllocBytes", stats.driverAllocBytes);
             writer.Member("driverAllocCount", stats.driverAllocCount);
+            writer.Member("droppedLights", stats.draws.droppedLights);
             writer.Member("frame", stats.frame);
             writer.Member("frameMs", stats.frameMs);
             writer.Member("geometryUploadBytes", stats.draws.geometryUploadBytes);
             writer.Member("gpuMs", stats.gpuMs);
+            writer.Member("lightLimitedInstances", stats.draws.lightLimitedInstances);
             writer.Member("liveBytes", stats.liveBytes);
+            writer.Member("localLights", stats.draws.localLights);
             writer.Member("paused", stats.paused);
             writer.Member("poolLiveBlocks", stats.poolLiveBlocks);
             writer.Member("poolPageBytes", stats.poolPageBytes);
