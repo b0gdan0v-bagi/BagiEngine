@@ -17,6 +17,7 @@
 namespace BECore {
 
     class IProfilerBackend;
+    class ResourceManager;
 
     namespace SDLEvents {
         struct SDLEventWrapper;
@@ -63,6 +64,8 @@ namespace BECore {
         BE_REFLECT_FIELD String tracePath = "trace.json";
         /// An index into `allocSortLabels`, the values of `AllocTreeSort`
         BE_REFLECT_FIELD int32_t allocSort = 0;
+        /// The Assets section is open: its header writes it
+        BE_REFLECT_FIELD bool assetsOpen = false;
 
         BE_REFLECT_FIELD Vector<String> budgetLabels;
         BE_REFLECT_FIELD Vector<String> barModeLabels;
@@ -97,11 +100,12 @@ namespace BECore {
 
     /**
      * @brief The model of the Profiler panel asset: the controls' state, the frame history and the ring's snapshot, the memory counters, the spike
-     * capture and the Chrome trace commands, with no ImGui
+     * capture, the resource cache and the Chrome trace commands, with no ImGui
      *
      * Each frame the panel is open `Update` takes the collector's history, one snapshot of the frame ring, the arenas, the pools and (where
      * allocations are counted) the allocation tree together (not while Pause is on: the view keeps its copy; only `profiler.resetZoneAllocs` reads
-     * the tree again then) and the capture judges every fresh snapshot, paused or not. The ring runs only while the panel is open: `OnOpenChanged` switches it,
+     * the tree again then) and the capture judges every fresh snapshot, paused or not. The resource manager is read only while the Assets section is
+     * open, and Pause holds what was read (a section opened under Pause is read once). The ring runs only while the panel is open: `OnOpenChanged` switches it,
      * and the destructor switches it off, since a widget can die in the middle of the run (a mode switch). The panel's own work (history, lanes, ImGui's
      * memory) is out of the allocation counts: `Update` pauses them and `EndUpdate` resumes them, which is why a closed pair is never left half open.
      *
@@ -131,6 +135,9 @@ namespace BECore {
 
         /// Reads this collector instead of `CoreManager::GetFrameStats()` (a test); it must outlive the model. Null goes back to the engine's
         void SetFrameStats(const FrameStatsCollector* stats);
+
+        /// Reads this manager instead of `CoreManager::GetResourceManager()` (a test); it must outlive the model's next `Update`. Null goes back
+        void SetResourceManager(const ResourceManager* resources);
 
         /// Snapshots this ring instead of the process's, also in a build that records no zones (a test); it must outlive the model. Null goes back
         void SetFrameRing(const FrameRingBackend* ring);
@@ -180,6 +187,11 @@ namespace BECore {
             return _treeDropped;
         }
 
+        /// The resource cache, the groups and the last loads as of the last `Update` that read them
+        [[nodiscard]] const ProfilerAssets& GetAssets() const {
+            return _assets;
+        }
+
         [[nodiscard]] const ProfilerMemoryPanel& GetMemoryPanel() const {
             return _slots.GetMemoryPanel();
         }
@@ -221,6 +233,7 @@ namespace BECore {
         /// Makes the ring run exactly while the panel is open (and zones are recorded in this build)
         void SyncRing();
         void Capture();
+        void CaptureAssets();
         /// Reads the allocation tree in both orders, so the sort can change under Pause, with the frame count that goes with it
         void CaptureTree();
         void RefreshView();
@@ -253,6 +266,9 @@ namespace BECore {
         Vector<AllocTreeRow> _treeByBytes;
         Vector<AllocTreeRow> _treeByCount;
         uint64_t _treeDropped = 0;
+        const ResourceManager* _resources = nullptr;
+        ProfilerAssets _assets;
+        bool _assetsRead = false;              // since the section was opened
         Optional<uint64_t> _framesSinceReset;  // what `allocFramesText` says
         Optional<uint64_t> _selectedFrame;
         SpikeCapture _spikes;

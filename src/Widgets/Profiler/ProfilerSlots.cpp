@@ -14,6 +14,7 @@ namespace BECore {
         constexpr StringView kZonesSlotName = "profilerZones";
         constexpr StringView kSpikesSlotName = "profilerSpikes";
         constexpr StringView kMemorySlotName = "profilerMemory";
+        constexpr StringView kAssetsSlotName = "profilerAssets";
         constexpr StringView kZoneAllocsSlotName = "profilerZoneAllocs";
 
     }  // namespace
@@ -26,6 +27,7 @@ namespace BECore {
         _spikesSlot = slots.Register(kSpikesSlotName, [this] { DrawSpikes(); });
         _memorySlot = slots.Register(kMemorySlotName, [this] { DrawMemory(); });
         _zoneAllocsSlot = slots.Register(kZoneAllocsSlotName, [this] { DrawZoneAllocs(); });
+        _assetsSlot = slots.Register(kAssetsSlotName, [this] { DrawAssets(); });
     }
 
     void ProfilerSlots::DrawFrames() {
@@ -71,6 +73,10 @@ namespace BECore {
 
     void ProfilerSlots::DrawMemory() {
         _memoryPanel.DrawMemory(_model.GetView().allocTracked, _model.GetHistory(), _model.GetArenas(), _model.GetPools());
+    }
+
+    void ProfilerSlots::DrawAssets() {
+        _memoryPanel.DrawAssets(_model.GetAssets());
     }
 
     void ProfilerSlots::DrawZoneAllocs() {

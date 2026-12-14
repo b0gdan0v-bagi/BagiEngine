@@ -1,7 +1,9 @@
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Profiler/Profiler.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
+#include <Common/AssetProbe.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/ProfilerTestSupport.h>
@@ -80,7 +82,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    /// The shipped `ProfilerPanel.xml` drawn over `ProfilerPanelModel` and its six slots in an ImGui context with no backend, found and driven by
+    /// The shipped `ProfilerPanel.xml` drawn over `ProfilerPanelModel` and its seven slots in an ImGui context with no backend, found and driven by
     /// the labels of `ImGuiItemIndex` like a control client does
     class ProfilerPanelAssetTest : public ::testing::Test {
     protected:
@@ -471,6 +473,31 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("Reset"));
         EXPECT_TRUE(Clicked("profiler.resetZoneAllocs"));
         EXPECT_EQ(Find(kAllocParentSite.name), nullptr);
+    }
+
+    TEST_F(ProfilerPanelAssetTest, TheAssetsSectionShowsAGroupAndARecentLoadOnceOpened) {
+        ResourceManager resources;
+        resources.RegisterLoader(New<PlainProbeLoader>());
+        ASSERT_TRUE(resources.Load<IResource>("panel/hud.plainprobe"));
+        resources.GetGroup("hud"_intern).Add("panel/hud.plainprobe");
+        _model->SetResourceManager(&resources);
+        // Without the zone sections of a profiler build, which would push the section below the window
+        View().zonesRecorded = false;
+        View().allocTracked = false;
+        AddFrame(kSteadyFrameTicks);
+        Settle();
+        EXPECT_TRUE(_model->GetAssets().loads.empty()) << "a closed section reads nothing";
+
+        ASSERT_NO_FATAL_FAILURE(Click("Assets"));
+        const ProfilerAssets& assets = _model->GetAssets();
+        ASSERT_EQ(assets.groups.size(), 1u);
+        EXPECT_EQ(assets.groups[0].name, "hud"_intern);
+        EXPECT_EQ(assets.groups[0].loaded, 1u);
+        ASSERT_EQ(assets.loads.size(), 1u);
+        EXPECT_EQ(assets.loads[0].path, "panel/hud.plainprobe"_intern);
+        EXPECT_EQ(_model->GetMemoryPanel().GetDrawnGroupRows(), 1u);
+        EXPECT_EQ(_model->GetMemoryPanel().GetDrawnLoadRows(), 1u);
+        _model->SetResourceManager(nullptr);
     }
 
     TEST_F(ProfilerPanelAssetTest, AButtonWithAWidthIsThatManyEmWide) {

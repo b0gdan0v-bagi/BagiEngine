@@ -6,7 +6,9 @@
 #include <BECore/Profiler/ProfilerToggle.h>
 #include <BECore/Profiler/Ring/FrozenTrace.h>
 #include <BECore/Profiler/Ring/TimelineView.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <EASTL/algorithm.h>
+#include <EASTL/sort.h>
 #include <Events/SDLEvents.h>
 #include <Generated/ProfilerPanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -110,6 +112,10 @@ namespace BECore {
         _ring = ring;
     }
 
+    void ProfilerPanelModel::SetResourceManager(const ResourceManager* resources) {
+        _resources = resources;
+    }
+
     void ProfilerPanelModel::SetPausesAllocCounting(bool pauses) {
         _pausesAllocCounting = pauses;
         if (!pauses) {
@@ -206,6 +212,7 @@ namespace BECore {
             ring->Snapshot(_fresh);
             _spikes.Update(_fresh);  // also while paused: the frames go on
         }
+        CaptureAssets();
         if (_view.paused) {
             return;
         }
@@ -220,6 +227,32 @@ namespace BECore {
         if (_view.allocTracked) {
             CaptureTree();
         }
+    }
+
+    void ProfilerPanelModel::CaptureAssets() {
+        if (!_view.assetsOpen) {
+            _assetsRead = false;
+            return;
+        }
+        if (_view.paused && _assetsRead) {
+            return;
+        }
+        _assetsRead = true;
+
+        const ResourceManager& resources = _resources != nullptr ? *_resources : CoreManager::GetResourceManager();
+        _assets.cacheBytes = resources.GetCache().GetTotalMemoryUsage();
+        _assets.budgetBytes = resources.GetBudgetBytes();
+        _assets.cacheCount = resources.GetCache().GetCount();
+        _assets.pending = resources.GetPendingCount();
+
+        _assets.groups.clear();
+        resources.ForEachGroup([this](const AssetGroup& group) {
+            _assets.groups.push_back({group.GetName(), group.GetTotalCount(), group.GetLoadedCount(), group.GetFailedCount(), group.GetMemoryUsage(), group.GetProgress()});
+        });
+        eastl::sort(_assets.groups.begin(), _assets.groups.end(), [](const ProfilerAssetGroup& a, const ProfilerAssetGroup& b) { return a.name.ToStringView() < b.name.ToStringView(); });
+
+        _assets.loads.clear();
+        resources.GetLoadStats().ForEachRecent([this](const LoadRecord& record) { _assets.loads.push_back(record); });
     }
 
     void ProfilerPanelModel::CaptureTree() {
