@@ -37,7 +37,10 @@ if(ENGINE_BUILD_TESTS)
         set(APP_SMOKES BagiEditorFlatAppSmoke)
         if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
             add_test(NAME BagiEditorAppSmoke COMMAND ${APP_SMOKE})
-            list(APPEND APP_SMOKES BagiEditorAppSmoke)
+            # A person without C++ makes a snake in the app, the maker a script in place of a model (e2e/CLAUDE.md)
+            add_test(NAME BagiEditorNoCppSmoke COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/e2e/nocpp.py
+                     run --maker reference --exe $<TARGET_FILE:BagiPlayer>)
+            list(APPEND APP_SMOKES BagiEditorAppSmoke BagiEditorNoCppSmoke)
         endif()
         # TIMEOUT: the shaders of a package are cooked anew on a machine whose shader cache is empty
         set_tests_properties(${APP_SMOKES} PROPERTIES

@@ -73,6 +73,8 @@ The order of the steps matters:
 
 1. Copy. 2. Delete every search path of the binaries that is not relative (`install_name_tool`): the build's point into the checkout, where the friend's machine has nothing and the builder's would hide a missing library; a dependency that is neither a system library nor in `Contents/MacOS` is refused. 3. Sign the binaries ad hoc, libraries first: the system kills a program changed after its signature. 4. Run the app's executable `--cook=<temp> --cook-verify` and copy only the `.shaderbin` files beside their sources, because a friend's machine has no `slangc` or `spirv-cross`; the configs stay XML, which the editor's panels edit. 5. Only then write `content/platform/config/`, which the cook must not read: `macos/config/` (Metal through `SdlGpuRendererBackend`, so no Vulkan driver) and, with `--release-url`, `ReleaseConfig.xml` (`src/Widgets/EditorLayout/CLAUDE.md`, "The check for a newer release"). 6. Sign the bundle, verify it, zip it.
 
+**Before a release's macOS zip is sent,** run the `/qa` charter of a person without C++ on its app (`tools/player/e2e/CHARTER.md`, `--app`): it spends a model's account, so no ctest stands in for it.
+
 The signature has no identity and nothing is notarised, so a downloaded app is opened past Gatekeeper by hand. The safety of the output folder and the output lines are those of the other packages. `Info.plist` is written by hand: `plistlib` needs `pyexpat` ("Scenes left out").
 
 ## The Windows package

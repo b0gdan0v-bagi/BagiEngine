@@ -4,6 +4,7 @@ Started as `[python, fake_claude.py]` through the `command` setting. The environ
 FAKE_CLAUDE_RECORD  a file the run writes {argv, cwd, environ} to, as JSON
 FAKE_CLAUDE_MODE    text | unstreamed | tool | tool_failed | is_error | noise | exit | sleep | stubborn | no_result | mcp
 FAKE_CLAUDE_STEPS   mode `mcp`: a JSON list of [tool, arguments] to call on the tool server (default: scene_snapshot)
+FAKE_CLAUDE_STRICT  mode `mcp`, when set: the first refused call ends the turn as an error with the tool's text, and no later step is called
 
 Mode `mcp` uses the exact server of its `--mcp-config` (JSON text or a file of it), as the real program does: a stdio server is started, an `http`
 one (the editor's own) is posted to with the headers given. It lists the tools (written to the record as `tools`) and calls the steps; it needs the
@@ -91,7 +92,7 @@ async def connect(server):
 
 
 async def use_tool_server():
-    """The server the CLI was given, listed and called; the transcript lines are what the real program prints."""
+    """The server the CLI was given, listed and called; the transcript lines are what the real program prints. Answers why a strict run stopped."""
     steps = json.loads(os.environ.get("FAKE_CLAUDE_STEPS", '[["scene_snapshot", {}]]'))
     async with connect(server_of_the_run()) as client:
         write_record({"tools": sorted(tool.name for tool in (await client.list_tools()).tools)})
@@ -100,6 +101,9 @@ async def use_tool_server():
             tool_use(identifier, name=f"mcp__bagi__{name}", tool_input=arguments)
             outcome = await client.call_tool(name, arguments)
             tool_result(identifier, [{"type": "text", "text": tool_text(outcome)}], is_error=bool(outcome.is_error))
+            if outcome.is_error and os.environ.get("FAKE_CLAUDE_STRICT"):
+                return f"{name} was refused: {tool_text(outcome)}"
+    return None
 
 
 def main():
@@ -135,9 +139,12 @@ def main():
         print("claude: the login expired\nsecond line", file=sys.stderr, flush=True)
         sys.exit(3)
     elif mode == "mcp":
-        asyncio.run(use_tool_server())
-        stream_text("msg-1", ["Done with the tools."])
-        result("Done with the tools.")
+        refused = asyncio.run(use_tool_server())
+        if refused:
+            result(refused, is_error=True, subtype="error_during_execution")
+        else:
+            stream_text("msg-1", ["Done with the tools."])
+            result("Done with the tools.")
     elif mode == "no_result":
         stream_text("msg-1", ["partial"])
     elif mode == "stubborn":
