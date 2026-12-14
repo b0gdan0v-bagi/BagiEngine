@@ -141,6 +141,19 @@ namespace BECore::Tests {
         EXPECT_TRUE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Culled 9  Culled from the shadow map 0"));
     }
 
+    TEST(FrameStatsTextTest, TheLocalLightsHaveALineOnlyWhenThereAreSome) {
+        FrameStats frame = SampleFrame();
+        EXPECT_FALSE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Local lights"));
+        frame.draws.droppedLights = 2;
+        EXPECT_TRUE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Local lights 0  Dropped 2  Instances over the light limit 0"));
+        frame.draws.droppedLights = 0;
+        frame.draws.lightLimitedInstances = 3;
+        EXPECT_TRUE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Local lights 0  Dropped 0  Instances over the light limit 3"));
+        frame.draws.localLights = 5;
+        frame.draws.lightLimitedInstances = 0;
+        EXPECT_TRUE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Local lights 5  Dropped 0  Instances over the light limit 0"));
+    }
+
     TEST(FrameStatsTextTest, OnlyAHeldFrameSaysPaused) {
         FrameStats frame = SampleFrame();
         EXPECT_FALSE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "paused"));

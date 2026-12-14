@@ -265,6 +265,16 @@ namespace BECore {
             }
         }
 
+        /// Counts the local lights a 3D renderer gave a picture, those in view it left out and the instances it gave fewer than reach them
+        /// (RenderCounters), unless the counters are paused
+        void CountLights(uint32_t lights, uint32_t dropped, uint32_t limitedInstances) {
+            if (_countersPaused == 0) {
+                _counters.localLights += lights;
+                _counters.droppedLights += dropped;
+                _counters.lightLimitedInstances += limitedInstances;
+            }
+        }
+
         /// Whether draws are gathered into batches (off by default, a backend turns it on where its result is exact). Turning it off submits the
         /// open batch. The look of the output does not change, only the number of submissions (RenderCounters::drawCalls against primitives).
         void SetBatchingEnabled(bool enabled);

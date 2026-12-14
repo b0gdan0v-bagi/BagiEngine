@@ -75,6 +75,19 @@ namespace BECore::Tests {
         EXPECT_TRUE(FindShaderReplacementRefusal("GameRimSkinnedShadowed"_intern, previous, unfed));
     }
 
+    TEST(ShaderReplacementCheckTest, ASurfaceShaderMayTakeUpTheLocalLightsOfTheFrameBlockOrLeaveThemOut) {
+        const CompiledShader whole = MakeFitting(Renderer3D::MakeInstancedLitPipelineDesc(), 1);
+        CompiledShader without = whole;
+        without.reflection.frameConstantsSize = sizeof(FrameConstants);
+        // The block of a shadowed member, which this one is not
+        CompiledShader shadowed = whole;
+        shadowed.reflection.frameConstantsSize = sizeof(ShadowedFrameConstants);
+
+        EXPECT_FALSE(FindShaderReplacementRefusal("GameMoss"_intern, without, whole));
+        EXPECT_FALSE(FindShaderReplacementRefusal("GameMoss"_intern, whole, without));
+        EXPECT_TRUE(FindShaderReplacementRefusal("GameMoss"_intern, without, shadowed));
+    }
+
     TEST(ShaderReplacementCheckTest, ASpriteShaderKeepsItsFrameBlockAndVertexInputAndMayChangeTheMaterialsOwn) {
         const CompiledShader previous = MakeFitting(GpuPainter2D::MakeSpritePipelineDesc("GameSprite"_intern, BlendMode::Alpha, kConstantsAlignment), 1);
         CompiledShader grown = previous;

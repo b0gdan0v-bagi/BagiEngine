@@ -5,6 +5,7 @@
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Renderer/Render3D/InstanceBatches.h>
+#include <BECore/Renderer/Render3D/LocalLightSelection.h>
 #include <BECore/Renderer/Render3D/MaterialPipelines.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
@@ -25,6 +26,9 @@ namespace BECore {
      * texture), and makes it again for another device; a pipeline whose shader was replaced in the ShaderLibrary is made anew at the next
      * Render(). Main thread, between BeginFrame() and EndFrame() of the renderer; call Reset() before the
      * renderer is destroyed.
+     *
+     * The point and spot lights of the scene reach the lit pass alone: at most kMaxLocalLights of them the picture, and each instance at most
+     * kMaxLightsPerObject of those (LocalLightSelection). They cast no shadow, and the single-draw pipelines below have none.
      *
      * The passes are the 3D ones only and come before the 2D scene and the UI: the caller opens those later with PassLoadOp::Load.
      */
@@ -92,7 +96,8 @@ namespace BECore {
         [[nodiscard]] static PipelineDesc MakeShadowDepthPipelineDesc();
 
         /// The instanced forms of the three above (the shaders `Lit3DInstanced`, `Lit3DShadowedInstanced`, `ShadowDepth3DInstanced`): InstanceData
-        /// per instance in place of the Draw block. Render() draws with these.
+        /// per instance in place of the Draw block; the lit ones, as every instanced lit pipeline below, take LitFrameConstants. Render() draws
+        /// with these.
         [[nodiscard]] static PipelineDesc MakeInstancedLitPipelineDesc();
         [[nodiscard]] static PipelineDesc MakeInstancedShadowedLitPipelineDesc();
         [[nodiscard]] static PipelineDesc MakeInstancedShadowDepthPipelineDesc();
@@ -121,8 +126,11 @@ namespace BECore {
             uint32_t shadowMap = 0;
         };
 
-        /// Writes into _visibility the passes that draw each instance of @p scene on a target of @p aspect
+        /// Writes into _visibility the passes that draw each instance of @p scene on a target of @p aspect, and into _bounds its box
         CulledCounts Cull(const Scene3D& scene, float aspect);
+        /// Chooses the local lights of the picture and, into _objectLights, those of each instance the lit pass draws. _objectLights is left
+        /// empty when the picture gets none. After Cull() where culling is on
+        void ChooseLights(const Scene3D& scene, float aspect);
         std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height);
         void FollowShaderReplacements(IGpuDevice& device);
         /// Makes the pipelines the built batches need and have not been made, and says in _litBindings what each lit batch is drawn with
@@ -143,7 +151,10 @@ namespace BECore {
         MaterialPipelines _materialPipelines;
         Vector<LitBinding> _litBindings;  ///< per InstanceBatches::LitDraws()
         Vector<uint8_t> _visibility;      ///< per instance of the scene, for InstanceBatches::Build()
-        uint64_t _shaderRevision = 0;     ///< of the ShaderLibrary, as the pipelines were last held against it
+        Vector<Optional<Aabb>> _bounds;   ///< per instance of the scene, as Cull() measured them
+        LocalLightSelection _lightSelection;
+        Vector<ObjectLights> _objectLights;  ///< per instance of the scene, for InstanceBatches::Build()
+        uint64_t _shaderRevision = 0;        ///< of the ShaderLibrary, as the pipelines were last held against it
         bool _cullingEnabled = true;
     };
 

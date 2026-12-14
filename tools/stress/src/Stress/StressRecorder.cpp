@@ -63,6 +63,9 @@ namespace BECore::Stress {
         sample.triangles = stats.draws.triangles;
         sample.culledInstances = stats.draws.culledInstances;
         sample.culledShadowInstances = stats.draws.culledShadowInstances;
+        sample.localLights = stats.draws.localLights;
+        sample.droppedLights = stats.draws.droppedLights;
+        sample.lightLimitedInstances = stats.draws.lightLimitedInstances;
         sample.textureSwitches = stats.draws.textureSwitches;
         sample.batchBreaks = stats.draws.batchBreaks;
         sample.geometryUploadBytes = stats.draws.geometryUploadBytes;
@@ -168,6 +171,9 @@ namespace BECore::Stress {
         double triangles = 0.0;
         double culledInstances = 0.0;
         double culledShadowInstances = 0.0;
+        double localLights = 0.0;
+        double droppedLights = 0.0;
+        double lightLimitedInstances = 0.0;
         double textureSwitches = 0.0;
         double allocCount = 0.0;
         double allocBytes = 0.0;
@@ -182,6 +188,9 @@ namespace BECore::Stress {
             triangles += static_cast<double>(sample.triangles);
             culledInstances += sample.culledInstances;
             culledShadowInstances += sample.culledShadowInstances;
+            localLights += sample.localLights;
+            droppedLights += sample.droppedLights;
+            lightLimitedInstances += sample.lightLimitedInstances;
             textureSwitches += sample.textureSwitches;
             for (size_t i = 0; i < kBatchBreakCount; ++i) {
                 summary.batchBreaks[i] += sample.batchBreaks[i];
@@ -200,6 +209,9 @@ namespace BECore::Stress {
         summary.triangles = triangles / n;
         summary.culledInstances = culledInstances / n;
         summary.culledShadowInstances = culledShadowInstances / n;
+        summary.localLights = localLights / n;
+        summary.droppedLights = droppedLights / n;
+        summary.lightLimitedInstances = lightLimitedInstances / n;
         summary.textureSwitches = textureSwitches / n;
         for (double& breaks : summary.batchBreaks) {
             breaks /= n;
@@ -306,6 +318,7 @@ namespace BECore::Stress {
         line.AddNumber("drawMs", summary.stages.drawMs);
         line.AddNumber("drawMsP50", summary.stagesP50.drawMs);
         line.AddNumber("driverAllocsPerFrame", summary.driverAllocsPerFrame);
+        line.AddNumber("droppedLights", summary.droppedLights);
         line.AddNumber("frameMsP50", summary.frameMsP50);
         line.AddNumber("frameMsP99", summary.frameMsP99);
         line.AddInteger("frames", summary.frames);
@@ -314,6 +327,8 @@ namespace BECore::Stress {
         line.AddNumber("gpuMsP50", summary.stagesP50.gpuMs);
         line.AddNumber("gpuMsP99", summary.gpuMsP99);
         line.AddBool("interleave", context.interleave);
+        line.AddNumber("lightLimitedInstances", summary.lightLimitedInstances);
+        line.AddNumber("localLights", summary.localLights);
         line.AddBool("lod", context.target.lod);
         line.AddBool("manualClock", context.manualClock);
         line.AddBool("mix", context.load.mix);

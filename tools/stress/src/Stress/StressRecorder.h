@@ -36,6 +36,9 @@ namespace BECore::Stress {
         uint64_t triangles = 0;
         uint32_t culledInstances = 0;  // mesh instances left out of the picture, and out of the shadow map
         uint32_t culledShadowInstances = 0;
+        uint32_t localLights = 0;  // the three counters of the local lights (RenderCounters)
+        uint32_t droppedLights = 0;
+        uint32_t lightLimitedInstances = 0;
         uint32_t textureSwitches = 0;
         Array<uint32_t, kBatchBreakCount> batchBreaks{};  // by BatchBreak
         uint64_t geometryUploadBytes = 0;
@@ -95,6 +98,9 @@ namespace BECore::Stress {
         double triangles = 0.0;
         double culledInstances = 0.0;
         double culledShadowInstances = 0.0;
+        double localLights = 0.0;
+        double droppedLights = 0.0;
+        double lightLimitedInstances = 0.0;
         double textureSwitches = 0.0;
         Array<double, kBatchBreakCount> batchBreaks{};  // by BatchBreak
         double geometryUploadBytes = 0.0;

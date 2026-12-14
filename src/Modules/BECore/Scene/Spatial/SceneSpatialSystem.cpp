@@ -8,6 +8,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/Spatial/Camera3DComponent.h>
 #include <BECore/Scene/Spatial/DirectionalLightComponent.h>
+#include <BECore/Scene/Spatial/LocalLightComponent.h>
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
 #include <BECore/Scene/Spatial/PointerTarget3DComponent.h>
@@ -111,6 +112,7 @@ namespace BECore {
             _reportedNoDevice = false;
         }
         _scene3D.instances.clear();
+        _scene3D.localLights.clear();
         ++_fillCount;
 
         const Camera3DComponent* const camera = FindShown(_cameras);
@@ -189,6 +191,11 @@ namespace BECore {
         const Lights3D lights = FindLights();
         _scene3D.light = lights.light;
         _scene3D.ambient = lights.ambient;
+        for (const LocalLightComponent* component : _localLights) {
+            if (IsShown(*component)) {
+                _scene3D.localLights.push_back(component->MakeLight());
+            }
+        }
         return true;
     }
 
@@ -459,6 +466,14 @@ namespace BECore {
 
     void SceneSpatialSystem::RemoveLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>) {
         RemoveFrom(_lights, component);
+    }
+
+    void SceneSpatialSystem::AddLocalLight(const LocalLightComponent& component, PassKey<LocalLightComponent>) {
+        _localLights.push_back(&component);
+    }
+
+    void SceneSpatialSystem::RemoveLocalLight(const LocalLightComponent& component, PassKey<LocalLightComponent>) {
+        RemoveFrom(_localLights, component);
     }
 
     void SceneSpatialSystem::AddTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>) {

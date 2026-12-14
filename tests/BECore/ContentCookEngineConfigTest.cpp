@@ -186,7 +186,7 @@ namespace BECore::Tests {
             EXPECT_TRUE(IsFile(_tree.OutConfig(0) / "shaders" / Format("{}.shaderbin", name))) << String(name).c_str();
         }
         for (const StringView source : {"Draw2D.slang", "Lit3D.slang", "ShadowDepth3D.slang", "ImGui.slang", "EmptyFragment.slang", "SpriteFlash.slang", "SpriteOutline.slang", "SpriteDissolve.slang",
-                                        "SpriteGrayscale.slang", "ShaderBindings.slangh", "Skinning.slangh", "Sprite2D.slangh"}) {
+                                        "SpriteGrayscale.slang", "ShaderBindings.slangh", "LocalLights.slangh", "Skinning.slangh", "Sprite2D.slangh"}) {
             EXPECT_EQ(Require(FindRow(_cook, 0, Format("shaders/{}", source))).outcome, CookOutcome::Skipped) << String(source).c_str();
         }
         const CookReport verified = VerifyCooked(_tree.Sources(), _tree.Out(), ContentCookRegistry::GetInstance());

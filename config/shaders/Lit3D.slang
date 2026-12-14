@@ -3,8 +3,12 @@
 // as InstanceData, and there is no Draw block. With SURFACE besides INSTANCED ("Lit3DSurfaceInstanced", "Lit3DSurfaceShadowedInstanced") the
 // surface has a normal map, may be cut out by its alpha and has two sides: params of InstanceData says how. With SKINNED besides both
 // ("Lit3DSkinned", with SHADOWED too "Lit3DSkinnedShadowed") the vertices are SkinnedVertex3D and follow the joint matrices of a storage buffer.
+// With INSTANCED the point and spot lights of each instance are added to the light (LocalLights.slangh).
 
 #include "ShaderBindings.slangh"
+#ifdef INSTANCED
+#include "LocalLights.slangh"
+#endif
 
 // FrameConstants and DrawConstants of Renderer3DConstants.h, field by field: the bytes arrive as they are
 struct FrameConstants {
@@ -21,12 +25,15 @@ struct DrawConstants {
 };
 #endif
 
-// The Frame block: FrameConstants, with SHADOWED the rest of ShadowedFrameConstants behind it
+// The Frame block: FrameConstants, with SHADOWED the rest of ShadowedFrameConstants behind it, with INSTANCED the whole LitFrameConstants
 struct FrameBlock {
     FrameConstants lit;
-#ifdef SHADOWED
+#if defined(SHADOWED) || defined(INSTANCED)
     float4x4 lightViewProjection;
     float4 shadowParams;  // x: one texel of the map in UV, y: the depth bias in map depth units
+#endif
+#ifdef INSTANCED
+    LocalLightData localLights[kMaxLocalLights];
 #endif
 };
 
@@ -63,13 +70,15 @@ struct VertexInput {
     [[vk::location(6)]] float4 model3 : TEXCOORD4;
     [[vk::location(7)]] float4 tint : TEXCOORD5;    // linear rgb and alpha
     [[vk::location(8)]] float4 uvRect : TEXCOORD6;  // xy: where the part of the texture starts, zw: its size
-#endif
-#ifdef SURFACE
-    [[vk::location(9)]] float4 params : TEXCOORD7;  // x: the first joint matrix, y: the scale of the normal map, z: the alpha cutoff, 0 for none
+    // x: the first joint matrix, y: the scale of the normal map, z: the alpha cutoff, 0 for none, w: how many local lights
+    [[vk::location(9)]] float4 params : TEXCOORD7;
 #endif
 #ifdef SKINNED
     [[vk::location(10)]] uint4 joints : BLENDINDICES;
     [[vk::location(11)]] float4 weights : BLENDWEIGHT;
+#endif
+#ifdef INSTANCED
+    [[vk::location(12)]] float4 lights : TEXCOORD8;  // the indices of its local lights, two to a float
 #endif
 };
 
@@ -82,10 +91,9 @@ struct VertexOutput {
 #endif
 #ifdef INSTANCED
     [[vk::location(3)]] nointerpolation float4 tint : TEXCOORD2;
-#endif
-#ifdef SURFACE
     [[vk::location(4)]] float3 world : TEXCOORD3;
     [[vk::location(5)]] nointerpolation float4 params : TEXCOORD4;
+    [[vk::location(6)]] nointerpolation float4 lights : TEXCOORD5;
 #endif
 };
 
@@ -121,10 +129,9 @@ VertexOutput vsMain(VertexInput input) {
     output.normal = (input.model0 * normal.x + input.model1 * normal.y + input.model2 * normal.z).xyz;
     output.uv = input.uvRect.xy + input.uv * input.uvRect.zw;
     output.tint = input.tint;
-#ifdef SURFACE
     output.world = world.xyz;
     output.params = input.params;
-#endif
+    output.lights = input.lights;
 #else
     output.normal = mul(draw.model, float4(normal, 0.0)).xyz;
     output.uv = input.uv;
@@ -226,6 +233,10 @@ float4 fsMain(VertexOutput input) : SV_Target {
 #else
     const float shadow = 1.0;
 #endif
-    const float3 light = frame.lit.ambientColor.rgb + frame.lit.lightColor.rgb * lambert * shadow;
+    float3 light = frame.lit.ambientColor.rgb + frame.lit.lightColor.rgb * lambert * shadow;
+#ifdef INSTANCED
+    // The shadow is the sun's alone
+    BAGI_ADD_LOCAL_LIGHTS(light, frame.localLights, input.lights, input.params.w, input.world, normal);
+#endif
     return float4(texel.rgb * tint.rgb * light, alpha);
 }

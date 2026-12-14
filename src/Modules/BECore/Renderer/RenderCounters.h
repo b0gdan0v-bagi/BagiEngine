@@ -27,6 +27,9 @@ namespace BECore {
         uint64_t textureUploadBytes = 0;                  // RGBA8 size of every texture filled with pixels; a render target is not filled
         uint32_t culledInstances = 0;                     // mesh instances the 3D renderer left out of the picture, their box outside the camera's view
         uint32_t culledShadowInstances = 0;               // and out of the shadow map, their box outside the light's box; 0 without a shadow
+        uint32_t localLights = 0;                         // point and spot lights the 3D renderer gave the picture
+        uint32_t droppedLights = 0;                       // lights in view that got no place in the picture, over kMaxLocalLights
+        uint32_t lightLimitedInstances = 0;               // drawn mesh instances that more than kMaxLightsPerObject lights reach, so some are left out
 
         [[nodiscard]] uint32_t GetBatchBreaks(BatchBreak reason) const {
             return batchBreaks[+reason];

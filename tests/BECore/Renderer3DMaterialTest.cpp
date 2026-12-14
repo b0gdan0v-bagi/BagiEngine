@@ -20,10 +20,11 @@ namespace BECore::Tests {
         constexpr uint32_t kBlockBytes = 32;
         constexpr size_t kSpeedOffset = 16;
 
-        // The families: every member; the shader alone; one whose Frame block is not the engine's
+        // The families: every member; the shader alone; one that reads the local lights; one whose Frame block is not the engine's
         constexpr StringView kWater = "R3dWater";
         constexpr StringView kPlain = "R3dPlain";
         constexpr StringView kOdd = "R3dOdd";
+        constexpr StringView kLamps = "R3dLamps";
 
         /// The interface a surface shader declares, as its reflection would say it: a colour and a float in the material's block
         void AddShader(StringView name, bool shadowed, bool skinned, Vector<String> textures, uint32_t frameBytes = 0) {
@@ -52,6 +53,7 @@ namespace BECore::Tests {
             AddShader("R3dWaterSkinned", false, true, {"baseColor", "foam"});
             AddShader(kPlain, false, false, {"baseColor"});
             AddShader(kOdd, false, false, {"baseColor"}, static_cast<uint32_t>(sizeof(ShadowedFrameConstants)));
+            AddShader(kLamps, false, false, {"baseColor"}, static_cast<uint32_t>(sizeof(LitFrameConstants)));
         }
 
         IntrusivePtr<MaterialResource> MakeMaterial(StringView shader, float speed = 1.0f) {
@@ -172,6 +174,19 @@ namespace BECore::Tests {
         EXPECT_EQ(SpeedOf(draw), 2.0f);
         EXPECT_EQ(draw.textures[0], surface.texture.Get());
         EXPECT_EQ(draw.textures[1], foam.Get());
+    }
+
+    TEST(Renderer3DMaterialTest, AMemberIsGivenTheFrameBlockItDeclaresWithTheLocalLightsOrWithout) {
+        MaterialFixture f;
+        f.Add(f.SurfaceOf(MakeMaterial(kPlain)));
+        f.Add(f.SurfaceOf(MakeMaterial(kLamps)));
+        f.Render();
+
+        ASSERT_EQ(f.Lit().size(), 2u);
+        EXPECT_EQ(ShaderOf(*f.Lit()[0]), kPlain);
+        EXPECT_EQ(f.Lit()[0]->constants[0].size(), sizeof(FrameConstants));
+        EXPECT_EQ(ShaderOf(*f.Lit()[1]), kLamps);
+        EXPECT_EQ(f.Lit()[1]->constants[0].size(), sizeof(LitFrameConstants));
     }
 
     TEST(Renderer3DMaterialTest, AShadowedSceneTakesTheShadowedMemberAndGivesItTheShadowMapByName) {

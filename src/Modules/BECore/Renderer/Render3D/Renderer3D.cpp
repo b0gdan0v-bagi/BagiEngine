@@ -66,6 +66,13 @@ namespace BECore {
             return desc;
         }
 
+        /// The instanced form of a lit pipeline, whose Frame block holds the local lights too
+        PipelineDesc MakeInstancedLit(PipelineDesc desc, ShaderId shader) {
+            desc = MakeInstanced(std::move(desc), shader);
+            desc.frameConstantsSize = sizeof(LitFrameConstants);
+            return desc;
+        }
+
         std::expected<void, String> CheckShadow(const DirectionalLight& light, const DirectionalShadow& shadow) {
             if (!(shadow.radius > 0.0f)) {
                 return std::unexpected(Format("Renderer3D: a shadow needs a radius above 0, not {}", shadow.radius));
@@ -131,7 +138,7 @@ namespace BECore {
                     return;
                 }
                 _device.SetPipeline(pipeline);
-                // A shader without shadows reads the front of the shadowed block
+                // A pipeline reads the front of the block: without shadows or local lights a shorter one
                 _device.SetConstants(ConstantsSlot::Frame, _frameConstants.first(pipeline.GetDesc().frameConstantsSize));
                 _bound = &pipeline;
             }
@@ -208,11 +215,11 @@ namespace BECore {
     }
 
     PipelineDesc Renderer3D::MakeInstancedLitPipelineDesc() {
-        return MakeInstanced(MakeLitPipelineDesc(), ShaderIds::lit3DInstanced);
+        return MakeInstancedLit(MakeLitPipelineDesc(), ShaderIds::lit3DInstanced);
     }
 
     PipelineDesc Renderer3D::MakeInstancedShadowedLitPipelineDesc() {
-        return MakeInstanced(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DShadowedInstanced);
+        return MakeInstancedLit(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DShadowedInstanced);
     }
 
     PipelineDesc Renderer3D::MakeInstancedShadowDepthPipelineDesc() {
@@ -220,22 +227,22 @@ namespace BECore {
     }
 
     PipelineDesc Renderer3D::MakeInstancedSurfaceLitPipelineDesc() {
-        return MakeInstanced(MakeLitPipelineDesc(), ShaderIds::lit3DSurfaceInstanced);
+        return MakeInstancedLit(MakeLitPipelineDesc(), ShaderIds::lit3DSurfaceInstanced);
     }
 
     PipelineDesc Renderer3D::MakeInstancedSurfaceShadowedLitPipelineDesc() {
-        return MakeInstanced(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DSurfaceShadowedInstanced);
+        return MakeInstancedLit(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DSurfaceShadowedInstanced);
     }
 
     PipelineDesc Renderer3D::MakeSkinnedLitPipelineDesc() {
-        PipelineDesc desc = MakeInstanced(MakeLitPipelineDesc(), ShaderIds::lit3DSkinned);
+        PipelineDesc desc = MakeInstancedLit(MakeLitPipelineDesc(), ShaderIds::lit3DSkinned);
         desc.vertexLayout = MakeSkinnedVertex3DLayout();
         desc.storageStride = kJointStorageStride;
         return desc;
     }
 
     PipelineDesc Renderer3D::MakeSkinnedShadowedLitPipelineDesc() {
-        PipelineDesc desc = MakeInstanced(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DSkinnedShadowed);
+        PipelineDesc desc = MakeInstancedLit(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DSkinnedShadowed);
         desc.vertexLayout = MakeSkinnedVertex3DLayout();
         desc.storageStride = kJointStorageStride;
         return desc;
@@ -294,8 +301,9 @@ namespace BECore {
         }
         CulledCounts culled;
         _visibility.resize(scene.instances.size());
+        _bounds.resize(scene.instances.size());
         for (size_t i = 0; i < scene.instances.size(); ++i) {
-            const Optional<Aabb> bounds = WorldBounds(scene.instances[i]);
+            const Optional<Aabb>& bounds = _bounds[i] = WorldBounds(scene.instances[i]);
             const bool inPicture = !bounds || camera.Intersects(*bounds);
             // Without a shadow one set serves, so that the two passes' instances are written once
             const bool inShadowMap = light ? !bounds || light->Intersects(*bounds) : inPicture;
@@ -304,6 +312,23 @@ namespace BECore {
             culled.shadowMap += light && !inShadowMap ? 1 : 0;
         }
         return culled;
+    }
+
+    void Renderer3D::ChooseLights(const Scene3D& scene, float aspect) {
+        _lightSelection.ChoosePicture({scene.localLights.data(), scene.localLights.size()}, Frustum::FromViewProjection(ViewProjection(scene.camera, aspect)), scene.camera.position);
+        if (_lightSelection.PictureLights().empty()) {
+            return;
+        }
+        _objectLights.resize(scene.instances.size());
+        for (size_t i = 0; i < scene.instances.size(); ++i) {
+            const MeshInstance& instance = scene.instances[i];
+            if (instance.mesh == nullptr || (_cullingEnabled && (_visibility[i] & kDrawnInPicture) == 0)) {
+                _objectLights[i] = {};
+                continue;
+            }
+            const Optional<Aabb> bounds = _cullingEnabled ? _bounds[i] : WorldBounds(instance);
+            _objectLights[i] = bounds ? _lightSelection.ChooseForBox(*bounds) : _lightSelection.ChooseAt(instance.model.TransformPoint({}));
+        }
     }
 
     std::expected<void, String> Renderer3D::Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height) {
@@ -468,7 +493,12 @@ namespace BECore {
             culled = Cull(scene, width / height);
             visibility = {_visibility.data(), _visibility.size()};
         }
-        _batches.Build({scene.instances.data(), scene.instances.size()}, visibility);
+        const bool lit = !scene.localLights.empty();
+        _objectLights.clear();
+        if (lit) {
+            ChooseLights(scene, width / height);
+        }
+        _batches.Build({scene.instances.data(), scene.instances.size()}, visibility, {_objectLights.data(), _objectLights.size()});
         // Everything is made before anything is recorded, so that a failure records nothing
         if (std::expected<void, String> made = PreparePipelines(gpu, shadow.has_value()); !made) {
             return made;
@@ -480,18 +510,26 @@ namespace BECore {
         }
 
         renderer.CountCulled(culled.picture, culled.shadowMap);
+        if (lit) {
+            renderer.CountLights(static_cast<uint32_t>(_lightSelection.PictureLights().size()), _lightSelection.DroppedLights(), _lightSelection.LimitedObjects());
+        }
         // An empty block is an error: with everything culled there is none, and the passes still open, so that the color load op is carried out
         const Span<const InstanceData> data = _batches.Instances();
         const GpuFrameInstances instances = data.empty() ? GpuFrameInstances{} : gpu.AddFrameInstances(BytesOfAll(data), sizeof(InstanceData));
         const Span<const Mat4> poses = _batches.Joints();
         const GpuFrameStorage joints = poses.empty() ? GpuFrameStorage{} : gpu.AddFrameStorage(BytesOfAll(poses), kJointStorageStride);
 
-        ShadowedFrameConstants frame;
-        frame.lit = MakeFrameConstants(scene, width / height);
+        LitFrameConstants frame;
+        if (lit) {
+            const Span<const LocalLightData> lights = _lightSelection.PictureLights();
+            std::copy(lights.begin(), lights.end(), frame.localLights.begin());
+        }
+        ShadowedFrameConstants& shadowed = frame.shadowed;
+        shadowed.lit = MakeFrameConstants(scene, width / height);
         if (shadow) {
-            frame.lightViewProjection = LightViewProjection(scene.light, *shadow);
-            frame.shadowParams = Vec4(1.0f / static_cast<float>(shadow->resolution), shadow->bias / (2.0f * shadow->radius), 0.0f, 0.0f);
-            DrawShadowMap(gpu, instances, joints, frame.lightViewProjection);
+            shadowed.lightViewProjection = LightViewProjection(scene.light, *shadow);
+            shadowed.shadowParams = Vec4(1.0f / static_cast<float>(shadow->resolution), shadow->bias / (2.0f * shadow->radius), 0.0f, 0.0f);
+            DrawShadowMap(gpu, instances, joints, shadowed.lightViewProjection);
         }
 
         PassDesc pass = base;

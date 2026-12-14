@@ -125,6 +125,25 @@
             <component type="DirectionalLightComponent" castShadow="true" shadowRadius="3.5" shadowResolution="1024" shadowBias="0.03" />
           </components>
         </node>
+        <!-- A lamp of each kind: a pink point light low on the right, inside the sun's shadow, and a cyan spot from the upper left that covers the near side of the cube and the floor by it -->
+        <node name="PointLamp">
+          <components>
+            <component type="TransformComponent" x="2" y="-0.5" z="1.2" />
+            <component type="PointLightComponent" intensity="2" range="5">
+              <color r="255" g="60" b="160" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="SpotLamp">
+          <components>
+            <component type="TransformComponent" x="-2.4" y="2.4" z="2">
+              <rotation x="-0.50712" y="-0.26851" z="0" w="0.81895" />
+            </component>
+            <component type="SpotLightComponent" intensity="10" range="9" innerAngle="35" outerAngle="55">
+              <color r="60" g="220" b="255" a="255" />
+            </component>
+          </components>
+        </node>
         <!-- The cube: StressCubeComponent writes the rotation, the one here is its pose at the start -->
         <node name="Field">
           <components>

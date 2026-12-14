@@ -37,6 +37,9 @@
     <item component="DirectionalLightComponent" field="shadowBias" text="How far behind the shadow map a surface is still lit, in world units: too small stripes lit surfaces, too large lifts a shadow off its caster." />
     <item component="DirectionalLightComponent" field="shadowRadius" text="The radius of the part of the world around the node that has shadows; a larger one gives a coarser edge." />
     <item component="DirectionalLightComponent" field="shadowResolution" text="The side of the shadow map in texels." />
+    <item component="LocalLightComponent" field="color" text="The colour of the lamp&apos;s light." />
+    <item component="LocalLightComponent" field="intensity" text="What a surface facing the lamp one world unit away gets; it falls off with the square of the distance." />
+    <item component="LocalLightComponent" field="range" text="How far the light reaches, in world units whatever the node&apos;s scale; past it there is none." />
     <item component="MeshRendererComponent" field="faceMaterial" text="A material of its own for the +Y side of a box; without one the face looks like the rest. A plane does not use it." />
     <item component="MeshRendererComponent" field="material" text="The tint and the texture: a sprite of the Sprite Library, which wins, or an image file. A material file gives the rest; the tint multiplies its, and a texture here replaces its baseColor." />
     <item component="MeshRendererComponent" field="radius" text="The radius of the rounded edges of a RoundedBox, at most half the smallest side." />
@@ -76,6 +79,8 @@
     <item component="SkeletonComponent" field="skins" text="Skins put over the default one, which is always there; a later one wins a slot. Empty shows the default skin." />
     <item component="SkeletonComponent" field="speed" text="Clip seconds per second of the base clip; 0 stands still." />
     <item component="SkeletonComponent" field="state" text="What each track plays now (clip, time, finished); read only, and not saved." />
+    <item component="SpotLightComponent" field="innerAngle" text="The full angle of the cone in degrees within which the light is full; the lamp shines along the node&apos;s -Z." />
+    <item component="SpotLightComponent" field="outerAngle" text="The full angle of the cone in degrees past which there is no light; between the two angles it fades." />
     <item component="SpriteRendererComponent" field="blend" text="How the sprite blends with what is behind it; Alpha is straight alpha. A renderer may ignore it and draw with Alpha." />
     <item component="SpriteRendererComponent" field="fit" text="Stretch covers the whole rect of the node; Contain keeps the aspect of the source and centres the picture in the rect." />
     <item component="SpriteRendererComponent" field="flipX" text="Mirrors the picture left to right about its own centre." />

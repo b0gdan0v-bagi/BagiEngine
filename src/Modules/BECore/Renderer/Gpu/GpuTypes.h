@@ -72,7 +72,7 @@ namespace BECore {
     /// The size of a constant block in the pipeline description and in SetConstants() is at most the limit of its slot (MaxConstantsBytes()) and a
     /// multiple of kConstantsAlignment. The Draw limit is the Vulkan push-constant minimum, so a backend may push that block; the Frame block
     /// goes through a buffer and has room for more.
-    constexpr uint32_t kMaxFrameConstantsBytes = 256;
+    constexpr uint32_t kMaxFrameConstantsBytes = 2048;
     constexpr uint32_t kMaxDrawConstantsBytes = 128;
     [[deprecated("use kMaxDrawConstantsBytes")]] constexpr uint32_t kMaxConstantsBytes = kMaxDrawConstantsBytes;
     constexpr uint32_t kConstantsAlignment = 16;

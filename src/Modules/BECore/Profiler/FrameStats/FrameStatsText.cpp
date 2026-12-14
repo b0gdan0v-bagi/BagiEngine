@@ -46,6 +46,10 @@ namespace BECore {
         if (stats.draws.culledInstances > 0 || stats.draws.culledShadowInstances > 0) {
             give(FormatToN(buffer, kOverlayLineCapacity, "Culled {}  Culled from the shadow map {}", stats.draws.culledInstances, stats.draws.culledShadowInstances));
         }
+        if (stats.draws.localLights > 0 || stats.draws.droppedLights > 0 || stats.draws.lightLimitedInstances > 0) {
+            give(FormatToN(buffer, kOverlayLineCapacity, "Local lights {}  Dropped {}  Instances over the light limit {}", stats.draws.localLights, stats.draws.droppedLights,
+                           stats.draws.lightLimitedInstances));
+        }
         if (allocTracking) {
             give(FormatToN(buffer, kOverlayLineCapacity, "Allocations {} ({}) this frame  Live {}  Peak {}", stats.allocCount, FormatBytes(stats.allocBytes), FormatBytes(totals.liveBytes),
                            FormatBytes(totals.peakLiveBytes)));

@@ -62,7 +62,8 @@ namespace BECore::Tests::GpuPass {
         constexpr float kHalf = 0.25f;  // of an instance in clip space: 8 pixels to each side and 6 up and down
         constexpr float kQuarterTurn = std::numbers::pi_v<float> / 2.0f;
         constexpr float kSixthTurn = std::numbers::pi_v<float> / 3.0f;  // its cosine is one half
-        const FrameConstants frame{Mat4::Identity(), Vec4(0.0f, 0.0f, 1.0f, 0.0f), Vec4(kLightShare, kLightShare, kLightShare, 1.0f), Vec4(kAmbientShare, kAmbientShare, kAmbientShare, 1.0f)};
+        LitFrameConstants frame;
+        frame.shadowed.lit = {Mat4::Identity(), Vec4(0.0f, 0.0f, 1.0f, 0.0f), Vec4(kLightShare, kLightShare, kLightShare, 1.0f), Vec4(kAmbientShare, kAmbientShare, kAmbientShare, 1.0f)};
 
         // A grid of three by two places, their middles at the pixels 12, 32 and 52 by 12 and 36
         const auto at = [&](float x, float y, const Vec4& part, const Mat4& turn = Mat4::Identity()) {
@@ -142,10 +143,10 @@ namespace BECore::Tests::GpuPass {
         constexpr float kLambert = 0.8f;
         // The light sees clip space twice as large: the map covers the middle half of the output each way
         const ShadowPassConstants light{Mat4::Scale(Vec3{2.0f, 2.0f, 1.0f})};
-        ShadowedFrameConstants frame;
-        frame.lit = {Mat4::Identity(), Vec4(0.6f, 0.0f, kLambert, 0.0f), Vec4(kLightShare, kLightShare, kLightShare, 1.0f), Vec4(kAmbientShare, kAmbientShare, kAmbientShare, 1.0f)};
-        frame.lightViewProjection = light.lightViewProjection;
-        frame.shadowParams = Vec4(1.0f / static_cast<float>(kMapSize), 0.02f, 0.0f, 0.0f);
+        LitFrameConstants frame;
+        frame.shadowed.lit = {Mat4::Identity(), Vec4(0.6f, 0.0f, kLambert, 0.0f), Vec4(kLightShare, kLightShare, kLightShare, 1.0f), Vec4(kAmbientShare, kAmbientShare, kAmbientShare, 1.0f)};
+        frame.shadowed.lightViewProjection = light.lightViewProjection;
+        frame.shadowed.shadowParams = Vec4(1.0f / static_cast<float>(kMapSize), 0.02f, 0.0f, 0.0f);
         const Color lit = Lit(kBottomRightTexel, kOrange, kAmbientShare + kLightShare * kLambert);
         const Color dark = Lit(kBottomRightTexel, kOrange, kAmbientShare);
 

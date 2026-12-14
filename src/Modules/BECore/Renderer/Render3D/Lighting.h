@@ -4,6 +4,7 @@
 #include <BECore/Math/Vec3.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
+#include <numbers>
 
 namespace BECore {
 
@@ -30,6 +31,28 @@ namespace BECore {
         Color color{255, 255, 255, 255};      ///< sRGB bytes; the alpha is not used
         float intensity = 1.0f;
         Optional<DirectionalShadow> shadow;  ///< none: the light casts no shadow
+    };
+
+    /// The cone of a spot light. The angles are those of the whole cone, as Camera3D::fovYRadians is
+    struct SpotCone {
+        static constexpr float kDefaultInnerAngleRadians = std::numbers::pi_v<float> / 6.0f;
+        static constexpr float kDefaultOuterAngleRadians = std::numbers::pi_v<float> / 4.0f;
+
+        Vec3 direction{0.0f, -1.0f, 0.0f};                    ///< the way the light travels along the axis, world space; need not be unit
+        float innerAngleRadians = kDefaultInnerAngleRadians;  ///< full light within it
+        float outerAngleRadians = kDefaultOuterAngleRadians;  ///< no light past it
+    };
+
+    /// A light at a place, which reaches `range` around it: a point light, or with a `cone` a spot
+    struct LocalLight {
+        static constexpr float kDefaultRange = 10.0f;
+
+        Vec3 position;                    ///< world space
+        Color color{255, 255, 255, 255};  ///< sRGB bytes; the alpha is not used
+        /// What a surface facing the lamp one world unit away gets, as DirectionalLight::intensity; it falls off with the square of the distance
+        float intensity = 1.0f;
+        float range = kDefaultRange;  ///< world units; past it there is no light
+        Optional<SpotCone> cone;      ///< none: the light goes to every side
     };
 
     /// The light every surface gets, from any side

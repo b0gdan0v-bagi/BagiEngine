@@ -22,6 +22,7 @@ namespace BECore {
     class DirectionalLightComponent;
     class IComponent;
     class IRenderer;
+    class LocalLightComponent;
     class MeshRendererComponent;
     class ModelRendererComponent;
     class PointerTarget3DComponent;
@@ -122,6 +123,8 @@ namespace BECore {
         void RemoveCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>);
         void AddLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>);
         void RemoveLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>);
+        void AddLocalLight(const LocalLightComponent& component, PassKey<LocalLightComponent>);
+        void RemoveLocalLight(const LocalLightComponent& component, PassKey<LocalLightComponent>);
         void AddTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>);
         void RemoveTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>);
 
@@ -171,6 +174,7 @@ namespace BECore {
         Vector<const ModelRendererComponent*> _modelRenderers;
         Vector<const Camera3DComponent*> _cameras;
         Vector<const DirectionalLightComponent*> _lights;
+        Vector<const LocalLightComponent*> _localLights;
         Vector<const PointerTarget3DComponent*> _targets;
         Optional<TargetPick> _targetPick;
         Vector<SharedMesh> _meshes;

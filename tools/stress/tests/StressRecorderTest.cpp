@@ -49,6 +49,7 @@ namespace BECore::Stress::Tests {
                                          "drawMs",
                                          "drawMsP50",
                                          "driverAllocsPerFrame",
+                                         "droppedLights",
                                          "frameMsP50",
                                          "frameMsP99",
                                          "frames",
@@ -57,6 +58,8 @@ namespace BECore::Stress::Tests {
                                          "gpuMsP50",
                                          "gpuMsP99",
                                          "interleave",
+                                         "lightLimitedInstances",
+                                         "localLights",
                                          "lod",
                                          "manualClock",
                                          "mix",
@@ -220,6 +223,27 @@ namespace BECore::Stress::Tests {
         ASSERT_TRUE(parsed.IsParsed());
         EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "culledInstances").value_or(0.0), 20.0);
         EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "culledShadowInstances").value_or(0.0), 3.0);
+    }
+
+    TEST(StressRecorderTest, EveryLightKeyOfTheLineIsTheMeanOfItsOwnCounterOfTheFrames) {
+        StressRecorder recorder;
+        recorder.Reserve(2);
+        FrameStats stats;
+        stats.draws.localLights = 4;
+        stats.draws.droppedLights = 1;
+        stats.draws.lightLimitedInstances = 10;
+        recorder.Add(SampleOf(stats));
+        stats.draws.localLights = 8;
+        stats.draws.droppedLights = 5;
+        stats.draws.lightLimitedInstances = 20;
+        recorder.Add(SampleOf(stats));
+
+        const BECore::Tests::JsonDoc parsed(FormatJsonLine(recorder.Summarize(), Context()));
+
+        ASSERT_TRUE(parsed.IsParsed());
+        EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "localLights").value_or(0.0), 6.0);
+        EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "droppedLights").value_or(0.0), 3.0);
+        EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "lightLimitedInstances").value_or(0.0), 15.0);
     }
 
     TEST(StressRecorderTest, MoreSamplesThanReservedAreIgnoredNotGrown) {

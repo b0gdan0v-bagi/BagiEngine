@@ -50,9 +50,10 @@ namespace BECore {
         /**
          * @param visibility empty, so that both passes draw every instance, or per instance of the list the passes that draw it
          * (kDrawnInPicture, kDrawnInShadowMap)
+         * @param lights empty, so that no instance takes a local light, or per instance of the list those it takes
          * @return whether the order was made again
          */
-        bool Build(Span<const MeshInstance> instances, Span<const uint8_t> visibility = {});
+        bool Build(Span<const MeshInstance> instances, Span<const uint8_t> visibility = {}, Span<const ObjectLights> lights = {});
 
         /// In draw order; both lists of draws are runs of this one array
         [[nodiscard]] Span<const InstanceData> Instances() const {
@@ -101,7 +102,7 @@ namespace BECore {
         /// Fills `_joints` and says in `_firstJoints` where those of each instance of the list begin
         void GatherJoints(Span<const MeshInstance> instances, Span<const uint8_t> visibility);
         /// Appends the data of @p instance, whose joint matrices begin at @p firstJoint, and returns its place
-        uint32_t AddData(const MeshInstance& instance, uint32_t firstJoint);
+        uint32_t AddData(const MeshInstance& instance, uint32_t firstJoint, const ObjectLights& lights);
         /// Gives every element of `_gathered` the first indices of its groups
         void FindFirsts();
 
