@@ -216,14 +216,15 @@ namespace BECore::Tests {
         EXPECT_EQ(loader->offMainLoads, 1u);
     }
 
-    TEST_F(ResourceRequestTest, TheUploadBudgetIsReadFromTheApplicationConfig) {
+    TEST_F(ResourceRequestTest, TheAssetSettingsAreReadFromTheApplicationConfig) {
         XmlDeserializer deserializer;
-        ASSERT_TRUE(deserializer.LoadFromString(R"(<root><assets uploadKBPerFrame="16"/></root>)"));
+        ASSERT_TRUE(deserializer.LoadFromString(R"(<root><assets uploadKBPerFrame="16"><placeholder r="1" g="2" b="3" a="4"/></assets></root>)"));
 
         const ApplicationConfigLoad load = LoadApplicationConfig(deserializer);
 
         EXPECT_TRUE(load.errors.empty());
         EXPECT_EQ(load.config._assets._uploadKBPerFrame, 16u);
+        EXPECT_TRUE(ColorsEqual(load.config._assets._placeholder, Color{1, 2, 3, 4}));
     }
 
 }  // namespace BECore::Tests

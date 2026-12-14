@@ -81,6 +81,8 @@ Task<void> LoadAssets() {
 
 `Request<T>(path)` gives an `AsyncHandle<T>`, which leaves `IsLoading()` only in `ResourceManager::Update()` (`CoreManager`, every frame before the logic). **The frame it does so in depends on the machine, so game rules and replays must not branch on it.** Main thread only. A `Load` of a pending path does not wait: its object wins. A load is an `IResourceLoadJob` (`Decode` on the pool, `Finish` on the main thread); `<assets uploadKBPerFrame>` of `ApplicationConfig.xml` bounds what a frame finishes.
 
+A `SpriteRendererComponent` with `loadInBackground` requests its texture and fills its box with `<assets><placeholder r g b a/>` until it is delivered (a sheared box draws nothing). `SetTexture`, a new path and a detach drop the request.
+
 ## Adding a loader
 
 Derive from `IResourceLoader` with `BE_CLASS(MyLoader)`, implement `CanLoad` / `LoadAsync` / `LoadSync` (see `SDL/CoreSDL/SDLTextureLoader.h`). A loader is chosen by the longest suffix of the file name that some loader accepts (`ResourceManager::FindLoaderForPath`): `ui/hud.ui.xml` asks for `.ui.xml` and then `.xml`, so a format inside XML files gets a loader of its own and `CanLoad` receives the whole suffix. **No manual registration**: the generator registers the class in `AbstractFactory<IResourceLoader>` from its `.gen.hpp`, and `ResourceManager::Initialize()` creates and registers every registered type. Include the `.gen.hpp` in the loader's own `.cpp`, and make sure its directory is in `reflection_targets.json`.

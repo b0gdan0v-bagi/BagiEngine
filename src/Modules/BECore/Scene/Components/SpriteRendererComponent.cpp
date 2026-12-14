@@ -26,13 +26,13 @@ namespace BECore {
         _material.Load();
         ResolveFromLibrary(_spriteId, _texturePath, _srcRect);
 
-        if (_texturePath.Empty()) {
-            return;
+        if (!_texturePath.Empty()) {
+            LoadTexture();
         }
-        _texture = CoreManager::GetResourceManager().Load<ITexture>(_texturePath.ToStringView());
-        if (!_texture) {
-            LOG_ERROR("SpriteRendererComponent: failed to load texture '{}'", _texturePath.ToStringView());
-        }
+    }
+
+    void SpriteRendererComponent::OnDetached() {
+        _pending.Reset();
     }
 
     void SpriteRendererComponent::OnPropertyWritten(StringView field) {
@@ -48,21 +48,42 @@ namespace BECore {
 
     void SpriteRendererComponent::ReloadTexture() {
         _texture.Reset();
+        _pending.Reset();
 
         ResolveFromLibrary(_spriteId, _texturePath, _srcRect);
 
-        if (!_node || _texturePath.Empty()) {
+        if (_node && !_texturePath.Empty()) {
+            LoadTexture();
+        }
+    }
+
+    void SpriteRendererComponent::LoadTexture() {
+        _pending.Reset();
+        if (_loadInBackground) {
+            _texture.Reset();
+            _pending = CoreManager::GetResourceManager().Request<ITexture>(_texturePath.ToStringView());
             return;
         }
-
         _texture = CoreManager::GetResourceManager().Load<ITexture>(_texturePath.ToStringView());
         if (!_texture) {
-            LOG_ERROR("SpriteRendererComponent: failed to reload texture '{}'", _texturePath.ToStringView());
+            LOG_ERROR("SpriteRendererComponent: failed to load texture '{}'", _texturePath.ToStringView());
         }
     }
 
     void SpriteRendererComponent::SetTexture(IntrusivePtr<ITexture> texture) {
+        _pending.Reset();
         _texture = ResourceHandle<ITexture>(std::move(texture));
+    }
+
+    const ResourceHandle<ITexture>& SpriteRendererComponent::GetTexture() const {
+        if (_pending.IsReady()) {
+            _texture = _pending.GetHandle();
+            _pending.Reset();
+        } else if (_pending.IsFailed()) {
+            LOG_ERROR("SpriteRendererComponent: failed to load texture '{}'", _texturePath.ToStringView());
+            _pending.Reset();
+        }
+        return _texture;
     }
 
 }  // namespace BECore

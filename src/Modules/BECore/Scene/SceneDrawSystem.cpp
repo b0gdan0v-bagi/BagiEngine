@@ -4,6 +4,7 @@
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Renderer/DrawTransform.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Components/ClipRectComponent.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
@@ -118,6 +119,16 @@ namespace BECore {
             renderer.DrawGeometry(texture, {vertices.data(), vertices.size()}, {kQuadIndexOrder.data(), kQuadIndexOrder.size()}, 0.0f, 0.0f);
         }
 
+        // The upright or turned rect of a box that is not sheared, one colour all over: a mirrored box needs no flip
+        void FillBox(IRenderer& renderer, const NodeBoxValues& box, const Color& color) {
+            const DrawTransform drawTransform = MakeDrawTransform(box, false, false);
+            if (drawTransform.IsIdentity()) {
+                renderer.DrawFilledRect(box.rect.x, box.rect.y, box.rect.w, box.rect.h, color);
+            } else {
+                renderer.DrawTransformedRect(box.rect.x, box.rect.y, box.rect.w, box.rect.h, color, drawTransform);
+            }
+        }
+
         // The blend mode is the quad's alone: the guard puts the previous one back.
         void DrawQuad(IRenderer& renderer, const SceneDrawEntry& entry, const NodeBoxValues& box) {
             const auto& quad = static_cast<const QuadRendererComponent&>(*entry.component);
@@ -126,13 +137,7 @@ namespace BECore {
                 DrawSheared(renderer, nullptr, entry, {0.0f, 0.0f, box.size.x, box.size.y}, {}, quad._color);
                 return;
             }
-            // One colour all over: a mirrored box needs no flip
-            const DrawTransform drawTransform = MakeDrawTransform(box, false, false);
-            if (drawTransform.IsIdentity()) {
-                renderer.DrawFilledRect(box.rect.x, box.rect.y, box.rect.w, box.rect.h, quad._color);
-            } else {
-                renderer.DrawTransformedRect(box.rect.x, box.rect.y, box.rect.w, box.rect.h, quad._color, drawTransform);
-            }
+            FillBox(renderer, box, quad._color);
         }
 
         // The rect of a sprite within the upright rect of its box. The sprite is fitted into the unscaled box and goes where the scale takes that;
@@ -147,11 +152,15 @@ namespace BECore {
             return {box.rect.x + part.x * scaleX, box.rect.y + part.y * scaleY, part.w * scaleX, part.h * scaleY};
         }
 
-        // A sprite without a texture draws nothing. An empty source rect means the whole texture.
+        // A sprite without a texture draws nothing, one whose texture is on the way a placeholder. An empty source rect means the whole texture.
         void DrawSprite(IRenderer& renderer, const SceneDrawEntry& entry, const NodeBoxValues& box) {
             const auto& sprite = static_cast<const SpriteRendererComponent&>(*entry.component);
             const ResourceHandle<ITexture>& handle = sprite.GetTexture();
             if (!handle) {
+                // The size of the picture is not known yet, so the placeholder fills the box whatever the fit
+                if (sprite.IsTextureLoading() && !box.sheared) {
+                    FillBox(renderer, box, CoreManager::GetResourceManager().GetSettings()._placeholder);
+                }
                 return;
             }
             // Dereferencing the handle marks the texture as used (updates its access time)

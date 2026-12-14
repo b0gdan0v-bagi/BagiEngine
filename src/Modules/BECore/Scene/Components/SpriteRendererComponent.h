@@ -5,6 +5,7 @@
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Renderer/Material/SpriteMaterial.h>
 #include <BECore/Resource/ResourceHandle.h>
+#include <BECore/Resource/ResourceRequest.h>
 #include <BECore/Scene/Components/SpriteFit.h>
 #include <BECore/Scene/IComponent.h>
 
@@ -29,8 +30,11 @@ namespace BECore {
         BE_REFLECT_FIELD bool _flipX = false;                  ///< mirrors the picture left to right about its own center
         BE_REFLECT_FIELD bool _flipY = false;                  ///< mirrors the picture top to bottom
         BE_REFLECT_FIELD SpriteMaterial _material;             ///< loaded at the attach and on OnPropertyWritten(), its numbers read at every draw
+        /// The texture is asked of ResourceManager::Request at the attach and on a new path, and a placeholder is drawn until it is there
+        BE_REFLECT_FIELD bool _loadInBackground = false;
 
         void OnAttached() override;
+        void OnDetached() override;
         void OnPropertyWritten(StringView field) override;
         bool WantsInspectorWrites() const override {
             return true;
@@ -55,13 +59,21 @@ namespace BECore {
          */
         void SetTexture(IntrusivePtr<ITexture> texture);
 
-        /// The texture handle (empty when the sprite has none), read by SceneDrawSystem at draw time.
-        const ResourceHandle<ITexture>& GetTexture() const {
-            return _texture;
+        /// The texture handle (empty when the sprite has none or it is still on the way), read by SceneDrawSystem at draw time. Takes over what a
+        /// background load has delivered
+        const ResourceHandle<ITexture>& GetTexture() const;
+
+        /// Whether a background load of the texture is pending: the sprite draws its placeholder then
+        [[nodiscard]] bool IsTextureLoading() const {
+            return _pending.IsLoading();
         }
 
     private:
-        ResourceHandle<ITexture> _texture;
+        /// Loads or requests _texturePath, which is not empty
+        void LoadTexture();
+
+        mutable ResourceHandle<ITexture> _texture;
+        mutable AsyncHandle<ITexture> _pending;  // until GetTexture() takes its result over
     };
 
 }  // namespace BECore
