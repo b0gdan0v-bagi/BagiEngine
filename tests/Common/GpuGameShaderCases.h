@@ -62,6 +62,11 @@ float4 fsMain() : SV_Target {
             CoreManager::GetShaderLibrary().Refresh();
         }
 
+        /// Writes @p text as the file @p name of the layer's shaders folder
+        void WriteShaderFile(StringView name, StringView text) const {
+            _folder.Write(Format("game/config/shaders/{}", name).c_str(), String(text));
+        }
+
         GameShaderLayer(const GameShaderLayer&) = delete;
         GameShaderLayer& operator=(const GameShaderLayer&) = delete;
 

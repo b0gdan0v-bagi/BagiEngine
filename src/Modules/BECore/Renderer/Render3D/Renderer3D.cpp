@@ -1,9 +1,12 @@
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Math/Frustum.h>
+#include <BECore/Renderer/Gpu/PipelineRemake.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Material/MaterialPacking.h>
 #include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
+#include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <cmath>
 
 namespace BECore {
@@ -324,6 +327,24 @@ namespace BECore {
         return {};
     }
 
+    void Renderer3D::FollowShaderReplacements(IGpuDevice& device) {
+        const ShaderLibrary& library = CoreManager::GetShaderLibrary();
+        const uint64_t revision = library.GetRevision();
+        if (revision == _shaderRevision) {
+            return;
+        }
+        for (Array<IntrusivePtr<IGpuPipeline>, kLitVariantCount>& pipelines : _litPipelines) {
+            for (IntrusivePtr<IGpuPipeline>& pipeline : pipelines) {
+                RemakeIfShaderReplaced(device, library, _shaderRevision, pipeline);
+            }
+        }
+        for (IntrusivePtr<IGpuPipeline>& pipeline : _shadowDepthPipelines) {
+            RemakeIfShaderReplaced(device, library, _shaderRevision, pipeline);
+        }
+        _materialPipelines.FollowShaderReplacements(device, _shaderRevision);
+        _shaderRevision = revision;
+    }
+
     std::expected<void, String> Renderer3D::PreparePipelines(IGpuDevice& device, bool shadowed) {
         if (shadowed) {
             for (const InstanceBatch& draw : _batches.ShadowDraws()) {
@@ -440,6 +461,7 @@ namespace BECore {
         if (std::expected<void, String> prepared = Prepare(renderer, gpu, static_cast<uint32_t>(width), static_cast<uint32_t>(height)); !prepared) {
             return prepared;
         }
+        FollowShaderReplacements(gpu);
         CulledCounts culled;
         Span<const uint8_t> visibility;
         if (_cullingEnabled) {

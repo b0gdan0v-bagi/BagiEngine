@@ -66,6 +66,7 @@ A newer build takes the place of a shader in two halves, so the tools run off th
 - **Refused like a failed build** (`Render3D/ShaderReplacementCheck.h`, given to the reloader, which knows no renderer): a build that no longer fits the pipeline the engine draws the shader with, or an engine shader with another number of texture slots. Without it the pass that uses the shader would stop drawing.
 - **Keep the last good one:** a problem never removes the shader in use. `GetProblems()` holds one per shader until a `Replace` or a `Refresh`, or until its descriptor is deleted; `ParseShaderDiagnostics` turns a finding into file, line and message.
 - **Stale users:** `GetRevision()` moves at every `Replace` (compare it in a frame), `GetRevision(id)` tells which shader it was, and `RenderEvents::ShaderReplacedEvent` says it at once. A first compile by `Resolve` is no replacement.
+- **Who remakes:** `Renderer3D` (its own pipelines and those of materials) and `GpuPainter2D` remake at their next draw the pipelines of the replaced shaders, from their descriptions (`Gpu/PipelineRemake.h`). One the device refuses stays the old one; what they remembered as failed is tried again after any replacement. A pipeline a game made from its own `PipelineDesc` is the game's to remake (the event); the backends' own are made once.
 
 ## Cache
 

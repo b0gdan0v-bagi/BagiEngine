@@ -2,6 +2,7 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
+#include <BECore/Renderer/Gpu/PipelineRemake.h>
 #include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
@@ -34,6 +35,13 @@ namespace BECore {
             return shadowed ? Renderer3D::MakeInstancedShadowedLitPipelineDesc() : Renderer3D::MakeInstancedLitPipelineDesc();
         }
 
+        ShaderId MemberId(PoolString family, const Member& member) {
+            return member.suffix.empty() ? family : PoolString::Intern(Format("{}{}", family.ToStringView(), member.suffix));
+        }
+
+        constexpr StringView kLitInstead = "its material draws as the lit surface";
+        constexpr StringView kTheOneBeforeStays = "the one before stays";
+
         CullMode CullOf(const MaterialResource& material, bool doubleSided) {
             return doubleSided ? CullMode::None : material.GetAsset().cull;
         }
@@ -55,12 +63,12 @@ namespace BECore {
         return nullptr;
     }
 
-    MaterialPipelines::Entry MaterialPipelines::MakeOwnShader(IGpuDevice& device, const Key& key) {
+    MaterialPipelines::Entry MaterialPipelines::MakeOwnShader(IGpuDevice& device, const Key& key, StringView otherwise) {
         Entry entry{key};
         const bool skinned = key.variant != 0;
         ShaderLibrary& library = CoreManager::GetShaderLibrary();
         for (const Member& member : CandidatesFor(skinned, key.shadowed)) {
-            const ShaderId id = member.suffix.empty() ? key.shader : PoolString::Intern(Format("{}{}", key.shader.ToStringView(), member.suffix));
+            const ShaderId id = MemberId(key.shader, member);
             if (!library.Knows(id)) {
                 continue;
             }
@@ -77,12 +85,12 @@ namespace BECore {
             desc.depthTest = key.depthTest;
             desc.depthWrite = key.depthWrite;
             if (const GpuValidation fits = ValidatePipelineShader(desc, compiled->reflection.ToInterface()); !fits) {
-                LOG_ERROR("Renderer3D: '{}' is no surface shader, its material draws as the lit surface: {}", id.ToStringView(), fits.error());
+                LOG_ERROR("Renderer3D: '{}' is no surface shader, {}: {}", id.ToStringView(), otherwise, fits.error());
                 return entry;
             }
             std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
             if (!made) {
-                LOG_ERROR("Renderer3D: the pipeline {} was refused, its material draws as the lit surface: {}", id.ToStringView(), made.error());
+                LOG_ERROR("Renderer3D: the pipeline {} was refused, {}: {}", id.ToStringView(), otherwise, made.error());
                 return entry;
             }
             entry.pipeline = std::move(*made);
@@ -94,6 +102,40 @@ namespace BECore {
             return entry;
         }
         return entry;
+    }
+
+    void MaterialPipelines::RemakeOwnShader(IGpuDevice& device, Entry& entry, uint64_t seenRevision) {
+        const ShaderLibrary& library = CoreManager::GetShaderLibrary();
+        // A member that was not there or was not used may serve now, so a change of any of them counts
+        const Span<const Member> members = CandidatesFor(entry.key.variant != 0, entry.key.shadowed);
+        if (std::ranges::none_of(members, [&](const Member& member) { return library.GetRevision(MemberId(entry.key.shader, member)) > seenRevision; })) {
+            return;
+        }
+        // A material with a block of another size asks under another key, so this one has no user left
+        const CompiledShader* const current = library.Find(entry.pipeline->GetDesc().shader);
+        if (current != nullptr && current->reflection.drawConstantsSize != entry.key.drawConstantsSize) {
+            entry.pipeline = {};
+            return;
+        }
+        Entry made = MakeOwnShader(device, entry.key, kTheOneBeforeStays);
+        if (made.pipeline) {
+            entry = std::move(made);
+        }
+    }
+
+    void MaterialPipelines::FollowShaderReplacements(IGpuDevice& device, uint64_t seenRevision) {
+        const ShaderLibrary& library = CoreManager::GetShaderLibrary();
+        for (Entry& entry : _entries) {
+            if (!entry.pipeline) {
+                continue;
+            }
+            if (entry.key.shader.Empty()) {
+                RemakeIfShaderReplaced(device, library, seenRevision, entry.pipeline);
+            } else {
+                RemakeOwnShader(device, entry, seenRevision);
+            }
+        }
+        eastl::erase_if(_entries, [](const Entry& entry) { return !entry.pipeline; });
     }
 
     LitBinding MaterialPipelines::FindOwnShader(IGpuDevice& device, const MaterialResource& material, bool skinned, bool shadowed, bool doubleSided) {
@@ -108,7 +150,7 @@ namespace BECore {
                       .drawConstantsSize = static_cast<uint32_t>(material.GetConstants().size())};
         const Entry* entry = Find(key);
         if (entry == nullptr) {
-            entry = &_entries.emplace_back(MakeOwnShader(device, key));
+            entry = &_entries.emplace_back(MakeOwnShader(device, key, kLitInstead));
         }
         return LitBinding{.pipeline = entry->pipeline.Get(), .textureNames = entry->textureNames, .textureCount = entry->textureCount, .ownShader = entry->pipeline != nullptr};
     }

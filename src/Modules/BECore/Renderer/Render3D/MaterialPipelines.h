@@ -24,7 +24,7 @@ namespace BECore {
      * @brief The lit pipelines materials ask for, made at their first use and kept by shader, variant and state for one device
      *
      * A shader of a material is a family by name (`Renderer/Material/CLAUDE.md`, "A surface shader"). What could not be made is remembered, so
-     * that it is tried, and logged, once.
+     * that it is tried, and logged, once, until a shader of the library is replaced.
      */
     class MaterialPipelines {
     public:
@@ -45,6 +45,14 @@ namespace BECore {
         void Clear() {
             _entries.clear();
         }
+
+        /**
+         * @brief Call once for a move of `ShaderLibrary::GetRevision()` from @p seenRevision: the pipelines of replaced shaders are made anew
+         *
+         * One the device refuses stays as it is. What could not be made is forgotten, and so is a pipeline whose shader has another draw block
+         * now: the next FindOwnShader() or FindSurface() makes them.
+         */
+        void FollowShaderReplacements(IGpuDevice& device, uint64_t seenRevision);
 
         /// The description a material's shader of the name @p id is held to, by the member of a family its suffix says it is; the draw block is
         /// the material's own and the size here is 0
@@ -73,7 +81,10 @@ namespace BECore {
         };
 
         [[nodiscard]] const Entry* Find(const Key& key) const;
-        [[nodiscard]] static Entry MakeOwnShader(IGpuDevice& device, const Key& key);
+        /// An entry without a pipeline when the family has no member for @p key or the member cannot draw; @p otherwise ends the log line of why
+        [[nodiscard]] static Entry MakeOwnShader(IGpuDevice& device, const Key& key, StringView otherwise);
+        /// Leaves @p entry without a pipeline when it is to be forgotten
+        static void RemakeOwnShader(IGpuDevice& device, Entry& entry, uint64_t seenRevision);
 
         Vector<Entry> _entries;
     };

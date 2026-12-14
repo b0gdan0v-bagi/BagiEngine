@@ -42,8 +42,9 @@ namespace BECore {
      *
      * It opens no pass: the caller records into one it has open, and says with NewPass() when that is another one or something else was
      * recorded into it, since the painter remembers what it bound. It keeps what it made for the last device it drew on (a pipeline per blend
-     * mode, made when first needed, and a white 1 x 1 texture for the batches without a texture) and makes it again for another device. Call
-     * Reset() before the device or the renderer is destroyed. Main thread only; a steady frame allocates nothing.
+     * mode, made when first needed, and a white 1 x 1 texture for the batches without a texture) and makes it again for another device. A pipeline
+     * whose shader was replaced in the ShaderLibrary is made anew at the next draw. Call Reset() before the device or the renderer is destroyed.
+     * Main thread only; a steady frame allocates nothing.
      */
     class GpuPainter2D {
     public:
@@ -59,7 +60,7 @@ namespace BECore {
 
         /// Records @p batch into the open pass of @p device under @p clip, in output pixels (none: the whole target); nothing for an empty
         /// batch or a clip that leaves no pixel of the target. @p renderer makes the white texture; @p batch.texture is one of its own. A pipeline
-        /// or a white texture that cannot be made is logged once, and its draws are dropped until Reset()
+        /// or a white texture that cannot be made is logged once, and its draws are dropped until Reset(), a pipeline's also until a shader is replaced
         void Draw(IRenderer& renderer, IGpuDevice& device, const RenderBatch& batch, const Optional<Rect>& clip);
 
         /// Lets go of the device and what was made on it
@@ -75,6 +76,7 @@ namespace BECore {
             Optional<GpuPixelRect> scissor;
         };
 
+        void FollowShaderReplacements(IGpuDevice& device);
         [[nodiscard]] IGpuPipeline* FindPipeline(IGpuDevice& device, BlendMode blend);
         [[nodiscard]] ITexture* FindWhiteTexture(IRenderer& renderer);
 
@@ -83,6 +85,7 @@ namespace BECore {
         Array<bool, kBlendModeCount> _pipelineFailed{};
         IntrusivePtr<ITexture> _white;
         bool _whiteFailed = false;
+        uint64_t _shaderRevision = 0;  ///< of the ShaderLibrary, as the pipelines were last held against it
         Draw2DConstants _constants;
         uint32_t _width = 0;
         uint32_t _height = 0;
