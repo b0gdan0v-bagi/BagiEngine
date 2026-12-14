@@ -86,6 +86,9 @@ namespace BECore {
         /// Null before a start and after Destroy()
         [[nodiscard]] IGpuDevice* GetGpuDevice() override;
         [[nodiscard]] String GetNoGpuDeviceReason() const override;
+        [[nodiscard]] bool CanDrawMaterials() const override {
+            return true;
+        }
 
         float GetOutputWidth() const override {
             return static_cast<float>(_boundTarget ? _boundTarget->GetWidth() : _width);

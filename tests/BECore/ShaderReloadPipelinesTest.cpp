@@ -50,10 +50,11 @@ namespace BECore::Tests {
                 Library().Refresh();
             }
 
-            /// The pipeline the painter drew a quad of @p blend with, null when it was dropped
-            const IGpuPipeline* Paint(BlendMode blend) {
+            /// The pipeline the painter drew a quad of @p blend and @p material with, null when it was dropped
+            const IGpuPipeline* Paint(BlendMode blend, const IntrusivePtr<MaterialResource>& material = {}) {
                 RenderBatch batch;
                 batch.blend = blend;
+                batch.material = material;
                 batch.AddQuad({Vec2{1, 2}, Vec2{11, 2}, Vec2{1, 12}, Vec2{11, 12}}, {Vec2{0, 0}, Vec2{1, 0}, Vec2{0, 1}, Vec2{1, 1}}, Color{255, 0, 0, 255});
                 const size_t before = device->draws.size();
                 device->BeginPass(PassDesc{});
@@ -141,6 +142,33 @@ namespace BECore::Tests {
         device->refusePipeline = {};
         ReplaceEngineShader("Lit3DInstanced");
         EXPECT_NE(Paint(BlendMode::Add), nullptr) << "any replacement may have cured a failure";
+    }
+
+    TEST_F(ShaderReloadPipelinesTest, ThePainterFollowsTheShaderOfASpriteMaterial) {
+        Library().Add(MakeCookedSprite("RelSprite", kBlockBytes));
+        const IntrusivePtr<MaterialResource> material = MakeMaterial("RelSprite");
+        const IGpuPipeline* const old = Paint(BlendMode::Alpha, material);
+        ASSERT_NE(old, nullptr);
+        ASSERT_EQ(old->GetDesc().shader.ToStringView(), "RelSprite");
+
+        Library().Replace(MakeCookedSprite("RelSprite", kBlockBytes));
+        const IGpuPipeline* const remade = Paint(BlendMode::Alpha, material);
+        ASSERT_NE(remade, nullptr);
+        EXPECT_NE(remade, old);
+        EXPECT_EQ(remade->GetDesc().shader.ToStringView(), "RelSprite");
+
+        device->refusePipeline = [](const PipelineDesc&) { return true; };
+        Library().Replace(MakeCookedSprite("RelSprite", kBlockBytes));
+        EXPECT_EQ(Paint(BlendMode::Alpha, material), remade);
+        EXPECT_EQ(Paint(BlendMode::Alpha, material), remade);
+        EXPECT_EQ(device->pipelinesRefused, 1u);
+
+        device->refusePipeline = {};
+        Library().Replace(MakeCookedSprite("RelSprite", kWiderBlockBytes));
+        const IGpuPipeline* const widened = Paint(BlendMode::Alpha, material);
+        ASSERT_NE(widened, nullptr);
+        EXPECT_EQ(widened->GetDesc().drawConstantsSize, kWiderBlockBytes);
+        EXPECT_TRUE(device->errors.empty()) << (device->errors.empty() ? "" : device->errors.front().c_str());
     }
 
     TEST_F(ShaderReloadPipelinesTest, TheRendererRemakesOnlyThePipelineOfTheReplacedShader) {

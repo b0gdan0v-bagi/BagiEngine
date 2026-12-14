@@ -80,6 +80,7 @@
     <item component="SpriteRendererComponent" field="fit" text="Stretch covers the whole rect of the node; Contain keeps the aspect of the source and centres the picture in the rect." />
     <item component="SpriteRendererComponent" field="flipX" text="Mirrors the picture left to right about its own centre." />
     <item component="SpriteRendererComponent" field="flipY" text="Mirrors the picture top to bottom about its own centre." />
+    <item component="SpriteRendererComponent" field="material" text="A sprite shader's material file to draw the picture with, and four numbers of this sprite alone, which the shader reads and a clip can animate. Without one, and on the SDL renderer, the picture is drawn plain." />
     <item component="SpriteRendererComponent" field="spriteId" text="A sprite of the Sprite Library. While it names one, the library gives the texture and the source rect." />
     <item component="SpriteRendererComponent" field="srcRect" text="The part of the texture that is drawn, in texture pixels; an empty rect draws the whole texture." />
     <item component="SpriteRendererComponent" field="texturePath" text="The image file to draw, used when no sprite of the library is chosen." />

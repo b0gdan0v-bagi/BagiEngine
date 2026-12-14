@@ -84,6 +84,9 @@ namespace BECore {
             return _gpuDevice.Get();
         }
         [[nodiscard]] String GetNoGpuDeviceReason() const override;
+        [[nodiscard]] bool CanDrawMaterials() const override {
+            return true;
+        }
 
         /// Between BeginFrame() and Present(): the only time something is recorded
         [[nodiscard]] bool IsInFrame(PassKey<WebGlDevice>) const {

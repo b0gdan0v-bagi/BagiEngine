@@ -66,6 +66,17 @@ namespace BECore {
          */
         void Apply(Material& material);
 
+        /**
+         * @brief Prepare(), then whether a sprite can be drawn with the material: its shader is there and fits the sprite pipeline description
+         * (`Renderer/Material/CLAUDE.md`, "A sprite shader"); main thread
+         *
+         * Cheap enough for every draw: the answer is kept until the shader is another one. A material that cannot is one `LOG_WARNING`.
+         */
+        [[nodiscard]] bool PrepareForSprite();
+
+        /// PrepareForSprite() with nothing said of a material that cannot: for a view that asks how to show one
+        [[nodiscard]] bool FitsSprite();
+
         /// Changes what a parameter of the shader in use is drawn with, in the units of the file (a colour as sRGB); false when it has no such one.
         /// Every user of this resource sees it, and `GetAsset()` does not. It lasts over a replacement of the shader, not over a Reload()
         bool SetParameter(PoolString name, const Array<float, 4>& value);
@@ -119,6 +130,8 @@ namespace BECore {
         void FollowShader();
         void OnShaderReplaced(const RenderEvents::ShaderReplacedEvent& event);
         void ResolveShader();
+        /// Why no sprite can be drawn with the material, empty when one can; after Prepare()
+        [[nodiscard]] String FindSpriteMisfit() const;
         /// Lays the values of the asset out for the shader in use; a finding the block before had already is not logged again
         void Pack();
         void LoadTextures();
@@ -141,9 +154,11 @@ namespace BECore {
         PackedMaterial _packed;
         Vector<NamedPicture> _pictures;
         Vector<WrittenValue> _written;
+        Optional<String> _spriteMisfit;  ///< of FindSpriteMisfit(); none until asked, and again once the shader is resolved
         ResourceState _state = ResourceState::Unloaded;
         bool _prepared = false;
         bool _followsShader = false;
+        bool _isSpriteMisfitSaid = false;
     };
 
 }  // namespace BECore

@@ -15,8 +15,8 @@ namespace BECore {
     class MaterialPreview;
 
     /**
-     * @brief The window of a material file: a toolbar, the material on a shape, and the shader, the state and a widget for each parameter and
-     * texture, over the one `MaterialDocument` of the `ContentDocuments` that the `doc_*` methods edit
+     * @brief The window of a material file: a toolbar, the material on a shape or a sprite material on a picture, and the shader, the state and a
+     * widget for each parameter and texture, over the one `MaterialDocument` of the `ContentDocuments` that the `doc_*` methods edit
      *
      * A value that a widget drags shows in the loaded resource at once and becomes one step of the document when the item is let go. The rules:
      * `Widgets/AssetInspector/CLAUDE.md`, "The material window".
@@ -41,8 +41,12 @@ namespace BECore {
         }
 
     private:
-        /// The pickers of the shape and the picture of the material on it, which write nothing
+        /// The controls of the preview and its picture of the material, which write nothing
         void DrawPreview();
+        /// The pickers of the shape and of its model
+        void DrawShapeControls();
+        /// The picker of the picture and the per-sprite values to try
+        void DrawSpriteControls();
         /// The widgets of the material in a child that scrolls, so the picture stays in view
         void DrawValues();
         /// The shader, its error and the state the material draws with

@@ -75,8 +75,24 @@ namespace BECore::Tests {
         EXPECT_TRUE(FindShaderReplacementRefusal("GameRimSkinnedShadowed"_intern, previous, unfed));
     }
 
+    TEST(ShaderReplacementCheckTest, ASpriteShaderKeepsItsFrameBlockAndVertexInputAndMayChangeTheMaterialsOwn) {
+        const CompiledShader previous = MakeFitting(GpuPainter2D::MakeSpritePipelineDesc("GameSprite"_intern, BlendMode::Alpha, kConstantsAlignment), 1);
+        CompiledShader grown = previous;
+        grown.reflection.drawConstantsSize += kConstantsAlignment;
+        grown.reflection.textureSlots = 2;
+        CompiledShader unfed = previous;
+        unfed.reflection.vertexLocations.push_back(kUnknownLocation);
+        CompiledShader reframed = previous;
+        reframed.reflection.frameConstantsSize += kConstantsAlignment;
+
+        EXPECT_FALSE(FindShaderReplacementRefusal("GameSprite"_intern, previous, grown));
+        EXPECT_TRUE(FindShaderReplacementRefusal("GameSprite"_intern, previous, unfed));
+        EXPECT_TRUE(FindShaderReplacementRefusal("GameSprite"_intern, previous, reframed));
+    }
+
     TEST(ShaderReplacementCheckTest, AShaderThatFitsNoDescriptionIsAGamesOwn) {
-        const CompiledShader previous = MakeFitting(GpuPainter2D::MakePipelineDesc(BlendMode::Alpha), 1);
+        CompiledShader previous = MakeFitting(GpuPainter2D::MakePipelineDesc(BlendMode::Alpha), 1);
+        previous.reflection.frameConstantsSize = kConstantsAlignment;
         CompiledShader next = previous;
         next.reflection.frameConstantsSize += kConstantsAlignment;
 

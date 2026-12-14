@@ -14,6 +14,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/Spatial/DirectionalLightComponent.h>
+#include <BECore/ShaderTestSupport.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
@@ -40,6 +41,8 @@ namespace BECore::Tests {
         constexpr int kDragPixels = 20;
         constexpr uint32_t kCubeIndices = 36;
         constexpr uint32_t kQuadIndices = 6;
+        constexpr const char* kSpriteShader = "InspectorSprite";
+        constexpr uint32_t kSpriteBlockBytes = 16;
 
         constexpr const char* kPlain = R"(<!-- the pond -->
 <Material>
@@ -65,6 +68,13 @@ namespace BECore::Tests {
   <textures>
     <item name="foam" spriteId="Foam"/>
   </textures>
+</Material>
+)";
+
+        constexpr const char* kSprite = R"(<Material shader="InspectorSprite">
+  <parameters>
+    <item name="color" x="1" y="0" z="0" w="1"/>
+  </parameters>
 </Material>
 )";
 
@@ -271,6 +281,50 @@ namespace BECore::Tests {
             const Vector<RecordedDraw>& draws = Drawn();
             EXPECT_EQ(draws.size(), 1u);
             return draws.size() == 1 ? draws.front() : RecordedDraw{};
+        }
+
+        /// Adds the sprite shader to the documents' library and to the engine's, which the resource of a file asks
+        void AddSpriteShader() {
+            _shaders.Add(MakeCookedSprite(kSpriteShader, kSpriteBlockBytes));
+            CoreManager::GetShaderLibrary().Add(MakeCookedSprite(kSpriteShader, kSpriteBlockBytes));
+        }
+
+        /// The draw of a sprite material in one more frame; empty when the frame held none
+        Optional<DrawCall> PictureDraw() {
+            _renderer->ClearCalls();
+            Frame();
+            for (const DrawCall& call : _renderer->calls) {
+                if (call.material != nullptr) {
+                    return call;
+                }
+            }
+            return std::nullopt;
+        }
+
+        /// Whether an item of the window has @p part in its label
+        bool HasItem(StringView part) const {
+            for (const ImGuiItemRecord& item : _index.Items()) {
+                if (item.label.find(part.data(), 0, part.size()) != String::npos) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// The combo of the preview's shape; null without one. Use in a frame of an open window
+        const ImGuiItemRecord* ShapeCombo() {
+            return _index.FindById(ImHashStr("Shape", 0, ImHashStr("materialAsset", 0, Window()->ID)));
+        }
+
+        /// The slider of the first per-sprite value of a sprite material's preview; null without one
+        const ImGuiItemRecord* FirstValueSlider() {
+            const ImGuiWindow* const window = Window();
+            if (window == nullptr) {
+                return nullptr;
+            }
+            const int first = 0;
+            const ImGuiID values = ImHashStr("Values", 0, ImHashStr("materialAsset", 0, window->ID));
+            return _index.FindById(ImHashStr("", 0, ImHashData(&first, sizeof(first), values)));
         }
 
         /// The item of the picture of the preview; null without one
@@ -710,6 +764,73 @@ namespace BECore::Tests {
 
         EXPECT_EQ(_targets.alive, 0);
         EXPECT_EQ(_targets.releasedInTheFrameThatShowedIt, 0);
+    }
+
+    TEST_F(MaterialAssetInspectorTest, ASpriteShaderTurnsTheShapeIntoAPictureWhoseValuesAreTriedWithNoStep) {
+        AddSpriteShader();
+        Write(kPlain);
+        UseRecordingRenderer();
+        _renderer->canDrawMaterials = true;
+        SetAssetPickerFileSystem(&_fileSystem);
+        Open(kWaterPath);
+        EXPECT_EQ(Drawn().size(), 1u) << "a surface material is on its shape";
+        EXPECT_FALSE(PictureDraw().has_value());
+        EXPECT_NE(ShapeCombo(), nullptr);
+        EXPECT_EQ(FirstValueSlider(), nullptr);
+
+        ASSERT_NO_FATAL_FAILURE(Pick("Shader", kSpriteShader));
+        const size_t steps = Inspector().GetHistory().GetStepCount();
+        EXPECT_EQ(ShapeCombo(), nullptr);
+        EXPECT_TRUE(HasItem("pattern_texture"));
+        EXPECT_FALSE(HasItem("sprite_texture")) << "the engine binds what is drawn";
+        EXPECT_TRUE(Picture().has_value());
+        EXPECT_TRUE(Drawn().empty());
+        const Optional<DrawCall> before = PictureDraw();
+        ASSERT_TRUE(before.has_value());
+        EXPECT_EQ(before->data.front().values.x, 0.0f);
+
+        const ImGuiItemRecord* const slider = FirstValueSlider();
+        ASSERT_NE(slider, nullptr);
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(slider->maxX - 1.0f, slider->CenterY());
+        Frame();
+        io.AddMouseButtonEvent(0, true);
+        Frame();
+        Release();
+
+        const Optional<DrawCall> after = PictureDraw();
+        ASSERT_TRUE(after.has_value());
+        EXPECT_GT(after->data.front().values.x, 0.0f);
+        EXPECT_EQ(Inspector().GetHistory().GetStepCount(), steps);
+    }
+
+    TEST_F(MaterialAssetInspectorTest, ARendererWithoutMaterialsSaysThatThePictureIsPlain) {
+        AddSpriteShader();
+        Write(kSprite);
+        UseRecordingRenderer();
+        Open(kWaterPath);
+
+        EXPECT_TRUE(Shows(MaterialPreview::kNoMaterials));
+        EXPECT_TRUE(Picture().has_value());
+        EXPECT_FALSE(PictureDraw().has_value());
+    }
+
+    TEST_F(MaterialAssetInspectorTest, ASteadyFrameOfASpriteMaterialAllocatesNothing) {
+        AddSpriteShader();
+        Write(kSprite);
+        UseRenderer(New<QuietFrameDevice>());
+        _renderer->canDrawMaterials = true;
+        Open(kWaterPath);
+        Settle();
+        ASSERT_TRUE(PictureDraw().has_value());
+        ASSERT_TRUE(PictureDraw().has_value());
+
+        ExpectNoAllocations([this] {
+            for (int i = 0; i < kSteadyFrames; ++i) {
+                _renderer->ClearCalls();
+                Frame();
+            }
+        });
     }
 
     TEST_F(MaterialAssetInspectorTest, ASteadyFrameWithAPictureAllocatesNothing) {

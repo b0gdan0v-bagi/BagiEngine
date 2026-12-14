@@ -72,3 +72,32 @@ Each declares what `config/shaders/Lit3D.slang` compiled the same way does, as f
 - textures, bound by their names in any slots: `shadowMap` gets the shadow map; a name the material does not set takes the instance's `texture` or `normalMap` for `baseColor` and `normalMap`, else white.
 
 `tests/Common/GpuMaterialCases.h` is a worked example: a surface shader with its descriptor and material, drawn by every GPU backend.
+
+## A sprite shader
+
+A sprite material's `shader` names a sprite shader directly, with no family: one that includes `config/shaders/Sprite2D.slangh` and so fits `GpuPainter2D::MakeSpritePipelineDesc`. `MaterialResource::PrepareForSprite()` is the test. A material that fails it (no shader of its own, a surface shader, a missing or broken one) leaves a sprite drawn as if it had none, with one warning.
+
+The include gives the `Frame` block (`Draw2DConstants`: the projection; `options.x` an sRGB target, `options.y` game time in seconds), the texture `sprite` in slot 0, which is what is drawn, the vertex stage `vsMain` and the helpers `SpritePictureUv` and `SampleSpriteInside`. The shader adds:
+
+- its material block, the type `DrawConstants`, if it has parameters;
+- textures from slot 1, which the material names and which are white where it does not;
+- the fragment stage `fsMain`, which takes a `SpriteVertexOutput`.
+
+Its vertex (`SpriteGpuVertex`) carries two values that stay flat over the primitive. `bounds` is the uv rect of the primitive, so a sprite of an atlas knows its own part and can leave its neighbours out. `values` is four numbers of the one sprite: what differs per sprite goes there, since a parameter of the block is the same for every user of the material. Colours are straight alpha, and a `color` parameter arrives linear.
+
+`tests/Common/Gpu2DMaterialCases.h` is a worked example.
+
+A sprite or a UI image takes one as its field `material` (`SpriteMaterial`): `materialPath` and `x y z w`, which the shader reads as `values`. On a sprite a clip animates one as `component/SpriteRendererComponent/material.x` with the batch whole; a UI image sits behind the canvas's element list, which no clip path reaches. Code that writes the path of a sprite calls `OnPropertyWritten("material")`; a UI image takes a written path at its next draw.
+
+### Stock sprite materials
+
+`assets/materials/` ships four, each over the shader of its name in `config/shaders/`. The strength of each is a parameter plus `values.x`, so one material serves every sprite and each sprite animates its own; a share is cut to 0 to 1.
+
+| Material | Draws | Strength | Also reads |
+|----------|-------|----------|------------|
+| `SpriteFlash` | the picture painted over with a colour | `amount` | `color`, whose alpha scales the share |
+| `SpriteGrayscale` | the picture drained of its colour, the tint included | `amount`, full as shipped: a negative `values.x` gives the colour back | |
+| `SpriteDissolve` | the picture burnt away in patches of noise with a lit edge | `amount` | `scale` (noise cells across the picture), `edgeColor`, `edgeWidth` |
+| `SpriteOutline` | a line around what is opaque | `width`, in texels | `color` |
+
+The outline does not grow the sprite: it is drawn into the transparent texels inside the sprite's rect, so the picture needs a transparent margin as wide as the line.

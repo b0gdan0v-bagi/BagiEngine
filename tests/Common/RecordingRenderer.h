@@ -80,12 +80,14 @@ namespace BECore::Tests {
         Rect rect;    ///< the destination in output pixels, after the view transform; for geometry the box around its vertices
         Color color;  ///< the fill color of a rect, the tint of a texture, the color of the first vertex of geometry
         const ITexture* texture = nullptr;
-        Optional<Rect> source;               ///< the source rect of a texture draw, as it was passed
-        Optional<Rect> clip;                 ///< the clip in effect for this call
-        BlendMode blend = BlendMode::Alpha;  ///< the blend mode in effect for this call
-        Vector<GeometryVertex> vertices;     ///< geometry and batch: the vertices with their positions in output pixels (translation and view transform applied)
-        Vector<int> indices;                 ///< the indices of the whole triangles; in a batch counted from its first vertex
-        uint32_t quads = 0;                  ///< batch: how many quads it holds
+        Optional<Rect> source;                       ///< the source rect of a texture draw, as it was passed
+        Optional<Rect> clip;                         ///< the clip in effect for this call
+        BlendMode blend = BlendMode::Alpha;          ///< the blend mode in effect for this call
+        const MaterialResource* material = nullptr;  ///< geometry and batch: the sprite material, compared only
+        Vector<SpriteVertexData> data;               ///< with a material: one per vertex
+        Vector<GeometryVertex> vertices;             ///< geometry and batch: the vertices with their positions in output pixels (translation and view transform applied)
+        Vector<int> indices;                         ///< the indices of the whole triangles; in a batch counted from its first vertex
+        uint32_t quads = 0;                          ///< batch: how many quads it holds
     };
 
     /**
@@ -93,6 +95,9 @@ namespace BECore::Tests {
      *
      * Needs no window or GPU, so layout and draw-order tests can run anywhere. It is handed the draws as a backend is (output pixels, the
      * opacity applied) and records them with the clip in effect. Textures it makes keep their pixels.
+     *
+     * It draws no sprite material, like the SDL renderer, until `canDrawMaterials` is set; then an upright quad with a material made at once is
+     * recorded as geometry, which says the material and the vertex data.
      *
      * Batching is off until SetBatchingEnabled(true); then the draws the renderer gathers become DrawKind::Batch calls that are recorded in
      * `calls` where the batch was submitted, so a test reads the order a backend would see. The frame and target calls submit the open batch
@@ -155,6 +160,10 @@ namespace BECore::Tests {
             Flush();
         }
 
+        [[nodiscard]] bool CanDrawMaterials() const override {
+            return canDrawMaterials;
+        }
+
         float GetOutputWidth() const override {
             return width;
         }
@@ -179,8 +188,9 @@ namespace BECore::Tests {
                 DrawCall& call = calls[i - 1];
                 if (call.kind == DrawKind::Geometry || call.kind == DrawKind::Batch) {
                     call.vertices.clear();
+                    call.data.clear();
                     call.indices.clear();
-                    _spareGeometry.push_back(GeometryStorage{std::move(call.vertices), std::move(call.indices)});
+                    _spareGeometry.push_back(GeometryStorage{std::move(call.vertices), std::move(call.data), std::move(call.indices)});
                 }
             }
             calls.clear();
@@ -188,6 +198,7 @@ namespace BECore::Tests {
 
         float width = 800.0f;
         float height = 600.0f;
+        bool canDrawMaterials = false;
         Vector<DrawCall> calls;
         uint32_t texturesCreated = 0;
         uint32_t waitIdleCalls = 0;
@@ -202,13 +213,13 @@ namespace BECore::Tests {
             calls.push_back(std::move(call));
         }
 
-        /// An upright quad is recorded as the rect or the texture draw it is, any texture included; a turned or mirrored one as geometry
+        /// An upright quad is recorded as the rect or the texture draw it is, any texture included; a turned or mirrored one, and one with a sprite
+        /// material, as geometry
         void DrawQuadNow(const RenderQuad& quad) override {
-            if (quad.IsTransformed()) {
+            if (quad.IsTransformed() || GetDrawMaterial().resource != nullptr) {
                 if (const Optional<Array<Vec2, 4>> uvs = quad.MakeUvs()) {
-                    _turned.texture = IntrusivePtr<ITexture>(quad.texture);
-                    _turned.blend = GetBlendMode();
-                    _turned.AddQuad(quad.MakeCorners(), *uvs, quad.color);
+                    StartBatch(_turned, quad.texture);
+                    _turned.AddQuad(quad.MakeCorners(), *uvs, quad.color, GetDrawMaterial().values);
                     DrawGeometryNow(_turned);
                     _turned.Reset();
                 }
@@ -243,7 +254,7 @@ namespace BECore::Tests {
 
     private:
         static uint64_t GeometryBytes(const DrawCall& call) {
-            return call.vertices.size() * sizeof(GeometryVertex) + call.indices.size() * sizeof(int);
+            return call.vertices.size() * sizeof(GeometryVertex) + call.data.size() * sizeof(SpriteVertexData) + call.indices.size() * sizeof(int);
         }
 
         /// A call of the vertices of @p batch, with storage of an earlier frame when there is some
@@ -251,6 +262,7 @@ namespace BECore::Tests {
             DrawCall call;
             if (!_spareGeometry.empty()) {
                 call.vertices = std::move(_spareGeometry.back().vertices);
+                call.data = std::move(_spareGeometry.back().data);
                 call.indices = std::move(_spareGeometry.back().indices);
                 _spareGeometry.pop_back();
             }
@@ -258,6 +270,8 @@ namespace BECore::Tests {
             call.texture = batch.texture.Get();
             call.clip = GetClipRect();
             call.blend = batch.blend;
+            call.material = batch.material.Get();
+            call.data.assign(batch.data.begin(), batch.data.end());
             call.vertices.assign(batch.vertices.begin(), batch.vertices.end());
             call.indices.assign(batch.indices.begin(), batch.indices.end());
             call.color = call.vertices[0].color;
@@ -277,6 +291,7 @@ namespace BECore::Tests {
 
         struct GeometryStorage {
             Vector<GeometryVertex> vertices;
+            Vector<SpriteVertexData> data;
             Vector<int> indices;
         };
 

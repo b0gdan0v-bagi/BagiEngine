@@ -45,18 +45,22 @@ namespace BECore {
 
     Optional<String> FindShaderReplacementRefusal(ShaderId id, const CompiledShader& previous, const CompiledShader& next) {
         const Optional<PipelineDesc> engine = FindEngineDesc(id);
-        const PipelineDesc desc = engine ? *engine : MaterialPipelines::MakeMemberDesc(id);
-        const auto check = [&](const CompiledShader& shader) {
+        const auto check = [&](const PipelineDesc& desc, const CompiledShader& shader) {
             PipelineDesc held = desc;
             if (!engine) {
                 held.drawConstantsSize = shader.reflection.drawConstantsSize;
             }
             return ValidatePipelineShader(held, shader.reflection.ToInterface());
         };
-        if (!check(previous)) {
+        // A game's shader is a material's, of a sprite or of a surface; the Frame blocks of the two differ, so no build fits both
+        PipelineDesc desc = engine ? *engine : GpuPainter2D::MakeSpritePipelineDesc(id, BlendMode::Alpha, 0);
+        if (!engine && !check(desc, previous)) {
+            desc = MaterialPipelines::MakeMemberDesc(id);
+        }
+        if (!check(desc, previous)) {
             return std::nullopt;
         }
-        if (const GpuValidation fits = check(next); !fits) {
+        if (const GpuValidation fits = check(desc, next); !fits) {
             return fits.error();
         }
         if (engine && next.reflection.textureSlots != previous.reflection.textureSlots) {
