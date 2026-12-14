@@ -1,0 +1,103 @@
+#include <BECore/Model/GltfImport.h>
+#include <BECore/Model/ModelCheckCommand.h>
+#include <Common/GlbBuilder.h>
+#include <Common/JsonDoc.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/TempPath.h>
+#include <gtest/gtest.h>
+#include <initializer_list>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        std::expected<Optional<String>, String> Parse(std::initializer_list<const char*> arguments) {
+            Vector<String> list;
+            for (const char* argument : arguments) {
+                list.emplace_back(argument);
+            }
+            return ParseModelCheckArguments(list);
+        }
+
+        String WriteModel(const TestTempFolder& folder, const Vector<uint8_t>& bytes) {
+            return folder.Write("model.glb", String(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+        }
+
+        double Number(const JsonDoc& doc, StringView key) {
+            return Require(Require(doc.Root().Find(key)).AsDouble());
+        }
+
+    }  // namespace
+
+    TEST(ModelCheckCommandTest, OnlyTheFlagWithOneFileIsARequest) {
+        const auto none = Parse({"--control", "--check-models=a.glb"});
+        ASSERT_TRUE(none.has_value());
+        EXPECT_FALSE(none->has_value());
+
+        const auto one = Parse({"--headless", "--check-model=dir/a.glb"});
+        ASSERT_TRUE(one.has_value() && one->has_value());
+        EXPECT_EQ(**one, "dir/a.glb");
+
+        for (const auto& parsed : {Parse({"--check-model="}), Parse({"--check-model"}), Parse({"--check-model=a", "--check-model=b"})}) {
+            ASSERT_FALSE(parsed.has_value());
+            EXPECT_FALSE(parsed.error().empty());
+        }
+    }
+
+    TEST(ModelCheckCommandTest, AReadFileIsAnsweredWithTheCountsOfWhatTheEngineHolds) {
+        GlbBuilder glb;
+        const uint32_t triangle = glb.Accessor<float>("VEC3", {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f});
+        const uint32_t corners = glb.Accessor<float>("VEC3", {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f});
+        const uint32_t indices = glb.Accessor<uint16_t>("SCALAR", {0, 1, 2, 0, 2, 3});
+        // Without normals a vertex is not shared, so the indexed quad is held as six; the point primitive is skipped with a warning
+        const String members = Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}}}},{{"attributes":{{"POSITION":{}}},"indices":{}}},)"
+                                      R"({{"attributes":{{"POSITION":{}}},"mode":0}}]}}],"materials":[{{}}],"nodes":[{{}},{{}},{{}}],)"
+                                      R"("skins":[{{"joints":[0]}},{{"joints":[1,2]}}])",
+                                      triangle, corners, indices, triangle);
+        const TestTempFolder folder("ModelCheck");
+
+        const auto verdict = CheckModelFile(WriteModel(folder, glb.Build(members)));
+        ASSERT_TRUE(verdict.has_value()) << verdict.error().c_str();
+        EXPECT_EQ(verdict->exitCode, 0) << verdict->json.c_str();
+        EXPECT_EQ(verdict->json.find('\n'), String::npos);
+
+        const JsonDoc doc(verdict->json);
+        EXPECT_EQ(Require(Require(doc.Root().Find("ok")).AsBool()), true) << verdict->json.c_str();
+        EXPECT_EQ(Number(doc, "meshes"), 1);
+        EXPECT_EQ(Number(doc, "vertices"), 9);
+        EXPECT_EQ(Number(doc, "triangles"), 3);
+        EXPECT_EQ(Number(doc, "materials"), 1);
+        EXPECT_EQ(Number(doc, "images"), 0);
+        EXPECT_EQ(Number(doc, "skins"), 2);
+        EXPECT_EQ(Number(doc, "joints"), 2);
+        EXPECT_EQ(Number(doc, "clips"), 0);
+        EXPECT_EQ(Require(doc.Root().Find("warnings")).Size(), 1u) << verdict->json.c_str();
+    }
+
+    TEST(ModelCheckCommandTest, ARefusedFileIsAnsweredWithTheSentenceOfTheImport) {
+        const Vector<uint8_t> bytes = GlbBuilder().Build(R"("extensionsRequired":["KHR_draco_mesh_compression"])");
+        const auto imported = ImportGlb({bytes.data(), bytes.size()});
+        ASSERT_FALSE(imported.has_value());
+        const TestTempFolder folder("ModelCheck");
+
+        const auto verdict = CheckModelFile(WriteModel(folder, bytes));
+        ASSERT_TRUE(verdict.has_value()) << verdict.error().c_str();
+        EXPECT_EQ(verdict->exitCode, kModelCheckExitRefused);
+
+        const JsonDoc doc(verdict->json);
+        EXPECT_EQ(Require(Require(doc.Root().Find("ok")).AsBool()), false) << verdict->json.c_str();
+        String error;
+        ASSERT_TRUE(Require(doc.Root().Find("error")).ReadText(error)) << verdict->json.c_str();
+        EXPECT_EQ(error, imported.error());
+    }
+
+    TEST(ModelCheckCommandTest, AFileThatCannotBeReadHasNoVerdict) {
+        const TestTempFolder folder("ModelCheck");
+        const String missing = folder.PathOf("missing.glb");
+
+        EXPECT_FALSE(CheckModelFile(missing).has_value());
+        EXPECT_EQ(RunModelCheckCommand(missing), kModelCheckExitUsage);
+    }
+
+}  // namespace BECore::Tests

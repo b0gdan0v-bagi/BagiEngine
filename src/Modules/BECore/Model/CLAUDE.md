@@ -4,6 +4,10 @@ An animated 3D model, read from binary glTF 2.0: its data on the CPU and its for
 
 A game loads one as a `ModelResource` through `ResourceManager` (`ModelLoader`, any `.glb` path, also `LoadAsync`); `ImportGlb()` is the same without files and services. A file that does not load is a `Failed` resource with no content and one log line that says why.
 
+## The engine's verdict on a file (`ModelCheckCommand.h`)
+
+`<exe> --check-model=<file>` is a mode of every game executable for tools that have no editor: it is `ImportGlb()` itself, so what it passes the game loads. It prints one JSON line (`CheckModelFile()` says what is in it) and exits before any window, GPU, content or control server. Exit 0: read; 1: refused; 2: no verdict (the flag is wrong or the file cannot be read; stderr says why, stdout is empty). Desktop only.
+
 ## Untrusted bytes
 
 A model file is content from anywhere: a bad one is a refusal with a sentence that says why, never an assert. Every length, offset and index is checked against the bytes before it is used, and nothing is allocated from a count before that. The sentence is one short line, so text of the file in it is cut (`UIText::Excerpt`). Fuzzed by `Glb` (`tests/Fuzz/CLAUDE.md`).
