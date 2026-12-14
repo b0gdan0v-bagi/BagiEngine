@@ -25,7 +25,7 @@ namespace BECore {
         }
 
         /// Adds @p count instances from @p first to the last draw of @p draws when that binds what @p draw does, or starts one with them. Runs of
-        /// one binding meet where the instances between them are not drawn, or across the end of the opaque ones
+        /// one binding meet where the instances between them are not drawn
         void Append(Vector<InstanceBatch>& draws, InstanceBatch draw, uint32_t first, uint32_t count) {
             if (!draws.empty() && BindSame(draws.back(), draw)) {
                 draws.back().instanceCount += count;

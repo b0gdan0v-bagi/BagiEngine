@@ -87,7 +87,7 @@ namespace BECore {
             bool operator==(const Key&) const = default;
         };
 
-        /// Positions of `_order` next to each other whose lit draw binds the same; made with the order, so a frame compares no instance's key
+        /// Positions of `_order` next to each other whose lit draw binds the same, across the end of the opaque ones too; made with the order, so a frame only counts the drawn instances of each run
         struct Run {
             InstanceBatch draw;  ///< without its instances
             uint32_t begin = 0;
