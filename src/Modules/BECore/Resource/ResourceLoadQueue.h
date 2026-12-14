@@ -32,8 +32,12 @@ namespace BECore {
         ResourceLoadQueue(const ResourceLoadQueue&) = delete;
         ResourceLoadQueue& operator=(const ResourceLoadQueue&) = delete;
 
-        /// The request of @p path: ready at once when the cache holds it, the pending one, or a new load by @p loader (null: failed)
-        [[nodiscard]] IntrusivePtr<ResourceRequest> Add(PoolString path, IResourceLoader* loader);
+        /// The request of @p path: ready at once when the cache holds it, the pending one, or a new load by @p loader (null: failed).
+        /// @p interest is noted on the request: a Group one is one group more
+        [[nodiscard]] IntrusivePtr<ResourceRequest> Add(PoolString path, IResourceLoader* loader, LoadInterest interest);
+
+        /// Cancels the queued loads nobody wants any more; one already decoding is dropped by Update() instead of finished
+        void DropUnwanted();
 
         /// Finishes decoded loads in arrival order until their upload bytes pass @p uploadBudget (one upload at least), then starts queued ones
         void Update(size_t uploadBudget);
@@ -65,6 +69,8 @@ namespace BECore {
 
         static Task<void> DecodeInBackground(IntrusivePtr<Mailbox> mailbox, IntrusivePtr<ResourceRequest> request, UniquePtr<IResourceLoadJob> job);
 
+        static void Note(ResourceRequest& request, LoadInterest interest);
+        void Forget(const ResourceRequest& request);
         void Dispatch();
         void Finish(Decoded load, IntrusivePtr<IResource> cached);
         void Deliver(ResourceRequest& request, IntrusivePtr<IResource> resource);

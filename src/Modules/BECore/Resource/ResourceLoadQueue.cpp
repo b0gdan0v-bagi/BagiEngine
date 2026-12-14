@@ -9,18 +9,21 @@ namespace BECore {
 
     ResourceLoadQueue::ResourceLoadQueue(ResourceCache& cache) : _cache(cache), _mailbox(New<Mailbox>()) {}
 
-    IntrusivePtr<ResourceRequest> ResourceLoadQueue::Add(PoolString path, IResourceLoader* loader) {
+    IntrusivePtr<ResourceRequest> ResourceLoadQueue::Add(PoolString path, IResourceLoader* loader, LoadInterest interest) {
         BE_MEM_TAG(Resource);
         if (IntrusivePtr<IResource> cached = _cache.Get(path)) {
             IntrusivePtr<ResourceRequest> request = New<ResourceRequest>(path);
+            Note(*request, interest);
             Deliver(*request, std::move(cached));
             return request;
         }
         if (const auto it = _pending.Find(path); it != _pending.end()) {
+            Note(*it->second, interest);
             return it->second;
         }
 
         IntrusivePtr<ResourceRequest> request = New<ResourceRequest>(path);
+        Note(*request, interest);  // before Dispatch(), which skips a request nobody wants
         if (!loader) {
             request->_state = ResourceState::Failed;
             LOG_ERROR("No loader found for: {}", path.ToStringView());
@@ -45,9 +48,10 @@ namespace BECore {
         size_t spent = 0;
         while (!_ready.empty()) {
             const Decoded& next = _ready.front();
+            const bool wanted = next.request->IsWanted();
             // A blocking Load may have cached the path meanwhile: its object is the one, and nothing is uploaded
-            IntrusivePtr<IResource> cached = next.request->_cacheResult ? _cache.Get(next.request->GetPath()) : IntrusivePtr<IResource>();
-            const size_t bytes = cached ? 0 : next.job->UploadBytes();
+            IntrusivePtr<IResource> cached = wanted && next.request->_cacheResult ? _cache.Get(next.request->GetPath()) : IntrusivePtr<IResource>();
+            const size_t bytes = !wanted || cached ? 0 : next.job->UploadBytes();
             const size_t left = spent < uploadBudget ? uploadBudget - spent : 0;
             if (spent > 0 && bytes > left) {
                 break;
@@ -57,10 +61,41 @@ namespace BECore {
             // Taken out before Finish, which runs loader code that may request again
             Decoded load = std::move(_ready.front());
             _ready.pop_front();
-            Finish(std::move(load), std::move(cached));
+            if (wanted) {
+                Finish(std::move(load), std::move(cached));
+            } else {
+                Forget(*load.request);
+            }
             --_inFlight;
         }
         Dispatch();
+    }
+
+    void ResourceLoadQueue::DropUnwanted() {
+        // A turn of the whole queue keeps the order of what stays
+        for (size_t left = _queued.size(); left > 0; --left) {
+            IntrusivePtr<ResourceRequest> request = std::move(_queued.front());
+            _queued.pop_front();
+            if (request->IsWanted()) {
+                _queued.push_back(std::move(request));
+            } else {
+                Forget(*request);
+            }
+        }
+    }
+
+    void ResourceLoadQueue::Note(ResourceRequest& request, LoadInterest interest) {
+        if (interest == LoadInterest::Group) {
+            ++request._groups;
+        } else {
+            request._direct = true;
+        }
+    }
+
+    void ResourceLoadQueue::Forget(const ResourceRequest& request) {
+        if (const auto it = _pending.find(request.GetPath()); it != _pending.end() && it->second.Get() == &request) {
+            _pending.erase(it);
+        }
     }
 
     void ResourceLoadQueue::Detach(PoolString path) {
@@ -128,9 +163,7 @@ namespace BECore {
 
     void ResourceLoadQueue::Deliver(ResourceRequest& request, IntrusivePtr<IResource> resource) {
         const bool wasPending = request._loader != nullptr;
-        if (const auto it = _pending.find(request.GetPath()); it != _pending.end() && it->second.Get() == &request) {
-            _pending.erase(it);
-        }
+        Forget(request);
         if (resource && resource->GetState() != ResourceState::Failed) {
             request._resource = std::move(resource);
             request._state = ResourceState::Loaded;

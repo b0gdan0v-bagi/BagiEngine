@@ -9,10 +9,22 @@
 
 namespace BECore::Tests {
 
-    /// A resource with nothing in it, of a chosen state
+    /// What the probe resources that die write down: one entry each, the value @p clock had then (0 without a clock)
+    struct ProbeDeaths {
+        const uint32_t* clock = nullptr;
+        Vector<uint32_t> at;
+    };
+
+    /// A resource with nothing in it, of a chosen state and reported size
     class ProbeResource : public IResource {
     public:
-        ProbeResource(PoolString path, ResourceState state) : _path(path), _state(state) {}
+        ProbeResource(PoolString path, ResourceState state, uint64_t bytes = 1, ProbeDeaths* deaths = nullptr) : _path(path), _bytes(bytes), _deaths(deaths), _state(state) {}
+
+        ~ProbeResource() override {
+            if (_deaths) {
+                _deaths->at.push_back(_deaths->clock ? *_deaths->clock : 0);
+            }
+        }
 
         ResourceState GetState() const override {
             return _state;
@@ -23,7 +35,7 @@ namespace BECore::Tests {
         }
 
         uint64_t GetMemoryUsage() const override {
-            return 1;
+            return _bytes;
         }
 
         PoolString GetTypeName() const override {
@@ -32,6 +44,8 @@ namespace BECore::Tests {
 
     private:
         PoolString _path;
+        uint64_t _bytes;
+        ProbeDeaths* _deaths;
         ResourceState _state;
     };
 
@@ -83,7 +97,7 @@ namespace BECore::Tests {
         }
 
         IntrusivePtr<IResource> LoadSync(PoolString path) override {
-            return New<ProbeResource>(path, ResourceState::Loaded);
+            return Make(path);
         }
 
         UniquePtr<IResourceLoadJob> MakeLoadJob(PoolString path) override {
@@ -97,6 +111,8 @@ namespace BECore::Tests {
         }
 
         size_t uploadBytes = 0;
+        uint64_t resourceBytes = 1;     ///< what the resources made from now on report
+        ProbeDeaths* deaths = nullptr;  ///< where they write their end down; it must outlive them
         std::atomic<uint32_t> offMainDecodes{0};
         uint32_t finishes = 0;
 
@@ -119,13 +135,17 @@ namespace BECore::Tests {
 
             IntrusivePtr<IResource> Finish() override {
                 ++_loader.finishes;
-                return New<ProbeResource>(_path, ResourceState::Loaded);
+                return _loader.Make(_path);
             }
 
         private:
             JobProbeLoader& _loader;
             PoolString _path;
         };
+
+        IntrusivePtr<IResource> Make(PoolString path) const {
+            return New<ProbeResource>(path, ResourceState::Loaded, resourceBytes, deaths);
+        }
 
         mutable Mutex _mutex{BE_LOCK_SITE("Job probe")};
         Vector<PoolString> _decoded;

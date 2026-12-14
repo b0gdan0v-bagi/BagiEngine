@@ -83,6 +83,10 @@ Task<void> LoadAssets() {
 
 A `SpriteRendererComponent` with `loadInBackground` requests its texture and fills its box with `<assets><placeholder r g b a/>` until it is delivered (a sheared box draws nothing). `SetTexture`, a new path and a detach drop the request.
 
+## Asset groups
+
+`GetGroup(name)` preloads a named list through `Request`'s queue (`AssetGroup`: progress, counts, memory) and holds what it loaded; a preload lists its textures itself, because what a document or a material loads lazily is not followed. `ReleaseGroup` empties it, and the next `Update` waits for the GPU once and then drops from the cache what no handle and no other group holds; a pending load that only released groups asked for is cancelled (a direct `Request` of the path keeps it).
+
 ## Adding a loader
 
 Derive from `IResourceLoader` with `BE_CLASS(MyLoader)`, implement `CanLoad` / `LoadAsync` / `LoadSync` (see `SDL/CoreSDL/SDLTextureLoader.h`). A loader is chosen by the longest suffix of the file name that some loader accepts (`ResourceManager::FindLoaderForPath`): `ui/hud.ui.xml` asks for `.ui.xml` and then `.xml`, so a format inside XML files gets a loader of its own and `CanLoad` receives the whole suffix. **No manual registration**: the generator registers the class in `AbstractFactory<IResourceLoader>` from its `.gen.hpp`, and `ResourceManager::Initialize()` creates and registers every registered type. Include the `.gen.hpp` in the loader's own `.cpp`, and make sure its directory is in `reflection_targets.json`.
@@ -116,4 +120,4 @@ For `Request` the default job runs `LoadSync` in `Finish`, one such load per fra
 
 ## Testing
 
-`tests/BECore/ResourceManagerTest.cpp` covers sync/async loading, cache hits, invalid paths and memory tracking; `ResourceRequestTest.cpp` the requests; `AssetPartsTest.cpp` and `AssetPurposeTest.cpp` the parts and the filter.
+`tests/BECore/ResourceManagerTest.cpp` covers sync/async loading, cache hits, invalid paths and memory tracking; `ResourceRequestTest.cpp` the requests; `AssetGroupTest.cpp` the groups; `AssetPartsTest.cpp` and `AssetPurposeTest.cpp` the parts and the filter.

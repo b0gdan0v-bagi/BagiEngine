@@ -8,6 +8,7 @@
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Reflection/TypeTraits.h>
+#include <BECore/Resource/AssetGroup.h>
 #include <BECore/Resource/AssetParts.h>
 #include <BECore/Resource/AssetSettings.h>
 #include <BECore/Resource/IResource.h>
@@ -67,10 +68,24 @@ namespace BECore {
          */
         template <typename T>
         requires std::derived_from<T, IResource> AsyncHandle<T> Request(StringView path) {
-            return AsyncHandle<T>(RequestResource(PoolString::Intern(path)));
+            return AsyncHandle<T>(RequestResource(PoolString::Intern(path), LoadInterest::Direct));
         }
 
-        /// Delivers the requests that are decoded, within the upload budget of the settings. CoreManager calls it once a frame; main thread only
+        /// The group of @p name, made empty on first use; main thread only
+        AssetGroup& GetGroup(PoolString name);
+
+        /**
+         * @brief Empties the group of @p name; the next Update() frees what nothing else holds. Main thread only, callable in any part of a frame.
+         *
+         * What a handle or another group holds stays. A load still on the way that nothing else asked for is cancelled.
+         */
+        void ReleaseGroup(PoolString name);
+
+        /**
+         * @brief Frees what released groups held and delivers the decoded requests, within the upload budget of the settings
+         *
+         * CoreManager calls it once a frame, before anything draws; main thread only. Waits for the GPU before it frees.
+         */
         void Update();
 
         /// Requests not delivered yet: 0 says everything asked for is ready or failed
@@ -154,7 +169,11 @@ namespace BECore {
         template <HasReflection T>
         Task<Optional<T>> LoadSerializedPartOwnedPathAsync(String path, AssetPurpose part);
 
-        IntrusivePtr<ResourceRequest> RequestResource(PoolString path);
+        friend class AssetGroup;
+
+        IntrusivePtr<ResourceRequest> RequestResource(PoolString path, LoadInterest interest);
+
+        void FreeReleased();
 
         IResourceLoader* FindLoader(StringView extension) const;
 
@@ -171,7 +190,9 @@ namespace BECore {
         ResourceCache _cache;
         Vector<IntrusivePtr<IResourceLoader>> _loaders;
         AssetSettings _settings;
-        ResourceLoadQueue _loads{_cache};  // after the loaders: its jobs may refer to them
+        UnorderedPoolMap<UniquePtr<AssetGroup>> _groups;
+        Vector<IntrusivePtr<ResourceRequest>> _released;  // of released groups, until Update() can wait for the GPU
+        ResourceLoadQueue _loads{_cache};                 // after the loaders: its jobs may refer to them
     };
 
     template <typename T>

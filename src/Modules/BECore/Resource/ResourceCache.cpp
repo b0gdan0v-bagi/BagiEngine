@@ -37,6 +37,16 @@ namespace BECore {
         return true;
     }
 
+    bool ResourceCache::RemoveIfUnused(PoolString path) {
+        UniqueLock lock(_mutex);
+        const auto it = _cache.find(path);
+        if (it == _cache.end() || (it->second && it->second->GetRefCount() != 1)) {
+            return false;
+        }
+        _cache.erase(it);
+        return true;
+    }
+
     void ResourceCache::Clear() {
         UniqueLock lock(_mutex);
         _cache.clear();

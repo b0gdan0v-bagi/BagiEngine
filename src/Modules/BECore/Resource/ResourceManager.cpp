@@ -2,6 +2,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Reflection/AbstractFactory.h>
+#include <BECore/Renderer/IRenderer.h>
 #include <BECore/Resource/IResourceLoader.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Time/FrameDemand.h>
@@ -27,10 +28,11 @@ namespace BECore {
     }
 
     void ResourceManager::Update() {
-        if (_loads.GetPendingCount() == 0) {
+        if (_loads.GetPendingCount() == 0 && _released.empty()) {
             return;
         }
         BE_PROFILE_SCOPE("ResourceManager::Update");
+        FreeReleased();
         _loads.Update(size_t{_settings._uploadKBPerFrame} * 1024);
         // With frames on demand, what is still on the way needs the next frame to arrive
         if (_loads.GetPendingCount() > 0) {
@@ -38,9 +40,47 @@ namespace BECore {
         }
     }
 
-    IntrusivePtr<ResourceRequest> ResourceManager::RequestResource(PoolString path) {
+    AssetGroup& ResourceManager::GetGroup(PoolString name) {
+        BE_MEM_TAG(Resource);
+        UniquePtr<AssetGroup>& group = _groups[name];
+        if (!group) {
+            group = MakeUnique<AssetGroup>(*this, name);
+        }
+        return *group;
+    }
+
+    void ResourceManager::ReleaseGroup(PoolString name) {
+        ASSERT(TaskManager::GetInstance().IsMainThread(), "ResourceManager::ReleaseGroup is main-thread only");
+        const auto it = _groups.find(name);
+        if (it == _groups.end()) {
+            return;
+        }
+        it->second->Release(_released);
+        _loads.DropUnwanted();
+        if (!_released.empty()) {
+            CoreManager::GetFrameDemand().Request();
+        }
+    }
+
+    void ResourceManager::FreeReleased() {
+        if (_released.empty()) {
+            return;
+        }
+        // A frame in flight may still draw from a texture that loses its last holder here
+        if (const auto& renderer = CoreManager::GetRenderer()) {
+            renderer->WaitIdle();
+        }
+        for (IntrusivePtr<ResourceRequest>& request : _released) {
+            const PoolString path = request->GetPath();
+            request.Reset();
+            _cache.RemoveIfUnused(path);
+        }
+        _released.clear();
+    }
+
+    IntrusivePtr<ResourceRequest> ResourceManager::RequestResource(PoolString path, LoadInterest interest) {
         ASSERT(TaskManager::GetInstance().IsMainThread(), "ResourceManager::Request is main-thread only");
-        IntrusivePtr<ResourceRequest> request = _loads.Add(path, FindLoaderForPath(path.ToStringView()));
+        IntrusivePtr<ResourceRequest> request = _loads.Add(path, FindLoaderForPath(path.ToStringView()), interest);
         if (request->GetState() == ResourceState::Loading) {
             CoreManager::GetFrameDemand().Request();
         }

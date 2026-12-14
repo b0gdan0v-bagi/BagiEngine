@@ -5,15 +5,20 @@
 #include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Resource/IResource.h>
 #include <BECore/Resource/ResourceHandle.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <concepts>
+#include <cstdint>
 #include <utility>
 
 namespace BECore {
 
     class IResourceLoader;
 
+    /// Who asks for a load: a direct caller of ResourceManager::Request, or an asset group
+    CORE_ENUM(LoadInterest, uint8_t, Direct, Group)
+
     /**
-     * @brief One load asked of ResourceManager::Request, shared by everybody who asked for the path while it was on the way.
+     * @brief One background load, shared by everybody who asked for the path (ResourceManager::Request, an asset group) while it was on the way.
      *
      * Read on the main thread only. Its state leaves Loading once, for Loaded or Failed, inside ResourceManager::Update (or is so from
      * the start). The count is atomic because the pool task that decodes it holds a reference.
@@ -36,12 +41,20 @@ namespace BECore {
         }
 
     private:
+        friend class AssetGroup;
         friend class ResourceLoadQueue;
+
+        /// False once every group that asked for it let go and nobody asked directly: a pending load is then dropped
+        [[nodiscard]] bool IsWanted() const {
+            return _direct || _groups > 0;
+        }
 
         PoolString _path;
         IntrusivePtr<IResource> _resource;
         IResourceLoader* _loader = nullptr;
         ResourceState _state = ResourceState::Loading;
+        uint32_t _groups = 0;      // the asset groups that hold it
+        bool _direct = false;      // a direct request's load goes on even when its handles are gone
         bool _cacheResult = true;  // false once the path was evicted while this load was pending
     };
 
