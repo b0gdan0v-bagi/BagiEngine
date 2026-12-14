@@ -19,6 +19,7 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | `changelog` | engine version and changelog fragments |
 | `migrate` | rewrites a game's content files to the engine's format |
 | `schema` | XSDs of the config files and script stubs (LuaLS) from reflection |
+| `skeleton` | offline converters into `*.skeleton.xml`: the Spine JSON export (`skeleton/CLAUDE.md`) |
 | `tables` | CSV sheets (a Google Sheet by its link) of balance data to generated, checked XML configs of reflected types (`tables.py fetch` / `import` / `export` / `check`) |
 | `codemod` | moves `eastl::` / `std::` names to the `BECore` aliases; `log`: `LOG_X(Format(...))` to `LOG_X("...", args)` |
 | `dev` | `dev.py`: a game's products from its `dev.json` |

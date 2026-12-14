@@ -196,6 +196,14 @@ if(Python3_FOUND)
         OUT_DIR ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/roster/expected
         CSV_DIR ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/roster/csv
         SCHEMA ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/schema.json)
+    # tools/skeleton: each hand-written export converts to its expected file, which SkeletonSpineImportTest reads with the engine's loader
+    file(GLOB SPINE_FIXTURES CONFIGURE_DEPENDS ${BAGI_ENGINE_DIR}/tools/skeleton/tests/fixtures/*.json)
+    foreach(SPINE_FIXTURE IN LISTS SPINE_FIXTURES)
+        get_filename_component(SPINE_NAME ${SPINE_FIXTURE} NAME_WE)
+        add_test(NAME BagiSpineImport.${SPINE_NAME}
+            COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/skeleton/spine_import.py ${SPINE_FIXTURE}
+                -o ${BAGI_ENGINE_DIR}/tools/skeleton/tests/expected/${SPINE_NAME}.skeleton.xml --check)
+    endforeach()
     # The hygiene checks read the whole tree and none of them tests behaviour: the full run (<preset>-all) has them, the everyday one does not
     set_tests_properties(BagiThirdPartyNotices BagiIncludeStyle BagiPoolStrings BagiTypesCheck BagiLogCalls BagiHeadersStandalone PROPERTIES LABELS extended)
 endif()
