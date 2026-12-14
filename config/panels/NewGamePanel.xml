@@ -28,5 +28,15 @@
         </element>
       </elements>
     </element>
+    <element type="PanelPopup" id="openFailure" title="Open project" open="newGame.openFailed" closeCommand="project.open.close">
+      <elements>
+        <element type="PanelChild" id="openErrorBox" width="34" height="10">
+          <elements>
+            <element type="PanelText" id="openError" bind="newGame.openError" style="Error" wrap="true"/>
+          </elements>
+        </element>
+        <element type="PanelButton" id="closeOpenFailure" text="Close" command="project.open.close"/>
+      </elements>
+    </element>
   </elements>
 </PanelAsset>

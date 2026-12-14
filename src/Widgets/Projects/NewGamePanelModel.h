@@ -61,17 +61,22 @@ namespace BECore {
         /// Why the last Create or Choose did nothing
         BE_REFLECT_FIELD String error;
         BE_REFLECT_FIELD bool hasError = false;
+        /// The `open` of the popup that says why File > Open project... did nothing, and its text
+        BE_REFLECT_FIELD bool openFailed = false;
+        BE_REFLECT_FIELD String openError;
     };
 
     /**
-     * @brief The model of the "New game" dialog: makes a project from a template and opens it in a second program, with no ImGui
+     * @brief The model of the "New game" dialog and of File > Open project...: makes a project from a template or takes an existing folder and
+     * opens it in a second program, with no ImGui
      *
      * The templates are those of ProjectTemplateFolders(), listed at each opening; of two with one id the higher content root's one is taken.
      * The project folder is set before the application starts, so opening starts this program again with `--editor --project=<folder>`. This one
      * quits only when it had no project open, so no unsaved work is lost.
      *
      * Commands (`EditorCommandIds`): `project.new` opens the dialog, `project.new.create`, `project.new.chooseFolder` and `project.new.cancel`
-     * (also the popup's `closeCommand`) act on an open one.
+     * (also the popup's `closeCommand`) act on an open one. `project.open` asks for a folder, and `project.open.close` closes the popup of
+     * its refusal.
      */
     class NewGamePanelModel : public IPanelModel {
         BE_CLASS(NewGamePanelModel)
@@ -125,6 +130,13 @@ namespace BECore {
         /// Starts this program on the project in @p folder, and quits this one when it has no project
         [[nodiscard]] std::expected<void, String> OpenProject(StringView folder);
         void ChooseFolder();
+        void ChooseProject();
+        /// Starts the program on the chosen folder when CheckProjectOpens() takes it
+        void TakeProject(const FolderAnswer& answer);
+        /// Shows the folder dialog at @p start, or at its parent while it is not there
+        void PickFolder(const Path& start, const IntrusivePtr<FolderMailbox>& mailbox);
+        void ShowOpenError(String error);
+        [[nodiscard]] Path ProjectsFolder() const;
         /// An empty folder is the project's; in any other one the project gets a folder of its own, named after the game
         void TakeFolder(StringView chosen);
         /// Makes what follows from the controls: the folder, the description and `canCreate`
@@ -138,6 +150,8 @@ namespace BECore {
         FolderPicker _folderPicker;
         ProgramLauncher _launcher;
         IntrusivePtr<FolderMailbox> _mailbox;
+        /// Of File > Open project..., so that neither dialog takes the other's answer
+        IntrusivePtr<FolderMailbox> _openMailbox;
         /// Empty: `Bagi` in the documents
         Path _projectsFolder;
         /// The folder a suggestion goes into

@@ -248,6 +248,15 @@ namespace BECore::Tests {
         EXPECT_EQ(_commands.Count(EditorCommandIds::kEditLayerDiscard), 1u);
     }
 
+    TEST_F(MainMenuAssetTest, TheFileMenuOffersOpenProjectBesideNewGameWhereTheProgramHasTemplates) {
+        const ScopedProjectTemplates templates(true);
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        ASSERT_NO_FATAL_FAILURE(Click("file"));
+        EXPECT_NE(Find("newGame"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click("openProject"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kProjectOpen), 1u);
+    }
+
     TEST_F(MainMenuAssetTest, ADesktopFileMenuHasNoPageLayerToExportOrDiscard) {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         ASSERT_NO_FATAL_FAILURE(StartWidget());

@@ -101,13 +101,16 @@ namespace BECore {
         return answer;
     }
 
-    NewGamePanelModel::NewGamePanelModel() : _folderPicker(&PickWithSystem), _launcher(&StartDetachedProgram), _mailbox(New<FolderMailbox>()) {}
+    NewGamePanelModel::NewGamePanelModel() : _folderPicker(&PickWithSystem), _launcher(&StartDetachedProgram), _mailbox(New<FolderMailbox>()), _openMailbox(New<FolderMailbox>()) {}
 
     TypedRef NewGamePanelModel::GetObject() {
         return TypedRef::Of(_view);
     }
 
     void NewGamePanelModel::Update() {
+        if (const Optional<FolderAnswer> chosen = _openMailbox->Take()) {
+            TakeProject(*chosen);
+        }
         const Optional<FolderAnswer> answer = _mailbox->Take();
         if (!_view.open) {
             return;
@@ -132,6 +135,10 @@ namespace BECore {
             ChooseFolder();
         } else if (is(EditorCommandIds::kProjectNewCancel)) {
             _view.open = false;
+        } else if (is(EditorCommandIds::kProjectOpen)) {
+            ChooseProject();
+        } else if (is(EditorCommandIds::kProjectOpenClose)) {
+            _view.openFailed = false;
         } else {
             return false;
         }
@@ -167,7 +174,7 @@ namespace BECore {
         _view.hasError = false;
         _view.open = true;
         _describedIndex = -1;
-        _baseFolder = _projectsFolder.Empty() ? DocumentsProjectsFolder() : _projectsFolder;
+        _baseFolder = ProjectsFolder();
         // What a dialog of an earlier opening answered late is not about this one
         static_cast<void>(_mailbox->Take());
         SuggestFolder();
@@ -230,9 +237,39 @@ namespace BECore {
         }
         _view.error.clear();
         _view.hasError = false;
-        // The suggested folder is not there before the first project is made
-        const Path start = GetFileInfo(_baseFolder.View()) ? _baseFolder : _baseFolder.Parent();
-        _folderPicker(start.View(), [mailbox = _mailbox](FolderAnswer answer) { mailbox->Put(std::move(answer)); });
+        PickFolder(_baseFolder, _mailbox);
+    }
+
+    void NewGamePanelModel::ChooseProject() {
+        _view.openFailed = false;
+        const Path& open = Files().GetProjectFolder();
+        PickFolder(open.Empty() ? ProjectsFolder() : open.Parent(), _openMailbox);
+    }
+
+    void NewGamePanelModel::TakeProject(const FolderAnswer& answer) {
+        if (!answer) {
+            ShowOpenError(Format("No folder dialog: {}", answer.error()));
+            return;
+        }
+        if (!*answer) {
+            return;
+        }
+        const Path folder(**answer);
+        if (const auto opens = CheckProjectOpens(Files(), folder); !opens) {
+            ShowOpenError(opens.error());
+        } else if (const auto opened = OpenProject(folder.View()); !opened) {
+            ShowOpenError(Format("'{}' could not be opened: {}", folder.View(), opened.error()));
+        }
+    }
+
+    void NewGamePanelModel::PickFolder(const Path& start, const IntrusivePtr<FolderMailbox>& mailbox) {
+        // The folder of the suggestions is not there before the first project is made
+        const Path existing = GetFileInfo(start.View()) ? start : start.Parent();
+        _folderPicker(existing.View(), [mailbox](FolderAnswer answer) { mailbox->Put(std::move(answer)); });
+    }
+
+    Path NewGamePanelModel::ProjectsFolder() const {
+        return _projectsFolder.Empty() ? DocumentsProjectsFolder() : _projectsFolder;
     }
 
     void NewGamePanelModel::TakeFolder(StringView chosen) {
@@ -270,6 +307,11 @@ namespace BECore {
     void NewGamePanelModel::ShowError(String error) {
         _view.error = std::move(error);
         _view.hasError = true;
+    }
+
+    void NewGamePanelModel::ShowOpenError(String error) {
+        _view.openError = std::move(error);
+        _view.openFailed = true;
     }
 
     const FileSystem& NewGamePanelModel::Files() const {

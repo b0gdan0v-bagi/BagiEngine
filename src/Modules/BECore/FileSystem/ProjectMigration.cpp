@@ -6,15 +6,41 @@
 
 namespace BECore {
 
-    std::expected<void, String> MigrateProjectContent(const Path& folder, const Path& backup) {
-        const auto registry = Migrate::MigrationRegistry::Create(Migrate::EngineMigrationSteps(), Migrate::RegisteredMigrationSteps());
-        if (!registry) {
-            return std::unexpected(Format("nothing was changed, the migration steps of this program are refused: {}", registry.error()));
+    namespace {
+
+        std::expected<Migrate::MigrationRegistry, String> ProgramRegistry() {
+            auto registry = Migrate::MigrationRegistry::Create(Migrate::EngineMigrationSteps(), Migrate::RegisteredMigrationSteps());
+            if (!registry) {
+                return std::unexpected(Format("nothing was changed, the migration steps of this program are refused: {}", registry.error()));
+            }
+            return registry;
         }
 
-        const Migrate::MigrationRunReport checked = Migrate::RunMigration(folder, *registry, {.check = true});
-        if (checked.exitCode == Migrate::kMigrationExitError) {
-            return std::unexpected(Format("nothing was changed, the migration says:\n{}{}", checked.errors, checked.output));
+        std::expected<void, String> DryPass(const Path& folder, const Migrate::MigrationRegistry& registry) {
+            const Migrate::MigrationRunReport checked = Migrate::RunMigration(folder, registry, {.check = true});
+            if (checked.exitCode == Migrate::kMigrationExitError) {
+                return std::unexpected(Format("nothing was changed, the migration says:\n{}{}", checked.errors, checked.output));
+            }
+            return {};
+        }
+
+    }  // namespace
+
+    std::expected<void, String> CheckProjectMigrates(const Path& folder) {
+        const auto registry = ProgramRegistry();
+        if (!registry) {
+            return std::unexpected(registry.error());
+        }
+        return DryPass(folder, *registry);
+    }
+
+    std::expected<void, String> MigrateProjectContent(const Path& folder, const Path& backup) {
+        const auto registry = ProgramRegistry();
+        if (!registry) {
+            return std::unexpected(registry.error());
+        }
+        if (auto checked = DryPass(folder, *registry); !checked) {
+            return checked;
         }
 
         const Migrate::MigrationRunReport migrated = Migrate::RunMigration(folder, *registry, {.backup = backup});

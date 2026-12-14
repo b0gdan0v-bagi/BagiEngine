@@ -85,6 +85,10 @@ namespace BECore {
             return {};
         }
 
+        String OlderContentLine(const Path& folder, uint32_t version) {
+            return Format("'{}': content version {}, this program reads {}", folder.View(), version, kContentVersion);
+        }
+
         /// Refuses newer content and has older content migrated, so that every content file is at kContentVersion on success
         std::expected<void, String> BringContentUpToDate(const CommandLine& commandLine, const Path& folder, const ProjectManifest& manifest, ProjectMigrator migrate) {
             const ProjectContentVersions found = ReadProjectContentVersions(folder, manifest);
@@ -94,7 +98,7 @@ namespace BECore {
             if (found.oldest >= kContentVersion) {
                 return {};
             }
-            const String older = Format("'{}': content version {}, this program reads {}", folder.View(), found.oldest, kContentVersion);
+            const String older = OlderContentLine(folder, found.oldest);
             // A run with an overlay promises to leave every file it opens as it was
             if (commandLine.Find(kContentOverlayFlag)) {
                 return std::unexpected(
@@ -210,6 +214,35 @@ namespace BECore {
         if (const auto stamped = StampProjectManifest(project); !stamped) {
             LOG_WARNING("The versions of the project '{}' are not recorded: {}", project.View(), stamped.error());
         }
+    }
+
+    std::expected<void, String> CheckProjectOpens(const FileSystem& fileSystem, const Path& folder) {
+        if (!IsFileOfKind(folder, FileKind::Directory)) {
+            return std::unexpected(Format("the project folder '{}' does not exist", folder.View()));
+        }
+        const Path& open = fileSystem.GetProjectFolder();
+        if (!open.Empty()) {
+            if (const auto same = IsSameFile(folder.View(), open.View()); same && *same) {
+                return std::unexpected(Format("'{}' is the project that is open", folder.View()));
+            }
+        }
+        const auto manifest = ReadProjectManifest(folder);
+        if (!manifest) {
+            return std::unexpected(manifest.error());
+        }
+        if (auto fits = fileSystem.CheckProjectFolder(folder); !fits) {
+            return fits;
+        }
+        const ProjectContentVersions found = ReadProjectContentVersions(folder, *manifest);
+        if (auto notNewer = CheckNotNewer(folder, found); !notNewer) {
+            return notNewer;
+        }
+        if (found.oldest < kContentVersion) {
+            if (auto migrates = CheckProjectMigrates(AbsoluteNormalPath(folder)); !migrates) {
+                return std::unexpected(Format("{}: {}", OlderContentLine(folder, found.oldest), migrates.error()));
+            }
+        }
+        return {};
     }
 
     std::expected<void, String> OpenProjectFromCommandLine(FileSystem& fileSystem, const CommandLine& commandLine, const Path& fallbackFolder, ProjectMigrator migrate) {

@@ -341,6 +341,61 @@ namespace BECore::Tests {
         EXPECT_FALSE(Ask(fileSystem, FlagFor(_project)));
     }
 
+    TEST_F(ProjectFolderTest, TheCheckOfAnOpenTakesAnOlderProjectAndWritesNothing) {
+        const Path scene = _project / "config" / "SceneConfig.xml";
+        WriteFile(scene, SceneText(kContentVersion - 1));
+        FileSystem fileSystem;
+        fileSystem.AddContentRoot(_lower);
+
+        const auto opens = CheckProjectOpens(fileSystem, _project);
+
+        EXPECT_TRUE(opens.has_value()) << opens.error().c_str();
+        EXPECT_EQ(ReadFile(scene), SceneText(kContentVersion - 1));
+        EXPECT_EQ(ReadFile(_project / "project.xml"), kManifestText);
+        EXPECT_FALSE(PathExists(InProject(".bagi-backup")));
+        EXPECT_FALSE(PathExists(InProject("assets")));
+    }
+
+    TEST_F(ProjectFolderTest, TheCheckOfAnOpenRefusesWhatTheOpenWouldAndWritesNothing) {
+        const Path scene = _project / "config" / "SceneConfig.xml";
+        WriteFile(scene, SceneText(kContentVersion - 1));
+        WriteFile(_project / "config" / "nodes" / "Broken.xml", "<node><open></node>\n");
+        FileSystem fileSystem;
+        fileSystem.AddContentRoot(_lower);
+        const auto refusal = [&fileSystem](const Path& folder) {
+            const auto opens = CheckProjectOpens(fileSystem, folder);
+            return opens ? String() : opens.error();
+        };
+
+        EXPECT_NE(refusal(_project).find("config/nodes/Broken.xml"), String::npos) << refusal(_project).c_str();
+        EXPECT_EQ(ReadFile(scene), SceneText(kContentVersion - 1));
+        EXPECT_FALSE(PathExists(InProject(".bagi-backup")));
+
+        WriteFile(scene, SceneText(kContentVersion + 1));
+        EXPECT_NE(refusal(_project).find("newer"), String::npos) << refusal(_project).c_str();
+
+        EXPECT_NE(refusal(_lower).find("project.xml"), String::npos) << refusal(_lower).c_str();
+        WriteFile(_base / "project.xml", kManifestText);
+        EXPECT_NE(refusal(_base).find("content root"), String::npos) << "a folder that holds the engine's content";
+    }
+
+    TEST_F(ProjectFolderTest, TheCheckOfAnOpenDoesNotCountTheProjectThatIsOpenAsARoot) {
+        const Path games = _base / "games";
+        const Path open = games / "open";
+        WriteFile(games / "project.xml", kManifestText);
+        WriteFile(open / "project.xml", kManifestText);
+        FileSystem fileSystem;
+        fileSystem.AddContentRoot(_lower);
+        ASSERT_TRUE(fileSystem.SetProjectFolder(open).has_value());
+
+        const auto above = CheckProjectOpens(fileSystem, games);
+        const auto itself = CheckProjectOpens(fileSystem, open);
+
+        EXPECT_TRUE(above.has_value()) << above.error().c_str();
+        ASSERT_FALSE(itself.has_value());
+        EXPECT_NE(itself.error().find("is open"), String::npos) << itself.error().c_str();
+    }
+
     TEST_F(ProjectFolderTest, ANewerEngineVersionAndFilesTheLoaderJudgesDoNotRefuse) {
         WriteManifest("engineVersion=\"999.0.0\" description=\"A game\"");
         WriteFile(_project / "config" / "UIConfig.xml", "<UIConfig contentVersion=\"999\"/>\n");

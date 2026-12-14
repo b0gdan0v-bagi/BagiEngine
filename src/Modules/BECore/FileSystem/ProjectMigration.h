@@ -17,4 +17,11 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<void, String> MigrateProjectContent(const Path& folder, const Path& backup);
 
+    /**
+     * @brief The dry pass of MigrateProjectContent alone: whether the content of @p folder can be brought up to date. Writes nothing
+     *
+     * @return for a refusal, the reason with the lines of the migration
+     */
+    [[nodiscard]] std::expected<void, String> CheckProjectMigrates(const Path& folder);
+
 }  // namespace BECore

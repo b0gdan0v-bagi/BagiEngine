@@ -84,6 +84,16 @@ namespace BECore {
     void NoteProjectFileWritten(const FileSystem& fileSystem, const Path& written);
 
     /**
+     * @brief Whether this program, started again on @p folder, would open it as a project; writes nothing
+     *
+     * For the roots of @p fileSystem: the manifest, FileSystem::CheckProjectFolder(), no newer content and, for older content, the dry pass of
+     * the migration. The project that is open is refused as such.
+     *
+     * @return an error line that says why not
+     */
+    std::expected<void, String> CheckProjectOpens(const FileSystem& fileSystem, const Path& folder);
+
+    /**
      * @brief Opens the project the program was asked for: FileSystem::SetProjectFolder() for the folder of `--project=<dir>`, else for
      * @p fallbackFolder when it has a manifest
      *
