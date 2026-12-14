@@ -99,11 +99,16 @@ namespace BECore {
         return color ? Optional<Color>(*color) : std::nullopt;
     }
 
+    Optional<Color> UIThemes::Find(PoolString token) const {
+        const Color* color = _tables.Lookup(token);
+        return color ? Optional<Color>(*color) : std::nullopt;
+    }
+
     void UIThemes::Resolve(UIColor& color) {
         if (!color.HasToken()) {
             return;
         }
-        if (const auto found = Find(color.token.ToStringView())) {
+        if (const auto found = Find(color.token)) {
             static_cast<Color&>(color) = *found;
             return;
         }

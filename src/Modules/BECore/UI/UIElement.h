@@ -245,6 +245,10 @@ namespace BECore {
         /// caption of a composed button), white for a plain element
         [[nodiscard]] virtual Color GetStateAccent() const;
 
+        /// Resolves the theme of the child `GetStateAccent` reads, when it is a child; like `ResolveTheme` a no-op until the version moves. A selected box draws with the accent before the draw
+        /// list reaches that child (never, when the child is hidden), so the draw list calls this first
+        void ResolveAccentTheme(UIThemes& themes);
+
         /// Some component shows the pointer state in the box, so `DrawSelf` draws the state look
         [[nodiscard]] bool GivesStateLook() const;
 

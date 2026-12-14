@@ -66,6 +66,15 @@ namespace BECore::Tests {
         EXPECT_FALSE(themes.HasToken("dark"_intern, "text"));
     }
 
+    TEST(UIThemesTest, FindingByAPooledNameAnswersLikeFindingByText) {
+        UIThemes themes = MakeTable();
+        themes.SetTheme("dark"_intern);
+
+        EXPECT_TRUE(ColorsEqual(Require(themes.Find("primary"_intern)), DarkPrimary));
+        EXPECT_TRUE(ColorsEqual(Require(themes.Find("text"_intern)), LightText)) << "the fallback to the default theme";
+        EXPECT_FALSE(themes.Find("accent"_intern).has_value());
+    }
+
     TEST(UIThemesTest, ATokenOfNoThemeIsNotFoundAndFindingNeverAddsToThePoolOfNames) {
         UIThemes themes = MakeTable();
 

@@ -291,6 +291,28 @@ namespace BECore::Tests {
         ExpectColor(FillAt(300.0f, 10.0f), kDarkPanel);
     }
 
+    TEST_F(UIThemeResolveTest, ASelectedButtonTakesTheAccentOfItsCaptionChildInTheCurrentThemeAtOnce) {
+        auto button = _canvas->GetRoot().AddChild("Chosen"_intern);
+        button->style.rect.x = UILength::Px(300.0f);
+        button->style.rect.y = UILength::Px(120.0f);
+        button->style.rect.width = UILength::Px(100.0f);
+        button->style.rect.height = UILength::Px(40.0f);
+        button->color = {1, 2, 3, 255};
+        button->selected = true;
+        button->AddComponent<UIInputClicker>();
+        auto caption = button->AddChild("Caption"_intern);
+        caption->AddComponent<UITextComponent>().textColor = UIColor::FromToken("line"_intern);
+        _canvas->Invalidate();
+
+        const float barY = 160.0f - UIStateLook::kSelectedBarHeight;
+        Draw();
+        ExpectColor(FillAt(300.0f, barY), kLightLine);
+
+        ASSERT_TRUE(CoreManager::GetUIThemes().SetTheme("dark"_intern));
+        Draw();
+        ExpectColor(FillAt(300.0f, barY), kDarkLine);
+    }
+
     TEST_F(UIThemeResolveTest, AHiddenElementResolvesWhenItIsShown) {
         Draw();
         EXPECT_EQ(FillAt(150.0f, 10.0f).a, 0) << "hidden, not drawn";

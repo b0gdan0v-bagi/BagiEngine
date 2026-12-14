@@ -73,6 +73,7 @@ namespace BECore {
 
         /// The colour of @p token in the current theme, else in the default theme, else nothing. Records nothing
         [[nodiscard]] Optional<Color> Find(StringView token) const;
+        [[nodiscard]] Optional<Color> Find(PoolString token) const;
 
         /**
          * @brief Writes into @p color the channels of its token: the colour of Find(), else kMissingTokenColor with the token recorded in GetMissing() and logged, once per token.
