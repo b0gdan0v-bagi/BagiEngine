@@ -1,6 +1,6 @@
 # Migrate (BECore)
 
-Rewrites content files to the format the engine reads. Here: the lossless XML model a step edits (`XmlTextDocument.h`; `XmlTextParser.h` is its own), the step API and registry, the engine's steps (`Steps/`), what they do to one file in memory, the run over a folder and the command of `BagiMigrate`. An older project is migrated on open by the program itself (`FileSystem/ProjectMigration.h`), so every program carries the engine's steps and its game's. `tools/migrate/migrate.py` still runs the Python implementation (`tools/migrate/CLAUDE.md`).
+Rewrites content files to the format the engine reads. Here: the lossless XML model a step edits (`XmlTextDocument.h`; `XmlTextParser.h` is its own), the step API and registry, the engine's steps (`Steps/`), what they do to one file in memory, the run over a folder and the command of `BagiMigrate`. An older project is migrated on open by the program itself (`FileSystem/ProjectMigration.h`), so every program carries the engine's steps and its game's. There is no other implementation: `tools/migrate/migrate.py` runs `BagiMigrate` (`tools/migrate/CLAUDE.md`).
 
 ## Steps
 
@@ -14,7 +14,7 @@ Rewrites content files to the format the engine reads. Here: the lossless XML mo
 
 - **`RunMigration`** (`MigrationRun.h`) prints nothing: it returns its lines and exit code, for the caller to print or log. Every file is processed before one is written, so a `check` run tells whether the whole folder would pass.
 - **A user's folder may be in no version control.** A backup writes over nothing, and a file it cannot copy is left. A link to a folder is not entered; a link to a file is replaced by the new file, so what it names, maybe outside the folder, is not written. The new file has the default rights.
-- **`BagiMigrate`** (`tools/migrate/BagiMigrate.cpp`, `MigrationCommand.h` has the arguments): `--out DIR` puts the new texts there and leaves the sources, so that a diff can be made outside the program. ctest `BagiMigrateCheck` holds the engine's own content current.
+- **`BagiMigrate`** (`tools/migrate/BagiMigrate.cpp`, `MigrationCommand.h` has the arguments): `--out DIR` puts the new texts there and leaves the sources, so that a diff can be made outside the program (`migrate.py --diff`). ctest `BagiMigrateCheck` holds the engine's own content current.
 - Tests `tests/BECore/MigrationRunTest.cpp`.
 
 ## The engine's steps
@@ -32,13 +32,15 @@ Each source file says what its step rewrites and refuses. A step is frozen: it w
 | 7 | `node-override-patches` | `Steps/S0007NodeOverridePatches.cpp` |
 
 - `Steps/ElementComposer` is what the composing steps write with, `Steps/ButtonComposer` the mapping of steps 1 and 2; a change of either changes what frozen steps write. `Steps/StepFunctions.h` declares what `EngineSteps.cpp` lists.
+- A step that rewrites components or elements also treats what a `patch-add` holds and what a `patch-set` writes, whose names and place only its `at-path` says.
+- What a step rewrote must not match it again. Where the new shape cannot be told from the old one, only the version stamp holds that, and the step's source says so.
 - A position a step computes must not depend on the binary fraction or the compiler: decimal differences are `Steps/ExactDecimal`, and a source that does floating-point arithmetic is listed in `BECore/CMakeLists.txt` without contraction.
-- **An engine change that moves the content format** adds, in one commit: a `Steps/S<NNNN><Name>.cpp` from the current version, declared in `StepFunctions.h` and listed in `EngineSteps.cpp`; before/after fixture pairs in a folder of `tools/migrate/tests/fixtures/`; a gtest over them; `kContentVersion` + 1 (`Config/ContentVersion.h`, held to the last step by `MigrationRegistryTest`).
+- **An engine change that moves the content format** (it renames or removes a reflected class or field a content file can name, moves a field, or turns a control into components) adds, in one commit: a `Steps/S<NNNN><Name>.cpp` from the current version, declared in `StepFunctions.h` and listed in `EngineSteps.cpp`; `<case>.before.xml` / `.after.xml` pairs in a folder of `tools/migrate/tests/fixtures/`, one per shape and rule (a refusal has no `after`; an `after` keeps the stamp of its `before`); a gtest that each gives the `after` bytes and stays unchanged when run again, and that the new form behaves as before (`ContentMigrationAfterTest`); `kContentVersion` + 1 (`Config/ContentVersion.h`, held to the last step by `MigrationRegistryTest`); and the engine's own content as `python3 tools/migrate/migrate.py --root .` rewrites it. A game's content is never edited by hand: its owner runs that command after updating the engine, and `todo-merge` names the step and the command in the changelog's `Migration` section.
 - Tests `tests/BECore/MigrationStep*Test.cpp` over the fixture pairs of `tools/migrate/tests/fixtures/` (`tests/Common/MigrationFixtures.h`).
 
 ## The text model
 
-A port of `tools/migrate/xmltext.py`. The step fixtures (`tools/migrate/tests/fixtures/`) compare bytes, so a change of its layout rules changes what a migration writes.
+The step fixtures (`tools/migrate/tests/fixtures/`) compare bytes, so a change of its layout rules changes what a migration writes.
 
 - **Unchanged is byte equal, an edit touches what it names.** A start tag is held as its parts (the whitespace before each attribute, the text around `=`, the quote, the raw value, the whitespace before the bracket) and everything else as source text, so the diff of a migration stays reviewable. pugixml would re-indent the file and rewrite every attribute.
 - **About text, not XML semantics.** It finds the tags and no more: a byte above ASCII is a letter of a name, no entity is expanded, no DTD is read. A character reference that names no character stays as written.

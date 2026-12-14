@@ -18,7 +18,7 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | `sync` | `pc_sync.py`, the git side of the skill `sync` (per-PC branches) |
 | `alltests` | the full test run on demand (skill `alltests`, the deploy gate); a failure files `alltests-<test>` |
 | `changelog` | engine version and changelog fragments |
-| `migrate` | rewrites a game's content files to the engine's format |
+| `migrate` | rewrites a game's content files to the engine's format: `migrate.py` builds and runs `BagiMigrate` |
 | `schema` | XSDs of the config files and script stubs (LuaLS) from reflection |
 | `tables` | CSV sheets (a Google Sheet by its link) of balance data to generated, checked XML configs of reflected types (`tables.py fetch` / `import` / `export` / `check`) |
 | `codemod` | moves `eastl::` / `std::` names to the `BECore` aliases; `log`: `LOG_X(Format(...))` to `LOG_X("...", args)` |

@@ -18,6 +18,13 @@ from apply_edits import engine_content_version, main
 from edits_package import write_package
 
 ENGINE = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ENGINE / "tools" / "migrate"))
+
+import migrate  # noqa: E402
+
+# A test never builds the program: migrate.py would compile the engine inside it
+needs_program = unittest.skipIf(not os.environ.get(migrate.EXECUTABLE_VARIABLE) and migrate.find_program(ENGINE)[0] is None,
+                                "no BagiMigrate is built: cmake --build --preset <preset> --target BagiMigrate")
 FIXTURES = ENGINE / "tools" / "migrate" / "tests" / "fixtures" / "ui_button"
 OLD_NODE = (FIXTURES / "icon_only.before.xml").read_bytes()
 OTHER_OLD_NODE = (FIXTURES / "blocker.before.xml").read_bytes()
@@ -67,6 +74,7 @@ class CommandTest(unittest.TestCase):
 
 
 class MigrationTest(CommandTest):
+    @needs_program
     def test_a_file_of_an_older_page_lands_in_the_current_format(self):
         self.package({NODE: OLD_NODE})
         code, out, err = self.run_command()
@@ -84,6 +92,7 @@ class MigrationTest(CommandTest):
         commit_all(self.repo, "migrate")
         self.assertEqual(self.read(NODE), migrated_by_the_tool(OTHER_OLD_NODE))
 
+    @needs_program
     def test_an_older_page_lands_on_a_checkout_that_migrated_its_content(self):
         self.migrate_the_checkout()
         self.package({NODE: OLD_NODE})
@@ -92,6 +101,7 @@ class MigrationTest(CommandTest):
         self.assertIn(f"update    {NODE}", out)
         self.assertEqual(self.read(NODE), migrated_by_the_tool(OLD_NODE))
 
+    @needs_program
     def test_an_older_page_deletes_a_file_of_a_checkout_that_migrated_its_content(self):
         self.migrate_the_checkout()
         self.package({}, deleted=[NODE])
@@ -100,6 +110,7 @@ class MigrationTest(CommandTest):
         self.assertIn(f"delete    {NODE}", out)
         self.assertFalse((self.repo / NODE).exists())
 
+    @needs_program
     def test_a_migrated_checkout_that_also_changed_the_file_is_still_a_conflict(self):
         self.migrate_the_checkout()
         write_files(self.repo, {NODE: self.read(NODE) + b"<!-- mine -->\n"})
@@ -117,6 +128,7 @@ class MigrationTest(CommandTest):
         self.assertIn("config/notes.txt", err)
         self.assertIn("Permission denied", err)
 
+    @needs_program
     def test_the_same_package_twice_changes_nothing_the_second_time(self):
         self.package({NODE: OLD_NODE, "config/notes.txt": NOTES_V2}, deleted=["config/other.txt"])
         self.assertEqual(self.run_command()[0], 0)
@@ -127,6 +139,7 @@ class MigrationTest(CommandTest):
         self.assertIn("gone      config/other.txt", out)
         self.assertEqual(first, {name: self.read(name) for name in first})
 
+    @needs_program
     def test_a_file_that_cannot_be_migrated_stops_the_run_with_nothing_written(self):
         self.package({NODE: UNMIGRATABLE_NODE, "config/notes.txt": NOTES_V2})
         code, _, err = self.run_command()
@@ -158,6 +171,7 @@ class MigrationTest(CommandTest):
 
 
 class ReportTest(CommandTest):
+    @needs_program
     def test_dry_run_prints_the_report_and_writes_nothing(self):
         self.package({NODE: OLD_NODE, "assets/new.bin": b"new"}, deleted=["config/other.txt"], page="https://example.test/editor")
         code, out, _ = self.run_command("--dry-run")
