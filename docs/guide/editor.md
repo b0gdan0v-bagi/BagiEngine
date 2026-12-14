@@ -108,9 +108,29 @@ The same editors appear in the Config Editor's typed view. A field gets one by i
 
 ### Materials
 
-A material says how the surface of a 3D shape or model looks: a shader, how it is drawn and the values the shader reads. It is a file whose name ends in `.material.xml`, kept under `assets` or `config`, and one file serves every object that names it. No material file ships with the engine, so this one is made up:
+A material says how something is drawn: a shader, how it is blended and the values the shader reads. It is a file whose name ends in `.material.xml`, kept under `assets` or `config`, and one file serves every object that names it.
 
-<!-- illustration: the engine ships no material file, this is one a game would write -->
+There are two kinds. A **sprite material** is for a flat picture, and its shader is a sprite shader. The engine ships four in `assets/materials/`:
+
+- `SpriteFlash` paints the picture over with one colour.
+- `SpriteGrayscale` takes its colour away.
+- `SpriteDissolve` burns it away in patches with a lit edge.
+- `SpriteOutline` draws a line around what is opaque. It stays inside the picture's own rectangle, so the picture needs a transparent border.
+
+The Vulkan, SDL GPU and WebGL renderers draw them. The `SDL_Renderer` backend, which headless runs use, draws the plain picture. To give one other values, copy the file into your game under a new name and set them there:
+
+<!-- illustration: a game's own copy of a stock material with another colour -->
+```xml
+<Material shader="SpriteFlash">
+  <parameters>
+    <item name="color" x="1" y="0.2" z="0.2"/>
+  </parameters>
+</Material>
+```
+
+A **surface material** is for a 3D shape or model. None ships with the engine, so this one is made up:
+
+<!-- illustration: the engine ships no surface material, this is one a game would write -->
 ```xml
 <Material cull="None">
   <parameters>
@@ -124,11 +144,11 @@ A material says how the surface of a 3D shape or model looks: a shader, how it i
 
 A root with no `shader` is the engine's lit surface. `tint` is a colour written as you pick it, and whatever a file leaves out has the default.
 
-**Assign it.** Write the file, pick a node with a mesh or a model renderer, and pick the file in its `materialPath` field.
+**Assign it.** For a surface material: write the file, pick a node with a mesh or a model renderer, and pick the file in its `materialPath` field.
 
 **Edit it.** Double-click the file in the Asset Browser. Its window has the shader, cull, blend and the two depth switches, then a widget for each value and each texture of the shader: a swatch for a colour, numbers you drag, and the two picking buttons for a texture (a file or a sprite; picking one clears the other). The shapes that use the file change while you drag. Letting go makes one undo step, and **Save** writes the file and keeps its comments. A small button next to a value the file sets takes it out of the file, back to the default. A name that the file sets and the shader does not have is listed at the bottom, where you can remove it. A control client edits the same document, so what it writes shows in the window.
 
-**Watch it.** Above the values the window draws the material on a shape, chosen in **Shape**: a sphere, a cube, a flat square that faces you, or `Model`, which asks you to pick a model file. Drag the picture to turn it. It follows every change, unsaved ones too. It is lit by the light of the active scene, so you see the colours as that scene would, without shadows. The shape is not part of the file. (Seen in a headless editor: the window of a file like the one above, with its widgets. Seen in an editor with a hidden window on a Mac: the sphere, the cube and the square in the colour of `tint`, and a drag that turns the cube. Not observed: assigning a file to a node, picking a model, the picture during a drag of a value, and dragging, picking and saving the values, which are read from the code and its tests.)
+**Watch it.** Above the values the window draws a surface material on a shape, chosen in **Shape**: a sphere, a cube, a flat square that faces you, or `Model`, which asks you to pick a model file. Drag the picture to turn it. It follows every change, unsaved ones too. It is lit by the light of the active scene, so you see the colours as that scene would, without shadows. The shape is not part of the file. (Seen in a headless editor: the window of a file like the one above, with its widgets. Seen in an editor with a hidden window on a Mac: the sphere, the cube and the square in the colour of `tint`, and a drag that turns the cube. Not observed: assigning a file to a node, picking a model, the picture during a drag of a value, and dragging, picking and saving the values, which are read from the code and its tests.)
 
 ## 3. A small task: make the fountain stronger
 

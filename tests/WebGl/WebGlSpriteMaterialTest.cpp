@@ -75,33 +75,35 @@ layout(location = 0) out highp vec4 entryPointParam_fsMain;
 
 void main()
 {
-    highp vec2 _171 = (bagiVarying1 - bagiVarying2.xy) / max(bagiVarying2.zw - bagiVarying2.xy, vec2(9.9999999747524270787835121154785e-07));
+    highp vec2 _196 = (bagiVarying1 - bagiVarying2.xy) / max(bagiVarying2.zw - bagiVarying2.xy, vec2(9.9999999747524270787835121154785e-07));
     highp vec2 _61 = bagiVarying1 + vec2(bagiVarying3.y, 0.0);
-    highp vec4 _177 = texture(sprite, _61);
-    bool _172;
+    uvec2 _205 = uvec2(textureSize(sprite, 0));
+    highp vec2 _221 = min(vec2(0.5) / vec2(float(_205.x), float(_205.y)), (bagiVarying2.zw - bagiVarying2.xy) * 0.5);
+    highp vec4 _226 = texture(sprite, clamp(_61, bagiVarying2.xy + _221, bagiVarying2.zw - _221));
+    bool _199;
     if (all(greaterThanEqual(_61, bagiVarying2.xy)))
     {
-        _172 = all(lessThanEqual(_61, bagiVarying2.zw));
+        _199 = all(lessThanEqual(_61, bagiVarying2.zw));
     }
     else
     {
-        _172 = false;
+        _199 = false;
     }
-    highp float _173;
-    if (_172)
+    highp float _200;
+    if (_199)
     {
-        _173 = _177.w;
+        _200 = _226.w;
     }
     else
     {
-        _173 = 0.0;
+        _200 = 0.0;
     }
-    highp vec4 _sampled = texture(pattern, _171);
-    highp vec4 plain = ((vec4(_177.xyz, _173) * bagiVarying0) * _sampled) * draw.color;
+    highp vec4 _sampled = texture(pattern, _196);
+    highp vec4 plain = ((vec4(_226.xyz, _200) * bagiVarying0) * _sampled) * draw.color;
     highp vec3 _14;
     if (draw.showPictureUv != 0.0)
     {
-        _14 = vec3(_171, 0.0);
+        _14 = vec3(_196, 0.0);
     }
     else
     {
@@ -137,6 +139,10 @@ void main()
             CoreManager::GetShaderLibrary().Add(MakeGameSprite());
             Gpu2DMaterial::ExpectMaterialsOfGameSpriteToDrawSprites(backend);
         });
+    }
+
+    TEST(WebGlSpriteMaterialTest, TheStockSpriteMaterialsDrawWhatTheyAreNamedFor) {
+        WithWebGlBackend(GpuPass::kWidth, GpuPass::kHeight, [](WebGlRendererBackend& backend) { StockSpriteMaterial::ExpectTheStockSpriteMaterialsToDraw(backend); });
     }
 
 }  // namespace BECore::Tests

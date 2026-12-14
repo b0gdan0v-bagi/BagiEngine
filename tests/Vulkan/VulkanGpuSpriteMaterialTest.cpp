@@ -7,4 +7,8 @@ namespace BECore::Tests {
         ForEachOffscreenBackend(GpuPass::kWidth, GpuPass::kHeight, [](VulkanRendererBackend& backend) { Gpu2DMaterial::ExpectAGameSpriteMaterialToDraw(backend); });
     }
 
+    TEST(VulkanGpuSpriteMaterialTest, TheStockSpriteMaterialsDrawWhatTheyAreNamedFor) {
+        ForEachOffscreenBackend(GpuPass::kWidth, GpuPass::kHeight, [](VulkanRendererBackend& backend) { StockSpriteMaterial::ExpectTheStockSpriteMaterialsToDraw(backend); });
+    }
+
 }  // namespace BECore::Tests

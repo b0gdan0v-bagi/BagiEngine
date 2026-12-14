@@ -86,3 +86,16 @@ The include gives the `Frame` block (`Draw2DConstants`: the projection; `options
 Its vertex (`SpriteGpuVertex`) carries two values that stay flat over the primitive. `bounds` is the uv rect of the primitive, so a sprite of an atlas knows its own part and can leave its neighbours out. `values` is four numbers of the one sprite: what differs per sprite goes there, since a parameter of the block is the same for every user of the material. Colours are straight alpha, and a `color` parameter arrives linear.
 
 `tests/Common/Gpu2DMaterialCases.h` is a worked example.
+
+### Stock sprite materials
+
+`assets/materials/` ships four, each over the shader of its name in `config/shaders/`. The strength of each is a parameter plus `values.x`, so one material serves every sprite and each sprite animates its own; a share is cut to 0 to 1.
+
+| Material | Draws | Strength | Also reads |
+|----------|-------|----------|------------|
+| `SpriteFlash` | the picture painted over with a colour | `amount` | `color`, whose alpha scales the share |
+| `SpriteGrayscale` | the picture drained of its colour, the tint included | `amount`, full as shipped: a negative `values.x` gives the colour back | |
+| `SpriteDissolve` | the picture burnt away in patches of noise with a lit edge | `amount` | `scale` (noise cells across the picture), `edgeColor`, `edgeWidth` |
+| `SpriteOutline` | a line around what is opaque | `width`, in texels | `color` |
+
+The outline does not grow the sprite: it is drawn into the transparent texels inside the sprite's rect, so the picture needs a transparent margin as wide as the line.

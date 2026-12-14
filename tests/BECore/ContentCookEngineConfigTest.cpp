@@ -72,8 +72,8 @@ namespace BECore::Tests {
         /// Cookers that no file of the engine's `config/` feeds: a game's file or a library the engine ships none of
         constexpr Array<StringView, 2> kWithoutShippedFile = {"GamesConfig", "TextureLibrary"};
 
-        /// The descriptors of the engine's `config/shaders`: one per `ShaderIds` name and the two of the SDL GPU module
-        constexpr Array<StringView, 14> kShippedShaders = {"Draw2D",
+        /// The descriptors of the engine's `config/shaders`: one per `ShaderIds` name, the two of the SDL GPU module and those of the stock sprite materials
+        constexpr Array<StringView, 18> kShippedShaders = {"Draw2D",
                                                            "Lit3D",
                                                            "Lit3DShadowed",
                                                            "ShadowDepth3D",
@@ -86,7 +86,11 @@ namespace BECore::Tests {
                                                            "Lit3DSkinnedShadowed",
                                                            "ShadowDepth3DSkinned",
                                                            "ImGui",
-                                                           "EmptyFragment"};
+                                                           "EmptyFragment",
+                                                           "SpriteFlash",
+                                                           "SpriteOutline",
+                                                           "SpriteDissolve",
+                                                           "SpriteGrayscale"};
 
         Path EngineConfig() {
             return Path(__FILE__).Parent().Parent().Parent() / "config";
@@ -148,7 +152,7 @@ namespace BECore::Tests {
         }
 
         CookTestTree _tree;
-        /// The machine's cache, so the 14 shaders are compiled once and not by every case
+        /// The machine's cache, so the shaders are compiled once and not by every case
         ShaderCache _shaderCache{ShaderCache::DefaultFolder()};
         Vector<String> _shipped;
         CookReport _cook;
@@ -180,7 +184,8 @@ namespace BECore::Tests {
             EXPECT_EQ(Require(FindRow(_cook, 0, Format("shaders/{}.shader", name))).outcome, CookOutcome::Cooked) << String(name).c_str();
             EXPECT_TRUE(IsFile(_tree.OutConfig(0) / "shaders" / Format("{}.shaderbin", name))) << String(name).c_str();
         }
-        for (const StringView source : {"Draw2D.slang", "Lit3D.slang", "ShadowDepth3D.slang", "ImGui.slang", "EmptyFragment.slang", "ShaderBindings.slangh", "Skinning.slangh", "Sprite2D.slangh"}) {
+        for (const StringView source : {"Draw2D.slang", "Lit3D.slang", "ShadowDepth3D.slang", "ImGui.slang", "EmptyFragment.slang", "SpriteFlash.slang", "SpriteOutline.slang", "SpriteDissolve.slang",
+                                        "SpriteGrayscale.slang", "ShaderBindings.slangh", "Skinning.slangh", "Sprite2D.slangh"}) {
             EXPECT_EQ(Require(FindRow(_cook, 0, Format("shaders/{}", source))).outcome, CookOutcome::Skipped) << String(source).c_str();
         }
         const CookReport verified = VerifyCooked(_tree.Sources(), _tree.Out(), ContentCookRegistry::GetInstance());

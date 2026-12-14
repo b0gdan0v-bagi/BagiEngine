@@ -48,7 +48,12 @@ float2 SpritePictureUv(SpriteVertexOutput input) {
 // The texel at uv with alpha 0 outside the primitive's own part of the texture, so that a neighbour in an atlas never shows. Sampled before the
 // test: the derivatives of a sample need every pixel to run it
 float4 SampleSpriteInside(SpriteVertexOutput input, float2 uv) {
-    const float4 texel = sprite.Sample(uv);
+    uint width;
+    uint height;
+    sprite.GetDimensions(width, height);
+    // No nearer to the edge than half a texel, where a filtered sample would read the neighbour too
+    const float2 inset = min(0.5 / float2(width, height), (input.bounds.zw - input.bounds.xy) * 0.5);
+    const float4 texel = sprite.Sample(clamp(uv, input.bounds.xy + inset, input.bounds.zw - inset));
     const bool inside = all(uv >= input.bounds.xy) && all(uv <= input.bounds.zw);
     return float4(texel.rgb, inside ? texel.a : 0.0);
 }
