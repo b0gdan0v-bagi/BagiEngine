@@ -724,6 +724,20 @@ namespace BECore {
         return text;
     }
 
+    std::expected<void, String> ChangeCurrentDirectory(StringView path) {
+#ifdef _WIN32
+        if (SetCurrentDirectoryW(WidePath(path).Get()) == 0) {
+            return std::unexpected(WindowsFailure("work in", path));
+        }
+#else
+        const CPath cPath{path};
+        if (chdir(cPath.Get()) != 0) {
+            return std::unexpected(ErrnoFailure("work in", path));
+        }
+#endif
+        return {};
+    }
+
     std::expected<String, String> AbsolutePath(StringView path) {
         const auto joined = JoinedWithCurrentDirectory(path);
         if (!joined) {

@@ -91,6 +91,8 @@ def test_the_package_is_a_bundle_and_its_zip(tmp_path):
     out = make(game, tmp_path / "out")
 
     assert (out / "bagi-package.txt").read_text(encoding="utf-8") == f"BagiEngine.app/Contents/MacOS/{TARGET}\n"
+    # The second line is what makes the program keep its writes out of the bundle
+    assert (out / "BagiEngine.app/Contents/Resources/bagi-package.txt").read_text(encoding="utf-8") == f"{TARGET}\neditor\n"
     assert (out / f"BagiEngine-{VERSION}-macos-arm64.zip").is_file()
     assert files_of(out / "BagiEngine.app" / "Contents") == {
         "Info.plist", f"MacOS/{TARGET}", f"MacOS/{LIBRARY}",

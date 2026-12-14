@@ -1,6 +1,7 @@
 #include "PackagedContent.h"
 
 #include <BECore/File/File.h>
+#include <BECore/File/TextReader.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <SDL3/SDL_filesystem.h>
@@ -10,11 +11,20 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kBundleContentsFolder = "Contents";
-        constexpr StringView kBundleResourcesFolder = "Resources";
         constexpr const char* kUserOrganization = "BagiEngine";
         constexpr const char* kUserApplication = "Player";
         constexpr StringView kNoProjectFolder = "no-project";
+
+        /// Whether the second line of the marker says that the package is the editor's; false for a marker that cannot be read
+        bool IsEditorMarker(const Path& marker) {
+            const auto text = ReadTextFile(marker.View());
+            if (!text) {
+                return false;
+            }
+            TextReader lines(*text);
+            static_cast<void>(lines.ReadLine());  // the executable
+            return lines.ReadLine() == PackageLayout::kEditorLine;
+        }
 
     }  // namespace
 
@@ -23,7 +33,8 @@ namespace BECore {
         if (folder.Empty()) {
             return {};
         }
-        const Optional<FileInfo> marker = GetFileInfo((folder / PackageLayout::kMarkerFile).View());
+        const Path markerFile = folder / PackageLayout::kMarkerFile;
+        const Optional<FileInfo> marker = GetFileInfo(markerFile.View());
         if (!marker || marker->kind != FileKind::File) {
             return {};
         }
@@ -33,6 +44,7 @@ namespace BECore {
         if (const Optional<FileInfo> info = GetFileInfo(platform.View()); info && info->kind == FileKind::Directory) {
             roots.platform = std::move(platform);
         }
+        roots.editor = IsEditorMarker(markerFile);
         return roots;
     }
 
@@ -41,16 +53,24 @@ namespace BECore {
         return basePath != nullptr ? Path(basePath) : Path();
     }
 
-    bool IsAppBundleFolder(const Path& folder) {
-        StringView path = folder.View();
-        // SDL_GetBasePath ends the folder with a separator, after which the last name is empty
-        while (!path.empty() && PathIsSeparator(path.back())) {
-            path.remove_suffix(1);
+    bool MustLeaveWorkingFolder(const Path& workingFolder, const Path& packageFolder) {
+        if (workingFolder.View() == "/") {
+            return true;
         }
-        return PathFilename(path) == kBundleResourcesFolder && PathFilename(PathParent(path)) == kBundleContentsFolder;
+        for (StringView folder = workingFolder.View(); !folder.empty();) {
+            if (IsSameFile(folder, packageFolder.View()).value_or(false)) {
+                return true;
+            }
+            const StringView parent = PathParent(folder);
+            if (parent.size() >= folder.size()) {
+                break;  // a root is its own parent
+            }
+            folder = parent;
+        }
+        return false;
     }
 
-    Path BundleUserDirectory() {
+    Path PackageUserDirectory() {
         if (const char* configured = SDL_getenv(kPackageUserDirectoryVariable); configured != nullptr && configured[0] != '\0') {
             // Absolute now: the program may move its working folder afterwards
             return AbsoluteNormalPath(Path(configured));
@@ -64,7 +84,7 @@ namespace BECore {
         return folder;
     }
 
-    Path BundleNoProjectOverlay(const Path& userFolder) {
+    Path PackageNoProjectOverlay(const Path& userFolder) {
         return userFolder / kNoProjectFolder / kEngineVersion;
     }
 

@@ -181,8 +181,9 @@ namespace BECore::Tests {
         EXPECT_FALSE(error) << "could not resize " << path.CStr() << ": " << error.message();  //-NoStd: the one std::filesystem boundary of the tests
     }
 
-    /// Sets the working folder of the process to @p folder and puts the old one back in the destructor. The layer reads the working folder
-    /// (`CurrentDirectory`) and never sets it. The tests of one executable run one at a time in a process, so no other case sees the change
+    /// Sets the working folder of the process to @p folder and puts the old one back in the destructor, apart from the layer's
+    /// `ChangeCurrentDirectory`, so a case that tests that call is still put back. The tests of one executable run one at a time in a process,
+    /// so no other case sees the change
     class ScopedCurrentDirectory {
     public:
         explicit ScopedCurrentDirectory(const Path& folder) {

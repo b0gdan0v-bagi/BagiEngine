@@ -1,6 +1,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/FileSystem/PackagedContent.h>
+#include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <SDL3/SDL_stdinc.h>
@@ -101,16 +102,40 @@ namespace BECore::Tests {
         EXPECT_EQ(withPlatform->platform, package / "content/platform");
     }
 
-    TEST(PackagedContentTest, OnlyTheResourceFolderOfABundleIsABundle) {
-        EXPECT_TRUE(IsAppBundleFolder(Path("/Applications/Editor.app/Contents/Resources")));
-        EXPECT_TRUE(IsAppBundleFolder(Path("/Applications/Editor.app/Contents/Resources/")));
-        EXPECT_FALSE(IsAppBundleFolder(Path("/Applications/Editor.app/Contents/MacOS/")));
-        EXPECT_FALSE(IsAppBundleFolder(Path("/games/Resources/")));
-        EXPECT_FALSE(IsAppBundleFolder(Path("/Applications/Editor.app/Contents/Resources/content")));
-        EXPECT_FALSE(IsAppBundleFolder(Path()));
+    TEST(PackagedContentTest, OnlyTheMarkersSecondLineMakesAnEditorPackage) {
+        const TestTempFolder folder("PackagedContentEditor");
+        const Path package(folder.PathOf("package"));
+        const auto isEditor = [&](StringView marker) {
+            WriteFile(package / "bagi-package.txt", marker);
+            return Require(FindPackagedContentRoots(package)).editor;
+        };
+
+        EXPECT_TRUE(isEditor("Game\neditor\n"));
+        EXPECT_TRUE(isEditor("Game.exe\r\neditor\r\n"));
+        EXPECT_FALSE(isEditor("Game\n"));
+        EXPECT_FALSE(isEditor("editor\n"));
     }
 
-    TEST(PackagedContentTest, WriteOfAPackageFileLandsInTheUserFolderOfABundle) {
+    TEST(PackagedContentTest, TheRootAndTheFoldersOfThePackageAreNoWorkingFolder) {
+        const TestTempFolder folder("PackagedContentWorking");
+        const Path package(folder.PathOf("package"));
+        const Path below = package / "content/engine";
+        const Path sibling(folder.PathOf("package-projects"));
+        MakeDirectory(below);
+        MakeDirectory(sibling);
+
+        EXPECT_TRUE(MustLeaveWorkingFolder(Path("/"), package));
+        EXPECT_TRUE(MustLeaveWorkingFolder(package, package));
+        // SDL_GetBasePath ends the folder with a separator
+        EXPECT_TRUE(MustLeaveWorkingFolder(package, Path(Format("{}/", package.View()))));
+        EXPECT_TRUE(MustLeaveWorkingFolder(below, package));
+        EXPECT_TRUE(MustLeaveWorkingFolder(sibling / ".." / "package", package));
+        EXPECT_FALSE(MustLeaveWorkingFolder(sibling, package));
+        EXPECT_FALSE(MustLeaveWorkingFolder(package.Parent(), package));
+        EXPECT_FALSE(MustLeaveWorkingFolder(sibling, Path()));
+    }
+
+    TEST(PackagedContentTest, WriteOfAPackageFileLandsInTheUserFolderOfAnEditorPackage) {
         const TestTempFolder folder("PackagedContentOverlay");
         const Path package(folder.PathOf("package"));
         const Path user(folder.PathOf("user"));
@@ -118,7 +143,7 @@ namespace BECore::Tests {
         FileSystem files;
         files.AddContentRoot(package / "content/engine");
         files.AddContentRoot(package / "content/game");
-        ASSERT_TRUE(files.SetContentOverlay(BundleNoProjectOverlay(user)).has_value());
+        ASSERT_TRUE(files.SetContentOverlay(PackageNoProjectOverlay(user)).has_value());
         files.Initialize();
 
         const Path written = files.WriteTarget(files.ResolvePath("config/A.xml"));
@@ -126,12 +151,12 @@ namespace BECore::Tests {
         EXPECT_TRUE(written.IsUnder(AbsoluteNormalPath(user))) << written.CStr();
     }
 
-    TEST(PackagedContentTest, TheVariableReplacesTheUserFolderOfABundle) {
+    TEST(PackagedContentTest, TheVariableReplacesTheUserFolderOfAnEditorPackage) {
         const TestTempFolder folder("PackagedContentUser");
         const Path user(folder.PathOf("user"));
         const ScopedUserDirectoryVariable variable(user);
 
-        EXPECT_EQ(BundleUserDirectory(), AbsoluteNormalPath(user));
+        EXPECT_EQ(PackageUserDirectory(), AbsoluteNormalPath(user));
     }
 
 }  // namespace BECore::Tests

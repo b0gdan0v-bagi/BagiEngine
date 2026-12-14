@@ -65,7 +65,7 @@ Only the libraries the manifest lists travel: a game that links shared libraries
 | In the output | What |
 |---------------|------|
 | `BagiEngine.app/Contents/MacOS/` | the executable and its libraries, nothing else: code is signed, content is sealed |
-| `BagiEngine.app/Contents/Resources/` | `bagi-package.txt`, `content/engine`, `content/game` (with the game's `templates/`), `content/platform`, `THIRD_PARTY_NOTICES.txt` |
+| `BagiEngine.app/Contents/Resources/` | `bagi-package.txt` (its second line `editor` keeps the program's writes out of the app: `src/Modules/BECore/FileSystem/CLAUDE.md`), `content/engine`, `content/game` (with the game's `templates/`), `content/platform`, `THIRD_PARTY_NOTICES.txt` |
 | `BagiEngine-<engine version>-macos-arm64.zip` | the app, zipped by `ditto` so that executable bits and the signature survive |
 | `bagi-package.txt` | the marker of `run` and of a replaceable folder; its first line is the executable inside the app |
 
