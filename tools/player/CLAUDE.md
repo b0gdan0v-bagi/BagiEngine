@@ -10,7 +10,7 @@ build/macos-debug/bin/BagiPlayer --project=tools/player/projects/sample --game  
 
 Without `--project` the one scene of `config/SceneConfig.xml` here says how to open one. A relative `--project` is relative to the current directory.
 
-A person makes one in the editor with File > New game... (`project.new`, `src/Widgets/Projects/CLAUDE.md`). An agent makes a project with the MCP tool `project_new`, empty or from a template ("Templates"), and opens it with `launch_game(project=)` (`tools/control/CLAUDE.md`, "The MCP server"); the MCP guide topic `project` is its recipe.
+A person makes one in the editor with File > New game... (`project.new`, `src/Widgets/Projects/CLAUDE.md`). An agent makes a project with the MCP tool `project_new`, empty or from a template ("Templates"), and opens it with `launch_game(project=)` (`tools/control/CLAUDE.md`, "The MCP server"); the MCP guide topic `project` is its recipe. What a foreign agent reads about the format of a folder is the guide topic `format`, which every MCP server serves: a change of the manifest, of who writes the versions or of what an open does goes there too.
 
 ## A project folder
 

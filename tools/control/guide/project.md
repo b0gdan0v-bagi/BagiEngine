@@ -1,6 +1,6 @@
 # A small game from data alone
 
-The program `BagiPlayer` runs a project folder: no C++. `guide()` lists whether it is built here; launch_game takes it as `game="BagiPlayer"`.
+The program `BagiPlayer` runs a project folder: no C++. `guide()` lists whether it is built here; launch_game takes it as `game="BagiPlayer"`. What the folder and `project.xml` hold, and what another version of them does: guide("format").
 
 ## The folder
 

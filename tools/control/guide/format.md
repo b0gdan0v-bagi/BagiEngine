@@ -1,0 +1,50 @@
+# The format of a project
+
+A data-only game is a project folder that the program `BagiPlayer` opens. This is what the folder holds and what happens to it when it is opened.
+
+## The folder
+
+- `project.xml`: the manifest. A folder without one is no project and is not opened.
+- `config/SceneConfig.xml`: the scenes. It takes the place of the program's own scene file as a whole.
+- `config/`: beside it, node files (`config/nodes/<name>.xml`, one node with its components), bindings documents and the other configs of the content.
+- `assets/`: pictures, sounds, screens (`<name>.ui.xml`) and scripts (`assets/scripts/<name>.luau`).
+- `.bagi-backup/`: the originals that an update of the format kept (below). No part of the game.
+
+A project holds content and no settings of the program. A file of the folder takes the place of the program's file of the same path, so put no program config there (application, window, renderer, editor panels).
+
+## The manifest
+
+```xml
+<project name="My Game" startScene="Main" description="One line about it." engineVersion="0.1.0" contentVersion="1"/>
+```
+
+| Attribute | What it says | |
+|-----------|--------------|-|
+| `name` | the name of the game | required |
+| `startScene` | the scene the game starts with and the editor edits | required |
+| `description` | one line about the game | optional |
+| `engineVersion` | the engine that wrote the project last | written for you |
+| `contentVersion` | the version of the content format the project was written in last | written for you |
+
+The numbers of the example are only examples. You may edit `name`, `startScene` and `description` with your own file tool while the program does not run.
+
+Never write `engineVersion` or `contentVersion` yourself. Both are written when the project is made and by every save of its content through the tools (a script write included); the update of an older project writes `contentVersion`. Playing writes nothing.
+
+## Versions
+
+Content files carry `contentVersion` too. Before a program opens a project it reads the number of the manifest and of each content file:
+
+- Newer than the program reads: the project is refused and nothing in it changes. Say to the person to update the editor; do not lower the number.
+- Older: the files are rewritten to the current format on open, and the originals go to `.bagi-backup/content-<N>/`, where N is the oldest number found. A dry run goes first, and when it finds a file it cannot bring up to date nothing is written and the open fails with its reasons.
+- Older, but the program cannot do the update (a packaged build or a web page has no migration tool, or a content overlay is set): the project is refused with a line that says what to run.
+
+A newer `engineVersion` alone is only a warning in the log.
+
+## Templates
+
+A new project starts empty or from a template, a ready project folder the program ships: an empty one with one scene, and a few small games made of data and scripts. Making one copies the files of the template into a new or empty folder and writes a manifest with your name for the game, the template's start scene and the current versions.
+
+- A person makes one in the editor of `BagiPlayer`: File, New game...
+- Where this server has the tool project_new, it makes one too; its description lists the templates.
+
+Content is changed with the content tools, never by writing its XML by hand. guide("content") has how.
