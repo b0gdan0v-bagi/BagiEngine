@@ -10,7 +10,7 @@ A program that answers the editor's Chat panel when `agent.json` says `sidecar` 
 | `agentchat_backend.py` | `Backend` (`run(text, emit, cancel)`, `reset()`, `configuration_problem()`), `ConversationBackend` (the run state the two real backends share), the events a run emits (`Delta`, `ToolCall`, `Usage`), `BackendError`, `Cancelled`, and the turn's label: `group_label(text)`, `server_command_for_turn(command, text)` |
 | `agentchat_backends.py` | `make_backend(name, settings, host, port, log)` (a real backend is imported only when chosen) and `tool_server_command`: the one command that starts the tool server, for both backends |
 | `agentchat_fake.py` | `FakeBackend`: echoes the text back in pieces, one tool call before the last piece; the text `fail` raises `BackendError` |
-| `agentchat_tools.py` | The allowlists: the tool lists by kind, `ALLOWED_TOOLS` (`mcp__bagi__<name>`), `DENIED_BUILT_INS`, and the two classes the group needs: `SCENE_WRITE_TOOLS`, `GROUP_ENDING_TOOLS`. Imports nothing |
+| `agentchat_tools.py` | The allowlists: the tool lists by kind, `ALLOWED_TOOLS` (`mcp__bagi__<name>`) and what only the sidecar serves; `DENIED_BUILT_INS`, `SCENE_WRITE_TOOLS`, `GROUP_ENDING_TOOLS`, `APP_TOOLS` are re-exported from `tools/control/bagi_native_tools.py`. No `mcp` |
 | `agentchat_mcp.py` | The agent's tool server (MCP) over the editor's control API: `build_server` of a `Profile`, `EditorLink`, the art, script and context tools |
 | `agentchat_group.py` | `TurnGroup`: the turn's edit group, opened and committed by the tool server over a `call(method, params)`; no `mcp` |
 | `agentchat_artgen.py` | The art tools `generate_image`, `generate_status`, `accept_image` and their refusals over a `call(method, params)`; no `mcp` |
@@ -20,7 +20,7 @@ A program that answers the editor's Chat panel when `agent.json` says `sidecar` 
 | `agentchat_agent_sdk.py` | `AgentSdkBackend` (the Claude Agent SDK, one `query` per message), `build_options`, `message_event` (an SDK message as the CLI's stream event) |
 | `agentchat_summary.py` | The one-line texts of a tool row; a picture's data never reaches one |
 | `agentchat_settings.py` | `load_settings`: `local.json` as `Settings` (the backend, the interpreter of the tool server, a block per backend) |
-| `agentchat_prompt.py`, `system_prompt.md` | The agent's system prompt and its loader; what is between `<!-- sidecar -->` marks is left out of the editor's own chat |
+| `agentchat_prompt.py` | The agent's system prompt: `load` and the file are re-exported from `tools/control/bagi_native_prompt.py` (`native_system_prompt.md`) |
 | `local.example.json`, `requirements.txt` | The settings to copy; what the tool server (`mcp`) and the `agent_sdk` backend (`claude-agent-sdk`) need |
 | `headless_check.py` | The chain end to end in a headless editor: the restart rule, then a message on `--backend fake` (the echo) or `claude_code` (over `tests/fake_claude.py`). Exit 0 / 1, 77 (no executable, no editor, no `mcp`) |
 | `runner_check.py` | The chat's chain without the sidecar (ctest `BagiEditorAgentChatSmoke`): Start in a headless editor, `tests/fake_claude.py` as the runner's program over the editor's MCP server, Revert turn |

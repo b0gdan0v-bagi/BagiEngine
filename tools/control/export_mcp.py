@@ -40,11 +40,11 @@ EXIT_SKIPPED = 77
 def build() -> dict[str, Any]:
     """The content of the file. Imports `mcp`, so the caller can tell an interpreter without it from a failure."""
     import agentchat_mcp
-    import agentchat_prompt
     import bagi_guide
     import bagi_hints
+    import bagi_native_prompt
     import bagi_scripts
-    from agentchat_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
+    from bagi_native_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
 
     # The Python definitions of the editor's own list, so a client sees the same schemas from either server; listing calls no tool, so there is no link
     profile = agentchat_mcp.APP
@@ -67,7 +67,7 @@ def build() -> dict[str, Any]:
     return {
         "server": SERVER_NAME,
         "instructions": profile.instructions,
-        "chat": {"instructions": agentchat_mcp.CHAT_INSTRUCTIONS, "systemPrompt": agentchat_prompt.load(sidecar=False)},
+        "chat": {"instructions": agentchat_mcp.CHAT_INSTRUCTIONS, "systemPrompt": bagi_native_prompt.load(sidecar=False)},
         "tools": tools,
         "guide": {topic: bagi_guide.read(topic, profile.guide) for topic in bagi_guide.topics(profile.guide)},
         "scriptGuide": bagi_scripts.GUIDE_FILE.read_text(encoding="utf-8").strip(),
