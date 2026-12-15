@@ -1,5 +1,6 @@
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/File/File.h>
+#include <BECore/FileSystem/ProjectAgentConfig.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/FileSystem/ProjectTemplates.h>
 #include <BECore/Utils/EngineVersion.h>
@@ -99,6 +100,17 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(ProjectTemplatesTest, AProjectHoldsTheAgentFilesBeforeItsManifestAndKeepsTheTemplatesOwn) {
+        WriteFile(_game / "opencode.json", "{\"mine\": true}\n");
+
+        const auto made = CreateProjectFromTemplate(_game, _target, "Game");
+
+        ASSERT_TRUE(made.has_value()) << made.error().c_str();
+        EXPECT_EQ(ReadFile(_target / ".mcp.json"), kClaudeMcpJson);
+        EXPECT_EQ(ReadFile(_target / ".gemini" / "settings.json"), kGeminiSettingsJson);
+        EXPECT_EQ(ReadFile(_target / "opencode.json"), "{\"mine\": true}\n");
+    }
+
     TEST_F(ProjectTemplatesTest, ARefusalWritesNothing) {
         for (const StringView name : {StringView(""), StringView("   "), StringView("two\nlines")}) {
             EXPECT_FALSE(CreateProjectFromTemplate(_game, _target, name).has_value());
@@ -126,6 +138,7 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(CreateProjectFromTemplate(_game, _target, "Game").has_value());
         EXPECT_FALSE(Exists(_target));
+        EXPECT_FALSE(Exists(_target / ".mcp.json"));
 
         MakeDirectory(_target);
         EXPECT_FALSE(CreateProjectFromTemplate(_game, _target, "Game").has_value());

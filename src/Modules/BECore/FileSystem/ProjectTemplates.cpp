@@ -4,6 +4,7 @@
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/ProjectAgentConfig.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/Utils/EngineVersion.h>
 
@@ -85,6 +86,19 @@ namespace BECore {
                 }
                 if (auto copied = CopyFileTo((templateFolder / file).View(), copy.View()); !copied) {
                     return copied;
+                }
+            }
+            // A template cannot carry them (its dot names are not copied); one a template does have stays the template's
+            for (const ProjectAgentFile& agentFile : kProjectAgentFiles) {
+                if (std::any_of(files.begin(), files.end(), [&agentFile](const String& file) { return StringView(file) == agentFile.path; })) {
+                    continue;
+                }
+                const Path file = target / agentFile.path;
+                if (auto made = CreateDirectories(file.Parent().View()); !made) {
+                    return made;
+                }
+                if (auto written = WriteFileAtomically(file.View(), agentFile.text); !written) {
+                    return written;
                 }
             }
             return WriteManifest(target, name, startScene);
