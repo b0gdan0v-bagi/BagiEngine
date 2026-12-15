@@ -159,6 +159,7 @@ namespace BECore::Tests {
             if (_gpuDevice == nullptr || width == 0 || height == 0 || !_gpuDevice->SupportsColorFormat(format)) {
                 return {};
             }
+            ++colorTargetsMade;
             return New<RecordedRenderTarget>(width, height, format);
         }
         void SetRenderTarget(IRenderTarget*) override {
@@ -209,6 +210,7 @@ namespace BECore::Tests {
         bool canDrawMaterials = false;
         Vector<DrawCall> calls;
         uint32_t texturesCreated = 0;
+        uint32_t colorTargetsMade = 0;  ///< CreateColorTarget() calls that gave a target
         uint32_t waitIdleCalls = 0;
         Color frameClearColor{0, 0, 0, 0};  ///< the colour of the last BeginFrame()
         uint32_t beginFrameCalls = 0;

@@ -2,16 +2,12 @@
 
 #include <BECore/Renderer/Gpu/PipelineRemake.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/Render3D/FullScreenPass.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 
 namespace BECore {
 
     namespace {
-
-        // One triangle that covers the clip square
-        constexpr Array<Vec2, 3> kTriangle{Vec2{-1.0f, -1.0f}, Vec2{3.0f, -1.0f}, Vec2{-1.0f, 3.0f}};
-        constexpr Array<uint32_t, 3> kTriangleIndices{0, 1, 2};
-        constexpr uint32_t kPositionLocation = 0;
 
         size_t OperatorIndex(Tonemap tonemap) {
             return static_cast<size_t>(tonemap) - static_cast<size_t>(Tonemap::Aces);
@@ -20,13 +16,8 @@ namespace BECore {
     }  // namespace
 
     PipelineDesc PostChain::MakeTonemapPipelineDesc(Tonemap tonemap) {
-        PipelineDesc desc;
-        desc.shader = tonemap == Tonemap::Agx ? PoolString(ShaderIds::tonemapAgx) : PoolString(ShaderIds::tonemapAces);
-        desc.vertexLayout.stride = sizeof(Vec2);
-        desc.vertexLayout.AddAttribute(kPositionLocation, VertexFormat::Float2, 0);
-        desc.frameConstantsSize = sizeof(TonemapConstants);
-        desc.debugName = desc.shader;
-        return desc;
+        return MakeFullScreenPipelineDesc(tonemap == Tonemap::Agx ? PoolString(ShaderIds::tonemapAgx) : PoolString(ShaderIds::tonemapAces), sizeof(TonemapConstants), ColorFormat::Output,
+                                          BlendMode::Alpha);
     }
 
     std::expected<void, String> PostChain::Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings) {
@@ -72,9 +63,7 @@ namespace BECore {
         device.SetTargetTexture(0, *_target);
         const TonemapConstants constants{_exposure, {}};
         device.SetConstants(ConstantsSlot::Frame, {reinterpret_cast<const std::byte*>(&constants), sizeof(constants)});
-        device.SetFrameGeometry({reinterpret_cast<const std::byte*>(kTriangle.data()), sizeof(kTriangle)}, {kTriangleIndices.data(), kTriangleIndices.size()});
-        device.SetViewport(Rect(0.0f, 0.0f, static_cast<float>(_target->GetWidth()), static_cast<float>(_target->GetHeight())));
-        device.DrawIndexed(static_cast<uint32_t>(kTriangleIndices.size()), 0, 0);
+        DrawFullScreenTriangle(device, _target->GetWidth(), _target->GetHeight());
         device.EndPass();
     }
 
