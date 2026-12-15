@@ -105,6 +105,37 @@ def test_an_agent_that_hangs_is_killed_with_what_it_started(editor, scratch, age
         assert wait_until_gone(pid), f"process {pid} is still alive"
 
 
+AGENT_TIMEOUT = 30.0  # a value no other wait of the runner uses, so the test can tell the wait for the agent
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="process groups")
+def test_an_interrupted_run_kills_the_agent_and_removes_the_folder(editor, scratch, agent, tmp_path, monkeypatch):
+    pid_file = tmp_path / "pids"
+    monkeypatch.setenv("FAKE_AGENT_MODE", "hang")
+    monkeypatch.setenv("FAKE_AGENT_PID_FILE", str(pid_file))
+
+    real_wait = subprocess.Popen.wait
+    waits_of_the_agent = []
+
+    def interrupted_wait(self, timeout=None):
+        if timeout != AGENT_TIMEOUT or waits_of_the_agent:
+            return real_wait(self, timeout)
+        waits_of_the_agent.append(self)
+        deadline = time.monotonic() + 10
+        while len(pid_file.read_text().split() if pid_file.exists() else []) < 2 and time.monotonic() < deadline:
+            time.sleep(0.05)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(subprocess.Popen, "wait", interrupted_wait)
+    with pytest.raises(KeyboardInterrupt):
+        eval_runner.run_scenario(editor, scenario(timeout_seconds=AGENT_TIMEOUT), agent, scratch, QUICK)
+    pids = [int(text) for text in pid_file.read_text().split()]
+    assert len(pids) == 2
+    for pid in pids:
+        assert wait_until_gone(pid), f"process {pid} is still alive"
+    assert list(scratch.iterdir()) == []
+
+
 def wait_until_gone(pid: int) -> bool:
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline:

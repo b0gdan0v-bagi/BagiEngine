@@ -164,10 +164,6 @@ def _latest(content: str | None) -> dict[str, Any] | None:
         raise perf_baseline.StoreError(f"the baseline plan holds a record that is not JSON: {error}") from error
 
 
-def require_area(area: str, env_file: str | None) -> None:
-    perf_baseline.require_area(area, env_file)
-
-
 def write_baseline(baseline: Baseline, area: str, model: str, new: dict[str, Any]) -> str:
     """Appends `new` (merged over the previous record) to the plan; returns the line to print."""
     updated = append_record(baseline.content, area, model, merge_record(baseline.record, new))

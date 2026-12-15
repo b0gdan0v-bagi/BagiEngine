@@ -116,8 +116,9 @@ def run_scenario(
     except (RunnerError, GameLaunchError, eval_scenarios.EvalScenarioError, ControlError, ConnectionClosed, OSError, ValueError) as error:
         result.passed = False
         result.error = str(error)
+    finally:  # also on Ctrl+C: the folder holds the bearer token
+        _finish_folder(folder, keep, result)
     result.seconds = time.monotonic() - started
-    _finish_folder(folder, keep, result)
     return result
 
 
@@ -143,8 +144,9 @@ def validate_scenario(
             result.problems.extend(f"the solution leaves a check failing: {failure}" for failure in after.failures)
     except (RunnerError, GameLaunchError, eval_scenarios.EvalScenarioError, ControlError, ConnectionClosed, OSError, ValueError) as error:
         result.error = str(error)
+    finally:  # also on Ctrl+C: the folder holds the bearer token
+        _finish_folder(folder, keep, scratch)
     result.ok = result.error is None and not result.problems
-    _finish_folder(folder, keep, scratch)
     return result
 
 
@@ -321,6 +323,10 @@ def _run_agent(item: eval_scenarios.EvalScenario, settings: eval_agent.AgentSett
             result.timedOut = True
             _kill_group(process)
             result.agentExitCode = process.wait()
+        except BaseException:  # Ctrl+C: the agent is in its own group and would outlive the run
+            _kill_group(process)
+            process.wait()
+            raise
     result.agent = eval_agent.parse_stream(stream_path.read_text(encoding="utf-8", errors="replace").splitlines())
     if result.timedOut:
         result.agent.errorText = f"the agent was killed after {item.timeout_seconds:g} s"

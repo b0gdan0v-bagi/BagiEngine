@@ -179,7 +179,7 @@ def run(args: argparse.Namespace) -> int:
         return EXIT_SKIPPED
     area = args.area or eval_baseline.default_area(Path.cwd())
     if args.update_baseline and not args.baseline_file:
-        eval_baseline.require_area(area, args.env_file)
+        perf_baseline.require_area(area, args.env_file)
     baseline, unavailable = read_baseline(args, area)
     previous = baseline.record if baseline else None
     if args.agent_command is not None:

@@ -181,4 +181,4 @@ def test_an_unreadable_store_leaves_a_run_with_no_baseline_and_an_update_writes_
 
 
 def test_the_default_threshold_is_the_reports(tmp_path):
-    assert mcp_eval.parse_arguments([]).threshold_percent == eval_report.DEFAULT_THRESHOLD_PERCENT == 25.0
+    assert mcp_eval.parse_arguments([]).threshold_percent == eval_report.DEFAULT_THRESHOLD_PERCENT

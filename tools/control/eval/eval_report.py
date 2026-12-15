@@ -191,7 +191,7 @@ def _problems(results: dict[str, list[Any]]) -> list[str]:
         for number, run in enumerate(runs, 1):
             label = scenario_id if len(runs) == 1 else f"{scenario_id} (run {number})"
             if run.error:
-                lines.append(f"ERROR {label}: {run.error.splitlines()[0] if run.error else ''}")
+                lines.append(f"ERROR {label}: {run.error.splitlines()[0]}")
             elif not run.passed:
                 lines += [f"FAILED {label}: {failure}" for failure in run.failures] or [f"FAILED {label}"]
     return lines
