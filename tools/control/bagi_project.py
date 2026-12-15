@@ -25,6 +25,48 @@ _CONTENT_VERSION = re.compile(r"kContentVersion\s*=\s*(\d+)\s*;")
 _ENGINE_VERSION = [re.compile(rf"#define\s+BE_ENGINE_VERSION_{part}\s+(\d+)") for part in ("MAJOR", "MINOR", "PATCH")]
 _SCENE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
+# Written into every new project (the C++ writer does the same, `src/Modules/BECore/FileSystem/ProjectAgentConfig.h`, which a test keeps equal
+# to these): a template folder cannot carry dot names. They point a terminal agent at the editor's MCP server through the shell's
+# `BAGI_MCP_URL` / `BAGI_MCP_TOKEN` and hold no token.
+PROJECT_AGENT_HEADER = _BECORE / "FileSystem" / "ProjectAgentConfig.h"
+AGENT_FILES = {
+    ".mcp.json": r"""{
+  "mcpServers": {
+    "bagi-editor": {
+      "type": "http",
+      "url": "${BAGI_MCP_URL:-http://127.0.0.1:8767/mcp}",
+      "headers": {
+        "Authorization": "Bearer ${BAGI_MCP_TOKEN}"
+      }
+    }
+  }
+}
+""",
+    "opencode.json": r"""{
+  "mcp": {
+    "bagi-editor": {
+      "type": "remote",
+      "url": "{env:BAGI_MCP_URL}",
+      "headers": {
+        "Authorization": "Bearer {env:BAGI_MCP_TOKEN}"
+      }
+    }
+  }
+}
+""",
+    ".gemini/settings.json": r"""{
+  "mcpServers": {
+    "bagi-editor": {
+      "httpUrl": "$BAGI_MCP_URL",
+      "headers": {
+        "Authorization": "Bearer $BAGI_MCP_TOKEN"
+      }
+    }
+  }
+}
+""",
+}
+
 _SCENE = """\
     <scene type="Scene" name={name} viewWidth="1280" viewHeight="720">
       <nodes>
@@ -107,6 +149,7 @@ def create_project(folder: str | Path, name: str, scenes: Sequence[str] | None =
         PROJECT_MANIFEST: _manifest(name, scenes[0]),
         SCENE_CONFIG: f'{_DECLARATION}<SceneManager contentVersion="{version}">\n  <scenes>\n{scene_entries}  </scenes>\n</SceneManager>\n',
         BINDINGS_FILE: f'{_DECLARATION}<Bindings>\n  <context game="ProjectGame"/>\n</Bindings>\n',
+        **AGENT_FILES,
     }
     root = _write_project(folder, {path: text.encode() for path, text in files.items()})
     return {"folder": str(root), "scenes": list(scenes), "files": [str(root / path) for path in files]}
@@ -129,6 +172,8 @@ def _from_template(folder: str | Path, name: str, template: str) -> dict[str, An
         files = {path.as_posix(): (source / path).read_bytes() for path in copied}
     except (OSError, ElementTree.ParseError) as error:
         raise ProjectError(f"cannot read the template {template!r}: {error}") from error
+    for path, text in AGENT_FILES.items():
+        files.setdefault(path, text.encode())  # a file of the template stays
     # The manifest last, as the engine writes it: what a crash leaves half made is no project
     files[PROJECT_MANIFEST] = _manifest(name, start_scene).encode()
     root = _write_project(folder, files)
