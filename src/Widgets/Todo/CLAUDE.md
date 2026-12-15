@@ -13,6 +13,7 @@ The editor's way to the todo store: file an entry and read the entries without a
 | `TodoSession.h/.cpp` | `TodoSession`, the editor's one view of the store: state, areas, entries, one request in flight |
 | `TodoOutbox.h/.cpp` | `TodoOutbox` (the entries not in the store yet, with their states), `ReadTodoOutbox` / `WriteTodoOutbox` (`todo-outbox.json`) |
 | `TodoForm.h/.cpp` | the new-entry form's rules, no window: `MakeTodoEntryId`, `SplitTodoTagText`, `ClassifyTodoTags`, `CheckTodoNewEntry` |
+| `TodoContext.h/.cpp` | `BuildTodoContext` (the `context` of a new entry from what the editor knows), `FormatTodoLogTail` |
 | `TodoText.h` | `CutTodoText` (a cut at a UTF-8 boundary), `WithoutTodoBom` |
 
 ## The store's answers
@@ -31,6 +32,15 @@ The service is a remote program of its own and may change: every reader tolerate
 ## The form's rules
 
 `TodoForm` is what the tab's "New entry" form decides, pure and tested alone. An id is a slug of the title (`MakeTodoEntryId`: ASCII letters and digits only, so a Cyrillic title gives `entry`; a taken id gets `-2`, `-3`, ...; `isTaken` is asked for the ids the session and the outbox hold). A typed tag list is split lower-cased (`SplitTodoTagText`) and `ClassifyTodoTags` sends the tags the store has to `tags` (in the store's spelling) and the rest to `newTags`, because the store refuses `tags` it does not know. `CheckTodoNewEntry` returns a sentence for the person and never quotes their text.
+
+## The context
+
+`BuildTodoContext(TodoContextInput)` is the `context` object of a new entry, from what the editor knows: `node` (the primary selected node's path), `asset`, `scene`, `game`, `branch` and `commit` (the engine's checkout: `ReadGitBranch`, `ReadGitCommit` from `EngineRepositoryStart()`, files only), `screenshot` and `log`. The keys are the ones `todo.py add --context-file` names; the text is compact with sorted keys, like a stored `context`. An empty text is left out. The input is plain strings, so the builder reads no engine service and the panel's model fills it.
+
+- **What never goes:** the token (no input carries it), the picture (only the **path** of the last viewport capture, a local file the store cannot open), and anything the person did not see: the form's preview shows exactly this text.
+- **Bounds:** a text is cut to `kMaxTodoContextTextBytes` at a character boundary, `log` keeps its last `kMaxTodoContextLogLines` lines of at most `kMaxTodoEventTextBytes`, a control character is a blank, and the whole stays within `kMaxTodoTextBytes`: when it does not, the log loses its oldest line first.
+- **`FormatTodoLogTail`** takes the last records of a `LogHistory` that are not `Debug` as `<time> <LEVEL> <category>: <message>`. The log can hold a path or a name the person typed: it goes to the store only because the person sees it in the preview and may switch the context off.
+- **Tests:** `TodoContextTest`; `GitBranchTest` for `ReadGitCommit` (loose and packed refs, a detached HEAD, a worktree's `commondir`, a ref that leaves `refs/`).
 
 ## The outbox
 

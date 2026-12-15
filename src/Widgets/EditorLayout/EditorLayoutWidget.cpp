@@ -5,7 +5,6 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/EditLayer.h>
 #include <BECore/FileSystem/FileSystem.h>
-#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/OpenDeserializer.h>
@@ -49,17 +48,6 @@ namespace BECore {
         constexpr StringView kNoChatLayoutToSave = "The Chat layout has no dock layout to save; switch to Desktop first";
         constexpr const char* kDiscardEditsText = "Discard everything you changed in this page? The page reloads with the content it came with. Export Changes first if you want to keep them. The "
                                                   "editor's preferences, hotkeys and layouts stay.";
-
-        /// Where the search for the engine's repository starts: the folder above the lowest layer of the `config` mount (the engine's own
-        /// content), else the working directory
-        Path BranchSearchStart() {
-            const auto layers = CoreManager::GetFileSystem().GetMountLayers(MountPoints::config);
-            if (!layers.empty() && !layers.front().Parent().Empty()) {
-                return layers.front().Parent();
-            }
-            const std::expected<String, String> current = CurrentDirectory();
-            return current ? Path(*current) : Path();
-        }
 
         /// The registry of the active game's editor tools; null when there is no game manager
         GameEditorTools* ActiveGameTools() {
@@ -139,7 +127,7 @@ namespace BECore {
         ApplyPreferences(_settings->GetPreferences());
         ApplyLayout();
         LOG_INFO("Editor layout: {}", EnumUtils<EditorLayoutKind>::ToString(GetActiveEditorLayout()));
-        _statusBar.SetBranch(ReadGitBranch(BranchSearchStart()));
+        _statusBar.SetBranch(ReadGitBranch(EngineRepositoryStart()));
         _statusBar.StartHardwareMonitor();
         if (GetEditorHost() == EditorHostKind::Browser) {
             _browserInput.emplace(CoreManager::GetClipboard(), IsMacBrowserPage());
