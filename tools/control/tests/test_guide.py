@@ -35,12 +35,13 @@ def instructions() -> dict[str, str]:
     pytest.importorskip("mcp")
     import agentchat_mcp
     import bagi_mcp
+    import bagi_native_mcp
 
     return {
         "local": bagi_mcp.INSTRUCTIONS,
         "chat": agentchat_mcp.INSTRUCTIONS,
-        "app": agentchat_mcp.APP_INSTRUCTIONS,
-        "app chat": agentchat_mcp.CHAT_INSTRUCTIONS,
+        "app": bagi_native_mcp.APP_INSTRUCTIONS,
+        "app chat": bagi_native_mcp.CHAT_INSTRUCTIONS,
         "remote": agentchat_mcp.REMOTE_INSTRUCTIONS,
     }
 
@@ -73,11 +74,12 @@ def test_every_call_a_topic_writes_is_a_tool_of_every_server_that_serves_it():
     pytest.importorskip("mcp")
     import agentchat_mcp
     import bagi_mcp
+    import bagi_native_mcp
 
     servers = {
         "local": (LOCAL, {tool.name for tool in bagi_mcp.server._tool_manager.list_tools()}),  # no public list outside the async protocol
         "chat": (agentchat_mcp.STDIO.guide, set(agentchat_mcp.STDIO.tools)),
-        "app": (agentchat_mcp.APP.guide, set(agentchat_mcp.APP.tools)),
+        "app": (bagi_native_mcp.APP.guide, set(bagi_native_mcp.APP.tools)),
         "remote": (agentchat_mcp.REMOTE.guide, set(agentchat_mcp.REMOTE.tools)),
     }
     for server, (profile, tools) in servers.items():
@@ -102,9 +104,10 @@ def test_the_scripts_topic_is_served_where_the_script_tools_are(profile, served)
     mcp = pytest.importorskip("mcp")
     import agentchat_mcp
     import bagi_mcp
+    import bagi_native_mcp
 
     session = bagi_mcp.session
-    server = agentchat_mcp.build_server(getattr(agentchat_mcp, profile), lambda: None)  # the guide reads no editor
+    server = agentchat_mcp.build_server(getattr(bagi_native_mcp if profile == "APP" else agentchat_mcp, profile), lambda: None)  # the guide reads no editor
 
     async def run():
         async with mcp.Client(server) as client:
@@ -195,11 +198,12 @@ def servers() -> dict:
     """The tools each server lists, by the name of its profile."""
     import agentchat_mcp
     import bagi_mcp
+    import bagi_native_mcp
 
     built = {
         "local": bagi_mcp.server,
         "chat": agentchat_mcp.build_server(agentchat_mcp.STDIO, lambda: None),
-        "app": agentchat_mcp.build_server(agentchat_mcp.APP, lambda: None),
+        "app": bagi_native_mcp.build_server(bagi_native_mcp.APP, lambda: None),
         "remote": agentchat_mcp.build_server(agentchat_mcp.REMOTE, lambda: None),
     }
     return {name: {tool.name: tool for tool in asyncio.run(server.list_tools())} for name, server in built.items()}

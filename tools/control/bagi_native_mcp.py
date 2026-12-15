@@ -1,0 +1,252 @@
+"""The editor's own MCP server as Python defines it: the tools, their instructions and the code that builds the server (tools/control/CLAUDE.md,
+"The editor's own MCP server").
+
+No Python program serves it: tools/control/export_mcp.py lists these definitions into assets/mcp/editor.json, which the editor's C++ server runs.
+The sidecar of tools/agentchat/ (its stdio server and the remote gateway) builds its own profiles over the same code and adds what only it serves,
+so this module imports nothing of it.
+
+It serves exactly the tools a profile names in bagi_native_tools.py. The content tools are those of bagi_mcp.py, called as they are, over a control
+connection of their own, made at the first call (the editor may start later) and again after a loss.
+"""
+
+import base64
+import binascii
+import functools
+import threading
+from contextvars import ContextVar
+from dataclasses import dataclass
+from typing import Any, Callable
+
+import bagi_guide
+import bagi_hints
+import bagi_mcp
+import bagi_scripts
+from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError, HandshakeError
+from bagi_native_tools import APP_TOOLS, CONTENT_TOOLS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
+from bagi_session import GameSession, SessionError
+from mcp.server.mcpserver import Image, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+
+# What the editor's activity journal calls the connection of a tool server
+CLIENT_NAME = "agentchat"
+
+NOT_REACHABLE = "the editor is not reachable at {host}:{port} ({reason}); start the editor with --control, then try again"
+
+# The scripts of the editor's own server, which does not play the game: both of its instructions say this
+_APP_SCRIPTS = "Scripts: script_guide (the API, read it first), script_list, script_read, script_write (a Luau file under assets/, on disk at once and not undone), script_reload, script_log. The game is not run from here: ask the person to press Play, then read script_log."
+
+# The editor's own MCP server, which the editor serves itself (tools/control/export_mcp.py)
+APP_INSTRUCTIONS = f"""\
+Edits the content of your running BagiEngine editor (the scene, node files, screens, configs, the sprite library) and writes its Luau scripts, through its control API.
+Call guide() first. Read (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. Each write is its own step of the editor's history and undo takes one back; save (scene_save, doc_save) only when asked.
+{_APP_SCRIPTS}
+Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture).
+Not served: image generation, the game's files, edit groups, running the game.
+"""
+
+# The editor's own chat over that server: a turn of the chat is one history step
+CHAT_INSTRUCTIONS = f"""\
+Edits the content of the running BagiEngine editor (the scene, node files, screens, configs, the sprite library) and writes its Luau scripts, through its control API.
+Call guide() first. Read (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. The edits of a turn are one step of the editor's history: the server opens it at your first edit and commits it when the turn ends or before undo, redo and the saves.
+{_APP_SCRIPTS}
+Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture).
+Not served: image generation, the game's files, running the game.
+"""
+
+
+@dataclass(frozen=True)
+class Profile:
+    """What one way of serving the tools differs in. A `remote` client has no end of a turn, so it gets no edit group (an open one would lock the scene
+    for everyone), and no long-lived notification stream."""
+
+    tools: tuple[str, ...]
+    instructions: str
+    not_reachable: str  # may name {host}, {port} and {reason}
+    guide: str  # the profile of bagi_guide.py its `guide` tool serves
+    remote: bool = False
+
+
+# What the editor's own server is generated from. Like the gateway it sees no end of a turn
+APP = Profile(APP_TOOLS, APP_INSTRUCTIONS, NOT_REACHABLE, bagi_guide.APP, remote=True)
+
+# The session of the call that runs in this thread or task
+_CALL_SESSION: ContextVar[GameSession | None] = ContextVar("native_call_session", default=None)
+
+
+class SessionRouter:
+    """Stands for `bagi_mcp.session`, the one global its tools read: the session of the running call, else the module's own. Rebinding the global per
+    link or per call would let two links of one process reach each other's editors."""
+
+    def __init__(self, own: GameSession) -> None:
+        self._own = own
+
+    def __getattr__(self, name: str) -> Any:
+        session = _CALL_SESSION.get()
+        return getattr(self._own if session is None else session, name)
+
+
+class EditorLink:
+    """The control connection of a tool server to one editor, made when a tool first needs it.
+
+    The model's program may send tool calls together and the SDK runs a tool on a worker thread, but the control connection is one request and
+    one answer at a time (BagiControlClient is not thread-safe): every tool holds `lock` for the whole call, so calls queue instead of mixing up ids.
+
+    It has no edit group: a server that owns a turn's group (the sidecar's) overrides the three hooks below."""
+
+    def __init__(self, host: str, port: int, profile: Profile = APP, client_factory: Callable[..., BagiControlClient] = BagiControlClient) -> None:
+        self.host = host
+        self.port = port
+        self.profile = profile
+        self.session = GameSession(client_name=CLIENT_NAME, client_factory=client_factory)
+        self.lock = threading.RLock()
+
+    def before_scene_write(self) -> None:
+        """Called, connected, before a tool of SCENE_WRITE_TOOLS."""
+
+    def before_group_ending(self) -> None:
+        """Called, connected, before a tool of GROUP_ENDING_TOOLS."""
+
+    def after_connect(self) -> None:
+        """Called after each new connection, which has no edit group of the earlier one."""
+
+    def ensure_connected(self) -> None:
+        """Connects when there is no connection (never made, or dropped by a loss); an editor that is not there is a ToolError that says what to do."""
+        with self.lock:
+            if self.session.is_connected:
+                return
+            try:
+                self.session.connect(self.host, self.port)
+            except (SessionError, ControlError, HandshakeError, ConnectionClosed, OSError) as error:
+                raise ToolError(self.profile.not_reachable.format(host=self.host, port=self.port, reason=error)) from error
+            self.after_connect()
+
+    def call(self, method: str, params: dict[str, Any]) -> Any:
+        """A control call that connects again after a loss, for a tool that has to end what it began."""
+        self.ensure_connected()
+        return self.session.call(method, params)
+
+    def close(self) -> None:
+        """Waits for a tool that is still running."""
+        with self.lock:
+            self.session.close()
+
+
+def served(current_link: Callable[[], EditorLink], tool: Callable[..., Any], name: str) -> Callable[..., Any]:
+    """The tool as the server serves it: on the link of this call, connected first and, for the tools named in bagi_native_tools.py, with the link's
+    turn group hooks run first. It keeps the signature and the docstring, so the model sees the schema of the tool."""
+
+    @functools.wraps(tool)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        link = current_link()
+        with link.lock:
+            routed = _CALL_SESSION.set(link.session)
+            try:
+                link.ensure_connected()
+                if name in SCENE_WRITE_TOOLS:
+                    link.before_scene_write()
+                elif name in GROUP_ENDING_TOOLS:
+                    link.before_group_ending()
+                return tool(*args, **kwargs)
+            except ToolError as error:
+                if link.profile.remote and not link.session.is_connected:  # lost during the call: the reason is about the gateway's side
+                    raise ToolError(link.profile.not_reachable) from error
+                raise
+            finally:
+                _CALL_SESSION.reset(routed)
+
+    return wrapper
+
+
+def reports_refusals(tool: Callable[..., Any], also: tuple[type[Exception], ...] = ()) -> Callable[..., Any]:
+    """The tool with every refusal of a rule or of the editor turned into a ToolError that says `code: message` and, for a known code, what to do.
+    `also` names the refusals of a tool this module does not know."""
+
+    @functools.wraps(tool)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return tool(*args, **kwargs)
+        except (ControlError, SessionError, bagi_guide.GuideError, *also) as error:
+            raise ToolError(bagi_hints.explain(error)) from error
+
+    return wrapper
+
+
+def link_call(current_link: Callable[[], EditorLink]) -> Callable[[str, dict[str, Any]], Any]:
+    """`call(method, params)` on the link of the running tool call."""
+    return lambda method, params: current_link().session.call(method, params)
+
+
+def make_script_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
+    """`script_guide` over the link's control calls; the logic is bagi_scripts.py's."""
+
+    call = link_call(current_link)
+
+    @reports_refusals
+    def script_guide(type: str = "") -> str:
+        """The guide of the Luau script API of this game; read it before you write a script.
+
+        With no type: how a script runs, a worked example, and the roots, global events and components this game has, with their fields.
+        type: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
+        """
+        return bagi_scripts.script_guide(call, type)
+
+    return {"script_guide": script_guide}
+
+
+def make_context_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
+    """The two context tools, control methods of the same names called as they are."""
+
+    call = link_call(current_link)
+
+    @reports_refusals
+    def editor_selection() -> dict[str, Any]:
+        """What the person has selected in the Scene Editor: {scene, count, truncated, primary, nodes: [{id, path, name, components}], uiElement}.
+
+        `path` is an address the scene tools take; `primary` is the node the person means by "this"; `uiElement` is the element selected in UI elements. count 0 is no selection.
+        """
+        return call("editor_selection", {})
+
+    @reports_refusals
+    def viewport_screenshot(max_size: int = 1024) -> Image:
+        """A picture of the Viewport: what the game draws in the scene being edited, without the editor's gizmos, outlines or panels.
+
+        max_size: the longer side is shrunk to at most this many pixels (16 to 4096). Refused with viewport_not_shown when the Viewport is closed or off the screen.
+        """
+        answer = call("viewport_screenshot", {"maxSize": max_size})
+        try:
+            return Image(data=base64.b64decode(answer["png_base64"], validate=True), format="png")
+        except (KeyError, TypeError, ValueError, binascii.Error) as error:
+            raise ToolError("the editor's picture of the Viewport could not be read") from error
+
+    return {"editor_selection": editor_selection, "viewport_screenshot": viewport_screenshot}
+
+
+def make_guide_tool(profile: str) -> Callable[..., str]:
+    """The `guide` tool over the topics of one profile of bagi_guide.py."""
+
+    @reports_refusals
+    def guide(topic: str = "start") -> str:
+        """How to use these tools; read it first. No topic: what the engine is, the workflow and the list of topics.
+
+        topic: "content", "bindings" and the others the start topic lists.
+        """
+        return bagi_guide.read(topic, profile)
+
+    return guide
+
+
+def build_server(profile: Profile, current_link: Callable[[], EditorLink], extra_tools: dict[str, Callable[..., Any]] | None = None) -> MCPServer:
+    """The server of a profile. `current_link` answers, on the thread that runs a tool, the link of that call. `extra_tools` are the tools of the
+    profile that this module does not define (the sidecar's), by name."""
+    if not isinstance(bagi_mcp.session, SessionRouter):
+        bagi_mcp.session = SessionRouter(bagi_mcp.session)
+    server = MCPServer(SERVER_NAME, instructions=profile.instructions, subscriptions=False if profile.remote else None)
+    own_tools = {**make_script_tools(current_link), **make_context_tools(current_link), **(extra_tools or {})}
+    guide = make_guide_tool(profile.guide)
+    for name in profile.tools:
+        if name in GUIDE_TOOLS:
+            server.add_tool(guide, name=name)  # not `served`: it reads no editor
+            continue
+        tool = getattr(bagi_mcp, name) if name in CONTENT_TOOLS else own_tools[name]
+        server.add_tool(served(current_link, tool, name), name=name)
+    return server
