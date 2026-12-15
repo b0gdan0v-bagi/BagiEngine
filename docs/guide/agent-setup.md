@@ -169,6 +169,8 @@ export BAGI_MCP_TOKEN=YOUR_TOKEN
 
 Then start the agent in that folder. The address has a default, so only the token is needed when the editor listens on 8767.
 
+You can skip the export: **View > Terminal** opens a shell in the project folder with `BAGI_MCP_URL` and `BAGI_MCP_TOKEN` already set, and a token made for that shell. Start `claude` or `opencode` there and it finds the editor through the project's file. Press **Start MCP** in the Chat panel first: with the server off the shell has no variables, the panel says so, and **Restart** starts the shell again once the server is on. The Terminal works on macOS and Linux; there is no Windows version yet.
+
 A token from **Copy setup** works until you press **Stop MCP** or close the editor. A token that survives a restart is the one in the file `mcp-token` (the folder is in the table above). Put this line in your shell profile and treat it as a password, like the file:
 
 <!-- illustration: the folder is the one of your system, see the table above -->
