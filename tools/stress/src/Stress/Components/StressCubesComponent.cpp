@@ -63,6 +63,7 @@ namespace BECore::Stress {
 
     void StressCubesComponent::Build(uint32_t count, const StressSettings& settings) {
         _stage.SetCullingEnabled(!settings.noCulling);
+        _stage.ApplyPost(settings.post);
         Scene3D& scene = _stage.GetScene();
         scene.camera.position = kCameraPosition;
         scene.camera.target = kCameraTarget;

@@ -6,6 +6,7 @@
 #include <BECore/Renderer/Render3D/Scene3D.h>
 #include <BECore/Types/Types.h>
 #include <Events/SubscriptionHolder.h>
+#include <Stress/StressSettings.h>
 #include <cstdint>
 
 namespace BECore {
@@ -15,7 +16,8 @@ namespace BECore {
 namespace BECore::Stress {
 
     /**
-     * @brief What a 3D scene of the stress app holds on a renderer: the 3D renderer, the Scene3D, the unit cube mesh and the checker texture.
+     * @brief What a 3D scene of the stress app holds on a renderer: the 3D renderer, the Scene3D, the unit cube mesh, the checker texture and, for
+     * `--stress-post=lut`, the colour table.
      *
      * All of it belongs to the renderer it was made for. It goes, after WaitIdle(), for another renderer, with this object and on the
      * application's clean-up (ReleaseAtCleanUp()), the instances of the scene with it: an owner that finds GetScene() without instances fills
@@ -37,6 +39,10 @@ namespace BECore::Stress {
         void SetCullingEnabled(bool enabled) {
             _renderer3D.SetCullingEnabled(enabled);
         }
+
+        /// Sets `Scene3D::post` to the steps of @p post, making the colour table on the renderer when it asks for one (once per renderer); a table
+        /// the renderer does not make is logged and the grade is left out
+        void ApplyPost(const StressPost& post);
 
         /// Draws the scene into the whole output over what is there; a failure is logged and not tried again on this renderer
         void Render(IRenderer& renderer, PoolString passName);
@@ -63,6 +69,7 @@ namespace BECore::Stress {
         Scene3D _scene;
         IntrusivePtr<Mesh> _mesh;
         IntrusivePtr<ITexture> _checker;
+        IntrusivePtr<ITexture> _lut;
         uint64_t _rendererId = 0;  // the renderer Make() was last tried on; 0 is never an id
         bool _cleanedUp = false;
     };

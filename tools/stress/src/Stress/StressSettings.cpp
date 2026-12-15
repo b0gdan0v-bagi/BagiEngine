@@ -17,6 +17,11 @@ namespace BECore::Stress {
         constexpr StringView kPhysicsModeNames[] = {"settled", "shaken"};
         constexpr StringView kPhysicsShapeNames[] = {"sphere", "box", "capsule", "hull", "mixed"};
         constexpr StringView kPhysicsFloorNames[] = {"box", "mesh"};
+        // The steps of StressPost in the order of its members, then `all`
+        constexpr StringView kPostNames[] = {"tonemap", "bloom", "fxaa", "lut", "vignette", "all"};
+        constexpr size_t kPostAll = 5;
+        constexpr char kPostSeparator = ',';
+        constexpr StringView kNoPostText = "none";
 
         // The tables are indexed by the enum value (ToFlagValue, Parse*): a value added to an enum without a name would read past the end
         static_assert(std::size(kSceneNames) == EnumUtils<StressScene>::Count());
@@ -96,6 +101,32 @@ namespace BECore::Stress {
             return line.FindValue(flag) ? Optional(FlagError(flag, "is a flag without a value")) : std::nullopt;
         }
 
+        /// Reads the comma list of `--stress-post` into @p target when the flag is there; an error when it is wrong
+        Optional<String> ReadPost(const CommandLine& line, StringView flag, StressPost& target) {
+            const auto value = line.FindValue(flag);
+            if (!value) {
+                return line.HasFlag(flag) ? Optional(FlagError(flag, "needs a value")) : std::nullopt;
+            }
+            StressPost post;
+            bool* const steps[] = {&post.tonemap, &post.bloom, &post.fxaa, &post.lut, &post.vignette};
+            static_assert(std::size(steps) == kPostAll, "a name of kPostNames for each step, then `all`");
+            for (size_t begin = 0; begin <= value->size();) {
+                const size_t end = std::min(value->find(kPostSeparator, begin), value->size());
+                const StringView name = value->substr(begin, end - begin);
+                const auto index = IndexOf(kPostNames, name);
+                if (!index) {
+                    return FlagError(flag, Format("'{}' is not one of: {}", name, JoinNames(kPostNames)));
+                }
+                for (size_t step = 0; step < std::size(steps); ++step) {
+                    *steps[step] = *steps[step] || *index == step || *index == kPostAll;
+                }
+                begin = end + 1;
+            }
+            post.tonemap = true;
+            target = post;
+            return std::nullopt;
+        }
+
         /// Reads the choice of a valued flag into @p target when the flag is there; an error when it is wrong
         template <typename E, size_t N>
         Optional<String> ReadChoice(const CommandLine& line, StringView flag, const StringView (&names)[N], E& target) {
@@ -129,6 +160,7 @@ namespace BECore::Stress {
             CheckBareFlag(commandLine, StressFlags::kNoShadow),
             CheckBareFlag(commandLine, StressFlags::kNoCulling),
             CheckBareFlag(commandLine, StressFlags::kLod),
+            ReadPost(commandLine, StressFlags::kPost, settings.post),
             ReadNumber(commandLine, StressFlags::kAtlases, kMinAtlases, kMaxAtlases, settings.atlases),
             ReadChoice(commandLine, StressFlags::kLanguage, kLanguageNames, settings.language),
             ReadNumber(commandLine, StressFlags::kSpriteSize, 1, kMaxSpriteSize, settings.load.spriteSize),
@@ -170,6 +202,21 @@ namespace BECore::Stress {
 
     StringView ToFlagValue(StressLanguage language) {
         return kLanguageNames[static_cast<size_t>(language)];
+    }
+
+    String ToFlagValue(const StressPost& post) {
+        const bool steps[] = {post.tonemap, post.bloom, post.fxaa, post.lut, post.vignette};
+        String text;
+        for (size_t step = 0; step < std::size(steps); ++step) {
+            if (!steps[step]) {
+                continue;
+            }
+            if (!text.empty()) {
+                text.push_back(kPostSeparator);
+            }
+            text.append(kPostNames[step].data(), kPostNames[step].size());
+        }
+        return text.empty() ? String(kNoPostText.data(), kNoPostText.size()) : text;
     }
 
     bool IsLoadIn3D(StressScene scene) {
