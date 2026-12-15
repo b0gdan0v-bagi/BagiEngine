@@ -31,7 +31,7 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | `ccache` | shared cache hits |
 | `runlog` | `runlog.py build\|test`: a build or ctest as usual, recorded in the todo store (slow targets, cache misses, flaky tests) |
 | `sweep` | `build_sweep.py`: old and stale `build/<preset>` folders of the checkouts, workers and games: dry run, then `--apply` |
-| `export` | a package of a game that runs by itself, desktop or web; a game's macOS app (`--app --game`); the macOS app or Windows folder of the editor (`--app`) |
+| `export` | a package of a game that runs by itself, desktop or web; a game's macOS app (`--app --game`) and the publish of its zip (`app_target.py`); the macOS app or Windows folder of the editor (`--app`) |
 | `web` | the browser build |
 | `webedit` | the edits package of a browser editor and the tool that applies it to a game's checkout |
 | `mobile` | `android_apk.py`: the APK of a game from an `android-*` build, and a run on a device or the emulator |
