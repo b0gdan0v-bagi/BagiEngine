@@ -48,6 +48,9 @@ namespace BECore::Fuzz {
     /// The seeds of shader_binary (FuzzShaderSeeds.cpp); MakeGeneratedSeeds adds them to its own
     void AddShaderSeeds(Vector<FuzzSeedFile>& seeds);
 
+    /// The seeds of http_response (FuzzHttpSeeds.cpp): an answer of every shape the reader tells apart
+    void AddHttpResponseSeeds(Vector<FuzzSeedFile>& seeds);
+
     /// The seeds of script_call (FuzzScriptSeeds.cpp); those of script_source are script files of their own
     void AddScriptSeeds(Vector<FuzzSeedFile>& seeds);
 

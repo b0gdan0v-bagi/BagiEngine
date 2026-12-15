@@ -25,6 +25,7 @@ Built only with `ENGINE_WITH_REMOTE_CONTROL` (default ON, OFF on the web); witho
 | `HttpRequest` | one HTTP/1.1 request without a socket: `ParseHttpRequestHead()`, the local policy (`HttpLocalPolicy`, `CheckLocalRequest()`), `HttpRequestReader` over the bytes as they arrive, `IsSameSecret()` |
 | `HttpResponse` | `HttpResponse`, `HttpError`, `BuildHttpResponse()` |
 | `HttpServer` | the server over them ("The local HTTP server") |
+| `HttpClientMessage` | an HTTP/1.1 client's two messages without a socket: `BuildHttpRequest()` and `HttpResponseReader` over the bytes as they arrive ("The client's messages") |
 | `McpServer` | `HttpServer`, `BECore/Mcp` and the control service together, and the token ("The editor's MCP server") |
 | `WebSocketClient` | `Open(url, settings)`, `SendText()`, `Close()`, `Abort()`, `PollEvent()`; limits in `WebSocketClientSettings`; without a TLS backend `wss://` is refused with an error starting `tls_unsupported`; every event it queues is followed by `WakeMainLoop()`, so a main loop that sleeps polls it (`BECore/Time/CLAUDE.md`, "Wakes") |
 | `Tls/` | `ITlsStream`, `ClientStream`, the backends: `Tls/CLAUDE.md` |
@@ -51,6 +52,13 @@ For a tool of this machine that speaks HTTP (an agent's MCP client). Unlike the 
 - **Framing is strict** (CR LF only, one `Content-Length`, no `Transfer-Encoding`, no folded or repeated headers that count): one connection carries one request, so whatever follows the body is never read as another.
 - **Threads:** an accept thread and one thread per connection; the handler's `answer()` runs on the latter and may block. The accept thread also cuts a connection that does not take its answer in time. Over the connection limit a client gets a 503 on a thread of its own, and beyond as many of those it is closed without an answer, so the accept loop never waits for a client.
 - **Stop with a waiting handler:** a handler usually waits for the main thread, which is the one that stops the server. So `Stop()` calls the handler's `wake()` before it joins, and `wake()` has to stay in force for a wait that begins afterwards.
+
+## The client's messages
+
+`HttpClientMessage` is what an HTTP client writes and reads. The answer is a stranger's: the reader is as strict as `ParseHttpRequestHead()` and holds nothing beyond its limits (the `kMaxHttpResponse*` constants; the body limit is its owner's).
+
+- **The token has one place:** `HttpClientRequest::bearerToken` becomes `Authorization: Bearer`. A free header of that name, or of one the writer writes itself, is an error, and so is a control character in any text, so no error sentence or log line that quotes headers can hold it.
+- **Failed:** every `3xx` but `304` (no redirect is followed), a `Content-Encoding` other than identity (nothing decompresses), two different lengths, a `Content-Length` with a `Transfer-Encoding`. `204` and `304` have no body whatever their headers say; a body with no length ends with the stream (`Finish()`). A body over the limit is `TooLarge` when announced or seen. The result does not depend on how the bytes are cut into `Feed()` calls (`tests/Fuzz/CLAUDE.md`). An error sentence never repeats a text of the server.
 
 ## The editor's MCP server
 
@@ -105,6 +113,6 @@ Clients (Python client, MCP server, smoke and scenario tests): `tools/control/CL
 
 ## Tests
 
-`tests/BECore/`: `Sha1Test`, `WebSocketHandshakeTest`, `WebSocketFrameTest` (pure), `SocketTest`, `HttpRequestTest` (pure), `HttpServerTest`, `McpServerTest` (`HttpTestClient.h` is their raw client), `WebSocketListenerTest`, `WebSocketClientTest`, `WebSocketServerTest` (on free ports; `WebSocketTestClient.h` is the shared raw client), `Tls/` (`Tls/CLAUDE.md`); the `wss://` cases of `WebSocketClientTest` run over the fake TLS backend. `WebSocketServerTest`'s thread plays the main thread and calls `Drain()` while it waits.
+`tests/BECore/`: `Sha1Test`, `WebSocketHandshakeTest`, `WebSocketFrameTest` (pure), `SocketTest`, `HttpRequestTest` (pure), `HttpClientMessageTest` (pure), `HttpServerTest`, `McpServerTest` (`HttpTestClient.h` is their raw client), `WebSocketListenerTest`, `WebSocketClientTest`, `WebSocketServerTest` (on free ports; `WebSocketTestClient.h` is the shared raw client), `Tls/` (`Tls/CLAUDE.md`); the `wss://` cases of `WebSocketClientTest` run over the fake TLS backend. `WebSocketServerTest`'s thread plays the main thread and calls `Drain()` while it waits.
 
 **Not yet run on Windows:** the client and `AnyAddress` / peer-address paths of `Socket.cpp`, `WebSocketClient`, `WebSocketListener` / `WebSocketConnection` and the room server; never checked there: `smoke.py --window` and the Vulkan backend. Schannel: `Tls/CLAUDE.md`.
