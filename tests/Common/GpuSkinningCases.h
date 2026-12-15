@@ -60,6 +60,9 @@ namespace BECore::Tests::GpuPass {
             device->SetPipeline(*pipeline);
             device->SetTexture(0, *white);
             device->SetTexture(1, *white);  // a normal map at a scale of 0
+            for (uint32_t slot = 2; slot <= 4; ++slot) {
+                device->SetTexture(slot, *white);  // the metallic-roughness, occlusion and emissive maps: the factors alone
+            }
         }
 
         static FrameConstants LightFacing(const Vec3& toLight) {

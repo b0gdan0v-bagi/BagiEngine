@@ -90,3 +90,19 @@ float3 PbrAmbientResponse(PbrSurface surface, float3 normal, float3 toViewer) {
     const float2 fit = PbrEnvBrdf(surface.roughness, dot(normal, toViewer));
     return PbrDiffuseColor(surface) + PbrSpecularF0(surface) * fit.x + float3(fit.y, fit.y, fit.y);
 }
+
+// The metallic and the roughness a surface takes from its factors and a texel of the metallic-roughness map: roughness is green, metallic
+// blue, red is not read (PbrMetallicRoughness of PbrShading.h)
+float2 PbrMetallicRoughness(float metallicFactor, float roughnessFactor, float3 texel) {
+    return float2(metallicFactor * texel.b, roughnessFactor * texel.g);
+}
+
+// The share of the ambient light an occlusion map lets through (PbrOcclusion of PbrShading.h): multiply the ambient response by it, nothing else
+float PbrOcclusion(float strength, float texelRed) {
+    return 1.0 + strength * (texelRed - 1.0);
+}
+
+// What an emissive map gives off: the factor times the texel per channel (PbrEmission of PbrShading.h)
+float3 PbrEmission(float3 emissiveFactor, float3 texel) {
+    return emissiveFactor * texel;
+}

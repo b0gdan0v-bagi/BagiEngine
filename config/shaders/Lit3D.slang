@@ -1,7 +1,8 @@
 // The lit pipeline of Renderer3D (the ShaderId "Lit3D"), and with SHADOWED defined the one that reads a shadow map ("Lit3DShadowed"): one
 // source for every GPU backend. With INSTANCED ("Lit3DInstanced", "Lit3DShadowedInstanced") what the Draw block holds comes per instance,
 // as InstanceData, and there is no Draw block. With SURFACE besides INSTANCED ("Lit3DSurfaceInstanced", "Lit3DSurfaceShadowedInstanced") the
-// surface has a normal map, may be cut out by its alpha and has two sides: params of InstanceData says how. With SKINNED besides both
+// surface has a normal map and the maps of the metallic-roughness model (metallic-roughness, occlusion, emissive), may be cut out by its
+// alpha and has two sides: params of InstanceData says how. With SKINNED besides both
 // ("Lit3DSkinned", with SHADOWED too "Lit3DSkinnedShadowed") the vertices are SkinnedVertex3D and follow the joint matrices of a storage buffer.
 // With INSTANCED the point and spot lights of each instance are added to the light (LocalLights.slangh), and the surface is shaded with the
 // metallic-roughness model of Pbr.slangh, whose factors come per instance; without it the light is Lambert's alone.
@@ -53,11 +54,18 @@ BAGI_TEXTURE(0) Sampler2D baseColor;
 BAGI_TEXTURE(1) Sampler2D shadowMap;  // the stored depth in r, unfiltered
 #endif
 #ifdef SURFACE
-// Behind the others: Metal numbers the textures in declaration order, which must be the order of the slots
+// Behind the others: Metal numbers the textures in declaration order, which must be the order of the slots. Every map has its slot and a
+// white texture stands in for a missing one.
 #ifdef SHADOWED
 BAGI_TEXTURE(2) Sampler2D normalMap;
+BAGI_TEXTURE(3) Sampler2D metallicRoughnessMap;  // a data texture: green roughness, blue metallic
+BAGI_TEXTURE(4) Sampler2D occlusionMap;          // a data texture: red
+BAGI_TEXTURE(5) Sampler2D emissiveMap;           // a colour texture, decoded to linear by the sampler
 #else
 BAGI_TEXTURE(1) Sampler2D normalMap;
+BAGI_TEXTURE(2) Sampler2D metallicRoughnessMap;
+BAGI_TEXTURE(3) Sampler2D occlusionMap;
+BAGI_TEXTURE(4) Sampler2D emissiveMap;
 #endif
 #endif
 
@@ -83,7 +91,7 @@ struct VertexInput {
 #endif
 #ifdef INSTANCED
     [[vk::location(12)]] float4 lights : TEXCOORD8;  // the indices of its local lights, two to a float
-    [[vk::location(13)]] float4 pbr : TEXCOORD9;       // x: metallic, y: roughness
+    [[vk::location(13)]] float4 pbr : TEXCOORD9;       // x: metallic, y: roughness, z: the occlusion strength
     [[vk::location(14)]] float4 emissive : TEXCOORD10;  // xyz: linear
 #endif
 };
@@ -219,6 +227,10 @@ float4 fsMain(VertexOutput input) : SV_Target {
     float alpha = texel.a * tint.a;
 #ifdef SURFACE
     float3 normal = MappedNormal(surface, input.world, input.uv, normalMap.Sample(input.uv).rgb, input.params.y);
+    // With the normal map, before the discard: a sample needs the derivatives of the neighbours
+    const float3 metallicRoughnessTexel = metallicRoughnessMap.Sample(input.uv).rgb;
+    const float occlusionTexel = occlusionMap.Sample(input.uv).r;
+    const float3 emissiveTexel = emissiveMap.Sample(input.uv).rgb;
     // The back of a surface is lit from its own side
     if (!frontFace) {
         surface = -surface;
@@ -242,10 +254,20 @@ float4 fsMain(VertexOutput input) : SV_Target {
     const float shadow = 1.0;
 #endif
 #ifdef INSTANCED
-    const PbrSurface pbr = MakePbrSurface(texel.rgb * tint.rgb, input.pbr.x, input.pbr.y);
+#ifdef SURFACE
+    const float2 metallicRoughness = PbrMetallicRoughness(input.pbr.x, input.pbr.y, metallicRoughnessTexel);
+    // The occlusion dims the ambient light alone, as glTF says: not the sun, the local lights or the emission
+    const float occlusion = PbrOcclusion(input.pbr.z, occlusionTexel);
+    const float3 emission = PbrEmission(input.emissive.rgb, emissiveTexel);
+#else
+    const float2 metallicRoughness = input.pbr.xy;
+    const float occlusion = 1.0;
+    const float3 emission = input.emissive.rgb;
+#endif
+    const PbrSurface pbr = MakePbrSurface(texel.rgb * tint.rgb, metallicRoughness.x, metallicRoughness.y);
     const float3 toViewer = normalize(frame.cameraPosition.xyz - input.world);
     // The shadow is the sun's alone
-    float3 color = input.emissive.rgb + PbrAmbientResponse(pbr, normal, toViewer) * frame.lit.ambientColor.rgb +
+    float3 color = emission + PbrAmbientResponse(pbr, normal, toViewer) * (frame.lit.ambientColor.rgb * occlusion) +
                    PbrLightResponse(pbr, normal, toViewer, frame.lit.lightDirection.xyz) * (frame.lit.lightColor.rgb * shadow);
     BAGI_ADD_LOCAL_LIGHTS_PBR(color, frame.localLights, input.lights, input.params.w, input.world, pbr, toViewer, normal);
     return float4(color, alpha);

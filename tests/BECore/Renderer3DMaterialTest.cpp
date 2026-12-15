@@ -414,6 +414,32 @@ namespace BECore::Tests {
         EXPECT_NE(f.Lit()[0]->textures[1], bumps.Get());
     }
 
+    TEST(Renderer3DMaterialTest, AShaderOfItsOwnGetsTheMapsByTheirNamesAndOneThatAsksForNoneStillDraws) {
+        MaterialFixture f;
+        AddShader("R3dMapped", false, false, {"emissiveMap", "baseColor", "occlusionMap", "metallicRoughnessMap"});
+        const IntrusivePtr<MaterialResource> mapped = MakeMaterial("R3dMapped");
+        const IntrusivePtr<ITexture> emissive = New<RecordedTexture>(Vector<uint8_t>(4, 1), 1u, 1u);
+        const IntrusivePtr<ITexture> occlusion = New<RecordedTexture>(Vector<uint8_t>(4, 2), 1u, 1u);
+        const IntrusivePtr<ITexture> metallicRoughness = New<RecordedTexture>(Vector<uint8_t>(4, 3), 1u, 1u);
+        Material surface = f.SurfaceOf(mapped);
+        surface.emissiveMap = emissive;
+        surface.occlusionMap = occlusion;
+        surface.metallicRoughnessMap = metallicRoughness;
+        f.Add(surface);
+        // A shader that declares only the colour is drawn, whatever maps the instance has
+        const IntrusivePtr<MaterialResource> plain = MakeMaterial(kPlain);
+        Material other = f.SurfaceOf(plain);
+        other.occlusionMap = occlusion;
+        f.Add(other);
+        f.Render();
+
+        ASSERT_EQ(f.Lit().size(), 2u);
+        EXPECT_EQ(f.Lit()[0]->textures[0], emissive.Get());
+        EXPECT_EQ(f.Lit()[0]->textures[2], occlusion.Get());
+        EXPECT_EQ(f.Lit()[0]->textures[3], metallicRoughness.Get());
+        EXPECT_NE(f.Lit()[1]->textures[0], nullptr);
+    }
+
     TEST(InstanceBatchesMaterialTest, AMaterialWithItsOwnPipelineIsADrawOfItsOwnAndTheShadowPassTakesNoNotice) {
         MaterialFixture f;
         const IntrusivePtr<MaterialResource> water = MakeMaterial(kWater);

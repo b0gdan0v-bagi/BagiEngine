@@ -1,3 +1,4 @@
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/IRenderTarget.h>
@@ -6,6 +7,7 @@
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/ShaderInterface.h>
+#include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/ShaderTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingGpuDevice.h>
@@ -1171,6 +1173,34 @@ namespace BECore::Tests {
             EXPECT_TRUE(ValidatePipelineDesc(desc)) << desc.shader.CStr();
             const GpuValidation valid = ValidatePipelineShader(desc, *declared);
             EXPECT_TRUE(valid.has_value()) << desc.shader.CStr() << ": " << (valid ? "" : valid.error().c_str());
+        }
+    }
+
+    TEST(GpuInterfaceStorageTest, TheSurfaceShadersDeclareTheirMapsBehindTheColourAndTheShadowInTheOrderOfTheSlots) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        EngineEnvironment::EnsureCoreServices();
+        const Vector<String> maps{"normalMap", "metallicRoughnessMap", "occlusionMap", "emissiveMap"};
+        struct Case {
+            ShaderId shader;
+            bool shadowed;
+            bool surface;
+        };
+        const Array<Case, 6> cases{Case{ShaderIds::lit3DInstanced, false, false},       Case{ShaderIds::lit3DShadowedInstanced, true, false},
+                                   Case{ShaderIds::lit3DSurfaceInstanced, false, true}, Case{ShaderIds::lit3DSurfaceShadowedInstanced, true, true},
+                                   Case{ShaderIds::lit3DSkinned, false, true},          Case{ShaderIds::lit3DSkinnedShadowed, true, true}};
+        for (const Case& test : cases) {
+            SCOPED_TRACE(test.shader.CStr());
+            const CompiledShader* compiled = CoreManager::GetShaderLibrary().Find(test.shader);
+            ASSERT_NE(compiled, nullptr);
+            Vector<String> wanted{"baseColor"};
+            if (test.shadowed) {
+                wanted.push_back("shadowMap");
+            }
+            if (test.surface) {
+                wanted.insert(wanted.end(), maps.begin(), maps.end());
+            }
+            EXPECT_EQ(compiled->reflection.textureNames, wanted);
+            EXPECT_EQ(compiled->reflection.textureSlots, wanted.size());
         }
     }
 

@@ -81,7 +81,11 @@ namespace BECore::Tests::GpuPass {
         void Draw(const Mesh& mesh, const InstanceData& instance, ITexture& base, ITexture& normals) const {
             const GpuFrameInstances block = device->AddFrameInstances(BytesOf(instance), sizeof(InstanceData));
             device->SetTexture(0, base);
-            device->SetTexture(shadowed ? 2 : 1, normals);
+            const uint32_t normalSlot = shadowed ? 2 : 1;
+            device->SetTexture(normalSlot, normals);
+            for (uint32_t slot = normalSlot + 1; slot <= normalSlot + 3; ++slot) {
+                device->SetTexture(slot, *white);  // the metallic-roughness, occlusion and emissive maps: the factors alone
+            }
             device->SetVertexBuffer(mesh.GetVertexBuffer());
             device->SetIndexBuffer(mesh.GetIndexBuffer(), Mesh::GetIndexType());
             device->SetFrameInstances(block, 0);

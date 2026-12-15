@@ -70,7 +70,7 @@ Each declares what `config/shaders/Lit3D.slang` compiled the same way does, as f
 - vertex inputs at the locations of `Vertex3D` and `InstanceData`, in a `Skinned` one those of `SkinnedVertex3D` and the joint storage of `Skinning.slangh`;
 - a fragment stage;
 - the material block, the same in every member: the values are laid out by `<name>`. Its type is `DrawConstants` (`../Shader/CLAUDE.md`);
-- textures, bound by their names in any slots: `shadowMap` gets the shadow map; a name the material does not set takes the instance's `texture` or `normalMap` for `baseColor` and `normalMap`, else white.
+- textures, bound by their names in any slots: `shadowMap` gets the shadow map; a name the material does not set takes the instance's `texture` for `baseColor` and the instance's own map for `normalMap`, `metallicRoughnessMap`, `occlusionMap` and `emissiveMap` (the lit surface's textures: `SurfaceTextureNames`), else white. A shader that declares none of these names still draws.
 
 `tests/Common/GpuMaterialCases.h` is a worked example: a surface shader with its descriptor and material, drawn by every GPU backend.
 

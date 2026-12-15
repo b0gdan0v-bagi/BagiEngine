@@ -738,6 +738,12 @@ namespace BECore::Tests {
             const ITexture* white = f.device->draws[lit].textures[0];
             EXPECT_EQ(f.device->draws[lit + 1].textures[normalSlot], normals.Get());
             EXPECT_EQ(f.device->draws[lit + 2].textures[normalSlot], white);
+            // A surface draw binds every slot of its shader, the white texture standing in for a map it has none of
+            for (const size_t draw : {lit + 1, lit + 2}) {
+                for (size_t slot = normalSlot + 1; slot <= normalSlot + 3; ++slot) {
+                    EXPECT_EQ(f.device->draws[draw].textures[slot], white) << draw << " slot " << slot;
+                }
+            }
         }
         // The white texture once; both sets of pipelines are kept
         EXPECT_EQ(f.renderer.texturesCreated, 1u);
@@ -748,6 +754,47 @@ namespace BECore::Tests {
         f.renderer3D.Reset();
         ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
         EXPECT_EQ(f.device->pipelinesCreated, 11u);
+    }
+
+    TEST(Renderer3DSurfaceTest, EachMapOfASurfaceLandsInItsSlotWithOrWithoutTheShadowMap) {
+        Renderer3DFixture f;
+        const Array<uint8_t, 4> pixel = {1, 2, 3, 4};
+        const IntrusivePtr<ITexture> normals = f.renderer.CreateDataTexture(pixel.data(), 1, 1);
+        const IntrusivePtr<ITexture> metallicRoughness = f.renderer.CreateDataTexture(pixel.data(), 1, 1);
+        const IntrusivePtr<ITexture> occlusion = f.renderer.CreateDataTexture(pixel.data(), 1, 1);
+        const IntrusivePtr<ITexture> emissive = f.renderer.CreateTexture(pixel.data(), 1, 1);
+        const IntrusivePtr<Mesh> onlyOne = Mesh::Create(*f.device, MakeUnitCube());
+        const IntrusivePtr<Mesh> every = Mesh::Create(*f.device, MakeUnitCube());
+        f.scene.instances.push_back(MeshInstance{onlyOne.Get(), Material{.emissiveMap = emissive}, Mat4::Identity()});
+        f.scene.instances.push_back(
+            MeshInstance{every.Get(), Material{.normalMap = normals, .metallicRoughnessMap = metallicRoughness, .occlusionMap = occlusion, .emissiveMap = emissive}, Mat4::Identity()});
+
+        for (const bool shadowed : {true, false}) {
+            SCOPED_TRACE(shadowed ? "shadowed" : "unshadowed");
+            f.scene.light.shadow.reset();
+            if (shadowed) {
+                f.scene.light.shadow = TestShadow();
+            }
+            f.device->draws.clear();
+            ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+            EXPECT_TRUE(f.device->errors.empty());
+
+            // The surface draws are the last two; a shadow pass, when there is one, comes before
+            ASSERT_GE(f.device->draws.size(), 2u);
+            const RecordedDraw& first = f.device->draws[f.device->draws.size() - 2];
+            const RecordedDraw& second = f.device->draws.back();
+            const size_t firstMap = shadowed ? 2 : 1;
+            const ITexture* white = first.textures[0];
+            EXPECT_EQ(first.textures[firstMap], white);
+            EXPECT_EQ(first.textures[firstMap + 1], white);
+            EXPECT_EQ(first.textures[firstMap + 2], white);
+            EXPECT_EQ(first.textures[firstMap + 3], emissive.Get());
+            EXPECT_EQ(second.textures[firstMap], normals.Get());
+            EXPECT_EQ(second.textures[firstMap + 1], metallicRoughness.Get());
+            EXPECT_EQ(second.textures[firstMap + 2], occlusion.Get());
+            EXPECT_EQ(second.textures[firstMap + 3], emissive.Get());
+            EXPECT_EQ(second.depthTextures[1] != nullptr, shadowed);
+        }
     }
 
     TEST(Renderer3DSurfaceTest, ARefusedSurfacePipelineRecordsNothing) {

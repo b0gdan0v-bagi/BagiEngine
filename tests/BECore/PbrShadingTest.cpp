@@ -168,6 +168,41 @@ namespace BECore::Tests {
         EXPECT_LE(PbrAmbientResponse(Mirrorlike(0.0f), kUp, kUp).x, 1.0f + kEnergyMargin);
     }
 
+    TEST(PbrShadingTest, AWhiteTexelLeavesTheFactorsAndTheMapMultipliesThem) {
+        const Vec2 white = PbrMetallicRoughness(0.5f, 0.8f, {1.0f, 1.0f, 1.0f});
+        EXPECT_NEAR(white.x, 0.5f, kNear);
+        EXPECT_NEAR(white.y, 0.8f, kNear);
+
+        // glTF: roughness in green, metallic in blue, red is not read
+        const Vec2 mapped = PbrMetallicRoughness(0.5f, 0.8f, {0.123f, 0.5f, 0.25f});
+        EXPECT_NEAR(mapped.x, 0.125f, kNear);
+        EXPECT_NEAR(mapped.y, 0.4f, kNear);
+        EXPECT_EQ(PbrMetallicRoughness(0.5f, 0.8f, {0.0f, 0.5f, 0.25f}).x, PbrMetallicRoughness(0.5f, 0.8f, {1.0f, 0.5f, 0.25f}).x);
+    }
+
+    TEST(PbrShadingTest, OcclusionIsOneForAWhiteTexelOrZeroStrengthAndTheTexelAtFullStrength) {
+        EXPECT_NEAR(PbrOcclusion(1.0f, 1.0f), 1.0f, kNear);
+        EXPECT_NEAR(PbrOcclusion(0.3f, 1.0f), 1.0f, kNear);
+        EXPECT_NEAR(PbrOcclusion(0.0f, 0.2f), 1.0f, kNear);
+        EXPECT_NEAR(PbrOcclusion(1.0f, 0.2f), 0.2f, kNear);
+        EXPECT_NEAR(PbrOcclusion(0.5f, 0.2f), 0.6f, kNear);
+    }
+
+    TEST(PbrShadingTest, EmissionIsTheFactorTimesTheTexelPerChannel) {
+        PbrSurface surface;
+        surface.emissive = {2.0f, 1.0f, 0.5f};
+        const Vec3 white = PbrEmission(surface, {1.0f, 1.0f, 1.0f});
+        EXPECT_NEAR(white.x, 2.0f, kNear);
+        EXPECT_NEAR(white.z, 0.5f, kNear);
+
+        const Vec3 tinted = PbrEmission(surface, {1.0f, 0.5f, 0.0f});
+        EXPECT_NEAR(tinted.x, 2.0f, kNear);
+        EXPECT_NEAR(tinted.y, 0.5f, kNear);
+        EXPECT_NEAR(tinted.z, 0.0f, kNear);
+        // a black factor shows nothing whatever the map says
+        EXPECT_NEAR(PbrEmission(PbrSurface{}, {1.0f, 1.0f, 1.0f}).Length(), 0.0f, kNear);
+    }
+
     TEST(PbrShadingTest, CompileTimeChecks) {
         static_assert(PbrDiffuseColor(PbrSurface{}).x == 1.0f);
         static_assert(PbrSpecularF0(PbrSurface{}).x == kDielectricF0);

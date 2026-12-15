@@ -118,4 +118,21 @@ namespace BECore {
         return PbrDiffuseColor(surface) + PbrAmbientSpecularResponse(surface, normal, toViewer);
     }
 
+    /// The metallic and the roughness a surface takes from its factors and a texel of the metallic-roughness map (a data texture): the green
+    /// channel multiplies the roughness, the blue one the metallic, red is not read. A white texel (no map) leaves the factors.
+    [[nodiscard]] constexpr Vec2 PbrMetallicRoughness(float metallicFactor, float roughnessFactor, const Vec3& texel) {
+        return {metallicFactor * texel.z, roughnessFactor * texel.y};
+    }
+
+    /// The share of the ambient light an occlusion map lets through: `1 + strength * (texel - 1)`, the red channel of the texel. Strength 0 or a
+    /// white texel is 1. It multiplies the ambient response alone, never the sun, the local lights or the emission.
+    [[nodiscard]] constexpr float PbrOcclusion(float strength, float texelRed) {
+        return 1.0f + strength * (texelRed - 1.0f);
+    }
+
+    /// What a surface gives off by itself with an emissive map: the factor times the texel (sRGB decoded to linear by the sampler), per channel
+    [[nodiscard]] constexpr Vec3 PbrEmission(const PbrSurface& surface, const Vec3& texel) {
+        return {surface.emissive.x * texel.x, surface.emissive.y * texel.y, surface.emissive.z * texel.z};
+    }
+
 }  // namespace BECore
