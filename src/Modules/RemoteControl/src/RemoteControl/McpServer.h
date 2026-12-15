@@ -11,6 +11,7 @@
 #include <BECore/Threading/Mutex.h>
 #include <BECore/Types/Types.h>
 #include <RemoteControl/HttpServer.h>
+#include <RemoteControl/McpJournal.h>
 #include <chrono>
 #include <cstdint>
 #include <expected>
@@ -27,6 +28,9 @@ namespace BECore {
         /// How long a call waits for the editor before it is answered with a refusal; the call itself stays queued
         std::chrono::milliseconds callTimeout{120'000};
 
+        /// Where the calls are recorded (McpJournal); an empty folder keeps the file away, the Console lines stay
+        McpJournalSettings journal;
+
         HttpServerSettings http{.logName = "MCP", .threadName = "MCP"};
     };
 
@@ -39,6 +43,8 @@ namespace BECore {
      *
      * A person can hand each agent a token of its own (IssueClient()): its calls are those of a client named `<prefix>-<n>`, and RevokeClient()
      * ends that token alone. The lasting token stays the client `mcp`.
+     *
+     * Every `tools/call` it serves is one line of the journal (McpJournal), written by the connection thread that served it.
      *
      * The chat of the editor runs a turn at a time under a token of its own (BeginTurn()), whose calls are another client's and whose changes
      * are one step of the edit history: an edit group is opened before the first tool that writes, committed before one that splits the history
@@ -126,6 +132,7 @@ namespace BECore {
         struct Turn {
             String token;
             String label;
+            String clientName;
             IntrusivePtr<ControlClient> client;
             /// An `edit_begin` was posted and no commit after it
             bool mayHaveGroup = false;
@@ -139,11 +146,15 @@ namespace BECore {
 
         [[nodiscard]] HttpResponse Answer(const HttpRequest& request);
 
-        /// The client the issued @p token belongs to; null for any other token. Every entry is compared, whichever matches
-        [[nodiscard]] IntrusivePtr<ControlClient> FindIssuedClient(StringView token);
+        /// Journals the call when the message was a `tools/call`; @p began is when its handling started
+        void RecordCall(const Optional<McpToolCall>& call, StringView client, std::chrono::steady_clock::time_point began, const McpOutcome& outcome);
 
-        /// The client of the turn @p token belongs to; null for any other token
-        [[nodiscard]] IntrusivePtr<ControlClient> FindTurnClient(StringView token);
+        /// The client the issued @p token belongs to; null for any other token. Every entry is compared, whichever matches. @p name, when given,
+        /// gets the client's name (a ControlClient's own name belongs to the main thread)
+        [[nodiscard]] IntrusivePtr<ControlClient> FindIssuedClient(StringView token, String* name = nullptr);
+
+        /// The client of the turn @p token belongs to; null for any other token. @p name as for FindIssuedClient()
+        [[nodiscard]] IntrusivePtr<ControlClient> FindTurnClient(StringView token, String* name = nullptr);
 
         /// The McpCallGuard of a call of the turn of @p token: opens or commits the group around it, and posts it only while the turn stands
         void PostInTurn(StringView token, const McpTool& tool, FunctionRef<void()> post);
@@ -166,6 +177,7 @@ namespace BECore {
         const std::chrono::milliseconds _callTimeout;
         const IntrusivePtr<ControlClient> _client;
         IntrusivePtr<Gate> _gate;
+        McpJournal _journal;
         /// Never held across a wait for the main thread
         Mutex _clientsMutex{BE_LOCK_SITE("MCP clients")};
         Vector<IssuedEntry> _issued;  // guarded by _clientsMutex, oldest first

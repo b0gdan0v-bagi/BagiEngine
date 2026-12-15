@@ -28,6 +28,27 @@ namespace BECore::Tests {
             "tools":[{"name":"poke","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false}],
             "guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[]})";
 
+        Vector<String> SplitLines(StringView text) {
+            Vector<String> lines;
+            while (!text.empty()) {
+                const size_t end = text.find('\n');
+                lines.emplace_back(text.substr(0, end));
+                text.remove_prefix(end == StringView::npos ? text.size() : end + 1);
+            }
+            return lines;
+        }
+
+        /// Every file of @p folder, one after the other
+        String ReadJournal(const String& folder) {
+            String text;
+            const auto walked = WalkDirectory(folder, WalkMode::Folder, [&](StringView name, FileKind) {
+                text += ReadTextFile(Format("{}/{}", folder, name)).value_or("");
+                return true;
+            });
+            EXPECT_TRUE(walked.has_value());
+            return text;
+        }
+
         constexpr StringView kPoke = R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"poke"}})";
 
         class McpServerTest : public ::testing::Test {
@@ -172,6 +193,45 @@ namespace BECore::Tests {
         EXPECT_EQ(server.GetClientNames().size(), McpServer::kMaxIssuedClients);
         EXPECT_TRUE(HasHttpStatus(Post(port, kPoke, oldest.token), HttpStatus::kUnauthorized));
         EXPECT_TRUE(HasHttpStatus(Post(port, kPoke, newest.token), HttpStatus::kOk));
+    }
+
+    TEST_F(McpServerTest, EveryToolCallIsOneLineOfTheJournalAndNoTokenIsInIt) {
+        TestTempFolder folder("mcp_server_journal");
+        McpServerSettings settings = Settings();
+        settings.journal.folder = folder.PathOf("journal");
+        McpServer server(_service, _table, std::move(settings));
+        const uint16_t port = Start(server);
+        const auto issued = server.IssueClient("agent");
+
+        Post(port, kPoke);
+        Post(port, kPoke, issued.token);
+        Post(port, R"({"jsonrpc":"2.0","id":4,"method":"tools/list"})");
+        Post(port, kPoke, "0123456789abcdee");
+
+        const String text = ReadJournal(folder.PathOf("journal"));
+        const Vector<String> lines = SplitLines(text);
+        ASSERT_EQ(lines.size(), 2u) << text.c_str();
+        EXPECT_NE(lines[0].find(R"("client":"mcp")"), String::npos) << lines[0].c_str();
+        EXPECT_NE(lines[0].find(R"("tool":"poke")"), String::npos) << lines[0].c_str();
+        EXPECT_NE(lines[0].find(R"("ok":true)"), String::npos) << lines[0].c_str();
+        EXPECT_NE(lines[1].find(R"("client":"agent-1")"), String::npos) << lines[1].c_str();
+        EXPECT_EQ(text.find(kServerToken.data()), String::npos);
+        EXPECT_EQ(text.find(issued.token), String::npos);
+    }
+
+    TEST_F(McpServerTest, ACallThatFailsIsOkFalseInTheJournal) {
+        TestTempFolder folder("mcp_server_journal_failed");
+        McpServerSettings settings = Settings();
+        settings.journal.folder = folder.PathOf("journal");
+        McpServer server(_service, _table, std::move(settings));
+        const uint16_t port = Start(server);
+
+        Post(port, R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"no_such_tool"}})");
+
+        const String text = ReadJournal(folder.PathOf("journal"));
+        EXPECT_NE(text.find(R"("tool":"no_such_tool")"), String::npos) << text.c_str();
+        EXPECT_NE(text.find(R"("ok":false)"), String::npos) << text.c_str();
+        EXPECT_NE(text.find(R"("error":)"), String::npos) << text.c_str();
     }
 
     TEST(McpSetupTextTest, IsThreeLinesOfShell) {
