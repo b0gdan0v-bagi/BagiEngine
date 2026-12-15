@@ -202,6 +202,8 @@ namespace BECore {
         Optional<PoolString> _clickedAsset;
         Optional<PoolString> _openedAsset;
         const EditorDocuments* _documents = nullptr;
+        /// The selected path `AssetSelectedEvent` last told
+        String _announcedSelection;
         /// The file as it was when the dialog showed what it is about
         FileInfo _changeStamp;
         /// The text of the rename field that `nameRefusal` and `canConfirm` are about

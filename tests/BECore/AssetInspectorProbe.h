@@ -28,6 +28,21 @@ namespace BECore::Tests {
         }
     };
 
+    /// The selections the Asset Browser told of while it lives (an empty text is "nothing selected")
+    class AssetSelectedProbe : public SubscriptionHolder {
+    public:
+        AssetSelectedProbe() {
+            Subscribe<AssetSelectedEvent, &AssetSelectedProbe::OnSelected>(this);
+        }
+
+        Vector<String> paths;
+
+    private:
+        void OnSelected(const AssetSelectedEvent& event) {
+            paths.push_back(String(event.path.ToStringView()));
+        }
+    };
+
     /// The deletes and renames the Asset Browser told of while it lives, each as `old -> new`
     class AssetMovedProbe : public SubscriptionHolder {
     public:
