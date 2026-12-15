@@ -63,3 +63,9 @@ A depth texture starts in the undefined layout, and every pass leaves it read-on
 - A pass of the device suspends the open 2D pass of the bound target, and `EndGpuTarget()` resumes it with a loading variant, whatever target the pass drew into.
 - `Load` keeps what is there: for the bound target its `Clear()` colour and the 2D draws before the pass. A target nothing has written is cleared to `PassDesc::clearColor` (it has no frame colour, unlike the back buffer).
 - A render target is released before the backend's `Destroy()`, like every `IRenderTarget`; the one still bound there is released by the backend.
+
+## Colour formats
+
+`ColorFormat::Output` is the back buffer's format, `Rgba16Float` is `kVulkanFloatColorFormat` (`ToVkColorFormat()`), which the device answers for when the format properties allow colour attachment, blending, sampling and linear filtering (`VulkanGpuResources::SupportsColorFormat()`, asked once). A pipeline's render pass is made of its `PipelineDesc::colorFormat`, so one description gives one pipeline per format and a pass on a target is compatible with the pipelines of that target's format only; the device checks it with the format of the pass target (`ValidatePipelineInPass()`).
+
+`CreateColorTarget()` makes a `VulkanRenderTarget` of the format, never registered with ImGui. Every target (this kind and `CreateRenderTarget()`'s) has a descriptor set of the texture set layout with its own linear, clamp-to-edge sampler, in the layout every pass leaves it in, so `SetTargetTexture()` binds it like a texture; the set is freed with the image after the device is idle, so a target is released before the backend's `Destroy()`. `SetRenderTarget()` refuses a target that is not `Output`: the 2D pipelines are made for the back buffer's format.

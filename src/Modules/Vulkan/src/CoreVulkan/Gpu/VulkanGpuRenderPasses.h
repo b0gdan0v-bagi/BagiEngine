@@ -6,6 +6,14 @@
 
 namespace BECore {
 
+    /// The format of ColorFormat::Rgba16Float: half floats that a pass draws unclamped, a shader samples with linear filtering and a pipeline blends
+    inline constexpr VkFormat kVulkanFloatColorFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
+
+    /// The Vulkan format of @p format; @p outputFormat is the one of the back buffer, which ColorFormat::Output is
+    [[nodiscard]] inline VkFormat ToVkColorFormat(ColorFormat format, VkFormat outputFormat) {
+        return format == ColorFormat::Rgba16Float ? kVulkanFloatColorFormat : outputFormat;
+    }
+
     /// What tells the render passes of the backend apart, those of GPU passes and those of the 2D passes (no depth). Passes of one colour
     /// format that both have a depth attachment, or both have none, are compatible: a pipeline made against one draws in the other. So are
     /// the depth-only passes among themselves.

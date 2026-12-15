@@ -22,6 +22,9 @@ namespace BECore {
             ImGui_ImplVulkan_RemoveTexture(static_cast<VkDescriptorSet>(_imguiTexId));
             _imguiTexId = nullptr;
         }
+        if (_descriptorSet != VK_NULL_HANDLE) {
+            vkFreeDescriptorSets(_device, _descriptorPool, 1, &_descriptorSet);
+        }
         if (_framebuffer != VK_NULL_HANDLE) {
             vkDestroyFramebuffer(_device, _framebuffer, nullptr);
         }
@@ -42,9 +45,11 @@ namespace BECore {
         }
     }
 
-    bool VulkanRenderTarget::Initialize(const VulkanDevice& vulkanDevice, VkFormat format, uint32_t width, uint32_t height, bool registerWithImGui) {
+    bool VulkanRenderTarget::Initialize(const VulkanDevice& vulkanDevice, VulkanTexturePipeline& texturePipeline, ColorFormat colorFormat, VkFormat format, uint32_t width, uint32_t height,
+                                        bool registerWithImGui) {
         VkDevice device = vulkanDevice.GetDevice();
         _device = device;
+        _colorFormat = colorFormat;
         _format = format;
         _width = width;
         _height = height;
@@ -133,6 +138,14 @@ namespace BECore {
         samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         if (vkCreateSampler(device, &samplerInfo, nullptr, &_sampler) != VK_SUCCESS) {
             LOG_ERROR("VulkanRenderTarget: vkCreateSampler failed");
+            return false;
+        }
+
+        const VulkanTexturePipeline::DescriptorAllocation allocation = texturePipeline.AllocateDescriptorSet(device, {_sampler, _imageView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL});
+        _descriptorSet = allocation.set;
+        _descriptorPool = allocation.pool;
+        if (_descriptorSet == VK_NULL_HANDLE) {
+            LOG_ERROR("VulkanRenderTarget: no descriptor set for the image");
             return false;
         }
 

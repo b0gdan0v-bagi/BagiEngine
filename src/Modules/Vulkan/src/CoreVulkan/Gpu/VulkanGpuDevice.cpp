@@ -5,6 +5,7 @@
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <CoreVulkan/Gpu/VulkanGpuBuffer.h>
 #include <CoreVulkan/VulkanDevice.h>
+#include <CoreVulkan/VulkanRenderTarget.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
 #include <CoreVulkan/VulkanScissor.h>
 
@@ -83,6 +84,8 @@ namespace BECore {
         _cmd = cmd;
         _extent = extent;
         _passHasColor = true;
+        _passColorFormat = ColorFormat::Output;
+        _passTarget = nullptr;
         _passDepth = nullptr;
         if (newPass) {
             _bound = {};
@@ -108,7 +111,7 @@ namespace BECore {
     }
 
     bool VulkanGpuDevice::SupportsColorFormat(ColorFormat format) const {
-        return format == ColorFormat::Output;
+        return _resources.SupportsColorFormat(format);
     }
 
     void VulkanGpuDevice::BeginPass(const PassDesc& desc) {
@@ -139,7 +142,7 @@ namespace BECore {
 
         VulkanGpuPassKey key;
         if (desc.colorAttachment) {
-            key.colorFormat = _resources.GetColorFormat();
+            key.colorFormat = target->renderTarget != nullptr ? target->renderTarget->GetFormat() : _resources.GetColorFormat();
             key.colorLoadOp = target->colorLoadOp;
             key.initialLayout = target->initialLayout;
             key.finalLayout = target->finalLayout;
@@ -203,6 +206,8 @@ namespace BECore {
         _cmd = target->commandBuffer;
         _extent = target->extent;
         _passHasColor = desc.colorAttachment;
+        _passColorFormat = target->renderTarget != nullptr ? target->renderTarget->GetColorFormat() : ColorFormat::Output;
+        _passTarget = target->renderTarget;
         _passDepth = depth;
         _bound = {};
         SetWholeTarget();
@@ -234,7 +239,7 @@ namespace BECore {
             Report(VulkanGpuFault::Pipeline, "the pipeline is not one of this device");
             return;
         }
-        if (const GpuValidation fits = ValidatePipelineInPass(vkPipeline->GetDesc(), _passHasColor, _passDepth != nullptr, ColorFormat::Output); !fits) {
+        if (const GpuValidation fits = ValidatePipelineInPass(vkPipeline->GetDesc(), _passHasColor, _passDepth != nullptr, _passColorFormat); !fits) {
             Report(VulkanGpuFault::Pipeline, fits.error());
             return;
         }
@@ -385,6 +390,7 @@ namespace BECore {
         }
         _bound.textures[slot] = IntrusivePtr<VulkanTexture>(vkTexture);
         _bound.depthTextures[slot] = {};
+        _bound.targetTextures[slot] = {};
         _bound.staleTextures |= 1u << slot;
     }
 
@@ -411,11 +417,27 @@ namespace BECore {
         }
         _bound.depthTextures[slot] = IntrusivePtr<VulkanGpuDepthTexture>(depth);
         _bound.textures[slot] = {};
+        _bound.targetTextures[slot] = {};
         _bound.staleTextures |= 1u << slot;
     }
 
-    void VulkanGpuDevice::SetTargetTexture(uint32_t, IRenderTarget&) {
-        Report(VulkanGpuFault::Texture, "SetTargetTexture is not made yet on this backend, the call is dropped");
+    void VulkanGpuDevice::SetTargetTexture(uint32_t slot, IRenderTarget& target) {
+        if (!RequirePass("SetTargetTexture")) {
+            return;
+        }
+        auto* vkTarget = dynamic_cast<VulkanRenderTarget*>(&target);
+        if (vkTarget == nullptr || vkTarget->GetDescriptorSet() == VK_NULL_HANDLE || vkTarget->GetDevice() != _vkDevice) {
+            Report(VulkanGpuFault::Texture, "SetTargetTexture got no render target of this device");
+            return;
+        }
+        if (const GpuValidation valid = ValidateTargetTexture(slot, _passTarget == vkTarget, vkTarget->IsWritten(_backend->GetWriteEpoch({}))); !valid) {
+            Report(VulkanGpuFault::Texture, valid.error());
+            return;
+        }
+        _bound.targetTextures[slot] = IntrusivePtr<IRenderTarget>(vkTarget);
+        _bound.textures[slot] = {};
+        _bound.depthTextures[slot] = {};
+        _bound.staleTextures |= 1u << slot;
     }
 
     void VulkanGpuDevice::SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) {
@@ -503,12 +525,22 @@ namespace BECore {
             return false;
         }
         for (uint32_t slot = 0; slot < _bound.pipeline->GetTextureSlotCount(); ++slot) {
-            if (!_bound.textures[slot] && !_bound.depthTextures[slot]) {
+            if (!_bound.textures[slot] && !_bound.depthTextures[slot] && !_bound.targetTextures[slot]) {
                 Report(VulkanGpuFault::Draw, Format("DrawIndexed without a texture in slot {}, which the shader reads", slot));
                 return false;
             }
         }
         return true;
+    }
+
+    VkDescriptorSet VulkanGpuDevice::GetSlotSet(uint32_t slot) const {
+        if (_bound.textures[slot]) {
+            return _bound.textures[slot]->GetDescriptorSet();
+        }
+        if (_bound.depthTextures[slot]) {
+            return _bound.depthTextures[slot]->GetDescriptorSet();
+        }
+        return static_cast<const VulkanRenderTarget*>(_bound.targetTextures[slot].Get())->GetDescriptorSet();
     }
 
     void VulkanGpuDevice::DrawIndexedInstanced(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t instanceCount) {
@@ -544,7 +576,7 @@ namespace BECore {
         const uint32_t textureSlots = _bound.pipeline->GetTextureSlotCount();
         for (uint32_t slot = 0; slot < textureSlots; ++slot) {
             if ((_bound.staleTextures & (1u << slot)) != 0) {
-                const VkDescriptorSet set = _bound.textures[slot] ? _bound.textures[slot]->GetDescriptorSet() : _bound.depthTextures[slot]->GetDescriptorSet();
+                const VkDescriptorSet set = GetSlotSet(slot);
                 vkCmdBindDescriptorSets(_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _bound.pipeline->GetLayout(), kFirstTextureSet + slot, 1, &set, 0, nullptr);
                 _bound.staleTextures &= ~(1u << slot);
             }

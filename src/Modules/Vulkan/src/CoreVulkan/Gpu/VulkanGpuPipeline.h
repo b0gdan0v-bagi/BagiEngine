@@ -19,7 +19,7 @@ namespace BECore {
     /// What the pipelines of one owner share
     struct VulkanGpuPipelineContext {
         VkDevice device = VK_NULL_HANDLE;
-        VkFormat colorFormat = VK_FORMAT_UNDEFINED;               ///< of every target a pipeline draws into
+        VkFormat colorFormat = VK_FORMAT_UNDEFINED;               ///< of ColorFormat::Output: the back buffer and the targets of CreateRenderTarget()
         VkDescriptorSetLayout frameSetLayout = VK_NULL_HANDLE;    ///< set 0 of a shader with a Frame block: one dynamic uniform buffer at binding 0
         VkDescriptorSetLayout emptySetLayout = VK_NULL_HANDLE;    ///< set 0 of a shader without one, so that the texture sets keep their numbers
         VkDescriptorSetLayout textureSetLayout = VK_NULL_HANDLE;  ///< set 1 + slot: the layout of a VulkanTexture's own set

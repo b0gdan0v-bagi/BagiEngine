@@ -132,9 +132,10 @@ namespace BECore {
         struct Bound {
             // Held, so that a release in the middle of a pass leaves no dangling pointer
             IntrusivePtr<VulkanGpuPipeline> pipeline;
-            // A slot holds one of the two at most
+            // A slot holds one of the three at most. A target is a VulkanRenderTarget of this device: SetTargetTexture() checked it
             Array<IntrusivePtr<VulkanTexture>, kMaxTextureSlots> textures;
             Array<IntrusivePtr<VulkanGpuDepthTexture>, kMaxTextureSlots> depthTextures;
+            Array<IntrusivePtr<IRenderTarget>, kMaxTextureSlots> targetTextures;
             uint32_t staleTextures = 0;  ///< a bit per slot whose set the next draw has to bind
             bool hasVertexBuffer = false;
             uint32_t indexCapacity = 0;   ///< indices the bound index buffer holds; 0 without one
@@ -151,6 +152,8 @@ namespace BECore {
         void Report(VulkanGpuFault fault, StringView reason);
         /// False (reported) when a constant block or a texture the pipeline reads is not set
         [[nodiscard]] bool HasAllInputs();
+        /// The set of the texture bound to @p slot, which one of the three kinds it is
+        [[nodiscard]] VkDescriptorSet GetSlotSet(uint32_t slot) const;
         /// Binds set 0 as the bound pipeline reads it: the Frame block, with the storage block beside it. False when no set can be had
         [[nodiscard]] bool BindFrameSet();
         void SetWholeTarget();
@@ -175,6 +178,10 @@ namespace BECore {
         VkCommandBuffer _cmd = VK_NULL_HANDLE;
         VkExtent2D _extent = {};
         bool _passHasColor = false;
+        // The format of the colour attachment of the open pass: Output for the back buffer and for the 2D path
+        ColorFormat _passColorFormat = ColorFormat::Output;
+        // The render target the open pass draws into, null for the back buffer. Compared with, never read through
+        const IRenderTarget* _passTarget = nullptr;
         // The depth attachment of the open pass, null without one. Compared with, never read through
         const IGpuDepthTexture* _passDepth = nullptr;
         // The viewport covers no pixel of the target, so the draws show nothing
