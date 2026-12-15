@@ -43,7 +43,7 @@ A material is a `*.material.xml` file: a shader, the state it is drawn with and 
 - **Who reloads:** `MaterialDocumentSource` gives an open document's resource every form the document takes, unsaved ones too, and re-reads the resource of a watched file that changed. `MaterialDocument::Preview` shows an asset there with no step of the document, as a drag in the material window does. So a material file is never evicted from the resource cache: the holders of the old object would be left with one that nothing reaches.
 - **In memory:** `MaterialResource::Create` and `SetTexture` make one with no file and pictures already there.
 
-`Apply(Material&)` fills the fields the lit surface draws from. What the surface already has is its own: a texture there wins over the material's, and the tint is multiplied. A shader of the material's own reads its values from its block, so `tint`, `normalScale` and `alphaCutoff` of the surface stay. One `uvRect` serves both maps: it is the colour's (the normal map's when nothing gives a colour), and a normal map lying in another part of its texture is left out.
+`Apply(Material&)` fills the fields the lit surface draws from. What the surface already has is its own: a texture there wins over the material's, and the tint is multiplied. The three factors are the material's: `Apply` sets `metallic`, `roughness` and `emissive` of the surface from the file, replacing what the surface had. A shader of the material's own reads its values from its block, so `tint`, `normalScale` and `alphaCutoff` of the surface stay. One `uvRect` serves both maps: it is the colour's (the normal map's when nothing gives a colour), and a normal map lying in another part of its texture is left out.
 
 ## Drawing
 
