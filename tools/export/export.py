@@ -8,6 +8,7 @@ output; a person can run it too. The command line, the output lines and the canc
     python3 tools/export/export.py build --exe build/macos-debug/bin/BagiStress --config debug
     python3 tools/export/export.py build --project . --target BagiPlayer --config release --app
     python3 tools/export/export.py build --project . --target BagiDemo --config release --app --game
+    python3 tools/export/export.py build --project . --target BagiDemo --config release --app --chat --zip-name BagiEngine-macos-arm64.zip
     python3 tools/export/export.py build --project . --target BagiStress --config release --platform web
     python3 tools/export/export.py run --dir dist/BagiStress-release
     python3 tools/export/export.py serve --dir dist/BagiStress-web-release --open
@@ -256,6 +257,8 @@ def build_commands(build_dir: Path, preset: str, target: str, platform_name: str
 def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str, emsdk_dir: Path,
            otool: package_app.Otool, imports: package_windows.Imports) -> Path:
     """Runs the steps of `build` and returns the package folder."""
+    if (args.chat or args.zip_name is not None) and system != GAME_APP_SYSTEM:
+        raise ExportError("--chat and --zip-name are the macOS app's")
     if args.game and system != GAME_APP_SYSTEM:
         raise ExportError("--app --game makes a game's macOS app, on macOS")
     if args.app and system not in APP_PRESETS:
@@ -333,7 +336,8 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
                                 checkpoint=cancel.check)
     elif args.app:
         package_app.package(manifest_file, out, project_dir=project, runner=run, otool=otool, game=args.game,
-                            release=args.config == "release", release_url=args.release_url, checkpoint=cancel.check)
+                            release=args.config == "release", release_url=args.release_url, chat=args.chat, archive_name=args.zip_name,
+                            checkpoint=cancel.check)
     elif web:
         package_web.package(manifest_file, out, target=target, single_thread=build_and_deploy.SINGLE_THREAD_SUFFIX in preset,
                             project_dir=project, app_file=project / build_and_deploy.APP_FILE, runner=run, checkpoint=cancel.check)
@@ -428,6 +432,8 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
                        "Windows (a BagiEngine folder), and a zip of it (default folder <project>/dist/<target>-app)")
     build.add_argument("--game", action="store_true", help="with --app, on macOS: make the app of the game, <target>.app, not the editor")
     build.add_argument("--release-url", metavar="URL", help="with --app: the https:// or file:// address the app asks for a newer release")
+    build.add_argument("--chat", action="store_true", help="with --app, the editor's: it starts in the Chat layout and connects the agent")
+    build.add_argument("--zip-name", metavar="NAME", help="with --app: the file name of the zip (default BagiEngine-<version>-macos-arm64.zip)")
     build.add_argument("--exclude-scene", action="append", default=[], metavar="NAME",
                        help="a scene of SceneConfig.xml the package leaves out; once per scene")
     build.add_argument("--cancel-on-stdin-close", action="store_true", help="give up on a `cancel` line or the end of stdin")
@@ -451,6 +457,15 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
             build.error("--game goes with --app")
         if args.game and args.release_url is not None:
             build.error("--release-url is the editor's: a game's app asks for no newer release")
+        if args.chat and (not args.app or args.game):
+            build.error("--chat goes with --app, the editor's: a game's app opens its own game")
+        if args.zip_name is not None:
+            if not args.app:
+                build.error("--zip-name goes with --app")
+            try:
+                package_app.check_zip_name(args.zip_name)
+            except package_desktop.PackageError as error:
+                build.error(str(error))
         if args.release_url is not None:
             if not args.app:
                 build.error("--release-url goes with --app")

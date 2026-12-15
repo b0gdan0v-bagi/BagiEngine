@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publishes the macOS app of a game, a zip that `export.py build --app --game` made and signed, to an app page of the engine's site for
+"""Publishes a macOS app, a zip that `export.py build --app` made and signed, to an app page of the engine's site for
 the accounts the owner approved there. The CI runs it as the job `publish` of pipeline `macos` of `pipelines.toml`.
 
     python3 <engine>/tools/export/app_target.py --publish demo-macos [--file ZIP]       # no --file: the file of TODO_PUBLISH_FILE
