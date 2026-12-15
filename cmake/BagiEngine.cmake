@@ -390,6 +390,8 @@ endif()
 
 if(BE_EDITOR_ENABLED)
     add_compile_definitions(BE_WITH_EDITOR=1)
+    # The Terminal panel's screen model (Widgets/Terminal); a build without the editor carries no libvterm
+    add_subdirectory(${BAGI_ENGINE_DIR}/external/libvterm)
     message(STATUS "Editor: ENABLED (BE_WITH_EDITOR=${BE_WITH_EDITOR_VALUE})")
 else()
     add_compile_definitions(BE_WITH_EDITOR=0)
