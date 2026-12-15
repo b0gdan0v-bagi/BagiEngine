@@ -34,6 +34,10 @@ namespace BECore {
         constexpr uint8_t kWhiteByte = 255;
         constexpr uint32_t kWhitePixelBytes = 4;
 
+        size_t FormatIndex(ColorFormat format) {
+            return static_cast<size_t>(format);
+        }
+
         /// The textures of a material's shader that are not the material's to fill
         struct TextureNames {
             static constexpr auto shadowMap = "shadowMap"_intern;
@@ -105,11 +109,13 @@ namespace BECore {
             return draw.surface ? kSurfaceVariant : kPlainVariant;
         }
 
-        PipelineDesc MakeLitVariantDesc(bool shadowed, size_t variant) {
-            if (variant == kPlainVariant) {
-                return shadowed ? Renderer3D::MakeInstancedShadowedLitPipelineDesc() : Renderer3D::MakeInstancedLitPipelineDesc();
-            }
+        PipelineDesc MakeLitVariantDesc(bool shadowed, size_t variant, ColorFormat format) {
             PipelineDesc desc;
+            if (variant == kPlainVariant) {
+                desc = shadowed ? Renderer3D::MakeInstancedShadowedLitPipelineDesc() : Renderer3D::MakeInstancedLitPipelineDesc();
+                desc.colorFormat = format;
+                return desc;
+            }
             if (variant == kSkinnedVariant || variant == kSkinnedDoubleSidedVariant) {
                 desc = shadowed ? Renderer3D::MakeSkinnedShadowedLitPipelineDesc() : Renderer3D::MakeSkinnedLitPipelineDesc();
             } else {
@@ -118,6 +124,7 @@ namespace BECore {
             if (variant == kDoubleSidedVariant || variant == kSkinnedDoubleSidedVariant) {
                 desc.cullMode = CullMode::None;
             }
+            desc.colorFormat = format;
             return desc;
         }
 
@@ -289,6 +296,7 @@ namespace BECore {
         _shadowDepthPipelines = {};
         _litPipelines = {};
         _materialPipelines.Clear();
+        _post.Reset();
         _litBindings.clear();
         _device = {};
     }
@@ -352,25 +360,44 @@ namespace BECore {
         return {};
     }
 
+    bool Renderer3D::PrepareTonemap(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings) {
+        if (settings.tonemap == Tonemap::None) {
+            return false;
+        }
+        const std::expected<void, String> prepared = _post.Prepare(renderer, device, width, height, settings);
+        if (prepared) {
+            _postFailureReported = false;
+            return true;
+        }
+        if (!_postFailureReported) {
+            _postFailureReported = true;
+            LOG_WARNING("Renderer3D: the tonemap {} is not drawn, the picture is not tonemapped: {}", EnumUtils<Tonemap>::ToString(settings.tonemap), prepared.error());
+        }
+        return false;
+    }
+
     void Renderer3D::FollowShaderReplacements(IGpuDevice& device) {
         const ShaderLibrary& library = CoreManager::GetShaderLibrary();
         const uint64_t revision = library.GetRevision();
         if (revision == _shaderRevision) {
             return;
         }
-        for (Array<IntrusivePtr<IGpuPipeline>, kLitVariantCount>& pipelines : _litPipelines) {
-            for (IntrusivePtr<IGpuPipeline>& pipeline : pipelines) {
-                RemakeIfShaderReplaced(device, library, _shaderRevision, pipeline);
+        for (Array<Array<IntrusivePtr<IGpuPipeline>, kLitVariantCount>, 2>& byFormat : _litPipelines) {
+            for (Array<IntrusivePtr<IGpuPipeline>, kLitVariantCount>& pipelines : byFormat) {
+                for (IntrusivePtr<IGpuPipeline>& pipeline : pipelines) {
+                    RemakeIfShaderReplaced(device, library, _shaderRevision, pipeline);
+                }
             }
         }
         for (IntrusivePtr<IGpuPipeline>& pipeline : _shadowDepthPipelines) {
             RemakeIfShaderReplaced(device, library, _shaderRevision, pipeline);
         }
         _materialPipelines.FollowShaderReplacements(device, _shaderRevision);
+        _post.FollowShaderReplacements(device, library, _shaderRevision);
         _shaderRevision = revision;
     }
 
-    std::expected<void, String> Renderer3D::PreparePipelines(IGpuDevice& device, bool shadowed) {
+    std::expected<void, String> Renderer3D::PreparePipelines(IGpuDevice& device, bool shadowed, ColorFormat format) {
         if (shadowed) {
             for (const InstanceBatch& draw : _batches.ShadowDraws()) {
                 IntrusivePtr<IGpuPipeline>& pipeline = _shadowDepthPipelines[ShadowVariantOf(draw)];
@@ -392,16 +419,16 @@ namespace BECore {
             LitBinding binding;
             if (const MaterialResource* const material = draw.material) {
                 if (!material->GetShader().Empty()) {
-                    binding = _materialPipelines.FindOwnShader(device, *material, draw.skinned, shadowed, draw.doubleSided);
+                    binding = _materialPipelines.FindOwnShader(device, *material, draw.skinned, shadowed, draw.doubleSided, format);
                 }
                 if (binding.pipeline == nullptr) {
-                    binding.pipeline = _materialPipelines.FindSurface(device, *material, MakeLitVariantDesc(shadowed, variant), variant, shadowed, draw.doubleSided);
+                    binding.pipeline = _materialPipelines.FindSurface(device, *material, MakeLitVariantDesc(shadowed, variant, format), variant, shadowed, draw.doubleSided);
                 }
             }
             if (binding.pipeline == nullptr) {
-                IntrusivePtr<IGpuPipeline>& pipeline = _litPipelines[shadowed ? 1 : 0][variant];
+                IntrusivePtr<IGpuPipeline>& pipeline = _litPipelines[FormatIndex(format)][shadowed ? 1 : 0][variant];
                 if (!pipeline) {
-                    if (std::expected<void, String> made = MakePipeline(device, MakeLitVariantDesc(shadowed, variant), pipeline); !made) {
+                    if (std::expected<void, String> made = MakePipeline(device, MakeLitVariantDesc(shadowed, variant, format), pipeline); !made) {
                         return made;
                     }
                 }
@@ -500,7 +527,8 @@ namespace BECore {
         }
         _batches.Build({scene.instances.data(), scene.instances.size()}, visibility, {_objectLights.data(), _objectLights.size()});
         // Everything is made before anything is recorded, so that a failure records nothing
-        if (std::expected<void, String> made = PreparePipelines(gpu, shadow.has_value()); !made) {
+        const bool tonemapped = PrepareTonemap(renderer, gpu, static_cast<uint32_t>(width), static_cast<uint32_t>(height), scene.post);
+        if (std::expected<void, String> made = PreparePipelines(gpu, shadow.has_value(), tonemapped ? ColorFormat::Rgba16Float : ColorFormat::Output); !made) {
             return made;
         }
         if (shadow) {
@@ -533,6 +561,12 @@ namespace BECore {
         }
 
         PassDesc pass = base;
+        if (tonemapped) {
+            // The float target starts as the output would have: with the caller's clear colour, else with what the frame starts with
+            pass.target = &_post.ColorTarget();
+            pass.colorLoadOp = PassLoadOp::Clear;
+            pass.clearColor = base.colorLoadOp == PassLoadOp::Clear ? base.clearColor : renderer.GetOutputClearColor();
+        }
         pass.depth = PassDepth{_depth.Get(), PassLoadOp::Clear, 1.0f};
         gpu.BeginPass(pass);
         if (shadow) {
@@ -560,6 +594,9 @@ namespace BECore {
             }
         });
         gpu.EndPass();
+        if (tonemapped) {
+            _post.Resolve(gpu, base);
+        }
         return {};
     }
 

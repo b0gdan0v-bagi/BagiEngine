@@ -7,6 +7,7 @@
 #include <BECore/Renderer/Render3D/InstanceBatches.h>
 #include <BECore/Renderer/Render3D/LocalLightSelection.h>
 #include <BECore/Renderer/Render3D/MaterialPipelines.h>
+#include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
 #include <BECore/Types/Types.h>
@@ -31,6 +32,11 @@ namespace BECore {
      * kMaxLightsPerObject of those (LocalLightSelection). They cast no shadow, and the single-draw pipelines below have none.
      *
      * The passes are the 3D ones only and come before the 2D scene and the UI: the caller opens those later with PassLoadOp::Load.
+     *
+     * With Scene3D::post asking for a tonemap, and a device that has ColorFormat::Rgba16Float, the lit pass draws into a float target of the
+     * output's size instead (its pipelines are made for that format) and the PostChain draws the tonemapped picture over the whole output after
+     * it, which replaces what the output held: that target starts with the clear colour of @p base, or with IRenderer::GetOutputClearColor()
+     * when @p base loads. Where the chain cannot run (the device lacks the format, no target) the pass is the plain one and one warning says why.
      */
     class Renderer3D {
     public:
@@ -134,7 +140,9 @@ namespace BECore {
         std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height);
         void FollowShaderReplacements(IGpuDevice& device);
         /// Makes the pipelines the built batches need and have not been made, and says in _litBindings what each lit batch is drawn with
-        std::expected<void, String> PreparePipelines(IGpuDevice& device, bool shadowed);
+        std::expected<void, String> PreparePipelines(IGpuDevice& device, bool shadowed, ColorFormat format);
+        /// Whether the lit pass draws into the HDR target: asks the chain to make it, and says once why it cannot
+        bool PrepareTonemap(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings);
         std::expected<void, String> PrepareShadowMap(IGpuDevice& device, uint32_t resolution);
         /// Binds the parameter block and the textures of a batch drawn by a material's own shader
         void BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed);
@@ -142,16 +150,19 @@ namespace BECore {
         void DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, const Mat4& lightViewProjection);
 
         IntrusivePtr<IGpuDevice> _device;
-        Array<Array<IntrusivePtr<IGpuPipeline>, kLitVariantCount>, 2> _litPipelines;  ///< by shadowed, then by variant
+        static constexpr size_t kColorFormatCount = 2;                                                          ///< Output and Rgba16Float
+        Array<Array<Array<IntrusivePtr<IGpuPipeline>, kLitVariantCount>, 2>, kColorFormatCount> _litPipelines;  ///< by colour format, shadowed, then variant
         Array<IntrusivePtr<IGpuPipeline>, kShadowVariantCount> _shadowDepthPipelines;
         IntrusivePtr<IGpuDepthTexture> _depth;
         IntrusivePtr<IGpuDepthTexture> _shadowMap;
         IntrusivePtr<ITexture> _white;
         InstanceBatches _batches;
         MaterialPipelines _materialPipelines;
-        Vector<LitBinding> _litBindings;  ///< per InstanceBatches::LitDraws()
-        Vector<uint8_t> _visibility;      ///< per instance of the scene, for InstanceBatches::Build()
-        Vector<Optional<Aabb>> _bounds;   ///< per instance of the scene, as Cull() measured them
+        PostChain _post;
+        bool _postFailureReported = false;  ///< until the chain runs again
+        Vector<LitBinding> _litBindings;    ///< per InstanceBatches::LitDraws()
+        Vector<uint8_t> _visibility;        ///< per instance of the scene, for InstanceBatches::Build()
+        Vector<Optional<Aabb>> _bounds;     ///< per instance of the scene, as Cull() measured them
         LocalLightSelection _lightSelection;
         Vector<ObjectLights> _objectLights;  ///< per instance of the scene, for InstanceBatches::Build()
         uint64_t _shaderRevision = 0;        ///< of the ShaderLibrary, as the pipelines were last held against it

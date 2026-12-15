@@ -3,6 +3,7 @@
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/Render3D/MaterialPipelines.h>
+#include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 
 namespace BECore {
@@ -19,6 +20,9 @@ namespace BECore {
             // The blend mode is no part of what a shader has to fit
             if (id == PoolString(ShaderIds::draw2D)) {
                 return GpuPainter2D::MakePipelineDesc(BlendMode::Alpha);
+            }
+            if (id == PoolString(ShaderIds::tonemapAces) || id == PoolString(ShaderIds::tonemapAgx)) {
+                return PostChain::MakeTonemapPipelineDesc(id == PoolString(ShaderIds::tonemapAgx) ? Tonemap::Agx : Tonemap::Aces);
             }
             static const Array<EngineShader, 11> kShaders{
                 EngineShader{ShaderIds::lit3D, &Renderer3D::MakeLitPipelineDesc},

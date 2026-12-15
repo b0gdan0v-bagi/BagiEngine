@@ -119,6 +119,7 @@ namespace BECore {
         // Made before the models are appended: their level of detail depends on where they are seen from
         if (camera != nullptr) {
             _scene3D.camera = camera->MakeCamera();
+            _scene3D.post = camera->MakePostSettings();
         }
         IGpuDevice* device = nullptr;
         bool deviceAsked = false;

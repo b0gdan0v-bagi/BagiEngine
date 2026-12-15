@@ -6,6 +6,7 @@
 #include <BECore/Renderer/Render3D/Lighting.h>
 #include <BECore/Renderer/Render3D/Material.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
+#include <BECore/Renderer/Render3D/PostSettings.h>
 #include <BECore/Types/Types.h>
 
 namespace BECore {
@@ -60,6 +61,8 @@ namespace BECore {
         /// Point and spot lights; the renderer chooses which of them the picture and each instance take (LocalLightSelection)
         Vector<LocalLight> localLights;
         Vector<MeshInstance> instances;
+        /// What follows the 3D pass; the default draws the pass straight into the output
+        PostSettings post;
     };
 
 }  // namespace BECore

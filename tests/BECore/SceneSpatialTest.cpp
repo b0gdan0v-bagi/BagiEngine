@@ -5,6 +5,7 @@
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/Spatial/Camera3DComponent.h>
 #include <BECore/Scene/Spatial/DirectionalLightComponent.h>
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
@@ -211,6 +212,38 @@ namespace BECore::Tests {
         ASSERT_EQ(lit.size(), 3u);
         EXPECT_EQ(PlaceOf(lit[0]->InstanceAs<InstanceData>(0).model), Vec3(1.0f, 0.0f, 0.0f));
         EXPECT_EQ(PlaceOf(lit[1]->InstanceAs<InstanceData>(1).model), Vec3(5.0f, 0.0f, 0.0f));
+    }
+
+    TEST_F(SceneSpatialTest, ACameraWithoutTonemapFieldsDrawsStraightAndTheTonemapComesFromTheCamera) {
+        GiveADevice();
+        Draw();
+        EXPECT_EQ(System().GetFilledScene().post.tonemap, Tonemap::None);
+        EXPECT_EQ(System().GetFilledScene().post.exposure, 1.0f);
+
+        const auto camera = Node("Eye").GetComponent<Camera3DComponent>();
+        camera->_tonemap = Tonemap::Agx;
+        camera->_exposure = 2.5f;
+        Draw();
+        EXPECT_EQ(System().GetFilledScene().post.tonemap, Tonemap::Agx);
+        EXPECT_EQ(System().GetFilledScene().post.exposure, 2.5f);
+    }
+
+    TEST_F(SceneSpatialTest, ACameraReadsItsTonemapFromContent) {
+        constexpr const char* kXml = R"(
+<SceneManager><scenes><scene type="Scene" name="Toned"><nodes>
+  <node name="Eye"><components><component type="Camera3DComponent" tonemap="Aces" exposure="0.5"/></components></node>
+</nodes></scene></scenes></SceneManager>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(kXml));
+        const IntrusivePtr<SceneManager> manager = New<SceneManager>();
+        manager->Deserialize(deserializer);
+        ASSERT_FALSE(deserializer.HasErrors());
+        manager->Initialize();
+
+        Scene& scene = Require(manager->GetSceneByName("Toned"_intern));
+        const Camera3DComponent& camera = Require(Require(FindNodeBelow(scene.GetRootNode(), "Eye")).GetComponent<Camera3DComponent>());
+        EXPECT_EQ(camera._tonemap, Tonemap::Aces);
+        EXPECT_EQ(camera._exposure, 0.5f);
     }
 
     TEST_F(SceneSpatialTest, TheCameraAndTheLightComeFromTheirNodes) {
