@@ -321,6 +321,7 @@ namespace BECore {
                     break;
                 case PreparedKind::Tab:
                     prepared.glyph = GlyphOf(element->Cast<PanelTab>()->icon);
+                    prepared.bind = PrepareBinding(element->Cast<PanelTab>()->selectedBind, BindingForm::Field);
                     PrepareElements(element->elements, prepared.children);
                     break;
                 case PreparedKind::Menu:
@@ -773,7 +774,12 @@ namespace BECore {
         _label.append(tab.title);
         _label.append(kStableIdSuffix);
         _label.append(tab.id);
-        if (ImGui::BeginTabItem(_label.c_str())) {
+        const bool selected = ImGui::BeginTabItem(_label.c_str());
+        bool held = false;
+        if (prepared.bind.state == PreparedBindingState::Ok && _reader.ReadBool(*_sources, prepared.bind.binding, held) == PanelReadStatus::Ok && held != selected) {
+            static_cast<void>(_writer.WriteBool(*_sources, prepared.bind.binding, selected));
+        }
+        if (selected) {
             DrawElements(prepared.children);
             ImGui::EndTabItem();
         }

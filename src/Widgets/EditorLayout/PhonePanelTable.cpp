@@ -18,7 +18,7 @@ namespace BECore {
 
     Span<const PhonePanelRow> GetPhonePanelTable() {
         using namespace EditorPanelIds;
-        static const Array<PhonePanelRow, 23> rows = {{
+        static const Array<PhonePanelRow, 24> rows = {{
             {kViewport, "Viewport", "monitor", Policy::Shown},
             {kSceneEditor, "Scene Editor", "layers", Policy::Shown},
             {kConfigEditor, "Config Editor", "settings", Policy::Shown},
@@ -42,6 +42,7 @@ namespace BECore {
             {kPhysics, "Physics", "magnet", Policy::Hidden},
             {kShaders, "Shaders", "file-text", Policy::Hidden},
             {kTerminal, "Terminal", "file-text", Policy::Hidden},
+            {kTodo, "Todo", "list-checks", Policy::Hidden},
         }};
         return {rows.data(), rows.size()};
     }

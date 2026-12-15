@@ -62,6 +62,18 @@ namespace BECore {
      */
     void SaveViewportCapture(CaptureResult result);
 
+    /// The last PNG `SaveViewportCapture` wrote in this run
+    struct ViewportCaptureRecord {
+        Path path;            ///< empty before the first
+        uint32_t serial = 0;  ///< 0 before the first; moves with every file written, so a reader can tell a new picture from the one it has
+    };
+
+    /// The last file `SaveViewportCapture` wrote: the Todo tab names its path in an entry's context. A failed save changes nothing.
+    [[nodiscard]] const ViewportCaptureRecord& GetLastViewportCapture();
+
+    /// For tests: forgets the last capture
+    void ResetLastViewportCapture();
+
     /// For tests: @p directory stands for the person's Pictures folder instead of SDL's answer; an empty one gives SDL's answer back
     void SetViewportCapturePicturesDirectory(Path directory);
 

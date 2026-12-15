@@ -171,6 +171,29 @@ namespace BECore {
         inline constexpr auto kFileChangesRescan = "fileChanges.rescan"_intern;
         inline constexpr auto kFileChangesApplyAll = "fileChanges.applyAll"_intern;
         inline constexpr auto kFileChangesApply = "fileChanges.apply"_intern;
+        /// Shows and hides the Todo panel (the `command` of config/panels/TodoPanel.xml); hidden at start, no default chord
+        inline constexpr auto kViewTodo = "view.todo"_intern;
+        /// The Todo panel's buttons. TodoPanelModel owns them and runs them only while its panel is open. sendNow, edit and discard take the id of a pending
+        /// entry as the argument and do nothing for one that is not there; the others take none
+        inline constexpr auto kTodoSend = "todo.send"_intern;
+        inline constexpr auto kTodoSendNow = "todo.sendNow"_intern;
+        inline constexpr auto kTodoEdit = "todo.edit"_intern;
+        inline constexpr auto kTodoDiscard = "todo.discard"_intern;
+        inline constexpr auto kTodoImportLogin = "todo.importLogin"_intern;
+        inline constexpr auto kTodoRefresh = "todo.refresh"_intern;
+        inline constexpr auto kTodoClearForm = "todo.clearForm"_intern;
+        /// Sign in from the tab: signIn starts the device code flow for the store address typed into the field, signInCancel ends a flow that runs. Both are
+        /// TodoPanelModel's and take no argument
+        inline constexpr auto kTodoSignIn = "todo.signIn"_intern;
+        inline constexpr auto kTodoSignInCancel = "todo.signInCancel"_intern;
+        /// The Todo panel's Entries tab. TodoEntriesModel owns them and runs them only while its panel is open. select takes the id of an entry of the list and does
+        /// nothing for another; the others take none
+        inline constexpr auto kTodoEntriesSelect = "todo.entries.select"_intern;
+        inline constexpr auto kTodoEntriesClearFilters = "todo.entries.clearFilters"_intern;
+        inline constexpr auto kTodoEntriesOpenDashboard = "todo.entries.openDashboard"_intern;
+        /// The Todo panel's Workers tab. TodoWorkersModel runs it only while its panel is open: it reads the workers again at once (never two reads at the same
+        /// time) and takes no argument. The tab is read-only; nothing here pauses, stops or queues a worker
+        inline constexpr auto kTodoWorkersRefresh = "todo.workers.refresh"_intern;
         /// The Asset Browser's Rescan button: AssetBrowserPanelModel lists the content files again, only while its panel is open
         inline constexpr auto kAssetBrowserRescan = "assetBrowser.rescan"_intern;
         /// Delete and rename of the selected asset: the first two open the dialog that names its users, confirm does it, cancel closes (AssetBrowserPanelModel, only

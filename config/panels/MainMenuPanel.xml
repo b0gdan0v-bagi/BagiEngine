@@ -39,6 +39,7 @@
         <element type="PanelMenuItem" id="sceneEditor" text="Scene Editor" command="view.sceneEditor"/>
         <element type="PanelMenuItem" id="configEditor" text="Config Editor" command="view.configEditor"/>
         <element type="PanelMenuItem" id="fileChanges" text="File Changes" command="view.fileChanges"/>
+        <element type="PanelMenuItem" id="todo" text="Todo" command="view.todo"/>
         <element type="PanelMenuItem" id="shaders" text="Shaders" command="view.shaders"/>
         <element type="PanelMenuItem" id="spriteLibrary" text="Sprite Library" command="view.spriteLibrary"/>
         <element type="PanelMenuItem" id="assetBrowser" text="Asset Browser" command="view.assetBrowser"/>

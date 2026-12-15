@@ -53,7 +53,8 @@ namespace BECore {
         PreparedCondition open;
         /// A radio's `bind == value`: selected while it reads true; one that cannot be read shows the radio unselected
         PreparedCondition match;
-        /// The `bind` of a text, field, fields, input, checkbox, combo, number, radio or progress, the `openBind` of a section, the `source` of a table or of a `PanelMenuItems`
+        /// The `bind` of a text, field, fields, input, checkbox, combo, number, radio or progress, the `openBind` of a section, the `selectedBind` of a tab, the `source` of a table or of a
+        /// `PanelMenuItems`
         PreparedBinding bind;
         /// A checkbox's `labelBind`, a combo's `previewBind`, a progress's `textBind`
         PreparedBinding label;
