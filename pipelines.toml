@@ -77,13 +77,14 @@ branches = ["main"]
 env = { TODO_PUBLISH_FILE = "${artifacts.apk.apk}", TODO_BUILD_BRANCH = "${branch}", TODO_BUILD_SHA = "${sha}" }
 steps = ["${python} tools/mobile/apk_target.py --target BagiDemo --publish demo-android --publish-file"]
 
-# The demo as an app for macOS (tools/export/CLAUDE.md, "A game's app"): built, tried by the owner while the tests run, and then the same
-# zip goes to the page demo-macos of the engine's site. A todo/ branch gets the build only: it is never published.
+# The editor app of the demo for macOS (tools/export/CLAUDE.md, "The macOS app"): the demo's content in the editor's Chat layout, the
+# person's own claude connected by itself. Built, tried by the owner while the tests run, and then the same zip goes to the page
+# demo-macos of the engine's site. A todo/ branch gets the build only: it is never published.
 [pipelines.macos]
-title = "BagiDemo for macOS"
+title = "The BagiDemo editor app for macOS"
 
 [pipelines.macos.jobs.app]
-title = "The signed app"
+title = "The signed editor app"
 runs-on = ["macos"]
 timeout-minutes = 90
 keep = ["build/", ".venv/"]
@@ -91,9 +92,9 @@ keep = ["build/", ".venv/"]
 # and venv refuses a link ("Unable to create directory"); setup_venv.sh keeps a .venv that is there and makes one that is not
 steps = [
     "bash CI/setup_venv.sh --no-login",
-    "${python} tools/export/export.py build --project . --target BagiDemo --config release --app --game --out dist/BagiDemo-macos",
+    "${python} tools/export/export.py build --project . --target BagiDemo --config release --app --chat --zip-name BagiEngine-macos-arm64.zip --out dist/BagiDemo-macos",
 ]
-artifacts = { package = "dist/BagiDemo-macos/BagiDemo-macos-arm64.zip" }
+artifacts = { package = "dist/BagiDemo-macos/BagiEngine-macos-arm64.zip" }
 
 # The same job as of pipeline demo: a result recorded for the commit there is taken, not run twice
 [pipelines.macos.jobs.tests]
@@ -104,10 +105,10 @@ timeout-minutes = 180
 steps = ["${python} tools/alltests/alltests.py --main-checkout --commit ${sha} --wait --show-output"]
 
 [pipelines.macos.jobs.try]
-title = "Check the app"
+title = "Check the editor app"
 needs = ["app"]
 branches = ["main"]
-gate = { ask = "Unzip the app, open it past Gatekeeper (right click, Open) and play the demo for a minute. Approve: once the tests are green the zip goes to the page demo-macos of the site.", files = ["app.package"] }
+gate = { ask = "Unzip the app and open it past Gatekeeper (right click, Open): the demo opens in the editor's Chat layout and the chat shows the agent connected by itself. Type a message (it needs claude installed and logged in; without it the chat says what to do). Approve: once the tests are green the zip goes to the page demo-macos of the site.", files = ["app.package"] }
 
 [pipelines.macos.jobs.publish]
 title = "To the page demo-macos"

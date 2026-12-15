@@ -1,4 +1,4 @@
-"""The contract of pipelines `demo` and `macos` of pipelines.toml with web/targets.json, web_target.py, apk_target.py and package_app.py: the commands of its jobs are
+"""The contract of pipelines `demo` and `macos` of pipelines.toml with web/targets.json, web_target.py and apk_target.py: the commands of its jobs are
 strings the CI runs without a shell, so a wrong target name or tar path shows only when a job fails. Run: python -m unittest discover tools/web/tests"""
 
 import shlex
@@ -10,9 +10,6 @@ import web_fixtures  # noqa: F401  (puts tools/web on sys.path)
 
 import deploy_targets
 import web_target
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "export"))
-import package_app  # noqa: E402
 
 ENGINE_DIR = Path(__file__).resolve().parents[3]
 PIPELINE = "demo"
@@ -85,8 +82,13 @@ class MacosPipelineTest(unittest.TestCase):
         self.assertEqual(self.jobs["try"]["needs"], ["app"])
         build = self.jobs["app"]["steps"][-1]
         self.assertEqual(option_of(build, "--target"), MACOS_TARGET)
-        written = Path(option_of(build, "--out")) / package_app.game_zip_name(MACOS_TARGET)
+        written = Path(option_of(build, "--out")) / option_of(build, "--zip-name")
         self.assertEqual(Path(self.jobs["app"]["artifacts"]["package"]), written)
+        # The editor's app (BagiEngine.app with the demo's content), opened in the Chat layout; a game's app has neither
+        words = build.split()
+        self.assertIn("--app", words)
+        self.assertIn("--chat", words)
+        self.assertNotIn("--game", words)
 
     def test_the_publish_goes_to_the_macos_page_after_the_try_and_the_tests_on_main_only(self):
         job = self.jobs["publish"]
