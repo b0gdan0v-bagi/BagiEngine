@@ -25,6 +25,7 @@ namespace BECore::Tests {
         constexpr StringView kPlain = "R3dPlain";
         constexpr StringView kOdd = "R3dOdd";
         constexpr StringView kLamps = "R3dLamps";
+        constexpr StringView kLampsNoCamera = "R3dLampsNoCamera";
 
         /// The interface a surface shader declares, as its reflection would say it: a colour and a float in the material's block
         void AddShader(StringView name, bool shadowed, bool skinned, Vector<String> textures, uint32_t frameBytes = 0) {
@@ -54,6 +55,7 @@ namespace BECore::Tests {
             AddShader(kPlain, false, false, {"baseColor"});
             AddShader(kOdd, false, false, {"baseColor"}, static_cast<uint32_t>(sizeof(ShadowedFrameConstants)));
             AddShader(kLamps, false, false, {"baseColor"}, static_cast<uint32_t>(sizeof(LitFrameConstants)));
+            AddShader(kLampsNoCamera, false, false, {"baseColor"}, kLitFrameBytesWithoutCamera);
         }
 
         IntrusivePtr<MaterialResource> MakeMaterial(StringView shader, float speed = 1.0f) {
@@ -213,6 +215,16 @@ namespace BECore::Tests {
         EXPECT_EQ(f.Lit()[0]->constants[0].size(), sizeof(FrameConstants));
         EXPECT_EQ(ShaderOf(*f.Lit()[1]), kLamps);
         EXPECT_EQ(f.Lit()[1]->constants[0].size(), sizeof(LitFrameConstants));
+    }
+
+    TEST(Renderer3DMaterialTest, AShaderThatDeclaresTheBlockAsItWasBeforeTheCameraStillDrawsWithTheLocalLights) {
+        MaterialFixture f;
+        f.Add(f.SurfaceOf(MakeMaterial(kLampsNoCamera)));
+        f.Render();
+
+        ASSERT_EQ(f.Lit().size(), 1u);
+        EXPECT_EQ(ShaderOf(*f.Lit()[0]), kLampsNoCamera);
+        EXPECT_EQ(f.Lit()[0]->constants[0].size(), kLitFrameBytesWithoutCamera);
     }
 
     TEST(Renderer3DMaterialTest, AShadowedSceneTakesTheShadowedMemberAndGivesItTheShadowMapByName) {

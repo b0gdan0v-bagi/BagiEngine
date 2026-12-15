@@ -25,7 +25,8 @@ struct DrawConstants {
 };
 #endif
 
-// The Frame block: FrameConstants, with SHADOWED the rest of ShadowedFrameConstants behind it, with INSTANCED the whole LitFrameConstants
+// The Frame block: FrameConstants, with SHADOWED the rest of ShadowedFrameConstants behind it, with INSTANCED the whole LitFrameConstants, the
+// camera last
 struct FrameBlock {
     FrameConstants lit;
 #if defined(SHADOWED) || defined(INSTANCED)
@@ -34,6 +35,7 @@ struct FrameBlock {
 #endif
 #ifdef INSTANCED
     LocalLightData localLights[kMaxLocalLights];
+    float4 cameraPosition;  // xyz: world space
 #endif
 };
 

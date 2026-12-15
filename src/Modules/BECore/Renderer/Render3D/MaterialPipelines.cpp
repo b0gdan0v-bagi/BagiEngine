@@ -35,10 +35,11 @@ namespace BECore {
             } else {
                 desc = shadowed ? Renderer3D::MakeInstancedShadowedLitPipelineDesc() : Renderer3D::MakeInstancedLitPipelineDesc();
             }
-            // A surface shader that reads no local lights may declare the block without them
+            // A surface shader that reads no local lights may declare the block without them, and one written before the camera came the block
+            // without that
             const uint32_t withoutLights = static_cast<uint32_t>(shadowed ? sizeof(ShadowedFrameConstants) : sizeof(FrameConstants));
-            if (declaredFrameSize == withoutLights) {
-                desc.frameConstantsSize = withoutLights;
+            if (declaredFrameSize == withoutLights || declaredFrameSize == kLitFrameBytesWithoutCamera) {
+                desc.frameConstantsSize = declaredFrameSize;
             }
             return desc;
         }

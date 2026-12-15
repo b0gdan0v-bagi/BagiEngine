@@ -93,7 +93,7 @@ namespace BECore {
     constexpr uint32_t kMaxDrawConstantsBytes = 128;
     [[deprecated("use kMaxDrawConstantsBytes")]] constexpr uint32_t kMaxConstantsBytes = kMaxDrawConstantsBytes;
     constexpr uint32_t kConstantsAlignment = 16;
-    constexpr size_t kMaxVertexAttributes = 8;
+    constexpr size_t kMaxVertexAttributes = 10;
     constexpr uint32_t kMaxTextureSlots = 4;
     constexpr size_t kConstantsSlotCount = 2;
     constexpr uint32_t kFloatBytes = sizeof(float);

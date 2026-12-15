@@ -333,6 +333,18 @@ namespace BECore::Tests {
         EXPECT_FALSE(device.CreatePipeline(shared).has_value());
     }
 
+    TEST(GpuInterfacePipelineTest, TheEnginesInstanceLayoutFitsTheLimitAndHoldsTheFactorsBehindTheLights) {
+        const VertexLayout layout = MakeInstanceDataLayout();
+
+        EXPECT_EQ(layout.attributeCount, kMaxVertexAttributes);
+        EXPECT_EQ(layout.stride, sizeof(InstanceData));
+        ASSERT_NE(layout.FindAttribute(kInstancePbrLocation), nullptr);
+        ASSERT_NE(layout.FindAttribute(kInstanceEmissiveLocation), nullptr);
+        EXPECT_EQ(layout.FindAttribute(kInstancePbrLocation)->offset, offsetof(InstanceData, pbr));
+        EXPECT_EQ(layout.FindAttribute(kInstanceEmissiveLocation)->offset, offsetof(InstanceData, emissive));
+        EXPECT_NE(layout.FindAttribute(kInstanceLightsLocation), nullptr);
+    }
+
     TEST(GpuInterfacePipelineTest, AShaderInputMayComeFromEitherLayout) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         EngineEnvironment::EnsureCoreServices();

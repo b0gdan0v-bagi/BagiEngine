@@ -913,6 +913,17 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    TEST(Renderer3DLocalLightTest, TheFrameBlockCarriesTheCameraBehindTheLocalLights) {
+        Renderer3DFixture f;
+        f.scene.camera.position = Vec3{1.0f, 2.0f, 3.0f};
+        f.scene.instances = {At(f.cube, Vec3{0.0f, 0.0f, 0.0f})};
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+
+        ASSERT_EQ(f.device->draws.size(), 1u);
+        const LitFrameConstants frame = f.device->draws[0].ConstantsAs<LitFrameConstants>(ConstantsSlot::Frame);
+        EXPECT_EQ(frame.cameraPosition, Vec4(1.0f, 2.0f, 3.0f, 1.0f));
+    }
+
     TEST(Renderer3DLocalLightTest, EachInstanceTakesTheLampsThatReachItWhereverBatchingPutsIt) {
         for (const bool culling : {true, false}) {
             SCOPED_TRACE(culling ? "culled" : "unculled");

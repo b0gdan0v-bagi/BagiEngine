@@ -226,6 +226,26 @@ namespace BECore::Tests {
         EXPECT_TRUE(Build());
     }
 
+    TEST_F(InstanceBatchesTest, TheSurfaceFactorsOfTheMaterialGoIntoTheInstanceAndRegroupNothing) {
+        Add(_cube);
+        Add(_cube);
+        _list[1].material.metallic = 0.75f;
+        _list[1].material.roughness = 0.25f;
+        _list[1].material.emissive = Vec3{2.0f, 0.5f, 0.0f};
+        Build();
+        ASSERT_EQ(Order(), (Vector<int>{0, 1}));
+        ASSERT_EQ(_batches.LitDraws().size(), 1u);
+        // A plain material is a matte surface that emits nothing
+        EXPECT_EQ(_batches.Instances()[0].pbr, Vec4(0.0f, 1.0f, 0.0f, 0.0f));
+        EXPECT_EQ(_batches.Instances()[0].emissive, Vec4{});
+        EXPECT_EQ(_batches.Instances()[1].pbr, Vec4(0.75f, 0.25f, 0.0f, 0.0f));
+        EXPECT_EQ(_batches.Instances()[1].emissive, Vec4(2.0f, 0.5f, 0.0f, 0.0f));
+
+        _list[0].material.roughness = 0.5f;
+        EXPECT_FALSE(Build());
+        EXPECT_EQ(_batches.Instances()[0].pbr.y, 0.5f);
+    }
+
     TEST_F(InstanceBatchesTest, TheLightsOfAnInstanceFollowItIntoBothPasses) {
         Add(_cube, _wood);
         Add(_other, _wood);

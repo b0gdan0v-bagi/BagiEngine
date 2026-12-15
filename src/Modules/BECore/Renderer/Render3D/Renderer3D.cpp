@@ -554,6 +554,7 @@ namespace BECore {
         }
         ShadowedFrameConstants& shadowed = frame.shadowed;
         shadowed.lit = MakeFrameConstants(scene, width / height);
+        frame.cameraPosition = Vec4(scene.camera.position, 1.0f);
         if (shadow) {
             shadowed.lightViewProjection = LightViewProjection(scene.light, *shadow);
             shadowed.shadowParams = Vec4(1.0f / static_cast<float>(shadow->resolution), shadow->bias / (2.0f * shadow->radius), 0.0f, 0.0f);

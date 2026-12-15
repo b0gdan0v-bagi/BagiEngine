@@ -91,7 +91,8 @@ namespace BECore {
     /// One element of the instance buffer of the instanced pipelines: what DrawConstants gives a single draw, the part of the texture the
     /// instance shows, its local lights and what the surface shaders (`Lit3DSurfaceInstanced`, `Lit3DSurfaceShadowedInstanced`) read besides;
     /// the others leave `params` y and z alone, and its x the skinned shaders (`Lit3DSkinned`, `Lit3DSkinnedShadowed`,
-    /// `ShadowDepth3DSkinned`) alone. The defaults change nothing of the mesh and give it no local light.
+    /// `ShadowDepth3DSkinned`) alone. The defaults change nothing of the mesh and give it no local light, and are those of `Material`:
+    /// a matte surface that emits nothing.
     struct InstanceData {
         Mat4 model;                           ///< model to world
         Vec4 tint{1.0f, 1.0f, 1.0f, 1.0f};    ///< linear rgb and the alpha as 0 to 1
@@ -100,6 +101,9 @@ namespace BECore {
         /// which a pixel is dropped, 0 for none; w: how many local lights `lights` names
         Vec4 params{};
         Vec4 lights{};  ///< ObjectLights::indices
+        /// x: metallic, y: roughness, both 0 to 1; z and w are not read
+        Vec4 pbr{0.0f, 1.0f, 0.0f, 0.0f};
+        Vec4 emissive{};  ///< xyz: linear light added to the surface, may exceed 1; w is not read
     };
 
     constexpr uint32_t kInstanceModelLocation = 3;  ///< the first of four, a column of `model` each
@@ -107,13 +111,15 @@ namespace BECore {
     constexpr uint32_t kInstanceUvRectLocation = 8;
     constexpr uint32_t kInstanceParamsLocation = 9;
     constexpr uint32_t kInstanceLightsLocation = 12;  ///< behind the locations of SkinnedVertex3D
+    constexpr uint32_t kInstancePbrLocation = 13;
+    constexpr uint32_t kInstanceEmissiveLocation = 14;
 
     /// PipelineDesc::storageStride of the skinned shaders: an element of the storage block is one column of a joint matrix, so the block is an
     /// array of Mat4 as it is. A joint matrix takes a vertex from the mesh at rest to the model in its pose, before InstanceData::model
     constexpr uint32_t kJointStorageStride = sizeof(Vec4);
     static_assert(sizeof(Mat4) == Mat4::kDimension * kJointStorageStride, "a joint matrix is its columns and nothing else");
 
-    static_assert(std::is_standard_layout_v<InstanceData> && std::is_trivially_copyable_v<InstanceData> && sizeof(InstanceData) == 128, "InstanceData goes to the GPU as it is");
+    static_assert(std::is_standard_layout_v<InstanceData> && std::is_trivially_copyable_v<InstanceData> && sizeof(InstanceData) == 160, "InstanceData goes to the GPU as it is");
 
     /// The instance buffer layout of InstanceData
     [[nodiscard]] inline VertexLayout MakeInstanceDataLayout() {
@@ -126,6 +132,8 @@ namespace BECore {
         layout.AddAttribute(kInstanceUvRectLocation, VertexFormat::Float4, offsetof(InstanceData, uvRect));
         layout.AddAttribute(kInstanceParamsLocation, VertexFormat::Float4, offsetof(InstanceData, params));
         layout.AddAttribute(kInstanceLightsLocation, VertexFormat::Float4, offsetof(InstanceData, lights));
+        layout.AddAttribute(kInstancePbrLocation, VertexFormat::Float4, offsetof(InstanceData, pbr));
+        layout.AddAttribute(kInstanceEmissiveLocation, VertexFormat::Float4, offsetof(InstanceData, emissive));
         return layout;
     }
 
@@ -188,14 +196,19 @@ namespace BECore {
         return share * share;
     }
 
-    /// ConstantsSlot::Frame of the instanced lit pipelines: what the pass shares, the shadow's part not read without one, and the picture's local
-    /// lights. A surface shader may declare the front of it alone, FrameConstants or in a shadowed member ShadowedFrameConstants, and then
-    /// draws without local lights
+    /// ConstantsSlot::Frame of the instanced lit pipelines: what the pass shares, the shadow's part not read without one, the picture's local
+    /// lights and the camera. A surface shader may declare the front of it alone, FrameConstants or in a shadowed member
+    /// ShadowedFrameConstants, and then draws without local lights; one of a game that declares the block as it was before the camera came
+    /// (`kLitFrameBytesWithoutCamera`) draws without the camera
     struct LitFrameConstants {
         ShadowedFrameConstants shadowed;
         Array<LocalLightData, kMaxLocalLights> localLights{};
+        Vec4 cameraPosition{0.0f, 0.0f, 0.0f, 1.0f};  ///< xyz: world space; w: 1
     };
-    static_assert(sizeof(LitFrameConstants) == 1728 && offsetof(LitFrameConstants, localLights) == sizeof(ShadowedFrameConstants), "the layout of the lit shaders' constants");
+    /// The size of LitFrameConstants before `cameraPosition`, which the front of the block still has
+    constexpr uint32_t kLitFrameBytesWithoutCamera = static_cast<uint32_t>(offsetof(LitFrameConstants, cameraPosition));
+    static_assert(sizeof(LitFrameConstants) == 1744 && kLitFrameBytesWithoutCamera == 1728 && offsetof(LitFrameConstants, localLights) == sizeof(ShadowedFrameConstants),
+                  "the layout of the lit shaders' constants");
     static_assert(sizeof(LitFrameConstants) % kConstantsAlignment == 0 && sizeof(LitFrameConstants) <= kMaxFrameConstantsBytes, "a Frame block fits its slot");
     static_assert(std::is_standard_layout_v<LitFrameConstants> && std::is_trivially_copyable_v<LitFrameConstants>, "the bytes are copied to the device");
 
