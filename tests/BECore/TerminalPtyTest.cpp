@@ -199,7 +199,7 @@ namespace BECore::Tests {
             // The program never reads, so the queue only grows
             auto pty = StartShell("sleep 60");
             ASSERT_TRUE(pty.has_value()) << pty.error().c_str();
-            const String block(kPtyMaxQueuedInputBytes / 2 + 1, 'y');
+            const String block(kPtyMaxQueuedInputBytes, 'y');
             EXPECT_TRUE((*pty)->Write(block));
             EXPECT_FALSE((*pty)->Write(block));
         }
