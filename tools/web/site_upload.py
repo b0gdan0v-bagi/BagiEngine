@@ -7,7 +7,8 @@ site's `docs/builds.md`). `build_and_deploy.py` calls it for a target that names
     extract_tar(tar_path, folder) -> int      the files of that tar back into a new folder, nothing outside it
     file_sha256(path) -> str
     upload(site, page, tar_path, sha256, token) -> dict    the site's answer on 200; UploadError on anything else
-    upload(..., kind=APP) sends an APK to `/api/v1/apps/<page>` instead (`tools/mobile/apk_target.py`)
+    upload(..., kind=APP) sends an APK to `/api/v1/apps/<page>` instead (`tools/mobile/apk_target.py`), kind=MACOS_APP a macOS app zip
+    (`tools/export/app_target.py`)
     upload(..., retry_waits=(), sleep=time.sleep) a 502, 503 or 504 and a broken or refused connection are tried again after each wait
 
 The token is a parameter of `upload` and goes into one header, never into a message, a `repr` or a printed command: every error text is
@@ -46,6 +47,9 @@ EXPECTED_ACCESS_HEADER = "X-Expected-Access"
 ACCESS_VALUES = ("open", "approved", "owner")
 WEB = Kind(BUILDS_PATH, "application/x-tar", "package")
 APP = Kind("/api/v1/apps/", "application/vnd.android.package-archive", "APK")
+# The site's contract for a zip is the todo entry enginesite-macos-app-zip's; the type is what this client sends, so change this one
+# constant when the site chooses otherwise
+MACOS_APP = Kind(APP.path, "application/zip", "app zip")
 # A timeout of each socket operation, not of the whole upload: ~180 MB on a slow line must not be cut while it moves, and the site itself
 # gives up on a body that stops for 60 s (408), so a wait of this length after the last byte is the site's validation and switch
 UPLOAD_TIMEOUT_SECONDS = 120

@@ -77,25 +77,52 @@ branches = ["main"]
 env = { TODO_PUBLISH_FILE = "${artifacts.apk.apk}", TODO_BUILD_BRANCH = "${branch}", TODO_BUILD_SHA = "${sha}" }
 steps = ["${python} tools/mobile/apk_target.py --target BagiDemo --publish demo-android --publish-file"]
 
-# The demo as a program for the desktop, one job per system. On one machine: --job macos or --job windows.
-# macOS hands on the zip of an app (tools/export/CLAUDE.md, "A game's app"), Windows the folder of the package.
-[pipelines.desktop]
-title = "BagiDemo for macOS and Windows"
+# The demo as an app for macOS (tools/export/CLAUDE.md, "A game's app"): built, tried by the owner while the tests run, and then the same
+# zip goes to the page demo-macos of the engine's site. A todo/ branch gets the build only: it is never published.
+[pipelines.macos]
+title = "BagiDemo for macOS"
 
-[pipelines.desktop.params.config]
-default = "release"
-options = ["debug", "release"]
-
-[pipelines.desktop.jobs.macos]
+[pipelines.macos.jobs.app]
+title = "The signed app"
 runs-on = ["macos"]
 timeout-minutes = 90
 keep = ["build/", ".venv/"]
 steps = [
     "${python} -m venv .venv",
     "${python} -m pip --python .venv --quiet --disable-pip-version-check install -r requirements.txt",
-    "${python} tools/export/export.py build --project . --target BagiDemo --config ${params.config} --app --game --out dist/BagiDemo-macos",
+    "${python} tools/export/export.py build --project . --target BagiDemo --config release --app --game --out dist/BagiDemo-macos",
 ]
 artifacts = { package = "dist/BagiDemo-macos/BagiDemo-macos-arm64.zip" }
+
+# The same job as of pipeline demo: a result recorded for the commit there is taken, not run twice
+[pipelines.macos.jobs.tests]
+title = "Every test of the commit"
+runs-on = ["macos"]
+branches = ["main"]
+timeout-minutes = 180
+steps = ["${python} tools/alltests/alltests.py --main-checkout --commit ${sha} --wait --show-output"]
+
+[pipelines.macos.jobs.try]
+title = "Check the app"
+needs = ["app"]
+branches = ["main"]
+gate = { ask = "Unzip the app, open it past Gatekeeper (right click, Open) and play the demo for a minute. Approve: once the tests are green the zip goes to the page demo-macos of the site.", files = ["app.package"] }
+
+[pipelines.macos.jobs.publish]
+title = "To the page demo-macos"
+needs = ["try", "tests"]
+runs-on = ["macos"]
+branches = ["main"]
+env = { TODO_PUBLISH_FILE = "${artifacts.app.package}", TODO_BUILD_BRANCH = "${branch}", TODO_BUILD_SHA = "${sha}" }
+steps = ["${python} tools/export/app_target.py --publish demo-macos"]
+
+# The demo as a program for Windows: the folder of the package.
+[pipelines.desktop]
+title = "BagiDemo for Windows"
+
+[pipelines.desktop.params.config]
+default = "release"
+options = ["debug", "release"]
 
 [pipelines.desktop.jobs.windows]
 runs-on = ["windows"]

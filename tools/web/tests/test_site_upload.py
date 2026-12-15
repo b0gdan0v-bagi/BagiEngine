@@ -322,6 +322,30 @@ class UploadTest(SiteUploadTestCase):
         self.assertEqual(request["headers"]["x-expected-access"], "approved")
         self.assertEqual(request["body"], apk.read_bytes())
 
+    def test_a_macos_app_zip_goes_to_the_app_path_as_a_zip(self) -> None:
+        server = self.start_server()
+        server.answers(200, {"page": PAGE, "versionName": "1.2"})
+        app_zip = self.temp / "Game-macos.zip"
+        app_zip.write_bytes(b"PK\x03\x04" + os.urandom(1000))
+        sha = site_upload.file_sha256(app_zip)
+        answer = self.upload(server, app_zip, sha, kind=site_upload.MACOS_APP, access="approved")
+        self.assertEqual(answer["versionName"], "1.2")
+        (request,) = server.requests
+        self.assertEqual((request["method"], request["path"]), ("PUT", f"/api/v1/apps/{PAGE}"))
+        self.assertEqual(request["headers"]["content-type"], "application/zip")
+        self.assertEqual(request["headers"]["x-expected-access"], "approved")
+        self.assertEqual(request["headers"]["x-content-sha256"], sha)
+        self.assertEqual(request["body"], app_zip.read_bytes())
+
+    def test_the_refusal_of_a_macos_app_zip_is_an_error_with_the_status_and_the_detail(self) -> None:
+        server = self.start_server()
+        server.answers(415, {"detail": "not an accepted type"})
+        app_zip = self.temp / "Game-macos.zip"
+        app_zip.write_bytes(b"PK\x03\x04")
+        error = self.refused(self.upload, server, app_zip, site_upload.file_sha256(app_zip), kind=site_upload.MACOS_APP)
+        self.assertIn("415", str(error))
+        self.assertIn("not an accepted type", str(error))
+
     def test_an_owner_page_is_named_in_the_header(self) -> None:
         server = self.start_server()
         server.answers(200, {"page": PAGE})
