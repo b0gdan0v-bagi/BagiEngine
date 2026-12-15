@@ -35,8 +35,9 @@ namespace BECore::Tests {
     }
 
     TEST(EditorCommandAccessTest, TheNamedRowsAreRefusedWithAReason) {
-        for (const StringView id : {"file.quit", "mode.toggle", "editLayer.discard", "editLayer.export", "project.open", "project.new.create", "agentChat.send", "agentChat.service",
-                                    "agentChat.copySetup", "view.agentChat", "preferences.rebind", "preferences.resetAll", "view.terminal", "terminal.restart", "shaders.open", "help.openRelease"}) {
+        for (const StringView id :
+             {"file.quit", "mode.toggle", "editLayer.discard", "editLayer.export", "project.open", "project.new.create", "agentChat.send", "agentChat.service", "agentChat.copySetup", "view.agentChat",
+              "preferences.rebind", "preferences.resetAll", "view.terminal", "terminal.restart", "shaders.open", "help.openRelease", "export.openFolder", "export.run"}) {
             ASSERT_TRUE(TableHasRow(id)) << String(id).c_str();
             const Optional<StringView> reason = FindAgentRefusal(id);
             ASSERT_TRUE(reason.has_value()) << String(id).c_str();

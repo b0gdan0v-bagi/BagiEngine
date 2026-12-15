@@ -24,6 +24,8 @@ namespace BECore {
             {"terminal.", kTerminalReason},
             {"shaders.open", "It starts the person's own editor program."},
             {"help.openRelease", "It opens the person's browser."},
+            {"export.openFolder", "It opens the person's file manager."},
+            {"export.run", "It starts the exported program, or a server and the person's browser."},
         };
 
         constexpr StringView kProfilerTraceValues[] = {"record", "restart", "stop", "write", "writeFrames"};
