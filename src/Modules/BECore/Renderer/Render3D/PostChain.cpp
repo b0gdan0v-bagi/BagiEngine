@@ -9,8 +9,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr Color kIntermediateClear{0, 0, 0, 255};  // under the triangle of the tonemap pass into an LDR target: nothing of it survives
-
         size_t OperatorIndex(Tonemap tonemap) {
             return static_cast<size_t>(tonemap) - static_cast<size_t>(Tonemap::Aces);
         }

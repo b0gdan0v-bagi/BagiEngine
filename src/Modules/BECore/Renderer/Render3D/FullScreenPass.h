@@ -1,10 +1,14 @@
 #pragma once
 
+#include <BECore/Math/Color.h>
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <cstddef>
 #include <cstdint>
 
 namespace BECore {
+
+    /// The clear colour of an intermediate target that a full-screen triangle then replaces entirely: nothing of it survives
+    inline constexpr Color kIntermediateClear{0, 0, 0, 255};
 
     /// The description of a pipeline that draws a full-screen triangle (`Float2` clip-space position at location 0) with @p shader, without depth
     [[nodiscard]] PipelineDesc MakeFullScreenPipelineDesc(PoolString shader, uint32_t frameConstantsSize, ColorFormat format, BlendMode blend);

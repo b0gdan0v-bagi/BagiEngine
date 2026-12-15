@@ -13,7 +13,6 @@ namespace BECore {
 
         constexpr uint32_t kLutTextureSlot = 1;
         constexpr float kDefaultVignetteRadius = 0.5f;
-        constexpr Color kIntermediateClear{0, 0, 0, 255};  // what an intermediate target holds under the triangle: nothing of it survives
 
         size_t PassIndex(LdrPass pass) {
             return static_cast<size_t>(pass);
