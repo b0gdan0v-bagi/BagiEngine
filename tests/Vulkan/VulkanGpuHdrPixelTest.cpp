@@ -28,4 +28,12 @@ namespace BECore::Tests {
         ForEachOffscreenBackend(GpuHdr::kWidth, GpuHdr::kHeight, [](VulkanRendererBackend& backend) { GpuHdr::ExpectATargetNothingWroteOrThePassOwnNotToBeSampled(backend); });
     }
 
+    TEST(VulkanGpuHdrPixelTest, AcesTonemapsALitPictureAndSparesTheTwoD) {
+        ForEachOffscreenBackend(GpuHdr::kWidth, GpuHdr::kHeight, [](VulkanRendererBackend& backend) { GpuHdr::ExpectAcesToTonemapTheLitPictureAndSpareTheTwoD(backend); });
+    }
+
+    TEST(VulkanGpuHdrPixelTest, AgxKeepsTheHighlightBelowWhiteAndTheOrderOfTheFaces) {
+        ForEachOffscreenBackend(GpuHdr::kWidth, GpuHdr::kHeight, [](VulkanRendererBackend& backend) { GpuHdr::ExpectAgxToKeepTheHighlightBelowWhiteAndTheOrderOfTheFaces(backend); });
+    }
+
 }  // namespace BECore::Tests

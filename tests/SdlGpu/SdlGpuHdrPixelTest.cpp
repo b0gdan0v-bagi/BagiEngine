@@ -35,4 +35,12 @@ namespace BECore::Tests {
         ForEachHdrBackend([](SdlGpuRendererBackend& backend) { GpuHdr::ExpectATargetNothingWroteOrThePassOwnNotToBeSampled(backend); });
     }
 
+    TEST(SdlGpuHdrPixelTest, AcesTonemapsALitPictureAndSparesTheTwoD) {
+        ForEachHdrBackend([](SdlGpuRendererBackend& backend) { GpuHdr::ExpectAcesToTonemapTheLitPictureAndSpareTheTwoD(backend); });
+    }
+
+    TEST(SdlGpuHdrPixelTest, AgxKeepsTheHighlightBelowWhiteAndTheOrderOfTheFaces) {
+        ForEachHdrBackend([](SdlGpuRendererBackend& backend) { GpuHdr::ExpectAgxToKeepTheHighlightBelowWhiteAndTheOrderOfTheFaces(backend); });
+    }
+
 }  // namespace BECore::Tests

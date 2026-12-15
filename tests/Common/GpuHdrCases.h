@@ -6,14 +6,18 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Math/Mat4.h>
 #include <BECore/Renderer/GeometryVertex.h>
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
+#include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <BECore/Renderer/Render3D/Scene3D.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <Common/FrameCapture.h>
 #include <Common/GpuGameShaderCases.h>
 #include <Common/GpuQuads.h>
 #include <Common/LogRecorder.h>
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <gtest/gtest.h>
@@ -289,6 +293,156 @@ float4 fsMain(VertexOutput input) : SV_Target {
         LogEvent::Flush();
         EXPECT_NE(log.Find(LogLevel::Error, {"SetTargetTexture", "no earlier pass"}), nullptr);
         ExpectPixel(image, kWidth / 2, kHeight / 2, kBackground);
+    }
+
+    // The tonemap chain of Renderer3D on pixels. Two quads face a camera that looks straight at them: one at the top left lit by a sun of
+    // intensity 4, one at the bottom right lit dimly, so the picture is not uniform and a flipped row shows. The picture is 64 x 48.
+    inline constexpr float kSunIntensity = 4.0f;
+    inline const Color kBrightTint{255, 200, 120, 255};
+    inline const Color kDimTint{90, 90, 90, 255};
+    inline const Vec2 kBrightCenter{-2.0f, 1.2f};
+    inline const Vec2 kDimCenter{2.0f, -1.2f};
+    inline const Vec2 kQuadHalf{1.3f, 1.0f};
+    inline const Color kRectColor{220, 120, 30, 255};
+    // Over the bright quad's lower right corner and the background beside it
+    inline constexpr float kRectX = 20.0f;
+    inline constexpr float kRectY = 18.0f;
+    inline constexpr float kRectWidth = 16.0f;
+    inline constexpr float kRectHeight = 10.0f;
+
+    /// Stephen Hill's ACES fit, the reference of config/shaders/Tonemap.slang written again on the CPU: the sRGB to AP1 matrix, the RRT and ODT
+    /// as a rational curve, the matrix back, clamped to 0..1
+    inline Vec3 AcesFit(const Vec3& color) {
+        const auto mix = [](const Array<float, 9>& m, const Vec3& v) { return Vec3{m[0] * v.x + m[1] * v.y + m[2] * v.z, m[3] * v.x + m[4] * v.y + m[5] * v.z, m[6] * v.x + m[7] * v.y + m[8] * v.z}; };
+        const Array<float, 9> toAp1{0.59719f, 0.35458f, 0.04823f, 0.07600f, 0.90834f, 0.01566f, 0.02840f, 0.13383f, 0.83777f};
+        const Array<float, 9> toSrgb{1.60475f, -0.53108f, -0.07367f, -0.10208f, 1.10813f, -0.00605f, -0.00327f, -0.07276f, 1.07602f};
+        const Vec3 v = mix(toAp1, color);
+        const auto curve = [](float x) { return (x * (x + 0.0245786f) - 0.000090537f) / (x * (0.983729f * x + 0.4329510f) + 0.238081f); };
+        const Vec3 shaped = mix(toSrgb, Vec3{curve(v.x), curve(v.y), curve(v.z)});
+        return {std::clamp(shaped.x, 0.0f, 1.0f), std::clamp(shaped.y, 0.0f, 1.0f), std::clamp(shaped.z, 0.0f, 1.0f)};
+    }
+
+    inline Color Encoded(const Vec3& linear) {
+        return {LinearToSrgb(linear.x), LinearToSrgb(linear.y), LinearToSrgb(linear.z), 255};
+    }
+
+    /// The linear colour the sun of kSunIntensity gives a face of @p tint that looks at it
+    inline Vec3 Lit(const Color& tint) {
+        const Vec4 surface = ColorToLinear(tint);
+        return Vec3{surface.x, surface.y, surface.z} * kSunIntensity;
+    }
+
+    /// The two quads and the sun, drawn by a Renderer3D that the case keeps across its pictures
+    struct ChainScene {
+        explicit ChainScene(IRenderer& backend) {
+            if (IGpuDevice* device = backend.GetGpuDevice()) {
+                quad = Mesh::Create(*device, QuadData(-1.0f, -1.0f, 1.0f, 1.0f, 0.0f), "quad"_intern);
+            }
+            EXPECT_TRUE(quad);
+            scene.camera.position = Vec3{0.0f, 0.0f, 8.0f};
+            scene.camera.fovYRadians = 0.8f;
+            scene.light.direction = Vec3{0.0f, 0.0f, -1.0f};
+            scene.light.intensity = kSunIntensity;
+            scene.ambient.intensity = 0.0f;
+            const auto place = [&](const Vec2& center, const Color& tint) {
+                scene.instances.push_back(MeshInstance{quad.Get(), Material{{}, tint}, Mat4::Translation(Vec3{center.x, center.y, 0.0f}) * Mat4::Scale(Vec3{kQuadHalf.x, kQuadHalf.y, 1.0f})});
+            };
+            place(kBrightCenter, kBrightTint);
+            place(kDimCenter, kDimTint);
+        }
+
+        /// One frame: the 3D pass, then a 2D rect that overlaps the bright quad
+        PixelBuffer Capture(IRenderer& backend, Tonemap tonemap, float exposure) {
+            scene.post.tonemap = tonemap;
+            scene.post.exposure = exposure;
+            return CaptureFrame(backend, kBackground, [&] {
+                PassDesc pass;
+                pass.colorLoadOp = PassLoadOp::Load;
+                const std::expected<void, String> drawn = renderer3D.Render(backend, scene, pass);
+                EXPECT_TRUE(drawn.has_value()) << drawn.error().c_str();
+                backend.DrawFilledRect(kRectX, kRectY, kRectWidth, kRectHeight, kRectColor);
+            });
+        }
+
+        /// The pixel that shows the middle of the quad at @p center
+        [[nodiscard]] Vec2 PixelOf(const Vec2& center) const {
+            const Vec3 ndc = Renderer3D::ViewProjection(scene.camera, static_cast<float>(kWidth) / static_cast<float>(kHeight)).TransformPoint(Vec3{center.x, center.y, 0.0f});
+            return {(ndc.x * 0.5f + 0.5f) * static_cast<float>(kWidth), (0.5f - ndc.y * 0.5f) * static_cast<float>(kHeight)};
+        }
+
+        void ExpectFacesAndBackground(const PixelBuffer& image, const Color& bright, const Color& dim, const Color& background) const {
+            const Vec2 brightAt = PixelOf(kBrightCenter);
+            const Vec2 dimAt = PixelOf(kDimCenter);
+            ExpectPixel(image, static_cast<uint32_t>(brightAt.x), static_cast<uint32_t>(brightAt.y), bright);
+            ExpectPixel(image, static_cast<uint32_t>(dimAt.x), static_cast<uint32_t>(dimAt.y), dim);
+            // The corners the other way round: where a flipped row would have the quads
+            ExpectPixel(image, static_cast<uint32_t>(brightAt.x), kHeight - 1 - static_cast<uint32_t>(brightAt.y), background);
+            ExpectPixel(image, kWidth - 1 - static_cast<uint32_t>(dimAt.x), static_cast<uint32_t>(dimAt.y), background);
+            ExpectPixel(image, kWidth - 2, 2, background);
+        }
+
+        /// The 2D rect keeps its colour over the picture, over the quad and beside it
+        static void ExpectTheRectUntouched(const PixelBuffer& image) {
+            ExpectPixel(image, static_cast<uint32_t>(kRectX) + 2, static_cast<uint32_t>(kRectY) + 2, kRectColor);
+            ExpectPixel(image, static_cast<uint32_t>(kRectX + kRectWidth) - 2, static_cast<uint32_t>(kRectY + kRectHeight) - 2, kRectColor);
+        }
+
+        Scene3D scene;
+        IntrusivePtr<Mesh> quad;
+        Renderer3D renderer3D;
+    };
+
+    /// With no tonemap the sun's colour clips; ACES brings it below 255 by its own curve, at the scene's exposure too; the 2D rect is no
+    /// part of what is tonemapped, and the clear colour reaches the HDR target, so the background is tonemapped with the rest
+    inline void ExpectAcesToTonemapTheLitPictureAndSpareTheTwoD(IRenderer& backend) {
+        IGpuDevice* gpu = backend.GetGpuDevice();
+        ASSERT_NE(gpu, nullptr);
+        ASSERT_TRUE(gpu->SupportsColorFormat(ColorFormat::Rgba16Float));
+        ChainScene chain(backend);
+        const Vec4 clear = ColorToLinear(kBackground);
+        const Vec3 clearLinear{clear.x, clear.y, clear.z};
+
+        const PixelBuffer straight = chain.Capture(backend, Tonemap::None, 1.0f);
+        chain.ExpectFacesAndBackground(straight, Encoded(Lit(kBrightTint)), Encoded(Lit(kDimTint)), kBackground);
+        const Vec2 brightAt = chain.PixelOf(kBrightCenter);
+        const size_t offset = (static_cast<size_t>(brightAt.y) * straight.width + static_cast<size_t>(brightAt.x)) * kPixelChannels;
+        ASSERT_LT(offset, straight.rgba.size());
+        EXPECT_EQ(straight.rgba[offset], 255) << "the sun's red is clipped without a tonemap";
+        ChainScene::ExpectTheRectUntouched(straight);
+
+        for (const float exposure : {1.0f, 0.5f}) {
+            SCOPED_TRACE(::testing::Message() << "exposure " << exposure);
+            const PixelBuffer image = chain.Capture(backend, Tonemap::Aces, exposure);
+            const Color bright = Encoded(AcesFit(Lit(kBrightTint) * exposure));
+            EXPECT_LT(bright.r, 255);
+            chain.ExpectFacesAndBackground(image, bright, Encoded(AcesFit(Lit(kDimTint) * exposure)), Encoded(AcesFit(clearLinear * exposure)));
+            ChainScene::ExpectTheRectUntouched(image);
+        }
+    }
+
+    /// AgX keeps the highlight below 255 and the order of the faces; the picture is the one of the case above, so a row flipped by the chain
+    /// shows. The fit's outset matrix lifts red above 1 at the top of its range (a sun of 4 on this tint), so the case looks at half the exposure
+    inline void ExpectAgxToKeepTheHighlightBelowWhiteAndTheOrderOfTheFaces(IRenderer& backend) {
+        IGpuDevice* gpu = backend.GetGpuDevice();
+        ASSERT_NE(gpu, nullptr);
+        ASSERT_TRUE(gpu->SupportsColorFormat(ColorFormat::Rgba16Float));
+        ChainScene chain(backend);
+        const PixelBuffer image = chain.Capture(backend, Tonemap::Agx, 0.5f);
+
+        const auto channels = [&](const Vec2& at) {
+            const size_t offset = (static_cast<size_t>(at.y) * image.width + static_cast<size_t>(at.x)) * kPixelChannels;
+            return offset + kPixelChannels <= image.rgba.size() ? Array<int, 3>{image.rgba[offset], image.rgba[offset + 1], image.rgba[offset + 2]} : Array<int, 3>{};
+        };
+        const Array<int, 3> bright = channels(chain.PixelOf(kBrightCenter));
+        const Array<int, 3> dim = channels(chain.PixelOf(kDimCenter));
+        EXPECT_LT(*std::max_element(bright.begin(), bright.end()), 255);
+        EXPECT_GT(bright[0], dim[0]);
+        EXPECT_GT(dim[0], 0);
+        // The background is the clear colour through the curve: neither black nor the clear colour itself
+        const Array<int, 3> corner = channels(Vec2{static_cast<float>(kWidth - 2), 2.0f});
+        EXPECT_GT(corner[2], 0);
+        EXPECT_NE(corner[2], static_cast<int>(kBackground.b));
+        ChainScene::ExpectTheRectUntouched(image);
     }
 
 }  // namespace BECore::Tests::GpuHdr

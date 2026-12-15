@@ -31,6 +31,14 @@ namespace BECore::Tests {
         WithHdrBackend([](WebGlRendererBackend& backend) { GpuHdr::ExpectATargetNothingWroteOrThePassOwnNotToBeSampled(backend); });
     }
 
+    TEST(WebGlHdrPixelTest, AcesTonemapsALitPictureAndSparesTheTwoD) {
+        WithHdrBackend([](WebGlRendererBackend& backend) { GpuHdr::ExpectAcesToTonemapTheLitPictureAndSpareTheTwoD(backend); });
+    }
+
+    TEST(WebGlHdrPixelTest, AgxKeepsTheHighlightBelowWhiteAndTheOrderOfTheFaces) {
+        WithHdrBackend([](WebGlRendererBackend& backend) { GpuHdr::ExpectAgxToKeepTheHighlightBelowWhiteAndTheOrderOfTheFaces(backend); });
+    }
+
     TEST(WebGlHdrPixelTest, AFloatTargetIsNotBoundForTheTwoDDraws) {
         WithHdrBackend([](WebGlRendererBackend& backend) {
             const IntrusivePtr<IRenderTarget> target = backend.CreateColorTarget(GpuHdr::kTargetSize, GpuHdr::kTargetSize, ColorFormat::Rgba16Float);
