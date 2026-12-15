@@ -54,6 +54,29 @@ namespace BECore {
         return text;
     }
 
+    /// @p text as one URL component: the unreserved characters of RFC 3986 stay and every other byte is `%XX`, so an id or an area cannot add a
+    /// path segment, a query or a fragment
+    [[nodiscard]] inline String PercentEncodeTodoText(StringView text) {
+        constexpr StringView kHexDigits = "0123456789ABCDEF";
+        constexpr unsigned kNibbleBits = 4;
+        constexpr unsigned kNibbleMask = 0xF;
+        String out;
+        out.reserve(text.size());
+        for (const char symbol : text) {
+            const bool plain =
+                (symbol >= 'a' && symbol <= 'z') || (symbol >= 'A' && symbol <= 'Z') || (symbol >= '0' && symbol <= '9') || symbol == '-' || symbol == '.' || symbol == '_' || symbol == '~';
+            if (plain) {
+                out.push_back(symbol);
+                continue;
+            }
+            const unsigned byte = static_cast<unsigned char>(symbol);
+            out.push_back('%');
+            out.push_back(kHexDigits[byte >> kNibbleBits]);
+            out.push_back(kHexDigits[byte & kNibbleMask]);
+        }
+        return out;
+    }
+
     [[nodiscard]] inline bool ContainsTodoString(const Vector<String>& list, StringView text) {
         for (const String& item : list) {
             if (item == text) {

@@ -1,6 +1,7 @@
 #include "TodoSession.h"
 
 #include <Widgets/Todo/TodoStoreJson.h>
+#include <Widgets/Todo/TodoText.h>
 
 namespace BECore {
 
@@ -23,27 +24,6 @@ namespace BECore {
         String DescribeAnswer(const TodoReply& reply) {
             const String detail = ParseTodoRefusal(reply.body);
             return detail.empty() ? Format("the store answered {}", reply.status) : Format("{} (the store answered {})", detail, reply.status);
-        }
-
-        /// One path segment: the unreserved characters of RFC 3986 stay, every other byte is `%XX`, so an id cannot add a segment or a query
-        String EncodePathSegment(StringView text) {
-            constexpr StringView kHexDigits = "0123456789ABCDEF";
-            constexpr unsigned kNibbleBits = 4;
-            constexpr unsigned kNibbleMask = 0xF;
-            String out;
-            out.reserve(text.size());
-            for (const char c : text) {
-                const bool plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_' || c == '~';
-                if (plain) {
-                    out.push_back(c);
-                    continue;
-                }
-                const unsigned byte = static_cast<unsigned char>(c);
-                out.push_back('%');
-                out.push_back(kHexDigits[byte >> kNibbleBits]);
-                out.push_back(kHexDigits[byte & kNibbleMask]);
-            }
-            return out;
         }
 
         String MakeEntriesPath() {
@@ -133,7 +113,7 @@ namespace BECore {
                 break;
             }
         }
-        Begin(TodoStep::Events, TodoMethod::Get, Format("{}/{}/events", kEntriesPath, EncodePathSegment(id)), {}, {});
+        Begin(TodoStep::Events, TodoMethod::Get, Format("{}/{}/events", kEntriesPath, PercentEncodeTodoText(id)), {}, {});
         return true;
     }
 
