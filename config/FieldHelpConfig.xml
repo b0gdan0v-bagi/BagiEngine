@@ -21,6 +21,10 @@
     <item component="AudioSourceComponent" field="volume" text="The volume of this source: 0 is silent, 1 is full." />
     <item component="BindingsComponent" field="document" text="The name of the bindings config the node runs: events that call methods, and state machines." />
     <item component="BindingsComponent" field="machines" text="The current state of every state machine of the document that runs; read only, and not saved." />
+    <item component="Camera3DComponent" field="bloomKnee" text="The soft edge of the bloom threshold, 0 to 1 as a share of the threshold: 0 cuts sharply, 0.5 starts the halo a little below it. Not read without a tonemap." />
+    <item component="Camera3DComponent" field="bloomLevels" text="How many levels the bloom blurs through, 1 to 8, each half the size of the one before: each doubles the radius of the halo. A small output gets fewer. Not read without a tonemap." />
+    <item component="Camera3DComponent" field="bloomStrength" text="A factor of the glow around what is brighter than the bloom threshold, added before the tonemap; 0 is off. Needs a tonemap other than None and a device with float targets." />
+    <item component="Camera3DComponent" field="bloomThreshold" text="The light, in linear units, above which the picture glows; 1 is white. Not read without a tonemap." />
     <item component="Camera3DComponent" field="exposure" text="A factor of the light before the tonemap, above 0; 1 leaves it, 2 doubles it. Not read with Tonemap None." />
     <item component="Camera3DComponent" field="farPlane" text="The far end of what the camera sees, in world units; above the near plane." />
     <item component="Camera3DComponent" field="fovYDegrees" text="The full vertical angle the camera sees, in degrees; the width follows the shape of the output." />

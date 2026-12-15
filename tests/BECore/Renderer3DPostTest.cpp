@@ -58,6 +58,12 @@ namespace BECore::Tests {
             return PostSettings{tonemap, exposure};
         }
 
+        PostSettings WithBloom(Tonemap tonemap, float strength = 1.0f) {
+            PostSettings settings = Settings(tonemap);
+            settings.bloom.strength = strength;
+            return settings;
+        }
+
         const Vector<GpuCommandKind> kPlainShape{GpuCommandKind::BeginPass, GpuCommandKind::DrawIndexed, GpuCommandKind::EndPass};
 
     }  // namespace
@@ -197,6 +203,74 @@ namespace BECore::Tests {
         const PassDesc& lit = f.device->CommandsOf(GpuCommandKind::BeginPass)[0]->pass;
         EXPECT_EQ(lit.target->GetWidth(), kOutputWidth * 2);
         EXPECT_EQ(f.device->CommandsOf(GpuCommandKind::BeginPass)[1]->pass.target, nullptr);
+    }
+
+    TEST(Renderer3DPostTest, ABloomIsTheLitPassTenBloomPassesAndTheTonemapAndTheMergeAddsIntoTheLitTarget) {
+        PostFixture f;
+        f.scene.post = WithBloom(Tonemap::Aces);
+        ASSERT_TRUE(f.Render().has_value());
+
+        EXPECT_TRUE(f.device->errors.empty()) << f.device->errors.front().c_str();
+        const auto passes = f.device->CommandsOf(GpuCommandKind::BeginPass);
+        ASSERT_EQ(passes.size(), 12u);
+        const IRenderTarget* const hdr = passes[0]->pass.target;
+        ASSERT_NE(hdr, nullptr);
+        EXPECT_EQ(hdr->GetColorFormat(), ColorFormat::Rgba16Float);
+        EXPECT_EQ(hdr->GetWidth(), kOutputWidth);
+        EXPECT_EQ(passes[10]->pass.target, hdr);
+        EXPECT_EQ(passes[10]->pass.colorLoadOp, PassLoadOp::Load);
+        EXPECT_EQ(passes[11]->pass.target, nullptr);
+
+        ASSERT_EQ(f.device->draws.size(), 12u);
+        EXPECT_EQ(f.device->draws[0].pipeline->GetDesc().shader, ShaderIds::lit3DInstanced);
+        EXPECT_EQ(f.device->draws[1].pipeline->GetDesc().shader, ShaderIds::bloomThreshold);
+        EXPECT_EQ(f.device->draws[1].targetTextures[0], hdr);
+        EXPECT_EQ(f.device->draws[10].pipeline->GetDesc().shader, ShaderIds::bloomUpsample);
+        EXPECT_EQ(f.device->draws[11].pipeline->GetDesc().shader, ShaderIds::tonemapAces);
+        EXPECT_EQ(f.device->draws[11].targetTextures[0], hdr);
+    }
+
+    TEST(Renderer3DPostTest, ADeviceWithoutTheFloatFormatDrawsThePlainListWhateverTheBloom) {
+        PostFixture f;
+        f.device->supportsRgba16Float = false;
+        f.scene.post = WithBloom(Tonemap::Aces);
+        ASSERT_TRUE(f.Render().has_value());
+
+        EXPECT_EQ(f.Shape(), kPlainShape);
+        EXPECT_EQ(f.device->pipelinesCreated, 1u);
+    }
+
+    TEST(Renderer3DPostTest, ABloomWithNoTonemapIsTheStraightPassAndMakesNoBloomPipeline) {
+        PostFixture f;
+        f.scene.post = WithBloom(Tonemap::None);
+        ASSERT_TRUE(f.Render().has_value());
+
+        EXPECT_EQ(f.Shape(), kPlainShape);
+        EXPECT_EQ(f.device->pipelinesCreated, 1u);
+        EXPECT_EQ(f.renderer.colorTargetsMade, 0u);
+    }
+
+    TEST(Renderer3DPostTest, SwitchingTheBloomOnAndOffRemakesNoPipelineAndOffFreesTheLevelTargets) {
+        PostFixture f;
+        f.scene.post = Settings(Tonemap::Aces);
+        ASSERT_TRUE(f.Render().has_value());
+        f.scene.post = WithBloom(Tonemap::Aces);
+        ASSERT_TRUE(f.Render().has_value());
+        const uint32_t pipelines = f.device->pipelinesCreated;
+        const uint32_t targets = f.renderer.colorTargetsMade;
+        EXPECT_EQ(pipelines, 5u);  // the lit pipeline of the float format, the tonemap and the three of the bloom
+        EXPECT_GT(targets, 1u);
+
+        f.scene.post = Settings(Tonemap::Aces);
+        ASSERT_TRUE(f.Render().has_value());
+        f.device->commands.clear();
+        ASSERT_TRUE(f.Render().has_value());
+        EXPECT_EQ(f.Shape().size(), 6u);
+
+        f.scene.post = WithBloom(Tonemap::Aces);
+        ASSERT_TRUE(f.Render().has_value());
+        EXPECT_EQ(f.device->pipelinesCreated, pipelines);
+        EXPECT_EQ(f.renderer.colorTargetsMade, 2 * targets - 1);  // the level targets are made again, the HDR target is kept
     }
 
 }  // namespace BECore::Tests

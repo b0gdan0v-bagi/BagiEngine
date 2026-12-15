@@ -1,6 +1,8 @@
 #include <BECore/Renderer/IRenderTarget.h>
+#include <BECore/Renderer/Render3D/BloomChain.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <Common/LogRecorder.h>
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
@@ -35,6 +37,12 @@ namespace BECore::Tests {
 
         PostSettings Settings(Tonemap tonemap, float exposure = 1.0f) {
             return PostSettings{tonemap, exposure};
+        }
+
+        PostSettings WithBloom(Tonemap tonemap, float strength = 1.0f) {
+            PostSettings settings = Settings(tonemap);
+            settings.bloom.strength = strength;
+            return settings;
         }
 
     }  // namespace
@@ -150,6 +158,83 @@ namespace BECore::Tests {
         ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, Settings(Tonemap::Aces)));
 
         EXPECT_EQ(fixture.device->pipelinesCreated, 2u);
+    }
+
+    TEST(PostChainTest, ABloomIsRecordedBeforeTheTonemapInOneResolveAndAddsIntoTheTarget) {
+        Fixture fixture;
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, WithBloom(Tonemap::Aces)));
+        fixture.DrawIntoTarget();
+        const size_t passesBefore = fixture.device->CountCommands(GpuCommandKind::BeginPass);
+
+        fixture.chain.Resolve(*fixture.device, PassDesc{});
+
+        EXPECT_TRUE(fixture.device->errors.empty()) << fixture.device->errors.front().c_str();
+        const auto passes = fixture.device->CommandsOf(GpuCommandKind::BeginPass);
+        const size_t levels = BloomChain::FitLevels(kWidth, kHeight, BloomSettings{}.levels);
+        ASSERT_EQ(passes.size() - passesBefore, 2 * levels + 1);
+        EXPECT_EQ(passes[passesBefore]->pass.target->GetWidth(), kWidth / 2);
+        const GpuCommand& merge = *passes[passes.size() - 2];
+        EXPECT_EQ(merge.pass.target, &fixture.chain.ColorTarget());
+        EXPECT_EQ(merge.pass.colorLoadOp, PassLoadOp::Load);
+        EXPECT_EQ(passes.back()->pass.target, nullptr);
+        EXPECT_EQ(fixture.device->draws.back().pipeline->GetDesc().shader, ShaderIds::tonemapAces);
+        EXPECT_EQ(fixture.device->draws.back().targetTextures[0], &fixture.chain.ColorTarget());
+    }
+
+    TEST(PostChainTest, WithoutABloomTheCommandsAreTheTonemapPassAlone) {
+        Fixture fixture;
+        PostSettings settings = Settings(Tonemap::Aces);
+        settings.bloom.threshold = 3.0f;  // every other bloom value is set, only the strength is 0
+        settings.bloom.levels = 2;
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, settings));
+        fixture.DrawIntoTarget();
+        const size_t before = fixture.device->commands.size();
+
+        fixture.chain.Resolve(*fixture.device, PassDesc{});
+
+        EXPECT_EQ(fixture.device->commands.size() - before, 8u);
+        EXPECT_EQ(fixture.device->pipelinesCreated, 1u);
+        EXPECT_EQ(fixture.renderer.colorTargetsMade, 1u);
+    }
+
+    TEST(PostChainTest, ABloomWithNoTonemapIsTheNoTonemapErrorAndMakesNothing) {
+        Fixture fixture;
+
+        const auto prepared = fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, WithBloom(Tonemap::None));
+
+        ASSERT_FALSE(prepared.has_value());
+        EXPECT_NE(prepared.error().find("tonemap"), String::npos);
+        EXPECT_EQ(fixture.device->pipelinesCreated, 0u);
+        EXPECT_EQ(fixture.renderer.colorTargetsMade, 0u);
+    }
+
+    TEST(PostChainTest, ABloomThePipelineOfWhichIsRefusedIsOneWarningAndTheTonemapRunsAlone) {
+        Fixture fixture;
+        fixture.device->refusePipeline = [](const PipelineDesc& desc) { return desc.shader == ShaderIds::bloomUpsample; };
+        LogRecorder log;
+
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, WithBloom(Tonemap::Aces)));
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, WithBloom(Tonemap::Aces)));
+        fixture.DrawIntoTarget();
+        const size_t before = fixture.device->commands.size();
+        fixture.chain.Resolve(*fixture.device, PassDesc{});
+
+        EXPECT_EQ(fixture.device->commands.size() - before, 8u);
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"PostChain", "bloom"}), 1u);
+    }
+
+    TEST(PostChainTest, BloomOffAfterBloomLetsGoOfTheLevelsAndTheNextBloomMakesThemAgainWithoutNewPipelines) {
+        Fixture fixture;
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, WithBloom(Tonemap::Aces)));
+        const uint32_t madeWithBloom = fixture.renderer.colorTargetsMade;
+        ASSERT_GT(madeWithBloom, 1u);
+
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, Settings(Tonemap::Aces)));
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, WithBloom(Tonemap::Aces)));
+
+        EXPECT_EQ(fixture.renderer.colorTargetsMade, 2 * madeWithBloom - 1);  // the HDR target stays, the levels are made again
+        EXPECT_EQ(fixture.device->pipelinesCreated, 4u);                      // the tonemap and the three of the bloom, once
     }
 
 }  // namespace BECore::Tests

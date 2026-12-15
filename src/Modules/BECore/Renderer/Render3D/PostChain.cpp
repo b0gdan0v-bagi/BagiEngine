@@ -20,6 +20,26 @@ namespace BECore {
                                           BlendMode::Alpha);
     }
 
+    void PostChain::PrepareBloom(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const BloomSettings& settings) {
+        _bloomActive = false;
+        if (!(settings.strength > 0.0f)) {
+            _bloom.Release();
+            _bloomFailureReported = false;
+            return;
+        }
+        const std::expected<void, String> prepared = _bloom.Prepare(renderer, device, width, height, settings);
+        if (prepared) {
+            _bloomActive = true;
+            _bloomFailureReported = false;
+            return;
+        }
+        _bloom.Release();
+        if (!_bloomFailureReported) {
+            _bloomFailureReported = true;
+            LOG_WARNING("PostChain: the bloom is not drawn, the picture has none: {}", prepared.error());
+        }
+    }
+
     std::expected<void, String> PostChain::Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings) {
         if (settings.tonemap == Tonemap::None) {
             return std::unexpected(String("PostChain: no tonemap to draw"));
@@ -49,10 +69,14 @@ namespace BECore {
         }
         _tonemap = settings.tonemap;
         _exposure = settings.exposure;
+        PrepareBloom(renderer, device, width, height, settings.bloom);
         return {};
     }
 
     void PostChain::Resolve(IGpuDevice& device, const PassDesc& outputPass) {
+        if (_bloomActive) {
+            _bloom.Record(device, *_target);
+        }
         PassDesc pass;
         pass.target = outputPass.target;
         pass.colorLoadOp = PassLoadOp::Clear;
@@ -68,6 +92,7 @@ namespace BECore {
     }
 
     void PostChain::FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision) {
+        _bloom.FollowShaderReplacements(device, library, seenRevision);
         for (IntrusivePtr<IGpuPipeline>& pipeline : _pipelines) {
             RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
         }
@@ -76,6 +101,9 @@ namespace BECore {
     void PostChain::Reset() {
         _target = {};
         _pipelines = {};
+        _bloom.Reset();
+        _bloomActive = false;
+        _bloomFailureReported = false;
         _tonemap = Tonemap::None;
     }
 

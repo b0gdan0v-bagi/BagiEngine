@@ -228,6 +228,54 @@ namespace BECore::Tests {
         EXPECT_EQ(System().GetFilledScene().post.exposure, 2.5f);
     }
 
+    TEST_F(SceneSpatialTest, TheBloomFieldsOfTheCameraReachThePostSettingsAndDefaultToOff) {
+        GiveADevice();
+        Draw();
+        const BloomSettings& off = System().GetFilledScene().post.bloom;
+        EXPECT_EQ(off.strength, 0.0f);
+        EXPECT_EQ(off.threshold, 1.0f);
+        EXPECT_EQ(off.knee, 0.5f);
+        EXPECT_EQ(off.levels, 5u);
+
+        const auto camera = Node("Eye").GetComponent<Camera3DComponent>();
+        camera->_bloomStrength = 0.75f;
+        camera->_bloomThreshold = 2.0f;
+        camera->_bloomKnee = 0.25f;
+        camera->_bloomLevels = 3;
+        Draw();
+        const BloomSettings& on = System().GetFilledScene().post.bloom;
+        EXPECT_EQ(on.strength, 0.75f);
+        EXPECT_EQ(on.threshold, 2.0f);
+        EXPECT_EQ(on.knee, 0.25f);
+        EXPECT_EQ(on.levels, 3u);
+    }
+
+    TEST_F(SceneSpatialTest, ACameraReadsItsBloomFromContentAndAFileWithoutTheFieldsReadsTheDefaults) {
+        constexpr const char* kXml = R"(
+<SceneManager><scenes><scene type="Scene" name="Glowing"><nodes>
+  <node name="Eye"><components><component type="Camera3DComponent" tonemap="Aces" bloomStrength="0.5" bloomThreshold="1.5" bloomKnee="0.1" bloomLevels="4"/></components></node>
+  <node name="Plain"><components><component type="Camera3DComponent" tonemap="Aces"/></components></node>
+</nodes></scene></scenes></SceneManager>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(kXml));
+        const IntrusivePtr<SceneManager> manager = New<SceneManager>();
+        manager->Deserialize(deserializer);
+        ASSERT_FALSE(deserializer.HasErrors());
+        manager->Initialize();
+
+        Scene& scene = Require(manager->GetSceneByName("Glowing"_intern));
+        const Camera3DComponent& glowing = Require(Require(FindNodeBelow(scene.GetRootNode(), "Eye")).GetComponent<Camera3DComponent>());
+        EXPECT_EQ(glowing._bloomStrength, 0.5f);
+        EXPECT_EQ(glowing._bloomThreshold, 1.5f);
+        EXPECT_EQ(glowing._bloomKnee, 0.1f);
+        EXPECT_EQ(glowing._bloomLevels, 4u);
+        const Camera3DComponent& plain = Require(Require(FindNodeBelow(scene.GetRootNode(), "Plain")).GetComponent<Camera3DComponent>());
+        EXPECT_EQ(plain._bloomStrength, 0.0f);
+        EXPECT_EQ(plain._bloomThreshold, 1.0f);
+        EXPECT_EQ(plain._bloomKnee, 0.5f);
+        EXPECT_EQ(plain._bloomLevels, 5u);
+    }
+
     TEST_F(SceneSpatialTest, ACameraReadsItsTonemapFromContent) {
         constexpr const char* kXml = R"(
 <SceneManager><scenes><scene type="Scene" name="Toned"><nodes>

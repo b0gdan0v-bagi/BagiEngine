@@ -25,6 +25,7 @@ namespace BECore {
     struct PostSettings {
         Tonemap tonemap = Tonemap::None;
         float exposure = 1.0f;  ///< a factor of the linear colour before the curve, above 0
+        BloomSettings bloom;    ///< read only with a tonemap, and only when bloom.strength is above 0
     };
 
 }  // namespace BECore
