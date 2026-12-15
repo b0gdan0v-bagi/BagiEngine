@@ -18,7 +18,7 @@ namespace BECore::Tests {
      "limited": null, "stopped": null,
      "entry": {"id": "hdr-postprocess", "title": "3D: no HDR target", "status": "in progress", "branch": "todo/x/hdr", "costCap": null,
                "progress": {"percent": 50, "whole": true, "text": "~50%", "detail": "stage 2/4 · this slice 0/40"}},
-     "queue": ["pbr-lighting", "environment-lighting", "demo-showcase-scene"], "queuePaused": true,
+     "queue": ["pbr-lighting", "environment-lighting", "demo-showcase-scene"], "queuePaused": "by hand",
      "queueItems": [{"id": "pbr-lighting", "title": "t"}],
      "usage": {"total": {"input": 190, "total": 10351320}, "recent": {"total": 4453830}, "recentMinutes": 10, "context": 107690}},
     {"k": 3, "name": "w3", "active": true, "waiting": true, "entry": {"id": "e3"}},
@@ -117,6 +117,17 @@ namespace BECore::Tests {
         EXPECT_TRUE(worker.entryStatus.empty());
         EXPECT_TRUE(worker.progressText.empty());
         EXPECT_FALSE(worker.usage.total.has_value());
+    }
+
+    TEST(TodoWorkersJsonTest, QueuePausedIsSetByAReasonAndNotByNull) {
+        const auto list = ParseTodoWorkers(R"({"workers": [{"name": "a", "queuePaused": "by hand"}, {"name": "b", "queuePaused": null},
+            {"name": "c", "queuePaused": ""}, {"name": "d"}]})");
+        ASSERT_TRUE(list.has_value());
+        ASSERT_EQ(list->workers.size(), 4u);
+        EXPECT_TRUE(list->workers[0].queuePaused);
+        EXPECT_FALSE(list->workers[1].queuePaused);
+        EXPECT_FALSE(list->workers[2].queuePaused);
+        EXPECT_FALSE(list->workers[3].queuePaused);
     }
 
     TEST(TodoWorkersJsonTest, WrongTypesOfOptionalKeysAreDefaults) {

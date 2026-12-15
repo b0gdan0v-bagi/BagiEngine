@@ -3,11 +3,9 @@
 #include <Generated/TodoEntriesModel.gen.hpp>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_misc.h>
-#include <SDL3/SDL_stdinc.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Todo/TodoEntryFilter.h>
 #include <Widgets/Todo/TodoText.h>
-#include <chrono>
 
 namespace BECore {
 

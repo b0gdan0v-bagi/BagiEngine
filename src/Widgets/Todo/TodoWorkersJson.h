@@ -53,7 +53,7 @@ namespace BECore {
     /// (no JSON, no `workers` list) that never quotes the text.
     [[nodiscard]] std::expected<TodoWorkersList, String> ParseTodoWorkers(StringView text);
 
-    /// A token count in three or four characters of text: `950`, `12.3K`, `1.4M`, `2.1G`
+    /// A token count in at most five characters of text: `950`, `12.3K`, `1.4M`, `2.1G`
     [[nodiscard]] String FormatTodoTokens(uint64_t count);
 
     /// The state as the table shows it: `running`, `waiting`, `limited`, `stopped`, `idle`

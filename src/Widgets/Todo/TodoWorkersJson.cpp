@@ -129,7 +129,7 @@ namespace BECore {
                 ReadString(*head, "commit", worker.commit);
             }
             worker.dirty = GetParamBool(row, "dirty").value_or(false);
-            worker.queuePaused = GetParamBool(row, "queuePaused").value_or(false);
+            worker.queuePaused = IsSet(FindParam(row, "queuePaused"));
             worker.state = ChooseState(row);
             ReadEntry(row, worker);
             ReadQueue(row, worker);
