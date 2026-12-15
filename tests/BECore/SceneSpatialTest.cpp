@@ -407,6 +407,18 @@ namespace BECore::Tests {
         EXPECT_NE(Lut(), nullptr) << "a new path is tried again";
     }
 
+    TEST_F(SceneSpatialTest, ARendererWithNoDeviceDoesNotLookForTheTableOfTheCamera) {
+        const IntrusivePtr<Camera3DComponent> camera = Node("Eye").GetComponent<Camera3DComponent>();
+        ASSERT_NE(camera, nullptr);
+        camera->_lutTexture = "assets/missing_table.png"_intern;
+        LogRecorder log;
+
+        Draw();
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Error, {"missing_table.png"}), 0u);
+    }
+
     TEST_F(SceneSpatialLutTest, ADeviceResetDropsTheTableAndTheNextFrameLoadsItAgain) {
         UseFile("a.png");
         Draw();

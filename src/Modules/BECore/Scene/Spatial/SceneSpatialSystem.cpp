@@ -396,6 +396,10 @@ namespace BECore {
     }
 
     IntrusivePtr<ITexture> SceneSpatialSystem::FindLut(IRenderer& renderer, PoolString path) {
+        // A renderer with no GPU device draws nothing in 3D (FindDevice() says so once), so a table is neither decoded nor reported for it
+        if (renderer.GetGpuDevice() == nullptr) {
+            return {};
+        }
         if (path == _lutPath) {
             return _lut;
         }
