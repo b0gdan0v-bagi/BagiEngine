@@ -107,6 +107,10 @@ namespace BECore {
         return _pass == VulkanGpuPassState::Recording || _pass == VulkanGpuPassState::In2DPass;
     }
 
+    bool VulkanGpuDevice::SupportsColorFormat(ColorFormat format) const {
+        return format == ColorFormat::Output;
+    }
+
     void VulkanGpuDevice::BeginPass(const PassDesc& desc) {
         BE_PROFILE_SCOPE("VulkanGpuDevice::BeginPass");
         if (_backend == nullptr) {
@@ -230,7 +234,7 @@ namespace BECore {
             Report(VulkanGpuFault::Pipeline, "the pipeline is not one of this device");
             return;
         }
-        if (const GpuValidation fits = ValidatePipelineInPass(vkPipeline->GetDesc(), _passHasColor, _passDepth != nullptr); !fits) {
+        if (const GpuValidation fits = ValidatePipelineInPass(vkPipeline->GetDesc(), _passHasColor, _passDepth != nullptr, ColorFormat::Output); !fits) {
             Report(VulkanGpuFault::Pipeline, fits.error());
             return;
         }
@@ -408,6 +412,10 @@ namespace BECore {
         _bound.depthTextures[slot] = IntrusivePtr<VulkanGpuDepthTexture>(depth);
         _bound.textures[slot] = {};
         _bound.staleTextures |= 1u << slot;
+    }
+
+    void VulkanGpuDevice::SetTargetTexture(uint32_t, IRenderTarget&) {
+        Report(VulkanGpuFault::Texture, "SetTargetTexture is not made yet on this backend, the call is dropped");
     }
 
     void VulkanGpuDevice::SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) {

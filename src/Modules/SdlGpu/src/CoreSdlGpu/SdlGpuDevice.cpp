@@ -170,6 +170,10 @@ namespace BECore {
         return _pass == SdlGpuPassState::Recording || _pass == SdlGpuPassState::In2DPass;
     }
 
+    bool SdlGpuDevice::SupportsColorFormat(ColorFormat format) const {
+        return format == ColorFormat::Output;
+    }
+
     void SdlGpuDevice::BeginPass(const PassDesc& desc) {
         BE_PROFILE_SCOPE("SdlGpuDevice::BeginPass");
         if (_backend == nullptr) {
@@ -280,7 +284,7 @@ namespace BECore {
             Report(SdlGpuFault::Pipeline, "the pipeline is not one of this device");
             return;
         }
-        if (const GpuValidation fits = ValidatePipelineInPass(sdlPipeline->GetDesc(), _passHasColor, _passDepth != nullptr); !fits) {
+        if (const GpuValidation fits = ValidatePipelineInPass(sdlPipeline->GetDesc(), _passHasColor, _passDepth != nullptr, ColorFormat::Output); !fits) {
             Report(SdlGpuFault::Pipeline, fits.error());
             return;
         }
@@ -477,6 +481,10 @@ namespace BECore {
         _bound.depthTextures[slot] = IntrusivePtr<SdlGpuDepthTexture>(depth);
         _bound.textures[slot] = {};
         _bound.staleTextures = true;
+    }
+
+    void SdlGpuDevice::SetTargetTexture(uint32_t, IRenderTarget&) {
+        Report(SdlGpuFault::Texture, "SetTargetTexture is not made yet on this backend, the call is dropped");
     }
 
     void SdlGpuDevice::SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) {

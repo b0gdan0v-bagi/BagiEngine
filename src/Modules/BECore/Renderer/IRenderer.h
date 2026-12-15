@@ -154,8 +154,21 @@ namespace BECore {
         // Offscreen target shown via ImGui::Image: SetRenderTarget() before drawing the content, UnsetRenderTarget() after.
         // Only while no other render pass is active (before the first draw into the back buffer).
         BE_FUNCTION virtual IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) = 0;
+        // A target of @p format that a 3D pass draws into and a later pass samples (IGpuDevice::SetTargetTexture()); CreateRenderTarget() is
+        // ColorFormat::Output. Null for a renderer without a GPU device, for a format its device lacks (IGpuDevice::SupportsColorFormat()) and for
+        // a zero size; not shown in ImGui. Not BE_FUNCTION: an engine call, not a control API one.
+        [[nodiscard]] virtual IntrusivePtr<IRenderTarget> CreateColorTarget(uint32_t /*width*/, uint32_t /*height*/, ColorFormat /*format*/) {
+            return {};
+        }
         BE_FUNCTION virtual void SetRenderTarget(IRenderTarget* target) = 0;
         BE_FUNCTION virtual void UnsetRenderTarget() = 0;
+
+        // The colour the output starts the frame with, under the 3D pass: the colour of BeginFrame() for the back buffer, the pending Clear()
+        // colour of a bound target. Renderer3D clears its HDR target to it, so a tonemapped scene and an untouched output agree on the background.
+        // The default, for a renderer that does not keep it, is opaque black.
+        [[nodiscard]] virtual Color GetOutputClearColor() const {
+            return Color{0, 0, 0, 255};
+        }
 
         // Size in pixels of the target being drawn into: the offscreen target between SetRenderTarget() and
         // UnsetRenderTarget(), else the back buffer while its pass is open. 0 before the first pass.

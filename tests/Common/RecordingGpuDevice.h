@@ -6,10 +6,12 @@
 #include <BECore/RefCounted/New.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
+#include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
+#include <Common/RecordedRenderTarget.h>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -78,8 +80,8 @@ namespace BECore::Tests {
     };
 
     /// DrawIndexed is a draw of any instance count
-    CORE_ENUM(GpuCommandKind, uint8_t, BeginPass, EndPass, SetPipeline, SetVertexBuffer, SetIndexBuffer, SetFrameGeometry, SetTexture, SetDepthTexture, SetConstants, SetViewport, SetScissor,
-              DrawIndexed, AddFrameInstances, SetFrameInstances, AddFrameStorage, SetFrameStorage)
+    CORE_ENUM(GpuCommandKind, uint8_t, BeginPass, EndPass, SetPipeline, SetVertexBuffer, SetIndexBuffer, SetFrameGeometry, SetTexture, SetDepthTexture, SetTargetTexture, SetConstants, SetViewport,
+              SetScissor, DrawIndexed, AddFrameInstances, SetFrameInstances, AddFrameStorage, SetFrameStorage)
 
     /// One call of AddFrameInstances() or AddFrameStorage(), or of the recording part of IGpuDevice; only the fields of its kind are set
     struct GpuCommand {
@@ -90,9 +92,10 @@ namespace BECore::Tests {
         IndexType indexType = IndexType::Uint32;             ///< SetIndexBuffer
         Vector<std::byte> frameVertices;                     ///< SetFrameGeometry
         Vector<uint32_t> frameIndices;                       ///< SetFrameGeometry
-        uint32_t textureSlot = 0;                            ///< SetTexture, SetDepthTexture
+        uint32_t textureSlot = 0;                            ///< SetTexture, SetDepthTexture, SetTargetTexture
         const ITexture* texture = nullptr;                   ///< SetTexture
         const IGpuDepthTexture* depthTexture = nullptr;      ///< SetDepthTexture
+        const IRenderTarget* targetTexture = nullptr;        ///< SetTargetTexture
         ConstantsSlot constantsSlot = ConstantsSlot::Frame;  ///< SetConstants
         Vector<std::byte> constants;                         ///< SetConstants: the bytes as they were passed
         Rect rect;                                           ///< SetViewport, SetScissor
@@ -114,8 +117,9 @@ namespace BECore::Tests {
         Vector<std::byte> frameVertices;                          ///< the vertices of SetFrameGeometry(), empty with a vertex buffer
         Vector<uint32_t> frameIndices;                            ///< the indices of SetFrameGeometry(), empty with an index buffer
         Array<Vector<std::byte>, kConstantsSlotCount> constants;  ///< by ConstantsSlot, the last block set (empty when none)
-        Array<const ITexture*, kMaxTextureSlots> textures{};      ///< null where a depth texture holds the slot
+        Array<const ITexture*, kMaxTextureSlots> textures{};      ///< null where a depth texture or a target holds the slot
         Array<const IGpuDepthTexture*, kMaxTextureSlots> depthTextures{};
+        Array<const IRenderTarget*, kMaxTextureSlots> targetTextures{};
         Rect viewport;  ///< as set in the pass; empty when none was (the whole target)
         Rect scissor;
         uint32_t indexCount = 0;
@@ -172,12 +176,19 @@ namespace BECore::Tests {
             if (GpuValidation valid = ValidatePipelineDesc(desc); !valid) {
                 return std::unexpected(valid.error());
             }
+            if (!SupportsColorFormat(desc.colorFormat)) {
+                return std::unexpected(Format("the device has no color format {}", EnumUtils<ColorFormat>::ToString(desc.colorFormat)));
+            }
             if (refusePipeline && refusePipeline(desc)) {
                 ++pipelinesRefused;
                 return std::unexpected(String("refused by the test"));
             }
             ++pipelinesCreated;
             return IntrusivePtr<IGpuPipeline>(New<RecordedGpuPipeline>(desc));
+        }
+
+        bool SupportsColorFormat(ColorFormat format) const override {
+            return format == ColorFormat::Output || (format == ColorFormat::Rgba16Float && supportsRgba16Float);
         }
 
         IntrusivePtr<IGpuDepthTexture> CreateDepthTexture(uint32_t width, uint32_t height) override {
@@ -236,6 +247,9 @@ namespace BECore::Tests {
             _passOpen = true;
             _state = {};
             _passDesc = desc;
+            if (desc.target != nullptr) {
+                _writtenTargets.push_back(desc.target);
+            }
             if (desc.depth) {
                 if (auto* depth = dynamic_cast<RecordedGpuDepthTexture*>(desc.depth->texture)) {
                     depth->MarkWritten();
@@ -261,14 +275,9 @@ namespace BECore::Tests {
             if (!RequirePass("SetPipeline")) {
                 return;
             }
-            const bool passHasDepth = _passDesc.depth.has_value();
-            const bool pipelineHasDepth = pipeline.GetDesc().depthFormat != DepthFormat::None;
-            if (passHasDepth != pipelineHasDepth) {
-                Fail("the pipeline and the pass disagree about the depth attachment");
-                return;
-            }
-            if (_passDesc.colorAttachment != pipeline.GetDesc().colorAttachment) {
-                Fail("the pipeline and the pass disagree about the color attachment");
+            const ColorFormat passFormat = _passDesc.target != nullptr ? _passDesc.target->GetColorFormat() : ColorFormat::Output;
+            if (GpuValidation fits = ValidatePipelineInPass(pipeline.GetDesc(), _passDesc.colorAttachment, _passDesc.depth.has_value(), passFormat); !fits) {
+                Fail(fits.error());
                 return;
             }
             _state.pipeline = &pipeline;
@@ -382,6 +391,7 @@ namespace BECore::Tests {
             }
             _state.textures[slot] = &texture;
             _state.depthTextures[slot] = nullptr;
+            _state.targetTextures[slot] = nullptr;
             GpuCommand command;
             command.kind = GpuCommandKind::SetTexture;
             command.textureSlot = slot;
@@ -408,10 +418,30 @@ namespace BECore::Tests {
             }
             _state.depthTextures[slot] = &texture;
             _state.textures[slot] = nullptr;
+            _state.targetTextures[slot] = nullptr;
             GpuCommand command;
             command.kind = GpuCommandKind::SetDepthTexture;
             command.textureSlot = slot;
             command.depthTexture = &texture;
+            commands.push_back(std::move(command));
+        }
+
+        void SetTargetTexture(uint32_t slot, IRenderTarget& target) override {
+            if (!RequirePass("SetTargetTexture")) {
+                return;
+            }
+            const bool written = std::find(_writtenTargets.begin(), _writtenTargets.end(), &target) != _writtenTargets.end();
+            if (GpuValidation valid = ValidateTargetTexture(slot, _passDesc.target == &target, written); !valid) {
+                Fail(valid.error());
+                return;
+            }
+            _state.targetTextures[slot] = &target;
+            _state.textures[slot] = nullptr;
+            _state.depthTextures[slot] = nullptr;
+            GpuCommand command;
+            command.kind = GpuCommandKind::SetTargetTexture;
+            command.textureSlot = slot;
+            command.targetTexture = &target;
             commands.push_back(std::move(command));
         }
 
@@ -514,6 +544,7 @@ namespace BECore::Tests {
             draw.constants = _state.constants;
             draw.textures = _state.textures;
             draw.depthTextures = _state.depthTextures;
+            draw.targetTextures = _state.targetTextures;
             draw.viewport = _state.viewport;
             draw.scissor = _state.scissor;
             draw.indexCount = indexCount;
@@ -558,6 +589,8 @@ namespace BECore::Tests {
         /// A description this answers true for is refused, as a driver may
         MoveOnlyFunction<bool(const PipelineDesc&)> refusePipeline;
         uint32_t depthTexturesCreated = 0;
+        /// What SupportsColorFormat(Rgba16Float) answers: a test of the fallback of a device without float targets sets it false
+        bool supportsRgba16Float = true;
 
     private:
         /// What is bound in the open pass
@@ -572,6 +605,7 @@ namespace BECore::Tests {
             Array<bool, kConstantsSlotCount> constantsSet{};
             Array<const ITexture*, kMaxTextureSlots> textures{};
             Array<const IGpuDepthTexture*, kMaxTextureSlots> depthTextures{};
+            Array<const IRenderTarget*, kMaxTextureSlots> targetTextures{};
             Rect viewport;
             Rect scissor;
             GpuFrameInstances instances;
@@ -602,6 +636,7 @@ namespace BECore::Tests {
 
         bool _passOpen = false;
         PassDesc _passDesc;
+        Vector<const IRenderTarget*> _writtenTargets;  ///< the targets of the passes opened so far, as a backend marks a target written
         BoundState _state;
         Vector<InstanceBlock> _instanceBlocks;
         Vector<StorageBlock> _storageBlocks;
@@ -618,6 +653,7 @@ namespace BECore::Tests {
         void SetIndexBuffer(IGpuBuffer&, IndexType) override {}
         void SetTexture(uint32_t, ITexture&) override {}
         void SetDepthTexture(uint32_t, IGpuDepthTexture&) override {}
+        void SetTargetTexture(uint32_t, IRenderTarget&) override {}
         void SetConstants(ConstantsSlot, Span<const std::byte>) override {}
         void SetFrameInstances(const GpuFrameInstances&, uint32_t) override {}
         void SetFrameStorage(const GpuFrameStorage&) override {}

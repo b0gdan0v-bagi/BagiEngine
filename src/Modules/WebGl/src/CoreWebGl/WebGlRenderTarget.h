@@ -41,6 +41,9 @@ namespace BECore {
         uint32_t GetHeight() const override {
             return _height;
         }
+        ColorFormat GetColorFormat() const override {
+            return ColorFormat::Output;
+        }
         /// The GL name of the texture; null once the owner is destroyed
         void* GetImGuiTextureId() const override {
             return reinterpret_cast<void*>(static_cast<uintptr_t>(GetGlTexture()));

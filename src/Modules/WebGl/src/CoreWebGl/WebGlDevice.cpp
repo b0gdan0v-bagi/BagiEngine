@@ -232,6 +232,10 @@ namespace BECore {
         return _pass == WebGlPassState::Recording || _pass == WebGlPassState::In2DPass;
     }
 
+    bool WebGlDevice::SupportsColorFormat(ColorFormat format) const {
+        return format == ColorFormat::Output;
+    }
+
     void WebGlDevice::BeginPass(const PassDesc& desc) {
         BE_PROFILE_SCOPE("WebGlDevice::BeginPass");
         if (_backend == nullptr) {
@@ -352,7 +356,7 @@ namespace BECore {
             Report(WebGlFault::Pipeline, "the pipeline is not one of this device");
             return;
         }
-        if (const GpuValidation fits = ValidatePipelineInPass(webGlPipeline->GetDesc(), _passHasColor, static_cast<bool>(_passDepth)); !fits) {
+        if (const GpuValidation fits = ValidatePipelineInPass(webGlPipeline->GetDesc(), _passHasColor, static_cast<bool>(_passDepth), ColorFormat::Output); !fits) {
             Report(WebGlFault::Pipeline, fits.error());
             return;
         }
@@ -533,6 +537,10 @@ namespace BECore {
         }
         _bound.depthTextures[slot] = IntrusivePtr<WebGlDepthTexture>(depth);
         _bound.textures[slot] = {};
+    }
+
+    void WebGlDevice::SetTargetTexture(uint32_t, IRenderTarget&) {
+        Report(WebGlFault::Texture, "SetTargetTexture is not made yet on this backend, the call is dropped");
     }
 
     void WebGlDevice::SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) {

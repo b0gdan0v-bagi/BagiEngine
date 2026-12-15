@@ -77,6 +77,9 @@ namespace BECore::Tests {
             uint32_t GetHeight() const override {
                 return kTargetSize;
             }
+            ColorFormat GetColorFormat() const override {
+                return ColorFormat::Output;
+            }
             void* GetImGuiTextureId() const override {
                 return nullptr;
             }
@@ -183,6 +186,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(desc.depthWrite);
         EXPECT_EQ(desc.depthFormat, DepthFormat::None);
         EXPECT_EQ(desc.blend, BlendMode::Alpha);
+        EXPECT_EQ(desc.colorFormat, ColorFormat::Output);
         EXPECT_EQ(desc.cullMode, CullMode::None);
         EXPECT_EQ(desc.frameConstantsSize, 0u);
         EXPECT_EQ(desc.drawConstantsSize, 0u);
@@ -486,6 +490,132 @@ namespace BECore::Tests {
         const Vector<const GpuCommand*> bound = f.device.CommandsOf(GpuCommandKind::SetPipeline);
         ASSERT_EQ(bound.size(), 1u);
         EXPECT_EQ(bound[0]->pipeline, depthOnly.Get());
+    }
+
+    TEST(GpuInterfacePassTest, APipelineIsBoundOnlyInAPassWhoseTargetHasItsColorFormat) {
+        Fixture f;
+        PipelineDesc floatDesc = MakeLitDesc();
+        floatDesc.colorFormat = ColorFormat::Rgba16Float;
+        const IntrusivePtr<IGpuPipeline> floatPipeline = Require(f.device.CreatePipeline(floatDesc));
+        const IntrusivePtr<RecordedRenderTarget> hdr = New<RecordedRenderTarget>(kTargetSize, kTargetSize, ColorFormat::Rgba16Float);
+        const IntrusivePtr<RecordedRenderTarget> ldr = New<RecordedRenderTarget>(kTargetSize, kTargetSize, ColorFormat::Output);
+        PassDesc hdrPass = f.MakeDepthPass();
+        hdrPass.target = hdr.Get();
+        PassDesc ldrPass = f.MakeDepthPass();
+        ldrPass.target = ldr.Get();
+
+        f.device.BeginPass(hdrPass);
+        f.device.SetPipeline(*f.pipeline);
+        f.device.SetPipeline(*floatPipeline);
+        f.device.EndPass();
+        f.device.BeginPass(ldrPass);
+        f.device.SetPipeline(*floatPipeline);
+        f.device.EndPass();
+        f.device.BeginPass(f.MakeDepthPass());
+        f.device.SetPipeline(*floatPipeline);
+        f.device.SetPipeline(*f.pipeline);
+
+        ASSERT_EQ(f.device.errors.size(), 3u);
+        for (const String& error : f.device.errors) {
+            EXPECT_NE(error.find("Output"), String::npos) << error.c_str();
+            EXPECT_NE(error.find("Rgba16Float"), String::npos) << error.c_str();
+        }
+        const Vector<const GpuCommand*> bound = f.device.CommandsOf(GpuCommandKind::SetPipeline);
+        ASSERT_EQ(bound.size(), 2u);
+        EXPECT_EQ(bound[0]->pipeline, floatPipeline.Get());
+        EXPECT_EQ(bound[1]->pipeline, f.pipeline.Get());
+    }
+
+    TEST(GpuInterfacePassTest, ADepthOnlyPassHasNoColorFormatToDisagreeAbout) {
+        Fixture f;
+        PipelineDesc depthOnly = MakeDepthOnlyDesc();
+        depthOnly.colorFormat = ColorFormat::Rgba16Float;
+        const IntrusivePtr<IGpuPipeline> pipeline = Require(f.device.CreatePipeline(depthOnly));
+        PassDesc depthPass = f.MakeDepthPass();
+        depthPass.colorAttachment = false;
+
+        f.device.BeginPass(depthPass);
+        f.device.SetPipeline(*pipeline);
+
+        EXPECT_TRUE(f.device.errors.empty());
+    }
+
+    TEST(GpuInterfaceColorFormatTest, OutputIsAlwaysThereAndFloatFollowsTheDevice) {
+        RecordingGpuDevice device;
+        PipelineDesc floatDesc = MakeLitDesc();
+        floatDesc.colorFormat = ColorFormat::Rgba16Float;
+
+        EXPECT_TRUE(device.SupportsColorFormat(ColorFormat::Output));
+        EXPECT_TRUE(device.SupportsColorFormat(ColorFormat::Rgba16Float));
+        EXPECT_TRUE(device.CreatePipeline(floatDesc).has_value());
+
+        device.supportsRgba16Float = false;
+
+        EXPECT_TRUE(device.SupportsColorFormat(ColorFormat::Output));
+        EXPECT_FALSE(device.SupportsColorFormat(ColorFormat::Rgba16Float));
+        EXPECT_FALSE(device.CreatePipeline(floatDesc).has_value());
+        EXPECT_TRUE(device.CreatePipeline(MakeLitDesc()).has_value());
+    }
+
+    TEST(GpuInterfaceColorFormatTest, ARemadePipelineKeepsItsColorFormat) {
+        RecordingGpuDevice device;
+        PipelineDesc floatDesc = MakeLitDesc();
+        floatDesc.colorFormat = ColorFormat::Rgba16Float;
+        IntrusivePtr<IGpuPipeline> pipeline = Require(device.CreatePipeline(floatDesc));
+
+        const IntrusivePtr<IGpuPipeline> again = Require(device.CreatePipeline(pipeline->GetDesc()));
+
+        EXPECT_EQ(again->GetDesc().colorFormat, ColorFormat::Rgba16Float);
+    }
+
+    TEST(GpuInterfaceDrawTest, ATargetAnEarlierPassWroteIsKeptWithTheDrawAndSharesTheSlots) {
+        Fixture f;
+        const IntrusivePtr<RecordedRenderTarget> hdr = New<RecordedRenderTarget>(kTargetSize, kTargetSize, ColorFormat::Rgba16Float);
+        const Vector<uint8_t> pixels(4, 255);
+        const IntrusivePtr<RecordedTexture> texture = New<RecordedTexture>(pixels, 1, 1);
+        const Vector<std::byte> frame = MakeBytes(kFrameBytes, 3);
+        const Vector<std::byte> draw = MakeBytes(kDrawBytes, 4);
+        PassDesc write;
+        write.target = hdr.Get();
+        f.device.BeginPass(write);
+        f.device.EndPass();
+        f.BeginBound();
+        f.device.SetConstants(ConstantsSlot::Frame, {frame.data(), frame.size()});
+        f.device.SetConstants(ConstantsSlot::Draw, {draw.data(), draw.size()});
+
+        f.device.SetTargetTexture(2, *hdr);
+        f.device.DrawIndexed(kCubeIndexCount, 0, 0);
+        f.device.SetTexture(2, *texture);
+        f.device.DrawIndexed(kCubeIndexCount, 0, 0);
+
+        EXPECT_TRUE(f.device.errors.empty());
+        ASSERT_EQ(f.device.draws.size(), 2u);
+        EXPECT_EQ(f.device.draws[0].targetTextures[2], hdr.Get());
+        EXPECT_EQ(f.device.draws[0].textures[2], nullptr);
+        EXPECT_EQ(f.device.draws[1].targetTextures[2], nullptr);
+        EXPECT_EQ(f.device.draws[1].textures[2], texture.Get());
+    }
+
+    TEST(GpuInterfaceDrawTest, ATargetNothingWroteTheOpenPassTargetAndABadSlotCannotBeSampled) {
+        Fixture f;
+        const IntrusivePtr<RecordedRenderTarget> unwritten = New<RecordedRenderTarget>(kTargetSize, kTargetSize, ColorFormat::Rgba16Float);
+        const IntrusivePtr<RecordedRenderTarget> open = New<RecordedRenderTarget>(kTargetSize, kTargetSize, ColorFormat::Rgba16Float);
+        PassDesc pass;
+        pass.target = open.Get();
+        f.device.BeginPass(pass);
+
+        f.device.SetTargetTexture(0, *unwritten);
+        f.device.SetTargetTexture(0, *open);
+        f.device.SetTargetTexture(kMaxTextureSlots, *open);
+        f.device.EndPass();
+        f.device.SetTargetTexture(0, *open);
+
+        ASSERT_EQ(f.device.errors.size(), 4u);
+        EXPECT_NE(f.device.errors[0].find("no earlier pass"), String::npos);
+        EXPECT_NE(f.device.errors[1].find("open pass"), String::npos);
+        EXPECT_NE(f.device.errors[2].find("slot"), String::npos);
+        EXPECT_NE(f.device.errors[3].find("outside a pass"), String::npos);
+        EXPECT_EQ(f.device.CountCommands(GpuCommandKind::SetTargetTexture), 0u);
     }
 
     TEST(GpuInterfacePassTest, CallsOutsideAPassAreRefused) {

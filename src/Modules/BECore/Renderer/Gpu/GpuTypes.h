@@ -62,6 +62,11 @@ namespace BECore {
               None,          ///< no depth attachment
               Depth32Float)  ///< 32-bit float depth
 
+    /// The format of a colour attachment. A pipeline is bound only in a pass whose target has the same one.
+    CORE_ENUM(ColorFormat, uint8_t,
+              Output,       ///< the back buffer and the targets of IRenderer::CreateRenderTarget(): 8 bits per channel, the shader writes linear and the target encodes sRGB
+              Rgba16Float)  ///< IRenderer::CreateColorTarget(): half floats, linear and not clamped, filterable; a device may lack it (IGpuDevice::SupportsColorFormat())
+
     CORE_ENUM(BufferUsage, uint8_t, Vertex, Index)
 
     /// The two blocks of constants a draw reads. Slot values are the numbers the shaders bind them to.
@@ -141,12 +146,12 @@ namespace BECore {
         }
     };
 
-    /// All the state of a pipeline; the device makes it from this and a shader of the build. The color format is not here: it is the one of
-    /// the pass target (the back buffer or an IRenderTarget). The defaults are the 2D ones. A pipeline is bound only in a pass that agrees with it
-    /// on both attachments, color and depth.
+    /// All the state of a pipeline; the device makes it from this and a shader of the build. The defaults are the 2D ones. A pipeline is bound
+    /// only in a pass that agrees with it on both attachments: the color one (its `colorFormat` is the format of the pass target) and the depth one.
     struct PipelineDesc {
         ShaderId shader;
-        bool colorAttachment = true;  ///< false: a depth-only pipeline; it needs a depth format, and `blend` is not read
+        bool colorAttachment = true;                    ///< false: a depth-only pipeline; it needs a depth format, and `blend` and `colorFormat` are not read
+        ColorFormat colorFormat = ColorFormat::Output;  ///< the format of the color attachment of the passes the pipeline is bound in
         VertexLayout vertexLayout;
         /// A second vertex buffer that advances once per instance instead of once per vertex; stride 0 and no attributes: the pipeline is not
         /// instanced. A location belongs to one of the two layouts.

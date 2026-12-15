@@ -23,8 +23,13 @@ namespace BECore {
     /// storage stride the shader declares, and an attribute of one of the two layouts for every location it reads
     [[nodiscard]] GpuValidation ValidatePipelineShader(const PipelineDesc& desc, const ShaderInterface& declared);
 
-    /// A pipeline is bound only in a pass that agrees with it on both attachments
-    [[nodiscard]] GpuValidation ValidatePipelineInPass(const PipelineDesc& desc, bool passHasColor, bool passHasDepth);
+    /// A pipeline is bound only in a pass that agrees with it on both attachments, and with a color one on its format: @p passFormat is
+    /// IRenderTarget::GetColorFormat() of the pass target, Output for the back buffer. A pass without a color attachment has no format to compare.
+    [[nodiscard]] GpuValidation ValidatePipelineInPass(const PipelineDesc& desc, bool passHasColor, bool passHasDepth, ColorFormat passFormat);
+
+    /// IGpuDevice::SetTargetTexture(): a slot below kMaxTextureSlots, not the target of the open pass (@p isOpenPassTarget), one an earlier pass
+    /// has written (@p written)
+    [[nodiscard]] GpuValidation ValidateTargetTexture(uint32_t slot, bool isOpenPassTarget, bool written);
 
     /// A block for @p slot of a pipeline described by @p desc must be exactly the size the description declares
     [[nodiscard]] GpuValidation ValidateConstants(const PipelineDesc& desc, ConstantsSlot slot, size_t byteCount);

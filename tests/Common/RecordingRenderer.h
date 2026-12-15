@@ -15,6 +15,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
+#include <Common/RecordedRenderTarget.h>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -152,6 +153,13 @@ namespace BECore::Tests {
 
         IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t, uint32_t) override {
             return {};
+        }
+        /// A target of @p format when the device set by SetGpuDevice() supports it, else null (a renderer without a device makes none)
+        IntrusivePtr<IRenderTarget> CreateColorTarget(uint32_t width, uint32_t height, ColorFormat format) override {
+            if (_gpuDevice == nullptr || width == 0 || height == 0 || !_gpuDevice->SupportsColorFormat(format)) {
+                return {};
+            }
+            return New<RecordedRenderTarget>(width, height, format);
         }
         void SetRenderTarget(IRenderTarget*) override {
             Flush();

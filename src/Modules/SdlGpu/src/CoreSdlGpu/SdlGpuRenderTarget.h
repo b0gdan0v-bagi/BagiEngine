@@ -33,6 +33,9 @@ namespace BECore {
         uint32_t GetHeight() const override {
             return _height;
         }
+        ColorFormat GetColorFormat() const override {
+            return ColorFormat::Output;
+        }
         /// The SDL_GPUTexture*, which is what imgui_impl_sdlgpu3 takes; null once the owner is destroyed
         void* GetImGuiTextureId() const override {
             return GetSdlTexture();

@@ -95,6 +95,7 @@ namespace BECore {
         GpuFrameInstances AddFrameInstances(Span<const std::byte> bytes, uint32_t stride) override;
         GpuFrameStorage AddFrameStorage(Span<const std::byte> bytes, uint32_t stride) override;
 
+        bool SupportsColorFormat(ColorFormat format) const override;
         void BeginPass(const PassDesc& desc) override;
         void EndPass() override;
         void SetPipeline(IGpuPipeline& pipeline) override;
@@ -105,6 +106,7 @@ namespace BECore {
         void SetFrameStorage(const GpuFrameStorage& storage) override;
         void SetTexture(uint32_t slot, ITexture& texture) override;
         void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override;
+        void SetTargetTexture(uint32_t slot, IRenderTarget& target) override;
         void SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) override;
         void SetViewport(const Rect& rect) override;
         void SetScissor(const Rect& rect) override;
