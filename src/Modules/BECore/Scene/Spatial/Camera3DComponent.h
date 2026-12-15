@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Renderer/Render3D/Camera3D.h>
 #include <BECore/Renderer/Render3D/PostSettings.h>
@@ -29,9 +30,14 @@ namespace BECore {
         /// At the node's place in the world, looking along its -Z with its +Y up. Needs a node
         [[nodiscard]] Camera3D MakeCamera() const;
 
-        /// What follows the 3D pass of this camera (`Scene3D::post`)
+        /// What follows the 3D pass of this camera (`Scene3D::post`), but for `ldr.grade.lut`: the camera holds only the path of the strip, the
+        /// texture is the system's (it needs the renderer and is lost with the device)
         [[nodiscard]] PostSettings MakePostSettings() const {
-            return PostSettings{_tonemap, _exposure, BloomSettings{_bloomStrength, _bloomThreshold, _bloomKnee, _bloomLevels}};
+            PostSettings settings{_tonemap, _exposure, BloomSettings{_bloomStrength, _bloomThreshold, _bloomKnee, _bloomLevels}};
+            settings.ldr.fxaa = _fxaa;
+            settings.ldr.grade.strength = _lutStrength;
+            settings.ldr.vignette = VignetteSettings{_vignetteStrength, _vignetteRadius};
+            return settings;
         }
 
         static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
@@ -52,6 +58,16 @@ namespace BECore {
         BE_REFLECT_FIELD float _bloomKnee = 0.5f;
         /// 1 to 8: each level doubles the radius of the halo (the chain makes fewer on a small output)
         BE_REFLECT_FIELD uint32_t _bloomLevels = 5;
+        /// Smooths the edges of the tonemapped picture, after the grade (a camera without a tonemap does not read it)
+        BE_REFLECT_FIELD bool _fxaa = false;
+        /// The strip of a colour lookup table, N x N x N colours as N slices of N x N side by side (`Scene/Spatial/CLAUDE.md`); empty is no grading (a camera without a tonemap does not read it)
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(Texture)) PoolString _lutTexture;
+        /// 0 to 1: how much of the table's colour replaces the picture's (a camera without a tonemap does not read it)
+        BE_REFLECT_FIELD float _lutStrength = 1.0f;
+        /// 0 to 1: how dark the corners get; 0 is off (a camera without a tonemap does not read it)
+        BE_REFLECT_FIELD float _vignetteStrength = 0.0f;
+        /// 0 to 1: where the darkening starts, as a share of the distance from the centre to the corner
+        BE_REFLECT_FIELD float _vignetteRadius = 0.5f;
 
     private:
         SceneSpatialSystem* _system = nullptr;  // set while registered

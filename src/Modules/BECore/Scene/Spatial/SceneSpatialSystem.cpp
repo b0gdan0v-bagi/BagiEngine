@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/Render3D/LutTexture.h>
 #include <BECore/Renderer/Render3D/MeshData.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
@@ -120,6 +121,7 @@ namespace BECore {
         if (camera != nullptr) {
             _scene3D.camera = camera->MakeCamera();
             _scene3D.post = camera->MakePostSettings();
+            _scene3D.post.ldr.grade.lut = FindLut(renderer, camera->_lutTexture);
         }
         IGpuDevice* device = nullptr;
         bool deviceAsked = false;
@@ -393,8 +395,32 @@ namespace BECore {
         LOG_ERROR("Scene '{}': cannot draw in 3D: {}", _scene.GetName().ToStringView(), reason);
     }
 
+    IntrusivePtr<ITexture> SceneSpatialSystem::FindLut(IRenderer& renderer, PoolString path) {
+        if (path == _lutPath) {
+            return _lut;
+        }
+        if (_lut) {
+            renderer.WaitIdle();  // the frame in flight may still read the table the chain holds
+            _lut = {};
+        }
+        _lutPath = path;
+        if (path.Empty()) {
+            return {};
+        }
+        std::expected<IntrusivePtr<ITexture>, String> loaded = LoadLutTexture(renderer, path);
+        if (!loaded) {
+            Report(Format("{}; the camera draws without colour grading", loaded.error()));
+            return {};
+        }
+        _lut = std::move(*loaded);
+        return _lut;
+    }
+
     void SceneSpatialSystem::Release() {
         _scene3D.instances.clear();  // they hold the textures of their materials
+        _scene3D.post.ldr.grade.lut = {};
+        _lut = {};
+        _lutPath = {};
         if (_meshes.empty() && _models.empty() && !_rendered) {
             return;
         }

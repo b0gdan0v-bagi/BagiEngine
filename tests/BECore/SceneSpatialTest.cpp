@@ -18,6 +18,7 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/TempPath.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <gtest/gtest.h>
@@ -274,6 +275,155 @@ namespace BECore::Tests {
         EXPECT_EQ(plain._bloomThreshold, 1.0f);
         EXPECT_EQ(plain._bloomKnee, 0.5f);
         EXPECT_EQ(plain._bloomLevels, 5u);
+    }
+
+    TEST_F(SceneSpatialTest, TheLdrFieldsOfTheCameraReachThePostSettingsAndDefaultToOff) {
+        GiveADevice();
+        Draw();
+        const LdrSettings& off = System().GetFilledScene().post.ldr;
+        EXPECT_FALSE(off.fxaa);
+        EXPECT_EQ(off.grade.lut, nullptr);
+        EXPECT_EQ(off.grade.strength, 1.0f);
+        EXPECT_EQ(off.vignette.strength, 0.0f);
+        EXPECT_EQ(off.vignette.radius, 0.5f);
+
+        const auto camera = Node("Eye").GetComponent<Camera3DComponent>();
+        camera->_fxaa = true;
+        camera->_lutStrength = 0.25f;
+        camera->_vignetteStrength = 0.75f;
+        camera->_vignetteRadius = 0.125f;
+        Draw();
+        const LdrSettings& on = System().GetFilledScene().post.ldr;
+        EXPECT_TRUE(on.fxaa);
+        EXPECT_EQ(on.grade.strength, 0.25f);
+        EXPECT_EQ(on.vignette.strength, 0.75f);
+        EXPECT_EQ(on.vignette.radius, 0.125f);
+        EXPECT_EQ(on.grade.lut, nullptr) << "no path, no table";
+    }
+
+    TEST_F(SceneSpatialTest, ACameraReadsItsLdrFieldsFromContentAndAFileWithoutThemReadsTheDefaults) {
+        constexpr const char* kXml = R"(
+<SceneManager><scenes><scene type="Scene" name="Graded"><nodes>
+  <node name="Eye"><components><component type="Camera3DComponent" tonemap="Aces" fxaa="true" lutTexture="assets/grade.png" lutStrength="0.5" vignetteStrength="0.25" vignetteRadius="0.75"/></components></node>
+  <node name="Plain"><components><component type="Camera3DComponent" tonemap="Aces"/></components></node>
+</nodes></scene></scenes></SceneManager>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(kXml));
+        const IntrusivePtr<SceneManager> manager = New<SceneManager>();
+        manager->Deserialize(deserializer);
+        ASSERT_FALSE(deserializer.HasErrors());
+        manager->Initialize();
+
+        Scene& scene = Require(manager->GetSceneByName("Graded"_intern));
+        const Camera3DComponent& graded = Require(Require(FindNodeBelow(scene.GetRootNode(), "Eye")).GetComponent<Camera3DComponent>());
+        EXPECT_TRUE(graded._fxaa);
+        EXPECT_EQ(graded._lutTexture, "assets/grade.png"_intern);
+        EXPECT_EQ(graded._lutStrength, 0.5f);
+        EXPECT_EQ(graded._vignetteStrength, 0.25f);
+        EXPECT_EQ(graded._vignetteRadius, 0.75f);
+        const Camera3DComponent& plain = Require(Require(FindNodeBelow(scene.GetRootNode(), "Plain")).GetComponent<Camera3DComponent>());
+        EXPECT_FALSE(plain._fxaa);
+        EXPECT_TRUE(plain._lutTexture.Empty());
+        EXPECT_EQ(plain._lutStrength, 1.0f);
+        EXPECT_EQ(plain._vignetteStrength, 0.0f);
+        EXPECT_EQ(plain._vignetteRadius, 0.5f);
+    }
+
+    /// A camera with a colour table: the files of the folder are whatever bytes, the decoder of the renderer answers a strip of 16 and counts
+    class SceneSpatialLutTest : public SceneSpatialTest {
+    protected:
+        static constexpr uint32_t kLutSide = 16;
+
+        void SetUp() override {
+            SceneSpatialTest::SetUp();
+            GiveADevice();
+            _renderer->SetImageDecoder([this](Span<const uint8_t>, uint32_t) -> std::expected<PixelBuffer, String> {
+                ++_decodes;
+                return PixelBuffer{kLutSide * kLutSide, kLutSide, Vector<uint8_t>(size_t{kLutSide} * kLutSide * kLutSide * 4, 7)};
+            });
+            _camera = Node("Eye").GetComponent<Camera3DComponent>();
+        }
+
+        void UseFile(const char* name) {
+            _camera->_lutTexture = PoolString::Intern(_folder.Write(name, "bytes"));
+        }
+
+        const IntrusivePtr<ITexture>& Lut() {
+            return System().GetFilledScene().post.ldr.grade.lut;
+        }
+
+        TestTempFolder _folder{"SceneSpatialLut"};
+        IntrusivePtr<Camera3DComponent> _camera;
+        uint32_t _decodes = 0;
+    };
+
+    TEST_F(SceneSpatialLutTest, TheTableIsLoadedOnceOverManyFramesAndAgainForANewPath) {
+        UseFile("a.png");
+        for (int frame = 0; frame < 3; ++frame) {
+            Draw();
+        }
+        ASSERT_NE(Lut(), nullptr);
+        EXPECT_EQ(Lut()->GetWidth(), static_cast<float>(kLutSide * kLutSide));
+        EXPECT_EQ(Lut()->GetHeight(), static_cast<float>(kLutSide));
+        EXPECT_EQ(_decodes, 1u);
+        const IntrusivePtr<ITexture> first = Lut();  // held, so that the next table cannot take its address
+
+        UseFile("b.png");
+        Draw();
+        Draw();
+        EXPECT_EQ(_decodes, 2u);
+        ASSERT_NE(Lut(), nullptr);
+        EXPECT_NE(Lut(), first);
+
+        _camera->_lutTexture = {};
+        Draw();
+        EXPECT_EQ(Lut(), nullptr);
+        EXPECT_EQ(_decodes, 2u);
+    }
+
+    TEST_F(SceneSpatialLutTest, ASteadyFrameWithATableAllocatesNothing) {
+        UseFile("a.png");
+        Draw();
+        SceneSpatialSystem& system = System();
+
+        ExpectNoAllocations([&] { EXPECT_TRUE(system.Fill(*_renderer)); });
+    }
+
+    TEST_F(SceneSpatialLutTest, ATableThatCannotBeLoadedIsOneErrorNoTableAndTheOtherStepsStillReachThePost) {
+        _camera->_fxaa = true;
+        _camera->_lutTexture = PoolString::Intern(_folder.PathOf("missing.png"));
+        LogRecorder log;
+
+        Draw();
+        Draw();
+        LogEvent::Flush();
+
+        EXPECT_EQ(Lut(), nullptr);
+        EXPECT_TRUE(System().GetFilledScene().post.ldr.fxaa);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Space", "missing.png", "without colour grading"}), 1u);
+
+        UseFile("fixed.png");
+        Draw();
+        EXPECT_NE(Lut(), nullptr) << "a new path is tried again";
+    }
+
+    TEST_F(SceneSpatialLutTest, ADeviceResetDropsTheTableAndTheNextFrameLoadsItAgain) {
+        UseFile("a.png");
+        Draw();
+        ASSERT_NE(Lut(), nullptr);
+        const int32_t held = Lut()->GetRefCount();
+        EXPECT_GE(held, 2);
+
+        RenderEvents::DeviceResetEvent::Emit(true);
+        EXPECT_NE(Lut(), nullptr) << "the pictures of the targets alone touch nothing of the table";
+
+        RenderEvents::DeviceResetEvent::Emit(false);
+        EXPECT_EQ(Lut(), nullptr);
+
+        GiveADevice();
+        Draw();
+        EXPECT_NE(Lut(), nullptr);
+        EXPECT_EQ(_decodes, 2u);
     }
 
     TEST_F(SceneSpatialTest, ACameraReadsItsTonemapFromContent) {
