@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Color.h>
 #include <BECore/Math/Rect.h>
+#include <BECore/Math/Vec3.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/ITexture.h>
 
@@ -21,6 +22,9 @@ namespace BECore {
         /// Above 0: a pixel whose texel alpha times tint alpha is below this is not drawn and the rest is opaque, whatever the tint's alpha
         float alphaCutoff = 0.0f;
         bool doubleSided = false;  ///< both sides are drawn, each lit from its own, and cast a shadow
+        float metallic = 0.0f;     ///< 0 a dielectric, 1 a metal: a metal has no diffuse and reflects in its base colour
+        float roughness = 1.0f;    ///< 0 a mirror, 1 fully rough: the width of the highlight
+        Vec3 emissive;             ///< linear light the surface gives off by itself; may exceed 1, so the bloom takes it
         /// The material content the renderer takes the shader, state and parameter block from, null for the fields above alone. Set by
         /// MaterialResource::Apply(); not owned, alive during Renderer3D::Render()
         const MaterialResource* asset = nullptr;

@@ -197,6 +197,16 @@ namespace BECore::Tests {
         EXPECT_EQ(valueOf("metallicFactor").x, 0.25f);
         EXPECT_EQ(valueOf("roughnessFactor").x, 0.5f);
         EXPECT_EQ(valueOf("emissiveFactor"), Vec3(1.0f, 0.5f, 0.0f));
+
+        // The primitive's own Material carries them for the renderer, and a material that says nothing is the glTF default
+        const Material& metalSurface = At(At(data->Meshes(), 0), 0).material;
+        EXPECT_EQ(metalSurface.metallic, 0.25f);
+        EXPECT_EQ(metalSurface.roughness, 0.5f);
+        EXPECT_EQ(metalSurface.emissive, Vec3(1.0f, 0.5f, 0.0f));
+        const Material& plainSurface = At(At(data->Meshes(), 1), 0).material;
+        EXPECT_EQ(plainSurface.metallic, ModelMaterial{}.metallicFactor);
+        EXPECT_EQ(plainSurface.roughness, ModelMaterial{}.roughnessFactor);
+        EXPECT_EQ(plainSurface.emissive, ModelMaterial{}.emissiveFactor);
     }
 
     TEST_F(ModelRenderDataTest, EveryColourByteSurvivesTheWayThroughTheResource) {

@@ -291,6 +291,11 @@ namespace BECore {
         if (const float cutoff = ReadValue(kAlphaCutoffParameter)[0]; cutoff > 0.0f) {
             material.alphaCutoff = cutoff;
         }
+        // The material is the content: it replaces the surface's values, and the defaults of the lit surface are those of `Material`
+        material.metallic = ReadValue(kMetallicFactorParameter)[0];
+        material.roughness = ReadValue(kRoughnessFactorParameter)[0];
+        const Array<float, 4> emissive = ReadValue(kEmissiveFactorParameter);
+        material.emissive = {emissive[0], emissive[1], emissive[2]};
     }
 
 }  // namespace BECore
