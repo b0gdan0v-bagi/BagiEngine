@@ -123,7 +123,7 @@ namespace BECore {
                 {kAgentChatSend, "Agent Chat: Send", std::nullopt, false},
                 {kAgentChatStop, "Agent Chat: Stop", std::nullopt, false},
                 {kAgentChatClear, "Agent Chat: Clear", std::nullopt, false},
-                {kAgentChatService, "Agent Chat: Service (start, disconnect)", std::nullopt, false},
+                {kAgentChatService, "Agent Chat: Service (start, disconnect, start or stop MCP)", std::nullopt, false},
                 {kAgentChatAttachSelection, "Agent Chat: Attach Selection", std::nullopt, false},
                 {kAgentChatDropCitation, "Agent Chat: Drop Citation", std::nullopt, false},
                 {kAgentChatRevert, "Agent Chat: Revert Turn", std::nullopt, false},

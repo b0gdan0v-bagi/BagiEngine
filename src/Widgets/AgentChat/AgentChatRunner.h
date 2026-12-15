@@ -52,9 +52,9 @@ namespace BECore {
         /// wakes the main loop
         void Update();
 
-        /// The command that connects the person's own `claude` to the editor's server: it holds the token, so it is for the clipboard alone.
-        /// None while there is no server or it does not listen
-        [[nodiscard]] Optional<String> MakeSetupLine() const;
+        /// The lines that connect the person's own `claude` to the editor's server, with a token issued to a new client (`agent-<n>`) by this call.
+        /// They hold that token, so they are for the clipboard alone. None while there is no server or it does not listen
+        [[nodiscard]] Optional<String> IssueSetup();
 
     private:
         /// The program of the turn under way

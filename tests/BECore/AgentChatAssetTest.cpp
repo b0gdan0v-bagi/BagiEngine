@@ -43,7 +43,9 @@ namespace BECore::Tests {
         constexpr StringView kInputField = "##input";
         constexpr StringView kStartButton = "Start the agent";
         constexpr StringView kDisconnectButton = " Disconnect";
-        constexpr StringView kCopySetupButton = " Copy setup line";
+        constexpr StringView kCopySetupButton = " Copy setup";
+        constexpr StringView kStartMcpButton = " Start MCP";
+        constexpr StringView kStopMcpButton = " Stop MCP";
         constexpr StringView kAttachButton = " Attach selection";
         constexpr StringView kRevertButton = " Revert turn";
         constexpr StringView kDropCitationButton = "##dropCitation";
@@ -82,6 +84,9 @@ namespace BECore::Tests {
             AgentChatTestModel::controlStatus = ControlServerStatus{};
             AgentChatTestModel::launchedPorts.clear();
             AgentChatTestModel::controlStarts = 0;
+            AgentChatTestModel::mcpStatus = ControlServerStatus{};
+            AgentChatTestModel::mcpStarts = 0;
+            AgentChatTestModel::mcpStops = 0;
 
             ImGui::CreateContext();
             ImGuiIO& io = ImGui::GetIO();
@@ -213,6 +218,29 @@ namespace BECore::Tests {
         EXPECT_NE(Find(kStartButton), nullptr);
         EXPECT_NE(Find(kCopySetupButton), nullptr);
         EXPECT_EQ(Find(kDisconnectButton), nullptr);
+    }
+
+    TEST_F(AgentChatAssetTest, StartMcpAndStopMcpShowTheServerAndAskTheApplication) {
+        Open();
+        EXPECT_NE(DrawnText().find("MCP: off"), String::npos);
+        EXPECT_EQ(Find(kStopMcpButton), nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click(kStartMcpButton));
+        EXPECT_EQ(AgentChatTestModel::mcpStarts, 1);
+
+        AgentChatTestModel::mcpStatus.listening = true;
+        AgentChatTestModel::mcpStatus.port = 4242;
+        Settle();
+        EXPECT_NE(DrawnText().find("MCP: listening on 127.0.0.1:4242"), String::npos);
+        EXPECT_EQ(Find(kStartMcpButton), nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click(kStopMcpButton));
+        EXPECT_EQ(AgentChatTestModel::mcpStops, 1);
+    }
+
+    TEST_F(AgentChatAssetTest, CopySetupIsDisabledWhileTheMcpServerIsOff) {
+        Open();
+        ASSERT_NO_FATAL_FAILURE(Click(kCopySetupButton));
+        EXPECT_TRUE(Clipboard().empty());
+        EXPECT_EQ(AgentChatTestModel::mcpStarts, 0);
     }
 
     TEST_F(AgentChatAssetTest, StartTurnsTheControlApiOnThenRunsTheSidecarAndDisconnectStopsIt) {
@@ -405,6 +433,8 @@ namespace BECore::Tests {
         Open();
         EXPECT_EQ(Find(kStartButton), nullptr);
         EXPECT_EQ(Find(kCopySetupButton), nullptr) << "a page serves no agent";
+        EXPECT_EQ(Find(kStartMcpButton), nullptr);
+        EXPECT_EQ(Find(kStopMcpButton), nullptr);
 
         Call("agentchat_poll", kReadyPoll);
         EXPECT_NE(Find(kDisconnectButton), nullptr);
@@ -421,8 +451,9 @@ namespace BECore::Tests {
         ApplyImGuiTheme(style, 1.0f, ImGuiSizeProfile::Touch);
         style.FontScaleDpi = GetImGuiFontFactor(ImGuiSizeProfile::Touch);
 
+        AgentChatTestModel::mcpStatus = ControlServerStatus{.listening = true, .port = 65535};
         Open();
-        // The widest state: an agent that answers, a turn in work with a message and a tool
+        // The widest state: the MCP server on, an agent that answers, a turn in work with a message and a tool
         Call("agentchat_poll", kReadyPoll);
         Call("agentchat_send", R"({"text":"Make the board larger and move the score under it, then add a button that starts a new game"})");
         Call("agentchat_poll", kReadyPoll);
@@ -445,7 +476,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(window->ScrollMax.x, 0.0f);
         EXPECT_EQ(window->ScrollMax.y, 0.0f) << "the transcript gives the citation its room";
-        for (const StringView button : {kSendButton, kStopButton, kRevertButton, kInputField, kDisconnectButton, kDropCitationButton}) {
+        for (const StringView button : {kSendButton, kStopButton, kRevertButton, kInputField, kDisconnectButton, kDropCitationButton, kStopMcpButton, kCopySetupButton}) {
             const ImGuiItemRecord* item = Find(button);
             ASSERT_NE(item, nullptr) << String(button).c_str();
             EXPECT_GE(item->minX, 0.0f) << String(button).c_str();

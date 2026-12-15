@@ -134,7 +134,7 @@ The agent is Claude Code on your own computer. Install it and sign in once, by r
 
 In the editor, open **View**, then **Agent Chat**, and press **Start the agent**. Type what you want, for example "add a button that counts how many times I press it". What the agent can do, and how to take it back, is in [The Chat panel](editor.md#the-chat-panel).
 
-If you prefer the agent in your own terminal, press **Copy setup line** in the same panel and paste the line into the terminal. The line holds a secret token, so paste it nowhere else.
+If you prefer the agent in your own terminal, press **Start MCP** and then **Copy setup** in the same panel and paste the three lines into the terminal. They hold a secret token, so paste them nowhere else.
 
 The editor looks for `claude` on the `PATH` and in the usual install folders. If yours is somewhere else, name it in a file `agent.json`. It lies in `~/Library/Application Support/BagiEngine/Editor/` on a Mac and in `%APPDATA%\BagiEngine\Editor\` on Windows:
 

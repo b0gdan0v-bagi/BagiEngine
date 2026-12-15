@@ -22,6 +22,8 @@ namespace BECore {
     namespace AgentChatPanelArgs {
         inline constexpr StringView kStart = "start";
         inline constexpr StringView kDisconnect = "disconnect";
+        inline constexpr StringView kStartMcp = "startMcp";
+        inline constexpr StringView kStopMcp = "stopMcp";
     }  // namespace AgentChatPanelArgs
 
     /// What the service line of the panel says: the agent is gone (or never came), is a sidecar the panel started that has not polled yet, or what it last
@@ -48,6 +50,12 @@ namespace BECore {
         BE_REFLECT_FIELD bool canDisconnect = false;
         /// Copy setup line: not in a page or a build without the sockets, which serve no agent
         BE_REFLECT_FIELD bool canCopySetup = false;
+        /// The editor's MCP server: "MCP: off" or "MCP: listening on 127.0.0.1:<port>"
+        BE_REFLECT_FIELD String mcpText;
+        BE_REFLECT_FIELD bool mcpListening = false;
+        /// Start MCP: the server is off (and this is not a page or a build without the sockets); Stop MCP: it listens
+        BE_REFLECT_FIELD bool canStartMcp = false;
+        BE_REFLECT_FIELD bool canStopMcp = false;
         /// Start asked for a server (the editor's MCP server, or the control API of the sidecar) and it is still off
         BE_REFLECT_FIELD bool startFailed = false;
         BE_REFLECT_FIELD String startFailedText;
@@ -86,8 +94,8 @@ namespace BECore {
         MoveOnlyFunction<void()> startControl;
         /// Asks the application to turn the MCP server on (ApplicationEvents::StartMcpServerRequestEvent)
         MoveOnlyFunction<void()> startMcp;
-        /// Whether the product connects the agent at start: `EditorConfig.agentAutoConnect`
-        MoveOnlyFunction<bool()> autoConnect;
+        /// Asks the application to turn the MCP server off (ApplicationEvents::StopMcpServerRequestEvent)
+        MoveOnlyFunction<void()> stopMcp;
         /// `agent.json` of the editor's user folder
         MoveOnlyFunction<std::expected<AgentChatSettings, String>()> loadSettings;
         /// Puts @p text on the clipboard; false when there is none
@@ -99,11 +107,12 @@ namespace BECore {
      *
      * Commands (only while the panel is open): `agentChat.send` sends the typed text and empties the input, `agentChat.stop` stops the turn in work,
      * `agentChat.clear` forgets the conversation, `agentChat.dropCitation` drops the cited pick, `agentChat.service` with the argument `start` or `disconnect` connects the agent (the runner over
-     * the MCP server, or the sidecar over the control API: `agent.json`; the server is turned on first when it is off) and lets it go, `agentChat.copySetup` puts the command that connects the
-     * person's own agent on the clipboard, `agentChat.attachSelection` appends the Scene Editor's selection to the typed text, `agentChat.revert` undoes the agent's turn. A message with no
-     * agent connected is queued, not refused (`queued`). `agentChat.revert` takes the agent's newest step back when `canRevert` says it is on top of the history. The control methods are registered
-     * in `Initialize` with the slot `agentChatTranscript` (`AgentChatSlots`), so they exist while the window is closed (src/Widgets/AgentChat/CLAUDE.md, "Lifetime and threads"). The view is made
-     * again only when the session's version or the service line moved, so a frame with nothing new allocates nothing.
+     * the MCP server, or the sidecar over the control API: `agent.json`; the server is turned on first when it is off) and lets it go, and with `startMcp` or `stopMcp` turns the MCP server on or
+     * off, `agentChat.copySetup` puts the lines that connect the person's own agent, with a token of a new client, on the clipboard (it starts no server), `agentChat.attachSelection` appends the
+     * Scene Editor's selection to the typed text, `agentChat.revert` undoes the agent's turn. A message with no agent connected is queued, not refused (`queued`). `agentChat.revert` takes the agent's
+     * newest step back when `canRevert` says it is on top of the history. The control methods are registered in `Initialize` with the slot `agentChatTranscript` (`AgentChatSlots`), so they exist
+     * while the window is closed (src/Widgets/AgentChat/CLAUDE.md, "Lifetime and threads"). The view is made again only when the session's version or the service line moved, so a frame with nothing
+     * new allocates nothing.
      *
      * In the Chat layout a pick in the viewport is cited: the selection the Scene Editor made of it is read at the next `Update`, shown in the view and appended to
      * the next message sent (src/Widgets/AgentChat/CLAUDE.md, "The citation").
@@ -143,8 +152,7 @@ namespace BECore {
         void RunService(StringView argument);
         /// Start: by `agent.json`, the runner once the MCP server listens or the sidecar once the control API does
         void StartAgent();
-        /// The product's connect at start, at the first `Update` after `Initialize` and only there
-        void AutoConnectOnce();
+        void StopMcp();
         void CopySetupLine();
         void StartBridge(uint16_t port);
         void StartMcpServer();
@@ -167,6 +175,7 @@ namespace BECore {
         bool _stale = false;  ///< what the service part of the view shows changed outside the session (a start, an error)
         bool _controlListening = false;
         uint16_t _controlPort = 0;
+        uint16_t _mcpPort = 0;
 
         // The sidecar this panel started: when (the services' clock), so the line says "starting" until it polls; why it could not start
         double _bridgeStartedAt = -1.0;
