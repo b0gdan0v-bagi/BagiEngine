@@ -66,7 +66,7 @@ A family is up to four descriptors (`../Shader/CLAUDE.md`) named after the mater
 
 Each declares what `config/shaders/Lit3D.slang` compiled the same way does, as far as it reads it:
 
-- the `Frame` block: `FrameConstants` (`Renderer3DConstants.h`), in a `Shadowed` one `ShadowedFrameConstants`, whole; such a member draws without local lights. One that reads them declares `LitFrameConstants` whole, or as it was before the camera position was added at its end (`kLitFrameBytesWithoutCamera`), and follows `config/shaders/LocalLights.slangh` (`InstanceData::lights` at location 12), as `Lit3D.slang` with `INSTANCED` does;
+- the `Frame` block: `FrameConstants` (`Renderer3DConstants.h`), in a `Shadowed` one `ShadowedFrameConstants`, whole; such a member draws without local lights. One that reads them declares `LitFrameConstants` whole, or as it was before the camera position was added at its end (`kLitFrameBytesWithoutCamera`), and follows `config/shaders/LocalLights.slangh` (`InstanceData::lights` at location 12), as `Lit3D.slang` with `INSTANCED` does. `BAGI_ADD_LOCAL_LIGHTS` adds them as Lambert; `BAGI_ADD_LOCAL_LIGHTS_PBR` (behind `Pbr.slangh`) adds them with the model, and reads `InstanceData::pbr` (location 13) and the camera at the end of `LitFrameConstants` besides;
 - vertex inputs at the locations of `Vertex3D` and `InstanceData`, in a `Skinned` one those of `SkinnedVertex3D` and the joint storage of `Skinning.slangh`;
 - a fragment stage;
 - the material block, the same in every member: the values are laid out by `<name>`. Its type is `DrawConstants` (`../Shader/CLAUDE.md`);

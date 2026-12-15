@@ -3,10 +3,12 @@
 // as InstanceData, and there is no Draw block. With SURFACE besides INSTANCED ("Lit3DSurfaceInstanced", "Lit3DSurfaceShadowedInstanced") the
 // surface has a normal map, may be cut out by its alpha and has two sides: params of InstanceData says how. With SKINNED besides both
 // ("Lit3DSkinned", with SHADOWED too "Lit3DSkinnedShadowed") the vertices are SkinnedVertex3D and follow the joint matrices of a storage buffer.
-// With INSTANCED the point and spot lights of each instance are added to the light (LocalLights.slangh).
+// With INSTANCED the point and spot lights of each instance are added to the light (LocalLights.slangh), and the surface is shaded with the
+// metallic-roughness model of Pbr.slangh, whose factors come per instance; without it the light is Lambert's alone.
 
 #include "ShaderBindings.slangh"
 #ifdef INSTANCED
+#include "Pbr.slangh"
 #include "LocalLights.slangh"
 #endif
 
@@ -81,6 +83,8 @@ struct VertexInput {
 #endif
 #ifdef INSTANCED
     [[vk::location(12)]] float4 lights : TEXCOORD8;  // the indices of its local lights, two to a float
+    [[vk::location(13)]] float4 pbr : TEXCOORD9;       // x: metallic, y: roughness
+    [[vk::location(14)]] float4 emissive : TEXCOORD10;  // xyz: linear
 #endif
 };
 
@@ -96,6 +100,8 @@ struct VertexOutput {
     [[vk::location(4)]] float3 world : TEXCOORD3;
     [[vk::location(5)]] nointerpolation float4 params : TEXCOORD4;
     [[vk::location(6)]] nointerpolation float4 lights : TEXCOORD5;
+    [[vk::location(7)]] nointerpolation float4 pbr : TEXCOORD6;
+    [[vk::location(8)]] nointerpolation float4 emissive : TEXCOORD7;
 #endif
 };
 
@@ -134,6 +140,8 @@ VertexOutput vsMain(VertexInput input) {
     output.world = world.xyz;
     output.params = input.params;
     output.lights = input.lights;
+    output.pbr = input.pbr;
+    output.emissive = input.emissive;
 #else
     output.normal = mul(draw.model, float4(normal, 0.0)).xyz;
     output.uv = input.uv;
@@ -227,18 +235,24 @@ float4 fsMain(VertexOutput input) : SV_Target {
 #else
     const float3 normal = surface;
 #endif
-    // LambertTerm() of Renderer3DConstants.h
-    const float lambert = max(0.0, dot(normal, frame.lit.lightDirection.xyz));
 #ifdef SHADOWED
     // The bias follows the surface as the map holds it, not the normal of the normal map
     const float shadow = ShadowShare(input.lightPosition, max(0.0, dot(surface, frame.lit.lightDirection.xyz)));
 #else
     const float shadow = 1.0;
 #endif
-    float3 light = frame.lit.ambientColor.rgb + frame.lit.lightColor.rgb * lambert * shadow;
 #ifdef INSTANCED
+    const PbrSurface pbr = MakePbrSurface(texel.rgb * tint.rgb, input.pbr.x, input.pbr.y);
+    const float3 toViewer = normalize(frame.cameraPosition.xyz - input.world);
     // The shadow is the sun's alone
-    BAGI_ADD_LOCAL_LIGHTS(light, frame.localLights, input.lights, input.params.w, input.world, normal);
-#endif
+    float3 color = input.emissive.rgb + PbrAmbientResponse(pbr, normal, toViewer) * frame.lit.ambientColor.rgb +
+                   PbrLightResponse(pbr, normal, toViewer, frame.lit.lightDirection.xyz) * (frame.lit.lightColor.rgb * shadow);
+    BAGI_ADD_LOCAL_LIGHTS_PBR(color, frame.localLights, input.lights, input.params.w, input.world, pbr, toViewer, normal);
+    return float4(color, alpha);
+#else
+    // LambertTerm() of Renderer3DConstants.h
+    const float lambert = max(0.0, dot(normal, frame.lit.lightDirection.xyz));
+    const float3 light = frame.lit.ambientColor.rgb + frame.lit.lightColor.rgb * lambert * shadow;
     return float4(texel.rgb * tint.rgb * light, alpha);
+#endif
 }

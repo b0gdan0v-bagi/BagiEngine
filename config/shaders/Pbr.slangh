@@ -1,0 +1,99 @@
+// The metallic-roughness model of the instanced lit shaders: PbrShading.h of Render3D, the same numbers, in linear light. A shader that
+// includes this includes LocalLights.slangh behind it if it adds local lights with BAGI_ADD_LOCAL_LIGHTS_PBR.
+//
+// The engine's light units have no division by pi (a light of intensity 1 gives a surface facing it its albedo), so the specular is
+// multiplied by pi to stay beside the diffuse.
+
+// Whether the specular terms of the model are drawn: the diffuse, the emission and the metallic dimming are always
+static const bool kPbrSpecular = false;
+
+static const float kMinRoughness = 0.045;
+static const float kMinNormalDotView = 0.0001;
+static const float kDielectricF0 = 0.04;
+static const float kPbrPi = 3.14159265358979;
+
+// The split-sum fit of Karis, "Physically Based Shading on Mobile"
+static const float4 kFitC0 = float4(-1.0, -0.0275, -0.572, 0.022);
+static const float4 kFitC1 = float4(1.0, 0.0425, 1.04, -0.04);
+static const float kFitViewDecay = -9.28;
+static const float kFitScale = 1.04;
+
+struct PbrSurface {
+    float3 albedo;  // the texel times the tint
+    float metallic;
+    float roughness;
+};
+
+PbrSurface MakePbrSurface(float3 albedo, float metallic, float roughness) {
+    PbrSurface surface;
+    surface.albedo = albedo;
+    surface.metallic = metallic;
+    surface.roughness = roughness;
+    return surface;
+}
+
+float PbrClampRoughness(float roughness) {
+    return clamp(roughness, kMinRoughness, 1.0);
+}
+
+float3 PbrDiffuseColor(PbrSurface surface) {
+    return surface.albedo * (1.0 - saturate(surface.metallic));
+}
+
+float3 PbrSpecularF0(PbrSurface surface) {
+    const float metallic = saturate(surface.metallic);
+    return float3(kDielectricF0, kDielectricF0, kDielectricF0) * (1.0 - metallic) + surface.albedo * metallic;
+}
+
+// pi * D * Vis * F * NL of one light of radiance 1: GGX, height-correlated Smith visibility, Schlick's Fresnel. 0 for a light behind the surface
+float3 PbrSpecularResponse(PbrSurface surface, float3 normal, float3 toViewer, float3 toLight) {
+    const float normalDotLight = dot(normal, toLight);
+    if (!kPbrSpecular || normalDotLight <= 0.0) {
+        return float3(0.0, 0.0, 0.0);
+    }
+    const float normalDotView = max(dot(normal, toViewer), kMinNormalDotView);
+    const float3 halfway = normalize(toLight + toViewer);
+    const float normalDotHalf = saturate(dot(normal, halfway));
+    const float viewDotHalf = saturate(dot(toViewer, halfway));
+
+    const float rough = PbrClampRoughness(surface.roughness);
+    const float alpha = rough * rough;
+    const float alphaSquared = alpha * alpha;
+
+    const float denominator = normalDotHalf * normalDotHalf * (alphaSquared - 1.0) + 1.0;
+    const float distribution = alphaSquared / (kPbrPi * denominator * denominator);
+
+    const float viewTerm = normalDotLight * sqrt(normalDotView * normalDotView * (1.0 - alphaSquared) + alphaSquared);
+    const float lightTerm = normalDotView * sqrt(normalDotLight * normalDotLight * (1.0 - alphaSquared) + alphaSquared);
+    const float visibility = 0.5 / (viewTerm + lightTerm);
+
+    const float oneMinusVh = 1.0 - viewDotHalf;
+    const float schlick = oneMinusVh * oneMinusVh * oneMinusVh * oneMinusVh * oneMinusVh;
+    const float3 f0 = PbrSpecularF0(surface);
+    const float3 fresnel = f0 + (float3(1.0, 1.0, 1.0) - f0) * schlick;
+
+    return fresnel * (kPbrPi * distribution * visibility * normalDotLight);
+}
+
+// What one light of radiance 1 gives, per channel: (diffuseColor + pi * D * Vis * F) * NL
+float3 PbrLightResponse(PbrSurface surface, float3 normal, float3 toViewer, float3 toLight) {
+    return PbrDiffuseColor(surface) * max(0.0, dot(normal, toLight)) + PbrSpecularResponse(surface, normal, toViewer, toLight);
+}
+
+// The split-sum fit of the environment BRDF: x scales the reflectance at normal incidence, y is added to it
+float2 PbrEnvBrdf(float roughness, float normalDotView) {
+    const float clampedNormalDotView = max(normalDotView, kMinNormalDotView);
+    const float4 r = kFitC0 * PbrClampRoughness(roughness) + kFitC1;
+    const float bias = min(r.x * r.x, exp2(kFitViewDecay * clampedNormalDotView)) * r.x + r.y;
+    return float2(-kFitScale * bias + r.z, kFitScale * bias + r.w);
+}
+
+// What the ambient light of radiance 1 gives, per channel: diffuseColor + F0 * A + B. No shadow and no NL
+float3 PbrAmbientResponse(PbrSurface surface, float3 normal, float3 toViewer) {
+    float3 response = PbrDiffuseColor(surface);
+    if (kPbrSpecular) {
+        const float2 fit = PbrEnvBrdf(surface.roughness, dot(normal, toViewer));
+        response += PbrSpecularF0(surface) * fit.x + float3(fit.y, fit.y, fit.y);
+    }
+    return response;
+}
