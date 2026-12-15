@@ -131,6 +131,24 @@ namespace BECore {
             return area;
         }
 
+        Optional<TodoTag> ReadTag(JsonView row) {
+            if (!row.IsObject()) {
+                return std::nullopt;
+            }
+            TodoTag tag;
+            ReadString(row, "name", tag.name);
+            if (tag.name.empty()) {
+                return std::nullopt;
+            }
+            if (const Optional<int64_t> entries = GetParamInt(row, "entries")) {
+                tag.entries = *entries;
+            }
+            if (const Optional<int64_t> live = GetParamInt(row, "live")) {
+                tag.live = *live;
+            }
+            return tag;
+        }
+
         void AppendEventPair(String& text, StringView key, JsonView value) {
             if (text.size() >= kMaxTodoEventTextBytes) {
                 return;
@@ -266,6 +284,10 @@ namespace BECore {
 
     std::expected<TodoRows<TodoArea>, String> ParseTodoAreas(StringView text) {
         return ParseRows<TodoArea>(text, "areas", kMaxTodoAreas, [](JsonView row) { return ReadArea(row); });
+    }
+
+    std::expected<TodoRows<TodoTag>, String> ParseTodoTags(StringView text) {
+        return ParseRows<TodoTag>(text, "tags", kMaxTodoTagRows, [](JsonView row) { return ReadTag(row); });
     }
 
     std::expected<TodoRows<TodoEvent>, String> ParseTodoEvents(StringView text) {

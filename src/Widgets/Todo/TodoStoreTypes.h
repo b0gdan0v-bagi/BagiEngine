@@ -10,6 +10,9 @@ namespace BECore {
     inline constexpr size_t kMaxTodoEvents = 500;
     inline constexpr size_t kMaxTodoTags = 32;
     inline constexpr size_t kMaxTodoLinks = 64;
+    inline constexpr size_t kMaxTodoTagRows = 512;
+    /// The longest id the editor makes for a new entry (the store's own ids are read as they come)
+    inline constexpr size_t kMaxTodoIdBytes = 48;
 
     /// A body, a summary or a context document
     inline constexpr size_t kMaxTodoTextBytes = 64 * 1024;
@@ -55,6 +58,13 @@ namespace BECore {
         String title;
         bool stopped = false;
         bool held = false;
+    };
+
+    /// A tag the store has, with how many entries carry it (`entries`) and how many of those are not closed (`live`)
+    struct TodoTag {
+        String name;
+        int64_t entries = 0;
+        int64_t live = 0;
     };
 
     /// One line of an entry's history

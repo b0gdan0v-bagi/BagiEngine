@@ -28,6 +28,9 @@ namespace BECore {
 
     [[nodiscard]] std::expected<TodoRows<TodoArea>, String> ParseTodoAreas(StringView text);
 
+    /// `GET /tags`: a row needs a non-empty string `name`; `entries` and `live` are counts (0 when missing or of another type)
+    [[nodiscard]] std::expected<TodoRows<TodoTag>, String> ParseTodoTags(StringView text);
+
     /// The history of an entry; a row needs a string `kind`
     [[nodiscard]] std::expected<TodoRows<TodoEvent>, String> ParseTodoEvents(StringView text);
 

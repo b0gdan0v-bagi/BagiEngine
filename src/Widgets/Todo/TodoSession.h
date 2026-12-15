@@ -31,7 +31,7 @@ namespace BECore {
     inline constexpr StringView kTodoOpenStatuses = "open,in%20progress,review,deferred";
 
     /// What a request in flight is for
-    CORE_ENUM(TodoStep, uint8_t, None, Areas, Entries, Submit)
+    CORE_ENUM(TodoStep, uint8_t, None, Areas, Tags, Entries, Submit)
 
     /**
      * @brief The editor's one view of the todo store: who is signed in, the areas and entries last read, the one request in flight.
@@ -60,7 +60,7 @@ namespace BECore {
         /// and the request in flight, since they were another person's or another store's
         void ReloadSignIn();
 
-        /// Asks for the areas, then for the entries of the open statuses with the `ETag` of the last answer. A 304 changes nothing. Nothing
+        /// Asks for the areas, the tags, then for the entries of the open statuses with the `ETag` of the last answer. A 304 changes nothing. Nothing
         /// happens without a sign-in or while a request is in flight
         void Refresh();
 
@@ -95,7 +95,12 @@ namespace BECore {
             return _areas;
         }
 
-        /// Moves each time the rows or the areas change
+        /// The tags the store has, as of the last refresh
+        [[nodiscard]] const Vector<TodoTag>& GetTags() const {
+            return _tags;
+        }
+
+        /// Moves each time the rows, the areas or the tags change
         [[nodiscard]] uint32_t GetVersion() const {
             return _version;
         }
@@ -106,6 +111,7 @@ namespace BECore {
         void ClearRows();
         void OnReply(TodoReply reply);
         void OnAreas(const TodoReply& reply);
+        void OnTags(const TodoReply& reply);
         void OnEntries(TodoReply reply);
         void OnSubmit(const TodoReply& reply);
         /// Ends a refresh that got no usable answer: the state and the sentence
@@ -120,6 +126,7 @@ namespace BECore {
         String _statusText;
         Vector<TodoEntry> _entries;
         Vector<TodoArea> _areas;
+        Vector<TodoTag> _tags;
         String _etag;
         uint32_t _version = 0;
         TodoStep _step = TodoStep::None;

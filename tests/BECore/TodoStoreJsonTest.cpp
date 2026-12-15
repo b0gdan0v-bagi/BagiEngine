@@ -197,6 +197,36 @@ namespace BECore::Tests {
         EXPECT_EQ(areas->dropped, 1U);
     }
 
+    TEST(TodoStoreJsonTest, TagsReadTheirNameAndCounts) {
+        const auto tags = ParseTodoTags(R"([{"name": "ui", "entries": 12, "live": 3, "futureKey": [1]}, {"name": "web"}, {"name": "odd", "entries": "x", "live": null}])");
+        ASSERT_TRUE(tags.has_value());
+        ASSERT_EQ(tags->rows.size(), 3U);
+        EXPECT_EQ(tags->rows[0].name, "ui");
+        EXPECT_EQ(tags->rows[0].entries, 12);
+        EXPECT_EQ(tags->rows[0].live, 3);
+        EXPECT_EQ(tags->rows[1].entries, 0);
+        EXPECT_EQ(tags->rows[2].entries, 0);
+        EXPECT_EQ(tags->rows[2].live, 0);
+        EXPECT_EQ(tags->dropped, 0U);
+    }
+
+    TEST(TodoStoreJsonTest, TagRowsWithoutAUsableNameAreDropped) {
+        const auto tags = ParseTodoTags(R"([{"name": "a"}, {"name": 5}, {"name": ""}, {"entries": 1}, "text", {"name": "b"}])");
+        ASSERT_TRUE(tags.has_value());
+        ASSERT_EQ(tags->rows.size(), 2U);
+        EXPECT_EQ(tags->rows[1].name, "b");
+        EXPECT_EQ(tags->dropped, 4U);
+    }
+
+    TEST(TodoStoreJsonTest, TagAnswerThatIsNoListIsAnErrorAndTheListIsCapped) {
+        EXPECT_FALSE(ParseTodoTags(R"({"detail": "x"})").has_value());
+        EXPECT_FALSE(ParseTodoTags("nope").has_value());
+        const auto tags = ParseTodoTags(ListOf(R"({"name": "t"})", kMaxTodoTagRows + 2));
+        ASSERT_TRUE(tags.has_value());
+        EXPECT_EQ(tags->rows.size(), kMaxTodoTagRows);
+        EXPECT_TRUE(tags->capped);
+    }
+
     TEST(TodoStoreJsonTest, EventsGetATimeAndATextFromTheirData) {
         const auto events = ParseTodoEvents(R"json([
             {"at": "2026-12-15T16:15:43.738359+00:00", "actor": "Bot@host (loop)", "kind": "plan", "plan": "p.md",

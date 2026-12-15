@@ -7,6 +7,7 @@ namespace BECore {
     namespace {
 
         constexpr StringView kAreasPath = "/api/v1/areas";
+        constexpr StringView kTagsPath = "/api/v1/tags";
         constexpr StringView kEntriesPath = "/api/v1/entries";
         constexpr int kStatusOk = 200;
         constexpr int kStatusCreated = 201;
@@ -27,6 +28,10 @@ namespace BECore {
         bool SameAreas(const Vector<TodoArea>& left, const Vector<TodoArea>& right) {
             return std::equal(left.begin(), left.end(), right.begin(), right.end(),
                               [](const TodoArea& a, const TodoArea& b) { return a.id == b.id && a.title == b.title && a.stopped == b.stopped && a.held == b.held; });
+        }
+
+        bool SameTags(const Vector<TodoTag>& left, const Vector<TodoTag>& right) {
+            return std::equal(left.begin(), left.end(), right.begin(), right.end(), [](const TodoTag& a, const TodoTag& b) { return a.name == b.name && a.entries == b.entries && a.live == b.live; });
         }
 
     }  // namespace
@@ -126,11 +131,12 @@ namespace BECore {
     }
 
     void TodoSession::ClearRows() {
-        if (!_entries.empty() || !_areas.empty()) {
+        if (!_entries.empty() || !_areas.empty() || !_tags.empty()) {
             ++_version;
         }
         _entries.clear();
         _areas.clear();
+        _tags.clear();
         _etag.clear();
     }
 
@@ -139,6 +145,9 @@ namespace BECore {
         switch (step) {
             case TodoStep::Areas:
                 OnAreas(reply);
+                break;
+            case TodoStep::Tags:
+                OnTags(reply);
                 break;
             case TodoStep::Entries:
                 OnEntries(std::move(reply));
@@ -163,6 +172,24 @@ namespace BECore {
             }
         } else {
             LOG_WARNING("Todo store: the areas are not understood: {}", areas.error());
+        }
+        Begin(TodoStep::Tags, TodoMethod::Get, kTagsPath, {}, {});
+    }
+
+    void TodoSession::OnTags(const TodoReply& reply) {
+        if (reply.failure != TodoFailure::None || reply.status != kStatusOk) {
+            FailRefresh(reply);
+            return;
+        }
+        auto tags = ParseTodoTags(reply.body);
+        if (!tags) {
+            LOG_WARNING("Todo store: the tags are not understood: {}", tags.error());
+            SetState(TodoState::Offline, Format("the answer of the store is not understood: {}", tags.error()));
+            return;
+        }
+        if (!SameTags(_tags, tags->rows)) {
+            _tags = std::move(tags->rows);
+            ++_version;
         }
         Begin(TodoStep::Entries, TodoMethod::Get, Format("{}?status={}&body=true", kEntriesPath, kTodoOpenStatuses), {}, _etag);
     }

@@ -20,6 +20,7 @@ namespace BECore::Tests {
         constexpr StringView kEntries = R"([{"id": "a-one", "title": "First", "area": "engine", "status": "open"}, {"id": "b-two", "title": "Second", "area": "engine", "status": "review"}])";
         constexpr StringView kOneEntry = R"([{"id": "a-one", "title": "First", "area": "engine", "status": "open"}])";
         constexpr StringView kAreas = R"([{"id": "engine", "title": "Engine"}, {"id": "owner", "title": "Owner", "stopped": true}])";
+        constexpr StringView kTags = R"([{"name": "ui", "entries": 3, "live": 2}, {"name": "web", "entries": 1, "live": 1}])";
         constexpr StringView kStoredEntry = R"({"id": "stored-id", "title": "T", "area": "engine", "status": "open"})";
         constexpr StringView kAddress = "https://todo.example.org";
 
@@ -40,6 +41,7 @@ namespace BECore::Tests {
                 _store = store.get();
                 _store->SetEntries(String(kEntries));
                 _store->SetAreas(String(kAreas));
+                _store->SetTags(String(kTags));
                 Session().SetTransport(std::move(store));
                 Session().SetUserDirectory(User());
             }
@@ -117,11 +119,57 @@ namespace BECore::Tests {
         ASSERT_EQ(Session().GetAreas().size(), 2U);
         EXPECT_TRUE(Session().GetAreas()[1].stopped);
         EXPECT_NE(Session().GetVersion(), before);
-        ASSERT_EQ(_store->GetSeen().size(), 2U);
+        ASSERT_EQ(_store->GetSeen().size(), 3U);
         EXPECT_EQ(_store->GetSeen()[0].path, "/api/v1/areas");
-        EXPECT_TRUE(StringView(_store->GetSeen()[1].path).starts_with("/api/v1/entries?status=open,in%20progress"));
-        EXPECT_EQ(_store->GetSeen()[1].address, kAddress);
+        EXPECT_EQ(_store->GetSeen()[1].path, "/api/v1/tags");
+        EXPECT_TRUE(StringView(_store->GetSeen()[2].path).starts_with("/api/v1/entries?status=open,in%20progress"));
+        EXPECT_EQ(_store->GetSeen()[2].address, kAddress);
+        ASSERT_EQ(Session().GetTags().size(), 2U);
+        EXPECT_EQ(Session().GetTags()[0].name, "ui");
+        EXPECT_EQ(Session().GetTags()[1].live, 1);
         _store->ExpectTokenOnlyWhereItBelongs();
+    }
+
+    TEST_F(TodoSessionTest, ARefusedTagAnswerFailsTheRefreshBeforeTheEntriesAreAsked) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        const uint32_t version = Session().GetVersion();
+        _store->SetTags(R"({"detail": "no tags for you"})");
+        _store->SetTagsStatus(403);
+        const size_t asked = _store->CountPath("/api/v1/entries");
+
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+
+        EXPECT_EQ(Session().GetState(), TodoState::Refused);
+        EXPECT_TRUE(Session().GetStatusText().find("no tags for you") != String::npos) << Session().GetStatusText();
+        EXPECT_EQ(_store->CountPath("/api/v1/entries"), asked);
+        EXPECT_EQ(Session().GetTags().size(), 2U);
+        EXPECT_EQ(Session().GetVersion(), version);
+    }
+
+    TEST_F(TodoSessionTest, AnUnreadableTagAnswerIsOfflineAndKeepsTheOldTags) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        _store->SetTags("<html>a proxy's page</html>");
+
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+
+        EXPECT_EQ(Session().GetState(), TodoState::Offline);
+        EXPECT_EQ(Session().GetTags().size(), 2U);
+    }
+
+    TEST_F(TodoSessionTest, TheVersionMovesForTheTagsOnlyWhenTheyDiffer) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        const uint32_t version = Session().GetVersion();
+
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        EXPECT_EQ(Session().GetVersion(), version);
+
+        _store->SetTags(R"([{"name": "ui", "entries": 4, "live": 2}, {"name": "web", "entries": 1, "live": 1}])");
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        EXPECT_NE(Session().GetVersion(), version);
+        EXPECT_EQ(Session().GetTags()[0].entries, 4);
     }
 
     TEST_F(TodoSessionTest, ANotModifiedAnswerChangesNeitherTheRowsNorTheVersion) {
@@ -206,7 +254,7 @@ namespace BECore::Tests {
         _store->Deliver();
         Session().Update();
         EXPECT_EQ(Session().GetState(), TodoState::Ready);
-        EXPECT_EQ(_store->GetSeen().size(), 2U);
+        EXPECT_EQ(_store->GetSeen().size(), 3U);
     }
 
     TEST_F(TodoSessionTest, ASubmittedEntryIsPostedAndDone) {
@@ -304,7 +352,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
         EXPECT_EQ(Session().GetState(), TodoState::Ready);
         EXPECT_EQ(Session().GetEntries().size(), 1U);
-        EXPECT_EQ(nextStore->GetSeen().size(), 2U);
+        EXPECT_EQ(nextStore->GetSeen().size(), 3U);
     }
 
     TEST_F(TodoSessionTest, ASignInThatChangesClearsTheRows) {

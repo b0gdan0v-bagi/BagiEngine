@@ -4,13 +4,14 @@ The editor's way to the todo store: file an entry and read the entries without a
 
 | File | Purpose |
 |------|---------|
-| `TodoStoreTypes.h` | `TodoEntry`, `TodoArea`, `TodoEvent`, `TodoLink`, `TodoNewEntry` and the caps (`kMaxTodo*`) |
-| `TodoStoreJson.h/.cpp` | `ParseTodoEntries`, `ParseTodoEntry`, `ParseTodoAreas`, `ParseTodoEvents`, `ParseTodoRefusal`, `WriteTodoNewEntry` |
+| `TodoStoreTypes.h` | `TodoEntry`, `TodoArea`, `TodoTag`, `TodoEvent`, `TodoLink`, `TodoNewEntry` and the caps (`kMaxTodo*`) |
+| `TodoStoreJson.h/.cpp` | `ParseTodoEntries`, `ParseTodoEntry`, `ParseTodoAreas`, `ParseTodoTags`, `ParseTodoEvents`, `ParseTodoRefusal`, `WriteTodoNewEntry` |
 | `TodoLogin.h/.cpp` | `TodoLogin`, `TodoSecret`, `CheckTodoAddress`, `ReadTodoLogin` / `WriteTodoLogin`, `ImportTodoCliLogin` |
 | `TodoTransport.h/.cpp` | `ITodoTransport`, `TodoRequest`, `TodoReply`, `MakeDesktopTodoTransport()` |
 | `HttpTodoTransport.h/.cpp` | the desktop transport over `HttpClient`, only with `BE_WITH_REMOTE_CONTROL` |
 | `NullTodoTransport.h/.cpp` | the transport of a build with no sockets: every request answers Offline |
 | `TodoSession.h/.cpp` | `TodoSession`, the editor's one view of the store: state, areas, entries, one request in flight |
+| `TodoForm.h/.cpp` | the new-entry form's rules, no window: `MakeTodoEntryId`, `SplitTodoTagText`, `ClassifyTodoTags`, `CheckTodoNewEntry` |
 | `TodoText.h` | `CutTodoText` (a cut at a UTF-8 boundary), `WithoutTodoBom` |
 
 ## The store's answers
@@ -18,13 +19,17 @@ The editor's way to the todo store: file an entry and read the entries without a
 The service is a remote program of its own and may change: every reader tolerates what it does not know and bounds what it keeps. The shapes are what `todo.py --json list --body`, `area list`, `history <id>` and `show <id> --json` print (the CLI shows the service's JSON as it is); the public reference is `tools/todo/bagitodo_cli.py` and the CLI the loader caches.
 
 - **No DOM:** a `JsonTape` over the answer, the checked helpers of `Control/ControlParams.h` (`.claude/rules/json-tape.md`), a byte order mark skipped first, the first of two equal keys read. The text is never kept by the tape: the rows own `String`s.
-- **A key this build does not know is ignored; a missing optional key, `null` and a wrong type of an optional key are the default** (empty, 0, false). A row needs a non-empty string `id` and a string `title` (an event: a string `kind`; an area: an `id`); otherwise it is dropped, and a list that dropped rows, or hit its cap, writes one `LOG_WARNING` with the count. `TodoRows::dropped` and `capped` carry the same for the caller. An answer that is no JSON or no list is an error sentence, which the session turns into the state `Offline` or `Refused` (never into an empty list).
+- **A key this build does not know is ignored; a missing optional key, `null` and a wrong type of an optional key are the default** (empty, 0, false). A row needs a non-empty string `id` and a string `title` (an event: a string `kind`; an area: an `id`; a tag: a `name`, with `entries` and `live` counts); otherwise it is dropped, and a list that dropped rows, or hit its cap, writes one `LOG_WARNING` with the count. `TodoRows::dropped` and `capped` carry the same for the caller. An answer that is no JSON or no list is an error sentence, which the session turns into the state `Offline` or `Refused` (never into an empty list).
 - **Caps** (`TodoStoreTypes.h`): the rows of a list, the tags and links of an entry, a body or summary (`kMaxTodoTextBytes`), a label (`kMaxTodoLabelBytes`). A text is cut at a character boundary, so the cut never breaks UTF-8 that the tape already validated.
 - **`context`** is kept as compact JSON text with sorted keys (`WriteJsonSorted`), the form the entry is written in, so it is compared and posted without a tree; one past `kMaxTodoTextBytes` is left out (a JSON text cannot be cut), and a `context` that is no object is none.
 - **A history line** (`TodoEvent`) has the time up to the seconds, the actor, the kind and a text made of the scalars of its `data` (`key=value`, the objects directly in `data` one level deep as `object.key=value`); what the store adds to `data` later shows up there without a change here.
 - **A refusal** (`ParseTodoRefusal`) is the `detail` of an error body: a string, or the `msg` of each item of a validation list. It is cut, control characters become blanks, and an answer with none is empty, so the caller names the HTTP status instead. A proxy's HTML page is never shown.
 - **`WriteTodoNewEntry`** is the body `todo.py add` sends: sorted keys, `area`, `body` (may be empty), `id` and `title` always; `context`, `inbox`, `newTags`, `priority`, `status` and `tags` only when set. Never `null`; the `context` text is embedded as an object, or left out when it is not one. The store refuses `tags` it does not know, which is why a new one goes in `newTags`.
 - **Tests:** `TodoStoreJsonTest`, on synthetic fixtures made from the shapes above (no real titles or tokens).
+
+## The form's rules
+
+`TodoForm` is what the tab's "New entry" form decides, pure and tested alone. An id is a slug of the title (`MakeTodoEntryId`: ASCII letters and digits only, so a Cyrillic title gives `entry`; a taken id gets `-2`, `-3`, ...; `isTaken` is asked for the ids the session and the outbox hold). A typed tag list is split lower-cased (`SplitTodoTagText`) and `ClassifyTodoTags` sends the tags the store has to `tags` (in the store's spelling) and the rest to `newTags`, because the store refuses `tags` it does not know. `CheckTodoNewEntry` returns a sentence for the person and never quotes their text.
 
 ## The sign-in
 
@@ -42,7 +47,7 @@ The service is a remote program of its own and may change: every reader tolerate
 
 - **Who calls what:** `SetUserDirectory` and `ReloadSignIn` (after the file changed), `Refresh()` when the tab opens or the person asks, `Update()` once per frame, `GetVersion()` to know when to rebuild what is drawn, `SubmitNewEntry()` and then `TakeSubmitResult()`. Nothing is sent without a sign-in; the tab's first frames are not blocked by anything, since the transport does the waiting.
 - **One request in flight.** A `Refresh()` meanwhile does nothing, `SubmitNewEntry()` returns the reason (the caller keeps the entry and tries again). Every request has a tag; `ReloadSignIn()` and `SetTransport()` cancel the one in flight and forget its tag, so its late reply is dropped. A submit dropped so ends as `Offline`, never silently.
-- **A refresh** asks `/api/v1/areas`, then `/api/v1/entries` for the statuses but `closed` with the last `ETag`: a 200 replaces the rows and moves the version, a 304 changes nothing (the areas move the version only when they differ). `Offline` is a connect, TLS, timeout or protocol failure, an answer that does not parse (the old rows stay, one warning) and a 5xx; `Refused` is a 4xx (401 and 403 included) with the store's `detail`. The next `Refresh()` recovers from either.
+- **A refresh** asks `/api/v1/areas`, then `/api/v1/tags` (`GetTags()`: the tags a new entry may name; a refused or unreadable answer ends the refresh like the entries' does), then `/api/v1/entries` for the statuses but `closed` with the last `ETag`: a 200 replaces the rows and moves the version, a 304 changes nothing (the areas and the tags move the version only when they differ). `Offline` is a connect, TLS, timeout or protocol failure, an answer that does not parse (the old rows stay, one warning) and a 5xx; `Refused` is a 4xx (401 and 403 included) with the store's `detail`. The next `Refresh()` recovers from either.
 - **A new entry** is one `POST`: 200 or 201 is `Done` (the store's id when it sent one), any 4xx is `Refused` with the `detail` (a tag the store does not know, an id taken), the rest `Offline`. The session does not refresh after it.
 - **`HttpTodoTransport`** has one thread (started with the first request), one request at a time, `HttpClient::Send` with its settings, and calls `WakeMainLoop()` after the reply is in place. Its destructor sets the cancel flag and joins, so quitting waits at most for a name lookup. The request, token included, lives only inside the worker's call. The transport adds `Accept`, `Content-Type` and `If-None-Match`; the address check (`http` to loopback only) is `HttpClient::Send`'s second guard behind `CheckTodoAddress`.
 - **`NullTodoTransport`** is for a build with no `RemoteControl`: the tab says "no sockets in this build". The web editor is `editor-todo-web`: it makes its own `ITodoTransport` over the page's `fetch` and sets it with `SetTransport`.

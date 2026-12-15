@@ -64,6 +64,15 @@ namespace BECore::Tests {
             _areas = std::move(body);
         }
 
+        void SetTags(String body) {
+            _tags = std::move(body);
+        }
+
+        /// The status of the tags answer (a 4xx with `SetTags` as its body); 0 is 200
+        void SetTagsStatus(int status) {
+            _tagsStatus = status;
+        }
+
         /// What a `POST` is answered with
         void SetPostAnswer(int status, String body) {
             _postStatus = status;
@@ -147,6 +156,11 @@ namespace BECore::Tests {
                 reply.body = _areas;
                 return reply;
             }
+            if (StringView(request.path).starts_with("/api/v1/tags")) {
+                reply.status = _tagsStatus != 0 ? _tagsStatus : 200;
+                reply.body = _tags;
+                return reply;
+            }
             reply.etag = CurrentEtag();
             if (request.etag == reply.etag) {
                 reply.status = 304;
@@ -162,10 +176,12 @@ namespace BECore::Tests {
         Vector<TodoRequest> _heldRequests;
         String _entries = "[]";
         String _areas = "[]";
+        String _tags = "[]";
         String _postBody = "{}";
         String _getBody;
         int _postStatus = 201;
         int _getStatus = 0;
+        int _tagsStatus = 0;
         int _revision = 1;
         int _cancels = 0;
         bool _offline = false;
