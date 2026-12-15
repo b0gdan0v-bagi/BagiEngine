@@ -183,6 +183,15 @@
                 </component>
               </components>
             </node>
+            <node name="PuppetCaption">
+              <components>
+                <component type="TransformComponent" x="776" y="634" />
+                <component type="RectComponent" width="160" height="46" />
+                <component type="TextComponent" text="2D skeleton: clip and layer" fontSize="18" align="Center">
+                  <color r="236" g="240" b="250" a="255" />
+                </component>
+              </components>
+            </node>
           </children>
         </node>
         <node name="Sprites">
@@ -259,6 +268,25 @@
                   </components>
                 </node>
               </children>
+            </node>
+          </children>
+        </node>
+        <node name="Skeleton">
+          <children>
+            <node name="Puppet">
+              <components>
+                <component type="TransformComponent" x="808" y="414" />
+                <component type="RectComponent" width="120" height="210" />
+                <component type="SkeletonComponent" skeleton="assets/skeleton/puppet.skeleton.xml" clip="walk">
+                  <layers>
+                    <item name="arm" clip="wave">
+                      <bones>
+                        <item value="front-upper-arm" />
+                      </bones>
+                    </item>
+                  </layers>
+                </component>
+              </components>
             </node>
           </children>
         </node>

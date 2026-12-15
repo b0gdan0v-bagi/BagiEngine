@@ -1,4 +1,5 @@
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
+#include <BECore/Scene/Components/SkeletonComponent.h>
 #include <tests/DemoSceneFixture.h>
 
 namespace BECore::Demo::Tests {
@@ -98,6 +99,19 @@ namespace BECore::Demo::Tests {
 
         Run(kSecond);
         EXPECT_EQ(flash.x, 0.0f) << "the clip ends on the plain picture";
+    }
+
+    TEST_F(DemoSceneTest, ThePuppetPlaysItsClipAndItsArmLayer) {
+        LoadScene();
+        Run(kSecond / 4);  // inside the one-second clips: a loop that has just wrapped reads time 0
+
+        const Vector<SkeletonTrackState>& tracks = Component<SkeletonComponent>("Puppet")._state;
+        ASSERT_EQ(tracks.size(), 2u);
+        EXPECT_EQ(tracks[0].clip, "walk"_intern);
+        EXPECT_FALSE(tracks[0].finished);
+        EXPECT_EQ(tracks[1].track, "arm"_intern);
+        EXPECT_EQ(tracks[1].clip, "wave"_intern);
+        EXPECT_GT(tracks[1].time, 0.0f);
     }
 
 }  // namespace BECore::Demo::Tests
