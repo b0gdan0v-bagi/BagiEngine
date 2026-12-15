@@ -21,9 +21,20 @@
     <item component="AudioSourceComponent" field="volume" text="The volume of this source: 0 is silent, 1 is full." />
     <item component="BindingsComponent" field="document" text="The name of the bindings config the node runs: events that call methods, and state machines." />
     <item component="BindingsComponent" field="machines" text="The current state of every state machine of the document that runs; read only, and not saved." />
+    <item component="Camera3DComponent" field="bloomKnee" text="The soft edge of the bloom threshold, 0 to 1 as a share of the threshold: 0 cuts sharply, 0.5 starts the halo a little below it. Not read without a tonemap." />
+    <item component="Camera3DComponent" field="bloomLevels" text="How many levels the bloom blurs through, 1 to 8, each half the size of the one before: each doubles the radius of the halo. A small output gets fewer. Not read without a tonemap." />
+    <item component="Camera3DComponent" field="bloomStrength" text="A factor of the glow around what is brighter than the bloom threshold, added before the tonemap; 0 is off. Needs a tonemap other than None and a device with float targets." />
+    <item component="Camera3DComponent" field="bloomThreshold" text="The light, in linear units, above which the picture glows; 1 is white. Not read without a tonemap." />
+    <item component="Camera3DComponent" field="exposure" text="A factor of the light before the tonemap, above 0; 1 leaves it, 2 doubles it. Not read with Tonemap None." />
     <item component="Camera3DComponent" field="farPlane" text="The far end of what the camera sees, in world units; above the near plane." />
     <item component="Camera3DComponent" field="fovYDegrees" text="The full vertical angle the camera sees, in degrees; the width follows the shape of the output." />
+    <item component="Camera3DComponent" field="fxaa" text="Smooths the jagged edges of the picture after the tonemap and the colour grade. Needs a tonemap other than None and a device with float targets." />
+    <item component="Camera3DComponent" field="lutStrength" text="How much of the colour table's colour replaces the picture's, 0 to 1; 0 is no grading. Needs a tonemap other than None and a device with float targets." />
+    <item component="Camera3DComponent" field="lutTexture" text="A PNG or JPEG strip of a colour lookup table: N slices of N x N colours side by side (N x N wide, N high, N from 2 to 64; the slice is the blue, the column the red, the row from the top the green). Empty is no grading. Needs a tonemap other than None and a device with float targets." />
     <item component="Camera3DComponent" field="nearPlane" text="The near end of what the camera sees, in world units; above 0." />
+    <item component="Camera3DComponent" field="tonemap" text="How the picture turns from light that may be brighter than white into what the screen shows: None draws it as it is and clips what is brighter than white, Aces is a steep, saturated curve, Agx a softer one. The 2D scene and the UI are not tonemapped. A device without float targets draws as None." />
+    <item component="Camera3DComponent" field="vignetteRadius" text="Where the darkening of the corners starts, 0 to 1, as a share of the distance from the centre to the corner. Not read without a vignette strength." />
+    <item component="Camera3DComponent" field="vignetteStrength" text="How dark the corners get, 0 to 1; 0 is off. Needs a tonemap other than None and a device with float targets." />
     <item component="ChangeToRandomColorDebugComponent" field="actionFilter" text="Debug helper: this action gives the quad of the node a random colour; empty reacts to any action." />
     <item component="Clickable3DComponent" field="actionName" text="The action a click on a mesh or model of the node, or of a node below it, emits; empty takes no click." />
     <item component="ClickableComponent" field="actionName" text="The action a click on the node emits; empty emits none." />

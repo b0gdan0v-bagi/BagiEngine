@@ -5,6 +5,7 @@
 #include <BECore/Renderer/Render3D/MeshData.h>
 #include <Events/ApplicationEvents.h>
 #include <Stress/StressNames.h>
+#include <Stress/StressPost.h>
 
 namespace BECore::Stress {
 
@@ -71,6 +72,22 @@ namespace BECore::Stress {
         _mesh = std::move(mesh);
     }
 
+    void StressStage3D::ApplyPost(const StressPost& post) {
+        _scene.post = MakePostSettings(post);
+        if (!post.lut) {
+            return;
+        }
+        const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
+        if (!_lut && renderer) {
+            const Vector<uint8_t> pixels = MakeLutPixels();
+            _lut = renderer->CreateDataTexture(pixels.data(), kStressLutSize * kStressLutSize, kStressLutSize);
+            if (!_lut) {
+                LOG_ERROR("{}: the renderer did not make the colour table, so the grade is left out", _owner);
+            }
+        }
+        _scene.post.ldr.grade.lut = _lut;
+    }
+
     void StressStage3D::Render(IRenderer& renderer, PoolString passName) {
         PassDesc pass;
         pass.colorLoadOp = PassLoadOp::Load;  // over what the frame starts with and what the nodes before drew
@@ -91,6 +108,8 @@ namespace BECore::Stress {
         _scene.instances.clear();
         _mesh = {};
         _checker = {};
+        _lut = {};
+        _scene.post.ldr.grade.lut = {};
         _renderer3D.Reset();
     }
 

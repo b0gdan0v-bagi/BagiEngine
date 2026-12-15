@@ -44,6 +44,7 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 
 - `SetRenderTarget()` clears the target at once, in a pass of its own, with the colour of the last `Clear()`, else opaque black; `Clear()` never fills the back buffer, as on Vulkan. Between frames and inside a pass of the device it binds nothing, since SDL opens no pass inside a pass.
 - A `Load` of a target nothing has written clears it to `PassDesc::clearColor`: it has no frame colour.
+- **Colour formats:** `ColorFormat::Rgba16Float` is `kSdlGpuFloatColorFormat` (`ToSdlGpuColorFormat()`); `SupportsColorFormat()` asks `SDL_GPUTextureSupportsFormat()` for colour target and sampler, and `CreatePipeline()` and `CreateColorTarget()` refuse a format it denies, since SDL asserts. A pipeline's colour format comes from its `PipelineDesc`, and `SetPipeline()` refuses one that is not the open pass's target's. `SetTargetTexture()` samples a written target of another pass with the texture sampler (one level, so linear and clamped). A float target is no `SetRenderTarget()` target (the 2D pipelines are the back buffer's format), has no capture (the read-back is four bytes a pixel) and no ImGui id. `GetOutputClearColor()` keeps the colours as given, beside the linear ones SDL takes.
 - A target still bound at `Present()` is unbound and said so. One may be released at any time, and held past `Destroy()`, unlike a Vulkan target.
 
 ## Shaders
@@ -70,7 +71,7 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 `Initialize(window)` takes an `SDLMainWindow` that is not headless. It drives its frames as the offscreen backend does, except that the application's events call `Present()` and `Destroy()`; `Destroy()` gives the window back, which must still live.
 
 - **Driver:** Metal on Apple, SDL's Vulkan elsewhere (the build has no DXIL, so no D3D12). The window flags follow it (`SDLUtils::ApplyStartOptions`); a Vulkan window of a config that names the renderer is turned into a Metal one by SDL itself.
-- **One back buffer:** the frame is never drawn into the swapchain image; `Present()` copies the back buffer into it. So pipelines have one colour format, and capture and the pixel tests are the same with and without a window. The swapchain is `SDR_LINEAR` (sRGB, the copy changes no value); a window without it fails the start.
+- **One back buffer:** the frame is never drawn into the swapchain image; `Present()` copies the back buffer into it. So the 2D pipelines have one colour format, and capture and the pixel tests are the same with and without a window. The swapchain is `SDR_LINEAR` (sRGB, the copy changes no value); a window without it fails the start.
 - **Present mode** (`SdlGpuSwapchainPolicy.h`) is chosen as Vulkan's.
 - **Resize:** `BeginFrame()` gives the back buffer the window's pixel size. A minimized or zero-sized window records nothing, keeps a pending capture and sleeps.
 - **The swapchain image** is acquired in `Present()`, last: SDL cancels no command buffer that holds one. The wait for it and for the slot's fence is `FrameStage::Wait`. No image (a window that shows nothing) just submits.

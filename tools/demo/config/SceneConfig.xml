@@ -1209,13 +1209,13 @@
          The engine draws no sphere and no capsule, so a ball and a capsule are rounded boxes whose radius is half their width (nodes/DemoBall3D, nodes/DemoPill3D); the physics is exact -->
     <scene type="Scene" name="DemoPhysics3D" viewWidth="1280" viewHeight="720">
       <nodes>
-        <!-- Above and in front of the field (12 m on a side), pitched down to its middle -->
+        <!-- Above and in front of the field (12 m on a side), pitched down to its middle. It draws through the post chain (ACES, a light bloom round the lamps, FXAA, a vignette and the graded colour table assets/textures/demo_grade_lut.png, written by assets/make_grade_lut.py) -->
         <node name="Camera3D">
           <components>
             <component type="TransformComponent" y="13" z="12">
               <rotation x="-0.390731" y="0" z="0" w="0.920505" />
             </component>
-            <component type="Camera3DComponent" />
+            <component type="Camera3DComponent" tonemap="Aces" exposure="1" bloomStrength="0.15" bloomThreshold="1" fxaa="true" lutTexture="assets/textures/demo_grade_lut.png" lutStrength="0.6" vignetteStrength="0.3" vignetteRadius="0.5" />
           </components>
         </node>
         <node name="Sun">

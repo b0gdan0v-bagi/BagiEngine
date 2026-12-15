@@ -217,3 +217,16 @@ def test_another_early_exit_stays_an_error(fake_stress_exe):
     result = run_script(fake_stress_exe, "--frames", "50", "--warmup", "0", "--backend", "vulkan", env={"FAKE_STRESS_MODE": "earlyexit"})
     assert result.returncode == 1 and result.stdout == ""
     assert "something else broke" in result.stderr
+
+
+def test_the_post_steps_are_passed_only_when_asked_for():
+    assert "--stress-post=tonemap,bloom" in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan", "--post=tonemap,bloom"))
+    assert "--stress-post=all" in stress_frames.stress_flags(make_args("--scene=crowd", "--backend=sdl-gpu-api", "--post", "all"))
+    assert not any(flag.startswith("--stress-post") for flag in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan")))
+
+
+@pytest.mark.parametrize("value", ["", "tonemap,", "glow", "tonemap,glow"])
+def test_a_post_list_with_an_unknown_name_is_refused(value, capsys):
+    with pytest.raises(SystemExit):
+        make_args("--scene=cubes", "--backend=vulkan", f"--post={value}")
+    assert "--post" in capsys.readouterr().err

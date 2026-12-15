@@ -115,12 +115,29 @@ namespace BECore {
         return {};
     }
 
-    GpuValidation ValidatePipelineInPass(const PipelineDesc& desc, bool passHasColor, bool passHasDepth) {
+    GpuValidation ValidatePipelineInPass(const PipelineDesc& desc, bool passHasColor, bool passHasDepth, ColorFormat passFormat) {
         if (passHasDepth != (desc.depthFormat != DepthFormat::None)) {
             return std::unexpected(String("the pipeline and the pass disagree about the depth attachment"));
         }
         if (passHasColor != desc.colorAttachment) {
             return std::unexpected(String("the pipeline and the pass disagree about the color attachment"));
+        }
+        if (passHasColor && desc.colorFormat != passFormat) {
+            return std::unexpected(
+                Format("the pipeline has the color format {} and the pass target {}", EnumUtils<ColorFormat>::ToString(desc.colorFormat), EnumUtils<ColorFormat>::ToString(passFormat)));
+        }
+        return {};
+    }
+
+    GpuValidation ValidateTargetTexture(uint32_t slot, bool isOpenPassTarget, bool written) {
+        if (slot >= kMaxTextureSlots) {
+            return std::unexpected(Format("texture slot {} is past the {} slots", slot, kMaxTextureSlots));
+        }
+        if (isOpenPassTarget) {
+            return std::unexpected(String("SetTargetTexture got the target of the open pass"));
+        }
+        if (!written) {
+            return std::unexpected(String("SetTargetTexture got a target no earlier pass has written"));
         }
         return {};
     }

@@ -25,7 +25,16 @@ namespace BECore::Tests {
                     ShaderIds::lit3DSurfaceShadowedInstanced,
                     ShaderIds::lit3DSkinned,
                     ShaderIds::lit3DSkinnedShadowed,
-                    ShaderIds::shadowDepth3DSkinned};
+                    ShaderIds::shadowDepth3DSkinned,
+                    ShaderIds::tonemapAces,
+                    ShaderIds::tonemapAgx,
+                    ShaderIds::bloomThreshold,
+                    ShaderIds::bloomDownsample,
+                    ShaderIds::bloomUpsample,
+                    ShaderIds::fxaa,
+                    ShaderIds::colorGradeLut,
+                    ShaderIds::colorGradeVignette,
+                    ShaderIds::colorGradeLutVignette};
         }
 
         void ExpectSameInterface(const ShaderInterface& expected, const ShaderInterface& actual, const char* name) {

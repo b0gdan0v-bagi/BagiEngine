@@ -63,11 +63,14 @@ namespace BECore::Stress::Tests {
                                          "lod",
                                          "manualClock",
                                          "mix",
+                                         "outputHeight",
+                                         "outputWidth",
                                          "physicsFloor",
                                          "physicsMode",
                                          "physicsShape",
                                          "physicsThreads",
                                          "platform",
+                                         "post",
                                          "presentMs",
                                          "presentMsP50",
                                          "primitives",
@@ -107,7 +110,7 @@ namespace BECore::Stress::Tests {
             context.load.physicsMode = StressPhysicsMode::Settled;
             context.load.physicsThreads = 8;
             context.physicsThreads = 3;
-            context.target = {.backend = "sdl-gpu-api", .platform = "macOS", .shadow = true, .culling = true, .lod = true};
+            context.target = {.backend = "sdl-gpu-api", .platform = "macOS", .shadow = true, .culling = true, .lod = true, .post = "tonemap,bloom", .outputWidth = 1920, .outputHeight = 1080};
             return context;
         }
 
@@ -505,6 +508,9 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(GetParamBool(parsed.Root(), "shadow"), Optional(true));
         EXPECT_EQ(GetParamBool(parsed.Root(), "culling"), Optional(true));
         EXPECT_EQ(GetParamBool(parsed.Root(), "lod"), Optional(true));
+        EXPECT_EQ(GetParamString(parsed.Root(), "post").value_or(""), "tonemap,bloom");
+        EXPECT_EQ(GetParamInt(parsed.Root(), "outputWidth").value_or(0), 1920);
+        EXPECT_EQ(GetParamInt(parsed.Root(), "outputHeight").value_or(0), 1080);
         EXPECT_EQ(GetParamInt(parsed.Root(), "count").value_or(0), 300);
         EXPECT_EQ(GetParamInt(parsed.Root(), "frames").value_or(0), 100);
         EXPECT_EQ(GetParamInt(parsed.Root(), "warmup").value_or(0), 30);

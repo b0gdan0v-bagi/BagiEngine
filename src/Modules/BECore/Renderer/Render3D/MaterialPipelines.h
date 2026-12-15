@@ -33,12 +33,13 @@ namespace BECore {
          *
          * Without a `pipeline` the surface shaders draw the batch: the family has no member for such a mesh, or the member does not fit.
          */
-        [[nodiscard]] LitBinding FindOwnShader(IGpuDevice& device, const MaterialResource& material, bool skinned, bool shadowed, bool doubleSided);
+        [[nodiscard]] LitBinding FindOwnShader(IGpuDevice& device, const MaterialResource& material, bool skinned, bool shadowed, bool doubleSided, ColorFormat format);
 
         /**
          * @brief The surface pipeline @p desc (the lit variant @p variant) in the state of @p material
          *
-         * Null when the renderer's own pipeline serves: the state is what @p desc has already, or the device refused it.
+         * Null when the renderer's own pipeline serves: the state is what @p desc has already, or the device refused it. The pipeline has the
+         * colour format of @p desc.
          */
         [[nodiscard]] IGpuPipeline* FindSurface(IGpuDevice& device, const MaterialResource& material, PipelineDesc desc, size_t variant, bool shadowed, bool doubleSided);
 
@@ -65,6 +66,7 @@ namespace BECore {
             PoolString shader;
             size_t variant = 0;  ///< of a surface pipeline the lit variant, of a material's shader whether the mesh is skinned
             bool shadowed = false;
+            ColorFormat format = ColorFormat::Output;  ///< of the pass the pipeline is bound in
             CullMode cull = CullMode::Back;
             BlendMode blend = BlendMode::Alpha;
             bool depthTest = true;

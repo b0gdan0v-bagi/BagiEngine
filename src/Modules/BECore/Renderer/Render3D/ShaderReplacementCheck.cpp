@@ -2,7 +2,10 @@
 
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
+#include <BECore/Renderer/Render3D/BloomChain.h>
+#include <BECore/Renderer/Render3D/LdrChain.h>
 #include <BECore/Renderer/Render3D/MaterialPipelines.h>
+#include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 
 namespace BECore {
@@ -19,6 +22,30 @@ namespace BECore {
             // The blend mode is no part of what a shader has to fit
             if (id == PoolString(ShaderIds::draw2D)) {
                 return GpuPainter2D::MakePipelineDesc(BlendMode::Alpha);
+            }
+            if (id == PoolString(ShaderIds::tonemapAces) || id == PoolString(ShaderIds::tonemapAgx)) {
+                return PostChain::MakeTonemapPipelineDesc(id == PoolString(ShaderIds::tonemapAgx) ? Tonemap::Agx : Tonemap::Aces);
+            }
+            if (id == PoolString(ShaderIds::bloomThreshold)) {
+                return BloomChain::MakePipelineDesc(BloomStep::Threshold);
+            }
+            if (id == PoolString(ShaderIds::bloomDownsample)) {
+                return BloomChain::MakePipelineDesc(BloomStep::Downsample);
+            }
+            if (id == PoolString(ShaderIds::bloomUpsample)) {
+                return BloomChain::MakePipelineDesc(BloomStep::Upsample);
+            }
+            if (id == PoolString(ShaderIds::fxaa)) {
+                return LdrChain::MakePipelineDesc(LdrPass::Fxaa);
+            }
+            if (id == PoolString(ShaderIds::colorGradeLut)) {
+                return LdrChain::MakePipelineDesc(LdrPass::GradeLut);
+            }
+            if (id == PoolString(ShaderIds::colorGradeVignette)) {
+                return LdrChain::MakePipelineDesc(LdrPass::GradeVignette);
+            }
+            if (id == PoolString(ShaderIds::colorGradeLutVignette)) {
+                return LdrChain::MakePipelineDesc(LdrPass::GradeLutVignette);
             }
             static const Array<EngineShader, 11> kShaders{
                 EngineShader{ShaderIds::lit3D, &Renderer3D::MakeLitPipelineDesc},

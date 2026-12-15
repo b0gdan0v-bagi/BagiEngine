@@ -8,6 +8,7 @@
 #include <BECore/Application/CommandLine.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Renderer/Render3D/LutTexture.h>
 #include <BECore/Resource/IResourceLoader.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Components/TransformComponent.h>
@@ -15,7 +16,9 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodePath.h>
+#include <BECore/Scene/Spatial/Camera3DComponent.h>
 #include <BECore/Scene/Spatial/PointLightComponent.h>
+#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Scene/Spatial/SpotLightComponent.h>
 #include <BECore/UI/UIStrings.h>
 #include <Common/LogRecorder.h>
@@ -291,6 +294,48 @@ namespace BECore::Demo::Tests {
         const PhysicsSimulationReport report = PhysicsSimulation::GetInstance().MakeReport();
         EXPECT_EQ(report.bodies, kSceneBodies);
         ExpectNothingLogged();
+    }
+
+    // The camera opts in to the post chain (config/SceneConfig.xml); a frame draws with the table loaded and a clean log
+    TEST_F(DemoPhysics3DTest, TheCameraDrawsThroughTheTonemapWithTheBloomFxaaVignetteAndTheColourTable) {
+        Vector<IntrusivePtr<Camera3DComponent>> cameras;
+        CollectBelow(GetScene().GetRootNode(), cameras);
+        ASSERT_EQ(cameras.size(), 1u);
+        const Camera3DComponent& camera = *cameras.front();
+        EXPECT_NE(camera._tonemap, Tonemap::None);
+        EXPECT_GT(camera._bloomStrength, 0.0f);
+        EXPECT_TRUE(camera._fxaa);
+        EXPECT_GT(camera._vignetteStrength, 0.0f);
+        EXPECT_GT(camera._lutStrength, 0.0f);
+        ASSERT_FALSE(camera._lutTexture.Empty());
+
+        Steps(1);
+        Draw();
+
+        const SceneSpatialSystem* const spatial = GetScene().FindSystem<SceneSpatialSystem>();
+        ASSERT_NE(spatial, nullptr);
+        const PostSettings& post = spatial->GetFilledScene().post;
+        EXPECT_NE(post.tonemap, Tonemap::None);
+        EXPECT_GT(post.bloom.strength, 0.0f);
+        EXPECT_TRUE(post.ldr.fxaa);
+        EXPECT_NE(post.ldr.grade.lut, nullptr);
+        ExpectNothingLogged();
+    }
+
+    // The table is a file of the demo that is a strip: the PNG header gives its size without a decoder
+    TEST_F(DemoPhysics3DTest, TheColourTableOfTheCameraIsAStripFileOfTheDemo) {
+        Vector<IntrusivePtr<Camera3DComponent>> cameras;
+        CollectBelow(GetScene().GetRootNode(), cameras);
+        ASSERT_EQ(cameras.size(), 1u);
+        const Path file = DemoRoot() / cameras.front()->_lutTexture.ToStringView();
+        ASSERT_TRUE(BECore::Tests::IsFile(file)) << file.CStr();
+
+        constexpr size_t kWidthAt = 16;  // the IHDR chunk follows the 8-byte signature, 4 bytes of length and 4 of type
+        constexpr size_t kHeaderBytes = 24;
+        const Vector<uint8_t> bytes = BECore::Tests::ReadFileBytes(file);
+        ASSERT_GE(bytes.size(), kHeaderBytes);
+        const auto bigEndian = [&bytes](size_t at) { return (uint32_t{bytes[at]} << 24) | (uint32_t{bytes[at + 1]} << 16) | (uint32_t{bytes[at + 2]} << 8) | uint32_t{bytes[at + 3]}; };
+        EXPECT_TRUE(IsLutStrip(bigEndian(kWidthAt), bigEndian(kWidthAt + 4))) << bigEndian(kWidthAt) << " x " << bigEndian(kWidthAt + 4);
     }
 
     // Exactly one point and one spot lamp, both on and with a colour that is not white

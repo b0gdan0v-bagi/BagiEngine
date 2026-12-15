@@ -88,6 +88,7 @@ namespace BECore {
             desc.shader = id;
             desc.debugName = id;
             desc.drawConstantsSize = key.drawConstantsSize;
+            desc.colorFormat = key.format;
             desc.cullMode = key.cull;
             desc.blend = key.blend;
             desc.depthTest = key.depthTest;
@@ -146,11 +147,12 @@ namespace BECore {
         eastl::erase_if(_entries, [](const Entry& entry) { return !entry.pipeline; });
     }
 
-    LitBinding MaterialPipelines::FindOwnShader(IGpuDevice& device, const MaterialResource& material, bool skinned, bool shadowed, bool doubleSided) {
+    LitBinding MaterialPipelines::FindOwnShader(IGpuDevice& device, const MaterialResource& material, bool skinned, bool shadowed, bool doubleSided, ColorFormat format) {
         const MaterialAsset& asset = material.GetAsset();
         const Key key{.shader = material.GetShader(),
                       .variant = skinned ? 1u : 0u,
                       .shadowed = shadowed,
+                      .format = format,
                       .cull = CullOf(material, doubleSided),
                       .blend = asset.blend,
                       .depthTest = asset.depthTest,
@@ -170,7 +172,7 @@ namespace BECore {
         if (!ownCull && asset.blend == desc.blend && asset.depthTest == desc.depthTest && asset.depthWrite == desc.depthWrite) {
             return nullptr;
         }
-        const Key key{.variant = variant, .shadowed = shadowed, .cull = cull, .blend = asset.blend, .depthTest = asset.depthTest, .depthWrite = asset.depthWrite};
+        const Key key{.variant = variant, .shadowed = shadowed, .format = desc.colorFormat, .cull = cull, .blend = asset.blend, .depthTest = asset.depthTest, .depthWrite = asset.depthWrite};
         if (const Entry* const entry = Find(key)) {
             return entry->pipeline.Get();
         }

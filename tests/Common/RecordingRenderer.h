@@ -15,9 +15,11 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
+#include <Common/RecordedRenderTarget.h>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <utility>
 
 namespace BECore::Tests {
@@ -153,6 +155,14 @@ namespace BECore::Tests {
         IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t, uint32_t) override {
             return {};
         }
+        /// A target of @p format when the device set by SetGpuDevice() supports it, else null (a renderer without a device makes none)
+        IntrusivePtr<IRenderTarget> CreateColorTarget(uint32_t width, uint32_t height, ColorFormat format) override {
+            if (_gpuDevice == nullptr || width == 0 || height == 0 || !_gpuDevice->SupportsColorFormat(format) || colorTargetsMade >= colorTargetLimit) {
+                return {};
+            }
+            ++colorTargetsMade;
+            return New<RecordedRenderTarget>(width, height, format);
+        }
         void SetRenderTarget(IRenderTarget*) override {
             Flush();
         }
@@ -201,6 +211,9 @@ namespace BECore::Tests {
         bool canDrawMaterials = false;
         Vector<DrawCall> calls;
         uint32_t texturesCreated = 0;
+        uint32_t colorTargetsMade = 0;  ///< CreateColorTarget() calls that gave a target
+        /// CreateColorTarget() gives no target once colorTargetsMade has reached this: a test of a renderer that runs out of memory sets it
+        uint32_t colorTargetLimit = std::numeric_limits<uint32_t>::max();
         uint32_t waitIdleCalls = 0;
         Color frameClearColor{0, 0, 0, 0};  ///< the colour of the last BeginFrame()
         uint32_t beginFrameCalls = 0;

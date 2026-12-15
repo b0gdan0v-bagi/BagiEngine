@@ -5,6 +5,7 @@
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/Spatial/Camera3DComponent.h>
 #include <BECore/Scene/Spatial/DirectionalLightComponent.h>
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
@@ -17,6 +18,7 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/TempPath.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <gtest/gtest.h>
@@ -211,6 +213,247 @@ namespace BECore::Tests {
         ASSERT_EQ(lit.size(), 3u);
         EXPECT_EQ(PlaceOf(lit[0]->InstanceAs<InstanceData>(0).model), Vec3(1.0f, 0.0f, 0.0f));
         EXPECT_EQ(PlaceOf(lit[1]->InstanceAs<InstanceData>(1).model), Vec3(5.0f, 0.0f, 0.0f));
+    }
+
+    TEST_F(SceneSpatialTest, ACameraWithoutTonemapFieldsDrawsStraightAndTheTonemapComesFromTheCamera) {
+        GiveADevice();
+        Draw();
+        EXPECT_EQ(System().GetFilledScene().post.tonemap, Tonemap::None);
+        EXPECT_EQ(System().GetFilledScene().post.exposure, 1.0f);
+
+        const auto camera = Node("Eye").GetComponent<Camera3DComponent>();
+        camera->_tonemap = Tonemap::Agx;
+        camera->_exposure = 2.5f;
+        Draw();
+        EXPECT_EQ(System().GetFilledScene().post.tonemap, Tonemap::Agx);
+        EXPECT_EQ(System().GetFilledScene().post.exposure, 2.5f);
+    }
+
+    TEST_F(SceneSpatialTest, TheBloomFieldsOfTheCameraReachThePostSettingsAndDefaultToOff) {
+        GiveADevice();
+        Draw();
+        const BloomSettings& off = System().GetFilledScene().post.bloom;
+        EXPECT_EQ(off.strength, 0.0f);
+        EXPECT_EQ(off.threshold, 1.0f);
+        EXPECT_EQ(off.knee, 0.5f);
+        EXPECT_EQ(off.levels, 5u);
+
+        const auto camera = Node("Eye").GetComponent<Camera3DComponent>();
+        camera->_bloomStrength = 0.75f;
+        camera->_bloomThreshold = 2.0f;
+        camera->_bloomKnee = 0.25f;
+        camera->_bloomLevels = 3;
+        Draw();
+        const BloomSettings& on = System().GetFilledScene().post.bloom;
+        EXPECT_EQ(on.strength, 0.75f);
+        EXPECT_EQ(on.threshold, 2.0f);
+        EXPECT_EQ(on.knee, 0.25f);
+        EXPECT_EQ(on.levels, 3u);
+    }
+
+    TEST_F(SceneSpatialTest, ACameraReadsItsBloomFromContentAndAFileWithoutTheFieldsReadsTheDefaults) {
+        constexpr const char* kXml = R"(
+<SceneManager><scenes><scene type="Scene" name="Glowing"><nodes>
+  <node name="Eye"><components><component type="Camera3DComponent" tonemap="Aces" bloomStrength="0.5" bloomThreshold="1.5" bloomKnee="0.1" bloomLevels="4"/></components></node>
+  <node name="Plain"><components><component type="Camera3DComponent" tonemap="Aces"/></components></node>
+</nodes></scene></scenes></SceneManager>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(kXml));
+        const IntrusivePtr<SceneManager> manager = New<SceneManager>();
+        manager->Deserialize(deserializer);
+        ASSERT_FALSE(deserializer.HasErrors());
+        manager->Initialize();
+
+        Scene& scene = Require(manager->GetSceneByName("Glowing"_intern));
+        const Camera3DComponent& glowing = Require(Require(FindNodeBelow(scene.GetRootNode(), "Eye")).GetComponent<Camera3DComponent>());
+        EXPECT_EQ(glowing._bloomStrength, 0.5f);
+        EXPECT_EQ(glowing._bloomThreshold, 1.5f);
+        EXPECT_EQ(glowing._bloomKnee, 0.1f);
+        EXPECT_EQ(glowing._bloomLevels, 4u);
+        const Camera3DComponent& plain = Require(Require(FindNodeBelow(scene.GetRootNode(), "Plain")).GetComponent<Camera3DComponent>());
+        EXPECT_EQ(plain._bloomStrength, 0.0f);
+        EXPECT_EQ(plain._bloomThreshold, 1.0f);
+        EXPECT_EQ(plain._bloomKnee, 0.5f);
+        EXPECT_EQ(plain._bloomLevels, 5u);
+    }
+
+    TEST_F(SceneSpatialTest, TheLdrFieldsOfTheCameraReachThePostSettingsAndDefaultToOff) {
+        GiveADevice();
+        Draw();
+        const LdrSettings& off = System().GetFilledScene().post.ldr;
+        EXPECT_FALSE(off.fxaa);
+        EXPECT_EQ(off.grade.lut, nullptr);
+        EXPECT_EQ(off.grade.strength, 1.0f);
+        EXPECT_EQ(off.vignette.strength, 0.0f);
+        EXPECT_EQ(off.vignette.radius, 0.5f);
+
+        const auto camera = Node("Eye").GetComponent<Camera3DComponent>();
+        camera->_fxaa = true;
+        camera->_lutStrength = 0.25f;
+        camera->_vignetteStrength = 0.75f;
+        camera->_vignetteRadius = 0.125f;
+        Draw();
+        const LdrSettings& on = System().GetFilledScene().post.ldr;
+        EXPECT_TRUE(on.fxaa);
+        EXPECT_EQ(on.grade.strength, 0.25f);
+        EXPECT_EQ(on.vignette.strength, 0.75f);
+        EXPECT_EQ(on.vignette.radius, 0.125f);
+        EXPECT_EQ(on.grade.lut, nullptr) << "no path, no table";
+    }
+
+    TEST_F(SceneSpatialTest, ACameraReadsItsLdrFieldsFromContentAndAFileWithoutThemReadsTheDefaults) {
+        constexpr const char* kXml = R"(
+<SceneManager><scenes><scene type="Scene" name="Graded"><nodes>
+  <node name="Eye"><components><component type="Camera3DComponent" tonemap="Aces" fxaa="true" lutTexture="assets/grade.png" lutStrength="0.5" vignetteStrength="0.25" vignetteRadius="0.75"/></components></node>
+  <node name="Plain"><components><component type="Camera3DComponent" tonemap="Aces"/></components></node>
+</nodes></scene></scenes></SceneManager>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(kXml));
+        const IntrusivePtr<SceneManager> manager = New<SceneManager>();
+        manager->Deserialize(deserializer);
+        ASSERT_FALSE(deserializer.HasErrors());
+        manager->Initialize();
+
+        Scene& scene = Require(manager->GetSceneByName("Graded"_intern));
+        const Camera3DComponent& graded = Require(Require(FindNodeBelow(scene.GetRootNode(), "Eye")).GetComponent<Camera3DComponent>());
+        EXPECT_TRUE(graded._fxaa);
+        EXPECT_EQ(graded._lutTexture, "assets/grade.png"_intern);
+        EXPECT_EQ(graded._lutStrength, 0.5f);
+        EXPECT_EQ(graded._vignetteStrength, 0.25f);
+        EXPECT_EQ(graded._vignetteRadius, 0.75f);
+        const Camera3DComponent& plain = Require(Require(FindNodeBelow(scene.GetRootNode(), "Plain")).GetComponent<Camera3DComponent>());
+        EXPECT_FALSE(plain._fxaa);
+        EXPECT_TRUE(plain._lutTexture.Empty());
+        EXPECT_EQ(plain._lutStrength, 1.0f);
+        EXPECT_EQ(plain._vignetteStrength, 0.0f);
+        EXPECT_EQ(plain._vignetteRadius, 0.5f);
+    }
+
+    /// A camera with a colour table: the files of the folder are whatever bytes, the decoder of the renderer answers a strip of 16 and counts
+    class SceneSpatialLutTest : public SceneSpatialTest {
+    protected:
+        static constexpr uint32_t kLutSide = 16;
+
+        void SetUp() override {
+            SceneSpatialTest::SetUp();
+            GiveADevice();
+            _renderer->SetImageDecoder([this](Span<const uint8_t>, uint32_t) -> std::expected<PixelBuffer, String> {
+                ++_decodes;
+                return PixelBuffer{kLutSide * kLutSide, kLutSide, Vector<uint8_t>(size_t{kLutSide} * kLutSide * kLutSide * 4, 7)};
+            });
+            _camera = Node("Eye").GetComponent<Camera3DComponent>();
+        }
+
+        void UseFile(const char* name) {
+            _camera->_lutTexture = PoolString::Intern(_folder.Write(name, "bytes"));
+        }
+
+        const IntrusivePtr<ITexture>& Lut() {
+            return System().GetFilledScene().post.ldr.grade.lut;
+        }
+
+        TestTempFolder _folder{"SceneSpatialLut"};
+        IntrusivePtr<Camera3DComponent> _camera;
+        uint32_t _decodes = 0;
+    };
+
+    TEST_F(SceneSpatialLutTest, TheTableIsLoadedOnceOverManyFramesAndAgainForANewPath) {
+        UseFile("a.png");
+        for (int frame = 0; frame < 3; ++frame) {
+            Draw();
+        }
+        ASSERT_NE(Lut(), nullptr);
+        EXPECT_EQ(Lut()->GetWidth(), static_cast<float>(kLutSide * kLutSide));
+        EXPECT_EQ(Lut()->GetHeight(), static_cast<float>(kLutSide));
+        EXPECT_EQ(_decodes, 1u);
+        const IntrusivePtr<ITexture> first = Lut();  // held, so that the next table cannot take its address
+
+        UseFile("b.png");
+        Draw();
+        Draw();
+        EXPECT_EQ(_decodes, 2u);
+        ASSERT_NE(Lut(), nullptr);
+        EXPECT_NE(Lut(), first);
+
+        _camera->_lutTexture = {};
+        Draw();
+        EXPECT_EQ(Lut(), nullptr);
+        EXPECT_EQ(_decodes, 2u);
+    }
+
+    TEST_F(SceneSpatialLutTest, ASteadyFrameWithATableAllocatesNothing) {
+        UseFile("a.png");
+        Draw();
+        SceneSpatialSystem& system = System();
+
+        ExpectNoAllocations([&] { EXPECT_TRUE(system.Fill(*_renderer)); });
+    }
+
+    TEST_F(SceneSpatialLutTest, ATableThatCannotBeLoadedIsOneErrorNoTableAndTheOtherStepsStillReachThePost) {
+        _camera->_fxaa = true;
+        _camera->_lutTexture = PoolString::Intern(_folder.PathOf("missing.png"));
+        LogRecorder log;
+
+        Draw();
+        Draw();
+        LogEvent::Flush();
+
+        EXPECT_EQ(Lut(), nullptr);
+        EXPECT_TRUE(System().GetFilledScene().post.ldr.fxaa);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Space", "missing.png", "without colour grading"}), 1u);
+
+        UseFile("fixed.png");
+        Draw();
+        EXPECT_NE(Lut(), nullptr) << "a new path is tried again";
+    }
+
+    TEST_F(SceneSpatialTest, ARendererWithNoDeviceDoesNotLookForTheTableOfTheCamera) {
+        const IntrusivePtr<Camera3DComponent> camera = Node("Eye").GetComponent<Camera3DComponent>();
+        ASSERT_NE(camera, nullptr);
+        camera->_lutTexture = "assets/missing_table.png"_intern;
+        LogRecorder log;
+
+        Draw();
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Error, {"missing_table.png"}), 0u);
+    }
+
+    TEST_F(SceneSpatialLutTest, ADeviceResetDropsTheTableAndTheNextFrameLoadsItAgain) {
+        UseFile("a.png");
+        Draw();
+        ASSERT_NE(Lut(), nullptr);
+        const int32_t held = Lut()->GetRefCount();
+        EXPECT_GE(held, 2);
+
+        RenderEvents::DeviceResetEvent::Emit(true);
+        EXPECT_NE(Lut(), nullptr) << "the pictures of the targets alone touch nothing of the table";
+
+        RenderEvents::DeviceResetEvent::Emit(false);
+        EXPECT_EQ(Lut(), nullptr);
+
+        GiveADevice();
+        Draw();
+        EXPECT_NE(Lut(), nullptr);
+        EXPECT_EQ(_decodes, 2u);
+    }
+
+    TEST_F(SceneSpatialTest, ACameraReadsItsTonemapFromContent) {
+        constexpr const char* kXml = R"(
+<SceneManager><scenes><scene type="Scene" name="Toned"><nodes>
+  <node name="Eye"><components><component type="Camera3DComponent" tonemap="Aces" exposure="0.5"/></components></node>
+</nodes></scene></scenes></SceneManager>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(kXml));
+        const IntrusivePtr<SceneManager> manager = New<SceneManager>();
+        manager->Deserialize(deserializer);
+        ASSERT_FALSE(deserializer.HasErrors());
+        manager->Initialize();
+
+        Scene& scene = Require(manager->GetSceneByName("Toned"_intern));
+        const Camera3DComponent& camera = Require(Require(FindNodeBelow(scene.GetRootNode(), "Eye")).GetComponent<Camera3DComponent>());
+        EXPECT_EQ(camera._tonemap, Tonemap::Aces);
+        EXPECT_EQ(camera._exposure, 0.5f);
     }
 
     TEST_F(SceneSpatialTest, TheCameraAndTheLightComeFromTheirNodes) {

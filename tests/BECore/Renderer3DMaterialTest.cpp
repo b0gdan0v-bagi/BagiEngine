@@ -176,6 +176,32 @@ namespace BECore::Tests {
         EXPECT_EQ(draw.textures[1], foam.Get());
     }
 
+    TEST(Renderer3DMaterialTest, UnderATonemapTheMaterialsPipelinesAreMadeForTheFloatTargetAndKeptWhenItIsSwitchedOff) {
+        MaterialFixture f;
+        f.Add(f.SurfaceOf(MakeMaterial(kWater)));
+        f.Add(f.SurfaceOf(MakeState(CullMode::Front, BlendMode::Add)));
+        f.scene.post = PostSettings{Tonemap::Aces, 1.0f};
+        f.Render();
+
+        ASSERT_EQ(f.device->draws.size(), 3u);  // the two lit draws and the tonemap
+        for (size_t i = 0; i < 2; ++i) {
+            EXPECT_EQ(f.device->draws[i].pipeline->GetDesc().colorFormat, ColorFormat::Rgba16Float) << f.device->draws[i].pipeline->GetDesc().shader.CStr();
+        }
+        EXPECT_EQ(f.device->draws[2].pipeline->GetDesc().shader, ShaderIds::tonemapAces);
+
+        f.scene.post = PostSettings{};
+        f.Render();
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        for (const RecordedDraw& draw : f.device->draws) {
+            EXPECT_EQ(draw.pipeline->GetDesc().colorFormat, ColorFormat::Output) << draw.pipeline->GetDesc().shader.CStr();
+        }
+
+        const uint32_t made = f.device->pipelinesCreated;
+        f.scene.post = PostSettings{Tonemap::Aces, 1.0f};
+        f.Render();
+        EXPECT_EQ(f.device->pipelinesCreated, made);
+    }
+
     TEST(Renderer3DMaterialTest, AMemberIsGivenTheFrameBlockItDeclaresWithTheLocalLightsOrWithout) {
         MaterialFixture f;
         f.Add(f.SurfaceOf(MakeMaterial(kPlain)));

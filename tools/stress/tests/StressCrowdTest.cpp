@@ -1,7 +1,9 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Model/GltfImport.h>
+#include <BECore/Renderer/Gpu/GpuTypes.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Spatial/AnimatorComponent.h>
+#include <BECore/Scene/Spatial/Camera3DComponent.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <Common/AllocCheck.h>
@@ -50,9 +52,24 @@ namespace BECore::Stress::Tests {
             _renderer->SetGpuDevice(_device);
             _renderer->SetImageDecoder(&DecodePngOrJpegImage);
             // The app's own content is not mounted in the test environment: the figures are read from the sources
-            Field("StressCrowd")
-                .GetComponent<StressCrowdComponent>()
-                ->SetModelSources(PoolString::Intern(ShippedModel("crowd_figure.glb").View()), PoolString::Intern(ShippedModel("crowd_figure_lod.glb").View()));
+            const auto crowd = Field("StressCrowd").GetComponent<StressCrowdComponent>();
+            crowd->SetModelSources(PoolString::Intern(ShippedModel("crowd_figure.glb").View()), PoolString::Intern(ShippedModel("crowd_figure_lod.glb").View()));
+            crowd->SetLutSource(PoolString::Intern((ShippedSceneConfig().Parent().Parent() / "assets" / "textures" / "stress_grade_lut.png").View()));
+        }
+
+        /// The shaders of the draws of one more frame, one name for each run of draws of the same shader
+        Vector<PoolString> ShaderRunsOfAFrame() {
+            const size_t before = _device->draws.size();
+            Update();
+            Draw();
+            Vector<PoolString> shaders;
+            for (size_t draw = before; draw < _device->draws.size(); ++draw) {
+                const PoolString shader = _device->draws[draw].pipeline->GetDesc().shader;
+                if (shaders.empty() || shaders.back() != shader) {
+                    shaders.push_back(shader);
+                }
+            }
+            return shaders;
         }
 
         static Path ShippedModel(const char* name) {
@@ -126,6 +143,44 @@ namespace BECore::Stress::Tests {
         StartCrowd({"--stress-no-shadow"});
 
         EXPECT_EQ(DrawsOfAFrame(), kUnshadowedDraws);
+    }
+
+    TEST_F(StressCrowdTest, WithoutThePostFlagTheCameraKeepsWhatTheSceneFileSays) {
+        StartCrowd();
+
+        const Vector<PoolString> shaders = ShaderRunsOfAFrame();
+
+        for (const PoolString shader : shaders) {
+            EXPECT_NE(shader, ShaderIds::tonemapAces);
+        }
+        EXPECT_EQ(Node("StressCrowd", "Camera"_intern).GetComponent<Camera3DComponent>()->_tonemap, Tonemap::None);
+    }
+
+    TEST_F(StressCrowdTest, UnderThePostFlagTheCameraDrawsThroughEveryStepInTheOrderOfThePostChain) {
+        BECore::Tests::LogRecorder log;
+        StartCrowd({"--stress-post=all"});
+
+        const Vector<PoolString> shaders = ShaderRunsOfAFrame();
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u) << "the table is found and a strip";
+        EXPECT_TRUE(_device->errors.empty());
+        ASSERT_GE(shaders.size(), 6u);
+        const size_t firstPost = shaders.size() - 6;
+        EXPECT_EQ(shaders[firstPost], ShaderIds::bloomThreshold);
+        EXPECT_EQ(shaders[firstPost + 3], ShaderIds::tonemapAces);
+        EXPECT_EQ(shaders[firstPost + 4], ShaderIds::colorGradeLutVignette);
+        EXPECT_EQ(shaders[firstPost + 5], ShaderIds::fxaa);
+    }
+
+    TEST_F(StressCrowdTest, TheTonemapAloneIsOnePassAfterTheLitOne) {
+        StartCrowd({"--stress-post=tonemap"});
+
+        const Vector<PoolString> shaders = ShaderRunsOfAFrame();
+
+        ASSERT_FALSE(shaders.empty());
+        EXPECT_EQ(shaders.back(), ShaderIds::tonemapAces);
+        EXPECT_EQ(std::count(shaders.begin(), shaders.end(), ShaderIds::tonemapAces), 1);
     }
 
     TEST_F(StressCrowdTest, ACharacterOutOfViewIsLeftOutOfBothPasses) {

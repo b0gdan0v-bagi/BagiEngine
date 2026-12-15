@@ -3,7 +3,9 @@
 #include <BECore/Math/Vec2.h>
 #include <BECore/Model/ModelRenderData.h>
 #include <BECore/Model/ModelResource.h>
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Renderer/ITexture.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
@@ -163,6 +165,8 @@ namespace BECore {
         [[nodiscard]] IGpuDevice* FindDevice(IRenderer& renderer);
         void DropUnused(IRenderer& renderer);
         void Report(const String& reason);
+        /// The colour table strip at @p path, loaded when the path is not the one held (also when that load failed: no retry until it changes); empty for no path or a strip that cannot be had
+        [[nodiscard]] IntrusivePtr<ITexture> FindLut(IRenderer& renderer, PoolString path);
         /// Waits for the GPU and lets go of everything made on a renderer
         void Release();
         void OnApplicationCleanUp();
@@ -181,8 +185,10 @@ namespace BECore {
         Vector<SharedModel> _models;
         Renderer3D _renderer3D;
         Scene3D _scene3D;
-        Vector<String> _reported;  // the reasons logged for the renderer of _rendererId
-        uint64_t _rendererId = 0;  // 0 is never an id
+        IntrusivePtr<ITexture> _lut;  // of _lutPath, a data texture of the renderer of _rendererId
+        PoolString _lutPath;          // what the camera named when _lut was asked for, also when it failed
+        Vector<String> _reported;     // the reasons logged for the renderer of _rendererId
+        uint64_t _rendererId = 0;     // 0 is never an id
         uint64_t _fillCount = 0;
         bool _rendered = false;  // _renderer3D may hold objects of the renderer
         bool _reportedNoDevice = false;

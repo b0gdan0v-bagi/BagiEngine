@@ -21,6 +21,9 @@ namespace BECore {
         uint32_t GetHeight() const override {
             return _height;
         }
+        ColorFormat GetColorFormat() const override {
+            return ColorFormat::Output;
+        }
         void* GetImGuiTextureId() const override;
 
         /// Null once the renderer has been destroyed

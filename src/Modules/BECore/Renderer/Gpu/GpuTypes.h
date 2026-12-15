@@ -35,6 +35,18 @@ namespace BECore {
         static constexpr auto lit3DSkinned = "Lit3DSkinned"_intern;
         static constexpr auto lit3DSkinnedShadowed = "Lit3DSkinnedShadowed"_intern;
         static constexpr auto shadowDepth3DSkinned = "ShadowDepth3DSkinned"_intern;  ///< ShadowDepth3D.slang compiled with SKINNED and INSTANCED
+        // The tonemap pass of the post chain (PostChain): config/shaders/Tonemap.slang compiled with TONEMAP_ACES or TONEMAP_AGX
+        static constexpr auto tonemapAces = "TonemapAces"_intern;
+        static constexpr auto tonemapAgx = "TonemapAgx"_intern;
+        // The bloom passes (BloomChain): config/shaders/Bloom.slang compiled with BLOOM_THRESHOLD, BLOOM_DOWNSAMPLE or BLOOM_UPSAMPLE
+        static constexpr auto bloomThreshold = "BloomThreshold"_intern;
+        static constexpr auto bloomDownsample = "BloomDownsample"_intern;
+        static constexpr auto bloomUpsample = "BloomUpsample"_intern;
+        // The LDR steps after the tonemap (LdrChain): config/shaders/Fxaa.slang, and ColorGrade.slang compiled with GRADE_LUT, GRADE_VIGNETTE or both
+        static constexpr auto fxaa = "Fxaa"_intern;
+        static constexpr auto colorGradeLut = "ColorGradeLut"_intern;
+        static constexpr auto colorGradeVignette = "ColorGradeVignette"_intern;
+        static constexpr auto colorGradeLutVignette = "ColorGradeLutVignette"_intern;
     };
 
     /// The type of one vertex attribute
@@ -61,6 +73,11 @@ namespace BECore {
     CORE_ENUM(DepthFormat, uint8_t,
               None,          ///< no depth attachment
               Depth32Float)  ///< 32-bit float depth
+
+    /// The format of a colour attachment. A pipeline is bound only in a pass whose target has the same one.
+    CORE_ENUM(ColorFormat, uint8_t,
+              Output,       ///< the back buffer and the targets of IRenderer::CreateRenderTarget(): 8 bits per channel, the shader writes linear and the target encodes sRGB
+              Rgba16Float)  ///< IRenderer::CreateColorTarget(): half floats, linear and not clamped, filterable; a device may lack it (IGpuDevice::SupportsColorFormat())
 
     CORE_ENUM(BufferUsage, uint8_t, Vertex, Index)
 
@@ -141,12 +158,12 @@ namespace BECore {
         }
     };
 
-    /// All the state of a pipeline; the device makes it from this and a shader of the build. The color format is not here: it is the one of
-    /// the pass target (the back buffer or an IRenderTarget). The defaults are the 2D ones. A pipeline is bound only in a pass that agrees with it
-    /// on both attachments, color and depth.
+    /// All the state of a pipeline; the device makes it from this and a shader of the build. The defaults are the 2D ones. A pipeline is bound
+    /// only in a pass that agrees with it on both attachments: the color one (its `colorFormat` is the format of the pass target) and the depth one.
     struct PipelineDesc {
         ShaderId shader;
-        bool colorAttachment = true;  ///< false: a depth-only pipeline; it needs a depth format, and `blend` is not read
+        bool colorAttachment = true;                    ///< false: a depth-only pipeline; it needs a depth format, and `blend` and `colorFormat` are not read
+        ColorFormat colorFormat = ColorFormat::Output;  ///< the format of the color attachment of the passes the pipeline is bound in
         VertexLayout vertexLayout;
         /// A second vertex buffer that advances once per instance instead of once per vertex; stride 0 and no attributes: the pipeline is not
         /// instanced. A location belongs to one of the two layouts.

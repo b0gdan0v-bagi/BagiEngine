@@ -120,7 +120,7 @@ namespace BECore {
 
         // Any variant of the family serves: they are compatible
         VulkanGpuPassKey passKey;
-        passKey.colorFormat = desc.colorAttachment ? context.colorFormat : VK_FORMAT_UNDEFINED;
+        passKey.colorFormat = desc.colorAttachment ? ToVkColorFormat(desc.colorFormat, context.colorFormat) : VK_FORMAT_UNDEFINED;
         if (desc.depthFormat != DepthFormat::None) {
             passKey.depthLoadOp = PassLoadOp::Clear;
         }
