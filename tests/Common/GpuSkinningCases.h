@@ -69,6 +69,7 @@ namespace BECore::Tests::GpuPass {
         void LightFrom(const Vec3& toLight) const {
             LitFrameConstants frame;
             frame.shadowed.lit = LightFacing(toLight);
+            frame.cameraPosition = kFarCameraPosition;
             device->SetConstants(ConstantsSlot::Frame, BytesOf(frame));
         }
 
@@ -234,7 +235,8 @@ namespace BECore::Tests::GpuPass {
         ExpectAt(image, -0.5f, 0.5f, lit);
         ExpectAt(image, 0.5f, 0.5f, lit);
         ExpectAt(image, -0.5f, -0.5f, lit);
-        ExpectAt(image, 0.0f, 0.5f, lit);
+        // The single-draw pipeline stays Lambert
+        ExpectAt(image, 0.0f, 0.5f, Lit(kUntinted, kUntinted, kSurfaceAmbient + kSurfaceLight));
         ExpectAt(image, 0.5f, -0.5f, lit);
         ExpectAt(image, 0.5f, 0.0f, ShadeOf(front, slanted));
         ExpectAt(image, 0.0f, 0.0f, lit);  // the left block again, in a later pass, on an instance at (0.5, -0.5)
@@ -285,20 +287,26 @@ namespace BECore::Tests::GpuPass {
         });
 
         const Vec3 toLight = -scene.light.direction.Normalized();
-        const Color lit = Lit(kUntinted, kUntinted, kSurfaceAmbient + kSurfaceLight * LambertTerm(Vec3{0.0f, 0.0f, 1.0f}, toLight));
-        const Color shadowed = Lit(kUntinted, kUntinted, kSurfaceAmbient);
+        const Vec3 facing{0.0f, 0.0f, 1.0f};
+        // The pixel's own view of the plane z = 0; a shadow takes the sun's specular too
+        const auto litAt = [&](uint32_t x, uint32_t y, bool shadow) {
+            const Vec3 toViewer = GpuLook::ToViewerAtPixel(scene.camera, kWidth, kHeight, x, y, facing, 0.0f);
+            const float sun = shadow ? 0.0f : kSurfaceLight;
+            return Lit(kUntinted, kUntinted, kSurfaceAmbient + sun * LambertTerm(facing, toLight), GpuLook::Specular(kSurfaceAmbient, sun, facing, toViewer, toLight));
+        };
+        const auto expectLit = [&](uint32_t x, uint32_t y, bool shadow) { ExpectPixel(image, x, y, litAt(x, y, shadow)); };
         // The occluders themselves, in the top rows
-        ExpectPixel(image, 11, 3, lit);
-        ExpectPixel(image, 52, 3, lit);
+        expectLit(11, 3, false);
+        expectLit(52, 3, false);
         ExpectPixel(image, 32, 3, kBackground);
         // Their shadows, on the static half and on the skinned one
-        ExpectPixel(image, 19, 28, shadowed);
-        ExpectPixel(image, 44, 28, shadowed);
+        expectLit(19, 28, true);
+        expectLit(44, 28, true);
         // Where the occluder at rest would cast its own
-        ExpectPixel(image, 30, 28, lit);
-        ExpectPixel(image, 33, 28, lit);
-        ExpectPixel(image, 19, 19, lit);
-        ExpectPixel(image, 44, 19, lit);
+        expectLit(30, 28, false);
+        expectLit(33, 28, false);
+        expectLit(19, 19, false);
+        expectLit(44, 19, false);
         backend.WaitIdle();
         renderer3D.Reset();
     }
@@ -335,7 +343,11 @@ namespace BECore::Tests::GpuPass {
         scene.ambient.intensity = kSurfaceAmbient;
         // The plate's factor of the file, in no texture
         const Color plateTint{LinearToSrgb(0.25f), LinearToSrgb(0.25f), LinearToSrgb(0.25f), 255};
-        const Color plate = Lit(kUntinted, plateTint, kSurfaceAmbient + kSurfaceLight * 0.6f);
+        // The plate lies in the plane y = 0 and faces up
+        const Vec3 up{0.0f, 1.0f, 0.0f};
+        const Vec3 toLight = -scene.light.direction.Normalized();
+        const Color plate = Lit(kUntinted, plateTint, kSurfaceAmbient + kSurfaceLight * LambertTerm(up, toLight),
+                                GpuLook::Specular(kSurfaceAmbient, kSurfaceLight, up, GpuLook::ToViewerAtPixel(scene.camera, kWidth, kHeight, 37, 40, up, 0.0f), toLight));
 
         Renderer3D renderer3D;
         ModelPose pose;

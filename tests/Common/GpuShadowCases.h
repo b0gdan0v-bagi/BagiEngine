@@ -10,6 +10,7 @@
 #include <BECore/Renderer/Render3D/Scene3D.h>
 #include <BECore/Types/Types.h>
 #include <Common/FrameCapture.h>
+#include <Common/GpuLook.h>
 #include <Common/GpuQuads.h>
 #include <algorithm>
 #include <cmath>
@@ -154,13 +155,19 @@ namespace BECore::Tests::GpuShadow {
         return enter <= leave;
     }
 
-    /// The colour of a white surface of @p tint with the normal @p normal that the directional light reaches, or does not
-    inline Color Surface(const Scene3D& scene, const Vec3& normal, const Color& tint, bool reached) {
-        const float lambert = reached ? LambertTerm(normal, -scene.light.direction.Normalized()) : 0.0f;
+    /// The colour of the default material of @p tint at @p point, with the normal @p normal, that the directional light reaches, or does not,
+    /// seen by the camera of @p scene
+    inline Color Surface(const Scene3D& scene, const Vec3& normal, const Color& tint, bool reached, const Vec3& point) {
+        const Vec3 toLight = -scene.light.direction.Normalized();
+        const Vec3 toViewer = (scene.camera.position - point).Normalized();
+        const float lambert = reached ? LambertTerm(normal, toLight) : 0.0f;
+        const float sunSpecular = reached ? GpuLook::LightSpecular(normal, toViewer, toLight) : 0.0f;
+        const float ambientSpecular = GpuLook::AmbientSpecular(normal, toViewer);
         const Vec4 surface = ColorToLinear(tint);
-        const Vec4 light = ColorToLinear(scene.light.color) * (scene.light.intensity * lambert);
+        const Vec4 light = ColorToLinear(scene.light.color) * scene.light.intensity;
         const Vec4 ambient = ColorToLinear(scene.ambient.color) * scene.ambient.intensity;
-        return {LinearToSrgb(surface.x * (ambient.x + light.x)), LinearToSrgb(surface.y * (ambient.y + light.y)), LinearToSrgb(surface.z * (ambient.z + light.z)), 255};
+        const auto channel = [&](float albedo, float sun, float around) { return LinearToSrgb(albedo * (around + sun * lambert) + around * ambientSpecular + sun * sunSpecular); };
+        return {channel(surface.x, light.x, ambient.x), channel(surface.y, light.y, ambient.y), channel(surface.z, light.z, ambient.z), 255};
     }
 
     /// How many floor pixels of each kind a picture was judged by
@@ -192,6 +199,11 @@ namespace BECore::Tests::GpuShadow {
             });
         }
 
+        /// What the floor shows at @p point, in the light or out of it
+        [[nodiscard]] Color FloorAt(const Vec3& point, bool reached) const {
+            return Surface(scene, Vec3{0.0f, 1.0f, 0.0f}, kFloorTint, reached, point);
+        }
+
         /// Where the light that passes through @p point meets the floor
         [[nodiscard]] Vec3 OnFloor(const Vec3& point) const {
             const Vec3 direction = scene.light.direction;
@@ -213,8 +225,6 @@ namespace BECore::Tests::GpuShadow {
                 return {};
             }
             const Vec3 toLight = -scene.light.direction.Normalized();
-            const Color open = Surface(scene, Vec3{0.0f, 1.0f, 0.0f}, kFloorTint, true);
-            const Color dark = Surface(scene, Vec3{0.0f, 1.0f, 0.0f}, kFloorTint, false);
             JudgedPixels judged;
             size_t wrong = 0;
             for (uint32_t y = 0; y < kSceneHeight; ++y) {
@@ -236,7 +246,7 @@ namespace BECore::Tests::GpuShadow {
                         continue;
                     }
                     ++(surelyDark ? judged.inShadow : judged.outside);
-                    const Color& wanted = surelyDark && shadowed ? dark : open;
+                    const Color wanted = Surface(scene, Vec3{0.0f, 1.0f, 0.0f}, kFloorTint, !(surelyDark && shadowed), point);
                     const size_t offset = (static_cast<size_t>(y) * kSceneWidth + x) * kPixelChannels;
                     const bool matches = std::abs(image.rgba[offset] - wanted.r) <= kPixelTolerance && std::abs(image.rgba[offset + 1] - wanted.g) <= kPixelTolerance &&
                                          std::abs(image.rgba[offset + 2] - wanted.b) <= kPixelTolerance;
@@ -251,7 +261,7 @@ namespace BECore::Tests::GpuShadow {
             return judged;
         }
 
-        /// A grid of points over every face of the cube that the light reaches and the camera sees: each shows the plain Lambert value
+        /// A grid of points over every face of the cube that the light reaches and the camera sees: each shows what the default material gives
         void ExpectLitFaces(const PixelBuffer& image, size_t faces) const {
             size_t found = 0;
             for (const Vec3& normal : {Vec3{1, 0, 0}, Vec3{-1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, -1, 0}, Vec3{0, 0, 1}, Vec3{0, 0, -1}}) {
@@ -266,7 +276,8 @@ namespace BECore::Tests::GpuShadow {
                     for (int column = 0; column < kFaceSamples; ++column) {
                         const auto place = [](int index) { return (static_cast<float>(index) / static_cast<float>(kFaceSamples - 1) * 2.0f - 1.0f) * kCubeHalf * kFaceInset; };
                         SCOPED_TRACE(::testing::Message() << "face " << normal.x << " " << normal.y << " " << normal.z << ", sample " << column << " " << row);
-                        ExpectAt(image, faceCenter + across * place(column) + down * place(row), Surface(scene, normal, kCubeTint, true));
+                        const Vec3 point = faceCenter + across * place(column) + down * place(row);
+                        ExpectAt(image, point, Surface(scene, normal, kCubeTint, true, point));
                     }
                 }
             }
@@ -433,15 +444,12 @@ namespace BECore::Tests::GpuShadow {
         EXPECT_EQ(counters.drawCalls, 2u) << "the floor and the cube are one draw, into the map and into the picture";
         EXPECT_EQ(counters.primitives, 4u) << "the instances of the map count too";
 
-        const Color dark = Surface(floor.scene, Vec3{0.0f, 1.0f, 0.0f}, kFloorTint, false);
-        const Color open = Surface(floor.scene, Vec3{0.0f, 1.0f, 0.0f}, kFloorTint, true);
-        floor.ExpectAt(image, floor.OnFloor(kCubeCenter), dark);
-        // Beside the shadow on each side: a mirrored or shifted map darkens one of these
         const Vec3 middle = floor.OnFloor(kCubeCenter);
-        floor.ExpectAt(image, Vec3{-middle.x, 0.0f, middle.z}, open);
-        floor.ExpectAt(image, Vec3{middle.x, 0.0f, 1.5f}, open);
-        floor.ExpectAt(image, Vec3{2.8f, 0.0f, -2.5f}, open);
-        floor.ExpectAt(image, Vec3{3.6f, 0.0f, middle.z}, open);
+        floor.ExpectAt(image, middle, floor.FloorAt(middle, false));
+        // Beside the shadow on each side: a mirrored or shifted map darkens one of these
+        for (const Vec3& beside : {Vec3{-middle.x, 0.0f, middle.z}, Vec3{middle.x, 0.0f, 1.5f}, Vec3{2.8f, 0.0f, -2.5f}, Vec3{3.6f, 0.0f, middle.z}}) {
+            floor.ExpectAt(image, beside, floor.FloorAt(beside, true));
+        }
         const JudgedPixels judged = floor.ExpectFloor(image, true);
         EXPECT_GT(judged.inShadow, 200u);
         EXPECT_GT(judged.outside, 5000u);
@@ -449,7 +457,7 @@ namespace BECore::Tests::GpuShadow {
 
         floor.scene.light.shadow.reset();
         const PixelBuffer plain = floor.Capture(backend);
-        floor.ExpectAt(plain, middle, open);
+        floor.ExpectAt(plain, middle, floor.FloorAt(middle, true));
         EXPECT_EQ(floor.ExpectFloor(plain, false).inShadow, judged.inShadow) << "the same pixels, now in the full light";
     }
 
@@ -457,7 +465,8 @@ namespace BECore::Tests::GpuShadow {
         FloorScene floor(backend);
         floor.scene.light.direction = Vec3{0.0f, -1.0f, 0.0f};
         const PixelBuffer image = floor.Capture(backend);
-        floor.ExpectAt(image, floor.OnFloor(kCubeCenter), Surface(floor.scene, Vec3{0.0f, 1.0f, 0.0f}, kFloorTint, false));
+        const Vec3 under = floor.OnFloor(kCubeCenter);
+        floor.ExpectAt(image, under, floor.FloorAt(under, false));
         const JudgedPixels judged = floor.ExpectFloor(image, true);
         EXPECT_GT(judged.inShadow, 100u);
         EXPECT_GT(judged.outside, 5000u);

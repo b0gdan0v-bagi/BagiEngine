@@ -15,6 +15,7 @@
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <Common/FrameCapture.h>
 #include <Common/GpuGameShaderCases.h>
+#include <Common/GpuLook.h>
 #include <Common/GpuQuads.h>
 #include <Common/LogRecorder.h>
 #include <algorithm>
@@ -304,6 +305,7 @@ float4 fsMain(VertexOutput input) : SV_Target {
     // The tonemap chain of Renderer3D on pixels. Two quads face a camera that looks straight at them: one at the top left lit by a sun of
     // intensity 4, one at the bottom right lit dimly, so the picture is not uniform and a flipped row shows. The picture is 64 x 48.
     inline constexpr float kSunIntensity = 4.0f;
+    inline constexpr float kCameraDistance = 8.0f;
     inline const Color kBrightTint{255, 200, 120, 255};
     inline const Color kDimTint{90, 90, 90, 255};
     inline const Vec2 kBrightCenter{-2.0f, 1.2f};
@@ -332,10 +334,14 @@ float4 fsMain(VertexOutput input) : SV_Target {
         return {LinearToSrgb(linear.x), LinearToSrgb(linear.y), LinearToSrgb(linear.z), 255};
     }
 
-    /// The linear colour the sun of kSunIntensity gives a face of @p tint that looks at it
-    inline Vec3 Lit(const Color& tint) {
+    /// The linear colour the sun of kSunIntensity gives the middle of the face of @p tint at @p center that looks at it, with the faint highlight
+    /// the default material has, seen by the camera of ChainScene
+    inline Vec3 Lit(const Color& tint, const Vec2& center) {
         const Vec4 surface = ColorToLinear(tint);
-        return Vec3{surface.x, surface.y, surface.z} * kSunIntensity;
+        const Vec3 facing{0.0f, 0.0f, 1.0f};
+        const Vec3 toViewer = (Vec3{0.0f, 0.0f, kCameraDistance} - Vec3{center.x, center.y, 0.0f}).Normalized();
+        const float specular = kSunIntensity * GpuLook::LightSpecular(facing, toViewer, facing);
+        return Vec3{surface.x * kSunIntensity + specular, surface.y * kSunIntensity + specular, surface.z * kSunIntensity + specular};
     }
 
     /// The two quads and the sun, drawn by a Renderer3D that the case keeps across its pictures
@@ -345,7 +351,7 @@ float4 fsMain(VertexOutput input) : SV_Target {
                 quad = Mesh::Create(*device, QuadData(-1.0f, -1.0f, 1.0f, 1.0f, 0.0f), "quad"_intern);
             }
             EXPECT_TRUE(quad);
-            scene.camera.position = Vec3{0.0f, 0.0f, 8.0f};
+            scene.camera.position = Vec3{0.0f, 0.0f, kCameraDistance};
             scene.camera.fovYRadians = 0.8f;
             scene.light.direction = Vec3{0.0f, 0.0f, -1.0f};
             scene.light.intensity = kSunIntensity;
@@ -409,7 +415,7 @@ float4 fsMain(VertexOutput input) : SV_Target {
         const Vec3 clearLinear{clear.x, clear.y, clear.z};
 
         const PixelBuffer straight = chain.Capture(backend, Tonemap::None, 1.0f);
-        chain.ExpectFacesAndBackground(straight, Encoded(Lit(kBrightTint)), Encoded(Lit(kDimTint)), kBackground);
+        chain.ExpectFacesAndBackground(straight, Encoded(Lit(kBrightTint, kBrightCenter)), Encoded(Lit(kDimTint, kDimCenter)), kBackground);
         const Vec2 brightAt = chain.PixelOf(kBrightCenter);
         const size_t offset = (static_cast<size_t>(brightAt.y) * straight.width + static_cast<size_t>(brightAt.x)) * kPixelChannels;
         ASSERT_LT(offset, straight.rgba.size());
@@ -419,9 +425,9 @@ float4 fsMain(VertexOutput input) : SV_Target {
         for (const float exposure : {1.0f, 0.5f}) {
             SCOPED_TRACE(::testing::Message() << "exposure " << exposure);
             const PixelBuffer image = chain.Capture(backend, Tonemap::Aces, exposure);
-            const Color bright = Encoded(AcesFit(Lit(kBrightTint) * exposure));
+            const Color bright = Encoded(AcesFit(Lit(kBrightTint, kBrightCenter) * exposure));
             EXPECT_LT(bright.r, 255);
-            chain.ExpectFacesAndBackground(image, bright, Encoded(AcesFit(Lit(kDimTint) * exposure)), Encoded(AcesFit(clearLinear * exposure)));
+            chain.ExpectFacesAndBackground(image, bright, Encoded(AcesFit(Lit(kDimTint, kDimCenter) * exposure)), Encoded(AcesFit(clearLinear * exposure)));
             ChainScene::ExpectTheRectUntouched(image);
         }
     }

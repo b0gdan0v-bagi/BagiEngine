@@ -85,10 +85,10 @@ namespace BECore::Tests {
                 cube.Render(backend, renderer3D);
             });
             const PixelBuffer smallImage = ReadTarget(backend, *small);
-            ExpectPixel(smallImage, kTargetWidth / 2, kTargetHeight / 2, kPurple);
+            ExpectPixel(smallImage, kTargetWidth / 2, kTargetHeight / 2, cube.ShownAt(kTargetWidth, kTargetHeight, kTargetWidth / 2, kTargetHeight / 2));
             ExpectPixel(smallImage, 2, 2, kGreen);
             const PixelBuffer largeImage = ReadTarget(backend, *large);
-            ExpectPixel(largeImage, kTargetWidth, kTargetHeight, kPurple);
+            ExpectPixel(largeImage, kTargetWidth, kTargetHeight, cube.ShownAt(kTargetWidth * 2, kTargetHeight * 2, kTargetWidth, kTargetHeight));
             ExpectPixel(largeImage, 2, 2, kGreen);
 
             // And those of a target go with the target
@@ -143,7 +143,7 @@ namespace BECore::Tests {
             const TintedCube oldCube(*old, kPurple);
             const IntrusivePtr<IGpuDepthTexture> oldDepth = old->CreateDepthTexture(kWidth, kHeight);
             Renderer3D renderer3D;
-            ExpectPixel(CaptureFrame(*backend, kBackground, [&] { oldCube.Render(*backend, renderer3D); }), kWidth / 2, kHeight / 2, kPurple);
+            ExpectPixel(CaptureFrame(*backend, kBackground, [&] { oldCube.Render(*backend, renderer3D); }), kWidth / 2, kHeight / 2, oldCube.ShownAt(kWidth, kHeight, kWidth / 2, kHeight / 2));
 
             // A target is released before Destroy(), here while it is bound in a frame that is never presented
             {
@@ -172,7 +172,7 @@ namespace BECore::Tests {
                 const PixelBuffer stale = CaptureFrame(*backend, kBackground, [&] { oldCube.Render(*backend, renderer3D); });
                 ExpectPixel(stale, kWidth / 2, kHeight / 2, kBackground);
                 const PixelBuffer image = CaptureFrame(*backend, kBackground, [&] { newCube.Render(*backend, renderer3D); });
-                ExpectPixel(image, kWidth / 2, kHeight / 2, kOrange);
+                ExpectPixel(image, kWidth / 2, kHeight / 2, newCube.ShownAt(kWidth, kHeight, kWidth / 2, kHeight / 2));
                 renderer3D.Reset();
             }
             backend->Destroy();

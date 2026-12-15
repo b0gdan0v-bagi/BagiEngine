@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Common/GpuLook.h>
 #include <Common/GpuPassCases.h>
 #include <numbers>
 
@@ -38,12 +39,20 @@ namespace BECore::Tests::GpuPass {
         return backend.CreateTexture(pixels.data(), kSide, kSide, TextureMips::None());
     }
 
-    /// What a surface of @p texel and @p tint shows in the share @p light of a white light
-    inline Color Lit(const Color& texel, const Color& tint, float light) {
+    /// What a surface of @p texel and @p tint shows in the share @p light of a white light, and @p specular of it besides (`GpuLook.h`)
+    inline Color Lit(const Color& texel, const Color& tint, float light, float specular = 0.0f) {
         const Vec4 surface = ColorToLinear(texel);
         const Vec4 factor = ColorToLinear(tint);
-        return {LinearToSrgb(surface.x * factor.x * light), LinearToSrgb(surface.y * factor.y * light), LinearToSrgb(surface.z * factor.z * light), 255};
+        return {LinearToSrgb(surface.x * factor.x * light + specular), LinearToSrgb(surface.y * factor.y * light + specular), LinearToSrgb(surface.z * factor.z * light + specular), 255};
     }
+
+    /// What the default material gives besides its diffuse to a surface of the normal @p normal in a frame of the shares @p ambient and
+    /// @p light of the sun that comes from @p toLight, seen by the camera of `GpuLook::kFarCamera`
+    inline float Specular(float ambient, float light, const Vec3& normal, const Vec3& toLight) {
+        return GpuLook::Specular(ambient, light, normal, GpuLook::kToFarCamera, toLight);
+    }
+
+    inline constexpr Vec4 kFarCameraPosition{0.0f, 0.0f, GpuLook::kFarCamera, 1.0f};
 
     /// Instances of one draw each stand at their own place, turned their own way, with their own tint and part of the atlas; the first
     /// instance of the bind and the count of the draw leave the others out. A block draws right although a larger one, which makes the device
@@ -64,6 +73,11 @@ namespace BECore::Tests::GpuPass {
         constexpr float kSixthTurn = std::numbers::pi_v<float> / 3.0f;  // its cosine is one half
         LitFrameConstants frame;
         frame.shadowed.lit = {Mat4::Identity(), Vec4(0.0f, 0.0f, 1.0f, 0.0f), Vec4(kLightShare, kLightShare, kLightShare, 1.0f), Vec4(kAmbientShare, kAmbientShare, kAmbientShare, 1.0f)};
+        frame.cameraPosition = kFarCameraPosition;
+        const Vec3 front{0.0f, 0.0f, 1.0f};
+        const Vec3 turnedUp{std::sin(kSixthTurn), 0.0f, std::cos(kSixthTurn)};
+        const float frontSpecular = Specular(kAmbientShare, kLightShare, front, front);
+        const float turnedSpecular = Specular(kAmbientShare, kLightShare, turnedUp, front);
 
         // A grid of three by two places, their middles at the pixels 12, 32 and 52 by 12 and 36
         const auto at = [&](float x, float y, const Vec4& part, const Mat4& turn = Mat4::Identity()) {
@@ -107,16 +121,16 @@ namespace BECore::Tests::GpuPass {
             });
 
             ExpectPixel(image, 12, 12, kBackground);
-            ExpectPixel(image, 32, 12, Lit(kTopRightTexel, kUntinted, 1.0f));
-            ExpectPixel(image, 52, 12, Lit(kBottomLeftTexel, tint, 1.0f));
+            ExpectPixel(image, 32, 12, Lit(kTopRightTexel, kUntinted, 1.0f, frontSpecular));
+            ExpectPixel(image, 52, 12, Lit(kBottomLeftTexel, tint, 1.0f, frontSpecular));
             // The whole atlas a quarter turn counter-clockwise: columns taken for rows would turn it the other way
-            ExpectPixel(image, 8, 33, Lit(kTopRightTexel, kUntinted, 1.0f));
-            ExpectPixel(image, 16, 33, Lit(kBottomRightTexel, kUntinted, 1.0f));
-            ExpectPixel(image, 8, 39, Lit(kTopLeftTexel, kUntinted, 1.0f));
-            ExpectPixel(image, 16, 39, Lit(kBottomLeftTexel, kUntinted, 1.0f));
+            ExpectPixel(image, 8, 33, Lit(kTopRightTexel, kUntinted, 1.0f, frontSpecular));
+            ExpectPixel(image, 16, 33, Lit(kBottomRightTexel, kUntinted, 1.0f, frontSpecular));
+            ExpectPixel(image, 8, 39, Lit(kTopLeftTexel, kUntinted, 1.0f, frontSpecular));
+            ExpectPixel(image, 16, 39, Lit(kBottomLeftTexel, kUntinted, 1.0f, frontSpecular));
             // Its normal turns with it, and its place does not tilt it
-            ExpectPixel(image, 32, 36, Lit(kTopLeftTexel, kUntinted, kAmbientShare + kLightShare * 0.5f));
-            ExpectPixel(image, 52, 36, Lit(kBottomRightTexel, kUntinted, 1.0f));
+            ExpectPixel(image, 32, 36, Lit(kTopLeftTexel, kUntinted, kAmbientShare + kLightShare * 0.5f, turnedSpecular));
+            ExpectPixel(image, 52, 36, Lit(kBottomRightTexel, kUntinted, 1.0f, frontSpecular));
         }
         // The textures are destroyed here, which a GPU still drawing with them does not allow
         backend.WaitIdle();
@@ -147,8 +161,11 @@ namespace BECore::Tests::GpuPass {
         frame.shadowed.lit = {Mat4::Identity(), Vec4(0.6f, 0.0f, kLambert, 0.0f), Vec4(kLightShare, kLightShare, kLightShare, 1.0f), Vec4(kAmbientShare, kAmbientShare, kAmbientShare, 1.0f)};
         frame.shadowed.lightViewProjection = light.lightViewProjection;
         frame.shadowed.shadowParams = Vec4(1.0f / static_cast<float>(kMapSize), 0.02f, 0.0f, 0.0f);
-        const Color lit = Lit(kBottomRightTexel, kOrange, kAmbientShare + kLightShare * kLambert);
-        const Color dark = Lit(kBottomRightTexel, kOrange, kAmbientShare);
+        frame.cameraPosition = kFarCameraPosition;
+        const Vec3 toLight{0.6f, 0.0f, kLambert};
+        const Color lit = Lit(kBottomRightTexel, kOrange, kAmbientShare + kLightShare * kLambert, Specular(kAmbientShare, kLightShare, Vec3{0.0f, 0.0f, 1.0f}, toLight));
+        // The shadow takes the sun's whole share, the specular too
+        const Color dark = Lit(kBottomRightTexel, kOrange, kAmbientShare, Specular(kAmbientShare, 0.0f, Vec3{0.0f, 0.0f, 1.0f}, toLight));
 
         const auto caster = [](float x, float y) { return InstanceData{.model = Mat4::Translation(Vec3{x, y, 0.25f}) * Mat4::Scale(Vec3{0.125f, 0.125f, 1.0f})}; };
         const Vector<InstanceData> large(20000);

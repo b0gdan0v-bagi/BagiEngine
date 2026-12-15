@@ -23,7 +23,7 @@ namespace BECore::Tests::GpuPass {
 
     /// What a white surface of the unit normal @p normal shows in the light that comes from @p toLight
     inline Color ShadeOf(const Vec3& normal, const Vec3& toLight) {
-        return Lit(kUntinted, kUntinted, kSurfaceAmbient + kSurfaceLight * LambertTerm(normal, toLight));
+        return Lit(kUntinted, kUntinted, kSurfaceAmbient + kSurfaceLight * LambertTerm(normal, toLight), Specular(kSurfaceAmbient, kSurfaceLight, normal, toLight));
     }
 
     /// Draws surface instances through the device, unshadowed or shadowed. Positions are the world and the clip space at once; the shadow map
@@ -72,6 +72,7 @@ namespace BECore::Tests::GpuPass {
             LitFrameConstants frame;
             frame.shadowed.lit =
                 FrameConstants{Mat4::Identity(), Vec4(toLight, 0.0f), Vec4(kSurfaceLight, kSurfaceLight, kSurfaceLight, 1.0f), Vec4(kSurfaceAmbient, kSurfaceAmbient, kSurfaceAmbient, 1.0f)};
+            frame.cameraPosition = kFarCameraPosition;
             frame.shadowed.lightViewProjection = Mat4::Identity();
             frame.shadowed.shadowParams = Vec4(1.0f / static_cast<float>(kSurfaceMapSide), 0.0f, 0.0f, 0.0f);
             device->SetConstants(ConstantsSlot::Frame, BytesOf(frame));
@@ -183,7 +184,9 @@ namespace BECore::Tests::GpuPass {
         // What the thin half gives blended over the background in linear light
         const Vec4 under = ColorToLinear(kBackground);
         const Vec4 over = ColorToLinear(thin);
-        const auto blend = [&](float below, float above) { return LinearToSrgb(below * (1.0f - over.w) + above * lightShare * over.w); };
+        // The specular is not premultiplied by the alpha: blending takes its share like the rest
+        const float specular = Specular(kSurfaceAmbient, kSurfaceLight, towardsViewer, towardsViewer);
+        const auto blend = [&](float below, float above) { return LinearToSrgb(below * (1.0f - over.w) + (above * lightShare + specular) * over.w); };
         const Color blended{blend(under.x, over.x), blend(under.y, over.y), blend(under.z, over.z), 255};
 
         for (const bool shadowed : {false, true}) {
@@ -213,8 +216,8 @@ namespace BECore::Tests::GpuPass {
                 painter.device->EndPass();
             });
 
-            const Color greyBehind = Lit(kUntinted, kGrey, lightShare);
-            const Color solidLit = Lit(solid, kUntinted, lightShare);
+            const Color greyBehind = Lit(kUntinted, kGrey, lightShare, specular);
+            const Color solidLit = Lit(solid, kUntinted, lightShare, specular);
             // The left quad spans the pixels 3 to 19, its thin half up to 11
             ExpectPixel(image, 7, 24, greyBehind);
             ExpectPixel(image, 15, 24, solidLit);
@@ -307,12 +310,18 @@ namespace BECore::Tests::GpuPass {
         });
 
         const Vec3 toLight = -scene.light.direction.Normalized();
-        const float plain = kSurfaceAmbient + kSurfaceLight * LambertTerm(Vec3{0.0f, 0.0f, 1.0f}, toLight);
-        const float mapped = kSurfaceAmbient + kSurfaceLight * LambertTerm(DecodeNormalTexel(kLeaningGreen).Normalized(), toLight);
-        ExpectPixel(image, 19, 19, Lit(orange, kUntinted, plain));
-        ExpectPixel(image, 19, 28, Lit(orange, kUntinted, kSurfaceAmbient));
-        ExpectPixel(image, 44, 19, Lit(green, kUntinted, mapped));
-        ExpectPixel(image, 44, 28, Lit(green, kUntinted, kSurfaceAmbient));
+        const Vec3 flat{0.0f, 0.0f, 1.0f};
+        const Vec3 leaning = DecodeNormalTexel(kLeaningGreen).Normalized();
+        const float plain = kSurfaceAmbient + kSurfaceLight * LambertTerm(flat, toLight);
+        const float mapped = kSurfaceAmbient + kSurfaceLight * LambertTerm(leaning, toLight);
+        // Under the shadow the sun gives the specular nothing, too; the viewer of a pixel is the real camera's
+        const auto specularAt = [&](uint32_t x, uint32_t y, const Vec3& normal, float sun) {
+            return GpuLook::Specular(kSurfaceAmbient, sun, normal, GpuLook::ToViewerAtPixel(scene.camera, kWidth, kHeight, x, y, flat, 0.0f), toLight);
+        };
+        ExpectPixel(image, 19, 19, Lit(orange, kUntinted, plain, specularAt(19, 19, flat, kSurfaceLight)));
+        ExpectPixel(image, 19, 28, Lit(orange, kUntinted, kSurfaceAmbient, specularAt(19, 28, flat, 0.0f)));
+        ExpectPixel(image, 44, 19, Lit(green, kUntinted, mapped, specularAt(44, 19, leaning, kSurfaceLight)));
+        ExpectPixel(image, 44, 28, Lit(green, kUntinted, kSurfaceAmbient, specularAt(44, 28, leaning, 0.0f)));
         backend.WaitIdle();
         renderer3D.Reset();
     }
