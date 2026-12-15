@@ -1,0 +1,22 @@
+# The Todo tab
+
+The editor's way to the todo store: file an entry and read the entries without an agent. Editor code only: the folder is in `BE_EDITOR_WIDGET_FOLDERS` (`.claude/rules/widgets-module.md`), so a build without the editor has neither it nor its tests. This folder holds what has no window (types, JSON, the sign-in, the session and its transports); the panel comes later and goes over the session. The HTTP client the transport uses is `RemoteControl/CLAUDE.md`, "The HTTP client".
+
+| File | Purpose |
+|------|---------|
+| `TodoStoreTypes.h` | `TodoEntry`, `TodoArea`, `TodoEvent`, `TodoLink`, `TodoNewEntry` and the caps (`kMaxTodo*`) |
+| `TodoStoreJson.h/.cpp` | `ParseTodoEntries`, `ParseTodoEntry`, `ParseTodoAreas`, `ParseTodoEvents`, `ParseTodoRefusal`, `WriteTodoNewEntry` |
+| `TodoText.h` | `CutTodoText` (a cut at a UTF-8 boundary), `WithoutTodoBom` |
+
+## The store's answers
+
+The service is a remote program of its own and may change: every reader tolerates what it does not know and bounds what it keeps. The shapes are what `todo.py --json list --body`, `area list`, `history <id>` and `show <id> --json` print (the CLI shows the service's JSON as it is); the public reference is `tools/todo/bagitodo_cli.py` and the CLI the loader caches.
+
+- **No DOM:** a `JsonTape` over the answer, the checked helpers of `Control/ControlParams.h` (`.claude/rules/json-tape.md`), a byte order mark skipped first, the first of two equal keys read. The text is never kept by the tape: the rows own `String`s.
+- **A key this build does not know is ignored; a missing optional key, `null` and a wrong type of an optional key are the default** (empty, 0, false). A row needs a non-empty string `id` and a string `title` (an event: a string `kind`; an area: an `id`); otherwise it is dropped, and a list that dropped rows, or hit its cap, writes one `LOG_WARNING` with the count. `TodoRows::dropped` and `capped` carry the same for the caller. An answer that is no JSON or no list is an error sentence, which the session turns into the state `Offline` or `Refused` (never into an empty list).
+- **Caps** (`TodoStoreTypes.h`): the rows of a list, the tags and links of an entry, a body or summary (`kMaxTodoTextBytes`), a label (`kMaxTodoLabelBytes`). A text is cut at a character boundary, so the cut never breaks UTF-8 that the tape already validated.
+- **`context`** is kept as compact JSON text with sorted keys (`WriteJsonSorted`), the form the entry is written in, so it is compared and posted without a tree; one past `kMaxTodoTextBytes` is left out (a JSON text cannot be cut), and a `context` that is no object is none.
+- **A history line** (`TodoEvent`) has the time up to the seconds, the actor, the kind and a text made of the scalars of its `data` (`key=value`, the objects directly in `data` one level deep as `object.key=value`); what the store adds to `data` later shows up there without a change here.
+- **A refusal** (`ParseTodoRefusal`) is the `detail` of an error body: a string, or the `msg` of each item of a validation list. It is cut, control characters become blanks, and an answer with none is empty, so the caller names the HTTP status instead. A proxy's HTML page is never shown.
+- **`WriteTodoNewEntry`** is the body `todo.py add` sends: sorted keys, `area`, `body` (may be empty), `id` and `title` always; `context`, `inbox`, `newTags`, `priority`, `status` and `tags` only when set. Never `null`; the `context` text is embedded as an object, or left out when it is not one. The store refuses `tags` it does not know, which is why a new one goes in `newTags`.
+- **Tests:** `TodoStoreJsonTest`, on synthetic fixtures made from the shapes above (no real titles or tokens).
